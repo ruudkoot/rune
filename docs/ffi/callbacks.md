@@ -9,7 +9,8 @@ to a suspended native call cannot be released.
 The context belongs to its creating OS thread; in a program of several workers
 ([runtime.md](../runtime.md), *Workers*) to the thread of the worker that calls
 foreign code, for the whole of the call, its callbacks included: no other
-worker calls meanwhile. Closure entry compares a
+worker calls meanwhile, and one that wants to waits until the call has
+returned. Closure entry compares a
 thread-local identity before reading the VM or mutable resource registry.
 Another thread, or entry outside a native call belonging to the context,
 returns the annotated native failure value without executing SML. Failure

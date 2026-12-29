@@ -194,7 +194,7 @@ static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t p
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     fiber_interrupt_found(vm);
     if (entry && vm_limit_due(vm)) { vm_limit_raise(vm); return native ? native : JIT_LEAVE; }
-    if ((vm_asked(vm) & INTERRUPT_TURN) || (vm->fiber->pending & PENDING_BEHIND)) {
+    if ((vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND)) {
         nat_leaves(vm, at, pc);
         int r = fiber_asked(vm, 0);
         vm->landing = NULL;

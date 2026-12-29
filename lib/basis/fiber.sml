@@ -40,6 +40,29 @@ struct
   fun interrupt f = (_prim "fiber_interrupt" : unit ref * exn -> unit) (f, RuneInterrupt.Interrupt)
   val workers = _prim "fiber_workers" : unit -> int
 
+  datatype place = Main | Own
+  local
+    val bind = _prim "fiber_bind" : int -> int
+    val mask = _prim "rt_interrupt_mask" : bool -> bool
+    fun refused ~1 = Fail "Fiber.bound: this fiber is bound to the other thread"
+      | refused ~2 = Fail "Fiber.bound: in a function that foreign code called back"
+      | refused _ = Fail "Fiber.bound: the system gives no more threads"
+  in
+    (* No interrupt comes between a binding and the handler that ends it *)
+    fun bound (p, f) =
+      let
+        val wanted = case p of Main => 1 | Own => 2
+        val was = mask true
+        val had = bind wanted
+        fun ends () = (ignore (bind 0); ignore (mask was))
+      in
+        if had = 0 then
+          let val x = (ignore (mask was); f () before ignore (mask true)) handle e => (ignore (mask true); ends (); raise e)
+          in ends (); x end
+        else (ignore (mask was); if had = wanted then f () else raise refused had)
+      end
+  end
+
   type 'a wait = 'a ref
   val wait = _prim "fiber_wait" : unit -> 'a ref
   val unpark = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool

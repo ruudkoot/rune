@@ -77,7 +77,19 @@ other primitive that waits, waits in place, the other fibers with it.
 
 An ordinary call runs in line: no other fiber runs until it returns, however
 long that is, since the runtime cannot know whether it enters a callback,
-which is the caller's thread's to run. A call that is known to wait and to
+which is the caller's thread's to run. In a program of several workers
+([runtime.md](../runtime.md), *Workers*) it holds up its own worker, and
+whoever wants to call foreign code too: calls in line are made one at a time,
+whatever library they are of, for a library need not bear two threads at
+once. A program that wants several at once declares them blocking, each of
+which has a helper's thread. A call that waits and is not declared so leaves
+its processor idle for as long as it waits, and so do the calls that wait for it to
+end; the other workers go on with the fibers of theirs, some 20 ms after it
+began. For that the runtime may send the calling thread the signal `SIGURG`, whose
+handler lets a call go on that it interrupted where the system can do so
+(`SA_RESTART`): one that never goes on, as `poll`, `select`, `nanosleep`, `usleep`
+and a wait with a time limit, returns early with `EINTR`, once it has lasted that long. A program that has set
+`SIGURG` for itself gets none ([runtime.md](../runtime.md), *The watchdog*). A call that is known to wait and to
 enter none is declared so, `RuneForeign.blocking call`: in a program with
 several fibers a helper's thread makes it while its fiber waits and the
 others run, and in any other it runs in line. Its argument leases and its
@@ -87,7 +99,10 @@ that does anything else, and its fiber's rounding mode, which the helper has
 for the call's time. It is no activation: a callback entered from it gives
 the callback's failure value and is counted as rejected, by `WrongThread`
 from a helper and by `NoActivation` in line, so that a wrong declaration
-does the same everywhere. A call that has begun cannot be stopped: an
+does the same everywhere. A fiber that is bound to a thread (`Fiber.bound`;
+[runtime.md](../runtime.md), *A fiber of one thread*) makes it there itself, since a library that asks for that
+thread asks for it here too: beside the calls of other workers, or, with one worker, in line. A
+callback entered from it is rejected as well. A call that has begun cannot be stopped: an
 interrupt waits for its end, and a program that ends does not
 (`tests/ffi/blocking.sml`).
 

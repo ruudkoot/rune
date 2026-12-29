@@ -26,6 +26,8 @@
 #include <sys/mman.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#else
+#include <sys/select.h>
 #endif
 #include "glibc_floor.h"   /* (strtol, sscanf, fscanf: _GNU_SOURCE) */
 
@@ -353,8 +355,13 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 /* An OS.Process.status: what the command exited with, or 256 plus the
    signal that ended it (Posix.Process.fromStatus tells them apart). */
+static void *set_free(size_t *words);
+static void set_again(void *set, size_t words);
 int sys_system(const char *command) {
+    size_t words = 0;
+    void *set = set_free(&words);   /* (which the program would have too: sys_thread_stays) */
     int status = system(command);
+    set_again(set, words);
     if (status == -1) return -1;
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return 256 + WTERMSIG(status);
@@ -566,6 +573,57 @@ static int interrupted(const volatile int *flag) {
     return flag && (__atomic_load_n(flag, __ATOMIC_ACQUIRE) & 1);
 }
 
+/* SIGURG calls a thread to what has come for it (sys_alert), and is none that
+   the program waits for: a wait that every signal ends goes on after it. */
+static __thread volatile sig_atomic_t called;
+void sys_alerted(void) { called = 1; }
+/* poll, and while it waits the signals of `during` held back and no others, in
+   one step */
+static int poll_letting(struct pollfd *q, nfds_t n, const struct timespec *left, const sigset_t *during) {
+#if defined(__linux__)
+    return ppoll(q, n, left, during);
+#else
+    fd_set in;
+    int most = -1;
+    FD_ZERO(&in);
+    for (nfds_t i = 0; i < n; i++) {   /* (its callers want to read alone) */
+        if (q[i].fd < 0) continue;     /* (and it is none, for poll) */
+        if (q[i].fd >= FD_SETSIZE) { errno = EINVAL; return -1; }
+        FD_SET(q[i].fd, &in);
+        if (q[i].fd > most) most = q[i].fd;
+    }
+    int r = pselect(most + 1, &in, NULL, NULL, left, during);
+    for (nfds_t i = 0; i < n; i++) q[i].revents = r > 0 && q[i].fd >= 0 && FD_ISSET(q[i].fd, &in) ? POLLIN : 0;
+    return r;
+#endif
+}
+/* until something can be read, for so many milliseconds or below 0 for as long
+   as it takes, and no longer than until another signal than this one. What is
+   left of the time follows this one, unless that was sent for the user's
+   interrupt, which another thread had. The thread takes signals while it waits
+   and at no other time, so that none comes between the look at *interrupt and
+   the wait, and it is known which wait this one ended. (Another that comes with
+   it, in the same wait, is taken for it: the system does not say) */
+static int poll_on(struct pollfd *q, nfds_t n, int64_t ms, const volatile int *interrupt) {
+    int64_t until = ms < 0 ? 0 : sys_clock_ns() + 1000000 * ms;
+    sigset_t all, was;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &was);
+    int r = -1, e = EINTR;
+    while (!interrupted(interrupt)) {
+        int64_t ns = ms < 0 ? 0 : until - sys_clock_ns();
+        if (ns < 0) ns = 0;
+        struct timespec left = { (time_t)(ns / 1000000000), (long)(ns % 1000000000) };
+        called = 0;
+        r = poll_letting(q, n, ms < 0 ? NULL : &left, &was);
+        e = errno;
+        if (r >= 0 || e != EINTR || !called) break;
+    }
+    pthread_sigmask(SIG_SETMASK, &was, NULL);
+    errno = e;
+    return r;
+}
+
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     if (n < 0) { errno = EINVAL; return -1; }
     struct pollfd *items = malloc((size_t)(n > 0 ? n : 1) * sizeof *items);
@@ -716,6 +774,7 @@ FILE *sys_fork_start(SysFork *f) {
     if (pid < 0) { int e = errno; close(p[0]); close(p[1]); free(cloexec); errno = e; return NULL; }
     if (pid == 0) {
         for (uint32_t i = 0; i < n; i++) fcntl(cloexec[i], F_SETFD, 0);
+        (void)sys_thread_stays(NULL, 0);
         execl("/proc/self/exe", "runevm", "--resume", token, (char *)NULL);
         _exit(127);
     }
@@ -798,6 +857,7 @@ FILE *sys_resume(const char *token) {
 }
 
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search) {
+    (void)sys_thread_stays(NULL, 0);
     if (search) {
         /* execvp takes this process's environment, which is its own again
            where the program cannot be run */
@@ -1024,30 +1084,58 @@ static char *numbered_names(const char *directory, const char *prefix) {
     closedir(d);
     return list;
 }
-/* the processors the thread may run on, as a list: the kernel says EINVAL to
-   a mask shorter than its own */
-static char *affinity_list(void) {
-    for (size_t n = 16; n <= 1 << 14; n *= 2) {     /* words: up to 2^20 processors */
+/* the processors the thread may run on, in so many words: the kernel says
+   EINVAL to a mask shorter than its own */
+static unsigned long *affinity(size_t *words) {
+    for (size_t n = 16; n <= 1 << 14; n *= 2) {     /* up to 2^20 processors */
         unsigned long *mask = calloc(n, sizeof *mask);
         if (!mask) return NULL;
-        if (sched_getaffinity(0, n * sizeof *mask, (cpu_set_t *)(void *)mask) != 0) {
-            int short_ = errno == EINVAL;
-            free(mask);
-            if (short_) continue;
-            return NULL;
-        }
-        const size_t width = 8 * sizeof *mask;
-        size_t room = n * width * 9 + 1, at = 0;    /* (a comma, 7 digits and to spare for each) */
-        char *list = malloc(room);
-        if (list) {
-            *list = 0;
-            for (size_t i = 0; i < n * width; i++)
-                if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
-        }
+        *words = n;
+        if (sched_getaffinity(0, n * sizeof *mask, (cpu_set_t *)(void *)mask) == 0) return mask;
+        int short_ = errno == EINVAL;
         free(mask);
-        return list;
+        if (!short_) return NULL;
     }
     return NULL;
+}
+static char *affinity_list(void) {
+    size_t n;
+    unsigned long *mask = affinity(&n);
+    if (!mask) return NULL;
+    const size_t width = 8 * sizeof *mask;
+    size_t room = n * width * 9 + 1, at = 0;    /* (a comma, 7 digits and to spare for each) */
+    char *list = malloc(room);
+    if (list) {
+        *list = 0;
+        for (size_t i = 0; i < n * width; i++)
+            if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
+    }
+    free(mask);
+    return list;
+}
+/* what the process had as the first of its threads was held to a set, which
+   is before there are others. A thread has its maker's mask, and a program
+   that of the thread that starts it, so both are given this one back
+   (threads_posix.c, sys_exec) */
+static unsigned long *whole;
+static size_t whole_words;
+int sys_thread_stays(const uint64_t *set, size_t words) {
+    if (!set) return whole ? sched_setaffinity(0, whole_words * sizeof *whole, (const cpu_set_t *)(const void *)whole) : 0;
+    if (!whole && !(whole = affinity(&whole_words))) return -1;
+    return sched_setaffinity(0, words * sizeof *set, (const cpu_set_t *)(const void *)set);
+}
+/* the calling thread held to no set, and to the one it had again: NULL where
+   no thread is held to any */
+static void *set_free(size_t *words) {
+    unsigned long *set = whole ? affinity(words) : NULL;
+    if (set) (void)sys_thread_stays(NULL, 0);
+    return set;
+}
+static void set_again(void *set, size_t words) {
+    int e = errno;
+    if (set) (void)sched_setaffinity(0, words * sizeof(unsigned long), (const cpu_set_t *)set);
+    free(set);
+    errno = e;
 }
 char *sys_topology_file(const char *root, const char *path) {
     if (strcmp(path, "affinity") == 0) {
@@ -1089,6 +1177,9 @@ char *sys_topology_file(const char *root, const char *path) {
 }
 #else
 /* another system says how many processors there are, as the list of them */
+int sys_thread_stays(const uint64_t *set, size_t words) { (void)set; (void)words; errno = ENOSYS; return -1; }
+static void *set_free(size_t *words) { (void)words; return NULL; }
+static void set_again(void *set, size_t words) { (void)set; (void)words; }
 char *sys_topology_file(const char *root, const char *path) {
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     if (*root || strcmp(path, "sys/devices/system/cpu/online") != 0 || n < 1) { errno = ENOENT; return NULL; }
@@ -1101,7 +1192,7 @@ int sys_topology(struct Topology *t, int what) { (void)t; (void)what; errno = EN
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
 void sys_alarm_rings(void) { raise(SIGALRM); }
 void sys_interrupt_rings(void) { raise(SIGINT); }
-int sys_pause(void) { pause(); return 0; }
+int sys_pause(const volatile int *interrupt) { (void)poll_on(NULL, 0, -1, interrupt); return 0; }
 static void term_restore(void);
 #ifdef RUNE_COV
 /* the coverage guard's gcov builds of the VMs (make guard-vms): their
@@ -1377,11 +1468,14 @@ int sys_tcsetattr(int fd, int action, const int64_t *in) {
    2 tcflow (the action), 3 tcsendbreak (the duration), 4 tcgetpgrp (gives
    the group), 5 tcsetpgrp (the group). -1 on failure. */
 int64_t sys_tcop(int op, int fd, int64_t argument) {
+    int r;
     switch (op) {
-    case 0: return tcdrain(fd);
+    case 0: do { called = 0; r = tcdrain(fd); } while (r != 0 && errno == EINTR && called); return r;
     case 1: return tcflush(fd, (int)argument);
     case 2: return tcflow(fd, (int)argument);
-    case 3: return tcsendbreak(fd, (int)argument);
+    case 3:   /* (one that SIGURG has cut short is sent again) */
+        do { called = 0; r = tcsendbreak(fd, (int)argument); } while (r != 0 && errno == EINTR && called);
+        return r;
     case 4: return (int64_t)tcgetpgrp(fd);
     case 5: return tcsetpgrp(fd, (pid_t)argument);
     default: errno = EINVAL; return -1;
@@ -3775,7 +3869,7 @@ int sys_term_leave(void) {
     return t.fd < 0 || isatty(t.fd) ? 0 : -1;
 }
 
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
     /* Also covers a child's signal before it made a pipe of its own, and
        a stop/continue before resize counting was requested. */
@@ -3787,7 +3881,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
     if (bad) { errno = e; return -1; }
     if (resized) return 0;
     struct pollfd q[2] = {{in, POLLIN, 0}, {reader, POLLIN, 0}};
-    int r = poll(q, 2, ms < 0 ? -1 : ms > INT_MAX ? INT_MAX : (int)ms);
+    int r = poll_on(q, 2, ms > INT_MAX ? INT_MAX : ms, interrupt);
     if (r < 0 && errno != EINTR) return -1;
     if (r == 0) return 0;
     if (r < 0 || (q[1].revents & POLLIN)) {

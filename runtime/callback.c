@@ -56,7 +56,7 @@ void vm_last_words(VM *vm) {
     vm->raise_mark = 0;
     vm->callback_scope = NULL;
     vm->callback_depth = 1;
-    vm->fiber->interrupt_mask = 1;
+    fiber_masks(vm->fiber, 1);
     vm->top_frame = NULL;
     vm->verify_frame = NULL;
     vm_frames_mark_low(vm, 0);
@@ -88,7 +88,7 @@ static int callback_apply(VM *vm, size_t handle, const char *input, size_t lengt
     vm->callback_scope = &scope;
     vm->callback_depth++;
     int masked = vm->fiber->interrupt_mask;
-    vm->fiber->interrupt_mask = 1;
+    fiber_masks(vm->fiber, 1);
     vm->top_frame = NULL;
     vm->verify_frame = NULL;
     /* Preserve the input in a handle before pushing the callback frame. */
@@ -118,7 +118,7 @@ static int callback_apply(VM *vm, size_t handle, const char *input, size_t lengt
     vm->callback_depth--;
     /* as it was before the callback, whatever the callback made it
        (rt_interrupt_mask), a limit it held back seen by the polls again */
-    vm->fiber->interrupt_mask = masked;
+    fiber_masks(vm->fiber, masked);
     vm_limit_mask(vm, masked);
     if (vm_asked(vm)) vm_poll_soon(vm);   /* one that waited for the mask: the calls' polls and the allocations' see it */
     vm_alloc_limit(vm);

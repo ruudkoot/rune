@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "leftover"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -26,6 +26,12 @@ struct
      worker may have them (channel); and callbacks between which no other fiber
      runs (callbacks) *)
   val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks"]
+  (* and those of `programs` that Windows does not run, on one worker either:
+     about POSIX's processes, signals, FIFOs, files that are cut and datagrams
+     of a Unix socket (longer); and looks,
+     in which a listener's queue is full, so that a connection waits: Windows
+     keeps no such promise, it takes one more in now and then *)
+  val notOnWindows = ["alone", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "longer", "pins", "looks"]
   (* A program with suspensions has one worker until the concurrent-runtime
      roadmap's M17 *)
   val lazily = ["abandoned", "both", "cafs", "cuts", "forks", "graph", "held", "images", "lazy", "lazyagain", "lazygraph", "lazyrings", "linked_lazy",
@@ -43,40 +49,75 @@ struct
       fun times k = length (List.filter (fn x => x = k) lists)
     in
       List.app (fn k => if times k = 1 then () else fail (k, "in " ^ Int.toString (times k) ^ " of the lists of tests/runner/workers.sml, and not in one")) there;
-      List.app (fn k => if List.exists (fn x => x = k) there then () else fail (k, "listed, and not in tests/fibers")) lists
+      List.app (fn k => if List.exists (fn x => x = k) there then () else fail (k, "listed, and not in tests/fibers")) lists;
+      List.app (fn k => if List.exists (fn x => x = k) programs then () else fail (k, "not on Windows, and not of the programs that are right anywhere")) notOnWindows
     end
 
   (* the collections of a tier: a name, the options, how many runs *)
   fun ways "workers" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 4)]
     | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
                      ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 2)]
+    | ways "windows" = [("plain", [], 1), ("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
+    | ways "knob" = [("plain", [], 2), ("small", ["--heap-size", "65536", "--nursery", "65536"], 2)]
     | ways _ = [("small", ["--heap-size", "65536", "--nursery", "65536"], 1)]
   (* a program of the suite goes through its rounds under the stress of a
      collection at every fifth allocation for minutes, one with megabytes of
      live data (msort-list-fibers) at every hundredth *)
   fun suiteWays "heap" = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 2)]
     | suiteWays tier = ways tier
-  (* written.sml and called.sml say themselves what a collection has damaged
-     while a worker was in C: many collections, and few of them checked *)
+  (* written.sml, called.sml, locked.sml and aside.sml say themselves what a
+     collection has damaged while a worker was in C or waited: many collections,
+     and few of them checked *)
   fun keptWays "heap" = [("minor", ["--gc-stress", "5"], 2), ("each", ["--gc-stress", "1"], 1), ("checked", ["--gc-verify", "--gc-stress", "997"], 1),
                          ("full", ["--gc-stress", "7", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 1)]
     | keptWays tier = ways tier
-  (* what fifo.sml makes while another waits is 200 MB, whoever checks the
-     heap: there with fewer collections *)
-  fun waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
+  (* what fifo.sml makes while another waits is 200 MB, and born.sml makes
+     240,000 fibers, whoever checks the heap: there with fewer collections *)
+  fun waysOf (_, "windows") = ways "windows"
+    | waysOf ("born", "heap") = waysOf ("fifo", "heap")
+    | waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     | waysOf ("written", tier) = keptWays tier
+    | waysOf ("locked", tier) = keptWays tier
+    | waysOf ("aside", tier) = keptWays tier
     (* with epoll a socket that a fiber connected is one that does not wait,
        and a call in place waits for it before it is made again *)
     | waysOf ("called", tier) =
         let val l = keptWays tier in l @ List.map (fn (w, opts, n) => (w ^ "-epoll", "--io=epoll" :: opts, n)) (List.filter (fn (w, _, _) => w <> "full") l) end
+    (* what comes for one who is away comes otherwise with each backend. (The
+       thread sanitizer keeps a signal back while the thread is in code that
+       it does not know, and io_uring's way is by one) *)
+    | waysOf ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
     | waysOf (_, tier) = ways tier
-  fun vmOf tier = if tier = "tsan" then "bin/runevm-tsan" else "bin/runevm"
+  fun vmOf "tsan" = "bin/runevm-tsan"
+    | vmOf "windows" = "bin/runevm.exe"
+    | vmOf "knob" = "bin/runevm-knob"
+    | vmOf _ = "bin/runevm"
+  (* the seed of a run on the VM with the knob, each another *)
+  fun seeded ("knob", w, i) = ["/usr/bin/env", "RUNE_KNOB=" ^ Int.toString (CharVector.foldl (fn (c, m) => (31 * m + Char.ord c) mod 9973) 7 w + i)]
+    | seeded _ = []
 
   (* prog on n workers in each of the ways: `judge` has the run's name, its
      status and its files. Under the thread sanitizer the reports go to files
      of the test's own directory (LangChecks.tsanOptions), which its judge
-     reads *)
+     reads. On Windows the VM, the program and the directory that it runs in
+     are on Windows' disk (WindowsDir), and what it prints is read without the
+     carriage returns *)
   fun runsOf (tier, n, dir, prog, args, input, ways, judge) =
+    let
+      val there = if tier = "windows" then WindowsDir.directory () else ""
+      val vm = if tier = "windows" then WindowsDir.program there (fromRoot (vmOf tier)) else fromRoot (vmOf tier)
+      fun start (d, cmd, out, err) =
+        exec {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
+              timeout = if tier = "workers" then 60 else if tier = "windows" then 240 else 600}
+      fun onWindows (d, cmd, out, err) =
+        let
+          val name = String.extract (d, size (run ^ "/workers/"), NONE)
+          val stage = there ^ "/workers/" ^ name
+          val () = (rmTree stage; MatrixLoad.copy (prog, stage ^ "/prog.rbc"))
+          val status = WindowsDir.reached ("workers/" ^ name) (out, err) (fn () => start (stage, cmd, out, err))
+          fun plain f = write (f, String.translate (fn #"\r" => "" | c => str c) (read f))
+        in plain out; plain err; rmTree stage; status end
+    in
     List.app (fn (w, opts, times) =>
       List.app (fn i =>
         let
@@ -84,10 +125,11 @@ struct
           val d = dir ^ "/" ^ name
           val () = scratch d
           val out = d ^ "/stdout" and err = d ^ "/stderr"
-          val status = exec {cmd = [fromRoot (vmOf tier), "--workers=" ^ Int.toString n] @ opts @ prog :: args, dir = SOME d, stdin = input,
-                             stdout = out, stderr = err, timeout = if tier = "workers" then 60 else 600}
+          fun cmd prog = seeded (tier, w, i) @ vm :: "--workers=" ^ Int.toString n :: opts @ prog :: args
+          val status = if tier = "windows" then onWindows (d, cmd "prog.rbc", out, err) else start (d, cmd prog, out, err)
         in judge (Int.toString n ^ " workers, " ^ name, status, out, err) end)
         (List.tabulate (times, fn i => i))) ways
+    end
 
   fun runs (tier, n, dir, prog, input, ways, judge) = runsOf (tier, n, dir, prog, [], input, ways, judge)
 
@@ -189,6 +231,7 @@ struct
       (* of each fiber, by its serial: ready, or the worker that runs it *)
       datatype place = Away | Ready | On of int
       val places = Array.array (100000, Away)
+      val spawned = Array.array (100000, false)   (* a number is given once, whichever worker spawns *)
       val () = Array.update (places, 0, On 0)
       fun nothing () = ()
       (* why an event cannot be the next, if it cannot, and what holds after it *)
@@ -224,12 +267,20 @@ struct
                fn () => (Option.app (fn s => stopped := !stopped + (t - s)) stands; stop := NONE)))
           | "collects" => alone nothing
           | "collected" => alone (fn () => collections := !collections + 1)
+          | "spawns" => fiber (fn f => (if Array.sub (spawned, f) then SOME "another fiber has its number" else NONE, fn () => Array.update (spawned, f, true)))
           | "ready" => fiber (fn f => (if Array.sub (places, f) = Ready then SOME "it is ready already" else NONE, now (f, Ready)))
           | "runs" => fiber (fn f => (if Array.sub (places, f) = Ready then NONE else SOME "it was not ready", now (f, On w)))
           | "leaves" => fiber (fn f => if Array.sub (places, f) = Ready then (NONE, nothing)   (* (which it was made before: a turn, a yield) *)
                                        else (runsHere f, now (f, Away)))
           | "ends" => fiber (fn f => (runsHere f, now (f, Away)))
-          | _ => (if List.exists (fn x => x = name) ["spawns", "sleeps", "wakes", "submits", "completes"] then NONE else SOME "of no kind", nothing)
+          | "steals" => fiber (fn f =>
+              (if Array.sub (places, f) <> Ready then SOME "it was not ready" else if List.drop (about, 1) = [Int.toString w] then SOME "out of its own queue" else NONE, nothing))
+          | "hears" => within (fn {by, stands, ...} =>
+              (if by <> w orelse not (isSome stands) then SOME "the world does not stand"
+               else case about of
+                 [k, _] => if small k = w then SOME "for itself" else NONE
+               | _ => SOME "not of a worker, and how much", nothing))
+          | _ => (if List.exists (fn x => x = name) ["sleeps", "wakes", "submits", "completes"] then NONE else SOME "of no kind", nothing)
         end
       fun wrong ((at, w, name, about), what) = says ("the event " ^ String.concatWith " " (at :: w :: name :: about) ^ ": " ^ what)
       (* Those of one time, which the clock may give to several workers one after
@@ -362,8 +413,8 @@ struct
     end
 
   (* A program whose only fiber waits for ever is told so, as on one worker, in
-     the same words and with the same exit; and so is the child of a fork that
-     has spawned none *)
+     the same words and with the same exit, before it has spawned another and
+     after all others have ended; and so is the child of a fork *)
   fun stuck (tier, n) =
     let
       val k = "alone_waits"
@@ -376,13 +427,19 @@ struct
       val alone = ref ""
       fun same (what, status, out, err) =
         if words (what, status, out, err) = !alone then () else fail (k, what ^ ": is told otherwise than on one worker: " ^ firstNonEmpty err)
-      fun first (n, name, judge) = runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", ["first"], "", [("first", [], 1)], judge)
+      fun waits (when', n, name, times, judge) =
+        runsOf (tier, n, dir ^ "/" ^ name, dir ^ "/" ^ k ^ ".rbc", [when'], "", [(when', [], times)], judge)
+      fun told (when', times) =
+        (waits (when', 1, "one", 1, fn r => alone := words r);
+         if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, when' ^ ": one worker is not told of a deadlock");
+         waits (when', n, "several", times, same))
     in
-      case compiled (k, dir, ["tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc =>
-          (first (1, "one", fn r => alone := words r);
-           if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, "one worker is not told of a deadlock");
-           first (n, "several", same);
+          (told ("first", 1);
+           told ("last", 10);
+           told ("bound", 5);
+           told ("bounds", 5);
            runs (tier, n, dir, rbc, "", ways tier, judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected"))))
       | NONE => ()
     end
@@ -428,12 +485,19 @@ struct
             {program = fromRoot "bin/rune-test", args = "rune-test" :: args, env = NONE, dir = NONE, stdin = NONE,
              timeout = Time.fromSeconds 3600, cap = 0, cpus = cpus, memory = 1000, pools = [], exclusive = false, after = [],
              judge = failLines}) : Run.command Test.tree)
-  (* a tier at n workers *)
+  (* a tier at n workers. (On Windows without the units of a program and the
+     trace of one, whose paths are Linux's) *)
   fun tests (tier, n) =
-    let fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
+    let
+      fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
+      val windows = tier = "windows"
+      val programs = if windows then List.filter (fn k => not (List.exists (fn x => x = k) notOnWindows)) programs else programs
+      (* (it has the C library of Linux call it back) *)
+      val suites = if windows then List.filter (fn k => k <> "sync-called") librarySuites else librarySuites
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ [each "grows" "grows", each "events" "events", each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
-       Test.describe "lib" (List.map (each "library") librarySuites),
+      [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "grows" "grows", each "events" "events"])
+                               @ [each "skewed" "skew", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
+       Test.describe "lib" (List.map (each "library") suites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end

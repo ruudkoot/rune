@@ -956,13 +956,13 @@ by the structure `Fiber` of the Basis Library
 ([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
 `fiber_*` ([bytecode.md](bytecode.md)) with types.
 
-* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 176 bytes)
+* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 200 bytes)
   that owns a value stack and handlers of its own, **and an object of the
   program's heap that names it**: a suspension's kind in a state of its own
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 688 bytes and no handler.
+  so a fiber that waits in a shallow call holds 712 bytes and no handler.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
@@ -991,7 +991,8 @@ by the structure `Fiber` of the Basis Library
   Whatever ends a wait does it by one function, `fiber_wait_close`, which
   writes `FIBER_GONE` where the fiber's word was and says whether it was the
   one that did. The value goes on the stack of a fiber that is parked, and is
-  kept beside one that is not until it parks. `FIBER_PARKED` says that a value
+  kept beside one that is not until it parks (of several workers it is kept in
+  either case: [What the workers share](#what-the-workers-share)). `FIBER_PARKED` says that a value
   has its place at the end of the stack, so it is the state of a fiber in a
   park and of no other: a fiber may begin a wait, hand it on and then be kept
   from running by something else, which has a state of its own for that. That
@@ -1042,7 +1043,8 @@ by the structure `Fiber` of the Basis Library
 
 **The switch.** A primitive that switches is called by `PRIMPUSH`, so what it
 returns is taken from the stack by the `RESULT` after it. It leaves the value
-there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack), copies
+there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack; of
+several workers the fiber does as it comes back), copies
 the fields of `FIBER_RUNNING` from the `VM` into the fiber's struct and the
 next one's back, and answers `PRIM_SWITCHED`, at which the loop takes its
 state from the `VM` again and goes on at the other fiber's `RESULT`. The
@@ -1094,7 +1096,8 @@ where the fibers hold twice what the last one left them, and at least
 16 MiB. Structs and short stacks of fibers that ended are kept for the next
 spawns, as many as were made since the last full collection. A minor
 collection takes the stacks of the fibers that ran, were made or were given
-a value since the last one, a list the switch keeps (`Fibers.touched`),
+a value since the last one, a list the switch keeps (`Fibers.touched`; of
+several workers each has its own, and the collection goes through all),
 each from its watermark up, and does not look at the others: they hold
 nothing young. A cycle of the low-pause collector takes the ready fibers'
 stacks as it begins and a parked one's as it marks its object, or before
@@ -1330,10 +1333,29 @@ as `_prim "rt_io_backend"` does a test.
 `runevm --workers=N` runs the fibers of a program on N *workers*, threads of
 the system that each have a `VM` of their own over the one `VMShared`
 (`runtime/world.h`, `runtime/world.c`; docs/plans/concurrent-runtime, M16).
-They have one heap, one run queue and one table of files. Without the option,
+They have one heap and one table of files, and each has queues of its own for
+the fibers that are ready ([The scheduler's queues](#the-schedulers-queues)). `--workers=processors` is
+as many as `Runtime.processors` says ([The machine](#the-machine)), and at
+most 256; with `--processors=cores` beside it, one for each core. Without the option,
 or with 1, there is one worker and none of what follows: no thread is started,
 no lock is taken, and the loops are others (below). The threads begin at the
 program's first spawn.
+
+The system puts a worker's thread where it likes and moves it. `--bind=KIND`
+holds each to one group of the machine's instead, of a kind that
+`bin/rune-topology` names ([The topology](#the-topology)): `pu` for a hardware
+thread, `core`, `l3`, `node` and so on. Worker after worker has the group of
+the next hardware thread, the first usable one of every core before any core's
+second, so that 8 workers on 8 cores of two threads have a core each, by `pu`
+and by `core`. A group is what of it the program may use. Held so are the
+workers' threads alone: the runtime's others, the thread that a fiber has for
+its own ([A fiber of one thread](#a-fiber-of-one-thread)), the child of a fork
+until it spawns, and every program that is started have all that the program
+was given. A system that holds no thread so, a kind that this machine is not
+divided by and a program of one worker are refused at the start, in words and
+with status 2. The setting is there to be measured with: nothing has shown yet
+where it helps, and a worker that is held to a core waits there for whoever
+else has it.
 
 **What a program sees.** `Fiber.workers ()` is N. Two fibers may run at the
 same time, so that everything two fibers do to one cell holds as the
@@ -1412,13 +1434,20 @@ that a minor collection leaves behind are overwritten. A primitive that keeps an
 address across is wrong then every time that the address was a young object's,
 as one that keeps it across an allocation is.
 
-* `IN_C` keeps the scheduler's lock: a read and a write of a file, whose
-  order with those of the other fibers the lock is, a product or a quotient of
-  `IntInf` numbers from some ten microseconds on, a call of foreign code.
-* `IN_C_LONG` gives it back for the time: a path that is opened or asked
-  after, a command's end that is waited for. What such a call waits for may be
-  another fiber's doing -- a FIFO opened at one end waits for the other's opener
+* `IN_C` keeps the locks that the worker has: a product or a quotient of
+  `IntInf` numbers from some ten microseconds on, the next name of a directory,
+  whose place the scheduler's lock covers, a call of foreign code, which has a lock of its own.
+* `IN_C_LONG` gives the scheduler's back for the time: a path that is opened or asked
+  after, a descriptor that is read or written, a command's end that is waited for. What
+  such a call waits for may be another fiber's doing -- a FIFO opened at one end waits for the other's opener
   -- and that fiber needs the lock.
+* `IN_FILE` (`runtime/files.c`) gives it back too, for a file of the VM's table. The file is
+  the worker's until it is back (`OpenFile.busy`), and who comes to it meanwhile waits
+  for that before he looks at anything of it. So what a primitive does to
+  a file is one thing for whoever else uses it, though it take several calls. The
+  program may end meanwhile, by another worker: then what this one was to do with the file is done to its
+  end before it retires, and who ends the program waits for that where the file is no pipe, so that
+  what was given to a file is there, and once.
 
 A program of one worker is never in C, and these cost it a question.
 
@@ -1461,24 +1490,55 @@ go, or does not come back:
   asks of the whole range, since a pointer into another's piece is young too.
 * **The heap's lock** (`heap_take`) covers what is taken from the old space
   while the program runs: the large objects and the count of what they hold.
-* **The scheduler's lock** (`world_take`) covers the rest: the run queue, the
-  waits, the operations under way, the files, the handles. A worker takes it
+* **The scheduler's lock** (`world_take`) covers the rest: the
+  operations and the times under way, the files. A worker takes it
   for every primitive of the class *System* ([bytecode.md](bytecode.md)) but
   those that ask only the worker, its fiber or the system, and holds it to
-  the primitive's end. So two workers write to the standard output one after the other, and two
-  `print`s are never mixed. It is a scaffold, and dear: a program whose fibers mostly
-  switch runs slower on two workers than on one. M15 puts a scheduler in its
-  place.
-* **Foreign code** is called by one worker at a time, under that lock, whose
-  thread is the owner of the foreign context for as long
-  ([ffi/callbacks.md](ffi/callbacks.md)). A callback runs on the worker that made the call,
-  and the lock is kept until the call has returned. Calls of one fiber may be
+  the primitive's end, but for the calls in C that give it back (above). So two workers write to
+  the standard output one after the other, and two `print`s are never mixed. What a program does most
+  often goes without it: what follows here is what does.
+* **The waits** need no lock (`runtime/parking.h`). Three may end a fiber's
+  wait -- who gives it a value, who interrupts it, the time until which it waits --
+  and a fourth, the fiber, may leave it for another. Whoever takes the fiber's
+  name out of the wait's object, by one exchange, has ended it, and the
+  others find it over. Whether the fiber is to be made ready is said in a second word,
+  `Fiber.permit`, by one exchange each: the fiber says that it parks, who gives a value
+  that it is there, and who comes second sees the first. So a value that comes before the park
+  costs no switch, and who gives one never waits. An interrupt is left in the
+  fiber (`Fiber.pending`), and then who left it looks whether the fiber is parked, as the fiber,
+  once it has said that it parks, looks whether one is pending: not both can miss the other.
+  A fiber's stack is its own: what it is given, or that it was cut, is left beside
+  it, and it takes that as it comes back (`waited`, `runtime/fiber.c`), when it takes
+  back its time too. A yield is the same without a wait. GenMC runs every order
+  of these steps ([testing.md](testing.md)).
+* **Foreign code** is called by one worker at a time, under a lock of its own
+  (`world_foreign_take`), whose thread is the owner of the foreign context for as long
+  ([ffi/callbacks.md](ffi/callbacks.md)): a library that was written for one thread
+  has one at a time in it. A callback runs on the worker that made the call,
+  and that lock is kept until the call has returned, but not the scheduler's: the other
+  workers run on, whatever the call takes, until they want to call foreign code
+  too. Who has the scheduler's lock and waits for this one gives that back
+  meanwhile. A program that wants several calls at once declares them
+  `RuneForeign.blocking`. Calls of one fiber may be
   made by different threads, one after another: a library that asks for one
-  and the same thread is used from a program of one worker until fibers can
-  be bound to a thread (M15). A blocking call (`RuneForeign.blocking`) is a
-  helper thread's, and holds nobody up.
+  and the same thread is called by a fiber that is bound to one
+  ([A fiber of one thread](#a-fiber-of-one-thread)). A blocking call is
+  made by a helper's thread, one for each, and holds nobody up.
+* **The fibers.** A spawn, a switch and an end touch nothing that all workers
+  have, and take no lock, but for the program's first spawn and for the end of the
+  fiber that the user's interrupt is for or that set the alarm. Another may interrupt a
+  fiber by its name at the moment that it ends, when its place is soon the next
+  one's: so who interrupts it holds the name for a few instructions, and the end
+  waits for that (`runtime/parking.h`). Each worker counts the fibers it makes,
+  ends and runs and what they wait for (`FiberCounts`,
+  summed where somebody asks, `fibers_counted`), and has a few structs of fibers that ended
+  for its next spawns, a list of the stacks that ran on it, and 64 numbers for fibers at a time.
+  Structs go to and from the list that is all workers' 32 at a time, under a lock of
+  their own for as long as that takes (`World.lists`), which covers the list of all
+  fibers for who adds to it too, and the handles of objects that C keeps.
 * **The contexts of what waits** ([Operations that wait](#operations-that-wait)): each
-  worker has its own, and only its owner touches it. Who wants something of an operation in
+  worker has its own, and only its owner touches it, or, where that is in C for long, another in its
+  place with the world stopped ([The watchdog](#the-watchdog)). Who wants something of an operation in
   another's -- a wait cut short, a descriptor closed -- asks that worker, by a poll or by waking it.
 
 * **The limits a program catches** are armed for the program, once: of two
@@ -1489,9 +1549,31 @@ go, or does not come back:
   the room was there and is gone once it has read, after it, with the file put back
   where it was: a program sees the same.
 
-A worker with no fiber to run sleeps in its context, and is told where a fiber is made ready.
-There is a deadlock where all of them sleep, none was told, and nothing is
-waited for outside.
+**Which fiber runs.** The queues are the module's below. What the fiber that
+runs makes ready is the worker's next; what the worker's context brings, and
+a fiber that gave up its turn, go behind those that are ready; and at the end
+of a quantum what has waited longest comes first. A fiber that waits is let go
+of in one place, once its context is saved and its worker has none
+(`next_among`, `runtime/fiber.c`): who wakes it before that puts it in no queue.
+A worker with no fiber to run sleeps in its context, which it has before it
+is told to: a message is kept there, and ends a sleep that begins later.
+
+Where the quantum is over while the fiber has its mask on
+([Interrupts](#interrupts)), as whoever has a lock of a library's does for a few
+instructions, its turn ends as the mask goes, or, where it does not, a quantum later:
+others may wait for that fiber, and run meanwhile on other workers. One worker ends the turn at once,
+as its schedule is the same at every run (`--slice`).
+
+A turn takes no lock but the queues' own. A look at the context, one for so many turns and at each
+quantum's end, takes the scheduler's only where something is over there.
+
+**A deadlock** is where all of them sleep, no fiber is ready, nothing is
+waited for outside, and the user's interrupt would wake none. The last to go to
+sleep asks for it, and stops the world to be sure, since one that has heard
+the last thing that was to come may not have made its fiber ready yet.
+
+The monitor ([Turns](#turns)) asks every worker for a turn, rests while all
+of them sleep, and sees to one that takes none ([The watchdog](#the-watchdog)).
 
 **The accesses.** A field, an element of an array and a cell are read and
 written through `value.h`'s functions, a word at a time, which make each a
@@ -1504,7 +1586,91 @@ an instance of its own (`runtime/register/many_loop.c`).
 **The end.** Whoever ends the program -- the first fiber by its return, or any by an exit or an
 exception -- stops the world once more and takes it for itself: the others run no fiber
 any more, and serve their contexts until the process is gone, so that what
-was written still reaches its file.
+was written still reaches its file. The fiber that such a worker ran is left in the middle of
+what it did, and is a root to the last (`Worker.left`): a collection while the files are
+written goes through its stack as through any (`tests/fibers/leftover.sml`).
+
+### The watchdog
+
+A worker that calls foreign code is in C until the call returns, and so is one
+that waits for its turn to call it: neither runs a fiber, nor hears of
+what the fibers wait for that ran on it before, nor gives those a turn that are
+ready there. The runtime cannot know beforehand how long that is, so the monitor finds
+it: it asks each worker for a turn each quantum, and one that has left two requests standing
+and is outside, but not in its context, is *away*. Then another worker does for it what it
+cannot (`world_watch`, `world_watched`, `runtime/world.c`), the first that comes by, or
+one that sleeps, which is woken for it:
+
+* what waits in its queues is everybody's (`sched_frees`);
+* with the world stopped, so that it does not come back meanwhile, the other looks in its context
+  (`io_look_for`): what is over there makes fibers ready, as the times do that
+  have come; what others want ended there is given up, and a descriptor that is being
+  closed let go of.
+
+The first time that is done whatever there is to find; from then on, until the
+worker is back, only where the monitor finds that its context has something (`io_comes`, which reads a word or
+two that the kernel writes) or that the first of its times has come. So a worker that is away
+costs a look each quantum, and a stop where something came. On Windows nothing can be read so
+without taking what came, and it costs a stop each quantum.
+
+io_uring brings what is over only in the thread that owns the ring, and takes what
+is asked only from there. So where it has something the monitor sends that thread the
+signal `SIGURG`, whose handler makes the one call of the kernel's that does both (`io_alerted`,
+`sys_alert`): it touches nothing else, and nobody else is at the ring then but, it may be, who reads
+what lies in it. With epoll and on Windows any thread may look, and no signal is
+sent for this. `SIGURG` does nothing where nobody has asked for it, and is sent by the
+kernel only for a socket's urgent data, to a process that asked for that. A program that has set it for itself
+(`signal`, from foreign code) keeps it, and gets no such signal from here on: then what
+comes for the fibers of a worker that is away waits, with io_uring, until it is back.
+The runtime's own waits that every signal ends, where a fiber makes one in place -- `pause`, a key of
+a terminal, what a line still has to send -- go on after this one (`poll_on`, `runtime/sys/sys_posix.c`),
+unless it was sent for the user's interrupt (*Interrupts and fibers*).
+
+What a program sees of all this: a call that waits in foreign code and is not declared
+`RuneForeign.blocking` leaves its processor idle for as long as it waits,
+and the other workers go on with that worker's fibers, from two or three quanta (20 to 30 ms)
+after it went. What comes for them after that is a quantum late, or two. And a call that a signal ends
+may return early ([ffi/contracts.md](ffi/contracts.md)). A call declared so has none of
+that. Where every worker is away nobody is left to look. `--quantum=0` starts no
+monitor, and so no watchdog; and before the program's first spawn there is no other fiber.
+
+`--stats` says how often one worker heard for another, how much that brought, and how many signals
+were sent.
+
+### A fiber of one thread
+
+A fiber goes on wherever there is a worker for it, so foreign code that it calls before a
+wait and after may run on two threads. Some code cannot bear that: a library that keeps
+something for each thread, as OpenGL its current context, and one that has to be called on the
+process's first thread, as those of windows and events on some systems. For it a fiber asks to
+be *bound* (`Fiber.bound`, `fiber_bind`; `Fiber.bound` in `runtime/vm.h`), until the function that it gives is
+done:
+
+* **to the first thread** (`Main`), worker 0's. Other fibers run there too while the bound one
+  waits, and those that wait in the worker's queues are stolen as ever.
+* **to a thread of its own** (`Own`), where no other fiber comes. It is a worker's,
+  with a `VM`, a context and a piece of the nursery, that stops and is stopped as all are, but
+  the scheduler's queues do not know it (`world_lone`, `runtime/world.c`), and `Fiber.workers ()`
+  does not count it. It begins with the binding and ends with it, once what the fiber left in its context is over; its
+  `VM` is kept for the next. There are 256 at once at most.
+
+A bound fiber that is ready is in none of the scheduler's queues, from which anybody might take it,
+but in a list of its worker's (`Worker.bound`): whoever makes it ready puts it there by one
+exchange, and tells the worker, which wakes if it sleeps and ends its turn if it runs another
+fiber. Worker 0 looks there each time that it goes from one fiber to the next, before it asks the
+queues, or after them where the one that it had was bound too: so neither kind keeps the other
+waiting.
+
+What a program sees: each switch to such a fiber and from it is the wake of another thread, some
+tens of microseconds where a switch on a worker is a fraction of one. No fiber is bound that has not
+asked, the program's first neither. Its calls of foreign code are made one at a time with all others,
+but one that is declared `blocking` is made on its own thread, not a helper's, and beside the others'
+([ffi/contracts.md](ffi/contracts.md)). A fiber that it spawns is bound to nothing; one that nobody can wake any more is
+collected as any is, and its thread ends. The child of a fork has the thread that made it, which is its first and what its
+fiber is bound to, whichever it was. An image keeps no binding, and `Runtime.restore` is refused inside one.
+
+With one worker there is one thread, and a fiber that is bound is run as any other: `Main` is where it is
+anyway, and `Own` keeps no other fiber away. A `blocking` call of such a fiber is made in line there, and all wait for it.
 
 ### What is counted, and the events
 
@@ -1513,7 +1679,7 @@ GMP and of the general path of calls are the sums, taken while the world stands
 or once it has ended. `--stats` says beside them, for the stops of all the
 workers and of each: how many it made, how long it waited until all the others
 were outside, in all and at most, and how long the world stood; and how often
-and how long the others waited for it. A worker that was outside when it was
+and how long the others waited for it; and what [the queues](#the-schedulers-queues) did. A worker that was outside when it was
 asked is not one that was waited for.
 
 `runevm --events FILE` writes what happens in each worker, and when, into a
@@ -1532,7 +1698,8 @@ replaced (`Posix.Process.exec`) writes nothing, nor does the child of a fork.
 
 A line is the time in nanoseconds since the file was opened, the worker, the
 event, and what it is about. A fiber goes by its number, 0 the program's first
-and the others in the order in which they were spawned. Lines of one time, which
+and the others in the order in which they were spawned, where one worker spawned them:
+of several, each has 64 numbers at a time. Lines of one time, which
 a clock with steps of 100 ns gives to what several workers do one after the
 other, are in the order of the workers and not of what came first.
 
@@ -1545,8 +1712,10 @@ other, are in the order of the workers and not of what came first.
 | `collects`, `collected PASS BYTES` | a pass of the collector (`minor`, `full`, or a `mark`ing slice), and the bytes in the heap after it |
 | `spawns F`, `ends F` | a fiber is made, and is over |
 | `ready F` | it may run: it was made, or what it waited for is there, or its turn is over |
+| `steals F K` | the worker had none, and takes F out of the queues of worker K, and with it perhaps half of what waits there |
 | `runs F`, `leaves F STATE` | the worker runs it, and does no more: it is `ready` again, `yields`, is `parked` in a wait, `waits` for a suspension, `asks` for something outside the program or `pauses` until an interrupt |
 | `sleeps`, `wakes` | the worker has no fiber to run |
+| `hears K N` | it has looked in the context of worker K, which is in C for long, and N things were over there ([The watchdog](#the-watchdog)) |
 | `submits OP`, `completes OP` | an operation is given to the system, and is over (`read`, `accept`, ...; `runtime/io_ops.h`) |
 
 While events are written compiled code switches fibers in C and not in line,
@@ -1687,6 +1856,20 @@ for the next wait, which a `fiber_interrupt` of any other sets. A fiber that
 computes is cut by the first two, at its next call or jump back; the third
 waits until it waits, so that code that was not written for an exception at
 any point of its has none but where it gives the worker away.
+
+Of several workers any may interrupt a fiber that another runs, or is about to.
+It puts the kind into the fiber and only then looks who runs it, and tells that worker to
+look there at its next poll (`world_looks`); a worker that takes a fiber up says
+first that it runs it and then looks what is pending in it. So
+one of the two sees the other, and an interrupt goes where its fiber goes
+(`tests/fibers/moves.sml`). The user's is given and raised with the scheduler's lock:
+what a fiber raises, having seen the flag itself, another worker that finds the flag
+at that moment would else leave waiting for it as well, to end the program as the fiber
+ends (`tests/fibers/onceonly.sml`, and `tests/runtime/stop_test.c`, which holds the
+other worker at that moment). And the system gives its signal to the process's first
+thread, so a wait in place that it ends there, for a key of a terminal (`term_read`) or in
+a `pause` in a function that C has called, is ended on another worker's by the signal of
+*The watchdog* (`fiber_rests`, `tests/fibers/paused.sml`).
 
 `fiber_cut` ends the wait of a fiber that does not mask it (`Fiber.state`):
 
@@ -2306,6 +2489,22 @@ has, by a reader or a writer that uses its own stream, is told so by an
 exception, as is one that would have to wait in a function that foreign code
 called back.
 
+A fiber that nothing can wake any more goes with a collection (*Fibers*), and
+the lock that it had stays held. What the lock guards was left half done, as a
+stream is in the middle of a read; and without the collection the fiber would
+have waited for good, with the lock, so nothing depends on when one comes. Who
+wants the lock waits, and can be interrupted; where nobody else can go on, the
+program says that no fiber can run.
+
+Among several workers the word is changed by one compare-and-swap, which is all
+that a lock costs where nobody waits for it. A line is made, joined and left with the scheduler's
+lock ([What the workers share](#what-the-workers-share)), and while there is one
+nobody changes the word without that.
+
+A lock stays its fiber's when a collection drops that fiber, which nothing could
+have woken: who waits for the lock waits, and is told of the deadlock once nothing
+else can run, as they would be had no collection come.
+
 ## The machine
 
 `Runtime.processors` answers how many processors the program may use at
@@ -2807,11 +3006,26 @@ Windows 11 (22000) on a busy machine, so they compare and no more.
 * *A pipe* that `_pipe` makes, or that was inherited, cannot be overlapped, and
   a thread in a read of it holds up every other call on that end, also one
   that asks whether there is something, and its closing. So a thread of the
-  system's pool reads it for the context, `sys_poll` takes such an end for
-  empty meanwhile, and an `IO_CLOSE` calls the thread off first; who closes it
-  past the interface waits for a byte. `sys_pipe_kept` makes a pipe whose ends
-  that this process keeps are overlapped, and the other one as a child expects
-  it.
+  system's pool reads it for the context, and `IO_CLOSE` calls the thread off
+  first; who closes it past the interface waits for a byte. `sys_pipe_kept`
+  makes a pipe whose ends that this process keeps are overlapped, and the other
+  one as a child expects it.
+* *One thread has such an end at a time* (`End`, `sys_win.c`), whichever
+  context's, and whoever asks has it too, for as long as that takes: between a
+  look at whether it is free and the question another might begin a read, and
+  the question would wait for the read's end, on a worker. Who finds it taken
+  comes again after 10 ms, and `sys_poll` takes it for not ready. The end is
+  what Windows has one lock for: the descriptors that are duplicates are one,
+  so are the standard output and the standard error that go to one pipe, and so
+  are both ways of a pipe that is open for both.
+* *A pipe that is read and written by one descriptor* could never be written
+  while a thread waits in a read of it. No thread does: the end is looked into
+  every 10 ms, and a write comes in between. A write that waits for room keeps
+  the reads away until it is over: where both sides write more than the pipe
+  holds before they read, they wait for each other. A standard input that is
+  open for both, as some programs start their children, is read by a thread
+  that waits, where the standard output and error are not the same end, until
+  the program writes to it as well.
 * *A console* is read by a thread too, by a handle of the context's own, that
   goes when a read is given up: the console goes on with that read, and gives
   it the next line. What was typed of a line that nobody has ended goes with
@@ -2855,9 +3069,11 @@ rest had wrong or open, and that a context has not:
 
 What it does not settle: a context whose owner runs on without looking. It
 hears of a wake, a completion and a close only when it next calls
-`io_wait`, so a program that computes for a second holds up a close of a
-socket it used. Another thread cannot take over its set or its ring; what a
-watchdog does about it is M15's.
+`io_wait`, so an owner that computes for a second holds up a close of a
+socket it used. Another thread may look in its place only while the owner is
+known to stay away (`io_look_for`), and with the ring only what the owner's thread itself has the
+kernel bring (`io_alerted`): that is how the VM's watchdog serves a worker that is in C for long
+([The watchdog](#the-watchdog)).
 
 ### Fork
 
@@ -2902,9 +3118,9 @@ that has none finds some, and how it sleeps and is woken, is a module of its
 own, `runtime/scheduler.c` (`runtime/scheduler.h`), which knows nothing of a
 VM, a heap or a value: a task is a `SchedTask` in something of the caller's,
 a worker is a number, and a sleep and a message are two functions of the
-caller's. **No VM is made with it yet**: the workers of the concurrent-runtime
-roadmap are connected to it by the second half of its M15. A program with one
-worker does not come here then either, and keeps the plain queue of
+caller's: for the workers of a program the context of their operations
+(`sleeps` and `wakes`, `runtime/fiber.c`; [Workers](#workers)). A program with one
+worker does not come here, and keeps the plain queue of
 `runtime/fiber.c`, with its order and its counts.
 
 **Where a task waits its turn.** A worker has a *slot* for the task that was
@@ -2964,7 +3180,8 @@ So a task that waits is first made known to who will wake it and then put
 away, its context saved and its worker off its stack, and only then does the
 worker let go of it (`sched_leaves`). One that is woken before that is put in
 no queue by who wakes it: each of the two writes the task's word by one
-exchange, and the second puts it in a queue. A task that is made ready twice
+exchange, and the second puts it in a queue. The task that a program begins
+with came from no queue, and is said to be its worker's (`sched_holds`). A task that is made ready twice
 ends the process, since two then believe that it is theirs.
 
 **The rest of the caller's.** While all workers stand still `sched_each`
@@ -2987,7 +3204,8 @@ as its sleep ends, since it is counted as asleep a little longer than it
 sleeps, and one whose last look finds a task was counted and never slept.
 
 `sched_counts` says what was done: tasks, steals, looks at
-other workers, sleeps, messages, and messages for nothing.
+other workers, sleeps, messages, and messages for nothing (`runevm --stats`,
+[What is counted](#what-is-counted-and-the-events)).
 
 **What it is held to.** The rule by which workers sleep and are woken is
 `allcheck` of `tests/concurrency/models/Park.tla`, and what a context of
@@ -3062,7 +3280,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--slice`, `--quantum`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--slice`, `--quantum`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time

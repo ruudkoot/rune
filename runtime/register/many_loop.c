@@ -3,7 +3,8 @@
    (reg_loop.h) and words (loop_words.h), with the accesses of what workers
    share as value.h gives them, not plain. A poll is a place where the worker
    may be stopped, and a primitive that touches more than the heap and what
-   the worker has to itself is called with the scheduler's lock.
+   the worker has to itself is called with the scheduler's lock. A turn needs
+   no lock.
 
    There is no JIT here yet (M17), so that the loop ends where the program
    does. */
@@ -28,9 +29,12 @@ static int reg_poll_many(VM *vm, uint32_t len, int call) {
         world_safepoint(vm);
         if (!vm_asked(vm)) return 0;
     }
-    world_take(vm);
+    /* a wait that a print left, which is in a line of the file's, and a limit,
+       which is the program's; the user's interrupt takes the lock itself */
+    int locks = fiber_pending(vm->fiber) & (PENDING_BEHIND | PENDING_LIMITS);
+    if (locks) world_take(vm);
     int r = reg_poll_slow(vm, len, call);
-    world_give(vm);
+    if (locks) world_give(vm);
     return r;
 }
 
@@ -51,6 +55,12 @@ static int prim_needs(int p) {
     case PRIM_real_get_round: case PRIM_real_set_round: case PRIM_sys_errno:
     case PRIM_rt_clock_ns: case PRIM_time_now: case PRIM_rt_version:
     case PRIM_shm_load32: case PRIM_shm_store32: case PRIM_shm_fence:
+    case PRIM_fiber_self: case PRIM_fiber_local_set: case PRIM_rt_raise_mark:
+    case PRIM_rt_max_length: case PRIM_posix_const: case PRIM_posix_getpid:
+    case PRIM_rt_interrupt_mask:   /* (which takes the lock where it has to, as those after it do) */
+    case PRIM_fiber_wait: case PRIM_fiber_wait_park: case PRIM_fiber_wait_until: case PRIM_fiber_wait_unpark: case PRIM_fiber_yield:
+    case PRIM_fiber_spawn: case PRIM_fiber_end: case PRIM_lock_try: case PRIM_lock_take: case PRIM_lock_give:
+    case PRIM_foreign: case PRIM_foreign_callback: case PRIM_foreign_blocking: case PRIM_address_of: case PRIM_address_adopt: case PRIM_address_call:
         return PRIM_ALONE;
     case PRIM_rt_bytes: case PRIM_rt_objects: case PRIM_rt_instructions: case PRIM_rt_live: case PRIM_rt_heap_size:
     case PRIM_rt_limit_heap: case PRIM_rt_limit_stack: case PRIM_rt_share:

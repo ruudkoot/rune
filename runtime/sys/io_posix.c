@@ -20,6 +20,7 @@
 #if defined(__linux__)
 #include "io_posix.h"
 
+#include <poll.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/syscall.h>
@@ -53,6 +54,7 @@ static int epoll_open(Io *io) {
     Epoll *p = io->own;
     struct epoll_event e;
     p->set = epoll_create1(EPOLL_CLOEXEC);
+    p->by_ms = UNDER_TSAN;   /* (which knows epoll_wait) */
     p->bell = p->set < 0 ? -1 : eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     /* each ring is an event of its own, so the bell is never read */
     e.events = EPOLLIN | EPOLLET;
@@ -276,9 +278,13 @@ static int epoll_sleep(Io *io, int64_t ns) {
     return 0;
 }
 
+static int epoll_comes(const Io *io) {
+    struct pollfd q = { .fd = ((const Epoll *)io->own)->set, .events = POLLIN, .revents = 0 };
+    return poll(&q, 1, 0) > 0 ? IO_OVER : 0;   /* (the set is ready while something in it is, and tells of it once more) */
+}
 static const IoBackend epoll = {
     "epoll", sizeof(Epoll), sizeof(EpollOp), epoll_open, epoll_close, epoll_close, epoll_start, epoll_cancel, epoll_sleep,
-    epoll_wake, NULL, NULL, NULL
+    epoll_wake, NULL, NULL, NULL, epoll_comes, NULL
 };
 const IoBackend *const io_backends[] = { &io_uring, &epoll, NULL };
 #else

@@ -193,7 +193,7 @@ static int late_wait(Io *io, int64_t ns) {
 
 static const IoBackend late = {
     "late", sizeof(LateIo), sizeof(LateOp), late_open, late_close, late_forked, late_start, late_cancel, late_wait,
-    epoll_wake, late_flush, late_release, NULL
+    epoll_wake, late_flush, late_release, NULL, NULL, NULL
 };
 const IoBackend *const io_backends[] = { &io_uring, &epoll, &late, NULL };
 #endif

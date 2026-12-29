@@ -28,6 +28,7 @@ enum {
     TOPO_MACHINE, TOPO_KINDS
 };
 const char *topo_kind_name(int kind);
+int topo_kind(const char *name);    /* -1: none is called so */
 
 /* A set of hardware threads (or of memory nodes) by the system's numbers:
    Topology.words words of 64 bits. */
@@ -157,6 +158,15 @@ void topo_plain(Topology *t, int threads, int what);
    the usable set, or with cores the cores that have one, and no more than
    the quota rounded up; at least 1. */
 int topo_processors(const Topology *t, int cores);
+/* The same of the machine that the program runs on, as it is now. */
+int topo_processors_now(int cores);
+/* Where each of n workers is to stay, the usable threads of one group of a
+   kind (D22). A worker has a hardware thread's group, and the threads are gone
+   through in the tree's order, the first usable one of every core before any
+   core's second, and from the beginning again where there are more workers. 0,
+   or -1 where a usable thread is in no group of the kind. Of a topology that
+   was read with TOPO_ALL. */
+int topo_spread(Topology *t, int kind, int n, TopoSet *sets);
 
 /* The machine the program runs on. t is made here, and has a hardware thread
    at least: a system that says nothing has one. */

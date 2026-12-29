@@ -115,10 +115,14 @@ sig
      `invoke` and `invokeDeferred` of it make the call on another thread of
      the process where the program has more than one fiber: the fiber that
      asked waits for its end, and the others run. A call that is not
-     declared so runs on the thread of the fibers, and all of them wait
-     until it returns. That is right for one that is short, which costs
-     less so, and needed for one that has to be made on the program's first
-     thread or that calls back.
+     declared so runs on the thread of the fiber, and until it returns no
+     other runs there: with one worker (`Fiber.workers`) all of them wait, and
+     with several the others that call foreign code, which is done one at a
+     time. That is right for one that is short, which costs less so, and
+     needed for one that calls back.
+
+     A fiber that is bound to a thread (`Fiber.bound`) makes the call on that
+     one, declared or not.
 
      A callback entered from such a call gives its failure value, whichever
      thread runs it, and `callbackStatus` counts it. The errors captured are

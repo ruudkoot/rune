@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -26,11 +27,14 @@ struct SysThread {
     void *arg;
     jmp_buf begun;
     sigset_t before;   /* the signals held back where it was started */
+    int alone;         /* nobody joins it: sys_thread_ends */
 };
 
 static void *begin(void *arg) {
     SysThread *t = arg;
+    (void)sys_thread_stays(NULL, 0);
     if (setjmp(t->begun) == 0) t->run(t, t->arg);
+    if (t->alone) free(t);
     return NULL;
 }
 
@@ -40,6 +44,7 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
     if (!t) { errno = ENOMEM; return NULL; }
     t->run = run;
     t->arg = arg;
+    t->alone = 0;
     int e = pthread_attr_init(&a);
     if (e == 0) {
         e = pthread_attr_setstacksize(&a, stack);
@@ -61,6 +66,11 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 }
 
 void sys_thread_exit(SysThread *self) { longjmp(self->begun, 1); }
+void sys_thread_ends(SysThread *self) {
+    self->alone = 1;
+    pthread_detach(pthread_self());
+    longjmp(self->begun, 1);
+}
 
 int sys_thread_join(SysThread *t) {
     int e = pthread_join(t->thread, NULL);
@@ -71,6 +81,32 @@ int sys_thread_join(SysThread *t) {
 
 void sys_thread_forget(SysThread *t) { free(t); }
 void sys_thread_hears(SysThread *self) { pthread_sigmask(SIG_SETMASK, &self->before, NULL); }
+
+/* SIGURG, which nobody misses: it is ignored where nobody asks for it, and
+   is there for a socket's urgent data, which few programs want to hear of by a
+   signal. One that does keeps it, and so do those that this one starts: a
+   handler of ours is none of theirs */
+uint64_t sys_thread_me(void) { return (uint64_t)(uintptr_t)pthread_self(); }
+static void (*alerts)(void);   /* atomic */
+static void alerted(int sig) {
+    int e = errno;
+    (void)sig;
+    sys_alerted();
+    __atomic_load_n(&alerts, __ATOMIC_SEQ_CST)();
+    errno = e;
+}
+int sys_alert(uint64_t thread, void (*f)(void)) {
+    struct sigaction a;
+    if (sigaction(SIGURG, NULL, &a) != 0 || (a.sa_flags & SA_SIGINFO)) return 0;
+    if (a.sa_handler == SIG_DFL) {
+        __atomic_store_n(&alerts, f, __ATOMIC_SEQ_CST);
+        a.sa_handler = alerted;
+        a.sa_flags = SA_RESTART | SA_ONSTACK;   /* (foreign code may be on a small stack of its own, and have given the thread one for this) */
+        sigemptyset(&a.sa_mask);
+        if (sigaction(SIGURG, &a, NULL) != 0) return 0;
+    } else if (a.sa_handler != alerted) return 0;
+    return pthread_kill((pthread_t)(uintptr_t)thread, SIGURG) == 0;
+}
 
 struct SysLock { pthread_mutex_t m; };
 struct SysCond { pthread_cond_t c; };
@@ -83,6 +119,7 @@ SysLock *sys_lock_new(void) {
 void sys_lock_free(SysLock *l) { if (l) { pthread_mutex_destroy(&l->m); free(l); } }
 void sys_lock_take(SysLock *l) { pthread_mutex_lock(&l->m); }
 void sys_lock_give(SysLock *l) { pthread_mutex_unlock(&l->m); }
+void sys_thread_rests(void) { (void)sched_yield(); }
 
 SysCond *sys_cond_new(void) {
     SysCond *c = malloc(sizeof *c);

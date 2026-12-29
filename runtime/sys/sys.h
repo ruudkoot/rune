@@ -206,11 +206,20 @@ int sys_kill_group(int64_t pid, int signal);
 struct Topology;
 int sys_topology(struct Topology *t, int what);
 char *sys_topology_file(const char *root, const char *path);
+/* The calling thread runs on the hardware threads of a set alone from here on
+   (Topology.words words, by the system's numbers), or, where set is NULL, on
+   those that the process had before any of its threads was held to a set. A
+   thread that begins and a program that is started have those too, whichever
+   thread starts them. 0, or -1: ENOSYS, no thread of this system's can be
+   held so */
+int sys_thread_stays(const uint64_t *set, size_t words);
 int sys_alarm(int seconds);
 /* what sys_alarm does once its time has come, now: the process ends as by
    SIGALRM, unless it was started to ignore that */
 void sys_alarm_rings(void);
-int sys_pause(void);
+/* Until a signal has come that the program catches: not one of the runtime's
+   own (sys_alert). interrupt is as in sys_poll. */
+int sys_pause(const volatile int *interrupt);
 /* End the process at once with the status, flushing nothing and running
    nothing registered to run at exit (Posix.Process.exit). */
 void sys_exit_now(int status);
@@ -490,12 +499,12 @@ int sys_random(void *out, size_t n);
    sys_term_read: at most n bytes typed, as UTF-8, waiting at most ms
    milliseconds (-1: as long as it takes); 0 when the time is up or a
    resize or the user's interrupt ended the wait, -2 at the end of the
-   input, -1 and the error. */
+   input, -1 and the error. interrupt is as in sys_poll. */
 int sys_term_size(int fd, int *cols, int *rows);
 int64_t sys_term_resizes(void);
 int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet);
 int sys_term_leave(void);
-int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms);
+int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt);
 
 /* Memory for the heap (runtime/gc/chunk.c): sys_mem_reserve gives size
    bytes at an address aligned to align (a power of two, a multiple of the
@@ -676,6 +685,9 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 /* ends the calling thread, which self is, where it stands: no frame of it
    is unwound */
 void sys_thread_exit(SysThread *self);
+/* the same of a thread that nobody joins, which gives back what it was itself:
+   for a thread whose maker has come back from sys_thread_start */
+void sys_thread_ends(SysThread *self);
 /* waits for the thread to end and gives back what it was: 0, or -1 */
 int sys_thread_join(SysThread *t);
 /* the same in the child of a fork, where the thread is not */
@@ -683,6 +695,16 @@ void sys_thread_forget(SysThread *t);
 /* the calling thread, which self is and which runs a program: signals are
    delivered to it as to the one that started it */
 void sys_thread_hears(SysThread *self);
+/* the calling thread, for sys_alert */
+uint64_t sys_thread_me(void);
+/* f called in that thread, wherever it is, by a signal's handler; a call of
+   the system's that it is in goes on after that where the signal lets it, and
+   else ends as signals end it. 0: the program has said for itself what that
+   signal is to do, or the system has none */
+int sys_alert(uint64_t thread, void (*f)(void));
+/* what that handler says of itself, for the calls of this layer that any
+   signal ends (POSIX): the calling thread was in it */
+void sys_alerted(void);
 
 /* What threads wait for each other by. NULL where there is no memory. A
    lock is held by one thread at a time, which does not take it twice. */
@@ -691,6 +713,9 @@ SysLock *sys_lock_new(void);
 void sys_lock_free(SysLock *l);
 void sys_lock_take(SysLock *l);
 void sys_lock_give(SysLock *l);
+/* The caller's processor given to another thread, if one is to run: for a wait
+   of so few instructions of that one's that a lock is not worth it */
+void sys_thread_rests(void);
 /* A condition: sys_cond_wait lets go of the lock, sleeps until another
    thread signals, or for no reason, and takes the lock again. */
 typedef struct SysCond SysCond;

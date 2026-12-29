@@ -7,6 +7,7 @@
    last minor collection, whose fill has no barrier (gc.born). */
 #include "gc/gc.h"
 #include "fiber.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -249,16 +250,11 @@ static void minor_stack(VM *vm, size_t low) {
    ran, were given a value or were made since the last minor collection;
    no other holds anything young */
 static void promote_root(VM *vm, Value *v) { (void)promote_value(vm, v); }
-static void minor_fibers(VM *vm) {
-    Fibers *s = &vm->shared->sched;
-    gc_fiber_values(vm, vm->fiber, promote_root);
-    if (!s->ntouched) return;
-    FiberWalk w;
-    fiber_walk_begin(vm, &w);
-    for (size_t i = 0; i < s->ntouched; i++) {
-        Fiber *f = s->touched[i];
+static void minor_touched(VM *vm, const Fiber *runs, FiberList *l) {
+    for (size_t i = 0; i < l->n; i++) {
+        Fiber *f = l->of[i];
         f->touched = 0;
-        if (f == w.runs || f->state >= FIBER_ENDED) continue;
+        if (f == runs || f->state >= FIBER_ENDED) continue;
         gc_fiber_values(vm, f, promote_root);
         fiber_walk_in(vm, f);
         size_t low = vm_frames_low(vm);
@@ -266,7 +262,16 @@ static void minor_fibers(VM *vm) {
         vm_frames_mark_low(vm, vm_frame_id(vm));
         fiber_walk_out(vm, f);
     }
-    s->ntouched = 0;
+    l->n = 0;
+}
+static void minor_fibers(VM *vm) {
+    Fibers *s = &vm->shared->sched;
+    gc_fiber_values(vm, vm->fiber, promote_root);
+    if (!vm->own && !s->touched.n) return;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
+    if (!vm->own) minor_touched(vm, w.runs, &s->touched);
+    else FOR_WORKERS(vm, k) minor_touched(vm, w.runs, &k->own->touched);   /* (whoever let it go has it on its own) */
     fiber_walk_end(vm, &w);
 }
 

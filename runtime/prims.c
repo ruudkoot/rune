@@ -1241,7 +1241,7 @@ static int p_posix_pipe(VM *vm) {
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
 /* the flag a wait of the system layer looks at, where the program catches
    the user's interrupt: its first worker's, which the handler sets */
-static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->shared->workers->interrupt : NULL; }
+static const volatile int *wait_flag(const VM *vm) { return fiber_told(&vm->shared->sched.catches) ? &vm->shared->workers->interrupt : NULL; }
 /* an interrupt ended a wait in place (EINTR): whether it is the running
    fiber's to raise. Where not, the wait goes on, the mask holding it or the
    fiber it is for having been told */
@@ -1250,7 +1250,7 @@ static int wait_cut(VM *vm) { fiber_interrupt_found(vm); return vm_interrupted(v
 static int64_t read_in_c(VM *vm, int fd, char *buf, int64_t n) {
     const volatile int *flag = wait_flag(vm);
     int64_t got;
-    IN_C(vm, got = sys_read_fd(fd, buf, n, flag));
+    IN_C_LONG(vm, got = sys_read_fd(fd, buf, n, flag));
     return got;
 }
 static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
@@ -1350,19 +1350,22 @@ static IoOp *op_of(VM *vm, int kind, Obj *o, char *buf, int64_t n) {
     return op;
 }
 /* sys_write_fd of the string s from its byte `from` on. Among several workers
-   it is made in C, of a large string where it lies and of a copy else */
+   it is made in C, of a large string where it lies and of a copy else, and
+   without the lock: who reads the other end may need it */
 static int64_t write_of(VM *vm, int fd, Obj *s, int64_t from) {
-    char *bytes = obj_bytes(s) + from, copy[8192];
+    char *bytes = obj_bytes(s) + from, few[8192], *copy = few;
     int64_t n = obj_length(s) - from, r;
     if (!worlds(vm)) return sys_write_fd(fd, bytes, n);
     size_t pin = vm_hold(vm, s);
     if (!pin) {
-        if (n > (int64_t)sizeof copy) return sys_write_fd(fd, bytes, n);
-        memcpy(copy, bytes, (size_t)n);
-        bytes = copy;
+        if (n > (int64_t)sizeof few && !(copy = malloc((size_t)n))) vm_no_memory(vm, "bytes to write");
+        bytes = memcpy(copy, bytes, (size_t)n);
     }
-    IN_C(vm, r = sys_write_fd(fd, bytes, n));
+    IN_C_LONG(vm, r = sys_write_fd(fd, bytes, n));
+    int e = sys_errno();
     vm_let_go(vm, pin);
+    if (copy != few) free(copy);
+    sys_set_errno(e);
     return r;
 }
 /* posix_write by a fiber. As a write in place it is over when all of the
@@ -1433,7 +1436,7 @@ static int p_posix_lseek(VM *vm) {
     return ret(vm, 3, mk_int(sys_lseek_fd((int)val_imm(ARG(2)), val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); IN_C(vm, x = sys_fsync((int)x)); return ret(vm, 1, mk_int(x)); }
+static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); IN_C_LONG(vm, x = sys_fsync((int)x)); return ret(vm, 1, mk_int(x)); }
 
 static int p_posix_fcntl(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_fcntl");
@@ -1447,7 +1450,7 @@ static int p_posix_ftruncate(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "posix_ftruncate");
     int64_t fd = val_imm(ARG(1)), size = val_imm(ARG(0));
     int r;
-    IN_C(vm, r = sys_ftruncate((int)fd, size));
+    IN_C_LONG(vm, r = sys_ftruncate((int)fd, size));
     return ret(vm, 2, mk_int(r));
 }
 
@@ -2516,14 +2519,16 @@ static int read_until(VM *vm, OpenFile *f, int prim, int line, size_t *n) {
     int ends = file_ended(vm);
     *n = 0;
     if (!f) return 0;
+    uint32_t turn = f->turn;
     for (size_t seen = 0;;) {
+        if (f->turn != turn) { turn = f->turn; seen = 0; }   /* (others took of what was seen) */
         *n = f->nin - f->in_at;
         const char *end = line && *n > seen ? memchr(f->in + f->in_at + seen, '\n', *n - seen) : NULL;
         if (end) *n = (size_t)(end - (f->in + f->in_at)) + 1;
         if (end || ends) return 0;
-        /* (a function that C called back waits in place, and another worker's fiber may take of what was seen) */
-        seen = worlds(vm) && !fiber_may_wait(vm) ? 0 : *n;
+        seen = *n;
         int64_t k = file_more(vm, f, fiber_may_wait(vm));
+        if (k == FILE_AGAIN) continue;
         if (k == FILE_WAITS) {
             int r = file_reads(vm, f, prim, 4096);
             if (r > 0) return r;
@@ -2562,7 +2567,7 @@ static int read_line(VM *vm, OpenFile *f, int prim, int arity) {
    the heap can make, is Size: before anything is read where f is a file
    whose length can be told, else once the bytes are read (read_undone). */
 static int read_all(VM *vm, OpenFile *f, int prim, int arity) {
-    int64_t left = f && !fiber_came(vm) ? file_left(f) : -1;
+    int64_t left = f && !fiber_came(vm) ? file_left(vm, f) : -1;
     if (left > MAX_STRING || (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)left))) return raise_with(vm, arity, EXN_SIZE);
     size_t n;
     int r = read_until(vm, f, prim, 0, &n);
@@ -2579,6 +2584,7 @@ static int p_input_all(VM *vm) { return read_all(vm, file_standard(vm, 0), PRIM_
 static OpenFile *file_of(VM *vm, Value h, const char *prim) {
     check_tag(vm, h, T_INT, prim);
     OpenFile *f = vm_file(vm, (uint64_t)val_imm(h));   /* (of a negative one, none) */
+    if (f && f->busy) file_rests(vm, f);               /* (after which an argument that is no number may lie elsewhere) */
     return f && f->fd >= 0 ? f : NULL;
 }
 static int p_file_open(VM *vm) {
@@ -2676,7 +2682,7 @@ static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_
     if (!f || n == 0) return -1;
     char *buf = block;
     if (k && (uint64_t)n > room) {
-        if (file_left(f) >= 0) return -1;
+        if (file_left(vm, f) >= 0) return -1;
         buf = read_buffer(&n);
         if (!buf) return raise_with(vm, 2, EXN_SIZE);
     }
@@ -2721,7 +2727,7 @@ static int p_file_read_vec(VM *vm) {
        grows gives the rest to the next read -- and the heap is asked for it
        before the read. Bytes read that the heap then cannot hold are Size,
        a file put back, what came of a pipe lost (read_undone). */
-    int64_t left = n > READ_FIRST ? file_left(f) : -1;
+    int64_t left = n > READ_FIRST ? file_left(vm, f) : -1;
     if (left > 0 && left < n) n = left;
     if (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
     char *buf = read_buffer(&n);
@@ -2761,7 +2767,7 @@ static int p_file_try_write(VM *vm) {
 static int p_file_avail(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_avail");
     if (!f) return ret(vm, 1, mk_int(0));
-    return ret(vm, 1, mk_int(file_left(f)));
+    return ret(vm, 1, mk_int(file_left(vm, f)));
 }
 
 static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->fiber->io_errno)); }
@@ -2770,7 +2776,7 @@ static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->fiber->io_errno))
    has positions, or an invalid handle). */
 static int p_file_tell(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_tell");
-    int64_t here = f ? file_tell(f) : -1;
+    int64_t here = f ? file_tell(vm, f) : -1;
     if (here < 0) vm->fiber->io_errno = errno;
     return ret(vm, 1, mk_int(here < 0 ? -1 : here));
 }
@@ -2836,7 +2842,7 @@ static void free_array(char **a) {
    ends if it was spawned (fiber_end) */
 static int p_posix_fork(VM *vm) {
     check_obj(vm, ARG(0), K_CLOSURE, "posix_fork");
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
+    if ((!worlds(vm) && foreign_live(vm->shared->foreign)) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     int emulated = vm->shared->emulate_fork || !sys_has_fork();
     int w = files_first(vm, PRIM_posix_fork, emulated ? FILES_STREAMS : 0);
     if (w) return w;
@@ -2844,8 +2850,14 @@ static int p_posix_fork(VM *vm) {
     /* the other workers stand still, out of their contexts too: what the
        child has is a copy of all that they had. (Nobody writes to a file
        between the question above and this: each needs the lock that this
-       worker has.) */
+       worker has. Foreign code has one of its own, and is asked after here.) */
     world_stopped(vm);
+    if (worlds(vm) && foreign_live(vm->shared->foreign)) {
+        world_go(vm);
+        vm->fiber->io_errno = EBUSY;
+        sys_set_errno(EBUSY);
+        return ret(vm, 1, mk_int(-1));
+    }
     world_quiet(vm);
     if (emulated) {
         int64_t child = vm_fork(vm);
@@ -3724,13 +3736,17 @@ static int p_rt_linked_units(VM *vm) {
    exception kept before the handler is installed; false where the system
    has no interrupt to catch */
 static int p_rt_interrupt_catch(VM *vm) {
-    Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
-    vm->interrupt_exn = e;
-    vm->shared->sched.catches = vm->fiber;   /* the last that asks (D53) */
+    (void)check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
+    int among = worlds(vm);
+    if (among) world_take(vm);   /* (the one that asked before may be ending, which lets go of it: catches_no_more) */
+    vm->interrupt_exn = val_ptr(ARG(0));
+    fiber_tells(&vm->shared->sched.catches, vm->fiber);   /* the last that asks (D53) */
     /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B);
        of the program's first worker, whichever asks */
     VM *first = vm->shared->workers;
-    return ret(vm, 1, mk_bool(sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first) == 0));
+    int caught = sys_interrupt_catch(&first->interrupt, &first->stack_room, &first->alloc_limit, fiber_interrupted, first) == 0;
+    if (among) world_give(vm);
+    return ret(vm, 1, mk_bool(caught));
 }
 
 /* rt_uncaught f: what an uncaught exception leaves to be run (vm_last_words) */
@@ -3742,11 +3758,13 @@ static int p_rt_uncaught(VM *vm) {
 }
 
 /* rt_interrupt_mask b: the mask set, what it was given back; an interrupt
-   that waited for the mask raised here, as the mask goes */
-static int p_rt_interrupt_mask(VM *vm) {
-    check_tag(vm, ARG(0), T_CON0, "rt_interrupt_mask");
+   that waited for the mask raised here, as the mask goes. A worker of several
+   takes the scheduler's lock for it only where something waits: what comes
+   once that was asked is seen by the next poll, which reads the mask set here */
+static int mask_set(VM *vm) {
     int was = vm->fiber->interrupt_mask;
-    vm->fiber->interrupt_mask = val_imm(ARG(0)) != 0;
+    fiber_masks(vm->fiber, val_imm(ARG(0)) != 0);
+    if ((fiber_pending(vm->fiber) & PENDING_TURN) && !vm->fiber->interrupt_mask) fiber_mask_goes(vm);
     vm_limit_mask(vm, vm->fiber->interrupt_mask);
     /* a limit's exception that waited for the mask first, then the user's
        interrupt, which another worker may be about to find */
@@ -3754,6 +3772,20 @@ static int p_rt_interrupt_mask(VM *vm) {
     if (vm_limit_due(vm)) { vm->sp -= 1; return vm_limit_raise(vm); }
     if (vm_interrupted(vm)) { vm->sp -= 1; return vm_interrupt(vm); }
     return ret(vm, 1, mk_bool(was));
+}
+static int p_rt_interrupt_mask(VM *vm) {
+    check_tag(vm, ARG(0), T_CON0, "rt_interrupt_mask");
+    if (!worlds(vm)) return mask_set(vm);
+    if (!((vm_asked(vm) | vm_asked(vm->shared->workers)) & (1 | INTERRUPT_PENDING)) && !(fiber_pending(vm->fiber) & ~(PENDING_TURN | PENDING_LATE))) {
+        int was = vm->fiber->interrupt_mask;
+        fiber_masks(vm->fiber, val_imm(ARG(0)) != 0);
+        if ((fiber_pending(vm->fiber) & PENDING_TURN) && !vm->fiber->interrupt_mask) fiber_mask_goes(vm);
+        return ret(vm, 1, mk_bool(was));
+    }
+    world_take(vm);
+    int r = mask_set(vm);
+    world_give(vm);
+    return r;
 }
 
 /* rt_interrupt_is e: whether e is of the constructor of the exception
@@ -3968,7 +4000,9 @@ static int p_term_read(VM *vm) {
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     int64_t fd = val_imm(ARG(2)), us = val_imm(ARG(0)), got = 0;
-    if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, us));
+    const volatile int *flag = fiber_rests(vm, 1);
+    if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, us, flag));
+    (void)fiber_rests(vm, 0);
     if (got == 0 && wait_cut(vm)) {
         free(buf);
         vm->sp -= 3;
@@ -3991,12 +4025,8 @@ static int p_rt_clock_ns(VM *vm) { return ret(vm, 1, mk_int(sys_clock_ns())); }
    use of it is then what it was */
 static int p_rt_processors(VM *vm) {
     if (vm->shared->processors <= 0) {
-        int cores = vm->shared->processors == PROCESSORS_CORES;
         files_flush(vm);   /* where C has no memory the reading ends the process itself (topo_room) */
-        Topology t;
-        topo_read(&t, cores ? TOPO_CORES : TOPO_USABLE);
-        vm->shared->processors = topo_processors(&t, cores);
-        topo_free(&t);
+        vm->shared->processors = topo_processors_now(vm->shared->processors == PROCESSORS_CORES);
     }
     return ret(vm, 1, mk_int(vm->shared->processors));
 }
@@ -5025,6 +5055,17 @@ static int p_net_wait(VM *vm) {
         if (wait_cut(vm)) { vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
+/* among several workers a thread that waits in place for a poller's sockets
+   (a function that C called back) waits for the poller's own descriptor or a moment,
+   and never by the poller, which another fiber may close meanwhile or give one
+   more */
+static void poller_looked(VM *vm, int p, int64_t left) {
+    int h, ev, n = sys_net_poller_waits_for(p, &h, &ev, 1);
+    const volatile int *flag = wait_flag(vm);
+    if (left < 0 || left > 20000) left = 20000;
+    if (n == 1) IN_C_LONG(vm, (void)sys_net_wait(h, ev, left, flag));
+    else IN_C_LONG(vm, sys_time_sleep(left < 1000 ? left : 1000));
+}
 static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_new(net_int(vm, ARG(0), "net_poller_new")))); }
 static int p_net_poller_ctl(VM *vm) {
     int p = net_int(vm, ARG(3), "net_poller_ctl"), h = net_int(vm, ARG(2), "net_poller_ctl");
@@ -5049,6 +5090,7 @@ static int p_net_poller_wait(VM *vm) {
         if (!fiber_came(vm)) ARG(0) = mk_int(us < 0 || us >> 50 ? -1 : start + 1000 * us);
         int64_t until = val_imm(ARG(0)) < 0 ? TIME_NEVER : val_imm(ARG(0));
         io_op_free(op);
+        vm->shared->sched.pollers = 1;
         for (;;) {
             int r = sys_net_poller_wait(p, obj_bytes(val_ptr(ARG(1))), cap, 0, NULL);
             if (r != 0 || (start = sys_clock_ns()) >= until) return ret(vm, 3, mk_int(r));
@@ -5070,7 +5112,13 @@ static int p_net_poller_wait(VM *vm) {
     for (;;) {
         /* the records are gathered outside the heap, which the wait must not
            hold a pointer into, and copied in after */
-        int r = sys_net_poller_wait(p, records, cap, wait_left(us, start), wait_flag(vm));
+        int64_t left = wait_left(us, start);
+        int r = sys_net_poller_wait(p, records, cap, worlds(vm) ? 0 : left, wait_flag(vm));
+        if (r == 0 && left != 0 && worlds(vm)) {
+            poller_looked(vm, p, left);
+            if (!(vm_asked(vm->shared->workers) & 1)) continue;
+            r = -EINTR;
+        }
         if (r != -EINTR) {
             if (r > 0) memcpy(obj_bytes(val_ptr(ARG(1))), records, (size_t)r * 8);
             free(records);
@@ -5226,6 +5274,7 @@ static int p_fiber_yield(VM *vm) { return fiber_yield(vm); }
 static int p_fiber_local(VM *vm) { return fiber_local(vm); }
 static int p_fiber_local_set(VM *vm) { return fiber_local_set(vm); }
 static int p_fiber_workers(VM *vm) { return fiber_workers(vm); }
+static int p_fiber_bind(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_bind"); return fiber_bind(vm); }
 static int p_fiber_end(VM *vm) { return fiber_end(vm); }
 static int p_fiber_stat(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_stat"); return fiber_stat(vm); }
 static int p_fiber_wait(VM *vm) { return fiber_wait(vm); }

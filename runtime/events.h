@@ -23,9 +23,11 @@
     X(RUNS, "runs", "fiber", "-")                /* the worker's fiber from here on */ \
     X(LEAVES, "leaves", "fiber", "state")        /* the one that it ran before, and what that does now (fiber.h) */ \
     X(READY, "ready", "fiber", "-")              /* a fiber may run again, or for the first time */ \
+    X(STEALS, "steals", "fiber", "worker")       /* the worker takes it out of another's queues, to run it */ \
     X(ENDS, "ends", "fiber", "-") \
     X(SLEEPS, "sleeps", "-", "-")                /* the worker, which has no fiber */ \
     X(WAKES, "wakes", "-", "-") \
+    X(HEARS, "hears", "worker", "number")        /* the worker has looked at the context of one that is in C for long, and how much was over there */ \
     X(SUBMITS, "submits", "operation", "-")      /* an operation of a kind of io.h given to the system */ \
     X(COMPLETES, "completes", "operation", "-")
 enum {
@@ -38,6 +40,8 @@ enum { EVENT_MINOR, EVENT_FULL, EVENT_MARK };
 
 /* a buffer for each worker of vm and the file at path, or 0, said why not */
 int events_open(VM *vm, const char *path);
+/* ... for a worker made after that */
+void events_worker(VM *worker);
 /* the file written and closed. The other workers may add still: what they
    have added by now is written */
 void events_close(VM *vm);

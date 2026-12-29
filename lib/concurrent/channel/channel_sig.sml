@@ -18,13 +18,13 @@
    anywhere else. Where a fiber waits for good and nothing else runs the
    program ends, as `Fiber.park` says.
 
-   In a function that foreign code has called back, no other fiber runs until
-   it returns (`Fiber.yield`). So what would wait here raises `Fail`, and what
-   would not may raise it too: where another fiber lost its turn in the middle
-   of an operation on the same structure, nobody else can use that before the
-   fiber goes on. Nothing has been sent or received then, no wait is left behind
-   and the mask is as it was, but trying again in the same function is of no
-   use. Such a function sends to an `Actor` (`concurrent/actor`), whose `send`
+   In a function that foreign code has called back, no other fiber of its worker
+   runs until it returns (`Fiber.yield`). So what would wait here raises `Fail`,
+   and what would not may raise it too: where another fiber lost its turn in the
+   middle of an operation on the same structure, nobody else can use that before
+   the fiber goes on. Nothing has been sent or received then, no wait is left
+   behind and the mask is as it was, but trying again in the same function is of
+   no use. Such a function sends to an `Actor` (`concurrent/actor`), whose `send`
    always succeeds, or keeps what it has for its caller, which sends it once the
    foreign function has returned.
 

@@ -109,7 +109,10 @@ struct
      (* beside the plain runs of workers/*, and counted by itself *)
      Test.tag "nightly" (Test.describe "knob"
        [SchedulerTests.knob,
-        pending ("park", "M15", "the suite on several workers with the seeded knob at the points of the scheduler's idle protocol")])]
+        Test.describe "workers" (Workers.tests ("knob", 4))]),
+     (* the first tier's on Windows, whose waits are another backend's *)
+     tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
+       (Test.requires ["windows"] (Test.describe "windows" (List.map (Workers.at "windows") [2, 4])))]
 
   (* ---- the protocol models (Models) *)
   fun ourselves (name, args, memory, cpus) =

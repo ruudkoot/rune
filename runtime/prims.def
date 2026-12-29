@@ -654,3 +654,6 @@ files_end        1  bool -> unit             false: the calling fiber ends the p
 # --- receives that make their own string (Socket; concurrent-runtime M14) ---
 net_recv_vec     3  int * int * int -> string   Receive at most so many bytes with net_recv's flags, of which 8 is not looked at (socket, count, flags): the string of what came, made once it is there; "" at the end of the stream and where it failed, and file_errno says which, 0 the end. Raises Size for a count below 0 or past a string's longest.
 net_recvfrom_vec 3  int * int * int -> string * string   The same of one datagram, which is cut at the count, with its source's address. That is "" where the call failed, and file_errno says why.
+
+# --- a fiber of one thread (Fiber.bound; concurrent-runtime M15) ---
+fiber_bind       1  int -> int               The calling fiber runs on one thread of the process alone from here on: for 1 the first, for 2 one that no other fiber runs on, as far as the program has several workers; for 0 on any again. What it was bound to so far, the same three; or, where nothing changes, ~1, bound to another already, ~2, inside a foreign callback, or ~3, the system gives no more threads.

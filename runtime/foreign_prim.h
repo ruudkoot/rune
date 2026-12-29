@@ -10,13 +10,11 @@ static void foreign_bytes(unsigned char *bytes, uint64_t word) {
     for (unsigned i = 0; i < 8; i++) bytes[i] = (unsigned char)(word >> (8 * i));
 }
 typedef struct { VM *vm; size_t closure; } ForeignClosureRoot;
-/* This worker is the one that calls now, and that a callback comes back to:
-   it has the scheduler's lock, and keeps it as long (world_outside) */
-static void foreign_turn(VM *vm) {
-    if (!worlds(vm)) return;
-    foreign_owned(vm->shared->foreign);
-    vm->shared->foreign_by = vm;
-}
+/* Of several workers one is here at a time, and is the one that a callback
+   comes back to. It takes the lock before it looks at its arguments, which may
+   have moved by the time that it has it */
+static inline void foreign_take(VM *vm) { if (worlds(vm)) world_foreign_take(vm); }
+static inline int foreign_give(VM *vm, int r) { if (worlds(vm)) world_foreign_give(vm); return r; }
 static void foreign_closure_free(void *opaque) {
     ForeignClosureRoot *root = opaque;
     vm_handle_free(root->vm, root->closure);
@@ -48,7 +46,9 @@ static int foreign_closure_enter(void *opaque, const ForeignValue *arguments, si
     *result = foreign_wire_value(output);
     return output[9];
 }
+static int foreign_context(VM *vm, ForeignError *error);
 static int p_foreign_callback(VM *vm) {
+    foreign_take(vm);
     Obj *meta = check_obj(vm, ARG(2), K_STRING, "foreign_callback");
     Obj *failures = check_obj(vm, ARG(1), K_STRING, "foreign_callback");
     (void)check_obj(vm, ARG(0), K_CLOSURE, "foreign_callback");
@@ -56,13 +56,8 @@ static int p_foreign_callback(VM *vm) {
     const unsigned char *metadata = (const unsigned char *)obj_bytes(meta);
     const unsigned char *data = (const unsigned char *)obj_bytes(failures);
     ForeignId id = 0; ForeignError error; memset(&error, 0, sizeof error);
-    if (!vm->shared->foreign) {
-        ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close, sys_library_error, sys_foreign_capture,
-                                sys_library_program};
-        vm->shared->foreign = foreign_create(&system);
-    }
-    if (!vm->shared->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); }
-    else if (foreign_turn(vm), nmeta < 2 || nmeta - 2 > 1024 || nfailures < 9 || (nfailures - 9) % 25 || (nfailures - 9) / 25 > 1024) {
+    if (!foreign_context(vm, &error)) { }
+    else if (nmeta < 2 || nmeta - 2 > 1024 || nfailures < 9 || (nfailures - 9) % 25 || (nfailures - 9) / 25 > 1024) {
         error.error_number = EINVAL; strcpy(error.message, "invalid callback bridge specification");
     } else {
         ForeignType arguments[1024]; ForeignCallbackFailure cases[1024];
@@ -91,7 +86,7 @@ static int p_foreign_callback(VM *vm) {
     vm_push(vm, mk_word(error.native_error));
     Obj *result = vm_alloc_fields(vm, K_TUPLE, 0, 5);
     for (int i = 4; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
-    return ret(vm, 3, mk_ptr(result));
+    return foreign_give(vm, ret(vm, 3, mk_ptr(result)));
 }
 /* The VM's registry, made at its first use. */
 static int foreign_context(VM *vm, ForeignError *error) {
@@ -101,7 +96,6 @@ static int foreign_context(VM *vm, ForeignError *error) {
         vm->shared->foreign = foreign_create(&system);
         if (!vm->shared->foreign) { error->error_number = ENOMEM; strcpy(error->message, "foreign context allocation failed"); return 0; }
     }
-    foreign_turn(vm);
     return 1;
 }
 /* A call's arguments, nine bytes each: a type code, then eight bytes. */
@@ -151,7 +145,13 @@ static int foreign_reply(VM *vm, int arity, int ok, uint64_t result_id, unsigned
     for (int i = 5; i >= 0; i--) obj_fill_field(result, (uint32_t)i, vm_pop(vm));
     return ret(vm, arity, mk_ptr(result));
 }
-static int p_foreign(VM *vm) {
+static void foreign_shares(VM *vm) {
+    if (!worlds(vm)) { files_share(vm); return; }
+    world_take(vm);
+    files_share(vm);
+    world_give(vm);
+}
+static int foreign_operation(VM *vm) {
     check_tag(vm, ARG(4), T_INT, "foreign");
     check_tag(vm, ARG(3), T_WORD64, "foreign");
     check_tag(vm, ARG(2), T_WORD64, "foreign");
@@ -176,8 +176,11 @@ static int p_foreign(VM *vm) {
            is a library's, and what is called is a symbol, a callback of
            the program's or an address that C gave */
         case 1:
-            files_share(vm);   /* (which may wait, and the name's bytes be elsewhere by then) */
-            result_id = foreign_library(vm->shared->foreign, obj_bytes(val_ptr(ARG(1))), nmeta); ok = result_id != 0; break;
+            foreign_shares(vm);   /* (which may wait, and the name's bytes be elsewhere by then) */
+            if (!(output = malloc(nmeta + 1))) { ok = 0; error.error_number = ENOMEM; output = scalar; break; }
+            own_output = 1;
+            memcpy(output, obj_bytes(val_ptr(ARG(1))), nmeta);
+            IN_C(vm, result_id = foreign_library(vm->shared->foreign, (const char *)output, nmeta)); ok = result_id != 0; break;   /* (its initialisers are the program's own code) */
         case 2: result_id = foreign_symbol(vm->shared->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 3:
             if (auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
@@ -245,7 +248,7 @@ static int p_foreign(VM *vm) {
         case 15: result_id = foreign_alias_handle(vm->shared->foreign, id); ok = result_id != 0; break;
         case 20:
             if (id || auxiliary || nmeta || ninput) { ok = 0; error.error_number = EINVAL; break; }
-            files_share(vm);
+            foreign_shares(vm);
             result_id = foreign_program(vm->shared->foreign); ok = result_id != 0; break;
         case 14: result_id = (uint64_t)foreign_alive(vm->shared->foreign, id); break;
         default: ok = 0; error.error_number = EINVAL; strcpy(error.message, "unknown foreign operation"); break;
@@ -254,9 +257,16 @@ static int p_foreign(VM *vm) {
     }
     return foreign_reply(vm, 5, ok, result_id, output, noutput, own_output, &error);
 }
+static int p_foreign(VM *vm) {
+    foreign_take(vm);
+    return foreign_give(vm, foreign_operation(vm));
+}
 /* A call declared to be one that may wait (RuneForeign.blocking): a helper
    thread makes it while its fiber waits and the others run. Where no fiber
-   may wait it is made here, and enters no callback either. */
+   may wait it is made here, and enters no callback either. A fiber that is
+   bound to a thread asked for that one: it makes the call itself, without
+   foreign code's lock, so that the fibers of other workers run and call
+   meanwhile. */
 static int64_t foreign_made(void *call, int64_t room) {
     (void)room;
     foreign_call_make(call);
@@ -277,6 +287,7 @@ static int p_foreign_blocking(VM *vm) {
     uint64_t result_id = 0;
     memset(&error, 0, sizeof error);
     if (!op) {
+        foreign_take(vm);
         check_tag(vm, ARG(1), T_WORD64, "foreign_blocking");
         Obj *input = check_obj(vm, ARG(0), K_STRING, "foreign_blocking");
         size_t count = 0;
@@ -286,20 +297,28 @@ static int p_foreign_blocking(VM *vm) {
         if (!call) {
             free(arguments);
             if (!error.error_number) error = *foreign_error(vm->shared->foreign);
-            return foreign_reply(vm, 2, 0, 0, scalar, 0, 0, &error);
+            return foreign_give(vm, foreign_reply(vm, 2, 0, 0, scalar, 0, 0, &error));
         }
-        if (fiber_may_wait(vm)) {
+        if (vm->fiber->bound && worlds(vm) && !vm->callback_depth) {
+            foreign_disowned(vm->shared->foreign);
+            (void)foreign_give(vm, 0);
+            IN_C_LONG(vm, foreign_call_make(call));
+            foreign_take(vm);
+        } else if (!vm->fiber->bound && fiber_may_wait(vm)) {
+            (void)foreign_give(vm, 0);
+            if (worlds(vm)) world_take(vm);
             op = fiber_op(vm, IO_CALL, 0);
             op->data = (char *)call;   /* the call's own record: it stays until the operation is over */
             op->call = foreign_made;
             op->drop = foreign_unmade;
             int r = fiber_waits(vm, PRIM_foreign_blocking, op);
+            if (worlds(vm)) world_give(vm);
             if (r) return r;
+            foreign_take(vm);
         } else IN_C(vm, foreign_call_make(call));
-    }
+    } else foreign_take(vm);
     io_op_free(op);
-    foreign_turn(vm);
     foreign_call_end(call, &result, &error);
     foreign_result(&result, &result_id, scalar, &noutput);
-    return foreign_reply(vm, 2, 1, result_id, scalar, noutput, 0, &error);
+    return foreign_give(vm, foreign_reply(vm, 2, 1, result_id, scalar, noutput, 0, &error));
 }

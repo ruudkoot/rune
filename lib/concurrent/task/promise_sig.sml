@@ -7,10 +7,10 @@
    no longer.
 
    A fiber that waits is interrupted where it waits, and the promise is what it
-   was. In a function that foreign code has called back no other fiber runs until
-   it returns: a wait raises `Fail` there, and `fulfil` and `break` may, where
-   another fiber is in the middle of an operation on the promise. It has been
-   given nothing then.
+   was. In a function that foreign code has called back no other fiber of its
+   worker runs until it returns: a wait raises `Fail` there, and `fulfil` and
+   `break` may, where another fiber is in the middle of an operation on the
+   promise. It has been given nothing then.
 
    Area: Concurrency
 

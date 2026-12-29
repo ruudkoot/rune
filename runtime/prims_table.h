@@ -567,6 +567,7 @@ enum Prim {
   PRIM_files_end = 561,
   PRIM_net_recv_vec = 562,
   PRIM_net_recvfrom_vec = 563,
+  PRIM_fiber_bind = 564,
   PRIM__COUNT
 };
 
@@ -1135,6 +1136,7 @@ static const char *const prim_names[] = {
   "files_end",
   "net_recv_vec",
   "net_recvfrom_vec",
+  "fiber_bind",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1702,6 +1704,7 @@ static const unsigned char prim_arity[] = {
   1,
   3,
   3,
+  1,
 };
 
 /* what each primitive's result is (the representations of
@@ -2272,6 +2275,7 @@ static const unsigned char prim_result[] = {
   8,
   6,
   0,
+  1,
 };
 
 /* whether a primitive may give the worker to another fiber (the effect
@@ -2329,6 +2333,7 @@ static inline int prim_switches(int prim) {
   case PRIM_files_end:
   case PRIM_net_recv_vec:
   case PRIM_net_recvfrom_vec:
+  case PRIM_fiber_bind:
     return 1;
   default: return 0;
   }
@@ -2650,7 +2655,8 @@ static inline int prim_switches(int prim) {
   X(posix_try_write) \
   X(files_end) \
   X(net_recv_vec) \
-  X(net_recvfrom_vec)
+  X(net_recvfrom_vec) \
+  X(fiber_bind)
 
 #define RUNE_PRIM_LIST(X) \
   X(poly_eq) \
@@ -3216,6 +3222,7 @@ static inline int prim_switches(int prim) {
   X(posix_try_write) \
   X(files_end) \
   X(net_recv_vec) \
-  X(net_recvfrom_vec)
+  X(net_recvfrom_vec) \
+  X(fiber_bind)
 
 #endif

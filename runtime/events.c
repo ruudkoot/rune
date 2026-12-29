@@ -1,6 +1,7 @@
 /* The trace of what the workers do (events.h). */
 #include "events.h"
 #include "fiber.h"
+#include "world.h"
 #include "io_ops.h"
 #include "sys/sys.h"
 #include <stdlib.h>
@@ -76,6 +77,9 @@ int events_open(VM *vm, const char *path) {
     FOR_WORKERS(vm, w) if (!(w->events = buffer())) { fprintf(stderr, "runevm: --events: out of memory\n"); return 0; }
     return 1;
 }
+void events_worker(VM *worker) {
+    if (!(worker->events = buffer())) vm_no_memory(worker, "--events");
+}
 void events_forget(VM *vm) {
     FOR_WORKERS(vm, w) { drop(w->events); w->events = NULL; }
     vm->shared->events_file = NULL;   /* (the parent's, which writes it: not closed, for nothing of it was written) */
@@ -121,7 +125,7 @@ void events_close(VM *vm) {
     Place *at = calloc(n, sizeof *at);
     if (!at) { fprintf(stderr, "runevm: --events: out of memory\n"); return; }
     FOR_WORKERS(vm, w) {
-        at[i] = (Place){w->events->first, 0, READ_N(w->events), (int)i};
+        at[i] = (Place){w->events->first, 0, READ_N(w->events), w->own ? w->own->number : 0};
         dropped += READ_DROPPED(w->events);
         i++;
     }

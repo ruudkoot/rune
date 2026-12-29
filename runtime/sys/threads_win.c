@@ -41,6 +41,12 @@ void sys_thread_exit(SysThread *self) {
     _endthreadex(0);
 }
 
+void sys_thread_ends(SysThread *self) {
+    CloseHandle(self->thread);
+    free(self);
+    _endthreadex(0);
+}
+
 int sys_thread_join(SysThread *t) {
     if (WaitForSingleObject(t->thread, INFINITE) != WAIT_OBJECT_0) { errno = EINVAL; return -1; }
     CloseHandle(t->thread);
@@ -50,6 +56,8 @@ int sys_thread_join(SysThread *t) {
 
 void sys_thread_forget(SysThread *t) { free(t); }
 void sys_thread_hears(SysThread *self) { (void)self; }   /* (the user's interrupt has a thread of its own) */
+uint64_t sys_thread_me(void) { return 0; }
+int sys_alert(uint64_t thread, void (*f)(void)) { (void)thread; (void)f; return 0; }   /* (a completion port is anybody's to look at) */
 
 struct SysLock { SRWLOCK l; };
 struct SysCond { CONDITION_VARIABLE c; };
@@ -62,6 +70,7 @@ SysLock *sys_lock_new(void) {
 void sys_lock_free(SysLock *l) { free(l); }
 void sys_lock_take(SysLock *l) { AcquireSRWLockExclusive(&l->l); }
 void sys_lock_give(SysLock *l) { ReleaseSRWLockExclusive(&l->l); }
+void sys_thread_rests(void) { (void)SwitchToThread(); }
 
 SysCond *sys_cond_new(void) {
     SysCond *c = malloc(sizeof *c);

@@ -21,7 +21,11 @@
      event, and a packet waits for the event: so it may be any context's.
    - A pipe whose end is not, as one that was inherited is, and a console
      block who asks: a thread of the system's pool, which posts when it is
-     through and is called off by CancelSynchronousIo.
+     through and is called off by CancelSynchronousIo. There is one at a time
+     for each end, since whoever else asks that handle anything waits for it, and
+     cannot be called off then: another context tries again every 10 ms. One
+     that is read and written is looked into as often, and no thread waits in
+     a read of it (sys_win.c, End).
    - A child is waited for by the system's pool.
    - What waits for a pipe or a console to be ready looks every 10 ms, as
      sys_poll does.
@@ -114,6 +118,7 @@ typedef struct {
     IoOp *op;
     int how;
     int group;                 /* of a poll */
+    int taken;                 /* of a thread: the end that was taken for it (sys_win_takes) */
     HANDLE h, port;            /* the handle that is read or written, a child's process; and where a thread posts */
     union {
         AfdPoll poll;
@@ -448,6 +453,7 @@ static DWORD WINAPI blocks(void *arg) {
     }
     q->u.call.went = went;
     q->u.call.error = e;
+    sys_win_lets(q->taken);
     AcquireSRWLockExclusive(&q->u.call.lock);
     q->u.call.at = PAST;
     ReleaseSRWLockExclusive(&q->u.call.lock);
@@ -471,6 +477,11 @@ static void call_off(PortOp *q) {
         if (i < 32) SwitchToThread(); else Sleep(1);
     }
 }
+/* op is begun again in 10 ms */
+static int again(Io *io, IoOp *op) {
+    int r = io_later(io, op, 10000000);
+    return r == 0 ? IO_BEGUN : ended(op, r);
+}
 static int pipe_start(Io *io, IoOp *op, PortDesc *k) {
     Port *p = io->own;
     PortOp *q = own(op);
@@ -479,6 +490,13 @@ static int pipe_start(Io *io, IoOp *op, PortDesc *k) {
     DWORD n = part(op);
     if (n == 0) { io_moved(op, 0); return IO_ENDED; }
     if (io_give_room(op) != 0) return ended(op, -ENOMEM);
+    while (!write && op->desc->what == 4 && sys_win_looks(op->h)) {
+        int64_t got = sys_win_there(op->h, io_at(op), io_left(op));
+        if (got < 0 && errno == EAGAIN) return again(io, op);
+        if (io_moved(op, got < 0 ? -errno : got)) return IO_ENDED;
+    }
+    int taken = -1;   /* (a console's reads have a handle of their own) */
+    if (k->overlapped <= 0 && (write || op->desc->what != 3) && !(taken = sys_win_takes(op->h, write))) return again(io, op);
     if (!k->overlapped) {
         IO_STATUS_BLOCK s;
         ULONG mode = MODE_WAITS;
@@ -487,6 +505,7 @@ static int pipe_start(Io *io, IoOp *op, PortDesc *k) {
         /* what neither blocks nor can be overlapped: NUL */
         if (op->desc->what == 6 && !GetCommState(h, &line)) k->overlapped = -2;
     }
+    if (k->overlapped != -1) { sys_win_lets(taken); taken = -1; }
     if (k->overlapped == -2) return IO_HERE;
     if (k->overlapped > 0) {
         HANDLE *event = &k->way[write].event, *packet = &k->way[write].packet;
@@ -519,20 +538,17 @@ static int pipe_start(Io *io, IoOp *op, PortDesc *k) {
     q->port = p->port;
     memset(&q->u.call, 0, sizeof q->u.call);
     q->u.call.n = n;
-    /* before it is there: nobody may look into the pipe from now on */
-    if (op->desc->what == 4 && !write) sys_win_reads(op->h, 1);
+    q->taken = taken;
     q->how = THREAD;
     if (QueueUserWorkItem(blocks, q, WT_EXECUTELONGFUNCTION)) return IO_BEGUN;
     q->how = NOTHING;
-    if (op->desc->what == 4 && !write) sys_win_reads(op->h, 0);
+    sys_win_lets(taken);
     return ended(op, -ENOMEM);
 }
 /* what has no other word for its being ready is looked at now and then */
 static int look(Io *io, IoOp *op) {
     int now = op->events, n = sys_poll(&op->h, &now, 1, 0, NULL);
-    if (n != 0) return ended(op, n < 0 ? -errno : now);
-    n = io_later(io, op, 10000000);
-    return n == 0 ? IO_BEGUN : ended(op, n);
+    return n != 0 ? ended(op, n < 0 ? -errno : now) : again(io, op);
 }
 
 /* ---------------------------------------------------------------- children */
@@ -710,7 +726,6 @@ static void came(Io *io, PortOp *q) {
         break;
     }
     case THREAD:
-        if (d->what == 4 && op->kind == IO_READ) sys_win_reads(op->h, 0);
         if (q->h == k->second && q->u.call.error == ERROR_OPERATION_ABORTED) { CloseHandle(q->h); k->second = NULL; }
         r = q->u.call.error == ERROR_CANCELLED ? -EINTR : transferred(op, q->u.call.error == 0, q->u.call.went, q->u.call.error);
         break;
@@ -761,9 +776,11 @@ static int port_wait(Io *io, int64_t ns) {
     return 0;
 }
 
+/* a port says what it has only to who takes it */
+static int port_comes(const Io *io) { (void)io; return IO_OVER; }
 static const IoBackend port = {
     "port", sizeof(Port), sizeof(PortOp), port_open, port_close, port_close, port_start, port_cancel, port_wait, port_wake,
-    NULL, NULL, port_forget
+    NULL, NULL, port_forget, port_comes, NULL
 };
 const IoBackend *const io_backends[] = { &port, NULL };
 #else

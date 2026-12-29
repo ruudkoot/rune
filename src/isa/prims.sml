@@ -1224,7 +1224,10 @@ struct
         [{name = "net_recv_vec", arity = 3, ty = "int * int * int -> string", effects = Switches :: anything,
           doc = "Receive at most so many bytes with net_recv's flags, of which 8 is not looked at (socket, count, flags): the string of what came, made once it is there; \"\" at the end of the stream and where it failed, and file_errno says which, 0 the end. Raises Size for a count below 0 or past a string's longest."},
          {name = "net_recvfrom_vec", arity = 3, ty = "int * int * int -> string * string", effects = Switches :: anything,
-          doc = "The same of one datagram, which is cut at the count, with its source's address. That is \"\" where the call failed, and file_errno says why."}]]
+          doc = "The same of one datagram, which is cut at the count, with its source's address. That is \"\" where the call failed, and file_errno says why."}],
+       group "a fiber of one thread (Fiber.bound; concurrent-runtime M15)"
+        [{name = "fiber_bind", arity = 1, ty = "int -> int", effects = Switches :: anything,
+          doc = "The calling fiber runs on one thread of the process alone from here on: for 1 the first, for 2 one that no other fiber runs on, as far as the program has several workers; for 0 on any again. What it was bound to so far, the same three; or, where nothing changes, ~1, bound to another already, ~2, inside a foreign callback, or ~3, the system gives no more threads."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

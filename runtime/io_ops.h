@@ -174,6 +174,10 @@ typedef struct {
        thread that closes */
     void (*asks)(void *with, Io *io);
     void *with;
+    /* called, where it is there, by io_close_now each time that it has looked
+       and has to wait on, with its own context, which is at rest: an owner that is
+       to let go of the descriptor may be away for long (io_look_for) */
+    void (*waits)(void *with, Io *io);
 } IoHubOptions;
 enum { IO_HELPERS = 16 };
 
@@ -200,6 +204,10 @@ Io *io_new(IoHub *hub, const volatile int *interrupt);
 void io_free(Io *io);
 /* which backend: "uring", "epoll", "place" */
 const char *io_backend(const Io *io);
+/* what the caller knows it by, for whoever is told of it (IoHubOptions,
+   IoOp.io): NULL until it is said, before it is given anything to do */
+void io_belongs(Io *io, void *owner);
+void *io_owner(const Io *io);
 /* the clock of deadlines, in nanoseconds: sys_clock_ns's */
 int64_t io_now(Io *io);
 
@@ -265,6 +273,20 @@ enum {
    these to say, which it returns; never 0. until: on io_now's clock, 0 only
    to look, TIME_NEVER without end */
 int io_wait(Io *io, int64_t until);
+/* A context whose owner is away, and will not call anything here for longer
+   than the others can wait (docs/runtime.md, The watchdog).
+   io_look_for: another thread looks in its place, as by io_wait(io, 0). It
+   says when the first timer is due, or TIME_NEVER, and what it found is io_take's
+   and io_due's to give, which this thread may call then as it may io_cancel
+   and io_timer_clear. The owner is kept from the context meanwhile, and calls nothing here.
+   io_comes: any thread, at any time: whether that is of use, IO_OVER, or may
+   be; and IO_WOKEN where the owner's own thread is to call io_alerted for
+   there to be more, be it in a signal's handler. */
+int64_t io_look_for(Io *io);
+int io_comes(const Io *io);
+void io_alerted(Io *io);
+/* what io_take and io_due have, without a look at the system: IO_OVER, IO_DUE */
+int io_has(const Io *io);
 /* a record that is over, in the order they ended, or NULL */
 IoOp *io_take(Io *io);
 /* any thread, or a signal's handler, but not once io_free has begun: the

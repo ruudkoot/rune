@@ -70,12 +70,13 @@ struct
   fun runnable (m : mutant) = #run m <> "-"
   val ioTest = "tests/runtime/io_test"
   (* the scheduler's queues and its idle protocol: their C test, the part
-     that a run names, or GenMC, on the scenarios that it names
-     (SchedulerTests) *)
+     that a run names; or, of them and of the parks, GenMC, on the scenarios
+     that it names (SchedulerTests) *)
   val schedulerTest = "tests/runtime/scheduler_test"
   val schedulerTiers = [("queues", ["queues", "once"]), ("directed", ["park"]), ("knob", ["knob"])]
   fun ofScheduler (m : mutant) = #1 (program m) = schedulerTest
-  fun byGenmc (m : mutant) = runnable m andalso #1 (program m) = OS.Path.base SchedulerTests.harness
+  fun genmcHarness (m : mutant) = if runnable m then SchedulerTests.harnessOf (#1 (program m)) else NONE
+  val byGenmc = Option.isSome o genmcHarness
   val stopTest = "tests/runtime/stop_test"   (* the stop of several workers (Workers.stop) *)
   fun inC (m : mutant) = ofScheduler m orelse List.exists (fn t => #1 (program m) = t) [ioTest, stopTest]
   fun inLibrary (m : mutant) = #tier m = "library"
@@ -297,14 +298,14 @@ struct
     let
       val id = #id m
       val dir = run ^ "/concurrency/mutants/" ^ id
-      val scenarios = #2 (program m)
+      val asked = (valOf (genmcHarness m), #2 (program m))
       val () = sources (dir, m)
       val () = List.app mkdirs [dir ^ "/control", dir ^ "/mutant"]
-      val () = case SchedulerTests.genmcFinds (fromRoot "runtime", dir ^ "/control", scenarios) of
+      val () = case SchedulerTests.genmcFinds (fromRoot "runtime", dir ^ "/control", #1 asked, #2 asked) of
                  NONE => ()
                | SOME why => raise Failed (id ^ ": the runtime without the edit goes wrong: " ^ why)
     in
-      case SchedulerTests.genmcFinds (dir ^ "/runtime", dir ^ "/mutant", scenarios) of
+      case SchedulerTests.genmcFinds (dir ^ "/runtime", dir ^ "/mutant", #1 asked, #2 asked) of
         SOME why => say (id ^ " is killed by GenMC: scenario " ^ why ^ "\n")
       | NONE => raise Failed (id ^ " is not killed by GenMC: " ^ #rule m)
     end

@@ -38,6 +38,11 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #endif
+#if defined(_WIN32)
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#endif
 #if !defined(_WIN32) && !defined(NO_SIGNALS)
 #define UNIX 1
 #include <signal.h>
@@ -1989,6 +1994,122 @@ static void wakes_each_other(void) {
     io_free(b.mine);
     shut(s[0]); shut(s[1]);
 }
+/* A context whose owner is elsewhere: another thread looks there in its place,
+   and a signal calls io_alerted in the owner's thread where the system brings
+   nothing without. What the owner gave last has not reached the system when
+   it goes */
+#if UNIX
+static Io *left_alone;
+static void on_alert(void) { io_alerted(left_alone); }
+typedef struct { int came[2], never[2], away[2]; uint64_t thread; int gone; IoOp *comes, *stays; Timer timer; } Absent;
+static void goes_away(SysThread *self, void *arg) {
+    Absent *a = arg;
+    char byte;
+    sys_thread_hears(self);
+    a->thread = sys_thread_me();
+    left_alone = context(hub);
+    a->comes = io_op(left_alone, IO_RECV, 8);
+    a->comes->h = a->came[1];
+    a->stays = io_op(left_alone, IO_RECV, 8);
+    a->stays->h = a->never[1];
+    io_submit(left_alone, a->stays);
+    (void)io_wait(left_alone, 0);
+    io_submit(left_alone, a->comes);
+    memset(&a->timer, 0, sizeof a->timer);
+    io_timer_set(left_alone, &a->timer, io_now(left_alone) + 30 * MS);
+    __atomic_store_n(&a->gone, 1, __ATOMIC_SEQ_CST);
+    while (sys_net_recv(a->away[1], &byte, 1, NET_MSG_DONTWAIT) != 1) sys_time_sleep(20000);   /* (the thread sanitizer keeps a signal back in most calls, not in a sleep) */
+    io_free(left_alone);
+}
+/* looks there until op is over, or the timer for NULL */
+static void looks_for(const Absent *a, const IoOp *op) {
+    int64_t until = sys_clock_ns() + 10000 * MS, next = 0;
+    for (int looks = 0;; looks++) {
+        int c = io_comes(left_alone);
+        if (c & IO_WOKEN) CHECK("a signal is to be had", sys_alert(a->thread, on_alert));
+        /* (it is said when there is something to look for) */
+        if (looks == 0 || c || sys_clock_ns() >= next) {
+            next = io_look_for(left_alone);
+            if (op ? io_take(left_alone) == op : io_due(left_alone) == &a->timer) return;
+        }
+        if (sys_clock_ns() > until) { FAIL("%s: nothing is over after ten seconds", running); exit(1); }
+        sys_time_sleep(1000);
+    }
+}
+/* one that closes in its place has its answer, though another thread has
+   looked in its context meanwhile and took there what was over */
+typedef struct { IoHub *hub; Io *closes; int shared, known, at_rest, looked; } Shutter;   /* the last three: atomic */
+static void at_rest(void *with, Io *mine) {
+    Shutter *s = with;
+    (void)mine;
+    __atomic_store_n(&s->at_rest, 1, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&s->looked, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+}
+static void looks_at_who_closes(SysThread *self, void *arg) {
+    Shutter *s = arg;
+    (void)self;
+    Io *mine = context(s->hub);
+    IoOp *r = io_op(mine, IO_RECV, 8);
+    r->h = s->shared;
+    SAME("one that waits", io_submit(mine, r), 0);
+    (void)io_wait(mine, 0);
+    __atomic_store_n(&s->known, 1, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&s->at_rest, __ATOMIC_SEQ_CST)) { io_wake(s->closes, NULL); sys_time_sleep(50); }
+    while (!(io_wait(mine, TIME_NEVER) & IO_OVER)) { }
+    CHECK("it hears of the close", io_take(mine) == r && r->ended == IO_CLOSED);
+    (void)io_look_for(s->closes);
+    CHECK("the close is not another's to take", io_take(s->closes) == NULL);
+    SAME("though it is over", io_in_flight(s->closes), 0);
+    __atomic_store_n(&s->looked, 1, __ATOMIC_SEQ_CST);
+    io_op_free(r);
+    io_free(mine);
+}
+static void closes_looked_for(void) {
+    Shutter s = { NULL, NULL, 0, 0, 0, 0 };
+    IoHubOptions options = { .backend = io_backend(io), .waits = at_rest, .with = &s };
+    int ends[2];
+    int64_t r = 77;
+    pair(NET_STREAM, ends);
+    s.hub = io_hub_new(&options);
+    s.closes = context(s.hub);
+    s.shared = ends[1];
+    SysThread *t = sys_thread_start(looks_at_who_closes, &s, 1 << 17);
+    if (t) {
+        while (!__atomic_load_n(&s.known, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+        SAME("known", io_close_now(s.closes, ends[1], -1, &r), 1);
+        SAME("closed", r, 0);
+        sys_thread_join(t);
+    }
+    shut(ends[0]);
+    io_free(s.closes);
+    io_hub_free(s.hub);
+}
+static void looked_for(void) {
+    Absent a;
+    if (!flies() || strcmp(io_backend(io), "late") == 0) return;
+    memset(&a, 0, sizeof a);
+    pair(NET_STREAM, a.came); pair(NET_STREAM, a.never); pair(NET_STREAM, a.away);
+    SysThread *t = sys_thread_start(goes_away, &a, 1 << 17);
+    if (!t) return;
+    while (!__atomic_load_n(&a.gone, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+    looks_for(&a, NULL);
+    put_past(a.came[0], "hello");
+    looks_for(&a, a.comes);
+    CHECK("what came to one who is away", a.comes->result == 5 && memcmp(a.comes->data, "hello", 5) == 0);
+    io_cancel(left_alone, a.stays);
+    looks_for(&a, a.stays);
+    SAME("and what was given up there", a.stays->ended, IO_CANCELLED);
+    SAME("nothing is left there", io_in_flight(left_alone), 0);
+    io_op_free(a.comes);
+    io_op_free(a.stays);
+    put_past(a.away[0], "x");
+    sys_thread_join(t);
+    for (int i = 0; i < 2; i++) { shut(a.came[i]); shut(a.never[i]); shut(a.away[i]); }
+    closes_looked_for();
+}
+#else
+static void looked_for(void) { }
+#endif
 #if UNIX
 static Io *signalled;
 static volatile sig_atomic_t signals;
@@ -2452,6 +2573,182 @@ static void shared(void) {
         for (int i = 0; i < SHARED; i++) shut(s[i][0]);
     }
 }
+/* Windows lets one call at a time at a pipe's end that is not overlapped
+   (sys_win.c, End): while a context waits there, whatever another asks of it
+   comes back, by a duplicate too, and what is open for both ways can be
+   written. (Both contexts are this thread's: where it does not come back, the
+   alarm ends the test) */
+#if defined(_WIN32)
+typedef struct { int h, stop, n; } Asker;   /* stop, n: atomic */
+static void asker(SysThread *self, void *arg) {
+    Asker *a = arg;
+    (void)self;
+    while (!__atomic_load_n(&a->stop, __ATOMIC_SEQ_CST)) {
+        int events = NET_EV_READ;
+        (void)sys_poll(&a->h, &events, 1, 0, NULL);
+        __atomic_add_fetch(&a->n, 1, __ATOMIC_SEQ_CST);
+    }
+}
+/* closed for both, of which the other has to hear */
+static void shut_there(Io *other, int h) {
+    IoOp *c = op_on(IO_CLOSE, h, 0);
+    if (!io_submit(io, c))
+        do { io_wait(other, 0); io_wait(io, io_now(io) + MS); } while (io_take(io) != c);
+    SAME("closed", c->result, 0);
+    io_op_free(c);
+}
+/* a pipe with both ends open for both ways: the descriptor of the one, and the handle of the other */
+static int both_open(HANDLE *server) {
+    static int n;
+    char name[80];
+    snprintf(name, sizeof name, "\\\\.\\pipe\\rune-io-test-%lld-%d", (long long)sys_getpid(), n++);
+    *server = CreateNamedPipeA(name, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE, 1, 65536, 65536, 0, NULL);
+    HANDLE client = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    int d = _open_osfhandle((intptr_t)client, _O_BINARY);
+    CHECK("a pipe that is both", d >= 0);
+    return d;
+}
+static void one_end(void) {
+    enum { N = 300000 };
+    int nonblock = (int)sys_const("O_NONBLOCK"), get = (int)sys_const("F_GETFL"), set = (int)sys_const("F_SETFL");
+    int p[2], copy, events;
+    static char block[N];
+    if (!flies()) return;
+    sys_alarm(60);
+    Io *other = context(hub);
+    IoOp *r = io_op(other, IO_READ, 8), *v = io_op(other, IO_WRITE, 8), *s = op_on(IO_READ, -1, 8), *w = op_on(IO_WRITE, -1, N);
+    /* one that is read */
+    pipe_of(p, 0);
+    copy = sys_dup(p[0]);
+    r->h = p[0];
+    SAME("nothing there", io_submit(other, r), 0);
+    sys_time_sleep(20000);
+    for (int i = 0; i < 2; i++) {
+        s->h = i ? copy : p[0];
+        events = NET_EV_READ;
+        SAME("not ready", sys_poll(&s->h, &events, 1, 0, NULL), 0);
+        SAME("a pipe", sys_desc_kind(s->h), 4);
+        SAME("to be read", sys_fcntl(s->h, get, 0) & 3, 0);
+        CHECK("nothing to be written through", sys_fsync(s->h) == -1 && errno == EINVAL);
+        SAME("nothing for another", io_submit(io, s), 0);
+        quiet(30);
+        io_cancel(io, s);
+        SAME("who goes again", until_over(s)->result, -ECANCELED);
+    }
+    SAME("one that is not to wait", sys_fcntl(copy, set, nonblock), 0);
+    CHECK("does not", sys_read_fd(copy, block, 8, NULL) == -1 && errno == EAGAIN);
+    SAME("written", sys_write_fd(p[1], "one", 3), 3);
+    CHECK("who waited has it", next_on(other) == r && r->result == 3);
+    CHECK("and then nobody", sys_read_fd(copy, block, 8, NULL) == -1 && errno == EAGAIN);
+    SAME("written", sys_write_fd(p[1], "two!", 4), 4);
+    events = NET_EV_READ;
+    SAME("ready", sys_poll(&copy, &events, 1, 0, NULL), 1);
+    SAME("read", whole(s), 4);
+    /* one that is looked into as another begins to read it, again and again */
+    Asker a = { copy, 0, 0 };
+    SysThread *t = sys_thread_start(asker, &a, 1 << 17);
+    for (int i = 0; i < 100 && !fails; i++) {
+        SAME("nothing there", io_submit(other, r), 0);
+        int n = __atomic_load_n(&a.n, __ATOMIC_SEQ_CST);
+        int64_t until = io_now(io) + 5000 * MS;
+        while (__atomic_load_n(&a.n, __ATOMIC_SEQ_CST) < n + 3 && io_now(io) < until) sys_time_sleep(200);
+        CHECK("who looks goes on", __atomic_load_n(&a.n, __ATOMIC_SEQ_CST) >= n + 3);
+        SAME("written", sys_write_fd(p[1], "x", 1), 1);
+        CHECK("and it comes", next_on(other) == r && r->result == 1);
+    }
+    __atomic_store_n(&a.stop, 1, __ATOMIC_SEQ_CST);
+    sys_thread_join(t);
+    sys_close_fd(copy);
+    /* one that is written, and full */
+    copy = sys_dup(p[1]);
+    w->h = p[1];
+    w->how = IO_ALL;
+    memset(w->data, 'w', N);
+    SAME("more than it holds", io_submit(io, w), 0);
+    quiet(50);
+    events = NET_EV_WRITE;
+    SAME("not ready", sys_poll(&copy, &events, 1, 0, NULL), 0);
+    CHECK("its mode is not changed", sys_fcntl(copy, set, nonblock) == -1);
+    CHECK("no room at the end", sys_last_fd(copy, "x", 1) == -1 && errno == EAGAIN);
+    CHECK("nothing to be written through", sys_fsync(copy) == -1 && errno == EINVAL);
+    v->h = copy;
+    v->data[0] = 'v';
+    v->n = 1;
+    SAME("another waits", io_submit(other, v), 0);
+    IoOp *all = op_on(IO_READ, p[0], N);
+    all->how = IO_ALL;
+    SAME("all of it", whole(all), N);
+    SAME("is written", until_over(w)->result, N);
+    CHECK("then the other's", next_on(other) == v && v->result == 1);
+    SAME("comes", sys_read_fd(p[0], block, 8, NULL), 1);
+    SAME("empty, it is", sys_fcntl(copy, set, nonblock), 0);
+    int64_t k = 1;
+    for (int i = 0; i < 100 && k > 0; i++) k = sys_write_fd(copy, block, 4096);
+    CHECK("and full, does not wait", k == -1 && errno == EAGAIN);
+    sys_close_fd(copy);
+    shut_there(other, p[0]);
+    shut(p[1]);
+    /* one that is both */
+    DWORD went;
+    HANDLE server;
+    int d = both_open(&server);
+    r->h = d;
+    SAME("nothing there", io_submit(other, r), 0);
+    quiet(30);
+    w->h = d;
+    memcpy(w->data, "ask", 3);
+    w->n = 3;
+    SAME("written meanwhile", whole(w), 3);
+    CHECK("there", ReadFile(server, block, 8, &went, NULL) && went == 3 && WriteFile(server, "told", 4, &went, NULL));
+    CHECK("and answered", next_on(other) == r && r->result == 4 && memcmp(r->data, "told", 4) == 0);
+    SAME("past the interface too", sys_write_fd(d, "ask", 3), 3);
+    CHECK("there", ReadFile(server, block, 8, &went, NULL) && went == 3 && WriteFile(server, "told", 4, &went, NULL));
+    SAME("answered", sys_read_fd(d, block, 8, NULL), 4);
+    CloseHandle(server);
+    SAME("the end", sys_read_fd(d, block, 8, NULL), 0);
+    shut_there(other, d);
+    /* as the standard input and the standard error */
+    int was = sys_dup(0), error = sys_dup(2);
+    d = both_open(&server);
+    SAME("the standard input", sys_dup2(d, 0), 0);
+    SAME("and the standard error", sys_dup2(d, 2), 2);
+    sys_close_fd(d);
+    r->h = 0;
+    w->h = 2;
+    SAME("nothing there", io_submit(other, r), 0);
+    quiet(30);
+    SAME("written meanwhile", whole(w), 3);
+    CHECK("there", ReadFile(server, block, 8, &went, NULL) && went == 3);
+    CloseHandle(server);
+    SAME("the end", next_on(other)->result, 0);
+    SAME("the standard error again", sys_dup2(error, 2), 2);
+    sys_close_fd(error);
+    /* as the standard input alone, which is taken to be read until it is
+       written: the write comes after the read that is under way, and before
+       the next */
+    d = both_open(&server);
+    SAME("the standard input", sys_dup2(d, 0), 0);
+    sys_close_fd(d);
+    r->h = w->h = 0;
+    SAME("nothing there", io_submit(other, r), 0);
+    SAME("nor room beside it", io_submit(io, w), 0);
+    quiet(30);
+    CHECK("something", WriteFile(server, "told", 4, &went, NULL));
+    CHECK("comes", next_on(other) == r && r->result == 4);
+    SAME("nothing there", io_submit(other, r), 0);
+    SAME("and it is written", until_over(w)->result, 3);
+    CHECK("there", ReadFile(server, block, 8, &went, NULL) && went == 3);
+    CloseHandle(server);
+    SAME("the end", next_on(other)->result, 0);
+    SAME("the standard input again", sys_dup2(was, 0), 0);
+    sys_close_fd(was);
+    io_op_free(r); io_op_free(v); io_op_free(s); io_op_free(w); io_op_free(all);
+    io_free(other);
+    settled();
+}
+#else
+static void one_end(void) { }
+#endif
 /* a context goes with things in flight, of every sort */
 static void ends(void) {
     if (!flies()) return;
@@ -2827,9 +3124,10 @@ static const Test tests[] = {
     { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
-    { "wakes-each-other", wakes_each_other }, { "signals", signals_wake }, { "hundred", hundred },
+    { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },
     { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "listeners", listeners }, { "two-senders", two_senders },
-    { "numbers", numbers }, { "moves", moves }, { "shared", shared }, { "ends", ends }, { "short-lived", short_lived },
+    { "numbers", numbers }, { "moves", moves }, { "shared", shared }, { "one-end", one_end }, { "ends", ends },
+    { "short-lived", short_lived },
     { "forks", forks }, { "which", which }, { "back-to-back", back_to_back }, { "in-its-place", in_its_place },
     { "refusals", refusals }
 };

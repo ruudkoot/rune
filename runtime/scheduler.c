@@ -37,15 +37,16 @@ static int exchanged(int *p, int v) { int was = *p; *p = v; return was; }
 #define AT(s, me, place) ((void)0)
 #endif
 
-/* ---- the numbers. Those marked [measure] are to be found on the suite with
-   the VM around them (M15b); here they are those of the runtimes read */
+/* ---- the numbers: those of the runtimes that were read. SLOT_ROW from 1 to 8
+   and SCHED_LONG from 16 to 64 change the counts of ten loads at 4 and at 16
+   workers, but not in a direction that the loads have in common */
 #ifndef SCHED_ROOM
 #define SCHED_ROOM 256           /* tasks in a queue of a worker's, a power of two */
 #endif
-#define SLOT_ROW 3               /* tasks from the slot one after another, before the other queues have a turn [measure] */
+#define SLOT_ROW 3               /* tasks from the slot one after another, before the other queues have a turn */
 #define JUSTICE 61               /* every so many tasks a worker begins once with LATER, and once with the injection queue */
 #ifndef SCHED_LONG
-#define SCHED_LONG 32            /* from a deque with more than this a thief takes half, else one [measure] */
+#define SCHED_LONG 32            /* from a deque with more than this a thief takes half, else one */
 #endif
 #define TRIES 4                  /* at one victim, where another thief was faster */
 #define APART 128                /* bytes: two lines, which a processor may fetch together */
@@ -386,6 +387,7 @@ static SchedTask *search(Sched *s, int me) {
             if (k == me || asleep(s, k)) continue;
             COUNT(&o->counts, probes, 1);
             SchedTask *t = rob(s, me, own(s, k));
+            if (t && s->calls.stole) s->calls.stole(s->of, me, k, t);
             if (t) return t;
         }
     }
@@ -470,7 +472,7 @@ static int rest(Sched *s, int me, int64_t until) {
    those that are in its own queues still. What a thief has of them is the
    thief's to tell of, and what went to the injection queue was told of there
    (`spill`) */
-static SchedTask *run(Sched *s, int me, SchedTask *t) {
+void sched_aside(Sched *s, int me) {
     Own *o = own(s, me);
     int owed = o->owed && any(o);
     AT(s, me, AT_FOUND);
@@ -480,12 +482,17 @@ static SchedTask *run(Sched *s, int me, SchedTask *t) {
         owed = SEARCHERS(ADD(&s->word, 0 - SEARCHER)) == 0;
     }
     if (owed) notify(s, me);
+}
+static SchedTask *run(Sched *s, int me, SchedTask *t) {
+    sched_aside(s, me);
     STORE(&t->state, HELD, RELAXED);
-    COUNT(&o->counts, runs, 1);
+    COUNT(&own(s, me)->counts, runs, 1);
     return t;
 }
 
 /* ---- the calls */
+void sched_holds(SchedTask *t) { STORE(&t->state, HELD, RELAXED); }
+
 /* The state of a task. READY is said by who wakes it, FREE by the worker that
    had it, each by one exchange of the word, and the second of the two puts it
    in a queue: so no task is in one while a worker still has it. A task that
@@ -573,6 +580,21 @@ void sched_over(Sched *s, int from) {
     sys_lock_give(s->idle);
     for (int k = 0; k < s->n; k++)
         if (sleeps[k / 32] >> (k % 32) & 1) s->calls.wake(s->of, from, k);
+}
+
+/* as a thief of all, one after another, and then as who had a full queue (spill) */
+void sched_frees(Sched *s, int from, int of) {
+    Own *o = own(s, of);
+    SchedTask *first = NULL, *last = NULL, *t;
+    size_t n = 0;
+    while ((t = oldest(s, o, from, READY)) || (t = unfill(o)) || (t = oldest(s, o, from, LATER))) {
+        if (last) last->next = t; else first = t;
+        last = t;
+        n++;
+    }
+    if (!n) return;
+    inject(s, from, first, last, n);
+    notify(s, from);
 }
 
 int sched_asleep(const Sched *s) {

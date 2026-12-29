@@ -37,9 +37,16 @@ val () = yes ("a hundred slept", Time.>= (took, ms 60) andalso Time.< (took, ms 
 val () = yes ("nothing is waited for", stat outside = 0)
 
 (* in the order of their times, whatever the order they began in. Those whose
-   time had come before all had begun say nothing of that order: again, later *)
+   time had come before all had begun say nothing of that order: again, later.
+   A turn may end between a fiber's wake and the line that says so, which puts
+   it behind those that woke with it; and where the clock's ticks are long, as
+   on Windows, the turns are asked for as the times come, on the same tick, and
+   it is so every time. A tick has one turn to ask for, and here there are few *)
+fun kept l =
+  let fun longest (x, runs) = (x, 1 + List.foldl (fn ((y, k), m) => if y < x then Int.max (k, m) else m) 0 runs) :: runs
+  in List.foldl (fn ((_, k), m) => Int.max (k, m)) 0 (List.foldl longest [] l) end
 fun all (n, l) =
-  if Fiber.workers () = 1 then l = fresh n else length l = n andalso List.all (fn i => List.exists (fn j => i = j) l) (fresh n)
+  length l = n andalso List.all (fn i => List.exists (fn j => i = j) l) (fresh n) andalso (Fiber.workers () > 1 orelse kept l >= n - 3)
 fun ordered lead =
   let
     val n = 40
@@ -57,8 +64,7 @@ fun ordered lead =
       end
     val () = together (n, one)
   in if !late andalso lead < 60000 then ordered (4 * lead) else all (n, List.rev (Atomic.get woke)) end
-(* (again where it was not so: the fiber's turn may have ended between its
-   wake and the line that says so, on a machine with more to do than this) *)
+(* (again where it was not so, on a machine with more to do than this) *)
 fun soon k = ordered 30 orelse (k > 0 andalso soon (k - 1))
 val () = yes ("in the order of their times", soon 20)
 

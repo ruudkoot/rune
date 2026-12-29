@@ -21,6 +21,8 @@ foreign.c	thread_marker	both?	thread	Its address tells the thread that a foreign
 # --- the arithmetic of GMP
 intinf.c	active	both?	thread	The VM whose primitive the thread runs: GMP's allocation hooks take no argument of the caller's (D54).
 intinf.c	gmp_state	both?	atomic	Whether the library linked can be used and its hooks are installed: the same whoever asks.
+# --- the workers
+world.c	here	both?	thread	The worker that the thread is, written as it begins: the handler of the signal that calls a thread out of its wait is passed nothing.
 # --- the system layer, POSIX
 sys_posix.c	table_lock	linux	lock	The tables of the numbers the layer gives out.
 sys_posix.c	dirs	linux	under table_lock	Directory streams by number.
@@ -30,6 +32,7 @@ sys_posix.c	signal_lock	linux	lock	What a signal's handler reads: a word that th
 sys_posix.c	catchers	linux	under signal_lock	Which VMs catch the user's interrupt, which the process is sent.
 sys_posix.c	interrupt_before	linux	under signal_lock	What SIGINT did before the first of them, put back after the last.
 sys_posix.c	terminal	linux	under signal_lock	The state the process's terminal is put back to at an end or a stop.
+sys_posix.c	called	linux	thread	Whether this thread was called by the runtime's own signal since its wait in place began: its handler writes it, and the wait that ends asks (poll_on).
 sys_posix.c	term_lock	linux	lock	A line editor's calls on the process's terminal, one at a time.
 sys_posix.c	term_saved	linux	under term_lock	Whether that state is known.
 sys_posix.c	term_handlers	linux	under term_lock	Whether the handlers that put it back are installed.
@@ -39,6 +42,9 @@ sys_posix.c	term_resize_reader	linux	under term_lock	The pipe a handler wakes th
 sys_posix.c	term_resize_writer	linux	atomic	Its end for writing, which the handler reads.
 sys_posix.c	term_resize_owner	linux	atomic	The process that made it: a fork's child makes its own.
 sys_posix.c	term_resize_read_count	linux	under term_lock	The changes the editor has been told of.
+sys_posix.c	whole	linux	once	The processors the process had as the first of its threads was held to some of them, before there is another; every thread and program begun later is given them back (sys_thread_stays).
+sys_posix.c	whole_words	linux	once	How many words that set is.
+threads_posix.c	alerts	linux	atomic	What the handler of that signal calls, written before the first is sent and the same whoever writes it (sys_alert).
 # --- the system layer, Windows
 sys_win.c	table_lock	windows	lock	The tables of the numbers the layer gives out, the children, the locks of files, the alarm.
 sys_win.c	socks	windows	under table_lock	Sockets by number.
@@ -56,7 +62,9 @@ sys_win.c	alarm_due	windows	under table_lock	When it rings.
 sys_win.c	fd_flags	windows	atomic	What POSIX keeps of a descriptor and Windows does not, a word a descriptor.
 sys_win.c	numbers_given	windows	atomic	How many numbers of sockets and descriptors were given out.
 sys_win.c	fd_given	windows	atomic	Which of them a descriptor's is, so that one given again is told from the last.
-sys_win.c	fd_reads	windows	atomic	How many threads wait in a read of a descriptor that no other call can look into meanwhile.
+sys_win.c	ends_lock	windows	lock	Which descriptors are one pipe, console or line, for which Windows has one lock.
+sys_win.c	fd_end	windows	under ends_lock	Which of these a descriptor is, looked for at its first use and forgotten as it is closed; read without the lock as well, atomically.
+sys_win.c	ends	windows	under ends_lock	Each of them: how many descriptors are it. That a thread is in a call of it, and what it is used for, are atomic, and its own lock is held for what waits for nobody.
 sys_win.c	creation_mask	windows	atomic	The process's umask.
 sys_win.c	interrupt_lock	windows	lock	Who catches the user's interrupt.
 sys_win.c	catchers	windows	under interrupt_lock	Which VMs do.

@@ -1,14 +1,15 @@
 (* libraries: concurrent/lock concurrent/actor concurrent/channel concurrent/task concurrent/scope concurrent/stm concurrent/polyml test/unit *)
 (* The structures of lib/concurrent in a function that C calls back. No other
-   fiber runs until it returns, so nothing there can wait, and that for a lock
-   whose holder lost its turn is a wait as any other: what is done there either
-   succeeds or raises Fail and has done nothing. Then no lock is held, the mask
-   is as it was, and every fiber goes on.
+   fiber of its worker runs until it returns, so nothing there can wait, and that
+   for a lock whose holder lost its turn is a wait as any other: what is done
+   there either succeeds or raises Fail and has done nothing. Then no lock is
+   held, the mask is as it was, and every fiber goes on.
 
    Other fibers are at the same structure all the while, and it is the slices of
    the runner (tests/runner/concurrent.sml) that have them lose their turns in
-   the middle of what they do. A build without the foreign functions does the
-   same without C. Named libc.so.6, so for this system alone. *)
+   the middle of what they do. A build without the foreign functions has none of
+   it to do: there who waits does wait. Named libc.so.6, so for this system
+   alone. *)
 structure CalledTest =
 struct
   val int = Expect.eq Int.toString
@@ -32,7 +33,7 @@ struct
   val todo = ref (fn () => ())
   fun next () = let val f = !todo in todo := (fn () => ()); f () end
   val sort =
-    if not (RuneForeign.available ()) then next
+    if not (RuneForeign.available ()) then fn () => raise Fail "no foreign functions"
     else
       let
         open RuneForeign
@@ -92,11 +93,46 @@ struct
       int ("what succeeded was done", Atomic.get others + done, fn () => !count)
     end
 
+  (* On several workers who has a lock may go on at another, and is waited for
+     a while: here a fiber that is ready at the worker of the function that
+     waits, which another has to take from it; and one that cannot go on, as it
+     calls C itself, where one call is under way at a time. *)
+  fun soon () =
+    let
+      val l = Lock.new () and was = Lock.mask ()
+      fun taken () = tried (fn () => (ignore (Fiber.spawn (fn () => Lock.release l)); Lock.acquire (l, false)))
+      (* (the machine may have other things to do for as long: once is enough) *)
+      fun go k = k > 0 andalso (within (fn () => Lock.tryAcquire l) andalso (taken () orelse go (k - 1)))
+    in
+      Expect.that ("a worker takes who has it from the one that waits", Fiber.workers () = 1 orelse go 50);
+      Lock.unmask was
+    end
+  fun never () =
+    if Fiber.workers () = 1 then ()
+    else
+      let
+        val l = Lock.new () and calls = Atomic.new false and has = Atomic.new false and raised = ref false and took = ref Time.zeroTime
+        fun waits a = if Atomic.get a then () else waits a
+        val over = fibers (1, fn _ =>
+          (while not (Atomic.get calls) do turn ();
+           let val was = Lock.mask () in Lock.acquire (l, was); Atomic.set (has, true); sort (); Lock.release l; Lock.unmask was end))
+        fun acquires () =
+          let val () = (Atomic.set (calls, true); waits has)
+              val at = Runtime.clock ()
+          in Lock.acquire (l, Lock.mask ()) handle e => (took := Time.- (Runtime.clock (), at); raise e) end
+        val () = raised := not (tried acquires)
+      in
+        Expect.that ("who cannot get it is told so", !raised);
+        Expect.that ("after a while", Time.>= (!took, Time.fromMilliseconds 200));
+        Expect.that ("and who had it goes on", over ());
+        can ("the lock is free then", fn () => let val was = Lock.mask () in Lock.acquire (l, was); Lock.release l; Lock.unmask was end)
+      end
+
   (* A value is sent there to a fiber that receives. `~1` is the last. *)
   fun sends (send, receive) () =
     let
-      val sum = ref 0
-      fun take () = case receive () of ~1 => () | n => (sum := !sum + n; take ())
+      val sum = Atomic.new 0
+      fun take () = case receive () of ~1 => () | n => (ignore (Atomic.fetchAdd (sum, n)); take ())
       val over = fibers (2, fn _ => take ())
       val done = often (rounds, fn () => send 1)
       val told = fibers (1, fn _ => (send ~1; send ~1))
@@ -104,7 +140,7 @@ struct
       Expect.that ("it can be used still", told ());
       Expect.that ("the others end", over ());
       unmasked ();
-      int ("what succeeded was received", done, fn () => !sum)
+      int ("what succeeded was received", done, fn () => Atomic.get sum)
     end
   val channel = sends (let val c = Channel.new () in (fn n => Channel.send (c, n), fn () => Channel.receive c) end)
   val mailbox = sends (let val m = Mailbox.new () in (fn n => Mailbox.send (m, n), fn () => Mailbox.receive m) end)
@@ -200,6 +236,25 @@ struct
       unmasked ();
       int ("nobody came between", 0, fn () => !between)
     end
+  (* nor has one that only tries, of whom who has the mutex knows nothing *)
+  fun tries () =
+    let
+      val m = Mutex.new () and c = Condition.new () and stop = Atomic.new false and had = Atomic.new 0
+      fun go () =
+        if Atomic.get stop then ()
+        else (if Mutex.tryLock m then (ignore (Atomic.fetchAdd (had, 1)); Mutex.unlock m) else (); Fiber.yield (); go ())
+      val over = fibers (2, fn _ => go ())
+      val () = Mutex.lock m
+      val before' = Atomic.get had
+      val waited = often (rounds, fn () => Condition.wait (c, m))
+    in
+      int ("no wait there comes to an end", 0, fn () => waited);
+      int ("nobody had the mutex meanwhile", before', fn () => Atomic.get had);
+      Mutex.unlock m;
+      Atomic.set (stop, true);
+      Expect.that ("the others end", over ());
+      unmasked ()
+    end
 
   (* who waits is woken there or by whoever called *)
   fun signal () =
@@ -226,14 +281,11 @@ struct
     (began := !began + 1;
      Scope.fork (s, fn () => Fiber.park (Fiber.wait ()) handle e => (ignore (Atomic.fetchAdd (ended, 1)); raise e)))
   fun allEnd () = Expect.that ("they end", within (fn () => Atomic.get ended = !began))
-  val foreign = RuneForeign.available ()
   fun scope () =
     let val kept = ref NONE
     in
-      if foreign then
-        Expect.raises ("the fibers are not waited for", fn Fail _ => true | _ => false,
-                       fn () => called (fn () => Scope.run (fn s => (kept := SOME s; begin s; begin s))))
-      else Scope.run (fn s => kept := SOME s);
+      Expect.raises ("the fibers are not waited for", fn Fail _ => true | _ => false,
+                     fn () => called (fn () => Scope.run (fn s => (kept := SOME s; begin s; begin s))));
       allEnd ();
       Expect.raises ("what the body raised", fn Empty => true | _ => false, fn () => called (fn () => Scope.run (fn s => (begin s; raise Empty))));
       allEnd ();
@@ -242,13 +294,13 @@ struct
       int ("a scope of no fibers", 1, fn () => called (fn () => Scope.run (fn _ => 1)))
     end
 
-  (* the second half is done later, and an exception of the first is what is
-     raised *)
+  (* the second half is done later, or by another worker meanwhile, and an
+     exception of the first is what is raised *)
   val halves = Atomic.new 0
   fun half () = ignore (Atomic.fetchAdd (halves, 1))
   fun allDone n = (Expect.that ("the second halves are done", within (fn () => Atomic.get halves = n)); Atomic.set (halves, 0))
   fun task () =
-    (Expect.that ("par", tried (fn () => ignore (Task.par (ignore, half))) <> foreign);
+    (Expect.that ("par", not (tried (fn () => ignore (Task.par (ignore, half)))) orelse Fiber.workers () > 1);
      Expect.raises ("the first half's", fn Empty => true | _ => false, fn () => called (fn () => Task.par (fn () => raise Empty, half)));
      allDone 2;
      unmasked ())
@@ -319,11 +371,11 @@ struct
     end
 
   val tests =
-    Test.describe "called"
-      [Test.it "lock" lock, Test.it "channel" channel, Test.it "mailbox" mailbox, Test.it "buffer" buffer, Test.it "event" event,
-       Test.it "promise" promise, Test.it "mutex" mutex, Test.it "condition" condition, Test.it "signal" signal, Test.it "mvar" mvar,
+    (if RuneForeign.available () then fn t => t else Test.pending "no foreign functions") (Test.describe "called"
+      [Test.it "lock" lock, Test.it "soon" soon, Test.it "never" never, Test.it "channel" channel, Test.it "mailbox" mailbox, Test.it "buffer" buffer, Test.it "event" event,
+       Test.it "promise" promise, Test.it "mutex" mutex, Test.it "condition" condition, Test.it "tries" tries, Test.it "signal" signal, Test.it "mvar" mvar,
        Test.it "scope" scope, Test.it "task" task, Test.it "stm" stm, Test.it "actor" actor, Test.it "thread" thread, Test.it "attributes" attributes,
-       Test.it "caught" caught]
+       Test.it "caught" caught])
 end
 
 structure CalledMain = Main (struct val name = "concurrent/sync/called" val tests = CalledTest.tests end)

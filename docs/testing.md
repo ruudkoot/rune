@@ -3670,6 +3670,12 @@ reports are in files `tsan.PID` of the test's directory (`TSAN_OPTIONS`,
 `log_path`); the failure names each race's place and how often it came. No
 kind of report is expected or suppressed: the build is held clean.
 
+ThreadSanitizer runs a signal's handler only once the thread comes to
+something that it knows, and a call of the system by its number is nothing it
+knows. A thread that sleeps in one would miss a signal that came just before,
+and what the handler wakes with it, so the backends of io_uring and epoll
+sleep otherwise in that build (`UNDER_TSAN`, `runtime/sys/io_posix.h`).
+
 `concurrency/tsan/planted-race` is the control. `bin/runevm-tsan-race` is
 the same objects with `tests/concurrency/planted_race.c` linked in, whose
 second thread reads the count of bytes allocated while the program's thread
@@ -3785,13 +3791,16 @@ or three threads on the module as it stands, which
 `tests/concurrency/genmc/scheduler_harness.c` includes: the last task of a
 deque, a full one, the slot, a wake against a sleep, a task let go of, a queue
 that is full while its worker hears what came, a worker that comes back while who
-watches it is about to rest.
-`scenarios.tsv` lists the scenarios, each with the number of executions, which
+watches it is about to rest. And of the parks, `runtime/parking.h` in
+`parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
+parks, as it leaves its wait for another and as it ends, its place then another's
+that nobody has interrupted.
+`scenarios.tsv` lists the scenarios of both, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built
 from its source with an LLVM of versions 15 to 20 and found by `GENMC` or the
 `PATH`; no package has it, and the nightly of CI does without. By hand it is
-`bin/rune-test concurrency-genmc [SCENARIO...]`.
+`bin/rune-test concurrency-genmc [scheduler|parking [SCENARIO...]]`.
 
 ### The protocol models
 
@@ -4084,7 +4093,7 @@ until `captured.sml`.
 ### The tiers of tests for workers
 
 A change to the scheduler, to the stop, to a protocol between workers or to
-a shared access in C is held to six tiers, in this order, since the first
+a shared access in C is held to seven tiers, in this order, since the first
 are cheap and see most:
 
 | | Tier | What runs | When |
@@ -4094,7 +4103,8 @@ are cheap and see most:
 | 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`) and the stop's test (`stop`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
-| 6 | `concurrency/knob/*` | the suite with the seeded knob, which delays a worker at the points of the idle protocol | nightly |
+| 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
+| 7 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
 
 A program of `tests/fibers` is in one of the lists of
 `tests/runner/workers.sml`: right on any number of workers, or why not, which
@@ -4113,8 +4123,16 @@ test's is called at each, which holds a worker there until the others are where
 the model's counterexample has them. So a schedule that would come about once in many
 thousand runs comes about in every one, and what a worker waits for is what
 another does, never a time. A protocol that gets such a test names its places
-there, and a rule left out is a row of the tier `directed`.
+there, and a rule left out is a row of the tier `directed`. The last of its schedules is
+of the user's interrupt that two workers find at once, where `fibers/onceonly` meets the
+moment in one of many runs.
 
+`bin/runevm-knob` is the register VM with a call at each place of the protocols
+between workers: of the queues and the sleep (`runtime/scheduler.h`), of the
+stop (`runtime/world.h`) and of a fiber that parks and is woken
+(`runtime/parking.h`). There `tests/runtime/knob.c` holds the thread up now
+and then, for a turn of the system's at the most, as the seed in `RUNE_KNOB`
+draws it. The seed makes another run, and none that can be had again.
 The knob's runs are beside those of the first tier and counted by
 themselves, never in their place: a delay hides some schedules as it shows
 others. A tier or a test that has nothing to run yet is skipped, with the

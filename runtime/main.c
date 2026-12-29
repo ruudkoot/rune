@@ -11,6 +11,7 @@
 #include "events.h"
 #include "world.h"
 #include "io_ops.h"
+#include "topology.h"
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
 #endif
@@ -133,7 +134,10 @@ static void usage(void) {
         "  --quantum=N     without --slice, how many microseconds a fiber runs before the next that is ready\n"
         "                  gets its turn (10000 is the default); 0: as --slice=0\n"
         "  --workers=N     N threads run the program's fibers, each with a processor to itself where the machine\n"
-        "                  has as many (1 is the default; docs/runtime.md, Workers)\n"
+        "                  has as many (1 is the default); processors: as many as Runtime.processors says\n"
+        "                  (docs/runtime.md, Workers)\n"
+        "  --bind=KIND     each of several workers stays in one group of the machine's: pu, core, l2, l3, die, node,\n"
+        "                  package or another kind that bin/rune-topology names (docs/runtime.md, Workers)\n"
         "  --io=BACKEND    what serves the operations that fibers wait for: uring or epoll on Linux, port\n"
         "                  on Windows, and no other in its place; without it the first the system gives,\n"
         "                  in that order (docs/runtime.md, Operations that wait)\n"
@@ -251,9 +255,10 @@ static const char *workers_with(int resumed, int native, int jit, int trace, int
 
 /* The workers of vm made, whose program is read: 1, or 0, said why not. The
    nursery is theirs together, as much for each as one alone has */
-static int with_workers(VM *vm, size_t n, size_t *nursery, size_t *most) {
+static int with_workers(VM *vm, size_t n, int bind, size_t *nursery, size_t *most) {
     const char *why = world_make(vm, (int)n, vm_loop);
     if (why) { fprintf(stderr, "runevm: --workers: %s\n", why); return 0; }
+    if (bind >= 0 && (why = world_bind(vm, bind)) != NULL) { fprintf(stderr, "runevm: --bind=%s: %s\n", topo_kind_name(bind), why); return 0; }
     if (*nursery <= SIZE_MAX / 4 / n) *nursery *= n;
     if (*most <= SIZE_MAX / 4 / n) *most *= n;
     return 1;
@@ -278,6 +283,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
     int processors = 0, processors_given = 0;
     size_t slice = 0, quantum = FIBER_QUANTUM, workers = 1;
+    int bind = -1;
     int sliced = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
     int jit_check = 0, jit_given = 0;
@@ -313,7 +319,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             if (!size_arg(argv[i] + 8, &slice) || (slice > 0 && slice < FIBER_SLICE_LEAST)) { usage(); return 2; }
             sliced = 1;
         } else if (strncmp(argv[i], "--workers=", 10) == 0) {
-            if (!size_arg(argv[i] + 10, &workers) || workers < 1 || workers > WORKERS_MOST) { usage(); return 2; }
+            if (strcmp(argv[i] + 10, "processors") == 0) workers = 0;   /* (asked of the machine below) */
+            else if (!size_arg(argv[i] + 10, &workers) || workers < 1 || workers > WORKERS_MOST) { usage(); return 2; }
+        } else if (strncmp(argv[i], "--bind=", 7) == 0) {
+            if ((bind = topo_kind(argv[i] + 7)) < 0) { usage(); return 2; }
         } else if (strncmp(argv[i], "--quantum=", 10) == 0) {
             if (!size_arg(argv[i] + 10, &quantum) || quantum > 1000000000) { usage(); return 2; }
         } else if (strncmp(argv[i], "--io=", 5) == 0) {
@@ -445,9 +454,14 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         return 2;
     }
     free(named);
+    if (workers == 0) {   /* what Runtime.processors says: and that it says then, whatever changes */
+        if (processors <= 0) processors = topo_processors_now(processors == PROCESSORS_CORES);
+        workers = processors < WORKERS_MOST ? (size_t)processors : WORKERS_MOST;
+    }
     /* RUNEVM_IO as RUNEVM_JIT is (kept for the run: VMShared.io_name) */
     if (!io && !linked && (io = sys_getenv("RUNEVM_IO")) != NULL) io_from = "RUNEVM_IO";
     if (!io_named(io, io_from)) return 2;
+    if (bind >= 0 && workers < 2) { fputs("runevm: --bind: not with one worker (--workers)\n", stderr); return 2; }
     if (workers > 1) {
         JitOptions off = jit;
         if (!vm_isa_many()) { fputs("runevm: --workers: this VM runs one worker\n", stderr); return 2; }
@@ -498,7 +512,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         vm->shared->count = count;
         if (workers > 1) {
             heap_nursery_empty(vm);   /* (what was made as the image was read) */
-            if (suspends(vm, workers) || !with_workers(vm, workers, &nursery, &nursery_max)) return 2;
+            if (suspends(vm, workers) || !with_workers(vm, workers, bind, &nursery, &nursery_max)) return 2;
             vm->gc.nursery_max = nursery_max;
             heap_nursery(vm, nursery);
         }
@@ -598,7 +612,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->gc.huge_pages = huge_pages;
     vm_init(vm, heap);
     vm->shared->heap_fill = (unsigned)heap_fill;
-    if (workers > 1 && !with_workers(vm, workers, &nursery, &nursery_max)) return 2;
+    if (workers > 1 && !with_workers(vm, workers, bind, &nursery, &nursery_max)) return 2;
 #ifdef RUNE_CENSUS
     nursery = 0;   /* the census VM traces the heap as the copier makes it */
 #endif

@@ -17,10 +17,10 @@
    after. So nobody sleeps through it: the mutex is let go only once its fiber is
    in line.
 
-   In a function that foreign code has called back, no other fiber runs until it
-   returns. So a wait raises `Fail` there, with the mutex held as with any other
-   exception, and `signal` and `broadcast` may, where another fiber is in the
-   middle of an operation on the condition: nobody was woken then.
+   In a function that foreign code has called back, no other fiber of its worker
+   runs until it returns. So a wait raises `Fail` there, with the mutex held as
+   with any other exception, and `signal` and `broadcast` may, where another fiber
+   is in the middle of an operation on the condition: nobody was woken then.
 
    Area: Concurrency
 
@@ -44,6 +44,10 @@ sig
      The caller holds `m` as it returns and as it raises an exception. An
      interrupt ends the wait for the signal, and not that for `m`. A signal that
      comes with an interrupt goes to the next who waits.
+
+     On several workers (`Fiber.workers`) a wait costs one turn more: the caller
+     gives its own away once before it unlocks `m`, so that the `Fail` of a function
+     that foreign code has called back comes while it holds `m`.
 
      Raises: `SML90.Interrupt` where an interrupt comes while it waits.
 

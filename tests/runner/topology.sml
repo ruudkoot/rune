@@ -264,7 +264,8 @@ struct
     in if online = "" then () else need (#threads (machine now) = online, "the threads are not those online: " ^ online) end
 
   (* A program that asks twice, on both VMs, with some environment, options
-     and a command in front (taskset): what each prints, or its message. *)
+     and a command in front (taskset): what each prints, or its message. And
+     one that asks how many workers it has, on the VM that has several. *)
   val vms = ["bin/runevm", "bin/runevm-stack"]
   fun asking () =
     let
@@ -273,6 +274,8 @@ struct
       val () = write (base ^ ".sml", "val () = print (Int.toString (Runtime.processors ()) ^ \" \" ^ Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
       val () = List.app (fn (target, vm) => ignore (printed (fn e => e, [fromRoot "bin/rune", "--target=" ^ target, base ^ ".sml", "-o", base ^ "-" ^ vm ^ ".rbc"])))
                         [("stack", "runevm-stack"), ("registers", "runevm")]
+      val () = write (base ^ "-workers.sml", "val () = print (Int.toString (Fiber.workers ()) ^ \" \" ^ Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
+      val () = ignore (printed (fn e => e, [fromRoot "bin/rune", base ^ "-workers.sml", "-o", base ^ "-workers.rbc"]))
       fun command (vm, options) = fromRoot vm :: options @ [base ^ "-" ^ OS.Path.file vm ^ ".rbc"]
       val clean = unsetEnv ["RUNEVM_PROCESSORS", "RUNEVM_OPTIONS"]
       fun says (what, envf, front, options, n) =
@@ -281,7 +284,16 @@ struct
       fun refuses (what, envf, options, message) =
         List.app (fn vm => let val (status, _, err) = output (envf o clean, command (vm, options))
                            in need (status = 2 andalso String.isSubstring message err, what ^ ", " ^ vm ^ ": exit " ^ Int.toString status ^ ": " ^ err) end) vms
-    in {says = says, refuses = refuses} end
+      (* --workers=processors where Runtime.processors says n; a machine whose VM has one worker says so *)
+      fun works (what, envf, front, options, n) =
+        let
+          val (status, out, err) = output (envf o clean, front @ fromRoot "bin/runevm" :: options @ ["--workers=processors", base ^ "-workers.rbc"])
+          val said = "exit " ^ Int.toString status ^ ": " ^ trim out ^ err
+        in
+          if n > 1 andalso String.isSubstring "this VM runs one worker" err then need (status = 2, what ^ ", workers: " ^ said)
+          else need (status = 0 andalso trim out = Int.toString (Int.min (n, 256)) ^ " " ^ Int.toString n, what ^ ", workers: " ^ said ^ ", not " ^ Int.toString n)
+        end
+    in {says = fn a as (what, envf, front, options, n) => (says a; if n <= 1024 then works (what, envf, front, options, n) else ()), refuses = refuses} end
   fun processors () =
     let
       val {says, refuses} = asking ()
@@ -295,6 +307,7 @@ struct
       says ("its cores by the variable", variable "cores", [], [], cores);
       says ("a number", variable "7", [], ["--processors=5"], 5);
       says ("a number by the variable", variable "7", [], [], 7);
+      says ("more than there are workers", same, [], ["--processors=300"], 300);
       says ("the largest", same, [], ["--processors=1048576"], 1048576);
       List.app (fn v => (refuses ("--processors=" ^ v, same, ["--processors=" ^ v], "usage:");
                          refuses ("RUNEVM_PROCESSORS=" ^ v, variable v, [], "RUNEVM_PROCESSORS must be a number, threads or cores")))
@@ -317,6 +330,53 @@ struct
       says ("a mask", fn e => e, front, [], threads);
       says ("the cores of a mask", fn e => e, front, ["--processors=cores"], cores)
     end
+  (* --bind: what each thread of a program of four workers is held to, as the
+     kernel says it (tests/topology/bind.sml), against its own lists of the
+     threads of each core: with all that this may use and with the first three
+     of it *)
+  fun bind () =
+    let
+      val rbc = run ^ "/bind.rbc"
+      val () = mkdirs run
+      val () = ignore (printed (fn e => e, [fromRoot "bin/rune", fromRoot (folder ^ "/bind.sml"), "-o", rbc]))
+      val usable = List.concat (List.map (fn (a, b) => List.tabulate (b - a + 1, fn i => a + i)) (set (#usable (machine (setsOf [])))))
+      fun core n = set (trim (read ("/sys/devices/system/cpu/cpu" ^ Int.toString n ^ "/topology/thread_siblings_list")))
+      fun distinct l = List.foldr (fn (x, xs) => if List.exists (fn y => y = x) xs then xs else x :: xs) [] l
+      fun vm (front, options) = output (unsetEnv ["RUNEVM_OPTIONS"], front @ fromRoot "bin/runevm" :: options)
+      fun held (front, threads) =
+        let
+          val whole = text (ofNumbers threads)
+          val cores = distinct (List.map (fn n => text (meet (core n, ofNumbers threads))) threads)
+          fun by (kind, n, right) =
+            let
+              val (status, out, err) = vm (front, ["--workers=4"] @ words ("--bind=" ^ kind) @ [rbc, Int.toString n])
+              val said = "--bind=" ^ kind ^ " of " ^ whole ^ ": exit " ^ Int.toString status ^ ": " ^ trim out ^ err
+            in
+              case words out of
+                "before" :: a :: "own" :: b :: "child" :: c :: "program" :: d :: "called" :: e :: "workers" :: sets =>
+                  (need (status = 0 andalso List.all (fn s => s = whole) [a, b, c, d, e], "a thread that is no worker's is held: " ^ said);
+                   need (length sets = n andalso List.all right sets, "the workers: " ^ said))
+              | _ => need (String.isSubstring "this VM runs one worker" err, said)
+            end
+          fun one s = List.exists (fn n => Int.toString n = s) threads
+        in
+          by ("core --emulate-fork", Int.min (4, length cores), fn s => List.exists (fn c => c = s) cores);
+          by ("core", Int.min (4, length cores), fn s => List.exists (fn c => c = s) cores);
+          by ("pu", Int.min (4, length threads), one);
+          by ("machine", 1, fn s => s = whole)
+        end
+      fun refuses (options, message) =
+        let val (status, _, err) = vm ([], options @ [rbc, "1"])
+        in need (status = 2 andalso (String.isSubstring message err orelse String.isSubstring "this VM runs one worker" err),
+                 String.concatWith " " options ^ ": exit " ^ Int.toString status ^ ": " ^ err) end
+      val few = List.take (usable, Int.min (3, length usable))
+    in
+      held ([], usable);
+      held (["taskset", "-c", String.concatWith "," (List.map Int.toString few)], few);
+      refuses (["--workers=2", "--bind=drawer"], "--bind=drawer: this machine is not divided so");
+      refuses (["--workers=2", "--bind=cores"], "usage:");
+      refuses (["--bind=core"], "--bind: not with one worker")
+    end
   (* a quota of a group of its own, by the user's systemd *)
   fun scope quota = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "CPUQuota=" ^ quota]
   fun quota () =
@@ -336,6 +396,7 @@ struct
     | ["topology-live"] => SOME (guarded live)
     | ["topology-processors"] => SOME (guarded processors)
     | ["topology-affinity"] => SOME (guarded affinity)
+    | ["topology-bind"] => SOME (guarded bind)
     | ["topology-quota"] => SOME (guarded quota)
     | _ => NONE
 
@@ -357,5 +418,6 @@ struct
           job "check" ("live", ["topology-live"], []),
           job "check" ("processors", ["topology-processors"], vm),
           Test.requires ["taskset"] (job "check" ("affinity", ["topology-affinity"], vm)),
+          Test.requires ["taskset"] (job "check" ("bind", ["topology-bind"], vm)),
           Test.requires ["cpu-quota"] (job "nightly" ("quota", ["topology-quota"], vm))] end
 end

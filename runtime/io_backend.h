@@ -62,6 +62,13 @@ typedef struct {
     /* nothing is in flight on d any more in this context, and its descriptor
        is about to be closed: forget it. NULL: nothing is known of it */
     void (*forget)(Io *io, IoDesc *d);
+    /* any thread: IO_OVER where a wait of no length would find something, or
+       may; IO_WOKEN where `alert` would have more come. NULL: nothing comes
+       but what io.c knows of itself */
+    int (*comes)(const Io *io);
+    /* the owner, away from here, in a signal's handler: gives the system what
+       was gathered, and lets it bring what is over. NULL: any thread's wait does */
+    void (*alert)(Io *io);
 } IoBackend;
 
 /* the backends of the system, the one to be asked first at the front, NULL
@@ -89,14 +96,16 @@ struct Io {
     const IoBackend *backend;
     void *own;                       /* the backend's bytes */
     const volatile int *interrupt;
+    void *owner;                     /* the caller's (io_belongs) */
     int asleep;                      /* atomic: the owner sleeps in the system, or is about to */
+    int others;                      /* the caller is not the owner (io_look_for) */
     /* the rest is io.c's */
     int rung, called, ringing;       /* atomic */
     struct IoNote *inbox;            /* atomic */
     int64_t in_flight;
     TimerHeap timers;
     IoOp *over, **over_last;
-    IoOp *submitted;                 /* the one io_submit is at */
+    IoOp *submitted;                 /* the one io_submit is at, or io_close_now */
     Timer *due, **due_last;
     IoDesc **descs;
     uint32_t ndescs, desc_size;

@@ -28,6 +28,24 @@ struct
   val () = T.check ("Fiber.workers/at-least-one", fn () => F.workers () >= 1)
   val () = T.eq T.unit ("Fiber.yield/alone", (), fn () => F.yield ())
 
+  (* the thread that a fiber runs on, which only foreign code tells *)
+  val () = eqL ("Fiber.bound/gives", [1, 2], fn () => [F.bound (F.Main, fn () => 1), F.bound (F.Own, fn () => 2)])
+  val () = eqL ("Fiber.bound/inside", [3, 4], fn () =>
+        List.map (fn (p, n) => F.bound (p, fn () => F.bound (p, fn () => n - 1) + 1)) [(F.Main, 3), (F.Own, 4)])
+  val () = T.raises ("Fiber.bound/another-place", isFail, fn () => F.bound (F.Main, fn () => F.bound (F.Own, fn () => 1)))
+  val () = eqL ("Fiber.bound/ends-as-it-raises", [5, 6, 7], fn () =>
+        let
+          val a = F.bound (F.Own, fn () => raise Subscript) handle Subscript => 5
+          val b = F.bound (F.Main, fn () => (ignore (F.bound (F.Own, fn () => 1)); 1) handle Fail _ => 6)
+        in [a, b, F.bound (F.Own, fn () => 7)] end)
+  val () = eqL ("Fiber.bound/an-interrupt-comes-later", [8, 0], fn () =>
+        let
+          val was = Runtime.maskInterrupt true
+          val () = F.interrupt (F.self ())
+          val a = F.bound (F.Own, fn () => (F.yield (); 8))
+          val b = (ignore (Runtime.maskInterrupt was); F.yield (); 1) handle SML90.Interrupt => 0
+        in [a, b] end)
+
   (* a wait takes the one value it was given, whatever that is made of *)
   fun taken (name, same, x) =
     T.check ("Fiber.park/given-before-" ^ name, fn () =>
@@ -270,6 +288,12 @@ struct
           val b = F.unpark (until second, "given")
           val s = F.park said
         in F.yield (); F.interrupt f; (a, b, s) end)
+  (* each goes on where it was, whoever wakes it *)
+  val () = eqL ("Fiber.bound/another-wakes-it", [1, 2, 3], fn () =>
+        let
+          fun asks (p, n) = apart (fn () => F.bound (p, fn () =>
+            let val w = F.wait () in ignore (F.spawn (fn () => ignore (F.unpark (w, n)))); F.yield (); F.park w end))
+        in [asks (F.Main, 1), asks (F.Own, 2), F.bound (F.Own, fn () => asks (F.Own, 3))] end)
   val () = eqO ("Fiber.getLocal/another-has-none", NONE, fn () =>
         let val k = F.key () in F.setLocal (k, 1); apart (fn () => F.getLocal k) end)
   val () = T.eq (T.pair (T.option T.int, T.option T.int)) ("Fiber.setLocal/another-sets-its-own", (SOME 2, SOME 1), fn () =>

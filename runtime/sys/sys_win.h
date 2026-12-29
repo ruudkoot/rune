@@ -14,10 +14,18 @@ SOCKET sys_win_socket(int fd);
 /* which giving of the number fd this is: another one once it was closed and
    given again */
 unsigned sys_win_given(int fd);
-/* a thread waits in a read of fd, a pipe whose end is not overlapped (1), or
-   no longer does (0): every other call on that end would wait for it, and
-   sys_poll does not look into the pipe meanwhile */
-void sys_win_reads(int fd, int on);
+/* A thread is to be in a call of fd that may wait, a read of it or a write to
+   it: a number for sys_win_lets when it is through, or 0 where one is
+   already. What is asked of a handle that is not overlapped waits until that
+   is over: so whoever asks takes it, and nobody waits (sys_win.c, End). */
+int sys_win_takes(int fd, int write);
+void sys_win_lets(int taken);
+/* fd is a pipe's end that a program reads and writes, and not overlapped: to
+   read it no thread waits in the call, which would keep every write out, but
+   takes what is there (sys_win_there: EAGAIN where that is nothing) now and
+   then */
+int sys_win_looks(int fd);
+int64_t sys_win_there(int fd, char *buf, int64_t n);
 /* a child's process, for the caller to close, or NULL and errno */
 HANDLE sys_win_child(int64_t pid);
 /* an error of Windows as an errno; and what a receive of at most n bytes on

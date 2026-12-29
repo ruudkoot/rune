@@ -11,6 +11,7 @@
 #include "isa.h"
 #include "prims_table.h"
 #include "timer.h"
+#include "scheduler.h"
 
 /* ---------------------------------------------------------------- values */
 
@@ -560,29 +561,34 @@ typedef struct StackSeen {
    runs that a poll of its is to raise, and its mask lets it, or that it is to
    wait for there, its mask or not (vm_pending_bit, Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
    (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
-   clears it as it takes the request (register/interp.c, reg_poll_slow), and
-   nothing else does. INTERRUPT_STOP: another worker stops the world or has
-   an interrupt for the fiber that runs here (runtime/world.h). */
+   clears it as it takes the request (register/isa_regs.c, reg_poll_slow), and
+   nothing else does. INTERRUPT_STOP: another worker stops the world, or has
+   put an interrupt into the fiber that runs here (runtime/world.h). */
 #define INTERRUPT_PENDING 4
 #define INTERRUPT_TURN 8
 #define INTERRUPT_STOP 16
 /* Fiber.pending: the limits passed, a bit each (1 << LIMIT_STACK, 1 <<
    LIMIT_HEAP); the user's interrupt, which another fiber's poll found; one
    for its next poll, an alarm's or, in the fiber that catches the user's, a
-   Fiber.interrupt; a Fiber.interrupt in any other, for its next wait; and
-   that it wrote to the standard output or the standard error more than those
-   are to be behind, for which it waits at its next poll (fiber_asked) */
-enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16, PENDING_BEHIND = 32,
+   Fiber.interrupt; a Fiber.interrupt in any other, for its next wait; that
+   it wrote to the standard output or the standard error more than those are to
+   be behind, for which it waits at its next poll (fiber_asked); and that the
+   end of its turn was put off until its mask goes, and that the mask has gone
+   since (puts_off). Those two are here so that who takes the mask off need ask
+   for nothing more than whether anything waits, which the loop and compiled
+   code do before they set it themselves (fastprim.h; emit.c) */
+enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16, PENDING_BEHIND = 32, PENDING_TURN = 64, PENDING_LATE = 128,
        PENDING_INTERRUPT = PENDING_USER | PENDING_POLLS | PENDING_WAITS };
 
 /* A program has as many of these as it has fibers, so what is here is
-   counted in bytes: 176, and its stack (docs/runtime.md, Fibers). */
+   counted in bytes: 200, and its stack (docs/runtime.md, Fibers). */
 typedef struct Fiber {
 #define X(type, kept, name) kept name;
     FIBER_RUNNING(X)
 #undef X
     uint8_t state;           /* FIBER_RUNS and the others (runtime/fiber.h) */
-    uint8_t permit;          /* its present wait was given value, for which it is yet to park (fiber_wait_unpark) */
+    uint8_t permit;          /* its present wait was given value, for which it is yet to park (fiber_wait_unpark); of several
+                                workers what runtime/parking.h has it say */
     uint8_t touched;         /* on the list of the stacks a minor collection takes (Fibers.touched) */
     uint8_t rounding;        /* the rounding of reals it left the worker with (VM.rounding) */
     uint8_t stack_lent;      /* the stack may take a reserve past --stack-size: from when it passed that until it is
@@ -590,6 +596,7 @@ typedef struct Fiber {
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     uint8_t lined;           /* it is a line that it stands in (FiberLine) */
     uint8_t awaited;         /* another has waited for a suspension that it evaluates (runtime/fiber.c, circle) */
+    uint16_t bound;          /* the thread that runs it and no other does (runtime/fiber.h, BOUND_MAIN); 0: any */
     /* while it is not 0, what is to be raised in it waits (pending, and
        the user's interrupt, VM.interrupt); an image keeps it. 0 or 1, which
        compiled code gives as a bool */
@@ -597,7 +604,8 @@ typedef struct Fiber {
     /* What waits to be raised in this fiber, once the mask lets it: the
        exception of a limit it passed (PENDING_LIMITS, below), at its next
        call's poll, which an image keeps; and an interrupt, where it waits
-       or, but for PENDING_WAITS, at its next poll. */
+       or, but for PENDING_WAITS, at its next poll. Written by the fiber's own
+       worker and by whoever interrupts it, on any (fiber_pends). */
     uint16_t pending;
     /* what is to be done as the fiber comes back from a wait, beside going
        on (runtime/fiber.h, AGAIN_PRIM and the others); 0 while it runs. Next
@@ -618,7 +626,16 @@ typedef struct Fiber {
        is to find that (runtime/register/jit/emit.c, switch_to_next) */
     const void *at;
     struct Fiber *next;      /* (VMShared.fibers) */
-    struct Fiber *queue;     /* the next in the run queue or in a line, or of the structs that wait for a spawn */
+    /* `queue`: the next in the run queue or in a line, or of the structs that
+       wait for a spawn. `task`: what the scheduler of several workers has of
+       it (runtime/scheduler.h), whose first word is a next one too. A fiber
+       is in one of all these at most, so the two words are one */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+    union { struct Fiber *queue; SchedTask task; };
+#else
+    struct Fiber *queue;
+    SchedTask task;
+#endif
 } Fiber;
 /* Fibers that wait for something of the runtime's, first come first
    (fiber_waits_in, runtime/fiber.h) */
@@ -631,34 +648,48 @@ typedef struct FiberLine {
 
 #define FIBER_QUANTUM 10000   /* VMShared.quantum, where nothing else is said */
 /* The program's fibers and their scheduler (runtime/fiber.c, and the
-   collector's part, runtime/gc/fibers.c): one queue, one worker */
+   collector's part, runtime/gc/fibers.c). The run queue, the counts, the
+   structs and records that are free and the stacks that ran are those of a
+   program of one worker; several have theirs each (World.queues and Worker,
+   runtime/world.h) */
+/* What a worker counts of the fibers. Of several each has its own, and the
+   program's is their sum (fibers_counted, runtime/fiber.h): a wait that began
+   on one and ended on another is one more here and one less there, so that a
+   part alone may be below 0 */
+typedef struct FiberCounts {
+    uint64_t created, ended, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
+    uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
+    uint64_t put_off;        /* the ends of a turn that were put off under a mask (puts_off) */
+    uint64_t late;           /* those of them that came as the mask went */
+    int64_t live;            /* spawned, and neither ended nor collected */
+    int64_t nwaiting;        /* what the program waits for from outside: how many operations and times, an alarm among them, and pauses */
+    int64_t nlined;          /* the fibers that stand in lines */
+} FiberCounts;
+typedef struct FiberList {
+    Fiber **of;
+    size_t n, cap;
+} FiberList;
 typedef struct Fibers {
     Fiber *first;            /* the one the program begins with, whose struct is the VM's */
     Fiber *head, *tail;      /* the run queue */
-    Fiber *idle;             /* structs whose fiber ended, for the next spawn */
+    Fiber *idle;             /* structs whose fiber ended, for the next spawn; of several workers those that none has taken for itself, under World.lists */
     size_t nready, nidle;
     /* the fibers whose stacks or values may hold what is young, beside the
        one that runs (fiber_touch); and those a full collection or a cycle
        reached whose stacks it has yet to take */
-    Fiber **touched, **reached;
-    size_t ntouched, touched_cap, nreached, reached_cap;
+    FiberList touched, reached;
     uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
-    uint64_t live;           /* spawned, and neither ended nor collected */
-    uint64_t serials;        /* the serial of the next that is spawned, less 1; the first fiber has 0 */
+    FiberCounts n;
+    uint64_t serials;        /* the serial of the next that is spawned, less 1; the first fiber has 0. Several workers take SERIALS at a time */
     uint64_t lone_below, lone;   /* the serials below lone_below, but lone, are of fibers that a fork or an image left behind; 0: none is */
-    uint64_t created, ended, collected, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
-    uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
+    uint64_t collected;      /* never woken, and found so by a full collection */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
-    /* what the program waits for from outside: how many operations and times,
-       an alarm among them; records of times that are free */
-    size_t nwaiting;
-    size_t nlined;           /* the fibers that stand in lines */
-    struct FiberTime *times;
+    struct FiberTime *times; /* records of times that are free */
     struct FiberTime *alarm; /* the program's alarm (posix_alarm), NULL for none, and who set it, NULL once that one has ended */
     Fiber *alarm_of;
     Fiber *catches;          /* the one that the user's interrupt is for: who called rt_interrupt_catch last; NULL before that, and once it has ended */
@@ -668,6 +699,7 @@ typedef struct Fibers {
     struct Monitor *monitor;
     int monitored;
     int over;                /* the program ends in order, and what the files had been given by then has gone (files_end) */
+    int pollers;             /* a fiber has waited for a poller, which is asked after as one changes (fiber_asks_again) */
     int alone;               /* no other fiber runs for a few stores of this one's (fiber_alone) */
     Fiber *ender;            /* the one that waits for that, or has: no fiber interrupts it (fiber_interrupt) */
     size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */
@@ -722,6 +754,10 @@ typedef struct OpenFile {
     size_t room;             /* and that of the ref of how many may wait before an output looks */
     char *path;              /* what it was opened by, for an image that a process does not inherit
                                 descriptors from (Runtime.save); NULL for the standard streams */
+    struct VM *busy;         /* the worker that reads or writes it in C, for which it has given back the scheduler's lock: nobody
+                                else looks at the file until that is over (runtime/files.c); NULL: none, as ever in a program of one */
+    int writes;              /* it writes */
+    uint32_t turn;           /* how often a reader took of what was read ahead, or another's read added to it */
 } OpenFile;
 #define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
 
@@ -1168,7 +1204,7 @@ typedef struct VMShared {
     size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
                                 plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
-    struct VM *foreign_by;   /* of several workers the one that calls foreign code now (foreign_turn) */
+    struct VM *foreign_by;   /* of several workers the one that has foreign code's lock, or had it last: a callback on its thread is of its program (foreign.c, OWNS) */
     struct IoHub *io_hub;    /* what the workers' contexts share (VM.io), with the first of them */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
@@ -1242,8 +1278,14 @@ int vm_view_stale(const VM *vm);
 /* Every worker of the program's: what is each one's own and yet the
    collector's or the statistics' to see -- the roots a worker holds by
    value, the objects its alloc holds, its counts -- is taken through this,
-   and so is every worker's View. */
-#define FOR_WORKERS(vm, w) for (VM *w = (vm)->shared->workers; w; w = w->next_worker)
+   and so is every worker's View. The list grows at its end, while others go
+   through it (world_lone), and nothing ever leaves it. */
+#if defined(__GNUC__)
+#define NEXT_WORKER(w) __atomic_load_n(&(w)->next_worker, __ATOMIC_ACQUIRE)
+#else
+#define NEXT_WORKER(w) ((w)->next_worker)
+#endif
+#define FOR_WORKERS(vm, w) for (VM *w = (vm)->shared->workers; w; w = NEXT_WORKER(w))
 /* The workers' counts, summed: what --count, --stats, the collector's log
    and Runtime.stats report, and an image keeps. */
 typedef struct Totals {
@@ -1479,17 +1521,22 @@ void file_room(VM *vm, OpenFile *f);
    in *mark what it waits for there; or NULL */
 struct FiberLine *file_behind(const VM *vm, OpenFile *f, uint64_t *mark);
 void file_heard(VM *vm, OpenFile *f, const struct IoOp *op);   /* its operation op is over (runtime/fiber.c) */
+/* until no other worker reads or writes the file in C: a primitive on a file
+   asks for that before it reads its other arguments, which may have moved by then */
+void file_rests(VM *vm, OpenFile *f);
 void files_ops_end(VM *vm);                    /* before the context goes: what is not written by now is given up */
+void files_alone(VM *vm);                      /* in the child of a fork: what other workers did in C is the parent's */
 size_t files_forked(VM *vm);                   /* in the child of a fork: what is under way is the parent's. How many files had some */
 int file_close(VM *vm, OpenFile *f);           /* flushed and closed, closed even where that fails */
-int64_t file_tell(const OpenFile *f);          /* where the program is in the file; -1: it has no positions */
+int64_t file_tell(VM *vm, OpenFile *f);        /* where the program is in the file; -1: it has no positions */
 int file_seek(VM *vm, OpenFile *f, int64_t to);
-int64_t file_left(const OpenFile *f);          /* what is left to read of a file that seeks; -1 of another */
+int64_t file_left(VM *vm, OpenFile *f);        /* what is left to read of a file that seeks; -1 of another */
 int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt);   /* as sys_read_fd */
 /* the same by a fiber that may wait (fiber_may_wait): FILE_WAITS where it has
    to. And more of the file read ahead, from f->in + f->in_at to
    f->in + f->nin: how much; of which file_took takes n bytes */
 #define FILE_WAITS (-2)
+#define FILE_AGAIN (-3)
 int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n);
 /* PrimIO's entries that do not wait: whether the file is ready to be read (1)
    or written to (2), or, asked for 0, what can be told of it (sys_fd_tells);
@@ -1602,12 +1649,61 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
 }
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
+/* Fiber.pending: what is there; more of it; and less. Another worker may put
+   something there meanwhile, but where there is one (value.h,
+   RUNE_ONE_WORKER) */
+static inline int fiber_pending(const Fiber *f) {
+#if defined(__GNUC__) && !defined(RUNE_ONE_WORKER)
+    return __atomic_load_n(&f->pending, __ATOMIC_RELAXED);
+#else
+    return f->pending;
+#endif
+}
+static inline void fiber_pends(Fiber *f, int kinds) {
+#if defined(__GNUC__)
+    __atomic_fetch_or(&f->pending, (uint16_t)kinds, __ATOMIC_SEQ_CST);
+#else
+    f->pending |= (uint16_t)kinds;
+#endif
+}
+static inline void fiber_pends_not(Fiber *f, int kinds) {
+#if defined(__GNUC__)
+    __atomic_fetch_and(&f->pending, (uint16_t)~kinds, __ATOMIC_SEQ_CST);
+#else
+    f->pending &= (uint16_t)~kinds;
+#endif
+}
+/* The running fiber's mask. Another worker may ask of it (runtime/parking.h) */
+static inline void fiber_masks(Fiber *f, int masked) {
+#if defined(__GNUC__) && !defined(RUNE_ONE_WORKER)
+    __atomic_store_n(&f->interrupt_mask, masked, __ATOMIC_RELAXED);
+#else
+    f->interrupt_mask = masked;
+#endif
+}
+/* The fiber that the user's interrupt is for, and the one that set the alarm
+   (Fibers.catches, .alarm_of): told with the scheduler's lock; without it a
+   fiber may ask whether it is that one, which it is by its own doing alone */
+static inline Fiber *fiber_told(Fiber *const *who) {
+#if defined(__GNUC__)
+    return __atomic_load_n(who, __ATOMIC_RELAXED);
+#else
+    return *who;
+#endif
+}
+static inline void fiber_tells(Fiber **who, Fiber *f) {
+#if defined(__GNUC__)
+    __atomic_store_n(who, f, __ATOMIC_RELAXED);
+#else
+    *who = f;
+#endif
+}
 /* whether an interrupt waits that a poll of the running fiber raises: the
    user's, where it is this fiber's, or one that was given to it; and the mask
    lets it */
 static inline int vm_interrupted(const VM *vm) {
     return (vm_asked(vm) & (1 | INTERRUPT_PENDING)) && !vm->fiber->interrupt_mask
-           && (((vm_asked(vm) & 1) && vm->shared->sched.catches == vm->fiber) || (vm->fiber->pending & (PENDING_USER | PENDING_POLLS)));
+           && (((vm_asked(vm) & 1) && fiber_told(&vm->shared->sched.catches) == vm->fiber) || (fiber_pending(vm->fiber) & (PENDING_USER | PENDING_POLLS)));
 }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
@@ -1619,11 +1715,16 @@ static inline int vm_interrupted(const VM *vm) {
    not: a jump back takes neither in native code, and so no allocation
    does.) */
 static inline void vm_alloc_limit(VM *vm) {
-    vm->alloc_limit = vm->gc_stress || !vm->alloc.from || vm_interrupted(vm) ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size);
+    uintptr_t limit = vm->gc_stress || !vm->alloc.from || vm_interrupted(vm) ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size);
 #if defined(__GNUC__)
+    /* (the handler may run on another thread, sys_interrupt_catch) */
+    __atomic_store_n(&vm->alloc_limit, limit, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
-#endif
+    if (vm_interrupted(vm)) __atomic_store_n(&vm->alloc_limit, 0, __ATOMIC_RELAXED);
+#else
+    vm->alloc_limit = limit;
     if (vm_interrupted(vm)) vm->alloc_limit = 0;
+#endif
 }
 void vm_clean_stack(VM *vm);
 /* an interrupt waits that the program is to take (VM.interrupt, not held
@@ -1632,7 +1733,7 @@ void vm_clean_stack(VM *vm);
 void vm_poll_soon(VM *vm);
 /* INTERRUPT_PENDING where it is to be set, else 0 */
 static inline int vm_pending_bit(const VM *vm) {
-    int pending = vm->fiber->pending & ~PENDING_WAITS;
+    int pending = fiber_pending(vm->fiber) & ~(PENDING_WAITS | PENDING_TURN | PENDING_LATE);
     return pending && (!vm->fiber->interrupt_mask || (pending & PENDING_BEHIND)) ? INTERRUPT_PENDING : 0;
 }
 /* the stack's room made again where its clean part ends (VM.stack_room),
@@ -1789,7 +1890,7 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
    compiled code's call polls -- never a jump back's. */
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
-static inline int vm_limit_due(const VM *vm) { return (vm->fiber->pending & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
+static inline int vm_limit_due(const VM *vm) { return (fiber_pending(vm->fiber) & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
 void vm_ask_turn(VM *vm);                    /* bit 8 of VM.interrupt set, from another thread */
 int vm_limit_taken(VM *vm, int k);           /* limit k disarmed: whether it was armed, which one worker is told */
 int vm_limit_passed(VM *vm, int k);          /* limit k passed: its exception pending, where the program armed it, else 0 */
@@ -1877,7 +1978,7 @@ static inline int vm_debug_leaves(VM *vm) {
    for a turn that the monitor asks for or a wait that a print left to it,
    or to give another fiber the user's interrupt */
 static inline int vm_poll_leaves(VM *vm) {
-    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (vm->fiber->pending & PENDING_BEHIND) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
+    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (fiber_pending(vm->fiber) & PENDING_BEHIND) || ((vm_asked(vm) & 1) && fiber_told(&vm->shared->sched.catches) != vm->fiber);
 }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */

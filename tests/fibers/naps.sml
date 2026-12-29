@@ -45,3 +45,13 @@ val () = together (12, fn i =>
                    go (k - 1))
           in go 10 end)
 val () = say ("what they made: " ^ Int.toString (Atomic.get sum))
+
+(* all of them asleep for many quanta, then one more than there are workers,
+   each of which computes until all have begun *)
+val () = OS.Process.sleep (ms 60)
+val begun = Atomic.new 0
+val many = Fiber.workers () + 1
+val () = together (many, fn _ =>
+          let fun all () = if Atomic.get begun = many then () else (ignore (fib 10); all ())
+          in ignore (Atomic.fetchAdd (begun, 1)); all () end)
+val () = say "after a long sleep each had its turn"

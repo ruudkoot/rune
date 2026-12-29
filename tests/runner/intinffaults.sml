@@ -16,10 +16,10 @@ struct
         val image=magic ^ prefix
         val layout=IntInfHardening.savedPolicyLayout image
         val ()=need(#start layout=size magic andalso #mode layout=36 andalso #stats layout=40 andalso
-          #bits layout=60 andalso #memory layout=68 andalso #finish layout=76,"image-18 saved policy field positions differ")
+          #bits layout=60 andalso #memory layout=68 andalso #finish layout=76,"image-19 saved policy field positions differ")
         fun invalidImage label bytes=expected label(fn()=>ignore(IntInfHardening.savedPolicyLayout bytes))
         val ()=List.app(fn version=>invalidImage "unsupported image version"
-          ("runevm image " ^ version ^ " isa 0123abcd\000" ^ prefix))["17","19"]
+          ("runevm image " ^ version ^ " isa 0123abcd\000" ^ prefix))["18","20"]
         val ()=invalidImage "truncated image prefix"(String.substring(image,0,size image-1))
         val ()=invalidImage "missing image terminator" "runevm image 19 isa 0123abcd"
         val ()=invalidImage "invalid image fingerprint"("runevm image 19 isa not-hex!\000" ^ prefix)

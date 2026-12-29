@@ -5,7 +5,7 @@
 
    A module of its own: it knows no VM, no heap and no value. A task is a
    SchedTask in something of the caller's, a worker is a number from 0, and
-   how a worker sleeps and is woken are two functions of the caller's. A
+   how a worker sleeps and is woken are functions of the caller's. A
    program of ONE worker does not come here: it keeps the plain queue of
    runtime/fiber.c, its order and its counts.
 
@@ -62,12 +62,15 @@ typedef struct {
     void (*sleep)(void *of, int me, int64_t until, int alone);
     /* a message to worker `to`, which sleeps or is about to */
     void (*wake)(void *of, int from, int to);
+    /* For who writes down what happens, or NULL: `me` has taken t from worker
+       `of_whom`, and with it perhaps others, and runs it next */
+    void (*stole)(void *of, int me, int of_whom, SchedTask *t);
 } SchedCalls;
 
 typedef struct Sched Sched;
 
 /* Room for n workers, of which one is there, awake with nothing to do; `of` is
-   what the two calls get. NULL where memory is short: nothing else here asks
+   what the calls get. NULL where memory is short: nothing else here asks
    for any */
 Sched *sched_new(int n, const SchedCalls *calls, void *of);
 /* There are n from here on, no more than there is room for. The one there is
@@ -83,6 +86,11 @@ void sched_ready(Sched *s, int me, SchedTask *t);
 void sched_behind(Sched *s, int me, SchedTask *t);
 /* from any thread */
 void sched_inject(Sched *s, int from, SchedTask *t);
+
+/* It runs, on a worker that did not get it by sched_next: the task that a
+   program begins with. Whoever makes it ready before its worker lets go of it
+   finds it so */
+void sched_holds(SchedTask *t);
 
 /* ---- and one that `me` had runs no more, and is put away */
 /* it gave up its turn to another (sched_other): it is ready, behind the rest */
@@ -107,6 +115,11 @@ SchedTask *sched_next(Sched *s, int me, int64_t until);
    that a quantum has gone by */
 SchedTask *sched_other(Sched *s, int me, int over);
 
+/* `me`, which sched_next gave NULL, runs something that this module does not
+   know. What it heard before is told now, and it searches no more, as where
+   sched_next gives it a task */
+void sched_aside(Sched *s, int me);
+
 /* Another thread has left something where worker `to` hears it, and it is due
    at `at` (INT64_MIN: at once). A worker that sleeps for longer gets a
    message, and one that is awake hears its context once more before it
@@ -117,6 +130,10 @@ void sched_tell(Sched *s, int from, int to, int64_t at);
 /* Every task that is ready, while no worker is at anything but its sleep and
    nobody injects any: the world is stopped */
 void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of);
+/* Worker `of` runs no task for a while, though it does not sleep, and may not
+   know of it: what waits in its queues is everybody's from here on. Said by
+   any thread, at any time, as a worker might search there */
+void sched_frees(Sched *s, int from, int of);
 /* For good: whoever sleeps is woken, and sched_next gives NULL ever after */
 void sched_over(Sched *s, int from);
 /* In the child of a fork, which has the calling worker's thread and no

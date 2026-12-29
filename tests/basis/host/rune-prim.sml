@@ -1729,6 +1729,12 @@ struct
   fun fiber_wait_unpark (_ : 'a ref, _ : 'a) : bool = raise Fail "fiber_wait_unpark: Rune's alone"
   fun fiber_wait_until (_ : 'a ref, _ : int, _ : exn * exn) : bool = raise Fail "fiber_wait_until: Rune's alone"
   fun fiber_interrupt (_ : unit ref, _ : exn) : unit = raise Fail "fiber_interrupt: Rune's alone"
+  (* one thread, so what was asked for is all there is of it *)
+  local val bound = ref 0
+  in
+    fun fiber_bind p =
+      let val was = !bound in if p = was orelse p = 0 orelse was = 0 then (bound := p; was) else ~1 end
+  end
   fun rt_io_backend () = ""
   (* the library's locks, which it takes once there are other fibers *)
   fun lock_try (_ : int ref) = true
