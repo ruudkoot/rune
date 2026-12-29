@@ -205,6 +205,44 @@ Claim	no_judge	seed	Forcers = {a, b, c}; Bug = "no_judge"	EnterOK	violated Enter
 Claim	callback_runs	seed	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; Callback = TRUE; Bug = "callback_runs"	BlackholeOK	violated BlackholeOK	-	a callback runs a held one again whose code is about to say BLACKHOLE
 Claim	no_calls	seed	Callback = TRUE; Calls = TRUE; Bug = "no_calls"	live AllDone	unlive	-	a callback waits for code that waits for the callback's call
 Claim	always_locked	other	Forcers = {a, b, c}; Bug = "always_locked"	safety	holds	17950	every update under the lock: right as well, and dear
+Mark	defaults	defaults	Workers = {w1, w2}; Markers = {m1, m2}; Shape = "cells"; Own = "each"; Batch = TRUE; Hands = FALSE; Between = FALSE; Cycles = 1; Steps = 4; Room = 2; Bug = "none"	SYMMETRY TypeOK SnapshotOK NoDangling MarksOK WalkOK	-	-	-
+Mark	cells	holds	-	safety	holds	1642115	the form taken: two workers that run fibers, two markers, a third fiber ready
+Mark	cells-stop	holds	Own = "stop"; Steps = 3	safety	holds	88542	the stacks of the fibers that run taken in the stop that begins the cycle
+Mark	cells-hands	holds	Hands = TRUE; Steps = 3	safety	holds	624607	full logs go to the markers while the workers run
+Mark	cells-two	holds	Markers = {m1}; Cycles = 2; Steps = 3	safety	holds	498609	a second cycle after the first
+Mark	cells-live	holds	Steps = 1	live CycleEnds	holds	43978	a cycle comes to its end
+Mark	young	holds	Shape = "young"; Steps = 3	safety	holds	732007	objects made, stored and promoted while a cycle marks
+Mark	young-hands	holds	Shape = "young"; Hands = TRUE; Steps = 3	safety	holds	1115886	the same with full logs handed over: a minor collection empties them
+Mark	thunk	holds	Shape = "thunk"; Between = TRUE; Steps = 3	safety	holds	445321	a suspension under evaluation lets go what it captured: into the log first, wherever a stop comes
+Mark	thunk-live	holds	Shape = "thunk"; Steps = 1	live CycleEnds	holds	29412	-
+Mark	names	holds	Shape = "names"	safety	holds	53490	a parked fiber, whose stack is taken where its name is marked
+Mark	waits	holds	Shape = "waits"	safety	holds	48694	a fiber that waits for a suspension under evaluation, and the update that wakes it
+Mark	waits-one	holds	Shape = "waits"; Workers = {w1}	safety	holds	27834	one worker, whose other fiber waits as well
+Mark	waits-live	holds	Shape = "waits"; Steps = 1	live CycleEnds	holds	3750	-
+Mark	names-live	holds	Shape = "names"; Steps = 1	live CycleEnds	holds	4050	-
+Mark	reach-freed	target	Steps = 2	SYMMETRY NeverFreed	violated NeverFreed	-	a cycle frees something
+Mark	reach-both	target	Steps = 0	SYMMETRY NeverBoth	violated NeverBoth	-	two markers are about to mark at once
+Mark	reach-waits	target	Steps = 1	SYMMETRY NeverWaits	violated NeverWaits	-	a worker waits for a marker that walks the stack of its fiber
+Mark	reach-half	target	Steps = 0	SYMMETRY NeverHalf	violated NeverHalf	-	the world stands with a stack half walked
+Mark	reach-gone	target	Shape = "names"; Steps = 2	SYMMETRY NeverGone	violated NeverGone	-	a parked fiber that nothing names is freed
+Mark	reach-logged	target	Steps = 3	SYMMETRY NeverLogged	violated NeverLogged	-	the markers are out of work, and a log alone has an object that is to be marked
+Mark	plain_or	seed	Steps = 0; Bug = "plain_or"	safety	violated SnapshotOK	-	a mark by a load, an or and a store: another marker's in the same word is lost
+Mark	no_shade	seed	Steps = 2; Bug = "no_shade"	safety	violated SnapshotOK	-	a fiber runs with its stack not taken
+Mark	no_claim	seed	Steps = 1; Bug = "no_claim"	safety	violated WalkOK	-	a marker walks a stack without saying so, and its fiber runs
+Mark	name_alone	seed	Shape = "names"; Steps = 0; Bug = "name_alone"	safety	violated SnapshotOK	-	a name is marked and the stack of its fiber not flagged
+Mark	wake_unflagged	seed	Shape = "waits"; Steps = 1; Bug = "wake_unflagged"	safety	violated SnapshotOK	-	an update wakes a fiber that the suspension alone named, and does not flag its stack
+Mark	end_flag	seed	Steps = 0; Bug = "end_flag"	safety	violated SnapshotOK	-	the end does not look for flagged stacks
+Mark	end_hand	seed	Steps = 0; Bug = "end_hand"	safety	violated SnapshotOK	-	nor at what the markers have in their hands
+Mark	end_log	seed	Workers = {w1}; Markers = {m1}; Steps = 3; Bug = "end_log"	safety	violated SnapshotOK	-	nor into the logs
+Mark	no_log	seed	Workers = {w1}; Markers = {m1}; Steps = 3; Bug = "no_log"	safety	violated SnapshotOK	-	a store does not say what it overwrites
+Mark	log_kept	seed	Shape = "young"; Workers = {w1}; Markers = {m1}; Hands = TRUE; Bug = "log_kept"	safety	violated MarksOK	-	a log handed over outlives a minor collection, and what it names has moved
+Mark	no_card	seed	Shape = "young"; Steps = 3; Bug = "no_card"	safety	violated NoDangling	-	a young object stored in an old one, and no card
+Mark	white_promotion	seed	Shape = "young"; Workers = {w1}; Markers = {m1}; Bug = "white_promotion"	safety	violated NoDangling	-	what is promoted while a cycle marks is not marked
+Mark	begin_young	seed	Shape = "young"; Workers = {w1}; Markers = {m1}; Bug = "begin_young"	safety	violated SnapshotOK	-	a cycle begins with objects in the nurseries, of which the logs say nothing
+Mark	captures_late	seed	Shape = "thunk"; Workers = {w1}; Markers = {m1}; Between = TRUE; Bug = "captures_late"	safety	violated SnapshotOK	-	the captures go into the log after the state, and a stop comes between
+Mark	captures_late-together	other	Shape = "thunk"; Steps = 3; Bug = "captures_late"	safety	holds	412251	the same where no stop can come between: right as well
+Mark	no_batch	other	Batch = FALSE; Steps = 3	safety	holds	116085	the markers leave the stacks to the workers: nothing is lost
+Mark	no_batch-live	other	Batch = FALSE; Steps = 1	live CycleEnds	unlive	-	but the cycle does not end while a ready fiber does not run
 Suspend	defaults	defaults	BUG = 0	-	-	-	-
 Suspend	park	holds	-	safety	holds	19680	a wait that parks again until its reason is there
 Suspend	park-live	holds	-	live	holds	39359	no execution without end
