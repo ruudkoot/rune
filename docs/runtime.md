@@ -2854,10 +2854,11 @@ VM knows is in its `VM`, passed to whatever needs it, and a variable of the
 process is one of a few that are the process's by nature:
 
 * what the system keeps for the process and not for a VM: who catches the
-  user's interrupt, how many commands of `OS.Process.system` run, which it is
-  not heard beside, the terminal and the state it is put back to, the alarm,
-  the children that may be waited for, and on Windows what POSIX has a
-  process keep (the umask, the locks of files, the flags of a descriptor);
+  user's interrupt, how many commands of `OS.Process.system` run (while one
+  does, the interrupt is ignored), the terminal and the state it is put back
+  to, the alarm, the children that may be waited for, and on Windows what
+  POSIX has a process keep (the umask, the locks of files, the flags of a
+  descriptor);
 * the tables behind the numbers the system layer gives out for what is a
   pointer inside it (directory streams, pseudo-terminals, pollers, Windows'
   sockets and keys), so that a number means one thing in the process;
