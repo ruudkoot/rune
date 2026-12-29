@@ -1146,7 +1146,7 @@ static int place_start(Io *io, IoOp *op) {
 static void place_cancel(Io *io, IoOp *op) { io_finish(io, op, -ECANCELED); }
 static const IoBackend place = {
     "place", sizeof(Place), 0, place_open, place_close, place_close, place_start, place_cancel, place_wait, place_wake,
-    NULL, NULL, NULL, NULL, NULL
+    NULL, NULL, NULL, NULL, NULL, 0
 };
 
 /* ---------------------------------------------------------------- hubs and contexts */
@@ -1243,6 +1243,7 @@ Io *io_new(IoHub *hub, const volatile int *interrupt) {
     return io;
 }
 const char *io_backend(const Io *io) { return io->backend->name; }
+int io_fetches(const Io *io) { return io->backend->fetches; }
 void io_belongs(Io *io, void *owner) { io->owner = owner; }
 void *io_owner(const Io *io) { return io->owner; }
 

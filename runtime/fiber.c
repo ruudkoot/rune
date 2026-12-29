@@ -1223,6 +1223,17 @@ int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, in
     io_op_free(g);
     return 0;
 }
+int64_t fiber_fetches(VM *vm, int fd) {
+    if (!io_fetches(fiber_io(vm)) || sys_desc_kind(fd) != 0) return -1;
+    return sys_lseek_fd(fd, 0, SEEK_CUR);
+}
+IoOp *fiber_fetch(VM *vm, int fd, int64_t at, int64_t n) {
+    IoOp *op = fiber_op(vm, IO_READ, n);
+    op->h = fd;
+    op->offset = at;
+    op->how = IO_OR_READY;   /* (what is there is still to be read: io_gone) */
+    return op;
+}
 /* `who` of a fiber's operation is the fiber; of a file's the file, its low
    bit set */
 int fiber_file_submits(VM *vm, OpenFile *f, IoOp *op) {

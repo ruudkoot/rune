@@ -1052,11 +1052,11 @@ static int uring_open(Io *io) {
 
 const IoBackend io_uring = {
     "uring", sizeof(Uring), sizeof(UringOp), uring_open, uring_close, uring_forked, uring_start, uring_cancel, uring_wait,
-    uring_wake, uring_flush, uring_release, uring_forget, uring_comes, uring_alert
+    uring_wake, uring_flush, uring_release, uring_forget, uring_comes, uring_alert, 1
 };
 #else
 static int uring_open(Io *io) { (void)io; return -ENOSYS; }
-const IoBackend io_uring = { "uring", 0, 0, uring_open, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+const IoBackend io_uring = { "uring", 0, 0, uring_open, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0 };
 #endif
 #else
 typedef int NoRing;

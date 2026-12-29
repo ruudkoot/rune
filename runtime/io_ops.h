@@ -105,7 +105,9 @@ enum {
     IO_GROUP = 128,      /* the same: it is never submitted, and stands for several that are (runtime/fiber.c) */
     IO_OR_READY = 256,   /* with IO_LAZY, and not IO_ALL: where the system has no buffer of its own to put the bytes in,
                             it may also be over once there is something to take, as an IO_POLL is (io_only_ready), and its
-                            caller, who has a place for the bytes, takes them. So nobody makes a buffer */
+                            caller, who has a place for the bytes, takes them. So nobody makes a buffer.
+                            Without IO_LAZY: what is read is not what the caller takes (fiber_fetch), and it asks
+                            io_gone before it does, as after a wait */
     IO_CUT = 512,        /* CALL: it can be ended while it is made, and answers -EINTR then (io_cut). It is over once that is so,
                             or with its own result where that came first, but where the system has no way to end it:
                             then it is as IO_MAY_LEAVE */
@@ -216,6 +218,9 @@ Io *io_new(IoHub *hub, const volatile int *interrupt);
 void io_free(Io *io);
 /* which backend: "uring", "epoll", "place" */
 const char *io_backend(const Io *io);
+/* whether an IO_READ of a file at an offset leaves the thread free while the
+   disk is waited for, with no thread of the process's own in between */
+int io_fetches(const Io *io);
 /* what the caller knows it by, for whoever is told of it (IoHubOptions,
    IoOp.io): NULL until it is said, before it is given anything to do */
 void io_belongs(Io *io, void *owner);

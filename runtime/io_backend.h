@@ -69,6 +69,7 @@ typedef struct {
     /* the owner, away from here, in a signal's handler: gives the system what
        was gathered, and lets it bring what is over. NULL: any thread's wait does */
     void (*alert)(Io *io);
+    int fetches;         /* io_fetches */
 } IoBackend;
 
 /* the backends of the system, the one to be asked first at the front, NULL

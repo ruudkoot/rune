@@ -1163,9 +1163,11 @@ poll at which the fiber has run N instructions since it got the worker, or
 since a slice of its ended with nobody else ready. N is at least 2, since
 after one instruction a fiber would give way at the very poll it came back
 to, or 0, with which no turn ends so: fibers give way where they say so and
-nowhere else. The count begins at the program's first spawn. So a program
-that hears nothing from outside makes the same switches in every run and on
-every engine, and `--count` says how many, on a line of its own:
+nowhere else. The count begins at the program's first spawn. A file is not
+from outside here: it is read in place, whatever the page cache has of it
+(*What the page cache lacks*, below). So a program that hears nothing from
+outside makes the same switches in every run and on every engine, and
+`--count` says how many, on a line of its own:
 
     runevm: fibers: 56 made, 2992 switches, 2206 at the end of a slice
 
@@ -1200,7 +1202,7 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `posix_tcop` for all but a flush, `posix_tcsetattr` but for `TCSANOW` (`Posix.TTY.TC`), `term_enter`, `term_leave` ([The terminal](#the-terminal)) | whether it is a terminal that this process may change | that what was written to it is out, which a helper's thread waits for |
 | `term_read` | the keys that are there | that there are some, that the window has another size, or the time, and then the call again. A console of Windows is looked at every 50 ms |
 | `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
-| `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place, and of a file one read gives all the bytes there are, up to as many as it was asked for: where the system has cached only the first of them, the others are read in place |
+| `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file is written in place, and read there where the page cache has the bytes, or no ring fetches them (*What the page cache lacks*) |
 | `posix_fsync` | | that what was written to the file is on the disk: the ring waits for it, or a helper's thread. Under `--slice` it is waited for in place |
 | `posix_waitpid`, `proc_wait`, `win_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
 | `net_connect`, `net_accept` | | the operation |
@@ -1233,14 +1235,34 @@ call after it are two steps: where another worker closes the descriptor just
 between them, that is the race of a program that closes what it is about to
 read, as it is at a first try.
 
+*What the page cache lacks.* A read of a file is tried first, as any other
+(`preadv2`, `RWF_NOWAIT`), and that gives what the system has cached. Where it
+lacks some of the bytes and the backend is a ring, the fiber gives the ring a
+read of the same place and waits for it (`fiber_fetch`): for `posix_read`, and
+for the reads of `TextIO` and `BinIO`. What that reads goes into a buffer that
+nobody looks at. The bytes are cached then, which is what it was for, and the
+fiber reads them where the descriptor stands, by the call that it makes in
+place too. So a fiber that is interrupted meanwhile has taken nothing, or says
+how much it had before; of two that read by one descriptor each gets bytes of
+its own, in one piece; and `posix_read` gives all the bytes there are, up to
+as many as it was asked for, as it does in place. It gives fewer only where
+another fiber reads by the same descriptor before the rest is there. With
+`epoll` the read is made in place, its worker with it (D30 of the
+concurrent-runtime roadmap): a helper would leave the worker free too, for two
+switches of threads and a wake more to each read. On Windows it is made in
+place, since that system does not say what it has cached. And under
+`--slice=N` every file is read in place, with every backend, since the turns
+of a program would hang on what is cached.
+
 *What is left* waits in place, and its worker with it; where there are several
 the others go on with that one's fibers (*The watchdog*):
 
 * a call of foreign code that is not declared to wait
   (`RuneForeign.blocking`), and the opening of a library, in which that
   library's own code begins;
-* what a disk, or who serves one, takes: the reads and writes of a file, and
-  the calls that name one or a directory;
+* what a disk, or who serves one, takes: the writes of a file, its reads where
+  no ring fetches what the page cache lacks, and the calls that name a file or
+  a directory;
 * the last close of a socket that the program told to linger (`SO_LINGER`),
   for the time that it said, and of a serial line, until what was written to it
   is out;
@@ -2355,7 +2377,7 @@ or primitive reads it, so that a program which prints a question and reads
 the answer has shown the question, on a terminal and through a pipe. A read
 that finds bytes, or the end, does not write it: the runtime tries the read
 without waiting first (`sys_try_fd`), and only where something waits to be
-written. A regular file is never waited for, and `Posix.IO`'s reads of
+written. A regular file has no such wait, and `Posix.IO`'s reads of
 descriptor 0 are the system's call and nothing more, as its writes of
 descriptor 1 pass what `print` has kept. The
 standard error is written at once, and what waits for the standard output

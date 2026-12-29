@@ -1,0 +1,8 @@
+in parts: right
+behind what is cached: right
+two readers: right
+streams: right, right, right
+interrupted: right
+closed: right
+others run beside a read of a descriptor: right
+and of a stream: right

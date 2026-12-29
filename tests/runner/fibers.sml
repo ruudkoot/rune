@@ -29,7 +29,9 @@
    has in every engine, and they are of `slices` too, those of native code
    as well; but they are over Posix
    and OS, which count at their start what the system has. Those of `disks`
-   run at -O1 with each backend on each engine, where turns end by the clock.
+   run at -O1 with each backend on each engine, where turns end by the clock;
+   and that no turn hangs on a disk under the fixed schedule is fixedreads's,
+   of `slices` alone.
 
    `native/NAME` is a program in native code (docs/native.md, Fibers), at
    each level and with half of its functions left to the JIT: as it is, and at
@@ -78,7 +80,7 @@ struct
   val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
   (* What waits for a disk: by the clock, since under the fixed schedule that is
      done in place, and one build, since each run takes the disk's time *)
-  val disks = ["wholereads", "syncs"]
+  val disks = ["wholereads", "diskreads", "syncs"]
   val sent = List.filter (fn k => not (List.exists (fn c => c = k) cut))
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
@@ -990,7 +992,7 @@ struct
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
               (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ disks @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "looks", "interrupts"])
-               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: "behind" :: "lines" :: programs))]
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: "behind" :: "lines" :: "fixedreads" :: programs))]
                @ [tagged ["test-register-native", "component:native"]
                     (Test.requires ["native-host"]
                        (Test.describe "native" (List.map (fn k => Oracles.job (k, ["fibers-native", k], [], 1, 1000, 3600)) nativePrograms)))]
