@@ -324,6 +324,7 @@ enum {
     AT_WAITS,    /* who stops the world found a worker inside, and waits */
     AT_WENT,     /* the stop is over, for all */
     AT_RETIRES,  /* a worker came inside, and found that the program has ended */
+    AT_LOCKS,    /* it is to take the scheduler's lock */
     /* and those of a minor collection by several (gc/minor_many.c), whose vm is the one that the collector walks
        stacks in, with its worker's `own` */
     AT_JOINED,   /* one that was let in begins its part */

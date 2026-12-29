@@ -2,11 +2,13 @@
    rules, each held by the schedule that a model found where the rule is left
    out (tests/concurrency/models/Stop.tla, the seeds check_then_set,
    safe_no_recheck, loser_spins, ack_before_clear and hs_no_claim), what
-   world_go says of who calls it, and then threads that stop one another as
+   world_go says of who calls it, and that an interrupt of the user's which
+   two find is raised once; then threads that stop one another as
    fast as they can; and what a worker is that has loaded a unit, or forked,
    or that finds the program ended, or ends it because C has no memory.
 
-   world.c is compiled with its places (RUNE_PLACES): world_at below holds a
+   world.c is compiled with its places (RUNE_PLACES), and fiber.c with those of
+   parking.h but in the build of ThreadSanitizer: world_at and parking_at below hold a
    worker there until the others are where the schedule has them, so that a
    schedule comes about every time, whatever the machine does meanwhile. What
    a worker waits for is always something another does, never a time. A rule
@@ -14,6 +16,7 @@
    a stop that never comes ends the test at the end of a minute.
 
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
+#include "fiber.h"
 #include "scheduler.h"
 #include "world.h"
 
@@ -33,7 +36,7 @@ static struct {
     int number;                      /* the schedule's; 0: none, and no worker is held anywhere */
     int came[2][AT__PLACES];         /* how often each of the two came to each place */
     VM *stopped;                     /* who has the world, as it says itself */
-    int ran, turned, over;           /* the first went on after what it waited for; and other steps of theirs */
+    int ran, turned, given, over;    /* the first went on after what it waited for; and other steps of theirs */
 } now;
 #define NOTE(e) do { sys_lock_take(lock); e; sys_cond_signal(changed, 1); sys_lock_give(lock); } while (0)
 #define UNTIL(e) do { sys_lock_take(lock); while (!(e)) sys_cond_wait(changed, lock); sys_lock_give(lock); } while (0)
@@ -55,7 +58,9 @@ static void runs(VM *vm) {
 
 /* (the places of the queues, which are the same switch's, are scheduler_test.c's) */
 void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
-void parking_at(void) { }
+void parking_at(void) {   /* 8: B has found the interrupt, and is held until A has raised it or waits for the lock */
+    if (now.number == 8) { NOTE(now.given = 1); UNTIL(now.ran || now.came[0][AT_LOCKS]); }
+}
 void world_at(VM *vm, int place) {
     if (!now.number) return;
     int me = vm == B;
@@ -209,8 +214,33 @@ static void other_b(void) {
     NOTE(now.over = 1);
 }
 
+/* 8. The user's interrupt is for A's fiber, and A finds it at a poll and B at
+   another (fiber_interrupt_given), which leaves it waiting for that fiber: it is raised, and waits no more. */
+static void raised_a(void) {
+    A->interrupt_exn = vm_string_from(A, "Interrupt", 9);
+    fiber_tells(&A->shared->sched.catches, A->fiber);
+    vm_interrupt_bits(A, 0, 1);
+    if (!vm_interrupted(A)) fail("a poll does not find the user's interrupt");
+    NOTE(now.turned = 1);
+    UNTIL(now.given);
+    uint32_t sp = A->sp;
+    vm_push_handler(A, 0);
+    if (!vm_interrupt(A) || A->sp != sp + 1) fail("the user's interrupt is not raised");
+    A->sp = sp;
+    NOTE(now.ran = 1);
+    UNTIL(now.over);
+    if (vm_asked(A) & 1 || fiber_pending(A->fiber) & PENDING_USER) fail("the user's interrupt is raised in its fiber, and waits for it still");
+    fiber_tells(&A->shared->sched.catches, NULL);
+}
+static void raised_b(void) {
+    UNTIL(now.turned);
+    fiber_interrupt_given(B);
+    NOTE((now.given = 1, now.over = 1));
+}
+
 static void (*const schedules[][2])(void) = {
-    {back_a, back_b}, {again_a, again_b}, {loser_a, loser_b}, {ack_a, ack_b}, {behalf_a, behalf_b}, {went_a, went_b}, {other_a, other_b}};
+    {back_a, back_b}, {again_a, again_b}, {loser_a, loser_b}, {ack_a, ack_b}, {behalf_a, behalf_b}, {went_a, went_b}, {other_a, other_b},
+    {raised_a, raised_b}};
 
 static void part(SysThread *self, void *arg) { (void)self; (*(void (*const *)(void))arg)(); }
 static void both(int k) {
@@ -469,7 +499,7 @@ int main(void) {
         SysThread *t[WORKERS];
         for (int i = 0; i < WORKERS; i++) t[i] = sys_thread_start(hammer, vms[i], (size_t)1 << 20);
         for (int i = 0; i < WORKERS; i++) sys_thread_join(t[i]);
-        /* (7 schedules, three of them of two stops) */
+        /* (seven schedules, three of them of two stops) */
         if (under_stop != won) fail("a stop was counted twice, or two were at once");
         uint64_t stops = 0;
         FOR_WORKERS(vm, k) stops += k->own->stops;

@@ -4134,7 +4134,9 @@ test's is called at each, which holds a worker there until the others are where
 the model's counterexample has them. So a schedule that would come about once in many
 thousand runs comes about in every one, and what a worker waits for is what
 another does, never a time. A protocol that gets such a test names its places
-there, and a rule left out is a row of the tier `directed`.
+there, and a rule left out is a row of the tier `directed`. The last of its schedules is
+of the user's interrupt that two workers find at once, where `fibers/onceonly` meets the
+moment in one of many runs.
 `concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`,
 built so too, of three workers that collect together: two copy one object
 before either says so, one that has everything gives some of it to those who

@@ -1912,7 +1912,8 @@ one of the two sees the other, and an interrupt goes where its fiber goes
 (`tests/fibers/moves.sml`). The user's is given and raised with the scheduler's lock:
 what a fiber raises, having seen the flag itself, another worker that finds the flag
 at that moment would else leave waiting for it as well, to end the program as the fiber
-ends (`tests/fibers/onceonly.sml`). And the system gives its signal to the process's first
+ends (`tests/fibers/onceonly.sml`, and `tests/runtime/stop_test.c`, which holds the
+other worker at that moment). And the system gives its signal to the process's first
 thread, so a wait in place that it ends there, for a key of a terminal (`term_read`) or in
 a `pause` in a function that C has called, is ended on another worker's by the signal of
 *The watchdog* (`fiber_rests`, `tests/fibers/paused.sml`).

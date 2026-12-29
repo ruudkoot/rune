@@ -270,6 +270,7 @@ int world_dismisses(VM *vm) {
 
 static void sched_taken(VM *vm) {
     leave(vm);
+    AT(vm, AT_LOCKS);
     sys_lock_take(vm->own->world->sched);
     gate(vm);
 }
