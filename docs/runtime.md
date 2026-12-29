@@ -1197,6 +1197,8 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `time_sleep` | | a time |
 | `posix_openf`, `file_open` (`Posix.FileSys.openf`, `TextIO.openIn` and the others) | the open, of a file, a directory, a device of the memory's (`/dev/null`) and of what is not there | the open, which a helper's thread makes: of a pipe that has a name, which waits until somebody opens its other end, and of a device |
 | `posix_lock` (`Posix.IO.setlkw`) | the lock | the lock that another process holds, which a helper's thread waits for |
+| `posix_tcop` for all but a flush, `posix_tcsetattr` but for `TCSANOW` (`Posix.TTY.TC`), `term_enter`, `term_leave` ([The terminal](#the-terminal)) | whether it is a terminal that this process may change | that what was written to it is out, which a helper's thread waits for |
+| `term_read` | the keys that are there | that there are some, that the window has another size, or the time, and then the call again. A console of Windows is looked at every 50 ms |
 | `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
 | `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
 | `posix_waitpid`, `proc_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
@@ -2088,6 +2090,17 @@ primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
   `write` alone, which a signal handler may. `SIGTSTP` puts the terminal
   back and stops; `SIGCONT` makes it raw again and counts a resize, since
   the screen may have changed meanwhile.
+* **Its output comes first.** To enter and to leave, and `tcsetattr` with
+  `TCSADRAIN` or `TCSAFLUSH`, wait until what was written to the terminal is
+  out, and for another process that is in the middle of a write to it: as
+  long as it is stopped, or as nobody reads its other side. A fiber has a
+  helper wait for that (`sys_tcop`), and then sets the terminal, for
+  `TCSAFLUSH` with the input discarded first, in the order that Linux has.
+  These are two steps: what another fiber writes between them comes before the
+  change and may be shown after it, and that is the program's race. An
+  interrupt ends the wait, and nothing was set; but one of `term_leave` puts
+  the terminal back at once, and writes the program's bytes if there is room
+  for them. A program without fibers waits in the one call of the system's.
 * **The window's size and its changes.** `term_size` is `TIOCGWINSZ`, and
   on Windows the window (`srWindow`, not the buffer) of
   `GetConsoleScreenBufferInfo`. `term_resizes` counts `SIGWINCH`, from its
@@ -2098,15 +2111,15 @@ primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
   fork, and closed on exec. On Windows a
   size record that `term_read` reads is counted when the window's size has
   changed (the console sends them for its buffer too).
-* **Reading.** `term_read` waits in `poll` at most the time given, then
-  reads what is there; nothing in the time, a resize and the user's
-  interrupt end it with nothing (the interrupt is then raised, as in a
-  read of `TextIO`). On Windows it reads the console's records
-  (`ReadConsoleInputW`): the character of a key-down, repeated as the
-  record says (32 times at most), the character of an Alt key-up, which is
-  how a character typed on the numeric keypad or pasted from outside the
-  keyboard's layout comes, and a surrogate pair as one code point, given
-  out as UTF-8.
+* **Reading.** `term_read` waits at most the time given -- in `poll`, or as
+  a fiber, for the terminal and for that pipe -- then reads what is there;
+  nothing in the time, a resize and the user's interrupt end it with nothing
+  (the interrupt is then raised, as in a read of `TextIO`). On Windows it
+  reads the console's records (`ReadConsoleInputW`): the character of a
+  key-down, repeated as the record says (32 times at most), the character of
+  an Alt key-up, which is how a character typed on the numeric keypad or
+  pasted from outside the keyboard's layout comes, and a surrogate pair as one
+  code point, given out as UTF-8.
 
 At the start of every program on Windows the VM turns on VT processing
 for each of the standard output and error that is a console, and the

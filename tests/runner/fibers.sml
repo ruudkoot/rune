@@ -73,7 +73,7 @@ struct
   (* An interrupt of these ends a call of a helper's by a signal, which qemu does
      not send: there the helper is left in the call. leftlocks shows what that
      is on this machine, and begins itself again for it *)
-  val cut = ["cutcalls", "leftlocks"]
+  val cut = ["cutcalls", "leftlocks", "terminals"]
   val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
   val sent = List.filter (fn k => not (List.exists (fn c => c = k) cut))
   fun source k = "tests/fibers/" ^ k ^ ".sml"

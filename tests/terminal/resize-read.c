@@ -1,8 +1,9 @@
 /* A resize already delivered before a blocking terminal read must wake it.
    No timing race: raise returns only after the resize handler has run. */
-#define _XOPEN_SOURCE 700
-/* Only the system layer's poll is redirected by the compile command. */
+#define _GNU_SOURCE
+/* Only the system layer's poll and ppoll are redirected by the compile command. */
 #undef poll
+#undef ppoll
 #include "sys/sys.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -19,6 +20,12 @@ int rune_test_poll(struct pollfd *fds, nfds_t n, int ms) {
     if (resize_at_poll) { resize_at_poll = 0; raise(SIGWINCH); }
     return poll(fds, n, ms);
 }
+/* The layer holds every signal back until it is in this call, so what is raised
+   here comes in it. */
+int rune_test_ppoll(struct pollfd *fds, nfds_t n, const struct timespec *left, const sigset_t *during) {
+    if (resize_at_poll) { resize_at_poll = 0; raise(SIGWINCH); }
+    return ppoll(fds, n, left, during);
+}
 static void timeout(int sig) { (void)sig; expired = 1; }
 static void need(int ok, const char *why) {
     if (!ok) { fprintf(stderr, "FAIL resize read: %s\n", why); exit(1); }
@@ -27,7 +34,7 @@ static void wake(int fd) {
     char buf[16];
     expired = 0;
     alarm(2);
-    int64_t got = sys_term_read(fd, buf, sizeof buf, -1);
+    int64_t got = sys_term_read(fd, buf, sizeof buf, -1, NULL);
     alarm(0);
     need(!expired && got == 0, "resize did not wake a read without keys");
 }
@@ -35,7 +42,7 @@ int main(void) {
     int master = posix_openpt(O_RDWR | O_NOCTTY);
     need(master >= 0 && grantpt(master) == 0 && unlockpt(master) == 0, "open PTY");
     int fd = open(ptsname(master), O_RDWR | O_NOCTTY);
-    need(fd >= 0 && sys_term_enter(fd, fd, "", 0, 0) == 0, "enter terminal");
+    need(fd >= 0 && sys_term_enter(fd, fd, "", 0, 0, 0) == 0, "enter terminal");
     struct sigaction sa = {0};
     sa.sa_handler = timeout;
     sigemptyset(&sa.sa_mask);
@@ -75,9 +82,9 @@ int main(void) {
     raise(SIGWINCH);
     wake(fd);
     char buf[16];
-    need(sys_term_read(fd, buf, sizeof buf, 2000) == 1 && buf[0] == 'x', "key after resize");
-    need(sys_term_read(fd, buf, sizeof buf, 0) == 0, "empty nonblocking read");
-    need(sys_term_leave() == 0, "leave terminal");
+    need(sys_term_read(fd, buf, sizeof buf, 2000, NULL) == 1 && buf[0] == 'x', "key after resize");
+    need(sys_term_read(fd, buf, sizeof buf, 0, NULL) == 0, "empty nonblocking read");
+    need(sys_term_leave(TERM_WAITS) == 0, "leave terminal");
     close(fd); close(master);
     puts("PASS pending resize, burst, fork and input");
     return 0;

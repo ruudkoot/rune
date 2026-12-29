@@ -12,7 +12,7 @@ struct
       val binary = directory ^ "/resize-read"
       val status = Children.exec Subprocess.unlimited (fn e => e)
         {cmd = ["cc", "-std=c17", "-Wall", "-Wextra", "-pedantic", "-Iruntime",
-                "-U_FORTIFY_SOURCE", "-Dpoll=rune_test_poll",
+                "-U_FORTIFY_SOURCE", "-Dpoll=rune_test_poll", "-Dppoll=rune_test_ppoll",
                 "tests/terminal/resize-read.c", "runtime/sys/sys_posix.c", "runtime/sys/threads_posix.c", "-pthread", "-o", binary],
          dir = SOME root, stdin = "", stdout = directory ^ "/cc.out", stderr = directory ^ "/cc.err", timeout = 60}
       val () = need (status = 0, "resize probe compile: " ^ read (directory ^ "/cc.err"))

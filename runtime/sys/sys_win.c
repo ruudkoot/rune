@@ -2392,8 +2392,8 @@ int sys_tcgetattr(int fd, int64_t *out) {
     out[6 + 8] = 17; out[6 + 9] = 19; out[6 + 10] = 26;                    /* START STOP SUSP */
     return 0;
 }
-int sys_tcsetattr(int fd, int action, const int64_t *in) {
-    (void)action;
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) {
+    (void)action; (void)drained;
     HANDLE h = console_of(fd);
     DWORD mode;
     if (!h || !GetConsoleMode(h, &mode)) { errno = ENOTTY; return -1; }
@@ -2405,7 +2405,9 @@ int sys_tcsetattr(int fd, int action, const int64_t *in) {
     return SetConsoleMode(h, mode) ? 0 : (errno = EIO, -1);
 }
 /* drain, flush, flow, break, get and set the group of the foreground */
-int64_t sys_tcop(int op, int fd, int64_t argument) {
+int sys_tty_waits(int fd) { (void)fd; return 0; }   /* (what is written to a console is on it) */
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) {
+    (void)cut;
     HANDLE h = console_of(fd);
     if (!h) { errno = ENOTTY; return -1; }
     switch (op) {
@@ -6048,7 +6050,8 @@ static int term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     InterlockedExchange(&term_raw_on, 1);
     return 0;
 }
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) {
+    (void)drained;
     AcquireSRWLockExclusive(&term_lock);
     int e = term_enter(in, out, undo, n, quiet);
     ReleaseSRWLockExclusive(&term_lock);
@@ -6057,7 +6060,11 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     return -1;
 }
 
-int sys_term_leave(void) {
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) { (void)in; (void)out; (void)undo; (void)n; return 0; }
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) { (void)in; (void)out; (void)undo; (void)n; (void)cut; return -1; }
+int sys_term_resize_fd(void) { return -2; }
+int sys_term_leave(int how) {
+    (void)how;
     AcquireSRWLockExclusive(&term_lock);
     term_restore();
     ReleaseSRWLockExclusive(&term_lock);
@@ -6150,7 +6157,8 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
         }
         int empty = term.head == term.tail;
         ReleaseSRWLockExclusive(&term_lock);
-        if (empty && (resized || (ms >= 0 && GetTickCount64() >= deadline))) return 0;
+        if (empty && resized) return ms == 0 ? TERM_RESIZED : 0;
+        if (empty && ms >= 0 && GetTickCount64() >= deadline) return 0;
     }
 }
 

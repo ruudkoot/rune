@@ -1523,33 +1523,47 @@ int sys_tcgetattr(int fd, int64_t *out) {
 }
 
 /* The inverse, with the action TCSANOW, TCSADRAIN or TCSAFLUSH; in holds
-   6 + NCCS numbers. The fields the numbers do not describe stay as they are. */
-int sys_tcsetattr(int fd, int action, const int64_t *in) {
+   6 + NCCS numbers. The fields the numbers do not describe stay as they are.
+   Linux waits for the output, then discards the input, then sets: so does who
+   has waited for it already */
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) {
     struct termios t;
     if (tcgetattr(fd, &t) != 0) return -1;
     t.c_iflag = (tcflag_t)in[0]; t.c_oflag = (tcflag_t)in[1];
     t.c_cflag = (tcflag_t)in[2]; t.c_lflag = (tcflag_t)in[3];
     if (cfsetispeed(&t, (speed_t)in[4]) != 0 || cfsetospeed(&t, (speed_t)in[5]) != 0) return -1;
     for (int i = 0; i < NCCS; i++) t.c_cc[i] = (cc_t)in[6 + i];
-    return tcsetattr(fd, action, &t);
+    if (drained && action == TCSAFLUSH && tcflush(fd, TCIFLUSH) != 0) return -1;
+    return tcsetattr(fd, drained ? TCSANOW : action, &t);
 }
 
+/* whether a call on a terminal that a signal has ended is made again: where the
+   signal was the runtime's own (called), or, by a helper, until it is told */
+static int once_more(int r, const volatile int *cut) {
+    return r != 0 && errno == EINTR && (cut ? !interrupted(cut) : called);
+}
 /* The other calls on a terminal: 0 tcdrain, 1 tcflush (argument: the queue),
    2 tcflow (the action), 3 tcsendbreak (the duration), 4 tcgetpgrp (gives
    the group), 5 tcsetpgrp (the group). -1 on failure. */
-int64_t sys_tcop(int op, int fd, int64_t argument) {
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) {
     int r;
     switch (op) {
-    case 0: do { called = 0; r = tcdrain(fd); } while (r != 0 && errno == EINTR && called); return r;
+    case 0: do { called = 0; r = tcdrain(fd); } while (once_more(r, cut)); return r;
     case 1: return tcflush(fd, (int)argument);
-    case 2: return tcflow(fd, (int)argument);
-    case 3:   /* (one that SIGURG has cut short is sent again) */
-        do { called = 0; r = tcsendbreak(fd, (int)argument); } while (r != 0 && errno == EINTR && called);
-        return r;
+    case 2: do { called = 0; r = tcflow(fd, (int)argument); } while (once_more(r, cut)); return r;   /* (it writes a character) */
+    case 3: do { called = 0; r = tcsendbreak(fd, (int)argument); } while (once_more(r, cut)); return r;   /* (one that was cut short is sent again) */
     case 4: return (int64_t)tcgetpgrp(fd);
     case 5: return tcsetpgrp(fd, (pid_t)argument);
     default: errno = EINVAL; return -1;
     }
+}
+
+/* A flush of no queue does nothing, and does it as every call that changes a
+   terminal: from a process of the background it sends SIGTTOU first */
+int sys_tty_waits(int fd) {
+    int r;
+    do { called = 0; r = tcflush(fd, -1); } while (r != 0 && errno == EINTR && called);
+    return r == 0 || errno == EINVAL;
 }
 
 int sys_nccs(void) { return NCCS; }
@@ -3727,7 +3741,7 @@ typedef struct {
     struct termios before;
     int fd, out, quiet;        /* quiet: which mode it is put in again after a stop */
     size_t undo_n;
-    char undo[256];
+    char undo[TERM_UNDO];
 } Terminal;
 static Terminal terminal = { .fd = -1, .out = -1 };
 static int term_saved;
@@ -3790,8 +3804,9 @@ static void term_resize_drain(void) {
     term_resize_read_count = term_resizes();
 }
 
-/* raw, or quiet (sys_term_enter), from what it was before */
-static int term_raw(int fd, struct termios t, int quiet) {
+/* raw, or quiet (sys_term_enter), from what it was before; `action` as
+   tcsetattr's */
+static int term_raw(int fd, struct termios t, int quiet, int action) {
     if (quiet) {
         /* keys queued as they are typed, Enter a carriage return still,
            for the raw mode that reads them next */
@@ -3799,7 +3814,7 @@ static int term_raw(int fd, struct termios t, int quiet) {
         t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON);
         t.c_cc[VMIN] = 1;
         t.c_cc[VTIME] = 0;
-        return tcsetattr(fd, TCSADRAIN, &t);
+        return tcsetattr(fd, action, &t);
     }
     t.c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
     t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
@@ -3807,7 +3822,7 @@ static int term_raw(int fd, struct termios t, int quiet) {
     t.c_cflag |= CS8;
     t.c_cc[VMIN] = 1;
     t.c_cc[VTIME] = 0;
-    return tcsetattr(fd, TCSADRAIN, &t);
+    return tcsetattr(fd, action, &t);
 }
 
 /* What the terminal is put back to, taken: whoever takes it, a handler or a
@@ -3820,13 +3835,16 @@ static Terminal term_take(void) {
     signals_let_go(&before);
     return t;
 }
-static void term_put_back(const Terminal *t) {
+static void term_put_back(const Terminal *t, int how) {
     if (t->fd < 0) return;
-    if (t->undo_n > 0 && t->out >= 0) {
-        ssize_t k = write(t->out, t->undo, t->undo_n);
-        (void)k;
+    if (t->undo_n > 0 && t->out >= 0 && how != TERM_WRITTEN) {
+        struct pollfd room = {t->out, POLLOUT, 0};
+        if (how == TERM_WAITS || (poll(&room, 1, 0) == 1 && (room.revents & POLLOUT))) {
+            ssize_t k = write(t->out, t->undo, t->undo_n);
+            (void)k;
+        }
     }
-    tcsetattr(t->fd, TCSADRAIN, &t->before);
+    tcsetattr(t->fd, how == TERM_WAITS ? TCSADRAIN : TCSANOW, &t->before);
 }
 static void term_give(const Terminal *t) {
     sigset_t before;
@@ -3836,7 +3854,7 @@ static void term_give(const Terminal *t) {
 }
 static void term_restore(void) {
     Terminal t = term_take();
-    term_put_back(&t);
+    term_put_back(&t, TERM_WAITS);
 }
 
 /* SIGTERM, SIGHUP and SIGQUIT: the terminal put back, then the signal's
@@ -3855,7 +3873,7 @@ static void term_catch(int sig) {
 static void on_term_signal(int sig) {
     int saved = errno;
     Terminal t = term_take();
-    term_put_back(&t);
+    term_put_back(&t, TERM_WAITS);
     signal(sig, SIG_DFL);
     /* the signal is blocked while its handler runs; let it in at once */
     sigset_t set;
@@ -3865,7 +3883,7 @@ static void on_term_signal(int sig) {
     raise(sig);
     /* only a stop comes back here, when the process is continued */
     term_catch(sig);
-    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet) == 0) {
+    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSADRAIN) == 0) {
         term_give(&t);
         term_resized();
     }
@@ -3911,7 +3929,7 @@ int64_t sys_term_resizes(void) {
 #endif
 }
 
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
     if (n < 0 || (size_t)n > sizeof terminal.undo) { errno = EINVAL; return -1; }
     pthread_mutex_lock(&term_lock);
@@ -3936,7 +3954,7 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     t.undo_n = (size_t)n;
     t.out = out;
     t.quiet = quiet;
-    int r = term_raw(in, t.before, quiet);
+    int r = term_raw(in, t.before, quiet, drained ? TCSANOW : TCSADRAIN);
     int e = errno;
     if (r == 0) { t.fd = in; term_give(&t); }
     pthread_mutex_unlock(&term_lock);
@@ -3944,14 +3962,45 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     return r == 0 ? 0 : -1;
 }
 
-int sys_term_leave(void) {
+/* (Whoever puts it back meanwhile, a signal, writes the same bytes again,
+   which take back what was taken back) */
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) {
+    sigset_t before;
+    signals_hold(&before);
+    Terminal t = terminal;
+    signals_let_go(&before);
+    if (t.fd < 0) return 0;
+    *in = t.fd;
+    *out = t.out;
+    *n = (int64_t)t.undo_n;
+    memcpy(undo, t.undo, t.undo_n);
+    return 1;
+}
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) {
+    while (n > 0 && out >= 0) {
+        ssize_t k = write(out, undo, (size_t)n);
+        if (k < 0 && errno == EINTR && !interrupted(cut)) continue;
+        if (k < 0 && errno == EINTR) return -1;
+        if (k < 0) break;   /* (as sys_term_leave has it) */
+        undo += k;
+        n -= (int64_t)k;
+    }
+    return (int)sys_tcop(0, in, 0, cut);
+}
+int sys_term_leave(int how) {
     pthread_mutex_lock(&term_lock);
     Terminal t = term_take();
-    term_put_back(&t);
+    term_put_back(&t, how);
     pthread_mutex_unlock(&term_lock);
     return t.fd < 0 || isatty(t.fd) ? 0 : -1;
 }
 
+int sys_term_resize_fd(void) {
+    pthread_mutex_lock(&term_lock);
+    int r = term_resize_counting ? term_resize_reader : -1;
+    pthread_mutex_unlock(&term_lock);
+    return r;
+}
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
     /* Also covers a child's signal before it made a pipe of its own, and
@@ -3962,7 +4011,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
     if (resized) term_resize_drain();
     pthread_mutex_unlock(&term_lock);
     if (bad) { errno = e; return -1; }
-    if (resized) return 0;
+    if (resized) return ms == 0 ? TERM_RESIZED : 0;
     struct pollfd q[2] = {{in, POLLIN, 0}, {reader, POLLIN, 0}};
     int r = poll_on(q, 2, ms > INT_MAX ? INT_MAX : ms, interrupt);
     if (r < 0 && errno != EINTR) return -1;
@@ -3971,7 +4020,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
         pthread_mutex_lock(&term_lock);
         term_resize_drain();
         pthread_mutex_unlock(&term_lock);
-        return 0;
+        return ms == 0 && r > 0 ? TERM_RESIZED : 0;
     }
     ssize_t k = read(in, buf, (size_t)n);
     if (k < 0) return errno == EINTR || errno == EAGAIN ? 0 : -1;

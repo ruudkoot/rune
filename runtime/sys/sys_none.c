@@ -225,8 +225,9 @@ int sys_pathconf(const char *path, int fd, const char *name, int64_t *out) {
     (void)path; (void)fd; (void)name; (void)out; return fail();
 }
 int sys_tcgetattr(int fd, int64_t *out) { (void)fd; (void)out; return fail(); }
-int sys_tcsetattr(int fd, int action, const int64_t *in) { (void)fd; (void)action; (void)in; return fail(); }
-int64_t sys_tcop(int op, int fd, int64_t argument) { (void)op; (void)fd; (void)argument; return fail(); }
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) { (void)fd; (void)action; (void)in; (void)drained; return fail(); }
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) { (void)op; (void)fd; (void)argument; (void)cut; return fail(); }
+int sys_tty_waits(int fd) { (void)fd; return 0; }
 int sys_nccs(void) { return 0; }
 int sys_linger(int fd, int set, int *seconds) { (void)fd; (void)set; (void)seconds; return fail(); }
 int sys_socket_query(int fd, int what) { (void)fd; (void)what; return fail(); }
@@ -345,8 +346,11 @@ int sys_pty_close(int token) { (void)token; errno = ENOSYS; return -1; }
 int sys_random(void *out, size_t n) { (void)out; (void)n; errno = ENOSYS; return -1; }
 int sys_term_size(int fd, int *cols, int *rows) { (void)fd; (void)cols; (void)rows; errno = ENOSYS; return -1; }
 int64_t sys_term_resizes(void) { errno = ENOSYS; return -1; }
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) { (void)in; (void)out; (void)undo; (void)n; (void)quiet; errno = ENOSYS; return -1; }
-int sys_term_leave(void) { return 0; }
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) { (void)in; (void)out; (void)undo; (void)n; (void)quiet; (void)drained; errno = ENOSYS; return -1; }
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) { (void)in; (void)out; (void)undo; (void)n; return 0; }
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) { (void)in; (void)out; (void)undo; (void)n; (void)cut; return -1; }
+int sys_term_leave(int how) { (void)how; return 0; }
+int sys_term_resize_fd(void) { return -1; }
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) { (void)in; (void)buf; (void)n; (void)ms; (void)interrupt; errno = ENOSYS; return -1; }
 
 /* the heap's memory from malloc, aligned by hand: the block malloc gave is

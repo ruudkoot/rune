@@ -1,0 +1,11 @@
+another's write: flowed, cut
+set while another writes: set
+left while another writes: keys, cut, lines, 0
+left: keys, lines, undone
+drained: kept
+flushed: nothing
+all of it: out
+no terminal: error notty
+keys: "k", "", cut
+resized: "", 1, "k"
+closed: error badf

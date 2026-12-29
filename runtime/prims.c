@@ -1565,6 +1565,38 @@ static int p_posix_tcgetattr(VM *vm) {
     return r;
 }
 
+/* What a terminal is asked that waits until its output is out, or for who
+   writes to it: a helper asks it (IO_CUT) */
+typedef struct { int op, fd; int64_t argument; } Tty;
+static int64_t call_tty(void *data, int64_t room) {
+    const Tty *t = data;
+    (void)room;
+    int64_t r = sys_tcop(t->op, t->fd, t->argument, io_cut());
+    return r < 0 ? -(int64_t)errno : r;
+}
+static int tty_asks(VM *vm, int prim, int what, int fd, int64_t argument, IoOp **op) {
+    Tty t = { what, fd, argument };
+    *op = fiber_op(vm, IO_CALL, (int64_t)sizeof t);
+    memcpy((*op)->data, &t, sizeof t);
+    (*op)->h = fd;
+    (*op)->call = call_tty;
+    (*op)->how = IO_CUT | IO_LONG;
+    return fiber_waits(vm, prim, *op);
+}
+/* What was written to the terminal is out, for a primitive that is to set it:
+   1, by a helper that has waited for that; 0: the setting itself is to wait, or
+   fails at once; -1 and errno; and in *w what prim returns at once, or 0. What
+   another fiber writes between that and the setting is the program's affair */
+static int tty_drained(VM *vm, int prim, int fd, int *w) {
+    IoOp *op = fiber_answer(vm);
+    *w = 0;
+    if (!op) {
+        int waits = 0;
+        if (fiber_may_wait(vm)) IN_C_LONG(vm, waits = sys_tty_waits(fd));   /* (it may stop the process) */
+        if (!waits || (*w = tty_asks(vm, prim, 0, fd, 0, &op))) return 0;
+    }
+    return helped(vm, op) < 0 ? -1 : 1;
+}
 static int p_posix_tcsetattr(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_tcsetattr");
     check_tag(vm, ARG(1), T_INT, "posix_tcsetattr");
@@ -1572,22 +1604,33 @@ static int p_posix_tcsetattr(VM *vm) {
     int32_t *narrow = malloc((size_t)n * sizeof *narrow);
     int64_t *in = malloc((size_t)n * sizeof *in);
     if (!narrow || !in) vm_limit(vm, "out of memory");
-    int r;
+    int r = 0, w = 0;
     if (int_list(ARG(0), narrow, n) != n) { sys_set_errno(EINVAL); r = -1; }
     else {
         for (int i = 0; i < n; i++) in[i] = narrow[i];
         int64_t fd = val_imm(ARG(2)), when = val_imm(ARG(1));
-        IN_C_LONG(vm, r = sys_tcsetattr((int)fd, (int)when, in));   /* (which may wait for what was written) */
+        int drained = when == sys_const("TCSANOW") ? 0 : tty_drained(vm, PRIM_posix_tcsetattr, (int)fd, &w);
+        if (drained < 0) r = -1;
+        else if (!w) IN_C_LONG(vm, r = sys_tcsetattr((int)fd, (int)when, in, drained));   /* (which may wait for what was written) */
     }
     free(narrow);
     free(in);
-    return ret(vm, 3, mk_int(r));
+    return w ? w : ret(vm, 3, mk_int(r));
 }
 
 static int p_posix_tcop(VM *vm) {
+    IoOp *over = fiber_answer(vm);
+    if (over) return ret(vm, 3, mk_int(helped(vm, over)));
     for (int i = 0; i < 3; i++) check_tag(vm, ARG(i), T_INT, "posix_tcop");
     int64_t op = val_imm(ARG(2)), fd = val_imm(ARG(1)), arg = val_imm(ARG(0)), r;
-    IN_C_LONG(vm, r = sys_tcop((int)op, (int)fd, arg));
+    int waits = 0;
+    if ((op == 0 || op == 2 || op == 3) && fiber_may_wait(vm)) IN_C_LONG(vm, waits = sys_tty_waits((int)fd));
+    if (!waits) IN_C_LONG(vm, r = sys_tcop((int)op, (int)fd, arg, NULL));
+    else {
+        int w = tty_asks(vm, PRIM_posix_tcop, (int)op, (int)fd, arg, &over);
+        if (w) return w;
+        r = helped(vm, over);
+    }
     return ret(vm, 3, mk_int(r));
 }
 
@@ -4055,11 +4098,49 @@ static int p_term_enter(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "term_enter");
     Obj *undo = check_obj(vm, ARG(1), K_STRING, "term_enter");
     check_tag(vm, ARG(0), T_INT, "term_enter");
-    int r = sys_term_enter((int)val_imm(ARG(3)), (int)val_imm(ARG(2)), obj_bytes(undo), obj_length(undo),
-                           val_imm(ARG(0)) != 0);
+    char bytes[TERM_UNDO];
+    int64_t in = val_imm(ARG(3)), out = val_imm(ARG(2)), quiet = val_imm(ARG(0)) != 0, n = (int64_t)obj_length(undo);
+    memcpy(bytes, obj_bytes(undo), (size_t)(n < TERM_UNDO ? n : TERM_UNDO));   /* (more is refused) */
+    int w, r = -1, drained = tty_drained(vm, PRIM_term_enter, (int)in, &w);
+    if (w) return w;
+    if (drained >= 0) IN_C_LONG(vm, r = sys_term_enter((int)in, (int)out, bytes, n, (int)quiet, drained));
     return ret(vm, 4, mk_int(r));
 }
-static int p_term_leave(VM *vm) { return ret(vm, 1, mk_int(sys_term_leave())); }
+/* An interrupt that comes while a helper writes what undoes the program's
+   modes and waits for it to be out: the terminal is put back at once, and then
+   it is raised */
+typedef struct { int in, out; int64_t n; char undo[TERM_UNDO]; } Leaving;
+static int64_t call_undo(void *data, int64_t room) {
+    const Leaving *l = data;
+    (void)room;
+    return sys_term_undo(l->in, l->out, l->undo, l->n, io_cut()) == 0 ? 0 : -(int64_t)errno;
+}
+static void drop_undo(int64_t result, void *data, int64_t room) {
+    (void)data; (void)room;
+    if (result < 0) (void)sys_term_leave(TERM_AT_ONCE);
+}
+static int p_term_leave(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    Leaving l;
+    int r, how = TERM_WAITS;
+    if (!op && fiber_may_wait(vm) && sys_term_leaving(&l.in, &l.out, l.undo, &l.n)) {
+        int waits;
+        IN_C_LONG(vm, waits = sys_tty_waits(l.in));
+        if (waits) {
+            op = fiber_op(vm, IO_CALL, (int64_t)sizeof l);
+            memcpy(op->data, &l, sizeof l);
+            op->h = l.in;
+            op->call = call_undo;
+            op->drop = drop_undo;
+            op->how = IO_CUT | IO_LONG;
+            int w = fiber_waits(vm, PRIM_term_leave, op);
+            if (w) return w;
+        }
+    }
+    if (op) { (void)helped(vm, op); how = TERM_WRITTEN; }
+    IN_C_LONG(vm, r = sys_term_leave(how));
+    return ret(vm, 1, mk_int(r));
+}
 /* SOME "" for nothing in the time; NONE at the end or on failure; the
    user's interrupt raised where it ended the wait, as read_fd does */
 static int p_term_read(VM *vm) {
@@ -4070,10 +4151,34 @@ static int p_term_read(VM *vm) {
     if (n < 0 || n > MAX_STRING) return raise_with(vm, 3, EXN_SIZE);
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
-    int64_t fd = val_imm(ARG(2)), us = val_imm(ARG(0)), got = 0;
-    const volatile int *flag = fiber_rests(vm, 1);
-    if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, us, flag));
-    (void)fiber_rests(vm, 0);
+    int64_t fd = val_imm(ARG(2)), ms = val_imm(ARG(0)), got = 0;
+    IoOp *op = fiber_answer(vm);
+    if (n && ms != 0 && fiber_may_wait(vm)) {
+        /* The fiber waits for a key or for another size of the window, until
+           the time, which its argument is from the first call on, and then
+           looks. What is only found by looking is looked for now and then */
+        enum { NOW_AND_THEN = 50000000 };
+        int64_t now = sys_clock_ns();
+        if (!fiber_came(vm)) ARG(0) = mk_int(ms = ms < 0 || ms >= (TIME_NEVER - now) / 1000000 ? -1 : now / 1000 + 1000 * ms);
+        int64_t until = ms < 0 ? TIME_NEVER : 1000 * ms;
+        int closed = op && op->result == -EBADF;   /* (its number may be another file's by now) */
+        io_op_free(op);
+        for (;;) {
+            if (closed) { sys_set_errno(EBADF); got = -1; break; }
+            IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, 0, NULL));
+            if (got != 0 || (now = sys_clock_ns()) >= until) break;
+            int hs[2] = {(int)fd, sys_term_resize_fd()}, evs[2] = {NET_EV_READ, NET_EV_READ};
+            int w = fiber_waits_any(vm, PRIM_term_read, hs, evs, hs[1] < 0 ? 1 : 2,
+                                    hs[1] == -2 && until - now > NOW_AND_THEN ? now + NOW_AND_THEN : until);
+            if (w) { free(buf); return w; }
+        }
+        if (got == TERM_RESIZED) got = 0;
+    } else {
+        const volatile int *flag = fiber_rests(vm, 1);
+        if (n) IN_C_LONG(vm, got = sys_term_read((int)fd, buf, n, ms, flag));
+        (void)fiber_rests(vm, 0);
+        if (got == TERM_RESIZED) got = 0;
+    }
     if (got == 0 && wait_cut(vm)) {
         free(buf);
         vm->sp -= 3;

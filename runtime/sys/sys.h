@@ -311,8 +311,16 @@ int sys_utime(const char *path, int64_t access, int64_t modification);
 /* the terminal: sys_nccs () control characters; the arrays hold 6 + that */
 int sys_nccs(void);
 int sys_tcgetattr(int fd, int64_t *out);
-int sys_tcsetattr(int fd, int action, const int64_t *in);
-int64_t sys_tcop(int op, int fd, int64_t argument);
+/* sys_tcsetattr: with `drained` the caller has waited until what was written
+   to the terminal is out (sys_tcop's 0), and nothing waits here. sys_tcop: a
+   helper's `cut` (io_cut) ends it, EINTR; else NULL. sys_tty_waits: whether a
+   call on the terminal may wait for its output or for another's write to it,
+   and may be made by another thread: 0 where it cannot wait, or fails, or stops
+   the process, which is not of the terminal's foreground. The last is done by
+   then: a thread that holds the signal back would go on in it */
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained);
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut);
+int sys_tty_waits(int fd);
 /* sockets: SO_LINGER, FIONREAD and sockatmark */
 int sys_linger(int fd, int set, int *seconds);
 int sys_socket_query(int fd, int what);
@@ -511,14 +519,29 @@ int sys_random(void *out, size_t n);
    and put back in all the same ways. 0, or -1 and the error (ENOTTY;
    ENOTSUP from a console that has no VT input).
    sys_term_leave: the terminal as it was, and undo written; 0 or -1.
+   Both wait until what was written to the terminal is out, and to write undo.
+   For a caller that has another thread do that, sys_term_enter has `drained`,
+   as sys_tcsetattr has it; and sys_term_leaving says of a terminal that is to
+   be put back which it is and what is to be written where (1; 0: there is
+   none, or nothing waits), sys_term_undo writes it and waits, and `how` of
+   sys_term_leave is then TERM_WRITTEN. TERM_AT_ONCE waits for nothing: undo is
+   written if there is room for it (sys_term_undo was ended before its time).
    sys_term_read: at most n bytes typed, as UTF-8, waiting at most ms
    milliseconds (-1: as long as it takes); 0 when the time is up or a
    resize or the user's interrupt ended the wait, -2 at the end of the
-   input, -1 and the error. interrupt is as in sys_poll. */
+   input, -1 and the error. interrupt is as in sys_poll. With ms 0 a resize
+   is told from nothing: TERM_RESIZED.
+   sys_term_resize_fd: what can be read once the window has another size, for
+   who waits by itself for that and for in; -1 where no resizes are counted, -2
+   where only sys_term_read finds them. */
 int sys_term_size(int fd, int *cols, int *rows);
 int64_t sys_term_resizes(void);
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet);
-int sys_term_leave(void);
+enum { TERM_UNDO = 256, TERM_WAITS = 0, TERM_WRITTEN = 1, TERM_AT_ONCE = 2, TERM_RESIZED = -3 };
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained);
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n);
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut);
+int sys_term_leave(int how);
+int sys_term_resize_fd(void);
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt);
 
 /* Memory for the heap (runtime/gc/chunk.c): sys_mem_reserve gives size
