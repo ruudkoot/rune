@@ -728,7 +728,7 @@ Value reg_barrier_pass(VM *vm) {
             vm->stack[c.base - 1] = vm->shared->barrier_stub;
             vm->barrier_at = c.base;
         }
-    }
+    } else vm->fp_low = 0;   /* the program's end, with none below: another worker may collect yet */
     return w;
 }
 /* the barrier where the watermark is, the stub made (jit_region_init) */
@@ -846,15 +846,15 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     return 1;
 }
 
+/* (what another worker runs has its context in its struct while the world is
+   stopped, and the worker takes it from there again: world_stop, world_go) */
 void reg_stacks_each(VM *vm, void (*fn)(VM *vm, void *ctx), void *ctx) {
-    FOR_WORKERS(vm, w) fn(w, ctx);
+    fn(vm, ctx);
     if (!vm->shared->sched.used) return;
     FiberWalk w;
     fiber_walk_begin(vm, &w);
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
-        int runs = 0;
-        FOR_WORKERS(vm, k) runs |= k == vm ? w.runs == f : k->fiber == f;
-        if (runs || f->state >= FIBER_ENDED) continue;
+        if (f == w.runs || f->state >= FIBER_ENDED) continue;
         fiber_walk_in(vm, f);
         fn(vm, ctx);
         fiber_walk_out(vm, f);
@@ -905,7 +905,7 @@ void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
     f->frames_active = 1;
     f->barrier_step = 1;
     const JitProgram *jit = vm->shared->jit_program;
-    f->at = jit && start < jit->nfuncs ? jit->codes[start].entry : NULL;
+    f->at = jit && start < jit->nfuncs ? jit_code(&jit->codes[start]) : NULL;
 }
 /* A fiber waits at the RESULT of a primitive that switched, whose live
    registers the table of the return points has (live.c), or at its first
@@ -1106,6 +1106,7 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
 void vm_isa_workers(VM *vm) {
     apply_table(vm);
     FOR_WORKERS(vm, k) k->apply.stats = vm->apply.stats;
+    jit_workers(vm);
 }
 int vm_isa_many(void) { return 1; }
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {

@@ -5,6 +5,7 @@
 #include "register/jit_emit.h"
 #include "register/live.h"
 #include "fiber.h"
+#include "world.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +35,7 @@ void jit_h_fatal(VM *vm, int what, int32_t a, int32_t b) {
    stub told the VM the frame's base, and the record its function -- and
    the frames below are exact in the stack */
 void jit_h_fatal_at(VM *vm, uint32_t k, int64_t value) {
-    const JitFatalSite *f = &jit_program(vm)->fatals[k];
+    const JitFatalSite *f = &JIT_SEES(jit_program(vm)->fatals)[k];
     vm->pc = f->pc;
     vm->func = f->func;   /* the stub told the VM the frame (native-frames.md, M4) */
     vm_fatal(vm, fatal_text[f->what], f->value ? (int)value : (int)f->a, (int)f->b);
@@ -43,9 +44,9 @@ void jit_h_fatal_at(VM *vm, uint32_t k, int64_t value) {
 static uint32_t fatal_record(JitProgram *jit, uint32_t func, uint32_t pc, int32_t what, int32_t a, int32_t b, int value) {
     if (jit->nfatals == jit->fatals_cap) {
         uint32_t cap = jit->fatals_cap ? jit->fatals_cap * 2 : 1024;
-        JitFatalSite *all = realloc(jit->fatals, (size_t)cap * sizeof *all);
+        JitFatalSite *all = jit_grown(jit, jit->fatals, (size_t)jit->nfatals * sizeof *all, (size_t)cap * sizeof *all);
         if (!all) return UINT32_MAX;
-        jit->fatals = all;
+        JIT_SHOWS(jit->fatals, all);   /* (another worker's code may be asking for one that it has) */
         jit->fatals_cap = cap;
     }
     JitFatalSite *f = &jit->fatals[jit->nfatals];
@@ -190,14 +191,21 @@ Site *jit_site(Jit *j, int kind, uint32_t pc) {
    are read by their registers' places, since a push may move the stack. */
 static const void *handler_native(VM *vm);
 static int after_raise(VM *vm, const void *native);
+/* the limit that is due (vm_limit_due) raised, and where the raise lands: 0
+   where it is no more, by the time that a worker of several has the
+   scheduler's lock, which the program's limits want */
+static int limit_raised(VM *vm, const void **native) {
+    int among = worlds(vm), due = 1;
+    if (among) { world_take(vm); due = vm_limit_due(vm); }
+    if (due) { *native = handler_native(vm); vm_limit_raise(vm); }
+    if (among) world_give(vm);
+    return due;
+}
 static int jit_h_apply(VM *vm) {
     /* a limit the program catches that waits, raised at the call, as the
        interpreter's call raises it before its general path */
-    if (vm_limit_due(vm)) {
-        const void *native = handler_native(vm);
-        vm_limit_raise(vm);
-        return after_raise(vm, native);
-    }
+    const void *native;
+    if (vm_limit_due(vm) && limit_raised(vm, &native)) return after_raise(vm, native);
     const uint8_t *at = vm->prog.code + vm->pc;
     uint8_t op = at[0];
     int tail = op == ROP_TAILCALL || op == ROP_TAILCALLN;
@@ -215,8 +223,8 @@ static int jit_h_apply(VM *vm) {
     vm->verify_gc = (size_t)-1;
     if (r == REG_APPLY_ENTERED) {
         /* the function entered: into its code where it has some, else the interpreter */
-        const CodeObject *co = &jit->codes[vm->func];
-        if (co->entry) { vm->jit_own.at = co->entry; return RUN_NATIVE; }
+        const void *entry = jit_code(&jit->codes[vm->func]);
+        if (entry) { vm->jit_own.at = entry; return RUN_NATIVE; }
         return RUN_INTERP;
     }
     /* a value, a partial application, for the RESULT after the call: put in
@@ -239,7 +247,16 @@ static int jit_h_apply(VM *vm) {
     return RUN_INTERP;
 }
 
-int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
+/* A primitive's C, from compiled code: as the loop of one worker calls it, and
+   (many) as that of a worker among several does (many_loop.c), a stop perhaps
+   on the way in: before and after it nothing of the heap is in a register */
+static inline int prim_called(VM *vm, int prim, int many) {
+    return many && worlds(vm) ? reg_prim_many(vm, prim) : prim_table[prim](vm);
+}
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline int h_prim(VM *vm, int prim, int32_t d, uint32_t at, int many) {
     const uint8_t *L = vm->prog.code + at;
     if (vm->jit_own.counts) vm->jit_own.counts[JIT_PRIMS + prim]++;   /* --jit-stats */
     Value *base = vm->stack + vm->fp;
@@ -250,13 +267,17 @@ int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
         vm_push(vm, v);
     }
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
-    int r = prim_table[prim](vm);
+    int r = prim_called(vm, prim, many);
     if (r == 1) { if (native) { vm->jit_own.at = native; return RUN_NATIVE; } return RUN_INTERP; }
     if (r >= PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world or the fiber in PRIM");
     Value v = vm_pop(vm);
     vm->stack[vm->fp + (size_t)d] = v;
     return 0;
 }
+int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) { return h_prim(vm, prim, d, at, 0); }
+int jit_h_prim_many(VM *vm, int prim, int32_t d, uint32_t at) { return h_prim(vm, prim, d, at, 1); }
+/* and one that emit_PRIM calls, its arguments pushed */
+int jit_h_prim_call(VM *vm, int prim) { return prim_called(vm, prim, 1); }
 
 /* SETENV c e v while the low-pause collector's cycle marks: the store,
    through the barrier (emit.c, emit_SETENV) */
@@ -356,8 +377,10 @@ int jit_h_enter_interp(VM *vm) {
     if (jit->stress && co->entry) {
         /* --jit-stress, under which the table sends the calls of a function
            that has code here too, to be counted (jit_compile_tier) */
-        if (++vm->jit_own.stress_count % jit->stress == 0) jit_invalidate(vm, jit, vm->func);
-        else { vm->jit_own.at = co->entry; return RUN_NATIVE; }
+        if (++vm->jit_own.stress_count % jit->stress == 0) {
+            vm->top_frame = NULL;   /* (what was said last is of another frame, and a stop may collect) */
+            jit_stress(vm, jit, vm->func);
+        } else { vm->jit_own.at = co->entry; return RUN_NATIVE; }
     }
     return RUN_INTERP;
 }
@@ -413,12 +436,21 @@ const void *jit_h_raise(VM *vm, int32_t s) {
     vm_raise(vm, v);
     return native;
 }
+/* A poll at which a worker among several may be stopped, and another's
+   collection move every object: the code synced, and reloads for JIT_BACK.
+   1 where nothing else was asked (many_loop.c, reg_poll_many) */
+int jit_stops(VM *vm) {
+    if (!(vm_asked(vm) & INTERRUPT_STOP)) return 0;
+    world_safepoint(vm);
+    return !vm_asked(vm);
+}
 /* what a poll found in the interrupt's flag (SLOW_INTERRUPT): JIT_LEAVE
    where the debugger wants the debug loop (runtime/debug.c) or the monitor
    asks for a turn, which the interpreter's poll takes, JIT_BACK
    where the mask holds the user's interrupt, else the interrupt raised as
    jit_h_raise raises */
 const void *jit_h_interrupt(VM *vm) {
+    if (jit_stops(vm)) return JIT_BACK;
     if (vm_poll_leaves(vm)) return JIT_LEAVE;
     if (!vm_interrupted(vm)) return JIT_BACK;
     const void *native = handler_native(vm);
@@ -429,12 +461,10 @@ const void *jit_h_interrupt(VM *vm) {
    raises a limit the program catches first, as the interpreter's call
    does; a jump back's poll does not (vm.h, INTERRUPT_PENDING) */
 const void *jit_h_call_interrupt(VM *vm) {
+    if (jit_stops(vm)) return JIT_BACK;
     if (vm_poll_leaves(vm)) return JIT_LEAVE;
-    if (vm_limit_due(vm)) {
-        const void *native = handler_native(vm);
-        vm_limit_raise(vm);
-        return native;
-    }
+    const void *native;
+    if (vm_limit_due(vm) && limit_raised(vm, &native)) return native;
     return jit_h_interrupt(vm);
 }
 /* PRIMPUSH p args: the result left on the stack for RESULT; 0 when done,
@@ -495,7 +525,10 @@ int jit_h_switched(VM *vm) {
     fiber_polls(vm);
     return RUN_INTERP;
 }
-int jit_h_primpush(VM *vm, int prim, uint32_t at) {
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+static inline int h_primpush(VM *vm, int prim, uint32_t at, int many) {
     const uint8_t *L = vm->prog.code + at;
     uint32_t n = prim_arity[prim];
     for (uint32_t i = 0; i < n; i++) {
@@ -503,12 +536,14 @@ int jit_h_primpush(VM *vm, int prim, uint32_t at) {
         vm_push(vm, v);
     }
     const void *native = handler_native(vm);
-    int r = prim_table[prim](vm);
+    int r = prim_called(vm, prim, many);
     if (r == 1) return after_raise(vm, native);
     if (r == PRIM_SWITCHED && vm->fiber->at) { vm->jit_own.at = vm->fiber->at; return RUN_NATIVE; }   /* the other fiber left in compiled code */
     if (r >= PRIM_NEW_WORLD) return RUN_INTERP;   /* the VM is another program's, or another fiber's: the driver's to go on with */
     return 0;
 }
+int jit_h_primpush(VM *vm, int prim, uint32_t at) { return h_primpush(vm, prim, at, 0); }
+int jit_h_primpush_many(VM *vm, int prim, uint32_t at) { return h_primpush(vm, prim, at, 1); }
 
 /* Whether tier 2's code takes its arguments in registers (native-frames.md,
    M6), and where: at its first instruction's label, past the entry's
@@ -1022,7 +1057,7 @@ static void emit_slow(Masm *m, Slow *sp) {
         as_mov_ri(&m->a, ms_arg(m, 1), s.a);
         as_mov_ri(&m->a, ms_arg(m, 2), s.b);
         as_mov_ri(&m->a, ms_arg(m, 3), (int64_t)((const uint8_t *)s.L - j->vm->prog.code));
-        ms_call(m, (MsHelper)jit_h_prim);
+        ms_call(m, m->shares ? (MsHelper)jit_h_prim_many : (MsHelper)jit_h_prim);
         as_test_rr(&m->a, R_S0, R_S0);
         AsmLabel hand; as_label_init(&hand);
         as_jcc(&m->a, CC_NE, &hand);
@@ -1246,7 +1281,7 @@ static const MsHelper helpers[] = {
     (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
-    (MsHelper)jit_h_selected
+    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_prim_call
 };
 /* The region: the stubs that enter and leave compiled code, the stub of
    its fatal errors, and a trampoline for every call into C it makes
@@ -1505,9 +1540,6 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 free(co->sites);
                 co->sites = j.sites; co->nsites = j.nsites;
                 j.sites = NULL;
-                free(co->land_offs); free(co->land_pcs);
-                co->land_offs = j.land_offs; co->land_pcs = j.land_pcs; co->nlands = j.nlands;
-                j.land_offs = j.land_pcs = NULL;
                 /* its arguments in registers (M6) */
                 free(co->param_home);
                 co->param_home = NULL;
@@ -1519,12 +1551,13 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                     co->reg_entry = (int32_t)j.labels[0].at;
                     co->reg_call = j.callret ? (int32_t)j.reg_call_entry.at : co->reg_entry;
                 }
-                jit_code_placed(vm, jit, f, at, j.m.a.n);
+                jit_code_placed(vm, jit, f, at, j.m.a.n, j.nlands, j.land_offs, j.land_pcs);
+                j.land_offs = j.land_pcs = NULL;
                 co->tier = (uint32_t)j.tier;
                 co->size = (uint32_t)j.m.a.n;
                 co->code = at;
-                co->entry = at + j.entry.at;   /* published last */
-                if (!jit->stress) jit->calls[f].entry = at;   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7); under --jit-stress by the driver, which counts them (jit_h_enter_interp) */
+                JIT_SHOWS(co->entry, at + j.entry.at);   /* published last */
+                if (!jit->stress) JIT_SHOWS(jit->calls[f].entry, at);   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7); under --jit-stress by the driver, which counts them (jit_h_enter_interp) */
                 jit->compiled++;
                 if (j.tier == 2) jit->compiled_opt++;
                 if (j.m.marks) jit_dump_function(&j, at);

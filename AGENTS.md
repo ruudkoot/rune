@@ -231,7 +231,13 @@ keep these invariants:
   that each line of it keeps, and a change to one of them runs
   `concurrency/directed/*` and the mutants `stop-*`. The loop of a worker
   among several is `runtime/register/many_loop.c`, over the same bodies: a
-  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. A
+  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. Code
+  that the JIT makes for several workers is what `Masm.shares` adds
+  (`runtime/register/README.md`, *Several workers*): an emitter asks it, never
+  the VM as the code runs, so that one worker's code has no instruction more;
+  only who has `JitProgram.compiling` writes the JIT's tables, or who stopped
+  the world, and each is read without a lock, so an array of them grows by
+  `jit_grown` and an entry is written after what it names. A
   worker may be stopped, and every object moved, at a poll, in the slow path of
   an allocation and wherever it takes the scheduler's lock (`world_take`), so
   C holds no heap pointer in a local across any of the three. A primitive that
@@ -286,8 +292,8 @@ keep these invariants:
   a change to the register instruction set is `make isa` and a test, as
   for the stack one; a change to `runtime/register` also runs `make test-register-asan`
   and `make test-stress`, and the Windows and portability rules below,
-  whose VMs it is built for too. `vm_loop` is a driver and no engine calls
-  another (`runtime/register/jit.h`): the interpreter hands the VM back, exact,
+  whose VMs it is built for too. `vm_loop` is a driver, as `loop_many` is
+  for several workers, and no engine calls another (`runtime/register/jit.h`): the interpreter hands the VM back, exact,
   where a frame's code is native (`HANDOVER`, `RETURN_NATIVE`, `RAISED`),
   native code hands it back where a frame is interpreted, and a helper
   native code calls never runs bytecode nor compiles any; `make

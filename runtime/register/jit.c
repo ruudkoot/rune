@@ -6,6 +6,7 @@
 #include "regvm.h"
 #include "world.h"
 #include "sys/sys.h"
+#include "jit/compile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,7 +56,8 @@ int jit_code_write(VM *vm, JitProgram *jit, size_t off, const uint8_t *code, siz
            most of a compile on Windows */
         size_t page = sys_code_page();
         size_t lo = off & ~(page - 1), hi = (off + n + page - 1) & ~(page - 1);
-        if (vm->shared->workers->next_worker || !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) { jit->full = 1; return 0; }
+        if (worlds(vm) && !world_mine(vm)) vm_fatal(vm, "the JIT was to write code that other workers may be running");
+        if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) { jit->full = 1; return 0; }
         memcpy(jit->code_mem + off, code, n);
         if (!sys_code_protect(jit->code_mem + lo, hi - lo, 1)) {
             if (jit->code_used) vm_fatal(vm, "the JIT's code cannot be made executable again");
@@ -72,16 +74,39 @@ static void free_tables(JitProgram *jit) {
     for (uint32_t i = 0; jit->codes && i < jit->nfuncs; i++) {
         free(jit->codes[i].osr_pcs); free(jit->codes[i].osr_offs); free(jit->codes[i].callers);
         free(jit->codes[i].sites);
-        free(jit->codes[i].land_offs); free(jit->codes[i].land_pcs);
         free(jit->codes[i].param_home);
         if (jit->names) free(jit->names[i]);
     }
     free(jit->names);
     jit->names = NULL;
 }
+static void range_empty(struct CodeRange *r) {
+    free(r->land_offs); free(r->land_pcs);
+    r->land_offs = r->land_pcs = NULL;
+    r->nlands = 0;
+    r->func = UINT32_MAX;
+}
+void *jit_grown(JitProgram *jit, void *old, size_t had, size_t size) {
+    if (!jit->shares) return realloc(old, size);
+    void *more = malloc(size);
+    if (!more || !old) return more;
+    if (jit->nkept == jit->kept_cap) {
+        uint32_t cap = jit->kept_cap ? 2 * jit->kept_cap : 16;
+        void **kept = realloc(jit->kept, cap * sizeof *kept);
+        if (!kept) { free(more); return NULL; }
+        jit->kept = kept;
+        jit->kept_cap = cap;
+    }
+    memcpy(more, old, had);
+    jit->kept[jit->nkept++] = old;
+    return more;
+}
 void jit_release(JitProgram *jit) {
     if (!jit) return;
     free_tables(jit);
+    for (uint32_t i = 0; i < jit->nranges; i++) range_empty(&jit->ranges[i]);
+    for (uint32_t i = 0; i < jit->nkept; i++) free(jit->kept[i]);
+    free(jit->kept);
     free(jit->codes); free(jit->calls); free(jit->fill_from);
     free(jit->fatals); free(jit->ranges); free(jit->dying);
     free(jit->tramp_from); free(jit->tramp_to);
@@ -204,6 +229,7 @@ static void jit_make(VM *vm, JitProgram *jit) {
     if (jit->codes) {
         for (uint32_t f = 0; f < jit->nfuncs; f++) dies(vm, jit, f);
         invalidate_dying(vm, jit);
+        for (uint32_t i = 0; i < jit->nranges; i++) range_empty(&jit->ranges[i]);
     }
     free_tables(jit);
     free(jit->codes);
@@ -212,7 +238,6 @@ static void jit_make(VM *vm, JitProgram *jit) {
     jit->fill_from = malloc((p->nfuncs ? p->nfuncs : 1) * sizeof *jit->fill_from);
     if (jit->fill_from) for (uint32_t i = 0; i < p->nfuncs; i++) jit->fill_from[i] = UINT32_MAX;
     if (!jit->codes) vm_no_memory(vm, "code objects");
-    jit->code = p->code;
     jit->nfuncs = p->nfuncs;
     jit->suspends = p->suspends;
     jit->reruns = p->reruns;
@@ -299,11 +324,41 @@ static int tier_of(const VM *vm) {
     if (vm->shared->jit.tier) return (int)vm->shared->jit.tier;
     return vm->shared->jit.mode == JIT_OPT ? 2 : 1;
 }
-void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f) {
-    if (jit->full || jit->codes[f].entry) return;
-    clock_t t0 = clock();
+static void tier_up(VM *vm, JitProgram *jit, uint32_t f) {
     if (!jit_compile_tier(vm, jit, f, tier_of(vm)) && jit->code_used + (1u << 20) > jit->code_top) jit->full = 1;
     else if (vm->shared->jit.perf_map && jit->codes[f].entry) jit_perf_map(vm, jit, f);
+}
+/* ... by one worker of several (JitProgram.compiling). Any number may come to
+   a function's threshold together: one compiles it, those that find the JIT
+   taken go on interpreting and ask at the next call, and one that asked
+   before the code was there and has the JIT after finds it. The time is the
+   clock's, since the processor's is all threads'. */
+static void tier_up_among(VM *vm, JitProgram *jit, uint32_t f) {
+#if defined(__GNUC__)
+    if (__atomic_load_n(&jit->compiling, __ATOMIC_RELAXED)) return;
+    /* a region that is mapped once: nobody may run what a page has while a
+       function is written into it. Before the JIT is taken, since nobody has
+       it who is stopped */
+    int stops = worlds(vm) && (!jit->code_mem || jit->region != JIT_REGION_TWICE);
+    if (stops) world_stopped(vm);
+    if (!__atomic_exchange_n(&jit->compiling, 1, __ATOMIC_ACQUIRE)) {
+        if (!jit->full && !jit->codes[f].entry) {
+            int64_t from = sys_clock_ns();
+            tier_up(vm, jit, f);
+            jit->compile_seconds += (double)(sys_clock_ns() - from) / 1e9;
+        }
+        __atomic_store_n(&jit->compiling, 0, __ATOMIC_RELEASE);
+    }
+    if (stops) world_go(vm);
+#else
+    (void)vm; (void)jit; (void)f;
+#endif
+}
+void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f) {
+    if (jit->full || jit_code(&jit->codes[f])) return;
+    if (jit->shares) { tier_up_among(vm, jit, f); return; }
+    clock_t t0 = clock();
+    tier_up(vm, jit, f);
     jit->compile_seconds += (double)(clock() - t0) / CLOCKS_PER_SEC;
 }
 
@@ -319,61 +374,70 @@ const void *jit_osr(const CodeObject *co, uint32_t pc) {
 }
 
 /* the range of the code of function f, at lo: of no function (lo is the
-   region's, and rises with the order of the compiles) */
+   region's, and rises with the order of the compiles). Not with several
+   workers, of whom one may be in the middle of that code, and make frames
+   that return into it (jit_invalidate) */
 static void range_dies(JitProgram *jit, uintptr_t lo) {
+    if (jit->shares) return;
     uint32_t a = 0, b = jit->nranges;
     while (a < b) {
         uint32_t mid = a + (b - a) / 2;
         if (jit->ranges[mid].lo < lo) a = mid + 1;
         else b = mid;
     }
-    if (a < jit->nranges && jit->ranges[a].lo == lo) jit->ranges[a].func = UINT32_MAX;
+    if (a < jit->nranges && jit->ranges[a].lo == lo) range_empty(&jit->ranges[a]);
 }
-void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size) {
+void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size, uint32_t nlands, uint32_t *land_offs, uint32_t *land_pcs) {
     if (jit->nranges == jit->ranges_cap) {
         uint32_t cap = jit->ranges_cap ? 2 * jit->ranges_cap : 256;
-        struct CodeRange *r = realloc(jit->ranges, cap * sizeof *r);
+        struct CodeRange *r = jit_grown(jit, jit->ranges, jit->nranges * sizeof *r, cap * sizeof *r);
         if (!r) vm_no_memory(vm, "code objects");
-        jit->ranges = r;
+        JIT_SHOWS(jit->ranges, r);
         jit->ranges_cap = cap;
     }
-    jit->ranges[jit->nranges].lo = (uintptr_t)at;
-    jit->ranges[jit->nranges].hi = (uintptr_t)at + size;
-    jit->ranges[jit->nranges].func = f;
-    jit->nranges++;
+    /* (whole before it is counted: jit_landing_info) */
+    struct CodeRange *r = &jit->ranges[jit->nranges];
+    r->lo = (uintptr_t)at;
+    r->hi = (uintptr_t)at + size;
+    r->func = f;
+    r->nlands = nlands;
+    r->land_offs = land_offs;
+    r->land_pcs = land_pcs;
+    JIT_SHOWS(jit->nranges, jit->nranges + 1);
 }
 
 /* A return word that is a landing: the code it is in by the ranges, and
    the call by the code's landings; the last asked kept, each in its slot
-   of the JIT_SEEN (jit.h) */
+   of the JIT_SEEN (jit.h). Another worker may be adding a range: the number
+   first, then the array, which has as many at least */
 int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc) {
     JitProgram *jit = vm->shared->jit_program;
-    if (!jit || !jit->nranges) return 0;
+    uint32_t nranges = jit ? JIT_SEES(jit->nranges) : 0;
+    if (!nranges) return 0;
+    const struct CodeRange *ranges = JIT_SEES(jit->ranges);
     JitOwn *own = &vm->jit_own;
     uint32_t slot = jit_seen_slot(w);
     struct LandingSeen *seen = own->seen ? &own->seen[slot] : NULL;
     if (seen && seen->word == w) { *func = seen->func; *pc = seen->pc; return 1; }
     uintptr_t at = (uintptr_t)w - JIT_RET_BIAS;
-    uint32_t a = 0, b = jit->nranges;
+    uint32_t a = 0, b = nranges;
     while (a < b) {   /* the last range at or below at */
         uint32_t mid = a + (b - a) / 2;
-        if (jit->ranges[mid].lo <= at) a = mid + 1;
+        if (ranges[mid].lo <= at) a = mid + 1;
         else b = mid;
     }
     if (a == 0) return 0;
-    const struct CodeRange *r = &jit->ranges[a - 1];
+    const struct CodeRange *r = &ranges[a - 1];
     if (at >= r->hi || r->func == UINT32_MAX || r->func >= jit->nfuncs) return 0;
-    const CodeObject *co = &jit->codes[r->func];
-    if (!co->entry || (uintptr_t)co->code != r->lo) return 0;
-    uint32_t off = (uint32_t)(at - r->lo), x = 0, y = co->nlands;
+    uint32_t off = (uint32_t)(at - r->lo), x = 0, y = r->nlands;
     while (x < y) {
         uint32_t mid = x + (y - x) / 2;
-        if (co->land_offs[mid] < off) x = mid + 1;
+        if (r->land_offs[mid] < off) x = mid + 1;
         else y = mid;
     }
-    if (x == co->nlands || co->land_offs[x] != off) return 0;
+    if (x == r->nlands || r->land_offs[x] != off) return 0;
     *func = r->func;
-    *pc = co->land_pcs[x];
+    *pc = r->land_pcs[x];
     own->walked_landings++;
     if (!seen) return 1;
     if (!seen->word) own->seen_used[own->nseen_used++] = slot;   /* (at most JIT_SEEN: a slot once, till forgotten) */
@@ -414,9 +478,6 @@ static void stack_leaves_dying(VM *vm, void *ctx) {
 static void code_dies(JitProgram *jit, uint32_t f) {
     CodeObject *co = &jit->codes[f];
     range_dies(jit, (uintptr_t)co->code);
-    free(co->land_offs); free(co->land_pcs);
-    co->land_offs = co->land_pcs = NULL;
-    co->nlands = 0;
     free(co->param_home);
     co->param_home = NULL;
     co->nparams = 0;
@@ -453,6 +514,11 @@ static void invalidate_dying(VM *vm, JitProgram *jit) {
 void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f) {
     dies(vm, jit, f);
     invalidate_dying(vm, jit);
+}
+void jit_stress(VM *vm, JitProgram *jit, uint32_t f) {
+    if (worlds(vm)) world_stopped(vm);
+    jit_invalidate(vm, jit, f);
+    if (worlds(vm)) world_go(vm);
 }
 
 /* The program grew: a unit was loaded (runtime/loader.c, load_unit_mem),
@@ -502,7 +568,6 @@ static void jit_grow(VM *vm, JitProgram *jit) {
             if (names[i]) memcpy(names[i], p->funcs[i].name, len + 1);
         }
     }
-    jit->code = p->code;
     jit->nfuncs = n;
     for (uint32_t i = old; i < n; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
     if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < n; i++) jit_fill_from(vm, jit, i);   /* (those it has are kept) */
@@ -530,12 +595,23 @@ JitProgram *jit_program(VM *vm) {
         jit->apply_fast = !(fast && *fast == '0');
     }
     if (jit->epoch == vm->prog_epoch && jit->nfuncs < vm->prog.nfuncs) jit_grow(vm, jit);
-    else if (jit->epoch != vm->prog_epoch || jit->code != vm->prog.code
-             || jit->nfuncs != vm->prog.nfuncs) {
+    else if (jit->epoch != vm->prog_epoch || jit->nfuncs != vm->prog.nfuncs) {
         jit_make(vm, jit);
         jit->epoch = vm->prog_epoch;
     }
     return jit;
+}
+
+void jit_workers(VM *vm) {
+    JitProgram *jit = RUNE_JIT && !vm->shared->trace ? jit_program(vm) : NULL;
+    if (!jit) return;
+    FOR_WORKERS(vm, k) if (!k->jit_own.seen) jit_worker(k);
+    /* the region and its stubs, which the frames of every stack return
+       through from here on */
+    if (jit->code_mem || jit->full) return;
+    while (!world_stop(vm)) { }
+    (void)jit_region_init(vm, jit);
+    world_go(vm);
 }
 
 int jit_run(VM *vm, JitProgram *jit, const void *at) {
@@ -589,6 +665,10 @@ void jit_print_stats(VM *vm) {
             (unsigned long long)jit->compiled, jit->nfuncs, (unsigned long long)jit->compiled_opt, jit->compile_seconds, (unsigned long long)jit->code_used,
             (unsigned long long)jit->dead_bytes, (unsigned long long)t.handed_native, (unsigned long long)t.handed_interp,
             (unsigned long long)t.osr_entries, (unsigned long long)t.deopts, (unsigned long long)jit->invalidated);
+    /* what is compiled is compiled once, unless its code was taken away */
+    uint64_t again = jit->compiled - jit->invalidated;
+    for (uint32_t i = 0; i < jit->nfuncs; i++) again -= jit->codes[i].entry && jit->codes[i].tier != 3;
+    if (again) fprintf(stderr, "runevm: jit: %llu functions compiled that had code\n", (unsigned long long)again);
     if (jit->invalidations)
         fprintf(stderr, "runevm: jit: code invalidated %llu times, for which %llu stacks, %llu frames and %llu handlers were walked\n",
                 (unsigned long long)jit->invalidations, (unsigned long long)jit->walked_stacks,

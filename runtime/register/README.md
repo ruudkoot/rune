@@ -702,8 +702,8 @@ writable and executable again for each, and those of a call that was patched:
   neither Linux nor Windows, an executable of `rune --native` for Windows,
   whose region is a section of its own file -- the region is mapped once and
   the pages code lands on change their protection as before, which is right
-  only while no other thread runs code there: with a second worker nothing
-  more is compiled. Where the system refuses any executable page, nothing is
+  only while no other thread runs code there: of several workers the one that
+  compiles stops the world for it. Where the system refuses any executable page, nothing is
   compiled and the program runs interpreted. `--jit-stats` says which it was
   and how often a protection changed; `--jit-region=once` and
   `--jit-region=none` are the two for a test (`jit/@region`,
@@ -1237,6 +1237,62 @@ compiling itself with `N = 7`, and holds both to the interpreter's
 output and counts. `--jit-stats` counts the exits (`left mid-way`).
 Speculation without a fallback, which would need a deoptimisation with
 a reason, was not built: M10 found no site where it would pay.
+
+## Several workers
+
+`runevm --workers=N` (docs/runtime.md, *Workers*, and there *Compiled code*, which
+says what holds for the JIT as a whole) has a loop and a driver of its own,
+`many_loop.c`: `loop_many` goes between the loop and compiled code as `vm_loop`
+does, and `loop_many_called` is the interpreter alone, for a callback. The JIT is
+made with `JitProgram.shares` where the VM has a world, before the program's
+first instruction, and every function is then compiled with `Masm.shares`. What
+code for one worker does is not changed by it: no instruction more, and none
+asked as it runs. What it says where there are several:
+
+* **`ENTER`** claims (`ms_claim`): after the room and the poll, one locked
+  compare-and-swap puts `THUNK_HELD` beside the state, and who fails begins the
+  instruction again in the interpreter (`SLOW_CLAIM`), which waits where it has to.
+  `BLACKHOLE` writes the name and then the state (`ms_own_claimed`), and `UPDATE`
+  the state, looks at the byte beside it, and then the value before the kind
+  (`ms_settles`). Anything else -- a suspension of lazy ML's, one that a fiber
+  waits for, one in the old space -- is C's.
+* **A store** into an object that exists leaves what it overwrites in the worker's
+  log (`VM.log`, `ms_need_unmarked`), unless the object is in the nursery; where that is full, in C.
+* **An atomic operation** is what it is for one worker, whose instructions
+  are locked already (`as_cas_mr`); so is a load or a store of a cell.
+* **A primitive** that touches more than the heap and the worker's own is called
+  by `reg_prim_many`, with the scheduler's lock or in a stop, as the loop calls it
+  (`jit_h_prim_many`, `jit_h_primpush_many`, `jit_h_prim_call`); of the others the C is called as ever
+  (`reg_prim_alone`). What is done in line touches the heap or the worker's own; the switch between fibers,
+  which for one worker is in line, is not.
+* **A poll** that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
+  poll where nothing else was asked: a call into C with the VM exact before it and everything read again after, as
+  a poll that finds an interrupt masked. The homes are in the frame meanwhile, which another's
+  collection reads and writes, and `VM.top_live` says which of them are live.
+
+The code region is written while others run code in it, which its second mapping
+allows; an address in it is written into no code again (above), so nobody meets half an instruction.
+`JitProgram.ranges`, by which a return word is looked up without a lock, has the
+landings of each piece of code, those of code that was taken away among them, and grows by a copy
+(`jit_grown`). So does what a code that ends the program says (`JitProgram.fatals`).
+
+Native code made ahead of time runs on several workers without a change, but
+for what its slots hold: a primitive's is the C that asks for the lock
+(`nat_many`, `aot.c`), and the helpers of its polls stop. A program that is not
+made for fibers spawns none, and has one worker that runs.
+
+All this is x86-64's, where a store passes no earlier store and a load no earlier
+load. The AArch64 VM keeps one worker (`runtime/world.h`), and what it would need
+before it has more is not built, and is this: a store with release order for what is
+published by it (the state after the name in `ms_own_claimed`, the kind after the
+value in `ms_settles`, an object's address stored into another that is shared, and a cell
+that `Atomic` writes), a load with acquire order for an entry, a state and a
+cell, and a compare-and-swap with acquire order for the claim. The look at `THUNK_WAITED`
+after the state needs nothing more there either: who waits has every other thread do the
+fence (`world_fence`).
+
+What the code for several workers costs where there is one is measured by a build with
+`-DRUNE_SHARES=1`, which has all of it (`=2`: without the claim). It is no way to run a program.
 
 ## Native code made ahead of time (ir-and-optimization M13, M14)
 

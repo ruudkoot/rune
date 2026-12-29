@@ -37,7 +37,7 @@ int reg_goes_on(VM *vm, JitProgram *jit) {
     const CodeObject *co = &jit->codes[vm->func];
     const void *at = vm->fiber->at;
     if (at) vm->jit_own.handed_native++;
-    else if (co->entry && (at = jit_osr(co, vm->pc))) vm->jit_own.osr_entries++;
+    else if (jit_code(co) && (at = jit_osr(co, vm->pc))) vm->jit_own.osr_entries++;
     else return 0;
     vm->jit_own.at = at;
     return 1;
@@ -201,6 +201,6 @@ int vm_jit_env(const char *mode, int *out) {
    native foreign-call frame is parked below the callback delimiter. */
 int vm_callback_loop(VM *vm) {
     make_room(vm);
-    if (vm->shared->world) return loop_many(vm);
+    if (vm->shared->world) return loop_many_called(vm);
     return vm->shared->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
 }

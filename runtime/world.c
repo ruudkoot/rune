@@ -230,7 +230,6 @@ void world_go(VM *vm) {
         if (k != vm) {
             if (world_works(k)) fiber_load(k, k->fiber);
             k->seen = k->fiber->seen ? k->fiber->seen : &vm->shared->sched.unseen;
-            k->top_frame = NULL;
             vm_room_again(k);
         }
     int64_t now = sys_clock_ns();
@@ -692,6 +691,7 @@ void world_forked(VM *vm) {
         own->thread = NULL;
         k->io = NULL;
         k->interrupt = 0;
+        k->landing = NULL;   /* (it may have slept in what native code called, which nobody comes back to here) */
         world_nobody(k);
     }
     *last = NULL;

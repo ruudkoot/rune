@@ -54,7 +54,10 @@
    and the chunks, for a few instructions; who has it neither waits nor
    stops. So does who has that of the lists of fibers and of the handles
    (World.lists), with which no other is taken and nobody ends the program:
-   that stops the world, and gives back the heap's alone (world_ends). */
+   that stops the world, and gives back the heap's alone (world_ends). And the
+   JIT's (JitProgram.compiling), which nobody waits for: who has it compiles
+   one function, takes no other lock and comes to no safepoint, so that
+   nobody has it in a stop. */
 #ifndef RUNE_WORLD_H
 #define RUNE_WORLD_H
 

@@ -736,8 +736,10 @@ typedef struct View {
    overwrites; and several workers have the heap: each keeps that in a log of its own (VM.log). */
 enum { MARKING_CYCLE = 1, MARKING_LOGS = 2 };
 /* what a suspension lets go is taken so (View.marking); and the program has suspensions and has spawned a fiber,
-   from when on each under evaluation says whose it is (runtime/fiber.c) */
-enum { THUNKS_MARKING = 1, THUNKS_OWNED = 2 };
+   from when on each under evaluation says whose it is (runtime/fiber.c);
+   several workers have them, and lazy ML's are among them, which what is in
+   line in compiled code does not know (Program.reruns) */
+enum { THUNKS_MARKING = 1, THUNKS_OWNED = 2, THUNKS_RERUNS = 4 };
 /* A build that measures what the code for several workers costs where there
    is one (docs/testing.md, The standing gate): -DRUNE_SHARES=1, all of it, on every program;
    2, without the claim. */

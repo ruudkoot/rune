@@ -4,17 +4,62 @@
    share as value.h gives them, not plain. A poll is a place where the worker
    may be stopped, and a primitive that touches more than the heap and what
    the worker has to itself is called with the scheduler's lock. A turn needs
-   no lock.
-
-   There is no JIT here yet (M17), so that the loop ends where the program
-   does. */
+   no lock. And the driver of such a worker (loop_many), which goes between
+   the loop and compiled code as vm_loop's does. */
 #include "world.h"
+#include "jit.h"
 
 static int reg_poll_many(VM *vm, uint32_t len, int call);
-static int prim_many(VM *vm, int p);
 #define REG_POLL reg_poll_many
 #define POLLED() RELOAD(); break
-#define CALL_PRIM(p) prim_many(vm, (p))
+#define CALL_PRIM(p) reg_prim_many(vm, (p))
+/* The JIT's words (loop_words.h). A counter is any worker's, and one that two
+   write at once may lose a count; an entry is looked at as one that another
+   may be giving meanwhile. A compile, and code taken away under --jit-stress,
+   may stop the world: the VM exact, and read again after. */
+static inline uint32_t counted(uint32_t *n) {
+#if defined(__GNUC__)
+    uint32_t k = __atomic_load_n(n, __ATOMIC_RELAXED) + 1;
+    __atomic_store_n(n, k, __ATOMIC_RELAXED);
+    return k;
+#else
+    return ++*n;
+#endif
+}
+#define TIERS_UP(f, count, threshold) \
+    if (JIT_TIERS(vm->shared->jit.mode) && !jit_code(&jit->codes[(f)]) && counted(&jit->codes[(f)].count) >= (threshold)) { \
+        SYNC(); \
+        jit_tier_up(vm, jit, (f)); \
+        RELOAD(); \
+    } else (void)0
+#define ON_IN_CODE(at_, how) do { SYNC(); vm->jit_own.at = (at_); vm->jit_own.how++; return RUN_NATIVE; } while (0)
+#define HANDOVER(f) \
+    do { \
+        if (jit) { \
+            uint32_t f_ = (f); \
+            TIERS_UP(vm->func, work, jit->work_threshold); \
+            TIERS_UP(f_, calls, jit->calls_threshold); \
+            if (jit->stress && jit_code(&jit->codes[f_]) && ++vm->jit_own.stress_count % jit->stress == 0) { SYNC(); jit_stress(vm, jit, f_); RELOAD(); } \
+            const void *entry_ = jit_code(&jit->codes[f_]); \
+            if (entry_) ON_IN_CODE(entry_, handed_native); \
+        } \
+    } while (0)
+#define RESUME_NATIVE(f, at_pc) \
+    do { \
+        if (jit && jit_code(&jit->codes[(f)])) { \
+            const void *there_ = jit_osr(&jit->codes[(f)], (at_pc)); \
+            if (there_) ON_IN_CODE(there_, osr_entries); \
+        } \
+    } while (0)
+#define BACKWARD(t) \
+    do { \
+        if (jit) { \
+            uint32_t to_ = (t); \
+            TIERS_UP(vm->func, work, jit->work_threshold); \
+            const void *there_ = jit_code(&jit->codes[vm->func]) ? jit_osr(&jit->codes[vm->func], to_) : NULL; \
+            if (there_) { pc = to_; ON_IN_CODE(there_, osr_entries); } \
+        } \
+    } while (0)
 /* Suspensions (runtime/fiber.c, Suspensions among several workers), from the
    first spawn on, before which no worker runs but one. An ENTER begins again
    where another worker was first: found so by its slow path, or by the claim,
@@ -83,7 +128,8 @@ static int prim_needs(int p) {
     default: return PRIM_LOCKS;
     }
 }
-static int prim_many(VM *vm, int p) {
+int reg_prim_alone(int p) { return !prim_system[p] || prim_needs(p) == PRIM_ALONE; }
+int reg_prim_many(VM *vm, int p) {
     int needs = prim_system[p] ? prim_needs(p) : PRIM_ALONE;
     if (needs == PRIM_ALONE) return prim_table[p](vm);
     world_take(vm);
@@ -102,4 +148,27 @@ static int prim_many(VM *vm, int p) {
 #undef TRACED
 #undef SLICED
 
-int loop_many(VM *vm) { return loop_many_body(vm, NULL); }
+int loop_many_called(VM *vm) { return loop_many_body(vm, NULL); }
+
+/* The driver, as vm_loop has it: the frame on top run at its tier, until the
+   program ends. No worker makes the JIT's tables here but the first, before
+   there is another; what makes them again does it within its stop
+   (vm_isa_workers), and not who asks for them next. The fiber that a worker
+   begins with may have run elsewhere before, and left native code where nothing
+   but Fiber.at says (reg_goes_on). */
+int loop_many(VM *vm) {
+    JitProgram *jit = RUN_JIT ? jit_program(vm) : NULL;
+    int r = jit && reg_goes_on(vm, jit) ? RUN_NATIVE : RUN_INTERP;
+    for (;;) {
+        jit = RUN_JIT ? jit_program(vm) : NULL;
+        if (r == RUN_INTERP && jit) {
+            uint32_t f = vm->func;
+            if (JIT_TIERS(vm->shared->jit.mode) && !jit_code(&jit->codes[f]) && vm->pc == vm->prog.funcs[f].code_offset
+                && counted(&jit->codes[f].calls) >= jit->calls_threshold) jit_tier_up(vm, jit, f);
+            const void *at = jit_code(&jit->codes[f]) ? jit_osr(&jit->codes[f], vm->pc) : NULL;
+            if (at) { vm->jit_own.at = at; vm->jit_own.osr_entries++; r = RUN_NATIVE; }
+        }
+        r = r == RUN_NATIVE ? jit_run(vm, jit, vm->jit_own.at) : loop_many_body(vm, jit);
+        if (r == RUN_HALT) return 0;
+    }
+}

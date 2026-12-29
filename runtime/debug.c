@@ -19,8 +19,9 @@ Debugger *dbg_get(VM *vm) {
     if (vm->shared->dbg) return vm->shared->dbg;
     /* none in a run with native code made ahead of time (runevm --native, a
        native executable): debug mode has every frame return into the
-       interpreter, which cannot take up that code's (runtime/image.c) */
-    if (vm->shared->jit.native || vm->shared->linked) return NULL;
+       interpreter, which cannot take up that code's (runtime/image.c); and
+       none among several workers, whose loop looks at no line */
+    if (vm->shared->jit.native || vm->shared->linked || vm->shared->world) return NULL;
     Debugger *d = calloc(1, sizeof *d);
     if (!d) return NULL;
     d->func = UINT32_MAX;

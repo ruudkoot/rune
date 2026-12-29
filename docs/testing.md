@@ -4098,18 +4098,25 @@ until `captured.sml`.
 ### The tiers of tests for workers
 
 A change to the scheduler, to the stop, to a protocol between workers or to
-a shared access in C is held to seven tiers, in this order, since the first
+a shared access in C is held to nine tiers, in this order, since the first
 are cheap and see most:
 
 | | Tier | What runs | When |
 |---|---|---|---|
-| 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
+| 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers of the interpreter, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
 | 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
 | 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the minor collection by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
-| 7 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
+| 7 | `concurrency/jit/N/*`, `concurrency/jitheap/4/*` | the first tier's programs compiled by the JIT, on 2, 4 and 8 workers: as it is where nobody says, all from the start by both tiers, by tier 1, with code taken away all the while (`--jit-stress`), with a region of code mapped once, and leaving for the interpreter at every fifth place; and with the heap checked | profile `vm`, nightly, and a change to `runtime/register/jit*` |
+| 8 | `concurrency/native/N/*`, `concurrency/nativeheap/4/*` | the same in native code made ahead of time, on 2 and 4 workers | profile `vm`, nightly, and a change to `runtime/register/jit/aot.c` or `lib/native` |
+| 9 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
+
+`concurrency/slice/ENGINE` (`check`) is five of these programs once on 4 workers
+of the interpreter, the JIT and native code, for the level milestone.
+`concurrency/jit/N/compiles` brings each function of a program to its threshold on
+all workers at one moment, and asks `--jit-stats` that it was compiled once.
 
 A program of `tests/fibers` is in one of the lists of
 `tests/runner/workers.sml`: right on any number of workers, or why not, which

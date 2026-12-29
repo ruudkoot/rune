@@ -707,7 +707,8 @@ inlined (`functors.args`).
 
 `repl/together/*` types the transcripts of `tests/repl/together`, whose fibers
 use files at once, to sessions whose turns are of several lengths, with and
-without a cache, and on two workers: each says the same in all. The mutants
+without a cache, and on two workers: each says the same in all; `debugger`
+that `:break` is refused on two. The mutants
 `repl-*` of `tests/concurrency/mutants.tsv` are the REPL built without one of
 the rules above ([testing.md](testing.md), *Mutants of the runtime*).
 

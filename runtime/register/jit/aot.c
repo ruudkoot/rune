@@ -30,6 +30,7 @@
 #include "register/jit/native_layout.h"
 #include "register/live.h"
 #include "fiber.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <math.h>
 #include <stdio.h>
@@ -178,7 +179,7 @@ static inline const void *nat_goes_on(const VM *vm) { return vm->fiber->at ? vm-
 static const void *nat_h_switch(VM *vm, int64_t prim, const void *at, uint32_t pc) {
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     nat_leaves(vm, at, pc);
-    int r = prim_table[prim](vm);
+    int r = worlds(vm) ? reg_prim_many(vm, (int)prim) : prim_table[prim](vm);
     vm->landing = NULL;
     if (r == 0) return JIT_BACK;
     if (r == 1) return native ? native : JIT_LEAVE;
@@ -189,8 +190,11 @@ static const void *nat_h_switch(VM *vm, int64_t prim, const void *at, uint32_t p
    (reg_poll_slow), but that a limit that waits is raised before a turn or a
    wait: the code goes on past the check of the room, which is not claimed
    then (jit_h_grow). errno is what it was before the poll, which may lie between
-   a primitive that failed and the one that asks why. */
-static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t pc) {
+   a primitive that failed and the one that asks why. A worker among several
+   stops here first where another asks for it, and has the scheduler's lock
+   for what it raises or leaves as the interpreter's poll has it
+   (many_loop.c, reg_poll_many). */
+static const void *nat_polls(VM *vm, int64_t entry, const void *at, uint32_t pc) {
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     fiber_interrupt_found(vm);
     if (entry && vm_limit_due(vm)) { vm_limit_raise(vm); return native ? native : JIT_LEAVE; }
@@ -204,6 +208,15 @@ static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t p
     if (!vm_interrupted(vm)) return JIT_BACK;
     vm_interrupt(vm);
     return native ? native : JIT_LEAVE;
+}
+static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t pc) {
+    if (!worlds(vm)) return nat_polls(vm, entry, at, pc);
+    if (jit_stops(vm)) return JIT_BACK;
+    int locks = fiber_pending(vm->fiber) & (PENDING_BEHIND | PENDING_LIMITS);
+    if (locks) world_take(vm);
+    const void *r = nat_polls(vm, entry, at, pc);
+    if (locks) world_give(vm);
+    return r;
 }
 static const void *nat_h_growf(VM *vm, const Value *want, const void *at, uint32_t pc) {
     int why = sys_errno();
@@ -242,10 +255,26 @@ static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
    the loop has them made (NEW_PROGRAM), and the code goes on with the
    result */
 static int nat_h_link(VM *vm) {
-    int r = prim_table[PRIM_rt_link](vm);
+    int r = worlds(vm) ? reg_prim_many(vm, PRIM_rt_link) : prim_table[PRIM_rt_link](vm);
     if (r != PRIM_NEW_WORLD) return r;
     jit_program(vm);
     return 0;
+}
+
+/* a primitive's C as a worker among several calls it (reg_prim_many): the
+   code's slot for the primitive holds this one then, for the code says to
+   none of them which it is */
+#define X(p) static int nat_many_##p(VM *vm) { return reg_prim_many(vm, PRIM_##p); }
+RUNE_SYSTEM_PRIMS(X)
+#undef X
+/* (no table: its words would be moved as every program starts) */
+static int (*nat_many(int prim))(VM *) {
+    switch (prim) {
+#define X(p) case PRIM_##p: return nat_many_##p;
+    RUNE_SYSTEM_PRIMS(X)
+#undef X
+    default: return prim_table[prim];
+    }
 }
 
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -255,7 +284,6 @@ static void wr64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (u
 #define FN(f) do { memcpy(&at, &f, 8); return at; } while (0)
 static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     uint64_t at;
-    (void)vm;
     if (strcmp(name, "growp") == 0) { const void *(*f)(VM *, const Value *) = nat_h_growp; FN(f); }
     if (strcmp(name, "pushh") == 0) { void (*f)(VM *, int32_t, const void *) = jit_h_push_handler; FN(f); }
     if (strcmp(name, "raise") == 0) { const void *(*f)(VM *, int32_t) = jit_h_raise; FN(f); }
@@ -292,8 +320,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
         long k = strtol(name + 1, &end, 10);
         if (*end || k < 0 || k >= PRIM__COUNT) return 0;
         if (k == PRIM_rt_link) { int (*f)(VM *) = nat_h_link; FN(f); }
-        memcpy(&at, &prim_table[k], 8);
-        return at;
+        int (*f)(VM *) = worlds(vm) && !reg_prim_alone((int)k) ? nat_many((int)k) : prim_table[k]; FN(f);
     }
     return 0;
 }
@@ -479,17 +506,16 @@ void nat_load(VM *vm, JitProgram *jit) {
                 top = 1;
             } else { free(sets); skipped++; continue; }
         }
-        free(co->land_offs); free(co->land_pcs);
-        co->land_offs = malloc((nlands ? nlands : 1) * sizeof *co->land_offs);
-        co->land_pcs = malloc((nlands ? nlands : 1) * sizeof *co->land_pcs);
+        uint32_t *land_offs = malloc((nlands ? nlands : 1) * sizeof *land_offs);
+        uint32_t *land_pcs = malloc((nlands ? nlands : 1) * sizeof *land_pcs);
         size_t rows = (size_t)nlands + nsyncs;
         uint32_t *pcs = malloc((rows ? rows : 1) * sizeof *pcs);
         uint64_t *masks = malloc((rows ? rows : 1) * sizeof *masks);
         uint32_t *set_of = malloc((rows ? rows : 1) * sizeof *set_of);
-        if (!co->land_offs || !co->land_pcs || !pcs || !masks || !set_of) vm_no_memory(vm, "native");
+        if (!land_offs || !land_pcs || !pcs || !masks || !set_of) vm_no_memory(vm, "native");
         for (uint32_t k = 0; k < nlands; k++) {
-            co->land_offs[k] = rd32(lp + 16 * k);
-            co->land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
+            land_offs[k] = rd32(lp + 16 * k);
+            land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
             masks[k] = rd64(lp + 16 * k + 8);
         }
         if (words) {
@@ -502,7 +528,6 @@ void nat_load(VM *vm, JitProgram *jit) {
             }
             for (size_t k = 0; k < rows; k++) if (set_of[k] >= nsets) nat_refuse(vm, path, "a set out of range");
         }
-        co->nlands = nlands;
         free(co->osr_pcs); free(co->osr_offs);
         co->osr_pcs = NULL; co->osr_offs = NULL;
         co->nosr = 0;
@@ -519,7 +544,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         co->tier = 3;
         co->size = fsize;
         co->code = at + start;
-        jit_code_placed(vm, jit, fid, co->code, fsize);
+        jit_code_placed(vm, jit, fid, co->code, fsize, nlands, land_offs, land_pcs);
         co->entry = co->code;
         jit->calls[fid].entry = co->code;
         jit->calls[fid].need = need;

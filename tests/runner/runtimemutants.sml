@@ -34,7 +34,7 @@ struct
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
      the suite as it is run on one worker *)
-  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows", "library", "repl"]
+  val tiers = ["workers", "heap", "jit", "native", "tsan", "queues", "directed", "knob", "suite", "io", "windows", "library", "repl"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -64,7 +64,12 @@ struct
     | [] => ([], [])
   fun program m =
     case #2 (leveled m) of
-      p :: options => (OS.Path.base p, options)
+      p :: options =>
+        let fun says w = List.exists (String.isPrefix w) options
+        in
+          (* a rule of several workers is broken in the interpreter, unless the row names the engine *)
+          (OS.Path.base p, if says "--workers=" andalso not (says "--jit" orelse says "--native") then "--jit=off" :: options else options)
+        end
     | [] => raise Failed (#id m ^ ": no run")
   (* a mutant with a run of its own; what a model alone sees has none *)
   fun runnable (m : mutant) = #run m <> "-"

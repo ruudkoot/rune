@@ -18,7 +18,7 @@ struct
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "together"]
+     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "forkers", "swaps", "together"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
@@ -32,16 +32,19 @@ struct
      about POSIX's processes, signals, FIFOs and files that are cut; and looks,
      in which a listener's queue is full, so that a connection waits: Windows
      keeps no such promise, it takes one more in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "pins", "looks", "forks", "lazystops"]
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "pins", "looks", "forks", "forkers", "lazystops", "outside", "unbegun"]
   (* Programs with suspensions, which several workers force at once
      (runtime/fiber.c, Suspensions among several workers) *)
-  val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "rings", "selectors",
-                "spins", "thunkdead", "thunkfirst", "thunkorder"]
+  val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "outside", "rings", "selectors",
+                "spins", "thunkdead", "thunkfirst", "thunkorder", "unbegun"]
+  (* these save images of themselves, which a run with native code refuses on one worker too *)
+  val notNative = ["images", "worlds"]
   (* a program that grows, by the units of another (grows, below), and one
      whose collections are counted (skewed); one whose heap has a limit
      (limited); one that ends as it cannot go on (stuck), and one that an
-     exception ends (uncaught); a --slice of their own; and what the tests of one worker give options and arguments *)
-  val otherwise = ["grows", "skew", "room", "alone_waits"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked", "linked_lazy"]
+     exception ends (uncaught); one whose functions are compiled once
+     (compiles); a --slice of their own; and what the tests of one worker give options and arguments *)
+  val otherwise = ["grows", "skew", "room", "alone_waits", "compiles"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked", "linked_lazy"]
 
   fun listed () =
     let
@@ -54,22 +57,42 @@ struct
       List.app (fn k => if List.exists (fn x => x = k) (programs @ lazily) then () else fail (k, "not on Windows, and not of the programs that are right anywhere")) notOnWindows
     end
 
+  (* The engine of a tier. The first ones are the interpreter's, whose loop the
+     mutants change and the thread sanitizer sees: "workers", "heap", "tsan",
+     "knob". The JIT's are "jit" and, for the heap's checks, "jitheap", and
+     those of native code made ahead of time "native" and "nativeheap". Windows
+     has the JIT as it is where nobody says, and the interpreter with a small
+     heap *)
+  fun engine "jitheap" = ["--jit=all", "--jit-tier=2"]
+    | engine tier = if String.isPrefix "native" tier then ["--native"] else if tier = "jit" orelse tier = "windows" then [] else ["--jit=off"]
+  fun compiling tier = if String.isPrefix "native" tier then ["--native"] else []
+  (* the ways of the heap's tier, once each, are those of the heap's checks on another engine *)
+  fun onEngine f tier = if tier = "jitheap" orelse tier = "nativeheap" then List.map (fn (w, opts, _) => (w, opts, 1)) (f "heap") else f tier
+  val small = ["--heap-size", "65536", "--nursery", "65536"]
+  val several = "--gc-share=0" :: small
   (* the collections of a tier: a name, the options, how many runs. A
      collection of a small nursery is over before another worker is awake: hence
      those that the others are asked to and awaited at (--gc-share=0), as they
      are under --gc-stress *)
-  val small = ["--heap-size", "65536", "--nursery", "65536"]
-  val several = "--gc-share=0" :: small
   fun ways "workers" = [("plain", [], 2), ("small", small, 2), ("several", several, 2)]
-    | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2), ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 2)]
-    | ways "windows" = [("plain", [], 1), ("small", several, 1)]
+    | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
+                     ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 2)]
+    | ways "windows" = [("plain", [], 1), ("small", "--jit=off" :: several, 1)]
+    (* compiled when the counters say so, all of it from the start, both tiers;
+       code taken away all the while, and a region whose pages are never
+       writable while others run in them *)
+    | ways "jit" = [("plain", [], 1), ("all", "--jit=all" :: "--jit-tier=2" :: small, 1), ("several", "--jit=all" :: "--jit-tier=2" :: several, 1), ("baseline", "--jit=baseline" :: "--jit-calls=2" :: "--jit-work=2" :: small, 1),
+                    ("stress", ["--jit-calls=1", "--jit-work=1", "--jit-stress=7"], 1), ("once", ["--jit-region=once", "--jit-calls=2", "--jit-work=2"], 1),
+                    ("leaves", "--jit=all" :: "--jit-tier=2" :: "--deopt-stress=5" :: small, 1)]
+    | ways "native" = [("plain", [], 1), ("small", small, 1), ("several", several, 1)]
     | ways "knob" = [("plain", [], 2), ("small", several, 2)]
     | ways _ = [("small", several, 1)]
   (* a program of the suite goes through its rounds under the stress of a
      collection at every fifth allocation for minutes, one with megabytes of
      live data (msort-list-fibers) at every hundredth *)
-  fun suiteWays "heap" = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 2)]
-    | suiteWays tier = ways tier
+  fun suiteWays' "heap" = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 2)]
+    | suiteWays' tier = ways tier
+  val suiteWays = onEngine suiteWays'
   (* written.sml, called.sml, locked.sml and aside.sml say themselves what a
      collection has damaged while a worker was in C or waited: many collections,
      and few of them checked *)
@@ -78,32 +101,36 @@ struct
     | keptWays tier = ways tier
   (* what fifo.sml makes while another waits is 200 MB, and born.sml makes
      240,000 fibers, whoever checks the heap: there with fewer collections *)
-  fun waysOf (_, "windows") = ways "windows"
-    | waysOf ("born", "heap") = waysOf ("fifo", "heap")
-    | waysOf ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
+  fun waysOf' (_, "windows") = ways "windows"
+    | waysOf' ("born", "heap") = waysOf' ("fifo", "heap")
+    | waysOf' ("fifo", "heap") = [("minor", ["--gc-verify", "--gc-stress", "9973"], 1), ("full", ["--gc-verify", "--gc-stress", "99991", "--gc-stress-full"], 1)]
     (* and together.sml has 50,000 objects live to be checked *)
-    | waysOf ("together", "heap") = [("minor", ["--gc-verify", "--gc-stress", "101"], 2), ("full", ["--gc-verify", "--gc-stress", "997", "--gc-stress-full"] @ small, 1)]
-    | waysOf ("written", tier) = keptWays tier
-    | waysOf ("locked", tier) = keptWays tier
-    | waysOf ("aside", tier) = keptWays tier
+    | waysOf' ("together", "heap") = [("minor", ["--gc-verify", "--gc-stress", "101"], 2), ("full", ["--gc-verify", "--gc-stress", "997", "--gc-stress-full"] @ small, 1)]
+    | waysOf' ("written", tier) = keptWays tier
+    | waysOf' ("locked", tier) = keptWays tier
+    | waysOf' ("aside", tier) = keptWays tier
     (* with epoll a socket that a fiber connected is one that does not wait,
        and a call in place waits for it before it is made again *)
-    | waysOf ("called", tier) =
+    | waysOf' ("called", tier) =
         let val l = keptWays tier in l @ List.map (fn (w, opts, n) => (w ^ "-epoll", "--io=epoll" :: opts, n)) (List.filter (fn (w, _, _) => w <> "full") l) end
     (* what comes for one who is away comes otherwise with each backend. (The
        thread sanitizer keeps a signal back while the thread is in code that
        it does not know, and io_uring's way is by one) *)
-    | waysOf ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
+    | waysOf' ("watched", tier) = let val l = ways tier in (if tier = "tsan" then [] else l) @ [("epoll", "--io=epoll" :: #2 (hd l), 2)] end
     (* a lock has to be young still as it is given back *)
-    | waysOf ("newlocks", "heap") = [("minor", ["--gc-stress", "23"], 2), ("fewer", ["--gc-stress", "47"], 1), ("checked", ["--gc-verify", "--gc-stress", "97"], 1),
+    | waysOf' ("newlocks", "heap") = [("minor", ["--gc-stress", "23"], 2), ("fewer", ["--gc-stress", "47"], 1), ("checked", ["--gc-verify", "--gc-stress", "97"], 1),
                                      ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 1)]
     (* a third of a million allocations *)
-    | waysOf ("claimed", "heap") = [("minor", ["--gc-verify", "--gc-stress", "47"], 2),
+    | waysOf' ("claimed", "heap") = [("minor", ["--gc-verify", "--gc-stress", "47"], 2),
                                     ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 2)]
-    | waysOf ("lazycalls", "heap") = waysOf ("claimed", "heap")
+    | waysOf' ("lazycalls", "heap") = waysOf' ("claimed", "heap")
+    (* and half as many, each check of the heap longer *)
+    | waysOf' ("swaps", "heap") = [("minor", ["--gc-verify", "--gc-stress", "499"], 2), ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full"] @ small, 2)]
+    | waysOf' ("forkers", "heap") = waysOf' ("swaps", "heap")
     (* the CAF tables, which a program with suspensions has, of this one too *)
-    | waysOf ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
-    | waysOf (_, tier) = ways tier
+    | waysOf' ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
+    | waysOf' (_, tier) = ways tier
+  fun waysOf (k, tier) = onEngine (fn tier => waysOf' (k, tier)) tier
   fun vmOf "tsan" = "bin/runevm-tsan"
     | vmOf "windows" = "bin/runevm.exe"
     | vmOf "knob" = "bin/runevm-knob"
@@ -124,7 +151,7 @@ struct
       val vm = if tier = "windows" then WindowsDir.program there (fromRoot (vmOf tier)) else fromRoot (vmOf tier)
       fun start (d, cmd, out, err) =
         exec {cmd = cmd, dir = SOME d, stdin = input, stdout = out, stderr = err,
-              timeout = if tier = "workers" then 60 else if tier = "windows" then 240 else 600}
+              timeout = if tier = "workers" orelse tier = "jit" orelse tier = "native" then 60 else if tier = "windows" then 240 else 600}
       fun onWindows (d, cmd, out, err) =
         let
           val name = String.extract (d, size (run ^ "/workers/"), NONE)
@@ -141,7 +168,7 @@ struct
           val d = dir ^ "/" ^ name
           val () = scratch d
           val out = d ^ "/stdout" and err = d ^ "/stderr"
-          fun cmd prog = seeded (tier, w, i) @ vm :: "--workers=" ^ Int.toString n :: opts @ prog :: args
+          fun cmd prog = seeded (tier, w, i) @ vm :: "--workers=" ^ Int.toString n :: engine tier @ opts @ prog :: args
           val status = if tier = "windows" then onWindows (d, cmd "prog.rbc", out, err) else start (d, cmd prog, out, err)
         in judge (Int.toString n ^ " workers, " ^ name, status, out, err) end)
         (List.tabulate (times, fn i => i))) ways
@@ -149,10 +176,10 @@ struct
 
   fun runs (tier, n, dir, prog, input, ways, judge) = runsOf (tier, n, dir, prog, [], input, ways, judge)
 
-  fun compiled (k, dir, args) =
+  fun compiled (tier, k, dir, args) =
     let
       val rbc = dir ^ "/" ^ k ^ ".rbc" and err = dir ^ "/" ^ k ^ ".cerr"
-      val status = exec {cmd = [fromRoot "bin/rune", "--lint", "-O2"] @ args @ ["-o", rbc], dir = SOME root, stdin = "", stdout = err, stderr = err,
+      val status = exec {cmd = [fromRoot "bin/rune", "--lint", "-O2"] @ compiling tier @ args @ ["-o", rbc], dir = SOME root, stdin = "", stdout = err, stderr = err,
                          timeout = 600}
     in if status = 0 then SOME rbc else (fail (k, "does not compile: " ^ firstLine err); NONE) end
 
@@ -169,7 +196,7 @@ struct
       val () = scratch dir
       val (expected, args) = Fibers.clocked k
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc => runsOf (tier, n, dir, rbc, args, "", waysOf (k, tier), judged (k, fromRoot ("tests/fibers/" ^ expected)))
       | NONE => ()
     end
@@ -189,12 +216,12 @@ struct
           val expected = dir ^ "/" ^ what ^ ".expected" and units = dir ^ "/" ^ what ^ ".units"
           val () = write (expected, read (fromRoot ("tests/fibers/" ^ what ^ ".expected")) ^ "the others: 0 wrong\n")
         in
-          case compiled (what, dir, ["--allow-prim", "--units", "--no-cache", "--emit-units", units, "tests/fibers/" ^ what ^ ".sml"]) of
+          case compiled (tier, what, dir, ["--allow-prim", "--units", "--no-cache", "--emit-units", units, "tests/fibers/" ^ what ^ ".sml"]) of
             SOME _ => runsOf (tier, n, dir ^ "/" ^ what, rbc, List.map fromRoot (lines (read (units ^ "/units"))), "", waysOf (what, tier), judged (k ^ " by " ^ what, expected))
           | NONE => ()
         end
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/grows.sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/grows.sml"]) of
         SOME rbc => List.app (by rbc) ["cells", "claimed"]
       | NONE => ()
     end
@@ -202,8 +229,9 @@ struct
   (* a suite of lib/concurrent, PART-NAME: what it checks holds on several
      workers too, and each of its tests ends *)
   val librarySuites = List.map (fn k => String.translate (fn #"/" => "-" | c => str c) k) Concurrent.suites
-  fun libraryWays "heap" = [("minor", ["--gc-verify", "--gc-stress", "101"], 1)]
-    | libraryWays tier = ways tier
+  fun libraryWays' "heap" = [("minor", ["--gc-verify", "--gc-stress", "101"], 1)]
+    | libraryWays' tier = ways tier
+  val libraryWays = onEngine libraryWays'
   fun library (tier, n) name =
     let
       val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-lib-" ^ name
@@ -220,7 +248,7 @@ struct
           else fail (name, what ^ ": it has no test")
         end
     in
-      if RuntimeMutants.suiteCompiled (fromRoot "lib", ["--lint", "-O2"], src, rbc, log) <> 0 then fail (name, "does not compile: " ^ firstLine log)
+      if RuntimeMutants.suiteCompiled (fromRoot "lib", ["--lint", "-O2"] @ compiling tier, src, rbc, log) <> 0 then fail (name, "does not compile: " ^ firstLine log)
       else runs (tier, n, dir, rbc, "", libraryWays tier, judge)
     end
 
@@ -231,7 +259,7 @@ struct
       val () = scratch dir
       val rbc = dir ^ "/" ^ k ^ ".rbc"
     in
-      if Concurrent.exampleBuilt (k, rbc, ["-O2"])
+      if Concurrent.exampleBuilt (k, rbc, "-O2" :: (if String.isPrefix "native" tier then ["--whole", "--native"] else []))
       then runs (tier, n, dir, rbc, "", libraryWays tier, judged (k, fromRoot ("examples/concurrent/" ^ k ^ ".expected")))
       else ()
     end
@@ -366,18 +394,33 @@ struct
       val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
       val () = scratch dir
       fun one name =
-        case compiled (name, dir, ["--allow-prim", "tests/fibers/" ^ name ^ ".sml"]) of
+        case compiled (tier, name, dir, ["--allow-prim", "tests/fibers/" ^ name ^ ".sml"]) of
           NONE => ()
         | SOME rbc =>
-            runsOf (tier, n, dir ^ "/" ^ name, rbc, [], "", [("traced", ["--stats", "--events", "trace", "--heap-size", "65536", "--nursery", "65536"], 2)],
+            runsOf (tier, n, dir ^ "/" ^ name, rbc, [], "", [("traced", "--stats" :: "--events" :: "trace" :: small, 2)],
                     fn (what, status, out, err) =>
                       (judged (name, fromRoot ("tests/fibers/" ^ name ^ ".expected")) (what, status, out, err);
                        traced (n, fn s => fail (name, what ^ ": " ^ s)) (OS.Path.dir out ^ "/trace", err)))
-      fun counting name = Option.app (fn rbc => counts (dir ^ "/" ^ name ^ "-counts", name, rbc)) (compiled (name, dir, ["--allow-prim", "tests/fibers/" ^ name ^ ".sml"]))
+      fun counting name = Option.app (fn rbc => counts (dir ^ "/" ^ name ^ "-counts", name, rbc)) (compiled (tier, name, dir, ["--allow-prim", "tests/fibers/" ^ name ^ ".sml"]))
     in
       List.app one ["pipes", "sleeps", "sockets", "waits"];
       if tier = "workers" then List.app counting ["cells", "deep", "results"] else ()
     end
+
+  (* A thin slice of an engine's tier, for the level milestone: a program of
+     each kind -- waits, stores into shared cells, suspensions, forks -- once,
+     with a small nursery *)
+  val sliced = ["cells", "parks", "swaps", "claimed", "forkers"]
+  fun slice (tier, n) =
+    let
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-slice"
+      val () = scratch dir
+      fun each k =
+        case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+          SOME rbc => runs (tier, n, dir ^ "/" ^ k, rbc, "", [("small", (if tier = "jit" then ["--jit=all", "--jit-tier=2"] else []) @ small, 1)],
+                            judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")))
+        | NONE => ()
+    in List.app each sliced end
 
   (* together.sml with data enough for a minor collection to be worth the
      others' coming, and what --stats says of it: by default some are asked;
@@ -411,7 +454,7 @@ struct
          | _ => fail (k, what ^ ": it says nothing of them"))
       val small = ["--stats", "--nursery", "262144", "--nursery-max", "0"]
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc => runsOf (tier, n, dir, rbc, ["5000"], "",
                             [("asked", small, 2), ("awaited", "--gc-share=0" :: small, 2), ("two", "--gc-share=0" :: "--gc-workers=2" :: small, 1),
                              ("alone", "--gc-workers=1" :: small, 1)], judge)
@@ -436,8 +479,31 @@ struct
              else fail (k, what ^ ": " ^ Int.toString collections ^ " collections of a nursery of " ^ Int.toString nursery ^ " bytes for " ^ Int.toString bytes)
          | _ => fail (k, what ^ ": it says nothing of its collections"))
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc => runs (tier, n, dir, rbc, "", [("skewed", ["--stats", "--nursery", "1048576", "--nursery-max", "0"], 2)], judge)
+      | NONE => ()
+    end
+
+  (* Its fibers bring each of its functions to the threshold at one moment,
+     and it is compiled once *)
+  fun compiles (tier, n) =
+    let
+      val k = "compiles"
+      val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
+      val () = scratch dir
+      fun judge (what, status, out, err) =
+        let val said = List.filter (String.isPrefix "runevm: jit: ") (lines (read err))
+        in
+          judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err);
+          case List.find (String.isSubstring "compiled that had code") said of
+            SOME l => fail (k, what ^ ": " ^ l)
+          | NONE => if List.exists (fn l => String.isSubstring " functions compiled " l andalso not (String.isPrefix "runevm: jit: 0 of" l)) said then ()
+                    else fail (k, what ^ ": nothing is compiled")
+        end
+      val soon = ["--jit-stats", "--jit-calls=40", "--jit-work=2000"]
+    in
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+        SOME rbc => runs (tier, n, dir, rbc, "", [("tiered", soon, 3), ("baseline", "--jit=baseline" :: soon, 3), ("once", "--jit-region=once" :: soon, 2)], judge)
       | NONE => ()
     end
 
@@ -448,7 +514,7 @@ struct
       val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
       val () = scratch dir
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc => runs (tier, n, dir, rbc, "", [("limited", ["--heap-limit", "4194304"], 3)], judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")))
       | NONE => ()
     end
@@ -466,11 +532,11 @@ struct
         else read err
       fun same r = if words r = !alone then () else fail (k, #1 r ^ ": is told otherwise than on one worker: " ^ firstNonEmpty (#4 r))
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc =>
           (runsOf (tier, 1, dir ^ "/one", rbc, ["uncaught"], "", [("plain", [], 1)], fn r => alone := words r);
            if String.isSubstring "uncaught exception Lost 7" (!alone) then () else fail (k, "one worker does not say what ended it");
-           runsOf (tier, n, dir ^ "/several", rbc, ["uncaught"], "", ("each", ["--gc-stress", "1"], 2) :: ways tier, same))
+           runsOf (tier, n, dir ^ "/several", rbc, ["uncaught"], "", ("each", ["--gc-stress", "1"], 2) :: onEngine ways tier, same))
       | NONE => ()
     end
 
@@ -496,13 +562,13 @@ struct
          if String.isSubstring "deadlock: no fiber can run" (!alone) then () else fail (k, when' ^ ": one worker is not told of a deadlock");
          waits (when', n, "several", times, same))
     in
-      case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
+      case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc =>
           (told ("first", 1);
            told ("last", 10);
            told ("bound", 5);
            told ("bounds", 5);
-           runs (tier, n, dir, rbc, "", ways tier, judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected"))))
+           runs (tier, n, dir, rbc, "", onEngine ways tier, judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected"))))
       | NONE => ()
     end
 
@@ -530,7 +596,7 @@ struct
             end
         in runs (tier, n, dir ^ "/" ^ #profile r, rbc, input, suiteWays tier, judge) end
     in
-      case compiled (name, dir, List.map path (#sources (hd rows))) of
+      case compiled (tier, name, dir, List.map path (#sources (hd rows))) of
         SOME rbc => List.app (fn r => if tier = "workers" orelse #profile r = "smoke" then profile rbc r else ()) rows
       | NONE => ()
     end
@@ -548,22 +614,27 @@ struct
              timeout = Time.fromSeconds 3600, cap = 0, cpus = cpus, memory = 1000, pools = [], exclusive = false, after = [],
              judge = failLines}) : Run.command Test.tree)
   (* a tier at n workers. (On Windows without the units of a program and the
-     trace of one, whose paths are Linux's) *)
+     trace of one, whose paths are Linux's; and native code is made of a whole
+     program, not of its units) *)
   fun tests (tier, n) =
     let
       fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
       val windows = tier = "windows"
-      val programs = List.filter (fn k => not windows orelse not (List.exists (fn x => x = k) notOnWindows)) (programs @ lazily)
+      val left = if windows then notOnWindows else if String.isPrefix "native" tier then notNative else []
+      val programs = List.filter (fn k => not (List.exists (fn x => x = k) left)) (programs @ lazily)
       (* (it has the C library of Linux call it back) *)
       val suites = if windows then List.filter (fn k => k <> "sync-called") librarySuites else librarySuites
     in
-      [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "grows" "grows", each "events" "events"])
-                               @ [each "skewed" "skew", each "together" "together-counts", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]),
+      [Test.describe "fibers" (List.map (each "one") programs @ (if windows then [] else [each "events" "events"])
+                               @ (if windows orelse String.isPrefix "native" tier then [] else [each "grows" "grows"])
+                               @ [each "skewed" "skew", each "together" "together-counts", each "limited" "room", each "stuck" "alone_waits", each "uncaught" "ends"]
+                               @ (if tier = "jit" then [each "compiles" "compiles"] else [])),
        Test.describe "lib" (List.map (each "library") suites),
        Test.describe "examples" (List.map (each "example") Concurrent.examples),
        Test.describe "suite" (List.map (each "suite") Fibers.suitePrograms)]
     end
   fun at tier n = Test.describe (Int.toString n) (tests (tier, n))
+  fun thin tier n = Test.tag "check" (job false (tier, ["workers-slice", tier, Int.toString n, "slice"], vmOf tier, n))
   val lists = Test.tag "check" (job false ("listed", ["workers-listed"], "bin/runevm", 1))
 
   (* the directed tests in C of what workers do under a stop: of the stop,
@@ -595,10 +666,12 @@ struct
     | command [what, tier, n, k] =
         (case (what, Int.fromString n) of
            ("workers-one", SOME n) => SOME (fn () => one (tier, n) k)
+         | ("workers-slice", SOME n) => SOME (fn () => slice (tier, n))
          | ("workers-grows", SOME n) => SOME (fn () => grows (tier, n))
          | ("workers-events", SOME n) => SOME (fn () => events (tier, n))
          | ("workers-skewed", SOME n) => SOME (fn () => skewed (tier, n))
          | ("workers-together", SOME n) => SOME (fn () => together (tier, n))
+         | ("workers-compiles", SOME n) => SOME (fn () => compiles (tier, n))
          | ("workers-limited", SOME n) => SOME (fn () => limited (tier, n))
          | ("workers-stuck", SOME n) => SOME (fn () => stuck (tier, n))
          | ("workers-uncaught", SOME n) => SOME (fn () => uncaught (tier, n))

@@ -1020,6 +1020,12 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
        in one of these two words */
     case PRIM_rt_interrupt_mask:
         ms_check_tag(M, x, T_CON0, slow);
+        if (M->shares) {   /* the user's is the first worker's, till that gives it to whoever asked for it */
+            as_ld64(A, R_S0, VMR, OFF(shared));
+            as_ld64(A, R_S0, R_S0, (int32_t)offsetof(VMShared, workers));
+            as_cmp32_mi(A, R_S0, OFF(interrupt), 0);
+            as_jcc(A, CC_NE, slow);
+        }
         as_cmp32_mi(A, VMR, OFF(interrupt), 0);
         as_jcc(A, CC_NE, slow);
         ms_load_payload(M, R_S1, x);
@@ -1106,7 +1112,10 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     for (uint32_t i = 0; i < n; i++) ms_need_word(M, read_i32(L + 4 * i));   /* before anything is pushed */
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
-    ms_call(M, (MsHelper)prim_table[a]);
+    if (M->shares && !reg_prim_alone(a)) {   /* of a worker among several, with what it needs (many_loop.c) */
+        as_mov_ri(A, ms_arg(M, 1), a);
+        ms_call(M, (MsHelper)jit_h_prim_call);
+    } else ms_call(M, (MsHelper)prim_table[a]);
     as_cmp_ri(A, R_S0, 1);
     as_jcc(A, CC_E, &raised);
     ms_reload(M);
@@ -2537,14 +2546,13 @@ static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     if (a >= 0) as_bind(A, &o->back);   /* UPDATE goes on with its stores */
     return &s->back;
 }
-/* of several workers: the slow path that does the whole in C, taken always
-   where suspensions run again (NULL: nothing is in line), and unless they
-   have owners */
+/* of several workers: the slow path that does the whole in C, taken unless
+   they have owners and none runs again. (Asked as it runs: a worker goes on in
+   code that was made before a unit brought the first of these.) */
 static Slow *in_c_unless_owned(Jit *j, int32_t a) {
     Slow *s = ms_slow(M, SLOW_THUNK, j->next);
     if (!s) return NULL;
     s->a = a;
-    if (j->vm->prog.reruns) { as_jmp(A, &s->here); as_bind(A, &s->back); return NULL; }
     as_cmp32_mi(A, VMR, OFF(view.thunks), THUNKS_OWNED | THUNKS_MARKING);
     as_jcc(A, CC_NE, &s->here);
     return s;
@@ -2864,7 +2872,8 @@ static void wait_park_in_line(Jit *j, int32_t w, AsmLabel *slow) {
 void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n) {
     (void)pc; (void)n;
     AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
-    int in_line = !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
+    int in_line = !M->shares         /* (there the queues are scheduler.h's) */
+        && !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
         && !j->vm->shared->native_code   /* (and native code's have a raw area each, which a switch in line does not move) */
         && !j->vm->events;               /* (and C says what happens: --events) */
     if (in_line && a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
@@ -2873,7 +2882,7 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
-    ms_call(M, (MsHelper)jit_h_primpush);
+    ms_call(M, M->shares ? (MsHelper)jit_h_primpush_many : (MsHelper)jit_h_primpush);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &back);
     ms_handback_rax(M);   /* the frame a handler's, another world's (Runtime.restore), or another fiber's: no home of this one's is to be loaded */

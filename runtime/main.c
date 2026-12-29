@@ -249,10 +249,10 @@ static int io_begun(VM *vm, const char *name, const char *from) {
     return 0;
 }
 
-/* What one worker alone does as yet (the concurrent-runtime roadmap's M17 and
-   M18), or for good: that name, or NULL */
-static const char *workers_with(int resumed, int native, int jit, int trace, int sliced, int low_pause, int copies, size_t nursery) {
-    return resumed ? "--resume" : native ? "native code" : jit ? "the JIT" : trace ? "--trace" : sliced ? "--slice"
+/* What one worker alone does as yet (the concurrent-runtime roadmap's M18), or
+   for good: that name, or NULL */
+static const char *workers_with(int resumed, int trace, int sliced, int low_pause, int copies, size_t nursery) {
+    return resumed ? "--resume" : trace ? "--trace" : sliced ? "--slice"
          : low_pause ? "--gc low-pause" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
 }
 
@@ -467,12 +467,9 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     if (bind >= 0 && workers < 2) { fputs("runevm: --bind: not with one worker (--workers)\n", stderr); return 2; }
     if (workers < 2 && (gc_workers || gc_share != SIZE_MAX)) { fprintf(stderr, "runevm: --gc-%s: not with one worker (--workers)\n", gc_workers ? "workers" : "share"); return 2; }
     if (workers > 1) {
-        JitOptions off = jit;
         if (!vm_isa_many()) { fputs("runevm: --workers: this VM runs one worker\n", stderr); return 2; }
-        (void)vm_jit_arg("--jit=off", &off, &jit_check);
-        const char *with = workers_with(resume != NULL, linked || jit.native, jit_given && jit.mode != off.mode, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
+        const char *with = workers_with(resume != NULL, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
         if (with) { fprintf(stderr, "runevm: --workers: not with %s\n", with); return 2; }
-        jit = off;   /* (as it is where nobody says) */
     }
     VM arithmetic = {0};
     VMShared options = {0};

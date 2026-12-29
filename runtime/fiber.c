@@ -1582,7 +1582,8 @@ void fibers_release(VM *vm) {
    lets it free, to be claimed again. One's own, a circle's, or in a callback
    anybody's, runs again without a claim -- but not one whose code is about to
    say BLACKHOLE all the same, which such a program may have as well: that waits
-   for the lock there (goes_under), and is asked for again. */
+   for the lock there (goes_under), or has not begun, since its call came to
+   compile it (at_start), and is asked for again. */
 
 /* those that wait for o, the last that came first (NULL: none), and field 0
    as it was before the first of them */
@@ -1789,6 +1790,15 @@ static int left_to_itself(VM *vm) {
 }
 /* the same of one worker among several, with the scheduler's lock and the
    suspension on the stack, which this takes off */
+/* f, which another worker runs, stands at the first instruction of o's code,
+   its frame made: a compile that stops the world, or --jit-stress, comes
+   between the two (jit_tier_up, jit_stress). Whether that code says BLACKHOLE
+   is not known before it has begun. Asked in a stop. */
+static int at_start(VM *vm, const Fiber *f, const Obj *o) {
+    VM *k = world_running(vm, f);
+    FrameRef top;
+    return k && vm_frame_top(k, &top) && top.closure == o && k->pc == vm->prog.funcs[top.func].code_offset;
+}
 static int enters_among(VM *vm) {
     Obj *o;
     for (;;) {
@@ -1831,7 +1841,7 @@ static int enters_among(VM *vm) {
     o = val_ptr(vm_pop(vm));
     Fiber *f = runs(vm, o) ? vm->fiber : another_runs(vm, o);
     int others = f && f != vm->fiber;
-    int waited = others && !vm->callback_depth && !circle(vm, f, 1), soon = others && vm->callback_depth && f->goes_under;
+    int waited = others && !vm->callback_depth && !circle(vm, f, 1), soon = others && vm->callback_depth && (f->goes_under || at_start(vm, f, o));
     world_go(vm);
     if (waited) return cut_first(vm) ? vm_interrupt(vm) : waits(vm, o, f);
     if (soon) return ENTER_AGAIN;
@@ -2023,7 +2033,8 @@ static int parks_among(VM *vm, size_t n, int kind, int64_t at) {
     }
     fiber_leaves(vm, me);
     EVENT(vm, EV_LEAVES, me->serial, FIBER_PARKED);
-    return fiber_run(vm, next_among(vm));
+    r = fiber_run(vm, next_among(vm));
+    return vm_fibers(vm) ? r : 1;   /* (fiber_wait_park) */
 }
 /* f, which runs again, comes back to its park, or to its yield */
 static void waited(VM *vm, Fiber *f, unsigned again) {
@@ -2723,7 +2734,9 @@ static void alone(VM *vm) {
         for (int more = vm_frame_top(vm, &r); more; more = vm_frame_down(vm, &r)) {
             if (!r.closure || obj_kind(r.closure) != K_THUNK) continue;
             (void)waiters(r.closure);
+            /* (one whose code has not begun, or runs again, is anybody's) */
             if (thunk_state(obj_contag(r.closure)) == THUNK_BLACKHOLE) obj_name(r.closure, THUNK_NOBODY);
+            else obj_set_contag(r.closure, (uint16_t)thunk_state(obj_contag(r.closure)));
         }
         fiber_walk_out(vm, f);
     }

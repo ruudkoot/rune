@@ -1037,7 +1037,9 @@ by the structure `Fiber` of the Basis Library
   child of POSIX's has one thread. In the child the others are gone as if
   they had ended (`alone`): their waits are over, so that `unpark` is
   `false`, their stacks are freed, and what they were evaluating is
-  under evaluation by nobody, so that a force of that raises `Loop`. What
+  under evaluation by nobody, so that a force of that raises `Loop`; but one
+  that was claimed and whose code had not begun is as it was before, and a
+  force runs it (`tests/fibers/unbegun.sml`). What
   they held -- a lock of the program's own, which is only a cell -- stays
   held, but for the library's own locks, which are free where another had
   them. The child ends when that fiber does, by an exit with status 0
@@ -1372,11 +1374,12 @@ them. A load and a store of a cell are of a whole value, and what an object
 held when its address was stored is there for whoever loads that address. Which fiber runs when is
 different in every run.
 
-**What runs so.** The interpreter alone, yet: with several workers the JIT is
-off. Refused at the start, by a line that names it and status 2, are `--jit`
-with another mode than `off`, native code, `--slice`, `--trace`, `--copies`,
-`--nursery 0`, the low-pause collector and `--resume`; and the VMs that have
-no fibers. It is x86-64's.
+**What runs so.** Every engine of `runevm`: the interpreter, the JIT with all
+its options ([Compiled code](#compiled-code)) and native code made ahead of
+time. Refused at the start, by a line that names it and status 2, are
+`--slice`, `--trace`, `--copies`, `--nursery 0`, the low-pause collector and
+`--resume`; and the VMs that have no fibers. It is x86-64's. The debugger of the
+REPL is not to be had, as in a run with native code: its loop is one worker's.
 
 ### The stop
 
@@ -1498,6 +1501,41 @@ is.
 
 A program of one worker is never in C, and these cost it a question.
 
+### Compiled code
+
+There is one JIT for the program: one region of code, one table of what each
+function's code is, and code that is any worker's (`runtime/register/jit.h`;
+runtime/register/README.md, *Several workers*). What of it several may come to
+at once is little.
+
+* **A compile** is one worker's, by a lock that nobody waits for
+  (`JitProgram.compiling`): who comes to a function's threshold while another
+  compiles, that function or any, goes on in the interpreter, and asks again
+  at the next call. So a function is compiled once, however many come to its
+  threshold together. A compile has no place at which its worker may be stopped: in a stop
+  nobody has that lock, and every table is whole. It is the last of the locks, and who has it
+  takes no other, but where the code's pages are mapped once
+  (`--jit-region=once`, and Windows where it gives no second view): there who compiles
+  stops the world first, since the pages it writes are not executable meanwhile.
+* **What is read while a compile writes it** is written before it is counted
+  or named: the code before its entry, a place in a table before the number of
+  places. A table that is full is copied, and the old one kept until the
+  program's end, for who still reads it.
+* **The counters** by which a function comes to its threshold are plain words:
+  two workers that count at the same moment may count one.
+* **Code that is taken away** (`--jit-stress`, a unit that brings the first
+  suspensions) is taken away in a stop: every frame that returns into it
+  returns to the interpreter from then on, on every stack. A worker that was stopped in the
+  middle of it goes on in it, and in the code that it jumps to, until it returns to such a frame. So
+  the code itself stays, with what the collector asks of it, until the program's end.
+* **In a stop** a worker in compiled code is at a poll, at an allocation or in
+  a primitive, as an interpreted one, and what of its frame is live is what the code
+  said last (`VM.top_live`).
+
+The child of a fork has the code, which is its parent's until it writes some
+(`jit-fork-copy`), its tables and the lock, free: the world stands as a process forks, so that nobody
+compiles (`tests/fibers/forkers.sml`).
+
 ### What needs the world still
 
 Beside a collection, each of these stops the world, does its work and lets it
@@ -1509,7 +1547,8 @@ go, or does not come back:
   at work there, since a fork copies those as they are (`world_quiet`). In the
   child of a system's fork the worker that called it is the program's first;
   the others have no fiber and no context, and their threads begin again with
-  the child's next spawn, as many as the parent had. The child of a fork by
+  the child's next spawn, as many as the parent had. The JIT's tables are whole
+  there and its lock is free ([Compiled code](#compiled-code)). The child of a fork by
   image (`--emulate-fork`) is another process, and has one worker;
 * **a program executed in place of this one** (`Posix.Process.exec`), whose
   system would else end the other threads in the middle of a write;
@@ -1587,7 +1626,8 @@ go, or does not come back:
   Lazy ML's suspensions, which have no `BLACKHOLE`, stay held from the claim to the
   `UPDATE`, which takes the lock; whose one is, is asked of the stacks in a
   stop, and in a callback it is run again. A program with such suspensions may have others
-  that say `BLACKHOLE`, under the lock too: one that is about to (`Fiber.goes_under`) is
+  that say `BLACKHOLE`, under the lock too: one that is about to (`Fiber.goes_under`), or whose code
+  has not begun, since its call came to compile it (`at_start`), is
   not run again, but asked for again. A model has every order of these
   steps (`tests/concurrency/models/Claim.tla`), and each rule a mutant
   (`concurrency/mutants/claim-swap` and those beside it).

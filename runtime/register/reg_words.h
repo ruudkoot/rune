@@ -14,10 +14,6 @@
 #include "fastprim.h"
 #include "jit.h"
 
-#ifndef RUNE_JIT
-#define RUNE_JIT 1
-#endif
-
 #define RUN_JIT (RUNE_JIT != 0)
 
 /* a condition that seldom holds: said to the C compiler where a path that

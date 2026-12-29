@@ -95,8 +95,15 @@ struct
   val tiers =
     [(* programs on 2, 4 and 8 workers, with a small nursery too, each output a property *)
      tagged ["vm", "nightly"] (Test.describe "workers" (List.map (Workers.at "workers") [2, 4, 8] @ [Workers.lists])),
+     (* a few of them once on each engine, for the level milestone *)
+     tagged ["vm", "nightly"] (Test.describe "slice" (List.map (fn t => Workers.thin t 4) ["workers", "jit", "native"])),
      (* the heap checked at every collection, under the collector's stress *)
      tagged ["vm", "nightly"] (Test.describe "heap" (List.map (Workers.at "heap") [2, 4])),
+     (* the same two of compiled code: the JIT's, and native code made ahead of time *)
+     tagged ["vm", "nightly"] (Test.describe "jit" (List.map (Workers.at "jit") [2, 4, 8])),
+     tagged ["vm", "nightly"] (Test.describe "jitheap" [Workers.at "jitheap" 4]),
+     tagged ["vm", "nightly"] (Test.describe "native" (List.map (Workers.at "native") [2, 4])),
+     tagged ["vm", "nightly"] (Test.describe "nativeheap" [Workers.at "nativeheap" 4]),
      tsan,
      tagged ["vm", "nightly"] (Test.describe "queues"
        SchedulerTests.queues),
