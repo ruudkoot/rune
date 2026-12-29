@@ -1285,7 +1285,10 @@ landings of each piece of code, those of code that was taken away among them, an
 
 Native code made ahead of time runs on several workers without a change, but
 for what its slots hold: a primitive's is the C that asks for the lock
-(`nat_many`, `aot.c`), and the helpers of its polls stop. A program that is not
+(`nat_many`, `aot.c`), and the helpers of its polls stop. The poll of a call by the
+general path (`nat_h_applyp`) comes when the closure and the arguments are already
+above the frame, where a collection takes nothing for a root and leaves `unit`: it
+counts them in (`VM.sp`) for as long as it may stop. A program that is not
 made for fibers spawns none, and has one worker that runs.
 
 All this is x86-64's, where a store passes no earlier store and a load no earlier
