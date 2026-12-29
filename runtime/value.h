@@ -650,6 +650,9 @@ static inline int obj_settles(Obj *o) {
     __atomic_store_n(&c[CONTAG_STATE], THUNK_BLACKHOLE, __ATOMIC_RELEASE);
     return 0;
 }
+#else
+/* a machine of 32 bits has one worker: nobody else has it, and its loop of several (many_loop.c), which is built there too, never runs */
+static inline int obj_claim(Obj *o) { (void)o; return 1; }
 #endif
 /* An object becomes an indirection to a value, in place (obj_is_ind: the
    writes alone): the header's kind
