@@ -438,12 +438,347 @@ struct
              gotBytes = 600 * Word8Vector.length chunk)
     end
 
+  fun testAdversarialSecurityRegressions () =
+    let
+      (* 1. Zero-length handshake record rejected *)
+      val zeroHsRejected =
+        let
+          val srv = TlsEngine.newServer (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+          val rec0 = Word8Vector.fromList [0w22, 0w3, 0w3, 0w0, 0w0]
+        in
+          (TlsEngine.feedWire (srv, Word8VectorSlice.full rec0); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 2. Pre-ClientHello ChangeCipherSpec rejected *)
+      val preChCcsRejected =
+        let
+          val srv = TlsEngine.newServer (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+          val ccsRec = Word8Vector.fromList [0w20, 0w3, 0w3, 0w0, 0w1, 0w1]
+        in
+          (TlsEngine.feedWire (srv, Word8VectorSlice.full ccsRec); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 3. ChangeCipherSpec flood (>1 dummy CCS) during handshake rejected *)
+      val ccsFloodRejected =
+        let
+          val cli = TlsEngine.newClient (TlsConfig.withClientTls13Only (baseClient ()), {host = SOME "alpha.example.com"})
+          val srv = TlsEngine.newServer (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+          val chWire = TlsEngine.takeWire cli
+          val ccsRec = Word8Vector.fromList [0w20, 0w3, 0w3, 0w0, 0w1, 0w1]
+          val () = TlsEngine.feedWire (srv, Word8VectorSlice.full chWire)
+          val () = TlsEngine.feedWire (srv, Word8VectorSlice.full ccsRec)
+        in
+          (TlsEngine.feedWire (srv, Word8VectorSlice.full ccsRec); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 4. Premature ApplicationData before handshake completes rejected *)
+      val prematureAppRejected =
+        let
+          val srv = TlsEngine.newServer (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+          val appRec = TlsRecord.sealRecord {
+            state = TlsRecord.plaintextState (), contentType = TlsWire.CtApplicationData,
+            legacyVersion = 0wx0303, plaintext = Byte.stringToBytes "early", padLen = 0
+          }
+        in
+          (TlsEngine.feedWire (srv, Word8VectorSlice.full appRec); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 5. Out-of-order EncryptedExtensions before ServerHello rejected *)
+      val oooEeRejected =
+        let
+          val cli = TlsEngine.newClient (TlsConfig.withClientTls13Only (baseClient ()), {host = SOME "alpha.example.com"})
+          val _ = TlsEngine.takeWire cli
+          val eeMsg = TlsWire.encodeEncryptedExtensions []
+          val eeRec = TlsRecord.sealRecord {
+            state = TlsRecord.plaintextState (), contentType = TlsWire.CtHandshake,
+            legacyVersion = 0wx0303, plaintext = eeMsg, padLen = 0
+          }
+        in
+          (TlsEngine.feedWire (cli, Word8VectorSlice.full eeRec); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 6. Second HelloRetryRequest rejected with UnexpectedMessage *)
+      val secondHrrRejected =
+        let
+          val cCfg = TlsConfig.withClientGroups [TlsTypes.X25519, TlsTypes.Secp384r1] (TlsConfig.withClientTls13Only (baseClient ()))
+          val cli = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val ch1Wire = TlsEngine.takeWire cli
+          val ch1 = TlsWire.decodeClientHello (Word8VectorSlice.vector (Word8VectorSlice.slice (ch1Wire, 9, NONE)))
+          val hrrMsg = TlsWire.encodeServerHello {
+            legacyVersion = 0wx0303, random = TlsWire.hrrMagic, legacySessionIdEcho = #legacySessionId ch1,
+            cipherSuite = TlsTypes.suiteCode TlsTypes.Tls13Aes128GcmSha256, compressionMethod = 0w0,
+            extensions = [
+              {extType = TlsWire.extSupportedVersions, data = TlsWire.encodeSupportedVersionsServer 0wx0304},
+              {extType = TlsWire.extKeyShare, data = TlsWire.encodeKeyShareHrr (TlsTypes.groupCode TlsTypes.Secp384r1)}
+            ]
+          }
+          val hrrRec = TlsRecord.sealRecord {
+            state = TlsRecord.plaintextState (), contentType = TlsWire.CtHandshake,
+            legacyVersion = 0wx0303, plaintext = hrrMsg, padLen = 0
+          }
+          val () = TlsEngine.feedWire (cli, Word8VectorSlice.full hrrRec)
+          val _ = TlsEngine.takeWire cli
+        in
+          (TlsEngine.feedWire (cli, Word8VectorSlice.full hrrRec); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 7. ServerHello with supported_versions=0x0303 rejected with IllegalParameter (RFC 8446 4.2.1) *)
+      val badSvShRejected =
+        let
+          val cli = TlsEngine.newClient (baseClient (), {host = SOME "alpha.example.com"})
+          val chWire = TlsEngine.takeWire cli
+          val ch = TlsWire.decodeClientHello (Word8VectorSlice.vector (Word8VectorSlice.slice (chWire, 9, NONE)))
+          val shMsg = TlsWire.encodeServerHello {
+            legacyVersion = 0wx0303, random = Word8Vector.tabulate (32, fn _ => 0w9),
+            legacySessionIdEcho = #legacySessionId ch,
+            cipherSuite = TlsTypes.suiteCode TlsTypes.Tls12EcdheEcdsaAes128GcmSha256, compressionMethod = 0w0,
+            extensions = [
+              {extType = TlsWire.extSupportedVersions, data = TlsWire.encodeSupportedVersionsServer 0wx0303}
+            ]
+          }
+          val shRec = TlsRecord.sealRecord {
+            state = TlsRecord.plaintextState (), contentType = TlsWire.CtHandshake,
+            legacyVersion = 0wx0303, plaintext = shMsg, padLen = 0
+          }
+        in
+          (TlsEngine.feedWire (cli, Word8VectorSlice.full shRec); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.IllegalParameter, ...} => true
+               | _ => false
+        end
+
+      (* 8. Post-Handshake Auth (PHA) CertificateVerify skip attack MUST be rejected *)
+      val phaBypassRejected =
+        let
+          val cAppSecRef = ref (NONE : Word8Vector.vector option)
+          val sAppSecRef = ref (NONE : Word8Vector.vector option)
+          fun onKeyLog line =
+            case String.tokens (fn c => c = #" ") line of
+              ["CLIENT_TRAFFIC_SECRET_0", _, hexSec] => cAppSecRef := Hex.decode hexSec
+            | ["SERVER_TRAFFIC_SECRET_0", _, hexSec] => sAppSecRef := Hex.decode hexSec
+            | _ => ()
+          val cCfg = TlsConfig.withClientKeyLog (SOME onKeyLog)
+            (TlsConfig.withClientSuites [TlsTypes.Tls13Aes128GcmSha256]
+              (TlsConfig.withClientAlpn ["http/1.1"] (TlsConfig.withClientTls13Only (baseClient ()))))
+          val sCfg = TlsConfig.withServerSuites [TlsTypes.Tls13Aes128GcmSha256]
+            (TlsConfig.withServerClientAuth {mode = TlsConfig.NoClientAuth, trustStore = #store pkiFixture, caNames = NONE}
+              (TlsConfig.withServerAlpn ["http/1.1"] (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))))
+          val cli = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val srv = TlsEngine.newServer sCfg
+          val () = pumpEngines (cli, srv)
+          val () = TlsEngine.requestPostHandshakeAuth srv
+          val crWire = TlsEngine.takeWire srv
+          (* Decrypt server's CertificateRequest to extract the exact PHA context *)
+          val sKeys = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = Option.valOf (!sAppSecRef)}
+          val sDec = TlsRecord.tls13State {aead = CryptoAead.Aes128Gcm, key = #key sKeys, iv = #iv sKeys}
+          val dfCr = TlsRecord.newDeframer {maxCiphertextLen = TlsRecord.maxTls13CiphertextLen}
+          val () = TlsRecord.feedDeframer (dfCr, Word8VectorSlice.full crWire)
+          val openedCr = TlsRecord.openRecord {state = sDec, maxFragmentLen = 16384, rawRecord = Option.valOf (TlsRecord.nextRecord dfCr)}
+          val crBody = Word8VectorSlice.vector (Word8VectorSlice.slice (#fragment openedCr, 4, NONE))
+          val {context = phaCtx, ...} = TlsWire.decodeCertificateRequest13 crBody
+          (* Forge client Certificate (victim's valid cert) + Finished WITHOUT CertificateVerify! *)
+          val cKeys = TlsKeySchedule.trafficKeyIv {suite = TlsTypes.Tls13Aes128GcmSha256, secret = Option.valOf (!cAppSecRef)}
+          val cEnc = TlsRecord.tls13State {aead = CryptoAead.Aes128Gcm, key = #key cKeys, iv = #iv cKeys}
+          val victimEntries = List.map (fn c => {certDer = #rawDer c, extensions = []}) (#chain (#cliId pkiFixture))
+          val certMsg = TlsWire.encodeCertificate13 {context = phaCtx, entries = victimEntries}
+          val fakeFin = TlsWire.encodeFinished (Word8Vector.tabulate (32, fn _ => 0w1))
+          val r1 = TlsRecord.sealRecord {state = cEnc, contentType = TlsWire.CtHandshake, legacyVersion = 0wx0303, plaintext = certMsg, padLen = 0}
+          val r2 = TlsRecord.sealRecord {state = cEnc, contentType = TlsWire.CtHandshake, legacyVersion = 0wx0303, plaintext = fakeFin, padLen = 0}
+          val () = TlsEngine.feedWire (srv, Word8VectorSlice.full r1)
+        in
+          (TlsEngine.feedWire (srv, Word8VectorSlice.full r2); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true
+               | _ => false
+        end
+
+      (* 9. 0-RTT Replay Rejection (RFC 8446 4.2.10 trial-decryption skip): handshake succeeds in 1-RTT with earlyDataAccepted=false *)
+      val zeroRttReplayRejectedCleanly =
+        let
+          val ring = TlsSession.newTicketKeyRing (mkRng "replay-ring")
+          val ar = TlsSession.newAntiReplay {windowSecs = 60, maxEntries = 64}
+          (* Custom replay cache that deliberately returns the same TLS 1.3 ticket twice *)
+          val savedTk = ref (NONE : TlsSession.client_ticket option)
+          val replayCache : TlsSession.client_cache = {
+            get = fn _ => !savedTk,
+            put = fn (_, tk) => if not (isSome (!savedTk)) then savedTk := SOME tk else (),
+            remove = fn _ => savedTk := NONE
+          }
+          val cCfg =
+            TlsConfig.withClientEarlyData true
+              (TlsConfig.withClientSessionCache (SOME replayCache)
+                (TlsConfig.withClientAlpn ["http/1.1"] (TlsConfig.withClientTls13Only (baseClient ()))))
+          val sCfg =
+            TlsConfig.withServerEarlyData {maxBytes = 4096, antiReplay = SOME ar}
+              (TlsConfig.withServerTicketKeyRing (SOME ring)
+                (TlsConfig.withServerAlpn ["http/1.1"] (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))))
+          val c0 = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val s0 = TlsEngine.newServer sCfg
+          val () = pumpEngines (c0, s0)
+          (* First 0-RTT use: accepted *)
+          val c1 = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val _ = TlsEngine.writeEarlyData (c1, Word8VectorSlice.full (Byte.stringToBytes "early-once"))
+          val s1 = TlsEngine.newServer sCfg
+          val () = pumpEngines (c1, s1)
+          val firstOk = #earlyDataAccepted (Option.valOf (TlsEngine.connectionInfo s1))
+          (* Second (REPLAYED!) 0-RTT use: server MUST reject 0-RTT, skip 0-RTT records, and complete 1-RTT cleanly! *)
+          val c2 = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val _ = TlsEngine.writeEarlyData (c2, Word8VectorSlice.full (Byte.stringToBytes "replayed-early-data"))
+          val s2 = TlsEngine.newServer sCfg
+          val () = pumpEngines (c2, s2)
+          val i2c = Option.valOf (TlsEngine.connectionInfo c2)
+          val i2s = Option.valOf (TlsEngine.connectionInfo s2)
+          val noReplayedData = Word8Vector.length (TlsEngine.takeEarlyData (s2, 1024)) = 0
+        in
+          firstOk andalso (not (#earlyDataAccepted i2c)) andalso (not (#earlyDataAccepted i2s))
+          andalso noReplayedData andalso exchangeApp (c2, s2, Byte.stringToBytes "after-reject", Byte.stringToBytes "ok")
+        end
+
+      (* 10. TLS 1.2-only RFC 5077 stateless ticket resumption actually resumes *)
+      val tls12TicketResumed =
+        let
+          val ring12 = TlsSession.newTicketKeyRing (mkRng "tls12-res-ring")
+          val cache12 = TlsSession.inMemoryClientCache {maxEntries = 8}
+          val cCfg = TlsConfig.withClientSessionCache (SOME cache12) (TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (baseClient ()))
+          val sCfg = TlsConfig.withServerTicketKeyRing (SOME ring12) (TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (baseServer (#srvEcId pkiFixture)))
+          val c1 = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val s1 = TlsEngine.newServer sCfg
+          val () = pumpEngines (c1, s1)
+          val c2 = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val s2 = TlsEngine.newServer sCfg
+          val () = pumpEngines (c2, s2)
+          val i2c = Option.valOf (TlsEngine.connectionInfo c2)
+          val i2s = Option.valOf (TlsEngine.connectionInfo s2)
+        in
+          #resumed i2c andalso #resumed i2s andalso exchangeApp (c2, s2, Byte.stringToBytes "res12", Byte.stringToBytes "ok12")
+        end
+
+      (* 11. RFC 8449 record_size_limit=64 end-to-end TLS 1.3 handshake + multi-record transfer *)
+      val rsl64Ok =
+        let
+          val cCfg = TlsConfig.withClientRecordSizeLimit (SOME 64) (TlsConfig.withClientTls13Only (baseClient ()))
+          val sCfg = TlsConfig.withServerRecordSizeLimit (SOME 64) (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+          val cli = TlsEngine.newClient (cCfg, {host = SOME "alpha.example.com"})
+          val srv = TlsEngine.newServer sCfg
+          val () = pumpEngines (cli, srv)
+          val big = Word8Vector.tabulate (300, fn i => Word8.fromInt (i mod 251))
+        in exchangeApp (cli, srv, big, big) end
+
+      (* 12. KeyUpdate flood cap + mid-record truncation detection *)
+      val (kuFloodCaught, partialDetected) =
+        let
+          val lim = TlsConfig.defaultLimits
+          val tightLim : TlsConfig.limits = {
+            maxHandshakeBytes = #maxHandshakeBytes lim, maxCertChainBytes = #maxCertChainBytes lim,
+            maxCertChainLen = #maxCertChainLen lim, maxFragmentLen = #maxFragmentLen lim,
+            maxEmptyRecords = #maxEmptyRecords lim, maxSessionTickets = #maxSessionTickets lim,
+            maxKeyUpdates = 2, maxEarlyDataBytes = #maxEarlyDataBytes lim, pkiLimits = #pkiLimits lim
+          }
+          val cli = TlsEngine.newClient (TlsConfig.withClientTls13Only (baseClient ()), {host = SOME "alpha.example.com"})
+          val srv = TlsEngine.newServer (TlsConfig.withServerLimits tightLim (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture))))
+          val () = pumpEngines (cli, srv)
+          val () = TlsEngine.requestKeyUpdate (cli, {requestPeerUpdate = false})
+          val () = pumpEngines (cli, srv)
+          val () = TlsEngine.requestKeyUpdate (cli, {requestPeerUpdate = false})
+          val () = pumpEngines (cli, srv)
+          val () = TlsEngine.requestKeyUpdate (cli, {requestPeerUpdate = false})
+          val kuCaught =
+            (pumpEngines (cli, srv); false)
+            handle TlsError.Error {kind = TlsError.LimitExceeded _, ...} => true | _ => false
+
+          (* Mid-record truncation check *)
+          val c2 = TlsEngine.newClient (TlsConfig.withClientTls13Only (baseClient ()), {host = SOME "alpha.example.com"})
+          val s2 = TlsEngine.newServer (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+          val () = pumpEngines (c2, s2)
+          val _ = TlsEngine.writeApp (c2, Word8VectorSlice.full (Byte.stringToBytes "hello-world"))
+          val wire = TlsEngine.takeWire c2
+          val partial = Word8VectorSlice.slice (wire, 0, SOME 7)
+          val () = TlsEngine.feedWire (s2, partial)
+        in (kuCaught, TlsEngine.hasPartialData s2) end
+
+      (* 13. TLS 1.3 forbids RSA-PKCS1v1.5 CertificateVerify *)
+      val rsaPkcs1ForbiddenIn13 =
+        let
+          val cCfg = TlsConfig.withClientSigSchemes [PkiAlg.TlsRsaPkcs1Sha256] (TlsConfig.withClientTls13Only (baseClient ()))
+          val sCfg = TlsConfig.withServerTls13Only (baseServer (#srvRsaId pkiFixture))
+          val cli = TlsEngine.newClient (cCfg, {host = SOME "rsa.example.com"})
+          val srv = TlsEngine.newServer sCfg
+        in
+          (pumpEngines (cli, srv); false)
+          handle TlsError.Error {kind = TlsError.LocalAlert TlsError.HandshakeFailure, ...} => true
+               | _ => false
+        end
+
+      (* 14. TlsQuic security: no post_handshake_auth in CH, KeyUpdate rejected with Alert event, past Initial level rejected *)
+      val quicSecOk =
+        let
+          val qCli = TlsQuic.newClient (TlsConfig.withClientAlpn ["h3"] (TlsConfig.withClientTls13Only (baseClient ())),
+                                        {host = SOME "alpha.example.com", transportParams = Byte.stringToBytes "ctp"})
+          val qSrv = TlsQuic.newServer (TlsConfig.withServerAlpn ["h3"] (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture))),
+                                        {transportParams = Byte.stringToBytes "stp"})
+          val chNoPha = ref false
+          fun drive 0 = ()
+            | drive k =
+                let
+                  val cEvs = TlsQuic.pollEvents qCli
+                  val () = List.app (fn TlsQuic.CryptoData (lvl, d) =>
+                                          (if lvl = TlsQuic.Initial andalso Word8Vector.length d > 4 then
+                                             let val ch = TlsWire.decodeClientHello (Word8VectorSlice.vector (Word8VectorSlice.slice (d, 4, NONE)))
+                                             in chNoPha := not (isSome (TlsWire.findExt (#extensions ch, TlsWire.extPostHandshakeAuth))) end
+                                           else ();
+                                           TlsQuic.feedCrypto (qSrv, lvl, Word8VectorSlice.full d))
+                                      | _ => ()) cEvs
+                  val sEvs = TlsQuic.pollEvents qSrv
+                  val () = List.app (fn TlsQuic.CryptoData (lvl, d) => TlsQuic.feedCrypto (qCli, lvl, Word8VectorSlice.full d)
+                                      | _ => ()) sEvs
+                in if null cEvs andalso null sEvs then () else drive (k - 1) end
+          val () = drive 16
+          (* Stale Initial CRYPTO frame after handshake completes MUST be rejected *)
+          val pastLvlRejected =
+            (TlsQuic.feedCrypto (qSrv, TlsQuic.Initial, Word8VectorSlice.full (Word8Vector.fromList [0w1, 0w0, 0w0, 0w0])); false)
+            handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true | _ => false
+          val _ = TlsQuic.pollEvents qSrv
+          (* TLS KeyUpdate in QUIC MUST be rejected AND enqueue Alert event *)
+          val kuQuicRejected =
+            (TlsQuic.feedCrypto (qSrv, TlsQuic.Application, Word8VectorSlice.full (TlsWire.encodeKeyUpdate false)); false)
+            handle TlsError.Error {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, ...} => true | _ => false
+          val alertQueued =
+            List.exists (fn TlsQuic.Alert TlsError.UnexpectedMessage => true | _ => false) (TlsQuic.pollEvents qSrv)
+        in !chNoPha andalso pastLvlRejected andalso kuQuicRejected andalso alertQueued end
+    in
+      check ("Zero-length handshake record rejected", zeroHsRejected);
+      check ("Pre-ClientHello ChangeCipherSpec rejected", preChCcsRejected);
+      check ("ChangeCipherSpec flood during TLS 1.3 handshake rejected", ccsFloodRejected);
+      check ("Premature ApplicationData before handshake complete rejected", prematureAppRejected);
+      check ("Out-of-order EncryptedExtensions before ServerHello rejected", oooEeRejected);
+      check ("Second HelloRetryRequest rejected", secondHrrRejected);
+      check ("ServerHello supported_versions=0x0303 rejected", badSvShRejected);
+      check ("PHA CertificateVerify skip authentication bypass rejected", phaBypassRejected);
+      check ("0-RTT replay rejected cleanly with trial-decryption skip to 1-RTT", zeroRttReplayRejectedCleanly);
+      check ("TLS 1.2-only RFC 5077 stateless ticket resumption works", tls12TicketResumed);
+      check ("RFC 8449 record_size_limit=64 end-to-end TLS 1.3 works", rsl64Ok);
+      check ("KeyUpdate flood limit enforced and mid-record partial data detected", kuFloodCaught andalso partialDetected);
+      check ("TLS 1.3 forbids RSA-PKCS1v1.5 CertificateVerify", rsaPkcs1ForbiddenIn13);
+      check ("TlsQuic forbids post_handshake_auth, KeyUpdate (+Alert event), and stale Initial level", quicSecOk)
+    end
+
   val tests =
     Test.describe "tls/handshakes"
       [Test.it "tls13-suites-groups-hrr-vhost-ocsp-ct-keyupdate" testTls13SuitesGroupsHrrAndFeatures,
        Test.it "tls13-resumption-0rtt-mtls-pha" testResumption0RttMtlsAndPha,
        Test.it "tls12-aead-downgrade-and-rfc9001-quic" testTls12AndQuic,
-       Test.it "tls-session-lru-and-engine-queue-b50-b51" testSessionLruAndEngineQueueB50B51]
+       Test.it "tls-session-lru-and-engine-queue-b50-b51" testSessionLruAndEngineQueueB50B51,
+       Test.it "adversarial-security-regressions" testAdversarialSecurityRegressions]
 end
 
 structure TlsHandshakeTestsMain = Main (struct val name = "tls/handshakes" val tests = TlsHandshakeTests.tests end)

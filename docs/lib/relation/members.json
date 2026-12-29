@@ -2851,7 +2851,7 @@
      "kind": "val",
      "name": "sanitizeCell",
      "spec": "val sanitizeCell : string -> string",
-     "doc": "`sanitizeCell s` escapes `\\n`, `\\r`, `\\t` and replaces other ASCII control characters in `s` with spaces for single-line tabular display.\n\n**Example** `RelFmt.sanitizeCell \"a\\tb\\nc\" = \"a\\\\tb\\\\nc\"`\n\n",
+     "doc": "`sanitizeCell s` escapes `\\n`, `\\r`, `\\t` and replaces other C0/C1 control characters in `s` with spaces for single-line tabular display.\n\n**Example** `RelFmt.sanitizeCell \"a\\tb\\nc\" = \"a\\\\tb\\\\nc\"`\n\n",
      "page": "sig/REL_FMT.md#val-sanitizecell"
     },
     {

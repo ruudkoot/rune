@@ -1,7 +1,7 @@
 {
  "signatures": {
   "DAP": {
-   "doc": "The Debug Adapter Protocol's messages: requests, responses and events\nas values, read from JSON and written to it, framed as the protocol\nframes them (`Content-Length`, `Framing`), and the events an adapter\nsends most.\n\nEvery message has a sequence number, which the side that sends it\ncounts from 1; a response names the request it answers by its number.\n\n",
+   "doc": "Debug Adapter Protocol messages and wire framing (`Content-Length`).\n\nRequests, responses, and events are values read from and written to JSON,\nframed via `Framing`, together with constructors for the common adapter\nevents.\n\nEvery message has a non-negative sequence number, which the side that sends\nit counts from 1; a response names the request it answers by its number.\n\n",
    "page": "sig/DAP.md",
    "members": [
     {

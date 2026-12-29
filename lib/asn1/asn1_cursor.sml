@@ -336,8 +336,9 @@ struct
     let
       val segs = Asn1Path.segments p
       val (startOpt, rest0) =
-        case segs of
-            Asn1Path.PemIndex k :: rest => (fromPemBlock (d, k), rest)
+        case (d, segs) of
+            (C.DocBinary _, Asn1Path.PemIndex 0 :: rest) => (SOME (fromDoc d), rest)
+          | (_, Asn1Path.PemIndex k :: rest) => (fromPemBlock (d, k), rest)
           | _ => (SOME (fromDoc d), segs)
       fun walk (_, []) = NONE
         | walk (c, seg :: more) =

@@ -337,6 +337,28 @@ struct
             val bOpt = checkRef (i, #bondRef row, "bondRef")
             val aOpt = checkRef (i, #angleRef row, "angleRef")
             val dOpt = checkRef (i, #dihedralRef row, "dihedralRef")
+            val () =
+              case (bOpt, aOpt, dOpt) of
+                (NONE, SOME _, _) =>
+                  ChemError.fail (ChemError.Format, "ZMAT-REF",
+                    "angleRef requires bondRef at row " ^ Int.toString i)
+              | (NONE, _, SOME _) =>
+                  ChemError.fail (ChemError.Format, "ZMAT-REF",
+                    "dihedralRef requires bondRef at row " ^ Int.toString i)
+              | (SOME _, NONE, SOME _) =>
+                  ChemError.fail (ChemError.Format, "ZMAT-REF",
+                    "dihedralRef requires angleRef at row " ^ Int.toString i)
+              | (SOME b, SOME a, NONE) =>
+                  if a = b then
+                    ChemError.fail (ChemError.Format, "ZMAT-REF",
+                      "duplicate bondRef/angleRef at row " ^ Int.toString i)
+                  else ()
+              | (SOME b, SOME a, SOME d) =>
+                  if a = b orelse d = a orelse d = b then
+                    ChemError.fail (ChemError.Format, "ZMAT-REF",
+                      "duplicate Z-matrix references at row " ^ Int.toString i)
+                  else ()
+              | _ => ()
             val pt =
               case (bOpt, aOpt, dOpt) of
                 (NONE, _, _) => Geom3d.pt3 (Real.fromInt i * 3.0, 0.0, 0.0)
@@ -384,6 +406,11 @@ struct
                   in
                     Geom3d.add3 (pb, Geom3d.scale3 (bLen, dir))
                   end
+            val () =
+              if not (Real.isFinite (#x pt) andalso Real.isFinite (#y pt) andalso Real.isFinite (#z pt)) then
+                ChemError.fail (ChemError.Format, "ZMAT-VAL",
+                  "non-finite coordinate produced at Z-matrix row " ^ Int.toString i)
+              else ()
           in
             Array.update (pts, i, pt);
             build (i + 1)
@@ -395,6 +422,12 @@ struct
 
   (* ---- Kabsch & Symmetry-aware RMSD ---- *)
 
+  fun safeKabschAlign (c1 : Geom3d.point3 vector, c2 : Geom3d.point3 vector) =
+    Geom3d.kabschAlign (c1, c2)
+    handle Domain =>
+      ChemError.fail (ChemError.Format, "RMSD-DOMAIN",
+        "numerical overflow or invalid coordinates in Kabsch alignment")
+
   fun kabschRmsd (c1 : Geom3d.point3 vector, c2 : Geom3d.point3 vector) : real =
     let
       val () =
@@ -403,7 +436,7 @@ struct
             "coordinate vector length mismatch in kabschRmsd")
         else (checkCoords c1; checkCoords c2)
     in
-      #rmsd (Geom3d.kabschAlign (c1, c2))
+      #rmsd (safeKabschAlign (c1, c2))
     end
 
   fun bestSymmetryRmsd {heavyOnly : bool}
@@ -417,6 +450,15 @@ struct
       if n = 0 then 0.0
       else
         let
+          val hasHeavy =
+            let
+              fun lp i =
+                if i >= n then false
+                else if #atomicNum (ChemMol.atom (mol, i)) > 1 then true
+                else lp (i + 1)
+            in lp 0
+            end
+          val heavyMode = heavyOnly andalso hasHeavy
           val isTermH = Array.tabulate (n, fn i =>
             let
               val at = ChemMol.atom (mol, i)
@@ -425,11 +467,14 @@ struct
               #atomicNum at = 1 andalso List.length nbrs = 1
               andalso #atomicNum (ChemMol.atom (mol, #1 (hd nbrs))) > 1
             end)
+          val excludeFromSkel = Array.tabulate (n, fn i =>
+            if heavyMode then #atomicNum (ChemMol.atom (mol, i)) = 1
+            else Array.sub (isTermH, i))
           val hasSkeleton =
             let
               fun lp i =
                 if i >= n then false
-                else if not (Array.sub (isTermH, i)) then true
+                else if not (Array.sub (excludeFromSkel, i)) then true
                 else lp (i + 1)
             in lp 0
             end
@@ -438,7 +483,7 @@ struct
           fun collectSkel i =
             if i >= n then ()
             else
-              (if not hasSkeleton orelse not (Array.sub (isTermH, i)) then
+              (if not hasSkeleton orelse not (Array.sub (excludeFromSkel, i)) then
                  (Array.update (oldToSkel, i, DynArray.length skelAtomsDyn);
                   DynArray.push (skelAtomsDyn, i))
                else ();
@@ -456,7 +501,7 @@ struct
               fun addH i =
                 if i < 0 then ()
                 else
-                  (if hasSkeleton andalso Array.sub (isTermH, i) then
+                  (if not heavyMode andalso hasSkeleton andalso Array.sub (isTermH, i) then
                      let
                        val p = #1 (hd (ChemMol.neighbors (mol, i)))
                        val sIdx = Array.sub (oldToSkel, p)
@@ -504,14 +549,27 @@ struct
             in (#isotope at, #formalCharge at)
             end
 
+          fun cmpOptInt (NONE, NONE) = EQUAL
+            | cmpOptInt (NONE, SOME _) = LESS
+            | cmpOptInt (SOME _, NONE) = GREATER
+            | cmpOptInt (SOME a, SOME b) = Int.compare (a, b)
+
+          fun cmpHSig ((i1, q1), (i2, q2)) =
+            case cmpOptInt (i1, i2) of
+              EQUAL => Int.compare (q1, q2)
+            | ord => ord
+
           fun atomSig skelIdx =
             let
               val a = Vector.sub (skelAtoms, skelIdx)
               val at = ChemMol.atom (mol, a)
               val totH = ChemMol.totalHydrogens (mol, a)
               val hs = Vector.sub (termHsVec, skelIdx)
+              val hSigs =
+                if heavyMode then []
+                else ListSort.sort cmpHSig (List.map hSig hs)
             in
-              (#atomicNum at, #formalCharge at, #isotope at, #aromatic at, totH, List.length hs)
+              (#atomicNum at, #formalCharge at, #isotope at, #aromatic at, totH, List.length hs, hSigs)
             end
 
           val sigVec = Vector.tabulate (k, atomSig)
@@ -599,21 +657,21 @@ struct
                         let
                           val pt2 = Vector.sub (c2, h2)
                           val s2 = hSig h2
-                          fun findMin (j, bestJ, bestD) =
+                          fun findMin (checkSig : bool, j, bestJ, bestD) =
                             if j >= d then bestJ
-                            else if Array.sub (used, j) then findMin (j + 1, bestJ, bestD)
+                            else if Array.sub (used, j) then findMin (checkSig, j + 1, bestJ, bestD)
                             else
                               let
                                 val h1 = Array.sub (hs1Arr, j)
-                                val ok = (hSig h1 = s2)
+                                val ok = (not checkSig) orelse (hSig h1 = s2)
                                 val d2 = distSq3 (Vector.sub (pts1, j), pt2)
                               in
                                 if ok andalso (bestJ < 0 orelse d2 < bestD) then
-                                  findMin (j + 1, j, d2)
-                                else findMin (j + 1, bestJ, bestD)
+                                  findMin (checkSig, j + 1, j, d2)
+                                else findMin (checkSig, j + 1, bestJ, bestD)
                               end
-                          val pick = findMin (0, ~1, 0.0)
-                          val pick' = if pick >= 0 then pick else findMin (0, ~1, 0.0)
+                          val pick = findMin (true, 0, ~1, 0.0)
+                          val pick' = if pick >= 0 then pick else findMin (false, 0, ~1, 0.0)
                         in
                           if pick' >= 0 then
                             (Array.update (used, pick', true);
@@ -670,19 +728,14 @@ struct
                   end
               val () = fillSkel 0
             in
-              #rmsd (Geom3d.kabschAlign (Array.vector fullPerm, c2))
+              #rmsd (safeKabschAlign (Array.vector fullPerm, c2))
             end
 
-          val hasHeavy =
-            let
-              fun lp i =
-                if i >= n then false
-                else if #atomicNum (ChemMol.atom (mol, i)) > 1 then true
-                else lp (i + 1)
-            in lp 0
-            end
+          fun hSigsMatch ([], []) = true
+            | hSigsMatch (h2 :: r2, h1 :: r1) = hSig h2 = hSig h1 andalso hSigsMatch (r2, r1)
+            | hSigsMatch _ = false
         in
-          if (heavyOnly andalso hasHeavy) orelse !totalTermHs = 0 then
+          if heavyMode orelse !totalTermHs = 0 then
             let
               val baseRmsd = kabschRmsd (skelC1, skelC2)
             in
@@ -690,7 +743,7 @@ struct
                 let
                   val permC1 = Vector.tabulate (k, fn idx =>
                     Vector.sub (skelC1, Vector.sub (perm, idx)))
-                  val r = #rmsd (Geom3d.kabschAlign (permC1, skelC2))
+                  val r = #rmsd (safeKabschAlign (permC1, skelC2))
                 in
                   if r < best then r else best
                 end) baseRmsd perms
@@ -699,7 +752,10 @@ struct
             let
               val sAtom = Vector.sub (skelAtoms, 0)
               val hs = Vector.sub (termHsVec, 0)
-              val hsPerms = if List.length hs <= 4 then allPerms hs else [hs]
+              val hsPerms =
+                if List.length hs <= 4 then
+                  List.filter (fn hp => hSigsMatch (hs, hp)) (allPerms hs)
+                else [hs]
               val baseRmsd = kabschRmsd (c1, c2)
             in
               List.foldl (fn (hp, best) =>
@@ -712,7 +768,7 @@ struct
                         (Array.update (fullPerm, h2, Vector.sub (c1, h1));
                          setH (r2, r1))
                   val () = setH (hs, hp)
-                  val r = #rmsd (Geom3d.kabschAlign (Array.vector fullPerm, c2))
+                  val r = #rmsd (safeKabschAlign (Array.vector fullPerm, c2))
                 in
                   if r < best then r else best
                 end) baseRmsd hsPerms
@@ -730,6 +786,7 @@ struct
               | SOME sAnc =>
                   let
                     val hAnc2 = hd (Vector.sub (termHsVec, sAnc))
+                    val hAnc2Sig = hSig hAnc2
                     val anc2Vec = Vector.tabulate (k + 1, fn idx =>
                       if idx < k then Vector.sub (skelC2, idx)
                       else Vector.sub (c2, hAnc2))
@@ -737,14 +794,14 @@ struct
                     List.foldl (fn (perm, best) =>
                       let
                         val s1Anc = Vector.sub (perm, sAnc)
-                        val hs1Anc = Vector.sub (termHsVec, s1Anc)
+                        val hs1Anc = List.filter (fn h => hSig h = hAnc2Sig) (Vector.sub (termHsVec, s1Anc))
                       in
                         List.foldl (fn (hAnc1, bAcc) =>
                           let
                             val anc1Vec = Vector.tabulate (k + 1, fn idx =>
                               if idx < k then Vector.sub (skelC1, Vector.sub (perm, idx))
                               else Vector.sub (c1, hAnc1))
-                            val {rotation, translation, ...} = Geom3d.kabschAlign (anc1Vec, anc2Vec)
+                            val {rotation, translation, ...} = safeKabschAlign (anc1Vec, anc2Vec)
                             val xform = Geom3d.mul4 (
                               Geom3d.translate4 (#dx translation, #dy translation, #dz translation),
                               rotation)
@@ -763,7 +820,7 @@ struct
                 let
                   val permSkelC1 = Vector.tabulate (k, fn idx =>
                     Vector.sub (skelC1, Vector.sub (perm, idx)))
-                  val {rotation, translation, ...} = Geom3d.kabschAlign (permSkelC1, skelC2)
+                  val {rotation, translation, ...} = safeKabschAlign (permSkelC1, skelC2)
                   val xform = Geom3d.mul4 (
                     Geom3d.translate4 (#dx translation, #dy translation, #dz translation),
                     rotation)
@@ -910,6 +967,9 @@ struct
         in
           Vector.fromList [Geom3d.origin3, Geom3d.pt3 (d, 0.0, 0.0)]
         end
+      else if n > 1024 then
+        ChemError.fail (ChemError.LimitExceeded, "DG-MAX-ATOMS",
+          "distance geometry component atom count " ^ Int.toString n ^ " exceeds limit 1024")
       else
         let
           val infBound = 1.0e6
@@ -1455,7 +1515,11 @@ struct
                 in
                   0.5 * (d0i + d0j - dij * dij)
                 end | _ => 0.0)
-              val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} gMat
+              val {values, vectors} =
+                (Lapack.eigh {uplo = Lapack.Lower} gMat)
+                handle MathError.Error _ =>
+                  ChemError.fail (ChemError.Convergence, "DG-EIGH",
+                    "metric matrix eigendecomposition failed")
               val coords4 = Array.array (4 * n, 0.0)
               val rngRef = ref rng1
               val kDims = Int.min (4, n)
@@ -1465,7 +1529,7 @@ struct
                   let
                     val eigCol = n - 1 - d
                     val ev = Tensor.get (values, [eigCol])
-                    val scale = if ev > 0.0 then Math.sqrt ev else 0.0
+                    val scale = if Real.isFinite ev andalso ev > 0.0 then Math.sqrt ev else 0.0
                     fun fillAtom i =
                       if i >= n then ()
                       else
@@ -1756,20 +1820,46 @@ struct
               (!totalE, Array.vector g)
             end
 
+          fun vecEqBits (a : real vector, b : real vector) : bool =
+            let
+              val na = Vector.length a
+              fun lp i =
+                if i >= na then true
+                else if Real.== (Vector.sub (a, i), Vector.sub (b, i)) then lp (i + 1)
+                else false
+            in
+              na = Vector.length b andalso lp 0
+            end
+
           fun runLbfgs (dim : int, wWeight : real, chiralWeight : real, maxIt : int, x0 : real vector) : real vector =
             let
-              val res =
-                Optimize.lbfgs {
-                  objective = fn v => #1 (evalEnergyAndGrad (dim, wWeight, chiralWeight) v),
-                  grad = fn v => #2 (evalEnergyAndGrad (dim, wWeight, chiralWeight) v),
+              val lastX : real vector option ref = ref NONE
+              val lastEG : (real * real vector) ref = ref (0.0, x0)
+              fun evalCached (v : real vector) : real * real vector =
+                case !lastX of
+                  SOME prev =>
+                    if vecEqBits (v, prev) then !lastEG
+                    else
+                      let val eg = evalEnergyAndGrad (dim, wWeight, chiralWeight) v
+                      in lastX := SOME v; lastEG := eg; eg
+                      end
+                | NONE =>
+                    let val eg = evalEnergyAndGrad (dim, wWeight, chiralWeight) v
+                    in lastX := SOME v; lastEG := eg; eg
+                    end
+              val cand =
+                (#params (Optimize.lbfgs {
+                  objective = fn v => #1 (evalCached v),
+                  grad = fn v => #2 (evalCached v),
                   initial = x0,
                   historySize = 10,
                   gradTol = 1.0e~4,
                   stepTol = 1.0e~8,
                   maxIter = maxIt
-                }
+                }))
+                handle MathError.Error _ => x0
             in
-              #params res
+              if Vector.all Real.isFinite cand then cand else x0
             end
 
           fun checkChiralityOk (pts : Geom3d.point3 vector) : bool =
@@ -1816,8 +1906,15 @@ struct
                 Geom3d.pt3 (Vector.sub (x3_1, 3 * i),
                             Vector.sub (x3_1, 3 * i + 1),
                             Vector.sub (x3_1, 3 * i + 2)))
+              val finiteOk =
+                Vector.all (fn p =>
+                  Real.isFinite (#x p) andalso Real.isFinite (#y p) andalso Real.isFinite (#z p)) pts
             in
-              if not enforceChirality orelse checkChiralityOk pts orelse attempt >= 4 then pts
+              if not finiteOk then
+                if attempt < 4 then tryEmbed (attempt + 1, rng')
+                else ChemError.fail (ChemError.Convergence, "DG-NONFINITE",
+                  "distance geometry embedding produced non-finite coordinates")
+              else if not enforceChirality orelse checkChiralityOk pts orelse attempt >= 4 then pts
               else tryEmbed (attempt + 1, rng')
             end
         in
@@ -1926,7 +2023,15 @@ struct
               ChemError.fail (ChemError.Format, "DG-PRUNE", "invalid pruneRmsd threshold")
             else ()
       val mol = ensureSanitized mol0
-      val maxTries = Int.max (numConfs, numConfs * 3)
+      val () =
+        if ChemMol.atomCount mol > #maxAtoms limits then
+          ChemError.fail (ChemError.LimitExceeded, "LIM-ATOMS",
+            "atom count exceeds maxAtoms")
+        else if ChemMol.bondCount mol > #maxBonds limits then
+          ChemError.fail (ChemError.LimitExceeded, "LIM-BONDS",
+            "bond count exceeds maxBonds")
+        else ()
+      val maxTries = if numConfs > 100000000 then numConfs else numConfs * 3
       val useSym = ChemMol.atomCount mol <= 60
 
       fun isTooClose (cand : Geom3d.point3 vector, accepted : Geom3d.point3 vector list) : bool =
@@ -1985,6 +2090,7 @@ struct
                    c :: _ => #coords c
                  | [] => ChemError.fail (ChemError.Format, "XYZ-NO-COORDS",
                      "cannot perceive bonds without conformer coordinates"))
+          val () = checkMolCoords (mol, coords)
           val covRadii = Vector.tabulate (n, fn i =>
             ChemElement.covalentRadius (#atomicNum (ChemMol.atom (mol, i))))
           val maxR = Vector.foldl (fn (r, acc) => Real.max (r, acc)) 0.5 covRadii
@@ -1993,7 +2099,11 @@ struct
           val cutoff = 2.0 * maxR + tol
           val cellSize = Real.max (1.0, cutoff)
           val indexedPts = Vector.tabulate (n, fn i => (i, Vector.sub (coords, i)))
-          val grid = Geom3dSpatial.buildCellGrid cellSize indexedPts
+          val grid =
+            (Geom3dSpatial.buildCellGrid cellSize indexedPts)
+            handle Domain =>
+              ChemError.fail (ChemError.Format, "XYZ-COORDS",
+                "coordinates out of supported spatial grid range")
           val rawPairs = Geom3dSpatial.queryPairsWithin (grid, cutoff)
           val sortedPairs =
             ListSort.sort (fn ((a1, b1, _), (a2, b2, _)) =>

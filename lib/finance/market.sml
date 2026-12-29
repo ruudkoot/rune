@@ -1450,10 +1450,10 @@ struct
           val prefix = String.substring (s, 0, n - 1)
         in
           case last of
-            #"Y" => (case Real.fromString prefix of SOME v => if v > 0.0 then SOME v else NONE | NONE => NONE)
-          | #"M" => (case Real.fromString prefix of SOME v => if v > 0.0 then SOME (v / 12.0) else NONE | NONE => NONE)
-          | #"W" => (case Real.fromString prefix of SOME v => if v > 0.0 then SOME (v / 52.0) else NONE | NONE => NONE)
-          | #"D" => (case Real.fromString prefix of SOME v => if v > 0.0 then SOME (v / 365.0) else NONE | NONE => NONE)
+            #"Y" => (case Real.fromString prefix of SOME v => if Real.isFinite v andalso v > 0.0 then SOME v else NONE | NONE => NONE)
+          | #"M" => (case Real.fromString prefix of SOME v => if Real.isFinite v andalso v > 0.0 then SOME (v / 12.0) else NONE | NONE => NONE)
+          | #"W" => (case Real.fromString prefix of SOME v => if Real.isFinite v andalso v > 0.0 then SOME (v / 52.0) else NONE | NONE => NONE)
+          | #"D" => (case Real.fromString prefix of SOME v => if Real.isFinite v andalso v > 0.0 then SOME (v / 365.0) else NONE | NONE => NONE)
           | _ =>
               (case Real.fromString s of
                  SOME v => if Real.isFinite v andalso v > 0.0 then SOME v else NONE
@@ -1469,7 +1469,9 @@ struct
     else if s = "10C" orelse s = "10D" then SOME (if isBlack then 0.20 else 0.01)
     else
       case Real.fromString s of
-        SOME v => if Real.isFinite v then SOME v else NONE
+        SOME v =>
+          if Real.isFinite v andalso (not isBlack orelse Real.abs v <= 20.0) then SOME v
+          else NONE
       | NONE => NONE
 
   fun insertSortedUniqueReal (x : real, xs : real list) : real list =
@@ -1490,19 +1492,21 @@ struct
     let
       val qt = VolSurface.quoteType s
       val expVec = Vector.fromList expList
+      val coordVec = Vector.fromList coordList
       val nT = Vector.length expVec
+      val nK = Vector.length coordVec
     in
       case qt of
         VolSurface.LognormalBlack =>
           let
             val fwdVec = Vector.tabulate (nT, fn _ => 1.0)
-            val strikeVec = Vector.fromList (List.map Math.exp coordList)
+            val strikeVec = Vector.map Math.exp coordVec
             val volsVec = Vector.tabulate (nT, fn i =>
               let val ti = Vector.sub (expVec, i)
               in
-                Vector.tabulate (Vector.length strikeVec, fn j =>
+                Vector.tabulate (nK, fn j =>
                   let
-                    val kj = List.nth (coordList, j)
+                    val kj = Vector.sub (coordVec, j)
                     val st = Vector.sub (strikeVec, j)
                     val v0 = VolSurface.impliedVolBlack s {expiry = ti, forward = 1.0, strike = st}
                   in
@@ -1525,13 +1529,13 @@ struct
           let
             val refFwd = 0.05
             val fwdVec = Vector.tabulate (nT, fn _ => refFwd)
-            val strikeVec = Vector.fromList (List.map (fn dk => refFwd + dk) coordList)
+            val strikeVec = Vector.map (fn dk => refFwd + dk) coordVec
             val volsVec = Vector.tabulate (nT, fn i =>
               let val ti = Vector.sub (expVec, i)
               in
-                Vector.tabulate (Vector.length strikeVec, fn j =>
+                Vector.tabulate (nK, fn j =>
                   let
-                    val dk = List.nth (coordList, j)
+                    val dk = Vector.sub (coordVec, j)
                     val st = Vector.sub (strikeVec, j)
                     val v0 =
                       (VolSurface.impliedVolNormal s {expiry = ti, forward = refFwd, strike = st})
@@ -1557,9 +1561,10 @@ struct
 
   fun bumpVolSurface (s : VolSurface.t, expiry : string, strikeOrDelta : string, bump : bump_value) : VolSurface.t =
     let
-      val isParallel = isParallelTag expiry orelse isParallelTag strikeOrDelta
+      val expPar = isParallelTag expiry
+      val strPar = isParallelTag strikeOrDelta
     in
-      if isParallel then
+      if expPar andalso strPar then
         case bump of
           ShiftAbsolute dv =>
             VolSurface.parallelShiftVol (s, checkFinite ("applyBump", "volShift", dv))
@@ -1589,27 +1594,51 @@ struct
             end
       else
         let
+          val () =
+            case bump of
+              ShiftRelative rel =>
+                let val r = checkFinite ("applyBump", "ShiftRelative", rel)
+                in if 1.0 + r <= 0.0 then fail ("applyBump", "relative vol bump makes vol non-positive") else () end
+            | _ => ()
           val isBlack =
             case VolSurface.quoteType s of
               VolSurface.LognormalBlack => true
             | VolSurface.NormalBachelier => false
-          val targetT =
-            case parseExpiryYears expiry of
-              SOME t => t
-            | NONE => fail ("applyBump", "invalid vol expiry selector: " ^ expiry)
-          val targetCoord =
-            case parseStrikeCoord (isBlack, strikeOrDelta) of
-              SOME c => c
-            | NONE => fail ("applyBump", "invalid vol strikeOrDelta selector: " ^ strikeOrDelta)
+          val targetTOpt =
+            if expPar then NONE
+            else
+              case parseExpiryYears expiry of
+                SOME t => SOME t
+              | NONE => fail ("applyBump", "invalid vol expiry selector: " ^ expiry)
+          val targetCoordOpt =
+            if strPar then NONE
+            else
+              case parseStrikeCoord (isBlack, strikeOrDelta) of
+                SOME c => SOME c
+              | NONE => fail ("applyBump", "invalid vol strikeOrDelta selector: " ^ strikeOrDelta)
           val baseExps = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0]
           val baseCoords =
             if isBlack then [~0.6, ~0.4, ~0.25, ~0.15, ~0.075, 0.0, 0.075, 0.15, 0.25, 0.4, 0.6]
             else [~0.015, ~0.01, ~0.005, 0.0, 0.005, 0.01, 0.015]
-          val exps = insertSortedUniqueReal (targetT, baseExps)
-          val coords = insertSortedUniqueReal (targetCoord, baseCoords)
+          val exps =
+            case targetTOpt of
+              NONE => baseExps
+            | SOME t => insertSortedUniqueReal (t, baseExps)
+          val coords =
+            case targetCoordOpt of
+              NONE => baseCoords
+            | SOME c => insertSortedUniqueReal (c, baseCoords)
+          fun matchesT ti =
+            case targetTOpt of
+              NONE => true
+            | SOME t => Real.abs (ti - t) <= 1.0e~9
+          fun matchesC ci =
+            case targetCoordOpt of
+              NONE => true
+            | SOME c => Real.abs (ci - c) <= 1.0e~9
         in
           rebuildVolGrid (s, VolSurface.asOf s, exps, coords, fn (ti, ci, v0) =>
-            if Real.abs (ti - targetT) <= 1.0e~9 andalso Real.abs (ci - targetCoord) <= 1.0e~9 then
+            if matchesT ti andalso matchesC ci then
               let val vNew = applyScalarBump ("applyBump", v0, bump)
               in
                 case bump of

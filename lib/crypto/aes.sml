@@ -1,6 +1,6 @@
 (* Aes: Pure Standard ML FIPS 197 AES-128/192/256 with 32-bit T-tables,
    ECB/CBC/CTR-BE/CTR-LE, constant-time PKCS#7 unpad, W3C XML Enc 1.1 pad,
-   NIST SP 800-38D GCM (4-bit Shoup GHASH), RFC 3610 CCM/CCM_8, and RFC 3394 /
+   NIST SP 800-38D GCM (8-bit Shoup GHASH), RFC 3610 CCM/CCM_8, and RFC 3394 /
    5649 AES Key Wrap (docs/plans/lib/pki.md, M2).
 
    Note: Table-driven AES trades cache-timing isolation for ~5-10x speed in
@@ -259,12 +259,18 @@ struct
     in putW (off, w0); putW (off + 4, w1); putW (off + 8, w2); putW (off + 12, w3) end
 
   fun encryptBlockInto (k : key, src : Word8Array.array, dst : Word8Array.array) : unit =
-    let val (s0, s1, s2, s3) = loadArrWords (src, 0)
-    in storeArrWords (dst, 0, encryptWords (k, s0, s1, s2, s3)) end
+    if Word8Array.length src < 16 orelse Word8Array.length dst < 16 then
+      fail ("AES-BLOCK-LEN", "AES block buffer must be at least 16 bytes")
+    else
+      let val (s0, s1, s2, s3) = loadArrWords (src, 0)
+      in storeArrWords (dst, 0, encryptWords (k, s0, s1, s2, s3)) end
 
   fun decryptBlockInto (k : key, src : Word8Array.array, dst : Word8Array.array) : unit =
-    let val (s0, s1, s2, s3) = loadArrWords (src, 0)
-    in storeArrWords (dst, 0, decryptWords (k, s0, s1, s2, s3)) end
+    if Word8Array.length src < 16 orelse Word8Array.length dst < 16 then
+      fail ("AES-BLOCK-LEN", "AES block buffer must be at least 16 bytes")
+    else
+      let val (s0, s1, s2, s3) = loadArrWords (src, 0)
+      in storeArrWords (dst, 0, decryptWords (k, s0, s1, s2, s3)) end
 
   fun encryptBlock (k : key, plain16 : Word8Vector.vector) : Word8Vector.vector =
     if Word8Vector.length plain16 <> 16 then fail ("AES-BLOCK-LEN", "AES block must be 16 bytes")
@@ -462,43 +468,55 @@ struct
       in lp 0 end
 
   fun ctrCryptLE {key : key, initialCounter : IntInf.int, data : Word8Vector.vector} : Word8Vector.vector =
-    let
-      val n = Word8Vector.length data
-      val out = Word8Array.array (n, 0w0)
-      val ctr = Word8Array.array (16, 0w0)
-      val ks = Word8Array.array (16, 0w0)
-      fun loadCtr (v : IntInf.int) =
-        let
-          fun lp (16, _) = ()
-            | lp (i, x) =
-                (Word8Array.update (ctr, i, Word8.fromInt (IntInf.toInt (IntInf.andb (x, IntInf.fromInt 255))));
-                 lp (i + 1, IntInf.~>> (x, 0w8)))
-        in lp (0, v) end
-      fun incLE i =
-        if i = 16 then ()
-        else
-          let val v = Word8.+ (Word8Array.sub (ctr, i), 0w1)
-          in Word8Array.update (ctr, i, v); if v = 0w0 then incLE (i + 1) else () end
-      val () = loadCtr initialCounter
-      fun lp off =
-        if off >= n then Word8Array.vector out
-        else
+    if IntInf.< (initialCounter, IntInf.fromInt 0) then
+      fail ("AES-IV-LEN", "AES-CTR-LE initial counter must be non-negative")
+    else
+      let
+        val n = Word8Vector.length data
+        val out = Word8Array.array (n, 0w0)
+        val ctr = Word8Array.array (16, 0w0)
+        val ks = Word8Array.array (16, 0w0)
+        fun loadCtr (v : IntInf.int) =
           let
-            val () = encryptBlockInto (key, ctr, ks)
-            val take = Int.min (16, n - off)
-            fun xr i =
-              if i = take then ()
-              else (Word8Array.update (out, off + i, Word8.xorb (Word8Vector.sub (data, off + i), Word8Array.sub (ks, i))); xr (i + 1))
-          in xr 0; incLE 0; lp (off + 16) end
-    in lp 0 end
+            fun lp (16, _) = ()
+              | lp (i, x) =
+                  (Word8Array.update (ctr, i, Word8.fromInt (IntInf.toInt (IntInf.andb (x, IntInf.fromInt 255))));
+                   lp (i + 1, IntInf.~>> (x, 0w8)))
+          in lp (0, v) end
+        fun incLE i =
+          if i = 16 then ()
+          else
+            let val v = Word8.+ (Word8Array.sub (ctr, i), 0w1)
+            in Word8Array.update (ctr, i, v); if v = 0w0 then incLE (i + 1) else () end
+        val () = loadCtr initialCounter
+        fun lp off =
+          if off >= n then Word8Array.vector out
+          else
+            let
+              val () = encryptBlockInto (key, ctr, ks)
+              val take = Int.min (16, n - off)
+              fun xr i =
+                if i = take then ()
+                else (Word8Array.update (out, off + i, Word8.xorb (Word8Vector.sub (data, off + i), Word8Array.sub (ks, i))); xr (i + 1))
+            in xr 0; incLE 0; lp (off + 16) end
+      in lp 0 end
 
-  (* ---- NIST SP 800-38D AES-GCM with 4-bit Shoup GHASH Table ---- *)
+  (* ---- NIST SP 800-38D AES-GCM with 8-bit Shoup GHASH Table ---- *)
 
   val gcmR : Word64.word = 0wxe100000000000000
+  (* SP 800-38D section 5.2.1.1: max plaintext = (2^32 - 2) * 16 bytes; max IV/AAD = 2^61 - 1 bytes. *)
+  val gcmMaxMsgBytes : Word64.word = 0wx0000000FFFFFFFE0
+  val gcmMaxBitLenBytes : Word64.word = 0wx1FFFFFFFFFFFFFFF
 
   fun getU64BE (v : Word8Vector.vector, off : int) : Word64.word =
     let
       fun b k = Word64.<< (Word64.fromInt (Word8.toInt (Word8Vector.sub (v, off + k))), Word.fromInt ((7 - k) * 8))
+    in Word64.orb (Word64.orb (Word64.orb (b 0, b 1), Word64.orb (b 2, b 3)),
+                   Word64.orb (Word64.orb (b 4, b 5), Word64.orb (b 6, b 7))) end
+
+  fun getArrU64BE (arr : Word8Array.array, off : int) : Word64.word =
+    let
+      fun b k = Word64.<< (Word64.fromInt (Word8.toInt (Word8Array.sub (arr, off + k))), Word.fromInt ((7 - k) * 8))
     in Word64.orb (Word64.orb (Word64.orb (b 0, b 1), Word64.orb (b 2, b 3)),
                    Word64.orb (Word64.orb (b 4, b 5), Word64.orb (b 6, b 7))) end
 
@@ -510,84 +528,64 @@ struct
              lp (k + 1))
     in lp 0 end
 
-  fun gf128MulPair ((xh0, xl0) : Word64.word * Word64.word, (yh0, yl0) : Word64.word * Word64.word) : Word64.word * Word64.word =
+  (* 8-bit Shoup reduction table for 8-bit right shifts in GF(2^128) *)
+  val shoupRed8 : Word64.word vector = Vector.tabulate (256, fn i =>
     let
-      fun step (bit, zh, zl, vh, vl) =
-        if bit = 128 then (zh, zl)
-        else
-          let
-            val set =
-              if bit < 64 then Word64.andb (Word64.>> (xh0, Word.fromInt (63 - bit)), 0w1) <> 0w0
-              else Word64.andb (Word64.>> (xl0, Word.fromInt (127 - bit)), 0w1) <> 0w0
-            val (zh', zl') = if set then (Word64.xorb (zh, vh), Word64.xorb (zl, vl)) else (zh, zl)
-            val lsb = Word64.andb (vl, 0w1) <> 0w0
-            val vl' = Word64.orb (Word64.>> (vl, 0w1), Word64.<< (vh, 0w63))
-            val vh' = Word64.>> (vh, 0w1)
-            val vh'' = if lsb then Word64.xorb (vh', gcmR) else vh'
-          in step (bit + 1, zh', zl', vh'', vl') end
-    in step (0, 0w0, 0w0, yh0, yl0) end
-
-  (* 4-bit Shoup table: precompute H * i for i in 0..15 + reduction table for 4-bit right shifts *)
-  val shoupRed : Word64.word vector = Vector.tabulate (16, fn i =>
-    let
-      fun lp (0, x, acc) = acc
+      fun lp (0, _, acc) = acc
         | lp (k, x, acc) =
             let
               val bit = Word64.andb (x, 0w1) <> 0w0
               val acc' = if bit then Word64.xorb (acc, Word64.>> (gcmR, Word.fromInt (k - 1))) else acc
             in lp (k - 1, Word64.>> (x, 0w1), acc') end
-    in lp (4, Word64.fromInt i, 0w0) end)
+    in lp (8, Word64.fromInt i, 0w0) end)
 
   fun makeGhashTable (hVec : Word8Vector.vector) : (Word64.word * Word64.word) vector =
     let
       val h = (getU64BE (hVec, 0), getU64BE (hVec, 8))
-      val tbl = Array.array (16, (0w0 : Word64.word, 0w0 : Word64.word))
-      (* In GCM bit ordering, bit 0 is MSB (0x8000...): nibble value 8 = x^0 = 1, 4 = x^1, 2 = x^2, 1 = x^3 *)
-      val () = Array.update (tbl, 8, h)
+      val tbl = Array.array (256, (0w0 : Word64.word, 0w0 : Word64.word))
       fun mulX (vh, vl) =
         let
           val lsb = Word64.andb (vl, 0w1) <> 0w0
           val vl' = Word64.orb (Word64.>> (vl, 0w1), Word64.<< (vh, 0w63))
           val vh' = Word64.>> (vh, 0w1)
         in (if lsb then Word64.xorb (vh', gcmR) else vh', vl') end
-      val () = Array.update (tbl, 4, mulX (Array.sub (tbl, 8)))
-      val () = Array.update (tbl, 2, mulX (Array.sub (tbl, 4)))
-      val () = Array.update (tbl, 1, mulX (Array.sub (tbl, 2)))
-      fun fill i =
-        if i = 16 then ()
+      (* In GCM bit ordering, bit 7 (0x80) = x^0 * H, bit 6 (0x40) = x^1 * H, ..., bit 0 (0x01) = x^7 * H *)
+      fun fillPowers (bitPos, cur) =
+        if bitPos = 0 then ()
+        else (Array.update (tbl, bitPos, cur); fillPowers (bitPos div 2, mulX cur))
+      val () = fillPowers (128, h)
+      fun fillComb p2 =
+        if p2 >= 256 then ()
         else
           let
-            fun xorPair ((a, b), (c, d)) = (Word64.xorb (a, c), Word64.xorb (b, d))
-            val p0 = if IntInf.andb (IntInf.fromInt i, IntInf.fromInt 8) <> IntInf.fromInt 0 then Array.sub (tbl, 8) else (0w0, 0w0)
-            val p1 = if IntInf.andb (IntInf.fromInt i, IntInf.fromInt 4) <> IntInf.fromInt 0 then Array.sub (tbl, 4) else (0w0, 0w0)
-            val p2 = if IntInf.andb (IntInf.fromInt i, IntInf.fromInt 2) <> IntInf.fromInt 0 then Array.sub (tbl, 2) else (0w0, 0w0)
-            val p3 = if IntInf.andb (IntInf.fromInt i, IntInf.fromInt 1) <> IntInf.fromInt 0 then Array.sub (tbl, 1) else (0w0, 0w0)
-          in Array.update (tbl, i, xorPair (xorPair (p0, p1), xorPair (p2, p3))); fill (i + 1) end
-      val () = fill 0
+            val (ph, pl) = Array.sub (tbl, p2)
+            fun fillJ j =
+              if j = p2 then ()
+              else
+                let val (th, tl) = Array.sub (tbl, j)
+                in Array.update (tbl, p2 + j, (Word64.xorb (ph, th), Word64.xorb (pl, tl))); fillJ (j + 1) end
+          in fillJ 1; fillComb (p2 * 2) end
+      val () = fillComb 1
     in Array.vector tbl end
 
   fun ghashMul (tbl : (Word64.word * Word64.word) vector, (xh, xl) : Word64.word * Word64.word) : Word64.word * Word64.word =
     let
-      fun stepNibble (nib : int, zh : Word64.word, zl : Word64.word) =
-        let
-          val rem = Word64.toInt (Word64.andb (zl, 0wxF))
-          val zl' = Word64.orb (Word64.>> (zl, 0w4), Word64.<< (zh, 0w60))
-          val zh' = Word64.xorb (Word64.>> (zh, 0w4), Vector.sub (shoupRed, rem))
-          val (th, tl) = Vector.sub (tbl, nib)
-        in (Word64.xorb (zh', th), Word64.xorb (zl', tl)) end
-      fun walk64 (w : Word64.word, i, zh, zl) =
-        if i = 16 then (zh, zl)
+      fun walk64 (w : Word64.word, i : int, zh : Word64.word, zl : Word64.word) =
+        if i = 8 then (zh, zl)
         else
-          let val nib = Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt (4 * i)), 0wxF))
-              val (zh', zl') = stepNibble (nib, zh, zl)
-          in walk64 (w, i + 1, zh', zl') end
+          let
+            val byte = Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt (8 * i)), 0wxFF))
+            val rem = Word64.toInt (Word64.andb (zl, 0wxFF))
+            val zl' = Word64.orb (Word64.>> (zl, 0w8), Word64.<< (zh, 0w56))
+            val zh' = Word64.xorb (Word64.>> (zh, 0w8), Vector.sub (shoupRed8, rem))
+            val (th, tl) = Vector.sub (tbl, byte)
+          in walk64 (w, i + 1, Word64.xorb (zh', th), Word64.xorb (zl', tl)) end
       val (z1h, z1l) = walk64 (xl, 0, 0w0, 0w0)
     in walk64 (xh, 0, z1h, z1l) end
 
   fun ghashUpdateBytes (tbl, (yh0, yl0), data : Word8Vector.vector) : Word64.word * Word64.word =
     let
       val n = Word8Vector.length data
-      val tmp = Word8Array.array (16, 0w0)
       fun lp (off, yh, yl) =
         if off >= n then (yh, yl)
         else if off + 16 <= n then
@@ -598,17 +596,18 @@ struct
           in lp (off + 16, yh', yl') end
         else
           let
+            val tmp = Word8Array.array (16, 0w0)
             val rem = n - off
-            fun cp i = if i = 16 then () else (Word8Array.update (tmp, i, if i < rem then Word8Vector.sub (data, off + i) else 0w0); cp (i + 1))
+            fun cp i = if i = rem then () else (Word8Array.update (tmp, i, Word8Vector.sub (data, off + i)); cp (i + 1))
             val () = cp 0
-            val tv = Word8Array.vector tmp
-          in ghashMul (tbl, (Word64.xorb (yh, getU64BE (tv, 0)), Word64.xorb (yl, getU64BE (tv, 8)))) end
+          in ghashMul (tbl, (Word64.xorb (yh, getArrU64BE (tmp, 0)), Word64.xorb (yl, getArrU64BE (tmp, 8)))) end
     in lp (0, yh0, yl0) end
 
   fun gcmDeriveJ0 (tbl, iv : Word8Vector.vector) : Word8Vector.vector =
     let val ivLen = Word8Vector.length iv
     in
-      if ivLen = 0 then fail ("AES-IV-LEN", "AES-GCM IV must be non-empty")
+      if ivLen = 0 orelse Word64.> (Word64.fromInt ivLen, gcmMaxBitLenBytes) then
+        fail ("AES-IV-LEN", "AES-GCM IV length out of range")
       else if ivLen = 12 then
         Word8Vector.tabulate (16, fn i => if i < 12 then Word8Vector.sub (iv, i) else if i = 15 then 0w1 else 0w0)
       else
@@ -640,14 +639,13 @@ struct
         if off >= n then Word8Array.vector out
         else
           let
-            val () = encryptBlockInto (key_of k, cb, ks)
+            val () = encryptBlockInto (k, cb, ks)
             val take = Int.min (16, n - off)
             fun xr i =
               if i = take then ()
               else (Word8Array.update (out, off + i, Word8.xorb (Word8Vector.sub (data, off + i), Word8Array.sub (ks, i))); xr (i + 1))
           in xr 0; inc32 (); lp (off + 16) end
     in lp 0 end
-  and key_of k = k
 
   fun inc32Vec (v : Word8Vector.vector) : Word8Vector.vector =
     let
@@ -669,9 +667,8 @@ struct
       val sArr = Word8Array.array (16, 0w0)
       val () = putU64BE (sArr, 0, sh)
       val () = putU64BE (sArr, 8, sl)
-      val sVec = Word8Array.vector sArr
       val eJ0 = encryptBlock (k, j0)
-    in Word8Vector.tabulate (16, fn i => Word8.xorb (Word8Vector.sub (sVec, i), Word8Vector.sub (eJ0, i))) end
+    in Word8Vector.tabulate (16, fn i => Word8.xorb (Word8Array.sub (sArr, i), Word8Vector.sub (eJ0, i))) end
 
   type gcm_key = {aesKey : key, ghashTbl : (Word64.word * Word64.word) vector}
 
@@ -681,14 +678,21 @@ struct
     in {aesKey = k, ghashTbl = makeGhashTable h} end
 
   fun gcmEncryptWith {gcmKey = {aesKey, ghashTbl}, iv, aad, plaintext} =
-    let
-      val j0 = gcmDeriveJ0 (ghashTbl, iv)
-      val ct = gctr (aesKey, inc32Vec j0, plaintext)
-      val tag = gcmComputeTag (aesKey, ghashTbl, j0, aad, ct)
-    in {ciphertext = ct, tag = tag} end
+    if Word64.> (Word64.fromInt (Word8Vector.length plaintext), gcmMaxMsgBytes)
+       orelse Word64.> (Word64.fromInt (Word8Vector.length aad), gcmMaxBitLenBytes)
+    then fail ("AES-GCM-LEN", "AES-GCM plaintext or AAD exceeds SP 800-38D length limit")
+    else
+      let
+        val j0 = gcmDeriveJ0 (ghashTbl, iv)
+        val ct = gctr (aesKey, inc32Vec j0, plaintext)
+        val tag = gcmComputeTag (aesKey, ghashTbl, j0, aad, ct)
+      in {ciphertext = ct, tag = tag} end
 
   fun gcmDecryptWith {gcmKey = {aesKey, ghashTbl}, iv, aad, ciphertext, tag} =
     if Word8Vector.length tag <> 16 then fail ("AES-GCM-TAG", "AES-GCM tag must be 16 bytes")
+    else if Word64.> (Word64.fromInt (Word8Vector.length ciphertext), gcmMaxMsgBytes)
+            orelse Word64.> (Word64.fromInt (Word8Vector.length aad), gcmMaxBitLenBytes)
+    then fail ("AES-GCM-LEN", "AES-GCM ciphertext or AAD exceeds SP 800-38D length limit")
     else
       let
         val j0 = gcmDeriveJ0 (ghashTbl, iv)
@@ -711,8 +715,11 @@ struct
       val () = if nonceLen < 7 orelse nonceLen > 13 then fail ("AES-CCM-NONCE", "AES-CCM nonce must be 7..13 bytes") else ()
       val () = if tagLen < 4 orelse tagLen > 16 orelse tagLen mod 2 <> 0 then fail ("AES-CCM-TAGLEN", "AES-CCM tagLen must be even in 4..16") else ()
       val L = 15 - nonceLen
-      val maxMsg = if L >= 4 then 0x3FFFFFFF else IntInf.toInt (IntInf.<< (IntInf.fromInt 1, Word.fromInt (8 * L))) - 1
-      val () = if msgLen > maxMsg then fail ("AES-CCM-LEN", "AES-CCM message exceeds nonce length field capacity") else ()
+      val msgLen64 = Word64.fromInt msgLen
+      val () =
+        if L < 8 andalso Word64.>= (msgLen64, Word64.<< (0w1, Word.fromInt (8 * L))) then
+          fail ("AES-CCM-LEN", "AES-CCM message exceeds nonce length field capacity")
+        else ()
     in L end
 
   fun ccmCbcMac (k : key, nonce : Word8Vector.vector, aad : Word8Vector.vector, pt : Word8Vector.vector, tagLen : int, L : int) : Word8Vector.vector =
@@ -728,10 +735,12 @@ struct
       val () = Word8Array.update (b0, 0, flags)
       fun cpNonce i = if i = nLen then () else (Word8Array.update (b0, 1 + i, Word8Vector.sub (nonce, i)); cpNonce (i + 1))
       val () = cpNonce 0
-      fun putLen (i, v) =
+      fun putLen (i : int, v : Word64.word) =
         if i = 0 then ()
-        else (Word8Array.update (b0, 15 - (L - i), Word8.fromInt (v mod 256)); putLen (i - 1, v div 256))
-      val () = putLen (L, pLen)
+        else
+          (Word8Array.update (b0, 15 - (L - i), Word8.fromInt (Word64.toInt (Word64.andb (v, 0wxFF))));
+           putLen (i - 1, Word64.>> (v, 0w8)))
+      val () = putLen (L, Word64.fromInt pLen)
       val mac = Word8Array.array (16, 0w0)
       val () = encryptBlockInto (k, b0, mac)
 
@@ -754,16 +763,18 @@ struct
       val () =
         if aLen > 0 then
           let
+            val a64 = Word64.fromInt aLen
+            fun byteAt sh = Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (a64, sh), 0wxFF)))
             val hdr =
-              if aLen < 0xFF00 then
-                Word8Vector.fromList [Word8.fromInt (aLen div 256), Word8.fromInt (aLen mod 256)]
+              if Word64.< (a64, 0wxFF00) then
+                Word8Vector.fromList [byteAt 0w8, byteAt 0w0]
+              else if Word64.< (a64, 0wx100000000) then
+                Word8Vector.fromList [0wxFF, 0wxFE, byteAt 0w24, byteAt 0w16, byteAt 0w8, byteAt 0w0]
               else
                 Word8Vector.fromList [
-                  0wxFF, 0wxFE,
-                  Word8.fromInt ((aLen div 16777216) mod 256),
-                  Word8.fromInt ((aLen div 65536) mod 256),
-                  Word8.fromInt ((aLen div 256) mod 256),
-                  Word8.fromInt (aLen mod 256)]
+                  0wxFF, 0wxFF,
+                  byteAt 0w56, byteAt 0w48, byteAt 0w40, byteAt 0w32,
+                  byteAt 0w24, byteAt 0w16, byteAt 0w8, byteAt 0w0]
           in feedMacBytes (Word8Vector.concat [hdr, aad]) end
         else ()
       val () = feedMacBytes pt
@@ -841,11 +852,10 @@ struct
                   val () = putU64BE (buf, 0, !aRef)
                   val () = putU64BE (buf, 8, Array.sub (blocks, i))
                   val () = encryptBlockInto (kek, buf, out)
-                  val ov = Word8Array.vector out
                   val t = Word64.fromInt (n * j + i + 1)
                 in
-                  aRef := Word64.xorb (getU64BE (ov, 0), t);
-                  Array.update (blocks, i, getU64BE (ov, 8));
+                  aRef := Word64.xorb (getArrU64BE (out, 0), t);
+                  Array.update (blocks, i, getArrU64BE (out, 8));
                   inner (i + 1)
                 end
           in inner 0; outer (j + 1) end
@@ -876,10 +886,9 @@ struct
                   val () = putU64BE (buf, 0, Word64.xorb (!aRef, t))
                   val () = putU64BE (buf, 8, Array.sub (blocks, i))
                   val () = decryptBlockInto (kek, buf, out)
-                  val ov = Word8Array.vector out
                 in
-                  aRef := getU64BE (ov, 0);
-                  Array.update (blocks, i, getU64BE (ov, 8));
+                  aRef := getArrU64BE (out, 0);
+                  Array.update (blocks, i, getArrU64BE (out, 8));
                   inner (i - 1)
                 end
           in inner (n - 1); outer (j - 1) end
@@ -908,7 +917,10 @@ struct
   fun keyWrapPad {kek, plaintext} =
     let
       val mLen = Word8Vector.length plaintext
-      val () = if mLen < 1 then fail ("AES-KWP-LEN", "AES-KWP plaintext must be non-empty") else ()
+      val () =
+        if mLen < 1 orelse Word64.> (Word64.fromInt mLen, 0wxFFFFFFFF) then
+          fail ("AES-KWP-LEN", "AES-KWP plaintext length must be in 1..2^32-1")
+        else ()
       val aiv = Word64.orb (0wxA65959A600000000, Word64.fromInt mLen)
       val padLen = (8 - (mLen mod 8)) mod 8
       val padded = Word8Vector.tabulate (mLen + padLen, fn i => if i < mLen then Word8Vector.sub (plaintext, i) else 0w0)
@@ -935,19 +947,29 @@ struct
           let val blk = decryptBlock (kek, ciphertext)
           in (getU64BE (blk, 0), Word8VectorSlice.vector (Word8VectorSlice.slice (blk, 8, SOME 8))) end
         else kwUnwrapCore (kek, ciphertext)
+      (* Constant-time validation of RFC 5649 AIV prefix, length range, and zero padding *)
       val prefix = Word64.>> (aiv, 0w32)
-      val mLen = Word64.toInt (Word64.andb (aiv, 0wxFFFFFFFF))
+      val prefDiff = Word64.xorb (prefix, 0wxA65959A6)
+      val prefBad = Word64.>> (Word64.orb (prefDiff, Word64.- (0w0, prefDiff)), 0w63)
+      val mLen64 = Word64.andb (aiv, 0wxFFFFFFFF)
       val pLen = Word8Vector.length padded
-      val padLen = pLen - mLen
-      val () =
-        if prefix <> 0wxA65959A6 orelse mLen < 1 orelse padLen < 0 orelse padLen > 7 then
-          fail ("AES-KWP-TAG", "AES-KWP integrity check failed")
-        else ()
-      val padZero =
-        let fun check i = i >= pLen orelse (Word8Vector.sub (padded, i) = 0w0 andalso check (i + 1))
-        in check mLen end
+      val diff64 = Word64.- (Word64.fromInt pLen, mLen64)
+      val diffHi = Word64.>> (diff64, 0w3)
+      val rangeBad = Word64.>> (Word64.orb (diffHi, Word64.- (0w0, diffHi)), 0w63)
+      val padLen32 = Word32.fromInt (Word64.toInt (Word64.andb (diff64, 0w7)))
+      fun checkPad (i, badAcc) =
+        if i = 7 then badAcc
+        else
+          let
+            val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (padded, pLen - 1 - i)))
+            val inPad = ConstantTime.lessThanU32 (Word32.fromInt i, padLen32)
+            val mask = Word32.- (0w0, inPad)
+          in checkPad (i + 1, Word32.orb (badAcc, Word32.andb (mask, b))) end
+      val padBytesBad = Word64.fromInt (ConstantTime.isNonZeroInt (Word32.toInt (checkPad (0, 0w0))))
+      val anyBad = Word64.orb (prefBad, Word64.orb (rangeBad, padBytesBad))
     in
-      if padZero then Word8VectorSlice.vector (Word8VectorSlice.slice (padded, 0, SOME mLen))
-      else fail ("AES-KWP-TAG", "AES-KWP non-zero padding bytes")
+      if anyBad = 0w0 then
+        Word8VectorSlice.vector (Word8VectorSlice.slice (padded, 0, SOME (pLen - Word32.toInt padLen32)))
+      else fail ("AES-KWP-TAG", "AES-KWP integrity check failed")
     end
 end

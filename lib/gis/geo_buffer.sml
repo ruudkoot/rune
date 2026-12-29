@@ -41,9 +41,10 @@ struct
              E.fail (E.InvalidGeometry, "mitre limit must be non-negative and finite")
            else ()
        | _ => ();
-     if #quadrantSegments ps * 4 > #maxBufferSegments lim then
+     if #quadrantSegments ps > #maxBufferSegments lim div 4 then
        E.failDetail (E.LimitExceeded, "maxBufferSegments exceeded",
-         Int.toString (#quadrantSegments ps * 4) ^ " > " ^ Int.toString (#maxBufferSegments lim))
+         IntInf.toString (IntInf.* (IntInf.fromInt (#quadrantSegments ps), IntInf.fromInt 4))
+         ^ " > " ^ Int.toString (#maxBufferSegments lim))
      else ())
 
   fun polyFromOpenCCW (pts : Geom2d.point list) : G.t =
@@ -64,6 +65,7 @@ struct
       else
         let
           val v = Vector.fromList pts
+          val p0 = Vector.sub (v, 0)
           fun area2 i acc =
             if i >= n then acc
             else
@@ -71,7 +73,7 @@ struct
                 val a = Vector.sub (v, i)
                 val b = Vector.sub (v, (i + 1) mod n)
               in
-                area2 (i + 1) (acc + (#x a * #y b - #x b * #y a))
+                area2 (i + 1) (acc + ((#x a - #x p0) * (#y b - #y p0) - (#x b - #x p0) * (#y a - #y p0)))
               end
           val a2 = area2 0 0.0
         in
@@ -114,7 +116,8 @@ struct
       val clampedDot = Real.max (~1.0, Real.min (1.0, dot))
       val ang = Math.acos clampedDot
     in
-      if ang <= 1.0e~9 then []
+      if samePt (p1, p2) then []
+      else if ang <= 1.0e~9 then orientCCW [v, p1, p2]
       else
         case join of
           JoinBevel => orientCCW [v, p1, p2]
@@ -124,8 +127,11 @@ struct
               val a0 = Math.atan2 (#y o1, #x o1)
               val sweep = if cross >= 0.0 then ang else ~ang
               val arcPts = List.tabulate (steps + 1, fn i =>
-                let val a = a0 + sweep * (Real.fromInt i / Real.fromInt steps)
-                in Geom2d.pt (#x v + d * Math.cos a, #y v + d * Math.sin a) end)
+                if i = 0 then p1
+                else if i = steps then p2
+                else
+                  let val a = a0 + sweep * (Real.fromInt i / Real.fromInt steps)
+                  in Geom2d.pt (#x v + d * Math.cos a, #y v + d * Math.sin a) end)
             in
               orientCCW (v :: arcPts)
             end
@@ -173,14 +179,19 @@ struct
     let
       val nSteps = Int.max (2, 2 * qSegs)
       val baseAng = Math.atan2 (#y dir, #x dir) - 0.5 * Math.pi
+      val pStart = Geom2d.pt (#x v + d * #y dir, #y v - d * #x dir)
+      val pEnd = Geom2d.pt (#x v - d * #y dir, #y v + d * #x dir)
       val pts = List.tabulate (nSteps + 1, fn i =>
-        let val a = baseAng + Math.pi * (Real.fromInt i / Real.fromInt nSteps)
-        in Geom2d.pt (#x v + d * Math.cos a, #y v + d * Math.sin a) end)
+        if i = 0 then pStart
+        else if i = nSteps then pEnd
+        else
+          let val a = baseAng + Math.pi * (Real.fromInt i / Real.fromInt nSteps)
+          in Geom2d.pt (#x v + d * Math.cos a, #y v + d * Math.sin a) end)
     in
-      orientCCW pts
+      orientCCW (v :: pts)
     end
 
-  fun cleanSeq (pts : Geom2d.point vector) : Geom2d.point list =
+  fun cleanSeqEps (eps : real, pts : Geom2d.point vector) : Geom2d.point list =
     let
       val n = Vector.length pts
       fun go (i, acc) =
@@ -192,7 +203,10 @@ struct
             else
               case acc of
                 [] => go (i + 1, [p])
-              | prev :: _ => if samePt (prev, p) then go (i + 1, acc) else go (i + 1, p :: acc)
+              | prev :: _ =>
+                  if samePt (prev, p) orelse (eps > 0.0 andalso Geom2d.dist (prev, p) <= eps) then
+                    go (i + 1, acc)
+                  else go (i + 1, p :: acc)
           end
     in
       go (0, [])
@@ -209,11 +223,14 @@ struct
           val n = Vector.length arr
           val nSegs = if isClosed then n else n - 1
           val qSegs = #quadrantSegments ps
-          val estSegs = nSegs * (4 + 2 * qSegs)
+          val estSegs =
+            IntInf.* (IntInf.fromInt nSegs,
+              IntInf.+ (IntInf.fromInt 4, IntInf.* (IntInf.fromInt 2, IntInf.fromInt qSegs)))
+          val maxSegs = IntInf.fromInt (#maxBufferSegments lim)
           val _ =
-            if estSegs > #maxBufferSegments lim then
+            if IntInf.> (estSegs, maxSegs) then
               E.failDetail (E.LimitExceeded, "maxBufferSegments exceeded",
-                Int.toString estSegs ^ " > " ^ Int.toString (#maxBufferSegments lim))
+                IntInf.toString estSegs ^ " > " ^ Int.toString (#maxBufferSegments lim))
             else ()
           val pieces = ref ([] : G.t list)
           fun addPiece ringPts =
@@ -227,9 +244,9 @@ struct
               val b = Vector.sub (arr, (i + 1) mod n)
               val dx = #x b - #x a
               val dy = #y b - #y a
-              val l = Math.sqrt (dx * dx + dy * dy)
+              val l = Geom2d.dist (a, b)
             in
-              if l <= 1.0e~15 then (a, b, Geom2d.pt (1.0, 0.0), false)
+              if not (Real.isFinite l) orelse l <= 0.0 then (a, b, Geom2d.pt (1.0, 0.0), false)
               else (a, b, Geom2d.pt (dx / l, dy / l), true)
             end)
 
@@ -293,8 +310,17 @@ struct
                     val p1 = Geom2d.pt (#x sb - d * nx, #y sb - d * ny)
                     val p2 = Geom2d.pt (#x sb + d * nx, #y sb + d * ny)
                     val p3 = Geom2d.pt (#x sa + d * nx, #y sa + d * ny)
+                    val ring =
+                      if Real.== (extStart, 0.0) andalso Real.== (extEnd, 0.0) then
+                        [p0, p1, sb, p2, p3, sa]
+                      else if Real.== (extStart, 0.0) then
+                        [p0, p1, p2, p3, sa]
+                      else if Real.== (extEnd, 0.0) then
+                        [p0, p1, sb, p2, p3]
+                      else
+                        [p0, p1, p2, p3]
                   in
-                    addPiece [p0, p1, p2, p3]
+                    addPiece ring
                   end) segDirs
 
               val () =
@@ -365,15 +391,17 @@ struct
             end
         end
 
-  fun ringToClosedOpen (r : G.coord vector) : Geom2d.point list =
+  fun ringToClosedOpenEps (eps : real, r : G.coord vector) : Geom2d.point list =
     let
-      val pts = cleanSeq (Vector.map G.toGeom2dPoint r)
+      val pts = cleanSeqEps (eps, Vector.map G.toGeom2dPoint r)
     in
       case pts of
         first :: _ :: _ =>
           let
             fun dropLast [] = []
-              | dropLast [x] = if samePt (x, first) then [] else [x]
+              | dropLast [x] =
+                  if samePt (x, first) orelse (eps > 0.0 andalso Geom2d.dist (x, first) <= eps) then []
+                  else [x]
               | dropLast (x :: xs) = x :: dropLast xs
           in
             dropLast pts
@@ -383,6 +411,7 @@ struct
 
   fun bufferShifted (lim : L.limits, ps : params, dist : real, g : G.t) : G.t =
     let
+      val eps = 1.0e~15 * Real.abs dist
       fun bufAtomic gm : G.t =
         case gm of
           G.Point NONE => G.empty G.XY (G.Polygon NONE)
@@ -399,31 +428,37 @@ struct
                 O.cascadedUnionWith lim (Vector.fromList pcs)
               end
         | G.LineString cs =>
-            if not (#singleSided ps) andalso dist <= 0.0 then G.empty G.XY (G.Polygon NONE)
+            if Real.== (dist, 0.0) orelse (not (#singleSided ps) andalso dist < 0.0) then
+              G.empty G.XY (G.Polygon NONE)
             else
               let
-                val pts = cleanSeq (Vector.map G.toGeom2dPoint cs)
+                val pts = cleanSeqEps (eps, Vector.map G.toGeom2dPoint cs)
                 val isClosed =
                   case pts of
-                    p0 :: _ :: _ :: _ => samePt (p0, List.last pts)
+                    p0 :: _ :: _ :: _ =>
+                      let val lastP = List.last pts
+                      in samePt (p0, lastP) orelse (eps > 0.0 andalso Geom2d.dist (p0, lastP) <= eps) end
                   | _ => false
-                val clean = if isClosed then ringToClosedOpen cs else pts
+                val clean = if isClosed then ringToClosedOpenEps (eps, cs) else pts
                 val pcs = bufferPolylinePieces (lim, ps, dist, isClosed, clean)
               in
                 O.cascadedUnionWith lim (Vector.fromList pcs)
               end
         | G.MultiLineString ls =>
-            if not (#singleSided ps) andalso dist <= 0.0 then G.empty G.XY (G.Polygon NONE)
+            if Real.== (dist, 0.0) orelse (not (#singleSided ps) andalso dist < 0.0) then
+              G.empty G.XY (G.Polygon NONE)
             else
               let
                 val pcs = Vector.foldr (fn (cs, acc) =>
                   let
-                    val pts = cleanSeq (Vector.map G.toGeom2dPoint cs)
+                    val pts = cleanSeqEps (eps, Vector.map G.toGeom2dPoint cs)
                     val isClosed =
                       case pts of
-                        p0 :: _ :: _ :: _ => samePt (p0, List.last pts)
+                        p0 :: _ :: _ :: _ =>
+                          let val lastP = List.last pts
+                          in samePt (p0, lastP) orelse (eps > 0.0 andalso Geom2d.dist (p0, lastP) <= eps) end
                       | _ => false
-                    val clean = if isClosed then ringToClosedOpen cs else pts
+                    val clean = if isClosed then ringToClosedOpenEps (eps, cs) else pts
                   in
                     bufferPolylinePieces (lim, ps, dist, isClosed, clean) @ acc
                   end) [] ls
@@ -439,9 +474,13 @@ struct
                 if #singleSided ps then G.empty G.XY (G.Polygon NONE) else gPoly
               else
                 let
+                  val normPoly =
+                    case #geom gPoly of
+                      G.Polygon (SOME np) => np
+                    | _ => poly
                   val ringPtsList =
-                    ringToClosedOpen (#exterior poly)
-                    :: Vector.foldr (fn (h, acc) => ringToClosedOpen h :: acc) [] (#holes poly)
+                    ringToClosedOpenEps (eps, #exterior normPoly)
+                    :: Vector.foldr (fn (h, acc) => ringToClosedOpenEps (eps, h) :: acc) [] (#holes normPoly)
                   val absD = Real.abs dist
                   val ringBufParams = {
                     quadrantSegments = #quadrantSegments ps,
@@ -449,18 +488,41 @@ struct
                     join = #join ps,
                     singleSided = false
                   }
-                  val ringPieces =
-                    if #singleSided ps then
-                      List.foldr (fn (rPts, acc) =>
-                        bufferPolylinePieces (lim, ps, dist, true, rPts) @ acc) [] ringPtsList
-                    else
-                      List.foldr (fn (rPts, acc) =>
-                        bufferPolylinePieces (lim, ringBufParams, absD, true, rPts) @ acc) [] ringPtsList
-                  val ringBuf = O.cascadedUnionWith lim (Vector.fromList ringPieces)
+                  val outwardParams = {
+                    quadrantSegments = #quadrantSegments ps,
+                    cap = CapFlat,
+                    join = #join ps,
+                    singleSided = true
+                  }
                 in
-                  if #singleSided ps then ringBuf
-                  else if dist > 0.0 then O.unionWith lim (gPoly, ringBuf)
-                  else O.differenceWith lim (gPoly, ringBuf)
+                  if #singleSided ps then
+                    let
+                      val ringPieces =
+                        List.foldr (fn (rPts, acc) =>
+                          bufferPolylinePieces (lim, ps, dist, true, rPts) @ acc) [] ringPtsList
+                    in
+                      O.cascadedUnionWith lim (Vector.fromList ringPieces)
+                    end
+                  else if dist > 0.0 then
+                    (* For normalized CCW exterior and CW holes, the right side (~dist) is
+                       always outward into the exterior or inward into holes, tiling cleanly
+                       along bit-identical opposite edges with gPoly and its outer join sectors. *)
+                    let
+                      val ringPieces =
+                        List.foldr (fn (rPts, acc) =>
+                          bufferPolylinePieces (lim, outwardParams, ~dist, true, rPts) @ acc) [] ringPtsList
+                    in
+                      O.cascadedUnionWith lim (Vector.fromList (gPoly :: ringPieces))
+                    end
+                  else
+                    let
+                      val ringPieces =
+                        List.foldr (fn (rPts, acc) =>
+                          bufferPolylinePieces (lim, ringBufParams, absD, true, rPts) @ acc) [] ringPtsList
+                      val ringBuf = O.cascadedUnionWith lim (Vector.fromList ringPieces)
+                    in
+                      O.differenceWith lim (gPoly, ringBuf)
+                    end
                 end
             end
         | G.MultiPolygon polyVec =>
@@ -495,15 +557,21 @@ struct
         NONE => G.make srid G.XY (G.Polygon NONE)
       | SOME b =>
           let
-            val ox = #minX b
-            val oy = #minY b
-            val shifted = G.transformCoords (fn c =>
-              G.xy (#x c - ox, #y c - oy)) (G.withSrid NONE g)
-            val res = bufferShifted (lim, ps, dist, shifted)
-            val unshifted = G.transformCoords (fn c =>
-              G.xy (#x c + ox, #y c + oy)) res
+            val ox = 0.5 * #minX b + 0.5 * #maxX b
+            val oy = 0.5 * #minY b + 0.5 * #maxY b
           in
-            G.withSrid srid unshifted
+            if Real.abs ox > 1024.0 orelse Real.abs oy > 1024.0 then
+              let
+                val shifted = G.transformCoords (fn c =>
+                  G.xy (#x c - ox, #y c - oy)) (G.withSrid NONE g)
+                val res = bufferShifted (lim, ps, dist, shifted)
+                val unshifted = G.transformCoords (fn c =>
+                  G.xy (#x c + ox, #y c + oy)) res
+              in
+                G.withSrid srid unshifted
+              end
+            else
+              G.withSrid srid (bufferShifted (lim, ps, dist, G.withSrid NONE g))
           end
     end
 

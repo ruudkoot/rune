@@ -42,6 +42,19 @@ struct
   fun clamp (x : real, lo : real, hi : real) : real =
     if x < lo then lo else if x > hi then hi else x
 
+  (* Total descending score ordering placing NaN strictly after all non-NaN scores. *)
+  fun compareScoreDesc (a : real, b : real) : order =
+    case (Real.isNan a, Real.isNan b) of
+      (true, true) => EQUAL
+    | (true, false) => GREATER
+    | (false, true) => LESS
+    | (false, false) => Real.compare (b, a)
+
+  fun scoresTie (a : real, b : real) : bool =
+    (Real.isNan a andalso Real.isNan b) orelse Real.== (a, b)
+
+  val maxSearchEvals : int = 1000000
+
   fun checkUniqueNames (what : string, names : string list) : unit =
     let
       fun lp ([], _) = ()
@@ -118,17 +131,21 @@ struct
 
   fun cartesianGrid (paramGrid : (string * param_value list) list) : param_row list =
     let
+      val cap = IntInf.fromInt maxSearchEvals
+      val totalProd =
+        List.foldl (fn ((_, vals), acc) =>
+          let val next = IntInf.* (acc, IntInf.fromInt (List.length vals))
+          in
+            if IntInf.> (next, cap) then
+              MlError.fail (MlError.LimitExceeded,
+                "gridSearch Cartesian product exceeds limit")
+            else next
+          end) (IntInf.fromInt 1) paramGrid
+      val _ = totalProd
       fun build [] = [[]]
         | build ((nm, vals) :: rest) =
             let
               val tails = build rest
-              val total = IntInf.* (IntInf.fromInt (List.length vals), IntInf.fromInt (List.length tails))
-              val () =
-                if total > IntInf.fromInt 1000000 then
-                  MlError.fail (MlError.LimitExceeded,
-                    "gridSearch Cartesian product exceeds limit")
-                else
-                  ()
             in
               List.concat (List.map (fn v =>
                 List.map (fn t => (nm, v) :: t) tails) vals)
@@ -156,7 +173,7 @@ struct
         if Real.== (lo, hi) then (ParamReal lo, g)
         else
           let val (u, g') = Random.real g
-          in (ParamReal (lo + u * (hi - lo)), g') end
+          in (ParamReal (clamp (lo * (1.0 - u) + hi * u, lo, hi)), g') end
     | LogUniform (lo, hi) =>
         if Real.== (lo, hi) then (ParamReal lo, g)
         else
@@ -218,7 +235,7 @@ struct
           val si = #meanScore (Array.sub (evalArr, i))
           val sj = #meanScore (Array.sub (evalArr, j))
         in
-          case Real.compare (sj, si) of
+          case compareScoreDesc (si, sj) of
             EQUAL => Int.compare (i, j)
           | ord => ord
         end) idxArr
@@ -238,7 +255,7 @@ struct
                       val sCur = #meanScore (Array.sub (evalArr, idx))
                       val sPrev = #meanScore (Array.sub (evalArr, prevIdx))
                     in
-                      if Real.== (sCur, sPrev) then Array.sub (ranks, prevIdx)
+                      if scoresTie (sCur, sPrev) then Array.sub (ranks, prevIdx)
                       else pos + 1
                     end
               in
@@ -350,6 +367,8 @@ struct
       val () =
         if nIter < 1 then
           MlError.fail (MlError.InvalidConfig, "nIter must be >= 1")
+        else if nIter > maxSearchEvals then
+          MlError.fail (MlError.LimitExceeded, "nIter exceeds search evaluation limit")
         else
           ()
       val _ = MlMatrix.validateDense2d {allowNaN = true} x
@@ -365,6 +384,8 @@ struct
       val () =
         if nIter < 1 then
           MlError.fail (MlError.InvalidConfig, "nIter must be >= 1")
+        else if nIter > maxSearchEvals then
+          MlError.fail (MlError.LimitExceeded, "nIter exceeds search evaluation limit")
         else
           ()
       val _ = MlMatrix.validateDense2d {allowNaN = true} x
@@ -398,6 +419,13 @@ struct
   fun subsampleTrainFoldClass (yVec : Int64.int vector, train : Tensor.i64, m : int,
                                g0 : Random.gen) : Tensor.i64 * Random.gen =
     let
+      val nSamples = Vector.length yVec
+      val () =
+        case Tensor.shape train of
+          [_] => ()
+        | s =>
+            MlError.fail (MlError.ShapeMismatch,
+              "train fold indices must be 1-D, got rank " ^ Int.toString (List.length s))
       val tv = Tensor.toVector train
       val nTr = Vector.length tv
     in
@@ -428,7 +456,17 @@ struct
                 else
                   let
                     val rowIdx = Vector.sub (tv, i)
-                    val ci = findClass (Vector.sub (yVec, Int64.toInt rowIdx))
+                    val iv =
+                      Int64.toInt rowIdx
+                      handle Overflow =>
+                        MlError.fail (MlError.InvalidInput, "train fold index overflows int")
+                    val () =
+                      if iv < 0 orelse iv >= nSamples then
+                        MlError.fail (MlError.InvalidInput,
+                          "train fold index " ^ Int.toString iv ^
+                          " out of [0, " ^ Int.toString nSamples ^ ")")
+                      else ()
+                    val ci = findClass (Vector.sub (yVec, iv))
                   in
                     Array.update (buckets, ci, rowIdx :: Array.sub (buckets, ci));
                     lp (i + 1)
@@ -572,9 +610,10 @@ struct
             if nAlive <= 1 then nSamples
             else
               let
-                val raw = Real.round (Real.fromInt mr * Math.pow (factor, Real.fromInt r))
+                val prod = Real.fromInt mr * Math.pow (factor, Real.fromInt r)
               in
-                Int.min (nSamples, Int.max (mr, raw))
+                if not (Real.isFinite prod) orelse prod >= Real.fromInt nSamples then nSamples
+                else Int.max (mr, Real.round prod)
               end
           val cvR = buildSubsampledCv (yOpt, cv, nSamples, resR, seed + Word64.fromInt (r * 997 + 17))
           val scoredIds = List.map (fn cid =>
@@ -591,7 +630,7 @@ struct
               (cid, #meanScore ev)
             end) aliveIds
           val sorted = ListSort.sort (fn ((id1, s1), (id2, s2)) =>
-            case Real.compare (s2, s1) of
+            case compareScoreDesc (s1, s2) of
               EQUAL => Int.compare (id1, id2)
             | ord => ord) scoredIds
         in
@@ -599,7 +638,7 @@ struct
             List.map #1 sorted
           else
             let
-              val keepK = Int.max (1, Real.floor (Real.fromInt nAlive / factor))
+              val keepK = Int.max (1, Int.min (nAlive - 1, Real.floor (Real.fromInt nAlive / factor)))
               val survivors = List.take (List.map #1 sorted, keepK)
             in
               roundLoop (r + 1, survivors)
@@ -620,7 +659,7 @@ struct
         in
           case Int.compare (#resource ej, #resource ei) of
             EQUAL =>
-              (case Real.compare (#meanScore ej, #meanScore ei) of
+              (case compareScoreDesc (#meanScore ei, #meanScore ej) of
                  EQUAL => Int.compare (i, j)
                | ord => ord)
           | ord => ord
@@ -642,7 +681,7 @@ struct
                       val ePrev = valOf (Array.sub (latestRec, prevIdx))
                     in
                       if #resource eCur = #resource ePrev
-                         andalso Real.== (#meanScore eCur, #meanScore ePrev) then
+                         andalso scoresTie (#meanScore eCur, #meanScore ePrev) then
                         Array.sub (ranks, prevIdx)
                       else
                         pos + 1
@@ -702,6 +741,8 @@ struct
       val () =
         if nCandidates < 1 then
           MlError.fail (MlError.InvalidConfig, "nCandidates must be >= 1")
+        else if nCandidates > maxSearchEvals then
+          MlError.fail (MlError.LimitExceeded, "nCandidates exceeds search evaluation limit")
         else
           ()
       val (n, _) = MlMatrix.validateDense2d {allowNaN = true} x
@@ -752,6 +793,8 @@ struct
       val () =
         if nCandidates < 1 then
           MlError.fail (MlError.InvalidConfig, "nCandidates must be >= 1")
+        else if nCandidates > maxSearchEvals then
+          MlError.fail (MlError.LimitExceeded, "nCandidates exceeds search evaluation limit")
         else
           ()
       val (n, _) = MlMatrix.validateDense2d {allowNaN = true} x
@@ -783,29 +826,37 @@ struct
 
   type param_space = {
     specs : (string * param_encoder) list,
-    dim : int
+    dim : int,
+    isChoiceDim : bool vector
   }
 
   fun buildParamSpace (paramDists : (string * param_dist) list) : param_space =
     let
-      fun loop ([], dAcc, accRev) = {specs = List.rev accRev, dim = dAcc}
-        | loop ((nm, dist) :: rest, dAcc, accRev) =
+      fun pushBool (0, _, acc) = acc
+        | pushBool (k, b, acc) = pushBool (k - 1, b, b :: acc)
+      fun loop ([], dAcc, accRev, maskRev) =
+            {specs = List.rev accRev, dim = dAcc, isChoiceDim = Vector.fromList (List.rev maskRev)}
+        | loop ((nm, dist) :: rest, dAcc, accRev, maskRev) =
             (case dist of
-               Choice [v] => loop (rest, dAcc, (nm, EncFixed v) :: accRev)
+               Choice [v] => loop (rest, dAcc, (nm, EncFixed v) :: accRev, maskRev)
              | Choice vs =>
-                 let val vvec = Vector.fromList vs
-                 in loop (rest, dAcc + Vector.length vvec, (nm, EncChoice vvec) :: accRev) end
+                 let
+                   val vvec = Vector.fromList vs
+                   val k = Vector.length vvec
+                 in
+                   loop (rest, dAcc + k, (nm, EncChoice vvec) :: accRev, pushBool (k, true, maskRev))
+                 end
              | IntRange (lo, hi) =>
-                 if lo = hi then loop (rest, dAcc, (nm, EncFixed (ParamInt lo)) :: accRev)
-                 else loop (rest, dAcc + 1, (nm, EncInt (lo, hi)) :: accRev)
+                 if lo = hi then loop (rest, dAcc, (nm, EncFixed (ParamInt lo)) :: accRev, maskRev)
+                 else loop (rest, dAcc + 1, (nm, EncInt (lo, hi)) :: accRev, false :: maskRev)
              | Uniform (lo, hi) =>
-                 if Real.== (lo, hi) then loop (rest, dAcc, (nm, EncFixed (ParamReal lo)) :: accRev)
-                 else loop (rest, dAcc + 1, (nm, EncUniform (lo, hi)) :: accRev)
+                 if Real.== (lo, hi) then loop (rest, dAcc, (nm, EncFixed (ParamReal lo)) :: accRev, maskRev)
+                 else loop (rest, dAcc + 1, (nm, EncUniform (lo, hi)) :: accRev, false :: maskRev)
              | LogUniform (lo, hi) =>
-                 if Real.== (lo, hi) then loop (rest, dAcc, (nm, EncFixed (ParamReal lo)) :: accRev)
-                 else loop (rest, dAcc + 1, (nm, EncLogUniform (lo, hi)) :: accRev))
+                 if Real.== (lo, hi) then loop (rest, dAcc, (nm, EncFixed (ParamReal lo)) :: accRev, maskRev)
+                 else loop (rest, dAcc + 1, (nm, EncLogUniform (lo, hi)) :: accRev, false :: maskRev))
     in
-      loop (paramDists, 0, [])
+      loop (paramDists, 0, [], [])
     end
 
   (* Decodes a `[0, 1]^d` vector into a concrete `param_row` and its canonical `[0, 1]^d` encoding. *)
@@ -838,10 +889,12 @@ struct
             | EncInt (lo, hi) =>
                 let
                   val u = clamp (RealVector.sub (uVec, off), 0.0, 1.0)
-                  val span = hi - lo + 1
-                  val idx = Int.min (span - 1, Real.floor (u * Real.fromInt span))
-                  val iv = lo + Int.max (0, idx)
-                  val uCanon = (Real.fromInt (iv - lo) + 0.5) / Real.fromInt span
+                  val loR = Real.fromInt lo
+                  val hiR = Real.fromInt hi
+                  val spanReal = hiR - loR + 1.0
+                  val raw = Real.floor (clamp (loR + u * spanReal, loR, hiR))
+                  val iv = Int.max (lo, Int.min (hi, raw))
+                  val uCanon = ((Real.fromInt iv - loR) + 0.5) / spanReal
                 in
                   RealArray.update (canon, off, uCanon);
                   lp (rest, off + 1, (nm, ParamInt iv) :: accRev)
@@ -851,7 +904,7 @@ struct
                   val u = clamp (RealVector.sub (uVec, off), 0.0, 1.0)
                 in
                   RealArray.update (canon, off, u);
-                  lp (rest, off + 1, (nm, ParamReal (lo + u * (hi - lo))) :: accRev)
+                  lp (rest, off + 1, (nm, ParamReal (clamp (lo * (1.0 - u) + hi * u, lo, hi))) :: accRev)
                 end
             | EncLogUniform (lo, hi) =>
                 let
@@ -1044,7 +1097,6 @@ struct
         alpha : RealVector.vector,
         kInv : RealVector.vector,
         constVal : real,
-        noiseVal : real,
         invLenSq : RealVector.vector,
         yMean : real,
         yStd : real,
@@ -1055,75 +1107,92 @@ struct
       : acq_surrogate =
     let
       val n = Tensor.dim (xMat, 0)
-      val yRv = Tensor.toRealVector (Tensor.contiguous yVec)
-      fun maxY (i, mx) =
-        if i >= n then mx else maxY (i + 1, Real.max (mx, RealVector.sub (yRv, i)))
-      val fBest = maxY (1, RealVector.sub (yRv, 0))
     in
-      if n < 2 orelse d <= 0 then SurrogateConst fBest
+      if n <= 0 then SurrogateConst 0.0
       else
         let
-          val ker = MlGp.Sum (
-            MlGp.Product (
-              MlGp.Constant {constantValue = 1.0, bounds = SOME (1.0e~3, 1.0e3)},
-              MlGp.Matern {
-                nu = 2.5,
-                lengthScale = Tensor.ones TensorDtype.f64 [d],
-                bounds = SOME (1.0e~2, 10.0)
-              }
-            ),
-            MlGp.White {noiseLevel = 1.0e~4, bounds = SOME (1.0e~8, 1.0)}
-          )
-          val fittedOpt =
-            SOME (MlGp.fitGpr {
-              kernel = ker,
-              alpha = 1.0e~6,
-              nRestartsOptimizer = 2,
-              normalizeY = true,
-              seed = seed
-            } (xMat, yVec))
-            handle MlError.MlError _ =>
-              (SOME (MlGp.fitGpr {
-                 kernel = ker,
-                 alpha = 1.0e~3,
-                 nRestartsOptimizer = 0,
-                 normalizeY = true,
-                 seed = seed
-               } (xMat, yVec))
-               handle MlError.MlError _ => NONE)
+          val yRv = Tensor.toRealVector (Tensor.contiguous yVec)
+          fun maxY (i, mx) =
+            if i >= n then mx else maxY (i + 1, Real.max (mx, RealVector.sub (yRv, i)))
+          val fBest = maxY (1, RealVector.sub (yRv, 0))
         in
-          case fittedOpt of
-            NONE => SurrogateConst fBest
-          | SOME gp =>
-              let
-                val info = MlGp.gprInfo gp
-                val (constVal, lsTen, noiseVal) =
-                  case #kernel info of
-                    MlGp.Sum (MlGp.Product (MlGp.Constant {constantValue, ...},
-                                            MlGp.Matern {lengthScale, ...}),
-                              MlGp.White {noiseLevel, ...}) =>
-                      (constantValue, lengthScale, noiseLevel)
-                  | _ => (1.0, Tensor.ones TensorDtype.f64 [d], 1.0e~4)
-                val lsRv = Tensor.toRealVector (Tensor.contiguous lsTen)
-                val invLenSq = RealVector.tabulate (d, fn j =>
-                  let val l = Real.max (1.0e~6, RealVector.sub (lsRv, j))
-                  in 1.0 / (l * l) end)
-                val kInvTen = Lapack.choleskyInv {uplo = Lapack.Lower} (#choleskyL info)
-              in
-                SurrogateGp {
-                  xTrain = Tensor.toRealVector (Tensor.contiguous (#xTrain info)),
-                  nTrain = n,
-                  dim = d,
-                  alpha = Tensor.toRealVector (Tensor.contiguous (#alpha info)),
-                  kInv = Tensor.toRealVector (Tensor.contiguous kInvTen),
-                  constVal = constVal,
-                  noiseVal = noiseVal,
-                  invLenSq = invLenSq,
-                  yMean = #yMean info,
-                  yStd = #yStd info,
-                  fBest = fBest
-                }
-              end
+          if n < 2 orelse d <= 0 then SurrogateConst fBest
+          else
+            let
+              (* Use isotropic Matern-5/2 while n < 2*d to avoid underdetermined ARD MLE
+                 boundary degeneracies, switching to full ARD once enough points exist. *)
+              val lsDim = if d > 1 andalso n < 2 * d then 1 else d
+              val ker = MlGp.Sum (
+                MlGp.Product (
+                  MlGp.Constant {constantValue = 1.0, bounds = SOME (1.0e~3, 1.0e3)},
+                  MlGp.Matern {
+                    nu = 2.5,
+                    lengthScale = Tensor.ones TensorDtype.f64 [lsDim],
+                    bounds = SOME (1.0e~2, 10.0)
+                  }
+                ),
+                MlGp.White {noiseLevel = 1.0e~4, bounds = SOME (1.0e~8, 1.0)}
+              )
+              val fittedOpt =
+                SOME (MlGp.fitGpr {
+                  kernel = ker,
+                  alpha = 1.0e~6,
+                  nRestartsOptimizer = 2,
+                  normalizeY = true,
+                  seed = seed
+                } (xMat, yVec))
+                handle MlError.MlError _ =>
+                  (SOME (MlGp.fitGpr {
+                     kernel = ker,
+                     alpha = 1.0e~3,
+                     nRestartsOptimizer = 0,
+                     normalizeY = true,
+                     seed = seed
+                   } (xMat, yVec))
+                   handle MlError.MlError _ => NONE)
+            in
+              case fittedOpt of
+                NONE => SurrogateConst fBest
+              | SOME gp =>
+                  let
+                    val info = MlGp.gprInfo gp
+                    val (constVal, lsTen) =
+                      case #kernel info of
+                        MlGp.Sum (MlGp.Product (MlGp.Constant {constantValue, ...},
+                                                MlGp.Matern {lengthScale, ...}),
+                                  MlGp.White _) =>
+                          (constantValue, lengthScale)
+                      | _ => (1.0, Tensor.ones TensorDtype.f64 [lsDim])
+                    val lsRv = Tensor.toRealVector (Tensor.contiguous lsTen)
+                    val lsLen = RealVector.length lsRv
+                    val invLenSq = RealVector.tabulate (d, fn j =>
+                      let
+                        val l = Real.max (1.0e~6, RealVector.sub (lsRv, if lsLen = 1 then 0 else j))
+                      in
+                        1.0 / (l * l)
+                      end)
+                    val kInvOpt =
+                      SOME (Lapack.choleskyInv {uplo = Lapack.Lower} (#choleskyL info))
+                      handle MathError.Error _ => NONE
+                           | TensorError.TensorError _ => NONE
+                  in
+                    case kInvOpt of
+                      NONE => SurrogateConst fBest
+                    | SOME kInvTen =>
+                        SurrogateGp {
+                          xTrain = Tensor.toRealVector (Tensor.contiguous (#xTrain info)),
+                          nTrain = n,
+                          dim = d,
+                          alpha = Tensor.toRealVector (Tensor.contiguous (#alpha info)),
+                          kInv = Tensor.toRealVector (Tensor.contiguous kInvTen),
+                          constVal = constVal,
+                          invLenSq = invLenSq,
+                          yMean = #yMean info,
+                          yStd = #yStd info,
+                          fBest = fBest
+                        }
+                  end
+            end
         end
     end
 
@@ -1132,7 +1201,7 @@ struct
     case sur of
       SurrogateConst _ =>
         (0.0, RealVector.tabulate (RealVector.length uRv, fn _ => 0.0))
-    | SurrogateGp {xTrain, nTrain, dim, alpha, kInv, constVal, noiseVal,
+    | SurrogateGp {xTrain, nTrain, dim, alpha, kInv, constVal,
                    invLenSq, yMean, yStd, fBest} =>
         let
           val sqrt5 = Math.sqrt 5.0
@@ -1178,7 +1247,7 @@ struct
               end
           val () = trainLp 0
 
-          (* beta = K^{-1} k_*, muNorm = alpha . k_*, varNorm = (c + w) - k_* . beta *)
+          (* beta = K^{-1} k_*, muNorm = alpha . k_*, varNorm = c - k_* . beta (latent f variance) *)
           val beta = RealArray.array (nTrain, 0.0)
           fun betaLp (i, muAcc, kbAcc) =
             if i >= nTrain then (muAcc, kbAcc)
@@ -1196,11 +1265,11 @@ struct
               end
           val (muNorm, quadForm) = betaLp (0, 0.0, 0.0)
           val mu = yMean + yStd * muNorm
-          val varNorm = Real.max (0.0, (constVal + noiseVal) - quadForm)
+          val varNorm = Real.max (0.0, constVal - quadForm)
           val sigma = yStd * Math.sqrt varNorm
           val gradMu = RealVector.tabulate (dim, fn j => yStd * RealArray.sub (gMuArr, j))
         in
-          if sigma <= 1.0e~12 then
+          if sigma <= 1.0e~12 * yStd orelse sigma <= 0.0 then
             case acq of
               AcqUcb _ => (mu, gradMu)
             | AcqEi =>
@@ -1245,26 +1314,39 @@ struct
                     val xi = 0.01 * yStd
                     val diff = mu - fBest - xi
                     val z = diff / sigma
-                    val cdfZ = Dist.cdf stdNormal z
-                    val pdfZ = Dist.pdf stdNormal z
-                    val valEi = Real.max (0.0, diff * cdfZ + sigma * pdfZ)
-                    val gEi = RealVector.tabulate (dim, fn j =>
-                      cdfZ * RealVector.sub (gradMu, j) + pdfZ * RealVector.sub (gradSigma, j))
                   in
-                    (valEi, gEi)
+                    if not (Real.isFinite z) then
+                      if diff > 0.0 then (diff, gradMu)
+                      else (0.0, RealVector.tabulate (dim, fn _ => 0.0))
+                    else
+                      let
+                        val cdfZ = Dist.cdf stdNormal z
+                        val pdfZ = Dist.pdf stdNormal z
+                        val valEi = Real.max (0.0, diff * cdfZ + sigma * pdfZ)
+                        val gEi = RealVector.tabulate (dim, fn j =>
+                          cdfZ * RealVector.sub (gradMu, j) + pdfZ * RealVector.sub (gradSigma, j))
+                      in
+                        (valEi, gEi)
+                      end
                   end
               | AcqPi =>
                   let
                     val xi = 0.01 * yStd
                     val diff = mu - fBest - xi
                     val z = diff / sigma
-                    val cdfZ = Dist.cdf stdNormal z
-                    val pdfZ = Dist.pdf stdNormal z
-                    val w = pdfZ / sigma
-                    val gPi = RealVector.tabulate (dim, fn j =>
-                      w * (RealVector.sub (gradMu, j) - z * RealVector.sub (gradSigma, j)))
                   in
-                    (cdfZ, gPi)
+                    if not (Real.isFinite z) then
+                      (if diff > 0.0 then 1.0 else 0.0, RealVector.tabulate (dim, fn _ => 0.0))
+                    else
+                      let
+                        val cdfZ = Dist.cdf stdNormal z
+                        val pdfZ = Dist.pdf stdNormal z
+                        val w = pdfZ / sigma
+                        val gPi = RealVector.tabulate (dim, fn j =>
+                          w * (RealVector.sub (gradMu, j) - z * RealVector.sub (gradSigma, j)))
+                      in
+                        (cdfZ, gPi)
+                      end
                   end
             end
         end
@@ -1305,73 +1387,88 @@ struct
               draw (0, g0, [])
             end
           val allCands = sobolCands @ randCands
+          (* Evaluate candidates on the canonical parameter manifold where the GP was fit
+             so one-hot categorical coordinates sit on {0, 1} corners rather than off-simplex. *)
           val scoredCands = List.map (fn u =>
-            let val (v, _) = evalAcqAndGrad (sur, acq, u)
-            in (u, v) end) allCands
-          val sortedCands = ListSort.sort (fn ((_, v1), (_, v2)) => Real.compare (v2, v1)) scoredCands
+            let
+              val (_, uc) = decodeAndCanonicalize (space, u)
+              val (v, _) = evalAcqAndGrad (sur, acq, uc)
+            in
+              (uc, v)
+            end) allCands
+          val sortedCands = ListSort.sort (fn ((_, v1), (_, v2)) => compareScoreDesc (v1, v2)) scoredCands
 
-          (* Refine top 5 starting candidates with box-constrained TensorOptimize.lbfgsB *)
-          val loVec = Vector.tabulate (d, fn _ => SOME 0.0)
-          val hiVec = Vector.tabulate (d, fn _ => SOME 1.0)
+          (* Refine top 5 starting candidates with box-constrained TensorOptimize.lbfgsB,
+             pinning one-hot categorical dimensions to their canonical {0, 1} values. *)
+          val isChoice = #isChoiceDim space
+          val hasFreeDim = Vector.exists (fn isC => not isC) isChoice
           val nStarts = Int.min (5, List.length sortedCands)
           val topStarts = List.take (sortedCands, nStarts)
 
           fun refineStart (uInit : RealVector.vector, vInit : real) : RealVector.vector * real =
-            let
-              val cacheRef : (RealVector.vector * real * RealVector.vector) option ref = ref NONE
-              fun sameV (a, b) =
-                let
-                  fun lp j = if j >= d then true
-                    else if Real.== (RealVector.sub (a, j), RealVector.sub (b, j)) then lp (j + 1)
-                    else false
-                in lp 0 end
-              fun evalNeg (t : Tensor.f64) : real * RealVector.vector =
-                let
-                  val rv = Tensor.toRealVector (Tensor.contiguous t)
-                in
-                  case !cacheRef of
-                    SOME (pr, po, pg) => if sameV (pr, rv) then (po, pg) else
-                      let
-                        val (v, g) = evalAcqAndGrad (sur, acq, rv)
-                        val obj = ~v
-                        val ng = RealVector.map ~ g
-                      in cacheRef := SOME (rv, obj, ng); (obj, ng) end
-                  | NONE =>
-                      let
-                        val (v, g) = evalAcqAndGrad (sur, acq, rv)
-                        val obj = ~v
-                        val ng = RealVector.map ~ g
-                      in cacheRef := SOME (rv, obj, ng); (obj, ng) end
-                end
-              val optRes =
-                SOME (TensorOptimize.lbfgsB {
-                  objective = fn t => #1 (evalNeg t),
-                  grad = fn t => Tensor.fromRealVector ([d], #2 (evalNeg t)),
-                  initial = Tensor.fromRealVector ([d], uInit),
-                  lower = loVec,
-                  upper = hiVec,
-                  historySize = 8,
-                  gradTol = 1.0e~6,
-                  stepTol = 1.0e~9,
-                  maxIter = 40
-                })
-                handle MathError.Error _ => NONE
-                     | TensorError.TensorError _ => NONE
-            in
-              case optRes of
-                NONE => (uInit, vInit)
-              | SOME r =>
+            if not hasFreeDim then
+              (uInit, vInit)
+            else
+              let
+                val loVec = Vector.tabulate (d, fn j =>
+                  if Vector.sub (isChoice, j) then SOME (RealVector.sub (uInit, j)) else SOME 0.0)
+                val hiVec = Vector.tabulate (d, fn j =>
+                  if Vector.sub (isChoice, j) then SOME (RealVector.sub (uInit, j)) else SOME 1.0)
+                val cacheRef : (RealVector.vector * real * RealVector.vector) option ref = ref NONE
+                fun sameV (a, b) =
                   let
-                    val uOpt = Tensor.toRealVector (Tensor.contiguous (#params r))
-                    val (vOpt, _) = evalAcqAndGrad (sur, acq, uOpt)
+                    fun lp j = if j >= d then true
+                      else if Real.== (RealVector.sub (a, j), RealVector.sub (b, j)) then lp (j + 1)
+                      else false
+                  in lp 0 end
+                fun evalNeg (t : Tensor.f64) : real * RealVector.vector =
+                  let
+                    val rv = Tensor.toRealVector (Tensor.contiguous t)
                   in
-                    if Real.isFinite vOpt andalso vOpt >= vInit then (uOpt, vOpt)
-                    else (uInit, vInit)
+                    case !cacheRef of
+                      SOME (pr, po, pg) => if sameV (pr, rv) then (po, pg) else
+                        let
+                          val (v, g) = evalAcqAndGrad (sur, acq, rv)
+                          val obj = ~v
+                          val ng = RealVector.map ~ g
+                        in cacheRef := SOME (rv, obj, ng); (obj, ng) end
+                    | NONE =>
+                        let
+                          val (v, g) = evalAcqAndGrad (sur, acq, rv)
+                          val obj = ~v
+                          val ng = RealVector.map ~ g
+                        in cacheRef := SOME (rv, obj, ng); (obj, ng) end
                   end
-            end
+                val optRes =
+                  SOME (TensorOptimize.lbfgsB {
+                    objective = fn t => #1 (evalNeg t),
+                    grad = fn t => Tensor.fromRealVector ([d], #2 (evalNeg t)),
+                    initial = Tensor.fromRealVector ([d], uInit),
+                    lower = loVec,
+                    upper = hiVec,
+                    historySize = 8,
+                    gradTol = 1.0e~6,
+                    stepTol = 1.0e~9,
+                    maxIter = 40
+                  })
+                  handle MathError.Error _ => NONE
+                       | TensorError.TensorError _ => NONE
+              in
+                case optRes of
+                  NONE => (uInit, vInit)
+                | SOME r =>
+                    let
+                      val uOpt = Tensor.toRealVector (Tensor.contiguous (#params r))
+                      val (_, uOptC) = decodeAndCanonicalize (space, uOpt)
+                      val (vOpt, _) = evalAcqAndGrad (sur, acq, uOptC)
+                    in
+                      if Real.isFinite vOpt andalso vOpt >= vInit then (uOptC, vOpt)
+                      else (uInit, vInit)
+                    end
+              end
 
           val refined = List.map refineStart topStarts
-          val pool = ListSort.sort (fn ((_, v1), (_, v2)) => Real.compare (v2, v1))
+          val pool = ListSort.sort (fn ((_, v1), (_, v2)) => compareScoreDesc (v1, v2))
                        (refined @ sortedCands)
 
           (* Prefer the highest-acquisition candidate not yet evaluated *)
@@ -1405,6 +1502,8 @@ struct
       val () =
         if nIter < 1 then
           MlError.fail (MlError.InvalidConfig, "nIter must be >= 1")
+        else if nIter > maxSearchEvals then
+          MlError.fail (MlError.LimitExceeded, "nIter exceeds search evaluation limit")
         else if nInitialPoints < 1 then
           MlError.fail (MlError.InvalidConfig, "nInitialPoints must be >= 1")
         else
@@ -1419,6 +1518,18 @@ struct
       val nInit = Int.min (nIter, nInitialPoints)
       val candGen = makeCandidateGenerator (d, seed)
       val sobolStepRef = ref 0
+
+      fun filterFiniteObs (xsRev : RealVector.vector list, ysRev : real list)
+          : RealVector.vector list * real list =
+        let
+          fun lp ([], [], fx, fy) = (fx, fy)
+            | lp (x :: xr, y :: yr, fx, fy) =
+                if Real.isFinite y then lp (xr, yr, x :: fx, y :: fy)
+                else lp (xr, yr, fx, fy)
+            | lp _ = ([], [])
+        in
+          lp (xsRev, ysRev, [], [])
+        end
 
       fun stepLoop (t : int, evalsRev : {params : param_row, meanScore : real, stdScore : real} list,
                     xRowsRev : RealVector.vector list, yScoresRev : real list) =
@@ -1438,17 +1549,20 @@ struct
                 end
               else
                 let
-                  val nObs = List.length yScoresRev
-                  val xObsMat =
-                    if d = 0 then Tensor.zeros TensorDtype.f64 [nObs, 1]
+                  val (finXs, finYs) = filterFiniteObs (xRowsRev, yScoresRev)
+                  val nObs = List.length finYs
+                  val sur =
+                    if nObs < 2 orelse d = 0 then
+                      (case finYs of
+                         [] => SurrogateConst 0.0
+                       | y0 :: ys => SurrogateConst (List.foldl Real.max y0 ys))
                     else
                       let
-                        val flat = RealVector.concat (List.rev xRowsRev)
+                        val xObsMat = Tensor.fromRealVector ([nObs, d], RealVector.concat finXs)
+                        val yObsVec = Tensor.fromList TensorDtype.f64 ([nObs], finYs)
                       in
-                        Tensor.fromRealVector ([nObs, d], flat)
+                        buildSurrogate (xObsMat, yObsVec, d, seed + Word64.fromInt (t * 1009 + 31))
                       end
-                  val yObsVec = Tensor.fromList TensorDtype.f64 ([nObs], List.rev yScoresRev)
-                  val sur = buildSurrogate (xObsMat, yObsVec, d, seed + Word64.fromInt (t * 1009 + 31))
                   val seenRows = List.map #params evalsRev
                 in
                   proposeNextPoint (sur, acq, space, seenRows, candGen, sobolStepRef,

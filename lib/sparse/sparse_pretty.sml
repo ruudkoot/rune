@@ -194,7 +194,11 @@ struct
     end
 
   fun spyString {width : int, height : int} (a : 'a M.t) : string =
-    Pretty.render (Int.max (40, width + 8)) (spyDoc {width = width, height = height, unicode = false} a)
+    let
+      val w = Int.max (1, Int.min (200, width))
+    in
+      Pretty.render (Int.max (40, w + 8)) (spyDoc {width = width, height = height, unicode = false} a)
+    end
 
   (* ---- Summary & Matrix Docs ---- *)
 
@@ -216,12 +220,8 @@ struct
   fun doc (opts : print_options) (a : 'a M.t) : unit Pretty.doc =
     let
       val dt = M.dtype a
-      val coo = M.toCoo a
-      val rVec = M.cooRows coo
-      val cVec = M.cooCols coo
-      val vals = M.values coo
-      val nz = Vector.length rVec
-      val parts = metaParts opts (shapeString (M.shape a), SOME (formatName (M.format a)), D.name dt, M.nnz a)
+      val nz = M.nnz a
+      val parts = metaParts opts (shapeString (M.shape a), SOME (formatName (M.format a)), D.name dt, nz)
       val metaStr = String.concatWith ", " parts
     in
       if nz = 0 then
@@ -230,21 +230,60 @@ struct
         let
           val edge = Int.max (1, #edgeItems opts)
           val thresh = Int.max (1, #threshold opts)
-          fun fmtIdx i =
-            let
-              val r = Vector.sub (rVec, i)
-              val c = Vector.sub (cVec, i)
-              val v = Vector.sub (vals, i)
-            in
-              Pretty.text ("(" ^ Int.toString r ^ ", " ^ Int.toString c ^ "): " ^ fmtElem opts dt v)
-            end
+          fun fmtTriple (r, c, v) =
+            Pretty.text ("(" ^ Int.toString r ^ ", " ^ Int.toString c ^ "): " ^ fmtElem opts dt v)
           val itemDocs =
-            if nz <= thresh then List.tabulate (nz, fmtIdx)
-            else if nz <= 2 * edge then List.tabulate (nz, fmtIdx)
+            if M.format a = M.Csr andalso M.isCanonical a
+               andalso nz > thresh andalso edge <= (nz - 1) div 2 then
+              let
+                val nrows = M.rows a
+                val rp = M.rowPtr a
+                val ci = M.colIdx a
+                fun takeFront (r, k, rem, acc) =
+                  if rem <= 0 orelse r >= nrows then List.rev acc
+                  else
+                    let val e = Vector.sub (rp, r + 1)
+                    in
+                      if k < e then
+                        let val c = Vector.sub (ci, k)
+                        in takeFront (r, k + 1, rem - 1, fmtTriple (r, c, M.sub (a, r, c)) :: acc) end
+                      else takeFront (r + 1, Vector.sub (rp, r + 1), rem, acc)
+                    end
+                fun takeBack (r, k, rem, acc) =
+                  if rem <= 0 orelse r < 0 then acc
+                  else
+                    let val s = Vector.sub (rp, r)
+                    in
+                      if k >= s then
+                        let val c = Vector.sub (ci, k)
+                        in takeBack (r, k - 1, rem - 1, fmtTriple (r, c, M.sub (a, r, c)) :: acc) end
+                      else if r = 0 then acc
+                      else takeBack (r - 1, Vector.sub (rp, r) - 1, rem, acc)
+                    end
+                val headDocs = takeFront (0, 0, edge, [])
+                val tailDocs =
+                  if nrows = 0 then []
+                  else takeBack (nrows - 1, Vector.sub (rp, nrows) - 1, edge, [])
+              in
+                headDocs @ [Pretty.text "..."] @ tailDocs
+              end
             else
-              List.tabulate (edge, fmtIdx)
-              @ [Pretty.text "..."]
-              @ List.tabulate (edge, fn k => fmtIdx (nz - edge + k))
+              let
+                val coo = M.toCoo a
+                val rVec = M.cooRows coo
+                val cVec = M.cooCols coo
+                val vals = M.values coo
+                val nCoo = Vector.length rVec
+                fun fmtIdx i =
+                  fmtTriple (Vector.sub (rVec, i), Vector.sub (cVec, i), Vector.sub (vals, i))
+              in
+                if nCoo <= thresh orelse edge > (nCoo - 1) div 2 then
+                  List.tabulate (nCoo, fmtIdx)
+                else
+                  List.tabulate (edge, fmtIdx)
+                  @ [Pretty.text "..."]
+                  @ List.tabulate (edge, fn k => fmtIdx (nCoo - edge + k))
+              end
           val body = Pretty.sequence {opening = "[", closing = "]", separator = ","} itemDocs
         in
           Pretty.group (Pretty.concat [
@@ -314,8 +353,7 @@ struct
               Pretty.text ("(" ^ String.concatWith ", " cs ^ "): " ^ fmtElem opts dt v)
             end
           val itemDocs =
-            if nz <= thresh then List.tabulate (nz, fmtIdx)
-            else if nz <= 2 * edge then List.tabulate (nz, fmtIdx)
+            if nz <= thresh orelse edge > (nz - 1) div 2 then List.tabulate (nz, fmtIdx)
             else
               List.tabulate (edge, fmtIdx)
               @ [Pretty.text "..."]
@@ -334,10 +372,10 @@ struct
 
   fun factorDoc {name, rows, cols, nnzA, nnzL, nnzU, ordering} : unit Pretty.doc =
     let
-      val fillTotal = nnzL + nnzU
+      val fillTotal = Real.fromInt nnzL + Real.fromInt nnzU
       val ratio =
         if nnzA <= 0 then 0.0
-        else Real.fromInt fillTotal / Real.fromInt nnzA
+        else fillTotal / Real.fromInt nnzA
       val lines = [
         Pretty.text ("Factorization: " ^ name),
         Pretty.text ("  shape:    " ^ shapeString (rows, cols)),

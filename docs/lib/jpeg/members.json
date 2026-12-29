@@ -1,7 +1,7 @@
 {
  "signatures": {
   "JPEG": {
-   "doc": "ITU-T T.81 (SOF0, SOF1 8/12-bit, SOF2 Progressive decode and encode, SOF3\nLossless DPCM), JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14\n(RGB, YCbCr, inverted CMYK, inverted YCCK) codec.\n\nProvides O(1) header inspection, bounded decoding with pre-allocation limits,\nscaled 63-bit integer Loeffler-Ligtenberg-Moschytz and IEEE-754 float 8x8\nFDCT/IDCT, fancy triangle chroma upsampling, and 2-pass Annex K.2 16-bit\nlength-limited optimal Huffman coding.\n\n",
+   "doc": "ITU-T T.81 JPEG, JFIF 1.02, Exif APP1, multi-chunk ICC APP2, and Adobe APP14\nimage codec.\n\nSupports SOF0 Baseline, SOF1 Extended 8/12-bit, SOF2 Progressive decode and\nencode, and SOF3 Lossless DPCM across RGB, YCbCr, inverted CMYK, and inverted\nYCCK. Provides O(1) header inspection, bounded decoding with pre-allocation\nlimits, scaled 63-bit integer Loeffler-Ligtenberg-Moschytz and IEEE-754 float\n8x8 FDCT/IDCT, fancy triangle chroma upsampling, and 2-pass Annex K.2 16-bit\nlength-limited optimal Huffman coding.\n\n",
    "page": "sig/JPEG.md",
    "members": [
     {
@@ -274,7 +274,7 @@
      "kind": "val",
      "name": "updateMetadata",
      "spec": "val updateMetadata : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector",
-     "doc": "`updateMetadata f bytes` updates `APPn` and `COM` metadata markers in `bytes` by applying `f` without decoding or re-encoding DCT coefficients or Huffman scan data.\n\n**Raises** `JpegError` if `bytes` has invalid header markers or the updated metadata exceeds marker segment limits.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, fn _ => 0w100)} val b0 = encode img val b1 = updateMetadata (fn m => {jfif = #jfif m, exif = #exif m, icc = #icc m, adobe = #adobe m, comments = [\"hi\"], rawAppMarkers = #rawAppMarkers m}) b0 val info = inspectHeader b1 in #comments (#metadata info) = [\"hi\"] end`\n\n",
+     "doc": "`updateMetadata f bytes` updates `APPn` and `COM` metadata markers in `bytes` by applying `f`.\n\nRewrites metadata segments losslessly without decoding or re-encoding DCT coefficients or Huffman scan data.\n\n**Raises** `JpegError` if `bytes` has invalid header markers or the updated metadata exceeds marker segment limits.\n\n**Example** `let val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (12, fn _ => 0w100)} val b0 = encode img val b1 = updateMetadata (fn m => {jfif = #jfif m, exif = #exif m, icc = #icc m, adobe = #adobe m, comments = [\"hi\"], rawAppMarkers = #rawAppMarkers m}) b0 val info = inspectHeader b1 in #comments (#metadata info) = [\"hi\"] end`\n\n",
      "page": "sig/JPEG.md#val-updatemetadata"
     },
     {
@@ -315,7 +315,7 @@
      "kind": "val",
      "name": "openReader",
      "spec": "val openReader : Jpeg.limits -> string -> reader",
-     "doc": "`openReader limits path` opens a JPEG file, validates its SOI, metadata, tables, and SOF header without buffering scan payloads, and returns a streaming `reader`.\n\n**Raises** `Jpeg.JpegError` on malformed headers, unsupported modes, or limit violations.\n\n",
+     "doc": "`openReader limits path` opens a JPEG file and validates its header without buffering scan payloads.\n\nParses SOI, metadata, quantization/Huffman tables, and SOF under `limits`, returning a streaming `reader`.\n\n**Raises** `Jpeg.JpegError` on malformed headers, unsupported modes, or limit violations.\n\n",
      "page": "sig/JPEG_STREAM.md#val-openreader"
     },
     {

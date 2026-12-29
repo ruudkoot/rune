@@ -20,10 +20,26 @@ struct
 
   val radUnit = Unit.baseUnit {name = "radian", symbol = "rad", dim = Dimension.angle}
 
-  fun isAffineNegScale (s : Unit.scale) : bool =
-    case s of
-      Unit.ScaleSpecial {id, ...} => String.isPrefix "affine_neg:" id
-    | _ => false
+  val maxExactIntRealInf : IntInf.int = IntInf.fromLarge 9007199254740992
+
+  fun compileLinearScale (scale : Unit.factor) : real -> real =
+    case scale of
+      Unit.ExactFactor {rat, piExp} =>
+        if Rational.isZero piExp
+           andalso Rational.num rat = 1
+           andalso Rational.den rat <= maxExactIntRealInf then
+          let
+            val denR = Real.fromLargeInt (Rational.den rat)
+          in
+            if Real.== (denR, 1.0) then (fn x => x)
+            else (fn x => x / denR)
+          end
+        else
+          let val s = Unit.factorToReal scale
+          in fn x => s * x end
+    | Unit.MeasuredFactor _ =>
+        let val s = Unit.factorToReal scale
+        in fn x => s * x end
 
   fun ensureLinearUnit (opName : string, u : Unit.t) : unit =
     case Unit.scale u of
@@ -140,16 +156,16 @@ struct
                 if isExactOne scale then #tensor t
                 else
                   let
-                    val s = Unit.factorToReal scale
+                    val applyScale = compileLinearScale scale
                   in
-                    Tensor.map TensorDtype.f64 (fn x => s * x) (#tensor t)
+                    Tensor.map TensorDtype.f64 applyScale (#tensor t)
                   end
             | UnitConvert.ConvAffine {scale, offset} =>
                 let
-                  val s = Unit.factorToReal scale
+                  val applyScale = compileLinearScale scale
                   val oVal = Unit.factorToReal offset
                 in
-                  Tensor.map TensorDtype.f64 (fn x => s * x + oVal) (#tensor t)
+                  Tensor.map TensorDtype.f64 (fn x => applyScale x + oVal) (#tensor t)
                 end
             | UnitConvert.ConvNonLinear {forward, ...} =>
                 Tensor.map TensorDtype.f64 forward (#tensor t)
@@ -175,17 +191,19 @@ struct
                 if isExactOne scale then #tensor t
                 else
                   let
-                    val s = Real32.fromLarge IEEEReal.TO_NEAREST (Unit.factorToReal scale)
+                    val applyScale = compileLinearScale scale
                   in
-                    Tensor.map TensorDtype.f32 (fn x => Real32.* (s, x)) (#tensor t)
+                    Tensor.map TensorDtype.f32
+                      (fn x => Real32.fromLarge IEEEReal.TO_NEAREST (applyScale (Real32.toLarge x)))
+                      (#tensor t)
                   end
             | UnitConvert.ConvAffine {scale, offset} =>
                 let
-                  val s = Unit.factorToReal scale
+                  val applyScale = compileLinearScale scale
                   val oVal = Unit.factorToReal offset
                 in
                   Tensor.map TensorDtype.f32
-                    (fn x => Real32.fromLarge IEEEReal.TO_NEAREST (s * Real32.toLarge x + oVal))
+                    (fn x => Real32.fromLarge IEEEReal.TO_NEAREST (applyScale (Real32.toLarge x) + oVal))
                     (#tensor t)
                 end
             | UnitConvert.ConvNonLinear {forward, ...} =>
@@ -302,8 +320,16 @@ struct
       else
         let
           val r = Rational.toReal q
+          val oddDen = IntInf.mod (Rational.den q, 2) = 1
+          val oddNum = IntInf.mod (IntInf.abs (Rational.num q), 2) = 1
+          fun eval x =
+            if x < 0.0 andalso oddDen then
+              let val mag = Math.pow (~x, r)
+              in if oddNum then ~mag else mag end
+            else
+              Math.pow (x, r)
         in
-          {tensor = Tensor.map TensorDtype.f64 (fn x => Math.pow (x, r)) (#tensor t), unit = u'}
+          {tensor = Tensor.map TensorDtype.f64 eval (#tensor t), unit = u'}
         end
     end
 

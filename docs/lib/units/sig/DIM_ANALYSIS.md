@@ -19,11 +19,10 @@ structure DimAnalysis :> DIM_ANALYSIS
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`DimAnalysis`](../str/DimAnalysis.md) | Exact `Rational.t` dimensional analysis engine: Buckingham Pi theorem, scaling-law exponent solver, symbolic formula homogeneity checking, dimension-matrix rank and independence, and dimensional change of basis. | [lib/units/dim\_analysis.sml](../../../../lib/units/dim_analysis.sml) |
+| [`DimAnalysis`](../str/DimAnalysis.md) | Exact `Rational.t` dimensional analysis engine (Buckingham Pi, scaling laws, formula homogeneity, rank, and change of basis). | [lib/units/dim\_analysis.sml](../../../../lib/units/dim_analysis.sml) |
 
-Exact [`Rational.t`](../../rational/sig/RATIONAL.md#type-t) dimensional analysis engine: Buckingham Pi theorem,
-scaling-law exponent solver, symbolic formula homogeneity checking,
-dimension-matrix rank and independence, and dimensional change of basis.
+Exact [`Rational.t`](../../rational/sig/RATIONAL.md#type-t) dimensional analysis engine (Buckingham Pi, scaling laws,
+formula homogeneity, rank, and change of basis).
 
 ## Interface
 

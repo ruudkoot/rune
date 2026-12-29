@@ -1,8 +1,9 @@
 (* Safe-by-default random-access 7z archive reader, multi-volume opener,
-   validator, inspector, single-pass solid-block extractor, and one-shot
-   creator (LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy,
-   11 BCJ/Delta/Swap filters + 4-stream BCJ2, 7zAES encrypted payloads &
-   headers, POSIX symlinks, SFX stubs, reproducible builds).
+   validator, single-pass solid extractor, and creator.
+
+   Supports LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy,
+   11 BCJ/Delta/Swap filters plus 4-stream BCJ2, 7zAES encrypted payloads and
+   headers, POSIX symlinks, SFX stubs, and reproducible builds.
 
    Area: Compression and archives *)
 signature SEVEN_ZIP =
@@ -202,13 +203,13 @@ sig
   (* `openBytesWith opts data` opens an in-memory 7z archive under `opts`. *)
   val openBytesWith : read_options -> Word8Vector.vector -> archive
 
-  (* `openFile path` opens an on-disk 7z archive (or auto-discovers `.7z.001`..`.7z.NNN` volumes) under `defaultReadOptions`. *)
+  (* `openFile path` opens an on-disk 7z archive (or auto-discovers .7z.001 .. .7z.NNN volumes) under `defaultReadOptions`. *)
   val openFile : string -> archive
 
   (* `openFileWith opts path` opens an on-disk 7z archive under `opts`. *)
   val openFileWith : read_options -> string -> archive
 
-  (* `openVolumes opts paths` opens an explicit ordered list of multi-volume `.7z.001`..`.7z.NNN` paths. *)
+  (* `openVolumes opts paths` opens an explicit ordered list of multi-volume .7z.001 .. .7z.NNN paths. *)
   val openVolumes : read_options -> string list -> archive
 
   (* `openSource opts src` opens a 7z archive backed by `src` under `opts`. *)
@@ -237,6 +238,11 @@ sig
 
   (* `folders arch` returns metadata for all folders in `arch`. *)
   val folders : archive -> folder_info list
+
+  (* `folderAt (arch, i)` returns metadata for the `i`-th folder (0-based) in O(1).
+
+     Raises: `Subscript` if `i < 0` or `i >= folderCount arch`. *)
+  val folderAt : archive * int -> folder_info
 
   (* `entryCount arch` returns the number of entries in `arch` in O(1). *)
   val entryCount : archive -> int
@@ -295,6 +301,6 @@ sig
   (* `createFile opts path specs` writes a complete 7z archive to `path`. *)
   val createFile : write_options -> string -> entry_spec list -> unit
 
-  (* `createVolumes opts {basePath, volumeSize} specs` splits a 7z archive across `basePath.001`, `basePath.002`, ..., returning created volume paths. *)
+  (* `createVolumes opts {basePath, volumeSize} specs` splits a 7z archive across numbered volumes (001, 002, ...), returning created volume paths. *)
   val createVolumes : write_options -> {basePath : string, volumeSize : IntInf.int} -> entry_spec list -> string list
 end

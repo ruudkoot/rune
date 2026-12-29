@@ -66,7 +66,7 @@ struct
       case Int.maxInt of
         SOME m => Int.min (m, 1073741823)
       | NONE => 1073741823
-    val oneTiB : IntInf.int = IntInf.* (IntInf.fromInt 1024, IntInf.fromInt 1073741824)
+    val oneTiB : IntInf.int = IntInf.* (IntInf.fromInt 1048576, IntInf.fromInt 1048576)
   in
     val unlimited : t = {
       maxAtoms = maxInt31,

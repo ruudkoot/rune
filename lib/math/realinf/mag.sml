@@ -30,8 +30,12 @@ struct
     case IntInf.fromString "1663314137230540311" of
       SOME v => v
     | NONE => raise Fail "Mag: bad constant"
-  val log10Two60 : IntInf.int =
-    case IntInf.fromString "347063955532709821" of
+  val log10TwoLo128 : IntInf.int =
+    case IntInf.fromString "102435199438739363750012109250103232700" of
+      SOME v => v
+    | NONE => raise Fail "Mag: bad constant"
+  val log10TwoHi128 : IntInf.int =
+    case IntInf.fromString "102435199438739363750012109250103232701" of
       SOME v => v
     | NONE => raise Fail "Mag: bad constant"
 
@@ -690,29 +694,53 @@ struct
       | toString (r as Fin {man, exp}) =
           if IntInf.compare (IntInf.abs exp, IntInf.fromInt 900) = LESS then
             let
+              val z10 = IntInf.fromInt 10
+              val z1000 = IntInf.fromInt 1000
+              val z10000 = IntInf.fromInt 10000
+              val eVal = Int.- (IntInf.toInt exp, 30)
               val x = toReal r
               val e10 = Real.floor (Math.log10 x)
-              val scaled = x * Math.pow (10.0, Real.fromInt (Int.- (3, e10)))
-              val d0 = Real.ceil scaled
+              val s10 = Int.- (3, e10)
+              val mInf = IntInf.fromInt man
+              val (num0, den0) =
+                if Int.>= (eVal, 0) then (IntInf.<< (mInf, Word.fromInt eVal), z1)
+                else (mInf, IntInf.<< (z1, Word.fromInt (Int.~ eVal)))
+              val (num, den) =
+                if Int.>= (s10, 0) then (IntInf.* (num0, IntInf.pow (z10, s10)), den0)
+                else (num0, IntInf.* (den0, IntInf.pow (z10, Int.~ s10)))
+              fun adjust (n, d, de) =
+                let val (q, rem) = IntInf.quotRem (n, d)
+                in
+                  if IntInf.compare (q, z1000) = LESS then
+                    adjust (IntInf.* (n, z10), d, Int.- (de, 1))
+                  else if IntInf.compare (q, z10000) <> LESS then
+                    adjust (n, IntInf.* (d, z10), Int.+ (de, 1))
+                  else
+                    (IntInf.toInt q, IntInf.compare (rem, z0) <> EQUAL, de)
+                end
+              val (qInt, hasRem, decE) = adjust (num, den, e10)
+              val d0 = if hasRem then Int.+ (qInt, 1) else qInt
               val (d, decExp) =
-                if Int.>= (d0, 10000) then (Int.quot (Int.+ (d0, 9), 10), IntInf.fromInt (Int.+ (e10, 1)))
-                else if Int.< (d0, 1000) then (Int.* (d0, 10), IntInf.fromInt (Int.- (e10, 1)))
-                else (d0, IntInf.fromInt e10)
+                if Int.>= (d0, 10000) then (1000, IntInf.fromInt (Int.+ (decE, 1)))
+                else (d0, IntInf.fromInt decE)
             in
               formatDigits (d, decExp)
             end
           else
-            (* Huge exponent: use 60-bit log10(2) without constructing 10^|exp|. *)
+            (* Huge exponent: directed 128-bit log10(2) upper bound without constructing 10^|exp|. *)
             let
               val eVal = IntInf.- (exp, IntInf.fromInt 30)
-              (* log10(r) = log10(man) + eVal * log10(2) *)
+              val log10C =
+                if IntInf.compare (eVal, z0) <> LESS then log10TwoHi128
+                else log10TwoLo128
               val logMan = Math.log10 (Real.fromInt man)
-              val prod = IntInf.* (eVal, log10Two60)
-              val two60 = IntInf.<< (z1, 0w60)
-              val (q, rem) = IntInf.divMod (prod, two60)
-              val frac = Real.fromLargeInt (IntInf.toLarge (IntInf.~>> (rem, 0w10))) /
+              val prod = IntInf.* (eVal, log10C)
+              val two128 = IntInf.<< (z1, 0w128)
+              val (q, rem) = IntInf.divMod (prod, two128)
+              val remHi = IntInf.+ (IntInf.~>> (rem, 0w78), z1)
+              val frac = Real.fromLargeInt (IntInf.toLarge remHi) /
                          Real.fromLargeInt (IntInf.toLarge (IntInf.<< (z1, 0w50)))
-              val totalFrac = logMan + frac
+              val totalFrac = logMan + frac + 1.0e~12
               val extra = Real.floor totalFrac
               val decExp = IntInf.+ (q, IntInf.fromInt extra)
               val mantFrac = totalFrac - Real.fromInt extra

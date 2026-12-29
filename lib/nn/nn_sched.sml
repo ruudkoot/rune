@@ -21,8 +21,9 @@ struct
     if Real.isFinite x then ()
     else NnError.argError (opName, label ^ " must be finite")
 
-  fun constant (lr : real) (_ : int) : real =
-    (checkFinite ("NnSched.constant", "lr", lr); lr)
+  fun constant (lr : real) : int -> real =
+    (checkFinite ("NnSched.constant", "lr", lr);
+     fn _ => lr)
 
   fun linearWarmup {warmupSteps : int, baseLr : real, endLr : real} : int -> real =
     let
@@ -48,6 +49,7 @@ struct
       val () = checkFinite (opName, "baseLr", baseLr)
       val () =
         if stepSize <= 0 then NnError.argError (opName, "stepSize must be positive")
+        else if gamma < 0.0 then NnError.argError (opName, "gamma must be >= 0")
         else ()
     in
       fn step =>
@@ -60,6 +62,7 @@ struct
       val opName = "NnSched.multiStepLr"
       val () = checkFinite (opName, "gamma", gamma)
       val () = checkFinite (opName, "baseLr", baseLr)
+      val () = if gamma < 0.0 then NnError.argError (opName, "gamma must be >= 0") else ()
     in
       fn step =>
         let
@@ -154,7 +157,7 @@ struct
             in cosInterp (initLr, maxLr, t) end
           else
             let val t = Real.fromInt (s - upSteps) / Real.fromInt downSteps
-            in cosInterp (maxLr, minLr, 1.0 - t) end
+            in cosInterp (maxLr, minLr, t) end
         end
     end
 

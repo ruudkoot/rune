@@ -155,7 +155,10 @@ struct
         case TlsWire.contentTypeFromByte (Word8Vector.sub (inner, idx)) of
           SOME ct => ct
         | NONE => alertErr (TlsError.UnexpectedMessage, "TLS-INNER-CT", "invalid TLS 1.3 inner ContentType")
-      val () = if idx > maxFragmentLen then alertErr (TlsError.RecordOverflow, "TLS-INNER-OVERFLOW", "TLS 1.3 decrypted plaintext exceeds record_size_limit") else ()
+      val () =
+        if idx > maxFragmentLen orelse (maxFragmentLen < maxPlaintextLen andalso n > maxFragmentLen) then
+          alertErr (TlsError.RecordOverflow, "TLS-INNER-OVERFLOW", "TLS 1.3 decrypted plaintext exceeds record_size_limit")
+        else ()
       val content = Word8VectorSlice.vector (Word8VectorSlice.slice (inner, 0, SOME idx))
     in (realCt, content) end
 
@@ -185,13 +188,19 @@ struct
                   val ct = Word8VectorSlice.vector (Word8VectorSlice.slice (fragment, 0, SOME ctLen))
                   val tag = Word8VectorSlice.vector (Word8VectorSlice.slice (fragment, ctLen, SOME tagLen))
                   val aad = makeRecordHeader (0w23, legacyVersion, fragLen)
-                  val s = bumpSeq seq
+                  val s = !seq
+                  val () =
+                    if s >= hardRecordLimit then
+                      alertErr (TlsError.InternalError, "TLS-SEQ-WRAP", "TLS 64-bit record sequence number exhausted")
+                    else ()
                   val nonce = xorNonce12 (iv12, s)
                 in
                   case CryptoAead.openCtx (ctx, {nonce = nonce, aad = aad, ciphertext = ct, tag = tag}) of
                     NONE => alertErr (TlsError.BadRecordMac, "TLS-13-BAD-MAC", "TLS 1.3 record AEAD authentication failed")
                   | SOME inner =>
-                      let val (realCt, pt) = stripTls13Inner (inner, maxFragmentLen)
+                      let
+                        val () = seq := Word64.+ (s, 0w1)
+                        val (realCt, pt) = stripTls13Inner (inner, maxFragmentLen)
                       in {contentType = realCt, legacyVersion = legacyVersion, fragment = pt} end
                 end
             end

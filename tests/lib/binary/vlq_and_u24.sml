@@ -35,12 +35,41 @@ struct
         end) vectors
       val nonMinVec = Word8Vector.fromList [0wx80, 0wx01]
       val overVec = Word8Vector.fromList [0wx81, 0wx80, 0wx80, 0wx80, 0wx00]
+      val maxI = case Int.maxInt of SOME m => m | NONE => 1000000000
+      val hugeVal = IntInf.+ (IntInf.<< (IntInf.fromInt 1, 0w600), Option.valOf (IntInf.fromString "9876543210123456789"))
+      val hugeBuf = ByteBuf.new 16
+      val () = ByteBuf.pushByte (hugeBuf, 0wx77)
+      val () = ByteBuf.pushVlqBE (hugeBuf, hugeVal)
+      val hugeVec = ByteBuf.toVector hugeBuf
+      val hugeLen = Word8Vector.length hugeVec - 1
+
+      val capBuf = ByteBuf.newBounded {initial = 2, maxBytes = 2}
+      val () = ByteBuf.pushByte (capBuf, 0wx55)
+      val capAtomic =
+        ((ByteBuf.pushVlqBE (capBuf, IntInf.fromInt 16384); false)
+         handle ByteBuf.CapacityExceeded => true)
+      val negDomain =
+        ((ignore (Binary.vlqBELength (IntInf.fromInt ~1)); false) handle Domain => true)
+        andalso ((ByteBuf.pushVlqBE (capBuf, IntInf.fromInt ~1); false) handle Domain => true)
+      val longOverZero = Word8Vector.tabulate (2000, fn i => if i = 1999 then 0wx00 else 0wx80)
     in
       check ("All 12 SMF Appendix / base-128 VLQ KAT vectors encode and decode identically", allOk);
       check ("getVlqBE respects allowNonMinimal and maxBytes bounds",
              Binary.getVlqBE {maxBytes = 4, allowNonMinimal = false} (nonMinVec, 0) = NONE
              andalso Binary.getVlqBE {maxBytes = 4, allowNonMinimal = true} (nonMinVec, 0) = SOME (IntInf.fromInt 1, 2)
-             andalso Binary.getVlqBE {maxBytes = 4, allowNonMinimal = true} (overVec, 0) = NONE)
+             andalso Binary.getVlqBE {maxBytes = 4, allowNonMinimal = true} (overVec, 0) = NONE
+             andalso Binary.getVlqBE {maxBytes = 0, allowNonMinimal = true} (nonMinVec, 0) = NONE);
+      check ("pushVlqBE atomic on CapacityExceeded, large divide-and-conquer & overflow-safe maxBytes",
+             capAtomic
+             andalso ByteBuf.length capBuf = 1
+             andalso ByteBuf.toVector capBuf = Word8Vector.fromList [0wx55]
+             andalso negDomain
+             andalso Binary.vlqBELength hugeVal = hugeLen
+             andalso Binary.getVlqBE {maxBytes = maxI, allowNonMinimal = false} (hugeVec, 1)
+                     = SOME (hugeVal, Word8Vector.length hugeVec)
+             andalso Binary.getVlqBE {maxBytes = 2000, allowNonMinimal = false} (longOverZero, 0) = NONE
+             andalso Binary.getVlqBE {maxBytes = 2000, allowNonMinimal = true} (longOverZero, 0)
+                     = SOME (IntInf.fromInt 0, 2000))
     end
 
   fun testU24AndFourcc () =

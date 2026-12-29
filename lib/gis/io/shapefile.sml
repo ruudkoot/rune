@@ -273,7 +273,7 @@ struct
           val (rawExts, rawHoles) =
             if hasNeg then
               (List.mapPartial (fn (r, a) => if a < 0.0 then SOME (orientRingCcw true r, Real.abs a) else NONE) withArea,
-               List.mapPartial (fn (r, a) => if a >= 0.0 then SOME (orientRingCcw false r) else NONE) withArea)
+               List.mapPartial (fn (r, a) => if a >= 0.0 then SOME (orientRingCcw false r, Real.abs a) else NONE) withArea)
             else
               (List.map (fn (r, a) => (orientRingCcw true r, Real.abs a)) withArea, [])
           val sortedExts =
@@ -281,14 +281,25 @@ struct
           val extPolys = List.map (fn (r, a) => (r, a, G.polygon {exterior = r, holes = Vector.fromList []})) sortedExts
           val holesArr = Array.array (List.length extPolys, [] : G.coord vector list)
           val orphanExts = ref ([] : G.coord vector list)
-          val () = List.app (fn h =>
+          fun ringInsideShell (h : G.coord vector, hArea : real, extArea : real, polyG : G.t) : bool =
+            if Vector.length h < 4 orelse not (hArea < extArea) then false
+            else
+              let
+                val n = Vector.length h - 1
+                fun allCovered i =
+                  if i >= n then true
+                  else if GeoTopo.covers (polyG, G.point (Vector.sub (h, i))) then allCovered (i + 1)
+                  else false
+              in
+                allCovered 0
+              end
+          val () = List.app (fn (h, hArea) =>
             if Vector.length h < 1 then ()
             else
               let
-                val pt = G.point (Vector.sub (h, 0))
                 fun findIdx (_, []) = NONE
-                  | findIdx (i, (_, _, polyG) :: rest) =
-                      if Vector.length h >= 4 andalso GeoTopo.covers (polyG, pt) then SOME i
+                  | findIdx (i, (_, extArea, polyG) :: rest) =
+                      if ringInsideShell (h, hArea, extArea, polyG) then SOME i
                       else findIdx (i + 1, rest)
               in
                 case findIdx (0, extPolys) of
@@ -423,6 +434,14 @@ struct
 
   (* ---- .shp Main Header and Record Decoder ---- *)
 
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun i32ToIntSafe (w : Int32.int, label : string) : int =
+    Int32.toInt w handle Overflow => failFmtDet ("Shapefile 32-bit integer out of range", label)
+
   fun parseMainHeader (lim : L.limits, shpSrc : ByteSource.source) :
       {shapeType : shape_type, fileLengthBytes : IntInf.int, bounds : shp_bounds} =
     let
@@ -431,7 +450,7 @@ struct
         if sz < IntInf.fromInt 100 then failFmt "Shapefile .shp truncated before 100-byte header"
         else ()
       val hdr = ByteSource.readExact (shpSrc, IntInf.fromInt 0, 100)
-      val fileCode = Int32.toInt (Binary.getI32BE (hdr, 0))
+      val fileCode = i32ToIntSafe (Binary.getI32BE (hdr, 0), "fileCode")
       val _ =
         if fileCode <> 9994 then
           failFmtDet ("invalid Shapefile .shp file code (expected 9994)", Int.toString fileCode)
@@ -446,12 +465,12 @@ struct
         if fileLenBytes > sz then
           failFmt "Shapefile .shp header file length exceeds actual byte size"
         else ()
-      val version = Int32.toInt (Binary.getI32LE (hdr, 28))
+      val version = i32ToIntSafe (Binary.getI32LE (hdr, 28), "version")
       val _ =
         if version <> 1000 then
           failFmtDet ("unsupported Shapefile version (expected 1000)", Int.toString version)
         else ()
-      val stCode = Int32.toInt (Binary.getI32LE (hdr, 32))
+      val stCode = i32ToIntSafe (Binary.getI32LE (hdr, 32), "shapeType")
       val st =
         case shapeTypeFromCode stCode of
           SOME s => s
@@ -488,7 +507,7 @@ struct
     let
       val len = Word8Vector.length buf
       val _ = if len < 4 then failFmt "Shapefile record shorter than 4 bytes" else ()
-      val stCode = Int32.toInt (Binary.getI32LE (buf, 0))
+      val stCode = i32ToIntSafe (Binary.getI32LE (buf, 0), "recordShapeType")
       val st =
         case shapeTypeFromCode stCode of
           SOME s => s
@@ -506,13 +525,25 @@ struct
             Int32.toInt w handle Overflow => failLim ("Shapefile count exceeds 31-bit int: " ^ label)
         end
       fun readXY off =
-        (BinaryFloat.getF64LE (buf, off), BinaryFloat.getF64LE (buf, off + 8))
-      fun decodePolyBase (hasZ : bool, hasM : bool, isMultiPatch : bool) =
+        let
+          val x = BinaryFloat.getF64LE (buf, off)
+          val y = BinaryFloat.getF64LE (buf, off + 8)
+        in
+          if Real.isFinite x andalso Real.isFinite y then (x, y)
+          else failFmt "non-finite X/Y coordinate in Shapefile record"
+        end
+      fun readZ off =
+        let val z = BinaryFloat.getF64LE (buf, off) in
+          if Real.isFinite z then z
+          else failFmt "non-finite Z coordinate in Shapefile record"
+        end
+      fun decodePolyBase (hasZ : bool, hasM : bool, isMultiPatch : bool, isPolygon : bool) =
         let
           val _ = checkMinBytes 44
           val numParts = readInt32NonNeg (36, "numParts")
           val numPoints = readInt32NonNeg (40, "numPoints")
           val _ = L.checkParts (lim, numParts)
+          val _ = if isPolygon then L.checkRings (lim, numParts) else ()
           val _ = L.checkCoords (lim, numPoints)
           val partsBytes = IntInf.fromInt numParts * IntInf.fromInt 4
           val partTypesBytes = if isMultiPatch then partsBytes else IntInf.fromInt 0
@@ -537,6 +568,10 @@ struct
               else p
             end)
           val _ =
+            if numParts > 0 andalso Vector.sub (parts, 0) <> 0 then
+              failFmt "Shapefile first part index must be 0"
+            else ()
+          val _ =
             let
               fun chkOrder i =
                 if i + 1 >= numParts then ()
@@ -549,7 +584,7 @@ struct
           fun coordAt i =
             let
               val (x, y) = readXY (ptsOff + i * 16)
-              val zOpt = if hasZ then SOME (BinaryFloat.getF64LE (buf, zOff + i * 8)) else NONE
+              val zOpt = if hasZ then SOME (readZ (zOff + i * 8)) else NONE
               val mOpt =
                 if hasActualM then
                   let val mv = BinaryFloat.getF64LE (buf, mOff + i * 8)
@@ -559,6 +594,7 @@ struct
               {x = x, y = y, z = zOpt, m = mOpt}
             end
           val allCoords = Vector.tabulate (numPoints, coordAt)
+          val anyM = hasActualM andalso Vector.exists (fn c => isSome (#m c)) allCoords
           fun slicePart i =
             let
               val s = Vector.sub (parts, i)
@@ -570,14 +606,14 @@ struct
           val partTypesOpt =
             if isMultiPatch then
               SOME (Vector.tabulate (numParts, fn i =>
-                let val code = Int32.toInt (Binary.getI32LE (buf, partTypesOff + i * 4)) in
+                let val code = i32ToIntSafe (Binary.getI32LE (buf, partTypesOff + i * 4), "partType") in
                   case partTypeFromCode code of
                     SOME pt => pt
                   | NONE => failFmtDet ("unknown MultiPatch part type", Int.toString code)
                 end))
             else NONE
         in
-          (partVecs, partTypesOpt, hasActualM)
+          (partVecs, partTypesOpt, anyM)
         end
     in
       case st of
@@ -603,7 +639,7 @@ struct
           let
             val _ = checkMinBytes 28
             val (x, y) = readXY 4
-            val z = BinaryFloat.getF64LE (buf, 20)
+            val z = readZ 20
             val mOpt =
               if len >= 36 then
                 let val mv = BinaryFloat.getF64LE (buf, 28)
@@ -647,8 +683,9 @@ struct
                   end
                 else G.xy (x, y)
               end)
+            val anyM = hasM andalso Vector.exists (fn c => isSome (#m c)) cs
           in
-            (SOME (G.make sridOpt (if hasM then G.XYM else G.XY) (G.MultiPoint cs)), NONE)
+            (SOME (G.make sridOpt (if anyM then G.XYM else G.XY) (G.MultiPoint cs)), NONE)
           end
       | MultiPointZShape =>
           let
@@ -665,7 +702,7 @@ struct
             val cs = Vector.tabulate (n, fn i =>
               let
                 val (x, y) = readXY (40 + i * 16)
-                val z = BinaryFloat.getF64LE (buf, zOff + i * 8)
+                val z = readZ (zOff + i * 8)
               in
                 if hasM then
                   let val mv = BinaryFloat.getF64LE (buf, mOff + i * 8) in
@@ -673,12 +710,13 @@ struct
                   end
                 else G.xyz (x, y, z)
               end)
+            val anyM = hasM andalso Vector.exists (fn c => isSome (#m c)) cs
           in
-            (SOME (G.make sridOpt (if hasM then G.XYZM else G.XYZ) (G.MultiPoint cs)), NONE)
+            (SOME (G.make sridOpt (if anyM then G.XYZM else G.XYZ) (G.MultiPoint cs)), NONE)
           end
       | PolyLineShape =>
           let
-            val (parts, _, _) = decodePolyBase (false, false, false)
+            val (parts, _, _) = decodePolyBase (false, false, false, false)
             val g =
               case parts of
                 [single] => G.make sridOpt G.XY (G.LineString single)
@@ -688,8 +726,8 @@ struct
           end
       | PolyLineMShape =>
           let
-            val (parts, _, hasActualM) = decodePolyBase (false, true, false)
-            val d = if hasActualM then G.XYM else G.XY
+            val (parts, _, anyM) = decodePolyBase (false, true, false, false)
+            val d = if anyM then G.XYM else G.XY
             val g =
               case parts of
                 [single] => G.make sridOpt d (G.LineString single)
@@ -699,8 +737,8 @@ struct
           end
       | PolyLineZShape =>
           let
-            val (parts, _, hasActualM) = decodePolyBase (true, true, false)
-            val d = if hasActualM then G.XYZM else G.XYZ
+            val (parts, _, anyM) = decodePolyBase (true, true, false, false)
+            val d = if anyM then G.XYZM else G.XYZ
             val g =
               case parts of
                 [single] => G.make sridOpt d (G.LineString single)
@@ -709,26 +747,26 @@ struct
             (SOME g, NONE)
           end
       | PolygonShape =>
-          let val (parts, _, _) = decodePolyBase (false, false, false) in
+          let val (parts, _, _) = decodePolyBase (false, false, false, true) in
             (SOME (classifyPolygonRings (sridOpt, G.XY, parts)), NONE)
           end
       | PolygonMShape =>
           let
-            val (parts, _, hasActualM) = decodePolyBase (false, true, false)
-            val d = if hasActualM then G.XYM else G.XY
+            val (parts, _, anyM) = decodePolyBase (false, true, false, true)
+            val d = if anyM then G.XYM else G.XY
           in
             (SOME (classifyPolygonRings (sridOpt, d, parts)), NONE)
           end
       | PolygonZShape =>
           let
-            val (parts, _, hasActualM) = decodePolyBase (true, true, false)
-            val d = if hasActualM then G.XYZM else G.XYZ
+            val (parts, _, anyM) = decodePolyBase (true, true, false, true)
+            val d = if anyM then G.XYZM else G.XYZ
           in
             (SOME (classifyPolygonRings (sridOpt, d, parts)), NONE)
           end
       | MultiPatchShape =>
           let
-            val (parts, partTypesOpt, _) = decodePolyBase (true, true, true)
+            val (parts, partTypesOpt, _) = decodePolyBase (true, true, true, false)
             val ptypes = Option.valOf partTypesOpt
             val mpParts = Vector.fromList (listMapi (fn (i, cs) =>
               {partType = Vector.sub (ptypes, i), coords = cs}) parts)
@@ -757,7 +795,7 @@ struct
     | SOME s =>
         let val trimmed = Ascii.trim s in
           if String.size trimmed = 0 then NONE
-          else SOME (Crs.fromWkt1 trimmed)
+          else SOME (Crs.parse trimmed)
         end
 
   fun openReader (opts : read_options) (srcs : read_sources) : reader =
@@ -787,13 +825,17 @@ struct
         case #shx srcs of
           NONE => NONE
         | SOME shxSrc =>
-            let val ssz = ByteSource.size shxSrc in
-              if ssz < IntInf.fromInt 100 then failFmt "Shapefile .shx truncated before 100-byte header"
+            let
+              val shxHdr = parseMainHeader (lim, shxSrc)
+              val rem = #fileLengthBytes shxHdr - IntInf.fromInt 100
+            in
+              if rem < IntInf.fromInt 0 orelse rem mod IntInf.fromInt 8 <> IntInf.fromInt 0 then
+                failFmt "Shapefile .shx length invalid"
               else
-                let val rem = ssz - IntInf.fromInt 100 in
-                  if rem mod IntInf.fromInt 8 <> IntInf.fromInt 0 then
-                    failFmt "Shapefile .shx length invalid"
-                  else SOME (IntInf.toInt (rem div IntInf.fromInt 8))
+                let val cntInf = rem div IntInf.fromInt 8 in
+                  if cntInf > maxPlatIntInf then
+                    failLim "Shapefile .shx record count exceeds platform int"
+                  else SOME (IntInf.toInt cntInf)
                 end
             end
       val recCountOpt =
@@ -843,7 +885,7 @@ struct
             else
               let
                 val rhdr = ByteSource.readExact (shp, pos, 8)
-                val fid = Int32.toInt (Binary.getI32BE (rhdr, 0))
+                val fid = i32ToIntSafe (Binary.getI32BE (rhdr, 0), "recordNumber")
                 val contentWords = Int32.toLarge (Binary.getI32BE (rhdr, 4))
                 val _ =
                   if contentWords < IntInf.fromInt 2 then
@@ -854,7 +896,7 @@ struct
                 val _ =
                   if contentBytesInf > rem then
                     failFmt "Shapefile record length exceeds remaining .shp bytes"
-                  else if contentBytesInf > #maxInputBytes limits then
+                  else if contentBytesInf > #maxInputBytes limits orelse contentBytesInf > maxPlatIntInf then
                     failLim "Shapefile record exceeds GisLimits.maxInputBytes"
                   else ()
                 val contentBytes = IntInf.toInt contentBytesInf
@@ -901,11 +943,16 @@ struct
               if offWords < IntInf.fromInt 50 orelse lenWords < IntInf.fromInt 2
                  orelse offBytes + IntInf.fromInt 8 + lenBytesInf > shpSize
               then failFmt "Shapefile .shx entry points out of bounds"
-              else if lenBytesInf > #maxInputBytes limits then
+              else if lenBytesInf > #maxInputBytes limits orelse lenBytesInf > maxPlatIntInf then
                 failLim "Shapefile record exceeds GisLimits.maxInputBytes"
               else ()
             val rhdr = ByteSource.readExact (shp, offBytes, 8)
-            val fid = Int32.toInt (Binary.getI32BE (rhdr, 0))
+            val fid = i32ToIntSafe (Binary.getI32BE (rhdr, 0), "recordNumber")
+            val shpContentWords = Int32.toLarge (Binary.getI32BE (rhdr, 4))
+            val _ =
+              if shpContentWords <> lenWords then
+                failFmt "Shapefile .shx record length disagrees with .shp record header"
+              else ()
             val payload = ByteSource.readExact (shp, offBytes + IntInf.fromInt 8, IntInf.toInt lenBytesInf)
             val sridOpt = Option.mapPartial Crs.epsgCode (#crs hdr)
             val (geomOpt, mpOpt) = parseRecordPayload (limits, sridOpt, payload)
@@ -932,14 +979,27 @@ struct
 
   fun readSources opts srcs =
     let
+      val lim = #limits opts
       val r = openReader opts srcs
       val hdr = readerHeader r
+      val _ = L.checkInputBytes (lim, #fileLengthBytes hdr)
+      val totalCoords = ref 0
+      val totalFeats = ref 0
       val feats =
         let
           fun loop acc =
             case nextFeature r of
               NONE => (closeReader r; List.rev acc)
-            | SOME feat => loop (feat :: acc)
+            | SOME feat =>
+                let
+                  val _ = totalFeats := !totalFeats + 1
+                  val _ = L.checkParts (lim, !totalFeats)
+                  val fc = case #geometry feat of SOME g => G.coordCount g | NONE => 0
+                  val _ = totalCoords := !totalCoords + fc
+                  val _ = L.checkCoords (lim, !totalCoords)
+                in
+                  loop (feat :: acc)
+                end
         in
           loop [] handle ex => (closeReader r; raise ex)
         end
@@ -1031,8 +1091,8 @@ struct
                           else if (ft0 = Dbf.NumericField andalso ft = Dbf.FloatField)
                                   orelse (ft0 = Dbf.FloatField andalso ft = Dbf.NumericField) then SOME Dbf.FloatField
                           else SOME Dbf.CharField
-                    val len' = Int.max (len0, len)
                     val dec' = Int.max (dec0, dec)
+                    val len' = Int.min (254, Int.max (Int.max (len0, len), dec' + 2))
                   in
                     typesMap := StringMap.insert (!typesMap, shortName, (ft', len', dec'))
                   end
@@ -1044,7 +1104,7 @@ struct
             [] => Vector.fromList [Dbf.makeField ("FID", Dbf.NumericField, 11, 0)]
           | _ => Vector.fromList (List.map (fn nm =>
               let val (ftOpt, len, dec) = StringMap.lookup (!typesMap, nm)
-              in Dbf.makeField (nm, Option.getOpt (ftOpt, Dbf.CharField), len, dec) end) names)
+              in Dbf.makeField (nm, Option.getOpt (ftOpt, Dbf.CharField), Int.min (254, len), dec) end) names)
         end
 
   fun coordsBounds (cs : G.coord vector) =
@@ -1057,11 +1117,11 @@ struct
             val c = Vector.sub (cs, i)
             val x = #x c
             val y = #y c
+            val z = Option.getOpt (#z c, 0.0)
             val _ =
-              if not (Real.isFinite x) orelse not (Real.isFinite y) then
+              if not (Real.isFinite x) orelse not (Real.isFinite y) orelse not (Real.isFinite z) then
                 E.fail (E.InvalidGeometry, "non-finite coordinate in Shapefile write")
               else ()
-            val z = Option.getOpt (#z c, 0.0)
             val m = Option.getOpt (#m c, noDataM)
           in
             loop (i + 1,
@@ -1193,14 +1253,24 @@ struct
           in
             case (st, #geom g) of
               (PointShape, G.Point (SOME c)) =>
-                let val b = ByteBuf.new 20 in
+                let
+                  val _ =
+                    if Real.isFinite (#x c) andalso Real.isFinite (#y c) then ()
+                    else E.fail (E.InvalidGeometry, "non-finite coordinate in Shapefile write")
+                  val b = ByteBuf.new 20
+                in
                   ByteBuf.pushU32LE (b, 0w1);
                   ByteBuf.pushF64LE (b, #x c);
                   ByteBuf.pushF64LE (b, #y c);
                   ByteBuf.toVector b
                 end
             | (PointMShape, G.Point (SOME c)) =>
-                let val b = ByteBuf.new 28 in
+                let
+                  val _ =
+                    if Real.isFinite (#x c) andalso Real.isFinite (#y c) then ()
+                    else E.fail (E.InvalidGeometry, "non-finite coordinate in Shapefile write")
+                  val b = ByteBuf.new 28
+                in
                   ByteBuf.pushU32LE (b, 0w21);
                   ByteBuf.pushF64LE (b, #x c);
                   ByteBuf.pushF64LE (b, #y c);
@@ -1208,11 +1278,17 @@ struct
                   ByteBuf.toVector b
                 end
             | (PointZShape, G.Point (SOME c)) =>
-                let val b = ByteBuf.new 36 in
+                let
+                  val z = Option.getOpt (#z c, 0.0)
+                  val _ =
+                    if Real.isFinite (#x c) andalso Real.isFinite (#y c) andalso Real.isFinite z then ()
+                    else E.fail (E.InvalidGeometry, "non-finite coordinate in Shapefile write")
+                  val b = ByteBuf.new 36
+                in
                   ByteBuf.pushU32LE (b, 0w11);
                   ByteBuf.pushF64LE (b, #x c);
                   ByteBuf.pushF64LE (b, #y c);
-                  ByteBuf.pushF64LE (b, Option.getOpt (#z c, 0.0));
+                  ByteBuf.pushF64LE (b, z);
                   ByteBuf.pushF64LE (b, Option.getOpt (#m c, noDataM));
                   ByteBuf.toVector b
                 end
@@ -1347,8 +1423,10 @@ struct
               val dbfRows =
                 listMapi (fn (i, f : feature) =>
                   let
+                    fun attrKeyMatches (k, fname) =
+                      k = fname orelse (String.size k > 11 andalso String.substring (k, 0, 11) = fname)
                     val vals = Vector.map (fn (fd : Dbf.field_desc) =>
-                      case List.find (fn (k, _) => k = #name fd) (#attributes f) of
+                      case List.find (fn (k, _) => attrKeyMatches (k, #name fd)) (#attributes f) of
                         SOME (_, v) => v
                       | NONE =>
                           if #name fd = "FID" andalso #fieldType fd = Dbf.NumericField then
@@ -1392,8 +1470,18 @@ struct
   fun findSidecar (stem : string, exts : string list) : string option =
     List.find fileExists (List.map (fn e => stem ^ e) exts)
 
+  fun readBoundedText (lim : L.limits) (p : string) : string =
+    let
+      val sz = IntInf.fromLarge (Position.toLarge (OS.FileSys.fileSize p))
+      val _ = L.checkInputBytes (lim, sz)
+    in
+      FileIo.readText p
+    end
+
   fun readFileWith (opts : read_options) (path : string) : dataset =
     let
+      val lim = #limits opts
+      val _ = L.validate lim
       val stem = stripShpExt path
       val shpPath =
         case findSidecar (stem, [".shp", ".SHP"]) of
@@ -1403,8 +1491,8 @@ struct
       val shxSrcOpt = Option.map ByteSource.fromFile (findSidecar (stem, [".shx", ".SHX"]))
       val dbfSrcOpt = Option.map ByteSource.fromFile (findSidecar (stem, [".dbf", ".DBF"]))
       val dbtSrcOpt = Option.map ByteSource.fromFile (findSidecar (stem, [".dbt", ".DBT"]))
-      val prjOpt = Option.map FileIo.readText (findSidecar (stem, [".prj", ".PRJ"]))
-      val cpgOpt = Option.map FileIo.readText (findSidecar (stem, [".cpg", ".CPG"]))
+      val prjOpt = Option.map (readBoundedText lim) (findSidecar (stem, [".prj", ".PRJ"]))
+      val cpgOpt = Option.map (readBoundedText lim) (findSidecar (stem, [".cpg", ".CPG"]))
       fun closeAll () =
         (ByteSource.close shpSrc;
          Option.app ByteSource.close shxSrcOpt;
@@ -1509,6 +1597,18 @@ struct
            Ascii.toLower (String.substring (name, dot, n - dot)))
     end
 
+  fun isSafeZipEntryName (name : string) : bool =
+    let
+      val n = String.size name
+    in
+      n > 0
+      andalso String.sub (name, 0) <> #"/"
+      andalso String.sub (name, 0) <> #"\\"
+      andalso not (Char.contains name #"\000")
+      andalso not (Char.contains name #"\\")
+      andalso not (List.exists (fn seg => seg = "..") (String.fields (fn c => c = #"/") name))
+    end
+
   fun readZipSource (opts : read_options) (src : ByteSource.source) : dataset =
     let
       val lim = #limits opts
@@ -1521,35 +1621,46 @@ struct
            | Zip.EntryLimitExceeded => failLim message
            | Zip.CodecLimitExceeded => failLim message
            | _ => failFmtDet ("ZIP Shapefile error", message))
-      val allEntries =
-        List.filter (fn (e : Zip.entry) =>
-          #kind e = ZipFormat.File andalso not (String.isPrefix "__MACOSX/" (#name e)))
-          (Zip.entries arch)
-      val shpEntry =
-        case List.find (fn e => #2 (splitExtLower (#name e)) = ".shp") allEntries of
-          SOME e => e
-        | NONE => (Zip.close arch; failFmt "ZIP archive contains no .shp entry")
-      val (baseStem, _) = splitExtLower (#name shpEntry)
-      fun findByExt ext =
-        case List.find (fn e =>
-               let val (s, ex) = splitExtLower (#name e)
-               in s = baseStem andalso ex = ext end) allEntries of
-          SOME e => SOME e
-        | NONE => List.find (fn e => #2 (splitExtLower (#name e)) = ext) allEntries
-      fun readEntryBytes e =
-        Zip.readEntry (arch, e)
-        handle Zip.ZipError {kind, message, ...} =>
-          (Zip.close arch;
-           case kind of
-             Zip.OutputLimitExceeded => failLim message
-           | Zip.RatioLimitExceeded => failLim message
-           | _ => failFmtDet ("ZIP Shapefile entry error", message))
-      val shpBytes = readEntryBytes shpEntry
-      val shxSrcOpt = Option.map (ByteSource.fromBytes o readEntryBytes) (findByExt ".shx")
-      val dbfSrcOpt = Option.map (ByteSource.fromBytes o readEntryBytes) (findByExt ".dbf")
-      val dbtSrcOpt = Option.map (ByteSource.fromBytes o readEntryBytes) (findByExt ".dbt")
-      val prjOpt = Option.map (Byte.bytesToString o readEntryBytes) (findByExt ".prj")
-      val cpgOpt = Option.map (Byte.bytesToString o readEntryBytes) (findByExt ".cpg")
+      fun runWithArch () =
+        let
+          val rawEntries = Zip.entries arch
+          val _ = List.app (fn (e : Zip.entry) =>
+            if not (isSafeZipEntryName (#name e)) then
+              failFmtDet ("unsafe ZIP entry path in Shapefile archive", #name e)
+            else ()) rawEntries
+          val allEntries =
+            List.filter (fn (e : Zip.entry) =>
+              #kind e = ZipFormat.File andalso not (String.isPrefix "__MACOSX/" (#name e)))
+              rawEntries
+          val shpEntry =
+            case List.find (fn e => #2 (splitExtLower (#name e)) = ".shp") allEntries of
+              SOME e => e
+            | NONE => failFmt "ZIP archive contains no .shp entry"
+          val (baseStem, _) = splitExtLower (#name shpEntry)
+          fun findByExt ext =
+            case List.find (fn e =>
+                   let val (s, ex) = splitExtLower (#name e)
+                   in s = baseStem andalso ex = ext end) allEntries of
+              SOME e => SOME e
+            | NONE => List.find (fn e => #2 (splitExtLower (#name e)) = ext) allEntries
+          fun readEntryBytes e =
+            Zip.readEntry (arch, e)
+            handle Zip.ZipError {kind, message, ...} =>
+              (case kind of
+                 Zip.OutputLimitExceeded => failLim message
+               | Zip.RatioLimitExceeded => failLim message
+               | _ => failFmtDet ("ZIP Shapefile entry error", message))
+          val shpBytes = readEntryBytes shpEntry
+          val shxSrcOpt = Option.map (ByteSource.fromBytes o readEntryBytes) (findByExt ".shx")
+          val dbfSrcOpt = Option.map (ByteSource.fromBytes o readEntryBytes) (findByExt ".dbf")
+          val dbtSrcOpt = Option.map (ByteSource.fromBytes o readEntryBytes) (findByExt ".dbt")
+          val prjOpt = Option.map (Byte.bytesToString o readEntryBytes) (findByExt ".prj")
+          val cpgOpt = Option.map (Byte.bytesToString o readEntryBytes) (findByExt ".cpg")
+        in
+          (shpBytes, shxSrcOpt, dbfSrcOpt, prjOpt, cpgOpt, dbtSrcOpt)
+        end
+      val (shpBytes, shxSrcOpt, dbfSrcOpt, prjOpt, cpgOpt, dbtSrcOpt) =
+        runWithArch () handle ex => (Zip.close arch; raise ex)
       val () = Zip.close arch
     in
       readSources opts {
@@ -1589,6 +1700,10 @@ struct
         dbt = SOME dbtSink
       } features
       val stem = if String.size (#layerName opts) = 0 then "layer" else #layerName opts
+      val _ =
+        if not (isSafeZipEntryName stem) orelse Char.contains stem #"/" then
+          failFmtDet ("invalid Shapefile layerName", stem)
+        else ()
       val zw = ZipStream.newWriter Zip.defaultWriteOptions sink
       val _ = ZipStream.addEntry zw (Zip.makeEntryHeader (stem ^ ".shp"), finShp ())
       val _ = ZipStream.addEntry zw (Zip.makeEntryHeader (stem ^ ".shx"), finShx ())

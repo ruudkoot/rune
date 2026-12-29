@@ -168,11 +168,59 @@ struct
       check ("sampling viridis 20 colors succeeds", List.length virSample = 20)
     end
 
+  fun numericAndSampleEquiv () =
+    let
+      val nanVal = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val negInf = ~1.0 / 0.0
+      val red = Color.fromRgb8 (255, 0, 0)
+      val blue = Color.fromRgb8 (0, 0, 255)
+      val stops = [(0.0, Color.black), (0.5, red), (1.0, Color.white)]
+      val stopsWithNan = [(1.0, Color.white), (nanVal, red), (0.0, Color.black)]
+      val hugeSpan = [(~1e308, Color.black), (1e308, Color.white)]
+      val subDomain = [(0.2, red), (0.8, blue)]
+      val hardStep = [(0.0, Color.black), (0.5, Color.black), (0.5, Color.white), (1.0, Color.white)]
+      fun checkSampleMatchesRamp (sp, st, n) =
+        let
+          val sampled = ColorPalette.sample sp st n
+          val denom = Real.fromInt (n - 1)
+          fun go (_, []) = true
+            | go (i, c :: rest) =
+                Color.approxEqual 1e~9 (c, ColorPalette.ramp sp st (Real.fromInt i / denom))
+                andalso go (i + 1, rest)
+        in
+          List.length sampled = n andalso go (0, sampled)
+        end
+    in
+      check ("mix +inf returns c2, -inf and NaN return c1",
+             Color.approxEqual 1e~9 (ColorPalette.mix ColorPalette.InterpSrgb posInf (Color.black, Color.white), Color.white)
+             andalso Color.approxEqual 1e~9 (ColorPalette.mix ColorPalette.InterpSrgb negInf (Color.black, Color.white), Color.black)
+             andalso Color.approxEqual 1e~9 (ColorPalette.mix ColorPalette.InterpSrgb nanVal (Color.black, Color.white), Color.black));
+      check ("ramp +inf returns last stop, -inf and NaN return first stop",
+             Color.approxEqual 1e~9 (ColorPalette.ramp ColorPalette.InterpSrgb stops posInf, Color.white)
+             andalso Color.approxEqual 1e~9 (ColorPalette.ramp ColorPalette.InterpSrgb stops negInf, Color.black)
+             andalso Color.approxEqual 1e~9 (ColorPalette.ramp ColorPalette.InterpSrgb stops nanVal, Color.black));
+      check ("ramp ignores NaN-positioned stops without corrupting sort order",
+             Color.approxEqual 1e~6
+               (ColorPalette.ramp ColorPalette.InterpSrgb stopsWithNan 0.5,
+                Color.fromSrgb {r = 0.5, g = 0.5, b = 0.5, a = 1.0}));
+      check ("ramp handles huge finite stop span without overflow",
+             Color.approxEqual 1e~6
+               (ColorPalette.ramp ColorPalette.InterpSrgb hugeSpan 0.0,
+                Color.fromSrgb {r = 0.5, g = 0.5, b = 0.5, a = 1.0}));
+      check ("monotonic sample matches ramp on unsorted, subdomain, and hard-step stops",
+             checkSampleMatchesRamp (ColorPalette.InterpOklab, [(1.0, Color.white), (0.0, Color.black), (0.5, red)], 11)
+             andalso checkSampleMatchesRamp (ColorPalette.InterpSrgb, subDomain, 7)
+             andalso checkSampleMatchesRamp (ColorPalette.InterpSrgb, hardStep, 9)
+             andalso checkSampleMatchesRamp (ColorPalette.InterpOklch, ColorPalette.viridis, 25))
+    end
+
   val tests =
     Test.describe "color/palette"
       [Test.it "mix-spaces" mixSpaces,
        Test.it "ramp-and-sample" rampAndSample,
-       Test.it "curated-palettes" curatedPalettes]
+       Test.it "curated-palettes" curatedPalettes,
+       Test.it "numeric-and-sample-equiv" numericAndSampleEquiv]
 end
 
 structure ColorPaletteTestsMain =

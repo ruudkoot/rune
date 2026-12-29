@@ -28,7 +28,24 @@ struct
       check ("a name does", NetResolver.lookup (counting, q "example.test") = [addr "192.0.2.7"] andalso !asked = 1);
       check ("only IPv4", NetResolver.lookup (counting, {host = "localhost", family = NetResolver.OnlyV4, deadline = NetDeadline.never})
                           = [IpAddr.loopbackV4]);
-      check ("isLocalhost", NetResolver.isLocalhost "LocalHost" andalso not (NetResolver.isLocalhost "localhost.example"))
+      check ("isLocalhost", NetResolver.isLocalhost "LocalHost" andalso not (NetResolver.isLocalhost "localhost.example"));
+      check ("isLocalhost rejects leading/empty/overlong labels",
+             not (NetResolver.isLocalhost ".localhost")
+             andalso not (NetResolver.isLocalhost "..localhost")
+             andalso not (NetResolver.isLocalhost "a..localhost")
+             andalso not (NetResolver.isLocalhost "localhost..")
+             andalso not (NetResolver.isLocalhost (String.implode (List.tabulate (64, fn _ => #"a")) ^ ".localhost")));
+      check ("bracketed IPv4 and IPv4 with zone are not IP literals",
+             (ignore (NetResolver.lookup (counting, q "[192.0.2.1]")); !asked = 2)
+             andalso (ignore (NetResolver.lookup (counting, q "192.0.2.1%eth0")); !asked = 3)
+             andalso (ignore (NetResolver.lookup (counting, q "fe80::1%")); !asked = 4));
+      check ("servicePort handles huge digit strings without Overflow",
+             NetResolver.servicePort ("9999999999999999999999999999999999", {udp = false}) = NONE
+             andalso NetResolver.servicePort ("65536", {udp = false}) = NONE
+             andalso NetResolver.servicePort ("65535", {udp = false}) = SOME 65535);
+      check ("NetDeadline.after saturates huge duration without Time.Time overflow",
+             let val d = NetDeadline.after (Time.fromMicroseconds (IntInf.fromInt (valOf Int.maxInt)))
+             in not (NetDeadline.expired d) end)
     end
 
   fun tables () =

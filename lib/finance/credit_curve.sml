@@ -290,7 +290,24 @@ struct
       end
 
   fun defaultProb (c : t, d : CivilDate.t) : real =
-    1.0 - survival (c, d)
+    case CivilDate.compare (d, #asOf c) of
+      LESS => fail "defaultProb: date precedes curve asOf"
+    | EQUAL => 0.0
+    | GREATER =>
+        let
+          val tYears = safeYearFrac ("defaultProb", #dayCount c, #asOf c, d)
+        in
+          if tYears < 0.0 then fail "defaultProb: negative year fraction"
+          else if Real.== (tYears, 0.0) then 0.0
+          else
+            let
+              val ts = #times c
+              val h = cumHazardEval (ts, #hazards c, #cumHazard c, Vector.length ts, tYears)
+              val pd = Real.~ (Special.expm1 (Real.~ h))
+            in
+              checkFinite ("defaultProb", if Real.== (pd, 0.0) then 0.0 else pd)
+            end
+        end
 
   fun hazardRateAtTime (c : t, tYears : real) : real =
     if not (Real.isFinite tYears) orelse tYears < 0.0 then
@@ -495,8 +512,9 @@ struct
                   else
                     let
                       val pA = YieldCurve.discountAtTime (discCurve, a)
-                      val pB = YieldCurve.discountAtTime (discCurve, b)
-                      val f = (Math.ln pA - Math.ln pB) / dt
+                      val f =
+                        (b * YieldCurve.zeroRateAtTime (discCurve, b)
+                         - a * YieldCurve.zeroRateAtTime (discCurve, a)) / dt
                       val mid = 0.5 * (a + b)
                       val lam = hazardEval (credTimes, credHazards, credLen, mid)
                       val hA = cumHazardEval (credTimes, credHazards, credCumH, credLen, a)

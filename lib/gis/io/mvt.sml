@@ -157,42 +157,66 @@ struct
       loop (cur, NONE)
     end
 
-  fun zigzag32Int (u : int) : int =
-    let
-      val w = Word32.fromInt u
-      val half = Word32.>> (w, 0w1)
-      val negMask = Word32.andb (w, 0w1)
-      val res = if negMask = 0w0 then Word32.toIntX half else ~(Word32.toIntX half) - 1
-    in
-      res
-    end
+  val zeroInf : IntInf.int = IntInf.fromInt 0
+  val maxU32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1)
+  val maxCmdCountInf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w29), IntInf.fromInt 1)
+  val minI32Inf : IntInf.int = IntInf.~ (IntInf.<< (IntInf.fromInt 1, 0w31))
+  val maxI32Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w31), IntInf.fromInt 1)
+  val maxU64Inf : IntInf.int = IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w64), IntInf.fromInt 1)
 
-  fun decodeCommands (lim : L.limits, gtype : geom_type, cmdArr : int vector) : geometry =
+  fun zigzag32Inf (u : IntInf.int) : IntInf.int =
+    if u < zeroInf orelse u > maxU32Inf then
+      failFmt "MVT geometry parameter exceeds uint32 range"
+    else
+      PW.zigzagDecode u
+
+  fun decodeCommands (lim : L.limits, totalCoords : int ref, totalRings : int ref,
+                      gtype : geom_type, cmdArr : IntInf.int vector) : geometry =
     let
       val n = Vector.length cmdArr
+      val nInf = IntInf.fromInt n
       val maxCoords = #maxCoords lim
-      val totalCoords = ref 0
 
-      fun checkAddCount (cnt : int, idx : int) =
-        if cnt <= 0 then
+      fun parseCmdHeader (raw : IntInf.int) : int * IntInf.int =
+        if raw < zeroInf orelse raw > maxU32Inf then
+          failFmt "MVT geometry command integer exceeds uint32 range"
+        else
+          let
+            val cid = IntInf.toInt (IntInf.mod (raw, IntInf.fromInt 8))
+            val cntInf = IntInf.div (raw, IntInf.fromInt 8)
+          in
+            (cid, cntInf)
+          end
+
+      fun checkAddCount (cntInf : IntInf.int, idx : int) : int =
+        if cntInf <= zeroInf then
           failFmt "MVT geometry command count must be positive"
-        else if !totalCoords + cnt > maxCoords then
+        else if IntInf.fromInt (!totalCoords) + cntInf > IntInf.fromInt maxCoords then
           failLim "MVT feature coordinate count exceeds maxCoords"
-        else if idx + 2 * cnt > n then
+        else if IntInf.fromInt idx + IntInf.fromInt 2 * cntInf > nInf then
           failFmt "MVT geometry command parameters truncated"
         else
-          totalCoords := !totalCoords + cnt
+          let
+            val cnt = IntInf.toInt cntInf handle Overflow => failLim "MVT command count overflow"
+          in
+            totalCoords := !totalCoords + cnt;
+            cnt
+          end
 
-      fun readSteps (idx : int, rem : int, cx : int, cy : int, acc : (int * int) list) =
+      fun toTileCoordInt (v : IntInf.int) : int =
+        IntInf.toInt v handle Overflow => failFmt "MVT coordinate exceeds platform int range"
+
+      fun readSteps (idx : int, rem : int, cx : IntInf.int, cy : IntInf.int, acc : (int * int) list) =
         if rem = 0 then (List.rev acc, cx, cy, idx)
         else
           let
-            val dx = zigzag32Int (Vector.sub (cmdArr, idx))
-            val dy = zigzag32Int (Vector.sub (cmdArr, idx + 1))
+            val dx = zigzag32Inf (Vector.sub (cmdArr, idx))
+            val dy = zigzag32Inf (Vector.sub (cmdArr, idx + 1))
             val nx = cx + dx
             val ny = cy + dy
+            val pt = (toTileCoordInt nx, toTileCoordInt ny)
           in
-            readSteps (idx + 2, rem - 1, nx, ny, (nx, ny) :: acc)
+            readSteps (idx + 2, rem - 1, nx, ny, pt :: acc)
           end
     in
       case gtype of
@@ -202,24 +226,22 @@ struct
               if i >= n then UnknownData (Vector.fromList (List.rev acc))
               else
                 let
-                  val cmd = Vector.sub (cmdArr, i)
-                  val cid = cmd mod 8
-                  val cnt = cmd div 8
+                  val (cid, cntInf) = parseCmdHeader (Vector.sub (cmdArr, i))
                 in
                   if cid = 1 orelse cid = 2 then
                     let
-                      val _ = checkAddCount (cnt, i + 1)
+                      val cnt = checkAddCount (cntInf, i + 1)
                       val (pts, cx', cy', i') = readSteps (i + 1, cnt, cx, cy, [])
                     in
                       loop (i', cx', cy', List.revAppend (pts, acc))
                     end
                   else if cid = 7 then
-                    if cnt <> 1 then failFmt "MVT ClosePath count must be 1"
+                    if cntInf <> IntInf.fromInt 1 then failFmt "MVT ClosePath count must be 1"
                     else loop (i + 1, cx, cy, acc)
                   else failFmt ("invalid MVT command id: " ^ Int.toString cid)
                 end
           in
-            loop (0, 0, 0, [])
+            loop (0, zeroInf, zeroInf, [])
           end
       | PointGeom =>
           let
@@ -227,13 +249,11 @@ struct
               if i >= n then Points (Vector.fromList (List.rev acc))
               else
                 let
-                  val cmd = Vector.sub (cmdArr, i)
-                  val cid = cmd mod 8
-                  val cnt = cmd div 8
+                  val (cid, cntInf) = parseCmdHeader (Vector.sub (cmdArr, i))
                 in
                   if cid = 1 then
                     let
-                      val _ = checkAddCount (cnt, i + 1)
+                      val cnt = checkAddCount (cntInf, i + 1)
                       val (pts, cx', cy', i') = readSteps (i + 1, cnt, cx, cy, [])
                     in
                       loop (i', cx', cy', List.revAppend (pts, acc))
@@ -241,7 +261,7 @@ struct
                   else failFmt "MVT Point geometry only permits MoveTo commands"
                 end
           in
-            loop (0, 0, 0, [])
+            loop (0, zeroInf, zeroInf, [])
           end
       | LineStringGeom =>
           let
@@ -261,14 +281,12 @@ struct
                 end
               else
                 let
-                  val cmd = Vector.sub (cmdArr, i)
-                  val cid = cmd mod 8
-                  val cnt = cmd div 8
+                  val (cid, cntInf) = parseCmdHeader (Vector.sub (cmdArr, i))
                 in
                   if cid = 1 then
                     let
-                      val _ = if cnt <> 1 then failFmt "MVT LineString MoveTo count must be 1" else ()
-                      val _ = checkAddCount (1, i + 1)
+                      val _ = if cntInf <> IntInf.fromInt 1 then failFmt "MVT LineString MoveTo count must be 1" else ()
+                      val _ = checkAddCount (IntInf.fromInt 1, i + 1)
                       val linesRev' =
                         case curPtsRev of
                           [] => linesRev
@@ -284,7 +302,7 @@ struct
                   else if cid = 2 then
                     let
                       val _ = if null curPtsRev then failFmt "MVT LineString LineTo before MoveTo" else ()
-                      val _ = checkAddCount (cnt, i + 1)
+                      val cnt = checkAddCount (cntInf, i + 1)
                       val (pts, cx', cy', i') = readSteps (i + 1, cnt, cx, cy, [])
                     in
                       loop (i', cx', cy', List.revAppend (pts, curPtsRev), linesRev)
@@ -292,7 +310,7 @@ struct
                   else failFmt "MVT LineString does not allow ClosePath"
                 end
           in
-            loop (0, 0, 0, [], [])
+            loop (0, zeroInf, zeroInf, [], [])
           end
       | PolygonGeom =>
           let
@@ -300,12 +318,14 @@ struct
                            curPolyOpt : ((int * int) vector * (int * int) vector list) option,
                            polysRev) =
               let
+                val _ = totalRings := !totalRings + 1
+                val _ = L.checkRings (lim, !totalRings)
                 val rawRing = Vector.fromList (List.rev curPtsRev)
                 val ring = ensureClosedTileRing rawRing
                 val _ = if Vector.length ring < 4 then failFmt "MVT Polygon ring has too few points" else ()
                 val area2 = shoelace2 ring
               in
-                if area2 > IntInf.fromInt 0 then
+                if area2 > zeroInf then
                   let
                     val polysRev' =
                       case curPolyOpt of
@@ -315,7 +335,7 @@ struct
                   in
                     (SOME (ring, []), polysRev')
                   end
-                else if area2 < IntInf.fromInt 0 then
+                else if area2 < zeroInf then
                   (case curPolyOpt of
                      NONE => failFmt "MVT Polygon interior ring appears before exterior ring"
                    | SOME (ext, holesRev) => (SOME (ext, ring :: holesRev), polysRev))
@@ -336,15 +356,13 @@ struct
                 end
               else
                 let
-                  val cmd = Vector.sub (cmdArr, i)
-                  val cid = cmd mod 8
-                  val cnt = cmd div 8
+                  val (cid, cntInf) = parseCmdHeader (Vector.sub (cmdArr, i))
                 in
                   if cid = 1 then
                     let
                       val _ = if not (null curPtsRev) then failFmt "MVT Polygon MoveTo before ClosePath" else ()
-                      val _ = if cnt <> 1 then failFmt "MVT Polygon MoveTo count must be 1" else ()
-                      val _ = checkAddCount (1, i + 1)
+                      val _ = if cntInf <> IntInf.fromInt 1 then failFmt "MVT Polygon MoveTo count must be 1" else ()
+                      val _ = checkAddCount (IntInf.fromInt 1, i + 1)
                       val (pts, cx', cy', i') = readSteps (i + 1, 1, cx, cy, [])
                     in
                       loop (i', cx', cy', List.rev pts, curPolyOpt, polysRev)
@@ -352,14 +370,14 @@ struct
                   else if cid = 2 then
                     let
                       val _ = if null curPtsRev then failFmt "MVT Polygon LineTo before MoveTo" else ()
-                      val _ = checkAddCount (cnt, i + 1)
+                      val cnt = checkAddCount (cntInf, i + 1)
                       val (pts, cx', cy', i') = readSteps (i + 1, cnt, cx, cy, [])
                     in
                       loop (i', cx', cy', List.revAppend (pts, curPtsRev), curPolyOpt, polysRev)
                     end
                   else if cid = 7 then
                     let
-                      val _ = if cnt <> 1 then failFmt "MVT ClosePath count must be 1" else ()
+                      val _ = if cntInf <> IntInf.fromInt 1 then failFmt "MVT ClosePath count must be 1" else ()
                       val _ = if length curPtsRev < 3 then failFmt "MVT Polygon ring closed with < 3 points" else ()
                       val (curPolyOpt', polysRev') = flushRing (curPtsRev, curPolyOpt, polysRev)
                     in
@@ -368,14 +386,42 @@ struct
                   else failFmt ("invalid MVT Polygon command id: " ^ Int.toString cid)
                 end
           in
-            loop (0, 0, 0, [], NONE, [])
+            loop (0, zeroInf, zeroInf, [], NONE, [])
           end
     end
 
-  fun decodeFeature (lim : L.limits, keys : string vector, vals : prop_value vector, cur : PW.cursor) : feature =
+  fun readPackedU32Infs (lim : L.limits, maxCount : int, c : PW.cursor) : IntInf.int list * PW.cursor =
     let
-      val maxTags = Int.max (#maxParts lim, 4096) * 2
-      val maxCmdInts = #maxCoords lim * 3 + 16
+      val (sub, rest) = PW.readSubCursor lim c
+      fun loop (sc, cnt, acc) =
+        if PW.isEmpty sc then (List.rev acc, rest)
+        else if cnt >= maxCount then failLim "MVT packed uint32 field exceeds limit"
+        else
+          let
+            val (u, sc') = PW.readVarint sc
+            val _ = if u > maxU32Inf then failFmt "MVT packed uint32 exceeds 32-bit range" else ()
+          in
+            loop (sc', cnt + 1, u :: acc)
+          end
+    in
+      loop (sub, 0, [])
+    end
+
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampInt (x : IntInf.int) : int =
+    if x <= zeroInf then 0
+    else if x >= maxPlatIntInf then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
+  fun decodeFeature (lim : L.limits, totalCoords : int ref, totalRings : int ref,
+                     keys : string vector, vals : prop_value vector, cur : PW.cursor) : feature =
+    let
+      val maxTags = clampInt (IntInf.fromInt (Int.max (#maxParts lim, 256)) * IntInf.fromInt 2)
+      val maxCmdInts = clampInt (IntInf.fromInt (#maxCoords lim) * IntInf.fromInt 3 + IntInf.fromInt 16)
       fun decodeTags ([], acc) = List.rev acc
         | decodeTags (kIdx :: vIdx :: rest, acc) =
             if kIdx < 0 orelse kIdx >= Vector.length keys then
@@ -390,84 +436,109 @@ struct
         | decodeGeomType 2 = LineStringGeom
         | decodeGeomType 3 = PolygonGeom
         | decodeGeomType t = failFmt ("unknown MVT GeomType: " ^ Int.toString t)
-      fun loop (c, idOpt, tagIdxs, gt, geomInts) =
+      fun loop (c, idOpt, tagIdxsRev, tagCnt, gt, geomIntsRev, geomCnt) =
         case PW.readTag lim c of
           NONE =>
             {id = idOpt,
-             tags = decodeTags (tagIdxs, []),
+             tags = decodeTags (List.rev tagIdxsRev, []),
              geomType = gt,
-             geometry = decodeCommands (lim, gt, Vector.fromList geomInts)}
+             geometry = decodeCommands (lim, totalCoords, totalRings, gt, Vector.fromList (List.rev geomIntsRev))}
         | SOME (1, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid MVT Feature.id"
-            else let val (v, c2) = PW.readVarint c1 in loop (c2, SOME v, tagIdxs, gt, geomInts) end
+            else let val (v, c2) = PW.readVarint c1 in loop (c2, SOME v, tagIdxsRev, tagCnt, gt, geomIntsRev, geomCnt) end
         | SOME (2, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxTags, c1)
-              in loop (c2, idOpt, tagIdxs @ xs, gt, geomInts) end
+              let
+                val remTags = maxTags - tagCnt
+                val _ = if remTags <= 0 then failLim "MVT feature tag count exceeds limit" else ()
+                val (xs, c2) = PW.readPackedU32Ints (lim, remTags, c1)
+                val nNew = List.length xs
+              in
+                loop (c2, idOpt, List.revAppend (xs, tagIdxsRev), tagCnt + nNew, gt, geomIntsRev, geomCnt)
+              end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, tagIdxs @ [x], gt, geomInts) end
+              if tagCnt >= maxTags then failLim "MVT feature tag count exceeds limit"
+              else
+                let val (x, c2) = PW.readVarintInt c1
+                in loop (c2, idOpt, x :: tagIdxsRev, tagCnt + 1, gt, geomIntsRev, geomCnt) end
             else failFmt "invalid MVT Feature.tags"
         | SOME (3, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid MVT Feature.type"
             else
               let val (t, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, tagIdxs, decodeGeomType t, geomInts) end
+              in loop (c2, idOpt, tagIdxsRev, tagCnt, decodeGeomType t, geomIntsRev, geomCnt) end
         | SOME (4, wt, c1) =>
             if wt = PW.wireBytes then
-              let val (xs, c2) = PW.readPackedU32Ints (lim, maxCmdInts, c1)
-              in loop (c2, idOpt, tagIdxs, gt, geomInts @ xs) end
+              let
+                val remCmd = maxCmdInts - geomCnt
+                val _ = if remCmd <= 0 then failLim "MVT feature geometry command count exceeds limit" else ()
+                val (xs, c2) = readPackedU32Infs (lim, remCmd, c1)
+                val nNew = List.length xs
+              in
+                loop (c2, idOpt, tagIdxsRev, tagCnt, gt, List.revAppend (xs, geomIntsRev), geomCnt + nNew)
+              end
             else if wt = PW.wireVarint then
-              let val (x, c2) = PW.readVarintInt c1
-              in loop (c2, idOpt, tagIdxs, gt, geomInts @ [x]) end
+              if geomCnt >= maxCmdInts then failLim "MVT feature geometry command count exceeds limit"
+              else
+                let
+                  val (u, c2) = PW.readVarint c1
+                  val _ = if u > maxU32Inf then failFmt "MVT geometry command exceeds uint32 range" else ()
+                in
+                  loop (c2, idOpt, tagIdxsRev, tagCnt, gt, u :: geomIntsRev, geomCnt + 1)
+                end
             else failFmt "invalid MVT Feature.geometry"
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 2, wt, c1), idOpt, tagIdxs, gt, geomInts)
+            loop (PW.skipField (lim, 2, wt, c1), idOpt, tagIdxsRev, tagCnt, gt, geomIntsRev, geomCnt)
     in
-      loop (cur, NONE, [], UnknownGeom, [])
+      loop (cur, NONE, [], 0, UnknownGeom, [], 0)
     end
 
-  fun decodeLayer (lim : L.limits, cur : PW.cursor) : layer =
+  fun decodeLayer (lim : L.limits, totalCoords : int ref, totalRings : int ref, totalFeats : int ref, cur : PW.cursor) : layer =
     let
-      val maxFeats = Int.max (#maxParts lim, 65536)
-      fun collect (c, verOpt, nameOpt, featCursRev, keysRev, valsRev, extOpt) =
+      val maxFeats = #maxParts lim
+      fun collect (c, verOpt, nameOpt, featCursRev, keysRev, keyCnt, valsRev, valCnt, extOpt) =
         case PW.readTag lim c of
           NONE => (verOpt, nameOpt, List.rev featCursRev, List.rev keysRev, List.rev valsRev, extOpt)
         | SOME (15, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid MVT Layer.version"
-            else let val (v, c2) = PW.readVarintInt c1 in collect (c2, SOME v, nameOpt, featCursRev, keysRev, valsRev, extOpt) end
+            else let val (v, c2) = PW.readVarintInt c1 in collect (c2, SOME v, nameOpt, featCursRev, keysRev, keyCnt, valsRev, valCnt, extOpt) end
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid MVT Layer.name"
-            else let val (s, c2) = PW.readString lim c1 in collect (c2, verOpt, SOME s, featCursRev, keysRev, valsRev, extOpt) end
+            else let val (s, c2) = PW.readString lim c1 in collect (c2, verOpt, SOME s, featCursRev, keysRev, keyCnt, valsRev, valCnt, extOpt) end
         | SOME (2, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid MVT Layer.features"
-            else if length featCursRev >= maxFeats then failLim "MVT Layer feature count exceeds limit"
             else
-              let val (sub, c2) = PW.readSubCursor lim c1
-              in collect (c2, verOpt, nameOpt, sub :: featCursRev, keysRev, valsRev, extOpt) end
+              let
+                val nextF = !totalFeats + 1
+                val _ = L.checkParts (lim, nextF)
+                val _ = totalFeats := nextF
+                val (sub, c2) = PW.readSubCursor lim c1
+              in
+                collect (c2, verOpt, nameOpt, sub :: featCursRev, keysRev, keyCnt, valsRev, valCnt, extOpt)
+              end
         | SOME (3, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid MVT Layer.keys"
-            else if length keysRev >= maxFeats then failLim "MVT Layer keys count exceeds limit"
+            else if keyCnt >= maxFeats then failLim "MVT Layer keys count exceeds limit"
             else
               let val (s, c2) = PW.readString lim c1
-              in collect (c2, verOpt, nameOpt, featCursRev, s :: keysRev, valsRev, extOpt) end
+              in collect (c2, verOpt, nameOpt, featCursRev, s :: keysRev, keyCnt + 1, valsRev, valCnt, extOpt) end
         | SOME (4, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid MVT Layer.values"
-            else if length valsRev >= maxFeats then failLim "MVT Layer values count exceeds limit"
+            else if valCnt >= maxFeats then failLim "MVT Layer values count exceeds limit"
             else
               let
                 val (sub, c2) = PW.readSubCursor lim c1
                 val v = decodeValue (lim, sub)
               in
-                collect (c2, verOpt, nameOpt, featCursRev, keysRev, v :: valsRev, extOpt)
+                collect (c2, verOpt, nameOpt, featCursRev, keysRev, keyCnt, v :: valsRev, valCnt + 1, extOpt)
               end
         | SOME (5, wt, c1) =>
             if wt <> PW.wireVarint then failFmt "invalid MVT Layer.extent"
-            else let val (e, c2) = PW.readVarintInt c1 in collect (c2, verOpt, nameOpt, featCursRev, keysRev, valsRev, SOME e) end
+            else let val (e, c2) = PW.readVarintInt c1 in collect (c2, verOpt, nameOpt, featCursRev, keysRev, keyCnt, valsRev, valCnt, SOME e) end
         | SOME (_, wt, c1) =>
-            collect (PW.skipField (lim, 1, wt, c1), verOpt, nameOpt, featCursRev, keysRev, valsRev, extOpt)
+            collect (PW.skipField (lim, 1, wt, c1), verOpt, nameOpt, featCursRev, keysRev, keyCnt, valsRev, valCnt, extOpt)
       val (verOpt, nameOpt, featCurs, keys, vals, extOpt) =
-        collect (cur, NONE, NONE, [], [], [], NONE)
+        collect (cur, NONE, NONE, [], [], 0, [], 0, NONE)
       val name =
         case nameOpt of
           SOME s => s
@@ -477,7 +548,7 @@ struct
       val _ = if ext <= 0 then failFmt "MVT Layer extent must be positive" else ()
       val keysVec = Vector.fromList keys
       val valsVec = Vector.fromList vals
-      val feats = List.map (fn fc => decodeFeature (lim, keysVec, valsVec, fc)) featCurs
+      val feats = List.map (fn fc => decodeFeature (lim, totalCoords, totalRings, keysVec, valsVec, fc)) featCurs
     in
       {version = ver, name = name, extent = ext, features = feats}
     end
@@ -487,24 +558,27 @@ struct
       val lim = #limits opts
       val _ = L.validate lim
       val cur = PW.fromVector lim bytes
-      val maxLayers = Int.max (#maxParts lim, 4096)
-      fun loop (c, acc) =
+      val maxLayers = #maxParts lim
+      val totalCoords = ref 0
+      val totalRings = ref 0
+      val totalFeats = ref 0
+      fun loop (c, layerCnt, acc) =
         case PW.readTag lim c of
           NONE => {layers = List.rev acc}
         | SOME (3, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid MVT Tile.layers"
-            else if length acc >= maxLayers then failLim "MVT layer count exceeds limit"
+            else if layerCnt >= maxLayers then failLim "MVT layer count exceeds limit"
             else
               let
                 val (sub, c2) = PW.readSubCursor lim c1
-                val lyr = decodeLayer (lim, sub)
+                val lyr = decodeLayer (lim, totalCoords, totalRings, totalFeats, sub)
               in
-                loop (c2, lyr :: acc)
+                loop (c2, layerCnt + 1, lyr :: acc)
               end
         | SOME (_, wt, c1) =>
-            loop (PW.skipField (lim, 1, wt, c1), acc)
+            loop (PW.skipField (lim, 1, wt, c1), layerCnt, acc)
     in
-      loop (cur, [])
+      loop (cur, 0, [])
     end
 
   fun decode bytes = decodeWith defaultDecodeOptions bytes
@@ -540,24 +614,28 @@ struct
       b
     end
 
-  fun cmdInt (cid : int, count : int) : int = count * 8 + cid
+  fun cmdInf (cid : int, count : int) : IntInf.int =
+    let val cntInf = IntInf.fromInt count in
+      if cntInf <= zeroInf orelse cntInf > maxCmdCountInf then
+        failFmt "MVT command count out of uint29 range"
+      else
+        cntInf * IntInf.fromInt 8 + IntInf.fromInt cid
+    end
 
-  fun pushParam (buf : ByteBuf.t, delta : int) =
-    PW.writeSint64 (buf, IntInf.fromInt delta)
-
-  fun pushCmd (buf : ByteBuf.t, cid : int, count : int) =
-    PW.writeVarintInt (buf, cmdInt (cid, count))
-
-  fun encodeCommands (geom : geometry) : int list =
+  fun encodeCommands (geom : geometry) : IntInf.int list =
     let
-      val out : int list ref = ref []
-      fun emit i = out := i :: !out
-      fun emitZig d =
-        let val z = PW.zigzagEncode (IntInf.fromInt d)
-        in emit (IntInf.toInt z) end
-      fun emitMoveTo (cx, cy, x, y) =
-        (emit (cmdInt (1, 1)); emitZig (x - cx); emitZig (y - cy); (x, y))
-      fun emitRing (cx0, cy0, ring : (int * int) vector) : int * int =
+      val out : IntInf.int list ref = ref []
+      fun emit u = out := u :: !out
+      fun emitZig (d : IntInf.int) =
+        if d < minI32Inf orelse d > maxI32Inf then
+          failFmt "MVT coordinate delta exceeds sint32 range"
+        else
+          emit (PW.zigzagEncode d)
+      fun emitMoveTo (cx : IntInf.int, cy : IntInf.int, x : int, y : int) =
+        let val xi = IntInf.fromInt x val yi = IntInf.fromInt y in
+          emit (cmdInf (1, 1)); emitZig (xi - cx); emitZig (yi - cy); (xi, yi)
+        end
+      fun emitRing (cx0 : IntInf.int, cy0 : IntInf.int, ring : (int * int) vector) : IntInf.int * IntInf.int =
         let
           val n0 = Vector.length ring
           val n =
@@ -569,16 +647,20 @@ struct
             let
               val (x0, y0) = Vector.sub (ring, 0)
               val (cx1, cy1) = emitMoveTo (cx0, cy0, x0, y0)
-              val () = emit (cmdInt (2, n - 1))
+              val () = emit (cmdInf (2, n - 1))
               fun loop (i, cx, cy) =
                 if i >= n then (cx, cy)
                 else
-                  let val (x, y) = Vector.sub (ring, i) in
-                    emitZig (x - cx); emitZig (y - cy);
-                    loop (i + 1, x, y)
+                  let
+                    val (x, y) = Vector.sub (ring, i)
+                    val xi = IntInf.fromInt x
+                    val yi = IntInf.fromInt y
+                  in
+                    emitZig (xi - cx); emitZig (yi - cy);
+                    loop (i + 1, xi, yi)
                   end
               val (cx2, cy2) = loop (1, cx1, cy1)
-              val () = emit (cmdInt (7, 1))
+              val () = emit (cmdInf (7, 1))
             in
               (cx2, cy2)
             end
@@ -588,17 +670,21 @@ struct
          UnknownData pts =>
            let val n = Vector.length pts in
              if n > 0 then
-               (emit (cmdInt (1, n));
+               (emit (cmdInf (1, n));
                 ignore (Vector.foldl (fn ((x, y), (cx, cy)) =>
-                  (emitZig (x - cx); emitZig (y - cy); (x, y))) (0, 0) pts))
+                  let val xi = IntInf.fromInt x val yi = IntInf.fromInt y in
+                    emitZig (xi - cx); emitZig (yi - cy); (xi, yi)
+                  end) (zeroInf, zeroInf) pts))
              else ()
            end
        | Points pts =>
            let val n = Vector.length pts in
              if n > 0 then
-               (emit (cmdInt (1, n));
+               (emit (cmdInf (1, n));
                 ignore (Vector.foldl (fn ((x, y), (cx, cy)) =>
-                  (emitZig (x - cx); emitZig (y - cy); (x, y))) (0, 0) pts))
+                  let val xi = IntInf.fromInt x val yi = IntInf.fromInt y in
+                    emitZig (xi - cx); emitZig (yi - cy); (xi, yi)
+                  end) (zeroInf, zeroInf) pts))
              else ()
            end
        | Lines ls =>
@@ -609,25 +695,29 @@ struct
                  let
                    val (x0, y0) = Vector.sub (line, 0)
                    val (cx1, cy1) = emitMoveTo (cx0, cy0, x0, y0)
-                   val () = emit (cmdInt (2, n - 1))
+                   val () = emit (cmdInf (2, n - 1))
                    fun loop (i, cx, cy) =
                      if i >= n then (cx, cy)
                      else
-                       let val (x, y) = Vector.sub (line, i) in
-                         emitZig (x - cx); emitZig (y - cy);
-                         loop (i + 1, x, y)
+                       let
+                         val (x, y) = Vector.sub (line, i)
+                         val xi = IntInf.fromInt x
+                         val yi = IntInf.fromInt y
+                       in
+                         emitZig (xi - cx); emitZig (yi - cy);
+                         loop (i + 1, xi, yi)
                        end
                  in
                    loop (1, cx1, cy1)
                  end
-             end) (0, 0) ls)
+             end) (zeroInf, zeroInf) ls)
        | Polygons ps =>
            ignore (Vector.foldl (fn ({exterior, holes}, cxy) =>
              let
                val c1 = emitRing (#1 cxy, #2 cxy, exterior)
              in
                Vector.foldl (fn (h, c) => emitRing (#1 c, #2 c, h)) c1 holes
-             end) (0, 0) ps));
+             end) (zeroInf, zeroInf) ps));
       List.rev (!out)
     end
 
@@ -676,18 +766,20 @@ struct
                 List.app (fn idx => PW.writeVarintInt (tb, idx)) tagInts;
                 PW.writeFieldBuf (fb, 2, tb)
               end
+          val _ =
+            case (#geomType feat, #geometry feat) of
+              (UnknownGeom, UnknownData _) => ()
+            | (PointGeom, Points _) => ()
+            | (LineStringGeom, Lines _) => ()
+            | (PolygonGeom, Polygons _) => ()
+            | _ => failFmt "MVT feature geomType does not match geometry payload"
           val () = PW.writeFieldInt (fb, 3, geomTypeCode (#geomType feat))
           val cmds = encodeCommands (#geometry feat)
           val () =
             if null cmds then ()
             else
               let val gb = ByteBuf.new (length cmds * 2) in
-                List.app (fn c =>
-                  let val u = IntInf.fromInt c in
-                    if u < IntInf.fromInt 0 then
-                      PW.writeVarint (gb, u + IntInf.<< (IntInf.fromInt 1, 0w32))
-                    else PW.writeVarint (gb, u)
-                  end) cmds;
+                List.app (fn u => PW.writeVarint (gb, u)) cmds;
                 PW.writeFieldBuf (fb, 4, gb)
               end
         in
@@ -861,9 +953,16 @@ struct
 
   fun parseFeatureIdOpt (NONE) : IntInf.int option = NONE
     | parseFeatureIdOpt (SOME s) =
-        case IntInf.fromString s of
-          SOME n => if n >= IntInf.fromInt 0 then SOME n else NONE
-        | NONE => NONE
+        let
+          val n = String.size s
+          fun allDigits i = i >= n orelse (Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1))
+        in
+          if n = 0 orelse not (allDigits 0) then NONE
+          else
+            case IntInf.fromString s of
+              SOME v => if v >= zeroInf andalso v <= maxU64Inf then SOME v else NONE
+            | NONE => NONE
+        end
 
   fun fromFeatures (opts : encode_options) (xyz : TileGrid.tile)
                    (layers : (string * G.feature list) list) : tile =
@@ -882,12 +981,17 @@ struct
       }
       val extR = Real.fromInt ext
       fun toTilePt (c : G.coord) : int * int =
-        let
-          val tx = Real.round (((#x c - #minX mb) / tileSize) * extR)
-          val ty = Real.round (((#maxY mb - #y c) / tileSize) * extR)
-        in
-          (tx, ty)
-        end
+        if not (Real.isFinite (#x c)) orelse not (Real.isFinite (#y c)) then
+          failFmt "non-finite coordinate in MVT fromFeatures"
+        else
+          let
+            val fx = ((#x c - #minX mb) / tileSize) * extR
+            val fy = ((#maxY mb - #y c) / tileSize) * extR
+            val tx = Real.round fx handle Overflow => failFmt "MVT tile X coordinate overflow"
+            val ty = Real.round fy handle Overflow => failFmt "MVT tile Y coordinate overflow"
+          in
+            (tx, ty)
+          end
       val simpMeters =
         case #simplifyTolerance opts of
           SOME tolPx =>
@@ -932,14 +1036,17 @@ struct
       {layers = outLayers}
     end
 
+  fun mapMinus (s : string) : string =
+    String.map (fn #"~" => #"-" | c => c) s
+
   fun propValToString (v : prop_value) : string =
     case v of
       StringVal s => s
-    | FloatVal f => Real.toString f
-    | DoubleVal d => Real.toString d
-    | IntVal i => IntInf.toString i
-    | UintVal u => IntInf.toString u
-    | SintVal s => IntInf.toString s
+    | FloatVal f => mapMinus (Real.toString f)
+    | DoubleVal d => mapMinus (Real.toString d)
+    | IntVal i => mapMinus (IntInf.toString i)
+    | UintVal u => mapMinus (IntInf.toString u)
+    | SintVal s => mapMinus (IntInf.toString s)
     | BoolVal true => "true"
     | BoolVal false => "false"
 

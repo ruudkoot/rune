@@ -260,7 +260,7 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : ByteBuf.t * instr -> fixup list",
-     "doc": "`encode (buf, i)` appends the machine code of `i` to `buf` and returns the fields that name symbols or labels.\n\nIt chooses the forms GNU `as` chooses: the shortest immediate and\ndisplacement, the accumulator forms, `89` for a move between registers,\n`d1` for a shift by one. A `Jmp` or `Jcc` to a value is encoded as given\n(`Near` five or six bytes, `Short` two); `X64Buffer.emit` relaxes jumps\nto labels.\n\n",
+     "doc": "`encode (buf, i)` appends the machine code of `i` to `buf` and returns the fields that name symbols or labels.\n\nIt chooses the forms GNU `as` chooses: the shortest immediate and\ndisplacement, the accumulator forms, `89` for a move between registers,\n`d1` for a shift by one. A `Jmp` or `Jcc` to a value is encoded as given\n(`Near` five or six bytes, `Short` two); `X64Buffer.jump` relaxes jumps\nto labels.\n\n",
      "page": "sig/X64.md#val-encode"
     },
     {
@@ -434,7 +434,7 @@
      "kind": "val",
      "name": "emit",
      "spec": "val emit : t * X64.instr -> unit",
-     "doc": "`emit (b, i)` appends the instruction `i`.\n\nA `Lab` operand is resolved by `finish`; a `jmp` or `jcc` to one stays\nthe long form here, which `jump` would shorten.\n\n**Example** `let val b = X64Buffer.new () in X64Buffer.emit (b, X64.Ret); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxC3] end`\n\n",
+     "doc": "`emit (b, i)` appends the instruction `i`.\n\nA `Lab` operand is resolved by `finish`; a `jmp` or `jcc` to one stays\nthe long form here, which `jump` would shorten. Raises `X64.Encode` if `i`\ncannot be encoded or names a label not of `b`.\n\n**Example** `let val b = X64Buffer.new () in X64Buffer.emit (b, X64.Ret); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxC3] end`\n\n",
      "page": "sig/X64_BUFFER.md#val-emit"
     },
     {
@@ -462,7 +462,7 @@
      "kind": "val",
      "name": "data",
      "spec": "val data : t * int * X64.value -> unit",
-     "doc": "`data (b, n, v)` appends `v` in `n` bytes (1, 2, 4 or 8), little-endian.\nA symbol or label leaves an absolute fixup (`ABS8` to `ABS64`).\n\n",
+     "doc": "`data (b, n, v)` appends `v` in `n` bytes (1, 2, 4 or 8), little-endian.\n\nA symbol or label leaves an absolute fixup (`ABS8` to `ABS64`). Raises\n`X64.Encode` if `n` is invalid, an integer datum is out of range, a symbol\ncarries a relocation modifier, or a label is not of `b`.\n\n",
      "page": "sig/X64_BUFFER.md#val-data"
     },
     {
@@ -476,7 +476,7 @@
      "kind": "val",
      "name": "finish",
      "spec": "val finish : t * (fixup -> bool) -> result",
-     "doc": "`finish (b, resolve)` lays the code out and returns it with the fixups it did not resolve.\n\nIt resolves the PC-relative fixups (`PC32`, `PLT32`, `PC8`) to labels\nbound in `b`, not external, for which `resolve` holds. A jump to a label\nthat is unbound or external is long, its fixup `PLT32` with `branch`\nset. Raises `X64.Encode` if a short jump does not reach.\n\n",
+     "doc": "`finish (b, resolve)` lays the code out and returns it with the fixups it did not resolve.\n\nIt resolves the PC-relative fixups (`PC32`, `PLT32`, `PC8`) to labels\nbound in `b`, not external, for which `resolve` holds. A jump to a label\nthat is unbound or external is long, its fixup `PLT32` with `branch`\nset. Raises `X64.Encode` if a resolved jump or PC-relative label reference\ndoes not reach.\n\n",
      "page": "sig/X64_BUFFER.md#val-finish"
     }
    ]

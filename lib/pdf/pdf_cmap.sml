@@ -168,15 +168,31 @@ struct
       loop (0, [])
     end
 
-  fun bytesToInt (bs : Word8Vector.vector) : int =
+  val maxCmapIntDiv256 : int =
+    case Int.maxInt of
+      SOME m => m div 256
+    | NONE => 8388607
+
+  val maxCmapIntMod256 : int =
+    case Int.maxInt of
+      SOME m => m mod 256
+    | NONE => 255
+
+  fun bytesToIntOpt (bs : Word8Vector.vector) : int option =
     let
       val n = Word8Vector.length bs
-      val limit = Int.min (n, 4)
       fun lp (i, acc) =
-        if i >= limit then acc
-        else lp (i + 1, acc * 256 + Word8.toInt (Word8Vector.sub (bs, i)))
+        if i >= n then SOME acc
+        else
+          let val b = Word8.toInt (Word8Vector.sub (bs, i))
+          in
+            if acc > maxCmapIntDiv256 orelse (acc = maxCmapIntDiv256 andalso b > maxCmapIntMod256) then
+              NONE
+            else
+              lp (i + 1, acc * 256 + b)
+          end
     in
-      lp (0, 0)
+      if n = 0 then NONE else lp (0, 0)
     end
 
   fun decodeUtf16BeCps (bs : Word8Vector.vector) : int list =
@@ -199,7 +215,8 @@ struct
         end
     end
 
-  (* Increment the final UTF-16BE code unit / byte of `base` by `delta` *)
+  (* Increment the final UTF-16BE scalar / code unit of `base` by `delta`,
+     handling UTF-16BE surrogate pair carries across 0xDFFF -> 0xDC00 cleanly. *)
   fun incrementHexBytes (base : Word8Vector.vector, delta : int) : Word8Vector.vector =
     let
       val n = Word8Vector.length base
@@ -208,6 +225,34 @@ struct
       else
         let
           val arr = Word8Array.tabulate (n, fn i => Word8Vector.sub (base, i))
+          val handledSurrogate =
+            if n >= 4 andalso n mod 2 = 0 then
+              let
+                val hi = Binary.getU16BE (base, n - 4)
+                val lo = Binary.getU16BE (base, n - 2)
+              in
+                if hi >= 0xD800 andalso hi <= 0xDBFF
+                   andalso lo >= 0xDC00 andalso lo <= 0xDFFF
+                then
+                  let
+                    val cp = 0x10000 + (hi - 0xD800) * 1024 + (lo - 0xDC00)
+                    val cp' = cp + delta
+                  in
+                    if cp' >= 0x10000 andalso cp' <= 0x10FFFF then
+                      let
+                        val u = cp' - 0x10000
+                        val hi' = 0xD800 + (u div 1024)
+                        val lo' = 0xDC00 + (u mod 1024)
+                      in
+                        Binary.setU16BE (arr, n - 4, hi');
+                        Binary.setU16BE (arr, n - 2, lo');
+                        true
+                      end
+                    else false
+                  end
+                else false
+              end
+            else false
           fun addCarry (idx, carry) =
             if idx < 0 orelse carry = 0 then ()
             else
@@ -216,7 +261,7 @@ struct
                 Word8Array.update (arr, idx, Word8.fromInt (sum mod 256));
                 addCarry (idx - 1, sum div 256)
               end
-          val () = addCarry (n - 1, delta)
+          val () = if handledSurrogate then () else addCarry (n - 1, delta)
         in
           Word8Array.vector arr
         end
@@ -230,7 +275,7 @@ struct
   fun parseToUnicodeCMapFull (v : Word8Vector.vector) : parsed_cmap =
     let
       val toks = lexCMap v
-      val maxRangeSpan = 65536
+      val budgetRef = ref 65536
 
       fun addCodeLen (len : int, lens : int list) : int list =
         if len <= 0 orelse List.exists (fn x => x = len) lens then lens
@@ -246,12 +291,17 @@ struct
       fun parseBfChar ([], m) = ([], m)
         | parseBfChar (CWord "endbfchar" :: rest, m) = (rest, m)
         | parseBfChar (CHex src :: CHex dst :: rest, m) =
-            let
-              val code = bytesToInt src
-              val cps = decodeUtf16BeCps dst
-            in
-              parseBfChar (rest, IntMap.insert (m, code, cps))
-            end
+            if !budgetRef <= 0 then parseBfChar (rest, m)
+            else
+              (case bytesToIntOpt src of
+                 NONE => parseBfChar (rest, m)
+               | SOME code =>
+                   let
+                     val () = budgetRef := !budgetRef - 1
+                     val cps = decodeUtf16BeCps dst
+                   in
+                     parseBfChar (rest, IntMap.insert (m, code, cps))
+                   end)
         | parseBfChar (_ :: rest, m) = parseBfChar (rest, m)
 
       fun readHexArray ([], acc) = ([], List.rev acc)
@@ -263,32 +313,55 @@ struct
         | parseBfRange (CWord "endbfrange" :: rest, m) = (rest, m)
         | parseBfRange (CHex loB :: CHex hiB :: CHex dstB :: rest, m) =
             let
-              val lo = bytesToInt loB
-              val hi = bytesToInt hiB
-              val span = if hi >= lo then Int.min (hi - lo, maxRangeSpan) else ~1
-              fun fill (k, acc) =
-                if k > span then acc
-                else
-                  let
-                    val bs = incrementHexBytes (dstB, k)
-                    val cps = decodeUtf16BeCps bs
-                  in
-                    fill (k + 1, IntMap.insert (acc, lo + k, cps))
-                  end
+              val rem = !budgetRef
             in
-              parseBfRange (rest, fill (0, m))
+              if rem <= 0 then parseBfRange (rest, m)
+              else
+                case (bytesToIntOpt loB, bytesToIntOpt hiB) of
+                  (SOME lo, SOME hi) =>
+                    if hi < lo then parseBfRange (rest, m)
+                    else
+                      let
+                        val span = Int.min (hi - lo, rem - 1)
+                        val () = budgetRef := rem - (span + 1)
+                        fun fill (k, acc) =
+                          if k > span then acc
+                          else
+                            let
+                              val bs = incrementHexBytes (dstB, k)
+                              val cps = decodeUtf16BeCps bs
+                            in
+                              fill (k + 1, IntMap.insert (acc, lo + k, cps))
+                            end
+                      in
+                        parseBfRange (rest, fill (0, m))
+                      end
+                | _ => parseBfRange (rest, m)
             end
         | parseBfRange (CHex loB :: CHex hiB :: CLBrack :: rest, m) =
             let
-              val lo = bytesToInt loB
-              val hi = bytesToInt hiB
               val (afterArr, items) = readHexArray (rest, [])
-              fun fill (_, [], acc) = acc
-                | fill (code, h :: hs, acc) =
-                    if code > hi then acc
-                    else fill (code + 1, hs, IntMap.insert (acc, code, decodeUtf16BeCps h))
             in
-              parseBfRange (afterArr, fill (lo, items, m))
+              if !budgetRef <= 0 then parseBfRange (afterArr, m)
+              else
+                case (bytesToIntOpt loB, bytesToIntOpt hiB) of
+                  (SOME lo, SOME hi) =>
+                    let
+                      fun fill (_, [], acc) = acc
+                        | fill (code, h :: hs, acc) =
+                            if code > hi orelse !budgetRef <= 0 then acc
+                            else
+                              let
+                                val () = budgetRef := !budgetRef - 1
+                                val acc' = IntMap.insert (acc, code, decodeUtf16BeCps h)
+                              in
+                                if code = hi then acc'
+                                else fill (code + 1, hs, acc')
+                              end
+                    in
+                      parseBfRange (afterArr, fill (lo, items, m))
+                    end
+                | _ => parseBfRange (afterArr, m)
             end
         | parseBfRange (_ :: rest, m) = parseBfRange (rest, m)
 

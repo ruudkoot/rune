@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure LO = LinearOp
@@ -148,86 +149,265 @@ struct
     1.186916828155518e1
   ]
 
+  fun normInfTen (t : 'a T.t) : real =
+    T.item (T.norm {kind = T.NormInf, axes = NONE, keepdims = false} t)
+
   fun selectTaylorDegree (isSingle : bool, t : real, opShift : 'a LO.t,
                           seed : Word64.word, mMax : int) : int * int =
     let
       val thetaVec = if isSingle then thetaF32 else thetaF64
       val dt = LO.dtype opShift
+      val n = LO.rows opShift
       val scT = T.item (T.cast dt (T.scalar D.f64 t))
       val tOp = LO.scale (scT, opShift)
-      (* Estimate d_p = ||(t A)^p||_1^(1/p) via LinearOp.onenormest for p = 1..5 *)
+      (* Estimate d_p = ||(t A)^p||^(1/p) via LinearOp.onenormest when adjoint exists,
+         or deterministic forward-only Rademacher probes when rmatvec is unavailable. *)
       val hasAdj =
-        (ignore (LO.rmatvec (tOp, T.zeros dt [LO.rows tOp])); true)
+        (ignore (LO.rmatvec (tOp, T.zeros dt [n])); true)
         handle E.Error {code = E.UnsupportedOperation, ...} => false
       val pMax = Int.min (5, mMax)
-      fun estDp p =
-        if not hasAdj then 1.0
+      val dArr = RealArray.array (pMax + 2, 0.0)
+      val () =
+        if hasAdj then
+          let
+            fun estDp p =
+              let
+                val opP = LO.pow (tOp, p)
+                val nrm = LO.onenormest {t = 2, maxIter = 5, seed = seed} opP
+              in
+                if not (Real.isFinite nrm) then Real.posInf
+                else if nrm <= 0.0 then 0.0
+                else Math.pow (nrm, 1.0 / Real.fromInt p)
+              end
+            fun fill p =
+              if p > pMax + 1 then ()
+              else (RealArray.update (dArr, p, estDp p); fill (p + 1))
+          in
+            fill 1
+          end
         else
           let
-            val opP = LO.pow (tOp, p)
-            val nrm = LO.onenormest {t = 2, maxIter = 5, seed = seed} opP
+            val nProbes = 4
+            val rng = ref (Random.fromSeed (if seed = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else seed))
+            fun drawSign () =
+              let val (u, g') = Random.real (!rng)
+                  val () = rng := g'
+              in if u < 0.5 then ~1.0 else 1.0 end
+            val probes = Array.tabulate (nProbes, fn idx =>
+              if idx = 0 then T.cast dt (T.ones D.f64 [n])
+              else T.cast dt (T.fromRealVector ([n], RealVector.tabulate (n, fn _ => drawSign ()))))
+            fun stepPow p =
+              if p > pMax + 1 then ()
+              else
+                let
+                  fun upd (r, mx) =
+                    if r >= nProbes then mx
+                    else
+                      let
+                        val wNext = LO.matvec (tOp, Array.sub (probes, r))
+                        val () = Array.update (probes, r, wNext)
+                        val nrm = normInfTen wNext
+                      in
+                        if not (Real.isFinite nrm) then Real.posInf
+                        else upd (r + 1, Real.max (mx, nrm))
+                      end
+                  val rawMax = upd (0, 0.0)
+                  val nrmP = if Real.isFinite rawMax then 2.0 * rawMax else Real.posInf
+                  val dp =
+                    if not (Real.isFinite nrmP) then Real.posInf
+                    else if nrmP <= 0.0 then 0.0
+                    else Math.pow (nrmP, 1.0 / Real.fromInt p)
+                in
+                  RealArray.update (dArr, p, dp);
+                  if Real.isFinite dp then stepPow (p + 1)
+                  else
+                    let fun fillInf q = if q > pMax + 1 then () else (RealArray.update (dArr, q, Real.posInf); fillInf (q + 1))
+                    in fillInf (p + 1) end
+                end
           in
-            if nrm <= 0.0 then 0.0
-            else Math.pow (nrm, 1.0 / Real.fromInt p)
+            stepPow 1
           end
-      val d1 = estDp 1
+      val d1 = RealArray.sub (dArr, 1)
     in
-      if d1 <= 1.0e~300 then (1, 1)
+      if Real.isFinite d1 andalso d1 <= 1.0e~300 then (1, 1)
       else
         let
-          val dArr = RealArray.array (pMax + 2, d1)
-          val () =
-            let
-              fun fill p =
-                if p > pMax + 1 then ()
-                else (RealArray.update (dArr, p, estDp p); fill (p + 1))
-            in fill 2 end
-          val eta1 = Real.max (RealArray.sub (dArr, 1), RealArray.sub (dArr, 2))
+          val maxSteps = 1000000
           fun etaFor p = Real.max (RealArray.sub (dArr, p), RealArray.sub (dArr, p + 1))
-          val bestM = ref 1
-          val bestS = ref 1
-          val bestCost = ref 1000000000.0
+          val bestM = ref 0
+          val bestS = ref 0
+          val bestCost = ref Real.posInf
 
-          fun evalM (m, eta) =
-            let
-              val th = RealVector.sub (thetaVec, m - 1)
-              val sReal = Real.realCeil (eta / th)
-              val s =
-                if not (Real.isFinite sReal) orelse sReal > 100000000.0 then 100000000
-                else Int.max (1, Real.floor sReal)
-              val cost = Real.fromInt s * Real.fromInt m
-            in
-              if cost < !bestCost then (bestCost := cost; bestM := m; bestS := s) else ()
-            end
-
-          (* Check p = 1..pMax with m = p*(p-1)-1 .. mMax *)
-          val () =
-            let
-              fun tryM m =
-                if m > mMax then ()
+          fun evalPair (m, eta) =
+            if not (Real.isFinite eta) then ()
+            else
+              let
+                val th = RealVector.sub (thetaVec, m - 1)
+                val sReal = Real.realCeil (eta / th)
+              in
+                if not (Real.isFinite sReal) orelse sReal > Real.fromInt maxSteps then ()
                 else
                   let
-                    val p = Int.min (pMax, Int.max (1, Real.floor (0.5 * (1.0 + Math.sqrt (1.0 + 4.0 * Real.fromInt m)))))
-                    val eta = if m <= 2 then eta1 else etaFor p
+                    val s = Int.max (1, Real.floor sReal)
+                    val cost = Real.fromInt s * Real.fromInt m
                   in
-                    evalM (m, eta);
-                    tryM (m + 1)
+                    if cost < !bestCost then (bestCost := cost; bestM := m; bestS := s) else ()
                   end
-            in tryM 1 end
+              end
+
+          (* Al-Mohy & Higham (2011) Section 3.1: test all valid (p, m) pairs with m >= p*(p-1)-1 *)
+          fun tryP p =
+            if p > pMax then ()
+            else
+              let
+                val eta = etaFor p
+                val mStart = Int.max (1, p * (p - 1) - 1)
+                fun tryM m =
+                  if m > mMax then ()
+                  else (evalPair (m, eta); tryM (m + 1))
+              in
+                tryM mStart;
+                tryP (p + 1)
+              end
+          val () = tryP 1
         in
-          (!bestM, !bestS)
+          if !bestM <= 0 then
+            E.fail (E.LimitExceeded, "SparseFunc.expmv: ||t A|| too large for Taylor scaling-and-squaring")
+          else
+            (!bestM, !bestS)
         end
     end
 
-  fun normInfTen (t : 'a T.t) : real =
-    T.item (T.norm {kind = T.NormInf, axes = NONE, keepdims = false} t)
+  type 'a expmv_plan = {
+    dt : 'a D.dtype,
+    opShift : 'a LO.t,
+    mStar : int,
+    sSteps : int,
+    h : real,
+    tol : real,
+    stepScale : 'a T.t
+  }
+
+  fun prepareExpmvPlan (opts : expmv_options, opOrig : 'a LO.t, traceOpt : 'a option, t : real) : 'a expmv_plan =
+    let
+      val dt = LO.dtype opOrig
+      val isCpx = checkSupportedDtype (dt, "SparseFunc.expmv")
+      val isSingle = isSingleDtype dt
+      val n = LO.rows opOrig
+      val (opShift, muScalarOpt) =
+        case traceOpt of
+          NONE => (opOrig, NONE)
+        | SOME tr =>
+            if not isCpx then
+              let
+                val trR = T.item (T.cast D.f64 (T.scalar dt tr))
+                val () = if Real.isFinite trR then () else E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite trace")
+                val mu = trR / Real.fromInt n
+                val muTyped = T.item (T.cast dt (T.scalar D.f64 mu))
+              in
+                (LO.shift (opOrig, muTyped), SOME (mu, 0.0))
+              end
+            else
+              let
+                val trC = T.item (DT.unpackExn D.c128 (DT.pack (T.cast D.c128 (T.scalar dt tr))))
+                val () =
+                  if Real.isFinite (#re trC) andalso Real.isFinite (#im trC) then ()
+                  else E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite trace")
+                val muR = #re trC / Real.fromInt n
+                val muI = #im trC / Real.fromInt n
+                val muTyped = T.item (DT.unpackExn dt (DT.pack (T.cast dt (T.scalar D.c128 {re = muR, im = muI}))))
+              in
+                (LO.shift (opOrig, muTyped), SOME (muR, muI))
+              end
+
+      val (mStar, sBase) = selectTaylorDegree (isSingle, t, opShift, #seed opts, 55)
+      (* Keep exp(Re(mu) * h) strictly inside finite range so stepScale never overflows/underflows to Inf/0 *)
+      val sShiftMin =
+        case muScalarOpt of
+          NONE => 1
+        | SOME (mr, _) =>
+            let
+              val safeExpArg = if isSingle then 60.0 else 500.0
+              val req = Real.realCeil (Real.abs (mr * t) / safeExpArg)
+            in
+              if not (Real.isFinite req) orelse req > 1000000.0 then
+                E.fail (E.LimitExceeded, "SparseFunc.expmv: trace shift |Re(mu) * t| too large")
+              else Int.max (1, Real.floor req)
+            end
+      val sSteps = Int.max (sBase, sShiftMin)
+      val h = t / Real.fromInt sSteps
+      val tol = Real.max (#tol opts, if isSingle then 5.96e~8 else 1.11e~16)
+
+      val stepScale =
+        case muScalarOpt of
+          NONE => T.cast dt (T.scalar D.f64 1.0)
+        | SOME (mr, mi) =>
+            let val eR = Math.exp (mr * h)
+            in
+              if not isCpx then T.cast dt (T.scalar D.f64 eR)
+              else
+                let
+                  val ang = mi * h
+                  val z = {re = eR * Math.cos ang, im = eR * Math.sin ang}
+                in
+                  T.cast dt (T.scalar D.c128 z)
+                end
+            end
+    in
+      {
+        dt = dt, opShift = opShift, mStar = mStar, sSteps = sSteps,
+        h = h, tol = tol, stepScale = stepScale
+      }
+    end
+
+  fun applyExpmvPlan (plan : 'a expmv_plan, bIn : 'a T.t, isMatrix : bool) : 'a T.t =
+    if Real.== (normInfTen bIn, 0.0) then T.zeros (#dt plan) (T.shape bIn)
+    else
+      let
+        val dt = #dt plan
+        val opShift = #opShift plan
+        val mStar = #mStar plan
+        val sSteps = #sSteps plan
+        val h = #h plan
+        val tol = #tol plan
+        val stepScale = #stepScale plan
+
+        fun applyOp (x : 'a T.t) : 'a T.t =
+          if isMatrix then LO.matmat (opShift, x) else LO.matvec (opShift, x)
+
+        fun oneStep (bCur : 'a T.t) : 'a T.t =
+          let
+            fun taylor (j, bj, fAcc, cPrev) =
+              if j > mStar then fAcc
+              else
+                let
+                  val coef = h / Real.fromInt j
+                  val sc = T.cast dt (T.scalar D.f64 coef)
+                  val bjNext = T.mul (sc, applyOp bj)
+                  val fNext = T.add (fAcc, bjNext)
+                  val cCur = normInfTen bjNext
+                  val fNorm = normInfTen fNext
+                in
+                  if cPrev + cCur <= tol * fNorm then fNext
+                  else taylor (j + 1, bjNext, fNext, cCur)
+                end
+            val fFinal = taylor (1, bCur, bCur, normInfTen bCur)
+          in
+            T.mul (stepScale, fFinal)
+          end
+
+        fun outerSteps (step, cur) =
+          if step >= sSteps then cur
+          else outerSteps (step + 1, oneStep cur)
+      in
+        outerSteps (0, bIn)
+      end
 
   fun expmvPlanApply (opts : expmv_options, opOrig : 'a LO.t, traceOpt : 'a option,
                       t : real, bIn : 'a T.t, isMatrix : bool) : 'a T.t =
     let
       val dt = LO.dtype opOrig
-      val isCpx = checkSupportedDtype (dt, "SparseFunc.expmv")
-      val isSingle = isSingleDtype dt
+      val _ = checkSupportedDtype (dt, "SparseFunc.expmv")
       val n = LO.rows opOrig
       val () =
         if not (Real.isFinite t) then
@@ -238,85 +418,10 @@ struct
       val () = checkFiniteTensor (bIn, "SparseFunc.expmv")
     in
       if n = 0 orelse Real.== (t, 0.0) then T.copy bIn
+      else if Real.== (normInfTen bIn, 0.0) then T.zeros dt (T.shape bIn)
       else
-        let
-          val (opShift, muScalarOpt) =
-            case traceOpt of
-              NONE => (opOrig, NONE)
-            | SOME tr =>
-                if not isCpx then
-                  let
-                    val trR = T.item (T.cast D.f64 (T.scalar dt tr))
-                    val () = if Real.isFinite trR then () else E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite trace")
-                    val mu = trR / Real.fromInt n
-                    val muTyped = T.item (T.cast dt (T.scalar D.f64 mu))
-                  in
-                    (LO.shift (opOrig, muTyped), SOME (mu, 0.0))
-                  end
-                else
-                  let
-                    val trC = T.item (DT.unpackExn D.c128 (DT.pack (T.cast D.c128 (T.scalar dt tr))))
-                    val () =
-                      if Real.isFinite (#re trC) andalso Real.isFinite (#im trC) then ()
-                      else E.fail (E.NonFiniteInput, "SparseFunc.expmv: non-finite trace")
-                    val muR = #re trC / Real.fromInt n
-                    val muI = #im trC / Real.fromInt n
-                    val muTyped = T.item (DT.unpackExn dt (DT.pack (T.cast dt (T.scalar D.c128 {re = muR, im = muI}))))
-                  in
-                    (LO.shift (opOrig, muTyped), SOME (muR, muI))
-                  end
-
-          val (mStar, sSteps) = selectTaylorDegree (isSingle, t, opShift, #seed opts, 55)
-          val h = t / Real.fromInt sSteps
-          val tol = Real.max (#tol opts, if isSingle then 5.96e~8 else 1.11e~16)
-
-          fun expMuStep () : 'a T.t =
-            case muScalarOpt of
-              NONE => T.scalar dt (T.item (T.cast dt (T.scalar D.f64 1.0)))
-            | SOME (mr, mi) =>
-                let val eR = Math.exp (mr * h)
-                in
-                  if not isCpx then T.scalar dt (T.item (T.cast dt (T.scalar D.f64 eR)))
-                  else
-                    let
-                      val ang = mi * h
-                      val z = {re = eR * Math.cos ang, im = eR * Math.sin ang}
-                    in
-                      T.scalar dt (T.item (DT.unpackExn dt (DT.pack (T.cast dt (T.scalar D.c128 z)))))
-                    end
-                end
-          val stepScale = expMuStep ()
-
-          fun applyOp (x : 'a T.t) : 'a T.t =
-            if isMatrix then LO.matmat (opShift, x) else LO.matvec (opShift, x)
-
-          fun oneStep (bCur : 'a T.t) : 'a T.t =
-            let
-              fun taylor (j, bj, fAcc, cPrev) =
-                if j > mStar then fAcc
-                else
-                  let
-                    val coef = h / Real.fromInt j
-                    val sc = T.scalar dt (T.item (T.cast dt (T.scalar D.f64 coef)))
-                    val bjNext = T.mul (sc, applyOp bj)
-                    val fNext = T.add (fAcc, bjNext)
-                    val cCur = normInfTen bjNext
-                    val fNorm = normInfTen fNext
-                  in
-                    if cPrev + cCur <= tol * fNorm then fNext
-                    else taylor (j + 1, bjNext, fNext, cCur)
-                  end
-              val fFinal = taylor (1, bCur, bCur, normInfTen bCur)
-            in
-              T.mul (stepScale, fFinal)
-            end
-
-          fun outerSteps (step, cur) =
-            if step >= sSteps then cur
-            else outerSteps (step + 1, oneStep cur)
-        in
-          outerSteps (0, bIn)
-        end
+        let val plan = prepareExpmvPlan (opts, opOrig, traceOpt, t)
+        in applyExpmvPlan (plan, bIn, isMatrix) end
     end
 
   fun expmv (opts : expmv_options) {a : 'a M.t, t : real, v : 'a T.t} : 'a T.t =
@@ -405,13 +510,26 @@ struct
       else
         let
           val dtStep = (t1 - t0) / Real.fromInt (numSteps - 1)
-          fun stepList (idx, cur, acc) =
-            if idx >= numSteps then List.rev acc
-            else
-              let val nxt = expmvPlanApply (opts, op1, trOpt, dtStep, cur, false)
-              in stepList (idx + 1, nxt, nxt :: acc) end
+          val () =
+            if not (Real.isFinite dtStep) then
+              E.fail (E.NonFiniteInput, "SparseFunc.expmvGrid: non-finite time step")
+            else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
+              E.fail (E.InvalidOption, "SparseFunc.expmvGrid: tol must be finite and >= 0")
+            else ()
         in
-          stepList (1, v0, [v0])
+          if nr = 0 orelse Real.== (dtStep, 0.0) orelse Real.== (normInfTen v0, 0.0) then
+            List.tabulate (numSteps, fn _ => T.copy v0)
+          else
+            let
+              val stepPlan = prepareExpmvPlan (opts, op1, trOpt, dtStep)
+              fun stepList (idx, cur, acc) =
+                if idx >= numSteps then List.rev acc
+                else
+                  let val nxt = applyExpmvPlan (stepPlan, cur, false)
+                  in stepList (idx + 1, nxt, nxt :: acc) end
+            in
+              stepList (1, v0, [v0])
+            end
         end
     end
 
@@ -421,22 +539,11 @@ struct
     if p = 0 then
       Lapack.expm (T.mul (T.scalar D.c128 {re = t, im = 0.0}, hC128))
     else
-      (* Sidje (1998) augmented (m + p) x (m + p) matrix exponential for phi_p(t H_m) *)
+      (* Sidje (1998) augmented (m + p) x (m + p) matrix exponential for phi_p(t H_m) e_0 *)
       let
         val dim = m + p
+        val _ = S.validateDenseBytes L.default D.c128 (dim, dim)
         val hV = T.toVector (T.contiguous hC128)
-        val outCols = Array.tabulate (m, fn _ => Array.array (m, {re = 0.0, im = 0.0}))
-        (* Form augmented matrix [t H_m, I_m, 0; 0, 0, J_p] ? Wait: we want phi_p(t H_m) e_0 (first column)
-           or full m x m phi_p(t H_m)!
-           Wait: for full m x m phi_p(t H_m):
-           Let M be (m + p*m) or simply evaluate phi_p(t H_m) column-by-column? No, even faster:
-           With block matrix of size (m + p*m)? If m <= 30 and p <= 4 that's tiny,
-           OR even simpler: for Krylov action we ONLY need column 0 of phi_p(t H_m) (i.e. phi_p(t H_m) * e_0)!
-           Wait: what if someone needs full matrix? For column j (0 <= j < m), or if we only need col 0,
-           putting e_0 in the augmented (m + p) x (m + p) block computes phi_p(t H_m) * e_0 in ONE expm!
-           And if we want a full m x m matrix, putting I_m at (0, m) and superdiagonal I_m blocks takes size (p+1)*m.
-           Actually in Krylov action, f(t A) v ONLY uses column 0: ||v|| * V_m * (phi_p(t H_m) * e_0)!
-           Let's compute column 0 of phi_p(t H_m) cleanly in (m + p) x (m + p), and put it in col 0 of result! *)
         val aug = Array.array (dim * dim, {re = 0.0, im = 0.0})
         fun fillH (i, j) =
           if i >= m then ()
@@ -457,7 +564,6 @@ struct
           if i >= m then ()
           else (Array.update (resArr, i * m + 0, Vector.sub (eV, i * dim + (m + p - 1))); cp (i + 1))
         val () = cp 0
-        val _ = outCols
       in
         T.fromVector D.c128 ([m, m], Array.vector resArr)
       end
@@ -468,29 +574,20 @@ struct
     let
       val t2H = T.mul (T.scalar D.c128 {re = t * t, im = 0.0}, hC128)
       val nrm = T.item (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} t2H)
+      val () =
+        if not (Real.isFinite nrm) then
+          E.fail (E.LimitExceeded, "SparseFunc.action: t^2 * H_m overflowed")
+        else ()
       val s =
         if nrm <= 0.25 then 0
         else
           let
-            fun findS (cur, k) = if cur <= 0.25 orelse k >= 30 then k else findS (cur * 0.25, k + 1)
+            fun findS (cur, k) = if cur <= 0.25 orelse k >= 60 then k else findS (cur * 0.25, k + 1)
           in findS (nrm, 0) end
       val scaleH = Math.pow (0.25, Real.fromInt s)
       val zMat = T.mul (T.scalar D.c128 {re = ~(scaleH), im = 0.0}, t2H) (* z = -h^2 H_m *)
       val eyeM = T.eye D.c128 {rows = m, cols = m, k = 0}
       (* Evaluate Taylor series sum_{j=0}^{18} z^j / (2j)! and z^j / (2j+1)! *)
-      fun taylor (j, zPow, cAcc, sAcc) =
-        if j > 18 then (cAcc, sAcc)
-        else
-          let
-            val d2j = Real.fromInt (2 * j * (2 * j - 1))
-            val zNext = Blas.matmul (zPow, zMat)
-            val cTerm = T.mul (T.scalar D.c128 {re = 1.0 / d2j, im = 0.0}, zNext)
-            (* Wait: track c_j = z^j / (2j)! and s_j = z^j / (2j+1)! iteratively! *)
-            val _ = (zNext, cTerm)
-          in
-            taylor (j + 1, zPow, cAcc, sAcc)
-          end
-      val _ = taylor
       fun taylorIter (j, cTerm, sTerm, cAcc, sAcc) =
         if j > 18 then (cAcc, sAcc)
         else
@@ -565,8 +662,33 @@ struct
       val () = checkFiniteTensor (v, "SparseFunc.action")
       val vNorm = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} v)
     in
-      if nr = 0 orelse Real.== (vNorm, 0.0) then
+      if nr = 0 orelse vNorm <= 1.0e~300 then
         {result = T.zeros dt [nr], errorEst = 0.0, matvecs = 0, converged = true}
+      else if Real.== (t, 0.0) andalso (case fnSpec of Custom _ => false | _ => true) then
+        let
+          fun invFact k =
+            let
+              fun lp (i, acc) =
+                if i > k then acc
+                else if acc <= 1.0e~300 then 0.0
+                else lp (i + 1, acc / Real.fromInt i)
+            in lp (2, 1.0) end
+          val res0 =
+            case fnSpec of
+              Exp => T.copy v
+            | Phi k =>
+                let val c = invFact k
+                in
+                  if Real.== (c, 0.0) then T.zeros dt [nr]
+                  else T.mul (T.cast dt (T.scalar D.f64 c), v)
+                end
+            | Sqrt => T.zeros dt [nr]
+            | CosSqrt => T.copy v
+            | SincSqrt => T.copy v
+            | Custom _ => T.copy v
+        in
+          {result = res0, errorEst = 0.0, matvecs = 0, converged = true}
+        end
       else
         let
           val tol = #tol opts
@@ -580,6 +702,62 @@ struct
             let val tc = T.fromVector D.c128 ([nr], cv)
             in T.cast dt tc end
 
+          fun arnoldiContinue (vBasis : 'a T.t array, hMat : D.complex128 array,
+                               startJ : int, mMax : int) : int * real =
+            let
+              fun step j =
+                let
+                  val vj = Array.sub (vBasis, j)
+                  val w = ref (LO.matvec (op1, vj))
+                  val () = matvecs := !matvecs + 1
+                  val () = checkFiniteTensor (!w, "SparseFunc.action")
+                  val wNorm0 = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} (!w))
+                  fun orthPass () =
+                    let
+                      fun lp i =
+                        if i > j then ()
+                        else
+                          let
+                            val vi = Array.sub (vBasis, i)
+                            val d =
+                              if not isCpx then
+                                let val s = T.item (T.sum {axes = NONE, keepdims = false} (T.mul (vi, !w)))
+                                in {re = T.item (T.cast D.f64 (T.scalar dt s)), im = 0.0} end
+                              else
+                                let val s = T.item (T.sum {axes = NONE, keepdims = false} (T.mul (T.conj vi, !w)))
+                                in T.item (DT.unpackExn D.c128 (DT.pack (T.cast D.c128 (T.scalar dt s)))) end
+                            val oldH = Array.sub (hMat, i * mMax + j)
+                            val () = Array.update (hMat, i * mMax + j,
+                              {re = #re oldH + #re d, im = #im oldH + #im d})
+                            val dTyped = T.cast dt (T.scalar D.c128 d)
+                          in
+                            w := T.sub (!w, T.mul (dTyped, vi));
+                            lp (i + 1)
+                          end
+                    in lp 0 end
+                  val () = orthPass ()
+                  val () = orthPass ()
+                  val hNext = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} (!w))
+                  val isBreak = hNext <= 1.0e~13 * wNorm0 orelse hNext <= 1.0e~300
+                in
+                  if isBreak then
+                    (Array.update (hMat, (j + 1) * mMax + j, {re = 0.0, im = 0.0});
+                     (j + 1, 0.0))
+                  else
+                    let
+                      val invH = T.cast dt (T.scalar D.f64 (1.0 / hNext))
+                    in
+                      Array.update (hMat, (j + 1) * mMax + j, {re = hNext, im = 0.0});
+                      Array.update (vBasis, j + 1, T.mul (invH, !w));
+                      if j + 1 >= mMax then (mMax, hNext)
+                      else step (j + 1)
+                    end
+                end
+            in
+              if startJ >= mMax then (mMax, 0.0)
+              else step startJ
+            end
+
           fun runArnoldi (vStart : 'a T.t, mMax : int) =
             let
               val beta0 = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} vStart)
@@ -587,60 +765,37 @@ struct
               if beta0 <= 1.0e~300 then (0, Array.array (0, T.zeros dt [nr]), Array.array (0, {re = 0.0, im = 0.0}), 0.0, 0.0)
               else
                 let
-                  val invB = T.scalar dt (T.item (T.cast dt (T.scalar D.f64 (1.0 / beta0))))
+                  val _ = S.validateDenseBytes L.default D.c128 (mMax + 1, mMax)
+                  val invB = T.cast dt (T.scalar D.f64 (1.0 / beta0))
                   val vBasis = Array.array (mMax + 1, T.zeros dt [nr])
                   val () = Array.update (vBasis, 0, T.mul (invB, vStart))
                   val hMat = Array.array ((mMax + 1) * mMax, {re = 0.0, im = 0.0})
-
-                  fun step j =
-                    if j >= mMax then (mMax, 0.0)
-                    else
-                      let
-                        val vj = Array.sub (vBasis, j)
-                        val w = ref (LO.matvec (op1, vj))
-                        val () = matvecs := !matvecs + 1
-                        val () = checkFiniteTensor (!w, "SparseFunc.action")
-                        fun orthPass () =
-                          let
-                            fun lp i =
-                              if i > j then ()
-                              else
-                                let
-                                  val vi = Array.sub (vBasis, i)
-                                  val d =
-                                    if not isCpx then
-                                      let val s = T.item (T.sum {axes = NONE, keepdims = false} (T.mul (vi, !w)))
-                                      in {re = T.item (T.cast D.f64 (T.scalar dt s)), im = 0.0} end
-                                    else
-                                      let val s = T.item (T.sum {axes = NONE, keepdims = false} (T.mul (T.conj vi, !w)))
-                                      in T.item (DT.unpackExn D.c128 (DT.pack (T.cast D.c128 (T.scalar dt s)))) end
-                                  val oldH = Array.sub (hMat, i * mMax + j)
-                                  val () = Array.update (hMat, i * mMax + j,
-                                    {re = #re oldH + #re d, im = #im oldH + #im d})
-                                  val dTyped = T.scalar dt (T.item (DT.unpackExn dt (DT.pack (T.cast dt (T.scalar D.c128 d)))))
-                                in
-                                  w := T.sub (!w, T.mul (dTyped, vi));
-                                  lp (i + 1)
-                                end
-                          in lp 0 end
-                        val () = orthPass ()
-                        val () = orthPass ()
-                        val hNext = T.item (T.norm {kind = T.NormL2, axes = NONE, keepdims = false} (!w))
-                        val () = Array.update (hMat, (j + 1) * mMax + j, {re = hNext, im = 0.0})
-                      in
-                        if hNext <= 1.0e~13 then (j + 1, hNext)
-                        else
-                          let
-                            val invH = T.scalar dt (T.item (T.cast dt (T.scalar D.f64 (1.0 / hNext))))
-                          in
-                            Array.update (vBasis, j + 1, T.mul (invH, !w));
-                            step (j + 1)
-                          end
-                      end
-                  val (mActual, hSub) = step 0
+                  val (mActual, hSub) = arnoldiContinue (vBasis, hMat, 0, mMax)
                 in
                   (mActual, vBasis, hMat, beta0, hSub)
                 end
+            end
+
+          fun extendArnoldi (vPrev : 'a T.t array, hPrev : D.complex128 array,
+                             mPrev : int, mStridePrev : int, mTarget : int) =
+            let
+              val _ = S.validateDenseBytes L.default D.c128 (mTarget + 1, mTarget)
+              val vBasis = Array.array (mTarget + 1, T.zeros dt [nr])
+              val hMat = Array.array ((mTarget + 1) * mTarget, {re = 0.0, im = 0.0})
+              fun cpV i =
+                if i > mPrev then ()
+                else (Array.update (vBasis, i, Array.sub (vPrev, i)); cpV (i + 1))
+              fun cpH (i, j) =
+                if i > mPrev then ()
+                else if j >= mPrev then cpH (i + 1, 0)
+                else
+                  (Array.update (hMat, i * mTarget + j, Array.sub (hPrev, i * mStridePrev + j));
+                   cpH (i, j + 1))
+              val () = cpV 0
+              val () = cpH (0, 0)
+              val (mActual, hSub) = arnoldiContinue (vBasis, hMat, mPrev, mTarget)
+            in
+              (mActual, vBasis, hMat, hSub)
             end
 
           fun evalOnBasis (mActual : int, mStride : int, vBasis : 'a T.t array,
@@ -673,8 +828,16 @@ struct
               val () = combine 0
               val lastCoeff = Vector.sub (fV, (mActual - 1) * mActual + 0)
               val errEst =
-                if mActual = nr orelse hSub <= 1.0e~13 then 0.0
-                else hSub * beta0 * cAbs (#re lastCoeff, #im lastCoeff)
+                if mActual = nr orelse hSub <= 1.0e~300 then 0.0
+                else
+                  let
+                    val baseErr = hSub * beta0 * cAbs (#re lastCoeff, #im lastCoeff)
+                  in
+                    case fnSpec of
+                      Exp => Real.abs tStep * baseErr
+                    | Phi _ => Real.abs tStep * baseErr
+                    | _ => Real.max (1.0, Real.abs tStep) * baseErr
+                  end
             in
               (fromC128Vec (Array.vector acc), errEst)
             end
@@ -684,57 +847,92 @@ struct
               (* Adaptive Expokit time-stepping when krylovDim < n and err > tol *)
               let
                 val mMax = Int.min (#krylovDim opts, nr)
-                fun stepTime (tCur, tEnd, vCur, stepsUsed, worstErr) =
+                fun stepTime (tCur, tEnd, vCur, stepsUsed, worstErr, prevTauOpt) =
                   let
                     val rem = tEnd - tCur
-                    val (mActual, vBasis, hMat, beta0, hSub) = runArnoldi (vCur, mMax)
+                    val remTol = 1.0e~15 * Real.max (1.0, Real.abs tEnd)
                   in
-                    if mActual = 0 then (vCur, 0.0, true)
+                    if Real.abs rem <= remTol then
+                      (vCur, worstErr, true)
                     else
                       let
-                        val (res0, err0) = evalOnBasis (mActual, mMax, vBasis, hMat, beta0, hSub, rem)
+                        val (mActual, vBasis, hMat, beta0, hSub) = runArnoldi (vCur, mMax)
                       in
-                        if err0 <= tol * Real.max (1.0, beta0) orelse mActual = nr orelse hSub <= 1.0e~13 then
-                          (res0, Real.max (worstErr, err0), true)
-                        else if stepsUsed + 1 >= #maxRestarts opts then
-                          (res0, Real.max (worstErr, err0), false)
+                        if mActual = 0 then (vCur, 0.0, true)
+                        else if mActual = nr orelse hSub <= 1.0e~300 then
+                          let val (resFull, errFull) = evalOnBasis (mActual, mMax, vBasis, hMat, beta0, hSub, rem)
+                          in (resFull, Real.max (worstErr, errFull), true) end
                         else
-                          (* Halve step tau until single step error <= tol or budget reached *)
                           let
-                            fun findTau (tau, tries) =
-                              let
-                                val (resT, errT) = evalOnBasis (mActual, mMax, vBasis, hMat, beta0, hSub, tau)
-                              in
-                                if errT <= tol * Real.max (1.0, beta0) orelse tries >= 12 then (tau, resT, errT)
-                                else findTau (0.5 * tau, tries + 1)
-                              end
-                            val (tauChosen, vNext, errT) = findTau (0.5 * rem, 0)
+                            val tauTry =
+                              case prevTauOpt of
+                                NONE => rem
+                              | SOME pt =>
+                                  let val cand = 1.25 * pt
+                                  in if Real.abs rem <= Real.abs cand then rem else cand end
+                            val (res0, err0) = evalOnBasis (mActual, mMax, vBasis, hMat, beta0, hSub, tauTry)
                           in
-                            stepTime (tCur + tauChosen, tEnd, vNext, stepsUsed + 1, Real.max (worstErr, errT))
+                            if err0 <= tol * Real.max (1.0, beta0) then
+                              if Real.abs (rem - tauTry) <= remTol then
+                                (res0, Real.max (worstErr, err0), true)
+                              else if stepsUsed + 1 >= #maxRestarts opts then
+                                (res0, Real.max (worstErr, err0), false)
+                              else
+                                stepTime (tCur + tauTry, tEnd, res0, stepsUsed + 1,
+                                          Real.max (worstErr, err0), SOME tauTry)
+                            else if stepsUsed + 1 >= #maxRestarts opts then
+                              let val (resRem, errRem) = evalOnBasis (mActual, mMax, vBasis, hMat, beta0, hSub, rem)
+                              in (resRem, Real.max (worstErr, errRem), false) end
+                            else
+                              (* Halve step tau until single step error <= tol or budget reached *)
+                              let
+                                fun findTau (tau, tries) =
+                                  let
+                                    val (resT, errT) = evalOnBasis (mActual, mMax, vBasis, hMat, beta0, hSub, tau)
+                                  in
+                                    if errT <= tol * Real.max (1.0, beta0) orelse tries >= 16 then (tau, resT, errT)
+                                    else findTau (0.5 * tau, tries + 1)
+                                  end
+                                val (tauChosen, vNext, errT) = findTau (0.5 * tauTry, 0)
+                              in
+                                stepTime (tCur + tauChosen, tEnd, vNext, stepsUsed + 1,
+                                          Real.max (worstErr, errT), SOME tauChosen)
+                              end
                           end
                       end
                   end
-                val (res, err, conv) = stepTime (0.0, t, v, 0, 0.0)
+                val (res, err, conv) = stepTime (0.0, t, v, 0, 0.0, NONE)
               in
                 {result = res, errorEst = err, matvecs = !matvecs, converged = conv}
               end
           | _ =>
-              (* Grow Krylov basis across restarts if needed up to min(n, krylovDim * maxRestarts) *)
+              (* Incrementally grow Krylov basis across restarts up to min(n, krylovDim * maxRestarts) *)
               let
-                fun tryDim restartIdx =
+                fun targetFor restartIdx =
+                  let val mult = restartIdx + 1
+                  in
+                    if #krylovDim opts > nr div mult then nr
+                    else Int.min (nr, #krylovDim opts * mult)
+                  end
+                fun tryDim (restartIdx, prevOpt) =
                   let
-                    val mTarget = Int.min (nr, #krylovDim opts * (restartIdx + 1))
-                    val (mActual, vBasis, hMat, beta0, hSub) = runArnoldi (v, mTarget)
+                    val mTarget = targetFor restartIdx
+                    val (mActual, vBasis, hMat, beta0, hSub) =
+                      case prevOpt of
+                        NONE => runArnoldi (v, mTarget)
+                      | SOME (vPrev, hPrev, mPrev, mStridePrev, b0) =>
+                          let val (mA, vB, hM, hS) = extendArnoldi (vPrev, hPrev, mPrev, mStridePrev, mTarget)
+                          in (mA, vB, hM, b0, hS) end
                     val (res, err) = evalOnBasis (mActual, mTarget, vBasis, hMat, beta0, hSub, t)
                     val conv = err <= tol * Real.max (1.0, vNorm)
                   in
-                    if conv orelse mActual = nr orelse hSub <= 1.0e~13 orelse restartIdx + 1 >= #maxRestarts opts then
-                      {result = res, errorEst = err, matvecs = !matvecs, converged = conv orelse mActual = nr orelse hSub <= 1.0e~13}
+                    if conv orelse mActual = nr orelse hSub <= 1.0e~300 orelse restartIdx + 1 >= #maxRestarts opts then
+                      {result = res, errorEst = err, matvecs = !matvecs, converged = conv orelse mActual = nr orelse hSub <= 1.0e~300}
                     else
-                      tryDim (restartIdx + 1)
+                      tryDim (restartIdx + 1, SOME (vBasis, hMat, mActual, mTarget, beta0))
                   end
               in
-                tryDim 0
+                tryDim (0, NONE)
               end
         end
     end

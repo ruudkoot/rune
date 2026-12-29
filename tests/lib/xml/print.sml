@@ -102,12 +102,152 @@ struct
         andalso Xml.textContent (#root qDoc) = "hello")
     end
 
+  fun testSerializerAndC14nRegressions () =
+    let
+      fun expectSer (label, f) =
+        Expect.raises (label, fn XmlPos.XmlError e => #category e = XmlPos.Serialization | _ => false, f)
+
+      (* Adjacent Text nodes forming "]]>" must escape '>' in write, writeFragment, and pretty *)
+      val adjElem : Xml.element = {
+        name = XmlBuild.uname "r", namespaces = [], attributes = [],
+        children = [Xml.Text "]]", Xml.Text ">"]
+      }
+      val adjDoc = XmlBuild.doc adjElem
+      val adjStr = Xml.toString adjDoc
+      val adjFrag = Xml.writeFragment Xml.defaultWriteConfig XmlName.V1_0 [Xml.Text "]]", Xml.Text ">"]
+      val adjPretty = Xml.pretty 40 adjDoc
+      val () = check ("adjacent Text ]]+> escapes in toString",
+        adjStr = "<r>]]&gt;</r>" andalso Xml.textContent (#root (Xml.parse adjStr)) = "]]>")
+      val () = check ("adjacent Text ]]+> escapes in writeFragment", adjFrag = "]]&gt;")
+      val () = check ("adjacent Text ]]+> escapes in pretty",
+        Xml.textContent (#root (Xml.parse adjPretty)) = "]]>")
+
+      (* XML 1.1 RestrictedChar rejected in comments and PIs *)
+      val bad11CommentDoc : Xml.document = {
+        version = XmlName.V1_1, encoding = NONE, standalone = NONE, baseUri = NONE,
+        prolog = [], doctype = NONE,
+        root = {name = XmlBuild.uname "r", namespaces = [], attributes = [], children = [Xml.Comment "a\001b"]},
+        epilog = []
+      }
+      val bad11PiDoc : Xml.document = {
+        version = XmlName.V1_1, encoding = NONE, standalone = NONE, baseUri = NONE,
+        prolog = [], doctype = NONE,
+        root = {name = XmlBuild.uname "r", namespaces = [], attributes = [],
+                children = [Xml.PI {target = "p", data = "a\127b"}]},
+        epilog = []
+      }
+      val () = expectSer ("XML 1.1 RestrictedChar in Comment rejected", fn () => Xml.toString bad11CommentDoc)
+      val () = expectSer ("XML 1.1 RestrictedChar in PI rejected", fn () => Xml.toString bad11PiDoc)
+
+      (* Invalid encoding name and DOCTYPE pubid rejected *)
+      val badEncDoc : Xml.document = {
+        version = XmlName.V1_0, encoding = SOME "UTF-8\"?>", standalone = NONE, baseUri = NONE,
+        prolog = [], doctype = NONE, root = XmlBuild.el "r" [] [], epilog = []
+      }
+      val badPubDoc : Xml.document = {
+        version = XmlName.V1_0, encoding = NONE, standalone = NONE, baseUri = NONE,
+        prolog = [],
+        doctype = SOME {name = "r", publicId = SOME "bad\tpubid", systemId = SOME "a.dtd", notations = [], unparsedEntities = []},
+        root = XmlBuild.el "r" [] [], epilog = []
+      }
+      val () = expectSer ("invalid encoding name rejected by write", fn () => Xml.toString badEncDoc)
+      val () = expectSer ("invalid encoding name rejected by pretty", fn () => Xml.pretty 40 badEncDoc)
+      val () = expectSer ("invalid DOCTYPE pubid rejected by write", fn () => Xml.toString badPubDoc)
+
+      (* Duplicate attribute rejected by pretty *)
+      val dupAttrDoc = XmlBuild.doc {
+        name = XmlBuild.uname "r", namespaces = [],
+        attributes = [
+          {name = XmlBuild.uname "k", value = "1", attrType = XmlDtd.CData, specified = true},
+          {name = XmlBuild.uname "k", value = "2", attrType = XmlDtd.CData, specified = true}
+        ],
+        children = []
+      }
+      val () = expectSer ("duplicate attribute rejected by pretty", fn () => Xml.pretty 40 dupAttrDoc)
+
+      (* writeBytes with ISO-8859-1 and ASCII emits encoding decl and escapes non-ASCII for ASCII *)
+      val cafeDoc = Xml.parse "<r>caf\195\169</r>"
+      val latinBytes = Xml.writeBytes (Xml.defaultWriteConfig, Encoding.Iso8859_1) cafeDoc
+      val asciiBytes = Xml.writeBytes (Xml.defaultWriteConfig, Encoding.Ascii) cafeDoc
+      val () = check ("writeBytes ISO-8859-1 round-trips",
+        Xml.textContent (#root (Xml.parseBytes XmlConfig.default latinBytes)) = "caf\195\169")
+      val () = check ("writeBytes ASCII escapes non-ASCII and round-trips",
+        Xml.textContent (#root (Xml.parseBytes XmlConfig.default asciiBytes)) = "caf\195\169")
+
+      (* XmlStream.writer rejects XmlDecl after Comment and duplicate Doctype, and escapes ASCII *)
+      val () = expectSer ("writer rejects XmlDecl after Comment", fn () =>
+        let val w = XmlStream.writerToSink XmlStream.defaultWriteOptions (fn _ => ())
+        in XmlStream.writeEvent (w, XmlStream.Comment "hi");
+           XmlStream.writeEvent (w, XmlStream.XmlDecl {version = XmlName.V1_0, encoding = NONE, standalone = NONE})
+        end)
+      val () = expectSer ("writer rejects duplicate Doctype", fn () =>
+        let val w = XmlStream.writerToSink XmlStream.defaultWriteOptions (fn _ => ())
+        in XmlStream.writeEvent (w, XmlStream.Doctype {name = "r", publicId = NONE, systemId = NONE, dtd = XmlDtd.empty});
+           XmlStream.writeEvent (w, XmlStream.Doctype {name = "r", publicId = NONE, systemId = NONE, dtd = XmlDtd.empty})
+        end)
+      val asciiChunks = ref ([] : Word8Vector.vector list)
+      val wAsc = XmlStream.writerToByteSink
+        {version = XmlName.V1_0, writeXmlDecl = true, encoding = Encoding.Ascii, emptyElementSyntax = true}
+        (fn sl => asciiChunks := Word8VectorSlice.vector sl :: !asciiChunks)
+      val () = XmlStream.writeEvent (wAsc, XmlStream.StartElement {
+        name = XmlBuild.uname "r", namespaces = [], attributes = [], empty = false})
+      val () = XmlStream.writeEvent (wAsc, XmlStream.Characters {text = "caf\195\169", ignorable = false, cdata = false})
+      val () = XmlStream.writeEvent (wAsc, XmlStream.EndElement (XmlBuild.uname "r"))
+      val () = XmlStream.finishWriter wAsc
+      val () = check ("streaming writer ASCII round-trips",
+        Xml.textContent (#root (Xml.parseBytes XmlConfig.default (Word8Vector.concat (List.rev (!asciiChunks))))) = "caf\195\169")
+
+      (* Oracle-verified W3C C14N / Exc-C14N cases (cross-checked against lxml 5.2.1) *)
+      val d1 = Xml.parse "<root xmlns=\"http://def\"><p:mid xmlns:p=\"http://p\" xmlns=\"\"><leaf/></p:mid></root>"
+      val () = check ("Exc-C14N default ns undeclare deferred to leaf",
+        Xml.canonical (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}) d1
+        = "<root xmlns=\"http://def\"><p:mid xmlns:p=\"http://p\"><leaf xmlns=\"\"></leaf></p:mid></root>")
+      val () = check ("Inc-C14N default ns undeclare on mid",
+        Xml.canonical (Xml.W3cC14n1_0 {withComments = false}) d1
+        = "<root xmlns=\"http://def\"><p:mid xmlns=\"\" xmlns:p=\"http://p\"><leaf></leaf></p:mid></root>")
+
+      val d2 = Xml.parse "<p:root xmlns:p=\"http://p\" xmlns=\"http://def\"><p:child xmlns=\"\"><leaf/></p:child></p:root>"
+      val () = check ("Exc-C14N inclusive #default",
+        Xml.canonical (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = ["#default"]}) d2
+        = "<p:root xmlns=\"http://def\" xmlns:p=\"http://p\"><p:child xmlns=\"\"><leaf></leaf></p:child></p:root>")
+
+      val d5 = Xml.parse "<r xmlns:a=\"http://b\" xmlns:b=\"http://a\" a:x=\"1\" b:x=\"2\" z=\"3\" a=\"4\" xml:lang=\"en\" xml:space=\"preserve\"/>"
+      val () = check ("C14N attribute URI+localName sort order",
+        Xml.canonical (Xml.W3cC14n1_0 {withComments = false}) d5
+        = "<r xmlns:a=\"http://b\" xmlns:b=\"http://a\" a=\"4\" z=\"3\" b:x=\"2\" a:x=\"1\" xml:lang=\"en\" xml:space=\"preserve\"></r>")
+
+      val d14 = Xml.parse "<p:a xmlns:p=\"http://p\"><b xmlns:p=\"http://p2\"><p:c/></b></p:a>"
+      val () = check ("Exc-C14N rebinding across unused intermediate",
+        Xml.canonical (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}) d14
+        = "<p:a xmlns:p=\"http://p\"><b><p:c xmlns:p=\"http://p2\"></p:c></b></p:a>")
+
+      val d16 = Xml.parse "<a xmlns=\"http://a\"><p:b xmlns:p=\"http://p\" xmlns=\"http://b\"><c xmlns=\"http://a\"/></p:b></a>"
+      val () = check ("Exc-C14N omits superfluous default ns restored to rendered ancestor",
+        Xml.canonical (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}) d16
+        = "<a xmlns=\"http://a\"><p:b xmlns:p=\"http://p\"><c></c></p:b></a>")
+
+      (* XML 1.1 prefix undeclaration preserved in C14N 1.1 and Exc-C14N with inclusivePrefixes *)
+      val d11Undecl = Xml.parse "<?xml version=\"1.1\"?><a xmlns:p=\"http://p\"><b xmlns:p=\"\"/></a>"
+      val () = check ("C14N 1.1 emits XML 1.1 prefix undeclaration",
+        Xml.canonical (Xml.W3cC14n1_1 {withComments = false}) d11Undecl
+        = "<a xmlns:p=\"http://p\"><b xmlns:p=\"\"></b></a>")
+      val () = check ("Exc-C14N with inclusive prefix emits XML 1.1 prefix undeclaration",
+        Xml.canonical (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = ["p"]}) d11Undecl
+        = "<a xmlns:p=\"http://p\"><b xmlns:p=\"\"></b></a>")
+
+      (* canonicalNodes JamesClarkXmlTest uses James Clark escaping *)
+      val () = check ("canonicalNodes JamesClarkXmlTest format",
+        Xml.canonicalNodes (Xml.JamesClarkXmlTest, []) [Xml.Text "a\tb\nc\"d", Xml.PI {target = "p", data = ""}]
+        = "a&#9;b&#10;c&quot;d<?p ?>")
+    in () end
+
   val tests =
     Test.describe "xml/print"
       [Test.it "lossless-roundtrip" testLossless,
        Test.it "pretty-safety" testPrettySafety,
        Test.it "canonical-forms" testCanonical,
-       Test.it "exc-c14n-and-bytes" testExcCanonicalAndBytes]
+       Test.it "exc-c14n-and-bytes" testExcCanonicalAndBytes,
+       Test.it "serializer-and-c14n-regressions" testSerializerAndC14nRegressions]
 end
 
 structure XmlPrintTestsMain = Main (struct val name = "xml/print" val tests = XmlPrintTests.tests end)

@@ -198,7 +198,8 @@ struct
                                           let val u = L.canonReserved (syn, ek)
                                           in
                                             if u = "CDATA" orelse u = "SDATA" orelse u = "PI"
-                                               orelse u = "STARTTAG" orelse u = "ENDTAG" then
+                                               orelse u = "STARTTAG" orelse u = "ENDTAG"
+                                               orelse u = "MS" orelse u = "MD" then
                                               skipWsIdx (syn, s, k3b)
                                             else k3
                                           end
@@ -237,6 +238,10 @@ struct
   fun buildIndex (decl : SgmlDecl.decl, dtd : SgmlDtd.dtd, src : string) : index =
     let
       val syn = L.compileSyntax (SgmlDecl.syntaxOf decl)
+      val prologSyn =
+        case SgmlDecl.scopeOf decl of
+          SgmlDecl.ScopeInstance => L.compileSyntax (SgmlDecl.syntaxOf SgmlDecl.reference)
+        | SgmlDecl.ScopeDocument => syn
       val feat = SgmlDecl.featuresOf decl
       val n = String.size src
 
@@ -250,35 +255,35 @@ struct
 
       (* Scan prolog first to locate <!SGML>, <!DOCTYPE ... [ ... ]>, comments, PIs *)
       fun scanProlog i =
-        let val i1 = skipWsIdx (syn, src, i)
+        let val i1 = skipWsIdx (prologSyn, src, i)
         in
           if i1 >= n then i1
-          else if L.matchAt (src, i1, #pio syn) then
+          else if L.matchAt (src, i1, #pio prologSyn) then
             let
-              val bs = i1 + String.size (#pio syn)
-              fun f j = if j >= n orelse L.matchAt (src, j, #pic syn) then j else f (j + 1)
+              val bs = i1 + String.size (#pio prologSyn)
+              fun f j = if j >= n orelse L.matchAt (src, j, #pic prologSyn) then j else f (j + 1)
               val be = f bs
-              val fe = Int.min (n, be + String.size (#pic syn))
+              val fe = Int.min (n, be + String.size (#pic prologSyn))
             in
               pisRev := {fullSpan = (i1, fe), bodySpan = (bs, be)} :: !pisRev;
               scanProlog fe
             end
-          else if L.matchAt (src, i1, #mdo syn) then
-            let val a = i1 + String.size (#mdo syn)
+          else if L.matchAt (src, i1, #mdo prologSyn) then
+            let val a = i1 + String.size (#mdo prologSyn)
             in
-              if L.matchAt (src, a, #com syn) orelse L.matchAt (src, a, #mdc syn) then
+              if L.matchAt (src, a, #com prologSyn) orelse L.matchAt (src, a, #mdc prologSyn) then
                 let
                   fun sc j =
-                    let val j1 = skipWsIdx (syn, src, j)
+                    let val j1 = skipWsIdx (prologSyn, src, j)
                     in
                       if j1 >= n then n
-                      else if L.matchAt (src, j1, #mdc syn) then j1 + String.size (#mdc syn)
-                      else if L.matchAt (src, j1, #com syn) then
+                      else if L.matchAt (src, j1, #mdc prologSyn) then j1 + String.size (#mdc prologSyn)
+                      else if L.matchAt (src, j1, #com prologSyn) then
                         let
-                          val bs = j1 + String.size (#com syn)
-                          fun fc k = if k >= n orelse L.matchAt (src, k, #com syn) then k else fc (k + 1)
+                          val bs = j1 + String.size (#com prologSyn)
+                          fun fc k = if k >= n orelse L.matchAt (src, k, #com prologSyn) then k else fc (k + 1)
                           val be = fc bs
-                          val fe = Int.min (n, be + String.size (#com syn))
+                          val fe = Int.min (n, be + String.size (#com prologSyn))
                         in comsRev := {fullSpan = (j1, fe), bodySpan = (bs, be)} :: !comsRev; sc fe
                         end
                       else j1 + 1
@@ -286,10 +291,10 @@ struct
                 in scanProlog (sc a)
                 end
               else
-                case L.scanName (syn, src, a) of
+                case L.scanName (prologSyn, src, a) of
                   SOME (kw, j1) =>
                     let
-                      val ckw = L.canonReserved (syn, kw)
+                      val ckw = L.canonReserved (prologSyn, kw)
                       fun findDeclEnd (k, depth, inQ : string option, inC, subStartOpt : int option, subEndOpt : int option) =
                         if k >= n then (n, subStartOpt, subEndOpt)
                         else
@@ -298,22 +303,22 @@ struct
                               if L.matchAt (src, k, q) then findDeclEnd (k + String.size q, depth, NONE, false, subStartOpt, subEndOpt)
                               else findDeclEnd (k + 1, depth, SOME q, false, subStartOpt, subEndOpt)
                           | (NONE, true) =>
-                              if L.matchAt (src, k, #com syn) then findDeclEnd (k + String.size (#com syn), depth, NONE, false, subStartOpt, subEndOpt)
+                              if L.matchAt (src, k, #com prologSyn) then findDeclEnd (k + String.size (#com prologSyn), depth, NONE, false, subStartOpt, subEndOpt)
                               else findDeclEnd (k + 1, depth, NONE, true, subStartOpt, subEndOpt)
                           | (NONE, false) =>
-                              if L.matchAt (src, k, #com syn) then findDeclEnd (k + String.size (#com syn), depth, NONE, true, subStartOpt, subEndOpt)
-                              else if L.matchAt (src, k, #lit syn) then findDeclEnd (k + String.size (#lit syn), depth, SOME (#lit syn), false, subStartOpt, subEndOpt)
-                              else if L.matchAt (src, k, #lita syn) then findDeclEnd (k + String.size (#lita syn), depth, SOME (#lita syn), false, subStartOpt, subEndOpt)
-                              else if L.matchAt (src, k, #dso syn) then
-                                let val ss = if depth = 0 then SOME (k + String.size (#dso syn)) else subStartOpt
-                                in findDeclEnd (k + String.size (#dso syn), depth + 1, NONE, false, ss, subEndOpt)
+                              if L.matchAt (src, k, #com prologSyn) then findDeclEnd (k + String.size (#com prologSyn), depth, NONE, true, subStartOpt, subEndOpt)
+                              else if L.matchAt (src, k, #lit prologSyn) then findDeclEnd (k + String.size (#lit prologSyn), depth, SOME (#lit prologSyn), false, subStartOpt, subEndOpt)
+                              else if L.matchAt (src, k, #lita prologSyn) then findDeclEnd (k + String.size (#lita prologSyn), depth, SOME (#lita prologSyn), false, subStartOpt, subEndOpt)
+                              else if L.matchAt (src, k, #dso prologSyn) then
+                                let val ss = if depth = 0 then SOME (k + String.size (#dso prologSyn)) else subStartOpt
+                                in findDeclEnd (k + String.size (#dso prologSyn), depth + 1, NONE, false, ss, subEndOpt)
                                 end
-                              else if L.matchAt (src, k, #dsc syn) then
+                              else if L.matchAt (src, k, #dsc prologSyn) then
                                 let val se = if depth = 1 then SOME k else subEndOpt
-                                in findDeclEnd (k + String.size (#dsc syn), Int.max (0, depth - 1), NONE, false, subStartOpt, se)
+                                in findDeclEnd (k + String.size (#dsc prologSyn), Int.max (0, depth - 1), NONE, false, subStartOpt, se)
                                 end
-                              else if depth = 0 andalso L.matchAt (src, k, #mdc syn) then
-                                (k + String.size (#mdc syn), subStartOpt, subEndOpt)
+                              else if depth = 0 andalso L.matchAt (src, k, #mdc prologSyn) then
+                                (k + String.size (#mdc prologSyn), subStartOpt, subEndOpt)
                               else findDeclEnd (k + 1, depth, NONE, false, subStartOpt, subEndOpt)
                       val (declEnd, subS, subE) = findDeclEnd (j1, 0, NONE, false, NONE, NONE)
                     in
@@ -323,8 +328,8 @@ struct
                            (SOME ss, SOME se) =>
                              (subsetSpanRef := SOME (ss, se);
                               subsetInsertRef := SOME se;
-                              indexSubset (syn, src, ss, se, entsRev, comsRev, pisRev))
-                         | _ => subsetInsertRef := SOME (declEnd - String.size (#mdc syn)))
+                              indexSubset (prologSyn, src, ss, se, entsRev, comsRev, pisRev))
+                         | _ => subsetInsertRef := SOME (declEnd - String.size (#mdc prologSyn)))
                       else ();
                       scanProlog declEnd
                     end
@@ -544,11 +549,35 @@ struct
              tagEnd)
         end
 
+      fun rawModeOfGi gi =
+        case SgmlDtd.lookupElement (dtd, gi) of
+          SOME {content = SgmlDtd.CDataSpec, ...} => 1
+        | SOME {content = SgmlDtd.RCDataSpec, ...} => 2
+        | _ => 0
+
+      fun isEtagoValidAt idx =
+        if not (L.matchAt (src, idx, #etago syn)) then false
+        else
+          let val a = idx + String.size (#etago syn)
+          in
+            a < n andalso
+            (L.matchAt (src, a, #tagc syn) orelse L.isNameStart (syn, #1 (Utf8.next (src, a))))
+          end
+
       fun scanInstance i =
         if i >= n then ()
         else
           let
             val topNet = case !stack of f :: _ => #netEnabled f | [] => false
+            val msMode =
+              case !msOpenStack of
+                (_, _, SgmlStream.MsCData) :: _ => 1
+              | (_, _, SgmlStream.MsRCData) :: _ => 2
+              | _ => 0
+            val elemRawMode =
+              case !stack of
+                f :: _ => rawModeOfGi (#gi f)
+              | [] => 0
           in
             if not (null (!msOpenStack)) andalso L.matchAt (src, i, #msc syn ^ #mdc syn) then
               let
@@ -561,6 +590,65 @@ struct
                  | [] => ());
                 scanInstance fe
               end
+            else if msMode > 0 then
+              if msMode = 2 andalso L.matchAt (src, i, #ero syn) andalso not (L.matchAt (src, i, #cro syn)) then
+                let val a = i + String.size (#ero syn)
+                in
+                  case L.scanName (syn, src, a) of
+                    SOME (_, j) =>
+                      let val j' = if L.matchAt (src, j, #refc syn) then j + String.size (#refc syn) else j
+                      in
+                        (case !stack of f :: _ => #hasEntityRef f := true | [] => ());
+                        scanInstance j'
+                      end
+                  | NONE => scanInstance a
+                end
+              else scanInstance (i + 1)
+            else if elemRawMode > 0 then
+              if topNet andalso L.matchAt (src, i, #net syn) then
+                let val fe = i + String.size (#net syn)
+                in closeTop (i, SOME (i, fe), NONE, NetEnd, fe); scanInstance fe
+                end
+              else if isEtagoValidAt i then
+                let val a = i + String.size (#etago syn)
+                in
+                  if L.matchAt (src, a, #tagc syn) then
+                    let val fe = a + String.size (#tagc syn)
+                    in closeTop (i, SOME (i, fe), NONE, EmptyEnd, fe); scanInstance fe
+                    end
+                  else
+                    case L.scanName (syn, src, a) of
+                      SOME (rawGi, j1) =>
+                        let
+                          val gi = L.foldGeneral (syn, rawGi)
+                          val j2 = skipWsIdx (syn, src, j1)
+                          val fe = if L.matchAt (src, j2, #tagc syn) then j2 + String.size (#tagc syn) else j2
+                          fun unwind () =
+                            case !stack of
+                              [] => ()
+                            | f :: _ =>
+                                if #gi f = gi then
+                                  closeTop (i, SOME (i, fe), SOME (a, j1), ExplicitEnd, fe)
+                                else if #omittag feat andalso isEndOmissible (#gi f) then
+                                  (closeTop (i, NONE, NONE, OmittedEnd, i); unwind ())
+                                else ()
+                        in unwind (); scanInstance fe
+                        end
+                    | NONE => scanInstance a
+                end
+              else if elemRawMode = 2 andalso L.matchAt (src, i, #ero syn) andalso not (L.matchAt (src, i, #cro syn)) then
+                let val a = i + String.size (#ero syn)
+                in
+                  case L.scanName (syn, src, a) of
+                    SOME (_, j) =>
+                      let val j' = if L.matchAt (src, j, #refc syn) then j + String.size (#refc syn) else j
+                      in
+                        (case !stack of f :: _ => #hasEntityRef f := true | [] => ());
+                        scanInstance j'
+                      end
+                  | NONE => scanInstance a
+                end
+              else scanInstance (i + 1)
             else if topNet andalso L.matchAt (src, i, #net syn) then
               let val fe = i + String.size (#net syn)
               in

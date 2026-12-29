@@ -942,54 +942,128 @@ struct
         | EQUAL => not strictLower
         | LESS => false
 
-      fun step (evalDate, lower, strictLower, ct) =
+      fun isKnockedOut (_ : CivilDate.t, NONE : CivilDate.t option) : bool = false
+        | isKnockedOut (d, SOME kd) = CivilDate.compare (d, kd) <> LESS
+
+      fun tightenKo (NONE, b) = b
+        | tightenKo (a, NONE) = a
+        | tightenKo (SOME a, SOME b) =
+            if CivilDate.compare (a, b) = GREATER then SOME b else SOME a
+
+      fun collectStepDates (lower, strictLower, ct, acc) =
+        case ct of
+          Zero => acc
+        | One _ => acc
+        | Give inner => collectStepDates (lower, strictLower, inner, acc)
+        | Scale (_, inner) => collectStepDates (lower, strictLower, inner, acc)
+        | And (a, b) =>
+            collectStepDates (lower, strictLower, b,
+              collectStepDates (lower, strictLower, a, acc))
+        | Or (a, b) =>
+            collectStepDates (lower, strictLower, b,
+              collectStepDates (lower, strictLower, a, acc))
+        | Cond (_, a, b) =>
+            collectStepDates (lower, strictLower, b,
+              collectStepDates (lower, strictLower, a, acc))
+        | When (AtDate d, inner) =>
+            if CivilDate.compare (d, toDate) = GREATER then acc
+            else if isAfterLower (d, lower, strictLower) then
+              collectStepDates (d, false, inner, d :: acc)
+            else acc
+        | Anytime {window, exerciseDates, inner} =>
+            let
+              fun loop (i, curAcc, firstActiveOpt) =
+                if i >= Vector.length exerciseDates then
+                  (case firstActiveOpt of
+                     NONE => curAcc
+                   | SOME d0 => collectStepDates (d0, false, inner, curAcc))
+                else
+                  let
+                    val d = Vector.sub (exerciseDates, i)
+                  in
+                    if DateRange.contains (window, d)
+                       andalso CivilDate.compare (d, toDate) <> GREATER
+                       andalso isAfterLower (d, lower, strictLower)
+                    then
+                      let
+                        val fa =
+                          case firstActiveOpt of
+                            NONE => SOME d
+                          | SOME prev =>
+                              if CivilDate.compare (d, prev) = LESS then SOME d else SOME prev
+                      in
+                        loop (i + 1, d :: curAcc, fa)
+                      end
+                    else
+                      loop (i + 1, curAcc, firstActiveOpt)
+                  end
+            in
+              loop (0, acc, NONE)
+            end
+        | Until (_, inner) => collectStepDates (lower, strictLower, inner, acc)
+
+      fun step (evalDate, lower, strictLower, koLimit, ct) =
         case ct of
           Zero => (Money.emptyBag, Zero)
-        | One ccy => (Money.singleBag (Money.money (ccy, 1.0)), Zero)
+        | One ccy =>
+            if isKnockedOut (evalDate, koLimit) then (Money.emptyBag, Zero)
+            else (Money.singleBag (Money.money (ccy, 1.0)), Zero)
         | Give inner =>
             let
-              val (b, r) = step (evalDate, lower, strictLower, inner)
+              val (b, r) = step (evalDate, lower, strictLower, koLimit, inner)
             in
               (Money.negBag b, simplify (Give r))
             end
         | Scale (ob, inner) =>
-            let
-              val k = evalObsAt (evalDate, ob)
-              val _ =
-                if Real.isFinite k then ()
-                else FinanceError.fail (FinanceError.InvalidAmount,
-                       "Contract.advance: evalObsAt returned non-finite scalar")
-            in
-              if isZero k then (Money.emptyBag, Zero)
-              else
-                let
-                  val (b, r) = step (evalDate, lower, strictLower, inner)
-                in
-                  (Money.scaleBag (k, b), simplify (Scale (Const k, r)))
-                end
-            end
+            if isKnockedOut (evalDate, koLimit) then
+              (Money.emptyBag, Zero)
+            else
+              let
+                val k = evalObsAt (evalDate, ob)
+                val _ =
+                  if Real.isFinite k then ()
+                  else FinanceError.fail (FinanceError.InvalidAmount,
+                         "Contract.advance: evalObsAt returned non-finite scalar")
+              in
+                if isZero k then (Money.emptyBag, Zero)
+                else
+                  let
+                    val (b, r) = step (evalDate, lower, strictLower, koLimit, inner)
+                  in
+                    (Money.scaleBag (k, b), simplify (Scale (Const k, r)))
+                  end
+              end
         | And (a, b) =>
             let
-              val (ba, ra) = step (evalDate, lower, strictLower, a)
-              val (bb, rb) = step (evalDate, lower, strictLower, b)
+              val (ba, ra) = step (evalDate, lower, strictLower, koLimit, a)
+              val (bb, rb) = step (evalDate, lower, strictLower, koLimit, b)
             in
               (Money.addBag (ba, bb), simplify (And (ra, rb)))
             end
         | Or (a, b) =>
-            if chooseOr (evalDate, a, b) then
-              step (evalDate, lower, strictLower, a)
+            if isKnockedOut (evalDate, koLimit) then
+              (Money.emptyBag, Zero)
+            else if chooseOr (evalDate, a, b) then
+              step (evalDate, lower, strictLower, koLimit, a)
             else
-              step (evalDate, lower, strictLower, b)
+              step (evalDate, lower, strictLower, koLimit, b)
         | Cond (p, a, b) =>
-            if evalCondAt (evalDate, p) then
-              step (evalDate, lower, strictLower, a)
+            if isKnockedOut (evalDate, koLimit) then
+              (Money.emptyBag, Zero)
+            else if evalCondAt (evalDate, p) then
+              step (evalDate, lower, strictLower, koLimit, a)
             else
-              step (evalDate, lower, strictLower, b)
+              step (evalDate, lower, strictLower, koLimit, b)
         | When (AtDate d, inner) =>
             if CivilDate.compare (d, toDate) = GREATER then
-              (Money.emptyBag, simplify (When (AtDate d, inner)))
+              (case koLimit of
+                 SOME _ => (Money.emptyBag, Zero)
+               | NONE => (Money.emptyBag, simplify (When (AtDate d, inner))))
             else if isAfterLower (d, lower, strictLower) then
-              step (d, d, false, inner)
+              if isKnockedOut (d, koLimit) then
+                (Money.emptyBag, Zero)
+              else
+                step (d, d, false, koLimit, inner)
             else
               (Money.emptyBag, Zero)
         | Anytime {window, exerciseDates, inner} =>
@@ -1018,36 +1092,51 @@ struct
                       exerciseDates = Vector.fromList ds,
                       inner = inner
                     })
-              fun tryDates [] = (Money.emptyBag, mkAnytime future)
-                | tryDates (d :: rest) =
-                    let
-                      val cont = mkAnytime (rest @ future)
-                    in
-                      if chooseOr (d, inner, cont) then
-                        step (d, d, false, inner)
-                      else
-                        tryDates rest
-                    end
+              val allDates = active @ future
+              fun tryDates (0, _) =
+                    (case koLimit of
+                       SOME _ => (Money.emptyBag, Zero)
+                     | NONE => (Money.emptyBag, mkAnytime future))
+                | tryDates (_, []) = (Money.emptyBag, Zero)
+                | tryDates (rem, d :: restAll) =
+                    if isKnockedOut (d, koLimit) then
+                      (Money.emptyBag, Zero)
+                    else
+                      let
+                        val cont = mkAnytime restAll
+                      in
+                        if chooseOr (d, inner, cont) then
+                          step (d, d, false, koLimit, inner)
+                        else
+                          tryDates (rem - 1, restAll)
+                      end
             in
-              tryDates active
+              tryDates (List.length active, allDates)
             end
         | Until (p, inner) =>
-            if evalCondAt (evalDate, p) then
-              (Money.emptyBag, Zero)
-            else
-              let
-                val (b, r) = step (evalDate, lower, strictLower, inner)
-              in
-                case r of
-                  Zero => (b, Zero)
-                | _ =>
-                    if CivilDate.compare (evalDate, toDate) = LESS
-                       andalso evalCondAt (toDate, p)
-                    then (b, Zero)
-                    else (b, simplify (Until (p, r)))
-              end
+            (case inner of
+               Zero => (Money.emptyBag, Zero)
+             | _ =>
+                 let
+                   val rawDates = collectStepDates (lower, strictLower, inner, [evalDate, toDate])
+                   val checkDates = sortAndDedup CivilDate.compare rawDates
+                   fun findFirstKo [] = NONE
+                     | findFirstKo (d :: ds) =
+                         if isKnockedOut (d, koLimit) then NONE
+                         else if evalCondAt (d, p) then SOME d
+                         else findFirstKo ds
+                   val koLimit' = tightenKo (koLimit, findFirstKo checkDates)
+                   val (b, r) = step (evalDate, lower, strictLower, koLimit', inner)
+                 in
+                   case r of
+                     Zero => (b, Zero)
+                   | _ =>
+                       (case koLimit' of
+                          SOME _ => (b, Zero)
+                        | NONE => (b, simplify (Until (p, r))))
+                 end)
 
-      val (bag, residual) = step (toDate, fromDate, true, c)
+      val (bag, residual) = step (toDate, fromDate, true, NONE, c)
     in
       (bag, simplify residual)
     end

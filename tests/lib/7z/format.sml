@@ -127,11 +127,113 @@ struct
       | _ => check ("expected PlainHeader", false)
     end
 
+  fun testAdversarialHeaderValidation () =
+    let
+      fun expectFail f = (ignore (f ()); false) handle Fail _ => true
+      fun bvec xs = Word8Vector.fromList (List.map Word8.fromInt xs)
+
+      (* 1. 10-byte FilesInfo OOM bomb claiming numFiles = 1,000,000 *)
+      val hugeFilesHdr = Word8Vector.concat [
+        bvec [0x01, 0x05],
+        SevenZipFormat.encodeRealU64 (IntInf.fromInt 1000000),
+        bvec [0x00, 0x00]
+      ]
+      (* 2. Tiny PackInfo OOM bomb claiming numPackStreams = 1,000,000 with missing kSize *)
+      val hugePackHdr = Word8Vector.concat [
+        bvec [0x01, 0x04, 0x06, 0x00],
+        SevenZipFormat.encodeRealU64 (IntInf.fromInt 1000000),
+        bvec [0x00, 0x00, 0x00]
+      ]
+      (* 3. UnpackInfo missing kCodersUnpackSize (0x0C) *)
+      val missingUnpackSzHdr = bvec [0x01, 0x04, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00]
+      (* 4. Complex coder with 0 outStreams (used to raise uncaught Size) *)
+      val zeroOutCoderHdr = bvec [0x01, 0x04, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00]
+      (* 5. Coder with empty method ID (idSz = 0) *)
+      val emptyMethodHdr = bvec [0x01, 0x04, 0x07, 0x0B, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00]
+      (* 6. kName with trailing bytes / smuggled extra string *)
+      val trailingNameHdr = bvec [
+        0x01, 0x05, 0x01,
+        0x0E, 0x01, 0x80, (* 1 empty stream *)
+        0x11, 0x09, 0x00, 0x61, 0x00, 0x00, 0x00, 0x62, 0x00, 0x00, 0x00, (* "a\0b\0" for 1 file *)
+        0x00, 0x00
+      ]
+      (* 7. kEmptyFile (0x0F) appearing BEFORE kEmptyStream (0x0E) *)
+      val outOfOrderEmptyHdr = bvec [
+        0x01, 0x05, 0x01,
+        0x0F, 0x01, 0x80, (* kEmptyFile = [true] before kEmptyStream *)
+        0x0E, 0x01, 0x80, (* kEmptyStream = [true] *)
+        0x11, 0x05, 0x00, 0x65, 0x00, 0x00, 0x00, (* "e" *)
+        0x00, 0x00
+      ]
+      val oooDecoded = SevenZipFormat.decodeNextHeader {
+        rawBytes = outOfOrderEmptyHdr, maxEntries = SOME 10, maxCodersPerFolder = 16
+      }
+      val oooOk =
+        case oooDecoded of
+          SevenZipFormat.PlainHeader {files = [f], ...} => #name f = "e" andalso #kind f = SevenZipFormat.File
+        | _ => false
+
+      (* 8. Embedded NUL in filename rejected on encode *)
+      val nulNameRejected = expectFail (fn () =>
+        SevenZipFormat.encodeNextHeader (SevenZipFormat.PlainHeader {
+          archiveProperties = [], additionalStreams = NONE, mainStreams = NONE,
+          files = [{name = "bad\000name", kind = SevenZipFormat.File, hasStream = false,
+                    size = IntInf.fromInt 0, crc32 = NONE, ctime = NONE, atime = NONE, mtime = NONE,
+                    winAttrs = NONE, posixMode = NONE, startPos = NONE}],
+          unknownFileProperties = []
+        }))
+
+      (* 9. kStartPos (0x18) roundtrip *)
+      val spNh = SevenZipFormat.PlainHeader {
+        archiveProperties = [], additionalStreams = NONE, mainStreams = NONE,
+        files = [{name = "sp.bin", kind = SevenZipFormat.File, hasStream = false,
+                  size = IntInf.fromInt 0, crc32 = NONE, ctime = NONE, atime = NONE, mtime = NONE,
+                  winAttrs = NONE, posixMode = NONE, startPos = SOME (IntInf.fromInt 123456)}],
+        unknownFileProperties = []
+      }
+      val spDec = SevenZipFormat.decodeNextHeader {
+        rawBytes = SevenZipFormat.encodeNextHeader spNh, maxEntries = SOME 10, maxCodersPerFolder = 16
+      }
+      val spOk =
+        case spDec of
+          SevenZipFormat.PlainHeader {files = [f], ...} => #startPos f = SOME (IntInf.fromInt 123456)
+        | _ => false
+
+      (* 10. Negative SignatureHeader offset & negative folder unpackSize rejected *)
+      val negSigRej = expectFail (fn () =>
+        SevenZipFormat.encodeSignatureHeader {nextHeaderOffset = IntInf.fromInt ~1, nextHeaderSize = IntInf.fromInt 0, nextHeaderCrc = 0w0})
+      val negUnpackRej = expectFail (fn () =>
+        SevenZipFormat.validateFolderDag {
+          folder = {coders = [{method = SevenZipFormat.Copy, numInStreams = 1, numOutStreams = 1, properties = Word8Vector.fromList []}],
+                    bindPairs = [], packedStreamIndices = [0], unpackSizes = [IntInf.fromInt ~5], unpackCrc = NONE},
+          maxCoders = 16
+        })
+    in
+      check ("huge numFiles OOM bomb rejected before alloc",
+             expectFail (fn () => SevenZipFormat.decodeNextHeader {rawBytes = hugeFilesHdr, maxEntries = NONE, maxCodersPerFolder = 16}));
+      check ("huge numPackStreams OOM bomb rejected before alloc",
+             expectFail (fn () => SevenZipFormat.decodeNextHeader {rawBytes = hugePackHdr, maxEntries = SOME 100, maxCodersPerFolder = 16}));
+      check ("missing kCodersUnpackSize rejected",
+             expectFail (fn () => SevenZipFormat.decodeNextHeader {rawBytes = missingUnpackSzHdr, maxEntries = SOME 100, maxCodersPerFolder = 16}));
+      check ("zero-outStreams complex coder rejected cleanly",
+             expectFail (fn () => SevenZipFormat.decodeNextHeader {rawBytes = zeroOutCoderHdr, maxEntries = SOME 100, maxCodersPerFolder = 16}));
+      check ("empty coder method ID rejected",
+             expectFail (fn () => SevenZipFormat.decodeNextHeader {rawBytes = emptyMethodHdr, maxEntries = SOME 100, maxCodersPerFolder = 16}));
+      check ("trailing bytes in kName rejected",
+             expectFail (fn () => SevenZipFormat.decodeNextHeader {rawBytes = trailingNameHdr, maxEntries = SOME 100, maxCodersPerFolder = 16}));
+      check ("kEmptyFile before kEmptyStream decoded accurately", oooOk);
+      check ("embedded NUL in filename rejected on encode", nulNameRejected);
+      check ("kStartPos (0x18) roundtrip", spOk);
+      check ("negative SignatureHeader offset rejected", negSigRej);
+      check ("negative folder unpackSize rejected", negUnpackRej)
+    end
+
   val tests =
     Test.describe "7z/format" [
       Test.it "real-u64-and-signature-header" testRealU64AndSignature,
       Test.it "methods-posix-and-folder-dag" testMethodsPosixAndDag,
-      Test.it "plain-header-utf16-times-anti-roundtrip" testPlainHeaderRoundTrip
+      Test.it "plain-header-utf16-times-anti-roundtrip" testPlainHeaderRoundTrip,
+      Test.it "adversarial-header-oom-and-validation" testAdversarialHeaderValidation
     ]
 end
 

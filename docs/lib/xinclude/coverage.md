@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`XINCLUDE`](sig/XINCLUDE.md) | 16 | 16 | 100% | 8 | 8 |
-| **all** | 16 | 16 | 100% | 8 | 8 |
+| [`XINCLUDE`](sig/XINCLUDE.md) | 18 | 18 | 100% | 10 | 10 |
+| **all** | 18 | 18 | 100% | 10 | 10 |
 
 ## Members a signature describes
 
@@ -16,7 +16,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 16 members, of which 16 (100%) are described by a signature.
+1 structures have a page, with 18 members, of which 18 (100%) are described by a signature.
 
 ## Examples that are run
 

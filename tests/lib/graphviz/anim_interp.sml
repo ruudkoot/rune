@@ -161,11 +161,103 @@ struct
         Vector.length frames = 5 andalso partialOk)
     end
 
+  fun testOutOfRangeAngleWrapAndExtremeOverflow () =
+    let
+      val nan : real = 0.0 / 0.0
+      val l0 = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 20.0, 20.0, 20.0, 20.0, GraphShape.Box),
+          mkNode (1, 100.0, 20.0, 20.0, 20.0, GraphShape.Box)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 0, segments = [G.SegLine (G.pt (30.0, 20.0), G.pt (90.0, 20.0))],
+           bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList [
+          {owner = GG.LabelNode 0, text = "A",
+           box = {minX = 10.0, minY = 10.0, maxX = 30.0, maxY = 30.0},
+           anchor = G.pt (20.0, 20.0), angleRad = ~3.0, followPath = NONE}
+        ]
+      }
+      val l1 = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (1, 120.0, 40.0, 20.0, 20.0, GraphShape.Box),
+          mkNode (2, 180.0, 80.0, 20.0, 20.0, GraphShape.Circle)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [
+          {edge = 1, segments = [G.SegLine (G.pt (130.0, 40.0), G.pt (170.0, 80.0))],
+           bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}
+        ],
+        labels = Vector.fromList [
+          {owner = GG.LabelNode 0, text = "A",
+           box = {minX = 10.0, minY = 10.0, maxX = 30.0, maxY = 30.0},
+           anchor = G.pt (20.0, 20.0), angleRad = 3.0, followPath = NONE},
+          {owner = GG.LabelNode 2, text = "C",
+           box = {minX = 170.0, minY = 70.0, maxX = 190.0, maxY = 90.0},
+           anchor = G.pt (180.0, 80.0), angleRad = 0.0, followPath = NONE}
+        ]
+      }
+      val linMorph : GA.morph_options = {
+        easing = GA.EaseLinear,
+        colorSpace = ColorPalette.InterpOklab,
+        edgeSamples = 12,
+        enterExitScale = 0.25
+      }
+      val bNeg = GA.interpolateLayout linMorph ~0.5 (l0, l1)
+      val bOver = GA.interpolateLayout linMorph 1.75 (l0, l1)
+      val mid = GA.interpolateLayout linMorph 0.5 (l0, l1)
+      val lbl0 = Vector.find (fn lg : GG.label_geom =>
+        case #owner lg of GG.LabelNode 0 => true | _ => false) (#labels mid)
+      val angleWrapped =
+        case lbl0 of
+          SOME lg => Real.isFinite (#angleRad lg) andalso Real.abs (#angleRad lg) > 3.0
+        | NONE => false
+
+      val dirtyHuge = GA.dirtyRectPx {dpi = 72.0, padPt = 2.0, widthPt = 1.0e20, heightPt = 100.0} (l0, l1)
+      val dirtyHugeDpi = GA.dirtyRectPx {dpi = 1.0e20, padPt = 2.0, widthPt = 100.0, heightPt = 100.0} (l0, l1)
+      val dirtyNan = GA.dirtyRectPx {dpi = nan, padPt = 2.0, widthPt = 100.0, heightPt = 100.0} (l0, l1)
+
+      val dynHuge = GraphDynamic.fromEvents (GraphCsr.Directed, [
+        GraphDynamic.AddNode {time = ~1.0e308, id = 0, data = "A"},
+        GraphDynamic.AddNode {time = 1.0e308, id = 1, data = "B"}
+      ])
+      fun layAt t =
+        let
+          val g = GraphDynamic.snapshotAt t dynHuge
+          val ns = Vector.fromList (List.map (fn (u, _) =>
+            mkNode (u, 20.0 + Real.fromInt u * 40.0, 20.0, 16.0, 16.0, GraphShape.Box)) (Graph.nodes g))
+        in
+          GG.makeLayout {nodes = ns, ports = Vector.fromList [], clusters = Vector.fromList [],
+                         edges = Vector.fromList [], labels = Vector.fromList []}
+        end
+      val dynMid = GA.interpolateDynamic linMorph 0.0 (dynHuge, layAt)
+    in
+      check ("out-of-range t < 0 and t > 1 clamp to exact l0 and l1 identities",
+        case (GA.layoutDiff (l0, bNeg), GA.layoutDiff (l1, bOver)) of
+          (G.EmptyBox, G.EmptyBox) => true
+        | _ => false);
+      check ("added/removed nodes, edges, and labels morph cleanly with shortest-path angle wrap",
+        Vector.length (#nodes mid) = 3
+        andalso Vector.length (#edges mid) = 2
+        andalso Vector.length (#labels mid) = 2
+        andalso angleWrapped);
+      check ("dirtyRectPx returns NONE on huge/NaN dimensions or DPI without Overflow",
+        not (Option.isSome dirtyHuge)
+        andalso not (Option.isSome dirtyHugeDpi)
+        andalso not (Option.isSome dirtyNan));
+      check ("interpolateDynamic avoids overflow on ~1e308..1e308 event spans",
+        Vector.length (#nodes dynMid) = 2
+        andalso Vector.all (fn ng : GG.node_geom => G.isFinitePoint (#center ng)) (#nodes dynMid))
+    end
+
   val tests =
     Test.describe "graphviz/anim_interp"
       [Test.it "easings-and-colors" testEasingsAndColors,
        Test.it "boundary-identity-and-curve-resampling" testBoundaryIdentityAndCurveResampling,
-       Test.it "dynamic-dirty-rect-and-frames" testDynamicDirtyRectAndFrames]
+       Test.it "dynamic-dirty-rect-and-frames" testDynamicDirtyRectAndFrames,
+       Test.it "out-of-range-angle-wrap-and-extreme-overflow" testOutOfRangeAngleWrapAndExtremeOverflow]
 end
 
 structure GraphAnimTestsMain =

@@ -19,7 +19,7 @@ structure MathmlEval :> MATHML_EVAL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MathmlEval`](../str/MathmlEval.md) | MathmlEval: Multi-domain exact/certified Content MathML evaluator over Rational, Complex, RealBall (lib/math/realinf), vectors/matrices/sets/logic, plus symbolic differentiation and simplification (docs/plans/lib/mathml.md, M5). | [lib/mathml/eval/mathml\_eval.sml](../../../../lib/mathml/eval/mathml_eval.sml) |
+| [`MathmlEval`](../str/MathmlEval.md) | MathmlEval: Multi-domain exact/certified Content MathML evaluator over Rational, Complex, RealBall (lib/math/realinf), vectors/matrices/sets/logic, lexical closures, plus symbolic differentiation and simplification (docs/plans/lib/mathml.md, M5). | [lib/mathml/eval/mathml\_eval.sml](../../../../lib/mathml/eval/mathml_eval.sml) |
 
 Symbolic and certified multi-domain Content MathML evaluator bridging
 `lib/rational` ([`Rational`](../../rational/str/Rational.md)), `lib/math/float` ([`Complex`](../../math/float/str/Complex.md)), `lib/math/realinf`

@@ -19,6 +19,51 @@ struct
     if D.isFloat (D.id (A.dtype a)) then ()
     else NnError.dtypeError (opName, "expected float tensor, got " ^ D.name (A.dtype a))
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
+  fun toCheckedInt (opName : string, v : IntInf.int) : int =
+    if IntInf.> (v, maxIntInf) then
+      NnError.limitError (opName, "computed spatial dimension overflows int")
+    else IntInf.toInt v
+
+  fun checkAlloc (dt : 'a D.dtype, shp : int list) : unit =
+    let
+      val elemBytes = case D.itemSize (D.id dt) of SOME b => b | NONE => 8
+    in
+      NnLimits.validateTensorSize NnLimits.defaultLimits shp elemBytes
+    end
+
+  fun convOutDim (opName : string, inLen : int, pad : int, dil : int, k : int, st : int) : int =
+    let
+      val eff = IntInf.+ (IntInf.* (IntInf.fromInt dil, IntInf.fromInt (k - 1)), IntInf.fromInt 1)
+      val num = IntInf.- (IntInf.+ (IntInf.fromInt inLen, IntInf.* (IntInf.fromInt 2, IntInf.fromInt pad)), eff)
+    in
+      if IntInf.< (num, IntInf.fromInt 0) then
+        NnError.shapeError (opName, "effective kernel exceeds padded input spatial size")
+      else
+        toCheckedInt (opName, IntInf.+ (IntInf.div (num, IntInf.fromInt st), IntInf.fromInt 1))
+    end
+
+  fun convTransposeOutDim (opName : string, inLen : int, st : int, pad : int, opad : int, dil : int, k : int) : int =
+    let
+      val eff = IntInf.+ (IntInf.* (IntInf.fromInt dil, IntInf.fromInt (k - 1)), IntInf.fromInt 1)
+      val outInf =
+        IntInf.+ (
+          IntInf.+ (
+            IntInf.- (IntInf.* (IntInf.fromInt (inLen - 1), IntInf.fromInt st),
+                      IntInf.* (IntInf.fromInt 2, IntInf.fromInt pad)),
+            eff),
+          IntInf.fromInt opad)
+    in
+      if IntInf.<= (outInf, IntInf.fromInt 0) then
+        NnError.shapeError (opName, "computed output spatial size is non-positive: " ^ IntInf.toString outInf)
+      else
+        toCheckedInt (opName, outInf)
+    end
+
   fun addBias (opName : string, y : 'a A.var, biasOpt : 'a A.var option,
                wasUnbatched : bool, cOut : int, spatialRk : int) : 'a A.var =
     case biasOpt of
@@ -147,7 +192,7 @@ struct
         end
 
       val (yRes, colOpt) =
-        if nBatch = 0 orelse lOut = 0 then
+        if nBatch = 0 orelse lOut = 0 orelse cIn = 0 orelse cOut = 0 then
           (Tensor.zeros dt yOutShp, NONE)
         else
           case backendFwdOpt (xBatched, w) of
@@ -159,7 +204,7 @@ struct
               in (yOut, SOME c) end
 
       fun pullback (gY : 'a Tensor.t) : 'a Tensor.t list =
-        if nBatch = 0 orelse lOut = 0 then
+        if nBatch = 0 orelse lOut = 0 orelse cIn = 0 orelse cOut = 0 then
           [Tensor.zeros dt xOutShp, Tensor.zeros dt wShp]
         else
           let
@@ -265,13 +310,9 @@ struct
         else if cIn div groups <> cInG then
           NnError.shapeError (opName, "weight input channels do not match inChannels / groups")
         else ()
-      val effK = dilation * (kLen - 1) + 1
-      val lNum = lIn + 2 * padding - effK
-      val () =
-        if lNum < 0 then
-          NnError.shapeError (opName, "effective kernel exceeds padded input length")
-        else ()
-      val lOut = lNum div stride + 1
+      val lOut = convOutDim (opName, lIn, padding, dilation, kLen, stride)
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, lOut])
+      val () = checkAlloc (A.dtype input, [nBatch, cIn, kLen, lOut])
       val im2colParams = {kernel = kLen, stride = stride, padding = padding, dilation = dilation}
       val col2imParams = {outputLen = lIn, kernel = kLen, stride = stride,
                           padding = padding, dilation = dilation}
@@ -366,16 +407,10 @@ struct
         else if cIn div groups <> cInG then
           NnError.shapeError (opName, "weight input channels do not match inChannels / groups")
         else ()
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val hNum = hIn + 2 * ph - effKh
-      val wNum = wIn + 2 * pw - effKw
-      val () =
-        if hNum < 0 orelse wNum < 0 then
-          NnError.shapeError (opName, "effective kernel exceeds padded input spatial size")
-        else ()
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
+      val hOut = convOutDim (opName, hIn, ph, dh, kh, sh)
+      val wOut = convOutDim (opName, wIn, pw, dw, kw, sw)
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, hOut, wOut])
+      val () = checkAlloc (A.dtype input, [nBatch, cIn, kh, kw, hOut, wOut])
       val im2colParams = {kernel = (kh, kw), stride = (sh, sw), padding = (ph, pw), dilation = (dh, dw)}
       val col2imParams = {outputSize = (hIn, wIn), kernel = (kh, kw), stride = (sh, sw),
                           padding = (ph, pw), dilation = (dh, dw)}
@@ -494,19 +529,11 @@ struct
         else if cIn div groups <> cInG then
           NnError.shapeError (opName, "weight input channels do not match inChannels / groups")
         else ()
-      val effKd = dd * (kd - 1) + 1
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val dNum = dIn + 2 * pd - effKd
-      val hNum = hIn + 2 * ph - effKh
-      val wNum = wIn + 2 * pw - effKw
-      val () =
-        if dNum < 0 orelse hNum < 0 orelse wNum < 0 then
-          NnError.shapeError (opName, "effective kernel exceeds padded input spatial size")
-        else ()
-      val dOut = dNum div sd + 1
-      val hOut = hNum div sh + 1
-      val wOut = wNum div sw + 1
+      val dOut = convOutDim (opName, dIn, pd, dd, kd, sd)
+      val hOut = convOutDim (opName, hIn, ph, dh, kh, sh)
+      val wOut = convOutDim (opName, wIn, pw, dw, kw, sw)
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, dOut, hOut, wOut])
+      val () = checkAlloc (A.dtype input, [nBatch, cIn, kd, kh, kw, dOut, hOut, wOut])
       val im2colParams = {kernel = (kd, kh, kw), stride = (sd, sh, sw),
                           padding = (pd, ph, pw), dilation = (dd, dh, dw)}
       val col2imParams = {outputSize = (dIn, hIn, wIn), kernel = (kd, kh, kw),
@@ -600,13 +627,10 @@ struct
         else ()
       val cOut = cOutG * groups
       val cInG = cIn div groups
-      val effK = dilation * (kLen - 1) + 1
-      val lOut = (lIn - 1) * stride - 2 * padding + effK + outputPadding
-      val () =
-        if lOut <= 0 then
-          NnError.shapeError (opName, "computed output length is non-positive: " ^ Int.toString lOut)
-        else ()
-      val lColExpected = (lOut + 2 * padding - effK) div stride + 1
+      val lOut = convTransposeOutDim (opName, lIn, stride, padding, outputPadding, dilation, kLen)
+      val lColExpected = convOutDim (opName, lOut, padding, dilation, kLen, stride)
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, lOut])
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, kLen, lColExpected])
       val im2colParams = {kernel = kLen, stride = stride, padding = padding, dilation = dilation}
       val col2imParams = {outputLen = lOut, kernel = kLen, stride = stride,
                           padding = padding, dilation = dilation}
@@ -620,7 +644,7 @@ struct
               val xOutShp = if wasUnbatched then [cIn, lIn] else [nBatch, cIn, lIn]
               val yOutShp = if wasUnbatched then [cOut, lOut] else [nBatch, cOut, lOut]
             in
-              if nBatch = 0 orelse lIn = 0 then
+              if nBatch = 0 orelse lIn = 0 orelse cIn = 0 orelse cOut = 0 then
                 (Tensor.zeros dt yOutShp, fn _ => [Tensor.zeros dt xOutShp, Tensor.zeros dt wShp])
               else
                 let
@@ -783,16 +807,12 @@ struct
       val cOut = cOutG * groups
       val cInG = cIn div groups
       val kProd = kh * kw
-      val effKh = dh * (kh - 1) + 1
-      val effKw = dw * (kw - 1) + 1
-      val hOut = (hIn - 1) * sh - 2 * ph + effKh + oph
-      val wOut = (wIn - 1) * sw - 2 * pw + effKw + opw
-      val () =
-        if hOut <= 0 orelse wOut <= 0 then
-          NnError.shapeError (opName, "computed output spatial size is non-positive")
-        else ()
-      val hColExpected = (hOut + 2 * ph - effKh) div sh + 1
-      val wColExpected = (wOut + 2 * pw - effKw) div sw + 1
+      val hOut = convTransposeOutDim (opName, hIn, sh, ph, oph, dh, kh)
+      val wOut = convTransposeOutDim (opName, wIn, sw, pw, opw, dw, kw)
+      val hColExpected = convOutDim (opName, hOut, ph, dh, kh, sh)
+      val wColExpected = convOutDim (opName, wOut, pw, dw, kw, sw)
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, hOut, wOut])
+      val () = checkAlloc (A.dtype input, [nBatch, cOut, kh, kw, hColExpected, wColExpected])
       val lIn = hIn * wIn
       val im2colParams = {kernel = (kh, kw), stride = (sh, sw), padding = (ph, pw), dilation = (dh, dw)}
       val col2imParams = {outputSize = (hOut, wOut), kernel = (kh, kw), stride = (sh, sw),
@@ -807,7 +827,7 @@ struct
               val xOutShp = if wasUnbatched then [cIn, hIn, wIn] else [nBatch, cIn, hIn, wIn]
               val yOutShp = if wasUnbatched then [cOut, hOut, wOut] else [nBatch, cOut, hOut, wOut]
             in
-              if nBatch = 0 orelse hIn = 0 orelse wIn = 0 then
+              if nBatch = 0 orelse hIn = 0 orelse wIn = 0 orelse cIn = 0 orelse cOut = 0 then
                 (Tensor.zeros dt yOutShp, fn _ => [Tensor.zeros dt xOutShp, Tensor.zeros dt wShp])
               else
                 let
@@ -959,24 +979,29 @@ struct
   fun poolOutputLen (opName : string, inLen : int, k : int, s : int, p : int, d : int,
                      ceilMode : bool) : int =
     let
-      val effK = d * (k - 1) + 1
-      val num = inLen + 2 * p - effK
+      val effK = IntInf.+ (IntInf.* (IntInf.fromInt d, IntInf.fromInt (k - 1)), IntInf.fromInt 1)
+      val num = IntInf.- (IntInf.+ (IntInf.fromInt inLen, IntInf.* (IntInf.fromInt 2, IntInf.fromInt p)), effK)
       val () =
-        if num < 0 then
+        if IntInf.< (num, IntInf.fromInt 0) then
           NnError.shapeError (opName, "effective kernel exceeds padded input size")
         else ()
-      val outLen =
+      val sInf = IntInf.fromInt s
+      val outInf =
         if ceilMode then
           let
-            val q = (num + s - 1) div s + 1
+            val q = IntInf.+ (IntInf.div (IntInf.+ (num, IntInf.fromInt (s - 1)), sInf), IntInf.fromInt 1)
+            val rhs = IntInf.+ (IntInf.fromInt inLen, IntInf.fromInt p)
           in
-            if (q - 1) * s >= inLen + p then q - 1 else q
+            if IntInf.>= (IntInf.* (IntInf.- (q, IntInf.fromInt 1), sInf), rhs) then
+              IntInf.- (q, IntInf.fromInt 1)
+            else q
           end
         else
-          num div s + 1
+          IntInf.+ (IntInf.div (num, sInf), IntInf.fromInt 1)
     in
-      if outLen <= 0 then NnError.shapeError (opName, "pool output size must be positive")
-      else outLen
+      if IntInf.<= (outInf, IntInf.fromInt 0) then
+        NnError.shapeError (opName, "pool output size must be positive")
+      else toCheckedInt (opName, outInf)
     end
 
   fun toF64Vec (x : 'a Tensor.t) : RealVector.vector =
@@ -995,7 +1020,7 @@ struct
       val () =
         if kernel <= 0 orelse stride <= 0 orelse padding < 0 orelse dilation <= 0 then
           NnError.argError (opName, "invalid pool kernel/stride/padding/dilation")
-        else if padding > kernel div 2 andalso kernel > 1 then
+        else if padding > kernel div 2 then
           NnError.argError (opName, "padding must be at most half of kernelSize")
         else ()
       val inShp = A.shape x
@@ -1006,6 +1031,7 @@ struct
         | _ => NnError.shapeError (opName, "expected [N, C, L] or [C, L] input")
       val lOut = poolOutputLen (opName, lIn, kernel, stride, padding, dilation, ceilMode)
       val yOutShp = if wasUnbatched then [cIn, lOut] else [nBatch, cIn, lOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1046,7 +1072,11 @@ struct
                                       val idx = inBase + il
                                       val v = RealVector.sub (xVec, idx)
                                     in
-                                      if not found orelse v > bestVal then
+                                      if not found then
+                                        scanK (k + 1, v, idx, true)
+                                      else if Real.isNan bestVal then
+                                        scanK (k + 1, bestVal, bestIdx, true)
+                                      else if Real.isNan v orelse v > bestVal then
                                         scanK (k + 1, v, idx, true)
                                       else
                                         scanK (k + 1, bestVal, bestIdx, true)
@@ -1105,7 +1135,7 @@ struct
         if kh <= 0 orelse kw <= 0 orelse sh <= 0 orelse sw <= 0
            orelse ph < 0 orelse pw < 0 orelse dh <= 0 orelse dw <= 0 then
           NnError.argError (opName, "invalid pool kernel/stride/padding/dilation")
-        else if (ph > kh div 2 andalso kh > 1) orelse (pw > kw div 2 andalso kw > 1) then
+        else if ph > kh div 2 orelse pw > kw div 2 then
           NnError.argError (opName, "padding must be at most half of kernelSize")
         else ()
       val inShp = A.shape x
@@ -1117,6 +1147,7 @@ struct
       val hOut = poolOutputLen (opName, hIn, kh, sh, ph, dh, ceilMode)
       val wOut = poolOutputLen (opName, wIn, kw, sw, pw, dw, ceilMode)
       val yOutShp = if wasUnbatched then [cIn, hOut, wOut] else [nBatch, cIn, hOut, wOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1173,7 +1204,11 @@ struct
                                                       val idx = rowBase + iw
                                                       val v = RealVector.sub (xVec, idx)
                                                     in
-                                                      if not fnd orelse v > bv then
+                                                      if not fnd then
+                                                        scanW (kwi + 1, v, idx, true)
+                                                      else if Real.isNan bv then
+                                                        scanW (kwi + 1, bv, bi, true)
+                                                      else if Real.isNan v orelse v > bv then
                                                         scanW (kwi + 1, v, idx, true)
                                                       else
                                                         scanW (kwi + 1, bv, bi, true)
@@ -1243,7 +1278,7 @@ struct
       val () =
         if kernel <= 0 orelse stride <= 0 orelse padding < 0 then
           NnError.argError (opName, "invalid pool kernel/stride/padding")
-        else if padding > kernel div 2 andalso kernel > 1 then
+        else if padding > kernel div 2 then
           NnError.argError (opName, "padding must be at most half of kernelSize")
         else ()
       val inShp = A.shape x
@@ -1254,6 +1289,7 @@ struct
         | _ => NnError.shapeError (opName, "expected [N, C, L] or [C, L] input")
       val lOut = poolOutputLen (opName, lIn, kernel, stride, padding, 1, ceilMode)
       val yOutShp = if wasUnbatched then [cIn, lOut] else [nBatch, cIn, lOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1269,7 +1305,6 @@ struct
               let
                 val xVec = toF64Vec px
                 val outArr = RealArray.array (outSize, 0.0)
-                val denomArr = Array.array (lOut, 1)
                 fun computeWindow ol =
                   let
                     val lStart = ol * stride - padding
@@ -1277,7 +1312,7 @@ struct
                     val hi = Int.min (lIn, lStart + kernel)
                     val denom =
                       if countIncludePad then
-                        Int.min (lIn + 2 * padding, lStart + kernel) - lStart
+                        Int.min (lIn + padding, lStart + kernel) - lStart
                       else
                         Int.max (1, hi - lo)
                   in
@@ -1294,7 +1329,6 @@ struct
                         else
                           let
                             val (lo, hi, d) = computeWindow ol
-                            val () = if nc = 0 then Array.update (denomArr, ol, Real.round d) else ()
                             fun sumRange (i, acc) =
                               if i >= hi then acc
                               else sumRange (i + 1, acc + RealVector.sub (xVec, inBase + i))
@@ -1364,7 +1398,7 @@ struct
       val () =
         if kh <= 0 orelse kw <= 0 orelse sh <= 0 orelse sw <= 0 orelse ph < 0 orelse pw < 0 then
           NnError.argError (opName, "invalid pool kernel/stride/padding")
-        else if (ph > kh div 2 andalso kh > 1) orelse (pw > kw div 2 andalso kw > 1) then
+        else if ph > kh div 2 orelse pw > kw div 2 then
           NnError.argError (opName, "padding must be at most half of kernelSize")
         else ()
       val inShp = A.shape x
@@ -1376,6 +1410,7 @@ struct
       val hOut = poolOutputLen (opName, hIn, kh, sh, ph, 1, ceilMode)
       val wOut = poolOutputLen (opName, wIn, kw, sw, pw, 1, ceilMode)
       val yOutShp = if wasUnbatched then [cIn, hOut, wOut] else [nBatch, cIn, hOut, wOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1404,8 +1439,8 @@ struct
                     val dInt =
                       if countIncludePad then
                         let
-                          val hSpan = Int.min (hIn + 2 * ph, hs + kh) - hs
-                          val wSpan = Int.min (wIn + 2 * pw, ws + kw) - ws
+                          val hSpan = Int.min (hIn + ph, hs + kh) - hs
+                          val wSpan = Int.min (wIn + pw, ws + kw) - ws
                         in
                           Int.max (1, hSpan * wSpan)
                         end
@@ -1540,6 +1575,7 @@ struct
         | _ => NnError.shapeError (opName, "expected [N, C, L] or [C, L] input")
       val () = if lIn <= 0 then NnError.shapeError (opName, "input spatial length must be positive") else ()
       val yOutShp = if wasUnbatched then [cIn, outputLen] else [nBatch, cIn, outputLen]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1649,6 +1685,7 @@ struct
           NnError.shapeError (opName, "input spatial dims must be positive")
         else ()
       val yOutShp = if wasUnbatched then [cIn, ohOut, owOut] else [nBatch, cIn, ohOut, owOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1799,6 +1836,7 @@ struct
           NnError.shapeError (opName, "input spatial dims must be positive")
         else ()
       val yOutShp = if wasUnbatched then [cIn, ohOut, owOut] else [nBatch, cIn, ohOut, owOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>
@@ -1901,7 +1939,7 @@ struct
   fun bilinearCoords (inLen : int, outLen : int, alignCorners : bool)
     : (int * int * real) vector =
     Vector.tabulate (outLen, fn i =>
-      if inLen <= 1 orelse outLen <= 1 then (0, 0, 0.0)
+      if inLen <= 1 orelse (alignCorners andalso outLen <= 1) then (0, 0, 0.0)
       else
         let
           val r0 =
@@ -1937,6 +1975,7 @@ struct
           NnError.shapeError (opName, "input spatial dims must be positive")
         else ()
       val yOutShp = if wasUnbatched then [cIn, ohOut, owOut] else [nBatch, cIn, ohOut, owOut]
+      val () = checkAlloc (A.dtype x, yOutShp)
     in
       A.customVjp {
         forward = (fn [px] =>

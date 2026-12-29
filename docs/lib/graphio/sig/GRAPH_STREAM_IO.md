@@ -21,9 +21,10 @@ structure GraphStreamIo :> GRAPH_STREAM_IO
 | --- | --- | --- |
 | [`GraphStreamIo`](../str/GraphStreamIo.md) | Constant-memory streaming parsers and writers over `lib/io` and `lib/csv` for Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and CSV/TSV/EdgeList/AdjacencyList. | [lib/graphio/graph\_stream\_io.sml](../../../../lib/graphio/graph_stream_io.sml) |
 
-Constant-memory streaming parsers and writers over `lib/io` and `lib/csv`
-for Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and
-CSV/TSV/EdgeList/AdjacencyList.
+Constant-memory streaming graph codecs over `lib/io` and `lib/csv`.
+
+Supports Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and
+CSV/TSV/EdgeList/AdjacencyList with pre-allocation bounds enforcement.
 
 ## Contents
 

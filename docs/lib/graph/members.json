@@ -810,7 +810,7 @@
    ]
   },
   "GRAPH_COMMUNITY": {
-   "doc": "Community detection, k-core/k-truss, triangles, structural cohesion,\nlink prediction, and multilevel coarsening (for Lanczos spectral clustering,\nsee `GraphCommunitySpectral` in `lib/graph/sparse`).\n\n",
+   "doc": "Community detection, k-core/k-truss, triangles, structural cohesion,\nlink prediction, and multilevel coarsening.\n\nFor Lanczos spectral clustering, see `GraphCommunitySpectral` in `lib/graph/sparse`.\n\n",
    "page": "sig/GRAPH_COMMUNITY.md",
    "members": [
     {
@@ -2626,7 +2626,7 @@
    ]
   },
   "GRAPH_MATCH": {
-   "doc": "Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,\nEdmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching.\n\n",
+   "doc": "Bipartite and general matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,\nEdmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching.\n\n",
    "page": "sig/GRAPH_MATCH.md",
    "members": [
     {

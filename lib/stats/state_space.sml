@@ -714,12 +714,10 @@ struct
             val pInf0 = #P1 ssm
             val mDiag = maxDiag (pInf0, m)
           in
-            if mDiag <= 1.0e~15 then (vecZeros (m * m), vecZeros (m * m), false)
+            if mDiag <= 0.0 then (vecZeros (m * m), vecZeros (m * m), false)
             else (vecZeros (m * m), pInf0, true)
           end
         else (#P1 ssm, vecZeros (m * m), false)
-
-      val maxDiagInf0 = if initDiffuse then Real.max (1.0e~15, maxDiag (initPInf, m)) else 1.0
 
       fun outerLoop (t : int, aCur : RealVector.vector, pStarCur : RealVector.vector,
                      pInfCur : RealVector.vector, inDiffuse : bool,
@@ -874,9 +872,12 @@ struct
                         val fInf = vecDot (z, kInf)
                         val fStar = vecDot (z, kStar) + hj
                         val zNorm2 = vecDot (z, z)
-                        val infTol = 1.0e~11 * maxDiagInf0 * Real.max (1.0e~30, zNorm2)
+                        val curInfScale = maxDiag (pIS, m)
+                        val infTol = 1.0e~11 * curInfScale * Real.max (1.0e~30, zNorm2)
+                        val starScale = Real.max (1.0e~300, maxDiag (pSS, m) * zNorm2 + hj)
+                        val starTol = 1.0e~15 * starScale
                       in
-                        if fInf > infTol then
+                        if curInfScale > 0.0 andalso fInf > infTol then
                           let
                             val invFInf = 1.0 / fInf
                             val aNext = RealVector.tabulate (m, fn i =>
@@ -888,7 +889,7 @@ struct
                             val pInfNextRaw = matMulABt (matMul (l0, m, m, pIS, m), m, m, l0, m)
                             val pInfNext0 = symmetrize (pInfNextRaw, m)
                             val pInfNext =
-                              if maxDiag (pInfNext0, m) <= 1.0e~12 * maxDiagInf0 then vecZeros (m * m)
+                              if maxDiag (pInfNext0, m) <= 1.0e~12 * curInfScale then vecZeros (m * m)
                               else pInfNext0
                             (* P_* <- P_* + (f_*/f_inf^2) kInf kInf^T - (1/f_inf)(kInf kStar^T + kStar kInf^T) *)
                             val invFInf2 = invFInf * invFInf
@@ -913,7 +914,7 @@ struct
                           in
                             scalarLoop (j + 1, aNext, pStarNext, pInfNext, llS + llInc, sStep :: revRecs)
                           end
-                        else if fStar > 1.0e~15 then
+                        else if fStar > 0.0 andalso fStar > starTol then
                           let
                             val invFStar = 1.0 / fStar
                             val aNext = RealVector.tabulate (m, fn i =>
@@ -941,17 +942,21 @@ struct
                             scalarLoop (j + 1, aNext, pStarNext, pIS, llS + llInc, sStep :: revRecs)
                           end
                         else
-                          if Real.abs v > 1.0e~9 then
-                            StatsError.fail (StatsError.SingularMatrix, "singular scalar observation covariance with non-zero innovation")
-                          else
-                            let
-                              val sStep = {
-                                z = z, v = 0.0, fInf = 0.0, fStar = 0.0,
-                                kInf = vecZeros m, kStar = vecZeros m, isDiffuse = false
-                              }
-                            in
-                              scalarLoop (j + 1, aS, pSS, pIS, llS, sStep :: revRecs)
-                            end
+                          let
+                            val vScale = Real.max (1.0, Real.abs (RealVector.sub (yRot, j)) + Real.abs (RealVector.sub (dRot, j)))
+                          in
+                            if Real.abs v > 1.0e~9 * vScale then
+                              StatsError.fail (StatsError.SingularMatrix, "singular scalar observation covariance with non-zero innovation")
+                            else
+                              let
+                                val sStep = {
+                                  z = z, v = 0.0, fInf = 0.0, fStar = 0.0,
+                                  kInf = vecZeros m, kStar = vecZeros m, isDiffuse = false
+                                }
+                              in
+                                scalarLoop (j + 1, aS, pSS, pIS, llS, sStep :: revRecs)
+                              end
+                          end
                       end
 
                   val (aNew, pStarNew, pInfNew, ll, scalarSteps) =
@@ -977,12 +982,20 @@ struct
               if not inDiffuse then (pInfUpd, false)
               else
                 let
-                  val pInfRaw = symmetrize (matMulABt (matMul (Tt, m, m, pInfUpd, m), m, m, Tt, m), m)
+                  val updScale = maxDiag (pInfUpd, m)
                 in
-                  if maxDiag (pInfRaw, m) <= 1.0e~12 * maxDiagInf0 then
-                    (vecZeros (m * m), false)
+                  if updScale <= 0.0 then (vecZeros (m * m), false)
                   else
-                    (pInfRaw, true)
+                    let
+                      val pInfRaw = symmetrize (matMulABt (matMul (Tt, m, m, pInfUpd, m), m, m, Tt, m), m)
+                      val tNorm = maxAbsMat Tt
+                      val rawTol = 1.0e~14 * updScale * Real.max (1.0e~300, tNorm * tNorm)
+                    in
+                      if maxDiag (pInfRaw, m) <= rawTol then
+                        (vecZeros (m * m), false)
+                      else
+                        (pInfRaw, true)
+                    end
                 end
           in
             outerLoop (t + 1, aPredNext, pStarPredNext, pInfPredNext,
@@ -1228,7 +1241,7 @@ struct
                             in
                               scalarBack (j - 1, rr0Next, rr1Next, nn0Next, nn1Next, nn2Next)
                             end
-                          else if fStar > 1.0e~15 then
+                          else if fStar > 0.0 then
                             let
                               val invFStar = 1.0 / fStar
                               val kEff = RealVector.map (fn x => x * invFStar) kStar
@@ -1696,7 +1709,7 @@ struct
         val varObs =
           List.foldl (fn (v, acc) => acc + (v - meanObs) * (v - meanObs)) 0.0 obsVals / Real.fromInt (nObs - 1)
         val scale = if varObs > 1.0e~24 then Math.sqrt varObs else 1.0
-        val yScaledVec = RealVector.map (fn v => if Real.isNan v then nan else v / scale) yVec
+        val yScaledVec = RealVector.map (fn v => if Real.isNan v then nan else (v - meanObs) / scale) yVec
         val yScaled = Tensor.fromRealVector ([n, 1], yScaledVec)
         val yMat = Tensor.fromRealVector ([n, 1], yVec)
 
@@ -1767,6 +1780,8 @@ struct
             handle MathError.Error _ =>
               {params = init, objective = evalNegLl (Tensor.toRealVector init), iterations = 0, converged = false}
                  | TensorError.TensorError _ =>
+              {params = init, objective = evalNegLl (Tensor.toRealVector init), iterations = 0, converged = false}
+                 | StatsError.Error _ =>
               {params = init, objective = evalNegLl (Tensor.toRealVector init), iterations = 0, converged = false}
           end
 
@@ -2079,25 +2094,49 @@ struct
                   fillI (i + 1, fillJ (0, tot))
                 end
             val totSum = fillI (0, 0.0)
-            val scale = if totSum > 0.0 then 1.0 / totSum else 0.0
-            fun writeRow i =
-              if i >= k then ()
+            val () =
+              if totSum > 0.0 then
+                let
+                  val scale = 1.0 / totSum
+                  fun writeRow i =
+                    if i >= k then ()
+                    else
+                      let
+                        fun sumCols (j, sAcc) =
+                          if j >= k then sAcc
+                          else
+                            let val v = RealArray.sub (tmpJoint, i * k + j) * scale
+                            in
+                              RealArray.update (jointArr, jOff + i * k + j, v);
+                              sumCols (j + 1, sAcc + v)
+                            end
+                        val smI = sumCols (0, 0.0)
+                      in
+                        RealArray.update (smArr, off + i, smI);
+                        writeRow (i + 1)
+                      end
+                in
+                  writeRow 0
+                end
               else
                 let
-                  fun sumCols (j, sAcc) =
-                    if j >= k then sAcc
+                  fun fallbackRow i =
+                    if i >= k then ()
                     else
-                      let val v = RealArray.sub (tmpJoint, i * k + j) * scale
+                      let
+                        val fI = RealArray.sub (filtArr, off + i)
+                        fun fillJ j =
+                          if j >= k then ()
+                          else (RealArray.update (jointArr, jOff + i * k + j, fI * RealVector.sub (transP, i * k + j));
+                                fillJ (j + 1))
                       in
-                        RealArray.update (jointArr, jOff + i * k + j, v);
-                        sumCols (j + 1, sAcc + v)
+                        fillJ 0;
+                        RealArray.update (smArr, off + i, fI);
+                        fallbackRow (i + 1)
                       end
-                  val smI = sumCols (0, 0.0)
                 in
-                  RealArray.update (smArr, off + i, smI);
-                  writeRow (i + 1)
+                  fallbackRow 0
                 end
-            val () = writeRow 0
           in
             kimLoop (tIdx - 1)
           end
@@ -2153,6 +2192,10 @@ struct
           RealVector.foldl (fn (v, acc) => acc + (v - yMean) * (v - yMean)) 0.0 ySub / Real.fromInt tEff
         val yVar = if yVarRaw > 1.0e~18 then yVarRaw else 1.0e~6
         val minVar = 1.0e~9 * yVar
+        (* Center series around yMean for scale-invariant normal equations and L-BFGS-B conditioning;
+           intercepts are mapped back to the original scale via c_s = c~_s + (1 - sum phi_{s,l}) * yMean. *)
+        val yWork = RealVector.map (fn v => v - yMean) yVec
+        val ySubWork = RealVector.tabulate (tEff, fn t => RealVector.sub (yWork, p + t))
 
         (* Weighted OLS helper for a single regime or pooled *)
         fun solveWls (nCols : int, xMat : RealVector.vector, wVec : RealVector.vector, yTgt : RealVector.vector)
@@ -2186,40 +2229,53 @@ struct
                   loopI 0; accum (t + 1)
                 end
             val () = accum 0
-            (* Tiny ridge for numerical safety if a regime briefly loses weight *)
-            val () =
+            (* Per-diagonal relative ridge avoids distorting columns of different scales *)
+            val xtwxVec = RealArray.vector xtwx
+            val xtwyTen = Tensor.fromRealVector ([nCols, 1], RealArray.vector xtwy)
+            fun solveWithRidge (relReg : real) =
               let
-                fun addRidge i =
-                  if i >= nCols then ()
-                  else (RealArray.update (xtwx, i * nCols + i, RealArray.sub (xtwx, i * nCols + i) + 1.0e~10);
-                        addRidge (i + 1))
+                val aVec = RealVector.tabulate (nCols * nCols, fn idx =>
+                  let val v = RealVector.sub (xtwxVec, idx)
+                  in if (idx div nCols) = (idx mod nCols) then v + relReg * Real.max (1.0, Real.abs v) else v end)
               in
-                addRidge 0
+                Lapack.solve (Tensor.fromRealVector ([nCols, nCols], aVec), xtwyTen)
               end
             val solT =
-              Lapack.solve (Tensor.fromRealVector ([nCols, nCols], RealArray.vector xtwx),
-                            Tensor.fromRealVector ([nCols, 1], RealArray.vector xtwy))
+              (solveWithRidge 1.0e~12)
+              handle TensorError.TensorError _ => solveWithRidge 1.0e~8
           in
             Tensor.toRealVector solT
           end
 
-        (* Global design matrix [tEff, 1 + p] *)
+        (* Global design matrix [tEff, 1 + p] on centered series *)
         val xDesign =
           RealVector.tabulate (tEff * (1 + p), fn idx =>
             let val t = idx div (1 + p) val col = idx mod (1 + p)
-            in if col = 0 then 1.0 else RealVector.sub (yVec, p + t - col) end)
+            in if col = 0 then 1.0 else RealVector.sub (yWork, p + t - col) end)
         val unitW = RealVector.tabulate (tEff, fn _ => 1.0)
-        val globalOls = solveWls (1 + p, xDesign, unitW, ySub)
+        val globalOls = solveWls (1 + p, xDesign, unitW, ySubWork)
         val globalAr = RealVector.tabulate (p, fn l => RealVector.sub (globalOls, 1 + l))
 
-        (* Compute global OLS residuals for quantile initialization *)
-        val sortedVals =
-          Tensor.toRealVector (Tensor.sort {axis = 0, descending = false} (Tensor.fromRealVector ([tEff], ySub)))
-        val sqDev = RealVector.map (fn v => (v - yMean) * (v - yMean)) ySub
-        val devOrder = Tensor.toVector (Tensor.argsort {axis = 0, descending = false} (Tensor.fromRealVector ([tEff], sqDev)))
+        (* AR-filtered intercept series u_t - sum_l globalAr_l u_{t-l} for quantile initialization *)
+        val yInitTarget =
+          if p = 0 then ySubWork
+          else
+            RealVector.tabulate (tEff, fn t =>
+              let
+                val tObs = p + t
+                fun sumAr (l, acc) =
+                  if l >= p then acc
+                  else sumAr (l + 1, acc + RealVector.sub (globalAr, l) * RealVector.sub (yWork, tObs - 1 - l))
+              in RealVector.sub (yWork, tObs) - sumAr (0, 0.0) end)
+        val initTargetMean = RealVector.foldl (op +) 0.0 yInitTarget / Real.fromInt tEff
+        val initTargetVarRaw =
+          RealVector.foldl (fn (v, acc) => acc + (v - initTargetMean) * (v - initTargetMean)) 0.0 yInitTarget / Real.fromInt tEff
+        val initTargetVar = if initTargetVarRaw > 1.0e~18 then initTargetVarRaw else yVar
 
-        val initMeanSplit =
+        fun buildQuantileInit (target : RealVector.vector, arInit : RealVector.vector, fallbackVar : real) =
           let
+            val sorted =
+              Tensor.toRealVector (Tensor.sort {axis = 0, descending = false} (Tensor.fromRealVector ([tEff], target)))
             val mArr = RealArray.array (k, 0.0)
             val vArr = RealArray.array (k, 0.0)
             fun fillCluster rIdx =
@@ -2230,12 +2286,12 @@ struct
                   val eIdx = Int.max (sIdx + 1, ((rIdx + 1) * tEff) div k)
                   val cnt = Real.fromInt (eIdx - sIdx)
                   fun sumLoop (i, s1) =
-                    if i >= eIdx then s1 else sumLoop (i + 1, s1 + RealVector.sub (sortedVals, i))
+                    if i >= eIdx then s1 else sumLoop (i + 1, s1 + RealVector.sub (sorted, i))
                   val mu = sumLoop (sIdx, 0.0) / cnt
                   fun varLoop (i, s2) =
                     if i >= eIdx then s2
                     else
-                      let val d = RealVector.sub (sortedVals, i) - mu
+                      let val d = RealVector.sub (sorted, i) - mu
                       in varLoop (i + 1, s2 + d * d) end
                   val v = Real.max (minVar, varLoop (sIdx, 0.0) / cnt)
                 in
@@ -2246,16 +2302,24 @@ struct
             val () = fillCluster 0
             val mVec = RealArray.vector mArr
             val vVec = RealArray.vector vArr
-            val arVec = RealVector.tabulate (k * p, fn idx => RealVector.sub (globalAr, idx mod p))
           in
-            (mVec, arVec, if #switchingVariance spec then vVec else RealVector.tabulate (k, fn _ => yVar))
+            (mVec, arInit, if #switchingVariance spec then vVec else RealVector.tabulate (k, fn _ => fallbackVar))
           end
+
+        val initMeanSplit =
+          buildQuantileInit (yInitTarget, RealVector.tabulate (k * p, fn idx => RealVector.sub (globalAr, idx mod p)), initTargetVar)
+        (* Level-quantile split with ar = 0 escapes Perron unit-root bias on persistent AR regime switches *)
+        val initLevelSplit =
+          buildQuantileInit (ySubWork, vecZeros (k * p), yVar)
+
+        val sqDev = RealVector.map (fn v => (v - initTargetMean) * (v - initTargetMean)) yInitTarget
+        val devOrder = Tensor.toVector (Tensor.argsort {axis = 0, descending = false} (Tensor.fromRealVector ([tEff], sqDev)))
 
         val initVarSplit =
           let
             val mArr = RealArray.array (k, 0.0)
             val vArr = RealArray.array (k, 0.0)
-            val sdY = Math.sqrt yVar
+            val sdInit = Math.sqrt initTargetVar
             fun fillCluster rIdx =
               if rIdx >= k then ()
               else
@@ -2267,14 +2331,14 @@ struct
                     if i >= eIdx then s1
                     else
                       let val origIdx = Int64.toInt (Vector.sub (devOrder, i))
-                      in sumLoop (i + 1, s1 + RealVector.sub (ySub, origIdx)) end
-                  val mu = sumLoop (sIdx, 0.0) / cnt + (Real.fromInt rIdx - 0.5 * Real.fromInt (k - 1)) * 1.0e~3 * sdY
+                      in sumLoop (i + 1, s1 + RealVector.sub (yInitTarget, origIdx)) end
+                  val mu = sumLoop (sIdx, 0.0) / cnt + (Real.fromInt rIdx - 0.5 * Real.fromInt (k - 1)) * 1.0e~3 * sdInit
                   fun varLoop (i, s2) =
                     if i >= eIdx then s2
                     else
                       let
                         val origIdx = Int64.toInt (Vector.sub (devOrder, i))
-                        val d = RealVector.sub (ySub, origIdx) - mu
+                        val d = RealVector.sub (yInitTarget, origIdx) - mu
                       in varLoop (i + 1, s2 + d * d) end
                   val v = Real.max (minVar, varLoop (sIdx, 0.0) / cnt)
                 in
@@ -2299,7 +2363,7 @@ struct
             fun emLoop (iter : int, means : RealVector.vector, ar : RealVector.vector,
                         vars : RealVector.vector, transP : RealVector.vector, prevLl : real) =
               let
-                val pass = hamiltonKimPass (yVec, n, k, p, means, ar, vars, transP)
+                val pass = hamiltonKimPass (yWork, n, k, p, means, ar, vars, transP)
                 val curLl = #logLik pass
               in
                 if iter > 0 andalso Real.abs (curLl - prevLl) <= tol * (1.0 + Real.abs curLl) then
@@ -2359,7 +2423,7 @@ struct
                             else
                               let
                                 val wS = RealVector.tabulate (tEff, fn t => RealVector.sub (sm, t * k + s))
-                                val beta = solveWls (1 + p, xDesign, wS, ySub)
+                                val beta = solveWls (1 + p, xDesign, wS, ySubWork)
                                 val () = RealArray.update (mArr, s, RealVector.sub (beta, 0))
                                 fun copyAr l =
                                   if l >= p then ()
@@ -2382,20 +2446,20 @@ struct
                             if t >= tEff then ()
                             else
                               let
-                                val yt = RealVector.sub (ySub, t)
+                                val yt = RealVector.sub (ySubWork, t)
                                 fun loopS s =
                                   if s >= k then ()
                                   else
                                     let
                                       val w = RealVector.sub (sm, t * k + s) / RealVector.sub (vars, s)
-                                      (* row has 1.0 at col s, and y_{t-1..t-p} at cols k..k+p-1 *)
+                                      (* row has 1.0 at col s, and u_{t-1..t-p} at cols k..k+p-1 *)
                                       val () = RealArray.update (xtwy, s, RealArray.sub (xtwy, s) + w * yt)
                                       val () = RealArray.update (xtwx, s * nCols + s, RealArray.sub (xtwx, s * nCols + s) + w)
                                       fun loopL l =
                                         if l >= p then ()
                                         else
                                           let
-                                            val xl = RealVector.sub (yVec, p + t - 1 - l)
+                                            val xl = RealVector.sub (yWork, p + t - 1 - l)
                                             val cl = k + l
                                           in
                                             RealArray.update (xtwx, s * nCols + cl, RealArray.sub (xtwx, s * nCols + cl) + w * xl);
@@ -2405,7 +2469,7 @@ struct
                                               fun loopL2 l2 =
                                                 if l2 >= p then ()
                                                 else
-                                                  let val xl2 = RealVector.sub (yVec, p + t - 1 - l2)
+                                                  let val xl2 = RealVector.sub (yWork, p + t - 1 - l2)
                                                   in
                                                     RealArray.update (xtwx, cl * nCols + (k + l2),
                                                       RealArray.sub (xtwx, cl * nCols + (k + l2)) + w * xl * xl2);
@@ -2423,12 +2487,19 @@ struct
                                 loopS 0; accum (t + 1)
                               end
                           val () = accum 0
-                          val () =
-                            let fun addR i = if i >= nCols then () else (RealArray.update (xtwx, i * nCols + i, RealArray.sub (xtwx, i * nCols + i) + 1.0e~10); addR (i + 1))
-                            in addR 0 end
+                          val xtwxVec = RealArray.vector xtwx
+                          val xtwyTen = Tensor.fromRealVector ([nCols, 1], RealArray.vector xtwy)
+                          fun solvePooled (relReg : real) =
+                            let
+                              val aVec = RealVector.tabulate (nCols * nCols, fn idx =>
+                                let val v = RealVector.sub (xtwxVec, idx)
+                                in if (idx div nCols) = (idx mod nCols) then v + relReg * Real.max (1.0, Real.abs v) else v end)
+                            in
+                              Lapack.solve (Tensor.fromRealVector ([nCols, nCols], aVec), xtwyTen)
+                            end
                           val beta = Tensor.toRealVector (
-                            Lapack.solve (Tensor.fromRealVector ([nCols, nCols], RealArray.vector xtwx),
-                                          Tensor.fromRealVector ([nCols, 1], RealArray.vector xtwy)))
+                            (solvePooled 1.0e~12)
+                            handle TensorError.TensorError _ => solvePooled 1.0e~8)
                           val mVec = RealVector.tabulate (k, fn s => RealVector.sub (beta, s))
                           val arVec = RealVector.tabulate (k * p, fn idx => RealVector.sub (beta, k + (idx mod p)))
                         in
@@ -2450,8 +2521,8 @@ struct
                                   val tObs = p + t
                                   fun sumAr (l, acc) =
                                     if l >= p then acc
-                                    else sumAr (l + 1, acc + RealVector.sub (newAr, arBase + l) * RealVector.sub (yVec, tObs - 1 - l))
-                                  val e = RealVector.sub (yVec, tObs) - muS - sumAr (0, 0.0)
+                                    else sumAr (l + 1, acc + RealVector.sub (newAr, arBase + l) * RealVector.sub (yWork, tObs - 1 - l))
+                                  val e = RealVector.sub (yWork, tObs) - muS - sumAr (0, 0.0)
                                 in
                                   accum (t + 1, num + w * e * e, den + w)
                                 end
@@ -2475,8 +2546,8 @@ struct
                                       val muS = RealVector.sub (newMeans, s)
                                       fun sumAr (l, acc) =
                                         if l >= p then acc
-                                        else sumAr (l + 1, acc + RealVector.sub (newAr, arBase + l) * RealVector.sub (yVec, tObs - 1 - l))
-                                      val e = RealVector.sub (yVec, tObs) - muS - sumAr (0, 0.0)
+                                        else sumAr (l + 1, acc + RealVector.sub (newAr, arBase + l) * RealVector.sub (yWork, tObs - 1 - l))
+                                      val e = RealVector.sub (yWork, tObs) - muS - sumAr (0, 0.0)
                                     in
                                       accumS (s + 1, nA + w * e * e, dA + w)
                                     end
@@ -2498,9 +2569,11 @@ struct
           end
 
         val emA = runEm initMeanSplit
-        val emB = if #switchingVariance spec then runEm initVarSplit else emA
+        val emLvl = if p > 0 then runEm initLevelSplit else emA
+        val emBest1 = if #logLik (#5 emLvl) > #logLik (#5 emA) then emLvl else emA
+        val emB = if #switchingVariance spec then runEm initVarSplit else emBest1
         val (emMeans, emAr, emVars, emP, emPass, emConv, emIters) =
-          if #logLik (#5 emB) > #logLik (#5 emA) then emB else emA
+          if #logLik (#5 emB) > #logLik (#5 emBest1) then emB else emBest1
 
         (* L-BFGS-B polish over exact Hamilton log-likelihood *)
         val nTransParams = k * (k - 1)
@@ -2600,7 +2673,7 @@ struct
         fun evalNegLlTheta (theta : RealVector.vector) : real =
           let
             val (ms, ars, vs, ps) = unpackParams theta
-            val res = hamiltonKimPass (yVec, n, k, p, ms, ars, vs, ps)
+            val res = hamiltonKimPass (yWork, n, k, p, ms, ars, vs, ps)
           in
             ~(#logLik res)
           end
@@ -2621,15 +2694,19 @@ struct
           end
 
         val sdY = Math.sqrt yVar
+        val meanSpan = 50.0 * (sdY + 1.0)
         val loVec = RealVector.tabulate (totalTheta, fn i =>
-          if i < k then yMean - 50.0 * sdY
-          else if i < k + nArParams then ~5.0
+          if i < k then RealVector.sub (emMeans, i) - meanSpan
+          else if i < k + nArParams then
+            Real.min (~5.0, RealVector.sub (emAr, i - k) - 2.0)
           else if i < k + nArParams + nVarParams then Math.ln minVar
           else ~18.0)
         val hiVec = RealVector.tabulate (totalTheta, fn i =>
-          if i < k then yMean + 50.0 * sdY
-          else if i < k + nArParams then 5.0
-          else if i < k + nArParams + nVarParams then Math.ln (1.0e6 * yVar)
+          if i < k then RealVector.sub (emMeans, i) + meanSpan
+          else if i < k + nArParams then
+            Real.max (5.0, RealVector.sub (emAr, i - k) + 2.0)
+          else if i < k + nArParams + nVarParams then
+            Real.max (Math.ln (1.0e6 * yVar), Math.ln (RealVector.sub (emVars, i - k - nArParams)) + 2.0)
           else 18.0)
 
         val initTheta = packParams (emMeans, emAr, emVars, emP)
@@ -2652,16 +2729,28 @@ struct
             {params = Tensor.fromRealVector ([totalTheta], initTheta),
              objective = ~(#logLik emPass), iterations = 0, converged = false}
 
-        val (rawMeans, rawAr, rawVars, rawP, rawPass, rawConv) =
+        val (rawMeansC, rawAr, rawVars, rawP, rawPass, rawConv) =
           if ~(#objective optRes) > #logLik emPass then
             let
               val (ms, ars, vs, ps) = unpackParams (Tensor.toRealVector (#params optRes))
-              val pass = hamiltonKimPass (yVec, n, k, p, ms, ars, vs, ps)
+              val pass = hamiltonKimPass (yWork, n, k, p, ms, ars, vs, ps)
             in
               (ms, ars, vs, ps, pass, emConv orelse #converged optRes)
             end
           else
-            (emMeans, emAr, emVars, emP, emPass, emConv)
+            (emMeans, emAr, emVars, emP, emPass,
+             emConv orelse (#converged optRes andalso ~(#objective optRes) >= #logLik emPass - 1.0e~10))
+
+        (* Map centered regime intercepts back to original uncentered scale:
+           c_s = c~_s + (1 - sum_l phi_{s,l}) * yMean *)
+        val rawMeans = RealVector.tabulate (k, fn s =>
+          let
+            fun sumAr (l, acc) =
+              if l >= p then acc
+              else sumAr (l + 1, acc + RealVector.sub (rawAr, s * p + l))
+          in
+            RealVector.sub (rawMeansC, s) + (1.0 - sumAr (0, 0.0)) * yMean
+          end)
 
         (* Canonically order regimes by ascending mean (tie-breaking by ascending variance) *)
         val perm =

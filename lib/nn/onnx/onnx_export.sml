@@ -26,6 +26,14 @@ struct
     | D.C128 => Onnx.DT_COMPLEX128
     | _ => E.unsupportedError ("OnnxExport", "unsupported dtype " ^ D.idName did)
 
+  fun onnxFloatToDtypeId (dt : Onnx.data_type) : D.dtype_id =
+    case dt of
+      Onnx.DT_DOUBLE => D.F64
+    | Onnx.DT_FLOAT => D.F32
+    | Onnx.DT_FLOAT16 => D.F16
+    | Onnx.DT_BFLOAT16 => D.BF16
+    | _ => D.F32
+
   fun mkValueInfo (name : string, dt : Onnx.data_type, shp : Onnx.tensor_shape) : Onnx.value_info =
     {
       name = name,
@@ -43,10 +51,10 @@ struct
     type builder = {
       opset : int,
       modelName : string,
-      inputs : Onnx.value_info list,
-      outputs : Onnx.value_info list,
-      initializers : Onnx.tensor_proto list,
-      nodes : Onnx.node list
+      inputsRev : Onnx.value_info list,
+      outputsRev : Onnx.value_info list,
+      initializersRev : Onnx.tensor_proto list,
+      nodesRev : Onnx.node list
     }
 
     fun newBuilder {opset : int, modelName : string} : builder =
@@ -59,10 +67,10 @@ struct
         {
           opset = opset,
           modelName = modelName,
-          inputs = [],
-          outputs = [],
-          initializers = [],
-          nodes = []
+          inputsRev = [],
+          outputsRev = [],
+          initializersRev = [],
+          nodesRev = []
         }
       end
 
@@ -70,20 +78,20 @@ struct
       {
         opset = #opset b,
         modelName = #modelName b,
-        inputs = #inputs b @ [mkValueInfo (name, dataType, shape)],
-        outputs = #outputs b,
-        initializers = #initializers b,
-        nodes = #nodes b
+        inputsRev = mkValueInfo (name, dataType, shape) :: #inputsRev b,
+        outputsRev = #outputsRev b,
+        initializersRev = #initializersRev b,
+        nodesRev = #nodesRev b
       }
 
     fun addInitializer (b : builder) (name : string, dyn : DynTensor.t) : builder =
       {
         opset = #opset b,
         modelName = #modelName b,
-        inputs = #inputs b,
-        outputs = #outputs b,
-        initializers = #initializers b @ [Onnx.fromDynTensor name dyn],
-        nodes = #nodes b
+        inputsRev = #inputsRev b,
+        outputsRev = #outputsRev b,
+        initializersRev = Onnx.fromDynTensor name dyn :: #initializersRev b,
+        nodesRev = #nodesRev b
       }
 
     fun addNode (b : builder) {opType, domain, inputs, outputs, name, attributes} : builder =
@@ -101,10 +109,10 @@ struct
         {
           opset = #opset b,
           modelName = #modelName b,
-          inputs = #inputs b,
-          outputs = #outputs b,
-          initializers = #initializers b,
-          nodes = #nodes b @ [nd]
+          inputsRev = #inputsRev b,
+          outputsRev = #outputsRev b,
+          initializersRev = #initializersRev b,
+          nodesRev = nd :: #nodesRev b
         }
       end
 
@@ -112,20 +120,27 @@ struct
       {
         opset = #opset b,
         modelName = #modelName b,
-        inputs = #inputs b,
-        outputs = #outputs b @ [mkValueInfo (name, dataType, shape)],
-        initializers = #initializers b,
-        nodes = #nodes b
+        inputsRev = #inputsRev b,
+        outputsRev = mkValueInfo (name, dataType, shape) :: #outputsRev b,
+        initializersRev = #initializersRev b,
+        nodesRev = #nodesRev b
       }
 
     fun finish (b : builder) : Onnx.model =
       let
+        val inits = List.rev (#initializersRev b)
+        val _ =
+          List.foldl (fn (tp, seen) =>
+            if #name tp = "" then seen
+            else if StringSet.member (seen, #name tp) then
+              E.argError ("OnnxBuilder.finish", "duplicate initializer name '" ^ #name tp ^ "'")
+            else StringSet.add (seen, #name tp)) StringSet.empty inits
         val g : Onnx.graph = {
           name = #modelName b,
-          node = #nodes b,
-          initializer = #initializers b,
-          input = #inputs b,
-          output = #outputs b,
+          node = List.rev (#nodesRev b),
+          initializer = inits,
+          input = List.rev (#inputsRev b),
+          output = List.rev (#outputsRev b),
           valueInfo = [],
           docString = ""
         }
@@ -345,10 +360,20 @@ struct
           case #shape x of
             SOME inShp =>
               let
-                val inProd = List.foldl (fn (d, a) => d * a) 1 inShp
-                val known = List.foldl (fn (d, a) => if d = ~1 then a else d * a) 1 targetShape
+                fun resolveZeros ([], _) = []
+                  | resolveZeros (d :: ds, i) =
+                      (if d = 0 andalso i < List.length inShp then List.nth (inShp, i) else d)
+                      :: resolveZeros (ds, i + 1)
+                val resolved0 = resolveZeros (targetShape, 0)
+                val negCount = List.length (List.filter (fn d => d = ~1) resolved0)
+                val inProd = List.foldl (fn (d, a) => IntInf.* (IntInf.fromInt d, a)) (IntInf.fromInt 1) inShp
+                val known = List.foldl (fn (d, a) => if d = ~1 then a else IntInf.* (IntInf.fromInt d, a)) (IntInf.fromInt 1) resolved0
               in
-                SOME (List.map (fn d => if d = ~1 andalso known > 0 then inProd div known else d) targetShape)
+                if negCount = 0 then SOME resolved0
+                else if negCount = 1 andalso IntInf.> (known, IntInf.fromInt 0) andalso IntInf.mod (inProd, known) = IntInf.fromInt 0 then
+                  let val infD = IntInf.toInt (IntInf.div (inProd, known))
+                  in SOME (List.map (fn d => if d = ~1 then infD else d) resolved0) end
+                else NONE
               end
           | NONE => NONE
       in
@@ -376,6 +401,10 @@ struct
             val rk = List.length shp
             val s = if startAxis < 0 then startAxis + rk else startAxis
             val e = if endAxis < 0 then endAxis + rk else endAxis
+            val () =
+              if s < 0 orelse e < s orelse e >= rk then
+                E.argError ("OnnxExport.TraceOps.flatten", "invalid startAxis/endAxis for rank " ^ Int.toString rk)
+              else ()
             val pre = List.take (shp, s)
             val mid = List.foldl (fn (d, a) => d * a) 1 (List.take (List.drop (shp, s), e - s + 1))
             val suf = List.drop (shp, e + 1)
@@ -385,7 +414,10 @@ struct
 
     fun concat (ctx : trace_ctx) {axis : int} (xs : trace_tensor list) : trace_tensor =
       let
-        val x0 = List.hd xs
+        val x0 =
+          case xs of
+            [] => E.argError ("OnnxExport.TraceOps.concat", "concat requires at least 1 input tensor")
+          | h :: _ => h
         val outShp =
           case #shape x0 of
             NONE => NONE
@@ -393,6 +425,10 @@ struct
               let
                 val rk = List.length s0
                 val ax = if axis < 0 then axis + rk else axis
+                val () =
+                  if ax < 0 orelse ax >= rk then
+                    E.argError ("OnnxExport.TraceOps.concat", "axis out of bounds for rank " ^ Int.toString rk)
+                  else ()
                 val allKnown = List.all (fn t => Option.isSome (#shape t)) xs
               in
                 if not allKnown then NONE
@@ -409,7 +445,6 @@ struct
 
     fun split (ctx : trace_ctx) {axis : int, sizes : int list} (x : trace_tensor) : trace_tensor list =
       let
-        val szT = i64VecConst ctx "split_sizes" sizes
         val outSpecs =
           List.map (fn sz =>
             let
@@ -423,8 +458,15 @@ struct
                     in SOME (List.tabulate (rk, fn i => if i = ax then sz else List.nth (s, i))) end
             in (outShp, #dtype x) end) sizes
       in
-        emitMulti ctx {opType = "Split", domain = "", inputs = [x, szT],
-                       attributes = [attrInt ("axis", axis)], outSpecs = outSpecs}
+        if #opset ctx >= 13 then
+          let val szT = i64VecConst ctx "split_sizes" sizes
+          in
+            emitMulti ctx {opType = "Split", domain = "", inputs = [x, szT],
+                           attributes = [attrInt ("axis", axis)], outSpecs = outSpecs}
+          end
+        else
+          emitMulti ctx {opType = "Split", domain = "", inputs = [x],
+                         attributes = [attrInt ("axis", axis), attrInts ("split", sizes)], outSpecs = outSpecs}
       end
 
     fun gather (ctx : trace_ctx) {axis : int} (x : trace_tensor, idx : trace_tensor) : trace_tensor =
@@ -574,8 +616,8 @@ struct
               | NONE =>
                   let
                     val onesDyn =
-                      if #dtype x = Onnx.DT_DOUBLE then DynTensor.F64 (Tensor.ones D.f64 normalizedShape)
-                      else DynTensor.F32 (Tensor.ones D.f32 normalizedShape)
+                      DynTensor.cast (onnxFloatToDtypeId (#dtype x))
+                        (DynTensor.F64 (Tensor.ones D.f64 normalizedShape))
                   in const ctx "ln_ones" onesDyn end
             val ins = case bias of NONE => [x, scale] | SOME b => [x, scale, b]
           in
@@ -706,19 +748,25 @@ struct
       end
 
     fun adaptiveAvgPool2d (ctx : trace_ctx) {outputSize = (oh, ow)} (x : trace_tensor) : trace_tensor =
-      if oh = 1 andalso ow = 1 then globalAvgPool ctx x
+      if oh <= 0 orelse ow <= 0 then
+        E.argError ("OnnxExport.TraceOps.adaptiveAvgPool2d", "outputSize dimensions must be positive")
+      else if oh = 1 andalso ow = 1 then globalAvgPool ctx x
       else
         case #shape x of
-          SOME [n, c, h, w] =>
-            let
-              val sh = h div oh
-              val sw = w div ow
-              val kh = h - (oh - 1) * sh
-              val kw = w - (ow - 1) * sw
-            in
-              avgPool2d ctx {kernel = (kh, kw), stride = (sh, sw), padding = (0, 0),
-                             ceilMode = false, countIncludePad = false} x
-            end
+          SOME [_, _, h, w] =>
+            if h < oh orelse w < ow then
+              E.shapeError ("OnnxExport.TraceOps.adaptiveAvgPool2d",
+                            "input spatial size must be >= outputSize for AdaptiveAvgPool2d export")
+            else
+              let
+                val sh = h div oh
+                val sw = w div ow
+                val kh = h - (oh - 1) * sh
+                val kw = w - (ow - 1) * sw
+              in
+                avgPool2d ctx {kernel = (kh, kw), stride = (sh, sw), padding = (0, 0),
+                               ceilMode = false, countIncludePad = false} x
+              end
         | _ => E.shapeError ("OnnxExport.TraceOps.adaptiveAvgPool2d",
                              "static [N, C, H, W] shape required for non-1x1 AdaptiveAvgPool2d")
 
@@ -730,6 +778,10 @@ struct
           case (#shape q, #shape k, #shape v) of
             (SOME [b, hq, nq, d], SOME [_, hk, nk, _], SOME [_, _, _, dv]) => (b, hq, nq, d, hk, nk, dv)
           | _ => E.shapeError ("OnnxExport.TraceOps.sdpa", "expected static 4-D Q, K, V shapes [B, H, N, D]")
+        val () =
+          if hQ <= 0 orelse hKv <= 0 orelse dHead <= 0 orelse hQ mod hKv <> 0 then
+            E.shapeError ("OnnxExport.TraceOps.sdpa", "invalid Q/KV head counts or head_dim")
+          else ()
         val (kEff, vEff) =
           if hQ = hKv then (k, v)
           else
@@ -751,10 +803,9 @@ struct
           if not causal then scaledScores
           else
             let
-              val cMat = Tensor.triu (Tensor.full D.f64 ([nQ, nK], ~1.0e30), 1)
-              val cDyn =
-                if #dtype q = Onnx.DT_DOUBLE then DynTensor.F64 cMat
-                else DynTensor.cast D.F32 (DynTensor.F64 cMat)
+              val diag = nK - nQ + 1
+              val cMat = Tensor.triu (Tensor.full D.f64 ([nQ, nK], ~1.0e30), diag)
+              val cDyn = DynTensor.cast (onnxFloatToDtypeId (#dtype q)) (DynTensor.F64 cMat)
               val cMask = const ctx "causal_mask" cDyn
             in add ctx (scaledScores, cMask) end
         val maskedScores =
@@ -773,6 +824,10 @@ struct
           case #shape x of
             SOME [b, nh, s, hd] => (b, nh, s, hd)
           | _ => E.shapeError ("OnnxExport.TraceOps.rope", "expected static 4-D [B, H, S, D] tensor")
+        val () =
+          if headDim <= 0 orelse headDim mod 2 <> 0 orelse headDim <> hd then
+            E.argError ("OnnxExport.TraceOps.rope", "headDim must be positive, even, and match tensor last dim")
+          else ()
         val halfD = headDim div 2
         val cosArr = RealArray.array (sLen * halfD, 0.0)
         val sinArr = RealArray.array (sLen * halfD, 0.0)
@@ -794,9 +849,9 @@ struct
           in doS 0 end
         val cosT0 = Tensor.fromRealVector ([1, 1, sLen, halfD], RealArray.vector cosArr)
         val sinT0 = Tensor.fromRealVector ([1, 1, sLen, halfD], RealArray.vector sinArr)
-        val (cosDyn, sinDyn) =
-          if #dtype x = Onnx.DT_DOUBLE then (DynTensor.F64 cosT0, DynTensor.F64 sinT0)
-          else (DynTensor.F32 (Tensor.cast D.f32 cosT0), DynTensor.F32 (Tensor.cast D.f32 sinT0))
+        val targetDid = onnxFloatToDtypeId (#dtype x)
+        val cosDyn = DynTensor.cast targetDid (DynTensor.F64 cosT0)
+        val sinDyn = DynTensor.cast targetDid (DynTensor.F64 sinT0)
         val cosC = const ctx "rope_cos" cosDyn
         val sinC = const ctx "rope_sin" sinDyn
       in
@@ -828,6 +883,10 @@ struct
     fun lstm (ctx : trace_ctx) {hiddenSize : int, bidirectional : bool, batchFirst : bool}
         {wIh, wHh, bIh, bHh, wIhRev, wHhRev, bIhRev, bHhRev} (x : trace_tensor) : trace_tensor =
       let
+        val () =
+          if hiddenSize <= 0 then
+            E.argError ("OnnxExport.TraceOps.lstm", "hiddenSize must be positive")
+          else ()
         (* Repack Rune/PyTorch (i, f, g, o) gates -> ONNX (i, o, f, c) gates *)
         fun repackGates (tDyn : DynTensor.t, ax : int) : Tensor.f64 =
           let
@@ -848,8 +907,16 @@ struct
         val (wAll, rAll, bAll) =
           if bidirectional then
             let
-              val wRev = repackGates (Option.valOf wIhRev, 0)
-              val rRev = repackGates (Option.valOf wHhRev, 0)
+              val wRevDyn =
+                case wIhRev of
+                  SOME d => d
+                | NONE => E.argError ("OnnxExport.TraceOps.lstm", "bidirectional LSTM requires wIhRev")
+              val rRevDyn =
+                case wHhRev of
+                  SOME d => d
+                | NONE => E.argError ("OnnxExport.TraceOps.lstm", "bidirectional LSTM requires wHhRev")
+              val wRev = repackGates (wRevDyn, 0)
+              val rRev = repackGates (rRevDyn, 0)
               val bRev = packDirBias (bIhRev, bHhRev)
             in
               (Tensor.stack {axis = 0} [wFwd, wRev],
@@ -858,7 +925,7 @@ struct
             end
           else
             (Tensor.unsqueeze (wFwd, 0), Tensor.unsqueeze (rFwd, 0), Tensor.unsqueeze (bFwd, 0))
-        val targetDid = if #dtype x = Onnx.DT_DOUBLE then D.F64 else D.F32
+        val targetDid = onnxFloatToDtypeId (#dtype x)
         val wT = const ctx "lstm_W" (DynTensor.cast targetDid (DynTensor.F64 wAll))
         val rT = const ctx "lstm_R" (DynTensor.cast targetDid (DynTensor.F64 rAll))
         val bT = const ctx "lstm_B" (DynTensor.cast targetDid (DynTensor.F64 bAll))
@@ -894,10 +961,18 @@ struct
         if opset < 11 orelse opset > 21 then
           E.argError ("OnnxExport.trace", "opset must be in [11, 21]")
         else ()
-      val used = ref (List.foldl (fn ((nm, _), s) => StringSet.add (s, nm)) StringSet.empty inputs)
+      val inputUsed =
+        List.foldl (fn ((nm, _), s) =>
+          if nm = "" then E.argError ("OnnxExport.trace", "input name must be non-empty")
+          else if StringSet.member (s, nm) then
+            E.argError ("OnnxExport.trace", "duplicate input name '" ^ nm ^ "'")
+          else StringSet.add (s, nm)) StringSet.empty inputs
+      val paramList = ParamTree.toDynList params
+      val used =
+        ref (List.foldl (fn ((nm, _), s) => StringSet.add (s, nm)) inputUsed paramList)
       val ctx : trace_ctx = {
         opset = opset,
-        params = ParamTree.toDynList params,
+        params = paramList,
         usedNames = used,
         initsRev = ref [],
         initBound = ref StringSet.empty,

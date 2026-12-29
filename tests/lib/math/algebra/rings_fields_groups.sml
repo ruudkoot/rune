@@ -170,12 +170,34 @@ struct
       Expect.eq IntInf.toString ("Zn-129bit.pow-neg5",
         zs "129491059895621389123017285073424784514",
         fn () => Zn.lift (Zn.pow (rm1, ea, z ~5)));
+      Expect.eq IntInf.toString ("Zn-129bit.pow-1",
+        aBig,
+        fn () => Zn.lift (Zn.pow (rm1, ea, z 1)));
+      Expect.eq IntInf.toString ("Zn-129bit.pow-2",
+        zs "255843901089596895993676113552933463961",
+        fn () => Zn.lift (Zn.pow (rm1, ea, z 2)));
+      Expect.eq IntInf.toString ("Zn-129bit.pow-0-huge",
+        z 0,
+        fn () => Zn.lift (Zn.pow (rm1, Zn.zero rm1, IntInf.<< (z 1, 0w500))));
+      Expect.eq IntInf.toString ("Zn-129bit.pow-1-huge",
+        z 1,
+        fn () => Zn.lift (Zn.pow (rm1, Zn.one rm1, IntInf.<< (z 1, 0w500))));
       Expect.that ("Zn-129bit.divOpt-self",
         Zn.divOpt (rm1, ea, ea) = SOME (Zn.one rm1));
       Expect.that ("Zn-131bit-comp.nonunit",
         Zn.invOpt (rmComp, nonUnit3) = NONE);
       expectMathError ("Zn-131bit-comp.pow-neg", MathError.DivByZero,
         fn () => Zn.pow (rmComp, nonUnit3, z ~1));
+
+      (* chinese with Z/1Z *)
+      (case Zn.chinese ((r1, Zn.zero r1), (r5, Zn.ofInt (r5, z 3))) of
+         NONE => Expect.fail "chinese with Z/1Z failed"
+       | SOME (rc, xc) =>
+           Expect.that ("chinese-Z1-Z5", Zn.modulus rc = z 5 andalso Zn.lift xc = z 3));
+      (case Zn.chinese ((r1, Zn.zero r1), (r1, Zn.zero r1)) of
+         NONE => Expect.fail "chinese Z/1Z with Z/1Z failed"
+       | SOME (rc, xc) =>
+           Expect.that ("chinese-Z1-Z1", Zn.modulus rc = z 1 andalso Zn.lift xc = z 0));
 
       (* chinese and chineseList *)
       (case Zn.chinese ((r3, Zn.ofInt (r3, z 2)), (r5, Zn.ofInt (r5, z 3))) of
@@ -594,6 +616,100 @@ struct
         Expect.eq IntInf.toString ("finiteFieldCtx.order", z 27, fn () => #order ffctx);
         Expect.that ("finiteFieldCtx.frobenius",
           #frobenius ffctx (x3, ~1) = FiniteField.frobenius (f3_3, x3, ~1))
+      end;
+
+      (* Regressions: large-p even-degree sqrtOpt (previously hung looping p-2 times!),
+         F_2 deg-1 edge cases, non-monic & deg-1 fromPoly, huge-exponent pow, dlog edge cases,
+         prime-square factorization in primRoot, and RingMismatch guards *)
+      let
+        (* Regression: sqrtOpt in F_{p^2} for p = 1000000007 and p = 1000000009 *)
+        val pBig1 = zs "1000000007"
+        val pBig2 = zs "1000000009"
+        val fp1_2 = FiniteField.init (pBig1, 2)
+        val fp2_2 = FiniteField.init (pBig2, 2)
+        val elem1 = FiniteField.add (fp1_2, FiniteField.gen fp1_2, FiniteField.ofInt (fp1_2, z 42))
+        val sq1 = FiniteField.mul (fp1_2, elem1, elem1)
+        val elem2 = FiniteField.add (fp2_2, FiniteField.mul (fp2_2, FiniteField.ofInt (fp2_2, z 3), FiniteField.gen fp2_2), FiniteField.ofInt (fp2_2, z 7))
+        val sq2 = FiniteField.mul (fp2_2, elem2, elem2)
+
+        (* F_2 (degree 1) *)
+        val f2_1 = FiniteField.init (z 2, 1)
+        val pr2_1 = FiniteField.primRoot f2_1
+        val m2_1_4 = FiniteField.embed (f2_1, f2_4)
+
+        (* Degree-1 non-t defining poly and non-monic defining poly *)
+        val f5_shift = FiniteField.fromPoly (z 5, zVec [2, 1]) (* t + 2 over F_5 -> gen = 3 *)
+        val f5_2 = FiniteField.init (z 5, 2)
+        val m5_shift = FiniteField.embed (f5_shift, f5_2)
+        val f3_nonmonic = FiniteField.fromPoly (z 3, zVec [2, 0, 2]) (* 2t^2 + 2 -> t^2 + 1 *)
+
+        (* Prime with 5003^2 | (p - 1): exercises square-splitting in factorInt *)
+        val pSq = zs "100120037" (* 4 * 5003^2 + 1 *)
+        val fPSq = FiniteField.init (pSq, 1)
+        val prPSq = FiniteField.primRoot fPSq
+
+        (* Large-p elemOrder & prime-power dlog with supplied baseOrderOpt (no re-factoring!) *)
+        val fBig1 = FiniteField.init (pBig1, 1)
+        val big1Facs = [(z 2, 1), (zs "500000003", 1)]
+        val baseBig1 = FiniteField.ofInt (fBig1, z 5)
+        val expPSq = z 12345678
+        val tgtPSq = FiniteField.pow (fPSq, #gen prPSq, expPSq)
+
+        (* Huge exponent pow in F_{3^3} *)
+        val bigExp = IntInf.<< (z 1, 0w200)
+        val qm1_3 = z 26
+      in
+        (case FiniteField.sqrtOpt (fp1_2, sq1) of
+           NONE => Expect.fail "sqrtOpt failed on square in F_{1000000007^2}"
+         | SOME r => Expect.that ("F_{1000000007^2}.sqrtOpt", FiniteField.mul (fp1_2, r, r) = sq1));
+        (case FiniteField.sqrtOpt (fp2_2, sq2) of
+           NONE => Expect.fail "sqrtOpt failed on square in F_{1000000009^2}"
+         | SOME r => Expect.that ("F_{1000000009^2}.sqrtOpt", FiniteField.mul (fp2_2, r, r) = sq2));
+
+        Expect.that ("F2_1.primRoot", #gen pr2_1 = FiniteField.one f2_1 andalso #groupOrderFactors pr2_1 = []);
+        Expect.that ("F2_1.sqrtOpt", FiniteField.sqrtOpt (f2_1, FiniteField.one f2_1) = SOME (FiniteField.one f2_1));
+        Expect.that ("F2_1.dlog-1-1", FiniteField.dlog (f2_1, FiniteField.one f2_1, FiniteField.one f2_1, NONE) = SOME (z 0));
+        Expect.that ("F2_1.dlog-0-0", FiniteField.dlog (f2_1, FiniteField.zero f2_1, FiniteField.zero f2_1, NONE) = SOME (z 1));
+        Expect.that ("F2_1.dlog-1-0", FiniteField.dlog (f2_1, FiniteField.one f2_1, FiniteField.zero f2_1, NONE) = SOME (z 0));
+        Expect.that ("F2_1.dlog-0-1", FiniteField.dlog (f2_1, FiniteField.zero f2_1, FiniteField.one f2_1, NONE) = NONE);
+        Expect.that ("F2_1.embed-F2_4",
+          FiniteField.applyMap (m2_1_4, FiniteField.one f2_1) = FiniteField.one f2_4
+          andalso FiniteField.applyMap (FiniteField.invMap m2_1_4, FiniteField.one f2_4) = FiniteField.one f2_1);
+
+        Expect.that ("F5_shift.gen", FiniteField.gen f5_shift = FiniteField.ofInt (f5_shift, z 3));
+        Expect.that ("F5_shift.embed",
+          FiniteField.applyMap (m5_shift, FiniteField.gen f5_shift) = FiniteField.ofInt (f5_2, z 3));
+        Expect.equal (zVecEq, zVecShow) ("F3_nonmonic.modPoly", zVec [1, 0, 1],
+          fn () => FiniteField.modulusPoly f3_nonmonic);
+
+        Expect.that ("F_{4*5003^2+1}.primRoot-factors",
+          #groupOrderFactors prPSq = [(z 2, 2), (z 5003, 2)]
+          andalso FiniteField.elemOrder (fPSq, #gen prPSq, SOME (#groupOrderFactors prPSq)) = IntInf.- (pSq, z 1));
+
+        Expect.eq IntInf.toString ("F_{1000000007}.elemOrder-hint", IntInf.- (pBig1, z 1),
+          fn () => FiniteField.elemOrder (fBig1, baseBig1, SOME big1Facs));
+        Expect.that ("F_{4*5003^2+1}.dlog-prime-power-hint",
+          FiniteField.dlog (fPSq, tgtPSq, #gen prPSq, SOME (#groupOrderFactors prPSq)) = SOME expPSq);
+        Expect.that ("F3^3.dlog-base1-ok",
+          FiniteField.dlog (f3_3, FiniteField.one f3_3, FiniteField.one f3_3, NONE) = SOME (z 0));
+        Expect.that ("F3^3.dlog-base1-none",
+          FiniteField.dlog (f3_3, x3, FiniteField.one f3_3, NONE) = NONE);
+
+        Expect.that ("F3^3.pow-zero-huge",
+          FiniteField.isZero (FiniteField.pow (f3_3, FiniteField.zero f3_3, bigExp)));
+        Expect.that ("F3^3.pow-zero-0",
+          FiniteField.pow (f3_3, FiniteField.zero f3_3, z 0) = FiniteField.one f3_3);
+        expectMathError ("F3^3.pow-zero-neg", MathError.DivByZero,
+          fn () => FiniteField.pow (f3_3, FiniteField.zero f3_3, z ~1));
+        Expect.that ("F3^3.pow-huge-pos",
+          FiniteField.pow (f3_3, x3, bigExp) = FiniteField.pow (f3_3, x3, IntInf.mod (bigExp, qm1_3)));
+        Expect.that ("F3^3.pow-huge-neg",
+          FiniteField.pow (f3_3, x3, IntInf.~ bigExp) = FiniteField.pow (f3_3, x3, IntInf.mod (IntInf.~ bigExp, qm1_3)));
+
+        expectMathError ("frob-ring-mismatch-deg1", MathError.RingMismatch,
+          fn () => FiniteField.frobenius (f2_1, y2, 1));
+        expectMathError ("frob-ring-mismatch-deg2", MathError.RingMismatch,
+          fn () => FiniteField.frobenius (FiniteField.init (z 2, 2), y2, 1))
       end
     end
 
@@ -750,7 +866,85 @@ struct
       expectMathError ("charMul-mismatch", MathError.DimensionMismatch,
         fn () => AbelianGroup.charMul (g126, zList [1], c2));
       expectMathError ("charEval-mismatch", MathError.DimensionMismatch,
-        fn () => AbelianGroup.charEvalRational (g126, c1, zList [1, 2, 3]))
+        fn () => AbelianGroup.charEvalRational (g126, c1, zList [1, 2, 3]));
+
+      (* Trivial group, invalid bounds, 3-prime group [30, 6], high-rank charKer,
+         and unnormalized / invalid group record regressions *)
+      let
+        val g30_6 = AbelianGroup.fromCyc [z 30, z 6]
+        val g4rank = AbelianGroup.fromCyc [z 24, z 12, z 6, z 2]
+        val c4rank = zList [5, 7, 3, 1]
+        val ker4 = AbelianGroup.charKer (g4rank, c4rank)
+        val unnormG : AbelianGroup.t = {order = z 6, cyc = [z 2, z 3]}
+        val badZeroG : AbelianGroup.t = {order = z 0, cyc = [z 0]}
+        val kerUnnorm = AbelianGroup.charKer (unnormG, zList [1, 1])
+      in
+        (* Trivial group g0 *)
+        Expect.eq Int.toString ("subgroups-triv-all", 1,
+          fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g0));
+        Expect.eq Int.toString ("subgroups-triv-eq1", 1,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 1), exactIndex = true} g0));
+        Expect.eq Int.toString ("subgroups-triv-eq2", 0,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 2), exactIndex = true} g0));
+        Expect.eq Int.toString ("subgroups-triv-le1", 1,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 1), exactIndex = false} g0));
+        Expect.eq Int.toString ("subgroups-triv-le5", 1,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 5), exactIndex = false} g0));
+        Expect.that ("char-triv-ops",
+          AbelianGroup.charOrder (g0, []) = z 1
+          andalso #index (AbelianGroup.charKer (g0, [])) = z 1
+          andalso R.compare (AbelianGroup.charEvalRational (g0, [], []), R.zero) = EQUAL
+          andalso AbelianGroup.charGalois (g0, []) = [[]]);
+
+        (* Invalid subgroupList bounds *)
+        expectMathError ("subgroups-bound-0", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = SOME (z 0), exactIndex = false} g42);
+        expectMathError ("subgroups-bound-neg", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = SOME (z ~3), exactIndex = true} g42);
+        expectMathError ("subgroups-exact-none", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = true} g42);
+
+        (* 3-prime group [30, 6] counts vs exact formula *)
+        Expect.eq Int.toString ("subgroups-[30,6]-all", 60,
+          fn () => List.length (AbelianGroup.subgroupList {bound = NONE, exactIndex = false} g30_6));
+        Expect.eq Int.toString ("subgroups-[30,6]-idx6", 12,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = true} g30_6));
+        Expect.eq Int.toString ("subgroups-[30,6]-idx15", 4,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 15), exactIndex = true} g30_6));
+        Expect.eq Int.toString ("subgroups-[30,6]-le6", 22,
+          fn () => List.length (AbelianGroup.subgroupList {bound = SOME (z 6), exactIndex = false} g30_6));
+
+        (* High-rank charKer modular reduction *)
+        Expect.eq IntInf.toString ("charOrder-4rank", z 24,
+          fn () => AbelianGroup.charOrder (g4rank, c4rank));
+        Expect.that ("charKer-4rank-hnf", checkHnfInvariant (g4rank, ker4) andalso #index ker4 = z 24);
+        Expect.that ("charKer-4rank-vanishes",
+          List.all (fn ok => ok)
+            (List.tabulate (4, fn j =>
+              let
+                val col = Vector.sub (#hnfCols ker4, j)
+                val x = List.tabulate (4, fn i => Vector.sub (col, i))
+              in
+                R.compare (AbelianGroup.charEvalRational (g4rank, c4rank, x), R.zero) = EQUAL
+              end)));
+
+        (* Unnormalized / invalid group records *)
+        expectMathError ("subgroups-unnorm-domain", MathError.Domain,
+          fn () => AbelianGroup.subgroupList {bound = NONE, exactIndex = false} unnormG);
+        Expect.eq IntInf.toString ("charOrder-unnorm", z 6,
+          fn () => AbelianGroup.charOrder (unnormG, zList [1, 1]));
+        Expect.eq IntInf.toString ("charKer-unnorm-index", z 6,
+          fn () => #index kerUnnorm);
+        Expect.equal (fn (a, b) => R.compare (a, b) = EQUAL, R.toString) ("charEval-unnorm",
+          R.make (z 5, z 6),
+          fn () => AbelianGroup.charEvalRational (unnormG, zList [1, 1], zList [1, 1]));
+        expectMathError ("charOrder-zero-cyc", MathError.Domain,
+          fn () => AbelianGroup.charOrder (badZeroG, zList [0]));
+        expectMathError ("charKer-zero-cyc", MathError.Domain,
+          fn () => AbelianGroup.charKer (badZeroG, zList [0]));
+        expectMathError ("charMul-zero-cyc", MathError.Domain,
+          fn () => AbelianGroup.charMul (badZeroG, zList [0], zList [0]))
+      end
     end
 
   (* ---- 4. Perm ---- *)
@@ -851,7 +1045,13 @@ struct
 
       expectMathError ("Perm.numToPerm-neg-n", MathError.Domain, fn () => Perm.numToPerm (~1, z 0));
       expectMathError ("Perm.numToPerm-neg-k", MathError.Domain, fn () => Perm.numToPerm (4, z ~1));
-      expectMathError ("Perm.numToPerm-oob-k", MathError.Domain, fn () => Perm.numToPerm (4, z 24))
+      expectMathError ("Perm.numToPerm-neg-k-huge-n", MathError.Domain, fn () => Perm.numToPerm (100000, z ~1));
+      expectMathError ("Perm.numToPerm-oob-k", MathError.Domain, fn () => Perm.numToPerm (4, z 24));
+      Expect.that ("Perm.numToPerm-0-0", Perm.numToPerm (0, z 0) = id0);
+      expectMathError ("Perm.numToPerm-0-1", MathError.Domain, fn () => Perm.numToPerm (0, z 1));
+      Expect.that ("Perm.numToPerm-1-0", Perm.numToPerm (1, z 0) = Perm.identity 1);
+      expectMathError ("Perm.numToPerm-1-1", MathError.Domain, fn () => Perm.numToPerm (1, z 1));
+      Expect.that ("Perm.fromImages-empty", Perm.fromImages (Vector.fromList []) = id0)
     end
 
   val tests =

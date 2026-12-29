@@ -112,11 +112,56 @@ struct
         andalso Real.<= (#nodeOverlapArea mK4, 1.0e~6))
     end
 
+  fun testAdjacentHighDegreeHubsAndMetroHardening () =
+    let
+      (* Two adjacent degree-7 hubs (0 and 1) connected to each other and to 6 leaves each:
+         exercises simultaneous Kandinsky 0-angle bends on both endpoints of shared edge (0, 1). *)
+      val dualHub = Graph.fromEdges Graph.Undirected {
+        nodes = List.tabulate (14, fn i => i),
+        edges =
+          (0, 1, ()) ::
+          List.tabulate (6, fn i => (0, 2 + i, ())) @
+          List.tabulate (6, fn i => (1, 8 + i, ()))
+      }
+      val rDual = GO.layoutWithResult (GO.withAlgorithm GO.OrthoKandinsky GO.defaultOptions) dualHub
+
+      (* OctilinearMetro with NaN and huge initialPos must sanitize cleanly without Overflow/Domain *)
+      val nan = Real.posInf - Real.posInf
+      val metroG = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1, 2, 3],
+        edges = [(0, 1, ()), (1, 2, ()), (2, 3, ())]
+      }
+      val rMetro = GO.layoutWithResult {
+        algorithm = GO.OctilinearMetro,
+        compactor = GO.CompactFlow,
+        gridStepPt = 20.0, nodesepPt = 24.0, ranksepPt = 32.0,
+        defaultNodeSize = {width = 28.0, height = 20.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 28.0, height = 20.0},
+        nodeShape = fn _ => GraphShape.Box,
+        initialPos = SOME (fn u =>
+          if u = 0 then Geom2d.pt (nan, nan)
+          else if u = 1 then Geom2d.pt (1.0e20, ~1.0e20)
+          else Geom2d.pt (0.0, 0.0)),
+        limits = GraphVizLimits.defaultLimits
+      } metroG
+      val layM = #layout rMetro
+    in
+      check ("adjacent degree-7 Kandinsky hubs lay out strictly orthogonal with 0 crossings and 0 overlaps",
+        okOrtho (dualHub, rDual, true));
+      check ("OctilinearMetro sanitizes non-finite and huge initialPos safely",
+        Vector.length (#nodes layM) = 4
+        andalso Real.isFinite (#widthPt layM)
+        andalso Real.isFinite (#heightPt layM)
+        andalso Real.<= (LM.nodeOverlapArea layM, 1.0e~6))
+    end
+
   val tests =
     Test.describe "graphviz/ortho-kandinsky"
       [Test.it "high-degree-stars-and-wheels" testHighDegreeStarsAndWheels,
        Test.it "kandinsky-hub-network" testKandinskyHubNetwork,
-       Test.it "series-parallel-layout" testSeriesParallelLayout]
+       Test.it "series-parallel-layout" testSeriesParallelLayout,
+       Test.it "adjacent-high-degree-hubs-and-metro-hardening" testAdjacentHighDegreeHubsAndMetroHardening]
 end
 
 structure GraphOrthoKandinskyTestsMain =

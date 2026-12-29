@@ -257,12 +257,213 @@ struct
              #width (#info doc) = #width info andalso #comments (#metadata (#info doc)) = #comments m)
     end
 
+  fun testNonInterleavedDnlLinearGrayAndStream () =
+    let
+      fun seg (m : int, pay : int list) : int list =
+        let val l = List.length pay + 2
+        in [0xFF, m, l div 256, l mod 256] @ pay end
+      fun toVec (xs : int list) : Word8Vector.vector =
+        Word8Vector.fromList (List.map Word8.fromInt xs)
+
+      val q8 = List.tabulate (64, fn _ => 8)
+      val dcBits = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      val dcVals = [0, 4]
+      val acBits = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      val acVals = [0]
+      val ent1c = [0x2A, 0x7F]
+      val entCb = [0xA9]
+      val entCr = [0x95]
+
+      (* 1. Non-interleaved 1-comp (h=2, v=2) 16x8 DNL vs normal SOF0 *)
+      val normal1c = toVec (
+        [0xFF, 0xD8]
+        @ seg (0xDB, 0x00 :: q8)
+        @ seg (0xC0, [8, 0, 8, 0, 16, 1, 1, 0x22, 0])
+        @ seg (0xC4, [0x00] @ dcBits @ dcVals)
+        @ seg (0xC4, [0x10] @ acBits @ acVals)
+        @ seg (0xDA, [1, 1, 0x00, 0, 63, 0]) @ ent1c
+        @ [0xFF, 0xD9]
+      )
+      val dnl1c = toVec (
+        [0xFF, 0xD8]
+        @ seg (0xDB, 0x00 :: q8)
+        @ seg (0xC0, [8, 0, 0, 0, 16, 1, 1, 0x22, 0])
+        @ seg (0xC4, [0x00] @ dcBits @ dcVals)
+        @ seg (0xC4, [0x10] @ acBits @ acVals)
+        @ seg (0xDA, [1, 1, 0x00, 0, 63, 0]) @ ent1c
+        @ [0xFF, 0xDC, 0x00, 0x04, 0x00, 0x08]
+        @ [0xFF, 0xD9]
+      )
+      val imgNorm1c = Jpeg.decode normal1c
+      val imgDnl1c = Jpeg.decode dnl1c
+      val bytes1c = Image.toCompactBytes imgDnl1c
+
+      (* 2. Non-interleaved 3-comp (Y 2x2, Cb 1x1, Cr 1x1) 16x8 multi-scan DNL vs normal *)
+      val normal3c = toVec (
+        [0xFF, 0xD8]
+        @ seg (0xDB, 0x00 :: q8)
+        @ seg (0xC0, [8, 0, 8, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0])
+        @ seg (0xC4, [0x00] @ dcBits @ dcVals)
+        @ seg (0xC4, [0x10] @ acBits @ acVals)
+        @ seg (0xDA, [1, 1, 0x00, 0, 63, 0]) @ ent1c
+        @ seg (0xDA, [1, 2, 0x00, 0, 63, 0]) @ entCb
+        @ seg (0xDA, [1, 3, 0x00, 0, 63, 0]) @ entCr
+        @ [0xFF, 0xD9]
+      )
+      val dnl3c = toVec (
+        [0xFF, 0xD8]
+        @ seg (0xDB, 0x00 :: q8)
+        @ seg (0xC0, [8, 0, 0, 0, 16, 3, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0])
+        @ seg (0xC4, [0x00] @ dcBits @ dcVals)
+        @ seg (0xC4, [0x10] @ acBits @ acVals)
+        @ seg (0xDA, [1, 1, 0x00, 0, 63, 0]) @ ent1c
+        @ [0xFF, 0xDC, 0x00, 0x04, 0x00, 0x08]
+        @ seg (0xDA, [1, 2, 0x00, 0, 63, 0]) @ entCb
+        @ seg (0xDA, [1, 3, 0x00, 0, 63, 0]) @ entCr
+        @ [0xFF, 0xD9]
+      )
+      val imgNorm3c = Jpeg.decode normal3c
+      val imgDnl3c = Jpeg.decode dnl3c
+      val b3c = Image.toCompactBytes imgDnl3c
+
+      (* 3. LinearGray Gray8 encodes via SGray transfer curve (~55 linear -> ~128 sRGB) *)
+      val linGray = Image.fromBytes {
+        width = 8, height = 8, layout = Image.Gray8,
+        colorSpace = Image.LinearGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (64, fn _ => 0w55)
+      }
+      val decLinGray = Jpeg.decode (Jpeg.encode linGray)
+      val decLinVal = u8 (Image.toCompactBytes decLinGray, 0)
+
+      (* 4. JpegStream.openWriter fixed-buffer multi-MCU-row & unaligned strips + CMYK + Gray ICC *)
+      val rgb48 = makeGradientRgb (48, 64)
+      val p1 = OS.FileSys.tmpName () ^ ".s1.jpg"
+      val () =
+        let
+          val w = JpegStream.openWriter {
+            path = p1, width = 48, height = 64,
+            layout = Image.Rgb8, colorSpace = Image.SRgb,
+            options = Jpeg.defaultEncodeOptions
+          }
+        in
+          JpegStream.writeRows (w, rgb48);
+          JpegStream.closeWriter w
+        end
+      val decP1 = Jpeg.decodeFile p1
+
+      val rgb25 = makeGradientRgb (25, 32)
+      val p2a = OS.FileSys.tmpName () ^ ".s2a.jpg"
+      val p2b = OS.FileSys.tmpName () ^ ".s2b.jpg"
+      val () =
+        let
+          val wa = JpegStream.openWriter {
+            path = p2a, width = 25, height = 32,
+            layout = Image.Rgb8, colorSpace = Image.SRgb,
+            options = Jpeg.defaultEncodeOptions
+          }
+          val () = (JpegStream.writeRows (wa, rgb25); JpegStream.closeWriter wa)
+          val wb = JpegStream.openWriter {
+            path = p2b, width = 25, height = 32,
+            layout = Image.Rgb8, colorSpace = Image.SRgb,
+            options = Jpeg.defaultEncodeOptions
+          }
+          fun feedStrips (y, []) = ()
+            | feedStrips (y, sh :: rest) = (
+                JpegStream.writeRows (wb, Image.crop (rgb25, {x = 0, y = y, width = 25, height = sh}));
+                feedStrips (y + sh, rest)
+              )
+        in
+          feedStrips (0, [3, 5, 11, 13]);
+          JpegStream.closeWriter wb
+        end
+      val decP2a = Jpeg.decodeFile p2a
+      val decP2b = Jpeg.decodeFile p2b
+
+      val cmyk32 = Image.fromBytes {
+        width = 32, height = 32, layout = Image.Cmyk8,
+        colorSpace = Image.DeviceCmyk, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (32 * 32 * 4, fn i =>
+          case i mod 4 of
+            0 => 0w40
+          | 1 => 0w120
+          | 2 => 0w180
+          | _ => 0w20)
+      }
+      val pCmyk = OS.FileSys.tmpName () ^ ".scmyk.jpg"
+      val () =
+        let
+          val w = JpegStream.openWriter {
+            path = pCmyk, width = 32, height = 32,
+            layout = Image.Cmyk8, colorSpace = Image.DeviceCmyk,
+            options = Jpeg.defaultEncodeOptions
+          }
+        in
+          JpegStream.writeRows (w, cmyk32);
+          JpegStream.closeWriter w
+        end
+      val decCmyk = Jpeg.decodeFile pCmyk
+
+      val grayProf = Icc.sgrayProfile ()
+      val grayIccCs = Image.IccProfile {profile = grayProf, intent = Icc.RelativeColorimetric}
+      val grayIccImg = Image.fromBytes {
+        width = 16, height = 16, layout = Image.Gray8,
+        colorSpace = grayIccCs, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (256, fn _ => 0w128)
+      }
+      val pGray = OS.FileSys.tmpName () ^ ".sgray.jpg"
+      val () =
+        let
+          val w = JpegStream.openWriter {
+            path = pGray, width = 16, height = 16,
+            layout = Image.Gray8, colorSpace = grayIccCs,
+            options = Jpeg.defaultEncodeOptions
+          }
+        in
+          JpegStream.writeRows (w, grayIccImg);
+          JpegStream.closeWriter w
+        end
+      val grayInfo = Jpeg.inspectHeaderFile pGray
+    in
+      check ("non-interleaved 1-comp (2x2) DNL 16x8 matches normal SOF0 bit-for-bit",
+             Image.width imgDnl1c = 16 andalso Image.height imgDnl1c = 8
+             andalso Image.toCompactBytes imgNorm1c = bytes1c
+             andalso u8 (bytes1c, 0) = 128 andalso u8 (bytes1c, 8) = 138);
+      check ("non-interleaved 3-comp multi-scan DNL 16x8 matches normal SOF0 bit-for-bit",
+             Image.width imgDnl3c = 16 andalso Image.height imgDnl3c = 8
+             andalso Image.layout imgDnl3c = Image.Rgb8
+             andalso Image.toCompactBytes imgNorm3c = b3c
+             andalso Int.abs (u8 (b3c, 0) - 114) <= 2
+             andalso Int.abs (u8 (b3c, 1) - 132) <= 2
+             andalso Int.abs (u8 (b3c, 2) - 146) <= 2
+             andalso Int.abs (u8 (b3c, 24) - 124) <= 2);
+      check ("LinearGray Gray8 converts through sRGB transfer curve (~128, not ~55)",
+             decLinVal >= 120 andalso decLinVal <= 136);
+      check ("JpegStream.openWriter single 64-row strip (4 MCU rows) round-trips cleanly",
+             Image.width decP1 = 48 andalso Image.height decP1 = 64
+             andalso ImageConvert.psnr (rgb48, decP1) >= 35.0);
+      check ("JpegStream.openWriter unaligned strips [3,5,11,13] match single strip bit-for-bit",
+             Image.toCompactBytes decP2a = Image.toCompactBytes decP2b);
+      check ("JpegStream.openWriter CMYK8 single multi-MCU strip round-trips as Cmyk8",
+             Image.width decCmyk = 32 andalso Image.height decCmyk = 32
+             andalso Image.layout decCmyk = Image.Cmyk8);
+      check ("JpegStream.openWriter preserves Gray ICC profile",
+             case #icc (#metadata grayInfo) of
+               SOME p => Icc.toBytes p = Icc.toBytes grayProf
+             | NONE => false);
+      OS.FileSys.remove p1 handle _ => ();
+      OS.FileSys.remove p2a handle _ => ();
+      OS.FileSys.remove p2b handle _ => ();
+      OS.FileSys.remove pCmyk handle _ => ();
+      OS.FileSys.remove pGray handle _ => ()
+    end
+
   val tests =
     Test.describe "jpeg/markers"
       [Test.it "fill-bytes-and-byte-stuffing" testFillBytesAndByteStuffing,
        Test.it "restart-wraparound" testRestartWraparound,
        Test.it "dnl-marker" testDnlMarker,
-       Test.it "inspect-header-and-metadata" testInspectHeaderAndMetadata]
+       Test.it "inspect-header-and-metadata" testInspectHeaderAndMetadata,
+       Test.it "non-interleaved-dnl-linear-gray-and-stream" testNonInterleavedDnlLinearGrayAndStream]
 end
 
 structure JpegMarkersMain =

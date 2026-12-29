@@ -61,6 +61,7 @@ struct
     fStat : real,
     fPValue : real,
     jStatOpt : real option,
+    gmmWeightOpt : (RealVector.vector * RealVector.vector) option,
     alpha : real
   }
 
@@ -106,6 +107,8 @@ struct
     leverage : RealVector.vector,
     cov : RealVector.vector,
     covType : Regression.cov_type,
+    weighted : bool,
+    interceptMask : bool vector,
     rSquared : real,
     rSquaredWithin : real,
     fStat : real,
@@ -856,15 +859,14 @@ struct
         end)
     end
 
-  fun modelFStat (p : int, hasInt : bool, beta : RealVector.vector, cov : RealVector.vector,
-                  aliased : bool vector, xv : RealVector.vector, n : int, dfResid : int) : int * real * real =
+  fun modelFStatWithMask (p : int, skipMask : bool vector, beta : RealVector.vector, cov : RealVector.vector,
+                          aliased : bool vector, dfResid : int) : int * real * real =
     let
       val activeIdx =
         let
           fun collect (j, acc) =
             if j >= p then List.rev acc
-            else if Vector.sub (aliased, j) then collect (j + 1, acc)
-            else if hasInt andalso isColConstant (n, p, xv, j) then collect (j + 1, acc)
+            else if Vector.sub (aliased, j) orelse Vector.sub (skipMask, j) then collect (j + 1, acc)
             else collect (j + 1, j :: acc)
         in Vector.fromList (collect (0, [])) end
       val q = Vector.length activeIdx
@@ -886,6 +888,14 @@ struct
         in
           (q, fVal, pv)
         end
+    end
+
+  fun modelFStat (p : int, hasInt : bool, beta : RealVector.vector, cov : RealVector.vector,
+                  aliased : bool vector, xv : RealVector.vector, n : int, dfResid : int) : int * real * real =
+    let
+      val skipMask = Vector.tabulate (p, fn j => hasInt andalso isColConstant (n, p, xv, j))
+    in
+      modelFStatWithMask (p, skipMask, beta, cov, aliased, dfResid)
     end
 
   (* ---- IV Shared Preparation & Estimators ---- *)
@@ -1040,6 +1050,7 @@ struct
         fStat = fStat,
         fPValue = fPValue,
         jStatOpt = jStatOpt,
+        gmmWeightOpt = NONE,
         alpha = alpha
       }
     end
@@ -1143,8 +1154,18 @@ struct
       val bLiml = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = mzW1, b = mzW1, beta = 0.0, c = NONE}
       val aLimlS = T.fromRealVector ([m1Cols, m1Cols], symmetrize (m1Cols, T.toRealVector aLiml))
       val bLimlS = T.fromRealVector ([m1Cols, m1Cols], symmetrize (m1Cols, T.toRealVector bLiml))
-      val {values, ...} = L.eighGen {uplo = L.Lower, itype = L.AxEqLambdaBx} (aLimlS, bLimlS)
-      val kLiml = Real.max (1.0, Tensor.get (values, [0]))
+      (* Solve B v = mu A v instead of A v = lambda B v: since A = B + C >= B >= 0,
+         A stays SPD even when B = W1^T M_Z W1 is singular (e.g. structural error
+         lies in span of first-stage errors), giving kappa = 1 / max(mu). If A itself
+         is singular (exact noiseless fit or rank-deficient X caught below), kappa = 1. *)
+      val kLiml =
+        (let
+           val {values, ...} = L.eighGen {uplo = L.Lower, itype = L.AxEqLambdaBx} (bLimlS, aLimlS)
+           val muMax = RealVector.foldl Real.max 0.0 (T.toRealVector values)
+         in
+           if muMax > 1.0e~15 then Real.max (1.0, 1.0 / muMax) else 1.0
+         end)
+        handle TensorError.TensorError _ => 1.0
       val kVal =
         case fullerAlphaOpt of
           NONE => kLiml
@@ -1161,9 +1182,7 @@ struct
           StatsError.fail (StatsError.RankDeficient, "first-stage projected design matrix is rank-deficient")
         else ()
       val pxX = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = qzx, beta = 0.0, c = NONE}
-      val pxY = B.mv (qzT, qzy)
       val mzX = T.sub (xT, pxX)
-      val mzY = T.sub (yT, pxY)
       val xInstrT = T.sub (xT, T.mul (T.scalar D.f64 kVal, mzX))
       val xInstrV = T.toRealVector xInstrT
       val xtx = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = xT, b = xInstrT, beta = 0.0, c = NONE}
@@ -1359,7 +1378,6 @@ struct
                 fun gradCd (bt : T.f64) : T.f64 =
                   let
                     val bv = T.toRealVector bt
-                    val f0 = obj bt
                   in
                     T.fromRealVector ([p], RealVector.tabulate (p, fn j =>
                       let
@@ -1427,6 +1445,7 @@ struct
           fStat = #fStat fitBase,
           fPValue = #fPValue fitBase,
           jStatOpt = SOME jVal,
+          gmmWeightOpt = SOME (wFinal, T.toRealVector szx),
           alpha = alpha
         }
       end)
@@ -1435,8 +1454,54 @@ struct
     translateBoundary (fn () =>
       let
         val covNew =
-          computeCovMatrix (cov, #n fit, #nEff fit, #p fit, #rank fit, #dfResid fit, #sigma fit,
-                            #xInstr fit, #residUsed fit, #aliased fit, #bMat fit, #leverage fit)
+          case #gmmWeightOpt fit of
+            NONE =>
+              computeCovMatrix (cov, #n fit, #nEff fit, #p fit, #rank fit, #dfResid fit, #sigma fit,
+                                #xInstr fit, #residUsed fit, #aliased fit, #bMat fit, #leverage fit)
+          | SOME (wMatV, szxV) =>
+              let
+                val n = #n fit
+                val nEff = #nEff fit
+                val p = #p fit
+                val lTotal = #lTotal fit
+                val sqWOpt = Option.map (RealVector.map Math.sqrt) (#weights fit)
+                val zUsed = case sqWOpt of NONE => #zFull fit | SOME sqW => scaleMatRows (n, lTotal, #zFull fit, sqW)
+                val res = #residUsed fit
+                val om =
+                  case cov of
+                    Regression.CovClassical =>
+                      let
+                        val s2 = RealVector.foldl (fn (e, acc) => acc + e * e) 0.0 res / Real.fromInt (Int.max (1, nEff))
+                        val zT = T.fromRealVector ([n, lTotal], zUsed)
+                        val ztz = T.toRealVector (B.gemm {transA = B.Trans, transB = B.NoTrans,
+                                                          alpha = s2 / Real.fromInt n, a = zT, b = zT, beta = 0.0, c = NONE})
+                      in symmetrize (lTotal, ztz) end
+                  | _ =>
+                      let
+                        val (rZ, _) = orthonormalBasis (n, lTotal, zUsed)
+                        val zAliased = Vector.tabulate (lTotal, fn _ => false)
+                        val zLev = RealVector.tabulate (n, fn _ => 0.0)
+                        val meat = computeMeat (cov, n, nEff, lTotal, rZ, Int.max (1, nEff - p), zUsed, res, zAliased, zLev)
+                        val scaled = RealVector.map (fn v => v / Real.fromInt n) meat
+                      in
+                        case cov of
+                          Regression.CovCluster2 _ => clipPsd (lTotal, scaled)
+                        | _ => scaled
+                      end
+                val wT = T.fromRealVector ([lTotal, lTotal], wMatV)
+                val szxT = T.fromRealVector ([lTotal, p], szxV)
+                val omT = T.fromRealVector ([lTotal, lTotal], om)
+                val wszx = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = wT, b = szxT, beta = 0.0, c = NONE}
+                val hGmm = symmetrize (p, T.toRealVector (B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = szxT, b = wszx, beta = 0.0, c = NONE}))
+                val hInvT = T.fromRealVector ([p, p], invertSpdOrSym (p, hGmm))
+                val mid = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0,
+                                  a = wszx,
+                                  b = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = omT, b = wszx, beta = 0.0, c = NONE},
+                                  beta = 0.0, c = NONE}
+                val sand = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0 / Real.fromInt n,
+                                   a = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = hInvT, b = mid, beta = 0.0, c = NONE},
+                                   b = hInvT, beta = 0.0, c = NONE}
+              in symmetrize (p, T.toRealVector sand) end
         val hasInt = hasConstantCol (#n fit, #p fit, #x fit, #aliased fit)
         val (_, fStat, fPValue) =
           modelFStat (#p fit, hasInt, #beta fit, covNew, #aliased fit, #x fit, #n fit, #dfResid fit)
@@ -1451,7 +1516,7 @@ struct
           covType = cov, fitted = #fitted fit, resid = #resid fit, residUsed = #residUsed fit,
           leverage = #leverage fit, sigma = #sigma fit, rSquared = #rSquared fit,
           adjRSquared = #adjRSquared fit, fStat = fStat, fPValue = fPValue,
-          jStatOpt = #jStatOpt fit, alpha = #alpha fit
+          jStatOpt = #jStatOpt fit, gmmWeightOpt = #gmmWeightOpt fit, alpha = #alpha fit
         }
       end)
 
@@ -1493,7 +1558,6 @@ struct
                   end
               end
         val zeTildeV = T.toRealVector zeTilde
-        val xdTildeV = T.toRealVector xdTilde
         val (rZ2, q2V) = orthonormalBasisWithScale (n, lExcl, zeTildeV, SOME (colL2Norms (n, lExcl, ze)))
         val () =
           if rZ2 < kEndog then
@@ -1502,20 +1566,18 @@ struct
         val q2T = T.fromRealVector ([n, rZ2], q2V)
         val q2x = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = q2T, b = xdTilde, beta = 0.0, c = NONE}
         val xHat2 = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = q2T, b = q2x, beta = 0.0, c = NONE}
-        val vMat = T.sub (xdTilde, xHat2)
-        val vTv = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0 / Real.fromInt df2, a = vMat, b = vMat, beta = 0.0, c = NONE}
+        val vResidMat = T.sub (xdTilde, xHat2)
+        val vTv = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0 / Real.fromInt df2, a = vResidMat, b = vResidMat, beta = 0.0, c = NONE}
         val xHatTxHat = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = xHat2, b = xHat2, beta = 0.0, c = NONE}
         val aCd = T.fromRealVector ([kEndog, kEndog], symmetrize (kEndog, T.toRealVector xHatTxHat))
         val bCd = T.fromRealVector ([kEndog, kEndog], symmetrize (kEndog, T.toRealVector vTv))
         val {values = cdEigs, ...} = L.eighGen {uplo = L.Lower, itype = L.AxEqLambdaBx} (aCd, bCd)
-        val craggDonaldF = Real.max (0.0, T.get (cdEigs, [0]) / Real.fromInt lExcl)
+        val craggDonaldF = Real.max (0.0, T.get (cdEigs, [0]) / Real.fromInt rZ2)
 
         (* Per-endogenous first-stage regressions on Z_full *)
         val zFullV = case sqWOpt of NONE => #zFull fit | SOME sqW => scaleMatRows (n, lTotal, #zFull fit, sqW)
         val fsF = RealArray.array (kEndog, 0.0)
         val fsP = RealArray.array (kEndog, 1.0)
-        val piExclCols = RealArray.array (lExcl * kEndog, 0.0)
-        val vFullArr = RealArray.array (n * kEndog, 0.0)
         val () =
           let
             fun runEndog j =
@@ -1528,97 +1590,88 @@ struct
                   val covPi = computeCovMatrix (#covType fit, n, nEff, lTotal, #rank sol, df2,
                                                 Math.sqrt (Real.max (0.0, sigma2)), zFullV, #resid sol,
                                                 #aliased sol, #bMat sol, #leverage sol)
-                  val exclIdx = Vector.tabulate (lExcl, fn a => kExog + a)
-                  val bExcl = RealVector.tabulate (lExcl, fn a => RealVector.sub (#beta sol, Vector.sub (exclIdx, a)))
-                  val vExcl = RealVector.tabulate (lExcl * lExcl, fn idx =>
-                    let val a = Vector.sub (exclIdx, idx div lExcl) val b = Vector.sub (exclIdx, idx mod lExcl)
-                    in RealVector.sub (covPi, a * lTotal + b) end)
-                  val w =
+                  val exclIdx =
                     let
-                      val s = solveSymLinear (lExcl, vExcl, bExcl)
-                      fun dot (a, acc) = if a >= lExcl then acc else dot (a + 1, acc + RealVector.sub (bExcl, a) * RealVector.sub (s, a))
-                    in Real.max (0.0, dot (0, 0.0)) end
-                  val fVal = w / Real.fromInt lExcl
-                  val pVal = Dist.sf (Dist.FisherF {df1 = Real.fromInt lExcl, df2 = Real.fromInt df2}) fVal
+                      fun collect (a, acc) =
+                        if a >= lExcl then Vector.fromList (List.rev acc)
+                        else if Vector.sub (#aliased sol, kExog + a) then collect (a + 1, acc)
+                        else collect (a + 1, (kExog + a) :: acc)
+                    in collect (0, []) end
+                  val nExclAct = Vector.length exclIdx
+                  val (fVal, pVal) =
+                    if nExclAct = 0 then (0.0, 1.0)
+                    else
+                      let
+                        val bExcl = RealVector.tabulate (nExclAct, fn a => RealVector.sub (#beta sol, Vector.sub (exclIdx, a)))
+                        val vExcl = RealVector.tabulate (nExclAct * nExclAct, fn idx =>
+                          let val a = Vector.sub (exclIdx, idx div nExclAct) val b = Vector.sub (exclIdx, idx mod nExclAct)
+                          in RealVector.sub (covPi, a * lTotal + b) end)
+                        val w =
+                          let
+                            val s = solveSymLinear (nExclAct, vExcl, bExcl)
+                            fun dot (a, acc) = if a >= nExclAct then acc else dot (a + 1, acc + RealVector.sub (bExcl, a) * RealVector.sub (s, a))
+                          in Real.max (0.0, dot (0, 0.0)) end
+                        val fv = w / Real.fromInt nExclAct
+                        val pv = Dist.sf (Dist.FisherF {df1 = Real.fromInt nExclAct, df2 = Real.fromInt df2}) fv
+                      in (fv, pv) end
                 in
                   RealArray.update (fsF, j, fVal);
                   RealArray.update (fsP, j, pVal);
-                  let
-                    fun fillPi a =
-                      if a >= lExcl then ()
-                      else (RealArray.update (piExclCols, a * kEndog + j, RealVector.sub (bExcl, a)); fillPi (a + 1))
-                    fun fillV i =
-                      if i >= n then ()
-                      else (RealArray.update (vFullArr, i * kEndog + j, RealVector.sub (#resid sol, i)); fillV (i + 1))
-                  in fillPi 0; fillV 0 end;
                   runEndog (j + 1)
                 end
           in runEndog 0 end
 
-        (* Kleibergen-Paap rk Wald F *)
+        (* Kleibergen-Paap rk Wald F using orthonormal excluded-instrument basis Q2 (handles collinear Z2) *)
         val kpF =
           if kEndog = 1 then RealArray.sub (fsF, 0)
           else
             let
-              (* General kEndog >= 2 KP rk Wald F *)
-              val zTz = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = zeTilde, b = zeTilde, beta = 0.0, c = NONE}
-              val zTx = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = zeTilde, b = xdTilde, beta = 0.0, c = NONE}
-              val piMat = L.solve (T.fromRealVector ([lExcl, lExcl], symmetrize (lExcl, T.toRealVector zTz)), zTx)
+              (* With orthonormal Q2 ([n, rZ2]), G = Q2^T Q2 = I and Pi = Q2^T xdTilde = q2x *)
               val xTx = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = xdTilde, b = xdTilde, beta = 0.0, c = NONE}
-              val {values = zEigs, vectors = zVecs} = L.eigh {uplo = L.Lower} (T.fromRealVector ([lExcl, lExcl], symmetrize (lExcl, T.toRealVector zTz)))
               val {values = xEigs, vectors = xVecs} = L.eigh {uplo = L.Lower} (T.fromRealVector ([kEndog, kEndog], symmetrize (kEndog, T.toRealVector xTx)))
-              fun sqrtMat (dim, evals, vecs) =
-                let
-                  val d = T.fromRealVector ([1, dim], RealVector.map (fn ev => Math.sqrt (Real.max (1.0e~14, ev))) (T.toRealVector evals))
-                  val sc = T.mul (vecs, d)
-                in B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = sc, b = vecs, beta = 0.0, c = NONE} end
               fun invSqrtMat (dim, evals, vecs) =
                 let
                   val d = T.fromRealVector ([1, dim], RealVector.map (fn ev => 1.0 / Math.sqrt (Real.max (1.0e~14, ev))) (T.toRealVector evals))
                   val sc = T.mul (vecs, d)
                 in B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = sc, b = vecs, beta = 0.0, c = NONE} end
-              val gSqrt = sqrtMat (lExcl, zEigs, zVecs)
               val fInvSqrt = invSqrtMat (kEndog, xEigs, xVecs)
-              val gInvSqrt = invSqrtMat (lExcl, zEigs, zVecs)
-              val theta = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0,
-                                  a = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = gSqrt, b = piMat, beta = 0.0, c = NONE},
-                                  b = fInvSqrt, beta = 0.0, c = NONE}
-              val {u, s, vh} = L.svd {mode = L.SvdFull, algo = L.SvdBidiagQr} theta
+              val theta = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = q2x, b = fInvSqrt, beta = 0.0, c = NONE}
+              val {u, vh, ...} = L.svd {mode = L.SvdFull, algo = L.SvdBidiagQr} theta
               val qRank = kEndog - 1
-              val aPerp = T.slice (u, [T.All, T.Range {start = SOME qRank, stop = SOME lExcl, step = SOME 1}])
-              val vMat = T.transpose2d vh
-              val bPerp = T.slice (vMat, [T.All, T.Range {start = SOME qRank, stop = SOME kEndog, step = SOME 1}])
-              val lamMat = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0,
+              val aPerp = T.slice (u, [T.All, T.Range {start = SOME qRank, stop = SOME rZ2, step = SOME 1}])
+              val svdV = T.transpose2d vh
+              val bPerp = T.slice (svdV, [T.All, T.Range {start = SOME qRank, stop = SOME kEndog, step = SOME 1}])
+              val lamMat = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0,
                                    a = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = aPerp, b = theta, beta = 0.0, c = NONE},
                                    b = bPerp, beta = 0.0, c = NONE}
               val lamVec = T.toRealVector lamMat
-              val mDim = lExcl - qRank
-              (* Project residuals on Z_excl_tilde via Kronecker structure *)
-              val za = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0,
-                               a = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = zeTilde, b = gInvSqrt, beta = 0.0, c = NONE},
-                               b = aPerp, beta = 0.0, c = NONE}
+              val mDim = rZ2 - qRank
+              val za = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = q2T, b = aPerp, beta = 0.0, c = NONE}
               val vb = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0,
-                               a = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = vMat, b = fInvSqrt, beta = 0.0, c = NONE},
+                               a = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = vResidMat, b = fInvSqrt, beta = 0.0, c = NONE},
                                b = bPerp, beta = 0.0, c = NONE}
               val zaV = T.toRealVector za
               val vbV = T.toRealVector vb
-              (* Score per obs i is (vb_i otimes za_i) = vector of length mDim *)
-              val sMat = RealVector.tabulate (n * mDim, fn idx =>
-                let val i = idx div mDim val m = idx mod mDim
-                in RealVector.sub (zaV, i * mDim + m) * RealVector.sub (vbV, i) end)
-              val sAliased = Vector.tabulate (mDim, fn _ => false)
-              val sLev = RealVector.tabulate (n, fn _ => 0.0)
-              val meat =
+              val rkStat =
                 case #covType fit of
                   Regression.CovClassical =>
-                    let val st = T.fromRealVector ([n, mDim], sMat)
-                    in T.toRealVector (B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = st, b = st, beta = 0.0, c = NONE}) end
-                | ct => computeMeat (ct, n, nEff, mDim, mDim, df2, sMat, RealVector.tabulate (n, fn _ => 1.0), sAliased, sLev)
-              val solLam = solveSymLinear (mDim, meat, lamVec)
-              fun dot (i, acc) = if i >= mDim then acc else dot (i + 1, acc + RealVector.sub (lamVec, i) * RealVector.sub (solLam, i))
-              val rkStat = Real.max (0.0, dot (0, 0.0))
-              val adj = Real.fromInt df2 / (Real.fromInt lExcl * Real.fromInt (Int.max (1, nEff - 1)))
-            in rkStat * adj end
+                    let
+                      val sig2Vb = RealVector.foldl (fn (v, acc) => acc + v * v) 0.0 vbV / Real.fromInt df2
+                      val lamNorm2 = RealVector.foldl (fn (v, acc) => acc + v * v) 0.0 lamVec
+                    in if sig2Vb > 0.0 then lamNorm2 / sig2Vb else 0.0 end
+                | ct =>
+                    let
+                      val sMat = RealVector.tabulate (n * mDim, fn idx =>
+                        let val i = idx div mDim val m = idx mod mDim
+                        in RealVector.sub (zaV, i * mDim + m) * RealVector.sub (vbV, i) end)
+                      val sAliased = Vector.tabulate (mDim, fn _ => false)
+                      val sLev = RealVector.tabulate (n, fn _ => 0.0)
+                      val meatRaw = computeMeat (ct, n, nEff, mDim, mDim, df2, sMat, RealVector.tabulate (n, fn _ => 1.0), sAliased, sLev)
+                      val meat = case ct of Regression.CovCluster2 _ => clipPsd (mDim, meatRaw) | _ => meatRaw
+                      val solLam = solveSymLinear (mDim, meat, lamVec)
+                      fun dot (i, acc) = if i >= mDim then acc else dot (i + 1, acc + RealVector.sub (lamVec, i) * RealVector.sub (solLam, i))
+                    in Real.max (0.0, dot (0, 0.0)) end
+            in rkStat / Real.fromInt rZ2 end
       in
         {
           firstStageF = RealArray.vector fsF,
@@ -1662,13 +1715,18 @@ struct
                       val pv = Dist.sf (Dist.ChiSquare {df = Real.fromInt df}) stat
                     in {stat = stat, df = df, pValue = pv} end
                 | ct =>
-                    (* Wooldridge (1995) robust overidentification score test *)
+                    (* Wooldridge (1995) robust overidentification score test using U_perp in col(Z) orthogonal to P_Z X *)
                     let
                       val lExcl = #lExcl fit
                       val p = #p fit
-                      val xInstr = #xInstr fit
+                      val xUsed = case sqWOpt of NONE => #x fit | SOME sqW => scaleMatRows (n, p, #x fit, sqW)
                       val zeUsed = case sqWOpt of NONE => #zExcl fit | SOME sqW => scaleMatRows (n, lExcl, #zExcl fit, sqW)
-                      val (rX, qxV) = orthonormalBasis (n, p, xInstr)
+                      val (rZ, qzV) = orthonormalBasis (n, lTotal, zUsed)
+                      val qzT = T.fromRealVector ([n, rZ], qzV)
+                      val xT = T.fromRealVector ([n, p], xUsed)
+                      val qzx = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = xT, beta = 0.0, c = NONE}
+                      val xHatV = T.toRealVector (B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = qzx, beta = 0.0, c = NONE})
+                      val (rX, qxV) = orthonormalBasis (n, p, xHatV)
                       val qxT = T.fromRealVector ([n, rX], qxV)
                       val zeT = T.fromRealVector ([n, lExcl], zeUsed)
                       val qxZe = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = qxT, b = zeT, beta = 0.0, c = NONE}
@@ -1680,9 +1738,8 @@ struct
                       if dfUse <= 0 then {stat = 0.0, df = 0, pValue = 1.0}
                       else
                         let
-                          (* Use first dfUse linearly independent columns via SVD/QR of zPerp *)
-                          val {u, s, ...} = L.svd {mode = L.SvdReduced, algo = L.SvdBidiagQr} zPerpT
-                          val uSub = T.slice (u, [T.All, T.Range {start = SOME 0, stop = SOME dfUse, step = SOME 1}])
+                          val uSub = T.slice (T.fromRealVector ([n, rPerp], qPerpV),
+                                              [T.All, T.Range {start = SOME 0, stop = SOME dfUse, step = SOME 1}])
                           val uV = T.toRealVector uSub
                           val eT = T.fromRealVector ([n], eUsed)
                           val sumG = T.toRealVector (B.mv (T.transpose2d uSub, eT))
@@ -1705,7 +1762,6 @@ struct
         val n = #n fit
         val nEff = #nEff fit
         val p = #p fit
-        val kExog = #kExog fit
         val kEndog = #kEndog fit
         val lTotal = #lTotal fit
         val sqWOpt = Option.map (RealVector.map Math.sqrt) (#weights fit)
@@ -1856,6 +1912,10 @@ struct
             let
               val (_, lZ, zv) = checkMat2D ("instruments", zTen, SOME n0)
               val (rZ, qzV) = orthonormalBasis (n0, lZ, zv)
+              val () =
+                if rZ = 0 then
+                  StatsError.fail (StatsError.RankDeficient, "instruments matrix has zero rank")
+                else ()
               val qzT = T.fromRealVector ([n0, rZ], qzV)
               val xp = Vector.tabulate (mEq, fn m =>
                 let
@@ -2563,8 +2623,14 @@ struct
               val tolScaled = tol * vScale
               fun cgLoop (it, rhoPrev) =
                 let
-                  val rCur = RealArray.vector rArr
-                  val maxR = RealVector.foldl (fn (a, m) => Real.max (m, Real.abs a)) 0.0 rCur
+                  val maxR =
+                    let
+                      fun scan (i, mx) =
+                        if i >= n then mx
+                        else if RealVector.sub (wVec, i) > 0.0 then
+                          scan (i + 1, Real.max (mx, Real.abs (RealArray.sub (rArr, i))))
+                        else scan (i + 1, mx)
+                    in scan (0, 0.0) end
                 in
                   if maxR <= tolScaled orelse rhoPrev <= 0.0 then ()
                   else if it >= maxIter then
@@ -2642,13 +2708,16 @@ struct
         val sigma = Math.sqrt (#rss sol / Real.fromInt dfResid)
         val cov = computeCovMatrix (covType, n, nEff, p, #rank sol, dfResid, sigma, xUsed, #resid sol, aliased, #bMat sol, #leverage sol)
 
-        (* Recover fixed effects via alternating projections on u = y - X * beta *)
+        (* Recover fixed effects via alternating projections on u = y - X * beta using unweighted residuals *)
         val beta = #beta sol
         val xb = RealVector.tabulate (n, fn i =>
           let fun dot (j, acc) = if j >= p then acc else dot (j + 1, acc + RealVector.sub (xv, i * p + j) * RealVector.sub (beta, j))
           in dot (0, 0.0) end)
         val uVec = RealVector.tabulate (n, fn i => RealVector.sub (yv, i) - RealVector.sub (xb, i))
-        val feRes = RealVector.tabulate (n, fn i => RealVector.sub (uVec, i) - RealVector.sub (#resid sol, i))
+        val residUnweighted = RealVector.tabulate (n, fn i =>
+          let fun dot (j, acc) = if j >= p then acc else dot (j + 1, acc + RealVector.sub (xDm, i * p + j) * RealVector.sub (beta, j))
+          in RealVector.sub (yDm, i) - dot (0, 0.0) end)
+        val feRes = RealVector.tabulate (n, fn i => RealVector.sub (uVec, i) - RealVector.sub (residUnweighted, i))
         val feEsts =
           let
             val alphas = Vector.tabulate (kFe, fn k => RealArray.array (Vector.sub (groupCounts, k), 0.0))
@@ -2673,13 +2742,17 @@ struct
                 fun rLoop i = if i >= n then () else (RealArray.update (remArr, i, RealArray.sub (remArr, i) - RealVector.sub (delta, Vector.sub (ck, i))); rLoop (i + 1))
               in aLoop 0; rLoop 0 end
             fun sweep it =
-              if it >= (if kFe = 1 then 1 else 200) then ()
+              if it >= (if kFe = 1 then 1 else Int.max (200, maxIter)) then ()
               else
                 let
                   fun dims k = if k >= kFe then () else (updateK k; dims (k + 1))
                   val () = dims 0
                   val maxRem =
-                    let fun mx (i, m) = if i >= n then m else mx (i + 1, Real.max (m, Real.abs (RealArray.sub (remArr, i))))
+                    let
+                      fun mx (i, m) =
+                        if i >= n then m
+                        else if RealVector.sub (wVec, i) > 0.0 then mx (i + 1, Real.max (m, Real.abs (RealArray.sub (remArr, i))))
+                        else mx (i + 1, m)
                     in mx (0, 0.0) end
                 in if maxRem <= 1.0e~11 then () else sweep (it + 1) end
           in
@@ -2687,10 +2760,9 @@ struct
             Vector.map RealArray.vector alphas
           end
 
-        val fittedFull = RealVector.tabulate (n, fn i => RealVector.sub (yv, i) - (RealVector.sub (uVec, i) - RealVector.sub (feRes, i)))
-        val residFull = RealVector.tabulate (n, fn i => RealVector.sub (yv, i) - RealVector.sub (fittedFull, i))
-        val residUsed =
-          case wInfo of NONE => residFull | SOME (_, sqW, _) => scaleVecElems (n, residFull, sqW)
+        val fittedFull = RealVector.tabulate (n, fn i => RealVector.sub (yv, i) - RealVector.sub (residUnweighted, i))
+        val residFull = residUnweighted
+        val residUsed = #resid sol
         val tssWithin = wDot (yDm, yDm)
         val yMean =
           let fun s (i, acc) = if i >= n then acc / totalW else s (i + 1, acc + RealVector.sub (wVec, i) * RealVector.sub (yv, i))
@@ -2724,6 +2796,8 @@ struct
           leverage = #leverage sol,
           cov = cov,
           covType = covType,
+          weighted = Option.isSome wInfo,
+          interceptMask = Vector.tabulate (p, fn _ => false),
           rSquared = rSqTotal,
           rSquaredWithin = rSqWithin,
           fStat = fStat,
@@ -2857,7 +2931,8 @@ struct
         val rSqWithin = if tssWithin > 0.0 then 1.0 - rssWithinVal / tssWithin else 0.0
 
         val hasInt = hasConstantCol (n, p, xv, #aliased solRe)
-        val (_, fStat, fPValue) = modelFStat (p, hasInt, beta, cov, #aliased solRe, xv, n, dfResid)
+        val intMask = Vector.tabulate (p, fn j => hasInt andalso isColConstant (n, p, xv, j))
+        val (_, fStat, fPValue) = modelFStatWithMask (p, intMask, beta, cov, #aliased solRe, dfResid)
         val rho = if sigmaU2 + sigmaA2 > 0.0 then sigmaA2 / (sigmaU2 + sigmaA2) else 0.0
       in
         {
@@ -2866,6 +2941,8 @@ struct
           xUsed = xStar, residUsed = #resid solRe, fitted = fittedOrig, resid = residOrig,
           fixedEffects = Vector.fromList [], featureNames = fNames, beta = beta, aliased = #aliased solRe,
           bMat = #bMat solRe, leverage = #leverage solRe, cov = cov, covType = covType,
+          weighted = false,
+          interceptMask = intMask,
           rSquared = rSqTotal, rSquaredWithin = rSqWithin, fStat = fStat, fPValue = fPValue,
           sigma = sigma, sigmaU = SOME (Math.sqrt sigmaU2), sigmaA = SOME (Math.sqrt sigmaA2),
           rho = SOME rho, alpha = alpha
@@ -2962,7 +3039,9 @@ struct
           dfAbsorbed = 0, dfResid = dfResid, xUsed = dx, residUsed = #resid sol,
           fitted = #fitted sol, resid = #resid sol, fixedEffects = Vector.fromList [],
           featureNames = fNames, beta = #beta sol, aliased = #aliased sol, bMat = #bMat sol,
-          leverage = #leverage sol, cov = cov, covType = covTypeEff, rSquared = rSq,
+          leverage = #leverage sol, cov = cov, covType = covTypeEff,
+          weighted = false,
+          interceptMask = Vector.tabulate (p, fn _ => false), rSquared = rSq,
           rSquaredWithin = rSq, fStat = fStat, fPValue = fPValue, sigma = sigma,
           sigmaU = NONE, sigmaA = NONE, rho = NONE, alpha = alpha
         }
@@ -3010,19 +3089,20 @@ struct
         val sigma = Math.sqrt (#rss sol / Real.fromInt dfResid)
         val cov = computeCovMatrix (covType, nEnt, nEnt, p, #rank sol, dfResid, sigma, xMeans, #resid sol, #aliased sol, #bMat sol, #leverage sol)
         val hasInt = hasConstantCol (nEnt, p, xMeans, #aliased sol)
+        val intMask = Vector.tabulate (p, fn j => hasInt andalso isColConstant (nEnt, p, xMeans, j))
         val yMeanAll = RealVector.foldl (op +) 0.0 yMeans / Real.fromInt nEnt
         val tss =
           if hasInt then RealVector.foldl (fn (v, acc) => let val d = v - yMeanAll in acc + d * d end) 0.0 yMeans
           else RealVector.foldl (fn (v, acc) => acc + v * v) 0.0 yMeans
         val rSq = if tss > 0.0 then 1.0 - #rss sol / tss else 0.0
-        val (_, fStat, fPValue) = modelFStat (p, hasInt, #beta sol, cov, #aliased sol, xMeans, nEnt, dfResid)
+        val (_, fStat, fPValue) = modelFStatWithMask (p, intMask, #beta sol, cov, #aliased sol, dfResid)
       in
         {
           method = "Panel-Between", n = nEnt, nEff = nEnt, nEntities = nEnt, p = p, rank = #rank sol,
           dfAbsorbed = 0, dfResid = dfResid, xUsed = xMeans, residUsed = #resid sol,
           fitted = #fitted sol, resid = #resid sol, fixedEffects = Vector.fromList [],
           featureNames = fNames, beta = #beta sol, aliased = #aliased sol, bMat = #bMat sol,
-          leverage = #leverage sol, cov = cov, covType = covType, rSquared = rSq,
+          leverage = #leverage sol, cov = cov, covType = covType, weighted = false, interceptMask = intMask, rSquared = rSq,
           rSquaredWithin = rSq, fStat = fStat, fPValue = fPValue, sigma = sigma,
           sigmaU = NONE, sigmaA = NONE, rho = NONE, alpha = alpha
         }
@@ -3034,9 +3114,9 @@ struct
         val covNew =
           computeCovMatrix (cov, #n fit, #nEff fit, #p fit, #rank fit, #dfResid fit, #sigma fit,
                             #xUsed fit, #residUsed fit, #aliased fit, #bMat fit, #leverage fit)
-        val hasInt = hasConstantCol (#n fit, #p fit, #xUsed fit, #aliased fit)
+        val intMask = #interceptMask fit
         val (_, fStat, fPValue) =
-          modelFStat (#p fit, hasInt, #beta fit, covNew, #aliased fit, #xUsed fit, #n fit, #dfResid fit)
+          modelFStatWithMask (#p fit, intMask, #beta fit, covNew, #aliased fit, #dfResid fit)
       in
         {
           method = #method fit, n = #n fit, nEff = #nEff fit, nEntities = #nEntities fit, p = #p fit,
@@ -3044,7 +3124,7 @@ struct
           xUsed = #xUsed fit, residUsed = #residUsed fit, fitted = #fitted fit, resid = #resid fit,
           fixedEffects = #fixedEffects fit, featureNames = #featureNames fit, beta = #beta fit,
           aliased = #aliased fit, bMat = #bMat fit, leverage = #leverage fit, cov = covNew,
-          covType = cov, rSquared = #rSquared fit, rSquaredWithin = #rSquaredWithin fit,
+          covType = cov, weighted = #weighted fit, interceptMask = intMask, rSquared = #rSquared fit, rSquaredWithin = #rSquaredWithin fit,
           fStat = fStat, fPValue = fPValue, sigma = #sigma fit, sigmaU = #sigmaU fit,
           sigmaA = #sigmaA fit, rho = #rho fit, alpha = #alpha fit
         }
@@ -3201,33 +3281,99 @@ struct
         val d = RealVector.tabulate (q, fn a =>
           let val j = Vector.sub (idx, a)
           in RealVector.sub (#beta feFit, j) - RealVector.sub (#beta reFit, j) end)
-        val vDiff = RealVector.tabulate (q * q, fn k =>
+        fun extractSub (mat : RealVector.vector) : RealVector.vector =
+          RealVector.tabulate (q * q, fn k =>
+            let
+              val a = Vector.sub (idx, k div q)
+              val b = Vector.sub (idx, k mod q)
+            in RealVector.sub (mat, a * p + b) end)
+        (* Evaluate Hausman statistic on equilibrated difference D (V_FE - V_RE) D,
+           making both the eigenvalue tolerance and quadratic form invariant to
+           arbitrary per-column predictor rescaling. *)
+        fun evalDiff (vFe : RealVector.vector, vRe : RealVector.vector) =
           let
-            val a = Vector.sub (idx, k div q)
-            val b = Vector.sub (idx, k mod q)
-          in
-            RealVector.sub (#cov feFit, a * p + b) - RealVector.sub (#cov reFit, a * p + b)
-          end)
-        val {values, vectors} = L.eigh {uplo = L.Lower} (T.fromRealVector ([q, q], symmetrize (q, vDiff)))
-        val evals = T.toRealVector values
-        val maxEig = RealVector.foldl Real.max 0.0 evals
-        val tol = Real.max (1.0e~10, maxEig * 1.0e~10)
-        val vecV = T.toRealVector vectors
-        fun sumStat (k, dfCnt, acc) =
-          if k >= q then (dfCnt, acc)
-          else
-            let val ev = RealVector.sub (evals, k)
-            in
-              if ev <= tol then sumStat (k + 1, dfCnt, acc)
+            val scales = RealVector.tabulate (q, fn a =>
+              let
+                val cFe = Real.abs (RealVector.sub (vFe, a * q + a))
+                val cRe = Real.abs (RealVector.sub (vRe, a * q + a))
+                val m = Real.max (cFe, cRe)
+              in if m > 0.0 then Math.sqrt m else 1.0 end)
+            val vEq = symmetrize (q, RealVector.tabulate (q * q, fn k =>
+              let
+                val a = k div q
+                val b = k mod q
+              in
+                (RealVector.sub (vFe, k) - RealVector.sub (vRe, k))
+                / RealVector.sub (scales, a)
+                / RealVector.sub (scales, b)
+              end))
+            val dEq = RealVector.tabulate (q, fn a =>
+              RealVector.sub (d, a) / RealVector.sub (scales, a))
+            val {values, vectors} = L.eigh {uplo = L.Lower} (T.fromRealVector ([q, q], vEq))
+            val evals = T.toRealVector values
+            val maxEig = RealVector.foldl Real.max 0.0 evals
+            val minEig = RealVector.foldl Real.min Real.posInf evals
+            val tol = 1.0e~10 * Real.max (1.0, maxEig)
+            val vecV = T.toRealVector vectors
+            fun sumStat (k, dfCnt, acc) =
+              if k >= q then (dfCnt, acc)
               else
-                let
-                  fun proj (a, s) =
-                    if a >= q then s
-                    else proj (a + 1, s + RealVector.sub (vecV, a * q + k) * RealVector.sub (d, a))
-                  val pd = proj (0, 0.0)
-                in sumStat (k + 1, dfCnt + 1, acc + (pd * pd) / ev) end
-            end
-        val (dfH, stat) = sumStat (0, 0, 0.0)
+                let val ev = RealVector.sub (evals, k)
+                in
+                  if ev <= tol then sumStat (k + 1, dfCnt, acc)
+                  else
+                    let
+                      fun proj (a, s) =
+                        if a >= q then s
+                        else proj (a + 1, s + RealVector.sub (vecV, a * q + k) * RealVector.sub (dEq, a))
+                      val pd = proj (0, 0.0)
+                    in sumStat (k + 1, dfCnt + 1, acc + (pd * pd) / ev) end
+                end
+            val (dfCnt, st) = sumStat (0, 0, 0.0)
+          in
+            {minEig = minEig, tol = tol, df = dfCnt, stat = st}
+          end
+        val vFeRaw = extractSub (#cov feFit)
+        val vReRaw = extractSub (#cov reFit)
+        val rawRes = evalDiff (vFeRaw, vReRaw)
+        (* Under classical errors, V_FE - V_RE can fail to be PSD in finite samples
+           (especially under H1 where sigma_RE^2 > sigma_FE^2) solely because FE and RE
+           plug in different scalar estimates of sigma_u^2. Fall back to the common
+           consistent disturbance variance (Stata sigmaless: sigma_FE^2 * (B_FE - B_RE)),
+           which is guaranteed PSD for 1-way FE vs RE. *)
+        val res =
+          if #minEig rawRes >= ~(#tol rawRes) andalso #df rawRes > 0 then rawRes
+          else
+            case (#covType feFit, #covType reFit) of
+              (Regression.CovClassical, Regression.CovClassical) =>
+                if not (#weighted feFit) andalso not (#weighted reFit) andalso #sigma feFit > 0.0 then
+                  let
+                    val sigFe = #sigma feFit
+                    val s2 = sigFe * sigFe
+                    val vFeC = RealVector.map (fn v => s2 * v) (extractSub (#bMat feFit))
+                    val vReC = RealVector.map (fn v => s2 * v) (extractSub (#bMat reFit))
+                    val commonRes = evalDiff (vFeC, vReC)
+                  in
+                    if #df commonRes > 0 then commonRes else rawRes
+                  end
+                else
+                  (case #sigmaU reFit of
+                     SOME sU =>
+                       if sU > 0.0 then
+                         let
+                           val s2U = sU * sU
+                           val vReC = RealVector.map (fn v => s2U * v) (extractSub (#bMat reFit))
+                           val commonRes = evalDiff (vFeRaw, vReC)
+                         in
+                           if #df commonRes > 0 andalso (#df rawRes = 0 orelse #minEig commonRes >= ~(#tol commonRes)) then
+                             commonRes
+                           else rawRes
+                         end
+                       else rawRes
+                   | NONE => rawRes)
+            | _ => rawRes
+        val dfH = #df res
+        val stat = #stat res
         val () = if dfH = 0 then StatsError.fail (StatsError.SingularMatrix, "Hausman variance difference matrix has no positive eigenvalues") else ()
         val pv = Dist.sf (Dist.ChiSquare {df = Real.fromInt dfH}) stat
       in
@@ -3265,9 +3411,15 @@ struct
         val order = sortIndicesBy (n, fn (i, j) =>
           let val ei = Vector.sub (eIds, i) val ej = Vector.sub (eIds, j)
           in if Int64.< (ei, ej) then true else if Int64.> (ei, ej) then false else Int64.<= (Vector.sub (tIds, i), Vector.sub (tIds, j)) end)
-        val minT = Int64.toInt (Vector.foldl Int64.min (Vector.sub (tIds, 0)) tIds)
-        val maxT = Int64.toInt (Vector.foldl Int64.max (Vector.sub (tIds, 0)) tIds)
-        val nPeriods = maxT - minT + 1
+        val minT64 = Vector.foldl Int64.min (Vector.sub (tIds, 0)) tIds
+        val maxT64 = Vector.foldl Int64.max (Vector.sub (tIds, 0)) tIds
+        val minTInf = Int64.toLarge minT64
+        val spanInf = IntInf.- (Int64.toLarge maxT64, minTInf)
+        val () =
+          if IntInf.> (spanInf, IntInf.fromInt (#maxSamples lim)) then
+            StatsError.fail (StatsError.LimitExceeded, "time span exceeds limits")
+          else ()
+        val nPeriods = IntInf.toInt spanInf + 1
         val () =
           if nPeriods < arLags + 3 then
             StatsError.fail (StatsError.InsufficientData, "need at least arLags + 3 time periods for Arellano-Bond")
@@ -3333,7 +3485,7 @@ struct
               else
                 let
                   val row = Array.sub (order, k)
-                  val tIdx = Int64.toInt (Vector.sub (tIds, row)) - minT
+                  val tIdx = IntInf.toInt (IntInf.- (Int64.toLarge (Vector.sub (tIds, row)), minTInf))
                 in
                   if Array.sub (obsRowForT, tIdx) <> ~1 then
                     StatsError.fail (StatsError.InvalidInput, "duplicate (entity, time) key in panel")
@@ -3567,7 +3719,7 @@ struct
                                   fun upd l =
                                     if l >= lTotal then ()
                                     else
-                                      (RealArray.update (dvArr, l, RealArray.sub (dvArr, l) - (RealVector.sub (ze, l) * sZx + RealVector.sub (zx, l) * sZe));
+                                      (RealArray.update (dvArr, l, RealArray.sub (dvArr, l) + (RealVector.sub (ze, l) * sZx + RealVector.sub (zx, l) * sZe));
                                        upd (l + 1))
                                 in upd 0; accEnt (e + 1) end
                             end

@@ -59,9 +59,13 @@ struct
 
   fun checkMatrixBytes (nr : int, p : int) : unit =
     let
-      val bytesInf = IntInf.* (IntInf.* (IntInf.fromInt nr, IntInf.fromInt p), IntInf.fromInt 8)
+      val elemsInf = IntInf.* (IntInf.fromInt nr, IntInf.fromInt p)
+      val bytesInf = IntInf.* (elemsInf, IntInf.fromInt 8)
+      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
     in
-      if bytesInf > #maxBytes StatsLimits.default then
+      if IntInf.> (elemsInf, maxIntInf)
+         orelse IntInf.> (elemsInf, IntInf.fromInt RealArray.maxLen)
+         orelse IntInf.> (bytesInf, #maxBytes StatsLimits.default) then
         StatsError.fail (StatsError.LimitExceeded, "materialized matrix exceeds maxBytes")
       else ()
     end
@@ -174,19 +178,19 @@ struct
                 end
             | fac :: rest =>
                 List.map (fn t => fac :: t) (expandTerm rest)
-          fun dedupTerms ([], _, acc) = List.rev acc
-            | dedupTerms (t :: ts, seen, acc) =
+          fun dedupTerms ([], _, _, acc) = List.rev acc
+            | dedupTerms (t :: ts, seen, cnt, acc) =
                 let
                   val k = termToKey t
                 in
-                  if StringMap.member (seen, k) then dedupTerms (ts, seen, acc)
-                  else if List.length acc + 1 > maxT then
+                  if StringMap.member (seen, k) then dedupTerms (ts, seen, cnt, acc)
+                  else if cnt + 1 > maxT then
                     StatsError.fail (StatsError.LimitExceeded, "expanded '.' terms exceed maxFormulaTerms")
-                  else dedupTerms (ts, StringMap.insert (seen, k, ()), t :: acc)
+                  else dedupTerms (ts, StringMap.insert (seen, k, ()), cnt + 1, t :: acc)
                 end
           val expanded = List.concat (List.map expandTerm rawTerms)
         in
-          dedupTerms (expanded, StringMap.empty, [])
+          dedupTerms (expanded, StringMap.empty, 0, [])
         end
     end
 
@@ -529,6 +533,22 @@ struct
 
   (* ---- Categorical Factor Encoding ---- *)
 
+  fun fmtRealLevel (x : real) : string =
+    let val nx = if Real.== (x, 0.0) then 0.0 else x
+    in String.map (fn #"~" => #"-" | c => c) (Real.fmt (StringCvt.GEN (SOME 17)) nx) end
+
+  fun isAllAsciiDigits (s : string) : bool =
+    let
+      val n = String.size s
+      fun lp i =
+        if i >= n then n > 0
+        else
+          let val c = String.sub (s, i)
+          in c >= #"0" andalso c <= #"9" andalso lp (i + 1) end
+    in
+      lp 0
+    end
+
   fun extractFactorLevelsAndCodes (mRel : Rel.t, colName : string, nKept : int, kept : int vector)
       : string vector * int vector =
     let
@@ -539,12 +559,29 @@ struct
           RelCol.KString =>
             let val ov = RelCol.toOptVector (RelCol.string colName) cd
             in Vector.tabulate (nKept, fn i => Option.valOf (Vector.sub (ov, Vector.sub (kept, i)))) end
+        | RelCol.KReal =>
+            let val c = RelCol.real colName
+            in Vector.tabulate (nKept, fn i => fmtRealLevel (RelCol.get c (cd, Vector.sub (kept, i)))) end
         | _ =>
             Vector.tabulate (nKept, fn i => RelCol.showAt (cd, Vector.sub (kept, i)))
       val arr = Array.tabulate (nKept, fn i => Vector.sub (strs, i))
       val () =
         case kind of
-          RelCol.KInt =>
+          RelCol.KReal =>
+            let
+              val c = RelCol.real colName
+              val pairs = Array.tabulate (nKept, fn i =>
+                let
+                  val v = RelCol.get c (cd, Vector.sub (kept, i))
+                  val nv = if Real.== (v, 0.0) then 0.0 else v
+                in
+                  (nv, Vector.sub (strs, i))
+                end)
+              val () = ArraySort.sort (fn ((a, _), (b, _)) => Real.compare (a, b)) pairs
+            in
+              Array.modifyi (fn (i, _) => #2 (Array.sub (pairs, i))) arr
+            end
+        | RelCol.KInt =>
             let
               val c = RelCol.int colName
               val pairs = Array.tabulate (nKept, fn i =>
@@ -630,16 +667,20 @@ struct
                   case findLvl 0 of
                     SOME idx => (SF.ContrastTreatment (SOME (Int.toString idx)), SOME idx)
                   | NONE =>
-                      (case Int.fromString baseLbl of
-                         SOME idx =>
-                           if idx >= 0 andalso idx < k then
-                             (SF.ContrastTreatment (SOME (Int.toString idx)), SOME idx)
-                           else
+                      if isAllAsciiDigits baseLbl then
+                        (case Int.fromString baseLbl of
+                           SOME idx =>
+                             if idx >= 0 andalso idx < k then
+                               (SF.ContrastTreatment (SOME (Int.toString idx)), SOME idx)
+                             else
+                               StatsError.fail (StatsError.InvalidInput,
+                                 "unknown contrast base level '" ^ baseLbl ^ "' for column '" ^ colName ^ "'")
+                         | NONE =>
                              StatsError.fail (StatsError.InvalidInput,
-                               "unknown contrast base level '" ^ baseLbl ^ "' for column '" ^ colName ^ "'")
-                       | NONE =>
-                           StatsError.fail (StatsError.InvalidInput,
-                             "unknown contrast base level '" ^ baseLbl ^ "' for column '" ^ colName ^ "'"))
+                               "unknown contrast base level '" ^ baseLbl ^ "' for column '" ^ colName ^ "'"))
+                      else
+                        StatsError.fail (StatsError.InvalidInput,
+                          "unknown contrast base level '" ^ baseLbl ^ "' for column '" ^ colName ^ "'")
                 end
             | SF.ContrastTreatment NONE => (ck, SOME 0)
             | _ => (ck, NONE)
@@ -707,7 +748,10 @@ struct
       val (nKept, kept, allKept) = buildKeptRows (mRel, refCols, naAction)
 
       val contrastMap =
-        List.foldl (fn ((v, ck), mp) => StringMap.insert (mp, v, ck)) StringMap.empty contrasts
+        List.foldl (fn ((v, ck), mp) =>
+          if StringMap.member (mp, v) then
+            StatsError.fail (StatsError.InvalidConfig, "duplicate contrast entry for column '" ^ v ^ "'")
+          else StringMap.insert (mp, v, ck)) StringMap.empty contrasts
       val numericCache : RealVector.vector StringMap.map ref = ref StringMap.empty
 
       fun lookupContrast v =
@@ -740,19 +784,21 @@ struct
             let val rv = extractNumericRealVec (mRel, oV, nKept, kept, allKept)
             in SOME (T.fromRealVector ([nKept], rv)) end
 
-      (* Track categorical factors that appeared as main effects for R-style -1 coding *)
-      val mainCatSet =
-        List.foldl (fn (term, mp) =>
-          case term of
-            [SF.FactorVar v] => StringMap.insert (mp, v, ())
-          | [SF.FactorContrast (v, _)] => StringMap.insert (mp, v, ())
-          | [SF.FactorTransform ("factor", v)] => StringMap.insert (mp, v, ())
-          | [SF.FactorTransform ("as.factor", v)] => StringMap.insert (mp, v, ())
-          | _ => mp)
-          StringMap.empty expandedTerms
-
+      (* Chambers-Hastie Wilkinson-Rogers sub-term span tracking for full-rank vs contrast coding *)
       val hasIc = SF.hasIntercept f
-      val absorbedIc = ref hasIc
+      val spannedRef : StringSet.set ref =
+        ref (if hasIc then StringSet.singleton "" else StringSet.empty)
+
+      fun canonicalFactorKey (fac : SF.term_factor) : string =
+        case fac of
+          SF.FactorVar v => "V:" ^ v
+        | SF.FactorContrast (v, _) => "V:" ^ v
+        | SF.FactorTransform ("factor", v) => "V:" ^ v
+        | SF.FactorTransform ("as.factor", v) => "V:" ^ v
+        | _ => factorToKey fac
+
+      fun subTermKey (keys : string list) : string =
+        String.concatWith "\000" (ListSort.sort String.compare keys)
 
       fun isCategoricalFactor (fac : SF.term_factor) : bool =
         case fac of
@@ -763,7 +809,7 @@ struct
         | SF.FactorTransform ("as.factor", _) => true
         | _ => false
 
-      fun encodeFactor (inInteraction : bool, fac : SF.term_factor)
+      fun encodeFactor (fullRank : bool, fac : SF.term_factor)
           : RealVector.vector list * string list =
         case fac of
           SF.FactorVar v =>
@@ -771,14 +817,7 @@ struct
               val cd = requireColData (mRel, v)
             in
               if RelCol.dataKind cd = RelCol.KString then
-                let
-                  val fullRank =
-                    if !absorbedIc then false
-                    else if not inInteraction then (absorbedIc := true; true)
-                    else not (StringMap.member (mainCatSet, v))
-                in
-                  encodeCategoricalFactor (mRel, v, nKept, kept, lookupContrast v, fullRank)
-                end
+                encodeCategoricalFactor (mRel, v, nKept, kept, lookupContrast v, fullRank)
               else if isNumericOrBoolKind (RelCol.dataKind cd) then
                 ([extractNumericRealVec (mRel, v, nKept, kept, allKept)], [v])
               else
@@ -787,32 +826,11 @@ struct
                   ^ " for formula variable '" ^ v ^ "'")
             end
         | SF.FactorContrast (v, ck) =>
-            let
-              val fullRank =
-                if !absorbedIc then false
-                else if not inInteraction then (absorbedIc := true; true)
-                else not (StringMap.member (mainCatSet, v))
-            in
-              encodeCategoricalFactor (mRel, v, nKept, kept, ck, fullRank)
-            end
+            encodeCategoricalFactor (mRel, v, nKept, kept, ck, fullRank)
         | SF.FactorTransform ("factor", v) =>
-            let
-              val fullRank =
-                if !absorbedIc then false
-                else if not inInteraction then (absorbedIc := true; true)
-                else not (StringMap.member (mainCatSet, v))
-            in
-              encodeCategoricalFactor (mRel, v, nKept, kept, lookupContrast v, fullRank)
-            end
+            encodeCategoricalFactor (mRel, v, nKept, kept, lookupContrast v, fullRank)
         | SF.FactorTransform ("as.factor", v) =>
-            let
-              val fullRank =
-                if !absorbedIc then false
-                else if not inInteraction then (absorbedIc := true; true)
-                else not (StringMap.member (mainCatSet, v))
-            in
-              encodeCategoricalFactor (mRel, v, nKept, kept, lookupContrast v, fullRank)
-            end
+            encodeCategoricalFactor (mRel, v, nKept, kept, lookupContrast v, fullRank)
         | SF.FactorTransform (fnm, v) =>
             let
               val rv = extractNumericRealVec (mRel, v, nKept, kept, allKept)
@@ -855,7 +873,13 @@ struct
         let
           val wA = List.length colsA
           val wB = List.length colsB
-          val () = checkFeatureLimit (wA * wB)
+          val prodInf = IntInf.* (IntInf.fromInt wA, IntInf.fromInt wB)
+          val () =
+            if IntInf.> (prodInf, IntInf.fromInt (#maxFeatures StatsLimits.default)) then
+              StatsError.fail (StatsError.LimitExceeded, "interaction feature count exceeds maxFeatures")
+            else ()
+          val prod = IntInf.toInt prodInf
+          val () = checkMatrixBytes (nKept, prod)
           val pairs =
             List.concat (List.map (fn (ca, na) =>
               List.map (fn (cb, nb) =>
@@ -868,28 +892,59 @@ struct
           (List.map #1 pairs, List.map #2 pairs)
         end
 
+      fun recordSpanned (nonFullKeys : string list, fullKeys : string list) : unit =
+        let
+          fun addSubsets ([], chosen) =
+                spannedRef := StringSet.add (!spannedRef, subTermKey (nonFullKeys @ chosen))
+            | addSubsets (k :: ks, chosen) =
+                (addSubsets (ks, chosen);
+                 addSubsets (ks, k :: chosen))
+        in
+          if List.length fullKeys <= 8 then
+            addSubsets (fullKeys, [])
+          else
+            spannedRef := StringSet.add (!spannedRef, subTermKey (nonFullKeys @ fullKeys))
+        end
+
       fun encodeTerm (factors : SF.term_factor list) : RealVector.vector list * string list =
         case factors of
           [] => ([], [])
-        | [fac] => encodeFactor (false, fac)
-        | fac :: rest =>
+        | _ =>
             let
-              val headEncoded = encodeFactor (true, fac)
-              val anyCat = List.exists isCategoricalFactor factors
-              val () =
-                if anyCat andalso not (!absorbedIc) andalso not (List.exists (fn fac2 =>
-                     case fac2 of
-                       SF.FactorVar v => StringMap.member (mainCatSet, v)
-                     | SF.FactorContrast (v, _) => StringMap.member (mainCatSet, v)
-                     | SF.FactorTransform ("factor", v) => StringMap.member (mainCatSet, v)
-                     | SF.FactorTransform ("as.factor", v) => StringMap.member (mainCatSet, v)
-                     | _ => false) factors)
-                then absorbedIc := true
-                else ()
+              val fKeys = List.map canonicalFactorKey factors
+              fun dropAt (idx : int, xs : string list) : string list =
+                let
+                  fun lp (_, [], acc) = List.rev acc
+                    | lp (i, y :: ys, acc) =
+                        if i = idx then lp (i + 1, ys, acc)
+                        else lp (i + 1, ys, y :: acc)
+                in
+                  lp (0, xs, [])
+                end
+              fun encodeAll (_, [], _, fullRev, nonFullRev, encRev) =
+                    (List.rev fullRev, List.rev nonFullRev, List.rev encRev)
+                | encodeAll (i, fac :: fs, k :: ks, fullRev, nonFullRev, encRev) =
+                    let
+                      val isCat = isCategoricalFactor fac
+                      val fullRank =
+                        isCat andalso not (StringSet.member (!spannedRef, subTermKey (dropAt (i, fKeys))))
+                      val enc = encodeFactor (fullRank, fac)
+                    in
+                      if fullRank then
+                        encodeAll (i + 1, fs, ks, k :: fullRev, nonFullRev, enc :: encRev)
+                      else
+                        encodeAll (i + 1, fs, ks, fullRev, k :: nonFullRev, enc :: encRev)
+                    end
+                | encodeAll (_, _, _, fullRev, nonFullRev, encRev) =
+                    (List.rev fullRev, List.rev nonFullRev, List.rev encRev)
+              val (fullKeys, nonFullKeys, encodedList) = encodeAll (0, factors, fKeys, [], [], [])
+              val combined =
+                case encodedList of
+                  [] => ([], [])
+                | e0 :: es => List.foldl (fn (eNext, acc) => combineInteraction (acc, eNext)) e0 es
+              val () = recordSpanned (nonFullKeys, fullKeys)
             in
-              List.foldl (fn (fNext, acc) =>
-                combineInteraction (acc, encodeFactor (true, fNext)))
-                headEncoded rest
+              combined
             end
 
       val termOutputs = List.map encodeTerm expandedTerms
@@ -912,21 +967,21 @@ struct
             let
               val colVec = Vector.fromList allCols
               val out = RealArray.array (nKept * p, 0.0)
-              fun fillCol j =
-                if j >= p then ()
+              fun fillRow r =
+                if r >= nKept then ()
                 else
                   let
-                    val rv = Vector.sub (colVec, j)
-                    fun fillRow r =
-                      if r >= nKept then ()
+                    val base = r * p
+                    fun fillCol j =
+                      if j >= p then ()
                       else
-                        (RealArray.update (out, r * p + j, RealVector.sub (rv, r));
-                         fillRow (r + 1))
+                        (RealArray.update (out, base + j, RealVector.sub (Vector.sub (colVec, j), r));
+                         fillCol (j + 1))
                   in
-                    fillRow 0;
-                    fillCol (j + 1)
+                    fillCol 0;
+                    fillRow (r + 1)
                   end
-              val () = fillCol 0
+              val () = fillRow 0
             in
               T.fromRealVector ([nKept, p], RealArray.vector out)
             end
@@ -983,16 +1038,16 @@ struct
                 else checkMatrixBytes (nKept, q)
               val colVec = Vector.fromList allCols
               val arr = RealArray.array (nKept * q, 0.0)
-              fun fillCol j =
-                if j >= q then ()
+              fun fillRow r =
+                if r >= nKept then ()
                 else
                   let
-                    val rv = Vector.sub (colVec, j)
-                    fun fillRow r =
-                      if r >= nKept then ()
-                      else (RealArray.update (arr, r * q + j, RealVector.sub (rv, r)); fillRow (r + 1))
-                  in fillRow 0; fillCol (j + 1) end
-              val () = fillCol 0
+                    val base = r * q
+                    fun fillCol j =
+                      if j >= q then ()
+                      else (RealArray.update (arr, base + j, RealVector.sub (Vector.sub (colVec, j), r)); fillCol (j + 1))
+                  in fillCol 0; fillRow (r + 1) end
+              val () = fillRow 0
             in
               (T.fromRealVector ([nKept, q], RealArray.vector arr), Vector.fromList allNames)
             end
@@ -1307,7 +1362,9 @@ struct
     translateBoundary (fn () =>
       let
         val () =
-          if dateCol = valueCol then
+          if dateCol = "" orelse valueCol = "" then
+            StatsError.fail (StatsError.InvalidConfig, "dateCol and valueCol must be non-empty")
+          else if dateCol = valueCol then
             StatsError.fail (StatsError.InvalidConfig, "dateCol and valueCol must be distinct")
           else ()
         val n = Vector.length xs
@@ -1343,6 +1400,11 @@ struct
   fun lmRel {formula, contrasts, naAction, weights, covType, alpha} (rel : Rel.t) : Regression.ols_fit =
     translateBoundary (fn () =>
       let
+        val () =
+          if Option.isSome (SF.offsetVar formula) then
+            StatsError.fail (StatsError.InvalidFormula,
+              "lmRel does not support offset(...) terms; use glmRel with FamGaussian")
+          else ()
         val mRel = Rel.materialize rel
         val extra = case weights of SOME w => [w] | NONE => []
         val res = buildFormulaComponents (mRel, formula, contrasts, naAction, false, false, extra)
@@ -1646,25 +1708,34 @@ struct
         else
           let
             val groupColDatas = List.map (fn v => (v, requireColData (mRel, v))) groupVars
-            val rowLabels = Vector.tabulate (nKept, fn i =>
-              let val origR = Vector.sub (kept, i)
+            val rowKeysAndLabels = Vector.tabulate (nKept, fn i =>
+              let
+                val origR = Vector.sub (kept, i)
+                val vals = List.map (fn (v, cd) => (v, RelCol.showAt (cd, origR))) groupColDatas
+                val key = String.concat (List.map (fn (_, s) => Int.toString (String.size s) ^ ":" ^ s) vals)
+                val lbl = String.concatWith ", " (List.map (fn (v, s) => v ^ "=" ^ s) vals)
               in
-                String.concatWith ", " (List.map (fn (v, cd) =>
-                  v ^ "=" ^ RelCol.showAt (cd, origR)) groupColDatas)
+                (key, lbl)
               end)
             val buckets =
               let
                 fun addRow (i, mp) =
                   let
-                    val lbl = Vector.sub (rowLabels, i)
-                    val cur = case StringMap.find (mp, lbl) of SOME xs => xs | NONE => []
+                    val (key, lbl) = Vector.sub (rowKeysAndLabels, i)
+                    val cur = case StringMap.find (mp, key) of SOME (_, xs) => xs | NONE => []
                   in
-                    StringMap.insert (mp, lbl, i :: cur)
+                    StringMap.insert (mp, key, (lbl, i :: cur))
                   end
                 fun lp (i, mp) =
                   if i >= nKept then mp else lp (i + 1, addRow (i, mp))
+                val raw = StringMap.toList (lp (0, StringMap.empty))
+                val sorted =
+                  ListSort.sort (fn ((k1, (l1, _)), (k2, (l2, _))) =>
+                    case String.compare (l1, l2) of
+                      EQUAL => String.compare (k1, k2)
+                    | ord => ord) raw
               in
-                StringMap.toList (lp (0, StringMap.empty))
+                List.map #2 sorted
               end
             fun fitGroup (lbl, revIdxs) =
               let

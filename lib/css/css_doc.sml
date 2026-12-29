@@ -52,7 +52,8 @@ struct
         else
           let val c = String.sub (s, k)
           in
-            if c = #"\"" orelse c = #"'" then lp (skipQuoted (s, n, c, k + 1), depth)
+            if c = #"\\" andalso k + 1 < n then lp (k + 2, depth)
+            else if c = #"\"" orelse c = #"'" then lp (skipQuoted (s, n, c, k + 1), depth)
             else if c = #"/" andalso k + 1 < n andalso String.sub (s, k + 1) = #"*" then
               lp (skipComment (s, n, k + 2), depth)
             else if c = #"{" then lp (k + 1, depth + 1)
@@ -72,7 +73,8 @@ struct
         else
           let val c = String.sub (s, k)
           in
-            if c = #"\"" orelse c = #"'" then lp (skipQuoted (s, n, c, k + 1), parenD, brackD)
+            if c = #"\\" andalso k + 1 < n then lp (k + 2, parenD, brackD)
+            else if c = #"\"" orelse c = #"'" then lp (skipQuoted (s, n, c, k + 1), parenD, brackD)
             else if c = #"/" andalso k + 1 < n andalso String.sub (s, k + 1) = #"*" then
               lp (skipComment (s, n, k + 2), parenD, brackD)
             else if c = #"(" then lp (k + 1, parenD + 1, brackD)
@@ -126,7 +128,8 @@ struct
             else
               let val c = String.sub (s, j)
               in
-                if c = #"\"" orelse c = #"'" then lp (skipQuoted (s, endBracePos, c, j + 1), pd, bd, cd)
+                if c = #"\\" andalso j + 1 < endBracePos then lp (j + 2, pd, bd, cd)
+                else if c = #"\"" orelse c = #"'" then lp (skipQuoted (s, endBracePos, c, j + 1), pd, bd, cd)
                 else if c = #"/" andalso j + 1 < endBracePos andalso String.sub (s, j + 1) = #"*" then
                   lp (skipComment (s, endBracePos, j + 2), pd, bd, cd)
                 else if c = #"(" then lp (j + 1, pd + 1, bd, cd)
@@ -151,7 +154,8 @@ struct
             else
               let val c = String.sub (s, j)
               in
-                if c = #":" then SOME j
+                if c = #"\\" andalso j + 1 < limit then lp (j + 2)
+                else if c = #":" then SOME j
                 else if c = #"\"" orelse c = #"'" orelse c = #"(" orelse c = #"[" then NONE
                 else lp (j + 1)
               end
@@ -444,9 +448,14 @@ struct
 
   fun fromSheet (emit : CssConfig.emit_config) (sh : CssSheet.t) : doc =
     let
-      val txt =
-        if #minify emit then CssSheet.toString sh
+      val txt0 =
+        if #minify emit then
+          CssSyntax.minifyStylesheet (CssSyntax.parseStylesheet (CssSheet.toString sh))
         else CssSheet.pretty (#width emit) sh
+      val le = #lineEnding emit
+      val txt =
+        if le = "\n" then txt0
+        else String.translate (fn #"\n" => le | c => String.str c) txt0
     in
       parse txt
     end
@@ -581,18 +590,57 @@ struct
        valText = valText, important = important, semi = ";", parsed = parsed}
     end
 
-  fun setDeclaration (d as {entries, trailingTrivia, inserted, deleted} : doc, ruleIdx, prop, valText, important) =
+  fun propEq (a : string, b : string) : bool =
+    if String.isPrefix "--" a orelse String.isPrefix "--" b then a = b
+    else Ascii.toLower a = Ascii.toLower b
+
+  fun ensureSemi (cd : cst_decl) : cst_decl =
+    if #semi cd <> "" then cd
+    else
+      {raw = NONE,
+       leadTrivia = #leadTrivia cd,
+       prop = #prop cd,
+       colonTrivia = #colonTrivia cd,
+       valText = #valText cd,
+       important = #important cd,
+       semi = ";",
+       parsed = #parsed cd}
+
+  fun setDeclaration ({entries, trailingTrivia, inserted, deleted} : doc, ruleIdx, prop, valText, important) =
     if ruleIdx < 0 orelse ruleIdx >= length entries then
       docFail (CssConfig.default, CssPos.Syntax, "E_RULE_INDEX", "rule index out of range", 0)
     else
       let
-        val targetLo = Ascii.toLower prop
         val sawInsert = ref false
         fun editDecls [] =
               (sawInsert := true;
                [makeSyntheticDecl (" ", prop, valText, important)])
+          | editDecls [cd] =
+              if propEq (#prop cd, prop) then
+                let
+                  val parsed' : CssSyntax.declaration = {
+                    name = #prop cd,
+                    value = CssSyntax.parseComponentValues valText,
+                    important = important
+                  }
+                  val cd' : cst_decl = {
+                    raw = NONE,
+                    leadTrivia = #leadTrivia cd,
+                    prop = #prop cd,
+                    colonTrivia = #colonTrivia cd,
+                    valText = valText,
+                    important = important,
+                    semi = if #semi cd = "" then ";" else #semi cd,
+                    parsed = parsed'
+                  }
+                in
+                  [cd']
+                end
+              else
+                (sawInsert := true;
+                 [ensureSemi cd, makeSyntheticDecl (" ", prop, valText, important)])
           | editDecls (cd :: rest) =
-              if Ascii.toLower (#prop cd) = targetLo then
+              if propEq (#prop cd, prop) then
                 let
                   val parsed' : CssSyntax.declaration = {
                     name = #prop cd,
@@ -647,11 +695,10 @@ struct
       docFail (CssConfig.default, CssPos.Syntax, "E_RULE_INDEX", "rule index out of range", 0)
     else
       let
-        val targetLo = Ascii.toLower prop
         val sawDel = ref 0
         fun filterDecls [] = []
           | filterDecls (cd :: rest) =
-              if Ascii.toLower (#prop cd) = targetLo then
+              if propEq (#prop cd, prop) then
                 (sawDel := !sawDel + 1; filterDecls rest)
               else cd :: filterDecls rest
         fun mapEntry (i, e :: es) =

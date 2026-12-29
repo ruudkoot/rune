@@ -21,7 +21,7 @@ struct
   fun same (label, got, expected) = check (label ^ ": expected " ^ expected ^ ", got " ^ got, got = expected)
 
   fun accepted () =
-    List.app (fn (s, out) => same ("fromString " ^ s, read s, out))
+    (List.app (fn (s, out) => same ("fromString " ^ s, read s, out))
       [("example.com", "name example.com"),
        ("example.com:443", "name example.com port 443"),
        ("example.com.", "name example.com."),
@@ -50,19 +50,29 @@ struct
        ("2001:db8::1", "addr 2001:db8::1"),
        ("2001:db8::1:80", "addr 2001:db8::1:80"),
        ("fe80::1%eth0", "addr fe80::1 zone eth0"),
-       ("::ffff:192.0.2.1", "addr ::ffff:192.0.2.1")]
+       ("::ffff:192.0.2.1", "addr ::ffff:192.0.2.1"),
+       ("[::1]:0", "addr ::1 port 0"),
+       ("[::1]:65535", "addr ::1 port 65535"),
+       ("a.", "name a.")];
+     check ("long leading-zero port",
+            read ("example.com:" ^ CharVector.tabulate (2000, fn _ => #"0") ^ "80") = "name example.com port 80"))
 
   fun refused () =
-    List.app (fn s => same ("refused " ^ s, read s, "NONE"))
-      ["", ":80", ":", "example.com:", "example.com:65536", "example.com:99999999999999999999", "example.com:-1",
-       "example.com:+80", "example.com:8o", "example.com: 80", "example.com:80:80", "example..com", ".example.com",
-       "example.com..", ".", "..", "exa mple.com", "example.com/", "user@example.com", "example.com#x", "ex%61mple.com",
-       "[example.com]", "[example.com]:80", "example.com]", "[::1", "[::1]]", "[::1]:", "[::1]:x", "[::1]80",
-       "[::1]:65536", "[192.0.2.1]:80", "[fe80::1%]:80", "[fe80::1%eth0%1]:80", "[fe80::1%eth 0]:80",
-       "fe80::1%eth0:80", "fe80::1%", "1:2:3:4:5:6:7:8:80", "::1::80", "192.0.2.1%eth0",
-       "192.0.2.01", "192.0.2.01:80", "1.2.3", "1.2.3:80", "256.1.1.1", "0x7f.1", "example.123", "example.0x7f",
-       "example.0x", "example.123.", "127.0.0.1.", "4294967295", "a\000b", "a\tb", "ex<ample", "ex>ample", "ex?ample",
-       "ex\\ample", "ex^ample", "ex|ample", "ex\127ample"]
+    (List.app (fn s => same ("refused " ^ s, read s, "NONE"))
+       ["", ":80", ":", "example.com:", "example.com:65536", "example.com:99999999999999999999", "example.com:-1",
+        "example.com:+80", "example.com:8o", "example.com: 80", "example.com:80:80", "example..com", ".example.com",
+        "example.com..", ".", "..", "exa mple.com", "example.com/", "user@example.com", "example.com#x", "ex%61mple.com",
+        "[example.com]", "[example.com]:80", "example.com]", "[::1", "[::1]]", "[::1]:", "[::1]:x", "[::1]80",
+        "[::1]:65536", "[192.0.2.1]:80", "[fe80::1%]:80", "[fe80::1%eth0%1]:80", "[fe80::1%eth 0]:80",
+        "fe80::1%eth0:80", "fe80::1%", "1:2:3:4:5:6:7:8:80", "::1::80", "192.0.2.1%eth0",
+        "192.0.2.01", "192.0.2.01:80", "1.2.3", "1.2.3:80", "256.1.1.1", "0x7f.1", "example.123", "example.0x7f",
+        "example.0x", "example.123.", "127.0.0.1.", "4294967295", "a\000b", "a\tb", "ex<ample", "ex>ample", "ex?ample",
+        "ex\\ample", "ex^ample", "ex|ample", "ex\127ample",
+        "010.0.0.1", "127.0.0.01:80", "[::ffff:192.0.2.01]:80", "example.0X", "example.0X1F", "0x", ".a.", "a..",
+        "[::1]:-1", "[::1]:+80", "[::1]: 80", "[::1]:80 "];
+     check ("oversized ports rejected",
+            HostPort.fromString ("example.com:" ^ CharVector.tabulate (20000, fn _ => #"9")) = NONE
+            andalso HostPort.fromString ("[::1]:" ^ CharVector.tabulate (20000, fn _ => #"9")) = NONE))
 
   fun writing () =
     (List.app (fn (hp, out) => same ("toString " ^ out, HostPort.toString hp, out))
@@ -72,7 +82,8 @@ struct
         ({host = HostPort.Addr (addr "192.0.2.1", SOME "eth0"), port = NONE}, "192.0.2.1"),
         ({host = HostPort.Addr (addr "::1", NONE), port = SOME 80}, "[::1]:80"),
         ({host = HostPort.Addr (addr "::1", NONE), port = NONE}, "[::1]"),
-        ({host = HostPort.Addr (addr "fe80::1", SOME "eth0"), port = SOME 80}, "[fe80::1%eth0]:80")];
+        ({host = HostPort.Addr (addr "fe80::1", SOME "eth0"), port = SOME 80}, "[fe80::1%eth0]:80"),
+        ({host = HostPort.Addr (addr "fe80::1", SOME ""), port = SOME 80}, "[fe80::1]:80")];
      check ("read back",
             List.all (fn s => Option.map HostPort.toString (HostPort.fromString s) = SOME s)
                      ["example.com", "example.com:443", "192.0.2.1:80", "[::1]:80", "[::1]", "[fe80::1%eth0]:80",

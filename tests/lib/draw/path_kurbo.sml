@@ -325,13 +325,49 @@ struct
               | _ => false))
     end
 
+  fun testHairpinLargePolylineAndNonFinite () =
+    let
+      (* 180-degree hairpin reversal must not produce infinite miter spikes *)
+      val hairpin = P.polyline (Vector.fromList [G.pt (0.0, 0.0), G.pt (20.0, 0.0), G.pt (0.0, 0.0)])
+      fun mkStyle join = {widthPt = 6.0, cap = P.CapButt, join = join, dash = [], dashOffset = 0.0}
+      val hpMiter = P.strokeToFill (mkStyle (P.JoinMiter 4.0)) hairpin
+      val hpRound = P.strokeToFill (mkStyle P.JoinRound) hairpin
+      val hpBevel = P.strokeToFill (mkStyle P.JoinBevel) hairpin
+
+      (* 2000-vertex polyline: verifies O(N) assembleSide without O(N^2) blowup *)
+      val bigPts = Vector.tabulate (2000, fn i =>
+        let val x = Real.fromInt i
+        in G.pt (x, if i mod 2 = 0 then 0.0 else 4.0) end)
+      val bigStroke = P.strokeToFill (mkStyle P.JoinBevel) (P.polyline bigPts)
+
+      (* Extreme finite cubic coordinates must not emit NaN/Inf *)
+      val hugeCubic = [[G.SegCubic (G.pt (0.0, 0.0), G.pt (1.0e200, 1.0e200),
+                                    G.pt (2.0e200, 1.0e200), G.pt (3.0e200, 0.0))]]
+      val hugeFilled = P.strokeToFill (mkStyle P.JoinRound) hugeCubic
+
+      (* Catmull-Rom with NaN point returns empty *)
+      val nanCr = P.catmullRom (Vector.fromList [G.pt (0.0, 0.0), G.pt (0.0 / 0.0, 1.0), G.pt (2.0, 0.0)], false)
+    in
+      check ("180-degree hairpin produces bounded finite closed outlines for miter/round/bevel",
+             allFiniteContours hpMiter andalso allFiniteContours hpRound andalso allFiniteContours hpBevel
+             andalso (case boxOfContours hpMiter of G.Box b => #maxX b <= 25.0 | _ => false));
+      check ("2000-vertex polyline strokes cleanly in O(N) into a closed finite contour",
+             List.length bigStroke = 1 andalso isClosedContour (List.hd bigStroke)
+             andalso allFiniteContours bigStroke);
+      check ("extreme 1e200 cubic stroke produces only finite segments",
+             allFiniteContours hugeFilled);
+      check ("catmullRom with NaN point returns empty list",
+             List.null nanCr)
+    end
+
   val tests =
     Test.describe "draw/path_kurbo"
       [Test.it "builder-and-shapes" testBuilderAndShapes,
        Test.it "arclength-dashing" testArclengthDashing,
        Test.it "stroke-caps-joins-miter-limit" testStrokeCapsJoinsAndMiterLimit,
        Test.it "kurbo-bezier-offset-accuracy-and-cusp" testKurboBezierOffsetAccuracyAndCusp,
-       Test.it "draw-bounds-and-flatten-strokes" testDrawBoundsAndFlattenStrokes]
+       Test.it "draw-bounds-and-flatten-strokes" testDrawBoundsAndFlattenStrokes,
+       Test.it "hairpin-large-polyline-and-non-finite" testHairpinLargePolylineAndNonFinite]
 end
 
 structure DrawPathKurboTestsMain =

@@ -293,7 +293,7 @@ struct
 
   datatype hit_geom =
       HitPt of G2.point
-    | HitPolys of G2.point vector list
+    | HitPolys of {exterior : G2.point vector, holes : G2.point vector vector} list
     | HitLines of G2.point vector list
     | HitBox of G2.box
 
@@ -340,9 +340,10 @@ struct
     if not (Real.isFinite x) then 0wxDEAD
     else
       let
-        val q = Real.round (x * 1.0e6) handle Overflow => 0
+        val scaled = x * 1.0e6
       in
-        Word64.fromInt q
+        if not (Real.isFinite scaled) then 0wxBEEF
+        else Word64.fromInt (Real.round scaled) handle Overflow => 0wxBEEF
       end
 
   fun hashColor (c : Color.t) : Word64.word =
@@ -353,7 +354,8 @@ struct
     end
 
   fun clamp (lo : real, hi : real, x : real) : real =
-    if x < lo then lo else if x > hi then hi else x
+    if not (Real.isFinite x) then lo
+    else if x < lo then lo else if x > hi then hi else x
 
   fun wrapLonDeg (lon : real) : real =
     Clip.wrapLonDeg lon
@@ -754,9 +756,22 @@ struct
 
   (* ---- Extent & Map Bounding Box Inference ---- *)
 
-  fun unionBboxOpt (NONE, b) = b
-    | unionBboxOpt (a, NONE) = a
-    | unionBboxOpt (SOME a, SOME b) = SOME (G.bboxUnion (a, b))
+  fun isFiniteBbox (bb : G.bbox) : bool =
+    Real.isFinite (#minX bb) andalso Real.isFinite (#minY bb)
+    andalso Real.isFinite (#maxX bb) andalso Real.isFinite (#maxY bb)
+
+  fun sanitizeBboxOpt (NONE) = NONE
+    | sanitizeBboxOpt (SOME bb) = if isFiniteBbox bb then SOME bb else NONE
+
+  fun unionBboxOpt (a, b) =
+    case (sanitizeBboxOpt a, sanitizeBboxOpt b) of
+      (NONE, y) => y
+    | (x, NONE) => x
+    | (SOME x, SOME y) => SOME (G.bboxUnion (x, y))
+
+  fun finiteCoordsFromLonLats (pts : (real * real) list) : G.coord vector =
+    Vector.fromList (List.mapPartial (fn (lo, la) =>
+      if Real.isFinite lo andalso Real.isFinite la then SOME (G.xy (lo, la)) else NONE) pts)
 
   fun layerGeoBbox (lay : map_layer) : G.bbox option * bool =
     case lay of
@@ -768,17 +783,9 @@ struct
     | LinesLayer {features, ...} =>
         (List.foldl (fn (f, acc) => unionBboxOpt (acc, G.envelope (#geometry f))) NONE features, false)
     | PointsLayer {features, ...} =>
-        let
-          val cs = Vector.fromList (List.map (fn f => G.xy (#lonLat f)) features)
-        in
-          (G.bboxFromCoords cs, false)
-        end
+        (G.bboxFromCoords (finiteCoordsFromLonLats (List.map #lonLat features)), false)
     | BubblesLayer {features, ...} =>
-        let
-          val cs = Vector.fromList (List.map (fn f => G.xy (#lonLat f)) features)
-        in
-          (G.bboxFromCoords cs, false)
-        end
+        (G.bboxFromCoords (finiteCoordsFromLonLats (List.map #lonLat features)), false)
     | DotDensityLayer {features, ...} =>
         (List.foldl (fn (f, acc) => unionBboxOpt (acc, G.envelope (#geometry f))) NONE features, false)
     | H3CellsLayer {cells, ...} =>
@@ -803,49 +810,55 @@ struct
         (List.foldl (fn (l, acc) => unionBboxOpt (acc, G.envelope (#geometry l))) NONE lines, false)
     | GeodesicArcsLayer {arcs, ...} =>
         let
-          val cs = Vector.fromList (List.concat (List.map (fn a =>
-            [G.xy (#fromLonLat a), G.xy (#toLonLat a)]) arcs))
+          val cs = finiteCoordsFromLonLats (List.concat (List.map (fn a =>
+            [#fromLonLat a, #toLonLat a]) arcs))
         in
           (G.bboxFromCoords cs, false)
         end
     | RasterOverlayLayer {bounds, crs, ...} =>
-        let
-          val rc = Option.getOpt (crs, C.crs84)
-        in
-          if C.isGeographic rc then (SOME bounds, false)
-          else
-            (let
-               val tr = P.create (rc, C.crs84)
-               val p1 = P.transformCoord tr (G.xy (#minX bounds, #minY bounds))
-               val p2 = P.transformCoord tr (G.xy (#maxX bounds, #minY bounds))
-               val p3 = P.transformCoord tr (G.xy (#maxX bounds, #maxY bounds))
-               val p4 = P.transformCoord tr (G.xy (#minX bounds, #maxY bounds))
-             in
-               (G.bboxFromCoords (Vector.fromList [p1, p2, p3, p4]), false)
-             end
-             handle E.GisError _ => (NONE, false))
-        end
+        if not (isFiniteBbox bounds) orelse #maxX bounds <= #minX bounds orelse #maxY bounds <= #minY bounds then
+          (NONE, false)
+        else
+          let
+            val rc = Option.getOpt (crs, C.crs84)
+          in
+            if C.isGeographic rc then (SOME bounds, false)
+            else
+              (let
+                 val tr = P.create (rc, C.crs84)
+                 val p1 = P.transformCoord tr (G.xy (#minX bounds, #minY bounds))
+                 val p2 = P.transformCoord tr (G.xy (#maxX bounds, #minY bounds))
+                 val p3 = P.transformCoord tr (G.xy (#maxX bounds, #maxY bounds))
+                 val p4 = P.transformCoord tr (G.xy (#minX bounds, #maxY bounds))
+               in
+                 (sanitizeBboxOpt (G.bboxFromCoords (Vector.fromList [p1, p2, p3, p4])), false)
+               end
+               handle E.GisError _ => (NONE, false))
+          end
     | PointLabelsLayer {features, ...} =>
-        (G.bboxFromCoords (Vector.fromList (List.map (fn f => G.xy (#lonLat f)) features)), false)
+        (G.bboxFromCoords (finiteCoordsFromLonLats (List.map #lonLat features)), false)
     | PolygonLabelsLayer {features, ...} =>
         (List.foldl (fn (f, acc) => unionBboxOpt (acc, G.envelope (#geometry f))) NONE features, false)
     | PathLabelsLayer {features, ...} =>
         (List.foldl (fn (f, acc) => unionBboxOpt (acc, G.envelope (#geometry f))) NONE features, false)
 
   fun padBboxFrac (frac : real, bb : G.bbox) : G.bbox =
-    let
-      val dx = #maxX bb - #minX bb
-      val dy = #maxY bb - #minY bb
-      val px = if dx < 1.0e~6 then 0.5 else frac * dx
-      val py = if dy < 1.0e~6 then 0.5 else frac * dy
-    in
-      {
-        minX = Real.max (~180.0, #minX bb - px),
-        minY = Real.max (~89.9, #minY bb - py),
-        maxX = Real.min (180.0, #maxX bb + px),
-        maxY = Real.min (89.9, #maxY bb + py)
-      }
-    end
+    if not (isFiniteBbox bb) then
+      {minX = ~180.0, minY = ~89.9, maxX = 180.0, maxY = 89.9}
+    else
+      let
+        val dx = #maxX bb - #minX bb
+        val dy = #maxY bb - #minY bb
+        val px = if not (Real.isFinite dx) orelse dx < 1.0e~6 then 0.5 else frac * dx
+        val py = if not (Real.isFinite dy) orelse dy < 1.0e~6 then 0.5 else frac * dy
+      in
+        {
+          minX = Real.max (~180.0, #minX bb - px),
+          minY = Real.max (~89.9, #minY bb - py),
+          maxX = Real.min (180.0, #maxX bb + px),
+          maxY = Real.min (89.9, #maxY bb + py)
+        }
+      end
 
   fun sampleGridBox (proj : real * real -> (real * real) option,
                      lonMin : real, lonMax : real,
@@ -1140,23 +1153,59 @@ struct
       List.foldl scanPts 1.0e300 runs
     end
 
-  fun minDistToPolys (pt : G2.point, rings : G2.point vector list) : real =
+  fun minDistToClosedRings (pt : G2.point, rings : G2.point vector list) : real =
     let
-      val insideAny = List.exists (fn r =>
-        if Vector.length r < 3 then false
+      fun scanRing (pts : G2.point vector, best : real) =
+        let
+          val n = Vector.length pts
+          fun lp (i, b) =
+            if i >= n then b
+            else
+              let
+                val a = Vector.sub (pts, i)
+                val c = Vector.sub (pts, if i + 1 < n then i + 1 else 0)
+                val d = Math.sqrt (G2.pointToSegDistSq (pt, a, c))
+              in
+                lp (i + 1, Real.min (b, d))
+              end
+        in
+          if n = 0 then best
+          else if n = 1 then Real.min (best, G2.dist (pt, Vector.sub (pts, 0)))
+          else lp (0, best)
+        end
+    in
+      List.foldl scanRing 1.0e300 rings
+    end
+
+  fun minDistToPolys (pt : G2.point,
+                      polys : {exterior : G2.point vector, holes : G2.point vector vector} list) : real =
+    let
+      val insideAny = List.exists (fn {exterior, holes} =>
+        if Vector.length exterior < 3 then false
         else
-          case G2M.pointInPolygonWithHoles ({exterior = r, holes = Vector.fromList []}, pt) of
-            G2M.Outside => false
-          | _ => true) rings
+          let
+            val validHoles = Vector.fromList (Vector.foldr (fn (h, acc) =>
+              if Vector.length h >= 3 then h :: acc else acc) [] holes)
+          in
+            case G2M.pointInPolygonWithHoles ({exterior = exterior, holes = validHoles}, pt) of
+              G2M.Outside => false
+            | _ => true
+          end) polys
     in
       if insideAny then 0.0
-      else minDistToSegments (pt, rings)
+      else
+        let
+          val allRings = List.concat (List.map (fn {exterior, holes} =>
+            exterior :: Vector.foldr (op ::) [] holes) polys)
+        in
+          minDistToClosedRings (pt, allRings)
+        end
     end
 
   fun distForHit (pt : G2.point, gm : hit_geom) : real =
     case gm of
       HitPt c => G2.dist (pt, c)
-    | HitPolys rings => minDistToPolys (pt, rings)
+    | HitPolys polys => minDistToPolys (pt, polys)
     | HitLines runs => minDistToSegments (pt, runs)
     | HitBox bx =>
         if G2.containsPoint (bx, pt) then 0.0
@@ -1186,95 +1235,127 @@ struct
       if n < 3 then 0.0 else lp (0, 0.0)
     end
 
-  fun sampleDotsInPolygon (seed : Word64.word, g : G.t, count : int) : (real * real) list =
-    if count <= 0 then []
-    else
-      let
-        val parts : {exterior : G.coord vector, holes : G.coord vector vector} list =
-          case #geom g of
-            G.Polygon (SOME p) => [p]
-          | G.MultiPolygon ps => Vector.foldr (op ::) [] ps
-          | _ => []
-        val partAreas = List.map (fn p =>
-          let
-            val extA = Real.abs (polyRingSignedArea (#exterior p))
-            val holeA = Vector.foldl (fn (h, a) => a + Real.abs (polyRingSignedArea h)) 0.0 (#holes p)
-          in
-            (p, Real.max (0.0, extA - holeA))
-          end) parts
-        val totalArea = List.foldl (fn ((_, a), s) => s + a) 0.0 partAreas
-      in
-        if List.null partAreas orelse totalArea <= 0.0 then []
-        else
-          let
-            fun toMeshPoly ({exterior, holes} : {exterior : G.coord vector, holes : G.coord vector vector})
-                : G2M.polygon_with_holes = {
-              exterior = Vector.map G.toGeom2dPoint exterior,
-              holes = Vector.map (Vector.map G.toGeom2dPoint) holes
-            }
-            fun samplePart (idx, (p, area), (rng, acc)) =
-              let
-                val share =
-                  if idx = List.length partAreas - 1 then count - List.length acc
-                  else Real.round (Real.fromInt count * (area / totalArea))
-                val target = Int.max (0, Int.min (count - List.length acc, share))
-              in
-                if target = 0 then (rng, acc)
-                else
-                  let
-                    val meshPoly = toMeshPoly p
-                    val bb =
-                      case G.bboxFromCoords (#exterior p) of
-                        SOME b => b
-                      | NONE => {minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0}
-                    val dx = #maxX bb - #minX bb
-                    val dy = #maxY bb - #minY bb
-                    val maxAttempts = Int.max (64, target * 64)
-                    fun loop (rem, attempts, g0, ptsAcc) =
-                      if rem <= 0 then (g0, ptsAcc)
-                      else if attempts <= 0 then
-                        (* Fallback to polylabel / pointOnSurface *)
-                        let
-                          val pg = G.polygon p
-                          val anchorOpt =
-                            case GT.polylabel (Real.max (1.0e~4, 0.02 * Real.min (dx, dy)), pg) of
-                              SOME c => SOME c
-                            | NONE => GT.pointOnSurface pg
-                        in
-                          case anchorOpt of
-                            NONE => (g0, ptsAcc)
-                          | SOME ac =>
-                              let
-                                fun addFall (0, g1, a1) = (g1, a1)
-                                  | addFall (k, g1, a1) =
-                                      addFall (k - 1, g1, (#x ac, #y ac) :: a1)
-                              in
-                                addFall (rem, g0, ptsAcc)
-                              end
-                        end
+  val maxDotsPerFeature = 50000
+
+  fun sampleDotsInPolygon (seed : Word64.word, g : G.t, rawCount : int) : (real * real) list =
+    let
+      val count = Int.min (maxDotsPerFeature, rawCount)
+    in
+      if count <= 0 then []
+      else
+        let
+          val parts : {exterior : G.coord vector, holes : G.coord vector vector} list =
+            case #geom g of
+              G.Polygon (SOME p) => [p]
+            | G.MultiPolygon ps => Vector.foldr (op ::) [] ps
+            | _ => []
+          fun finiteCoord (c : G.coord) = Real.isFinite (#x c) andalso Real.isFinite (#y c)
+          val validParts = List.filter (fn p =>
+            Vector.length (#exterior p) >= 3 andalso Vector.all finiteCoord (#exterior p)) parts
+          val partAreas = List.map (fn p =>
+            let
+              val extA = Real.abs (polyRingSignedArea (#exterior p))
+              val holeA = Vector.foldl (fn (h, a) =>
+                if Vector.length h >= 3 andalso Vector.all finiteCoord h then
+                  a + Real.abs (polyRingSignedArea h)
+                else a) 0.0 (#holes p)
+              val net = extA - holeA
+            in
+              (p, if Real.isFinite net andalso net > 0.0 then net else 0.0)
+            end) validParts
+          val totalArea = List.foldl (fn ((_, a), s) => s + a) 0.0 partAreas
+          val nParts = List.length partAreas
+        in
+          if nParts = 0 orelse not (Real.isFinite totalArea) orelse totalArea <= 0.0 then []
+          else
+            let
+              fun toMeshPoly ({exterior, holes} : {exterior : G.coord vector, holes : G.coord vector vector})
+                  : G2M.polygon_with_holes = {
+                exterior = Vector.map G.toGeom2dPoint exterior,
+                holes = Vector.fromList (Vector.foldr (fn (h, acc) =>
+                  if Vector.length h >= 3 andalso Vector.all finiteCoord h then
+                    Vector.map G.toGeom2dPoint h :: acc
+                  else acc) [] holes)
+              }
+              fun samplePart (idx, (p, area), (rng, accLen, acc)) =
+                let
+                  val remTotal = count - accLen
+                  val share =
+                    if idx = nParts - 1 then remTotal
+                    else
+                      let val frac = Real.fromInt count * (area / totalArea)
+                      in
+                        if Real.isFinite frac then Real.round frac handle Overflow => remTotal
+                        else 0
+                      end
+                  val target = Int.max (0, Int.min (remTotal, share))
+                in
+                  if target = 0 then (rng, accLen, acc)
+                  else
+                    let
+                      val meshPoly = toMeshPoly p
+                      val bb =
+                        case G.bboxFromCoords (#exterior p) of
+                          SOME b => b
+                        | NONE => {minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0}
+                      val dx = #maxX bb - #minX bb
+                      val dy = #maxY bb - #minY bb
+                    in
+                      if not (isFiniteBbox bb andalso Real.isFinite dx andalso Real.isFinite dy
+                              andalso dx > 0.0 andalso dy > 0.0)
+                      then (rng, accLen, acc)
                       else
                         let
-                          val (u, g1) = Random.real g0
-                          val (v, g2) = Random.real g1
-                          val px = #minX bb + u * dx
-                          val py = #minY bb + v * dy
+                          val maxAttempts = Int.max (64, target * 64)
+                          fun loop (rem, attempts, g0, nAdded, ptsAcc) =
+                            if rem <= 0 then (g0, accLen + nAdded, ptsAcc)
+                            else if attempts <= 0 then
+                              (* Fallback to polylabel / pointOnSurface *)
+                              let
+                                val pg = G.polygon p
+                                val anchorOpt =
+                                  case GT.polylabel (Real.max (1.0e~4, 0.02 * Real.min (dx, dy)), pg) of
+                                    SOME c => SOME c
+                                  | NONE => GT.pointOnSurface pg
+                              in
+                                case anchorOpt of
+                                  NONE => (g0, accLen + nAdded, ptsAcc)
+                                | SOME ac =>
+                                    if not (finiteCoord ac) then (g0, accLen + nAdded, ptsAcc)
+                                    else
+                                      let
+                                        fun addFall (0, kAdded, a1) = (g0, accLen + nAdded + kAdded, a1)
+                                          | addFall (k, kAdded, a1) =
+                                              addFall (k - 1, kAdded + 1, (#x ac, #y ac) :: a1)
+                                      in
+                                        addFall (rem, 0, ptsAcc)
+                                      end
+                              end
+                            else
+                              let
+                                val (u, g1) = Random.real g0
+                                val (v, g2) = Random.real g1
+                                val px = #minX bb + u * dx
+                                val py = #minY bb + v * dy
+                              in
+                                case G2M.pointInPolygonWithHoles (meshPoly, G2.pt (px, py)) of
+                                  G2M.Inside => loop (rem - 1, attempts - 1, g2, nAdded + 1, (px, py) :: ptsAcc)
+                                | _ => loop (rem, attempts - 1, g2, nAdded, ptsAcc)
+                              end
                         in
-                          case G2M.pointInPolygonWithHoles (meshPoly, G2.pt (px, py)) of
-                            G2M.Inside => loop (rem - 1, attempts - 1, g2, (px, py) :: ptsAcc)
-                          | _ => loop (rem, attempts - 1, g2, ptsAcc)
+                          loop (target, maxAttempts, rng, 0, acc)
                         end
-                  in
-                    loop (target, maxAttempts, rng, acc)
-                  end
-              end
-            fun foldIdx (_, [], _, acc) = acc
-              | foldIdx (i, x :: xs, r, acc) =
-                  let val (r', acc') = samplePart (i, x, (r, acc))
-                  in foldIdx (i + 1, xs, r', acc') end
-          in
-            foldIdx (0, partAreas, Random.fromSeed seed, [])
-          end
-      end
+                    end
+                end
+              fun foldIdx (_, [], _, _, acc) = acc
+                | foldIdx (i, x :: xs, r, accLen, acc) =
+                    let val (r', accLen', acc') = samplePart (i, x, (r, accLen, acc))
+                    in foldIdx (i + 1, xs, r', accLen', acc') end
+            in
+              foldIdx (0, partAreas, Random.fromSeed seed, 0, [])
+            end
+        end
+    end
 
   (* ---- Cross-projection raster overlay reprojection ---- *)
 
@@ -1292,8 +1373,13 @@ struct
       val imgW = Image.width image
       val imgH = Image.height image
       val rasterCrs = Option.getOpt (crs, C.crs84)
+      val dx = #maxX bounds - #minX bounds
+      val dy = #maxY bounds - #minY bounds
+      val boundsValid =
+        isFiniteBbox bounds andalso Real.isFinite dx andalso Real.isFinite dy
+        andalso dx > 0.0 andalso dy > 0.0
     in
-      if opClamped <= 0.0 orelse imgW < 1 orelse imgH < 1 then Draw.Empty
+      if not boundsValid orelse opClamped <= 0.0 orelse imgW < 1 orelse imgH < 1 then Draw.Empty
       else if C.isGeographic rasterCrs andalso C.isGeographic (extractHoriz mapCrs)
               andalso Real.== (rollDeg, 0.0) then
         (case (lonLatToScreen (#minX bounds, #maxY bounds), lonLatToScreen (#maxX bounds, #minY bounds)) of
@@ -1305,9 +1391,17 @@ struct
                  maxX = Real.max (#x pTL, #x pBR),
                  maxY = Real.max (#y pTL, #y pBR)
                }
-               val node = Draw.Raster {image = image, dest = dest, bilinear = true}
              in
-               if opClamped >= 0.9999 then node else Draw.Opacity (opClamped, node)
+               if not (Real.isFinite (#minX dest) andalso Real.isFinite (#minY dest)
+                       andalso Real.isFinite (#maxX dest) andalso Real.isFinite (#maxY dest))
+                  orelse #maxX dest <= #minX dest orelse #maxY dest <= #minY dest
+               then Draw.Empty
+               else
+                 let
+                   val node = Draw.Raster {image = image, dest = dest, bilinear = true}
+                 in
+                   if opClamped >= 0.9999 then node else Draw.Opacity (opClamped, node)
+                 end
              end
          | _ => Draw.Empty)
       else
@@ -1339,8 +1433,6 @@ struct
 
           (* Find screen bounding box by sampling 11x11 grid in raster bounds *)
           val scrPts = ref ([] : G2.point list)
-          val dx = #maxX bounds - #minX bounds
-          val dy = #maxY bounds - #minY bounds
           fun sampleI i =
             if i > 10 then ()
             else
@@ -1381,37 +1473,47 @@ struct
                   let
                     val boxW = #maxX clBox - #minX clBox
                     val boxH = #maxY clBox - #minY clBox
-                    val outW = Int.max (2, Int.min (320, Real.ceil boxW))
-                    val outH = Int.max (2, Int.min (320, Real.ceil boxH))
-                    fun sampleBilinear (u, v) =
-                      let
-                        val x0 = Int.max (0, Int.min (imgW - 1, Real.floor u))
-                        val y0 = Int.max (0, Int.min (imgH - 1, Real.floor v))
-                        val x1 = Int.min (imgW - 1, x0 + 1)
-                        val y1 = Int.min (imgH - 1, y0 + 1)
-                        val fx = u - Real.fromInt x0
-                        val fy = v - Real.fromInt y0
-                        fun pxCh (px, py) =
-                          let val (r, g, b, a) = Image.getRgba8 (image, px, py)
-                          in
-                            (Real.fromInt (Word8.toInt r) / 255.0,
-                             Real.fromInt (Word8.toInt g) / 255.0,
-                             Real.fromInt (Word8.toInt b) / 255.0,
-                             Real.fromInt (Word8.toInt a) / 255.0)
-                          end
-                        val (r00, g00, b00, a00) = pxCh (x0, y0)
-                        val (r10, g10, b10, a10) = pxCh (x1, y0)
-                        val (r01, g01, b01, a01) = pxCh (x0, y1)
-                        val (r11, g11, b11, a11) = pxCh (x1, y1)
-                        fun bilerp (c00, c10, c01, c11) =
-                          (1.0 - fy) * ((1.0 - fx) * c00 + fx * c10)
-                          + fy * ((1.0 - fx) * c01 + fx * c11)
-                      in
-                        (bilerp (r00, r10, r01, r11),
-                         bilerp (g00, g10, g01, g11),
-                         bilerp (b00, b10, b01, b11),
-                         bilerp (a00, a10, a01, a11))
-                      end
+                    val outW =
+                      if not (Real.isFinite boxW) orelse boxW >= 320.0 then 320
+                      else Int.max (2, Real.ceil boxW)
+                    val outH =
+                      if not (Real.isFinite boxH) orelse boxH >= 320.0 then 320
+                      else Int.max (2, Real.ceil boxH)
+                    val maxU = Real.fromInt (imgW - 1)
+                    val maxV = Real.fromInt (imgH - 1)
+                    fun sampleBilinear (u0, v0) =
+                      if not (Real.isFinite u0 andalso Real.isFinite v0) then (0.0, 0.0, 0.0, 0.0)
+                      else
+                        let
+                          val u = clamp (0.0, maxU, u0)
+                          val v = clamp (0.0, maxV, v0)
+                          val x0 = Int.max (0, Int.min (imgW - 1, Real.floor u))
+                          val y0 = Int.max (0, Int.min (imgH - 1, Real.floor v))
+                          val x1 = Int.min (imgW - 1, x0 + 1)
+                          val y1 = Int.min (imgH - 1, y0 + 1)
+                          val fx = u - Real.fromInt x0
+                          val fy = v - Real.fromInt y0
+                          fun pxCh (px, py) =
+                            let val (r, g, b, a) = Image.getRgba8 (image, px, py)
+                            in
+                              (Real.fromInt (Word8.toInt r) / 255.0,
+                               Real.fromInt (Word8.toInt g) / 255.0,
+                               Real.fromInt (Word8.toInt b) / 255.0,
+                               Real.fromInt (Word8.toInt a) / 255.0)
+                            end
+                          val (r00, g00, b00, a00) = pxCh (x0, y0)
+                          val (r10, g10, b10, a10) = pxCh (x1, y0)
+                          val (r01, g01, b01, a01) = pxCh (x0, y1)
+                          val (r11, g11, b11, a11) = pxCh (x1, y1)
+                          fun bilerp (c00, c10, c01, c11) =
+                            (1.0 - fy) * ((1.0 - fx) * c00 + fx * c10)
+                            + fy * ((1.0 - fx) * c01 + fx * c11)
+                        in
+                          (bilerp (r00, r10, r01, r11),
+                           bilerp (g00, g10, g01, g11),
+                           bilerp (b00, b10, b01, b11),
+                           bilerp (a00, a10, a01, a11))
+                        end
                     val warped = Image.tabulate {
                       width = outW,
                       height = outH,
@@ -1429,13 +1531,14 @@ struct
                             (case lonLatToRaster (lon, lat) of
                                NONE => (0.0, 0.0, 0.0, 0.0)
                              | SOME (rx, ry) =>
-                                 if rx < #minX bounds orelse rx > #maxX bounds
+                                 if not (Real.isFinite rx andalso Real.isFinite ry)
+                                    orelse rx < #minX bounds orelse rx > #maxX bounds
                                     orelse ry < #minY bounds orelse ry > #maxY bounds
                                  then (0.0, 0.0, 0.0, 0.0)
                                  else
                                    let
-                                     val u = ((rx - #minX bounds) / dx) * Real.fromInt (imgW - 1)
-                                     val v = ((#maxY bounds - ry) / dy) * Real.fromInt (imgH - 1)
+                                     val u = ((rx - #minX bounds) / dx) * maxU
+                                     val v = ((#maxY bounds - ry) / dy) * maxV
                                    in
                                      sampleBilinear (u, v)
                                    end)
@@ -1450,97 +1553,113 @@ struct
 
   (* ---- Legend queue collection & rendering ---- *)
 
+  fun safeDomain (lo : real, hi : real) : real * real =
+    if Real.isFinite lo andalso Real.isFinite hi then (lo, hi) else (0.0, 1.0)
+
   fun collectAutoLegends (layers : map_layer list) : legend_item list =
     List.concat (List.map (fn lay =>
       case lay of
         ChoroplethLayer cfg =>
-          (case #colorScale cfg of
-             VizScale.Binned {breaks, colors} =>
-               let
-                 val anyMissing = List.exists (fn f =>
-                   case #value f of
-                     NONE => true
-                   | SOME v => not (Real.isFinite v)) (#features cfg)
-                 val ndCol =
-                   if anyMissing orelse isSome (#noDataLabel cfg) then SOME (#noDataColor cfg)
-                   else NONE
-               in
-                 [LegBinned {
-                   breaks = breaks,
-                   colors = colors,
-                   title = #legendTitle cfg,
-                   noDataColor = ndCol,
-                   noDataLabel = #noDataLabel cfg,
-                   precision = #precision cfg
-                 }]
-               end
-           | VizScale.Sequential _ =>
-               [LegColorbar {
-                 colorScale = #colorScale cfg,
-                 minVal = #1 (#domain cfg),
-                 maxVal = #2 (#domain cfg),
-                 label = #legendTitle cfg,
-                 orientation = VizLegend.Vertical
-               }]
-           | VizScale.Diverging _ =>
-               [LegColorbar {
-                 colorScale = #colorScale cfg,
-                 minVal = #1 (#domain cfg),
-                 maxVal = #2 (#domain cfg),
-                 label = #legendTitle cfg,
-                 orientation = VizLegend.Vertical
-               }]
-           | VizScale.Categorical _ => [])
+          let
+            val (dLo, dHi) = safeDomain (#domain cfg)
+          in
+            case #colorScale cfg of
+              VizScale.Binned {breaks, colors} =>
+                let
+                  val anyMissing = List.exists (fn f =>
+                    case #value f of
+                      NONE => true
+                    | SOME v => not (Real.isFinite v)) (#features cfg)
+                  val ndCol =
+                    if anyMissing orelse isSome (#noDataLabel cfg) then SOME (#noDataColor cfg)
+                    else NONE
+                in
+                  [LegBinned {
+                    breaks = breaks,
+                    colors = colors,
+                    title = #legendTitle cfg,
+                    noDataColor = ndCol,
+                    noDataLabel = #noDataLabel cfg,
+                    precision = #precision cfg
+                  }]
+                end
+            | VizScale.Sequential _ =>
+                [LegColorbar {
+                  colorScale = #colorScale cfg,
+                  minVal = dLo,
+                  maxVal = dHi,
+                  label = #legendTitle cfg,
+                  orientation = VizLegend.Vertical
+                }]
+            | VizScale.Diverging _ =>
+                [LegColorbar {
+                  colorScale = #colorScale cfg,
+                  minVal = dLo,
+                  maxVal = dHi,
+                  label = #legendTitle cfg,
+                  orientation = VizLegend.Vertical
+                }]
+            | VizScale.Categorical _ => []
+          end
       | H3CellsLayer cfg =>
-          (case #colorScale cfg of
-             VizScale.Binned {breaks, colors} =>
-               [LegBinned {
-                 breaks = breaks,
-                 colors = colors,
-                 title = #legendTitle cfg,
-                 noDataColor = NONE,
-                 noDataLabel = NONE,
-                 precision = SOME 1
-               }]
-           | _ =>
-               if isSome (#legendTitle cfg) then
-                 [LegColorbar {
-                   colorScale = #colorScale cfg,
-                   minVal = #1 (#domain cfg),
-                   maxVal = #2 (#domain cfg),
-                   label = #legendTitle cfg,
-                   orientation = VizLegend.Vertical
-                 }]
-               else [])
+          let
+            val (dLo, dHi) = safeDomain (#domain cfg)
+          in
+            case #colorScale cfg of
+              VizScale.Binned {breaks, colors} =>
+                [LegBinned {
+                  breaks = breaks,
+                  colors = colors,
+                  title = #legendTitle cfg,
+                  noDataColor = NONE,
+                  noDataLabel = NONE,
+                  precision = SOME 1
+                }]
+            | _ =>
+                if isSome (#legendTitle cfg) then
+                  [LegColorbar {
+                    colorScale = #colorScale cfg,
+                    minVal = dLo,
+                    maxVal = dHi,
+                    label = #legendTitle cfg,
+                    orientation = VizLegend.Vertical
+                  }]
+                else []
+          end
       | S2CellsLayer cfg =>
-          (case #colorScale cfg of
-             VizScale.Binned {breaks, colors} =>
-               [LegBinned {
-                 breaks = breaks,
-                 colors = colors,
-                 title = #legendTitle cfg,
-                 noDataColor = NONE,
-                 noDataLabel = NONE,
-                 precision = SOME 1
-               }]
-           | _ =>
-               if isSome (#legendTitle cfg) then
-                 [LegColorbar {
-                   colorScale = #colorScale cfg,
-                   minVal = #1 (#domain cfg),
-                   maxVal = #2 (#domain cfg),
-                   label = #legendTitle cfg,
-                   orientation = VizLegend.Vertical
-                 }]
-               else [])
+          let
+            val (dLo, dHi) = safeDomain (#domain cfg)
+          in
+            case #colorScale cfg of
+              VizScale.Binned {breaks, colors} =>
+                [LegBinned {
+                  breaks = breaks,
+                  colors = colors,
+                  title = #legendTitle cfg,
+                  noDataColor = NONE,
+                  noDataLabel = NONE,
+                  precision = SOME 1
+                }]
+            | _ =>
+                if isSome (#legendTitle cfg) then
+                  [LegColorbar {
+                    colorScale = #colorScale cfg,
+                    minVal = dLo,
+                    maxVal = dHi,
+                    label = #legendTitle cfg,
+                    orientation = VizLegend.Vertical
+                  }]
+                else []
+          end
       | BubblesLayer cfg =>
           let
+            val (lo, hi) = safeDomain (#domain cfg)
             val vals =
-              if not (List.null (#legendValues cfg)) then #legendValues cfg
+              if not (List.null (#legendValues cfg)) then
+                List.filter Real.isFinite (#legendValues cfg)
               else if isSome (#legendTitle cfg) then
                 let
-                  val (lo, hi) = #domain cfg
-                  val mid = 0.5 * (lo + hi)
+                  val mid = 0.5 * lo + 0.5 * hi
                 in
                   if Real.abs (hi - lo) < 1.0e~12 then [lo] else [lo, mid, hi]
                 end
@@ -1550,7 +1669,7 @@ struct
             else
               [LegSize {
                 sizeScale = #sizeScale cfg,
-                domain = #domain cfg,
+                domain = (lo, hi),
                 radiusRangePt = #radiusRangePt cfg,
                 values = vals,
                 title = #legendTitle cfg,
@@ -1562,7 +1681,9 @@ struct
 
   (* ---- Core compiler ---- *)
 
-  fun compileInternal (bookOverrideOpt : FontBook.t option) (Map m0 : map)
+  val maxInsetDepth = 8
+
+  fun compileInternal (bookOverrideOpt : FontBook.t option, insetDepth : int) (Map m0 : map)
       : compiled_map * (int * G2.box) vector =
     let
       val book =
@@ -1697,9 +1818,10 @@ struct
       val mapH = Real.max (1.0e~9, #maxY mapBox - #minY mapBox)
       val vpW = vpMaxX - vpMinX
       val vpH = vpMaxY - vpMinY
-      val scale = Real.min (vpW / mapW, vpH / mapH)
-      val mapMidX = 0.5 * (#minX mapBox + #maxX mapBox)
-      val mapMidY = 0.5 * (#minY mapBox + #maxY mapBox)
+      val rawScale = Real.min (vpW / mapW, vpH / mapH)
+      val scale = if Real.isFinite rawScale andalso rawScale > 1.0e~18 then rawScale else 1.0
+      val mapMidX = 0.5 * #minX mapBox + 0.5 * #maxX mapBox
+      val mapMidY = 0.5 * #minY mapBox + 0.5 * #maxY mapBox
       val vpMidX = 0.5 * (vpMinX + vpMaxX)
       val vpMidY = 0.5 * (vpMinY + vpMaxY)
 
@@ -1837,7 +1959,8 @@ struct
                   val res = Clip.projectGeom {
                     crs = crs, toScreen = mapToScreen, tolerancePt = tolPt, maxDepth = maxDepth
                   } (#geometry f)
-                  val (contours, rings) = projPolygonsToContours (#polygons res)
+                  val polys = #polygons res
+                  val (contours, rings) = projPolygonsToContours polys
                   val nd = renderPolygons (contours, st)
                 in
                   if List.null contours then NONE
@@ -1850,7 +1973,7 @@ struct
                                case #stroke st of NONE => 0w1 | SOME c => hashColor c)
                     in
                       SOME (registerFeature (id, #id f, bboxOfPtsList rings,
-                        HitPolys rings, mix64 (h, hStyle), nd))
+                        HitPolys polys, mix64 (h, hStyle), nd))
                     end
                 end) features
             in
@@ -1873,7 +1996,7 @@ struct
                       val h = List.foldl (fn (r, a) => mix64 (a, hashPts r))
                                 (mix64 (hashString id, hashString (#id f))) rings
                     in
-                      SOME (registerFeature (id, #id f, bboxOfPtsList rings, HitPolys rings, h, nd))
+                      SOME (registerFeature (id, #id f, bboxOfPtsList rings, HitPolys polys, h, nd))
                     end
                 end) features
             in
@@ -1900,7 +2023,8 @@ struct
                   val res = Clip.projectGeom {
                     crs = crs, toScreen = mapToScreen, tolerancePt = tolPt, maxDepth = maxDepth
                   } (#geometry f)
-                  val (contours, rings) = projPolygonsToContours (#polygons res)
+                  val polys = #polygons res
+                  val (contours, rings) = projPolygonsToContours polys
                   val nd = renderPolygons (contours, st)
                 in
                   if List.null contours then NONE
@@ -1909,7 +2033,7 @@ struct
                       val h = List.foldl (fn (r, a) => mix64 (a, hashPts r))
                                 (mix64 (hashColor fillCol, hashString (#id f))) rings
                     in
-                      SOME (registerFeature (id, #id f, bboxOfPtsList rings, HitPolys rings, h, nd))
+                      SOME (registerFeature (id, #id f, bboxOfPtsList rings, HitPolys polys, h, nd))
                     end
                 end) (#features cfg)
             in
@@ -1953,9 +2077,12 @@ struct
                     NONE => NONE
                   | SOME sp =>
                       let
-                        val r = Real.max (0.5, #radiusPt st)
+                        val r = if Real.isFinite (#radiusPt st) then Real.max (0.5, #radiusPt st) else 3.0
                         val sc = Option.getOpt (#stroke st, Color.transparent)
-                        val sw = if isSome (#stroke st) then #strokeWidthPt st else 0.0
+                        val sw =
+                          if isSome (#stroke st) andalso Real.isFinite (#strokeWidthPt st) then
+                            Real.max (0.0, #strokeWidthPt st)
+                          else 0.0
                         val nd = VizLegend.markerNode (#marker st, sp, r, #fill st, sc, sw)
                         val bx : G2.box = {minX = #x sp - r, minY = #y sp - r, maxX = #x sp + r, maxY = #y sp + r}
                         val h = mix64 (mix64 (hashReal (#x sp), hashReal (#y sp)), hashColor (#fill st))
@@ -1970,23 +2097,30 @@ struct
             let
               val id = #id cfg
               val featNodes = List.mapPartial (fn f =>
-                case lonLatToScreen (#lonLat f) of
-                  NONE => NONE
-                | SOME sp =>
-                    let
-                      val r = VizScale.sampleSize (#sizeScale cfg, #domain cfg, #radiusRangePt cfg) (#value f)
-                      val nd = Draw.FillAndStroke {
-                        contours = DP.circle (sp, r),
-                        rule = Draw.NonZero,
-                        fill = Draw.Solid (#fill cfg),
-                        style = mkStroke (#strokeWidthPt cfg, [], DP.CapRound, DP.JoinRound),
-                        stroke = Draw.Solid (#stroke cfg)
-                      }
-                      val bx : G2.box = {minX = #x sp - r, minY = #y sp - r, maxX = #x sp + r, maxY = #y sp + r}
-                      val h = mix64 (mix64 (hashReal (#x sp), hashReal (#y sp)), hashReal r)
-                    in
-                      SOME (registerFeature (id, #id f, SOME bx, HitPt sp, h, nd))
-                    end) (#features cfg)
+                if not (Real.isFinite (#value f)) then NONE
+                else
+                  case lonLatToScreen (#lonLat f) of
+                    NONE => NONE
+                  | SOME sp =>
+                      let
+                        val r = VizScale.sampleSize (#sizeScale cfg, #domain cfg, #radiusRangePt cfg) (#value f)
+                      in
+                        if not (Real.isFinite r) orelse r <= 0.0 then NONE
+                        else
+                          let
+                            val nd = Draw.FillAndStroke {
+                              contours = DP.circle (sp, r),
+                              rule = Draw.NonZero,
+                              fill = Draw.Solid (#fill cfg),
+                              style = mkStroke (#strokeWidthPt cfg, [], DP.CapRound, DP.JoinRound),
+                              stroke = Draw.Solid (#stroke cfg)
+                            }
+                            val bx : G2.box = {minX = #x sp - r, minY = #y sp - r, maxX = #x sp + r, maxY = #y sp + r}
+                            val h = mix64 (mix64 (hashReal (#x sp), hashReal (#y sp)), hashReal r)
+                          in
+                            SOME (registerFeature (id, #id f, SOME bx, HitPt sp, h, nd))
+                          end
+                      end) (#features cfg)
             in
               Draw.Group featNodes
             end
@@ -1996,7 +2130,7 @@ struct
               val r = Real.max (0.4, if Real.isFinite (#dotRadiusPt cfg) then #dotRadiusPt cfg else 1.2)
               fun foldFeat (idx, f, acc) =
                 let
-                  val s = Word64.+ (#seed cfg, Word64.fromInt (idx * 2654435761))
+                  val s = Word64.+ (#seed cfg, Word64.* (Word64.fromInt idx, 0wx9E3779B1))
                   val ptsGeo = sampleDotsInPolygon (s, #geometry f, #count f)
                   val ptsScr = List.mapPartial lonLatToScreen ptsGeo
                   val contours = List.concat (List.map (fn p => DP.circle (p, r)) ptsScr)
@@ -2032,7 +2166,8 @@ struct
                   val res = Clip.projectGeom {
                     crs = crs, toScreen = mapToScreen, tolerancePt = tolPt, maxDepth = maxDepth
                   } polyG
-                  val (contours, rings) = projPolygonsToContours (#polygons res)
+                  val polys = #polygons res
+                  val (contours, rings) = projPolygonsToContours polys
                   val nd = renderPolygons (contours, st)
                 in
                   if List.null contours then NONE
@@ -2042,7 +2177,7 @@ struct
                       val h = List.foldl (fn (r, a) => mix64 (a, hashPts r))
                                 (mix64 (hashColor col, hashString cid)) rings
                     in
-                      SOME (registerFeature (id, cid, bboxOfPtsList rings, HitPolys rings, h, nd))
+                      SOME (registerFeature (id, cid, bboxOfPtsList rings, HitPolys polys, h, nd))
                     end
                 end) (#cells cfg)
             in
@@ -2074,7 +2209,7 @@ struct
                       val h = List.foldl (fn (r, a) => mix64 (a, hashPts r))
                                 (mix64 (hashColor col, hashString cid)) rings
                     in
-                      SOME (registerFeature (id, cid, bboxOfPtsList rings, HitPolys rings, h, nd))
+                      SOME (registerFeature (id, cid, bboxOfPtsList rings, HitPolys polys, h, nd))
                     end
                 end) (#cells cfg)
             in
@@ -2137,92 +2272,103 @@ struct
             let
               val id = #id cfg
               val nSeg = Int.max (2, Int.min (128, #segments cfg))
+              val sw = if Real.isFinite (#widthPt cfg) then Real.max (0.1, #widthPt cfg) else 1.0
+              val arSz = if Real.isFinite (#arrowSizePt cfg) then Real.max (1.0, #arrowSizePt cfg) else 6.0
               val featNodes = List.mapPartial (fn arc =>
                 let
                   val (lon1, lat1) = #fromLonLat arc
                   val (lon2, lat2) = #toLonLat arc
-                  val coords =
-                    D.geodesicLine D.wgs84 {
-                      lat1Deg = clamp (~89.9, 89.9, lat1),
-                      lon1Deg = wrapLonDeg lon1,
-                      lat2Deg = clamp (~89.9, 89.9, lat2),
-                      lon2Deg = wrapLonDeg lon2,
-                      nSegments = nSeg
-                    }
-                    handle E.GisError _ =>
-                      let
-                        val p1 = S2.fromLonLatDeg (wrapLonDeg lon1, clamp (~89.9, 89.9, lat1))
-                        val p2 = S2.fromLonLatDeg (wrapLonDeg lon2, clamp (~89.9, 89.9, lat2))
-                      in
-                        Vector.tabulate (nSeg + 1, fn i =>
-                          let
-                            val t = Real.fromInt i / Real.fromInt nSeg
-                            val (lo, la) = S2.toLonLatDeg (S2.interpolate t (p1, p2))
-                          in G.xy (lo, la) end)
-                      end
-                  val lineG = G.lineString coords
-                  val res = Clip.projectGeom {
-                    crs = crs, toScreen = mapToScreen, tolerancePt = tolPt, maxDepth = maxDepth
-                  } lineG
-                  val runs = #lines res
-                  val col =
-                    case (#colorScale cfg, #value arc) of
-                      (SOME cs, SOME v) => VizScale.sampleColor (cs, #domain cfg) v
-                    | _ => #defaultColor cfg
                 in
-                  if List.null runs then NONE
+                  if not (Real.isFinite lon1 andalso Real.isFinite lat1
+                          andalso Real.isFinite lon2 andalso Real.isFinite lat2)
+                  then NONE
                   else
                     let
-                      val (trimmedRuns, arrowNd) =
-                        case #arrow cfg of
-                          NONE => (runs, Draw.Empty)
-                        | SOME spec =>
-                            let
-                              val lastRun = List.last runs
-                              val nPts = Vector.length lastRun
-                            in
-                              if nPts < 2 then (runs, Draw.Empty)
-                              else
+                      val coords =
+                        D.geodesicLine D.wgs84 {
+                          lat1Deg = clamp (~89.9, 89.9, lat1),
+                          lon1Deg = wrapLonDeg lon1,
+                          lat2Deg = clamp (~89.9, 89.9, lat2),
+                          lon2Deg = wrapLonDeg lon2,
+                          nSegments = nSeg
+                        }
+                        handle E.GisError _ =>
+                          let
+                            val p1 = S2.fromLonLatDeg (wrapLonDeg lon1, clamp (~89.9, 89.9, lat1))
+                            val p2 = S2.fromLonLatDeg (wrapLonDeg lon2, clamp (~89.9, 89.9, lat2))
+                          in
+                            Vector.tabulate (nSeg + 1, fn i =>
+                              let
+                                val t = Real.fromInt i / Real.fromInt nSeg
+                                val (lo, la) = S2.toLonLatDeg (S2.interpolate t (p1, p2))
+                              in G.xy (lo, la) end)
+                          end
+                      val lineG = G.lineString coords
+                      val res = Clip.projectGeom {
+                        crs = crs, toScreen = mapToScreen, tolerancePt = tolPt, maxDepth = maxDepth
+                      } lineG
+                      val runs = #lines res
+                      val col =
+                        case (#colorScale cfg, #value arc) of
+                          (SOME cs, SOME v) =>
+                            if Real.isFinite v then VizScale.sampleColor (cs, #domain cfg) v
+                            else #defaultColor cfg
+                        | _ => #defaultColor cfg
+                    in
+                      if List.null runs then NONE
+                      else
+                        let
+                          val (trimmedRuns, arrowNd) =
+                            case #arrow cfg of
+                              NONE => (runs, Draw.Empty)
+                            | SOME spec =>
                                 let
-                                  val pTip = Vector.sub (lastRun, nPts - 1)
-                                  val pPrev = Vector.sub (lastRun, nPts - 2)
-                                  val dx = #x pTip - #x pPrev
-                                  val dy = #y pTip - #y pPrev
-                                  val len = Math.sqrt (dx * dx + dy * dy)
+                                  val lastRun = List.last runs
+                                  val nPts = Vector.length lastRun
                                 in
-                                  if len <= 1.0e~6 then (runs, Draw.Empty)
+                                  if nPts < 2 then (runs, Draw.Empty)
                                   else
                                     let
-                                      val ang = Math.atan2 (dy, dx)
-                                      val ar = DrawArrow.placeArrow {
-                                        spec = spec,
-                                        tip = pTip,
-                                        tangentAngleRad = ang,
-                                        sizePt = #arrowSizePt cfg,
-                                        strokeWidthPt = #widthPt cfg,
-                                        color = col
-                                      }
-                                      val trim = Real.min (0.75 * len, #trimDistPt ar)
-                                      val pNewTip = G2.pt (#x pTip - (dx / len) * trim, #y pTip - (dy / len) * trim)
-                                      val newLast = Vector.tabulate (nPts, fn i =>
-                                        if i = nPts - 1 then pNewTip else Vector.sub (lastRun, i))
-                                      val prefix = List.take (runs, List.length runs - 1)
+                                      val pTip = Vector.sub (lastRun, nPts - 1)
+                                      val pPrev = Vector.sub (lastRun, nPts - 2)
+                                      val dx = #x pTip - #x pPrev
+                                      val dy = #y pTip - #y pPrev
+                                      val len = Math.sqrt (dx * dx + dy * dy)
                                     in
-                                      (prefix @ [newLast], #node ar)
+                                      if not (Real.isFinite len) orelse len <= 1.0e~6 then (runs, Draw.Empty)
+                                      else
+                                        let
+                                          val ang = Math.atan2 (dy, dx)
+                                          val ar = DrawArrow.placeArrow {
+                                            spec = spec,
+                                            tip = pTip,
+                                            tangentAngleRad = ang,
+                                            sizePt = arSz,
+                                            strokeWidthPt = sw,
+                                            color = col
+                                          }
+                                          val trim = Real.min (0.75 * len, #trimDistPt ar)
+                                          val pNewTip = G2.pt (#x pTip - (dx / len) * trim, #y pTip - (dy / len) * trim)
+                                          val newLast = Vector.tabulate (nPts, fn i =>
+                                            if i = nPts - 1 then pNewTip else Vector.sub (lastRun, i))
+                                          val prefix = List.take (runs, List.length runs - 1)
+                                        in
+                                          (prefix @ [newLast], #node ar)
+                                        end
                                     end
                                 end
-                            end
-                      val contours = List.concat (List.map DP.polyline trimmedRuns)
-                      val strokeNd = Draw.Stroke {
-                        contours = contours,
-                        style = mkStroke (#widthPt cfg, [], DP.CapRound, DP.JoinRound),
-                        paint = Draw.Solid col
-                      }
-                      val combined = Draw.Group [strokeNd, arrowNd]
-                      val h = List.foldl (fn (r, a) => mix64 (a, hashPts r))
-                                (mix64 (hashColor col, hashString (#id arc))) runs
-                    in
-                      SOME (registerFeature (id, #id arc, bboxOfPtsList runs, HitLines runs, h, combined))
+                          val contours = List.concat (List.map DP.polyline trimmedRuns)
+                          val strokeNd = Draw.Stroke {
+                            contours = contours,
+                            style = mkStroke (sw, [], DP.CapRound, DP.JoinRound),
+                            paint = Draw.Solid col
+                          }
+                          val combined = Draw.Group [strokeNd, arrowNd]
+                          val h = List.foldl (fn (r, a) => mix64 (a, hashPts r))
+                                    (mix64 (hashColor col, hashString (#id arc))) runs
+                        in
+                          SOME (registerFeature (id, #id arc, bboxOfPtsList runs, HitLines runs, h, combined))
+                        end
                     end
                 end) (#arcs cfg)
             in
@@ -2313,22 +2459,28 @@ struct
                   case bestPoly of
                     NONE => NONE
                   | SOME p =>
-                      (case GeoLabel.screenPolygonAnchor {
-                         tolerancePt = Real.max (0.5, #tolerancePt cfg),
-                         exterior = #exterior p,
-                         holes = #holes p
-                       } of
-                         NONE => NONE
-                       | SOME sp =>
-                           if not (G2.containsPoint (viewport, sp)) then NONE
-                           else
-                             SOME (#id f, {
-                               text = #text f,
-                               anchor = sp,
-                               priority = #priority f,
-                               offsetPt = 0.0,
-                               style = #style f
-                             } : GeoLabel.point_label_req))
+                      let
+                        val polyTol =
+                          if Real.isFinite (#tolerancePt cfg) then Real.max (0.5, #tolerancePt cfg)
+                          else 1.0
+                      in
+                        case GeoLabel.screenPolygonAnchor {
+                          tolerancePt = polyTol,
+                          exterior = #exterior p,
+                          holes = #holes p
+                        } of
+                          NONE => NONE
+                        | SOME sp =>
+                            if not (G2.containsPoint (viewport, sp)) then NONE
+                            else
+                              SOME (#id f, {
+                                text = #text f,
+                                anchor = sp,
+                                priority = #priority f,
+                                offsetPt = 0.0,
+                                style = #style f
+                              } : GeoLabel.point_label_req)
+                      end
                 end) (#features cfg)
               val placedRes = GeoLabel.placeLabels opts (List.map #2 reqsAndIds)
               val idNodes = List.map (fn pl : GeoLabel.placed_label =>
@@ -2420,8 +2572,11 @@ struct
           NONE => Draw.Empty
         | SOME sb =>
             let
-              val org = cornerAnchor (#position sb, #maxWidthPt sb, #barHeightPt sb + 10.0, 12.0)
-              val orgAdj = G2.pt (#x org, #y org + #fontSizePt sb + 2.0)
+              val sbMaxW = if Real.isFinite (#maxWidthPt sb) then clamp (10.0, 10000.0, #maxWidthPt sb) else 90.0
+              val sbBarH = if Real.isFinite (#barHeightPt sb) then Real.max (2.0, #barHeightPt sb) else 4.5
+              val sbFs = if Real.isFinite (#fontSizePt sb) then clamp (4.0, 72.0, #fontSizePt sb) else 7.5
+              val org = cornerAnchor (#position sb, sbMaxW, sbBarH + 10.0, 12.0)
+              val orgAdj = G2.pt (#x org, #y org + sbFs + 2.0)
               val u = case #units sb of Metric => Furn.Metric | Imperial => Furn.Imperial
               val sn = Furn.scaleBarNode {
                 book = book,
@@ -2433,10 +2588,10 @@ struct
               } {
                 units = u,
                 origin = orgAdj,
-                maxWidthPt = #maxWidthPt sb,
-                barHeightPt = #barHeightPt sb,
+                maxWidthPt = sbMaxW,
+                barHeightPt = sbBarH,
                 segments = #segments sb,
-                fontSizePt = #fontSizePt sb,
+                fontSizePt = sbFs,
                 color = #foreground theme,
                 secondaryColor = #surface theme,
                 haloColor = SOME (Color.withAlpha 0.85 (#background theme))
@@ -2450,7 +2605,8 @@ struct
           NONE => Draw.Empty
         | SOME na =>
             let
-              val sz = Real.max (6.0, #sizePt na)
+              val sz = if Real.isFinite (#sizePt na) then Real.max (6.0, #sizePt na) else 13.0
+              val naFs = if Real.isFinite (#fontSizePt na) then clamp (4.0, 72.0, #fontSizePt na) else 7.5
               val pos = cornerAnchor (#position na, 2.0 * sz, 2.0 * sz, 12.0)
               val centerPt = G2.pt (#x pos + sz, #y pos + sz + 4.0)
               val st =
@@ -2472,7 +2628,7 @@ struct
                 primaryColor = #foreground theme,
                 secondaryColor = #surface theme,
                 labelColor = #foreground theme,
-                fontSizePt = #fontSizePt na,
+                fontSizePt = naFs,
                 haloColor = SOME (Color.withAlpha 0.85 (#background theme))
               }
             in
@@ -2481,43 +2637,49 @@ struct
 
       (* ---- Inset Locator ---- *)
       val insetNode =
-        case #inset m0 of
-          NONE => Draw.Empty
-        | SOME ins =>
-            let
-              val rf = #rectFrac ins
-              val x0 = vpMinX + clamp (0.0, 1.0, #minX rf) * vpW
-              val y0 = vpMinY + clamp (0.0, 1.0, #minY rf) * vpH
-              val x1 = vpMinX + clamp (0.0, 1.0, #maxX rf) * vpW
-              val y1 = vpMinY + clamp (0.0, 1.0, #maxY rf) * vpH
-              val iw = Real.max (12.0, x1 - x0)
-              val ih = Real.max (12.0, y1 - y0)
-              val ovMap = withSize (iw, ih) (withFontBook book (#overlay ins))
-              val ovScene = #scene (#1 (compileInternal (SOME book) ovMap))
-              val bgN =
-                case #background ovScene of
-                  NONE => Draw.Empty
-                | SOME c => Draw.Fill {
-                    contours = DP.rect {minX = 0.0, minY = 0.0, maxX = iw, maxY = ih},
-                    rule = Draw.NonZero,
-                    paint = Draw.Solid c
-                  }
-              val borderN =
-                case #borderColor ins of
-                  NONE => Draw.Empty
-                | SOME bc => Draw.Stroke {
-                    contours = DP.rect {minX = 0.0, minY = 0.0, maxX = iw, maxY = ih},
-                    style = mkStroke (#borderWidthPt ins, [], DP.CapButt, DP.JoinMiter 4.0),
-                    paint = Draw.Solid bc
-                  }
-              val inner = Draw.Clip {
-                contours = DP.rect {minX = 0.0, minY = 0.0, maxX = iw, maxY = ih},
-                rule = Draw.NonZero,
-                child = Draw.Group [bgN, #root ovScene, borderN]
-              }
-            in
-              Draw.Tagged {id = ~15, role = "inset", child = Draw.translate (x0, y0) inner}
-            end
+        if insetDepth >= maxInsetDepth then Draw.Empty
+        else
+          case #inset m0 of
+            NONE => Draw.Empty
+          | SOME ins =>
+              let
+                val rf = #rectFrac ins
+                val fx0 = clamp (0.0, 1.0, #minX rf)
+                val fy0 = clamp (0.0, 1.0, #minY rf)
+                val fx1 = clamp (0.0, 1.0, #maxX rf)
+                val fy1 = clamp (0.0, 1.0, #maxY rf)
+                val x0 = vpMinX + Real.min (fx0, fx1) * vpW
+                val y0 = vpMinY + Real.min (fy0, fy1) * vpH
+                val x1 = vpMinX + Real.max (fx0, fx1) * vpW
+                val y1 = vpMinY + Real.max (fy0, fy1) * vpH
+                val iw = Real.max (12.0, x1 - x0)
+                val ih = Real.max (12.0, y1 - y0)
+                val ovMap = withSize (iw, ih) (withFontBook book (#overlay ins))
+                val ovScene = #scene (#1 (compileInternal (SOME book, insetDepth + 1) ovMap))
+                val bgN =
+                  case #background ovScene of
+                    NONE => Draw.Empty
+                  | SOME c => Draw.Fill {
+                      contours = DP.rect {minX = 0.0, minY = 0.0, maxX = iw, maxY = ih},
+                      rule = Draw.NonZero,
+                      paint = Draw.Solid c
+                    }
+                val borderN =
+                  case #borderColor ins of
+                    NONE => Draw.Empty
+                  | SOME bc => Draw.Stroke {
+                      contours = DP.rect {minX = 0.0, minY = 0.0, maxX = iw, maxY = ih},
+                      style = mkStroke (#borderWidthPt ins, [], DP.CapButt, DP.JoinMiter 4.0),
+                      paint = Draw.Solid bc
+                    }
+                val inner = Draw.Clip {
+                  contours = DP.rect {minX = 0.0, minY = 0.0, maxX = iw, maxY = ih},
+                  rule = Draw.NonZero,
+                  child = Draw.Group [bgN, #root ovScene, borderN]
+                }
+              in
+                Draw.Tagged {id = ~15, role = "inset", child = Draw.translate (x0, y0) inner}
+              end
 
       (* ---- Legends ---- *)
       val legendNode =
@@ -2633,7 +2795,7 @@ struct
     end
 
   fun compile (m : map) : compiled_map =
-    #1 (compileInternal NONE m)
+    #1 (compileInternal (NONE, 0) m)
 
   fun scene (cm : compiled_map) : Draw.scene = #scene cm
   fun viewport (cm : compiled_map) : G2.box = #viewport cm
@@ -2644,6 +2806,9 @@ struct
     case BinarySearch.find (fn (r : hit_record, k : int) => Int.compare (#tagId r, k)) (hitsVec, tid) of
       SOME i => SOME (Vector.sub (hitsVec, i))
     | NONE => NONE
+
+  fun featureKey (layerId : string, featureId : string) : string =
+    Int.toString (String.size layerId) ^ ":" ^ layerId ^ ":" ^ featureId
 
   fun hitTestMap (cm : compiled_map) (pt : G2.point) : hit_result list =
     if not (G2.isFinitePoint pt) then []
@@ -2659,15 +2824,18 @@ struct
                   NONE => dedup (rest, seen, acc)
                 | SOME hr =>
                     let
-                      val key = (#layerId hr, #featureId hr)
+                      val key = featureKey (#layerId hr, #featureId hr)
                     in
-                      if List.exists (fn (k, _) => k = key) seen then dedup (rest, seen, acc)
+                      if StringSet.member (seen, key) then dedup (rest, seen, acc)
                       else
                         let val d = distForHit (pt, #geom hr)
-                        in dedup (rest, (key, d) :: seen, {layerId = #layerId hr, featureId = #featureId hr, distancePt = d} :: acc) end
+                        in
+                          dedup (rest, StringSet.add (seen, key),
+                            {layerId = #layerId hr, featureId = #featureId hr, distancePt = d} :: acc)
+                        end
                     end
       in
-        dedup (ids, [], [])
+        dedup (ids, StringSet.empty, [])
       end
 
   fun regionQuery (cm : compiled_map) (bx : G2.box) : region_hit list =
@@ -2684,19 +2852,21 @@ struct
         }
         val tids = G2S.queryRtreeBox (#spatialIndex cm, normB)
         val hitsVec = #hits cm
-        fun dedup ([], acc) = List.rev acc
-          | dedup (tid :: rest, acc) =
+        fun dedup ([], _, acc) = List.rev acc
+          | dedup (tid :: rest, seen, acc) =
               case lookupHitRecord (hitsVec, tid) of
-                NONE => dedup (rest, acc)
+                NONE => dedup (rest, seen, acc)
               | SOME hr =>
-                  let val rh : region_hit = {layerId = #layerId hr, featureId = #featureId hr}
+                  let
+                    val key = featureKey (#layerId hr, #featureId hr)
                   in
-                    if List.exists (fn x => #layerId x = #layerId rh andalso #featureId x = #featureId rh) acc then
-                      dedup (rest, acc)
-                    else dedup (rest, rh :: acc)
+                    if StringSet.member (seen, key) then dedup (rest, seen, acc)
+                    else
+                      dedup (rest, StringSet.add (seen, key),
+                        {layerId = #layerId hr, featureId = #featureId hr} :: acc)
                   end
       in
-        dedup (tids, [])
+        dedup (tids, StringSet.empty, [])
       end
 
   fun featureSnapshots (cm : compiled_map) =
@@ -2716,9 +2886,15 @@ struct
 
   fun toDraw (m : map) : Draw.scene = #scene (compile m)
 
+  val maxImageDimPx = 16384
+  val maxImagePixels = IntInf.fromInt 64000000
+
   fun toImage {widthPx : int, heightPx : int} (m as Map mr : map) : Image.t =
     if widthPx <= 0 orelse heightPx <= 0 then
       E.fail (E.InvalidGeometry, "GeoMap.toImage: widthPx and heightPx must be positive")
+    else if widthPx > maxImageDimPx orelse heightPx > maxImageDimPx
+            orelse IntInf.> (IntInf.* (IntInf.fromInt widthPx, IntInf.fromInt heightPx), maxImagePixels)
+    then E.fail (E.InvalidGeometry, "GeoMap.toImage: image dimensions exceed limit")
     else
       let
         val (wPt, hPt) = #sizePt mr
@@ -2763,7 +2939,11 @@ struct
           maxX = #maxX b + dx, maxY = #maxY b + dy
         }
         fun shiftGeom (HitPt p) = HitPt (G2.pt (#x p + dx, #y p + dy))
-          | shiftGeom (HitPolys ps) = HitPolys (List.map (Vector.map (fn p => G2.pt (#x p + dx, #y p + dy))) ps)
+          | shiftGeom (HitPolys ps) =
+              HitPolys (List.map (fn {exterior, holes} => {
+                exterior = Vector.map (fn p => G2.pt (#x p + dx, #y p + dy)) exterior,
+                holes = Vector.map (Vector.map (fn p => G2.pt (#x p + dx, #y p + dy))) holes
+              }) ps)
           | shiftGeom (HitLines ls) = HitLines (List.map (Vector.map (fn p => G2.pt (#x p + dx, #y p + dy))) ls)
           | shiftGeom (HitBox b) = HitBox (shiftBox b)
         val hits1 = Vector.map (fn hr : hit_record => {
@@ -2803,7 +2983,7 @@ struct
             case overrideSizePt of
               SOME sz => withSize sz m
             | NONE => m
-          val (cm0, rtEntries) = compileInternal (SOME book) mUse
+          val (cm0, rtEntries) = compileInternal (SOME book, 0) mUse
           val tagOff = nextTag - 1
           fun shiftNodeTags (n : Draw.node) : Draw.node =
             case n of
@@ -2849,13 +3029,16 @@ struct
           val rt1 =
             if tagOff = 0 then rtEntries
             else Vector.map (fn (tid, bx) => (tid + tagOff, bx)) rtEntries
+          val spatialIdx1 =
+            if tagOff = 0 then #spatialIndex cm0
+            else G2S.bulkLoadRtree rt1
           val cm1 : compiled_map = {
             scene = sc1,
             viewport = #viewport cm0,
             toScreenFn = #toScreenFn cm0,
             toLonLatFn = #toLonLatFn cm0,
             hits = hits1,
-            spatialIndex = #spatialIndex cm0,
+            spatialIndex = spatialIdx1,
             viewHash = #viewHash cm0
           }
           val maxUsed = Vector.foldl (fn (hr : hit_record, mx) => Int.max (#tagId hr, mx))

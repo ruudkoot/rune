@@ -21,9 +21,11 @@ structure BinfmtObj :> BINFMT_OBJ
 | --- | --- | --- |
 | [`BinfmtObj`](../str/BinfmtObj.md) | Unified cross-platform binary reader, debugger lookups, cross-platform object builder (ELF/COFF/Mach-O), and mini static linker (docs/plans/lib/binfmt.md, M8). | [lib/binfmt/obj/binfmt\_obj.sml](../../../../lib/binfmt/obj/binfmt_obj.sml) |
 
-Unified cross-platform binary reader, debugger symbol/source lookup,
-cross-platform relocatable object builder (ELF, COFF, Mach-O), and mini
-static linker/relocator (docs/plans/lib/binfmt.md, M8).
+Unified binary reader, debugger lookups, cross-platform object builder, and
+mini static linker (docs/plans/lib/binfmt.md, M8).
+
+Supports ELF, PE/COFF, Mach-O/Fat, `ar`, and WebAssembly inspection plus
+ELF, COFF, and Mach-O relocatable object emission and ELF64 static linking.
 
 ## Contents
 
@@ -272,13 +274,17 @@ val parse : BinfmtLimits.limits -> Word8Vector.vector -> binary
 
 `parse limits bytes` auto-detects ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM and returns a unified [`binary`](#type-binary).
 
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) on unrecognized format, malformed headers, or exceeded limits.
+
 ### <a name="val-parsefile"></a>`parseFile`
 
 ```sml
 val parseFile : BinfmtLimits.limits -> string -> binary
 ```
 
-`parseFile limits path` reads `path` from disk and parses it via [`parse`](#val-parse).
+`parseFile limits path` reads `path` from disk up to `#maxFileBytes limits` and parses it via [`parse`](#val-parse).
+
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) if the file exceeds `#maxFileBytes limits` or fails parsing.
 
 ### <a name="val-findsection"></a>`findSection`
 
@@ -408,6 +414,8 @@ val buildObject : object_spec -> Word8Vector.vector
 
 `buildObject spec` emits a native linkable object file (ELF `.o`, Windows COFF `.obj`, or macOS Mach-O `.o`) matching `#target spec`.
 
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) on unsupported target format/width, unknown section names, or out-of-range offsets.
+
 ## Pure-SML Mini Static Linker (ELF64)
 
 ### <a name="val-linkelf64"></a>`linkElf64`
@@ -422,11 +430,13 @@ val linkElf64 : {
 } -> Word8Vector.vector
 ```
 
-`linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links multiple ELF64 `.o` objects and `.a` archives into a standalone runnable static ELF64 executable.
+`linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links ELF64 `.o` objects and `.a` archives into a static executable.
 
 Merges `.text`, `.rodata`, and `.data` sections, pulls archive members
-satisfying undefined references, resolves all symbol addresses, and patches
-relocations using [`BinfmtArch.applyRelocation`](../../binfmt/sig/BINFMT_ARCH.md#val-applyrelocation).
+satisfying undefined references, resolves local and global symbol addresses,
+and patches relocations using [`BinfmtArch.applyRelocation`](../../binfmt/sig/BINFMT_ARCH.md#val-applyrelocation).
+
+**Raises** [`BinfmtError.Error`](../../binfmt/sig/BINFMT_ERROR.md#exn-error) on unsupported targets, undefined symbols, out-of-bounds relocation offsets, or relocation overflow.
 
 | Field | Type | Description |
 | --- | --- | --- |

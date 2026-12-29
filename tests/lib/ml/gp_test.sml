@@ -405,13 +405,116 @@ struct
         fn () => MlGp.predictProbaGpc mGpc xInf)
     end
 
+  fun testAuditRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val xSmall = Tensor.fromList TensorDtype.f64 ([3, 1], [0.0, 1.0, 2.0])
+      val ySmall = Tensor.fromList TensorDtype.f64 ([3], [0.0, 1.0, 0.5])
+      val yClsSmall = Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [0, 1, 0])
+
+      (* RationalQuadratic accuracy for tiny distance / huge alpha via ln1p *)
+      val xRq1 = Tensor.fromList TensorDtype.f64 ([2, 1], [0.0, 1.0e~4])
+      val kRqHuge = MlGp.RationalQuadratic {
+        lengthScale = scalarF64 1.0, alpha = 1.0e6, bounds = NONE
+      }
+      val mRqHuge = MlGp.evalKernel kRqHuge (xRq1, xRq1)
+      (* As alpha -> inf, (1 + r^2 / (2 alpha))^(-alpha) -> exp(-0.5 r^2) *)
+      val expectedRq = Math.exp (~0.5 * 1.0e~8)
+
+      (* Exact normalizeY unscaling of mean, std, and cov *)
+      val xTr = Tensor.fromList TensorDtype.f64 ([6, 1], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5])
+      val yBase = Tensor.fromList TensorDtype.f64 ([6], [0.2, 0.8, 1.4, 0.9, 0.3, ~0.4])
+      val yScaled = Tensor.add (Tensor.mul (yBase, scalarF64 10.0), scalarF64 50.0)
+      val xTe = Tensor.fromList TensorDtype.f64 ([3, 1], [0.25, 1.25, 3.5])
+      val kFixed = MlGp.Rbf {lengthScale = scalarF64 1.0, bounds = SOME (1.0, 1.0)}
+      val gprBase = MlGp.fitGpr {
+        kernel = kFixed, alpha = 1.0e~4, nRestartsOptimizer = 0,
+        normalizeY = true, seed = 0w1
+      } (xTr, yBase)
+      val gprScaled = MlGp.fitGpr {
+        kernel = kFixed, alpha = 1.0e~4, nRestartsOptimizer = 0,
+        normalizeY = true, seed = 0w1
+      } (xTr, yScaled)
+      val pBase = MlGp.predictGpr {returnStd = true, returnCov = true} gprBase xTe
+      val pScaled = MlGp.predictGpr {returnStd = true, returnCov = true} gprScaled xTe
+      val expectedMean = Tensor.add (Tensor.mul (#mean pBase, scalarF64 10.0), scalarF64 50.0)
+      val expectedStd = Tensor.mul (valOf (#std pBase), scalarF64 10.0)
+      val expectedCov = Tensor.mul (valOf (#cov pBase), scalarF64 100.0)
+
+      (* Fixed-bounds d=0 snapping when initial constantValue differs from fixed bound *)
+      val gprSnapped = MlGp.fitGpr {
+        kernel = MlGp.Constant {constantValue = 2.0, bounds = SOME (0.5, 0.5)},
+        alpha = 1.0e~2, nRestartsOptimizer = 0, normalizeY = false, seed = 0w1
+      } (xSmall, ySmall)
+      val snappedVal =
+        case MlGp.gprKernel gprSnapped of
+          MlGp.Constant {constantValue, ...} => constantValue
+        | _ => ~1.0
+
+      (* GPC with tiny maxIterPredict = 1 preserves exact fHat = K * aHat and finite probabilities *)
+      val gpcIter1 = MlGp.fitGpc {
+        kernel = MlGp.Rbf {lengthScale = scalarF64 1.0, bounds = SOME (1.0, 1.0)},
+        maxIterPredict = 1,
+        nRestartsOptimizer = 0,
+        seed = 0w5
+      } (xSmall, yClsSmall)
+      val probaIter1 = MlGp.predictProbaGpc gpcIter1 xSmall
+      val sumsIter1 = Tensor.sum {axes = SOME [1], keepdims = false} probaIter1
+    in
+      Expect.raises ("Matern nu = NaN raises NonFiniteInput instead of falling through",
+        isMlErr MlError.NonFiniteInput,
+        fn () => MlGp.evalKernel (MlGp.Matern {
+          nu = nan, lengthScale = scalarF64 1.0, bounds = NONE
+        }) (xSmall, xSmall));
+      Expect.raises ("ExpSineSquared periodicity <= 0 raises InvalidConfig",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlGp.evalKernel (MlGp.ExpSineSquared {
+          lengthScale = 1.0, periodicity = 0.0
+        }) (xSmall, xSmall));
+      Expect.raises ("ExpSineSquared periodicity = NaN raises NonFiniteInput",
+        isMlErr MlError.NonFiniteInput,
+        fn () => MlGp.evalKernel (MlGp.ExpSineSquared {
+          lengthScale = 1.0, periodicity = nan
+        }) (xSmall, xSmall));
+      check ("RationalQuadratic with tiny r and huge alpha avoids cancellation",
+        approx (1.0e~12, Tensor.get (mRqHuge, [0, 1]), expectedRq));
+      check ("normalizeY unscales mean, std, and cov consistently",
+        Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (#mean pScaled, expectedMean)
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (valOf (#std pScaled), expectedStd)
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (valOf (#cov pScaled), expectedCov));
+      check ("Fixed-bounds d=0 snaps initial value to fixed bound",
+        approx (1.0e~12, snappedVal, 0.5));
+      check ("GPC with maxIterPredict = 1 produces finite valid probabilities",
+        Tensor.shape probaIter1 = [3, 2]
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (sumsIter1, Tensor.ones TensorDtype.f64 [3]));
+      Expect.raises ("fitGpr rejects nRestartsOptimizer exceeding maxIter limit",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlGp.fitGpr {
+          kernel = kFixed, alpha = 1.0e~4,
+          nRestartsOptimizer = #maxIter MlError.defaultLimits + 1,
+          normalizeY = false, seed = 0w1
+        } (xSmall, ySmall));
+      Expect.raises ("fitGpc rejects maxIterPredict exceeding maxIter limit",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlGp.fitGpc {
+          kernel = kFixed,
+          maxIterPredict = #maxIter MlError.defaultLimits + 1,
+          nRestartsOptimizer = 0,
+          seed = 0w1
+        } (xSmall, yClsSmall))
+    end
+
   val tests =
     Test.describe "ml/gp"
       [Test.it "kernels-and-eval" testKernelsAndEval,
        Test.it "gpr-interpolation-and-optimization" testGprInterpolationAndOptimization,
        Test.it "all-kernel-optimizers-and-ard" testAllKernelOptimizersAndArd,
        Test.it "gpc-laplace-and-pipe" testGpcLaplaceAndPipe,
-       Test.it "non-finite-fast-fail" testNonFiniteFastFail]
+       Test.it "non-finite-fast-fail" testNonFiniteFastFail,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlGpTestsMain =

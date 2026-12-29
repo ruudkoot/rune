@@ -550,13 +550,164 @@ struct
       check ("prettyQty Unicode", String.isSubstring "\194\178" sUniQty)
     end
 
+  (* ---- Audit Regression Tests ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* UCUM metrological fixes *)
+      val pcToM = Ucum.convert {value = 1.0, fromCode = "pc", toCode = "m"}
+      val cmlToM2 = Ucum.convert {value = 1.0, fromCode = "[cml_i]", toCode = "m2"}
+      val gbToA = Ucum.convert {value = 1.0, fromCode = "Gb", toCode = "A"}
+      val fdrToMl = Ucum.convert {value = 1.0, fromCode = "[fdr_us]", toCode = "mL"}
+      val woodToSi = Ucum.convert {value = 1.0, fromCode = "[wood'U]", toCode = "Pa.s/m3"}
+      val metToMlMinKg = Ucum.convert {value = 1.0, fromCode = "[MET]", toCode = "mL/min/kg"}
+      val minBrToGalBr = Ucum.convert {value = 1.0, fromCode = "[min_br]", toCode = "[gal_br]"}
+      val ozApCi = Ucum.parseWith {mode = Ucum.CaseInsensitive, limits = UnitLimits.default} "[OZ_AP]"
+      val lbApCi = Ucum.parseWith {mode = Ucum.CaseInsensitive, limits = UnitLimits.default} "[LB_AP]"
+      val iuCi = Ucum.parseWith {mode = Ucum.CaseInsensitive, limits = UnitLimits.default} "[IU]"
+      val mCelParsed = Ucum.parse "mCel"
+
+      (* UDUNITS fixes *)
+      val duToMolM2 = Udunits.convert {value = 1.0, fromSpec = "DU", toSpec = "mol/m2"}
+      val atDate = Udunits.parse "days @ 1970-01-01"
+      val fromDate = Udunits.parse "days from 1970-01-01 00:00:00"
+      val udDbmDiv = Udunits.convert {value = 30.0, fromSpec = "lg(re 1 mW) / 10", toSpec = "W"}
+      val udKOff = Udunits.parseUnit "K @ 273.15"
+      val tref1000 = Udunits.parseTimeRef {calendar = Udunits.CfProlepticGregorian}
+        "days since 1970-01-01 00:00:00 UTC"
+      val inst1000 = Udunits.offsetToInstant (tref1000, 365242.0)
+      val todNanos1000 = TimeOfDay.toNanos (DateTime.plainTime (DateTime.instantToUtcPlain inst1000))
+      val back1000 = Udunits.instantToOffset (tref1000, inst1000)
+
+      (* UnitFormat fixes *)
+      val qSciPlus = UnitFormat.parseQuantity "1.5e+3 m"
+      val qAvogadro = UnitFormat.parseQuantity "6.02214076e+23 mol^-1"
+      val ptSciPlus = UnitFormat.parsePoint "1.0e+2 degC"
+      val u2DotM = UnitFormat.parseUnit "2.m"
+      val uncParenUnit = UnitFormat.parseUncertain "9.8 kg/(m*s^2)"
+      val uncWrapped = UnitFormat.parseUncertain "(1.23 +/- 0.05) m/s"
+      val uncSubOverflowSafe = UnitFormat.parseUncertain "0.00123(4)e310 m"
+      val uDeltaUni = UnitFormat.parseUnit (UnitFormat.formatUnit UnitFormat.unicodeConfig SiUnits.deltaDegC)
+      val uMuUni = UnitFormat.parseUnit "\206\188m"
+      val uDeca = UnitFormat.parseUnit "decameter"
+      val latexCfg : UnitFormat.fmt_config = {
+        style = UnitFormat.StyleLatex, sigDigits = NONE,
+        uncStyle = UnitFormat.UncParen, uncDigits = 2,
+        useSlash = true, showKind = false
+      }
+      val latexUm = UnitFormat.formatUnit latexCfg SiUnits.micrometer
+      val siunitxDam = UnitFormat.formatUnit UnitFormat.siunitxConfig uDeca
+    in
+      (* UCUM *)
+      check ("UCUM pc -> m (includes pi^-1)",
+        approxRel (1.0e~11, 0.0, pcToM, 3.0856775814913673e16));
+      check ("UCUM [cml_i] -> m2 (includes pi)",
+        approxRel (1.0e~11, 0.0, cmlToM2, 5.067074790974977e~10));
+      check ("UCUM Gb -> A (5/(2*pi))",
+        approxRel (1.0e~11, 0.0, gbToA, 0.7957747154594768));
+      check ("UCUM [fdr_us] -> mL (3.6966911953125)",
+        approxRel (1.0e~12, 0.0, fdrToMl, 3.6966911953125));
+      check ("UCUM [wood'U] -> Pa.s/m3 (7999320)",
+        approxRel (1.0e~12, 0.0, woodToSi, 7999320.0));
+      check ("UCUM [MET] -> mL/min/kg (3.5)",
+        approxRel (1.0e~12, 0.0, metToMlMinKg, 3.5));
+      check ("UCUM [min_br] -> [gal_br] (1/76800)",
+        approxRel (1.0e~12, 0.0, minBrToGalBr, 1.0 / 76800.0));
+      check ("UCUM c/i [OZ_AP] & [LB_AP] & [IU]",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor (#unit ozApCi)), 0.0311034768)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor (#unit lbApCi)), 0.3732417216)
+        andalso #arbitrary iuCi = SOME "[IU]");
+      check ("UCUM mCel exact rational factor 1/1000",
+        Unit.factorToRationalOpt (Unit.factor (#unit mCelParsed)) = SOME (Rational.make (1, 1000)));
+      Expect.raises ("UCUM parseQuantity rejects trailing garbage", isUnitErr UnitError.ParseError,
+        fn () => ignore (Ucum.parseQuantity "100abc"));
+      Expect.raises ("UCUM parseQuantity rejects garbage in value", isUnitErr UnitError.ParseError,
+        fn () => ignore (Ucum.parseQuantity "100abc m"));
+      check ("UCUM format round-trips SiUnits",
+        Ucum.format {mode = Ucum.CaseSensitive} SiUnits.pH = "[pH]"
+        andalso Ucum.format {mode = Ucum.CaseSensitive} SiUnits.dBW = "dB[W]"
+        andalso Ucum.format {mode = Ucum.CaseSensitive} SiUnits.troyOunce = "[oz_tr]"
+        andalso Ucum.format {mode = Ucum.CaseSensitive} SiUnits.mmHg = "mm[Hg]"
+        andalso Ucum.format {mode = Ucum.CaseSensitive} SiUnits.kilowattHour = "kW.h"
+        andalso Ucum.format {mode = Ucum.CaseInsensitive} SiUnits.kilowattHour = "KW.HR");
+      Expect.raises ("UCUM parseWith strict enforces maxFactorBits",
+        isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (Ucum.parseWith {mode = Ucum.CaseSensitive, limits = UnitLimits.strict} "10*200"));
+
+      (* UDUNITS *)
+      check ("UDUNITS 1 DU -> 4.4615e-4 mol/m2",
+        approxRel (1.0e~12, 0.0, duToMolM2, 4.4615e~4));
+      check ("UDUNITS days @ 1970-01-01 parses as UdTimeRef",
+        case atDate of Udunits.UdTimeRef _ => true | _ => false);
+      check ("UDUNITS days from 1970-01-01 00:00:00 parses as UdTimeRef",
+        case fromDate of Udunits.UdTimeRef _ => true | _ => false);
+      check ("UDUNITS lg(re 1 mW) / 10 = dBm (30 -> 1 W)",
+        approxRel (1.0e~12, 0.0, udDbmDiv, 1.0));
+      check ("UDUNITS K @ 273.15 preserves exact rational offset",
+        case Unit.scale udKOff of
+          Unit.ScaleAffine {offset} => Unit.factorToRationalOpt offset = SOME (Rational.make (5463, 20))
+        | _ => false);
+      check ("UDUNITS 1000-year exact-day offset has 0 ns drift",
+        todNanos1000 = 0 andalso Real.== (back1000, 365242.0));
+      check ("UDUNITS 2.m = 2 * m",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor (Udunits.parseUnit "2.m")), 2.0));
+      Expect.raises ("UDUNITS K @ 273.15 garbage raises ParseError", isUnitErr UnitError.ParseError,
+        fn () => ignore (Udunits.parse "K @ 273.15 garbage"));
+      Expect.raises ("UDUNITS m^1e100 raises LimitExceeded", isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (Udunits.parseUnit "m^1e100"));
+      Expect.raises ("UDUNITS huge float exponent clean error", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (Udunits.parseUnit "1e99999999999999999999 m"));
+      Expect.raises ("UDUNITS malformed timestamp hour raises ParseError", isUnitErr UnitError.ParseError,
+        fn () => ignore (Udunits.parseTimeRef {calendar = Udunits.CfStandard} "days since 1970-01-01 12x:00:00"));
+
+      (* UnitFormat *)
+      check ("UnitFormat parseQuantity 1.5e+3 m = 1500",
+        approxRel (1.0e~12, 0.0, Quantity.value qSciPlus, 1500.0));
+      check ("UnitFormat parseQuantity 6.02214076e+23 mol^-1",
+        approxRel (1.0e~12, 0.0, Quantity.value qAvogadro, 6.02214076e23));
+      check ("UnitFormat parsePoint 1.0e+2 degC = 100",
+        approxRel (1.0e~12, 0.0, Quantity.pointValue ptSciPlus, 100.0));
+      check ("UnitFormat parseUnit 2.m = 2 * m",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor u2DotM), 2.0));
+      check ("UnitFormat parseUncertain 9.8 kg/(m*s^2) preserves unit parens",
+        approxRel (1.0e~12, 0.0, UncertainQuantity.value uncParenUnit, 9.8)
+        andalso Real.== (UncertainQuantity.stdUnc uncParenUnit, 0.0)
+        andalso Dimension.equal (UncertainQuantity.dimension uncParenUnit, Dimension.pressure));
+      check ("UnitFormat parseUncertain (1.23 +/- 0.05) m/s",
+        approxRel (1.0e~12, 0.0, UncertainQuantity.value uncWrapped, 1.23)
+        andalso approxRel (1.0e~12, 0.0, UncertainQuantity.stdUnc uncWrapped, 0.05));
+      check ("UnitFormat parseUncertain 0.00123(4)e310 m no intermediate overflow",
+        approxRel (1.0e~12, 0.0, UncertainQuantity.value uncSubOverflowSafe, 1.23e307)
+        andalso approxRel (1.0e~12, 0.0, UncertainQuantity.stdUnc uncSubOverflowSafe, 4.0e305));
+      check ("UnitFormat parseUncertain large PDG digits no Int overflow",
+        approxRel (1.0e~12, 0.0,
+          UncertainQuantity.stdUnc (UnitFormat.parseUncertain "1.23(99999999999999999999) m"),
+          1.0e18));
+      Expect.raises ("UnitFormat parseUncertain rejects unclosed '('", isUnitErr UnitError.ParseError,
+        fn () => ignore (UnitFormat.parseUncertain "(1.23 +/- 0.05 m/s"));
+      Expect.raises ("UnitFormat parseUncertain rejects non-integer exponent", isUnitErr UnitError.ParseError,
+        fn () => ignore (UnitFormat.parseUncertain "1.23(4)e1.5 m"));
+      Expect.raises ("UnitFormat parseUnit m^1e100 raises LimitExceeded", isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (UnitFormat.parseUnit "m^1e100"));
+      check ("UnitFormat Unicode deltaDegC roundtrip",
+        Unit.sameUnit (uDeltaUni, SiUnits.deltaDegC));
+      check ("UnitFormat Greek mu m and decameter",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor uMuUni), 1.0e~6)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor uDeca), 10.0));
+      check ("UnitFormat StyleLatex um = \\mu\\mathrm{m}",
+        latexUm = "\\mu\\mathrm{m}");
+      check ("UnitFormat StyleSiunitx dam = \\unit{\\deca\\metre}",
+        siunitxDam = "\\unit{\\deca\\metre}")
+    end
+
   val tests =
     Test.describe "units/standards" [
       Test.it "UCUM v2.1" testUcum,
       Test.it "UDUNITS-2 & CF-Conventions" testUdunits,
       Test.it "UnitFormat" testUnitFormat,
       Test.it "DimAnalysis" testDimAnalysis,
-      Test.it "UnitsRepl" testUnitsRepl
+      Test.it "UnitsRepl" testUnitsRepl,
+      Test.it "Audit regressions" testAuditRegressions
     ]
 end
 

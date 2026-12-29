@@ -155,6 +155,8 @@ val sealCtx : ctx * {
 
 `sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`.
 
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AEAD-NONCE-LEN"`) if `nonce` is not 12 bytes.
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-sealctx.nonce"></a>`nonce` | `Word8Vector.vector` |  |
@@ -172,7 +174,9 @@ val openCtx : ctx * {
 } -> Word8Vector.vector option
 ```
 
-`openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using pre-expanded `c`, returning `NONE` on failure.
+`openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using `c`.
+
+Returns `NONE` on verification failure or invalid `nonce`/`tag` length.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -194,6 +198,8 @@ val seal : {
 ```
 
 `seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`.
+
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"AEAD-KEY-LEN"` or `"AEAD-NONCE-LEN"`) if key or nonce length is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -13,6 +13,7 @@ struct
   structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
+  structure S = SparseStorage
 
   val maxIntInf : IntInf.int =
     case Int.maxInt of
@@ -299,51 +300,22 @@ struct
           IntInf.toInt idx - 1
       end
 
-  fun isNonFiniteToken (raw : string) : bool =
-    let val lower = String.map Char.toLower raw
-    in
-      lower = "nan" orelse lower = "+nan" orelse lower = "-nan"
-      orelse lower = "inf" orelse lower = "+inf" orelse lower = "-inf"
-      orelse lower = "infinity" orelse lower = "+infinity" orelse lower = "-infinity"
-    end
-
   fun parseRealStr (tok : string) : real =
-    let
-      val n = String.size tok
-      val () = if n = 0 then E.fail (E.InvalidFormat, "empty MTX real token") else ()
-      val sNorm =
-        if String.sub (tok, 0) = #"+" then String.extract (tok, 1, NONE)
-        else tok
-    in
-      if isNonFiniteToken tok then
-        E.fail (E.NonFiniteInput, ("non-finite value in MTX input: '" ^ tok ^ "'"))
-      else
-        case Real.fromString sNorm of
-          SOME r =>
-            if Real.isFinite r then r
-            else E.fail (E.NonFiniteInput, ("non-finite value in MTX input: '" ^ tok ^ "'"))
-        | NONE =>
-            E.fail (E.InvalidFormat, ("invalid real token in MTX input: '" ^ tok ^ "'"))
-    end
+    S.parseStrictReal "MTX" false false tok
 
   fun parseInt64Str (tok : string) : Int64.int =
     let
-      val n = String.size tok
-      val () = if n = 0 then E.fail (E.InvalidFormat, "empty MTX integer token") else ()
-      val s0 =
-        if String.sub (tok, 0) = #"+" then String.extract (tok, 1, NONE)
-        else tok
-      val sNorm = String.map (fn #"-" => #"~" | c => c) s0
+      val v = S.parseStrictSignedIntInf "MTX" tok
     in
-      case IntInf.scan StringCvt.DEC Substring.getc (Substring.full sNorm) of
-        SOME (v, rem) =>
-          if Substring.isEmpty rem then
-            (Int64.fromLarge v
-             handle Overflow =>
-               E.fail (E.InvalidFormat, ("MTX integer overflows 64-bit signed range: '" ^ tok ^ "'")))
-          else E.fail (E.InvalidFormat, ("invalid integer token in MTX input: '" ^ tok ^ "'"))
-      | NONE => E.fail (E.InvalidFormat, ("invalid integer token in MTX input: '" ^ tok ^ "'"))
+      Int64.fromLarge v
+      handle Overflow =>
+        E.fail (E.InvalidFormat, ("MTX integer overflows 64-bit signed range: '" ^ tok ^ "'"))
     end
+
+  fun safeNegI64 (v : Int64.int) : Int64.int =
+    Int64.~ v
+    handle Overflow =>
+      E.fail (E.LimitExceeded, "MTX skew-symmetric negation overflows 64-bit signed integer")
 
   (* ---- Banner & Header Parsing ---- *)
 
@@ -530,6 +502,7 @@ struct
 
   fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
+      val () = L.validate lim
       val bannerOpt = ref NONE
       val commentsRev = ref []
       val commentCount = ref 0
@@ -546,6 +519,7 @@ struct
 
   fun readSource (lim : L.t) {expandSymmetry : bool} (src : ByteSource.source) : header * DS.t =
     let
+      val () = L.validate lim
       val bannerOpt = ref NONE
       val commentsRev = ref []
       val commentCount = ref 0
@@ -722,7 +696,7 @@ struct
                            in
                              emitI64 (r, c, v);
                              if expandSymmetry andalso sym <> General andalso r <> c then
-                               emitI64 (c, r, if sym = SkewSymmetric then Int64.~ v else v)
+                               emitI64 (c, r, if sym = SkewSymmetric then safeNegI64 v else v)
                              else ()
                            end
                        | (ComplexField, [(re0, re1), (im0, im1)]) =>
@@ -772,7 +746,7 @@ struct
                            in
                              emitI64 (r, c, v);
                              if expandSymmetry andalso sym <> General andalso r <> c then
-                               emitI64 (c, r, if sym = SkewSymmetric then Int64.~ v else v)
+                               emitI64 (c, r, if sym = SkewSymmetric then safeNegI64 v else v)
                              else ()
                            end
                        | (ComplexField, [(re0, re1), (im0, im1)]) =>
@@ -984,7 +958,7 @@ struct
               else
                 let val vt = M.sub (a, c, r)
                 in
-                  if Int64.+ (v, vt) = Int64.fromInt 0 then ()
+                  if IntInf.+ (Int64.toLarge v, Int64.toLarge vt) = IntInf.fromInt 0 then ()
                   else E.fail (E.NotSymmetric, "matrix is not skew-symmetric")
                 end) entries;
             loopR (r + 1)
@@ -1225,6 +1199,29 @@ struct
             if symmetry = Hermitian then
               E.fail (E.InvalidOption, "Matrix Market hermitian symmetry requires complex field")
             else ()
+          val () =
+            case dyn of
+              DS.IntInf mz =>
+                let
+                  val csrZ = M.toCsr mz
+                  val vs = M.values csrZ
+                in
+                  Vector.app (fn z =>
+                    if IntInf.< (z, S.minI64Inf) orelse IntInf.> (z, S.maxI64Inf) then
+                      E.fail (E.LimitExceeded, "Matrix Market integer entry overflows 64-bit signed range")
+                    else ()) vs
+                end
+            | DS.U64 mu =>
+                let
+                  val csrU = M.toCsr mu
+                  val vs = M.values csrU
+                in
+                  Vector.app (fn w =>
+                    if Word64.> (w, S.maxI64W64) then
+                      E.fail (E.LimitExceeded, "Matrix Market integer entry overflows 64-bit signed range")
+                    else ()) vs
+                end
+            | _ => ()
           val a =
             M.toCsr (DS.unpackExn D.i64 (DS.cast D.I64 dyn))
             handle Overflow =>

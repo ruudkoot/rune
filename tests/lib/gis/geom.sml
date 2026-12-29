@@ -185,12 +185,28 @@ struct
         tolerance = NONE
       }
       val circle = G.linearizeCircle {center = G.xy (3.0, 4.0), radius = 2.0, segments = 24}
+      val tinyArc = G.linearizeArc {
+        p0 = G.xy (1.0e~6, 0.0),
+        p1 = G.xy (0.0, 1.0e~6),
+        p2 = G.xy (~1.0e~6, 0.0),
+        segmentsPerQuadrant = 4,
+        tolerance = NONE
+      }
+      val hugeSegArc = G.linearizeArc {
+        p0 = G.xy (1.0, 0.0),
+        p1 = G.xy (0.0, 1.0),
+        p2 = G.xy (~1.0, 0.0),
+        segmentsPerQuadrant = 1000000000,
+        tolerance = NONE
+      }
       val allOnUnitCircle =
         Vector.all (fn c => approx (Math.sqrt (#x c * #x c + #y c * #y c), 1.0, 1.0e~11)) arc
       val allOnFullCircle =
         Vector.all (fn c =>
           let val dx = #x c - 1.0 val dy = #y c
           in approx (Math.sqrt (dx * dx + dy * dy), 1.0, 1.0e~11) end) fullCircle
+      val allOnTinyCircle =
+        Vector.all (fn c => approx (Math.sqrt (#x c * #x c + #y c * #y c), 1.0e~6, 1.0e~15)) tinyArc
     in
       check ("arc endpoints and radius",
         Vector.length arc = 17 andalso allOnUnitCircle
@@ -201,9 +217,44 @@ struct
         Vector.length fullCircle = 17 andalso allOnFullCircle);
       check ("collinear arc degenerates cleanly",
         Vector.length collinear = 3);
+      check ("tiny-scale 1e-6 arc stays curved (scale-invariant collinearity)",
+        Vector.length tinyArc = 9 andalso allOnTinyCircle);
+      check ("huge segmentsPerQuadrant clamps without Overflow",
+        Vector.length hugeSegArc <= 4097 andalso Vector.length hugeSegArc >= 3);
       check ("linearizeCircle closed ring",
         Vector.length circle = 25
-        andalso G.coordEqual (Vector.sub (circle, 0), Vector.sub (circle, 24)))
+        andalso G.coordEqual (Vector.sub (circle, 0), Vector.sub (circle, 24)));
+      raises ("linearizeCircle rejects negative radius", isGisErr E.InvalidInput, fn () =>
+        ignore (G.linearizeCircle {center = G.xy (0.0, 0.0), radius = ~1.0, segments = 16}));
+      raises ("linearizeCircle rejects non-finite center", isGisErr E.InvalidGeometry, fn () =>
+        ignore (G.linearizeCircle {center = G.xy (Real.posInf, 0.0), radius = 1.0, segments = 16}));
+      raises ("linearizeArc rejects NaN point", isGisErr E.InvalidGeometry, fn () =>
+        ignore (G.linearizeArc {
+          p0 = G.xy (Real.posInf - Real.posInf, 0.0), p1 = G.xy (0.0, 1.0), p2 = G.xy (1.0, 0.0),
+          segmentsPerQuadrant = 4, tolerance = NONE
+        }))
+    end
+
+  fun testAuditRegressions () =
+    let
+      val emptyPolyStruct = G.make NONE G.XY (G.Polygon (SOME {exterior = Vector.fromList [], holes = Vector.fromList []}))
+      val nanVal = Real.posInf - Real.posInf
+      val mpWithNan = G.multiPoint (Vector.fromList [G.xy (1.0, 2.0), G.xy (nanVal, 0.0), G.xy (~1.0, 3.0)])
+      val normNan = G.normalize mpWithNan
+      val closedA = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (2.0, 0.0), G.xy (1.0, 1.0), G.xy (0.0, 0.0)])
+      val closedB = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (1.0, 1.0), G.xy (2.0, 0.0), G.xy (0.0, 0.0)])
+      val negSridLarge = G.withSrid (SOME ~4326) (G.lineString (Vector.tabulate (20, fn i => G.xy (Real.fromInt i, 0.0))))
+      val mixedGc = G.GeometryCollection (Vector.fromList [G.Point NONE, G.Point (SOME (G.xyz (1.0, 2.0, 3.0)))])
+      val pNeg = GisRepl.prettyGeoGeom 4 () negSridLarge
+      val pMixed = GisRepl.prettyGeom 4 () mixedGc
+      val _ = (pNeg, pMixed)
+    in
+      check ("empty Polygon (SOME empty) has ringCount 0",
+        G.isEmpty emptyPolyStruct andalso G.ringCount emptyPolyStruct = 0);
+      check ("normalize handles NaN coordinates deterministically",
+        G.coordCount normNan = 3);
+      check ("normalize canonicalizes closed LineString reversal",
+        G.equalsExact 1.0e~12 (G.normalize closedA, G.normalize closedB))
     end
 
   fun testGisRepl () =
@@ -235,6 +286,7 @@ struct
        Test.it "coords-and-constructors" testCoordsAndConstructors,
        Test.it "envelope-and-transforms" testEnvelopeAndTransforms,
        Test.it "curve-linearization" testCurveLinearization,
+       Test.it "audit-regressions" testAuditRegressions,
        Test.it "gis-repl" testGisRepl]
 end
 

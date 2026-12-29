@@ -135,12 +135,164 @@ struct
              not (Option.isSome (hrefOf "badAnchor")))
     end
 
+  fun testAuditSecurityRegressions () =
+    let
+      (* 1. SMIL <animate>/<set> XSS, CSS expression/behavior/@font-face/@keyframes,
+            <handler>, filter light/func children, and xml-stylesheet PIs *)
+      val hostile =
+        Svg.parse (String.concat [
+          "<?xml-stylesheet type=\"text/css\" href=\"https://evil.example/ext.css\"?>",
+          "<?xml-stylesheet type=\"text/css\" href=\"#localStyle\"?>",
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">",
+          "<defs>",
+          "<filter id=\"fComp\">",
+          "<feComponentTransfer><script>bad1()</script><feFuncR type=\"linear\" onload=\"bad2()\"/></feComponentTransfer>",
+          "<feDiffuseLighting><fePointLight x=\"1\" y=\"2\" z=\"3\" onclick=\"bad3()\"/></feDiffuseLighting>",
+          "</filter>",
+          "</defs>",
+          "<handler>evilHandler()</handler>",
+          "<a id=\"a1\" href=\"#ok\">",
+          "<animate attributeName=\"href\" to=\"javascript:alert(1)\" dur=\"1s\"/>",
+          "<set attributeName=\"xlink:href\" to=\"javascript:alert(2)\"/>",
+          "<animate attributeName=\"href\" values=\"#ok; javascript:alert(3)\"/>",
+          "<set attributeName=\"onload\" to=\"alert(4)\"/>",
+          "<animate attributeName=\"style\" to=\"width: expression(alert(5))\"/>",
+          "<animate id=\"safeAnim\" attributeName=\"opacity\" from=\"0\" to=\"1\" dur=\"1s\" onbegin=\"bad4()\"/>",
+          "<rect width=\"10\" height=\"10\"/>",
+          "</a>",
+          "<rect id=\"cssEvil\" width=\"10\" height=\"10\" style=\"width: expression(alert(6)); behavior: url(#x); -moz-binding: url(#y); fill: #00aa00\"/>",
+          "<style>",
+          "@font-face { font-family: Evil; src: url(\"https://evil.example/f.woff2\"); }",
+          "@keyframes kf { from { background: url(https://evil.example/kf.png); opacity: 0; } to { opacity: 1; } }",
+          "rect { background-image: image-set(\"https://evil.example/is.png\" 1x); width: e\\78 pression(alert(7)); stroke: #112233; }",
+          "</style>",
+          "<style>???invalid { background: url(javascript:alert(8)); }</style>",
+          "<?xml-stylesheet type=\"text/css\" href=\"javascript:alert(9)\"?>",
+          "</svg>"
+        ])
+      val clean = SvgEdit.sanitize SvgEdit.defaultSanitizeConfig hostile
+      val out = Svg.toString clean
+
+      (* 2. data:image/svg+xml stripped even when stripExternalRefs = false *)
+      val svgDataDoc =
+        Svg.parse "<svg xmlns=\"http://www.w3.org/2000/svg\"><image id=\"imgSvg\" href=\"data:image/svg+xml;base64,PHN2Zy8+\" width=\"10\" height=\"10\"/></svg>"
+      val relaxedCfg : SvgEdit.sanitize_config = {
+        stripScripts = true,
+        stripEventAttrs = true,
+        stripForeignObject = false,
+        stripExternalRefs = false,
+        maxUseExpansion = 10000
+      }
+      val cleanRelaxed = SvgEdit.sanitize relaxedCfg svgDataDoc
+
+      (* 3. <use> diamond bomb hidden inside <defs><pattern> referenced via fill and via <style> *)
+      fun mkLevel 0 =
+            SvgBuild.g [SvgBuild.id "p0"]
+              [SvgBuild.rect [] {x = 0.0, y = 0.0, width = 1.0, height = 1.0}]
+        | mkLevel k =
+            let val prev = "#p" ^ Int.toString (k - 1)
+            in
+              SvgBuild.g [SvgBuild.id ("p" ^ Int.toString k)] [
+                SvgBuild.use [] {href = prev, x = 0.0, y = 0.0},
+                SvgBuild.use [] {href = prev, x = 1.0, y = 0.0}
+              ]
+            end
+      val patBomb =
+        Svg.parse (String.concat [
+          "<svg xmlns=\"http://www.w3.org/2000/svg\">",
+          "<defs>",
+          "<pattern id=\"pat1\" width=\"10\" height=\"10\"><use href=\"#p19\"/></pattern>",
+          "</defs>",
+          "<rect width=\"10\" height=\"10\" fill=\"url(#pat1)\"/>",
+          "</svg>"
+        ])
+      val patBombDoc : Svg.document = {
+        profile = #profile patBomb,
+        baseUri = #baseUri patBomb,
+        prolog = [],
+        root = {
+          width = #width (#root patBomb),
+          height = #height (#root patBomb),
+          viewBox = #viewBox (#root patBomb),
+          preserveAspectRatio = #preserveAspectRatio (#root patBomb),
+          namespaces = #namespaces (#root patBomb),
+          common = #common (#root patBomb),
+          children = SvgBuild.defs (List.tabulate (20, mkLevel)) :: #children (#root patBomb)
+        },
+        epilog = []
+      }
+      val patBombRejected =
+        (ignore (SvgEdit.sanitize SvgEdit.defaultSanitizeConfig patBombDoc); false)
+        handle Svg.SvgError {code = "USE-EXPANSION-LIMIT", ...} => true
+
+      (* 4. Deep >64 <use> chain rejected and negative maxUseExpansion rejected *)
+      fun mkChain 0 = SvgBuild.g [SvgBuild.id "c0"] [SvgBuild.rect [] {x = 0.0, y = 0.0, width = 1.0, height = 1.0}]
+        | mkChain k = SvgBuild.g [SvgBuild.id ("c" ^ Int.toString k)]
+                        [SvgBuild.use [] {href = "#c" ^ Int.toString (k - 1), x = 0.0, y = 0.0}]
+      val deepChainDoc =
+        SvgBuild.doc {width = 10.0, height = 10.0} [
+          SvgBuild.defs (List.tabulate (70, mkChain)),
+          SvgBuild.use [] {href = "#c69", x = 0.0, y = 0.0}
+        ]
+      val deepChainRejected =
+        (ignore (SvgEdit.sanitize SvgEdit.defaultSanitizeConfig deepChainDoc); false)
+        handle Svg.SvgError {code = "USE-EXPANSION-LIMIT", ...} => true
+      val negBudgetRejected =
+        (ignore (SvgEdit.sanitize {
+           stripScripts = true, stripEventAttrs = true,
+           stripForeignObject = true, stripExternalRefs = true,
+           maxUseExpansion = ~1
+         } (SvgBuild.doc {width = 10.0, height = 10.0} [])); false)
+        handle Svg.SvgError {code = "USE-EXPANSION-LIMIT", ...} => true
+
+      (* 5. 1600-deep <g> tree sanitized iteratively without stack overflow *)
+      fun buildDeepG (0, acc) = acc
+        | buildDeepG (k, acc) =
+            buildDeepG (k - 1, Svg.Group {common = Svg.emptyCommon, children = [acc]})
+      val deepSafe =
+        SvgBuild.doc {width = 10.0, height = 10.0}
+          [buildDeepG (1600, SvgBuild.rect [SvgBuild.id "deepLeaf"] {x = 0.0, y = 0.0, width = 5.0, height = 5.0})]
+      val deepSanitized = SvgEdit.sanitize SvgEdit.defaultSanitizeConfig deepSafe
+    in
+      check ("SMIL animate/set javascript:/onload/expression stripped",
+             not (String.isSubstring "javascript:" out)
+             andalso not (String.isSubstring "alert(" out)
+             andalso not (String.isSubstring "onload" out)
+             andalso not (String.isSubstring "onbegin" out));
+      check ("safe SMIL opacity animation preserved",
+             Option.isSome (SvgEdit.findById (clean, "safeAnim")));
+      check ("CSS expression, behavior, -moz-binding, @font-face/@keyframes/image-set external URLs stripped",
+             not (String.isSubstring "expression(" out)
+             andalso not (String.isSubstring "behavior" out)
+             andalso not (String.isSubstring "-moz-binding" out)
+             andalso not (String.isSubstring "evil.example" out));
+      check ("safe CSS declarations preserved alongside stripped ones",
+             String.isSubstring "#00aa00" out andalso String.isSubstring "#112233" out);
+      check ("<handler> and filter-child <script>/onload/onclick stripped",
+             not (String.isSubstring "<handler" out)
+             andalso not (String.isSubstring "<script" out)
+             andalso not (String.isSubstring "onclick" out));
+      check ("external/javascript xml-stylesheet PI stripped while local #localStyle kept",
+             not (String.isSubstring "ext.css" out)
+             andalso String.isSubstring "#localStyle" out);
+      check ("data:image/svg+xml stripped even when stripExternalRefs=false",
+             case SvgEdit.findById (cleanRelaxed, "imgSvg") of
+               SOME (Svg.Image {href = NONE, ...}) => true
+             | _ => false);
+      check ("<use> diamond bomb inside <defs><pattern> rejected", patBombRejected);
+      check ("<use> chain exceeding max depth 64 rejected", deepChainRejected);
+      check ("negative maxUseExpansion rejected", negBudgetRejected);
+      check ("1600-deep <g> tree sanitizes cleanly and preserves leaf",
+             Option.isSome (SvgEdit.findById (deepSanitized, "deepLeaf")))
+    end
+
   val tests =
     Test.describe "svg/sanitize"
       [Test.it "xss-and-external-stripping" testXssAndExternalStripping,
        Test.it "selective-config" testSelectiveConfig,
        Test.it "use-bomb-rejected" testUseBombRejected,
-       Test.it "png-data-uri-allowlist" testPngDataUriAllowlist]
+       Test.it "png-data-uri-allowlist" testPngDataUriAllowlist,
+       Test.it "audit-security-regressions" testAuditSecurityRegressions]
 end
 
 structure SvgSanitizeTestsMain = Main (struct val name = "svg/sanitize" val tests = SvgSanitizeTests.tests end)

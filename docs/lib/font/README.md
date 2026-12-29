@@ -25,10 +25,10 @@ library (see `docs/plans/lib/plot.md`, decision D9).
 | Signature |  |
 | --- | --- |
 | [`FONT_BIDI`](sig/FONT_BIDI.md) | Unicode UAX \#9 Bidirectional Algorithm, UAX \#24 Script Itemization, and UAX \#14 Line Breaking Opportunities. |
-| [`FONT_BOOK`](sig/FONT_BOOK.md) | CSS Fonts Level 4 font discovery, pure-SML embedded geometric sans and math fallback OpenType fonts, host font directory scanner, and per-codepoint fallback cascade. |
+| [`FONT_BOOK`](sig/FONT_BOOK.md) | CSS Fonts Level 4 font discovery, pure-SML embedded OpenType fallback fonts, and per-codepoint fallback cascade. |
 | [`FONT_LAYOUT`](sig/FONT_LAYOUT.md) | Multi-line bidirectional paragraph layout with greedy and Knuth-Plass (1981) optimal line breaking and mixed prose / inline LaTeX math spans. |
 | [`FONT_MATH`](sig/FONT_MATH.md) | LaTeX math parser and ISO/IEC 14496-22 section 6.3.6 OpenType MATH table plus Knuth TeXbook Appendix G formula layout engine. |
-| [`FONT_RASTER`](sig/FONT_RASTER.md) | FreeType-style stem and blue-zone auto-hinter, exact analytical signed-trapezoid glyph rasterizer (linear-light GrayscaleAA, 5-tap FIR SubpixelLcdRgb, and Sdf), and bounded LRU glyph cache. |
+| [`FONT_RASTER`](sig/FONT_RASTER.md) | FreeType-style auto-hinter, analytical signed-trapezoid glyph rasterizer, and bounded LRU glyph cache. |
 | [`FONT_SHAPE`](sig/FONT_SHAPE.md) | HarfBuzz-model OpenType GDEF, GSUB (Lookups 1..8), and GPOS (Lookups 1..9) shaping engine with kern fallback, Arabic joining, and tabular numerals. |
 
 ---

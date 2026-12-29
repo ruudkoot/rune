@@ -447,12 +447,86 @@ struct
       check ("branching preserved v2 snapshot", pairsEq (snapshotPairs v2, exp2))
     end
 
+  fun testFloatRetractionAndDeepReroot () =
+    let
+      val cLk = RelCol.int "lk"
+      val cLv = RelCol.real "lv"
+      val cRk = RelCol.int "rk"
+      val cRg = RelCol.int "rg"
+      val cGrp = RelCol.int "grp"
+      val cSum = RelCol.real "sum"
+
+      fun mkLeft pairs =
+        Rel.fromColumns
+          [RelCol.fromList cLk (List.map #1 pairs),
+           RelCol.fromList cLv (List.map #2 pairs)]
+      fun mkRight pairs =
+        Rel.fromColumns
+          [RelCol.fromList cRk (List.map #1 pairs),
+           RelCol.fromList cRg (List.map #2 pairs)]
+      val emptyL = mkLeft []
+      val emptyR = mkRight []
+
+      (* 1. Float cancellation residual (0.1 + 0.2 + 0.3 - 0.3 - 0.2 - 0.1 = 2.77e-17) must prune slot cleanly *)
+      val (v0, _) =
+        RelIvm.initIntJoinSum {leftKey = cLk, leftVal = cLv, rightKey = cRk, rightGroup = cRg}
+          (mkLeft [(1, 0.1), (1, 0.2), (1, 0.3)], mkRight [(1, 10)])
+      val (v1, _) =
+        RelIvm.stepIntJoinSum (v0, emptyL, mkLeft [(1, 0.3), (1, 0.2), (1, 0.1)], emptyR, emptyR)
+      val snap1 = RelIvm.snapshotIntJoinSum {groupCol = cGrp, sumCol = cSum} v1
+      val (v2, d2) =
+        RelIvm.stepIntJoinSum (v1, emptyL, emptyL, mkRight [(1, 20)], emptyR)
+      val (v3, _) =
+        RelIvm.stepIntJoinSum (v2, mkLeft [(1, 1.0)], emptyL, emptyR, emptyR)
+      val snap3 = RelIvm.snapshotIntJoinSum {groupCol = cGrp, sumCol = cSum} v3
+      val () = (
+        Expect.eq Int.toString ("pruned after float residual retraction", 0, fn () => Rel.nrows snap1);
+        check ("no phantom delta when right row joins retracted key", List.null d2);
+        check ("re-insert after float retraction yields exact 1.0",
+               List.all (fn x => Real.== (x, 1.0)) (vecToList (Rel.getCol cSum snap3)))
+      )
+
+      (* 2. +inf insert then +inf delete (+inf - +inf = NaN) must prune and not poison future rows *)
+      val (vi0, _) =
+        RelIvm.initIntJoinSum {leftKey = cLk, leftVal = cLv, rightKey = cRk, rightGroup = cRg}
+          (mkLeft [(1, Real.posInf)], mkRight [(1, 10)])
+      val (vi1, _) =
+        RelIvm.stepIntJoinSum (vi0, emptyL, mkLeft [(1, Real.posInf)], emptyR, emptyR)
+      val (vi2, _) =
+        RelIvm.stepIntJoinSum (vi1, mkLeft [(1, 5.0)], emptyL, emptyR, emptyR)
+      val snapi2 = RelIvm.snapshotIntJoinSum {groupCol = cGrp, sumCol = cSum} vi2
+      val () =
+        check ("+inf retraction does not poison subsequent finite insert",
+               Rel.nrows snapi2 = 1 andalso Real.== (Vector.sub (Rel.getCol cSum snapi2, 0), 5.0))
+
+      (* 3. Iterative reroot across a deep 3000-step chain *)
+      val (vc0, _) =
+        RelIvm.initIntJoinSum {leftKey = cLk, leftVal = cLv, rightKey = cRk, rightGroup = cRg}
+          (mkLeft [(1, 1.0)], mkRight [(1, 100)])
+      fun stepChain (0, v) = v
+        | stepChain (k, v) =
+            let val (v', _) = RelIvm.stepIntJoinSum (v, mkLeft [(1, 1.0)], emptyL, emptyR, emptyR)
+            in stepChain (k - 1, v') end
+      val vcEnd = stepChain (3000, vc0)
+      val snapEnd = RelIvm.snapshotIntJoinSum {groupCol = cGrp, sumCol = cSum} vcEnd
+      val snapStart = RelIvm.snapshotIntJoinSum {groupCol = cGrp, sumCol = cSum} vc0
+      val snapEndAgain = RelIvm.snapshotIntJoinSum {groupCol = cGrp, sumCol = cSum} vcEnd
+    in
+      check ("deep chain end sum = 3001.0",
+             realApprox (Vector.sub (Rel.getCol cSum snapEnd, 0), 3001.0));
+      check ("deep reroot back to v0 restores sum = 1.0",
+             realApprox (Vector.sub (Rel.getCol cSum snapStart, 0), 1.0));
+      check ("deep reroot forward to v3000 restores sum = 3001.0",
+             realApprox (Vector.sub (Rel.getCol cSum snapEndAgain, 0), 3001.0))
+    end
+
   val tests =
     Test.describe "relation/ivm"
       [Test.it "semirings-and-krel" testSemiringsAndKRel,
        Test.it "generic-zset-operators" testGenericZSetOperators,
        Test.it "incremental-join-groupsum-distinct" testIncrementalJoinAndGroupSumAndDistinct,
-       Test.it "int-join-sum-and-snapshots" testIntJoinSum]
+       Test.it "int-join-sum-and-snapshots" testIntJoinSum,
+       Test.it "float-retraction-and-deep-reroot" testFloatRetractionAndDeepReroot]
 end
 
 structure RelIvmSuiteMain = Main (struct val name = "relation/ivm" val tests = RelIvmSuite.tests end)

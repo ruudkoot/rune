@@ -111,64 +111,134 @@ struct
   fun isZero ({mid = m, rad = r} : t) : bool =
     BigFloat.isZero m andalso Mag.isZero r
 
+  fun invertOrder LESS = GREATER
+    | invertOrder GREATER = LESS
+    | invertOrder EQUAL = EQUAL
+
+  fun topOf (x : BigFloat.t) : IntInf.int =
+    case BigFloat.toManExp x of
+      SOME {man, exp} => IntInf.+ (exp, IntInf.fromInt (IntInf.log2 (IntInf.abs man)))
+    | NONE => z0
+
+  (* Exact a - b for finite BigFloats with a > b > 0 and 0 <= topOf a - topOf b <= 2. *)
+  fun subExactPos (a : BigFloat.t, b : BigFloat.t) : BigFloat.t =
+    case (BigFloat.toManExp a, BigFloat.toManExp b) of
+      (SOME {man = ma, exp = ea}, SOME {man = mb, exp = eb}) =>
+        (case IntInf.compare (ea, eb) of
+           EQUAL => BigFloat.fromManExp (IntInf.- (ma, mb), ea)
+         | GREATER =>
+             let val sh = Word.fromInt (IntInf.toInt (IntInf.- (ea, eb)))
+             in BigFloat.fromManExp (IntInf.- (IntInf.<< (ma, sh), mb), eb) end
+         | LESS =>
+             let val sh = Word.fromInt (IntInf.toInt (IntInf.- (eb, ea)))
+             in BigFloat.fromManExp (IntInf.- (ma, IntInf.<< (mb, sh)), ea) end)
+    | _ => BigFloat.sub (64, BigFloat.ToNearestEven, a, b)
+
   (* Exact comparison of (a + b) vs c for finite non-negative BigFloat a, b, c. *)
   fun compareSum (a : BigFloat.t, b : BigFloat.t, c : BigFloat.t) : order =
     if BigFloat.isZero b then BigFloat.compare (a, c)
     else if BigFloat.isZero a then BigFloat.compare (b, c)
+    else if BigFloat.isZero c then GREATER
     else
-      case BigFloat.compare (a, c) of
-        GREATER => GREATER
-      | EQUAL => GREATER
-      | LESS =>
+      let
+        val (hi, lo) = if BigFloat.lt (a, b) then (b, a) else (a, b)
+      in
+        if BigFloat.ge (hi, c) then GREATER
+        else if IntInf.compare (IntInf.+ (topOf hi, z2), topOf c) <> GREATER then LESS
+        else
           let
-            val sLo = BigFloat.add (64, BigFloat.ToZero, a, b)
-            val sHi = BigFloat.add (64, BigFloat.ToPosInf, a, b)
+            val sLo = BigFloat.add (64, BigFloat.ToZero, hi, lo)
+            val sHi = BigFloat.add (64, BigFloat.ToPosInf, hi, lo)
           in
             if BigFloat.lt (sHi, c) then LESS
             else if BigFloat.gt (sLo, c) then GREATER
             else if BigFloat.equal (sLo, c) andalso BigFloat.equal (sHi, c) then EQUAL
-            else
-              (* a < c and a + b is close to c; compare b against exact c - a. *)
-              let
-                val dLo = BigFloat.sub (64, BigFloat.ToZero, c, a)
-                val dHi = BigFloat.sub (64, BigFloat.ToPosInf, c, a)
-              in
-                if BigFloat.lt (b, dLo) then LESS
-                else if BigFloat.gt (b, dHi) then GREATER
-                else
-                  let
-                    val ba = BigFloat.bitLength a
-                    val bc = BigFloat.bitLength c
-                    val p = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.+ (Int.+ (ba, bc), 64)))
-                    val cMinusA = BigFloat.sub (p, BigFloat.ToNearestEven, c, a)
-                  in
-                    BigFloat.compare (b, cMinusA)
-                  end
-              end
+            else BigFloat.compare (lo, subExactPos (c, hi))
           end
+      end
+
+  (* Exact comparison of (a + b + c) vs d for finite non-negative BigFloat a, b, c, d. *)
+  fun compareSum3vs1 (a : BigFloat.t, b : BigFloat.t, c : BigFloat.t, d : BigFloat.t) : order =
+    let
+      val (x1, x2) = if BigFloat.lt (a, b) then (b, a) else (a, b)
+      val (x1, x2, x3) =
+        if BigFloat.lt (x1, c) then (c, x1, x2)
+        else if BigFloat.lt (x2, c) then (x1, c, x2)
+        else (x1, x2, c)
+    in
+      if BigFloat.isZero x3 then compareSum (x1, x2, d)
+      else if BigFloat.isZero d then GREATER
+      else if BigFloat.ge (x1, d) then GREATER
+      else if IntInf.compare (IntInf.+ (topOf x1, IntInf.fromInt 3), topOf d) <> GREATER then LESS
+      else compareSum (x2, x3, subExactPos (d, x1))
+    end
+
+  (* Exact comparison of (a + b) vs (c + d) for finite non-negative BigFloat a, b, c, d. *)
+  fun compareSum2vs2 (a : BigFloat.t, b : BigFloat.t, c : BigFloat.t, d : BigFloat.t) : order =
+    let
+      val (x1, x2) = if BigFloat.lt (a, b) then (b, a) else (a, b)
+      val (y1, y2) = if BigFloat.lt (c, d) then (d, c) else (c, d)
+    in
+      if BigFloat.isZero x2 then invertOrder (compareSum (y1, y2, x1))
+      else if BigFloat.isZero y2 then compareSum (x1, x2, y1)
+      else
+        case BigFloat.compare (x1, y1) of
+          EQUAL => BigFloat.compare (x2, y2)
+        | GREATER =>
+            if IntInf.compare (IntInf.+ (topOf y1, z2), topOf x1) <> GREATER then GREATER
+            else compareSum (subExactPos (x1, y1), x2, y2)
+        | LESS =>
+            if IntInf.compare (IntInf.+ (topOf x1, z2), topOf y1) <> GREATER then LESS
+            else invertOrder (compareSum (subExactPos (y1, x1), y2, x2))
+    end
+
+  (* Exact comparison of |mx - my| vs (rx + ry) for finite mx, my and finite non-negative rx, ry. *)
+  fun compareAbsDiffVsSum (mx : BigFloat.t, my : BigFloat.t, rx : BigFloat.t, ry : BigFloat.t) : order =
+    if BigFloat.equal (mx, my) then
+      if BigFloat.isZero rx andalso BigFloat.isZero ry then EQUAL else LESS
+    else
+      let
+        val sx = BigFloat.sign mx
+        val sy = BigFloat.sign my
+      in
+        if sx = 0 then invertOrder (compareSum (rx, ry, BigFloat.abs my))
+        else if sy = 0 then invertOrder (compareSum (rx, ry, BigFloat.abs mx))
+        else if sx <> sy then compareSum2vs2 (BigFloat.abs mx, BigFloat.abs my, rx, ry)
+        else
+          let
+            val ax = BigFloat.abs mx
+            val ay = BigFloat.abs my
+            val (big, small) = if BigFloat.gt (ax, ay) then (ax, ay) else (ay, ax)
+          in
+            invertOrder (compareSum3vs1 (small, rx, ry, big))
+          end
+      end
+
+  (* Exact comparison of (|mo - mi| + ri) vs ro for finite mo, mi and finite non-negative ri, ro. *)
+  fun compareAbsDiffPlusVs (mo : BigFloat.t, mi : BigFloat.t, ri : BigFloat.t, ro : BigFloat.t) : order =
+    if BigFloat.gt (ri, ro) then GREATER
+    else if BigFloat.equal (mo, mi) then BigFloat.compare (ri, ro)
+    else
+      let
+        val so = BigFloat.sign mo
+        val si = BigFloat.sign mi
+      in
+        if so = 0 then compareSum (BigFloat.abs mi, ri, ro)
+        else if si = 0 then compareSum (BigFloat.abs mo, ri, ro)
+        else if so <> si then compareSum3vs1 (BigFloat.abs mo, BigFloat.abs mi, ri, ro)
+        else
+          let
+            val ao = BigFloat.abs mo
+            val ai = BigFloat.abs mi
+            val (big, small) = if BigFloat.gt (ao, ai) then (ao, ai) else (ai, ao)
+          in
+            compareSum2vs2 (big, ri, ro, small)
+          end
+      end
 
   (* Exact comparison of |a - b| vs r >= 0 for finite BigFloat a, b, r. *)
   fun compareAbsDiff (a : BigFloat.t, b : BigFloat.t, r : BigFloat.t) : order =
-    if BigFloat.equal (a, b) then
-      if BigFloat.isZero r then EQUAL else LESS
-    else
-      let
-        val dLo = BigFloat.abs (BigFloat.sub (64, BigFloat.ToZero, a, b))
-        val dHi = BigFloat.abs (BigFloat.sub (64, BigFloat.AwayFromZero, a, b))
-      in
-        if BigFloat.lt (dHi, r) then LESS
-        else if BigFloat.gt (dLo, r) then GREATER
-        else if BigFloat.equal (dLo, r) andalso BigFloat.equal (dHi, r) then EQUAL
-        else
-          let
-            val ba = BigFloat.bitLength a
-            val bb = BigFloat.bitLength b
-            val p = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.+ (Int.+ (ba, bb), 64)))
-            val exactD = BigFloat.abs (BigFloat.sub (p, BigFloat.ToNearestEven, a, b))
-          in
-            BigFloat.compare (exactD, r)
-          end
-      end
+    compareAbsDiffVsSum (a, b, r, BigFloat.zero)
 
   fun containsBigFloat (x as {mid = m, rad = r} : t, a : BigFloat.t) : bool =
     if isIndet x then true
@@ -217,17 +287,12 @@ struct
         val dHi = BigFloat.abs (BigFloat.sub (64, BigFloat.AwayFromZero, mo, mi))
         val rIn = magToBigFloat ri
         val rOut = magToBigFloat ro
+        val sHi = BigFloat.add (64, BigFloat.ToPosInf, dHi, rIn)
+        val sLo = BigFloat.add (64, BigFloat.ToZero, dLo, rIn)
       in
-        if compareSum (dHi, rIn, rOut) <> GREATER then true
-        else if compareSum (dLo, rIn, rOut) = GREATER then false
-        else
-          let
-            val p = Int.min (BigFloat.maxPrecBits,
-                      Int.max (64, Int.+ (Int.+ (BigFloat.bitLength mo, BigFloat.bitLength mi), 64)))
-            val exactD = BigFloat.abs (BigFloat.sub (p, BigFloat.ToNearestEven, mo, mi))
-          in
-            compareSum (exactD, rIn, rOut) <> GREATER
-          end
+        if BigFloat.le (sHi, rOut) then true
+        else if BigFloat.gt (sLo, rOut) then false
+        else compareAbsDiffPlusVs (mo, mi, rIn, rOut) <> GREATER
       end
 
   fun overlaps (x as {mid = mx, rad = rx} : t, y as {mid = my, rad = ry} : t) : bool =
@@ -236,20 +301,16 @@ struct
     else if BigFloat.isInf mx orelse BigFloat.isInf my then BigFloat.equal (mx, my)
     else
       let
+        val rX = magToBigFloat rx
+        val rY = magToBigFloat ry
         val dLo = BigFloat.abs (BigFloat.sub (64, BigFloat.ToZero, mx, my))
         val dHi = BigFloat.abs (BigFloat.sub (64, BigFloat.AwayFromZero, mx, my))
-        val sumRad = Mag.add (rx, ry)
+        val sumHi = BigFloat.add (64, BigFloat.ToPosInf, rX, rY)
+        val sumLo = BigFloat.add (64, BigFloat.ToZero, rX, rY)
       in
-        if BigFloat.le (dHi, magToBigFloat (Mag.min (rx, ry))) then true
-        else if BigFloat.gt (dLo, magToBigFloat sumRad) then false
-        else
-          let
-            val p = Int.min (BigFloat.maxPrecBits,
-                      Int.max (64, Int.+ (Int.+ (BigFloat.bitLength mx, BigFloat.bitLength my), 64)))
-            val exactD = BigFloat.abs (BigFloat.sub (p, BigFloat.ToNearestEven, mx, my))
-          in
-            compareSum (magToBigFloat rx, magToBigFloat ry, exactD) <> LESS
-          end
+        if BigFloat.le (dHi, sumLo) then true
+        else if BigFloat.gt (dLo, sumHi) then false
+        else compareAbsDiffVsSum (mx, my, rX, rY) <> GREATER
       end
 
   fun clampInt (v : IntInf.int) : int =
@@ -302,7 +363,8 @@ struct
           in
             if IntInf.compare (keepInf, z0) <> GREATER then
               {mid = BigFloat.zero, rad = Mag.add (r, BigFloat.magUpper m)}
-            else if IntInf.compare (keepInf, IntInf.fromInt b) = LESS then
+            else if IntInf.compare (keepInf, IntInf.fromInt b) = LESS andalso
+                    IntInf.compare (keepInf, IntInf.fromInt BigFloat.maxPrecBits) <> GREATER then
               let
                 val keep = IntInf.toInt keepInf
                 val m' = BigFloat.round (keep, BigFloat.ToNearestEven, m)
@@ -335,41 +397,31 @@ struct
         EQUAL => NONE
       | LESS =>
           let
+            val rX = magToBigFloat rx
+            val rY = magToBigFloat ry
             val dLo = BigFloat.abs (BigFloat.sub (64, BigFloat.ToZero, my, mx))
             val dHi = BigFloat.abs (BigFloat.sub (64, BigFloat.AwayFromZero, my, mx))
-            val sumHi = BigFloat.add (64, BigFloat.ToPosInf, magToBigFloat rx, magToBigFloat ry)
-            val sumLo = BigFloat.add (64, BigFloat.ToZero, magToBigFloat rx, magToBigFloat ry)
+            val sumHi = BigFloat.add (64, BigFloat.ToPosInf, rX, rY)
+            val sumLo = BigFloat.add (64, BigFloat.ToZero, rX, rY)
           in
             if BigFloat.gt (dLo, sumHi) then SOME LESS
             else if BigFloat.le (dHi, sumLo) then NONE
-            else
-              let
-                val p = Int.min (BigFloat.maxPrecBits,
-                          Int.max (64, Int.+ (Int.+ (BigFloat.bitLength mx, BigFloat.bitLength my), 64)))
-                val exactD = BigFloat.sub (p, BigFloat.ToNearestEven, my, mx)
-              in
-                if compareSum (magToBigFloat rx, magToBigFloat ry, exactD) = LESS then SOME LESS
-                else NONE
-              end
+            else if compareAbsDiffVsSum (mx, my, rX, rY) = GREATER then SOME LESS
+            else NONE
           end
       | GREATER =>
           let
+            val rX = magToBigFloat rx
+            val rY = magToBigFloat ry
             val dLo = BigFloat.abs (BigFloat.sub (64, BigFloat.ToZero, mx, my))
             val dHi = BigFloat.abs (BigFloat.sub (64, BigFloat.AwayFromZero, mx, my))
-            val sumHi = BigFloat.add (64, BigFloat.ToPosInf, magToBigFloat rx, magToBigFloat ry)
-            val sumLo = BigFloat.add (64, BigFloat.ToZero, magToBigFloat rx, magToBigFloat ry)
+            val sumHi = BigFloat.add (64, BigFloat.ToPosInf, rX, rY)
+            val sumLo = BigFloat.add (64, BigFloat.ToZero, rX, rY)
           in
             if BigFloat.gt (dLo, sumHi) then SOME GREATER
             else if BigFloat.le (dHi, sumLo) then NONE
-            else
-              let
-                val p = Int.min (BigFloat.maxPrecBits,
-                          Int.max (64, Int.+ (Int.+ (BigFloat.bitLength mx, BigFloat.bitLength my), 64)))
-                val exactD = BigFloat.sub (p, BigFloat.ToNearestEven, mx, my)
-              in
-                if compareSum (magToBigFloat rx, magToBigFloat ry, exactD) = LESS then SOME GREATER
-                else NONE
-              end
+            else if compareAbsDiffVsSum (mx, my, rX, rY) = GREATER then SOME GREATER
+            else NONE
           end
 
   fun lt (x, y) =
@@ -381,19 +433,10 @@ struct
         SOME LESS => SurelyTrue
       | SOME GREATER => SurelyFalse
       | _ =>
-          if not (overlaps (x, y)) then Unknown
-          else if isFinite x andalso isFinite y then
+          if isFinite x andalso isFinite y andalso BigFloat.ge (mid x, mid y) then
             (* If hi(y) <= lo(x), then x >= y everywhere => lt is SurelyFalse. *)
-            if BigFloat.ge (mid x, mid y) then
-              let
-                val p = Int.min (BigFloat.maxPrecBits,
-                          Int.max (64, Int.+ (Int.+ (BigFloat.bitLength (mid x), BigFloat.bitLength (mid y)), 64)))
-                val exactD = BigFloat.sub (p, BigFloat.ToNearestEven, mid x, mid y)
-              in
-                if compareSum (magToBigFloat (rad x), magToBigFloat (rad y), exactD) <> GREATER then
-                  SurelyFalse
-                else Unknown
-              end
+            if compareAbsDiffVsSum (mid x, mid y, magToBigFloat (rad x), magToBigFloat (rad y)) <> LESS then
+              SurelyFalse
             else Unknown
           else Unknown
 
@@ -407,15 +450,9 @@ struct
       | SOME LESS => SurelyTrue
       | _ =>
           if isFinite x andalso isFinite y andalso BigFloat.le (mid x, mid y) then
-            let
-              val p = Int.min (BigFloat.maxPrecBits,
-                        Int.max (64, Int.+ (Int.+ (BigFloat.bitLength (mid x), BigFloat.bitLength (mid y)), 64)))
-              val exactD = BigFloat.sub (p, BigFloat.ToNearestEven, mid y, mid x)
-            in
-              if compareSum (magToBigFloat (rad x), magToBigFloat (rad y), exactD) <> GREATER then
-                SurelyTrue
-              else Unknown
-            end
+            if compareAbsDiffVsSum (mid x, mid y, magToBigFloat (rad x), magToBigFloat (rad y)) <> LESS then
+              SurelyTrue
+            else Unknown
           else Unknown
 
   fun gt (x, y) = lt (y, x)
@@ -865,40 +902,59 @@ struct
           (* Rigorously certify |m - x^(1/n)| for all x in [mx - rx, mx + rx]. *)
           val loBf = lower w x
           val loBall = fromBigFloat loBf
-          (* lo <= mx^(1/n) => certify a lower bound on m's root, or use m_lo = m * 0.99... *)
-          val mPow = powInt w (fromBigFloat m, nInf)
-          val diffMid = sub w (mPow, fromBigFloat mx)
-          val resid = Mag.add (BigFloat.magUpper (mid diffMid), rad diffMid)
-          val totalNum = Mag.add (resid, rx)
-          (* Lower bound for derivative n * y^(n-1) on [lo, m]: use min(lo, m^n) scaled. *)
-          val loRoot =
+          val hiBf = upper w x
+          fun wideFallback () =
             let
-              fun tryFactors [] =
-                    BigFloat.from2Exp (IntInf.- (IntInf.div (IntInf.+ (mExp, IntInf.fromInt (Int.- (b, 1))), nInf), z1))
-                | tryFactors (f :: fs) =
+              val hiMag =
+                case BigFloat.toManExp hiBf of
+                  SOME {man = hm, exp = he} =>
                     let
-                      val yMin = BigFloat.mul (64, BigFloat.ToZero, m, BigFloat.fromRealExact f)
-                      val yMinPow = powInt 64 (fromBigFloat yMin, nInf)
+                      val hiTop = IntInf.+ (he, IntInf.fromInt (Int.+ (IntInf.log2 (IntInf.abs hm), 1)))
                     in
-                      if provablyLe (yMinPow, loBall) then yMin
-                      else tryFactors fs
+                      Mag.from2Exp (IntInf.+ (IntInf.div (hiTop, nInf), z1))
                     end
-            in
-              tryFactors [0.9999, 0.99, 0.9, 0.5]
-            end
-          val loRootPow = powInt 64 (fromBigFloat loRoot, nMinus1)
-          val derivLo = Mag.mulLower (Mag.fromInt n, Mag.subLower (BigFloat.magLower (mid loRootPow), rad loRootPow))
-          val err = Mag.divide (totalNum, derivLo)
-          val r = Mag.add (err, halfUlp (prec, m))
-        in
-          if BigFloat.ge (m, magToBigFloat r) then {mid = m, rad = r}
-          else
-            let
-              val hiBf = upper w x
-              val hiTop = case BigFloat.toManExp hiBf of SOME {man=hm, exp=he} => IntInf.+ (he, IntInf.fromInt (IntInf.log2 hm + 1)) | NONE => z1
-              val hiMag = Mag.from2Exp (IntInf.+ (IntInf.div (hiTop, nInf), z1))
+                | NONE => Mag.posInf
             in
               nonNegEnclosure (prec, hiMag)
+            end
+        in
+          if BigFloat.le (loBf, BigFloat.zero) orelse
+             not (BigFloat.isFinite m) orelse
+             BigFloat.le (m, BigFloat.zero) then
+            wideFallback ()
+          else
+            let
+              val mPow = powInt w (fromBigFloat m, nInf)
+              val diffMid = sub w (mPow, fromBigFloat mx)
+              val resid = Mag.add (BigFloat.magUpper (mid diffMid), rad diffMid)
+              val totalNum = Mag.add (resid, rx)
+              (* Lower bound for derivative n * y^(n-1) on [lo^(1/n), m]: require 0 < loRoot <= min(m, lo^(1/n)). *)
+              val loRoot =
+                let
+                  fun tryFactors [] =
+                        let
+                          val loTop = topOf loBf
+                        in
+                          BigFloat.min (m, BigFloat.from2Exp (IntInf.div (loTop, nInf)))
+                        end
+                    | tryFactors (f :: fs) =
+                        let
+                          val yMin = BigFloat.mul (64, BigFloat.ToZero, m, BigFloat.fromRealExact f)
+                          val yMinPow = powInt 64 (fromBigFloat yMin, nInf)
+                        in
+                          if BigFloat.gt (yMin, BigFloat.zero) andalso provablyLe (yMinPow, loBall) then yMin
+                          else tryFactors fs
+                        end
+                in
+                  tryFactors [0.9999, 0.99, 0.9, 0.5]
+                end
+              val loRootPow = powInt 64 (fromBigFloat loRoot, nMinus1)
+              val derivLo = Mag.mulLower (Mag.fromIntInfLower nInf, Mag.subLower (BigFloat.magLower (mid loRootPow), rad loRootPow))
+              val err = Mag.divide (totalNum, derivLo)
+              val r = Mag.add (err, halfUlp (prec, m))
+            in
+              if BigFloat.ge (m, magToBigFloat r) then {mid = m, rad = r}
+              else wideFallback ()
             end
         end
     end
@@ -1008,9 +1064,12 @@ struct
         end
     end
 
+  val halfMag : Mag.t = Mag.from2Exp (IntInf.~ z1)
+
   fun floor (x : t) : IntInf.int option =
     if not (isFinite x) then NONE
     else if isExact x then SOME (BigFloat.floor (mid x))
+    else if Mag.compare (rad x, halfMag) <> LESS then NONE
     else
       let
         val p = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.+ (BigFloat.bitLength (mid x), 64)))
@@ -1023,6 +1082,7 @@ struct
   fun ceil (x : t) : IntInf.int option =
     if not (isFinite x) then NONE
     else if isExact x then SOME (BigFloat.ceil (mid x))
+    else if Mag.compare (rad x, halfMag) <> LESS then NONE
     else
       let
         val p = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.+ (BigFloat.bitLength (mid x), 64)))
@@ -1035,6 +1095,7 @@ struct
   fun trunc (x : t) : IntInf.int option =
     if not (isFinite x) then NONE
     else if isExact x then SOME (BigFloat.trunc (mid x))
+    else if Mag.compare (rad x, Mag.one) <> LESS then NONE
     else
       let
         val p = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.+ (BigFloat.bitLength (mid x), 64)))
@@ -1047,6 +1108,7 @@ struct
   fun roundInt (x : t) : IntInf.int option =
     if not (isFinite x) then NONE
     else if isExact x then SOME (BigFloat.roundInt (mid x))
+    else if Mag.compare (rad x, halfMag) <> LESS then NONE
     else
       let
         val p = Int.min (BigFloat.maxPrecBits, Int.max (64, Int.+ (BigFloat.bitLength (mid x), 64)))
@@ -1152,7 +1214,7 @@ struct
                        case (BigFloat.fromString (prec, BigFloat.ToNegInf, loStr),
                              BigFloat.fromString (prec, BigFloat.ToPosInf, hiStr)) of
                          (SOME lo, SOME hi) =>
-                           if BigFloat.gt (lo, hi) then NONE
+                           if BigFloat.isNan lo orelse BigFloat.isNan hi orelse BigFloat.gt (lo, hi) then NONE
                            else SOME (fromInterval prec (lo, hi))
                        | _ => NONE
                      end

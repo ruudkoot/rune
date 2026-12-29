@@ -480,13 +480,83 @@ struct
       check ("withBackend restored pureBackend on exception", #name (L.currentBackend ()) = #name pure)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Extreme-scale Householder QR (1e307) avoids x0 - beta overflow to NaN *)
+      val bigQr = T.fromList D.f64 ([2, 2], [1.0e307, 0.0, 1.0e307, 1.0e307])
+      val {q = qBig, r = rBig} = L.qr {mode = L.QrReduced} bigQr
+      val bigReconOk =
+        relErrF64 (B.matmul (T.transpose qBig, qBig), T.identity D.f64 2) <= 50.0
+        andalso froF64 (T.sub (B.matmul (qBig, rBig), bigQr)) <= (100.0 * eps64) * froF64 bigQr
+      val bigQrC = T.fromList D.c128 ([2, 2], [
+        {re = 1.0e307, im = 0.0}, {re = 0.0, im = 0.0},
+        {re = 1.0e307, im = 0.0}, {re = 0.0, im = 1.0e307}
+      ])
+      val {q = qBigC, r = rBigC} = L.qr {mode = L.QrReduced} bigQrC
+      val {q = qBigP, r = rBigP, perm = pBigP} = L.qrPivoted {mode = L.QrReduced} bigQrC
+      val bigQrCOk =
+        relErrC128 (B.matmul (T.conj (T.transpose qBigC), qBigC), T.identity D.c128 2) <= 50.0
+        andalso froC128 (T.sub (B.matmul (qBigC, rBigC), bigQrC)) <= (100.0 * eps64) * froC128 bigQrC
+        andalso T.shape qBigP = [2, 2] andalso T.shape rBigP = [2, 2] andalso T.shape pBigP = [2]
+
+      (* 2. Extreme-scale Bunch-Kaufman LDL^T (2x2 pivot at 1e-200 and 1e200) *)
+      val indefSmall = T.fromList D.f64 ([2, 2], [0.0, 1.0e~200, 1.0e~200, 0.0])
+      val {l = ls, d = ds, perm = ps} = L.ldlt {uplo = L.Lower} indefSmall
+      val recSmall = B.matmul (B.matmul (ls, ds), T.transpose ls)
+      val permSmall = permuteCols (permuteRows (indefSmall, ps), ps)
+      val indefBig = T.fromList D.f64 ([2, 2], [0.0, 1.0e200, 1.0e200, 0.0])
+      val {l = lb, d = db, perm = pb} = L.ldlt {uplo = L.Lower} indefBig
+      val recBig = B.matmul (B.matmul (lb, db), T.transpose lb)
+      val permBig = permuteCols (permuteRows (indefBig, pb), pb)
+
+      (* 3. Extreme-scale SPD tridiagonal solve at 1e200 avoids e^2 overflow *)
+      val dBig = T.fromList D.f64 ([3], [4.0e200, 4.0e200, 4.0e200])
+      val eBig = T.fromList D.f64 ([2], [1.0e200, 1.0e200])
+      val rhsBig = T.fromList D.f64 ([3], [5.0e200, 6.0e200, 5.0e200])
+      val xSpdBig = L.solveSpdTridiagonal {diag = dBig, offDiag = eBig, rhs = rhsBig}
+      val spdBigOk =
+        approx (1.0e~12, T.get (xSpdBig, [0]), 1.0)
+        andalso approx (1.0e~12, T.get (xSpdBig, [1]), 1.0)
+        andalso approx (1.0e~12, T.get (xSpdBig, [2]), 1.0)
+
+      (* 4. Zero-diagonal solveTriangular check on F32 and C128 *)
+      val singTri32 = T.fromList D.f32 ([2, 2], List.map r32 [1.0, 2.0, 0.0, 0.0])
+      val rhs32 = T.fromList D.f32 ([2], List.map r32 [1.0, 2.0])
+
+      (* 5. Malformed backend dgetrf permutation raises BackendFailure (not Subscript) *)
+      val badBackend : L.backend = {
+        name = "bad-perm",
+        minDim = 2,
+        dgetrf = SOME (fn _ => {p = T.fromList D.i64 ([2], [Int64.fromInt 0, Int64.fromInt 99]),
+                                l = T.identity D.f64 2, u = T.identity D.f64 2}),
+        dpotrf = NONE, dgeqrf = NONE, dgesvd = NONE, dsyevd = NONE,
+        dgees = NONE, dgeev = NONE, dgges = NONE, dggev = NONE,
+        zgesvd = NONE, zheevd = NONE, zgeev = NONE
+      }
+    in
+      check ("extreme-scale 1e307 QR F64/C128 avoids Householder overflow",
+        bigReconOk andalso bigQrCOk);
+      check ("extreme-scale 1e-200 & 1e200 Bunch-Kaufman 2x2 pivot LDL^T",
+        froF64 (T.sub (recSmall, permSmall)) <= (50.0 * eps64) * froF64 permSmall
+        andalso froF64 (T.sub (recBig, permBig)) <= (50.0 * eps64) * froF64 permBig);
+      check ("extreme-scale 1e200 solveSpdTridiagonal avoids e^2 overflow", spdBigOk);
+      expectErr ("solve with 0D scalar rhs raises ShapeMismatch", E.ShapeMismatch,
+        fn () => L.solve (T.identity D.f64 2, T.scalar D.f64 1.0));
+      expectErr ("solveTriangular F32 zero diagonal raises SingularMatrix", E.SingularMatrix,
+        fn () => L.solveTriangular {uplo = L.Upper, trans = B.NoTrans, unitDiag = false} (singTri32, rhs32));
+      L.withBackend badBackend (fn () =>
+        expectErr ("bad dgetrf backend permutation raises BackendFailure", E.BackendFailure,
+          fn () => L.lu (T.identity D.f64 2)))
+    end
+
   val tests =
     Test.describe "tensor/lapack_core"
       [Test.it "lu-solve-inv-det-slogdet" testLuSolveInvDetSlogdet,
        Test.it "cholesky-and-ldlt" testCholeskyAndLdlt,
        Test.it "triangular-tridiagonal-banded" testTriangularTridiagonalAndBanded,
        Test.it "qr-pivoted-lq-rq" testQrPivotedLqRq,
-       Test.it "f32-c64-zerosize-nonfinite-backend" testPrecisionZeroSizeNonFiniteAndBackend]
+       Test.it "f32-c64-zerosize-nonfinite-backend" testPrecisionZeroSizeNonFiniteAndBackend,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure TensorLapackCoreTestsMain =

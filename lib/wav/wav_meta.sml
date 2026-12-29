@@ -102,7 +102,11 @@ struct
         let
           val ver = Binary.getU16LE (v, 346)
           val umid = subVec (v, 348, 64)
-          fun optI16 off = if ver >= 2 then SOME (Binary.getI16LE (v, off)) else NONE
+          fun optI16 off =
+            if ver >= 2 then
+              let val x = Binary.getI16LE (v, off)
+              in if x = 0x7FFF then NONE else SOME x end
+            else NONE
           val hist = if n > 602 then readFixedAscii (v, 602, n - 602) else ""
         in
           SOME {
@@ -133,7 +137,7 @@ struct
         pushFixedAscii (buf, #originatorReference b, 32);
         pushFixedAscii (buf, #originationDate b, 10);
         pushFixedAscii (buf, #originationTime b, 8);
-        ByteBuf.pushU64LE (buf, #timeReference b);
+        ByteBuf.pushU64LE (buf, IntInf.max (IntInf.fromInt 0, #timeReference b));
         ByteBuf.pushU16LE (buf, #version b);
         let
           val u = #umid b
@@ -142,11 +146,14 @@ struct
           ByteBuf.pushSlice (buf, Word8VectorSlice.slice (u, 0, SOME take));
           if take < 64 then ByteBuf.pushZeros (buf, 64 - take) else ()
         end;
-        ByteBuf.pushU16LE (buf, Option.getOpt (#loudnessValue b, 0));
-        ByteBuf.pushU16LE (buf, Option.getOpt (#loudnessRange b, 0));
-        ByteBuf.pushU16LE (buf, Option.getOpt (#maxTruePeakLevel b, 0));
-        ByteBuf.pushU16LE (buf, Option.getOpt (#maxMomentaryLoudness b, 0));
-        ByteBuf.pushU16LE (buf, Option.getOpt (#maxShortTermLoudness b, 0));
+        let val undef = if #version b >= 2 then 0x7FFF else 0
+        in
+          ByteBuf.pushU16LE (buf, Option.getOpt (#loudnessValue b, undef));
+          ByteBuf.pushU16LE (buf, Option.getOpt (#loudnessRange b, undef));
+          ByteBuf.pushU16LE (buf, Option.getOpt (#maxTruePeakLevel b, undef));
+          ByteBuf.pushU16LE (buf, Option.getOpt (#maxMomentaryLoudness b, undef));
+          ByteBuf.pushU16LE (buf, Option.getOpt (#maxShortTermLoudness b, undef))
+        end;
         ByteBuf.pushZeros (buf, 180);
         if #codingHistory b <> "" then
           (ByteBuf.pushString (buf, #codingHistory b); ByteBuf.pushByte (buf, 0w0))
@@ -176,35 +183,80 @@ struct
       end
 
   fun mergeAdtl (adtlData : Word8Vector.vector, cues : cue_point list) : cue_point list =
+    if null cues then []
+    else
     let
       val (_, subs) = Riff.parseListChunks Riff.defaultLimits Binary.LittleEndian adtlData
-      fun updateCue (cid, f, cs) =
-        List.map (fn c => if #id c = cid then f c else c) cs
-      fun applySub ({fourcc, data} : Riff.raw_chunk, cs) =
+      val buckets = Int.max (16, length subs * 2 + 1)
+      type adtl_patch = {
+        labl : string option ref,
+        note : string option ref,
+        ltxtLabel : string option ref,
+        sampleLength : int option ref
+      }
+      val tbl : (int * adtl_patch) list array = Array.array (buckets, [])
+      fun findPatch cid =
+        let val b = cid mod buckets
+        in
+          case List.find (fn (k, _) => k = cid) (Array.sub (tbl, b)) of
+            SOME (_, p) => SOME p
+          | NONE => NONE
+        end
+      fun getOrCreatePatch cid =
+        case findPatch cid of
+          SOME p => p
+        | NONE =>
+            let
+              val b = cid mod buckets
+              val p : adtl_patch = {labl = ref NONE, note = ref NONE, ltxtLabel = ref NONE, sampleLength = ref NONE}
+              val () = Array.update (tbl, b, (cid, p) :: Array.sub (tbl, b))
+            in p end
+      val () = List.app (fn {fourcc, data} : Riff.raw_chunk =>
         let val n = Word8Vector.length data
         in
-          if n < 4 then cs
+          if n < 4 then ()
           else
             let val cid = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (data, 0)), ~1)
             in
               case fourcc of
-                "labl" =>
-                  let val s = readFixedAscii (data, 4, n - 4)
-                  in updateCue (cid, fn c => {id = #id c, position = #position c, dataChunkId = #dataChunkId c, chunkStart = #chunkStart c, blockStart = #blockStart c, sampleOffset = #sampleOffset c, label = SOME s, note = #note c, sampleLength = #sampleLength c}, cs) end
-              | "note" =>
-                  let val s = readFixedAscii (data, 4, n - 4)
-                  in updateCue (cid, fn c => {id = #id c, position = #position c, dataChunkId = #dataChunkId c, chunkStart = #chunkStart c, blockStart = #blockStart c, sampleOffset = #sampleOffset c, label = #label c, note = SOME s, sampleLength = #sampleLength c}, cs) end
+                "labl" => #labl (getOrCreatePatch cid) := SOME (readFixedAscii (data, 4, n - 4))
+              | "note" => #note (getOrCreatePatch cid) := SOME (readFixedAscii (data, 4, n - 4))
               | "ltxt" =>
                   if n >= 20 then
                     let
+                      val p = getOrCreatePatch cid
                       val slen = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (data, 4)), 0)
-                      val txt = if n > 20 then SOME (readFixedAscii (data, 20, n - 20)) else NONE
-                    in updateCue (cid, fn c => {id = #id c, position = #position c, dataChunkId = #dataChunkId c, chunkStart = #chunkStart c, blockStart = #blockStart c, sampleOffset = #sampleOffset c, label = case #label c of SOME x => SOME x | NONE => txt, note = #note c, sampleLength = SOME slen}, cs) end
-                  else cs
-              | _ => cs
+                      val () = #sampleLength p := SOME slen
+                    in
+                      if n > 20 andalso not (Option.isSome (!(#ltxtLabel p))) then
+                        #ltxtLabel p := SOME (readFixedAscii (data, 20, n - 20))
+                      else ()
+                    end
+                  else ()
+              | _ => ()
             end
-        end
-    in List.foldl applySub cues subs end handle _ => cues
+        end) subs
+    in
+      List.map (fn c =>
+        case findPatch (#id c) of
+          NONE => c
+        | SOME p =>
+            let
+              val lbl =
+                case !(#labl p) of
+                  SOME s => SOME s
+                | NONE =>
+                    (case #label c of
+                       SOME s => SOME s
+                     | NONE => !(#ltxtLabel p))
+              val nt = case !(#note p) of SOME s => SOME s | NONE => #note c
+              val sl = case !(#sampleLength p) of SOME s => SOME s | NONE => #sampleLength c
+            in {
+              id = #id c, position = #position c, dataChunkId = #dataChunkId c,
+              chunkStart = #chunkStart c, blockStart = #blockStart c, sampleOffset = #sampleOffset c,
+              label = lbl, note = nt, sampleLength = sl
+            } end) cues
+    end handle _ => cues
 
   fun encodeCues (cues : cue_point list) : Riff.raw_chunk list =
     if null cues then []

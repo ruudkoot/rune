@@ -471,14 +471,33 @@ struct
       Vector.fromList [n0, n1, n2, n3]
     end
 
+  fun sortIds (xs : t list) : t list =
+    let
+      fun split ([], a, b) = (a, b)
+        | split ([x], a, b) = (x :: a, b)
+        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
+      fun merge ([], ys, acc) = List.revAppend (acc, ys)
+        | merge (xs, [], acc) = List.revAppend (acc, xs)
+        | merge (x :: xs', y :: ys', acc) =
+            if x <= y then merge (xs', y :: ys', x :: acc)
+            else merge (x :: xs', ys', y :: acc)
+      fun sort [] = []
+        | sort [x] = [x]
+        | sort ys =
+            let val (l, r) = split (ys, [], [])
+            in merge (sort l, sort r, []) end
+    in
+      sort xs
+    end
+
   fun dedupCells (xs : t list) : t list =
     let
-      fun mem (_, []) = false
-        | mem (y : t, z :: zs) = y = z orelse mem (y, zs)
       fun go ([], acc) = List.rev acc
-        | go (y :: ys, acc) = if mem (y, acc) then go (ys, acc) else go (ys, y :: acc)
+        | go (y :: ys, []) = go (ys, [y])
+        | go (y :: ys, acc as (prev :: _)) =
+            if y = prev then go (ys, acc) else go (ys, y :: acc)
     in
-      go (xs, [])
+      go (sortIds xs, [])
     end
 
   fun allNeighbors (nbrLvl, cell) =
@@ -489,13 +508,20 @@ struct
         if nbrLvl < cur then
           failCell "allNeighbors level < cell level"
         else ()
+      val sz = sizeIJInf cur
+      val nsz = sizeIJInf nbrLvl
+      val steps = IntInf.div (sz, nsz)
+      val est = IntInf.+ (IntInf.* (4, steps), 4)
+      val cap = IntInf.fromInt (#maxGridCells L.defaults)
+      val _ =
+        if IntInf.> (est, cap) then
+          E.failDetail (E.LimitExceeded, "maxGridCells limit exceeded in S2Cell.allNeighbors",
+            IntInf.toString est ^ " > " ^ Int.toString (#maxGridCells L.defaults))
+        else ()
       val {face = f, i, j, ...} = toFaceIJ cell
       val iInf = IntInf.fromInt i
       val jInf = IntInf.fromInt j
-      val sz = sizeIJInf cur
-      val nsz = sizeIJInf nbrLvl
       val nszR = sizeIJReal nbrLvl
-      val steps = IntInf.div (sz, nsz)
       val eps = 1.0e~10
       fun wrapSub (ii : IntInf.int, jj : IntInf.int) =
         if ii >= 0 andalso ii < maxCoordInf andalso jj >= 0 andalso jj < maxCoordInf then
@@ -652,6 +678,112 @@ struct
         edgeHit orelse S.loopContainsPoint (S.loopFromPoints vs, ax)
       end
 
+  fun edgeIntersectsLatLngRect (loLat : real, hiLat : real, loLon : real, hiLon : real,
+                                isFullLon : bool, a : S.s2_point, b : S.s2_point) : bool =
+    let
+      val twoPi = 2.0 * Math.pi
+      val halfPi = 0.5 * Math.pi
+      fun dot3 (u : S.s2_point, v : S.s2_point) = #x u * #x v + #y u * #y v + #z u * #z v
+      fun cross3 (u : S.s2_point, v : S.s2_point) : S.s2_point = {
+        x = #y u * #z v - #z u * #y v,
+        y = #z u * #x v - #x u * #z v,
+        z = #x u * #y v - #y u * #x v
+      }
+      fun norm3 (u : S.s2_point) = Math.sqrt (dot3 (u, u))
+      fun lonIn (lon : real) : bool =
+        if isFullLon then true
+        else if loLon <= hiLon then
+          (lon >= loLon - 1.0e~11 andalso lon <= hiLon + 1.0e~11)
+          orelse (lon + twoPi >= loLon - 1.0e~11 andalso lon + twoPi <= hiLon + 1.0e~11)
+          orelse (lon - twoPi >= loLon - 1.0e~11 andalso lon - twoPi <= hiLon + 1.0e~11)
+        else
+          lon >= loLon - 1.0e~11 orelse lon <= hiLon + 1.0e~11
+      fun ptInRect (p : S.s2_point) : bool =
+        let
+          val zc = Real.max (~1.0, Real.min (1.0, #z p))
+          val lat = Math.asin zc
+        in
+          if lat < loLat - 1.0e~11 orelse lat > hiLat + 1.0e~11 then false
+          else if Real.abs lat >= halfPi - 1.0e~11 then true
+          else lonIn (Math.atan2 (#y p, #x p))
+        end
+    in
+      if ptInRect a orelse ptInRect b then true
+      else
+        let
+          val ab = dot3 (a, b)
+          val nRaw = cross3 (a, b)
+          val nLen = norm3 nRaw
+        in
+          if nLen <= 1.0e~15 then false
+          else
+            let
+              val n : S.s2_point = {x = #x nRaw / nLen, y = #y nRaw / nLen, z = #z nRaw / nLen}
+              val theta = Math.atan2 (nLen, ab)
+              val u = cross3 (n, a)
+              val bn = cross3 (b, n)
+              fun onArc (p : S.s2_point) : bool =
+                dot3 (p, u) >= ~1.0e~11 andalso dot3 (p, bn) >= ~1.0e~11
+              fun wrap2Pi x =
+                let val r = Real.rem (x, twoPi)
+                in if r < 0.0 then r + twoPi else r end
+              val rZ = Math.sqrt (#z a * #z a + #z u * #z u)
+              fun checkParallel (phi : real) : bool =
+                if rZ <= 1.0e~15 then false
+                else
+                  let
+                    val s = Math.sin phi
+                  in
+                    if Real.abs s > rZ + 1.0e~12 then false
+                    else
+                      let
+                        val alpha = Math.atan2 (#z u, #z a)
+                        val delta = Math.acos (Real.max (~1.0, Real.min (1.0, s / rZ)))
+                        fun testT rawT =
+                          let val t = wrap2Pi rawT
+                          in
+                            if t <= theta + 1.0e~11 orelse t >= twoPi - 1.0e~11 then
+                              let
+                                val tt = Real.max (0.0, Real.min (theta, if t >= twoPi - 1.0e~11 then 0.0 else t))
+                                val ct = Math.cos tt
+                                val st = Math.sin tt
+                                val p : S.s2_point = {
+                                  x = #x a * ct + #x u * st,
+                                  y = #y a * ct + #y u * st,
+                                  z = #z a * ct + #z u * st
+                                }
+                              in
+                                ptInRect p
+                              end
+                            else false
+                          end
+                      in
+                        testT (alpha + delta) orelse testT (alpha - delta)
+                      end
+                  end
+              fun checkMeridian (lam : real) : bool =
+                let
+                  val m : S.s2_point = {x = ~(Math.sin lam), y = Math.cos lam, z = 0.0}
+                  val qRaw = cross3 (n, m)
+                  val qLen = norm3 qRaw
+                in
+                  if qLen <= 1.0e~15 then
+                    onArc (S.fromLonLatRad (lam, loLat)) orelse onArc (S.fromLonLatRad (lam, hiLat))
+                  else
+                    let
+                      val q : S.s2_point = {x = #x qRaw / qLen, y = #y qRaw / qLen, z = #z qRaw / qLen}
+                      val nq : S.s2_point = {x = ~(#x q), y = ~(#y q), z = ~(#z q)}
+                    in
+                      (onArc q andalso ptInRect q) orelse (onArc nq andalso ptInRect nq)
+                    end
+                end
+            in
+              checkParallel loLat orelse checkParallel hiLat
+              orelse (not isFullLon andalso (checkMeridian loLon orelse checkMeridian hiLon))
+            end
+        end
+    end
+
   fun rectMayIntersectCell (rect : S.s2_lat_lng_rect, cell : t) : bool =
     if S.rectIsEmpty rect then false
     else if S.rectIsFull rect then true
@@ -668,33 +800,37 @@ struct
             if Vector.exists (fn v => S.rectContains (rect, v)) vs then true
             else
               let
+                val degToRad = Math.pi / 180.0
+                val halfPi = 0.5 * Math.pi
                 val b = S.rectBoundsDeg rect
-                val (midLon, _) = S.toLonLatDeg (S.rectCenter rect)
+                val loLat = #loLat b * degToRad
+                val hiLat = #hiLat b * degToRad
+                val loLon = #loLon b * degToRad
+                val hiLon = #hiLon b * degToRad
+                val isFullLon = S.rectIsFull rect orelse (#hiLon b - #loLon b >= 360.0 - 1.0e~9)
                 val lp = S.loopFromPoints vs
-                val c0 = S.fromLonLatDeg (#loLon b, #loLat b)
-                val c1 = S.fromLonLatDeg (#hiLon b, #loLat b)
-                val c2 = S.fromLonLatDeg (#hiLon b, #hiLat b)
-                val c3 = S.fromLonLatDeg (#loLon b, #hiLat b)
-                val mLo = S.fromLonLatDeg (midLon, #loLat b)
-                val mHi = S.fromLonLatDeg (midLon, #hiLat b)
+                val c0 = S.fromLonLatRad (loLon, loLat)
+                val c1 = S.fromLonLatRad (hiLon, loLat)
+                val c2 = S.fromLonLatRad (hiLon, hiLat)
+                val c3 = S.fromLonLatRad (loLon, hiLat)
+                val midPt = S.rectCenter rect
+                val hasNorth = hiLat >= halfPi - 1.0e~11
+                val hasSouth = loLat <= ~halfPi + 1.0e~11
                 val v0 = Vector.sub (vs, 0)
                 val v1 = Vector.sub (vs, 1)
                 val v2 = Vector.sub (vs, 2)
                 val v3 = Vector.sub (vs, 3)
                 val cEdges = [(v0, v1), (v1, v2), (v2, v3), (v3, v0)]
-                val rEdges = [(c0, mLo), (mLo, c1), (c1, c2), (c2, mHi), (mHi, c3), (c3, c0)]
-                fun anyCross [] = false
-                  | anyCross ((r0, r1) :: rs) =
-                      List.exists (fn (e0, e1) => S.edgeCross (r0, r1, e0, e1)) cEdges
-                      orelse anyCross rs
               in
                 S.loopContainsPoint (lp, c0)
                 orelse S.loopContainsPoint (lp, c1)
                 orelse S.loopContainsPoint (lp, c2)
                 orelse S.loopContainsPoint (lp, c3)
-                orelse S.loopContainsPoint (lp, mLo)
-                orelse S.loopContainsPoint (lp, mHi)
-                orelse anyCross rEdges
+                orelse S.loopContainsPoint (lp, midPt)
+                orelse (hasNorth andalso S.loopContainsPoint (lp, {x = 0.0, y = 0.0, z = 1.0}))
+                orelse (hasSouth andalso S.loopContainsPoint (lp, {x = 0.0, y = 0.0, z = ~1.0}))
+                orelse List.exists (fn (e0, e1) =>
+                  edgeIntersectsLatLngRect (loLat, hiLat, loLon, hiLon, isFullLon, e0, e1)) cEdges
               end
           end
       end
@@ -811,25 +947,6 @@ struct
       go (cur, [cell])
     end
 
-  fun sortIds (xs : t list) : t list =
-    let
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun merge ([], ys, acc) = List.revAppend (acc, ys)
-        | merge (xs, [], acc) = List.revAppend (acc, xs)
-        | merge (x :: xs', y :: ys', acc) =
-            if x <= y then merge (xs', y :: ys', x :: acc)
-            else merge (x :: xs', ys', y :: acc)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (sort l, sort r, []) end
-    in
-      sort xs
-    end
-
   fun normalizeCovering (minLvl : int, levelMod : int, xs : t list) : t list =
     let
       fun mergePass (cells : t list) : t list * bool =
@@ -940,24 +1057,28 @@ struct
                         val nextLvl = Int.min (effMaxLvl, level c + lmod)
                         val expanded = expandAtStep (c, nextLvl)
                         val hitting = List.filter (fn ch => regMayIntersect (reg, ch)) expanded
+                        val hitLen = List.length hitting
                       in
-                        case hitting of
-                          [] => refine (results, resCount, totalExpanded)
-                        | _ =>
-                            let
-                              val newTotal = totalExpanded + List.length hitting
-                              val _ =
-                                if newTotal > hardCap then
-                                  E.failDetail (E.LimitExceeded,
-                                    "maxGridCells limit exceeded in S2RegionCoverer",
-                                    Int.toString newTotal ^ " > " ^ Int.toString hardCap)
-                                else ()
-                              val () = List.app (fn ch =>
-                                let val term = (level ch >= effMaxLvl) orelse regContains (reg, ch)
-                                in PQ.push (pq, (level ch, ch, term)) end) hitting
-                            in
-                              refine (results, resCount, newTotal)
-                            end
+                        if hitLen = 0 then
+                          refine (results, resCount, totalExpanded)
+                        else if hitLen > 1 andalso resCount + (qCount - 1) + hitLen > maxCells then
+                          (* Expanding c would exceed maxCells; retain c instead. *)
+                          refine (c :: results, resCount + 1, totalExpanded)
+                        else
+                          let
+                            val newTotal = totalExpanded + hitLen
+                            val _ =
+                              if newTotal > hardCap then
+                                E.failDetail (E.LimitExceeded,
+                                  "maxGridCells limit exceeded in S2RegionCoverer",
+                                  Int.toString newTotal ^ " > " ^ Int.toString hardCap)
+                              else ()
+                            val () = List.app (fn ch =>
+                              let val term = (level ch >= effMaxLvl) orelse regContains (reg, ch)
+                              in PQ.push (pq, (level ch, ch, term)) end) hitting
+                          in
+                            refine (results, resCount, newTotal)
+                          end
                       end
             end
 

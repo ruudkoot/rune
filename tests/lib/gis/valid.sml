@@ -148,11 +148,42 @@ struct
         isGisErr E.InvalidGeometry, fn () => V.segmentize (0.0, lineZM))
     end
 
+  fun testValidityAndSimplifyRegressions () =
+    let
+      val dupClose = wkt "POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0, 0 0))"
+      val tinyValid = G.polygon {
+        exterior = Vector.fromList [G.xy (0.0, 0.0), G.xy (1.0e~10, 0.0), G.xy (0.0, 1.0e~10), G.xy (0.0, 0.0)],
+        holes = Vector.fromList []
+      }
+      val twoHolesSameVertex =
+        wkt "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (0 0, 4 1, 4 2, 0 0), (0 0, 2 4, 1 4, 0 0))"
+      val mpChordOverlap =
+        wkt "MULTIPOLYGON (((0 0, 10 0, 10 10, 0 10, 0 0)), ((0 0, 10 10, 0 100, -10 10, 0 0)))"
+      val gcCollinearTrap =
+        wkt "GEOMETRYCOLLECTION (LINESTRING (0 0, 5 -0.1, 10 0), LINESTRING (-5 0, 15 0))"
+      val gcSimp = V.simplifyPreserveTopology (1.0, gcCollinearTrap)
+      val segTiny = V.segmentize (1.0e~300, wkt "LINESTRING (0 0, 1 0)")
+    in
+      check ("trailing duplicate closing vertex is valid",
+        V.isValid dupClose);
+      check ("tiny positive-area geographic ring is valid",
+        V.isValid tinyValid);
+      check ("two holes touching exterior at same single vertex do not disconnect interior",
+        V.isValid twoHolesSameVertex);
+      check ("MultiPolygon overlapping via chord between shared vertices is invalid",
+        not (V.isValid mpChordOverlap));
+      check ("simplifyPreserveTopology refuses shortcut creating collinear segment overlap",
+        G.coordCount gcSimp = 5);
+      check ("segmentize caps tiny maxSegLen cleanly without Overflow",
+        G.coordCount segTiny = 65537)
+    end
+
   val tests =
     Test.describe "gis/valid"
       [Test.it "validity-categories" testValidityCategories,
        Test.it "make-valid" testMakeValid,
-       Test.it "simplify-and-segmentize" testSimplifyAndSegmentize]
+       Test.it "simplify-and-segmentize" testSimplifyAndSegmentize,
+       Test.it "validity-and-simplify-regressions" testValidityAndSimplifyRegressions]
 end
 
 structure GisValidMain = Main (struct val name = "gis/valid" val tests = GisValidTests.tests end)

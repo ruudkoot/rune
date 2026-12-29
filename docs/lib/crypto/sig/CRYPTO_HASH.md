@@ -145,7 +145,7 @@ val tls13ExpandLabel : {hash : alg, secret : Word8Vector.vector, label : string,
 
 `tls13ExpandLabel {hash, secret, label, context, length}` computes RFC 8446 section 7.1 HKDF-Expand-Label.
 
-**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `length < 0`, `length > 65535`, `length > 255 * digestSize hash`, or label/context exceeds 255 bytes.
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `length < 0`, `length > 65535`, `length > 255 * digestSize hash`, `label` is empty, `"tls13 " ^ label` exceeds 255 bytes, or `context` exceeds 255 bytes.
 
 | Field | Type | Description |
 | --- | --- | --- |

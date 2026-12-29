@@ -246,12 +246,79 @@ struct
              andalso #entries st = 2 andalso #misses st = 2)
     end
 
+  fun testAutoHintWatertightAndTransparentCompositing () =
+    let
+      (* Box [0, 500] x [0, 360] at 10px => [0, 5] x [0, 3.6].
+         HintAutoGrid snaps top horizontal stem y=3.6 -> 4.0 AND updates adjacent
+         vertical segment endpoints, keeping contour strictly watertight (area = 20.0 px^2). *)
+      val fFrac = makeBoxFont (0.0, 0.0, 500.0, 360.0)
+      val gFrac = Option.valOf (OpenType.glyphId (fFrac, 65))
+      val cache = FontRaster.createCache {maxEntries = 32, maxBytes = 65536}
+      val bmHint = FontRaster.rasterizeGlyph cache {
+        font = fFrac, glyphId = gFrac, sizePx = 10.0,
+        subpixelX = 0.0, subpixelY = 0.0,
+        hint = FontRaster.HintAutoGrid, kind = FontRaster.GrayscaleAA
+      }
+      val all255 =
+        List.all (fn i => Word8Vector.sub (#data bmHint, i) = 0w255)
+                 (List.tabulate (Word8Vector.length (#data bmHint), fn i => i))
+
+      (* Unassociated-alpha Porter-Duff Source-Over onto transparent (0,0,0,0) canvas:
+         50% white over transparent MUST keep white RGB (~255,255,255) with alpha ~128,
+         NOT darkened gray from missing un-premultiplication! *)
+      val fBox = makeBoxFont (0.0, 0.0, 600.0, 600.0)
+      val gBox = Option.valOf (OpenType.glyphId (fBox, 65))
+      val clearCanvas = Image.tabulate {
+        width = 24, height = 24, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated
+      } (fn _ => (0.0, 0.0, 0.0, 0.0))
+      val mBox : FontMath.math_box = {
+        widthPt = 10.0, ascentPt = 10.0, descentPt = 0.0, italicCorrPt = 0.0,
+        prims = [FontMath.MathGlyph {
+          font = fBox, glyphId = gBox, codepoint = SOME 65,
+          sizePt = 10.0, xPt = 0.0, yPt = 0.0
+        }]
+      }
+      val outGray = FontRaster.compositeMathBox cache {
+        dst = clearCanvas, xPx = 4.0, yPx = 16.0,
+        color = Color.withAlpha 0.5 Color.white, dpi = 72.0
+      } mBox
+      val (rG, gG, bG, aG) = Image.getRgba8 (outGray, 6, 13)
+
+      val para : FontLayout.paragraph = {
+        lines = [{
+          glyphs = [{
+            font = fBox, glyphId = gBox, codepoint = SOME 65,
+            sizePt = 10.0, xPt = 0.0, yPt = 0.0, cluster = 0
+          }],
+          rules = [], widthPt = 10.0, ascentPt = 10.0, descentPt = 0.0, baselineYPt = 12.0
+        }],
+        widthPt = 10.0, heightPt = 12.0, firstBaselineYPt = 12.0
+      }
+      val outLcd = FontRaster.compositeParagraph cache {
+        dst = clearCanvas, xPx = 4.0, yPx = 4.0,
+        color = Color.withAlpha 0.5 Color.white, dpi = 72.0,
+        hint = FontRaster.HintNone, lcd = true
+      } para
+      val (rL, gL, bL, aL) = Image.getRgba8 (outLcd, 6, 13)
+    in
+      check ("HintAutoGrid stem snap keeps contour watertight: exact 5x4 of all 255",
+             #width bmHint = 5 andalso #height bmHint = 4 andalso all255);
+      check ("GrayscaleAA 50% white over transparent canvas preserves un-premultiplied RGB ~255 and alpha ~128",
+             Word8.toInt rG >= 250 andalso Word8.toInt gG >= 250 andalso Word8.toInt bG >= 250
+             andalso Word8.toInt aG >= 124 andalso Word8.toInt aG <= 132);
+      check ("SubpixelLcdRgb 50% white over transparent canvas preserves un-premultiplied RGB ~255 and alpha ~128",
+             Word8.toInt rL >= 250 andalso Word8.toInt gL >= 250 andalso Word8.toInt bL >= 250
+             andalso Word8.toInt aL >= 124 andalso Word8.toInt aL <= 132)
+    end
+
   val tests =
     Test.describe "font/raster_hint"
       [Test.it "exact-analytical-trapezoid-coverage" testExactAnalyticalTrapezoidCoverage,
        Test.it "autohint-lcd-and-sdf" testAutoHintLcdAndSdf,
        Test.it "lru-cache-and-linear-compositing" testLruCacheAndLinearCompositing,
-       Test.it "font-hash-collision-resistance" testFontHashCollisionResistance]
+       Test.it "font-hash-collision-resistance" testFontHashCollisionResistance,
+       Test.it "autohint-watertight-and-transparent-compositing" testAutoHintWatertightAndTransparentCompositing]
 end
 
 structure FontRasterTestsMain =

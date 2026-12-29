@@ -106,7 +106,7 @@
      "kind": "val",
      "name": "isContained",
      "spec": "val isContained : {rootReal : string, canonicalPath : string} -> bool",
-     "doc": "`isContained {rootReal, canonicalPath}` checks whether `canonicalPath` equals `rootReal` or lies strictly beneath `rootReal` (handling `rootReal = \"/\"` safely).\n\n**Example** `isContained {rootReal = \"/\", canonicalPath = \"/tmp/a\"} andalso not (isContained {rootReal = \"/tmp/a\", canonicalPath = \"/tmp/ab\"})`\n\n",
+     "doc": "`isContained {rootReal, canonicalPath}` checks whether `canonicalPath` equals or lies beneath `rootReal` (handling `\"/\"` safely).\n\n**Example** `isContained {rootReal = \"/\", canonicalPath = \"/tmp/a\"} andalso not (isContained {rootReal = \"/tmp/a\", canonicalPath = \"/tmp/ab\"})`\n\n",
      "page": "sig/ARCHIVE_FS.md#val-iscontained"
     },
     {
@@ -308,7 +308,7 @@
      "kind": "val",
      "name": "checkEntryCount",
      "spec": "val checkEntryCount : {\n  maxEntries : int option,\n  count : int,\n  onExceeded : string -> 'a\n} -> unit",
-     "doc": "`checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count` exceeds `maxEntries`.\n\n",
+     "doc": "`checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count < 0` or `count` exceeds `maxEntries`.\n\n",
      "page": "sig/ARCHIVE_LIMITS.md#val-checkentrycount"
     },
     {
@@ -341,7 +341,7 @@
     {
      "kind": "datatype",
      "name": "path_issue",
-     "spec": "datatype path_issue =\n    EmptyPath\n  | NulByte\n  | AbsolutePath\n  | DrivePrefix\n  | ParentTraversal\n  | ControlCharacter",
+     "spec": "datatype path_issue =\n    EmptyPath\n  | NulByte\n  | AbsolutePath\n  | DrivePrefix\n  | ParentTraversal\n  | ControlCharacter\n  | TrailingDotOrSpace",
      "doc": "Path-safety violation reasons detected by `validateSafePath`.\n\n",
      "page": "sig/ARCHIVE_PATH.md#type-path_issue"
     },
@@ -363,14 +363,14 @@
      "kind": "val",
      "name": "validateSafePath",
      "spec": "val validateSafePath : string -> path_check",
-     "doc": "`validateSafePath name` normalizes `\\` to `/`, strips redundant `.` segments, and rejects Zip-Slip / absolute / drive / NUL / control paths.\n\n**Example** `validateSafePath \"a/b/c.txt\" = SafePath \"a/b/c.txt\" andalso validateSafePath \"../etc/passwd\" = UnsafePath ParentTraversal`\n\n",
+     "doc": "`validateSafePath name` normalizes `\\` to `/`, strips `.`, and rejects Zip-Slip, absolute, drive, NUL, control, or trailing-dot/space paths.\n\n**Example** `validateSafePath \"a/b/c.txt\" = SafePath \"a/b/c.txt\" andalso validateSafePath \"../etc/passwd\" = UnsafePath ParentTraversal`\n\n",
      "page": "sig/ARCHIVE_PATH.md#val-validatesafepath"
     },
     {
      "kind": "val",
      "name": "isSafeRelativeSymlinkTarget",
      "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
-     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` stays strictly inside the archive root.\n\n**Example** `isSafeRelativeSymlinkTarget {entryPath = \"a/b/link\", linkTarget = \"../c.txt\"} andalso not (isSafeRelativeSymlinkTarget {entryPath = \"a/link\", linkTarget = \"../../etc/passwd\"})`\n\n",
+     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` stays inside the archive root.\n\n**Example** `isSafeRelativeSymlinkTarget {entryPath = \"a/b/link\", linkTarget = \"../c.txt\"} andalso not (isSafeRelativeSymlinkTarget {entryPath = \"a/link\", linkTarget = \"../../etc/passwd\"})`\n\n",
      "page": "sig/ARCHIVE_PATH.md#val-issaferelativesymlinktarget"
     },
     {
@@ -382,9 +382,16 @@
     },
     {
      "kind": "val",
+     "name": "collisionKey",
+     "spec": "val collisionKey : string -> string",
+     "doc": "`collisionKey path` returns a normalized, case-folded path key for cross-platform entry collision checks.\n\n**Example** `collisionKey \"./Dir\\\\Sub/File.TXT/\" = \"dir/sub/file.txt\"`\n\n",
+     "page": "sig/ARCHIVE_PATH.md#val-collisionkey"
+    },
+    {
+     "kind": "val",
      "name": "filespecPosition",
      "spec": "val filespecPosition : string -> int",
-     "doc": "`filespecPosition path` returns the 0-based byte offset of the filename component following the last `/` or `\\` (used by ARJ header `entry_pos`).\n\n**Example** `filespecPosition \"dir/sub/file.txt\" = 8 andalso filespecPosition \"file.txt\" = 0`\n\n",
+     "doc": "`filespecPosition path` returns the 0-based byte offset of the filename after the last `/`, `\\`, or `:` (used by ARJ `entry_pos`).\n\n**Example** `filespecPosition \"dir/sub/file.txt\" = 8 andalso filespecPosition \"file.txt\" = 0`\n\n",
      "page": "sig/ARCHIVE_PATH.md#val-filespecposition"
     }
    ]
@@ -459,7 +466,7 @@
    ]
   },
   "ARCHIVE_TIME": {
-   "doc": "Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows\nNTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly\nto `lib/calendar`.\n\n",
+   "doc": "Archive timestamp codecs bridging MS-DOS, Windows NTFS FILETIME, and unsigned\n32-bit Unix epoch seconds to `lib/calendar`.\n\n",
    "page": "sig/ARCHIVE_TIME.md",
    "members": [
     {

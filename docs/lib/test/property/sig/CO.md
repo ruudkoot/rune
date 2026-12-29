@@ -128,7 +128,7 @@ val real : real co
 ```
 
 [`real`](#val-real) observes a real by its bits: `0.0` and `~0.0` are told apart,
-and so are NaNs of different bits.
+while all NaNs are mapped to one canonical word.
 
 ### <a name="val-option"></a>`option`
 

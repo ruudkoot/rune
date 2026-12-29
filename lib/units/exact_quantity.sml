@@ -226,15 +226,51 @@ struct
   fun inSystem (reg : UnitRegistry.t, sys : UnitRegistry.system, q : t) : t =
     to (q, UnitConvert.inSystem (reg, sys, unit q))
 
+  fun ensureLinearUnit (opName : string, u : Unit.t) : unit =
+    case Unit.scale u of
+      Unit.ScaleLinear => ()
+    | Unit.ScaleAffine _ =>
+        UnitError.fail (UnitError.AffineScaleError,
+          opName ^ " is not permitted on affine unit " ^ Unit.symbol u)
+    | Unit.ScaleLog _ =>
+        UnitError.fail (UnitError.LogScaleError,
+          opName ^ " is not permitted on logarithmic unit " ^ Unit.symbol u)
+    | Unit.ScaleSpecial {id, ...} =>
+        if String.isPrefix "affine_neg:" id then
+          UnitError.fail (UnitError.AffineScaleError,
+            opName ^ " is not permitted on affine unit " ^ Unit.symbol u)
+        else
+          UnitError.fail (UnitError.LogScaleError,
+            opName ^ " is not permitted on special non-linear unit " ^ Unit.symbol u)
+
   fun add (a : t, b : t) : t =
-    make (Rational.+ (value a, value (to (b, unit a))), unit a)
+    let
+      val () = ensureLinearUnit ("ExactQuantity.add", unit a)
+      val () = ensureLinearUnit ("ExactQuantity.add", unit b)
+    in
+      make (Rational.+ (value a, value (to (b, unit a))), unit a)
+    end
 
   fun sub (a : t, b : t) : t =
-    make (Rational.- (value a, value (to (b, unit a))), unit a)
+    let
+      val () = ensureLinearUnit ("ExactQuantity.sub", unit a)
+      val () = ensureLinearUnit ("ExactQuantity.sub", unit b)
+    in
+      make (Rational.- (value a, value (to (b, unit a))), unit a)
+    end
 
   fun powRat (q : t, r : Rational.t) : t =
     if Rational.isZero r then make (Rational.one, Unit.dimensionless)
-    else if Rational.isInt r then pow (q, IntInf.toInt (Rational.num r))
+    else if Rational.isInt r then
+      let
+        val u' = Unit.powRat (unit q, r)
+        val n = IntInf.toInt (Rational.num r)
+      in
+        if n < 0 andalso Rational.isZero (value q) then
+          UnitError.fail (UnitError.Overflow, "Division by zero in ExactQuantity.powRat")
+        else
+          make (Rational.pow (value q, n), u')
+      end
     else
       let
         val u' = Unit.powRat (unit q, r)

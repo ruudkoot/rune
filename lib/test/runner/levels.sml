@@ -25,26 +25,36 @@ struct
       val heavy = ref StringMap.empty
       val fault = ref [] and catch = ref [] and pair = ref [] and order = ref [] and rotate = ref []
       fun bad (n, why) = raise Fail ("line " ^ Int.toString n ^ ": " ^ why)
-      fun num n s = case Real.fromString s of SOME r => r | NONE => bad (n, s ^ " is not a number of seconds")
-      fun count n s = case Int.fromString s of SOME i => i | NONE => bad (n, s ^ " is not a number of tests")
-      fun one (l, n) =
-        (if l = "" orelse String.isPrefix "#" l then ()
-         else
-           case String.fields (fn c => c = #"\t") l of
-             ["budget", c] => budget := num n c
-           | ["threshold", c] => threshold := num n c
-           | ["suite", s, bt, bc, t, c] =>
-               suites := StringMap.insert (!suites, s, {baseTests = count n bt, baseCpu = num n bc, tests = count n t,
-                                                       cpu = num n c})
-           | ["slow", p, c] => slow := StringMap.insert (!slow, p, num n c)
-           | ["cpu", p, c] => heavy := StringMap.insert (!heavy, p, num n c)
-           | ["fault", p, c, ids] => fault := {path = p, cpu = num n c, ids = ids} :: !fault
-           | ["catch", p, c, ids] => catch := {path = p, cpu = num n c, ids = ids} :: !catch
-           | ["pair", p, c] => pair := {path = p, cpu = num n c, ids = ""} :: !pair
-           | ["order", p, c] => order := (p, num n c) :: !order
-           | ["rotate", p, c] => rotate := (p, num n c) :: !rotate
-           | _ => bad (n, "not a line budget, threshold, suite, slow, cpu, fault, catch, pair, order or rotate with its fields");
-         n + 1)
+      fun num n s =
+        case Real.fromString s of
+          SOME r => if Real.isFinite r andalso r >= 0.0 then r else bad (n, s ^ " is not a non-negative finite number of seconds")
+        | NONE => bad (n, s ^ " is not a number of seconds")
+      fun count n s =
+        (case Int.fromString s of
+           SOME i => if i >= 0 then i else bad (n, s ^ " is not a non-negative number of tests")
+         | NONE => bad (n, s ^ " is not a number of tests"))
+        handle Overflow => bad (n, s ^ " is not a number of tests")
+      fun one (raw, n) =
+        let val l = if String.isSuffix "\r" raw then String.substring (raw, 0, size raw - 1) else raw
+        in
+          (if l = "" orelse String.isPrefix "#" l then ()
+           else
+             case String.fields (fn c => c = #"\t") l of
+               ["budget", c] => budget := num n c
+             | ["threshold", c] => threshold := num n c
+             | ["suite", s, bt, bc, t, c] =>
+                 suites := StringMap.insert (!suites, s, {baseTests = count n bt, baseCpu = num n bc, tests = count n t,
+                                                         cpu = num n c})
+             | ["slow", p, c] => slow := StringMap.insert (!slow, p, num n c)
+             | ["cpu", p, c] => heavy := StringMap.insert (!heavy, p, num n c)
+             | ["fault", p, c, ids] => fault := {path = p, cpu = num n c, ids = ids} :: !fault
+             | ["catch", p, c, ids] => catch := {path = p, cpu = num n c, ids = ids} :: !catch
+             | ["pair", p, c] => pair := {path = p, cpu = num n c, ids = ""} :: !pair
+             | ["order", p, c] => order := (p, num n c) :: !order
+             | ["rotate", p, c] => rotate := (p, num n c) :: !rotate
+             | _ => bad (n, "not a line budget, threshold, suite, slow, cpu, fault, catch, pair, order or rotate with its fields");
+           n + 1)
+        end
       val _ = List.foldl one 1 (String.fields (fn c => c = #"\n") text)
     in
       {budget = !budget, threshold = !threshold, suites = !suites, slow = !slow, heavy = !heavy, fault = rev (!fault),
@@ -52,8 +62,11 @@ struct
     end
 
   fun read file =
-    let val s = TextIO.openIn file handle IO.Io _ => raise Fail ("cannot read " ^ file)
-    in parse (TextIO.inputAll s before TextIO.closeIn s) handle Fail m => raise Fail (file ^ ": " ^ m) end
+    let
+      val s = TextIO.openIn file handle IO.Io _ => raise Fail ("cannot read " ^ file)
+      val text = TextIO.inputAll s handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
+    in parse text handle Fail m => raise Fail (file ^ ": " ^ m) end
 
   fun select "check" = "tag:campaign | tag:check"
     | select "nightly" = "tag:check | tag:nightly"
@@ -67,41 +80,52 @@ struct
   (* the CPU from which a test outside the base's rule has a line of its own *)
   val heavyAt = 10.0
   fun sum xs = List.foldl op+ 0.0 xs
-  fun fix r = Real.fmt (StringCvt.FIX (SOME 1)) r
+  fun cleanReal r = if Real.isFinite r andalso r >= 0.0 then r else 0.0
+  fun fix r = Real.fmt (StringCvt.FIX (SOME 1)) (cleanReal r)
 
   (* where a test is: in the level campaign, of check there too, and its
      kind *)
   type place = {campaign : bool, check : bool, nightly : bool, host : bool, kind : kind}
 
   (* the places of tests: a host's test is one the rules call so, or one
-     that waits for a host's test, which cannot run without the host *)
+     that waits for a host's test, which cannot run without the host;
+     computed iteratively via reverse reachability so deep chains and cycles
+     are both exact and stack-safe *)
   fun places (rules : rules, after) (tv : {path : string, meta : Test.meta, leaf : 'a} vector) : place vector =
     let
       val n = Vector.length tv
       val index = Vector.foldli (fn (i, {path, ...} : {path : string, meta : Test.meta, leaf : 'a}, m) =>
                                    StringMap.insert (m, path, i))
                                 StringMap.empty tv
-      (* 0 not yet known, 1 being found, 2 no host's, 3 a host's *)
-      val known = Array.array (n, 0)
-      fun host i =
-        case Array.sub (known, i) of
-          2 => false
-        | 3 => true
-        | 1 => false
-        | _ =>
+      val waiters = Array.array (n, [] : int list)
+      val isHost = Array.array (n, false)
+      val initStack = ref ([] : int list)
+      val () = Vector.appi (fn (i, {meta, leaf, ...}) =>
+                              (if #host rules {tags = #tags meta, requires = #requires meta} then
+                                 (Array.update (isHost, i, true); initStack := i :: !initStack)
+                               else ();
+                               List.app (fn p =>
+                                           case StringMap.find (index, p) of
+                                             SOME j => Array.update (waiters, j, i :: Array.sub (waiters, j))
+                                           | NONE => ())
+                                        (after leaf)))
+                           tv
+      fun propagate [] = ()
+        | propagate (j :: stack) =
             let
-              val {meta, leaf, ...} = Vector.sub (tv, i)
-              val () = Array.update (known, i, 1)
-              val h = #host rules {tags = #tags meta, requires = #requires meta}
-                      orelse List.exists (fn p => case StringMap.find (index, p) of SOME j => host j | NONE => false)
-                                         (after leaf)
-            in Array.update (known, i, if h then 3 else 2); h end
+              val nextStack =
+                List.foldl (fn (i, stk) =>
+                              if Array.sub (isHost, i) then stk
+                              else (Array.update (isHost, i, true); i :: stk))
+                           stack (Array.sub (waiters, j))
+            in propagate nextStack end
+      val () = propagate (!initStack)
     in
       Vector.mapi (fn (i, {path, meta : Test.meta, ...}) =>
                      let
                        val tags = #tags meta
                        val nightly = has (tags, "check") orelse has (tags, "nightly")
-                       val h = host i
+                       val h = Array.sub (isHost, i)
                        val campaign = nightly andalso not (has (tags, "measure")) andalso not h
                      in {campaign = campaign, check = campaign andalso has (tags, "check"), nightly = nightly, host = h,
                          kind = #kind rules path} end)
@@ -200,7 +224,7 @@ struct
       val fixed = baseCpu + namedOnly + waitedCpu
       val recorded = StringMap.fromList (#order r @ #rotate r)
       val progMean = mean (sum (List.map #2 (#order r @ #rotate r)), length (#order r) + length (#rotate r))
-      fun progCpu p = getOpt (StringMap.find (recorded, p), progMean)
+      fun progCpu p = cleanReal (getOpt (StringMap.find (recorded, p), progMean))
       fun fill ([], room, acc) = (rev acc, room)
         | fill (p :: rest, room, acc) =
             let val c = progCpu p
@@ -219,15 +243,32 @@ struct
       val cpus = Vector.map progCpu ring
       (* the most CPU any window of k programs of the ring takes *)
       fun worst k =
+        if k <= 0 then 0.0
+        else
+          let
+            val first = sum (List.tabulate (k, fn j => Vector.sub (cpus, j)))
+            fun go (i, s, w) = if i >= m then w
+                               else let val s' = s - Vector.sub (cpus, i) + Vector.sub (cpus, (i + k) mod m)
+                                    in go (i + 1, s', Real.max (w, s')) end
+          in go (0, first, first) end
+      (* worst k is non-decreasing in k for non-negative costs: binary search in O(m log m) *)
+      fun widest () =
         let
-          val first = sum (List.tabulate (k, fn j => Vector.sub (cpus, j)))
-          fun go (i, s, w) = if i >= m then w
-                             else let val s' = s - Vector.sub (cpus, i) + Vector.sub (cpus, (i + k) mod m)
-                                  in go (i + 1, s', Real.max (w, s')) end
-        in go (0, first, first) end
-      fun widest k = if k >= m then (m, worst m) else if worst (k + 1) <= room then widest (k + 1) else (k, worst k)
-      val (k, most) = if m = 0 orelse room <= 0.0 orelse #budget r - fixed - sharedCpu <= 0.0 then (0, 0.0) else widest 0
-      val start = if m = 0 then 0 else ((Int.abs seed mod m) * k) mod m
+          fun bsearch (lo, hi) =
+            if lo >= hi then lo
+            else
+              let val mid = lo + (hi - lo + 1) div 2
+              in if worst mid <= room then bsearch (mid, hi) else bsearch (lo, mid - 1) end
+          val bestK = bsearch (0, m)
+        in (bestK, worst bestK) end
+      val (k, most) = if m = 0 orelse room <= 0.0 orelse #budget r - fixed - sharedCpu <= 0.0 then (0, 0.0) else widest ()
+      val start =
+        if m = 0 then 0
+        else
+          let
+            val mInf = IntInf.fromInt m
+            val sInf = IntInf.mod (IntInf.abs (IntInf.fromInt seed), mInf)
+          in IntInf.toInt (IntInf.mod (IntInf.* (sInf, IntInf.fromInt k), mInf)) end
       val window = List.tabulate (k, fn j => Vector.sub (ring, (start + j) mod m))
       val picked' = chosen @ window
       val picked = StringSet.fromList picked'
@@ -297,12 +338,23 @@ struct
                                    StringMap.insert (m, path, i))
                                 StringMap.empty tv
       val quick = Array.array (Vector.length tv, false)
-      fun mark i =
-        if Array.sub (quick, i) then ()
-        else (Array.update (quick, i, true);
-              List.app (fn q => case StringMap.find (index, q) of SOME j => mark j | NONE => ())
-                       (after (#leaf (Vector.sub (tv, i)))))
-      val () = Vector.appi (fn (i, {meta : Test.meta, ...}) => if has (#tags meta, "quick") then mark i else ()) tv
+      val initQuick =
+        Vector.foldli (fn (i, {meta : Test.meta, ...}, acc) =>
+                         if has (#tags meta, "quick") then (Array.update (quick, i, true); i :: acc)
+                         else acc)
+                      [] tv
+      fun markAll [] = ()
+        | markAll (i :: stack) =
+            let
+              val nextStack =
+                List.foldl (fn (q, stk) =>
+                              case StringMap.find (index, q) of
+                                SOME j => if Array.sub (quick, j) then stk
+                                          else (Array.update (quick, j, true); j :: stk)
+                              | NONE => stk)
+                           stack (after (#leaf (Vector.sub (tv, i))))
+            in markAll nextStack end
+      val () = markAll initQuick
     in
       List.rev (#2 (List.foldl (fn ({path, meta : Test.meta, leaf}, (i, acc)) =>
                                   let
@@ -396,7 +448,7 @@ struct
       val n = Vector.length tv
       val idx = List.tabulate (n, fn i => i)
       fun pathOf i = #path (Vector.sub (tv, i))
-      fun cpuOf i = cpu (pathOf i)
+      fun cpuOf i = Option.map cleanReal (cpu (pathOf i))
       fun own i = getOpt (cpuOf i, 0.0)
       fun checkOf i = #check (Vector.sub (places, i))
       fun kindOf i = #kind (Vector.sub (places, i))
@@ -420,10 +472,12 @@ struct
                                                                  Always => true
                                                                | Small => own i < #threshold r
                                                                | _ => false))
+      val smallWaits =
+        Vector.tabulate (n, fn i => if Array.sub (base, i) andalso kindOf i = Small then waits i else [])
       fun settle () =
         let
           val out = List.filter (fn i => Array.sub (base, i) andalso kindOf i = Small
-                                         andalso own i + sum (List.map own (List.filter (fn j => not (Array.sub (base, j))) (waits i)))
+                                         andalso own i + sum (List.map own (List.filter (fn j => not (Array.sub (base, j))) (Vector.sub (smallWaits, i))))
                                              >= #threshold r)
                                 idx
         in if null out then () else (List.app (fn i => Array.update (base, i, false)) out; settle ()) end

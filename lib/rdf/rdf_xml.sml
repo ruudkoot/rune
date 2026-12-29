@@ -81,12 +81,19 @@ struct
 
   fun parseXml (opts : parse_options) (doc : Xml.document) : G.graph =
     let
-      val maxT = #maxTriples (#limits opts)
-      val maxD = #maxNestingDepth (#limits opts)
+      val lim = #limits opts
+      val maxT = #maxTriples lim
+      val maxD = #maxNestingDepth lim
+      val maxB = #maxBlankNodes lim
+      val maxLit = #maxLiteralBytes lim
+      val maxIri = #maxIriBytes lim
       val triplesRev = ref ([] : T.triple list)
       val count = ref 0
       val bnodeCtr = ref 0
-      val seenIds = ref ([] : string list)
+      val usedBlanks = ref StringSet.empty
+      val genBlanks = ref StringSet.empty
+      val userBlankMap = ref (StringMap.empty : string StringMap.map)
+      val seenIds = ref StringSet.empty
 
       fun emit (tr : T.triple) =
         let val c = !count + 1
@@ -96,16 +103,64 @@ struct
           else triplesRev := tr :: !triplesRev
         end
 
+      fun allocFreshBlankId (pfx : string) : string =
+        let
+          fun next () =
+            let val k = !bnodeCtr
+                val () = bnodeCtr := k + 1
+                val cand = pfx ^ Int.toString k
+            in
+              if StringSet.member (!usedBlanks, cand) then next ()
+              else cand
+            end
+        in
+          if StringSet.size (!usedBlanks) >= maxB then
+            RdfError.fail (RdfError.LimitExceeded, "RDF-XML-MAXB", "RDF/XML blank node limit exceeded")
+          else
+            let val id = next ()
+            in usedBlanks := StringSet.add (!usedBlanks, id); id end
+        end
+
       fun freshBlank () =
-        let val k = !bnodeCtr
-        in bnodeCtr := k + 1; T.Blank ("x" ^ Int.toString k) end
+        let val id = allocFreshBlankId "x"
+        in genBlanks := StringSet.add (!genBlanks, id); T.Blank id end
+
+      fun internNodeId (nid : string) : T.term =
+        if not (XmlName.isNCName nid) then
+          RdfError.fail (RdfError.XmlError, "RDF-XML-NODEID", "rdf:nodeID must be NCName: " ^ nid)
+        else if String.size nid > maxIri then
+          RdfError.fail (RdfError.LimitExceeded, "RDF-XML-BNLEN", "rdf:nodeID exceeds maxIriBytes")
+        else
+          case StringMap.find (!userBlankMap, nid) of
+            SOME mapped => T.Blank mapped
+          | NONE =>
+              if StringSet.member (!genBlanks, nid) then
+                let val fresh = allocFreshBlankId "u"
+                in userBlankMap := StringMap.insert (!userBlankMap, nid, fresh); T.Blank fresh end
+              else if StringSet.size (!usedBlanks) >= maxB then
+                RdfError.fail (RdfError.LimitExceeded, "RDF-XML-MAXB", "RDF/XML blank node limit exceeded")
+              else
+                (usedBlanks := StringSet.add (!usedBlanks, nid);
+                 userBlankMap := StringMap.insert (!userBlankMap, nid, nid);
+                 T.Blank nid)
+
+      fun checkIriLen (u : string) : string =
+        if String.size u > maxIri then RdfError.fail (RdfError.LimitExceeded, "RDF-XML-IRILEN", "IRI exceeds maxIriBytes")
+        else u
+
+      fun checkLitLen (lex : string) : string =
+        if String.size lex > maxLit then RdfError.fail (RdfError.LimitExceeded, "RDF-XML-LITLEN", "literal exceeds maxLiteralBytes")
+        else lex
 
       fun resolveRel (baseOpt : string option, rel : string) : string =
-        if T.isValidIri rel then rel
-        else
-          case baseOpt of
-            SOME b => T.resolveIri {base = b, refIri = rel}
-          | NONE => RdfError.fail (RdfError.IriError, "RDF-XML-BASE", "relative URI '" ^ rel ^ "' requires base IRI or xml:base")
+        let
+          val full =
+            if T.isValidIri rel then rel
+            else
+              case baseOpt of
+                SOME b => T.resolveIri {base = b, refIri = rel}
+              | NONE => RdfError.fail (RdfError.IriError, "RDF-XML-BASE", "relative URI '" ^ rel ^ "' requires base IRI or xml:base")
+        in checkIriLen full end
 
       fun resolveRdfId (baseOpt : string option, id : string) : string =
         if not (XmlName.isNCName id) then
@@ -114,9 +169,9 @@ struct
           let
             val full = resolveRel (baseOpt, "#" ^ id)
           in
-            if List.exists (fn x => x = full) (!seenIds) then
+            if StringSet.member (!seenIds, full) then
               RdfError.fail (RdfError.XmlError, "RDF-XML-DUPID", "duplicate rdf:ID in same base scope: " ^ full)
-            else (seenIds := full :: !seenIds; full)
+            else (seenIds := StringSet.add (!seenIds, full); full)
           end
 
       fun updateCtx (baseOpt, langOpt, dirOpt, nsInh, el : Xml.element) =
@@ -144,10 +199,13 @@ struct
         in (base', lang', dir', ns') end
 
       fun mkPlainOrLangLit (lex : string, langOpt : string option, dirOpt : T.direction option) : T.term =
-        case (langOpt, dirOpt) of
-          (SOME tg, SOME d) => T.Literal {lex = lex, datatypeIri = RdfVocab.rdfDirLangString, lang = SOME tg, dir = SOME d}
-        | (SOME tg, NONE) => T.Literal {lex = lex, datatypeIri = RdfVocab.rdfLangString, lang = SOME tg, dir = NONE}
-        | _ => T.stringLit lex
+        let val s = checkLitLen lex
+        in
+          case (langOpt, dirOpt) of
+            (SOME tg, SOME d) => T.Literal {lex = s, datatypeIri = RdfVocab.rdfDirLangString, lang = SOME tg, dir = SOME d}
+          | (SOME tg, NONE) => T.Literal {lex = s, datatypeIri = RdfVocab.rdfLangString, lang = SOME tg, dir = NONE}
+          | _ => T.stringLit s
+        end
 
       fun propAttrsOf (el : Xml.element) : Xml.attribute list =
         List.filter (fn a =>
@@ -201,9 +259,7 @@ struct
               case (aboutOpt, idOpt, nodeIdOpt) of
                 (SOME ab, _, _) => T.Iri (resolveRel (base, ab))
               | (_, SOME id, _) => T.Iri (resolveRdfId (base, id))
-              | (_, _, SOME nid) =>
-                  if XmlName.isNCName nid then T.Blank nid
-                  else RdfError.fail (RdfError.XmlError, "RDF-XML-NODEID", "rdf:nodeID must be NCName: " ^ nid)
+              | (_, _, SOME nid) => internNodeId nid
               | _ => freshBlank ()
             (* Typed nodeElement emits rdf:type *)
             val () =
@@ -264,62 +320,82 @@ struct
                     else ()
                 | (NONE, SOME an) =>
                     if #profile opts = T.Rdf1_2 then
-                      emit {s = T.Blank an, p = T.Iri RdfVocab.rdfReifies, obj = T.TripleTerm (subj, pred, obj)}
+                      emit {s = internNodeId an, p = T.Iri RdfVocab.rdfReifies, obj = T.TripleTerm (subj, pred, obj)}
                     else ()
                 | (SOME _, SOME _) => RdfError.fail (RdfError.XmlError, "RDF-XML-ANN", "cannot combine rdf:annotation and rdf:annotationNodeID")
                 | _ => ()))
+            fun ensureNoNonWsText () =
+              List.app (fn Xml.Text s =>
+                if isWsText s then ()
+                else RdfError.fail (RdfError.XmlError, "RDF-XML-TEXT", "unexpected non-whitespace text inside propertyElement")
+              | _ => ()) (#children el)
           in
             case ptOpt of
               SOME "Literal" =>
-                let
-                  val c14n = Xml.canonicalNodes (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, ns) (#children el)
-                in emitWithReify (T.xmlLit c14n) end
+                if Option.isSome resOpt orelse Option.isSome nidOpt orelse Option.isSome dtOpt orelse not (null pAttrs) then
+                  RdfError.fail (RdfError.XmlError, "RDF-XML-PT", "rdf:parseType=\"Literal\" forbids rdf:resource, rdf:nodeID, rdf:datatype, and property attributes")
+                else
+                  let
+                    val c14n = checkLitLen (Xml.canonicalNodes (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, ns) (#children el))
+                  in emitWithReify (T.xmlLit c14n) end
             | SOME "Resource" =>
-                let
-                  val bn = freshBlank ()
-                  val () = emitWithReify bn
-                  val subLi = ref 1
-                  val () = List.app (fn cEl => parsePropElement (depth + 1, base, lang, dir, ns, bn, subLi, cEl)) childEls
-                in () end
+                if Option.isSome resOpt orelse Option.isSome nidOpt orelse Option.isSome dtOpt orelse not (null pAttrs) then
+                  RdfError.fail (RdfError.XmlError, "RDF-XML-PT", "rdf:parseType=\"Resource\" forbids rdf:resource, rdf:nodeID, rdf:datatype, and property attributes")
+                else
+                  let
+                    val () = ensureNoNonWsText ()
+                    val bn = freshBlank ()
+                    val () = emitWithReify bn
+                    val subLi = ref 1
+                    val () = List.app (fn cEl => parsePropElement (depth + 1, base, lang, dir, ns, bn, subLi, cEl)) childEls
+                  in () end
             | SOME "Collection" =>
-                let
-                  val items = List.map (fn cEl => parseNodeElement (depth + 1, base, lang, dir, ns, cEl)) childEls
-                  val (head, listTs) = G.buildList {freshBlank = fn () => case freshBlank () of T.Blank id => id | _ => "c"} items
-                  val () = List.app emit listTs
-                in emitWithReify head end
-            | SOME otherPt =>
+                if Option.isSome resOpt orelse Option.isSome nidOpt orelse Option.isSome dtOpt orelse not (null pAttrs) then
+                  RdfError.fail (RdfError.XmlError, "RDF-XML-PT", "rdf:parseType=\"Collection\" forbids rdf:resource, rdf:nodeID, rdf:datatype, and property attributes")
+                else
+                  let
+                    val () = ensureNoNonWsText ()
+                    val items = List.map (fn cEl => parseNodeElement (depth + 1, base, lang, dir, ns, cEl)) childEls
+                    val (head, listTs) = G.buildList {freshBlank = fn () => case freshBlank () of T.Blank id => id | _ => "c"} items
+                    val () = List.app emit listTs
+                  in emitWithReify head end
+            | SOME _ =>
                 (* W3C RDF/XML section 7.2.20: unknown parseType treated as Literal *)
                 let
-                  val c14n = Xml.canonicalNodes (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, ns) (#children el)
+                  val c14n = checkLitLen (Xml.canonicalNodes (Xml.W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, ns) (#children el))
                 in emitWithReify (T.xmlLit c14n) end
             | NONE =>
                 if Option.isSome resOpt andalso Option.isSome nidOpt then
                   RdfError.fail (RdfError.XmlError, "RDF-XML-OBJ", "cannot have both rdf:resource and rdf:nodeID")
                 else if Option.isSome resOpt orelse Option.isSome nidOpt orelse not (null pAttrs) then
-                  let
-                    val () =
-                      if not (null childEls) then
-                        RdfError.fail (RdfError.XmlError, "RDF-XML-EMPTY", "empty propertyElement cannot have element children")
-                      else ()
-                    val obj =
-                      case (resOpt, nidOpt) of
-                        (SOME r, _) => T.Iri (resolveRel (base, r))
-                      | (_, SOME nid) =>
-                          if XmlName.isNCName nid then T.Blank nid
-                          else RdfError.fail (RdfError.XmlError, "RDF-XML-NODEID", "rdf:nodeID must be NCName: " ^ nid)
-                      | _ => freshBlank ()
-                    val () = emitWithReify obj
-                    val () = emitPropAttrs (base, lang, dir, obj, pAttrs)
-                  in () end
+                  if Option.isSome dtOpt then
+                    RdfError.fail (RdfError.XmlError, "RDF-XML-DT", "cannot combine rdf:datatype with rdf:resource, rdf:nodeID, or property attributes")
+                  else if not (null childEls) then
+                    RdfError.fail (RdfError.XmlError, "RDF-XML-EMPTY", "empty propertyElement cannot have element children")
+                  else
+                    let
+                      val () = ensureNoNonWsText ()
+                      val obj =
+                        case (resOpt, nidOpt) of
+                          (SOME r, _) => T.Iri (resolveRel (base, r))
+                        | (_, SOME nid) => internNodeId nid
+                        | _ => freshBlank ()
+                      val () = emitWithReify obj
+                      val () = emitPropAttrs (base, lang, dir, obj, pAttrs)
+                    in () end
                 else if not (null childEls) then
-                  (case childEls of
-                     [singleNode] =>
-                       let val obj = parseNodeElement (depth + 1, base, lang, dir, ns, singleNode)
-                       in emitWithReify obj end
-                   | _ => RdfError.fail (RdfError.XmlError, "RDF-XML-MULTI", "resource propertyElement may contain only one nodeElement"))
+                  if Option.isSome dtOpt then
+                    RdfError.fail (RdfError.XmlError, "RDF-XML-DT", "rdf:datatype propertyElement cannot have element children")
+                  else
+                    (ensureNoNonWsText ();
+                     case childEls of
+                       [singleNode] =>
+                         let val obj = parseNodeElement (depth + 1, base, lang, dir, ns, singleNode)
+                         in emitWithReify obj end
+                     | _ => RdfError.fail (RdfError.XmlError, "RDF-XML-MULTI", "resource propertyElement may contain only one nodeElement"))
                 else
                   let
-                    val txt = Xml.textContent el
+                    val txt = checkLitLen (Xml.textContent el)
                     val obj =
                       case dtOpt of
                         SOME dt => T.Literal {lex = txt, datatypeIri = resolveRel (base, dt), lang = NONE, dir = NONE}
@@ -340,11 +416,44 @@ struct
           ignore (parseNodeElement (0, initBase, NONE, NONE, [], root))
     in G.fromTriples (List.rev (!triplesRev)) end
 
-  fun parse opts s =
+  fun xmlConfigFor (lim : RdfLimits.limits) : XmlConfig.config =
     let
-      val xdoc = Xml.parse s
-                 handle XmlPos.XmlError {message, ...} => RdfError.fail (RdfError.XmlError, "RDF-XML-PARSE", message)
-    in parseXml opts xdoc end
+      val xmlLim : XmlConfig.limits = {
+        maxInputBytes = SOME (#maxInputBytes lim),
+        maxElementDepth = SOME (#maxNestingDepth lim + 8),
+        maxEntityDepth = SOME 32,
+        maxEntityExpansions = SOME 10000,
+        maxExpandedBytes = SOME (#maxInputBytes lim),
+        maxAttributes = SOME 4096,
+        maxTokenBytes = SOME (#maxInputBytes lim),
+        maxDtdStates = SOME 4096
+      }
+    in XmlConfig.withLimits xmlLim (XmlConfig.withResolver XmlConfig.Deny XmlConfig.default) end
+
+  fun checkNoUnexpanded (depth : int, maxD : int, el : Xml.element) : unit =
+    if depth > maxD then
+      RdfError.fail (RdfError.LimitExceeded, "RDF-XML-DEPTH", "RDF/XML nesting depth exceeded")
+    else
+      List.app (fn n =>
+        case n of
+          Xml.UnexpandedEntity name =>
+            RdfError.fail (RdfError.XmlError, "RDF-XML-XXE", "External entity reference '&" ^ name ^ ";' is not allowed")
+        | Xml.Element ch => checkNoUnexpanded (depth + 1, maxD, ch)
+        | _ => ()) (#children el)
+
+  fun parse opts s =
+    if String.size s > #maxInputBytes (#limits opts) then
+      RdfError.fail (RdfError.LimitExceeded, "RDF-XML-SIZE", "RDF/XML input exceeds maxInputBytes")
+    else
+      let
+        val xdoc =
+          Xml.parseWith (xmlConfigFor (#limits opts)) s
+          handle XmlPos.XmlError {category, message, ...} =>
+            if category = XmlPos.Limit then
+              RdfError.fail (RdfError.LimitExceeded, "RDF-XML-LIMIT", message)
+            else RdfError.fail (RdfError.XmlError, "RDF-XML-PARSE", message)
+        val () = checkNoUnexpanded (0, #maxNestingDepth (#limits opts) + 8, #root xdoc)
+      in parseXml opts xdoc end
 
   (* ---- Striped RDF/XML Serializer over XmlBuild ---- *)
 
@@ -372,6 +481,31 @@ struct
       val rdfNs = XmlBuild.ns {prefix = SOME "rdf", uri = RdfVocab.nsRdf}
       val nsDeclsRef = ref ([("rdf", RdfVocab.nsRdf)] : (string * string) list)
       val nsCtr = ref 0
+      val existingNcNames =
+        List.foldl (fn (id, acc) => if XmlName.isNCName id then StringSet.add (acc, id) else acc)
+          StringSet.empty (G.blankNodes g)
+      val usedNcNames = ref existingNcNames
+      val blankNcMap = ref (StringMap.empty : string StringMap.map)
+      val bnSerCtr = ref 0
+
+      fun safeNodeId (id : string) : string =
+        if XmlName.isNCName id then id
+        else
+          case StringMap.find (!blankNcMap, id) of
+            SOME mapped => mapped
+          | NONE =>
+              let
+                fun next () =
+                  let val k = !bnSerCtr
+                      val () = bnSerCtr := k + 1
+                      val cand = "bn" ^ Int.toString k
+                  in if StringSet.member (!usedNcNames, cand) then next () else cand end
+                val mapped = next ()
+              in
+                usedNcNames := StringSet.add (!usedNcNames, mapped);
+                blankNcMap := StringMap.insert (!blankNcMap, id, mapped);
+                mapped
+              end
 
       fun ensurePrefix (nsUri : string) : string =
         case List.find (fn (_, u) => u = nsUri) (!nsDeclsRef) of
@@ -401,7 +535,7 @@ struct
         in
           case o_ of
             T.Iri u => #node pNs loc [#attr rdfNs ("resource", u)] []
-          | T.Blank id => #node pNs loc [#attr rdfNs ("nodeID", id)] []
+          | T.Blank id => #node pNs loc [#attr rdfNs ("nodeID", safeNodeId id)] []
           | T.Literal {lex, datatypeIri, lang, dir} =>
               if datatypeIri = RdfVocab.rdfXmlLiteral then
                 let
@@ -431,7 +565,7 @@ struct
             val sAttr =
               case s of
                 T.Iri u => [#attr rdfNs ("about", u)]
-              | T.Blank id => [#attr rdfNs ("nodeID", id)]
+              | T.Blank id => [#attr rdfNs ("nodeID", safeNodeId id)]
               | _ => []
             val ts = G.match g {s = SOME s, p = NONE, obj = NONE}
             val propNodes = List.map (fn {p, obj, ...} => emitPropNode (p, obj)) ts

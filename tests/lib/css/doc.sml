@@ -69,7 +69,41 @@ struct
       val () = check ("deleteItem removes .card", CssDoc.ruleCount d4 = 2)
 
       val dFromSheet = CssDoc.fromSheet CssConfig.compactEmit (CssDoc.toSheet d0)
-      val () = check ("fromSheet non-empty", String.size (CssDoc.toString dFromSheet) > 10)
+      val () = check ("fromSheet compactEmit minifies output",
+        String.size (CssDoc.toString dFromSheet) > 10
+        andalso not (String.isSubstring "\n" (CssDoc.toString dFromSheet)))
+
+      (* Regression: setDeclaration inserts missing semicolon before appending *)
+      val dNoSemi = CssDoc.setDeclaration (CssDoc.parse "a { color: red }", 0, "margin", "4px", false)
+      val () = check ("setDeclaration adds missing semicolon to previous decl",
+        String.isSubstring "color: red;" (CssDoc.toString dNoSemi)
+        andalso String.isSubstring "margin: 4px;" (CssDoc.toString dNoSemi)
+        andalso length (CssSyntax.parseDeclarations (case CssSheet.parse (CssDoc.toString dNoSemi) of
+                  [CssSheet.StyleRule {declarations, ...}] => CssSyntax.formatDeclarations declarations
+                | _ => "")) = 2)
+
+      (* Regression: custom properties stay case-sensitive in CssDoc *)
+      val dCustom0 = CssDoc.parse "a { --Color: red; --color: blue; }"
+      val dCustom1 = CssDoc.setDeclaration (dCustom0, 0, "--color", "green", false)
+      val () = check ("setDeclaration keeps --* custom properties case-sensitive",
+        String.isSubstring "--Color: red;" (CssDoc.toString dCustom1)
+        andalso String.isSubstring "--color: green;" (CssDoc.toString dCustom1))
+
+      (* Regression: escaped brace in selector does not split rule *)
+      val dEsc = CssDoc.parse ".a\\{b { color: red; }"
+      val () = check ("escaped brace in selector parses as 1 rule verbatim",
+        CssDoc.ruleCount dEsc = 1 andalso CssDoc.toString dEsc = ".a\\{b { color: red; }")
+
+      (* Regression: CssBuild.fontFace matches CssSheet.buildFontFace *)
+      val ffBuilt = CssBuild.fontFace [
+        CssBuild.decl ("font-family", "\"First\""),
+        CssBuild.decl ("font-family", "\"Inter\""),
+        CssBuild.decl ("src", "url(\"a.woff2\"), url(\"a.ttf\")")
+      ]
+      val () = check ("CssBuild.fontFace uses last descriptor, unquotes family, splits src",
+        case ffBuilt of
+          CssSheet.FontFaceRule ff => #family ff = SOME "Inter" andalso length (#src ff) = 2
+        | _ => false)
 
       val tmp = OS.FileSys.tmpName ()
       val () = CssDoc.writeFile tmp d0
@@ -120,6 +154,12 @@ struct
       val appended = CssCursor.appendDeclaration (CssBuild.decl ("gap", "6px")) innerRule
       val () = check ("appendDeclaration inside @media rule",
         String.isSubstring "gap: 6px" (CssDoc.toString (CssCursor.toDoc appended)))
+      (* Regression: appendDeclaration inserts missing semicolon on preceding decl *)
+      val cNoSemi = valOf (CssCursor.fromDoc (CssDoc.parse "a { color: red }"))
+      val cAppended = CssCursor.appendDeclaration (CssBuild.decl ("margin", "2px")) cNoSemi
+      val () = check ("appendDeclaration inserts missing semicolon before appended decl",
+        String.isSubstring "color: red;" (CssDoc.toString (CssCursor.toDoc cAppended))
+        andalso String.isSubstring "margin: 2px;" (CssDoc.toString (CssCursor.toDoc cAppended)))
       val deleted = CssCursor.delete (valOf (CssCursor.firstChild (CssCursor.root appended)))
       val () = check ("delete declaration succeeds", Option.isSome deleted)
 
@@ -193,6 +233,28 @@ struct
         (ignore (CssDoc.parseWith limCfg (String.concat (List.tabulate (20, fn _ => "a{}")))); false)
         handle CssPos.CssError e => #category e = CssPos.Limit
       val () = check ("maxInputBytes limit enforced", limBytesErr)
+
+      (* Regression: CssStream strict unclosed string & comment, escaped \/ + *, mismatched EndAtRule *)
+      val unclosedStrErr =
+        (ignore (CssStream.toList (CssStream.fromString CssConfig.strict "a { content: \"unclosed")); false)
+        handle CssPos.CssError e => #code e = "E_UNCLOSED_STRING"
+      val unclosedCmtErr =
+        (ignore (CssStream.toList (CssStream.fromString CssConfig.strict "a { /* unclosed")); false)
+        handle CssPos.CssError e => #code e = "E_UNCLOSED_COMMENT"
+      val escSlashEvs = List.map #1 (CssStream.toList (CssStream.fromString CssConfig.default "a { content: \\/*ok; }"))
+      val mismatchAtErr =
+        let
+          val wm = CssStream.writerToSink CssConfig.default (fn _ => ())
+          val () = CssStream.writeEvent (wm, CssStream.StartAtRule {name = "media", prelude = "screen"})
+        in
+          (CssStream.writeEvent (wm, CssStream.EndAtRule {name = "supports"}); false)
+          handle CssPos.CssError e => #code e = "E_UNBALANCED_AT"
+        end
+      val () = check ("strict CssStream rejects unclosed string and comment at EOF",
+        unclosedStrErr andalso unclosedCmtErr)
+      val () = check ("escaped \\/ followed by * does not open comment in CssStream",
+        length escSlashEvs = 3)
+      val () = check ("CssStream writer rejects mismatched EndAtRule name", mismatchAtErr)
     in ()
     end
 

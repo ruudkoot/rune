@@ -69,31 +69,37 @@ struct
 
   (* RFC 9000 Appendix A.2 *)
   fun encodePacketNumber {pn : IntInf.int, largestAcked : IntInf.int option} : Word32.word * int =
-    let
-      val numUnacked =
-        case largestAcked of
-          NONE => IntInf.+ (pn, i1)
-        | SOME la => IntInf.- (pn, la)
-      val pnLen =
-        if IntInf.< (numUnacked, IntInf.fromInt 128) then 1
-        else if IntInf.< (numUnacked, IntInf.fromInt 32768) then 2
-        else if IntInf.< (numUnacked, IntInf.fromInt 8388608) then 3
-        else 4
-      val mask = Word32.- (Word32.<< (0w1, Word.fromInt (pnLen * 8)), 0w1)
-      val trunc =
-        if pnLen = 4 then Word32.fromLargeInt (IntInf.mod (pn, IntInf.<< (i1, 0w32)))
-        else Word32.andb (Word32.fromLargeInt (IntInf.mod (pn, IntInf.<< (i1, 0w32))), mask)
-    in (trunc, pnLen) end
+    if IntInf.< (pn, i0) orelse IntInf.> (pn, QuicTypes.maxVarInt) then
+      raise QuicTypes.QuicError {code = QuicTypes.internalError, frameType = NONE, message = "QUIC packet number out of 62-bit range"}
+    else
+      let
+        val numUnacked =
+          case largestAcked of
+            NONE => IntInf.+ (pn, i1)
+          | SOME la => IntInf.max (i1, IntInf.- (pn, la))
+        val pnLen =
+          if IntInf.< (numUnacked, IntInf.fromInt 128) then 1
+          else if IntInf.< (numUnacked, IntInf.fromInt 32768) then 2
+          else if IntInf.< (numUnacked, IntInf.fromInt 8388608) then 3
+          else 4
+        val low32 = Word32.fromLargeInt (IntInf.mod (pn, IntInf.<< (i1, 0w32)))
+        val trunc =
+          if pnLen = 4 then low32
+          else
+            let val mask = Word32.- (Word32.<< (0w1, Word.fromInt (pnLen * 8)), 0w1)
+            in Word32.andb (low32, mask) end
+      in (trunc, pnLen) end
 
   (* RFC 9000 Appendix A.3 *)
   fun reconstructPacketNumber {largestPn : IntInf.int, truncatedPn : Word32.word, pnLen : int} : IntInf.int =
     let
-      val expectedPn = IntInf.+ (largestPn, i1)
-      val pnNbits = Word.fromInt (pnLen * 8)
+      val safeLen = Int.max (1, Int.min (4, pnLen))
+      val expectedPn = IntInf.max (i0, IntInf.+ (largestPn, i1))
+      val pnNbits = Word.fromInt (safeLen * 8)
       val pnWin = IntInf.<< (i1, pnNbits)
       val pnHwin = IntInf.div (pnWin, i2)
       val pnMask = IntInf.- (pnWin, i1)
-      val truncInf = Word32.toLargeInt truncatedPn
+      val truncInf = IntInf.andb (Word32.toLargeInt truncatedPn, pnMask)
       val cand = IntInf.+ (IntInf.- (expectedPn, IntInf.mod (expectedPn, pnWin)), truncInf)
       val maxPn = IntInf.- (IntInf.<< (i1, 0w62), pnWin)
     in
@@ -108,30 +114,33 @@ struct
   fun sliceVec (v, off, len) =
     Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME len))
 
-  fun peekHeader {bytes : Word8Vector.vector, shortDcidLen : int} : header_peek option =
+  fun peekHeaderAt (bytes : Word8Vector.vector, baseOff : int, shortDcidLen : int) : header_peek option =
     let val total = Word8Vector.length bytes
     in
-      if total < 1 then NONE
+      if baseOff < 0 orelse baseOff >= total orelse shortDcidLen < 0 orelse shortDcidLen > QuicTypes.maxCidLen then NONE
       else
-        let val b0 = Word8.toInt (Word8Vector.sub (bytes, 0))
+        let
+          val remBytes = total - baseOff
+          val b0 = Word8.toInt (Word8Vector.sub (bytes, baseOff))
         in
           if b0 >= 128 then
             (* Long Header *)
-            if total < 7 then NONE
+            if remBytes < 7 then NONE
             else
               let
-                val ver = Binary.getU32BE (bytes, 1)
-                val dcidLen = Word8.toInt (Word8Vector.sub (bytes, 5))
+                val ver = Binary.getU32BE (bytes, baseOff + 1)
+                val dcidLen = Word8.toInt (Word8Vector.sub (bytes, baseOff + 5))
+                val maxAllowedCid = if ver = 0w0 then 255 else QuicTypes.maxCidLen
               in
-                if dcidLen > QuicTypes.maxCidLen orelse 6 + dcidLen + 1 > total then NONE
+                if dcidLen > maxAllowedCid orelse 6 + dcidLen + 1 > remBytes then NONE
                 else
                   let
-                    val dcid = sliceVec (bytes, 6, dcidLen)
-                    val scidLenOff = 6 + dcidLen
+                    val dcid = sliceVec (bytes, baseOff + 6, dcidLen)
+                    val scidLenOff = baseOff + 6 + dcidLen
                     val scidLen = Word8.toInt (Word8Vector.sub (bytes, scidLenOff))
                     val afterScid = scidLenOff + 1 + scidLen
                   in
-                    if scidLen > QuicTypes.maxCidLen orelse afterScid > total then NONE
+                    if scidLen > maxAllowedCid orelse afterScid > total then NONE
                     else
                       let val scid = sliceVec (bytes, scidLenOff + 1, scidLen)
                       in
@@ -161,22 +170,25 @@ struct
                                        Initial =>
                                          let
                                            val (tlenInf, p1) = QuicTypes.decodeVarInt (bytes, afterScid)
-                                           val tlen = IntInf.toInt tlenInf
                                          in
-                                           if p1 + tlen > total then raise Subscript
-                                           else (SOME (sliceVec (bytes, p1, tlen)), p1 + tlen)
+                                           if IntInf.> (tlenInf, IntInf.fromInt (total - p1)) then raise Subscript
+                                           else
+                                             let val tlen = IntInf.toInt tlenInf
+                                             in (SOME (sliceVec (bytes, p1, tlen)), p1 + tlen) end
                                          end
                                      | _ => (NONE, afterScid)
                                    val (remLenInf, pnOff) = QuicTypes.decodeVarInt (bytes, lenOff)
-                                   val remLen = IntInf.toInt remLenInf
                                  in
-                                   if pnOff + remLen > total then NONE
+                                   if IntInf.> (remLenInf, IntInf.fromInt (total - pnOff)) then NONE
                                    else
-                                     SOME {
-                                       pktType = pt, version = SOME ver,
-                                       dcid = dcid, scid = SOME scid, token = tokOpt,
-                                       pnOffset = pnOff, payloadEnd = pnOff + remLen
-                                     }
+                                     let val remLen = IntInf.toInt remLenInf
+                                     in
+                                       SOME {
+                                         pktType = pt, version = SOME ver,
+                                         dcid = dcid, scid = SOME scid, token = tokOpt,
+                                         pnOffset = pnOff, payloadEnd = pnOff + remLen
+                                       }
+                                     end
                                  end handle _ => NONE)
                           end
                       end
@@ -184,39 +196,46 @@ struct
               end
           else
             (* Short Header (1-RTT) *)
-            if (b0 div 64) mod 2 = 0 orelse 1 + shortDcidLen >= total then NONE
+            if (b0 div 64) mod 2 = 0 orelse 1 + shortDcidLen >= remBytes then NONE
             else
               SOME {
                 pktType = Short, version = NONE,
-                dcid = sliceVec (bytes, 1, shortDcidLen), scid = NONE, token = NONE,
-                pnOffset = 1 + shortDcidLen, payloadEnd = total
+                dcid = sliceVec (bytes, baseOff + 1, shortDcidLen), scid = NONE, token = NONE,
+                pnOffset = baseOff + 1 + shortDcidLen, payloadEnd = total
               }
         end
     end
 
+  fun peekHeader {bytes : Word8Vector.vector, shortDcidLen : int} : header_peek option =
+    peekHeaderAt (bytes, 0, shortDcidLen)
+
+  val maxCoalescedPackets = 16
+
   fun splitCoalescedDatagram {datagram : Word8Vector.vector, shortDcidLen : int} : Word8Vector.vector list =
     let
       val total = Word8Vector.length datagram
-      fun lp (off, acc) =
-        if off >= total then List.rev acc
+      fun lp (off, count, acc) =
+        if off >= total orelse count >= maxCoalescedPackets then List.rev acc
         else
-          let val sub = Word8VectorSlice.vector (Word8VectorSlice.slice (datagram, off, NONE))
-          in
-            case peekHeader {bytes = sub, shortDcidLen = shortDcidLen} of
-              NONE => List.rev acc
-            | SOME hdr =>
-                let
-                  val pktLen = #payloadEnd hdr
-                  val pkt = sliceVec (datagram, off, pktLen)
-                in
-                  case #pktType hdr of
-                    Short => List.rev (pkt :: acc)
-                  | Retry => List.rev (pkt :: acc)
-                  | VersionNegotiation => List.rev (pkt :: acc)
-                  | _ => lp (off + pktLen, pkt :: acc)
-                end
-          end
-    in lp (0, []) end
+          case peekHeaderAt (datagram, off, shortDcidLen) of
+            NONE => List.rev acc
+          | SOME hdr =>
+              let
+                val endOff = #payloadEnd hdr
+                val pktLen = endOff - off
+              in
+                if pktLen <= 0 then List.rev acc
+                else
+                  let val pkt = sliceVec (datagram, off, pktLen)
+                  in
+                    case #pktType hdr of
+                      Short => List.rev (pkt :: acc)
+                    | Retry => List.rev (pkt :: acc)
+                    | VersionNegotiation => List.rev (pkt :: acc)
+                    | _ => lp (endOff, count + 1, pkt :: acc)
+                  end
+              end
+    in lp (0, 0, []) end
 
   fun pushPn (buf : ByteBuf.t, trunc : Word32.word, pnLen : int) =
     let
@@ -234,6 +253,10 @@ struct
     keyPhase, spinBit, payload, minTotalSize
   } : Word8Vector.vector =
     let
+      val () =
+        if Word8Vector.length dcid > QuicTypes.maxCidLen orelse Word8Vector.length scid > QuicTypes.maxCidLen then
+          raise QuicTypes.QuicError {code = QuicTypes.internalError, frameType = NONE, message = "QUIC CID exceeds 20 bytes"}
+        else ()
       val (truncPn, pnLen) = encodePacketNumber {pn = packetNumber, largestAcked = largestAcked}
       val isLong = (case pktType of Short => false | _ => true)
       (* Compute unprotected header prefix (without PN) to check minTotalSize padding *)
@@ -261,20 +284,26 @@ struct
 
       (* Ensure payload is padded so:
          (1) pnLen + payloadLen + 16 >= 20 (for RFC 9001 HP 16-byte sample at pnOff + 4)
-         (2) optional minTotalSize (e.g. 1200 bytes for client Initial!) is met. *)
+         (2) optional minTotalSize (e.g. 1200 bytes for client Initial!) is met exactly. *)
       val baseLen = Word8Vector.length payload
       val minPayForSample = Int.max (0, 4 - pnLen)
       val hdrPrefixLen = ByteBuf.length prefixBuf
-      val needPadForMin =
+      val minPad = Int.max (0, minPayForSample - baseLen)
+      val padLen =
         case minTotalSize of
-          NONE => 0
+          NONE => minPad
         | SOME target =>
             let
-              (* Estimate length varint size (2 bytes for ~1200) *)
-              val estLenField = if isLong then 2 else 0
-              val curTot = hdrPrefixLen + estLenField + pnLen + baseLen + aeadTagLen
-            in Int.max (0, target - curTot) end
-      val padLen = Int.max (Int.max (0, minPayForSample - baseLen), needPadForMin)
+              fun calcPad (pad : int, iters : int) : int =
+                let
+                  val remField = pnLen + baseLen + pad + aeadTagLen
+                  val lenFieldBytes = if isLong then QuicTypes.varIntSize (IntInf.fromInt remField) else 0
+                  val curTot = hdrPrefixLen + lenFieldBytes + remField
+                in
+                  if curTot >= target orelse iters <= 0 then pad
+                  else calcPad (pad + (target - curTot), iters - 1)
+                end
+            in calcPad (minPad, 3) end
       val finalPayload =
         if padLen = 0 then payload
         else Word8Vector.concat [payload, Word8Vector.tabulate (padLen, fn _ => 0w0)]
@@ -477,7 +506,11 @@ struct
   fun verifyRetry {bytes, origDcid} =
     case peekHeader {bytes = bytes, shortDcidLen = 0} of
       SOME {pktType = Retry, version = SOME ver, dcid, scid = SOME scid, pnOffset, payloadEnd, ...} =>
-        if payloadEnd - pnOffset < 16 then NONE
+        (* RFC 9000 s17.2.5.2: discard unsupported version or zero-length Retry token *)
+        if (ver <> TlsQuic.quicVersion1 andalso ver <> TlsQuic.quicVersion2)
+           orelse payloadEnd - pnOffset <= 16
+           orelse Word8Vector.length origDcid > QuicTypes.maxCidLen
+        then NONE
         else
           let
             val withoutTag = sliceVec (bytes, 0, payloadEnd - 16)

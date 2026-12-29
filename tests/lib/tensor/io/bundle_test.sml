@@ -156,6 +156,15 @@ struct
       (* Invalid specs *)
       val badSpecMagic : TB.format_spec = {magic = "AB", version = 1, formatName = "bad"}
       val badSpecVer : TB.format_spec = {magic = "TST1", version = 0, formatName = "bad"}
+      val zeroMaxLim : E.limits = {
+        maxRank = #maxRank lim,
+        maxElements = #maxElements lim,
+        maxBytes = IntInf.fromInt 0,
+        maxHeaderBytes = #maxHeaderBytes lim,
+        maxEntries = #maxEntries lim,
+        maxEinsumOperands = #maxEinsumOperands lim,
+        maxLapackIter = #maxLapackIter lim
+      }
     in
       check ("inspectSource runs in O(1) memory on >64 MiB source",
         #magic vHdr = "TST1" andalso #safetensorsBytes vHdr = virtualSt);
@@ -163,6 +172,8 @@ struct
         fn () => TB.encode badSpecMagic {meta = Json.Null, tensors = []});
       expectErr ("invalid spec version rejected", E.InvalidFormat,
         fn () => TB.encode badSpecVer {meta = Json.Null, tensors = []});
+      expectErr ("invalid limits (maxBytes=0) rejected with LimitExceeded", E.LimitExceeded,
+        fn () => TB.decode spec zeroMaxLim validSmall);
       expectErr ("short header rejected with InvalidFormat", E.InvalidFormat,
         fn () => TB.decode spec lim truncated);
       expectErr ("bad magic rejected with InvalidFormat", E.InvalidFormat,

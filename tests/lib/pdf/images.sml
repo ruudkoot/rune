@@ -298,13 +298,107 @@ struct
                       andalso Image.layout rgbOut = Image.Rgb8)
     in () end
 
+  fun expectError (label : string, expected : PdfCos.error_code, f : unit -> 'a) : unit =
+    let
+      val got =
+        (ignore (f ()); NONE)
+        handle PdfCos.PdfError {code, ...} => SOME code
+    in
+      check (label, got = SOME expected)
+    end
+
+  fun testAuditHardening () =
+    let
+      (* 1. Self-cyclic /SMask -> CyclicReference (no stack overflow) *)
+      val rSelf = {objNum = 1, gen = 0}
+      val stSelf = PdfCos.update (PdfCos.emptyStore, rSelf, PdfCos.Stream {
+        dict = [
+          ("Subtype", PdfCos.Name "Image"),
+          ("Width", PdfCos.Int 1),
+          ("Height", PdfCos.Int 1),
+          ("ColorSpace", PdfCos.Name "DeviceGray"),
+          ("BitsPerComponent", PdfCos.Int 8),
+          ("SMask", PdfCos.Ref rSelf)
+        ],
+        rawData = Word8Vector.fromList [0w128]
+      })
+      val () = expectError ("self-cyclic /SMask -> CyclicReference", PdfCos.CyclicReference,
+                            fn () => PdfImage.extractImage (stSelf, rSelf))
+
+      (* 2. Mutual 2-cycle /SMask -> CyclicReference *)
+      val rA = {objNum = 1, gen = 0}
+      val rB = {objNum = 2, gen = 0}
+      val stMut0 = PdfCos.update (PdfCos.emptyStore, rA, PdfCos.Stream {
+        dict = [
+          ("Subtype", PdfCos.Name "Image"), ("Width", PdfCos.Int 1), ("Height", PdfCos.Int 1),
+          ("ColorSpace", PdfCos.Name "DeviceGray"), ("BitsPerComponent", PdfCos.Int 8),
+          ("SMask", PdfCos.Ref rB)
+        ],
+        rawData = Word8Vector.fromList [0w128]
+      })
+      val stMut = PdfCos.update (stMut0, rB, PdfCos.Stream {
+        dict = [
+          ("Subtype", PdfCos.Name "Image"), ("Width", PdfCos.Int 1), ("Height", PdfCos.Int 1),
+          ("ColorSpace", PdfCos.Name "DeviceGray"), ("BitsPerComponent", PdfCos.Int 8),
+          ("SMask", PdfCos.Ref rA)
+        ],
+        rawData = Word8Vector.fromList [0w200]
+      })
+      val () = expectError ("2-cycle /SMask -> CyclicReference", PdfCos.CyclicReference,
+                            fn () => PdfImage.extractImage (stMut, rA))
+
+      (* 3. Cyclic /Indexed base color space -> SyntaxError (no stack overflow) *)
+      val rCs = {objNum = 2, gen = 0}
+      val stIdx0 = PdfCos.update (PdfCos.emptyStore, rCs, PdfCos.Array (Vector.fromList [
+        PdfCos.Name "Indexed", PdfCos.Ref rCs, PdfCos.Int 0, PdfCos.Str (Word8Vector.fromList [0w0, 0w0, 0w0])
+      ]))
+      val stIdx = PdfCos.update (stIdx0, rA, PdfCos.Stream {
+        dict = [
+          ("Subtype", PdfCos.Name "Image"), ("Width", PdfCos.Int 1), ("Height", PdfCos.Int 1),
+          ("ColorSpace", PdfCos.Ref rCs), ("BitsPerComponent", PdfCos.Int 8)
+        ],
+        rawData = Word8Vector.fromList [0w0]
+      })
+      val () = expectError ("cyclic /Indexed color space -> SyntaxError", PdfCos.SyntaxError,
+                            fn () => PdfImage.extractImage (stIdx, rA))
+
+      (* 4. Huge image dimensions (1/8/16-bit) -> LimitExceeded before allocation (no Overflow/OOM) *)
+      val stHuge8 = PdfCos.update (PdfCos.emptyStore, rA, PdfCos.Stream {
+        dict = [
+          ("Subtype", PdfCos.Name "Image"),
+          ("Width", PdfCos.Int 1000000000),
+          ("Height", PdfCos.Int 1000000000),
+          ("ColorSpace", PdfCos.Name "DeviceRGB"),
+          ("BitsPerComponent", PdfCos.Int 8)
+        ],
+        rawData = Word8Vector.fromList [0w0]
+      })
+      val () = expectError ("huge 8-bit W*H -> LimitExceeded (no Overflow)", PdfCos.LimitExceeded,
+                            fn () => PdfImage.extractImage (stHuge8, rA))
+
+      val stHuge1 = PdfCos.update (PdfCos.emptyStore, rA, PdfCos.Stream {
+        dict = [
+          ("Subtype", PdfCos.Name "Image"),
+          ("Width", PdfCos.Int 65536),
+          ("Height", PdfCos.Int 2048),
+          ("ColorSpace", PdfCos.Name "DeviceGray"),
+          ("BitsPerComponent", PdfCos.Int 1)
+        ],
+        rawData = Word8Vector.fromList [0w0]
+      })
+      val () = expectError ("1-bit 128 MiB expansion bomb -> LimitExceeded before alloc",
+                            PdfCos.LimitExceeded,
+                            fn () => PdfImage.extractImage (stHuge1, rA))
+    in () end
+
   val tests =
     Test.describe "pdf/images"
       [Test.it "basic-and-16bit-roundtrips" testBasicAnd16BitRoundTrips,
        Test.it "alpha-smask-and-indexed" testAlphaSmaskAndIndexed,
        Test.it "iccbased-color-spaces" testIccBasedColorSpaces,
        Test.it "jpeg-passthrough-and-adobe-cmyk" testJpegPassthroughAndAdobeCmyk,
-       Test.it "tiff-bilevel-g4-and-fallback" testTiffBilevelG4AndFallback]
+       Test.it "tiff-bilevel-g4-and-fallback" testTiffBilevelG4AndFallback,
+       Test.it "audit-hardening" testAuditHardening]
 end
 
 structure PdfImagesTestsMain =

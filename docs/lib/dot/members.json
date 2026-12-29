@@ -538,7 +538,7 @@
      "kind": "val",
      "name": "renameNode",
      "spec": "val renameNode : doc * string * string -> doc",
-     "doc": "`renameNode (d, oldName, newName)` renames node identifier `oldName` to `newName`\nin place across node and edge statements while preserving attributes and comments.\n\n",
+     "doc": "`renameNode (d, oldName, newName)` renames `oldName` to `newName` in place\nacross node and edge statements while preserving comments.\n\n",
      "page": "sig/DOT_DOC.md#val-renamenode"
     },
     {
@@ -731,7 +731,7 @@
    ]
   },
   "DOT_LEX": {
-   "doc": "Lexer for the Graphviz DOT language supporting keywords, unquoted and\nUTF-8 identifiers, numerals, double-quoted strings with line continuation\nand escapes, balanced HTML-like strings, and C/C++/\\# comments.\n\n",
+   "doc": "Lexer for the Graphviz DOT language with spans and byte offsets.\n\nSupports keywords, unquoted and UTF-8 identifiers, numerals, double-quoted\nstrings with line continuation and escapes, balanced HTML-like strings,\nand C/C++/\\# comments.\n\n",
    "page": "sig/DOT_LEX.md",
    "members": [
     {

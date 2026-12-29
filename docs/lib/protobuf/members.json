@@ -1,7 +1,7 @@
 {
  "signatures": {
   "PROTO_WIRE": {
-   "doc": "Bounded pure-SML Protobuf v2/v3 wire-format codec supporting in-memory\nslices, O(1)-memory `ByteSource` streaming, ZigZag signed integers, packed\nrepeated fields, 31-bit-safe `IntInf.int` tags/lengths, and wire encoding.\n\n**Equivalents** Google `protobuf` wire format (`CodedInputStream`/`CodedOutputStream`);\nRust `prost::encoding`; Go `google.golang.org/protobuf/encoding/protowire`.\n\n",
+   "doc": "Bounded pure-SML Protobuf v2/v3 wire-format codec over slices and streams.\n\nSupports in-memory byte slices, O(1)-memory `ByteSource` streaming, ZigZag\nsigned integers, packed repeated fields, 31-bit-safe `IntInf.int` tags and\nlengths, adversarial resource limits, and `ByteBuf` wire encoding.\n\n**Equivalents** Google `protobuf` wire format (`CodedInputStream`/`CodedOutputStream`);\nRust `prost::encoding`; Go `google.golang.org/protobuf/encoding/protowire`.\n\n",
    "page": "sig/PROTO_WIRE.md",
    "members": [
     {
@@ -92,7 +92,7 @@
      "kind": "val",
      "name": "zigzagDecode",
      "spec": "val zigzagDecode : IntInf.int -> IntInf.int",
-     "doc": "`zigzagDecode u` decodes unsigned ZigZag integer `u` to a signed integer.\n\n",
+     "doc": "`zigzagDecode u` decodes unsigned ZigZag integer `u` to a signed integer.\n\n**Raises** `Error` with `IntRangeOverflow` if `u < 0`.\n\n",
      "page": "sig/PROTO_WIRE.md#val-zigzagdecode"
     },
     {
@@ -239,8 +239,15 @@
      "kind": "val",
      "name": "skipField",
      "spec": "val skipField : limits * int * wire_type * cursor -> cursor",
-     "doc": "`skipField (lim, depth, wt, c)` skips one field of wire type `wt` respecting `#maxDepth lim`.\n\n**Raises** `Error` on depth overflow, malformed payload, or disallowed group.\n\n",
+     "doc": "`skipField (lim, depth, wt, c)` skips one field of wire type `wt` respecting `#maxDepth lim`.\n\n**Raises** `Error` on depth overflow, malformed payload, mismatched nested group tags, or disallowed group.\n\n",
      "page": "sig/PROTO_WIRE.md#val-skipfield"
+    },
+    {
+     "kind": "val",
+     "name": "skipGroup",
+     "spec": "val skipGroup : limits * int * IntInf.int * cursor -> cursor",
+     "doc": "`skipGroup (lim, depth, fieldNum, c)` skips a `StartGroup` body until matching `EndGroup` for `fieldNum`.\n\n**Raises** `Error` on depth overflow, mismatched `EndGroup` field number, truncation, or disallowed group.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-skipgroup"
     },
     {
      "kind": "type",
@@ -288,8 +295,15 @@
      "kind": "val",
      "name": "streamSkipField",
      "spec": "val streamSkipField : stream_cursor * int * wire_type -> unit",
-     "doc": "`streamSkipField (sc, depth, wt)` skips one field of wire type `wt` without buffering its payload.\n\n**Raises** `Error` on depth overflow, malformed payload, or disallowed group.\n\n",
+     "doc": "`streamSkipField (sc, depth, wt)` skips one field of wire type `wt` without buffering its payload.\n\n**Raises** `Error` on depth overflow, malformed payload, mismatched nested group tags, or disallowed group.\n\n",
      "page": "sig/PROTO_WIRE.md#val-streamskipfield"
+    },
+    {
+     "kind": "val",
+     "name": "streamSkipGroup",
+     "spec": "val streamSkipGroup : stream_cursor * int * IntInf.int -> unit",
+     "doc": "`streamSkipGroup (sc, depth, fieldNum)` skips a `StartGroup` body until matching `EndGroup` for `fieldNum`.\n\n**Raises** `Error` on depth overflow, mismatched `EndGroup` field number, truncation, or disallowed group.\n\n",
+     "page": "sig/PROTO_WIRE.md#val-streamskipgroup"
     },
     {
      "kind": "val",

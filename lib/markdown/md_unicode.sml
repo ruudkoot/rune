@@ -5,7 +5,7 @@ structure MdUnicode =
 struct
   fun isSpaceTab c = c = #" " orelse c = #"\t"
   fun isAsciiWhite c =
-    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012" orelse c = #"\011"
+    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012"
 
   fun isAsciiPunct c =
     let val o' = Char.ord c in
@@ -137,13 +137,13 @@ struct
     if i <= 0 then NONE
     else
       let
-        fun back j =
-          if j > 0 then
+        fun back (j, steps) =
+          if j > 0 andalso steps < 3 then
             let val b = Char.ord (String.sub (s, j)) in
-              if b >= 0x80 andalso b < 0xC0 then back (j - 1) else j
+              if b >= 0x80 andalso b < 0xC0 then back (j - 1, steps + 1) else j
             end
-          else 0
-        val j = back (i - 1)
+          else j
+        val j = back (i - 1, 0)
       in
         SOME (#1 (Utf8.next (s, j)))
       end

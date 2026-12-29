@@ -30,18 +30,21 @@ struct
     MathAlgNtInternal.extGcdInf
 
   fun powInt (b : IntInf.int, e : int) : IntInf.int =
-    let
-      fun go (base, k, acc) =
-        if k = 0 then acc
-        else
+    if e <= 0 orelse b = oneI then oneI
+    else if b = zeroI then zeroI
+    else
+      let
+        fun go (base, k, acc) =
           let
             val acc' = if k mod 2 = 1 then IntInf.* (acc, base) else acc
+            val k' = k div 2
           in
-            go (IntInf.* (base, base), k div 2, acc')
+            if k' = 0 then acc'
+            else go (IntInf.* (base, base), k', acc')
           end
-    in
-      go (b, e, oneI)
-    end
+      in
+        go (b, e, oneI)
+      end
 
   fun pVal (n : IntInf.int, p : IntInf.int) : int * IntInf.int =
     let
@@ -124,7 +127,8 @@ struct
       if r = 0 then Vector.fromList []
       else
         let
-          val m = List.length cols
+          val colsVec = Vector.fromList cols
+          val m = Vector.length colsVec
           val totalCols = r + m
           val mat =
             Array.tabulate (totalCols, fn j =>
@@ -132,7 +136,7 @@ struct
                 Array.tabulate (r, fn i => if i = j then Vector.sub (cycVec, i) else zeroI)
               else
                 let
-                  val colV = List.nth (cols, j - r)
+                  val colV = Vector.sub (colsVec, j - r)
                 in
                   Array.tabulate (r, fn i => IntInf.mod (Vector.sub (colV, i), Vector.sub (cycVec, i)))
                 end)
@@ -505,10 +509,6 @@ struct
                 end
             | (false, SOME b) =>
                 let
-                  fun findWMin (w, pw) =
-                    if w > wG then wG
-                    else if IntInf.<= (pw, b) then wG - w
-                    else findWMin (w, pw)
                   fun maxW (w, pw) =
                     if w >= wG then wG
                     else
@@ -591,9 +591,20 @@ struct
             end
         end
 
+  fun isDivChain ([] : IntInf.int list) : bool = true
+    | isDivChain [_] = true
+    | isDivChain (a :: (rest as b :: _)) =
+        IntInf.rem (a, b) = zeroI andalso isDivChain rest
+
   fun subgroupList ({bound, exactIndex} : {bound : IntInf.int option, exactIndex : bool}) (g : t) : subgroup list =
     let
       val () = validatePositiveList ("AbelianGroup.subgroupList", #cyc g)
+      val () =
+        if not (isDivChain (#cyc g)) then
+          MathError.raiseError
+            (MathError.Domain, "AbelianGroup.subgroupList",
+             "group invariants must satisfy descending divisibility d_{i+1} | d_i; normalize with fromCyc")
+        else ()
       val () =
         case bound of
           SOME b =>
@@ -656,11 +667,15 @@ struct
   (* ---- Pontryagin dual character operations ---- *)
 
   fun checkCharLen (oper : string, g : t, c : char_elem) : unit =
-    if List.length (#cyc g) <> List.length c then
-      MathError.raiseError
-        (MathError.DimensionMismatch, oper,
-         "character length does not match group rank")
-    else ()
+    let
+      val () = validatePositiveList (oper, #cyc g)
+    in
+      if List.length (#cyc g) <> List.length c then
+        MathError.raiseError
+          (MathError.DimensionMismatch, oper,
+           "character length does not match group rank")
+      else ()
+    end
 
   fun charMul (g : t, c1 : char_elem, c2 : char_elem) : char_elem =
     let
@@ -729,12 +744,13 @@ struct
   fun normalizeChar (g : t, c : char_elem) : IntInf.int * IntInf.int list =
     case #cyc g of
       [] => (oneI, [])
-    | d1 :: _ =>
+    | cycs =>
         let
+          val expAll = List.foldl lcmInf oneI cycs
           val scaled =
-            ListPair.map (fn (d, a) => IntInf.* (IntInf.mod (a, d), IntInf.quot (d1, d))) (#cyc g, c)
-          val gAll = List.foldl gcdInf d1 scaled
-          val ord = IntInf.quot (d1, gAll)
+            ListPair.map (fn (d, a) => IntInf.* (IntInf.mod (a, d), IntInf.quot (expAll, d))) (cycs, c)
+          val gAll = List.foldl gcdInf expAll scaled
+          val ord = IntInf.quot (expAll, gAll)
           val reduced = List.map (fn x => IntInf.mod (IntInf.quot (x, gAll), ord)) scaled
         in
           (ord, reduced)
@@ -749,25 +765,23 @@ struct
       if r = 0 then {index = oneI, hnfCols = Vector.fromList []}
       else
         let
+          val cycVec = Vector.fromList cycs
           val (ord, aList) = normalizeChar (g, c)
-          (* Compute kernel of row vector [a_0, ..., a_{r-1}, ord] via column reduction on (r+1)x(r+1) identity *)
+          (* Compute kernel of row vector [a_0, ..., a_{r-1}, ord] via column reduction
+             modulo diag(cyc) on the first r rows of the (r+1)x(r+1) identity. *)
           val rowArr = Array.fromList (aList @ [ord])
           val uCols = Array.tabulate (r + 1, fn j =>
-            Array.tabulate (r + 1, fn i => if i = j then oneI else zeroI))
+            Array.tabulate (r, fn i => if i = j then oneI else zeroI))
 
-          (* Reduce rowArr[0..r] until only rowArr[r] = 1 is nonzero *)
-          fun reduceToLast () =
-            let
-              fun findNonZero j =
-                if j >= r then NONE
-                else if Array.sub (rowArr, j) <> zeroI then SOME j
-                else findNonZero (j + 1)
-            in
-              case findNonZero 0 of
-                NONE => ()
-              | SOME j =>
+          fun reduceLoop j =
+            if j >= r then ()
+            else
+              let
+                val x = Array.sub (rowArr, j)
+              in
+                if x = zeroI then reduceLoop (j + 1)
+                else
                   let
-                    val x = Array.sub (rowArr, j)
                     val y = Array.sub (rowArr, r)
                     val {g = gg, u, v} = extGcd (x, y)
                     val qX = IntInf.quot (x, gg)
@@ -775,29 +789,28 @@ struct
                     val colJ = Array.sub (uCols, j)
                     val colR = Array.sub (uCols, r)
                     fun upd k =
-                      if k > r then ()
+                      if k >= r then ()
                       else
                         let
+                          val dk = Vector.sub (cycVec, k)
                           val cj = Array.sub (colJ, k)
                           val cr = Array.sub (colR, k)
                         in
-                          Array.update (colJ, k, IntInf.- (IntInf.* (qY, cj), IntInf.* (qX, cr)));
-                          Array.update (colR, k, IntInf.+ (IntInf.* (u, cj), IntInf.* (v, cr)));
+                          Array.update (colJ, k, IntInf.mod (IntInf.- (IntInf.* (qY, cj), IntInf.* (qX, cr)), dk));
+                          Array.update (colR, k, IntInf.mod (IntInf.+ (IntInf.* (u, cj), IntInf.* (v, cr)), dk));
                           upd (k + 1)
                         end
                   in
                     Array.update (rowArr, j, zeroI);
                     Array.update (rowArr, r, gg);
                     upd 0;
-                    reduceToLast ()
+                    reduceLoop (j + 1)
                   end
-            end
-          val () = reduceToLast ()
+              end
+          val () = reduceLoop 0
           val kerCols =
-            List.tabulate (r, fn j =>
-              let val col = Array.sub (uCols, j)
-              in Vector.tabulate (r, fn i => Array.sub (col, i)) end)
-          val hnf = hnfModId (kerCols, Vector.fromList cycs)
+            List.tabulate (r, fn j => Array.vector (Array.sub (uCols, j)))
+          val hnf = hnfModId (kerCols, cycVec)
         in
           {index = hnfIndex hnf, hnfCols = hnf}
         end

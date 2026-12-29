@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`PROTO_WIRE`](sig/PROTO_WIRE.md) | 52 | 52 | 100% | 43 | 43 |
-| **all** | 52 | 52 | 100% | 43 | 43 |
+| [`PROTO_WIRE`](sig/PROTO_WIRE.md) | 54 | 54 | 100% | 45 | 45 |
+| **all** | 54 | 54 | 100% | 45 | 45 |
 
 ## Members a signature describes
 
@@ -16,7 +16,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 52 members, of which 52 (100%) are described by a signature.
+1 structures have a page, with 54 members, of which 54 (100%) are described by a signature.
 
 ---
 

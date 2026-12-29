@@ -737,13 +737,367 @@ struct
         truncRejected andalso magicRejected andalso limitRejected)
     end
 
+  fun test3mfHardening () =
+    let
+      val relsXml = String.concat [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" ",
+        "Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>",
+        "</Relationships>"
+      ]
+      fun mk3mfZip (modelXml : string) : Word8Vector.vector =
+        Zip.createBytes Zip.defaultWriteOptions [
+          {header = Zip.makeEntryHeader "_rels/.rels", data = Byte.stringToBytes relsXml},
+          {header = Zip.makeEntryHeader "3D/3dmodel.model", data = Byte.stringToBytes modelXml}
+        ]
+
+      (* 1. Multi-colorgroup key collision: two distinct colorgroups both using p1="0" on shared vertex 0 *)
+      val multiCgXml = String.concat [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" ",
+        "xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\">",
+        "<resources>",
+        "<m:colorgroup id=\"1\"><m:color color=\"#FF0000FF\"/></m:colorgroup>",
+        "<m:colorgroup id=\"2\"><m:color color=\"#0000FFFF\"/></m:colorgroup>",
+        "<object id=\"3\" type=\"model\"><mesh>",
+        "<vertices>",
+        "<vertex x=\"0\" y=\"0\" z=\"0\"/>",
+        "<vertex x=\"1.e2\" y=\"0\" z=\"0\"/>",
+        "<vertex x=\"0\" y=\"1.\" z=\"0\"/>",
+        "<vertex x=\"-1\" y=\"0\" z=\"0\"/>",
+        "</vertices>",
+        "<triangles>",
+        "<triangle v1=\"0\" v2=\"1\" v3=\"2\" pid=\"1\" p1=\"0\"/>",
+        "<triangle v1=\"0\" v2=\"2\" v3=\"3\" pid=\"2\" p1=\"0\"/>",
+        "</triangles>",
+        "</mesh></object>",
+        "</resources>",
+        "<build><item objectid=\"3\"/></build>",
+        "</model>"
+      ]
+      val multiCgMesh = Mesh3mf.decodeMesh Mesh3mf.defaultReadOptions (mk3mfZip multiCgXml)
+      val (t0a, t0b, t0c) = Mesh.triangleIndices (multiCgMesh, 0)
+      val (t1a, t1b, _) = Mesh.triangleIndices (multiCgMesh, 1)
+      val multiCgOk =
+        Mesh.triangleCount multiCgMesh = 2
+        andalso Mesh.vertexCount multiCgMesh = 6
+        andalso t0a <> t1a
+        andalso t0c <> t1b
+        andalso approx (1.0e~6, #x (Mesh.vertexPos (multiCgMesh, t0b)), 100.0)
+        andalso approx (1.0e~6, #y (Mesh.vertexPos (multiCgMesh, t0c)), 1.0)
+        andalso (case Mesh.colors multiCgMesh of
+                   NONE => false
+                 | SOME cs =>
+                     approx (0.02, RealVector.sub (cs, 4 * t0a), 1.0)
+                     andalso approx (0.02, RealVector.sub (cs, 4 * t0a + 2), 0.0)
+                     andalso approx (0.02, RealVector.sub (cs, 4 * t1a), 0.0)
+                     andalso approx (0.02, RealVector.sub (cs, 4 * t1a + 2), 1.0))
+
+      (* 2. Deep component chain (depth 40) + compressLevel=0 (Store) round-trip *)
+      val chainDepth = 40
+      val unitBox = MeshPrim.box {width = 1.0, height = 1.0, depth = 1.0}
+      val chainNodes = Vector.tabulate (chainDepth + 1, fn i => {
+        name = SOME ("n" ^ Int.toString i),
+        transform =
+          if i < chainDepth then
+            MeshScene.TransformTrs {
+              translation = Geom3d.vec3 (1.0, 0.0, 0.0),
+              rotation = Geom3d.quatIdentity,
+              scale = Geom3d.vec3 (1.0, 1.0, 1.0)
+            }
+          else MeshScene.identityTransform,
+        children = if i < chainDepth then Vector.fromList [i + 1] else Vector.fromList [],
+        meshIndex = if i = chainDepth then SOME 0 else NONE,
+        skinIndex = NONE,
+        cameraIndex = NONE,
+        lightIndex = NONE,
+        morphWeights = NONE,
+        instanceTransforms = NONE
+      })
+      val chainScene : MeshScene.scene = {
+        name = SOME "deep_chain",
+        meshes = Vector.fromList [unitBox],
+        materials = Vector.fromList [MeshScene.defaultMaterial],
+        images = Vector.fromList [],
+        textures = Vector.fromList [],
+        samplers = Vector.fromList [],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [],
+        nodes = chainNodes,
+        roots = Vector.fromList [0],
+        skins = Vector.fromList [],
+        animations = Vector.fromList []
+      }
+      val chainBytes = Mesh3mf.encode {
+        unit = Mesh3mf.Meter, title = SOME "Deep", designer = NONE, compressLevel = 0
+      } {unit = Mesh3mf.Meter, metadata = [], scene = chainScene, images = Vector.fromList []}
+      val chainFlat = Mesh3mf.decodeMesh Mesh3mf.defaultReadOptions chainBytes
+      val chainOk =
+        Mesh.triangleCount chainFlat = 12
+        andalso #x (Mesh.vertexPos (chainFlat, 0)) > 39.0
+
+      (* 3. Component cycle rejection *)
+      val cycleXml = String.concat [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">",
+        "<resources>",
+        "<object id=\"1\" type=\"model\"><components><component objectid=\"2\"/></components></object>",
+        "<object id=\"2\" type=\"model\"><components><component objectid=\"1\"/></components></object>",
+        "</resources><build><item objectid=\"1\"/></build></model>"
+      ]
+      val cycleRej = expectMeshError (MeshError.Topology, fn () =>
+        Mesh3mf.decode Mesh3mf.defaultReadOptions (mk3mfZip cycleXml))
+
+      (* 4. DAG flattening OOM bomb rejected by decodeMesh pre-flattening guard *)
+      val dagLevels =
+        String.concat (List.tabulate (10, fn k =>
+          let val oid = k + 2 val prev = k + 1
+          in
+            "<object id=\"" ^ Int.toString oid ^ "\" type=\"model\"><components>"
+            ^ "<component objectid=\"" ^ Int.toString prev ^ "\"/>"
+            ^ "<component objectid=\"" ^ Int.toString prev ^ "\"/>"
+            ^ "</components></object>"
+          end))
+      val dagXml = String.concat [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">",
+        "<resources>",
+        "<object id=\"1\" type=\"model\"><mesh><vertices>",
+        "<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"1\" y=\"0\" z=\"0\"/><vertex x=\"0\" y=\"1\" z=\"0\"/>",
+        "</vertices><triangles><triangle v1=\"0\" v2=\"1\" v3=\"2\"/></triangles></mesh></object>",
+        dagLevels,
+        "</resources><build><item objectid=\"11\"/></build></model>"
+      ]
+      val tinyFlatLim : MeshIoLimits.limits = {
+        core = {
+          maxVertices = 1000,
+          maxTriangles = 1000,
+          maxPolygons = 1000,
+          maxPolygonArity = 64,
+          maxAttributes = 16,
+          maxMorphTargets = 4,
+          maxSceneNodes = 65536,
+          maxSceneDepth = 64,
+          maxBuffers = 64,
+          maxBvhDepth = 32,
+          maxOctreeDepth = 16,
+          maxCsgTriangles = 1000,
+          maxVoxelCells = 1000
+        },
+        maxBufferBytes = IntInf.fromInt 1048576,
+        maxDecompressedBytes = IntInf.fromInt 1048576,
+        maxTextureBytes = IntInf.fromInt 1048576,
+        maxZipEntries = 64,
+        maxDracoSymbols = 1024
+      }
+      val dagFlatRej = expectMeshError (MeshError.LimitExceeded, fn () =>
+        Mesh3mf.decodeMesh {limits = tinyFlatLim, scaleToMeters = false, loadTextures = false}
+          (mk3mfZip dagXml))
+
+      (* 5. Missing vertex attribute & invalid float tokens rejected *)
+      val missingAttrXml = String.concat [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">",
+        "<resources><object id=\"1\" type=\"model\"><mesh><vertices>",
+        "<vertex y=\"0\" z=\"0\"/>",
+        "</vertices><triangles/></mesh></object></resources><build><item objectid=\"1\"/></build></model>"
+      ]
+      val missingAttrRej = expectMeshError (MeshError.Format, fn () =>
+        Mesh3mf.decode Mesh3mf.defaultReadOptions (mk3mfZip missingAttrXml))
+
+      val badFloatXml = String.concat [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">",
+        "<resources><object id=\"1\" type=\"model\"><mesh><vertices>",
+        "<vertex x=\"~1.0\" y=\"0\" z=\"0\"/>",
+        "</vertices><triangles/></mesh></object></resources><build><item objectid=\"1\"/></build></model>"
+      ]
+      val badFloatRej = expectMeshError (MeshError.Syntax, fn () =>
+        Mesh3mf.decode Mesh3mf.defaultReadOptions (mk3mfZip badFloatXml))
+    in
+      check ("3MF splits corners across distinct colorgroups and parses 1.e2/1. floats", multiCgOk);
+      check ("3MF iterative deep component chain (depth 40) + Store level round-trips", chainOk);
+      check ("3MF rejects component cycles, DAG flattening bombs, missing attrs, and ~floats",
+        cycleRej andalso dagFlatRej andalso missingAttrRej andalso badFloatRej)
+    end
+
+  fun testMeshOptHardening () =
+    let
+      (* Overlong 5th VByte (>= 16 in 5th byte overflows uint32) *)
+      val overVByte = Word8Vector.fromList [0wxD0, 0wx80, 0wx80, 0wx80, 0wx80, 0wx10]
+      val overVByteRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshOptCodec.decodeBuffer {
+          limits = MeshIoLimits.default, count = 1, byteStride = 4,
+          mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone
+        } overVByte)
+
+      (* Invalid v1 vertex channel mode (mode = 2 > 1) *)
+      val badModeV1 = Word8Vector.fromList [0wxA1, 0wx02, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0]
+      val badModeRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshOptCodec.decodeBuffer {
+          limits = MeshIoLimits.default, count = 1, byteStride = 4,
+          mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone
+        } badModeV1)
+
+      (* encodeIndexBuffer & encodeBuffer(ModeIndices) reject >= 2^31 index and > 2^30-1 delta *)
+      val hiIdxArr = Word8Array.array (12, 0w0)
+      val () = Binary.setU32LE (hiIdxArr, 0, 0wx80000000)
+      val () = Binary.setU32LE (hiIdxArr, 4, 0w1)
+      val () = Binary.setU32LE (hiIdxArr, 8, 0w2)
+      val hiIdxVec = Word8Array.vector hiIdxArr
+      val triHiRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshOptCodec.encodeIndexBuffer {indexCount = 3, indexSize = 4} hiIdxVec)
+      val seqHiRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshOptCodec.encodeBuffer {
+          count = 3, byteStride = 4,
+          mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone, version = 1
+        } hiIdxVec)
+
+      val bigJumpArr = Word8Array.array (8, 0w0)
+      val () = Binary.setU32LE (bigJumpArr, 0, 0w0)
+      val () = Binary.setU32LE (bigJumpArr, 4, 0wx40000001) (* delta = 2^30 + 1 > 2^30 - 1 *)
+      val seqJumpRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshOptCodec.encodeBuffer {
+          count = 2, byteStride = 4,
+          mode = MeshOptCodec.ModeIndices, filter = MeshOptCodec.FilterNone, version = 1
+        } (Word8Array.vector bigJumpArr))
+
+      (* Multi-block v1 hoisted loop bit-exactness across 300 vertices, stride 12 *)
+      val raw300 = Word8Vector.tabulate (300 * 12, fn i =>
+        let val v = i div 12 val c = i mod 12
+        in
+          if c < 4 then Word8.fromInt ((v * 3 + c) mod 256)
+          else Word8.fromInt (Word.toInt (Word.xorb (Word.fromInt (v mod 4), Word.fromInt (c * 17))))
+        end)
+      val enc300 = MeshOptCodec.encodeBuffer {
+        count = 300, byteStride = 12,
+        mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone, version = 1
+      } raw300
+      val dec300 = MeshOptCodec.decodeBuffer {
+        limits = MeshIoLimits.default, count = 300, byteStride = 12,
+        mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterNone
+      } enc300
+    in
+      check ("MeshOptCodec rejects overlong VByte, bad v1 mode, >=2^31 indices, and 31-bit delta overflow",
+        overVByteRej andalso badModeRej andalso triHiRej andalso seqHiRej andalso seqJumpRej);
+      check ("MeshOptCodec hoisted multi-block v1 vertex codec is bit-exact", dec300 = raw300)
+    end
+
+  fun testDracoHardening () =
+    let
+      (* 1. 40-byte EdgeBreaker OOM bomb: numFaces=500000, nStart=0, numSyms=0 *)
+      val ebBombBuf = ByteBuf.new 32
+      val () = ByteBuf.pushString (ebBombBuf, "DRACO")
+      val () = List.app (fn b => ByteBuf.pushIntByte (ebBombBuf, b))
+        [2, 2, 1, 1, 0,   (* TriMesh, EdgeBreaker, flags=0 *)
+         0,               (* travType=0 *)
+         3,               (* numEncVerts=3 *)
+         160, 194, 30,    (* numFaces=500000 in LEB128 *)
+         0,               (* numAttrData=0 *)
+         0,               (* numSyms=0 *)
+         0,               (* numSplits=0 *)
+         0]               (* nStart=0 -> nStart + numSyms <> numFaces *)
+      val ebBombRej = expectMeshErrorAny ([MeshError.Compression, MeshError.LimitExceeded], fn () =>
+        MeshDraco.decodePayload MeshIoLimits.default (ByteBuf.toVector ebBombBuf))
+
+      (* 2. Corrupted EdgeBreaker stream must raise MeshError (never uncaught Subscript) *)
+      val box = MeshPrim.box {width = 1.0, height = 1.0, depth = 1.0}
+      val {bytes = boxDrc, ...} = MeshDraco.encodeMesh MeshDraco.defaultEncodeOptions box
+      val drcLen = Word8Vector.length boxDrc
+      val probeLim : MeshIoLimits.limits = {
+        core = {
+          maxVertices = 4096,
+          maxTriangles = 4096,
+          maxPolygons = 4096,
+          maxPolygonArity = 64,
+          maxAttributes = 16,
+          maxMorphTargets = 4,
+          maxSceneNodes = 64,
+          maxSceneDepth = 16,
+          maxBuffers = 16,
+          maxBvhDepth = 32,
+          maxOctreeDepth = 16,
+          maxCsgTriangles = 1000,
+          maxVoxelCells = 1000
+        },
+        maxBufferBytes = IntInf.fromInt 1048576,
+        maxDecompressedBytes = IntInf.fromInt 1048576,
+        maxTextureBytes = IntInf.fromInt 1048576,
+        maxZipEntries = 32,
+        maxDracoSymbols = 4096
+      }
+      val noUncaughtSubscript =
+        let
+          fun probe pos =
+            if pos >= Int.min (drcLen, 96) then true
+            else
+              let
+                val mut = Word8Vector.tabulate (drcLen, fn i =>
+                  if i = pos then Word8.xorb (Word8Vector.sub (boxDrc, i), 0wxFF)
+                  else Word8Vector.sub (boxDrc, i))
+                val safe =
+                  (ignore (MeshDraco.decodeMesh probeLim mut); true)
+                  handle MeshError.MeshError _ => true
+                       | _ => false
+              in
+                safe andalso probe (pos + 1)
+              end
+        in
+          probe 10
+        end
+
+      (* 3. KD-tree header with NaN mins, negative range, or empty bitstream (rawLen=0) *)
+      fun mkKdHeader (min0Bits : Word32.word, rangeBits : Word32.word, rawLen : int) =
+        let
+          val b = ByteBuf.new 64
+          val () = ByteBuf.pushString (b, "DRACO")
+          val () = List.app (fn x => ByteBuf.pushIntByte (b, x))
+            [2, 2, 0, 1, 0,   (* PointCloud, KdTree *)
+             232, 7,          (* numVerts=1000 *)
+             1,               (* nDecs=1 *)
+             0, 9, 3, 0, 0, 1, 12] (* AttrPosition, F32, comps=3, norm=0, uid=0, xform=1, qBits=12 *)
+          val () = ByteBuf.pushU32LE (b, min0Bits)
+          val () = ByteBuf.pushU32LE (b, 0w0)
+          val () = ByteBuf.pushU32LE (b, 0w0)
+          val () = ByteBuf.pushU32LE (b, rangeBits)
+          val () = ByteBuf.pushIntByte (b, rawLen)
+        in
+          ByteBuf.toVector b
+        end
+      val kdNanRej = expectMeshError (MeshError.Degenerate, fn () =>
+        MeshDraco.decodePointCloud MeshIoLimits.default (mkKdHeader (0wx7FC00000, 0wx3F800000, 1)))
+      val kdNegRangeRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshDraco.decodePointCloud MeshIoLimits.default (mkKdHeader (0w0, 0wxBF800000, 1)))
+      val kdEmptyRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshDraco.decodePointCloud MeshIoLimits.default (mkKdHeader (0w0, 0wx3F800000, 0)))
+
+      (* 4. Octahedral attribute transform (xform=2) with comps=2 rejected *)
+      val badOctBuf = ByteBuf.new 32
+      val () = ByteBuf.pushString (badOctBuf, "DRACO")
+      val () = List.app (fn x => ByteBuf.pushIntByte (badOctBuf, x))
+        [2, 2, 0, 0, 0,     (* PointCloud, Sequential *)
+         1,                 (* numVerts=1 *)
+         1,                 (* nDecs=1 *)
+         1, 9, 2, 0, 0, 2, 8] (* AttrNormal, F32, comps=2, norm=0, uid=0, xform=2 (OCT), qBits=8 *)
+      val badOctRej = expectMeshError (MeshError.Compression, fn () =>
+        MeshDraco.decodePayload MeshIoLimits.default (ByteBuf.toVector badOctBuf))
+    in
+      check ("Draco rejects EdgeBreaker OOM bomb, NaN/neg-range/empty KD-tree, bad oct comps, and corrupted streams safely",
+        ebBombRej andalso noUncaughtSubscript andalso kdNanRej
+        andalso kdNegRangeRej andalso kdEmptyRej andalso badOctRej)
+    end
+
   val tests =
     Test.describe "mesh/io/threemf-compress"
       [Test.it "Mesh3mf" testMesh3mf,
+       Test.it "Mesh3mf-hardening" test3mfHardening,
        Test.it "MeshOptCodec" testMeshOptCodec,
+       Test.it "MeshOptCodec-hardening" testMeshOptHardening,
        Test.property "MeshOptCodec-vertex-roundtrip-prop" propMeshOptVertexRoundTrip,
        Test.property "MeshOptCodec-index-roundtrip-prop" propMeshOptIndexRoundTrip,
-       Test.it "MeshDraco" testMeshDraco]
+       Test.it "MeshDraco" testMeshDraco,
+       Test.it "MeshDraco-hardening" testDracoHardening]
 end
 
 structure MeshIoThreemfCompressTestsMain =

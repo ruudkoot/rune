@@ -137,6 +137,91 @@ struct
           val () = check ("not parent", not (TarFormat.isRootDotPath "../"))
           val () = check ("not abs", not (TarFormat.isRootDotPath "/."))
           val () = check ("not file", not (TarFormat.isRootDotPath "./a"))
+        in () end),
+
+      Test.it "pax-injection-empty-xattr-all-hole-sparse-and-bounds" (fn () =>
+        let
+          (* PAX key injection must be rejected *)
+          val eqKeyRej =
+            (ignore (TarFormat.encodePaxRecords [("bad=key", "v")]); false)
+            handle TarFormat.FormatError {kind = "CorruptPax", ...} => true
+          val emptyKeyRej =
+            (ignore (TarFormat.encodePaxRecords [("", "v")]); false)
+            handle TarFormat.FormatError {kind = "CorruptPax", ...} => true
+          val nlKeyRej =
+            (ignore (TarFormat.encodePaxRecords [("a\nb", "v")]); false)
+            handle TarFormat.FormatError {kind = "CorruptPax", ...} => true
+          val () = check ("PAX key with '=' rejected", eqKeyRej)
+          val () = check ("empty PAX key rejected", emptyKeyRej)
+          val () = check ("PAX key with newline rejected", nlKeyRej)
+
+          (* Trailing dot timestamp rejected *)
+          val () = check ("trailing dot timestamp rejected", TarFormat.parsePaxTimestamp "1700000000." = NONE)
+
+          (* Empty-valued xattr and all-hole PAX 0.1 sparse map preserved *)
+          val base = baseHdr "sparse_hole.bin" 0
+          val (hdrEmpty, _) = TarFormat.applyMetadata {
+            base = base,
+            globalPax = [],
+            localPax = [
+              ("SCHILY.xattr.user.flag", ""),
+              ("GNU.sparse.size", "4096"),
+              ("GNU.sparse.map", "")
+            ],
+            longName = NONE,
+            longLink = NONE,
+            oldGnuSparse = [],
+            oldGnuRealSize = NONE,
+            maxSparseEntries = 64
+          }
+          val () = check ("empty xattr preserved",
+            #xattrs hdrEmpty = [("user.flag", Word8Vector.fromList [])])
+          val () = check ("all-hole PAX 0.1 sparse map preserved",
+            #size hdrEmpty = IntInf.fromInt 4096 andalso #sparseMap hdrEmpty = SOME [])
+
+          (* Unknown GNU.sparse.major version rejected instead of silently misparsed *)
+          val badMajorRej =
+            (ignore (TarFormat.applyMetadata {
+               base = base, globalPax = [],
+               localPax = [("GNU.sparse.major", "2"), ("GNU.sparse.minor", "0")],
+               longName = NONE, longLink = NONE, oldGnuSparse = [],
+               oldGnuRealSize = NONE, maxSparseEntries = 64
+             }); false)
+            handle TarFormat.FormatError {kind = "UnsupportedFeature", ...} => true
+          val () = check ("unsupported GNU.sparse.major=2 rejected", badMajorRej)
+
+          (* V7/USTAR negative mtime and GNU base-256 overflow rejected *)
+          val negTimeHdr : TarFormat.header = {
+            format = TarFormat.FormatUstar, entryType = TarFormat.TypeRegular,
+            name = "old.txt", linkName = "", mode = 0wx01A4,
+            uid = IntInf.fromInt 0, gid = IntInf.fromInt 0, uname = "", gname = "",
+            size = IntInf.fromInt 0, physicalSize = IntInf.fromInt 0,
+            mtime = DateTime.instantFromEpochSeconds (IntInf.fromInt ~10, 0),
+            atime = NONE, ctime = NONE, devMajor = IntInf.fromInt 0, devMinor = IntInf.fromInt 0,
+            sparseMap = NONE, xattrs = [], paxRecords = []
+          }
+          val ustarNegRej =
+            (ignore (TarFormat.encodeHeaderBlocks {format = TarFormat.FormatUstar, header = negTimeHdr}); false)
+            handle TarFormat.FormatError {kind = "UnsupportedFeature", ...} => true
+          val v7NegRej =
+            (ignore (TarFormat.encodeHeaderBlocks {format = TarFormat.FormatV7, header = negTimeHdr}); false)
+            handle TarFormat.FormatError {kind = "UnsupportedFeature", ...} => true
+          val hugeUid = IntInf.<< (IntInf.fromInt 1, 0w63) (* > 2^62 - 1 for 8-byte GNU base-256 *)
+          val hugeGnuHdr : TarFormat.header = {
+            format = TarFormat.FormatGnu, entryType = TarFormat.TypeRegular,
+            name = "huge.txt", linkName = "", mode = 0wx01A4,
+            uid = hugeUid, gid = IntInf.fromInt 0, uname = "", gname = "",
+            size = IntInf.fromInt 0, physicalSize = IntInf.fromInt 0,
+            mtime = DateTime.unixEpochInstant,
+            atime = NONE, ctime = NONE, devMajor = IntInf.fromInt 0, devMinor = IntInf.fromInt 0,
+            sparseMap = NONE, xattrs = [], paxRecords = []
+          }
+          val gnuOvRej =
+            (ignore (TarFormat.encodeHeaderBlocks {format = TarFormat.FormatGnu, header = hugeGnuHdr}); false)
+            handle TarFormat.FormatError {kind = "UnsupportedFeature", ...} => true
+          val () = check ("USTAR negative mtime rejected", ustarNegRej)
+          val () = check ("V7 negative mtime rejected", v7NegRej)
+          val () = check ("GNU base-256 overflow rejected", gnuOvRej)
         in () end)
     ]
 end

@@ -52,19 +52,26 @@ struct
               if String.isPrefix "[" host andalso String.isSuffix "]" host then
                 let
                   val inside = String.substring (host, 1, String.size host - 2)
-                  val (text, scope) =
+                  val (text, zoneOpt) =
                     case T.splitFirst (inside, #"%") of
-                      NONE => (inside, SOME 0w0)
-                    | SOME (text, z) =>
-                        if not (T.isZone z) then (text, NONE)
-                        else (text, case T.index z of
-                                      SOME n => SOME n
-                                    | NONE => if CharVector.all T.isDigit z then NONE else zone z)
+                      NONE => (inside, NONE)
+                    | SOME (text, z) => (text, SOME z)
                 in
-                  case (IpAddr.fromString text, scope) of
-                    (SOME a, SOME z) =>
-                      if IpAddr.version a = IpAddr.V6 then SOME (Ip {addr = a, port = p, flow = 0w0, scope = z}) else NONE
-                  | _ => NONE
+                  case IpAddr.fromString text of
+                    SOME a =>
+                      if IpAddr.version a = IpAddr.V6 then
+                        (case zoneOpt of
+                           NONE => SOME (Ip {addr = a, port = p, flow = 0w0, scope = 0w0})
+                         | SOME z =>
+                             if not (T.isZone z) then NONE
+                             else
+                               case (case T.index z of
+                                       SOME n => SOME n
+                                     | NONE => if CharVector.all T.isDigit z then NONE else zone z) of
+                                 SOME sc => SOME (Ip {addr = a, port = p, flow = 0w0, scope = sc})
+                               | NONE => NONE)
+                      else NONE
+                  | NONE => NONE
                 end
               else
                 case IpAddr.fromString host of

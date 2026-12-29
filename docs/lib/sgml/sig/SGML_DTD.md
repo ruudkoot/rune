@@ -21,10 +21,12 @@ structure SgmlDtd : SGML_DTD
 | --- | --- | --- |
 | [`SgmlDtd`](../str/SgmlDtd.md) | Full ISO 8879 DTD &amp; LPD representation and standalone compilation. | [lib/sgml/sgml\_dtd.sml](../../../../lib/sgml/sgml_dtd.sml) |
 
-Full ISO 8879 DTD &amp; LPD representation: element content models (including
-AND `&`, inclusions `+(...)`, exclusions `-(...)`, RANK, DATATAG), all 15
-attribute types &amp; 6 defaults (`#CURRENT`, `#CONREF`, `DATA`, `#NOTATION`),
-all entity kinds, notations, SHORTREF/USEMAP, and LINKTYPEs.
+Full ISO 8879 DTD and Link Process Definition (LPD) representation and
+standalone DTD compiler.
+
+Covers element content models (including `&`, inclusions, exclusions, RANK,
+and DATATAG), all 15 attribute types and 6 defaults, entities, notations,
+SHORTREF/USEMAP, and LINKTYPEs.
 
 ## Interface
 

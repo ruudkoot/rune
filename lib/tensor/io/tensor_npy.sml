@@ -15,6 +15,11 @@ struct
     dataBytes : IntInf.int
   }
 
+  val maxIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.fromInt 1073741823
+
   (* ---- Magic & Version Preamble ---- *)
 
   val magicBytes : Word8.word list = [0wx93, 0wx4E, 0wx55, 0wx4D, 0wx50, 0wx59]
@@ -165,14 +170,25 @@ struct
             if j < n andalso String.sub (hdrStr, j) = #"-" then (true, j + 1)
             else if j < n andalso String.sub (hdrStr, j) = #"+" then (false, j + 1)
             else (false, j)
-          fun collect (k, acc) =
+          fun skipZeros k =
+            if k < n andalso String.sub (hdrStr, k) = #"0" then skipZeros (k + 1) else k
+          val kSig = skipZeros k0
+          val hasLeadingZero = kSig > k0
+          fun collect (k, cnt, acc) =
             if k < n andalso Char.isDigit (String.sub (hdrStr, k)) then
-              collect (k + 1, String.sub (hdrStr, k) :: acc)
+              if cnt >= 40 then
+                if neg then
+                  TensorError.fail (TensorError.InvalidFormat, "npy header: negative dimension")
+                else
+                  TensorError.fail (TensorError.LimitExceeded, "npy header: dimension exceeds limits")
+              else
+                collect (k + 1, cnt + 1, String.sub (hdrStr, k) :: acc)
             else (acc, k)
-          val (digs, kEnd) = collect (k0, [])
+          val (digs, kEnd) = collect (kSig, 0, [])
         in
           if List.null digs then
-            TensorError.fail (TensorError.InvalidFormat, "npy header: expected integer in shape tuple")
+            if hasLeadingZero then (IntInf.fromInt 0, kEnd)
+            else TensorError.fail (TensorError.InvalidFormat, "npy header: expected integer in shape tuple")
           else
             let
               val s = String.implode (List.rev digs)
@@ -315,7 +331,6 @@ struct
           TensorError.fail (TensorError.LimitExceeded,
             "npy: rank " ^ Int.toString rk ^ " exceeds maxRank " ^ Int.toString (#maxRank lim))
         else ()
-      val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
       val shape =
         List.map (fn d =>
           if IntInf.< (d, IntInf.fromInt 0) then
@@ -326,14 +341,16 @@ struct
               "npy: dimension " ^ IntInf.toString d ^ " exceeds limits")
           else IntInf.toInt d) rawShape
       val numElems =
-        List.foldl (fn (d, acc) =>
-          let val p = IntInf.* (acc, IntInf.fromInt d)
-          in
-            if IntInf.> (p, #maxElements lim) then
-              TensorError.fail (TensorError.LimitExceeded,
-                "npy: element count exceeds maxElements " ^ IntInf.toString (#maxElements lim))
-            else p
-          end) (IntInf.fromInt 1) shape
+        if List.exists (fn d => d = 0) shape then IntInf.fromInt 0
+        else
+          List.foldl (fn (d, acc) =>
+            let val p = IntInf.* (acc, IntInf.fromInt d)
+            in
+              if IntInf.> (p, #maxElements lim) then
+                TensorError.fail (TensorError.LimitExceeded,
+                  "npy: element count exceeds maxElements " ^ IntInf.toString (#maxElements lim))
+              else p
+            end) (IntInf.fromInt 1) shape
       val dataBytes = IntInf.* (numElems, IntInf.fromInt itemSz)
       val () =
         if IntInf.> (dataBytes, #maxBytes lim) then
@@ -431,6 +448,7 @@ struct
                                  readExtra2 : unit -> Word8Vector.vector)
     : (int * int) * int * int =
     let
+      val () = TensorLimits.validate lim
       val () = checkMagic pre
       val major = Word8.toInt (Word8Vector.sub (pre, 6))
       val minor = Word8.toInt (Word8Vector.sub (pre, 7))
@@ -458,7 +476,7 @@ struct
       val () =
         if IntInf.<= (hdrLenInf, IntInf.fromInt 0) then
           TensorError.fail (TensorError.InvalidFormat, "npy: header length must be positive")
-        else if IntInf.> (hdrLenInf, IntInf.fromInt (#maxHeaderBytes lim)) then
+        else if IntInf.> (hdrLenInf, IntInf.fromInt (#maxHeaderBytes lim)) orelse IntInf.> (hdrLenInf, maxIntInf) then
           TensorError.fail (TensorError.LimitExceeded,
             "npy: header length " ^ IntInf.toString hdrLenInf ^ " exceeds maxHeaderBytes "
             ^ Int.toString (#maxHeaderBytes lim))
@@ -469,6 +487,7 @@ struct
 
   fun inspectHeader (lim : TensorError.limits) (bytes : Word8Vector.vector) : header =
     let
+      val () = TensorLimits.validate lim
       val len = Word8Vector.length bytes
       val () =
         if len < 10 then
@@ -481,18 +500,19 @@ struct
         else
           Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 10, SOME 2))
       val (version, preambleLen, hdrLen) = parsePreambleAndHeaderLen (lim, pre, extra2)
-      val dataOffset = preambleLen + hdrLen
+      val dataOffsetInf = IntInf.+ (IntInf.fromInt preambleLen, IntInf.fromInt hdrLen)
       val () =
-        if len < dataOffset then
+        if IntInf.< (IntInf.fromInt len, dataOffsetInf) then
           TensorError.fail (TensorError.InvalidFormat, "npy: buffer shorter than header length")
         else ()
       val hdrBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, preambleLen, SOME hdrLen))
     in
-      validateAndBuildHeader (lim, version, IntInf.fromInt dataOffset, IntInf.fromInt len, hdrBytes)
+      validateAndBuildHeader (lim, version, dataOffsetInf, IntInf.fromInt len, hdrBytes)
     end
 
   fun inspectSource (lim : TensorError.limits) (src : ByteSource.source) : header =
     let
+      val () = TensorLimits.validate lim
       val totalBytes = ByteSource.size src
       val pre =
         ByteSource.readExact (src, IntInf.fromInt 0, 10)
@@ -504,7 +524,7 @@ struct
       val hdrBytes =
         ByteSource.readExact (src, IntInf.fromInt preambleLen, hdrLen)
         handle IO.Io _ => TensorError.fail (TensorError.InvalidFormat, "npy: truncated header dictionary")
-      val dataOffset = IntInf.fromInt (preambleLen + hdrLen)
+      val dataOffset = IntInf.+ (IntInf.fromInt preambleLen, IntInf.fromInt hdrLen)
     in
       validateAndBuildHeader (lim, version, dataOffset, totalBytes, hdrBytes)
     end
@@ -512,6 +532,10 @@ struct
   fun decode (lim : TensorError.limits) (bytes : Word8Vector.vector) : DynTensor.t =
     let
       val hdr = inspectHeader lim bytes
+      val () =
+        if IntInf.> (#dataBytes hdr, maxIntInf) then
+          TensorError.fail (TensorError.LimitExceeded, "npy: payload exceeds int range")
+        else ()
       val off = IntInf.toInt (#dataOffset hdr)
       val nBytes = IntInf.toInt (#dataBytes hdr)
       val rawPayload = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, off, SOME nBytes))
@@ -527,6 +551,10 @@ struct
         if #dtype hdr = TensorDtype.id dt then ()
         else TensorError.fail (TensorError.DtypeMismatch,
                "npy: expected dtype " ^ TensorDtype.name dt ^ ", got " ^ TensorDtype.idName (#dtype hdr))
+      val () =
+        if IntInf.> (#dataBytes hdr, maxIntInf) then
+          TensorError.fail (TensorError.LimitExceeded, "npy: payload exceeds int range")
+        else ()
       val off = IntInf.toInt (#dataOffset hdr)
       val nBytes = IntInf.toInt (#dataBytes hdr)
       val rawPayload = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, off, SOME nBytes))
@@ -538,6 +566,10 @@ struct
   fun readSource (lim : TensorError.limits) (src : ByteSource.source) : DynTensor.t =
     let
       val hdr = inspectSource lim src
+      val () =
+        if IntInf.> (#dataBytes hdr, maxIntInf) then
+          TensorError.fail (TensorError.LimitExceeded, "npy: payload exceeds int range")
+        else ()
       val nBytes = IntInf.toInt (#dataBytes hdr)
       val rawPayload =
         if nBytes = 0 then Word8Vector.fromList []

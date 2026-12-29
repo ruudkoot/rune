@@ -256,12 +256,125 @@ struct
         andalso approx (1.0e~12, Vector.sub (S.classifyJenks (twoVals, 5), 5), 5.0))
     end
 
+  fun testExtremeAndDegenerateCases () =
+    let
+      val nan = 0.0 / 0.0
+      (* 1. Symlog round-trip across 400 orders of magnitude *)
+      val symTiny = S.Symlog {linThresh = 1.0e~200}
+      val symF = S.forward symTiny 1.0e200
+      val symInv = S.inverse symTiny symF
+      val symRelErr = Real.abs (symInv - 1.0e200) / 1.0e200
+
+      (* 2. Tiny scientific domains (< 1e-15) do NOT collapse to [-0.1, 0.1] or "0" labels *)
+      val tTiny = S.ticks {
+        scale = S.Linear, minVal = 1.0e~20, maxVal = 2.0e~20,
+        targetCount = 5, availablePt = 300.0, labelSizePt = 8.5
+      }
+      val majTiny = List.filter #major tTiny
+      val tinyLabelsNonZero = List.all (fn tk => #label tk <> "0") majTiny
+
+      val tSub = S.ticks {
+        scale = S.Linear, minVal = 1.0e~300, maxVal = 2.0e~300,
+        targetCount = 5, availablePt = 300.0, labelSizePt = 8.5
+      }
+
+      (* 3. Extreme huge domain [-1e308, 1e308] and shifted domain [1e20, 1e20+1e10] without Overflow *)
+      val tHuge = S.ticks {
+        scale = S.Linear, minVal = ~1.0e308, maxVal = 1.0e308,
+        targetCount = 5, availablePt = 300.0, labelSizePt = 8.5
+      }
+      val tShift = S.ticks {
+        scale = S.Linear, minVal = 1.0e20, maxVal = 1.0e20 + 1.0e10,
+        targetCount = 5, availablePt = 300.0, labelSizePt = 8.5
+      }
+
+      (* 4. Degenerate equal, inverted, NaN, and extreme targetCount *)
+      val tEqZero = S.ticks {scale = S.Linear, minVal = 0.0, maxVal = 0.0, targetCount = 5, availablePt = 200.0, labelSizePt = 8.0}
+      val tEqTiny = S.ticks {scale = S.Linear, minVal = 1.0e~20, maxVal = 1.0e~20, targetCount = 5, availablePt = 200.0, labelSizePt = 8.0}
+      val tEqHuge = S.ticks {scale = S.Linear, minVal = 1.79e308, maxVal = 1.79e308, targetCount = 5, availablePt = 200.0, labelSizePt = 8.0}
+      val tInv = S.ticks {scale = S.Linear, minVal = 10.0, maxVal = 0.0, targetCount = 0, availablePt = nan, labelSizePt = nan}
+      val tHugeCount = S.ticks {scale = S.Linear, minVal = 0.0, maxVal = 10.0, targetCount = 1000000, availablePt = 300.0, labelSizePt = 8.0}
+      val tNan = S.ticks {scale = S.Linear, minVal = nan, maxVal = 10.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.0}
+
+      (* 5. LogBase < 1, huge LogBase, near-1 LogBase, and negative Log10 domain *)
+      val tLogHalf = S.ticks {scale = S.LogBase 0.5, minVal = 1.0, maxVal = 16.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.0}
+      val tLogBigBase = S.ticks {scale = S.LogBase 1.0e30, minVal = ~5.0, maxVal = ~1.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.0}
+      val tLogNear1 = S.ticks {scale = S.LogBase (1.0 + 1.0e~11), minVal = 1.0, maxVal = 100.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.0}
+      val tLogNeg = S.ticks {scale = S.Log10, minVal = ~10.0, maxVal = ~1.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.0}
+
+      (* 6. Color & Size scales on extreme domains *)
+      val seqV = S.Sequential ColorPalette.viridis
+      val divCW = S.Diverging {cmap = ColorPalette.coolwarm, pivot = 0.0}
+      val catOI = S.Categorical ColorPalette.okabeIto
+      val cSeqLo = S.sampleColor (seqV, (~1.0e308, 1.0e308)) ~1.0e308
+      val cSeqHi = S.sampleColor (seqV, (~1.0e308, 1.0e308)) 1.0e308
+      val cDivTinyLo = S.sampleColor (divCW, (~1.0e~35, 1.0e~35)) ~1.0e~35
+      val cDivTinyHi = S.sampleColor (divCW, (~1.0e~35, 1.0e~35)) 1.0e~35
+      val cDivHugeHi = S.sampleColor (divCW, (~1.0e308, 1.0e308)) 1.0e308
+      val cCatHuge = S.sampleColor (catOI, (0.0, 7.0)) 1.0e20
+      val cCatNegHuge = S.sampleColor (catOI, (0.0, 7.0)) ~1.0e20
+      val szHugeDom = S.sampleSize (S.RadiusLinear, (~1.0e308, 1.0e308), (2.0, 10.0)) 0.0
+      val szTinyDom = S.sampleSize (S.RadiusLinear, (1.0e~35, 3.0e~35), (2.0, 10.0)) 2.0e~35
+      val szHugeRad = S.sampleSize (S.AreaLinear, (0.0, 100.0), (0.0, 1.0e200)) 25.0
+      val szTinyLog = S.sampleSize (S.LogSize, (0.0, 1.0e~15), (2.0, 10.0)) 1.0e~15
+
+      (* 7. Classifiers on extreme ranges & huge k (no overflow / underflow / OOM) *)
+      val extRange = Vector.fromList [~1.0e308, 1.0e308]
+      val eqExt = S.classifyEqual (extRange, 4)
+      val qExt = S.classifyQuantile (extRange, 4)
+      val sdExt = S.classifyStdDev (extRange, 4)
+      val htSameHuge = S.classifyHeadTail (Vector.fromList [1.0e308, 1.0e308, 1.0e308], 4)
+      val jenksTiny = S.classifyJenks (Vector.fromList [1.0e~200, 1.1e~200, 1.0e~199, 1.1e~199], 2)
+      val jenksHuge = S.classifyJenks (Vector.fromList [1.0e200, 1.1e200, 1.0e201, 1.1e201], 2)
+      val eqCapped = S.classifyEqual (Vector.fromList [0.0, 1.0], 100000000)
+    in
+      check ("Symlog forward/inverse round-trips across 400 orders of magnitude",
+        Real.isFinite symF andalso Real.isFinite symInv andalso symRelErr < 1.0e~10);
+      check ("Linear ticks on [1e-20, 2e-20] stay in-scale with non-zero labels",
+        List.length majTiny >= 2 andalso isStrictlyIncreasing tTiny
+        andalso tinyLabelsNonZero
+        andalso #value (List.hd majTiny) >= 0.5e~20
+        andalso #value (List.last majTiny) <= 2.5e~20);
+      check ("Linear ticks on [1e-300, 2e-300], [-1e308, 1e308], and shifted [1e20, 1e20+1e10] succeed without Overflow",
+        List.length tSub >= 2 andalso isStrictlyIncreasing tSub
+        andalso List.length tHuge >= 2 andalso isStrictlyIncreasing tHuge
+        andalso List.length tShift >= 2 andalso isStrictlyIncreasing tShift);
+      check ("Degenerate, inverted, NaN, and huge-count linear ticks behave safely",
+        List.length tEqZero >= 2 andalso isStrictlyIncreasing tEqZero
+        andalso List.length tEqTiny >= 2 andalso isStrictlyIncreasing tEqTiny
+        andalso #value (List.last tEqTiny) < 1.0e~18
+        andalso List.length tEqHuge >= 2 andalso isStrictlyIncreasing tEqHuge
+        andalso List.length tInv >= 2 andalso isStrictlyIncreasing tInv
+        andalso List.length tHugeCount <= 120 andalso List.null tNan);
+      check ("LogBase < 1, huge LogBase, near-1 LogBase, and negative Log10 ticks are finite and positive",
+        List.length tLogHalf >= 2 andalso isStrictlyIncreasing tLogHalf
+        andalso #value (List.last tLogHalf) >= 15.9
+        andalso List.all (fn tk => Real.isFinite (#value tk) andalso #value tk > 0.0) (tLogBigBase @ tLogNear1 @ tLogNeg));
+      check ("Color and size scales handle +/-1e308, 1e-35, and 1e20 without overflow or collapse",
+        Color.luminance cSeqLo < Color.luminance cSeqHi
+        andalso not (Color.approxEqual 1.0e~2 (cDivTinyLo, cDivTinyHi))
+        andalso Color.approxEqual 1.0e~3 (cDivHugeHi, ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.coolwarm 1.0)
+        andalso Color.alpha cCatHuge > 0.5 andalso Color.alpha cCatNegHuge > 0.5
+        andalso approx (1.0e~9, szHugeDom, 6.0)
+        andalso approx (1.0e~9, szTinyDom, 6.0)
+        andalso Real.isFinite szHugeRad andalso Real.abs (szHugeRad - 0.5e200) / 1.0e200 < 1.0e~9
+        andalso approx (1.0e~9, szTinyLog, 10.0));
+      check ("Classifiers handle +/-1e308, 1e-200, 1e200, and huge k without overflow/underflow/OOM",
+        isMonoNonDec eqExt andalso approx (1.0e295, Vector.sub (eqExt, 2), 0.0)
+        andalso isMonoNonDec qExt andalso isMonoNonDec sdExt
+        andalso isMonoNonDec htSameHuge
+        andalso isMonoNonDec jenksTiny andalso Vector.sub (jenksTiny, 1) > 1.1e~200
+        andalso isMonoNonDec jenksHuge andalso Vector.sub (jenksHuge, 1) > 1.1e200
+        andalso Vector.length eqCapped <= 65537)
+    end
+
   val tests =
     Test.describe "viz/scale"
       [Test.it "forward-inverse" testForwardInverse,
        Test.it "talbot-wilkinson-and-scale-ticks" testTicks,
        Test.it "color-and-size-scales" testColorAndSizeScales,
-       Test.it "binned-and-classifiers" testBinnedAndClassifiers]
+       Test.it "binned-and-classifiers" testBinnedAndClassifiers,
+       Test.it "extreme-and-degenerate-cases" testExtremeAndDegenerateCases]
 end
 
 structure VizScaleTestsMain =

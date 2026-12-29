@@ -72,6 +72,10 @@ struct
         ignore (Polyline.encodeGeom 5 (G.point (G.xy (0.0, 0.0)))));
       raises ("non-finite coord rejected by encode", isCode E.InvalidGeometry, fn () =>
         ignore (Polyline.encode (Vector.fromList [G.xy (Real.posInf, 0.0)])));
+      raises ("huge finite coord rejected with InvalidGeometry instead of Overflow", isCode E.InvalidGeometry, fn () =>
+        ignore (Polyline.encode (Vector.fromList [G.xy (1.0e20, 0.0)])));
+      raises ("65-bit varint overshoot at shift=60 rejected with FormatError", isCode E.FormatError, fn () =>
+        ignore (Polyline.decode "~~~~~~~~~~~~O?"));
       raises ("decodeWith enforces maxInputBytes", isCode E.LimitExceeded, fn () =>
         ignore (Polyline.decodeWith lim 5 (String.implode (List.tabulate (IntInf.toInt (#maxInputBytes lim) + 1, fn _ => #"?")))))
     end

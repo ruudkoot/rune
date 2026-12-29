@@ -57,8 +57,9 @@ struct
       check ("whitespace", fromLabel "  \t\r\nutf-8  \t " = SOME Encoding.Utf8);
       check ("whitespace shift_jis", fromLabel "\n\tshift_jis \r" = SOME Encoding.ShiftJis);
 
-      (* Aliases *)
+      (* Aliases including WHATWG living standard additions *)
       check ("alias: sjis", fromLabel "sjis" = SOME Encoding.ShiftJis);
+      check ("alias: ms932", fromLabel "ms932" = SOME Encoding.ShiftJis);
       check ("alias: windows-31j", fromLabel "windows-31j" = SOME Encoding.ShiftJis);
       check ("alias: ms_kanji", fromLabel "ms_kanji" = SOME Encoding.ShiftJis);
       check ("alias: korean", fromLabel "korean" = SOME Encoding.EucKr);
@@ -67,6 +68,19 @@ struct
       check ("alias: ascii", fromLabel "ascii" = SOME Encoding.Windows1252);
       check ("alias: us-ascii", fromLabel "us-ascii" = SOME Encoding.Windows1252);
       check ("alias: x-cp1251", fromLabel "x-cp1251" = SOME Encoding.Windows1251);
+      check ("alias: koi8-ru", fromLabel "koi8-ru" = SOME Encoding.Koi8U);
+      check ("alias: utf-8 modern aliases",
+             fromLabel "unicode11utf8" = SOME Encoding.Utf8 andalso
+             fromLabel "unicode20utf8" = SOME Encoding.Utf8 andalso
+             fromLabel "x-unicode20utf8" = SOME Encoding.Utf8);
+      check ("alias: utf-16be unicodefffe",
+             fromLabel "unicodefffe" = SOME Encoding.Utf16BE);
+      check ("alias: utf-16le legacy aliases",
+             fromLabel "csunicode" = SOME Encoding.Utf16LE andalso
+             fromLabel "iso-10646-ucs-2" = SOME Encoding.Utf16LE andalso
+             fromLabel "ucs-2" = SOME Encoding.Utf16LE andalso
+             fromLabel "unicode" = SOME Encoding.Utf16LE andalso
+             fromLabel "unicodefeff" = SOME Encoding.Utf16LE);
 
       (* Replacement aliases *)
       check ("replacement: csiso2022kr", fromLabel "csiso2022kr" = SOME Encoding.Replacement);
@@ -104,7 +118,7 @@ struct
       check ("decodeWithBom utf16be override",
              Encoding.decodeWithBom (u8, bytes [0xFE, 0xFF, 0x00, 0x41, 0x00, 0x42]) = (Encoding.Utf16BE, "AB"));
       check ("decodeWithBom fallback",
-             Encoding.decodeWithBom (sjis, bytes [0x82, 0xA0]) = (sjis, "\227\129\130")) (* あ *)
+             Encoding.decodeWithBom (sjis, bytes [0x82, 0xA0]) = (sjis, "\227\129\130")) (* U+3042 *)
     end
 
   fun testSingleByte () =
@@ -114,13 +128,41 @@ struct
       val strict = Encoding.Strict
       val xuser = Encoding.XUserDefined
     in
-      (* Windows-1252 *)
+      (* Windows-1252: WHATWG maps unassigned C1 bytes 0x81/8D/8F/90/9D to U+0081..U+009D *)
       check ("w1252 ascii", Encoding.decodeBytes (w1252, bytes [0x41, 0x42]) = "AB");
-      check ("w1252 euro 0x80", Encoding.decodeBytes (w1252, bytes [0x80]) = "\226\130\172"); (* € *)
-      check ("w1252 unmapped 0x81 replace",
-             Encoding.decodeBytesWith (w1252, rep, bytes [0x81]) = "\239\191\189");
-      raisesEncoding ("w1252 unmapped 0x81 strict",
-                      fn () => Encoding.decodeBytesWith (w1252, strict, bytes [0x81]));
+      check ("w1252 euro 0x80", Encoding.decodeBytes (w1252, bytes [0x80]) = "\226\130\172");
+      check ("w1252 WHATWG C1 controls",
+             Encoding.decodeBytesWith (w1252, strict, bytes [0x81, 0x8D, 0x8F, 0x90, 0x9D])
+               = Utf8.implode [0x0081, 0x008D, 0x008F, 0x0090, 0x009D]);
+      check ("other Windows code pages C1 controls",
+             Encoding.decodeBytes (Encoding.Windows1250, bytes [0x81, 0x83, 0x88, 0x90, 0x98])
+               = Utf8.implode [0x0081, 0x0083, 0x0088, 0x0090, 0x0098] andalso
+             Encoding.decodeBytes (Encoding.Windows1251, bytes [0x98]) = Utf8.encode 0x0098 andalso
+             Encoding.decodeBytes (Encoding.Windows1253, bytes [0x81, 0x9F])
+               = Utf8.implode [0x0081, 0x009F] andalso
+             Encoding.decodeBytes (Encoding.Windows1254, bytes [0x81, 0x9E])
+               = Utf8.implode [0x0081, 0x009E] andalso
+             Encoding.decodeBytes (Encoding.Windows1255, bytes [0x81, 0xCA])
+               = Utf8.implode [0x0081, 0x05BA] andalso
+             Encoding.decodeBytes (Encoding.Windows1257, bytes [0x81, 0x9F])
+               = Utf8.implode [0x0081, 0x009F] andalso
+             Encoding.decodeBytes (Encoding.Windows1258, bytes [0x81, 0x9E])
+               = Utf8.implode [0x0081, 0x009E] andalso
+             Encoding.decodeBytes (Encoding.Windows874, bytes [0x81, 0x9F])
+               = Utf8.implode [0x0081, 0x009F]);
+      (* Non-C1 unmapped single-byte holes still trigger Replace / Strict errors *)
+      check ("w1253 unmapped 0xAA replace",
+             Encoding.decodeBytesWith (Encoding.Windows1253, rep, bytes [0xAA]) = "\239\191\189");
+      raisesEncoding ("w1253 unmapped 0xAA strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Windows1253, strict, bytes [0xAA]));
+      check ("w874 unmapped 0xDB replace",
+             Encoding.decodeBytesWith (Encoding.Windows874, rep, bytes [0xDB]) = "\239\191\189");
+      raisesEncoding ("w874 unmapped 0xDB strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Windows874, strict, bytes [0xDB]));
+      check ("iso8859-8 unmapped 0xA1 replace",
+             Encoding.decodeBytesWith (Encoding.Iso8859_8, rep, bytes [0xA1]) = "\239\191\189");
+      raisesEncoding ("iso8859-8 unmapped 0xA1 strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Iso8859_8, strict, bytes [0xA1]));
 
       (* x-user-defined *)
       check ("xuser ascii", Encoding.decodeBytes (xuser, bytes [0x41]) = "A");
@@ -138,9 +180,9 @@ struct
     in
       (* GBK & GB18030 *)
       check ("gbk 2-byte nihao",
-             Encoding.decodeBytesWith (Encoding.Gbk, rep, bytes [0xC4, 0xE3, 0xBA, 0xC3]) = "\228\189\160\229\165\189"); (* 你好 *)
+             Encoding.decodeBytesWith (Encoding.Gbk, rep, bytes [0xC4, 0xE3, 0xBA, 0xC3]) = "\228\189\160\229\165\189"); (* U+4F60 U+597D *)
       check ("gb18030 2-byte nihao",
-             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0xC4, 0xE3, 0xBA, 0xC3]) = "\228\189\160\229\165\189"); (* 你好 *)
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0xC4, 0xE3, 0xBA, 0xC3]) = "\228\189\160\229\165\189"); (* U+4F60 U+597D *)
       check ("gb18030 4-byte U+0080",
              Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30, 0x81, 0x30]) = Utf8.encode 0x80);
       check ("gb18030 4-byte U+10000",
@@ -150,7 +192,7 @@ struct
 
       (* Big5 *)
       check ("big5 2-byte yi",
-             Encoding.decodeBytesWith (Encoding.Big5, rep, bytes [0xA4, 0x40]) = "\228\184\128"); (* 一 *)
+             Encoding.decodeBytesWith (Encoding.Big5, rep, bytes [0xA4, 0x40]) = "\228\184\128"); (* U+4E00 *)
       (* Big5 2-codepoint sequences *)
       check ("big5 ptr 1133 U+00CA U+0304",
              Encoding.decodeBytesWith (Encoding.Big5, rep, bytes [0x88, 0x62]) = Utf8.encode 0x00CA ^ Utf8.encode 0x0304);
@@ -163,28 +205,39 @@ struct
 
       (* Shift_JIS *)
       check ("shift_jis 2-byte a",
-             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x82, 0xA0]) = "\227\129\130"); (* あ *)
+             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x82, 0xA0]) = "\227\129\130");
+      check ("shift_jis 0x80 -> U+0080",
+             Encoding.decodeBytesWith (Encoding.ShiftJis, Encoding.Strict, bytes [0x80]) = Utf8.encode 0x0080);
       check ("shift_jis half-width katakana 0xA1",
              Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0xA1]) = Utf8.encode 0xFF61);
       check ("shift_jis backslash 0x5C",
              Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x5C]) = String.str (Char.chr 0x5C));
-      check ("shift_jis PUA 0xED,0x40 -> U+E000",
-             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0xED, 0x40]) = Utf8.encode 0xE000);
+      check ("shift_jis NEC-selected IBM ext 0xED,0x40 -> U+7E8A and 0xEE,0xFC -> U+FF02",
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xED, 0x40, 0xEE, 0xFC])
+               = Utf8.implode [0x7E8A, 0xFF02]);
+      check ("shift_jis EUDC 0xF0,0x40 -> U+E000 and 0xF9,0xFC -> U+E757",
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xF0, 0x40, 0xF9, 0xFC])
+               = Utf8.implode [0xE000, 0xE757]);
+      check ("shift_jis IBM ext 0xFA,0x40 -> U+2170 and 0xFC,0x4B -> U+9ED1",
+             Encoding.decodeBytes (Encoding.ShiftJis, bytes [0xFA, 0x40, 0xFC, 0x4B])
+               = Utf8.implode [0x2170, 0x9ED1]);
 
       (* EUC-JP *)
       check ("euc-jp 2-byte a",
-             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0xA4, 0xA2]) = "\227\129\130"); (* あ *)
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0xA4, 0xA2]) = "\227\129\130");
       check ("euc-jp halfwidth katakana 0x8E,0xA1",
              Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8E, 0xA1]) = Utf8.encode 0xFF61);
+      check ("euc-jp jis0212 0x8F,0xB0,0xA1 -> U+4E02",
+             Encoding.decodeBytes (Encoding.EucJp, bytes [0x8F, 0xB0, 0xA1]) = Utf8.encode 0x4E02);
 
       (* ISO-2022-JP *)
       check ("iso-2022-jp switch and text",
              Encoding.decodeBytesWith (Encoding.Iso2022Jp, rep,
-                                       bytes [0x1B, 0x24, 0x42, 0x24, 0x22, 0x1B, 0x28, 0x42, 0x41]) = "\227\129\130A"); (* あA *)
+                                       bytes [0x1B, 0x24, 0x42, 0x24, 0x22, 0x1B, 0x28, 0x42, 0x41]) = "\227\129\130A"); (* U+3042 A *)
 
       (* EUC-KR *)
       check ("euc-kr 2-byte ga",
-             Encoding.decodeBytesWith (Encoding.EucKr, rep, bytes [0xB0, 0xA1]) = "\234\176\128") (* 가 *)
+             Encoding.decodeBytesWith (Encoding.EucKr, rep, bytes [0xB0, 0xA1]) = "\234\176\128") (* U+AC00 *)
     end
 
   fun testAntiXssAsciiSwallowing () =
@@ -223,11 +276,11 @@ struct
       check ("gb18030 anti-xss 4th byte",
              Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30, 0x81, 0x3C, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x3E]) = uFFFD ^ "0" ^ uFFFD ^ "<script>");
 
-      (* GB18030 truncated at EOF with pending 2nd/3rd bytes *)
+      (* GB18030 truncated at EOF: WHATWG section 10.2.1 emits a single error *)
       check ("gb18030 eof 2-byte replace",
-             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30]) = uFFFD ^ "0");
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30]) = uFFFD);
       check ("gb18030 eof 3-byte replace",
-             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30, 0x81]) = uFFFD ^ "0" ^ uFFFD);
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30, 0x81]) = uFFFD);
       raisesEncoding ("gb18030 eof 2-byte strict",
                       fn () => Encoding.decodeBytesWith (Encoding.Gb18030, strict, bytes [0x81, 0x30]));
       raisesEncoding ("gb18030 eof 3-byte strict",
@@ -236,7 +289,7 @@ struct
 
   fun testChunkInvariance () =
     let
-      val input = bytes [0xC4, 0xE3, 0xBA, 0xC3, 0x48, 0x65, 0x6C, 0x6C, 0x6F] (* 你好Hello in GB18030 *)
+      val input = bytes [0xC4, 0xE3, 0xBA, 0xC3, 0x48, 0x65, 0x6C, 0x6C, 0x6F] (* U+4F60 U+597D Hello in GB18030 *)
       val whole = Encoding.decodeBytes (Encoding.Gb18030, input)
 
       fun decodeInChunks chunkSize =
@@ -293,21 +346,205 @@ struct
              Encoding.encodeStringWith (Encoding.Windows1252, html, Utf8.encode 0x03BB) =
              bytes (List.map Char.ord (String.explode "&#955;")));
 
-      (* Big5 2-codepoint encoding *)
-      check ("big5 encode 2-cp ptr 1133",
-             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x00CA ^ Utf8.encode 0x0304) = bytes [0x88, 0x62]);
+      (* Big5 WHATWG section 11.2.2 encoder: excludes HKSCS (< 5024), last-ptr for 6 chars, first-ptr otherwise *)
+      raisesEncoding ("big5 encode rejects HKSCS-only U+3875",
+                      fn () => Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x3875));
+      raisesEncoding ("big5 encode rejects 2-cp HKSCS U+00CA U+0304",
+                      fn () => Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x00CA ^ Utf8.encode 0x0304));
+      check ("big5 encode last-pointer special 6 chars",
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x2550) = bytes [0xF9, 0xF9] andalso
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x255E) = bytes [0xF9, 0xE9] andalso
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x2561) = bytes [0xF9, 0xEB] andalso
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x256A) = bytes [0xF9, 0xEA] andalso
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x5341) = bytes [0xA4, 0x51] andalso
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x5345) = bytes [0xA4, 0xCA]);
+      check ("big5 encode first-pointer duplicates & skips HKSCS duplicates",
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x8005) = bytes [0xAA, 0xCC] andalso
+             Encoding.encodeStringWith (big5, fatal, Utf8.encode 0x256D) = bytes [0xA2, 0x7E]);
 
       (* Shift_JIS encoding *)
-      check ("shift_jis encode a",
-             Encoding.encodeStringWith (sjis, fatal, "\227\129\130") = bytes [0x82, 0xA0]);
-      check ("shift_jis encode yen",
-             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x00A5) = bytes [0x5C]);
+      check ("shift_jis encode a, 0x80, yen, overline, minus sign, IBM ext",
+             Encoding.encodeStringWith (sjis, fatal, "\227\129\130") = bytes [0x82, 0xA0] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x0080) = bytes [0x80] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x00A5) = bytes [0x5C] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x203E) = bytes [0x7E] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x2212) = bytes [0x81, 0x7C] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x2160) = bytes [0x87, 0x54] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x2170) = bytes [0xFA, 0x40] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x7E8A) = bytes [0xFA, 0x5C] andalso
+             Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0x9ED1) = bytes [0xFC, 0x4B]);
+      raisesEncoding ("shift_jis encode rejects PUA U+E000",
+                      fn () => Encoding.encodeStringWith (sjis, fatal, Utf8.encode 0xE000));
+
+      (* EUC-JP encoding: U+2212 -> U+FF0D and NO JIS0212 encoding *)
+      check ("euc-jp encode U+2212 -> 0xA1,0xDD",
+             Encoding.encodeStringWith (Encoding.EucJp, fatal, Utf8.encode 0x2212) = bytes [0xA1, 0xDD]);
+      raisesEncoding ("euc-jp encode rejects JIS0212-only U+4E02",
+                      fn () => Encoding.encodeStringWith (Encoding.EucJp, fatal, Utf8.encode 0x4E02));
+
+      (* GBK vs GB18030 encoder differences: U+20AC, U+E5E5, U+E7C7, U+3000 *)
+      check ("gbk vs gb18030 euro and U+3000 and U+E7C7",
+             Encoding.encodeStringWith (Encoding.Gbk, fatal, Utf8.encode 0x20AC) = bytes [0x80] andalso
+             Encoding.encodeStringWith (Encoding.Gb18030, fatal, Utf8.encode 0x20AC) = bytes [0xA2, 0xE3] andalso
+             Encoding.encodeStringWith (Encoding.Gb18030, fatal, Utf8.encode 0x3000) = bytes [0xA1, 0xA1] andalso
+             Encoding.encodeStringWith (Encoding.Gbk, fatal, Utf8.encode 0x3000) = bytes [0xA1, 0xA1] andalso
+             Encoding.encodeStringWith (Encoding.Gb18030, fatal, Utf8.encode 0xE7C7) = bytes [0x81, 0x35, 0xF4, 0x37] andalso
+             Encoding.decodeBytes (Encoding.Gb18030, bytes [0x81, 0x35, 0xF4, 0x37]) = Utf8.encode 0xE7C7 andalso
+             Encoding.decodeBytes (Encoding.Gb18030, bytes [0xA8, 0xBC]) = Utf8.encode 0x1E3F);
+      raisesEncoding ("gbk rejects U+E5E5",
+                      fn () => Encoding.encodeStringWith (Encoding.Gbk, fatal, Utf8.encode 0xE5E5));
+      raisesEncoding ("gb18030 rejects U+E5E5",
+                      fn () => Encoding.encodeStringWith (Encoding.Gb18030, fatal, Utf8.encode 0xE5E5));
 
       (* UTF-16LE / BE *)
       check ("utf-16le encode AB",
              Encoding.encodeStringWith (Encoding.Utf16LE, fatal, "AB") = bytes [0x41, 0x00, 0x42, 0x00]);
       check ("utf-16be encode AB",
              Encoding.encodeStringWith (Encoding.Utf16BE, fatal, "AB") = bytes [0x00, 0x41, 0x00, 0x42])
+    end
+
+  fun testGb18030RangesAndCjkPrepend () =
+    let
+      val r = Utf8.encode 0xFFFD
+      val rep = Encoding.Replace
+      val strict = Encoding.Strict
+    in
+      (* GB18030 4-byte boundary & unassigned gap (39420..188999) and >1237575 *)
+      check ("gb18030 ptr 39419 -> U+FFFF",
+             Encoding.decodeBytes (Encoding.Gb18030, bytes [0x84, 0x31, 0xA4, 0x39]) = Utf8.encode 0xFFFF);
+      check ("gb18030 ptr 39420 gap -> single U+FFFD",
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x84, 0x31, 0xA5, 0x30]) = r);
+      raisesEncoding ("gb18030 ptr 39420 gap strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Gb18030, strict, bytes [0x84, 0x31, 0xA5, 0x30]));
+      check ("gb18030 ptr 188999 gap -> single U+FFFD",
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x8F, 0x39, 0xFE, 0x39]) = r);
+      check ("gb18030 ptr 1237575 -> U+10FFFF",
+             Encoding.decodeBytes (Encoding.Gb18030, bytes [0xE3, 0x32, 0x9A, 0x35]) = Utf8.encode 0x10FFFF);
+      check ("gb18030 ptr 1237576 overflow -> single U+FFFD",
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0xE3, 0x32, 0x9A, 0x36]) = r);
+      (* Invalid 4th byte restores b2, b3, b: 0x81 0x30 0x81 0x41 -> U+FFFD "0" U+4E04 *)
+      check ("gb18030 invalid 4th byte restores b2 b3 b",
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x30, 0x81, 0x41])
+               = r ^ "0" ^ Utf8.encode 0x4E04);
+
+      (* Non-ASCII invalid/unassigned trail bytes MUST NOT be prepended in CJK decoders *)
+      check ("gb18030 non-ASCII invalid trail 0xFF not prepended",
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0xFF]) = r andalso
+             Encoding.decodeBytesWith (Encoding.Gb18030, rep, bytes [0x81, 0x7F]) = r ^ "\127");
+      check ("big5 non-ASCII unassigned/invalid trail not prepended",
+             Encoding.decodeBytesWith (Encoding.Big5, rep, bytes [0x81, 0x40]) = r ^ "@" andalso
+             Encoding.decodeBytesWith (Encoding.Big5, rep, bytes [0x81, 0xA4, 0x40]) = r ^ "@" andalso
+             Encoding.decodeBytesWith (Encoding.Big5, rep, bytes [0x81, 0x80]) = r);
+      check ("shift_jis non-ASCII unassigned/invalid trail not prepended",
+             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x81, 0x7F]) = r ^ "\127" andalso
+             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x81, 0xFF]) = r andalso
+             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x81, 0xAD, 0x41]) = r ^ "A" andalso
+             Encoding.decodeBytesWith (Encoding.ShiftJis, rep, bytes [0x82, 0x40]) = r ^ "@");
+      check ("euc-jp prepend rules for 0x8E, 0x8F, jis0208, jis0212",
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8E, 0x41]) = r ^ "A" andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8E, 0xE0]) = r andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8F, 0x41]) = r ^ "A" andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8F, 0x80]) = r andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8F, 0xA1, 0xA1]) = r andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8F, 0xA1, 0x41]) = r ^ "A" andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0x8F, 0xA1, 0x80]) = r andalso
+             Encoding.decodeBytesWith (Encoding.EucJp, rep, bytes [0xA2, 0xAF, 0xA4, 0xA2]) = r ^ "\227\129\130");
+      check ("euc-kr non-ASCII unassigned/invalid trail not prepended",
+             Encoding.decodeBytesWith (Encoding.EucKr, rep, bytes [0x81, 0x40]) = r ^ "@" andalso
+             Encoding.decodeBytesWith (Encoding.EucKr, rep, bytes [0x81, 0xFF]) = r andalso
+             Encoding.decodeBytesWith (Encoding.EucKr, rep, bytes [0xC7, 0x41]) = r ^ "A" andalso
+             Encoding.decodeBytesWith (Encoding.EucKr, rep, bytes [0xC9, 0xA1, 0xB0, 0xA1]) = r ^ "\234\176\128")
+    end
+
+  fun testIso2022JpStateMachine () =
+    let
+      val r = Utf8.encode 0xFFFD
+      val rep = Encoding.Replace
+      val strict = Encoding.Strict
+      val fatal = Encoding.EncodeFatal
+      val html = Encoding.EncodeHtmlNumeric
+
+      fun stream1 raw =
+        let
+          val n = Word8Vector.length raw
+          fun go (i, d, acc) =
+            if i >= n then String.concat (List.rev (Encoding.finishDecode d :: acc))
+            else
+              let val (c, d') = Encoding.decodeChunk (d, Word8VectorSlice.slice (raw, i, SOME 1))
+              in go (i + 1, d', c :: acc) end
+        in
+          go (0, Encoding.decoderWith (Encoding.Iso2022Jp, rep), [])
+        end
+
+      fun checkBoth (label, rawList, expected) =
+        let val raw = bytes rawList
+        in
+          check (label ^ " (whole)", Encoding.decodeBytesWith (Encoding.Iso2022Jp, rep, raw) = expected);
+          check (label ^ " (1-byte)", stream1 raw = expected)
+        end
+    in
+      (* Decoder: 0x0E and 0x0F rejected in ASCII and Roman *)
+      checkBoth ("iso2022jp 0x0E/0x0F rejected in ASCII", [0x41, 0x0E, 0x0F, 0x42], "A" ^ r ^ r ^ "B");
+      raisesEncoding ("iso2022jp 0x0E strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Iso2022Jp, strict, bytes [0x0E]));
+      checkBoth ("iso2022jp 0x0E rejected in Roman", [0x1B, 0x28, 0x4A, 0x5C, 0x0E, 0x7E],
+                 Utf8.encode 0x00A5 ^ r ^ Utf8.encode 0x203E);
+
+      (* Decoder: consecutive empty escapes emit error via output flag *)
+      checkBoth ("iso2022jp consecutive empty escapes", [0x1B, 0x24, 0x42, 0x1B, 0x28, 0x42], r);
+      raisesEncoding ("iso2022jp consecutive empty escapes strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Iso2022Jp, strict,
+                                                         bytes [0x1B, 0x24, 0x42, 0x1B, 0x28, 0x42]));
+
+      (* Decoder: 0x0A in LeadByte is error, stays in JIS0208 *)
+      checkBoth ("iso2022jp 0x0A in LeadByte is error",
+                 [0x1B, 0x24, 0x42, 0x0A, 0x24, 0x22], r ^ "\227\129\130");
+
+      (* Decoder: ESC inside TrailByte emits error and enters EscapeStart *)
+      checkBoth ("iso2022jp ESC in TrailByte",
+                 [0x1B, 0x24, 0x42, 0x24, 0x1B, 0x28, 0x42, 0x41], r ^ "A");
+
+      (* Decoder: invalid Escape third byte restores lead and byte *)
+      checkBoth ("iso2022jp ESC ( X restores ( and X", [0x1B, 0x28, 0x58], r ^ "(X");
+      checkBoth ("iso2022jp ESC $ X restores $ and X", [0x1B, 0x24, 0x58], r ^ "$X");
+      checkBoth ("iso2022jp double ESC recovers", [0x1B, 0x1B, 0x24, 0x42, 0x24, 0x22], r ^ "\227\129\130");
+
+      (* Decoder: truncated Escape at EOF restores lead per WHATWG *)
+      checkBoth ("iso2022jp EOF after ESC (", [0x1B, 0x28], r ^ "(");
+      checkBoth ("iso2022jp EOF after ESC $ in LeadByte", [0x1B, 0x24, 0x42, 0x1B, 0x24], r ^ r);
+      checkBoth ("iso2022jp EOF after ESC ( in Katakana",
+                 [0x1B, 0x28, 0x49, 0x1B, 0x28], r ^ Utf8.encode 0xFF68);
+      raisesEncoding ("iso2022jp EOF after ESC ( strict",
+                      fn () => Encoding.decodeBytesWith (Encoding.Iso2022Jp, strict, bytes [0x1B, 0x28]));
+
+      (* Encoder: security rejection of U+000E, U+000F, U+001B *)
+      raisesEncoding ("iso2022jp encode rejects 0x0E fatal",
+                      fn () => Encoding.encodeStringWith (Encoding.Iso2022Jp, fatal, "\014"));
+      raisesEncoding ("iso2022jp encode rejects 0x0F fatal",
+                      fn () => Encoding.encodeStringWith (Encoding.Iso2022Jp, fatal, "\015"));
+      raisesEncoding ("iso2022jp encode rejects 0x1B fatal",
+                      fn () => Encoding.encodeStringWith (Encoding.Iso2022Jp, fatal, "\027"));
+      check ("iso2022jp encode 0x0E/0x0F/0x1B html numeric emits &#65533;",
+             Encoding.encodeStringWith (Encoding.Iso2022Jp, html, "\014\015\027")
+               = Byte.stringToBytes "&#65533;&#65533;&#65533;");
+
+      (* Encoder: stateful JIS0208, Roman, Katakana, U+2212, and ASCII return before HTML numeric *)
+      check ("iso2022jp stateful encode 3 kana",
+             Encoding.encodeStringWith (Encoding.Iso2022Jp, fatal, Utf8.implode [0x3042, 0x3044, 0x3046])
+               = bytes [0x1B, 0x24, 0x42, 0x24, 0x22, 0x24, 0x24, 0x24, 0x26, 0x1B, 0x28, 0x42]);
+      check ("iso2022jp stateful Roman encode + backslash switch to ASCII",
+             Encoding.encodeStringWith (Encoding.Iso2022Jp, fatal, Utf8.encode 0x00A5 ^ "a\\")
+               = bytes [0x1B, 0x28, 0x4A, 0x5C, 0x61, 0x1B, 0x28, 0x42, 0x5C]);
+      check ("iso2022jp encode half-width katakana & U+2212",
+             Encoding.encodeStringWith (Encoding.Iso2022Jp, fatal, Utf8.implode [0xFF71, 0xFF9E, 0xFF9F, 0x2212])
+               = bytes [0x1B, 0x24, 0x42, 0x25, 0x22, 0x21, 0x2B, 0x21, 0x2C, 0x21, 0x5D, 0x1B, 0x28, 0x42]);
+      check ("iso2022jp switches to ASCII before HTML numeric after kanji",
+             let
+               val encoded = Encoding.encodeStringWith (Encoding.Iso2022Jp, html, Utf8.implode [0x3042, 0x1F600])
+               val decoded = Encoding.decodeBytes (Encoding.Iso2022Jp, encoded)
+             in
+               decoded = Utf8.encode 0x3042 ^ "&#128512;"
+             end)
     end
 
   val tests =
@@ -318,7 +555,9 @@ struct
        Test.it "cjk-decoders" testCjkDecoders,
        Test.it "anti-xss" testAntiXssAsciiSwallowing,
        Test.it "chunk-invariance" testChunkInvariance,
-       Test.it "encoders" testEncoders]
+       Test.it "encoders" testEncoders,
+       Test.it "gb18030-ranges-and-cjk-prepend" testGb18030RangesAndCjkPrepend,
+       Test.it "iso2022jp-state-machine" testIso2022JpStateMachine]
 end
 
 structure WhatwgSuiteMain = Main (struct val name = "encoding/whatwg" val tests = WhatwgSuite.tests end)

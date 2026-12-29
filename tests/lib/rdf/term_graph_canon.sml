@@ -70,10 +70,80 @@ struct
              G.size merged = 6 andalso length (G.blankNodes merged) = 6)
     end
 
+  fun testCanonHardeningAndGraphEdgeCases () =
+    let
+      val p = T.Iri "http://ex/p"
+      (* Two disconnected identical blank nodes must both canonicalize to _:c14n0 / _:c14n1 *)
+      val disc1 = G.fromTriples [
+        {s = T.Blank "x", p = p, obj = T.stringLit "v"},
+        {s = T.Blank "y", p = p, obj = T.stringLit "v"}
+      ]
+      val disc2 = G.fromTriples [
+        {s = T.Blank "a", p = p, obj = T.stringLit "v"},
+        {s = T.Blank "b", p = p, obj = T.stringLit "v"}
+      ]
+      val cDisc = RdfCanon.canonicalGraph RdfCanon.defaultConfig disc1
+
+      (* Symmetric 3-cycle with identical first-degree hashes *)
+      val cyc1 = G.fromTriples [
+        {s = T.Blank "e0", p = p, obj = T.Blank "e1"},
+        {s = T.Blank "e1", p = p, obj = T.Blank "e2"},
+        {s = T.Blank "e2", p = p, obj = T.Blank "e0"}
+      ]
+      val cyc2 = G.fromTriples [
+        {s = T.Blank "z9", p = p, obj = T.Blank "z2"},
+        {s = T.Blank "z2", p = p, obj = T.Blank "z5"},
+        {s = T.Blank "z5", p = p, obj = T.Blank "z9"}
+      ]
+
+      (* 10-clique symmetric blank node bomb must trip maxCanonWork without OOM *)
+      val cliqueTs =
+        List.concat (List.tabulate (10, fn i =>
+          List.mapPartial (fn j =>
+            if i = j then NONE
+            else SOME {s = T.Blank ("k" ^ Int.toString i), p = p, obj = T.Blank ("k" ^ Int.toString j)})
+            (List.tabulate (10, fn j => j))))
+      val cliqueHitLimit =
+        (ignore (RdfCanon.canonicalGraph {hashAlg = RdfCanon.Sha256, limits = RdfLimits.strict} (G.fromTriples cliqueTs)); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+
+      (* readContainer rejects rdf:_0, rdf:_01 and handles huge indices without Overflow *)
+      val bagNode = T.Iri "http://ex/bag"
+      val bagG = G.fromTriples [
+        {s = bagNode, p = T.Iri (RdfVocab.nsRdf ^ "_0"), obj = T.stringLit "zero"},
+        {s = bagNode, p = T.Iri (RdfVocab.nsRdf ^ "_01"), obj = T.stringLit "leadzero"},
+        {s = bagNode, p = T.Iri (RdfVocab.nsRdf ^ "_2"), obj = T.stringLit "two"},
+        {s = bagNode, p = T.Iri (RdfVocab.nsRdf ^ "_1"), obj = T.stringLit "one"},
+        {s = bagNode, p = T.Iri (RdfVocab.nsRdf ^ "_99999999999999999999999999"), obj = T.stringLit "huge"}
+      ]
+      val contItems = G.readContainer (bagG, bagNode)
+
+      (* Large iterative buildList does not overflow stack *)
+      val ctr = ref 0
+      val (bigHead, bigTs) = G.buildList {freshBlank = fn () => let val k = !ctr in ctr := k + 1; "l" ^ Int.toString k end}
+        (List.tabulate (1000, fn i => T.intLit (IntInf.fromInt i)))
+      val bigG = G.fromTriples bigTs
+      val bigRead = G.readList (bigG, bigHead)
+    in
+      check ("RDFC-1.0 canonicalizes identical disconnected blank nodes to _:c14n0 and _:c14n1",
+             RdfCanon.graphIsomorphic (disc1, disc2)
+             andalso String.isSubstring "_:c14n0" (#nquads cDisc)
+             andalso String.isSubstring "_:c14n1" (#nquads cDisc));
+      check ("RDFC-1.0 canonicalizes symmetric 3-cycle blank nodes isomorphically",
+             RdfCanon.graphIsomorphic (cyc1, cyc2));
+      check ("RDFC-1.0 10-clique symmetric bomb cleanly triggers LimitExceeded",
+             cliqueHitLimit);
+      check ("G.readContainer rejects _0/_01 and handles arbitrary-precision index without Overflow",
+             contItems = [T.stringLit "one", T.stringLit "two", T.stringLit "huge"]);
+      check ("G.buildList and G.readList handle 1000-element list cleanly",
+             case bigRead of SOME xs => length xs = 1000 | NONE => false)
+    end
+
   val tests =
     Test.describe "rdf/term_graph_canon"
       [Test.it "terms-and-datatypes" testTermsAndDatatypes,
-       Test.it "graph-canon-and-isomorphism" testGraphCanonAndIsomorphism]
+       Test.it "graph-canon-and-isomorphism" testGraphCanonAndIsomorphism,
+       Test.it "canon-hardening-and-graph-edges" testCanonHardeningAndGraphEdgeCases]
 end
 
 structure RdfTermGraphCanonMain = Main (struct val name = "rdf/term_graph_canon" val tests = RdfTermGraphCanonTests.tests end)

@@ -81,6 +81,7 @@ struct
             case #category err of
               JsonPos.Limit => GraphIoError.LimitExceeded
             | JsonPos.Io => GraphIoError.IoError
+            | JsonPos.Serialization => GraphIoError.ValidationError
             | _ => GraphIoError.SyntaxError
         in
           raise GraphIoError.GraphIoError {
@@ -511,7 +512,7 @@ struct
                   if j >= n then (j, q)
                   else
                     let val ch = String.sub (s, j)
-                    in if ch = #"\n" then (j + 1, advPos (q, ch)) else skipLine (j + 1, advPos (q, ch)) end
+                    in if ch = #"\n" orelse ch = #"\r" then (j + 1, advPos (q, ch)) else skipLine (j + 1, advPos (q, ch)) end
                 val (j1, q1) = skipLine (i + 2, advPos (advPos (p, #"/"), #"/"))
               in loop (j1, q1) end
             else if c = #"/" andalso i + 1 < n andalso String.sub (s, i + 1) = #"*" then
@@ -570,8 +571,14 @@ struct
             else if isElktIdentChar c then
               let
                 fun scanId (j, q) =
-                  if j < n andalso isElktIdentChar (String.sub (s, j)) then
-                    scanId (j + 1, advPos (q, String.sub (s, j)))
+                  if j < n then
+                    let val ch = String.sub (s, j)
+                    in
+                      if isElktIdentChar ch
+                         andalso not (ch = #"-" andalso j + 1 < n andalso String.sub (s, j + 1) = #">") then
+                        scanId (j + 1, advPos (q, ch))
+                      else (j, q)
+                    end
                   else (j, q)
                 val (j1, q1) = scanId (i + 1, advPos (p, c))
                 val idStr = String.substring (s, i, j1 - i)
@@ -586,16 +593,69 @@ struct
       DynArray.toVector out
     end
 
-  fun parseElktReal (s : string, p : SourcePos.pos) : real =
-    let
-      val norm =
-        String.translate (fn #"-" => "~" | c => String.str c)
-          (if size s > 0 andalso String.sub (s, 0) = #"+" then String.extract (s, 1, NONE) else s)
+  fun isStrictRealLexeme (s : string) : bool =
+    let val n = size s
     in
-      case Real.fromString norm of
+      if n = 0 orelse n > 1024 then false
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val i0 = if c0 = #"+" orelse c0 = #"-" then 1 else 0
+          fun skipDigits i =
+            if i < n andalso Char.isDigit (String.sub (s, i)) then skipDigits (i + 1) else i
+          val i1 = skipDigits i0
+          val hasIntDigits = i1 > i0
+          val (i2, hasFracDigits) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              let val j = skipDigits (i1 + 1)
+              in (j, j > i1 + 1) end
+            else (i1, false)
+        in
+          if not (hasIntDigits orelse hasFracDigits) then false
+          else if i2 = n then true
+          else
+            let val ce = String.sub (s, i2)
+            in
+              if ce = #"e" orelse ce = #"E" then
+                let
+                  val e0 = i2 + 1
+                  val e1 =
+                    if e0 < n andalso (String.sub (s, e0) = #"+" orelse String.sub (s, e0) = #"-") then e0 + 1
+                    else e0
+                  val e2 = skipDigits e1
+                in
+                  e2 > e1 andalso e2 = n
+                end
+              else false
+            end
+        end
+    end
+
+  fun normRealForSml (s : string) : string =
+    let
+      val n = size s
+      val buf = CharBuf.new (n + 2)
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (s, i)
+          in
+            (if c = #"-" then CharBuf.pushChar (buf, #"~")
+             else if c = #"+" then ()
+             else CharBuf.pushChar (buf, c));
+            loop (i + 1)
+          end
+    in
+      loop 0;
+      CharBuf.toString buf
+    end
+
+  fun parseElktReal (s : string, p : SourcePos.pos) : real =
+    if not (isStrictRealLexeme s) then failSynAt ("invalid number: " ^ s, p)
+    else
+      case Real.fromString (normRealForSml s) of
         SOME x => if Real.isFinite x then x else failSynAt ("non-finite number: " ^ s, p)
       | NONE => failSynAt ("invalid number: " ^ s, p)
-    end
 
   fun decodeElktWith (lim : GraphIoLimits.limits) (text : string) : elk_node =
     let
@@ -707,7 +767,7 @@ struct
             | SOME (ETokIdent "junctionPoints", _) =>
                 (ignore (nextTok ());
                  ignore (expect (fn ETokColon => true | _ => false, "':'"));
-                 juncRef := !juncRef @ parsePointList [];
+                 juncRef := List.revAppend (parsePointList [], !juncRef);
                  loop ())
             | SOME (ETokIdent "section", _) =>
                 (ignore (nextTok ());
@@ -715,6 +775,7 @@ struct
                    val sid =
                      case peek () of
                        SOME (ETokIdent s, _) => (ignore (nextTok ()); SOME s)
+                     | SOME (ETokString s, _) => (ignore (nextTok ()); SOME s)
                      | _ => NONE
                  in
                    secsRef := parseSectionBlock sid :: !secsRef;
@@ -725,7 +786,7 @@ struct
           loop ();
           {
             x = !xRef, y = !yRef, w = !wRef, h = !hRef,
-            sections = List.rev (!secsRef), junctionPoints = !juncRef
+            sections = List.rev (!secsRef), junctionPoints = List.rev (!juncRef)
           }
         end
 
@@ -797,6 +858,13 @@ struct
                          GraphIoLimits.checkAttrs (lim, !attrCount);
                          optsRef := (k, parsePropertyValue ()) :: !optsRef;
                          loop ())
+                    | SOME (ETokString k, _) =>
+                        (ignore (nextTok ());
+                         ignore (expect (fn ETokColon => true | _ => false, "':'"));
+                         attrCount := !attrCount + 1;
+                         GraphIoLimits.checkAttrs (lim, !attrCount);
+                         optsRef := (k, parsePropertyValue ()) :: !optsRef;
+                         loop ())
                     | SOME (_, p) => failSynAt ("unexpected token in label body", p)
                 in
                   loop ()
@@ -844,6 +912,13 @@ struct
                          end;
                          loop ())
                     | SOME (ETokIdent k, _) =>
+                        (ignore (nextTok ());
+                         ignore (expect (fn ETokColon => true | _ => false, "':'"));
+                         attrCount := !attrCount + 1;
+                         GraphIoLimits.checkAttrs (lim, !attrCount);
+                         optsRef := (k, parsePropertyValue ()) :: !optsRef;
+                         loop ())
+                    | SOME (ETokString k, _) =>
                         (ignore (nextTok ());
                          ignore (expect (fn ETokColon => true | _ => false, "':'"));
                          attrCount := !attrCount + 1;
@@ -909,11 +984,18 @@ struct
                         (ignore (nextTok ());
                          let val ly = parseLayoutBlock (depth + 1)
                          in
-                           secsRef := !secsRef @ #sections ly;
-                           juncRef := !juncRef @ #junctionPoints ly
+                           secsRef := List.revAppend (#sections ly, !secsRef);
+                           juncRef := List.revAppend (#junctionPoints ly, !juncRef)
                          end;
                          loop ())
                     | SOME (ETokIdent k, _) =>
+                        (ignore (nextTok ());
+                         ignore (expect (fn ETokColon => true | _ => false, "':'"));
+                         attrCount := !attrCount + 1;
+                         GraphIoLimits.checkAttrs (lim, !attrCount);
+                         optsRef := (k, parsePropertyValue ()) :: !optsRef;
+                         loop ())
+                    | SOME (ETokString k, _) =>
                         (ignore (nextTok ());
                          ignore (expect (fn ETokColon => true | _ => false, "':'"));
                          attrCount := !attrCount + 1;
@@ -931,8 +1013,8 @@ struct
             sources = srcs,
             targets = dsts,
             labels = List.rev (!lblsRef),
-            sections = !secsRef,
-            junctionPoints = !juncRef,
+            sections = List.rev (!secsRef),
+            junctionPoints = List.rev (!juncRef),
             layoutOptions = List.rev (!optsRef),
             properties = []
           }
@@ -995,6 +1077,13 @@ struct
                  end;
                  loop ())
             | SOME (ETokIdent k, _) =>
+                (ignore (nextTok ());
+                 ignore (expect (fn ETokColon => true | _ => false, "':'"));
+                 attrCount := !attrCount + 1;
+                 GraphIoLimits.checkAttrs (lim, !attrCount);
+                 optsRef := (k, parsePropertyValue ()) :: !optsRef;
+                 loop ())
+            | SOME (ETokString k, _) =>
                 (ignore (nextTok ());
                  ignore (expect (fn ETokColon => true | _ => false, "':'"));
                  attrCount := !attrCount + 1;
@@ -1078,6 +1167,13 @@ struct
         if k <= 0 then () else (CharBuf.pushString (buf, "  "); indent (k - 1))
       fun line (k, s) = (indent k; CharBuf.pushString (buf, s); CharBuf.pushChar (buf, #"\n"))
 
+      fun isReservedKey k =
+        k = "node" orelse k = "edge" orelse k = "port" orelse k = "label" orelse k = "layout"
+
+      fun fmtOptKey k =
+        if not (isReservedKey k) andalso size k > 0 andalso CharVector.all isElktIdentChar k then k
+        else escapeElktString k
+
       fun emitOpts (k, opts) =
         List.app (fn (key, v) =>
           let
@@ -1085,7 +1181,7 @@ struct
               if size v > 0 andalso CharVector.all isElktIdentChar v then v
               else escapeElktString v
           in
-            line (k, key ^ ": " ^ vStr)
+            line (k, fmtOptKey key ^ ": " ^ vStr)
           end) opts
 
       fun emitGeom (k, xOpt, yOpt, wOpt, hOpt) =
@@ -1207,6 +1303,7 @@ struct
       val () = GraphIoLimits.validate lim
       val nodeIndex : int StringTable.table = StringTable.new 64
       val portIndex : (int * string) StringTable.table = StringTable.new 64
+      val qualPortIndex : int StringTable.table = StringTable.new 64
       val nodesArr = DynArray.new (32, ElkNode root)
       val nodeIdsAcc = DynArray.new (32, ("", 0))
       val portOwnersAcc = DynArray.new (32, ("", ""))
@@ -1239,6 +1336,7 @@ struct
           val () = DynArray.push (nodeClusterAcc, myCluster)
           val () = List.app (fn (p : elk_port) =>
             (StringTable.insert (portIndex, #id p, (uid, nid));
+             StringTable.insert (qualPortIndex, nid ^ "." ^ #id p, uid);
              DynArray.push (portOwnersAcc, (#id p, nid)))) (#ports n)
           val () = List.app (fn ch => collectNode (depth + 1, myCluster, ch)) (#children n)
           val () = List.app (fn e =>
@@ -1257,38 +1355,33 @@ struct
         case StringTable.find (nodeIndex, ep) of
           SOME u => u
         | NONE =>
-            (case StringTable.find (portIndex, ep) of
-               SOME (u, _) => u
+            (case StringTable.find (qualPortIndex, ep) of
+               SOME u => u
              | NONE =>
-                 (* Also handle "node.port" qualified ELKT references *)
-                 let
-                   val (pref, _) = Substring.splitl (fn c => c <> #".") (Substring.full ep)
-                   val nodePart = Substring.string pref
-                 in
-                   case StringTable.find (nodeIndex, nodePart) of
-                     SOME u => u
-                   | NONE => failVal ("ELK edge references unknown endpoint: " ^ ep)
-                 end)
+                 (case StringTable.find (portIndex, ep) of
+                    SOME (u, _) => u
+                  | NONE => failVal ("ELK edge references unknown endpoint: " ^ ep)))
 
-      val edgesList =
-        DynArray.foldr (fn (e : elk_edge, acc) =>
+      val expandedCount = ref (IntInf.fromInt 0)
+      val edgesAcc = DynArray.new (32, (0, 0, {id = "", sources = [], targets = [], labels = [], sections = [], junctionPoints = [], layoutOptions = [], properties = []} : elk_edge))
+      val () =
+        DynArray.app (fn (e : elk_edge) =>
           let
-            fun expandSrcs ([], a) = a
-              | expandSrcs (s :: sr, a) =
-                  let
-                    val u = resolveEndpoint s
-                    fun expandDsts ([], b) = expandSrcs (sr, b)
-                      | expandDsts (t :: tr, b) =
-                          let val v = resolveEndpoint t
-                          in expandDsts (tr, (u, v, e) :: b) end
-                  in
-                    expandDsts (#targets e, a)
-                  end
+            val nSrc = IntInf.fromInt (length (#sources e))
+            val nDst = IntInf.fromInt (length (#targets e))
+            val nextTotal = !expandedCount + nSrc * nDst
+            val () = GraphIoLimits.checkEdgesInf (lim, nextTotal)
+            val () = expandedCount := nextTotal
+            val resolvedDsts = map resolveEndpoint (#targets e)
           in
-            expandSrcs (#sources e, acc)
-          end) [] rawEdges
+            List.app (fn s =>
+              let val u = resolveEndpoint s
+              in
+                List.app (fn v => DynArray.push (edgesAcc, (u, v, e))) resolvedDsts
+              end) (#sources e)
+          end) rawEdges
 
-      val () = GraphIoLimits.checkEdges (lim, length edgesList)
+      val edgesList = DynArray.toList edgesAcc
 
       val graph =
         Graph.fromEdgesWithLimits (GraphIoLimits.toGraphLimits lim) GraphCsr.Directed {
@@ -1373,6 +1466,23 @@ struct
               List.rev (Graph.foldNodes (fn (u, _, acc) => mkLeaf u :: acc) [] graph)
             else
               let
+                val usedIds : unit StringTable.table = StringTable.new 64
+                val () =
+                  Graph.foldNodes (fn (u, nl, ()) =>
+                    StringTable.insert (usedIds, #id (nodeInfo (u, nl)), ())) () graph
+                fun freshClusterId (ch : int) : string =
+                  let
+                    val base = "cluster_" ^ Int.toString ch
+                    fun pick k =
+                      let val cand = if k = 0 then base else base ^ "_" ^ Int.toString k
+                      in
+                        case StringTable.find (usedIds, cand) of
+                          NONE => (StringTable.insert (usedIds, cand, ()); cand)
+                        | SOME () => pick (k + 1)
+                      end
+                  in
+                    pick 0
+                  end
                 fun buildCluster (c : GraphHierarchy.cluster_id) : elk_node list =
                   let
                     val direct =
@@ -1382,7 +1492,7 @@ struct
                     val subs =
                       map (fn ch =>
                         ElkNode {
-                          id = "cluster_" ^ Int.toString ch,
+                          id = freshClusterId ch,
                           x = NONE, y = NONE, width = NONE, height = NONE,
                           labels = [], ports = [],
                           children = buildCluster ch,

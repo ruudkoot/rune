@@ -30,12 +30,14 @@ struct
   fun boxArea (b : Geom2d.box) : real =
     Real.max (0.0, #maxX b - #minX b) * Real.max (0.0, #maxY b - #minY b)
 
-  fun boxDistSq ({x, y} : Geom2d.point, {minX, minY, maxX, maxY} : Geom2d.box) : real =
+  fun boxDist ({x, y} : Geom2d.point, {minX, minY, maxX, maxY} : Geom2d.box) : real =
     let
       val dx = if x < minX then minX - x else if x > maxX then x - maxX else 0.0
       val dy = if y < minY then minY - y else if y > maxY then y - maxY else 0.0
     in
-      dx * dx + dy * dy
+      if Real.== (dx, 0.0) then dy
+      else if Real.== (dy, 0.0) then dx
+      else Geom2d.norm (Geom2d.vec (dx, dy))
     end
 
   fun mergeSort (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
@@ -241,6 +243,61 @@ struct
       (com, totalMass, quadOpt)
     end
 
+  fun nodeSummary (QLeaf {com, mass, quad, ...}) = (com, mass, quad)
+    | nodeSummary (QInternal {com, mass, quad, ...}) = (com, mass, quad)
+
+  fun combineChildMoments (quadFlag : bool, children : qnode option list)
+      : (Geom2d.point * real * quad_moment option) option =
+    let
+      fun gather ([], acc) = acc
+        | gather (NONE :: rest, acc) = gather (rest, acc)
+        | gather (SOME n :: rest, acc) = gather (rest, nodeSummary n :: acc)
+      val summaries = gather (children, [])
+      val allSubstantial =
+        List.all (fn (_, m, _) => Real.abs m > 1.0e~30) summaries
+    in
+      if not allSubstantial then NONE
+      else
+        let
+          val (tm, wx, wy) =
+            List.foldl (fn ((p, m, _), (sm, sx, sy)) =>
+              (sm + m, sx + m * #x p, sy + m * #y p)) (0.0, 0.0, 0.0) summaries
+        in
+          if not (Real.isFinite tm andalso Real.isFinite wx andalso Real.isFinite wy)
+             orelse Real.abs tm <= 1.0e~30 then
+            NONE
+          else
+            let
+              val cx = wx / tm
+              val cy = wy / tm
+              val com = Geom2d.pt (cx, cy)
+            in
+              if not quadFlag then SOME (com, tm, NONE)
+              else
+                let
+                  val (qxx, qxy, qyy) =
+                    List.foldl (fn ((p, m, qOpt), (ax, axy, ay)) =>
+                      let
+                        val dx = #x p - cx
+                        val dy = #y p - cy
+                        val (cqx, cqxy, cqy) =
+                          case qOpt of
+                            SOME {qxx = a, qxy = b, qyy = c} => (a, b, c)
+                          | NONE => (0.0, 0.0, 0.0)
+                      in
+                        (ax + cqx + m * dx * dx,
+                         axy + cqxy + m * dx * dy,
+                         ay + cqy + m * dy * dy)
+                      end) (0.0, 0.0, 0.0) summaries
+                in
+                  if Real.isFinite qxx andalso Real.isFinite qxy andalso Real.isFinite qyy then
+                    SOME (com, tm, SOME {qxx = qxx, qxy = qxy, qyy = qyy})
+                  else NONE
+                end
+            end
+        end
+    end
+
   fun buildQNode (quadFlag : bool, cell : Geom2d.box, bs : body list, depth : int) : qnode option =
     case bs of
       [] => NONE
@@ -256,8 +313,8 @@ struct
           in SOME (QLeaf {cell = cell, bodies = bs, com = com, mass = mass, quad = qOpt}) end
         else
           let
-            val midX = 0.5 * (#minX cell + #maxX cell)
-            val midY = 0.5 * (#minY cell + #maxY cell)
+            val midX = 0.5 * #minX cell + 0.5 * #maxX cell
+            val midY = 0.5 * #minY cell + 0.5 * #maxY cell
             val swBox = {minX = #minX cell, minY = #minY cell, maxX = midX, maxY = midY}
             val seBox = {minX = midX, minY = #minY cell, maxX = #maxX cell, maxY = midY}
             val nwBox = {minX = #minX cell, minY = midY, maxX = midX, maxY = #maxY cell}
@@ -280,7 +337,10 @@ struct
             val seN = buildQNode (quadFlag, seBox, seBs, depth + 1)
             val nwN = buildQNode (quadFlag, nwBox, nwBs, depth + 1)
             val neN = buildQNode (quadFlag, neBox, neBs, depth + 1)
-            val (com, mass, qOpt) = computeMoments (quadFlag, bs)
+            val (com, mass, qOpt) =
+              case combineChildMoments (quadFlag, [swN, seN, nwN, neN]) of
+                SOME res => res
+              | NONE => computeMoments (quadFlag, bs)
             val size = Real.max (#maxX cell - #minX cell, #maxY cell - #minY cell)
           in
             SOME (QInternal {
@@ -313,13 +373,26 @@ struct
         Geom2d.EmptyBox => QTree {root = NONE, bounds = Geom2d.EmptyBox, count = 0}
       | Geom2d.Box b =>
           let
-            val dx = #maxX b - #minX b
-            val dy = #maxY b - #minY b
-            val span = Real.max (dx, dy)
-            val half = if span <= 0.0 then 0.5 else 0.5 * span * (1.0 + 1.0e~9)
-            val cx = 0.5 * (#minX b + #maxX b)
-            val cy = 0.5 * (#minY b + #maxY b)
-            val rootCell = {minX = cx - half, minY = cy - half, maxX = cx + half, maxY = cy + half}
+            val halfX = 0.5 * #maxX b - 0.5 * #minX b
+            val halfY = 0.5 * #maxY b - 0.5 * #minY b
+            val half0 = Real.max (halfX, halfY)
+            val half =
+              if half0 <= 0.0 then 0.5
+              else
+                let val h = half0 * (1.0 + 1.0e~9)
+                in if Real.isFinite h then h else half0 end
+            val cx = 0.5 * #minX b + 0.5 * #maxX b
+            val cy = 0.5 * #minY b + 0.5 * #maxY b
+            fun clampFinite x =
+              if Real.isFinite x then x
+              else if x > 0.0 then Real.maxFinite
+              else ~Real.maxFinite
+            val rootCell = {
+              minX = clampFinite (cx - half),
+              minY = clampFinite (cy - half),
+              maxX = clampFinite (cx + half),
+              maxY = clampFinite (cy + half)
+            }
             val root = buildQNode (quadrupole, rootCell, bs, 0)
           in
             QTree {root = root, bounds = bb, count = List.length bs}
@@ -358,8 +431,15 @@ struct
                 val dx = tx - #x com
                 val dy = ty - #y com
                 val d2 = dx * dx + dy * dy
+                val accept =
+                  if theta' <= 0.0 then false
+                  else if Real.isFinite d2 andalso d2 > 0.0 andalso Real.isFinite (size * size) then
+                    size * size < thetaSq * d2
+                  else
+                    let val d = Geom2d.dist (target, com)
+                    in d > 0.0 andalso Real.isFinite size andalso size < theta' * d end
               in
-                if theta' > 0.0 andalso d2 > 0.0 andalso size * size < thetaSq * d2 then
+                if accept then
                   f ({pos = com, mass = mass, distSq = d2 + softSq, quadrupole = quad}, acc)
                 else
                   let
@@ -404,8 +484,8 @@ struct
           let
             val dummyBody : body = {id = 0, pos = Geom2d.origin, mass = 0.0}
             val heap : quad_item min_heap = newHeap (QItemBody dummyBody)
-            fun qcellDist (QLeaf {cell, ...}) = boxDistSq (p, cell)
-              | qcellDist (QInternal {cell, ...}) = boxDistSq (p, cell)
+            fun qcellDist (QLeaf {cell, ...}) = boxDist (p, cell)
+              | qcellDist (QInternal {cell, ...}) = boxDist (p, cell)
             val () = heapPush (heap, qcellDist r, QItemNode r)
 
             fun pushOpt NONE = ()
@@ -416,16 +496,11 @@ struct
               else
                 case heapPop heap of
                   NONE => List.rev acc
-                | SOME (d2, QItemBody b) =>
-                    loop ((b, Math.sqrt d2) :: acc, count + 1)
+                | SOME (d, QItemBody b) =>
+                    loop ((b, d) :: acc, count + 1)
                 | SOME (_, QItemNode (QLeaf {bodies, ...})) =>
                     (List.app (fn (b : body) =>
-                       let
-                         val dx = #x p - #x (#pos b)
-                         val dy = #y p - #y (#pos b)
-                       in
-                         heapPush (heap, dx * dx + dy * dy, QItemBody b)
-                       end) bodies;
+                       heapPush (heap, Geom2d.dist (p, #pos b), QItemBody b)) bodies;
                      loop (acc, count))
                 | SOME (_, QItemNode (QInternal {sw, se, nw, ne, ...})) =>
                     (pushOpt sw; pushOpt se; pushOpt nw; pushOpt ne;
@@ -484,14 +559,14 @@ struct
           val ba = getBox a
           val bb = getBox b
         in
-          Real.compare (#minX ba + #maxX ba, #minX bb + #maxX bb)
+          Real.compare (0.5 * #minX ba + 0.5 * #maxX ba, 0.5 * #minX bb + 0.5 * #maxX bb)
         end
       fun cmpY (a, b) =
         let
           val ba = getBox a
           val bb = getBox b
         in
-          Real.compare (#minY ba + #maxY ba, #minY bb + #maxY bb)
+          Real.compare (0.5 * #minY ba + 0.5 * #maxY ba, 0.5 * #minY bb + 0.5 * #maxY bb)
         end
       val sortedX = mergeSort cmpX items
       val vSlices = chunksOf (sliceCap, sortedX)
@@ -546,13 +621,13 @@ struct
                   val bjBox = getBox (Vector.sub (arr, j))
                   val d = boxArea (Geom2d.unionBox (biBox, bjBox)) - biArea - boxArea bjBox
                 in
-                  if d > bw then inner (j + 1, d, i, j)
+                  if not (Real.isNan d) andalso d > bw then inner (j + 1, d, i, j)
                   else inner (j + 1, bw, wi, wj)
                 end
           in
             inner (i + 1, bestW, bi, bj)
           end
-      val (s1, s2) = findSeeds (0, ~1.0, 0, 1)
+      val (s1, s2) = findSeeds (0, Real.negInf, 0, 1)
       val item1 = Vector.sub (arr, s1)
       val item2 = Vector.sub (arr, s2)
       val rest =
@@ -807,14 +882,13 @@ struct
         NONE => []
       | SOME r =>
           let
-            val r2 = radius * radius
             fun visit (RLeaf (b, entries), acc) =
-                  if boxDistSq (p, b) > r2 then acc
+                  if boxDist (p, b) > radius then acc
                   else
                     List.foldl (fn ((eid, eb), a) =>
-                      if boxDistSq (p, eb) <= r2 then eid :: a else a) acc entries
+                      if boxDist (p, eb) <= radius then eid :: a else a) acc entries
               | visit (RBranch (b, children), acc) =
-                  if boxDistSq (p, b) > r2 then acc
+                  if boxDist (p, b) > radius then acc
                   else List.foldl visit acc children
           in
             List.rev (visit (r, []))
@@ -830,21 +904,21 @@ struct
       | SOME r =>
           let
             val heap : rtree_item min_heap = newHeap (RItemEntry 0)
-            val () = heapPush (heap, boxDistSq (p, rnodeBox r), RItemNode r)
+            val () = heapPush (heap, boxDist (p, rnodeBox r), RItemNode r)
             fun loop (acc, cnt) =
               if cnt >= k then List.rev acc
               else
                 case heapPop heap of
                   NONE => List.rev acc
-                | SOME (d2, RItemEntry eid) =>
-                    loop ((eid, Math.sqrt d2) :: acc, cnt + 1)
+                | SOME (d, RItemEntry eid) =>
+                    loop ((eid, d) :: acc, cnt + 1)
                 | SOME (_, RItemNode (RLeaf (_, entries))) =>
                     (List.app (fn (eid, eb) =>
-                       heapPush (heap, boxDistSq (p, eb), RItemEntry eid)) entries;
+                       heapPush (heap, boxDist (p, eb), RItemEntry eid)) entries;
                      loop (acc, cnt))
                 | SOME (_, RItemNode (RBranch (_, children))) =>
                     (List.app (fn c =>
-                       heapPush (heap, boxDistSq (p, rnodeBox c), RItemNode c)) children;
+                       heapPush (heap, boxDist (p, rnodeBox c), RItemNode c)) children;
                      loop (acc, cnt))
           in
             loop ([], 0)
@@ -863,10 +937,13 @@ struct
     mask : Word32.word,
     buckets : (int * int * Geom2d.box) list array,
     overflow : (int * int * Geom2d.box) list,
-    count : int
+    count : int,
+    seenStamp : int array,
+    epoch : int ref
   }
 
   val maxHashSpanCells = 1024
+  val maxHashEpoch = 1073741820
 
   fun cellRange (invCell : real, lo : real, hi : real) : (int * int) option =
     if not (Real.isFinite invCell) then NONE
@@ -910,7 +987,7 @@ struct
       let
         val n = Vector.length entries
         val invCell = 1.0 / cellSize
-        val numBuckets = nextPow2 (Int.max (16, n * 2), 65536)
+        val numBuckets = nextPow2 (Int.max (16, Int.min (n, 32768) * 2), 65536)
         val mask = Word32.fromInt (numBuckets - 1)
         val buckets = Array.array (numBuckets, [] : (int * int * Geom2d.box) list)
         val overflow = ref ([] : (int * int * Geom2d.box) list)
@@ -967,22 +1044,37 @@ struct
           mask = mask,
           buckets = buckets,
           overflow = List.rev (!overflow),
-          count = !count
+          count = !count,
+          seenStamp = Array.array (!count, 0),
+          epoch = ref 0
         }
       end
 
-  fun queryHashBox (SHash {invCell, mask, buckets, overflow, count, ...}, rawBox) =
+  fun queryHashBox (SHash {invCell, mask, buckets, overflow, count, seenStamp, epoch, ...}, rawBox) =
     if count = 0 orelse not (isFiniteBox rawBox) then []
     else
       let
+        val ep =
+          if !epoch >= maxHashEpoch then
+            let
+              fun clear i =
+                if i >= count then ()
+                else (Array.update (seenStamp, i, 0); clear (i + 1))
+            in
+              clear 0;
+              epoch := 1;
+              1
+            end
+          else
+            let val next = !epoch + 1
+            in epoch := next; next end
         val qbox = normBox rawBox
-        val seen = Array.array (count, false)
         val out = ref ([] : int list)
 
         fun visitList [] = ()
           | visitList ((seq, eid, b) :: rest) =
-              (if not (Array.sub (seen, seq)) andalso boxesOverlap (b, qbox) then
-                 (Array.update (seen, seq, true);
+              (if Array.sub (seenStamp, seq) <> ep andalso boxesOverlap (b, qbox) then
+                 (Array.update (seenStamp, seq, ep);
                   out := eid :: !out)
                else ();
                visitList rest)

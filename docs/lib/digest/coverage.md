@@ -6,14 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`BLAKE2`](sig/BLAKE2.md) | 13 | 13 | 100% | 8 | 8 |
+| [`BLAKE2`](sig/BLAKE2.md) | 14 | 14 | 100% | 9 | 9 |
 | [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) | 9 | 9 | 100% | 9 | 9 |
 | [`DIGEST`](sig/DIGEST.md) | 14 | 14 | 100% | 9 | 9 |
 | [`HKDF`](sig/HKDF.md) | 4 | 4 | 100% | 3 | 3 |
-| [`HMAC`](sig/HMAC.md) | 12 | 12 | 100% | 10 | 10 |
+| [`HMAC`](sig/HMAC.md) | 13 | 13 | 100% | 11 | 11 |
 | [`PBKDF2`](sig/PBKDF2.md) | 1 | 1 | 100% | 1 | 1 |
 | [`XOF`](sig/XOF.md) | 9 | 9 | 100% | 5 | 5 |
-| **all** | 62 | 62 | 100% | 45 | 45 |
+| **all** | 64 | 64 | 100% | 47 | 47 |
 
 ## Members a signature describes
 
@@ -22,12 +22,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-33 structures have a page, with 347 members, of which 347 (100%) are described by a signature.
+33 structures have a page, with 357 members, of which 357 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 14 of them, in [`BLAKE2`](sig/BLAKE2.md) (1), [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) (8), [`DIGEST`](sig/DIGEST.md) (1), [`HKDF`](sig/HKDF.md) (1), [`PBKDF2`](sig/PBKDF2.md) (1), [`XOF`](sig/XOF.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`BLAKE2`](sig/BLAKE2.md) (2), [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) (8), [`DIGEST`](sig/DIGEST.md) (1), [`HKDF`](sig/HKDF.md) (1), [`HMAC`](sig/HMAC.md) (1), [`PBKDF2`](sig/PBKDF2.md) (1), [`XOF`](sig/XOF.md) (2).
 
 ---
 

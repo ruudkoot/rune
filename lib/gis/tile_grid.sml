@@ -180,25 +180,35 @@ struct
       val maxLat = clamp (~maxMercLat, maxMercLat, #maxY b)
       val minLon = clamp (~180.0, 180.0, #minX b)
       val maxLon = clamp (~180.0, 180.0, #maxX b)
-      fun lonToX lon = Int.max (0, Int.min (n - 1, Real.floor ((lon + 180.0) / 360.0 * nf)))
-      fun latToY lat =
+      fun xToLon xf = xf / nf * 360.0 - 180.0
+      fun yToLat yf = Math.atan (sinh (pi * (1.0 - 2.0 * yf / nf))) * radToDeg
+      fun latToYRaw lat =
         let
           val rad = lat * degToRad
           val fy = (1.0 - Math.ln (Math.sin rad / Math.cos rad + 1.0 / Math.cos rad) / pi) * 0.5 * nf
         in
-          Int.max (0, Int.min (n - 1, Real.floor fy))
+          Real.floor (clamp (0.0, nf, fy))
         end
-      val x0 = lonToX minLon
+      val x0Raw = Int.max (0, Int.min (n - 1, Real.floor (clamp (0.0, nf, (minLon + 180.0) / 360.0 * nf))))
+      val x0 =
+        if x0Raw + 1 < n andalso xToLon (Real.fromInt (x0Raw + 1)) <= minLon then x0Raw + 1
+        else x0Raw
+      val x1Raw = Real.floor (clamp (0.0, nf, (maxLon + 180.0) / 360.0 * nf))
       val x1 =
-        let val xRaw = Real.floor ((maxLon + 180.0) / 360.0 * nf)
-        in
-          if Real.== (Real.fromInt xRaw / nf * 360.0 - 180.0, maxLon) andalso xRaw > x0 then
-            Int.max (x0, Int.min (n - 1, xRaw - 1))
-          else
-            Int.max (x0, Int.min (n - 1, xRaw))
-        end
-      val y0 = latToY maxLat
-      val y1 = latToY minLat
+        if x1Raw > x0 andalso xToLon (Real.fromInt x1Raw) >= maxLon then
+          Int.max (x0, Int.min (n - 1, x1Raw - 1))
+        else
+          Int.max (x0, Int.min (n - 1, x1Raw))
+      val y0Raw = Int.max (0, Int.min (n - 1, latToYRaw maxLat))
+      val y0 =
+        if y0Raw + 1 < n andalso yToLat (Real.fromInt (y0Raw + 1)) >= maxLat then y0Raw + 1
+        else y0Raw
+      val y1Raw = latToYRaw minLat
+      val y1 =
+        if y1Raw > y0 andalso yToLat (Real.fromInt y1Raw) <= minLat then
+          Int.max (y0, Int.min (n - 1, y1Raw - 1))
+        else
+          Int.max (y0, Int.min (n - 1, y1Raw))
       val cols = IntInf.fromInt (x1 - x0 + 1)
       val rows = IntInf.fromInt (y1 - y0 + 1)
       val total = IntInf.* (cols, rows)
@@ -395,29 +405,33 @@ struct
           else if n - sep - 1 = 1 then false
           else
             let
-              (* Strip separator and check prefix padding + suffix *)
-              fun checkBefore (i, sawZero) =
-                if i >= sep then true
+              (* Strip separator and check prefix padding (even-aligned pairs only) + suffix *)
+              fun checkBefore (i, sawZero) : bool option =
+                if i >= sep then SOME sawZero
                 else
                   let val ch = String.sub (s, i)
                   in
                     if ch = #"0" then
-                      if i = 0 orelse sep < olcSeparatorPos then false
+                      if sep < olcSeparatorPos then NONE
+                      else if not sawZero andalso (i < 2 orelse i mod 2 <> 0) then NONE
                       else checkBefore (i + 1, true)
-                    else if sawZero then false
+                    else if sawZero then NONE
                     else if olcIndex ch >= 0 then checkBefore (i + 1, false)
-                    else false
+                    else NONE
                   end
               fun checkAfter i =
                 if i >= n then true
                 else if olcIndex (String.sub (s, i)) >= 0 then checkAfter (i + 1)
                 else false
-              val digitCount =
-                if sep = olcSeparatorPos then n - 1
-                else n - 1
+              val digitCount = n - 1
             in
               digitCount >= 2 andalso (n - sep - 1) <= olcMaxDigitCount - olcSeparatorPos
-              andalso checkBefore (0, false) andalso checkAfter (sep + 1)
+              andalso
+              (case checkBefore (0, false) of
+                 NONE => false
+               | SOME sawZero =>
+                   if sawZero andalso sep <> n - 1 then false
+                   else checkAfter (sep + 1))
               andalso
               (if sep = 0 andalso n - 1 < 2 then false else true)
             end
@@ -637,26 +651,22 @@ struct
     end
 
   fun utmParams (zone, isNorth) =
-    let
-      val p0 = C.defaultProjParams
-    in
-      {
-        lat0Deg = 0.0,
-        lon0Deg = Real.fromInt (zone - 1) * 6.0 - 177.0,
-        lat1Deg = 0.0,
-        lat2Deg = 0.0,
-        k0 = 0.9996,
-        x0 = 500000.0,
-        y0 = if isNorth then 0.0 else 10000000.0,
-        aziDeg = 0.0,
-        rectifiedGridAngleDeg = 0.0,
-        heightMeters = 0.0,
-        south = not isNorth,
-        zone = SOME zone,
-        noUoff = false,
-        sweep = NONE
-      }
-    end
+    {
+      lat0Deg = 0.0,
+      lon0Deg = Real.fromInt (zone - 1) * 6.0 - 177.0,
+      lat1Deg = 0.0,
+      lat2Deg = 0.0,
+      k0 = 0.9996,
+      x0 = 500000.0,
+      y0 = if isNorth then 0.0 else 10000000.0,
+      aziDeg = 0.0,
+      rectifiedGridAngleDeg = 0.0,
+      heightMeters = 0.0,
+      south = not isNorth,
+      zone = SOME zone,
+      noUoff = false,
+      sweep = NONE
+    }
 
   fun upsParams isNorth =
     {
@@ -694,13 +704,13 @@ struct
       loop (p, 1)
     end
 
-  fun formatMgrsDigits (precision, easting, northing) =
+  fun formatMgrsDigitsFromMeters (precision, eMeters, nMeters) =
     if precision = 0 then ""
     else
       let
         val divFactor = pow10Int (5 - precision)
-        val eRem = Real.floor (Real.rem (easting, 100000.0)) div divFactor
-        val nRem = Real.floor (Real.rem (northing, 100000.0)) div divFactor
+        val eRem = (eMeters mod 100000) div divFactor
+        val nRem = (nMeters mod 100000) div divFactor
         val modLim = pow10Int precision
       in
         padDigits (precision, eRem mod modLim) ^ padDigits (precision, nRem mod modLim)
@@ -726,11 +736,19 @@ struct
           val isNorth = latDeg >= 84.0
           val (easting, northing) =
             P.forward (D.wgs84, C.PolarStereographic, upsParams isNorth) (lon, latDeg)
-          val col = Real.floor (easting / 100000.0)
-          val row = Real.floor (northing / 100000.0)
+          val _ =
+            if Real.isFinite easting andalso Real.isFinite northing
+               andalso easting >= 0.0 andalso easting < 4000000.0
+               andalso northing >= 0.0 andalso northing < 4000000.0
+            then ()
+            else failCell "UPS coordinate out of MGRS grid"
+          val eMeters = Real.floor easting
+          val nMeters = Real.floor northing
+          val col = eMeters div 100000
+          val row = nMeters div 100000
           val zoneChar =
-            if isNorth then (if easting < 2000000.0 then #"Y" else #"Z")
-            else (if easting < 2000000.0 then #"A" else #"B")
+            if isNorth then (if eMeters < 2000000 then #"Y" else #"Z")
+            else (if eMeters < 2000000 then #"A" else #"B")
           val (colChar, rowChar) =
             if isNorth then
               let
@@ -754,7 +772,7 @@ struct
               end
         in
           String.str zoneChar ^ String.str colChar ^ String.str rowChar ^
-          formatMgrsDigits (precision, easting, northing)
+          formatMgrsDigitsFromMeters (precision, eMeters, nMeters)
         end
       else
         let
@@ -764,8 +782,16 @@ struct
           val (easting, northing0) =
             P.forward (D.wgs84, C.TransverseMercator, utmParams (zone, isNorth)) (lon, latDeg)
           val northing = if northing0 < 0.0 then 0.0 else northing0
-          val col = Real.floor (easting / 100000.0)
-          val row = (Real.floor (northing / 100000.0)) mod 20
+          val _ =
+            if Real.isFinite easting andalso Real.isFinite northing
+               andalso easting >= 100000.0 andalso easting < 900000.0
+               andalso northing >= 0.0 andalso northing <= 10000000.0
+            then ()
+            else failCell "UTM easting out of 100km column range"
+          val eMeters = Real.floor easting
+          val nMeters = Real.floor northing
+          val col = eMeters div 100000
+          val row = (nMeters div 100000) mod 20
           val colSet = Vector.sub (utmColSets, zone mod 3)
           val rowAlphabet = if zone mod 2 = 1 then utmRowOdd else utmRowEven
           val ci = col - 1
@@ -777,7 +803,7 @@ struct
           val rowChar = String.sub (rowAlphabet, row)
         in
           padDigits (2, zone) ^ String.str band ^ String.str colChar ^ String.str rowChar ^
-          formatMgrsDigits (precision, easting, northing)
+          formatMgrsDigitsFromMeters (precision, eMeters, nMeters)
         end
     end
 
@@ -790,28 +816,40 @@ struct
     in
       if zone = 0 then
         let
+          val _ =
+            if easting >= 0.0 andalso easting < 4000000.0
+               andalso northing >= 0.0 andalso northing < 4000000.0
+            then ()
+            else failCell "UPS coordinates out of MGRS grid bounds"
           val (lon, lat) = P.inverseProj (D.wgs84, C.PolarStereographic, upsParams isNorth) (easting, northing)
         in
           encodeMgrs precision (lon, lat)
         end
       else if zone >= 1 andalso zone <= 60 then
         let
+          val _ =
+            if easting >= 100000.0 andalso easting < 900000.0
+               andalso northing >= 0.0 andalso northing <= 10000000.0
+            then ()
+            else failCell "UTM coordinates out of MGRS grid bounds"
           val (lon, lat) = P.inverseProj (D.wgs84, C.TransverseMercator, utmParams (zone, isNorth)) (easting, northing)
           val band = latToBand lat
-          val col = Real.floor (easting / 100000.0)
-          val row = (Real.floor (northing / 100000.0)) mod 20
+          val eMeters = Real.floor easting
+          val nMeters = Real.floor northing
+          val col = eMeters div 100000
+          val row = (nMeters div 100000) mod 20
           val colSet = Vector.sub (utmColSets, zone mod 3)
           val rowAlphabet = if zone mod 2 = 1 then utmRowOdd else utmRowEven
           val ci = col - 1
           val _ =
-            if ci < 0 orelse ci >= 8 orelse northing < 0.0 then
+            if ci < 0 orelse ci >= 8 then
               failCell "UTM coordinates out of MGRS grid bounds"
             else ()
         in
           padDigits (2, zone) ^ String.str band ^
           String.str (String.sub (colSet, ci)) ^
           String.str (String.sub (rowAlphabet, row)) ^
-          formatMgrsDigits (precision, easting, northing)
+          formatMgrsDigitsFromMeters (precision, eMeters, nMeters)
         end
       else
         failCell ("invalid UTM zone (expected 0 for UPS or 1..60): " ^ Int.toString zone)
@@ -946,11 +984,6 @@ struct
               SOME i => i
             | NONE => failCell ("invalid MGRS row letter: " ^ String.str rowChar)
           val eastBase = Real.fromInt colIdx * 100000.0 + Real.fromInt (eDig * scale)
-          val cmLon = Real.fromInt (zone - 1) * 6.0 - 177.0
-          val (_, bandMinN) =
-            P.forward (D.wgs84, C.TransverseMercator, utmParams (zone, isNorth)) (cmLon, minBandLat)
-          val (_, bandMaxN) =
-            P.forward (D.wgs84, C.TransverseMercator, utmParams (zone, isNorth)) (cmLon, maxBandLat)
           val rowOffset = Real.fromInt rowMod20 * 100000.0 + Real.fromInt (nDig * scale)
           (* Select the 2,000,000 m cycle that places the northing inside the latitude band *)
           fun pickCycle (k, bestN, bestErr) =
@@ -971,7 +1004,6 @@ struct
                 if err < bestErr then pickCycle (k + 1, candN, err)
                 else pickCycle (k + 1, bestN, bestErr)
               end
-          val _ = ignore (bandMinN, bandMaxN)
           val northBase = pickCycle (0, rowOffset, 1.0e30)
           val cellM = Real.fromInt scale
         in

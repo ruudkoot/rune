@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `CryptoError`: [`newTraditionalDecryptor`](sig/ZIP_CRYPTO.md#val-newtraditionaldecryptor) of ZIP_CRYPTO, [`newAesDecryptor`](sig/ZIP_CRYPTO.md#val-newaesdecryptor) of ZIP_CRYPTO, [`verifyAuthTag`](sig/ZIP_CRYPTO.md#val-verifyauthtag) of ZIP_CRYPTO
+- `CryptoError`: [`newTraditionalDecryptor`](sig/ZIP_CRYPTO.md#val-newtraditionaldecryptor) of ZIP_CRYPTO, [`newAesDecryptor`](sig/ZIP_CRYPTO.md#val-newaesdecryptor) of ZIP_CRYPTO, [`verifyAuthTag`](sig/ZIP_CRYPTO.md#val-verifyauthtag) of ZIP_CRYPTO, [`preverifyAesAuthTag`](sig/ZIP_CRYPTO.md#val-preverifyaesauthtag) of ZIP_CRYPTO
 - `Subscript`: [`entryAt`](sig/ZIP.md#val-entryat) of ZIP
 
 ---

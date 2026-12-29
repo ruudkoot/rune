@@ -371,6 +371,10 @@ struct
       else if bsz = 1 then buildJacobi (dt, ncsr)
       else
         let
+          val maxSz = Int.min (n, bsz)
+          val _ =
+            if isCpx then S.validateDenseBytes L.default D.c128 (maxSz, maxSz)
+            else S.validateDenseBytes L.default D.f64 (maxSz, maxSz)
           val numBlocks = (n + bsz - 1) div bsz
         in
           case ncsr of
@@ -410,8 +414,9 @@ struct
                       handle TensorError.TensorError _ =>
                         let
                           val eyeM = T.eye D.f64 {rows = sz, cols = sz, k = 0}
+                          val blkScale = Real.max (1.0, T.item (T.norm {kind = T.NormInf, axes = NONE, keepdims = false} mat))
                         in
-                          Lapack.inv (T.add (mat, T.mul (T.scalar D.f64 1.0e~12, eyeM)))
+                          Lapack.inv (T.add (mat, T.mul (T.scalar D.f64 (1.0e~12 * blkScale), eyeM)))
                           handle TensorError.TensorError _ => eyeM
                         end
                   in
@@ -489,8 +494,9 @@ struct
                       handle TensorError.TensorError _ =>
                         let
                           val eyeM = T.eye D.c128 {rows = sz, cols = sz, k = 0}
+                          val blkScale = Real.max (1.0, T.item (T.norm {kind = T.NormInf, axes = NONE, keepdims = false} mat))
                         in
-                          Lapack.inv (T.add (mat, T.mul (T.scalar D.c128 {re = 1.0e~12, im = 0.0}, eyeM)))
+                          Lapack.inv (T.add (mat, T.mul (T.scalar D.c128 {re = 1.0e~12 * blkScale, im = 0.0}, eyeM)))
                           handle TensorError.TensorError _ => eyeM
                         end
                   in
@@ -674,8 +680,44 @@ struct
               in
                 RealArray.vector y
               end
+
+            fun ssorAdj (rv : RealVector.vector) : RealVector.vector =
+              let
+                (* Solve (D + omega U)^T w = omega r via column-oriented forward sweep *)
+                val w = RealArray.array (n, 0.0)
+                val () = RealArray.copyVec {src = rv, dst = w, di = 0}
+                fun fwdUT i =
+                  if i >= n then ()
+                  else
+                    let
+                      val wi = omega * RealArray.sub (w, i) / RealVector.sub (diagV, i)
+                      val () = RealArray.update (w, i, wi)
+                      val s = Vector.sub (rp, i)
+                      val e = Vector.sub (rp, i + 1)
+                      val dp = Vector.sub (diagPos, i)
+                      val uStart = if dp >= 0 then dp + 1 else s
+                      fun updUpper k =
+                        if k >= e then ()
+                        else
+                          let val c = Vector.sub (ci, k)
+                          in
+                            if c > i then
+                              RealArray.update (w, c, RealArray.sub (w, c) - RealVector.sub (vals, k) * wi)
+                            else ();
+                            updUpper (k + 1)
+                          end
+                    in
+                      updUpper uStart;
+                      fwdUT (i + 1)
+                    end
+                val () = fwdUT 0
+                val scaleW = (2.0 - omega) / omega
+                val rhs = RealVector.tabulate (n, fn i => scaleW * RealVector.sub (diagV, i) * RealArray.sub (w, i))
+              in
+                sorFwdAdj rhs
+              end
           in
-            if isSsor then mkOpFromRealFns (dt, n, ssorApply, ssorApply)
+            if isSsor then mkOpFromRealFns (dt, n, ssorApply, ssorAdj)
             else mkOpFromRealFns (dt, n, sorFwd, sorFwdAdj)
           end
       | CsrCpx {n, rp, ci, vals} =>
@@ -837,8 +879,65 @@ struct
               in
                 RealArray.vector y
               end
+
+            fun ssorAdj (rv : RealVector.vector) : RealVector.vector =
+              let
+                (* Solve (D^H + omega U^H) w = omega r via column-oriented forward sweep *)
+                val w = RealArray.array (2 * n, 0.0)
+                val () = RealArray.copyVec {src = rv, dst = w, di = 0}
+                fun fwdUH i =
+                  if i >= n then ()
+                  else
+                    let
+                      val (wr, wi) = cDiv (omega * RealArray.sub (w, 2 * i),
+                                           omega * RealArray.sub (w, 2 * i + 1),
+                                           RealVector.sub (dRe, i), ~(RealVector.sub (dIm, i)))
+                      val () = RealArray.update (w, 2 * i, wr)
+                      val () = RealArray.update (w, 2 * i + 1, wi)
+                      val s = Vector.sub (rp, i)
+                      val e = Vector.sub (rp, i + 1)
+                      fun updUpper k =
+                        if k >= e then ()
+                        else
+                          let val c = Vector.sub (ci, k)
+                          in
+                            if c > i then
+                              let
+                                val vr = RealVector.sub (vals, 2 * k)
+                                val vi = ~(RealVector.sub (vals, 2 * k + 1))
+                              in
+                                RealArray.update (w, 2 * c, RealArray.sub (w, 2 * c) - (vr * wr - vi * wi));
+                                RealArray.update (w, 2 * c + 1, RealArray.sub (w, 2 * c + 1) - (vr * wi + vi * wr))
+                              end
+                            else ();
+                            updUpper (k + 1)
+                          end
+                    in
+                      updUpper s;
+                      fwdUH (i + 1)
+                    end
+                val () = fwdUH 0
+                val scaleW = (2.0 - omega) / omega
+                val rhs = RealArray.array (2 * n, 0.0)
+                fun fillRhs i =
+                  if i >= n then ()
+                  else
+                    let
+                      val dr = RealVector.sub (dRe, i)
+                      val di = ~(RealVector.sub (dIm, i))
+                      val wr = RealArray.sub (w, 2 * i)
+                      val wi = RealArray.sub (w, 2 * i + 1)
+                    in
+                      RealArray.update (rhs, 2 * i, scaleW * (dr * wr - di * wi));
+                      RealArray.update (rhs, 2 * i + 1, scaleW * (dr * wi + di * wr));
+                      fillRhs (i + 1)
+                    end
+                val () = fillRhs 0
+              in
+                sorFwdAdj (RealArray.vector rhs)
+              end
           in
-            if isSsor then mkOpFromCpxFns (dt, n, ssorApply, ssorApply)
+            if isSsor then mkOpFromCpxFns (dt, n, ssorApply, ssorAdj)
             else mkOpFromCpxFns (dt, n, sorFwd, sorFwdAdj)
           end
     end
@@ -1052,99 +1151,153 @@ struct
             let
               val (lRp, lCi, aLowV, diagA) = extractLowerCsrReal (n, rp, ci, vals)
               val lNnz = RealVector.length aLowV
-              val lVal = RealArray.array (lNnz, 0.0)
-              val lDiag = RealArray.array (n, 0.0)
-              val rowWork = RealArray.array (n, 0.0)
-              val inPat = Array.array (n, ~1)
-              val lCols = Array.array (n, [] : (int * real) list)
-
-              fun tryFactor (shift : real) : bool =
+              (* Build lower-triangle CSC once for column-oriented right-looking IC(0)/MIC(0) *)
+              val colCnt = Array.array (n, 0)
+              val () =
                 let
-                  val () = RealArray.copyVec {src = aLowV, dst = lVal, di = 0}
-                  val () = if isMic then Array.modify (fn _ => []) lCols else ()
-                  fun rowLoop i =
-                    if i >= n then true
+                  fun cnt k =
+                    if k >= lNnz then ()
+                    else
+                      let val c = Vector.sub (lCi, k)
+                      in Array.update (colCnt, c, Array.sub (colCnt, c) + 1); cnt (k + 1) end
+                in cnt 0 end
+              val cPtrArr = Array.array (n + 1, 0)
+              val () =
+                let
+                  fun pref (c, acc) =
+                    if c >= n then Array.update (cPtrArr, n, acc)
+                    else (Array.update (cPtrArr, c, acc); pref (c + 1, acc + Array.sub (colCnt, c)))
+                in pref (0, 0) end
+              val cPtr = Array.vector cPtrArr
+              val curPos = Array.tabulate (n, fn c => Vector.sub (cPtr, c))
+              val rIdxArr = Array.array (lNnz, 0)
+              val cscToCsrArr = Array.array (lNnz, 0)
+              val cValInitArr = RealArray.array (lNnz, 0.0)
+              val () =
+                let
+                  fun fillRow i =
+                    if i >= n then ()
                     else
                       let
                         val s = Vector.sub (lRp, i)
                         val e = Vector.sub (lRp, i + 1)
-                        fun markPat k =
-                          if k >= e then ()
-                          else
-                            let val c = Vector.sub (lCi, k)
-                            in
-                              Array.update (inPat, c, i);
-                              RealArray.update (rowWork, c, RealVector.sub (aLowV, k));
-                              markPat (k + 1)
-                            end
-                        val () = markPat s
-                        fun colLoop k =
+                        fun lp k =
                           if k >= e then ()
                           else
                             let
-                              val j = Vector.sub (lCi, k)
-                              val js = Vector.sub (lRp, j)
-                              val je = Vector.sub (lRp, j + 1)
-                              val aij = RealArray.sub (rowWork, j)
-                              fun dotK (p, q, acc) =
-                                if p >= k orelse q >= je then acc
-                                else
-                                  let
-                                    val cp = Vector.sub (lCi, p)
-                                    val cq = Vector.sub (lCi, q)
-                                  in
-                                    if cp = cq then
-                                      dotK (p + 1, q + 1,
-                                        acc + RealArray.sub (lVal, p) * RealArray.sub (lVal, q))
-                                    else if cp < cq then dotK (p + 1, q, acc)
-                                    else dotK (p, q + 1, acc)
-                                  end
-                              val lij = (aij - dotK (s, js, 0.0)) / RealArray.sub (lDiag, j)
+                              val c = Vector.sub (lCi, k)
+                              val p = Array.sub (curPos, c)
                             in
-                              RealArray.update (lVal, k, lij);
-                              RealArray.update (rowWork, j, lij);
-                              colLoop (k + 1)
+                              Array.update (curPos, c, p + 1);
+                              Array.update (rIdxArr, p, i);
+                              Array.update (cscToCsrArr, p, k);
+                              RealArray.update (cValInitArr, p, RealVector.sub (aLowV, k));
+                              lp (k + 1)
                             end
-                        val () = colLoop s
-                        val droppedSum =
-                          if isMic then
-                            let
-                              val accRef = ref 0.0
-                              fun scanK k =
-                                if k >= e then ()
-                                else
-                                  let
-                                    val c = Vector.sub (lCi, k)
-                                    val lic = RealArray.sub (lVal, k)
-                                  in
-                                    List.app (fn (j, ljc) =>
-                                      if j < i andalso Array.sub (inPat, j) <> i then
-                                        accRef := !accRef + lic * ljc
-                                      else ()) (Array.sub (lCols, c));
-                                    Array.update (lCols, c, (i, lic) :: Array.sub (lCols, c));
-                                    scanK (k + 1)
-                                  end
-                              val () = scanK s
-                            in
-                              !accRef
-                            end
-                          else 0.0
-                        fun sumSq (k, acc) =
-                          if k >= e then acc
-                          else
-                            let val v = RealArray.sub (lVal, k)
-                            in sumSq (k + 1, acc + v * v) end
-                        val aii = RealVector.sub (diagA, i)
-                        val diagBase = aii + shift * Real.max (1.0, Real.abs aii) - droppedSum
-                        val d = diagBase - sumSq (s, 0.0)
-                      in
-                        if not (Real.isFinite d) orelse d <= 1.0e~15 then false
+                      in lp s; fillRow (i + 1) end
+                in fillRow 0 end
+              val rIdx = Array.vector rIdxArr
+              val cscToCsr = Array.vector cscToCsrArr
+              val cValInit = RealArray.vector cValInitArr
+
+              val cVal = RealArray.array (lNnz, 0.0)
+              val lVal = RealArray.array (lNnz, 0.0)
+              val diagWork = RealArray.array (n, 0.0)
+              val lDiag = RealArray.array (n, 0.0)
+              val colPos = Array.array (n, ~1)
+
+              fun tryFactor (shift : real) : bool =
+                let
+                  val () = RealArray.copyVec {src = cValInit, dst = cVal, di = 0}
+                  val () =
+                    let
+                      fun initD i =
+                        if i >= n then ()
                         else
-                          (RealArray.update (lDiag, i, Math.sqrt d);
-                           rowLoop (i + 1))
+                          let val aii = RealVector.sub (diagA, i)
+                          in
+                            RealArray.update (diagWork, i, aii + shift * Real.max (1.0, Real.abs aii));
+                            initD (i + 1)
+                          end
+                    in initD 0 end
+                  fun colLoop c =
+                    if c >= n then true
+                    else
+                      let
+                        val dc = RealArray.sub (diagWork, c)
+                      in
+                        if not (Real.isFinite dc) orelse dc <= 1.0e~15 then false
+                        else
+                          let
+                            val ld = Math.sqrt dc
+                            val () = RealArray.update (lDiag, c, ld)
+                            val cs = Vector.sub (cPtr, c)
+                            val ce = Vector.sub (cPtr, c + 1)
+                            fun scaleCol p =
+                              if p >= ce then ()
+                              else
+                                let
+                                  val i = Vector.sub (rIdx, p)
+                                  val lic = RealArray.sub (cVal, p) / ld
+                                in
+                                  RealArray.update (cVal, p, lic);
+                                  RealArray.update (diagWork, i, RealArray.sub (diagWork, i) - lic * lic);
+                                  scaleCol (p + 1)
+                                end
+                            val () = scaleCol cs
+                            fun outerP p =
+                              if p >= ce then ()
+                              else
+                                let
+                                  val j = Vector.sub (rIdx, p)
+                                  val ljc = RealArray.sub (cVal, p)
+                                  val js = Vector.sub (cPtr, j)
+                                  val je = Vector.sub (cPtr, j + 1)
+                                  fun markJ u =
+                                    if u >= je then ()
+                                    else (Array.update (colPos, Vector.sub (rIdx, u), u); markJ (u + 1))
+                                  fun unmarkJ u =
+                                    if u >= je then ()
+                                    else (Array.update (colPos, Vector.sub (rIdx, u), ~1); unmarkJ (u + 1))
+                                  val () = markJ js
+                                  fun innerQ q =
+                                    if q >= ce then ()
+                                    else
+                                      let
+                                        val i = Vector.sub (rIdx, q)
+                                        val prod = RealArray.sub (cVal, q) * ljc
+                                        val pos = Array.sub (colPos, i)
+                                      in
+                                        if pos >= 0 then
+                                          RealArray.update (cVal, pos, RealArray.sub (cVal, pos) - prod)
+                                        else if isMic then
+                                          (RealArray.update (diagWork, i, RealArray.sub (diagWork, i) - prod);
+                                           RealArray.update (diagWork, j, RealArray.sub (diagWork, j) - prod))
+                                        else ();
+                                        innerQ (q + 1)
+                                      end
+                                in
+                                  innerQ (p + 1);
+                                  unmarkJ js;
+                                  outerP (p + 1)
+                                end
+                          in
+                            outerP cs;
+                            colLoop (c + 1)
+                          end
                       end
                 in
-                  rowLoop 0
+                  if colLoop 0 then
+                    let
+                      fun scatterBack p =
+                        if p >= lNnz then ()
+                        else (RealArray.update (lVal, Vector.sub (cscToCsr, p), RealArray.sub (cVal, p));
+                              scatterBack (p + 1))
+                    in
+                      scatterBack 0;
+                      true
+                    end
+                  else false
                 end
 
               fun factorWithShift (attempt, shift) =
@@ -1170,105 +1323,165 @@ struct
             let
               val (lRp, lCi, aLowV, diagA) = extractLowerCsrCpx (n, rp, ci, vals)
               val lNnz = RealVector.length aLowV div 2
-              val lVal = RealArray.array (2 * lNnz, 0.0)
-              val lDiag = RealArray.array (n, 0.0)
-              val inPat = Array.array (n, ~1)
-              val lCols = Array.array (n, [] : (int * real * real) list)
-
-              fun tryFactor (shift : real) : bool =
+              val colCnt = Array.array (n, 0)
+              val () =
                 let
-                  val () = RealArray.copyVec {src = aLowV, dst = lVal, di = 0}
-                  val () = if isMic then Array.modify (fn _ => []) lCols else ()
-                  fun rowLoop i =
-                    if i >= n then true
+                  fun cnt k =
+                    if k >= lNnz then ()
+                    else
+                      let val c = Vector.sub (lCi, k)
+                      in Array.update (colCnt, c, Array.sub (colCnt, c) + 1); cnt (k + 1) end
+                in cnt 0 end
+              val cPtrArr = Array.array (n + 1, 0)
+              val () =
+                let
+                  fun pref (c, acc) =
+                    if c >= n then Array.update (cPtrArr, n, acc)
+                    else (Array.update (cPtrArr, c, acc); pref (c + 1, acc + Array.sub (colCnt, c)))
+                in pref (0, 0) end
+              val cPtr = Array.vector cPtrArr
+              val curPos = Array.tabulate (n, fn c => Vector.sub (cPtr, c))
+              val rIdxArr = Array.array (lNnz, 0)
+              val cscToCsrArr = Array.array (lNnz, 0)
+              val cValInitArr = RealArray.array (2 * lNnz, 0.0)
+              val () =
+                let
+                  fun fillRow i =
+                    if i >= n then ()
                     else
                       let
                         val s = Vector.sub (lRp, i)
                         val e = Vector.sub (lRp, i + 1)
-                        fun markPat k =
-                          if k >= e then ()
-                          else (Array.update (inPat, Vector.sub (lCi, k), i); markPat (k + 1))
-                        val () = if isMic then markPat s else ()
-                        fun colLoop k =
+                        fun lp k =
                           if k >= e then ()
                           else
                             let
-                              val j = Vector.sub (lCi, k)
-                              val js = Vector.sub (lRp, j)
-                              val je = Vector.sub (lRp, j + 1)
-                              val aijR = RealVector.sub (aLowV, 2 * k)
-                              val aijI = RealVector.sub (aLowV, 2 * k + 1)
-                              fun dotK (p, q, ar, ai) =
-                                if p >= k orelse q >= je then (ar, ai)
-                                else
-                                  let
-                                    val cp = Vector.sub (lCi, p)
-                                    val cq = Vector.sub (lCi, q)
-                                  in
-                                    if cp = cq then
-                                      let
-                                        val lr = RealArray.sub (lVal, 2 * p)
-                                        val li = RealArray.sub (lVal, 2 * p + 1)
-                                        val kr = RealArray.sub (lVal, 2 * q)
-                                        val ki = ~(RealArray.sub (lVal, 2 * q + 1))
-                                      in
-                                        dotK (p + 1, q + 1, ar + lr * kr - li * ki, ai + lr * ki + li * kr)
-                                      end
-                                    else if cp < cq then dotK (p + 1, q, ar, ai)
-                                    else dotK (p, q + 1, ar, ai)
-                                  end
-                              val (dr, di) = dotK (s, js, 0.0, 0.0)
-                              val dj = RealArray.sub (lDiag, j)
+                              val c = Vector.sub (lCi, k)
+                              val p = Array.sub (curPos, c)
                             in
-                              RealArray.update (lVal, 2 * k, (aijR - dr) / dj);
-                              RealArray.update (lVal, 2 * k + 1, (aijI - di) / dj);
-                              colLoop (k + 1)
+                              Array.update (curPos, c, p + 1);
+                              Array.update (rIdxArr, p, i);
+                              Array.update (cscToCsrArr, p, k);
+                              RealArray.update (cValInitArr, 2 * p, RealVector.sub (aLowV, 2 * k));
+                              RealArray.update (cValInitArr, 2 * p + 1, RealVector.sub (aLowV, 2 * k + 1));
+                              lp (k + 1)
                             end
-                        val () = colLoop s
-                        val droppedSum =
-                          if isMic then
-                            let
-                              val accRef = ref 0.0
-                              fun scanK k =
-                                if k >= e then ()
-                                else
-                                  let
-                                    val c = Vector.sub (lCi, k)
-                                    val licR = RealArray.sub (lVal, 2 * k)
-                                    val licI = RealArray.sub (lVal, 2 * k + 1)
-                                  in
-                                    List.app (fn (j, ljcR, ljcI) =>
-                                      if j < i andalso Array.sub (inPat, j) <> i then
-                                        accRef := !accRef + (licR * ljcR + licI * ljcI)
-                                      else ()) (Array.sub (lCols, c));
-                                    Array.update (lCols, c, (i, licR, licI) :: Array.sub (lCols, c));
-                                    scanK (k + 1)
-                                  end
-                              val () = scanK s
-                            in
-                              !accRef
-                            end
-                          else 0.0
-                        fun sumSq (k, acc) =
-                          if k >= e then acc
-                          else
-                            let
-                              val vr = RealArray.sub (lVal, 2 * k)
-                              val vi = RealArray.sub (lVal, 2 * k + 1)
-                            in
-                              sumSq (k + 1, acc + vr * vr + vi * vi)
-                            end
-                        val aii = RealVector.sub (diagA, i)
-                        val diagBase = aii + shift * Real.max (1.0, Real.abs aii) - droppedSum
-                        val d = diagBase - sumSq (s, 0.0)
-                      in
-                        if not (Real.isFinite d) orelse d <= 1.0e~15 then false
+                      in lp s; fillRow (i + 1) end
+                in fillRow 0 end
+              val rIdx = Array.vector rIdxArr
+              val cscToCsr = Array.vector cscToCsrArr
+              val cValInit = RealArray.vector cValInitArr
+
+              val cVal = RealArray.array (2 * lNnz, 0.0)
+              val lVal = RealArray.array (2 * lNnz, 0.0)
+              val diagWork = RealArray.array (n, 0.0)
+              val lDiag = RealArray.array (n, 0.0)
+              val colPos = Array.array (n, ~1)
+
+              fun tryFactor (shift : real) : bool =
+                let
+                  val () = RealArray.copyVec {src = cValInit, dst = cVal, di = 0}
+                  val () =
+                    let
+                      fun initD i =
+                        if i >= n then ()
                         else
-                          (RealArray.update (lDiag, i, Math.sqrt d);
-                           rowLoop (i + 1))
+                          let val aii = RealVector.sub (diagA, i)
+                          in
+                            RealArray.update (diagWork, i, aii + shift * Real.max (1.0, Real.abs aii));
+                            initD (i + 1)
+                          end
+                    in initD 0 end
+                  fun colLoop c =
+                    if c >= n then true
+                    else
+                      let
+                        val dc = RealArray.sub (diagWork, c)
+                      in
+                        if not (Real.isFinite dc) orelse dc <= 1.0e~15 then false
+                        else
+                          let
+                            val ld = Math.sqrt dc
+                            val () = RealArray.update (lDiag, c, ld)
+                            val cs = Vector.sub (cPtr, c)
+                            val ce = Vector.sub (cPtr, c + 1)
+                            fun scaleCol p =
+                              if p >= ce then ()
+                              else
+                                let
+                                  val i = Vector.sub (rIdx, p)
+                                  val lr = RealArray.sub (cVal, 2 * p) / ld
+                                  val li = RealArray.sub (cVal, 2 * p + 1) / ld
+                                in
+                                  RealArray.update (cVal, 2 * p, lr);
+                                  RealArray.update (cVal, 2 * p + 1, li);
+                                  RealArray.update (diagWork, i, RealArray.sub (diagWork, i) - (lr * lr + li * li));
+                                  scaleCol (p + 1)
+                                end
+                            val () = scaleCol cs
+                            fun outerP p =
+                              if p >= ce then ()
+                              else
+                                let
+                                  val j = Vector.sub (rIdx, p)
+                                  val ljcR = RealArray.sub (cVal, 2 * p)
+                                  val ljcI = ~(RealArray.sub (cVal, 2 * p + 1)) (* conj(L_{j, c}) *)
+                                  val js = Vector.sub (cPtr, j)
+                                  val je = Vector.sub (cPtr, j + 1)
+                                  fun markJ u =
+                                    if u >= je then ()
+                                    else (Array.update (colPos, Vector.sub (rIdx, u), u); markJ (u + 1))
+                                  fun unmarkJ u =
+                                    if u >= je then ()
+                                    else (Array.update (colPos, Vector.sub (rIdx, u), ~1); unmarkJ (u + 1))
+                                  val () = markJ js
+                                  fun innerQ q =
+                                    if q >= ce then ()
+                                    else
+                                      let
+                                        val i = Vector.sub (rIdx, q)
+                                        val licR = RealArray.sub (cVal, 2 * q)
+                                        val licI = RealArray.sub (cVal, 2 * q + 1)
+                                        val pr = licR * ljcR - licI * ljcI
+                                        val pi = licR * ljcI + licI * ljcR
+                                        val pos = Array.sub (colPos, i)
+                                      in
+                                        if pos >= 0 then
+                                          (RealArray.update (cVal, 2 * pos, RealArray.sub (cVal, 2 * pos) - pr);
+                                           RealArray.update (cVal, 2 * pos + 1, RealArray.sub (cVal, 2 * pos + 1) - pi))
+                                        else if isMic then
+                                          (RealArray.update (diagWork, i, RealArray.sub (diagWork, i) - pr);
+                                           RealArray.update (diagWork, j, RealArray.sub (diagWork, j) - pr))
+                                        else ();
+                                        innerQ (q + 1)
+                                      end
+                                in
+                                  innerQ (p + 1);
+                                  unmarkJ js;
+                                  outerP (p + 1)
+                                end
+                          in
+                            outerP cs;
+                            colLoop (c + 1)
+                          end
                       end
                 in
-                  rowLoop 0
+                  if colLoop 0 then
+                    let
+                      fun scatterBack p =
+                        if p >= lNnz then ()
+                        else
+                          let val k = Vector.sub (cscToCsr, p)
+                          in
+                            RealArray.update (lVal, 2 * k, RealArray.sub (cVal, 2 * p));
+                            RealArray.update (lVal, 2 * k + 1, RealArray.sub (cVal, 2 * p + 1));
+                            scatterBack (p + 1)
+                          end
+                    in
+                      scatterBack 0;
+                      true
+                    end
+                  else false
                 end
 
               fun factorWithShift (attempt, shift) =
@@ -1430,7 +1643,8 @@ struct
                           val () = heapSz := 0
                           val s = Vector.sub (aLowRp, i)
                           val e = Vector.sub (aLowRp, i + 1)
-                          val maxKeep = Real.ceil (fillFactor * Real.fromInt (Int.max (1, e - s)))
+                          val rawMax = fillFactor * Real.fromInt (Int.max (1, e - s))
+                          val maxKeep = if rawMax >= Real.fromInt i then i else Real.ceil rawMax
                           fun loadA (k, normSq) =
                             if k >= e then Math.sqrt (normSq + RealVector.sub (diagA, i) * RealVector.sub (diagA, i))
                             else
@@ -1592,7 +1806,8 @@ struct
                         val () = heapSz := 0
                         val s = Vector.sub (aLowRp, i)
                         val e = Vector.sub (aLowRp, i + 1)
-                        val maxKeep = Real.ceil (fillFactor * Real.fromInt (Int.max (1, e - s)))
+                        val rawMax = fillFactor * Real.fromInt (Int.max (1, e - s))
+                        val maxKeep = if rawMax >= Real.fromInt i then i else Real.ceil rawMax
                         fun loadA (k, normSq) =
                           if k >= e then Math.sqrt (normSq + RealVector.sub (diagA, i) * RealVector.sub (diagA, i))
                           else
@@ -2009,7 +2224,7 @@ struct
                         val pos = Array.sub (rowPos, j)
                       in
                         if pos <> ~1 then
-                          let val delta = lik * RealVector.sub (RealArray.vector uVal, q)
+                          let val delta = lik * RealArray.sub (uVal, q)
                           in
                             if j < i then RealArray.update (lVal, pos, RealArray.sub (lVal, pos) - delta)
                             else if j = i then RealArray.update (uDiag, i, RealArray.sub (uDiag, i) - delta)
@@ -2019,29 +2234,7 @@ struct
                         updU (q + 1)
                       end
                 in
-                  (* Use uVal directly instead of RealArray.vector *)
-                  let
-                    fun updU2 q =
-                      if q >= uke then ()
-                      else
-                        let
-                          val j = Vector.sub (uCi, q)
-                          val pos = Array.sub (rowPos, j)
-                        in
-                          if pos <> ~1 then
-                            let val delta = lik * RealArray.sub (uVal, q)
-                            in
-                              if j < i then RealArray.update (lVal, pos, RealArray.sub (lVal, pos) - delta)
-                              else if j = i then RealArray.update (uDiag, i, RealArray.sub (uDiag, i) - delta)
-                              else RealArray.update (uVal, pos, RealArray.sub (uVal, pos) - delta)
-                            end
-                          else ();
-                          updU2 (q + 1)
-                        end
-                    val _ = updU
-                  in
-                    updU2 uks
-                  end;
+                  updU uks;
                   elimL (p + 1)
                 end
             val () = elimL ls
@@ -2174,9 +2367,12 @@ struct
       (* Clean symbolic ILU(k) storing (col, lev) in uRowsLevs *)
       fun buildSym (n : int, rp : int vector, ci : int vector) =
         let
+          val effLevel = Int.min (level, n)
+          val maxFill = #maxFactorNnz L.default
+          val totalFill = ref n
           val lCols = Array.array (n, [] : int list)
           val uCols = Array.array (n, [] : (int * int) list)
-          val levArr = Array.array (n, level + 1)
+          val levArr = Array.array (n, effLevel + 1)
           val mark = Array.array (n, ~1)
           val heapArr = Array.array (Int.max (n + 1, 16), 0)
           val heapSz = ref 0
@@ -2256,12 +2452,12 @@ struct
                       val k = heapPop ()
                       val likLev = Array.sub (levArr, k)
                     in
-                      if likLev <= level then
+                      if likLev <= effLevel then
                         (keptL := k :: !keptL;
                          List.app (fn (j, lkj) =>
                            let val cand = likLev + lkj + 1
                            in
-                             if cand <= level then
+                             if cand <= effLevel then
                                if Array.sub (mark, j) <> i then
                                  (Array.update (mark, j, i);
                                   Array.update (levArr, j, cand);
@@ -2280,8 +2476,16 @@ struct
                 val uList = List.map (fn c => (c, Array.sub (levArr, c))) (!touchedU)
                 val uArr = Array.fromList uList
                 val () = ArraySort.sort (fn ((c1, _), (c2, _)) => Int.compare (c1, c2)) uArr
-                val () = Array.update (lCols, i, List.rev (!keptL))
-                val () = Array.update (uCols, i, Array.foldr (op ::) [] uArr)
+                val lRow = List.rev (!keptL)
+                val uRow = Array.foldr (op ::) [] uArr
+                val () = totalFill := !totalFill + List.length lRow + List.length uRow
+                val () =
+                  if !totalFill > maxFill then
+                    E.fail (E.FillLimitExceeded,
+                      ("SparsePrecond ILU(k): fill-in exceeded maxFactorNnz " ^ Int.toString maxFill))
+                  else ()
+                val () = Array.update (lCols, i, lRow)
+                val () = Array.update (uCols, i, uRow)
               in
                 rowLoop (i + 1)
               end
@@ -2449,78 +2653,60 @@ struct
           if n = 0 then LO.identity dt 0
           else
             let
-              val perm = Array.tabulate (n, fn i => i)     (* newCol -> origCol *)
-              val invPerm = Array.tabulate (n, fn i => i)  (* origCol -> newCol *)
-              val lRows = Array.array (n, [] : (int * real) list)
-              val uRows = Array.array (n, [] : (int * real) list)
-              val uDiag = RealArray.array (n, 1.0)
-              val work = RealArray.array (n, 0.0)
-              val mark = Array.array (n, ~1)
-              val heapArr = Array.array (Int.max (n + 1, 16), 0)
-              val heapSz = ref 0
-              fun heapPush x =
+              val perm2 = Array.tabulate (n, fn i => i)
+              val invPerm2 = Array.tabulate (n, fn i => i)
+              val lRows2 = Array.array (n, [] : (int * real) list)
+              val uRowsOrig2 = Array.array (n, [] : (int * real) list)
+              val uDiag2 = RealArray.array (n, 1.0)
+              val work2 = RealArray.array (n, 0.0)
+              val mark2 = Array.array (n, ~1)
+              val heapSz2 = ref 0
+              val heapArr2 = Array.array (Int.max (n + 1, 16), 0)
+              fun hPush x =
                 let
-                  val idx = !heapSz
-                  val () = heapSz := idx + 1
-                  fun siftUp pos =
-                    if pos <= 0 then Array.update (heapArr, 0, x)
+                  val idx = !heapSz2
+                  val () = heapSz2 := idx + 1
+                  fun su pos =
+                    if pos <= 0 then Array.update (heapArr2, 0, x)
                     else
-                      let
-                        val par = (pos - 1) div 2
-                        val pv = Array.sub (heapArr, par)
-                      in
-                        if pv > x then (Array.update (heapArr, pos, pv); siftUp par)
-                        else Array.update (heapArr, pos, x)
+                      let val par = (pos - 1) div 2; val pv = Array.sub (heapArr2, par)
+                      in if pv > x then (Array.update (heapArr2, pos, pv); su par)
+                         else Array.update (heapArr2, pos, x)
                       end
-                in siftUp idx end
-              fun heapPop () =
+                in su idx end
+              fun hPop () =
                 let
-                  val res = Array.sub (heapArr, 0)
-                  val sz = !heapSz - 1
-                  val () = heapSz := sz
+                  val res = Array.sub (heapArr2, 0)
+                  val sz = !heapSz2 - 1
+                  val () = heapSz2 := sz
                 in
                   if sz > 0 then
                     let
-                      val last = Array.sub (heapArr, sz)
-                      fun siftDown pos =
-                        let
-                          val l = 2 * pos + 1
-                          val r = l + 1
+                      val last = Array.sub (heapArr2, sz)
+                      fun sd pos =
+                        let val l = 2 * pos + 1; val r = l + 1
                         in
-                          if l >= sz then Array.update (heapArr, pos, last)
+                          if l >= sz then Array.update (heapArr2, pos, last)
                           else
-                            let
-                              val best =
-                                if r < sz andalso Array.sub (heapArr, r) < Array.sub (heapArr, l)
-                                then r else l
-                              val bv = Array.sub (heapArr, best)
-                            in
-                              if bv < last then (Array.update (heapArr, pos, bv); siftDown best)
-                              else Array.update (heapArr, pos, last)
+                            let val best = if r < sz andalso Array.sub (heapArr2, r) < Array.sub (heapArr2, l) then r else l
+                                val bv = Array.sub (heapArr2, best)
+                            in if bv < last then (Array.update (heapArr2, pos, bv); sd best)
+                               else Array.update (heapArr2, pos, last)
                             end
                         end
-                    in siftDown 0 end
+                    in sd 0 end
                   else ();
                   res
                 end
-
-              fun touchOrig (origC, i) =
-                if Array.sub (mark, origC) <> i then
-                  (Array.update (mark, origC, i);
-                   RealArray.update (work, origC, 0.0);
-                   let val nc = Array.sub (invPerm, origC)
-                   in if nc < i then heapPush nc else () end)
-                else ()
-
-              fun rowLoop i =
+              fun rLoop i =
                 if i >= n then ()
                 else
                   let
-                    val () = heapSz := 0
+                    val () = heapSz2 := 0
                     val s = Vector.sub (rp, i)
                     val e = Vector.sub (rp, i + 1)
-                    val rowNnz = e - s
-                    val maxKeep = Real.ceil (fillFactor * Real.fromInt (Int.max (1, rowNnz)))
+                    val rawMax = fillFactor * Real.fromInt (Int.max (1, e - s))
+                    val maxKeep = if rawMax >= Real.fromInt n then n else Real.ceil rawMax
                     val uCandOrigRev = ref ([] : int list)
                     fun loadA (k, normSq) =
                       if k >= e then Math.sqrt normSq
@@ -2529,351 +2715,137 @@ struct
                           val origC = Vector.sub (ci, k)
                           val v = RealVector.sub (vals, k)
                         in
-                          Array.update (mark, origC, i);
-                          RealArray.update (work, origC, v);
-                          let val nc = Array.sub (invPerm, origC)
+                          Array.update (mark2, origC, i);
+                          RealArray.update (work2, origC, v);
+                          let val nc = Array.sub (invPerm2, origC)
                           in
-                            if nc < i then heapPush nc
-                            else if nc >= i then uCandOrigRev := origC :: !uCandOrigRev
-                            else ()
+                            if nc < i then hPush nc else uCandOrigRev := origC :: !uCandOrigRev
                           end;
                           loadA (k + 1, normSq + v * v)
                         end
                     val rowNorm = loadA (s, 0.0)
                     val thresh = dropTol * rowNorm
                     val lCandRev = ref ([] : (int * real) list)
-
-                    fun drainL () =
-                      if !heapSz = 0 then ()
+                    fun drain () =
+                      if !heapSz2 = 0 then ()
                       else
                         let
-                          val k = heapPop ()
-                          val origK = Array.sub (perm, k)
-                          val w = RealArray.sub (work, origK)
+                          val k = hPop ()
+                          val origK = Array.sub (perm2, k)
+                          val w = RealArray.sub (work2, origK)
                         in
-                          if Real.abs w > thresh then
-                            let
-                              val lik = w / RealArray.sub (uDiag, k)
+                          if not (Real.== (w, 0.0)) then
+                            let val lik = w / RealArray.sub (uDiag2, k)
                             in
                               if Real.abs lik > thresh then
                                 (lCandRev := (k, lik) :: !lCandRev;
                                  List.app (fn (origJ, ukj) =>
                                    let
                                      val delta = lik * ukj
-                                     val wasMarked = Array.sub (mark, origJ) = i
-                                     val nj = Array.sub (invPerm, origJ)
+                                     val wasMarked = Array.sub (mark2, origJ) = i
+                                     val nj = Array.sub (invPerm2, origJ)
                                    in
                                      if not wasMarked then
-                                       (Array.update (mark, origJ, i);
-                                        RealArray.update (work, origJ, ~delta);
-                                        if nj < i then heapPush nj
+                                       (Array.update (mark2, origJ, i);
+                                        RealArray.update (work2, origJ, ~delta);
+                                        if nj < i then hPush nj
                                         else uCandOrigRev := origJ :: !uCandOrigRev)
-                                     else
-                                       RealArray.update (work, origJ, RealArray.sub (work, origJ) - delta)
-                                   end) (Array.sub (uRows, k)))
+                                     else RealArray.update (work2, origJ, RealArray.sub (work2, origJ) - delta)
+                                   end) (Array.sub (uRowsOrig2, k)))
                               else ();
-                              drainL ()
+                              drain ()
                             end
-                          else drainL ()
+                          else drain ()
                         end
-                    val () = drainL ()
+                    val () = drain ()
                     val keptL = selectTopKByMag (List.rev (!lCandRev), maxKeep)
-                    val () = Array.update (lRows, i, keptL)
-
-                    (* Collect U candidates (newCol >= i), keeping diagonal *)
-                    val diagOrig = Array.sub (perm, i)
+                    val () = Array.update (lRows2, i, keptL)
+                    val diagOrig = Array.sub (perm2, i)
                     val diagVal =
-                      if Array.sub (mark, diagOrig) = i then RealArray.sub (work, diagOrig) else 0.0
-                    val uOffRev = ref ([] : (int * real) list)
-                    val () = List.app (fn origC =>
-                      let val nc = Array.sub (invPerm, origC)
-                      in
-                        if nc > i then
-                          let val v = RealArray.sub (work, origC)
-                          in if Real.abs v > thresh then uOffRev := (origC, v) :: !uOffRev else () end
-                        else ()
-                      end) (!uCandOrigRev)
-                    val uOffList = !uOffRev
-
-                    (* Optional ILUTP column pivoting among origC with invPerm[origC] >= i *)
-                    val (finalDiagVal, finalUList) =
+                      if Array.sub (mark2, diagOrig) = i then RealArray.sub (work2, diagOrig) else 0.0
+                    val uOff = List.mapPartial (fn origC =>
+                      if Array.sub (invPerm2, origC) > i then
+                        let val v = RealArray.sub (work2, origC)
+                        in if Real.abs v > thresh then SOME (origC, v) else NONE end
+                      else NONE) (!uCandOrigRev)
+                    val (finalDiag, finalUOrig) =
                       if doPivot then
                         let
                           val (bestOrig, bestAbs, bestVal) =
-                            List.foldl (fn ((origC, v), (bo, ba, bv)) =>
+                            List.foldl (fn ((oc, v), (bo, ba, bv)) =>
                               let val av = Real.abs v
-                              in if av > ba then (origC, av, v) else (bo, ba, bv) end)
-                              (diagOrig, Real.abs diagVal, diagVal) uOffList
+                              in if av > ba then (oc, av, v) else (bo, ba, bv) end)
+                              (diagOrig, Real.abs diagVal, diagVal) uOff
                         in
                           if bestOrig <> diagOrig andalso Real.abs diagVal < pivTol * bestAbs then
                             let
-                              val j = Array.sub (invPerm, bestOrig)
-                              (* Swap perm[i] and perm[j] *)
-                              val () = Array.update (perm, i, bestOrig)
-                              val () = Array.update (perm, j, diagOrig)
-                              val () = Array.update (invPerm, bestOrig, i)
-                              val () = Array.update (invPerm, diagOrig, j)
-                              (* Rebuild uOffList mapped to new columns > i *)
-                              val rebuilt =
-                                List.mapPartial (fn (origC, v) =>
-                                  if origC = bestOrig then
-                                    if Real.abs diagVal > thresh then SOME (j, diagVal) else NONE
-                                  else SOME (Array.sub (invPerm, origC), v)) uOffList
-                              val rebuilt2 =
-                                if List.exists (fn (origC, _) => origC = bestOrig) uOffList
-                                then rebuilt else rebuilt
+                              val j = Array.sub (invPerm2, bestOrig)
+                              val () = Array.update (perm2, i, bestOrig)
+                              val () = Array.update (perm2, j, diagOrig)
+                              val () = Array.update (invPerm2, bestOrig, i)
+                              val () = Array.update (invPerm2, diagOrig, j)
+                              val uRest = List.mapPartial (fn (oc, v) =>
+                                if oc = bestOrig then
+                                  if Real.abs diagVal > thresh then SOME (diagOrig, diagVal) else NONE
+                                else SOME (oc, v)) uOff
                             in
-                              (bestVal, rebuilt2)
+                              (bestVal, uRest)
                             end
-                          else
-                            (diagVal, List.map (fn (origC, v) => (Array.sub (invPerm, origC), v)) uOffList)
+                          else (diagVal, uOff)
                         end
-                      else
-                        (diagVal, List.map (fn (origC, v) => (Array.sub (invPerm, origC), v)) uOffList)
-
-                    val finalU = selectTopKByMag (finalUList, maxKeep)
-                    val () = Array.update (uRows, i, finalU)
+                      else (diagVal, uOff)
+                    val keptUOrig = selectTopKByMag (finalUOrig, maxKeep)
+                    val () = Array.update (uRowsOrig2, i, keptUOrig)
                     val stabDiag =
-                      if Real.abs finalDiagVal <= 1.0e~15 then
-                        if finalDiagVal < 0.0 then ~1.0e~12 else 1.0e~12
-                      else finalDiagVal
-                    val () = RealArray.update (uDiag, i, stabDiag)
+                      if Real.abs finalDiag <= 1.0e~15 then
+                        if finalDiag < 0.0 then ~1.0e~12 else 1.0e~12
+                      else finalDiag
+                    val () = RealArray.update (uDiag2, i, stabDiag)
                   in
-                    rowLoop (i + 1)
+                    rLoop (i + 1)
                   end
-              val () = rowLoop 0
-              val _ = touchOrig
-
-              (* Note: when pivoting occurred in row k, earlier rows' uRows stored origCol?
-                 Look closely: in uRows[k] above, we stored (newCol, v) for k; if row i > k pivots columns > k,
-                 then a column index stored in uRows[k] as `newCol` wouldn't update unless uRows[k] stores `origCol`!
-                 GOOD CATCH! Notice in drainL we wrote `(origJ, ukj)`!
-                 Let's store `(origCol, v)` in `uRows` until ALL rows finish, THEN map `origCol -> invPerm[origCol]`!
-                 Let's do a fast clean pass converting `uRows` to final new-col indices right after rowLoop! *)
-              val lRp = Array.array (n + 1, 0)
-              val uRp = Array.array (n + 1, 0)
-              val lNnz = Array.foldl (fn (xs, a) => a + List.length xs) 0 lRows
-              val uNnz = Array.foldl (fn (xs, a) => a + List.length xs) 0 uRows
-              val lCi = Array.array (lNnz, 0)
-              val lVal = RealArray.array (lNnz, 0.0)
-              val uCi = Array.array (uNnz, 0)
-              val uVal = RealArray.array (uNnz, 0.0)
-              fun flat (i, lp, up) =
-                if i >= n then (Array.update (lRp, n, lp); Array.update (uRp, n, up))
+              val () = rLoop 0
+              val lRp2 = Array.array (n + 1, 0)
+              val uRp2 = Array.array (n + 1, 0)
+              val lNnz2 = Array.foldl (fn (xs, a) => a + List.length xs) 0 lRows2
+              val uNnz2 = Array.foldl (fn (xs, a) => a + List.length xs) 0 uRowsOrig2
+              val lCi2 = Array.array (lNnz2, 0)
+              val lVal2 = RealArray.array (lNnz2, 0.0)
+              val uCi2 = Array.array (uNnz2, 0)
+              val uVal2 = RealArray.array (uNnz2, 0.0)
+              fun flat2 (i, lp, up) =
+                if i >= n then (Array.update (lRp2, n, lp); Array.update (uRp2, n, up))
                 else
                   let
-                    val () = Array.update (lRp, i, lp)
-                    val () = Array.update (uRp, i, up)
+                    val () = Array.update (lRp2, i, lp)
+                    val () = Array.update (uRp2, i, up)
                     fun putL ([], p) = p
                       | putL ((c, v) :: rest, p) =
-                          (Array.update (lCi, p, c); RealArray.update (lVal, p, v); putL (rest, p + 1))
-                    fun putU ([], p) = p
-                      | putU ((c, v) :: rest, p) =
-                          (Array.update (uCi, p, c); RealArray.update (uVal, p, v); putU (rest, p + 1))
-                  in
-                    flat (i + 1, putL (Array.sub (lRows, i), lp), putU (Array.sub (uRows, i), up))
-                  end
-              val () =
-                if doPivot then () (* Wait: fix uRows to store origCol above! Let's rewrite cleanly below! *)
-                else ()
-            in
-              (* Actually let's use the clean origCol version directly so ILUTP is 100% exact! *)
-              ignore (lRp, lCi, lVal, uRp, uCi, uVal, flat);
-              let
-                val perm2 = Array.tabulate (n, fn i => i)
-                val invPerm2 = Array.tabulate (n, fn i => i)
-                val lRows2 = Array.array (n, [] : (int * real) list)
-                val uRowsOrig2 = Array.array (n, [] : (int * real) list)
-                val uDiag2 = RealArray.array (n, 1.0)
-                val work2 = RealArray.array (n, 0.0)
-                val mark2 = Array.array (n, ~1)
-                val heapSz2 = ref 0
-                val heapArr2 = Array.array (Int.max (n + 1, 16), 0)
-                fun hPush x =
-                  let
-                    val idx = !heapSz2
-                    val () = heapSz2 := idx + 1
-                    fun su pos =
-                      if pos <= 0 then Array.update (heapArr2, 0, x)
+                          (Array.update (lCi2, p, c); RealArray.update (lVal2, p, v); putL (rest, p + 1))
+                    val uMapped = List.map (fn (oc, v) => (Array.sub (invPerm2, oc), v)) (Array.sub (uRowsOrig2, i))
+                    val uArr = Array.fromList uMapped
+                    val () = sortAscWithValsReal (uArr, Array.length uArr)
+                    fun putU (idx, p) =
+                      if idx >= Array.length uArr then p
                       else
-                        let val par = (pos - 1) div 2; val pv = Array.sub (heapArr2, par)
-                        in if pv > x then (Array.update (heapArr2, pos, pv); su par)
-                           else Array.update (heapArr2, pos, x)
-                        end
-                  in su idx end
-                fun hPop () =
-                  let
-                    val res = Array.sub (heapArr2, 0)
-                    val sz = !heapSz2 - 1
-                    val () = heapSz2 := sz
+                        let val (c, v) = Array.sub (uArr, idx)
+                        in Array.update (uCi2, p, c); RealArray.update (uVal2, p, v); putU (idx + 1, p + 1) end
                   in
-                    if sz > 0 then
-                      let
-                        val last = Array.sub (heapArr2, sz)
-                        fun sd pos =
-                          let val l = 2 * pos + 1; val r = l + 1
-                          in
-                            if l >= sz then Array.update (heapArr2, pos, last)
-                            else
-                              let val best = if r < sz andalso Array.sub (heapArr2, r) < Array.sub (heapArr2, l) then r else l
-                                  val bv = Array.sub (heapArr2, best)
-                              in if bv < last then (Array.update (heapArr2, pos, bv); sd best)
-                                 else Array.update (heapArr2, pos, last)
-                              end
-                          end
-                      in sd 0 end
-                    else ();
-                    res
+                    flat2 (i + 1, putL (Array.sub (lRows2, i), lp), putU (0, up))
                   end
-                fun rLoop i =
-                  if i >= n then ()
-                  else
-                    let
-                      val () = heapSz2 := 0
-                      val s = Vector.sub (rp, i)
-                      val e = Vector.sub (rp, i + 1)
-                      val maxKeep = Real.ceil (fillFactor * Real.fromInt (Int.max (1, e - s)))
-                      val uCandOrigRev = ref ([] : int list)
-                      fun loadA (k, normSq) =
-                        if k >= e then Math.sqrt normSq
-                        else
-                          let
-                            val origC = Vector.sub (ci, k)
-                            val v = RealVector.sub (vals, k)
-                          in
-                            Array.update (mark2, origC, i);
-                            RealArray.update (work2, origC, v);
-                            let val nc = Array.sub (invPerm2, origC)
-                            in
-                              if nc < i then hPush nc else uCandOrigRev := origC :: !uCandOrigRev
-                            end;
-                            loadA (k + 1, normSq + v * v)
-                          end
-                      val rowNorm = loadA (s, 0.0)
-                      val thresh = dropTol * rowNorm
-                      val lCandRev = ref ([] : (int * real) list)
-                      fun drain () =
-                        if !heapSz2 = 0 then ()
-                        else
-                          let
-                            val k = hPop ()
-                            val origK = Array.sub (perm2, k)
-                            val w = RealArray.sub (work2, origK)
-                          in
-                            if Real.abs w > thresh then
-                              let val lik = w / RealArray.sub (uDiag2, k)
-                              in
-                                if Real.abs lik > thresh then
-                                  (lCandRev := (k, lik) :: !lCandRev;
-                                   List.app (fn (origJ, ukj) =>
-                                     let
-                                       val delta = lik * ukj
-                                       val wasMarked = Array.sub (mark2, origJ) = i
-                                       val nj = Array.sub (invPerm2, origJ)
-                                     in
-                                       if not wasMarked then
-                                         (Array.update (mark2, origJ, i);
-                                          RealArray.update (work2, origJ, ~delta);
-                                          if nj < i then hPush nj
-                                          else uCandOrigRev := origJ :: !uCandOrigRev)
-                                       else RealArray.update (work2, origJ, RealArray.sub (work2, origJ) - delta)
-                                     end) (Array.sub (uRowsOrig2, k)))
-                                else ();
-                                drain ()
-                              end
-                            else drain ()
-                          end
-                      val () = drain ()
-                      val keptL = selectTopKByMag (List.rev (!lCandRev), maxKeep)
-                      val () = Array.update (lRows2, i, keptL)
-                      val diagOrig = Array.sub (perm2, i)
-                      val diagVal =
-                        if Array.sub (mark2, diagOrig) = i then RealArray.sub (work2, diagOrig) else 0.0
-                      val uOff = List.mapPartial (fn origC =>
-                        if Array.sub (invPerm2, origC) > i then
-                          let val v = RealArray.sub (work2, origC)
-                          in if Real.abs v > thresh then SOME (origC, v) else NONE end
-                        else NONE) (!uCandOrigRev)
-                      val (finalDiag, finalUOrig) =
-                        if doPivot then
-                          let
-                            val (bestOrig, bestAbs, bestVal) =
-                              List.foldl (fn ((oc, v), (bo, ba, bv)) =>
-                                let val av = Real.abs v
-                                in if av > ba then (oc, av, v) else (bo, ba, bv) end)
-                                (diagOrig, Real.abs diagVal, diagVal) uOff
-                          in
-                            if bestOrig <> diagOrig andalso Real.abs diagVal < pivTol * bestAbs then
-                              let
-                                val j = Array.sub (invPerm2, bestOrig)
-                                val () = Array.update (perm2, i, bestOrig)
-                                val () = Array.update (perm2, j, diagOrig)
-                                val () = Array.update (invPerm2, bestOrig, i)
-                                val () = Array.update (invPerm2, diagOrig, j)
-                                val uRest = List.mapPartial (fn (oc, v) =>
-                                  if oc = bestOrig then
-                                    if Real.abs diagVal > thresh then SOME (diagOrig, diagVal) else NONE
-                                  else SOME (oc, v)) uOff
-                              in
-                                (bestVal, uRest)
-                              end
-                            else (diagVal, uOff)
-                          end
-                        else (diagVal, uOff)
-                      (* Keep top-K by magnitude (temporarily keyed by origCol, sorted later by invPerm2) *)
-                      val keptUOrig = selectTopKByMag (finalUOrig, maxKeep)
-                      val () = Array.update (uRowsOrig2, i, keptUOrig)
-                      val stabDiag =
-                        if Real.abs finalDiag <= 1.0e~15 then
-                          if finalDiag < 0.0 then ~1.0e~12 else 1.0e~12
-                        else finalDiag
-                      val () = RealArray.update (uDiag2, i, stabDiag)
-                    in
-                      rLoop (i + 1)
-                    end
-                val () = rLoop 0
-                val lRp2 = Array.array (n + 1, 0)
-                val uRp2 = Array.array (n + 1, 0)
-                val lNnz2 = Array.foldl (fn (xs, a) => a + List.length xs) 0 lRows2
-                val uNnz2 = Array.foldl (fn (xs, a) => a + List.length xs) 0 uRowsOrig2
-                val lCi2 = Array.array (lNnz2, 0)
-                val lVal2 = RealArray.array (lNnz2, 0.0)
-                val uCi2 = Array.array (uNnz2, 0)
-                val uVal2 = RealArray.array (uNnz2, 0.0)
-                fun flat2 (i, lp, up) =
-                  if i >= n then (Array.update (lRp2, n, lp); Array.update (uRp2, n, up))
-                  else
-                    let
-                      val () = Array.update (lRp2, i, lp)
-                      val () = Array.update (uRp2, i, up)
-                      fun putL ([], p) = p
-                        | putL ((c, v) :: rest, p) =
-                            (Array.update (lCi2, p, c); RealArray.update (lVal2, p, v); putL (rest, p + 1))
-                      val uMapped = List.map (fn (oc, v) => (Array.sub (invPerm2, oc), v)) (Array.sub (uRowsOrig2, i))
-                      val uArr = Array.fromList uMapped
-                      val () = sortAscWithValsReal (uArr, Array.length uArr)
-                      fun putU (idx, p) =
-                        if idx >= Array.length uArr then p
-                        else
-                          let val (c, v) = Array.sub (uArr, idx)
-                          in Array.update (uCi2, p, c); RealArray.update (uVal2, p, v); putU (idx + 1, p + 1) end
-                    in
-                      flat2 (i + 1, putL (Array.sub (lRows2, i), lp), putU (0, up))
-                    end
-                val () = flat2 (0, 0, 0)
-                val colPermOpt = if doPivot then SOME (Array.vector perm2) else NONE
-                val lRpV = Array.vector lRp2
-                val lCiV = Array.vector lCi2
-                val lValV = RealArray.vector lVal2
-                val uRpV = Array.vector uRp2
-                val uCiV = Array.vector uCi2
-                val uValV = RealArray.vector uVal2
-                val uDiagV = RealArray.vector uDiag2
-                fun apply isT rv =
-                  solveLuCsrReal (n, lRpV, lCiV, lValV, uRpV, uCiV, uValV, uDiagV, colPermOpt, isT, rv)
-              in
-                mkOpFromRealFns (dt, n, apply false, apply true)
-              end
+              val () = flat2 (0, 0, 0)
+              val colPermOpt = if doPivot then SOME (Array.vector perm2) else NONE
+              val lRpV = Array.vector lRp2
+              val lCiV = Array.vector lCi2
+              val lValV = RealArray.vector lVal2
+              val uRpV = Array.vector uRp2
+              val uCiV = Array.vector uCi2
+              val uValV = RealArray.vector uVal2
+              val uDiagV = RealArray.vector uDiag2
+              fun apply isT rv =
+                solveLuCsrReal (n, lRpV, lCiV, lValV, uRpV, uCiV, uValV, uDiagV, colPermOpt, isT, rv)
+            in
+              mkOpFromRealFns (dt, n, apply false, apply true)
             end
       | CsrCpx {n, rp, ci, vals} =>
           if n = 0 then LO.identity dt 0
@@ -2932,7 +2904,8 @@ struct
                     val () = heapSz2 := 0
                     val s = Vector.sub (rp, i)
                     val e = Vector.sub (rp, i + 1)
-                    val maxKeep = Real.ceil (fillFactor * Real.fromInt (Int.max (1, e - s)))
+                    val rawMax = fillFactor * Real.fromInt (Int.max (1, e - s))
+                    val maxKeep = if rawMax >= Real.fromInt n then n else Real.ceil rawMax
                     val uCandOrigRev = ref ([] : int list)
                     fun loadA (k, normSq) =
                       if k >= e then Math.sqrt normSq
@@ -2963,7 +2936,7 @@ struct
                           val wr = RealArray.sub (workR, origK)
                           val wi = RealArray.sub (workI, origK)
                         in
-                          if cAbs (wr, wi) > thresh then
+                          if not (Real.== (wr, 0.0) andalso Real.== (wi, 0.0)) then
                             let
                               val (likR, likI) = cDiv (wr, wi, RealArray.sub (uDiag2, 2 * k), RealArray.sub (uDiag2, 2 * k + 1))
                             in
@@ -3248,21 +3221,21 @@ struct
           else
             let
               val sigma = d / c
-              fun loop (k, x, dx, sPrev, sCur) =
+              fun loop (k, x, dx, rhoPrev) =
                 if k >= degree then x
                 else
                   let
                     val r = T.sub (b, opApply x)
-                    val sNext = 2.0 * sigma * sCur - sPrev
-                    val beta = sPrev / sNext
-                    val alpha = (2.0 * sCur) / (c * sNext)
+                    val rhoCur = 1.0 / (2.0 * sigma - rhoPrev)
+                    val beta = rhoPrev * rhoCur
+                    val alpha = (2.0 * rhoCur) / c
                     val dxNext = T.add (T.mul (sc beta, dx), T.mul (sc alpha, r))
                     val xNext = T.add (x, dxNext)
                   in
-                    loop (k + 1, xNext, dxNext, sCur, sNext)
+                    loop (k + 1, xNext, dxNext, rhoCur)
                   end
             in
-              loop (1, x0, x0, 1.0, sigma)
+              loop (1, x0, x0, 1.0 / sigma)
             end
         end
     end
@@ -3293,9 +3266,10 @@ struct
         else ()
       val rmvOpt =
         SOME (fn y =>
-          chebyshevApply (degree, lMin, lMax, fn z => LO.rmatvec (op1, z), dt, y)
-          handle E.Error {code = E.UnsupportedOperation, ...} =>
-            chebyshevApply (degree, lMin, lMax, fn z => LO.matvec (op1, z), dt, y))
+          (checkFiniteTensor (y, "SparsePrecond.chebyshev");
+           chebyshevApply (degree, lMin, lMax, fn z => LO.rmatvec (op1, z), dt, y)
+           handle E.Error {code = E.UnsupportedOperation, ...} =>
+             chebyshevApply (degree, lMin, lMax, fn z => LO.matvec (op1, z), dt, y)))
     in
       LO.fromFn dt {
         shape = (n, n),
@@ -3322,7 +3296,6 @@ struct
       val csc = M.toCsc csr
       val ncsr = extractNumCsr (isCpx, csr, "SparsePrecond.buildSpai")
       val ncsc = extractNumCsr (isCpx, M.transpose csc, "SparsePrecond.buildSpai")
-      val _ = ncsr
     in
       if n = 0 then LO.identity dt 0
       else
@@ -3333,8 +3306,8 @@ struct
           val aCi = M.colIdx csr
           val colNorms = RealArray.array (n, 0.0)
         in
-          case ncsc of
-            CsrReal {vals = cVals, ...} =>
+          case (ncsr, ncsc) of
+            (CsrReal {vals = rVals, ...}, CsrReal {vals = cVals, ...}) =>
               let
                 fun initCN j =
                   if j >= n then ()
@@ -3352,14 +3325,19 @@ struct
                 val () = initCN 0
 
                 val entriesRev = ref ([] : (int * int * real) list)
-                val rowMark = Array.array (n, ~1)
+                val rowMark = Array.array (n, 0)
                 val colMark = Array.array (n, ~1)
+                val rowToLoc = Array.array (n, ~1)
+                val candMark = Array.array (n, 0)
+                val candDot = RealArray.array (n, 0.0)
+                val nextStamp = ref 0
+                val nextCandStamp = ref 0
 
                 fun solveCol k =
                   let
-                    val stamp = ref 1
                     (* Initial column pattern J_k: row k entries of A (i.e. A^T col k) plus k *)
                     val jList = ref [k]
+                    val jLen = ref 1
                     val () = Array.update (colMark, k, k)
                     val rs = Vector.sub (aRp, k)
                     val re = Vector.sub (aRp, k + 1)
@@ -3368,19 +3346,20 @@ struct
                       else
                         let val c = Vector.sub (aCi, p)
                         in
-                          if Array.sub (colMark, c) <> k andalso List.length (!jList) < maxFill then
-                            (Array.update (colMark, c, k); jList := c :: !jList)
+                          if Array.sub (colMark, c) <> k andalso !jLen < maxFill then
+                            (Array.update (colMark, c, k);
+                             jList := c :: !jList;
+                             jLen := !jLen + 1)
                           else ();
                           addInit (p + 1)
                         end
                     val () = addInit rs
 
-                    fun iterate (colsJ : int list) : (int * real) list =
+                    fun iterate (colsJ : int list, mJ : int) : (int * real) list =
                       let
-                        val mJ = List.length colsJ
                         (* Collect shadow rows I = union of row indices in A[:, j] for j in colsJ, plus k *)
-                        val st = k * 1000003 + mJ + (!stamp)
-                        val () = stamp := !stamp + 1
+                        val st = !nextStamp + 1
+                        val () = nextStamp := st
                         val rowsIRev = ref [k]
                         val () = Array.update (rowMark, k, st)
                         val () = List.app (fn j =>
@@ -3400,7 +3379,6 @@ struct
                           in scan cs end) colsJ
                         val rowsI = List.rev (!rowsIRev)
                         val mI = List.length rowsI
-                        val rowToLoc = Array.array (n, ~1)
                         fun mapRows (_, []) = ()
                           | mapRows (idx, r :: rest) = (Array.update (rowToLoc, r, idx); mapRows (idx + 1, rest))
                         val () = mapRows (0, rowsI)
@@ -3449,55 +3427,68 @@ struct
                           if i >= mI then Math.sqrt acc
                           else let val v = RealArray.sub (res, i) in resNormSq (i + 1, acc + v * v) end
                         val rNorm = resNormSq (0, 0.0)
+                        val nextColOpt =
+                          if rNorm <= eps orelse mJ >= maxFill then NONE
+                          else
+                            (* Exact Grote-Huckle score: maximize |r^T A_{:, c}| / ||A_{:, c}||_2 *)
+                            let
+                              val cst = !nextCandStamp + 1
+                              val () = nextCandStamp := cst
+                              val cands = ref ([] : int list)
+                              fun scanRows [] = ()
+                                | scanRows (r :: rest) =
+                                    let
+                                      val rv = RealArray.sub (res, Array.sub (rowToLoc, r))
+                                    in
+                                      if Real.abs rv > 1.0e~15 then
+                                        let
+                                          val rrs = Vector.sub (aRp, r)
+                                          val rre = Vector.sub (aRp, r + 1)
+                                          fun scanC p =
+                                            if p >= rre then ()
+                                            else
+                                              let val c = Vector.sub (aCi, p)
+                                              in
+                                                if Array.sub (colMark, c) <> k then
+                                                  let val prod = rv * RealVector.sub (rVals, p)
+                                                  in
+                                                    if Array.sub (candMark, c) <> cst then
+                                                      (Array.update (candMark, c, cst);
+                                                       RealArray.update (candDot, c, prod);
+                                                       cands := c :: !cands)
+                                                    else
+                                                      RealArray.update (candDot, c, RealArray.sub (candDot, c) + prod)
+                                                  end
+                                                else ();
+                                                scanC (p + 1)
+                                              end
+                                        in scanC rrs end
+                                      else ();
+                                      scanRows rest
+                                    end
+                              val () = scanRows rowsI
+                              fun pickBest ([], bj, _) = bj
+                                | pickBest (c :: cs, bj, bSc) =
+                                    let
+                                      val cn = RealArray.sub (colNorms, c)
+                                      val sc = if cn > 1.0e~15 then Real.abs (RealArray.sub (candDot, c)) / cn else 0.0
+                                    in
+                                      if sc > bSc then pickBest (cs, c, sc) else pickBest (cs, bj, bSc)
+                                    end
+                              val bestJ = pickBest (!cands, ~1, 0.0)
+                            in
+                              if bestJ < 0 then NONE else SOME bestJ
+                            end
+                        val () = List.app (fn r => Array.update (rowToLoc, r, ~1)) rowsI
                       in
-                        if rNorm <= eps orelse mJ >= maxFill then
-                          ListPair.zip (colsJ, List.tabulate (mJ, fn j => RealVector.sub (solV, j)))
-                        else
-                          (* Find candidate j not in colsJ maximizing |r^T A_{:, j}| / ||A_{:, j}||_2 *)
-                          let
-                            val bestJ = ref ~1
-                            val bestScore = ref 0.0
-                            val candSeen = ref ([] : (int * real) list)
-                            fun scanRows [] = ()
-                              | scanRows (r :: rest) =
-                                  let
-                                    val rv = RealArray.sub (res, Array.sub (rowToLoc, r))
-                                  in
-                                    if Real.abs rv > 1.0e~15 then
-                                      let
-                                        val rrs = Vector.sub (aRp, r)
-                                        val rre = Vector.sub (aRp, r + 1)
-                                        fun scanC p =
-                                          if p >= rre then ()
-                                          else
-                                            let val c = Vector.sub (aCi, p)
-                                            in
-                                              if Array.sub (colMark, c) <> k then
-                                                let
-                                                  (* approximate score using row r entry *)
-                                                  val cn = RealArray.sub (colNorms, c)
-                                                  val sc = if cn > 0.0 then Real.abs rv / cn else 0.0
-                                                in
-                                                  if sc > !bestScore then (bestScore := sc; bestJ := c) else ()
-                                                end
-                                              else ();
-                                              scanC (p + 1)
-                                            end
-                                      in scanC rrs end
-                                    else ();
-                                    scanRows rest
-                                  end
-                            val _ = candSeen
-                            val () = scanRows rowsI
-                          in
-                            if !bestJ < 0 then
-                              ListPair.zip (colsJ, List.tabulate (mJ, fn j => RealVector.sub (solV, j)))
-                            else
-                              (Array.update (colMark, !bestJ, k);
-                               iterate (!bestJ :: colsJ))
-                          end
+                        case nextColOpt of
+                          NONE =>
+                            ListPair.zip (colsJ, List.tabulate (mJ, fn j => RealVector.sub (solV, j)))
+                        | SOME bestJ =>
+                            (Array.update (colMark, bestJ, k);
+                             iterate (bestJ :: colsJ, mJ + 1))
                       end
-                    val colEntries = iterate (!jList)
+                    val colEntries = iterate (!jList, !jLen)
                   in
                     List.app (fn (i, v) => entriesRev := (i, k, v) :: !entriesRev) colEntries
                   end
@@ -3508,7 +3499,7 @@ struct
               in
                 LO.fromSparse mTyped
               end
-          | CsrCpx {vals = cVals, ...} =>
+          | (CsrCpx {vals = rVals, ...}, CsrCpx {vals = cVals, ...}) =>
               let
                 fun initCN j =
                   if j >= n then ()
@@ -3530,13 +3521,19 @@ struct
                 val () = initCN 0
 
                 val entriesRev = ref ([] : (int * int * D.complex128) list)
-                val rowMark = Array.array (n, ~1)
+                val rowMark = Array.array (n, 0)
                 val colMark = Array.array (n, ~1)
+                val rowToLoc = Array.array (n, ~1)
+                val candMark = Array.array (n, 0)
+                val candDotR = RealArray.array (n, 0.0)
+                val candDotI = RealArray.array (n, 0.0)
+                val nextStamp = ref 0
+                val nextCandStamp = ref 0
 
                 fun solveCol k =
                   let
-                    val stamp = ref 1
                     val jList = ref [k]
+                    val jLen = ref 1
                     val () = Array.update (colMark, k, k)
                     val rs = Vector.sub (aRp, k)
                     val re = Vector.sub (aRp, k + 1)
@@ -3545,18 +3542,19 @@ struct
                       else
                         let val c = Vector.sub (aCi, p)
                         in
-                          if Array.sub (colMark, c) <> k andalso List.length (!jList) < maxFill then
-                            (Array.update (colMark, c, k); jList := c :: !jList)
+                          if Array.sub (colMark, c) <> k andalso !jLen < maxFill then
+                            (Array.update (colMark, c, k);
+                             jList := c :: !jList;
+                             jLen := !jLen + 1)
                           else ();
                           addInit (p + 1)
                         end
                     val () = addInit rs
 
-                    fun iterate (colsJ : int list) : (int * D.complex128) list =
+                    fun iterate (colsJ : int list, mJ : int) : (int * D.complex128) list =
                       let
-                        val mJ = List.length colsJ
-                        val st = k * 1000003 + mJ + (!stamp)
-                        val () = stamp := !stamp + 1
+                        val st = !nextStamp + 1
+                        val () = nextStamp := st
                         val rowsIRev = ref [k]
                         val () = Array.update (rowMark, k, st)
                         val () = List.app (fn j =>
@@ -3576,7 +3574,6 @@ struct
                           in scan cs end) colsJ
                         val rowsI = List.rev (!rowsIRev)
                         val mI = List.length rowsI
-                        val rowToLoc = Array.array (n, ~1)
                         fun mapRows (_, []) = ()
                           | mapRows (idx, r :: rest) = (Array.update (rowToLoc, r, idx); mapRows (idx + 1, rest))
                         val () = mapRows (0, rowsI)
@@ -3633,52 +3630,76 @@ struct
                             let val {re, im} = Array.sub (res, i)
                             in resNormSq (i + 1, acc + re * re + im * im) end
                         val rNorm = resNormSq (0, 0.0)
+                        val nextColOpt =
+                          if rNorm <= eps orelse mJ >= maxFill then NONE
+                          else
+                            let
+                              val cst = !nextCandStamp + 1
+                              val () = nextCandStamp := cst
+                              val cands = ref ([] : int list)
+                              fun scanRows [] = ()
+                                | scanRows (r :: rest) =
+                                    let
+                                      val {re = rr, im = ri} = Array.sub (res, Array.sub (rowToLoc, r))
+                                      val rmag = cAbs (rr, ri)
+                                    in
+                                      if rmag > 1.0e~15 then
+                                        let
+                                          val rrs = Vector.sub (aRp, r)
+                                          val rre = Vector.sub (aRp, r + 1)
+                                          fun scanC p =
+                                            if p >= rre then ()
+                                            else
+                                              let val c = Vector.sub (aCi, p)
+                                              in
+                                                if Array.sub (colMark, c) <> k then
+                                                  let
+                                                    val ar = RealVector.sub (rVals, 2 * p)
+                                                    val ai = RealVector.sub (rVals, 2 * p + 1)
+                                                    (* conj(r) * A[r, c] *)
+                                                    val pr = rr * ar + ri * ai
+                                                    val pi = rr * ai - ri * ar
+                                                  in
+                                                    if Array.sub (candMark, c) <> cst then
+                                                      (Array.update (candMark, c, cst);
+                                                       RealArray.update (candDotR, c, pr);
+                                                       RealArray.update (candDotI, c, pi);
+                                                       cands := c :: !cands)
+                                                    else
+                                                      (RealArray.update (candDotR, c, RealArray.sub (candDotR, c) + pr);
+                                                       RealArray.update (candDotI, c, RealArray.sub (candDotI, c) + pi))
+                                                  end
+                                                else ();
+                                                scanC (p + 1)
+                                              end
+                                        in scanC rrs end
+                                      else ();
+                                      scanRows rest
+                                    end
+                              val () = scanRows rowsI
+                              fun pickBest ([], bj, _) = bj
+                                | pickBest (c :: cs, bj, bSc) =
+                                    let
+                                      val cn = RealArray.sub (colNorms, c)
+                                      val dm = cAbs (RealArray.sub (candDotR, c), RealArray.sub (candDotI, c))
+                                      val sc = if cn > 1.0e~15 then dm / cn else 0.0
+                                    in
+                                      if sc > bSc then pickBest (cs, c, sc) else pickBest (cs, bj, bSc)
+                                    end
+                              val bestJ = pickBest (!cands, ~1, 0.0)
+                            in
+                              if bestJ < 0 then NONE else SOME bestJ
+                            end
+                        val () = List.app (fn r => Array.update (rowToLoc, r, ~1)) rowsI
                       in
-                        if rNorm <= eps orelse mJ >= maxFill then
-                          ListPair.zip (colsJ, List.tabulate (mJ, fn j => Vector.sub (solV, j)))
-                        else
-                          let
-                            val bestJ = ref ~1
-                            val bestScore = ref 0.0
-                            fun scanRows [] = ()
-                              | scanRows (r :: rest) =
-                                  let
-                                    val {re, im} = Array.sub (res, Array.sub (rowToLoc, r))
-                                    val rmag = cAbs (re, im)
-                                  in
-                                    if rmag > 1.0e~15 then
-                                      let
-                                        val rrs = Vector.sub (aRp, r)
-                                        val rre = Vector.sub (aRp, r + 1)
-                                        fun scanC p =
-                                          if p >= rre then ()
-                                          else
-                                            let val c = Vector.sub (aCi, p)
-                                            in
-                                              if Array.sub (colMark, c) <> k then
-                                                let
-                                                  val cn = RealArray.sub (colNorms, c)
-                                                  val sc = if cn > 0.0 then rmag / cn else 0.0
-                                                in
-                                                  if sc > !bestScore then (bestScore := sc; bestJ := c) else ()
-                                                end
-                                              else ();
-                                              scanC (p + 1)
-                                            end
-                                      in scanC rrs end
-                                    else ();
-                                    scanRows rest
-                                  end
-                            val () = scanRows rowsI
-                          in
-                            if !bestJ < 0 then
-                              ListPair.zip (colsJ, List.tabulate (mJ, fn j => Vector.sub (solV, j)))
-                            else
-                              (Array.update (colMark, !bestJ, k);
-                               iterate (!bestJ :: colsJ))
-                          end
+                        case nextColOpt of
+                          NONE =>
+                            ListPair.zip (colsJ, List.tabulate (mJ, fn j => Vector.sub (solV, j)))
+                        | SOME bestJ =>
+                            (Array.update (colMark, bestJ, k);
+                             iterate (bestJ :: colsJ, mJ + 1))
                       end
-                    val colEntries = iterate (!jList)
+                    val colEntries = iterate (!jList, !jLen)
                   in
                     List.app (fn (i, v) => entriesRev := (i, k, v) :: !entriesRev) colEntries
                   end
@@ -3689,6 +3710,7 @@ struct
               in
                 LO.fromSparse mTyped
               end
+          | _ => E.fail (E.InvalidDtype, "SparsePrecond.buildSpai: internal dtype mismatch")
         end
     end
 
@@ -4018,7 +4040,7 @@ struct
                                 scanW (k + 1)
                               end
                         in scanW s end
-                      val diagEff = RealArray.sub (diagA, i) + (!weakSum)
+                      val diagEffRef = ref (RealArray.sub (diagA, i) + (!weakSum))
                       val cAccum = RealArray.array (List.length cSet, 0.0)
                       val () =
                         let
@@ -4066,9 +4088,10 @@ struct
                                         dist (idx + 1, rest)
                                       end
                               in dist (0, cSet) end
-                            else ()
+                            else diagEffRef := !diagEffRef + aif
                           end
                         else ()) sI
+                      val diagEff = !diagEffRef
                       val () =
                         if Real.abs diagEff > 1.0e~15 then
                           let
@@ -4194,14 +4217,22 @@ struct
             end)
           val p0 = M.fromTriplets D.f64 {rows = n, cols = nCoarse, entries = p0Entries}
 
-          (* Estimate spectral radius of D^-1 A via 10 power iterations *)
+          (* Estimate spectral radius of D^-1 A via 12 power iterations from deterministic Rademacher vector *)
           val dInv = RealVector.tabulate (n, fn i => 1.0 / RealVector.sub (diag, i))
           val dInvTen = T.fromRealVector ([n], dInv)
           fun estRho () =
             let
-              val v = RealArray.array (n, 1.0 / Math.sqrt (Real.fromInt n))
+              val rng = ref (Random.fromSeed (0wx9E3779B97F4A7C15 : Word64.word))
+              val invSqrtN = 1.0 / Math.sqrt (Real.fromInt n)
+              val v = RealArray.array (n, 0.0)
+              fun fillInit i =
+                if i >= n then ()
+                else
+                  let val (sg, st') = S.rademacher (!rng)
+                  in rng := st'; RealArray.update (v, i, sg * invSqrtN); fillInit (i + 1) end
+              val () = fillInit 0
               fun step (iter, curV, rho) =
-                if iter >= 10 then rho
+                if iter >= 12 then rho
                 else
                   let
                     val av = M.matVecReal (mat, curV)
@@ -4330,9 +4361,14 @@ struct
           val dInvTen = T.fromVector D.c128 ([n], dInvCv)
           fun estRho () =
             let
-              val initV = T.full D.c128 ([n], {re = 1.0 / Math.sqrt (Real.fromInt n), im = 0.0})
+              val rng = ref (Random.fromSeed (0wx9E3779B97F4A7C15 : Word64.word))
+              val invSqrtN = 1.0 / Math.sqrt (Real.fromInt n)
+              val initCv = Vector.tabulate (n, fn _ =>
+                let val (sg, st') = S.rademacher (!rng)
+                in rng := st'; {re = sg * invSqrtN, im = 0.0} end)
+              val initV = T.fromVector D.c128 ([n], initCv)
               fun step (iter, curV, rho) =
-                if iter >= 10 then rho
+                if iter >= 12 then rho
                 else
                   let
                     val dav = T.mul (dInvTen, M.matVec (mat, curV))
@@ -4437,6 +4473,39 @@ struct
              List.app (fn k => bumpLam (k, ~1)) (Array.sub (sRows, c));
              pass1 ())
       val () = pass1 ()
+      (* Pass 2: ensure every strong F-F connection shares a common C neighbor *)
+      val cMark = Array.array (n, ~1)
+      fun pass2 i =
+        if i >= n then ()
+        else if Array.sub (state, i) <> 2 then pass2 (i + 1)
+        else
+          let
+            val sI = Array.sub (sRows, i)
+            val () = List.app (fn c =>
+              if Array.sub (state, c) = 1 then Array.update (cMark, c, i) else ()) sI
+            val fUnresolved = ref ([] : int list)
+            val () = List.app (fn j =>
+              if Array.sub (state, j) = 2 then
+                let val hasCommon = List.exists (fn k => Array.sub (cMark, k) = i) (Array.sub (sRows, j))
+                in if not hasCommon then fUnresolved := j :: !fUnresolved else () end
+              else ()) sI
+            val () =
+              case !fUnresolved of
+                [] => ()
+              | j :: rest =>
+                  let
+                    val () = Array.update (cMark, j, i)
+                    val stillUnresolved =
+                      List.exists (fn u => not (List.exists (fn k => Array.sub (cMark, k) = i) (Array.sub (sRows, u)))) rest
+                  in
+                    if stillUnresolved then Array.update (state, i, 1)
+                    else Array.update (state, j, 1)
+                  end
+          in
+            pass2 (i + 1)
+          end
+      val () = pass2 0
+
       val cIdxMap = Array.array (n, ~1)
       val nc = ref 0
       fun countC i =
@@ -4449,6 +4518,9 @@ struct
       else
         let
           val pEntries = ref ([] : (int * int * D.complex128) list)
+          val strongCStamp = Array.array (n, ~1)
+          val rowValR = RealArray.array (n, 0.0)
+          val rowValI = RealArray.array (n, 0.0)
           fun interp i =
             if i >= n then ()
             else if Array.sub (state, i) = 1 then
@@ -4457,31 +4529,125 @@ struct
               let
                 val s = Vector.sub (rp, i)
                 val e = Vector.sub (rp, i + 1)
-                val dr = RealArray.sub (diagR, i)
-                val di = RealArray.sub (diagI, i)
-                val cSet = List.filter (fn c => Array.sub (state, c) = 1) (Array.sub (sRows, i))
+                fun loadRow k =
+                  if k >= e then ()
+                  else
+                    let val c = Vector.sub (ci, k)
+                    in
+                      RealArray.update (rowValR, c, RealVector.sub (vals, 2 * k));
+                      RealArray.update (rowValI, c, RealVector.sub (vals, 2 * k + 1));
+                      loadRow (k + 1)
+                    end
+                val () = loadRow s
+                val sI = Array.sub (sRows, i)
+                val cSet = List.filter (fn c => Array.sub (state, c) = 1) sI
+                val () = List.app (fn c => Array.update (strongCStamp, c, i)) cSet
               in
-                if cAbs (dr, di) > 1.0e~15 then
-                  let
-                    fun scan k =
-                      if k >= e then ()
-                      else
-                        let val c = Vector.sub (ci, k)
-                        in
-                          if List.exists (fn x => x = c) cSet then
-                            let
-                              val vr = ~(RealVector.sub (vals, 2 * k))
-                              val vi = ~(RealVector.sub (vals, 2 * k + 1))
-                              val (wr, wi) = cDiv (vr, vi, dr, di)
-                            in
-                              pEntries := (i, Array.sub (cIdxMap, c), {re = wr, im = wi}) :: !pEntries
-                            end
-                          else ();
-                          scan (k + 1)
-                        end
-                  in scan s end
-                else ();
-                interp (i + 1)
+                case cSet of
+                  [] => interp (i + 1)
+                | _ =>
+                    let
+                      val weakR = ref 0.0
+                      val weakI = ref 0.0
+                      fun scanW k =
+                        if k >= e then ()
+                        else
+                          let val c = Vector.sub (ci, k)
+                          in
+                            if c <> i andalso Array.sub (strongCStamp, c) <> i
+                               andalso not (List.exists (fn x => x = c) sI)
+                            then
+                              (weakR := !weakR + RealVector.sub (vals, 2 * k);
+                               weakI := !weakI + RealVector.sub (vals, 2 * k + 1))
+                            else ();
+                            scanW (k + 1)
+                          end
+                      val () = scanW s
+                      val diagEffR = ref (RealArray.sub (diagR, i) + !weakR)
+                      val diagEffI = ref (RealArray.sub (diagI, i) + !weakI)
+                      val nC = List.length cSet
+                      val cAccR = RealArray.array (nC, 0.0)
+                      val cAccI = RealArray.array (nC, 0.0)
+                      val () =
+                        let
+                          fun initC (_, []) = ()
+                            | initC (idx, c :: rest) =
+                                (RealArray.update (cAccR, idx, RealArray.sub (rowValR, c));
+                                 RealArray.update (cAccI, idx, RealArray.sub (rowValI, c));
+                                 initC (idx + 1, rest))
+                        in initC (0, cSet) end
+                      val () = List.app (fn f =>
+                        if Array.sub (state, f) = 2 then
+                          let
+                            val aifR = RealArray.sub (rowValR, f)
+                            val aifI = RealArray.sub (rowValI, f)
+                            val fs = Vector.sub (rp, f)
+                            val fe = Vector.sub (rp, f + 1)
+                            val cwR = RealArray.array (nC, 0.0)
+                            val cwI = RealArray.array (nC, 0.0)
+                            val wsR = ref 0.0
+                            val wsI = ref 0.0
+                            fun scanF k =
+                              if k >= fe then ()
+                              else
+                                let val col = Vector.sub (ci, k)
+                                in
+                                  if Array.sub (strongCStamp, col) = i then
+                                    let
+                                      val afcR = RealVector.sub (vals, 2 * k)
+                                      val afcI = RealVector.sub (vals, 2 * k + 1)
+                                      fun addToC (_, []) = ()
+                                        | addToC (idx, c :: rest) =
+                                            if c = col then
+                                              (RealArray.update (cwR, idx, afcR);
+                                               RealArray.update (cwI, idx, afcI);
+                                               wsR := !wsR + afcR;
+                                               wsI := !wsI + afcI)
+                                            else addToC (idx + 1, rest)
+                                    in addToC (0, cSet) end
+                                  else ();
+                                  scanF (k + 1)
+                                end
+                            val () = scanF fs
+                          in
+                            if cAbs (!wsR, !wsI) > 1.0e~15 then
+                              let
+                                fun dist (_, []) = ()
+                                  | dist (idx, _ :: rest) =
+                                      let
+                                        val (wr, wi) = cDiv (RealArray.sub (cwR, idx), RealArray.sub (cwI, idx), !wsR, !wsI)
+                                        val dr = aifR * wr - aifI * wi
+                                        val di = aifR * wi + aifI * wr
+                                      in
+                                        RealArray.update (cAccR, idx, RealArray.sub (cAccR, idx) + dr);
+                                        RealArray.update (cAccI, idx, RealArray.sub (cAccI, idx) + di);
+                                        dist (idx + 1, rest)
+                                      end
+                              in dist (0, cSet) end
+                            else
+                              (diagEffR := !diagEffR + aifR; diagEffI := !diagEffI + aifI)
+                          end
+                        else ()) sI
+                      val dr = !diagEffR
+                      val di = !diagEffI
+                      val () =
+                        if cAbs (dr, di) > 1.0e~15 then
+                          let
+                            fun emit (_, []) = ()
+                              | emit (idx, c :: rest) =
+                                  let
+                                    val (wr, wi) = cDiv (~(RealArray.sub (cAccR, idx)), ~(RealArray.sub (cAccI, idx)), dr, di)
+                                  in
+                                    if cAbs (wr, wi) > 1.0e~15 then
+                                      pEntries := (i, Array.sub (cIdxMap, c), {re = wr, im = wi}) :: !pEntries
+                                    else ();
+                                    emit (idx + 1, rest)
+                                  end
+                          in emit (0, cSet) end
+                        else ()
+                    in
+                      interp (i + 1)
+                    end
               end
           val () = interp 0
         in
@@ -4580,15 +4746,18 @@ struct
                 }
                 val fac =
                   SD.factorize dirOpts coarsestMat
-                  handle E.Error _ =>
-                    let
-                      val reg = M.add (coarsestMat, M.scale (1.0e~12, M.eye D.f64 nc))
-                    in
-                      SD.factorize {
-                        method = SD.Lu, ordering = O.Amd, btf = true, equilibrate = true,
-                        pivTol = 0.1, refineSteps = 0, limits = L.default
-                      } reg
-                    end
+                  handle exn as E.Error {code, ...} =>
+                    if code = E.LimitExceeded orelse code = E.FillLimitExceeded then raise exn
+                    else
+                      let
+                        val cScale = Real.max (1.0, M.normInf coarsestMat)
+                        val reg = M.add (coarsestMat, M.scale (1.0e~12 * cScale, M.eye D.f64 nc))
+                      in
+                        SD.factorize {
+                          method = SD.Lu, ordering = O.Amd, btf = true, equilibrate = true,
+                          pivTol = 0.1, refineSteps = 0, limits = L.default
+                        } reg
+                      end
               in
                 fn rv =>
                   let val sol = SD.solveWith (fac, T.fromRealVector ([nc], rv))
@@ -4692,15 +4861,18 @@ struct
                 }
                 val fac =
                   SD.factorize dirOpts coarsestMat
-                  handle E.Error _ =>
-                    let
-                      val reg = M.add (coarsestMat, M.scale ({re = 1.0e~12, im = 0.0}, M.eye D.c128 nc))
-                    in
-                      SD.factorize {
-                        method = SD.Lu, ordering = O.Amd, btf = true, equilibrate = true,
-                        pivTol = 0.1, refineSteps = 0, limits = L.default
-                      } reg
-                    end
+                  handle exn as E.Error {code, ...} =>
+                    if code = E.LimitExceeded orelse code = E.FillLimitExceeded then raise exn
+                    else
+                      let
+                        val cScale = Real.max (1.0, M.normInf coarsestMat)
+                        val reg = M.add (coarsestMat, M.scale ({re = 1.0e~12 * cScale, im = 0.0}, M.eye D.c128 nc))
+                      in
+                        SD.factorize {
+                          method = SD.Lu, ordering = O.Amd, btf = true, equilibrate = true,
+                          pivTol = 0.1, refineSteps = 0, limits = L.default
+                        } reg
+                      end
               in
                 fn rv =>
                   let

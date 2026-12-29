@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 55 of 55 entries documented |
+| Documentation | 56 of 56 entries documented |
 | Tests | not listed |
 | Source | [lib/7z/seven\_zip\_sig.sml](../../../../lib/7z/seven_zip_sig.sml) |
 
@@ -22,10 +22,11 @@ structure SevenZip :> SEVEN_ZIP
 | [`SevenZip`](../str/SevenZip.md) | Safe-by-default random-access 7z archive reader, multi-volume opener, general Coder DAG executor, single-pass solid-block extractor, validator, and one-shot creator (docs/plans/lib/7zip.md, M7). | [lib/7z/seven\_zip.sml](../../../../lib/7z/seven_zip.sml) |
 
 Safe-by-default random-access 7z archive reader, multi-volume opener,
-validator, inspector, single-pass solid-block extractor, and one-shot
-creator (LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy,
-11 BCJ/Delta/Swap filters + 4-stream BCJ2, 7zAES encrypted payloads &amp;
-headers, POSIX symlinks, SFX stubs, reproducible builds).
+validator, single-pass solid extractor, and creator.
+
+Supports LZMA2, LZMA1, PPMd, BZip2, Deflate, Deflate64, Zstd, Copy,
+11 BCJ/Delta/Swap filters plus 4-stream BCJ2, 7zAES encrypted payloads and
+headers, POSIX symlinks, SFX stubs, and reproducible builds.
 
 ## Contents
 
@@ -189,6 +190,7 @@ sig
   val <a href="#val-prefixbytes">prefixBytes</a> : archive -&gt; Word8Vector.vector
   val <a href="#val-foldercount">folderCount</a> : archive -&gt; int
   val <a href="#val-folders">folders</a> : archive -&gt; folder_info list
+  val <a href="#val-folderat">folderAt</a> : archive * int -&gt; folder_info
   val <a href="#val-entrycount">entryCount</a> : archive -&gt; int
   val <a href="#val-entries">entries</a> : archive -&gt; entry list
   val <a href="#val-entryat">entryAt</a> : archive * int -&gt; entry
@@ -684,7 +686,7 @@ val openBytesWith : read_options -> Word8Vector.vector -> archive
 val openFile : string -> archive
 ```
 
-`openFile path` opens an on-disk 7z archive (or auto-discovers `.7z.001`..`.7z.NNN` volumes) under [`defaultReadOptions`](#val-defaultreadoptions).
+`openFile path` opens an on-disk 7z archive (or auto-discovers .7z.001 .. .7z.NNN volumes) under [`defaultReadOptions`](#val-defaultreadoptions).
 
 ### <a name="val-openfilewith"></a>`openFileWith`
 
@@ -700,7 +702,7 @@ val openFileWith : read_options -> string -> archive
 val openVolumes : read_options -> string list -> archive
 ```
 
-`openVolumes opts paths` opens an explicit ordered list of multi-volume `.7z.001`..`.7z.NNN` paths.
+`openVolumes opts paths` opens an explicit ordered list of multi-volume .7z.001 .. .7z.NNN paths.
 
 ### <a name="val-opensource"></a>`openSource`
 
@@ -773,6 +775,16 @@ val folders : archive -> folder_info list
 ```
 
 `folders arch` returns metadata for all folders in `arch`.
+
+### <a name="val-folderat"></a>`folderAt`
+
+```sml
+val folderAt : archive * int -> folder_info
+```
+
+`folderAt (arch, i)` returns metadata for the `i`\-th folder (0-based) in O(1).
+
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `i < 0` or `i >= folderCount arch`.
 
 ### <a name="val-entrycount"></a>`entryCount`
 
@@ -922,7 +934,7 @@ val createFile : write_options -> string -> entry_spec list -> unit
 val createVolumes : write_options -> {basePath : string, volumeSize : IntInf.int} -> entry_spec list -> string list
 ```
 
-`createVolumes opts {basePath, volumeSize} specs` splits a 7z archive across `basePath.001`, `basePath.002`, ..., returning created volume paths.
+`createVolumes opts {basePath, volumeSize} specs` splits a 7z archive across numbered volumes (001, 002, ...), returning created volume paths.
 
 | Field | Type | Description |
 | --- | --- | --- |

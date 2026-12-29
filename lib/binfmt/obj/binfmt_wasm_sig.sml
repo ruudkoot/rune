@@ -1,5 +1,5 @@
-(* WebAssembly binary module and LLVM relocatable object (linking / reloc
-   custom sections) reader and writer (docs/plans/lib/binfmt.md, M8).
+(* WebAssembly binary module and LLVM relocatable object codec
+   (docs/plans/lib/binfmt.md, M8).
 
    Area: Compiler and languages
 
@@ -17,7 +17,7 @@ sig
   type import_entry = {
     moduleName : string,
     fieldName : string,
-    kind : int (* `0`=func, `1`=table, `2`=mem, `3`=global *)
+    kind : int (* `0`=func, `1`=table, `2`=mem, `3`=global, `4`=tag *)
   }
 
   (* Parsed WebAssembly export entry (`section 7`). *)
@@ -48,9 +48,13 @@ sig
      Example: `BinfmtWasm.isWasm (Word8Vector.fromList [0w0, 0wx61, 0wx73, 0wx6D, 0w1, 0w0, 0w0, 0w0])` *)
   val isWasm : Word8Vector.vector -> bool
 
-  (* `parse limits bytes` parses a WebAssembly binary module or `.o` relocatable object. *)
+  (* `parse limits bytes` parses a WebAssembly binary module or `.o` relocatable object.
+
+     Raises: `BinfmtError.Error` on invalid magic, truncated sections, malformed ULEB128, or exceeded limits. *)
   val parse : BinfmtLimits.limits -> Word8Vector.vector -> wasm
 
-  (* `encode sections` encodes a WebAssembly v1 binary module from section definitions. *)
+  (* `encode sections` encodes a WebAssembly v1 binary module from section definitions.
+
+     Raises: `BinfmtError.Error` if any section id is outside `0..255`. *)
   val encode : section list -> Word8Vector.vector
 end

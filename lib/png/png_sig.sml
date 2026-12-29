@@ -246,7 +246,9 @@ sig
      Example: `let val img = Image.fromBytes {width = 1, height = 1, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.fromList [0w1, 0w2, 0w3]} val doc = decodeDocument (encode img) in #bitDepth (#header doc) = 8 andalso not (Option.isSome (#animation doc)) end` *)
   val decodeDocument : Word8Vector.vector -> document
 
-  (* `decodeDocumentWithLimits limits bytes` decodes a full PNG-3 / APNG document enforcing `limits` on `IHDR`, every `fcTL` frame, frame count, and ancillary metadata.
+  (* `decodeDocumentWithLimits limits bytes` decodes a full PNG-3 / APNG document enforcing `limits`.
+
+     Checks `IHDR`, every `fcTL` frame, APNG frame count, and ancillary metadata budgets before allocating buffers.
 
      Raises: `PngError` with `LimitExceeded` if any limit is exceeded, or on any PNG/APNG decoding error.
 

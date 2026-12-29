@@ -4,7 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `JsonPos.JsonError`: [`parse`](sig/JSON_PATH.md#val-parse) of JSON_PATH
+- `Domain`: [`parseWith`](sig/JSON_PATH.md#val-parsewith) of JSON_PATH, [`queryWith`](sig/JSON_PATH.md#val-querywith) of JSON_PATH, [`queryNodesWith`](sig/JSON_PATH.md#val-querynodeswith) of JSON_PATH
+- `JsonPos.JsonError`: [`parseWith`](sig/JSON_PATH.md#val-parsewith) of JSON_PATH, [`parse`](sig/JSON_PATH.md#val-parse) of JSON_PATH, [`queryWith`](sig/JSON_PATH.md#val-querywith) of JSON_PATH, [`queryNodesWith`](sig/JSON_PATH.md#val-querynodeswith) of JSON_PATH, [`query`](sig/JSON_PATH.md#val-query) of JSON_PATH, [`queryNodes`](sig/JSON_PATH.md#val-querynodes) of JSON_PATH, [`queryFirst`](sig/JSON_PATH.md#val-queryfirst) of JSON_PATH, [`exists`](sig/JSON_PATH.md#val-exists) of JSON_PATH
 
 ---
 

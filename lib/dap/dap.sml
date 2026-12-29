@@ -25,24 +25,84 @@ struct
         Json.Object ([("seq", Json.int seq), ("type", Json.String "event"), ("event", Json.String event)]
                      @ opt ("body", body))
 
-  fun fromJson v =
+  fun mergeKeys (xs : string list, ys : string list, acc : string list) : string list =
+    case (xs, ys) of
+      ([], _) => List.revAppend (acc, ys)
+    | (_, []) => List.revAppend (acc, xs)
+    | (x :: xs', y :: ys') =>
+        if String.<= (x, y) then mergeKeys (xs', ys, x :: acc)
+        else mergeKeys (xs, ys', y :: acc)
+
+  fun hasDuplicateKeys (fields : (string * Json.value) list) : bool =
     let
-      fun get name = Json.member (name, v)
-      fun int name = Option.mapPartial Json.toInt (get name)
-      fun str name = case get name of SOME (Json.String s) => SOME s | _ => NONE
+      fun pass ([], acc) = List.rev acc
+        | pass ([a], acc) = List.rev (a :: acc)
+        | pass (a :: b :: rest, acc) = pass (rest, mergeKeys (a, b, []) :: acc)
+      fun sortRuns [] = []
+        | sortRuns [r] = r
+        | sortRuns rs = sortRuns (pass (rs, []))
+      fun hasAdjDup [] = false
+        | hasAdjDup [_] = false
+        | hasAdjDup (a :: (rest as b :: _)) = a = b orelse hasAdjDup rest
+      val runs = List.foldl (fn ((k, _), acc) => [k] :: acc) [] fields
     in
-      case (int "seq", str "type") of
-        (SOME seq, SOME "request") =>
-          Option.map (fn c => Request {seq = seq, command = c, arguments = get "arguments"}) (str "command")
-      | (SOME seq, SOME "response") =>
-          (case (int "request_seq", get "success", str "command") of
-             (SOME r, SOME (Json.Bool ok), SOME c) =>
-               SOME (Response {seq = seq, requestSeq = r, success = ok, command = c, message = str "message",
-                               body = get "body"})
-           | _ => NONE)
-      | (SOME seq, SOME "event") => Option.map (fn e => Event {seq = seq, event = e, body = get "body"}) (str "event")
-      | _ => NONE
+      hasAdjDup (sortRuns runs)
     end
+
+  fun fromJson (Json.Object fields) =
+        if hasDuplicateKeys fields then NONE
+        else
+          let
+            val seqOpt = ref NONE
+            val typeOpt = ref NONE
+            val commandOpt = ref NONE
+            val reqSeqOpt = ref NONE
+            val successOpt = ref NONE
+            val messageOpt = ref NONE
+            val eventOpt = ref NONE
+            val argumentsOpt = ref NONE
+            val bodyOpt = ref NONE
+            val () = List.app (fn (k, v) =>
+              case k of
+                "seq" => seqOpt := SOME v
+              | "type" => typeOpt := SOME v
+              | "command" => commandOpt := SOME v
+              | "request_seq" => reqSeqOpt := SOME v
+              | "success" => successOpt := SOME v
+              | "message" => messageOpt := SOME v
+              | "event" => eventOpt := SOME v
+              | "arguments" => argumentsOpt := SOME v
+              | "body" => bodyOpt := SOME v
+              | _ => ()) fields
+            fun nonNegInt (SOME v) =
+                  (case Json.toInt v of
+                     SOME n => if n >= 0 then SOME n else NONE
+                   | NONE => NONE)
+              | nonNegInt NONE = NONE
+            fun nonEmptyStr (SOME (Json.String s)) = if s <> "" then SOME s else NONE
+              | nonEmptyStr _ = NONE
+            fun optStr NONE = SOME NONE
+              | optStr (SOME (Json.String s)) = SOME (SOME s)
+              | optStr (SOME _) = NONE
+          in
+            case (nonNegInt (!seqOpt), !typeOpt) of
+              (SOME seq, SOME (Json.String "request")) =>
+                (case nonEmptyStr (!commandOpt) of
+                   SOME c => SOME (Request {seq = seq, command = c, arguments = !argumentsOpt})
+                 | NONE => NONE)
+            | (SOME seq, SOME (Json.String "response")) =>
+                (case (nonNegInt (!reqSeqOpt), !successOpt, nonEmptyStr (!commandOpt), optStr (!messageOpt)) of
+                   (SOME r, SOME (Json.Bool ok), SOME c, SOME m) =>
+                     SOME (Response {seq = seq, requestSeq = r, success = ok, command = c,
+                                     message = m, body = !bodyOpt})
+                 | _ => NONE)
+            | (SOME seq, SOME (Json.String "event")) =>
+                (case nonEmptyStr (!eventOpt) of
+                   SOME e => SOME (Event {seq = seq, event = e, body = !bodyOpt})
+                 | NONE => NONE)
+            | _ => NONE
+          end
+    | fromJson _ = NONE
 
   fun encode m = Framing.frame (Framing.ContentLength, Json.encode (toJson m))
 

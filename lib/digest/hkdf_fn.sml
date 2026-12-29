@@ -5,11 +5,15 @@
 functor HkdfFn (structure Hmac : HMAC) :> HKDF =
 struct
   val hashLen = Hmac.size
+  val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
+  val zeroSalt : Word8Vector.vector = Word8Vector.tabulate (hashLen, fn _ => 0w0)
+  val ctrBytes : Word8Vector.vector vector =
+    Vector.tabulate (256, fn i => Word8Vector.fromList [Word8.fromInt i])
 
   fun extract {salt : Word8Vector.vector, ikm : Word8Vector.vector} : Word8Vector.vector =
     let
       val key =
-        if Word8Vector.length salt = 0 then Word8Vector.tabulate (hashLen, fn _ => 0w0)
+        if Word8Vector.length salt = 0 then zeroSalt
         else salt
     in
       Hmac.mac {key = key, message = ikm}
@@ -17,28 +21,34 @@ struct
 
   fun expand {prk : Word8Vector.vector, info : Word8Vector.vector, length : int} : Word8Vector.vector =
     if length < 0 orelse length > 255 * hashLen then raise Size
-    else if length = 0 then Word8Vector.fromList []
+    else if length = 0 then emptyBytes
     else
       let
         val baseSt = Hmac.init prk
-        val n = (length + hashLen - 1) div hashLen
-        fun go (i, prevT, accRev) =
-          if i > n then
-            let val full = Word8Vector.concat (List.rev accRev)
-            in
-              if Word8Vector.length full = length then full
-              else Word8VectorSlice.vector (Word8VectorSlice.slice (full, 0, SOME length))
-            end
-          else
-            let
-              val st1 = Hmac.update (baseSt, prevT)
-              val st2 = Hmac.update (st1, info)
-              val t = Hmac.finish (Hmac.update (st2, Word8Vector.fromList [Word8.fromInt i]))
-            in
-              go (i + 1, t, t :: accRev)
-            end
+        val n = (length - 1) div hashLen + 1
+        val out = Word8Array.array (length, 0w0)
+        fun copyInto (src : Word8Vector.vector, dstOff : int, count : int) =
+          let
+            fun cp j =
+              if j = count then ()
+              else (Word8Array.update (out, dstOff + j, Word8Vector.sub (src, j)); cp (j + 1))
+          in
+            cp 0
+          end
+        fun go (i, prevT, outOff) =
+          let
+            val st1 = Hmac.update (baseSt, prevT)
+            val st2 = Hmac.update (st1, info)
+            val t = Hmac.finish (Hmac.update (st2, Vector.sub (ctrBytes, i)))
+            val take = Int.min (hashLen, length - outOff)
+            val () = copyInto (t, outOff, take)
+          in
+            if i = n then ()
+            else go (i + 1, t, outOff + hashLen)
+          end
+        val () = go (1, emptyBytes, 0)
       in
-        go (1, Word8Vector.fromList [], [])
+        Word8Array.vector out
       end
 
   fun derive {salt, ikm, info, length} =

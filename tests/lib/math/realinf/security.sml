@@ -50,6 +50,17 @@ struct
       val hugeExpArg = RB.fromIntInf (IntInf.pow (z 10, 100))
       val hugeExpRes = RE.exp 64 hugeExpArg
       val hugeNegExpRes = RE.exp 64 (RB.neg hugeExpArg)
+      val nines10k = String.implode (List.tabulate (10000, fn _ => #"9"))
+      val zeros5k = String.implode (List.tabulate (5000, fn _ => #"0"))
+      val riHugeExpBomb = RI.fromString ("1e" ^ nines10k)
+      val riBigRat = RI.fromString ("1" ^ zeros5k ^ "/1")
+      val riTinyDec = RI.fromString ("0." ^ zeros5k ^ "1")
+      val bfBigHex = BF.fromString (64, BF.ToNearestEven, "0x1" ^ zeros5k ^ "p0")
+      val exp2Huge = RE.exp2 64 (RB.fromBigFloat (BF.from2Exp (z 2000000)))
+      val exp10Bomb = RE.exp10 64 (RB.fromMidRad (BF.neg (BF.from2Exp (z 10000000)), M.from2Exp (z 10000000)))
+      val hugePowY = RB.fromBigFloat (BF.from2Exp (IntInf.<< (z 1, 0w65)))
+      val powHuge = RE.pow 64 (RB.fromInt 2, hugePowY)
+      val cPowHuge = CE.pow 64 (CB.fromInt 2, CB.fromRealBall hugePowY)
     in
       Expect.that ("BF parse 1e999999999999 returns NONE", not (Option.isSome hugePos));
       Expect.that ("BF parse 1e-999999999999 returns NONE", not (Option.isSome hugeNeg));
@@ -59,7 +70,33 @@ struct
       Expect.that ("RE.exp(1e100) overflows cleanly without hanging",
         not (RB.isFinite hugeExpRes));
       Expect.that ("RE.exp(-1e100) encloses 0 cleanly",
-        RB.isFinite hugeNegExpRes andalso RB.containsZero hugeNegExpRes)
+        RB.isFinite hugeNegExpRes andalso RB.containsZero hugeNegExpRes);
+      Expect.that ("RI parse 1e(10k nines) returns NONE without OOM",
+        not (Option.isSome riHugeExpBomb));
+      Expect.that ("RI parse 5000-digit rational exact",
+        case riBigRat of
+          SOME r =>
+            (case RI.toRationalExact r of
+               SOME rq => R.compare (rq, R.fromIntInf (IntInf.pow (z 10, 5000))) = EQUAL
+             | NONE => false)
+        | NONE => false);
+      Expect.that ("RI parse 0.(5000 zeros)1 exact",
+        case riTinyDec of
+          SOME r =>
+            (case RI.toRationalExact r of
+               SOME rq => R.compare (rq, R.make (z 1, IntInf.pow (z 10, 5001))) = EQUAL
+             | NONE => false)
+        | NONE => false);
+      Expect.that ("BF parse 5000-zero hex literal exact",
+        case bfBigHex of
+          SOME b => BF.same (b, BF.from2Exp (z 20000))
+        | NONE => false);
+      Expect.that ("RE.exp2(2^2000000) returns indeterminate without Budget",
+        not (RB.isFinite exp2Huge));
+      Expect.that ("RE.exp10 wide huge negative midpoint avoids Overflow/DoS",
+        not (RB.isFinite exp10Bomb) orelse RB.contains (exp10Bomb, RB.one));
+      Expect.that ("RE.pow(2, 2^(2^65)) avoids Overflow", not (RB.isFinite powHuge));
+      Expect.that ("CE.pow(2, 2^(2^65)) avoids Overflow", not (CB.isFinite cPowHuge))
     end
 
   (* ---- Class 2: Extreme-precision & misaligned-addition bombs ---- *)

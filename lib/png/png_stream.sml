@@ -184,6 +184,9 @@ struct
         idatRem : int ref,
         idatCrc : Crc32.value ref,
         idatEof : bool ref,
+        firstPostChunk : (int * string * Word8Vector.vector) option ref,
+        emptyIdatCount : int ref,
+        idatChunkCount : int ref,
         pendingIn : Word8Vector.vector ref,
         pendingInOff : int ref
       }
@@ -212,17 +215,7 @@ struct
          val hdr = PngChunks.inspectHeader (Word8Vector.concat [sigVec, ihdrChunk])
          val w = #width hdr
          val h = #height hdr
-         val () =
-           if w > #maxWidth lim orelse h > #maxHeight lim then
-             PngChunks.fail (PngChunks.LimitExceeded, SOME 8, "IHDR dimensions exceed limits")
-           else
-             let
-               val px = IntInf.* (IntInf.fromInt w, IntInf.fromInt h)
-             in
-               if IntInf.> (px, IntInf.fromInt (#maxPixels lim)) then
-                 PngChunks.fail (PngChunks.LimitExceeded, SOME 8, "IHDR pixels exceed maxPixels")
-               else ()
-             end
+         val () = PngChunks.checkDimensionLimits (lim, w, h, SOME 8, "IHDR image")
        in
          if #interlaced hdr then
            let
@@ -249,6 +242,10 @@ struct
              val metaBudget = #maxMetadataBytes lim
              val metaUsed = ref 0
              val maxPreIdatChunks = 4096
+             fun isFixedSizePreIdatChunk (tag : string) : bool =
+               tag = "sRGB" orelse tag = "cICP" orelse tag = "gAMA" orelse tag = "cHRM"
+               orelse tag = "mDCV" orelse tag = "cLLI" orelse tag = "pHYs" orelse tag = "tIME"
+               orelse tag = "sBIT" orelse tag = "bKGD" orelse tag = "acTL" orelse tag = "fcTL"
              fun scanPreIdat chunkCount : int =
                if chunkCount >= maxPreIdatChunks then
                  PngChunks.fail (PngChunks.LimitExceeded, NONE,
@@ -261,15 +258,32 @@ struct
                    else
                      let
                        val () =
-                         if tag <> "PLTE" andalso tag <> "tRNS" then
+                         if tag = "IHDR" then
+                           PngChunks.fail (PngChunks.InvalidOrder, NONE, "duplicate IHDR chunk")
+                         else if tag = "IEND" then
+                           if len <> 0 then
+                             PngChunks.fail (PngChunks.InvalidChunk, NONE, "IEND chunk must have length 0")
+                           else
+                             let val _ = readChunkRestAndVerify (src, pos, hdr8, 0, "IEND")
+                             in PngChunks.fail (PngChunks.InvalidOrder, NONE, "PNG stream has no IDAT chunk") end
+                         else if tag = "PLTE" orelse tag = "tRNS" then
+                           if len > 1024 then
+                             PngChunks.fail (PngChunks.InvalidPalette, NONE,
+                                             tag ^ " chunk exceeds maximum valid size")
+                           else ()
+                         else if isFixedSizePreIdatChunk tag then
+                           if len > 64 then
+                             PngChunks.fail (PngChunks.InvalidChunk, NONE,
+                                             tag ^ " chunk exceeds maximum valid size")
+                           else ()
+                         else if PngChunks.isCriticalTag tag then
+                           PngChunks.fail (PngChunks.UnknownCriticalChunk, NONE,
+                                           "unknown critical PNG chunk: " ^ tag)
+                         else
                            if metaBudget < 0 orelse len > metaBudget - !metaUsed then
                              PngChunks.fail (PngChunks.LimitExceeded, NONE,
                                              "ancillary metadata bytes exceed maxMetadataBytes")
                            else metaUsed := !metaUsed + len
-                         else if len > 1024 then
-                           PngChunks.fail (PngChunks.InvalidChunk, NONE,
-                                           tag ^ " chunk exceeds maximum valid size")
-                         else ()
                        val raw = readChunkRestAndVerify (src, pos, hdr8, len, tag)
                      in
                        prefixChunks := raw :: !prefixChunks;
@@ -287,7 +301,7 @@ struct
                PngChunks.makeIendChunk ()
              ]
              val headerBytes = Word8Vector.concat (List.rev (!prefixChunks) @ fakeTail)
-             val parsed = PngChunks.parseStream (lim, headerBytes)
+             val parsed = PngChunks.parsePreIdatStream (lim, headerBytes)
              val meta = #metadata parsed
              val (layout, alpha, numPlte) = PngAdam7.decodeLayoutAndAlpha {
                colorType = #colorType hdr,
@@ -300,9 +314,14 @@ struct
              val rowBytes = PngFilter.rowBytes (w, #colorType hdr, #bitDepth hdr)
              val filtBpp = PngFilter.bpp (#colorType hdr, #bitDepth hdr)
              val outBpp = Image.bytesPerPixel layout
+             val outStride = PngAdam7.safeMulAdd (0, w, outBpp)
              val expected = PngAdam7.expectedUnfilteredBytes (
                w, h, #colorType hdr, #bitDepth hdr, false)
-             val cap = Int.max (65536, (rowBytes + 1) * 2)
+             val cap = Int.max (65536, PngAdam7.safeMulAdd (0, 2, rowBytes + 1))
+             val () =
+               if cap > Word8Array.maxLen then
+                 PngChunks.fail (PngChunks.LimitExceeded, NONE, "PNG scanline buffer exceeds maximum size")
+               else ()
              val emptyVec = Word8Vector.fromList []
              val idatTagCrc = Crc32.update (Crc32.init, Byte.stringToBytes "IDAT")
            in
@@ -320,7 +339,7 @@ struct
                rowBytes = rowBytes,
                filtBpp = filtBpp,
                outBpp = outBpp,
-               outStride = w * outBpp,
+               outStride = outStride,
                curRow = ref 0,
                prevRow = ref (Word8Array.array (rowBytes, 0w0)),
                curRowBuf = ref (Word8Array.array (rowBytes, 0w0)),
@@ -332,6 +351,9 @@ struct
                idatRem = ref firstIdatLen,
                idatCrc = ref idatTagCrc,
                idatEof = ref false,
+               firstPostChunk = ref NONE,
+               emptyIdatCount = ref (if firstIdatLen = 0 then 1 else 0),
+               idatChunkCount = ref 1,
                pendingIn = ref emptyVec,
                pendingInOff = ref 0
              }
@@ -417,59 +439,77 @@ struct
     end
 
   fun feedNextIdatChunk (s) : bool =
-    let
-      val p = !(#pendingIn s)
-      val po = !(#pendingInOff s)
-    in
-      if po < Word8Vector.length p then
-        let
-          val sl = Word8VectorSlice.slice (p, po, NONE)
-          val {out, consumed, finished} =
-            Zlib.inflateChunk (#inf s, sl)
-            handle Deflate.CompressError {code, message, ...} =>
-              if code = "OUTPUT-LIMIT" then
-                PngChunks.fail (PngChunks.LimitExceeded, NONE, message)
-              else
-                PngChunks.fail (PngChunks.InvalidZlib, NONE, message)
-          val () = #pendingInOff s := po + consumed
-          val () = if finished then #zlibFinished s := true else ()
-          val () = appendInfBytes (s, out)
-        in
-          true
-        end
-      else if !(#idatEof s) then
-        false
-      else if !(#idatRem s) > 0 then
-        let
-          val take = Int.min (16384, !(#idatRem s))
-          val chunk = readExactStream (#src s, #pos s, take, NONE, "truncated IDAT chunk payload")
-          val () = #idatCrc s := Crc32.update (!(#idatCrc s), chunk)
-          val () = #idatRem s := !(#idatRem s) - take
-          val () = #pendingIn s := chunk
-          val () = #pendingInOff s := 0
-        in
-          feedNextIdatChunk s
-        end
-      else
-        let
-          val crcVec = readExactStream (#src s, #pos s, 4, NONE, "truncated IDAT chunk CRC")
-          val crcStored = u32beW (crcVec, 0)
-          val crcCalc = Crc32.finish (!(#idatCrc s))
-          val () =
-            if crcStored <> crcCalc then
-              PngChunks.fail (PngChunks.BadCrc, NONE, "CRC-32 mismatch in IDAT chunk")
-            else ()
-          val (nextLen, nextTag, _) = readChunkHeader (#src s, #pos s)
-        in
-          if nextTag = "IDAT" then
-            (#idatRem s := nextLen;
-             #idatCrc s := Crc32.update (Crc32.init, Byte.stringToBytes "IDAT");
-             feedNextIdatChunk s)
-          else
-            (#idatEof s := true;
-             false)
-        end
-    end
+    if !(#zlibFinished s) then false
+    else
+      let
+        val p = !(#pendingIn s)
+        val po = !(#pendingInOff s)
+      in
+        if po < Word8Vector.length p then
+          let
+            val sl = Word8VectorSlice.slice (p, po, NONE)
+            val {out, consumed, finished} =
+              Zlib.inflateChunk (#inf s, sl)
+              handle Deflate.CompressError {code, message, ...} =>
+                if code = "OUTPUT-LIMIT" then
+                  PngChunks.fail (PngChunks.LimitExceeded, NONE, message)
+                else
+                  PngChunks.fail (PngChunks.InvalidZlib, NONE, message)
+            val () = #pendingInOff s := po + consumed
+            val () = if finished then #zlibFinished s := true else ()
+            val () = appendInfBytes (s, out)
+          in
+            consumed > 0 orelse Word8Vector.length out > 0
+          end
+        else if !(#idatEof s) then
+          false
+        else if !(#idatRem s) > 0 then
+          let
+            val take = Int.min (16384, !(#idatRem s))
+            val chunk = readExactStream (#src s, #pos s, take, NONE, "truncated IDAT chunk payload")
+            val () = #idatCrc s := Crc32.update (!(#idatCrc s), chunk)
+            val () = #idatRem s := !(#idatRem s) - take
+            val () = #pendingIn s := chunk
+            val () = #pendingInOff s := 0
+          in
+            feedNextIdatChunk s
+          end
+        else
+          let
+            val crcVec = readExactStream (#src s, #pos s, 4, NONE, "truncated IDAT chunk CRC")
+            val crcStored = u32beW (crcVec, 0)
+            val crcCalc = Crc32.finish (!(#idatCrc s))
+            val () =
+              if crcStored <> crcCalc then
+                PngChunks.fail (PngChunks.BadCrc, NONE, "CRC-32 mismatch in IDAT chunk")
+              else ()
+            val (nextLen, nextTag, nextHdr8) = readChunkHeader (#src s, #pos s)
+          in
+            if nextTag = "IDAT" then
+              let
+                val () = #idatChunkCount s := !(#idatChunkCount s) + 1
+                val () =
+                  if !(#idatChunkCount s) > 131072 then
+                    PngChunks.fail (PngChunks.LimitExceeded, NONE, "IDAT chunk count exceeds limit")
+                  else ()
+                val () =
+                  if nextLen = 0 then
+                    (#emptyIdatCount s := !(#emptyIdatCount s) + 1;
+                     if !(#emptyIdatCount s) > 4096 then
+                       PngChunks.fail (PngChunks.LimitExceeded, NONE, "empty IDAT chunk count exceeds limit")
+                     else ())
+                  else ()
+              in
+                #idatRem s := nextLen;
+                #idatCrc s := Crc32.update (Crc32.init, Byte.stringToBytes "IDAT");
+                feedNextIdatChunk s
+              end
+            else
+              (#firstPostChunk s := SOME (nextLen, nextTag, nextHdr8);
+               #idatEof s := true;
+               false)
+          end
+      end
 
   fun ensureInfBytes (s, needed : int) : unit =
     let
@@ -486,21 +526,173 @@ struct
       loop ()
     end
 
+  fun streamVerifyChunkPayload (src : ByteSource.source, pos : IntInf.int ref,
+                                hdr8 : Word8Vector.vector, len : int, tag : string) : unit =
+    let
+      val crc0 = Crc32.updateSlice (Crc32.init, Word8VectorSlice.slice (hdr8, 4, SOME 4))
+      fun loop (rem, crcAcc) =
+        if rem <= 0 then crcAcc
+        else
+          let
+            val take = Int.min (16384, rem)
+            val chunk = readExactStream (src, pos, take, NONE, "truncated PNG chunk payload for " ^ tag)
+          in
+            loop (rem - take, Crc32.update (crcAcc, chunk))
+          end
+      val crcCalc = Crc32.finish (loop (len, crc0))
+      val crcVec = readExactStream (src, pos, 4, NONE, "truncated PNG chunk CRC for " ^ tag)
+      val crcStored = u32beW (crcVec, 0)
+    in
+      if crcStored <> crcCalc then
+        PngChunks.fail (PngChunks.BadCrc, NONE, "CRC-32 mismatch in " ^ tag ^ " chunk")
+      else ()
+    end
+
+  fun isPreIdatOnlyTag (tag : string) : bool =
+    tag = "PLTE" orelse tag = "tRNS" orelse tag = "cICP" orelse tag = "iCCP"
+    orelse tag = "sRGB" orelse tag = "cHRM" orelse tag = "gAMA" orelse tag = "mDCV"
+    orelse tag = "cLLI" orelse tag = "pHYs" orelse tag = "sBIT" orelse tag = "bKGD"
+
   fun finishIdatStream (s) : unit =
     let
-      fun drain () =
-        if !(#zlibFinished s) then ()
-        else if feedNextIdatChunk s then drain ()
-        else ()
-      val () = drain ()
+      fun feedBytesToZlib (vec : Word8Vector.vector, off : int) : unit =
+        if !(#zlibFinished s) orelse off >= Word8Vector.length vec then ()
+        else
+          let
+            val sl = Word8VectorSlice.slice (vec, off, NONE)
+            val {out, consumed, finished} =
+              Zlib.inflateChunk (#inf s, sl)
+              handle Deflate.CompressError {code, message, ...} =>
+                if code = "OUTPUT-LIMIT" then
+                  PngChunks.fail (PngChunks.LimitExceeded, NONE, message)
+                else
+                  PngChunks.fail (PngChunks.InvalidZlib, NONE, message)
+            val () = if finished then #zlibFinished s := true else ()
+            val () = appendInfBytes (s, out)
+          in
+            if consumed > 0 andalso not finished then
+              feedBytesToZlib (vec, off + consumed)
+            else ()
+          end
+
+      (* 1. Drain any buffered bytes in pendingIn into Zlib *)
+      val () =
+        let
+          val p = !(#pendingIn s)
+          val po = !(#pendingInOff s)
+        in
+          if po < Word8Vector.length p then
+            (feedBytesToZlib (p, po);
+             #pendingInOff s := Word8Vector.length p)
+          else ()
+        end
+
+      (* 2. Finish reading & CRC-verifying current IDAT and any remaining contiguous IDAT chunks *)
+      fun drainRemainingIdats () : unit =
+        if !(#idatEof s) then ()
+        else
+          let
+            fun drainCurrent () =
+              if !(#idatRem s) <= 0 then ()
+              else
+                let
+                  val take = Int.min (16384, !(#idatRem s))
+                  val chunk = readExactStream (#src s, #pos s, take, NONE, "truncated IDAT chunk payload")
+                in
+                  #idatCrc s := Crc32.update (!(#idatCrc s), chunk);
+                  #idatRem s := !(#idatRem s) - take;
+                  if not (!(#zlibFinished s)) then feedBytesToZlib (chunk, 0) else ();
+                  drainCurrent ()
+                end
+            val () = drainCurrent ()
+            val crcVec = readExactStream (#src s, #pos s, 4, NONE, "truncated IDAT chunk CRC")
+            val crcStored = u32beW (crcVec, 0)
+            val crcCalc = Crc32.finish (!(#idatCrc s))
+            val () =
+              if crcStored <> crcCalc then
+                PngChunks.fail (PngChunks.BadCrc, NONE, "CRC-32 mismatch in IDAT chunk")
+              else ()
+            val (nextLen, nextTag, nextHdr8) = readChunkHeader (#src s, #pos s)
+          in
+            if nextTag = "IDAT" then
+              let
+                val () = #idatChunkCount s := !(#idatChunkCount s) + 1
+                val () =
+                  if !(#idatChunkCount s) > 131072 then
+                    PngChunks.fail (PngChunks.LimitExceeded, NONE, "IDAT chunk count exceeds limit")
+                  else ()
+                val () =
+                  if nextLen = 0 then
+                    (#emptyIdatCount s := !(#emptyIdatCount s) + 1;
+                     if !(#emptyIdatCount s) > 4096 then
+                       PngChunks.fail (PngChunks.LimitExceeded, NONE, "empty IDAT chunk count exceeds limit")
+                     else ())
+                  else ()
+              in
+                #idatRem s := nextLen;
+                #idatCrc s := Crc32.update (Crc32.init, Byte.stringToBytes "IDAT");
+                drainRemainingIdats ()
+              end
+            else
+              (#firstPostChunk s := SOME (nextLen, nextTag, nextHdr8);
+               #idatEof s := true)
+          end
+
+      val () = drainRemainingIdats ()
       val () =
         Zlib.finishInflate (#inf s)
         handle Deflate.CompressError {message, ...} =>
           PngChunks.fail (PngChunks.InvalidZlib, NONE, message)
+      val () =
+        if !(#infEnd s) > !(#infStart s) then
+          PngChunks.fail (PngChunks.InvalidZlib, NONE, "inflated PNG data exceeds expected scanline size")
+        else ()
+
+      (* 3. Verify all post-IDAT chunks (order, critical tags, CRCs, IEND, no trailing bytes) *)
+      val maxPostChunks = 4096
+      fun checkPost (chunkOpt : (int * string * Word8Vector.vector) option, count : int) : unit =
+        if count >= maxPostChunks then
+          PngChunks.fail (PngChunks.LimitExceeded, NONE, "post-IDAT PNG chunk count exceeds limit")
+        else
+          let
+            val (len, tag, hdr8) =
+              case chunkOpt of
+                SOME c => c
+              | NONE => readChunkHeader (#src s, #pos s)
+          in
+            case tag of
+              "IHDR" =>
+                PngChunks.fail (PngChunks.InvalidOrder, NONE, "duplicate IHDR chunk")
+            | "IDAT" =>
+                PngChunks.fail (PngChunks.InvalidOrder, NONE, "non-contiguous IDAT chunks")
+            | "acTL" =>
+                PngChunks.fail (PngChunks.InvalidApng, NONE, "acTL chunk must appear before IDAT")
+            | "IEND" =>
+                let
+                  val () =
+                    if len <> 0 then
+                      PngChunks.fail (PngChunks.InvalidChunk, NONE, "IEND chunk must have length 0")
+                    else ()
+                  val () = streamVerifyChunkPayload (#src s, #pos s, hdr8, 0, "IEND")
+                in
+                  if IntInf.< (!(#pos s), ByteSource.size (#src s)) then
+                    PngChunks.fail (PngChunks.InvalidOrder, NONE, "trailing data after IEND chunk")
+                  else ()
+                end
+            | _ =>
+                if isPreIdatOnlyTag tag then
+                  PngChunks.fail (PngChunks.InvalidOrder, NONE, tag ^ " chunk after IDAT")
+                else if PngChunks.isCriticalTag tag then
+                  PngChunks.fail (PngChunks.UnknownCriticalChunk, NONE, "unknown critical PNG chunk: " ^ tag)
+                else
+                  (streamVerifyChunkPayload (#src s, #pos s, hdr8, len, tag);
+                   checkPost (NONE, count + 1))
+          end
+
+      val firstPost = !(#firstPostChunk s)
+      val () = #firstPostChunk s := NONE
     in
-      if !(#infEnd s) > !(#infStart s) then
-        PngChunks.fail (PngChunks.InvalidZlib, NONE, "inflated PNG data exceeds expected scanline size")
-      else ()
+      checkPost (firstPost, 0)
     end
 
   fun readRows (r : reader, maxRows : int) : Image.t option =
@@ -539,7 +731,12 @@ struct
                 val count = Int.min (maxRows, h - y0)
                 val w = #width (#header s)
                 val outStride = #outStride s
-                val outArr = Word8Array.array (count * outStride, 0w0)
+                val outBytes = PngAdam7.safeMulAdd (0, count, outStride)
+                val () =
+                  if outBytes > Word8Array.maxLen then
+                    PngChunks.fail (PngChunks.LimitExceeded, NONE, "PNG strip exceeds maximum buffer size")
+                  else ()
+                val outArr = Word8Array.array (outBytes, 0w0)
                 val rb = #rowBytes s
                 val need = rb + 1
                 val filtBpp = #filtBpp s
@@ -656,9 +853,20 @@ struct
   } : writer =
     let
       val () =
-        if width < 1 orelse height < 1 then
-          PngChunks.fail (PngChunks.InvalidHeader, NONE, "PNG width and height must be positive")
+        if width < 1 orelse width > 2147483647 orelse height < 1 orelse height > 2147483647 then
+          PngChunks.fail (PngChunks.InvalidHeader, NONE, "PNG width and height must be in 1..2^31-1")
         else ()
+      val () =
+        case layout of
+          Image.Indexed8 pal =>
+            let val n = Word8Vector.length pal
+            in
+              if n < 4 orelse n > 1024 orelse n mod 4 <> 0 then
+                PngChunks.fail (PngChunks.InvalidPalette, NONE,
+                                "Indexed8 palette length must be in 4..1024 and divisible by 4")
+              else ()
+            end
+        | _ => ()
       val () =
         if #interlace options then
           PngChunks.fail (PngChunks.UnsupportedImageLayout, NONE,
@@ -753,13 +961,14 @@ struct
           PngChunks.fail (PngChunks.InvalidHeader, NONE,
                           "strip width " ^ Int.toString sw ^ " does not match PNG width "
                           ^ Int.toString (#width w))
-        else if !(#rowsWritten w) + sh > #height w then
+        else if sh > #height w - !(#rowsWritten w) then
           PngChunks.fail (PngChunks.InvalidHeader, NONE,
                           "strip exceeds declared PNG height " ^ Int.toString (#height w))
         else ()
       val strip' =
         if sameLayout (Image.layout strip, #normLayout w)
            andalso Image.alphaMode strip = #normAlpha w
+           andalso PngAdam7.isPngColorSpace (Image.colorSpace strip)
         then strip
         else
           ImageConvert.convertWith {

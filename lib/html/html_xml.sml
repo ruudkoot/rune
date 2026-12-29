@@ -75,7 +75,6 @@ struct
 
   fun coerceName (s : string) : string =
     let
-      val n = String.size s
       fun fixChar c =
         if (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z") orelse (c >= #"0" andalso c <= #"9") orelse c = #"_" orelse c = #"-" orelse c = #"." then
           str c
@@ -212,157 +211,302 @@ struct
       }
     end
 
-  fun convertAttrCoerce (a : attribute) : Xml.attribute =
-    let
-      val coercedName = coerceName (#localName a)
-      val coercedVal = coerceText (#value a)
-      val (uri, pfx) =
-        case #ns a of
-            NoNs => (NONE, NONE)
-          | XmlNs => (SOME XmlName.xmlNamespace, SOME "xml")
-          | XmlnsNs => (SOME XmlName.xmlnsNamespace, #prefix a)
-          | XlinkNs => (SOME xlinkNamespace, SOME "xlink")
-      val qname : XmlName.qname = {
-        uri = uri,
-        prefix = pfx,
-        localName = coercedName
-      }
-    in
-      {
-        name = qname,
-        value = coercedVal,
-        attrType = XmlDtd.CData,
-        specified = true
-      }
-    end
+  fun isPubidChar (c : char) : bool =
+    c = #" " orelse c = #"\r" orelse c = #"\n"
+    orelse Ascii.isAlphaNum c
+    orelse Char.contains "-'()+,./:=?;!*#@$_%" c
 
-  fun convertElementStrict (isRoot : bool) (el : element) : Xml.element =
+  fun validateXmlDoctype (dt : doctype) : unit =
     let
-      val () = validateXmlName (#tag el)
-      val (uri, pfx) =
-        case #ns el of
-            HtmlNs => (SOME htmlNamespace, NONE)
-          | SvgNs => (SOME svgNamespace, SOME "svg")
-          | MathMlNs => (SOME mathMlNamespace, SOME "math")
-      val qname : XmlName.qname = {
-        uri = uri,
-        prefix = pfx,
-        localName = #tag el
-      }
-      val attrs = List.map convertAttrStrict (#attributes el)
-      val nsDecls =
-        if isRoot then
-          [{prefix = NONE, uri = htmlNamespace},
-           {prefix = SOME "svg", uri = svgNamespace},
-           {prefix = SOME "math", uri = mathMlNamespace}]
-        else []
-      val initSeen =
-        if isRoot then ["xmlns", "xmlns:svg", "xmlns:math"]
-        else []
-      fun checkDups ([], _) = ()
-        | checkDups (a :: rest, seen) =
-            let
-              val aq = #name a
-              val qstr = case #prefix aq of SOME p => p ^ ":" ^ #localName aq | NONE => #localName aq
-              val expKey = (case #uri aq of SOME u => u | NONE => "") ^ ":" ^ #localName aq
-            in
-              if List.exists (fn s => s = qstr orelse s = expKey) seen then
+      val name = Option.getOpt (#name dt, "html")
+      val () = validateXmlName name
+      val () =
+        case #publicId dt of
+            SOME p =>
+              if CharVector.all isPubidChar p then ()
+              else
                 raise HtmlPos.HtmlError {
                   category = HtmlPos.Validation,
-                  code = "duplicate-xml-attribute",
-                  message = "Duplicate attribute on XML element: " ^ qstr,
+                  code = "invalid-xml-doctype",
+                  message = "XML DOCTYPE public identifier contains invalid PubidChar",
                   span = dummySpan,
                   context = NONE
                 }
-              else
-                checkDups (rest, qstr :: expKey :: seen)
-            end
-      val () = checkDups (attrs, initSeen)
-      val childrenToConvert =
-        case #templateContent el of
-            SOME tcontent => tcontent
-          | NONE => #children el
-      val xmlChildren = List.mapPartial (convertNodeStrict) childrenToConvert
+          | NONE => ()
+      val () =
+        case #systemId dt of
+            SOME s =>
+              (validateXmlText s;
+               if Char.contains s #"\"" andalso Char.contains s #"'" then
+                 raise HtmlPos.HtmlError {
+                   category = HtmlPos.Validation,
+                   code = "invalid-xml-doctype",
+                   message = "XML DOCTYPE system identifier contains both single and double quotes",
+                   span = dummySpan,
+                   context = NONE
+                 }
+               else ())
+          | NONE => ()
     in
-      {
-        name = qname,
-        namespaces = nsDecls,
-        attributes = attrs,
-        children = xmlChildren
-      }
+      ()
     end
 
-  and convertNodeStrict (n : node) : Xml.node option =
-    case n of
-        Text s =>
-          (validateXmlText s; SOME (Xml.Text s))
-      | Comment s =>
-          (validateXmlComment s; SOME (Xml.Comment s))
-      | ProcessingInstruction pi =>
-          (validateXmlPi pi; SOME (Xml.PI pi))
-      | Element el =>
-          SOME (Xml.Element (convertElementStrict false el))
+  fun coercePubid (p : string) : string =
+    String.map (fn c => if isPubidChar c then c else #" ") p
 
-  fun convertElementCoerce (isRoot : bool) (el : element) : Xml.element =
+  fun coerceSysid (s : string) : string =
     let
-      val coercedTag = coerceName (#tag el)
-      val (uri, pfx) =
-        case #ns el of
-            HtmlNs => (SOME htmlNamespace, NONE)
-          | SvgNs => (SOME svgNamespace, SOME "svg")
-          | MathMlNs => (SOME mathMlNamespace, SOME "math")
-      val qname : XmlName.qname = {
-        uri = uri,
-        prefix = pfx,
-        localName = coercedTag
-      }
-      val nsDecls =
-        if isRoot then
-          [{prefix = NONE, uri = htmlNamespace},
-           {prefix = SOME "svg", uri = svgNamespace},
-           {prefix = SOME "math", uri = mathMlNamespace}]
-        else []
-      val initSeen =
-        if isRoot then ["xmlns", "xmlns:svg", "xmlns:math"]
-        else []
-      fun dedupeAttrs ([], _, acc) = List.rev acc
-        | dedupeAttrs (a :: rest, seen, acc) =
-            let
-              val xmlAttr = convertAttrCoerce a
-              val aq = #name xmlAttr
-              val qstr = case #prefix aq of SOME p => p ^ ":" ^ #localName aq | NONE => #localName aq
-              val expKey = (case #uri aq of SOME u => u | NONE => "") ^ ":" ^ #localName aq
-            in
-              if List.exists (fn s => s = qstr orelse s = expKey) seen then
-                dedupeAttrs (rest, seen, acc)
-              else
-                dedupeAttrs (rest, qstr :: expKey :: seen, xmlAttr :: acc)
-            end
-      val attrs = dedupeAttrs (#attributes el, initSeen, [])
-      val childrenToConvert =
-        case #templateContent el of
-            SOME tcontent => tcontent
-          | NONE => #children el
-      val xmlChildren = List.mapPartial (convertNodeCoerce) childrenToConvert
+      val s' = coerceText s
     in
-      {
-        name = qname,
-        namespaces = nsDecls,
-        attributes = attrs,
-        children = xmlChildren
-      }
+      if Char.contains s' #"\"" andalso Char.contains s' #"'" then
+        String.map (fn #"\"" => #"'" | c => c) s'
+      else s'
     end
 
-  and convertNodeCoerce (n : node) : Xml.node option =
-    case n of
-        Text s =>
-          SOME (Xml.Text (coerceText s))
-      | Comment s =>
-          SOME (Xml.Comment (sanitizeCommentText s))
-      | ProcessingInstruction pi =>
-          Option.map Xml.PI (coercePi pi)
-      | Element el =>
-          SOME (Xml.Element (convertElementCoerce false el))
+  fun convertAttrCoerceOpt (a : attribute) : Xml.attribute option =
+    let
+      val coercedName = coerceName (#localName a)
+      val coercedVal = coerceText (#value a)
+    in
+      case #ns a of
+          XmlnsNs =>
+            if Option.isSome (#prefix a) andalso coercedVal = "" then NONE
+            else
+              SOME {
+                name = {uri = SOME XmlName.xmlnsNamespace, prefix = #prefix a, localName = coercedName},
+                value = coercedVal,
+                attrType = XmlDtd.CData,
+                specified = true
+              }
+        | _ =>
+            let
+              val (uri, pfx) =
+                case #ns a of
+                    NoNs => (NONE, NONE)
+                  | XmlNs => (SOME XmlName.xmlNamespace, SOME "xml")
+                  | XmlnsNs => (SOME XmlName.xmlnsNamespace, #prefix a)
+                  | XlinkNs => (SOME xlinkNamespace, SOME "xlink")
+            in
+              SOME {
+                name = {uri = uri, prefix = pfx, localName = coercedName},
+                value = coercedVal,
+                attrType = XmlDtd.CData,
+                specified = true
+              }
+            end
+    end
+
+  val rootNsDecls = [
+    {prefix = NONE, uri = htmlNamespace},
+    {prefix = SOME "svg", uri = svgNamespace},
+    {prefix = SOME "math", uri = mathMlNamespace},
+    {prefix = SOME "xlink", uri = xlinkNamespace}
+  ]
+
+  val rootInitSeen = ["xmlns", "xmlns:svg", "xmlns:math", "xmlns:xlink"]
+
+  datatype xml_elem_frame =
+      XmlElemFrame of {
+        name : XmlName.qname,
+        namespaces : {prefix : string option, uri : string} list,
+        attributes : Xml.attribute list,
+        pending : node list,
+        doneRev : Xml.node list
+      }
+
+  fun convertElementStrict (isRoot0 : bool) (rootEl : element) : Xml.element =
+    let
+      fun prepare (isRoot : bool, el : element) =
+        let
+          val () = validateXmlName (#tag el)
+          val (uri, pfx) =
+            case #ns el of
+                HtmlNs => (SOME htmlNamespace, NONE)
+              | SvgNs => (SOME svgNamespace, SOME "svg")
+              | MathMlNs => (SOME mathMlNamespace, SOME "math")
+          val qname : XmlName.qname = {uri = uri, prefix = pfx, localName = #tag el}
+          val attrs = List.map convertAttrStrict (#attributes el)
+          val nsDecls = if isRoot then rootNsDecls else []
+          val initSeen = if isRoot then StringSet.fromList rootInitSeen else StringSet.empty
+          fun checkDups ([], _) = ()
+            | checkDups (a :: rest, seen) =
+                let
+                  val aq = #name a
+                  val qstr = case #prefix aq of SOME p => p ^ ":" ^ #localName aq | NONE => #localName aq
+                  val expKey = (case #uri aq of SOME u => u | NONE => "") ^ ":" ^ #localName aq
+                in
+                  if StringSet.member (seen, qstr) orelse StringSet.member (seen, expKey) then
+                    raise HtmlPos.HtmlError {
+                      category = HtmlPos.Validation,
+                      code = "duplicate-xml-attribute",
+                      message = "Duplicate attribute on XML element: " ^ qstr,
+                      span = dummySpan,
+                      context = NONE
+                    }
+                  else
+                    checkDups (rest, StringSet.add (StringSet.add (seen, qstr), expKey))
+                end
+          val () = checkDups (attrs, initSeen)
+          val childrenToConvert =
+            case #templateContent el of
+                SOME tcontent => tcontent
+              | NONE => #children el
+        in
+          XmlElemFrame {
+            name = qname, namespaces = nsDecls, attributes = attrs,
+            pending = childrenToConvert, doneRev = []
+          }
+        end
+
+      fun step [] = raise Fail "HtmlXml.convertElementStrict: empty frame stack"
+        | step (XmlElemFrame f :: rest) =
+            case #pending f of
+                [] =>
+                  let
+                    val xel : Xml.element = {
+                      name = #name f, namespaces = #namespaces f,
+                      attributes = #attributes f, children = List.rev (#doneRev f)
+                    }
+                  in
+                    case rest of
+                        [] => xel
+                      | XmlElemFrame p :: prest =>
+                          step (XmlElemFrame {
+                            name = #name p, namespaces = #namespaces p,
+                            attributes = #attributes p, pending = #pending p,
+                            doneRev = Xml.Element xel :: #doneRev p
+                          } :: prest)
+                  end
+              | n :: more =>
+                  let
+                    val f' = XmlElemFrame {
+                      name = #name f, namespaces = #namespaces f,
+                      attributes = #attributes f, pending = more, doneRev = #doneRev f
+                    }
+                  in
+                    case n of
+                        Text s =>
+                          (validateXmlText s;
+                           step (XmlElemFrame {
+                             name = #name f, namespaces = #namespaces f,
+                             attributes = #attributes f, pending = more,
+                             doneRev = Xml.Text s :: #doneRev f
+                           } :: rest))
+                      | Comment s =>
+                          (validateXmlComment s;
+                           step (XmlElemFrame {
+                             name = #name f, namespaces = #namespaces f,
+                             attributes = #attributes f, pending = more,
+                             doneRev = Xml.Comment s :: #doneRev f
+                           } :: rest))
+                      | ProcessingInstruction pi =>
+                          (validateXmlPi pi;
+                           step (XmlElemFrame {
+                             name = #name f, namespaces = #namespaces f,
+                             attributes = #attributes f, pending = more,
+                             doneRev = Xml.PI pi :: #doneRev f
+                           } :: rest))
+                      | Element cel =>
+                          step (prepare (false, cel) :: f' :: rest)
+                  end
+    in
+      step [prepare (isRoot0, rootEl)]
+    end
+
+  fun convertElementCoerce (isRoot0 : bool) (rootEl : element) : Xml.element =
+    let
+      fun prepare (isRoot : bool, el : element) =
+        let
+          val coercedTag = coerceName (#tag el)
+          val (uri, pfx) =
+            case #ns el of
+                HtmlNs => (SOME htmlNamespace, NONE)
+              | SvgNs => (SOME svgNamespace, SOME "svg")
+              | MathMlNs => (SOME mathMlNamespace, SOME "math")
+          val qname : XmlName.qname = {uri = uri, prefix = pfx, localName = coercedTag}
+          val nsDecls = if isRoot then rootNsDecls else []
+          val initSeen = if isRoot then StringSet.fromList rootInitSeen else StringSet.empty
+          fun dedupeAttrs ([], _, acc) = List.rev acc
+            | dedupeAttrs (a :: rest, seen, acc) =
+                (case convertAttrCoerceOpt a of
+                     NONE => dedupeAttrs (rest, seen, acc)
+                   | SOME xmlAttr =>
+                       let
+                         val aq = #name xmlAttr
+                         val qstr = case #prefix aq of SOME p => p ^ ":" ^ #localName aq | NONE => #localName aq
+                         val expKey = (case #uri aq of SOME u => u | NONE => "") ^ ":" ^ #localName aq
+                       in
+                         if StringSet.member (seen, qstr) orelse StringSet.member (seen, expKey) then
+                           dedupeAttrs (rest, seen, acc)
+                         else
+                           dedupeAttrs (rest, StringSet.add (StringSet.add (seen, qstr), expKey), xmlAttr :: acc)
+                       end)
+          val attrs = dedupeAttrs (#attributes el, initSeen, [])
+          val childrenToConvert =
+            case #templateContent el of
+                SOME tcontent => tcontent
+              | NONE => #children el
+        in
+          XmlElemFrame {
+            name = qname, namespaces = nsDecls, attributes = attrs,
+            pending = childrenToConvert, doneRev = []
+          }
+        end
+
+      fun step [] = raise Fail "HtmlXml.convertElementCoerce: empty frame stack"
+        | step (XmlElemFrame f :: rest) =
+            case #pending f of
+                [] =>
+                  let
+                    val xel : Xml.element = {
+                      name = #name f, namespaces = #namespaces f,
+                      attributes = #attributes f, children = List.rev (#doneRev f)
+                    }
+                  in
+                    case rest of
+                        [] => xel
+                      | XmlElemFrame p :: prest =>
+                          step (XmlElemFrame {
+                            name = #name p, namespaces = #namespaces p,
+                            attributes = #attributes p, pending = #pending p,
+                            doneRev = Xml.Element xel :: #doneRev p
+                          } :: prest)
+                  end
+              | n :: more =>
+                  let
+                    val f' = XmlElemFrame {
+                      name = #name f, namespaces = #namespaces f,
+                      attributes = #attributes f, pending = more, doneRev = #doneRev f
+                    }
+                  in
+                    case n of
+                        Text s =>
+                          step (XmlElemFrame {
+                            name = #name f, namespaces = #namespaces f,
+                            attributes = #attributes f, pending = more,
+                            doneRev = Xml.Text (coerceText s) :: #doneRev f
+                          } :: rest)
+                      | Comment s =>
+                          step (XmlElemFrame {
+                            name = #name f, namespaces = #namespaces f,
+                            attributes = #attributes f, pending = more,
+                            doneRev = Xml.Comment (sanitizeCommentText s) :: #doneRev f
+                          } :: rest)
+                      | ProcessingInstruction pi =>
+                          (case coercePi pi of
+                               SOME pi' =>
+                                 step (XmlElemFrame {
+                                   name = #name f, namespaces = #namespaces f,
+                                   attributes = #attributes f, pending = more,
+                                   doneRev = Xml.PI pi' :: #doneRev f
+                                 } :: rest)
+                             | NONE => step (f' :: rest))
+                      | Element cel =>
+                          step (prepare (false, cel) :: f' :: rest)
+                  end
+    in
+      step [prepare (isRoot0, rootEl)]
+    end
 
   fun partitionDocNodes (nodes : doc_node list) =
     let
@@ -405,13 +549,14 @@ struct
       val dtdDecl =
         case dtOpt of
             SOME dt =>
-              SOME {
-                name = Option.getOpt (#name dt, "html"),
-                publicId = #publicId dt,
-                systemId = #systemId dt,
-                notations = [],
-                unparsedEntities = []
-              }
+              (validateXmlDoctype dt;
+               SOME {
+                 name = Option.getOpt (#name dt, "html"),
+                 publicId = #publicId dt,
+                 systemId = #systemId dt,
+                 notations = [],
+                 unparsedEntities = []
+               })
           | NONE => NONE
     in
       {
@@ -448,8 +593,8 @@ struct
             SOME dt =>
               SOME {
                 name = coerceName (Option.getOpt (#name dt, "html")),
-                publicId = #publicId dt,
-                systemId = #systemId dt,
+                publicId = Option.map coercePubid (#publicId dt),
+                systemId = Option.map coerceSysid (#systemId dt),
                 notations = [],
                 unparsedEntities = []
               }
@@ -467,16 +612,17 @@ struct
       }
     end
 
-  fun fromXmlElement (el : Xml.element) : element =
+  datatype from_xml_frame =
+      FromXmlFrame of {
+        ns : namespace,
+        tag : string,
+        attributes : attribute list,
+        pending : Xml.node list,
+        doneRev : node list
+      }
+
+  fun fromXmlElement (rootEl : Xml.element) : element =
     let
-      val q = #name el
-      val ns =
-        case #uri q of
-            SOME u =>
-              if u = svgNamespace then SvgNs
-              else if u = mathMlNamespace then MathMlNs
-              else HtmlNs
-          | NONE => HtmlNs
       fun convAttr (a : Xml.attribute) : attribute =
         let
           val aq = #name a
@@ -496,20 +642,78 @@ struct
             value = #value a
           }
         end
-      fun convChild (Xml.Element cel) = SOME (Element (fromXmlElement cel))
-        | convChild (Xml.Text s) = SOME (Text s)
-        | convChild (Xml.Comment s) = SOME (Comment s)
-        | convChild (Xml.PI pi) = SOME (ProcessingInstruction pi)
-        | convChild _ = NONE
-      val hchildren = List.mapPartial convChild (#children el)
+
+      fun prepare (el : Xml.element) =
+        let
+          val q = #name el
+          val ns =
+            case #uri q of
+                SOME u =>
+                  if u = svgNamespace then SvgNs
+                  else if u = mathMlNamespace then MathMlNs
+                  else HtmlNs
+              | NONE => HtmlNs
+        in
+          FromXmlFrame {
+            ns = ns,
+            tag = #localName q,
+            attributes = List.map convAttr (#attributes el),
+            pending = #children el,
+            doneRev = []
+          }
+        end
+
+      fun step [] = raise Fail "HtmlXml.fromXmlElement: empty frame stack"
+        | step (FromXmlFrame f :: rest) =
+            case #pending f of
+                [] =>
+                  let
+                    val kids = List.rev (#doneRev f)
+                    val isTpl = (#ns f = HtmlNs andalso #tag f = "template")
+                    val hel : element = {
+                      ns = #ns f,
+                      tag = #tag f,
+                      attributes = #attributes f,
+                      children = if isTpl then [] else kids,
+                      templateContent = if isTpl then SOME kids else NONE
+                    }
+                  in
+                    case rest of
+                        [] => hel
+                      | FromXmlFrame p :: prest =>
+                          step (FromXmlFrame {
+                            ns = #ns p, tag = #tag p, attributes = #attributes p,
+                            pending = #pending p, doneRev = Element hel :: #doneRev p
+                          } :: prest)
+                  end
+              | n :: more =>
+                  let
+                    val f' = FromXmlFrame {
+                      ns = #ns f, tag = #tag f, attributes = #attributes f,
+                      pending = more, doneRev = #doneRev f
+                    }
+                  in
+                    case n of
+                        Xml.Element cel => step (prepare cel :: f' :: rest)
+                      | Xml.Text s =>
+                          step (FromXmlFrame {
+                            ns = #ns f, tag = #tag f, attributes = #attributes f,
+                            pending = more, doneRev = Text s :: #doneRev f
+                          } :: rest)
+                      | Xml.Comment s =>
+                          step (FromXmlFrame {
+                            ns = #ns f, tag = #tag f, attributes = #attributes f,
+                            pending = more, doneRev = Comment s :: #doneRev f
+                          } :: rest)
+                      | Xml.PI pi =>
+                          step (FromXmlFrame {
+                            ns = #ns f, tag = #tag f, attributes = #attributes f,
+                            pending = more, doneRev = ProcessingInstruction pi :: #doneRev f
+                          } :: rest)
+                      | _ => step (f' :: rest)
+                  end
     in
-      {
-        ns = ns,
-        tag = #localName q,
-        attributes = List.map convAttr (#attributes el),
-        children = hchildren,
-        templateContent = NONE
-      }
+      step [prepare rootEl]
     end
 
   fun fromXml (xmlDoc : Xml.document) : document =

@@ -7,6 +7,11 @@ struct
                   pools : string list, exclusive : bool, after : string list,
                   judge : Supervisor.result * {stdout : string, stderr : string} -> (string * string) option}
 
+  val maxInt = Option.getOpt (Int.maxInt, 1073741823)
+
+  fun addSat (a : int, b : int) : int =
+    if a >= maxInt - b then maxInt else a + b
+
   fun index names =
     let
       val order = Vector.fromList (ListSort.sort
@@ -18,16 +23,35 @@ struct
     in find end
 
   fun lines file =
-    let val s = TextIO.openIn file
-    in String.fields (fn c => c = #"\n") (TextIO.inputAll s) before TextIO.closeIn s end
+    let
+      val s = TextIO.openIn file
+      val txt = TextIO.inputAll s handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
+    in String.fields (fn c => c = #"\n") txt end
     handle IO.Io _ => []
 
+  fun stripNl l =
+    if String.isSuffix "\n" l then String.substring (l, 0, size l - 1) else l
+
+  (* bounded-memory ring buffer tail: safe for n <= 0 and huge log files *)
   fun tail (n, file) =
-    let
-      val ls = lines file
-      val ls = case rev ls of "" :: rest => rev rest | _ => ls
-      val k = length ls
-    in String.concatWith "\n" (List.drop (ls, Int.max (0, k - n))) end
+    if n <= 0 then ""
+    else
+      let
+        val s = TextIO.openIn file
+        val ring = Array.array (n, "")
+        fun go (pos, count) =
+          case TextIO.inputLine s of
+            NONE => (pos, count)
+          | SOME l => (Array.update (ring, pos, stripNl l); go ((pos + 1) mod n, count + 1))
+        val (pos, count) = go (0, 0) handle e => (TextIO.closeIn s handle _ => (); raise e)
+        val () = TextIO.closeIn s
+        val kept = Int.min (n, count)
+        val start = if count < n then 0 else pos
+      in
+        String.concatWith "\n" (List.tabulate (kept, fn i => Array.sub (ring, (start + i) mod n)))
+      end
+      handle IO.Io _ => ""
 
   fun ending {stdout, stderr} =
     case (tail (12, stderr), tail (12, stdout)) of
@@ -58,7 +82,9 @@ struct
     let
       val d = OS.FileSys.openDir path
       fun go acc = case OS.FileSys.readDir d of NONE => acc | SOME n => go (n :: acc)
-    in go [] before OS.FileSys.closeDir d end
+      val res = go [] handle e => (OS.FileSys.closeDir d handle _ => (); raise e)
+      val () = OS.FileSys.closeDir d
+    in res end
     handle OS.SysErr _ => []
   (* a tree, each directory opened to its owner before its entries go: a
      test may leave one that is not writable, as an install's staged tree *)
@@ -71,8 +97,8 @@ struct
     else OS.FileSys.remove path handle OS.SysErr _ => ()
   fun treeBytes path =
     if isLink path then 0
-    else if isDir path then List.foldl (fn (n, s) => s + treeBytes (path ^ "/" ^ n)) 0 (entries path)
-    else (Position.toInt (OS.FileSys.fileSize path) handle OS.SysErr _ => 0)
+    else if isDir path then List.foldl (fn (n, s) => addSat (s, treeBytes (path ^ "/" ^ n))) 0 (entries path)
+    else (Position.toInt (OS.FileSys.fileSize path) handle Overflow => maxInt | OS.SysErr _ => 0)
   (* a directory and its parents. Two jobs may create one directory at the
      same time: the second finds it there, which is what it wanted. *)
   fun mkdirs path =
@@ -98,7 +124,13 @@ struct
     else "'" ^ String.translate (fn #"'" => "'\\''" | c => str c) w ^ "'"
 
   fun pad5 i = StringCvt.padLeft #"0" 5 (Int.toString i)
-  fun safe path = String.translate (fn #"/" => "__" | #" " => "_" | c => str c) path
+  fun safe path =
+    let
+      val cleaned =
+        String.translate (fn #"/" => "__" | #"\\" => "__" | #" " => "_" | #"\000" => "_" | c => str c) path
+    in
+      if cleaned = "" orelse cleaned = "." orelse cleaned = ".." then "_" ^ cleaned else cleaned
+    end
 
   (* the runner's environment, without what would make a make inside a job
      part of the runner's own make, or force colour: MAKEFLAGS keeps the
@@ -125,9 +157,7 @@ struct
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
 
   (* the words of xs, sorted, each once *)
-  fun distinct xs =
-    let fun go (a :: (rest as b :: _)) = if a = b then go rest else a :: go rest | go l = l
-    in go (ListSort.sort String.compare xs) end
+  fun distinct xs = ListSort.sortUnique String.compare xs
 
   (* make's environment: the runner's, without the programs a test gives
      the commands it runs (a run inside a test, as the matrix of
@@ -175,11 +205,11 @@ struct
       let
         val _ = makeAlone (command, root, ["-n", "-k", "--debug=b"] @ forcedArgs forced @ targets, log)
         val ls = lines log
-        val must = List.mapPartial remade ls
+        val must = StringSet.fromList (List.mapPartial remade ls)
       in
         (* a make that did not get as far as its goals says nothing of them *)
         if not (List.exists (String.isPrefix "Updating goal targets") ls) then targets
-        else List.filter (fn t => List.exists (fn m => m = t) must) targets
+        else List.filter (fn t => StringSet.member (must, t)) targets
       end
 
   (* a target as make reads it, in a rule *)
@@ -206,9 +236,13 @@ struct
     let
       val goal = fn t => "rune-test-made/" ^ escape t
       val madeFile = OS.Path.mkAbsolute {path = log ^ ".made", relativeTo = OS.FileSys.getDir ()}
+      val qMade = escape (quote madeFile)
       val rules = ".PHONY:" ^ String.concat (List.map (fn t => " " ^ goal t) targets) ^ "\n"
-                  ^ String.concat (List.map (fn t => goal t ^ ": " ^ escape t ^ " ; @printf '%s\\n' '" ^ escape t ^ "' >> '"
-                                                     ^ escape madeFile ^ "'; echo 'rune-test made " ^ escape t ^ "'\n")
+                  ^ String.concat (List.map (fn t =>
+                                               let val qt = escape (quote t)
+                                               in goal t ^ ": " ^ escape t ^ " ; @printf '%s\\n' " ^ qt ^ " >> "
+                                                  ^ qMade ^ "; echo " ^ escape (quote ("rune-test made " ^ t)) ^ "\n"
+                                               end)
                                             targets)
       val goals = OS.Path.mkAbsolute {path = log ^ ".mk", relativeTo = OS.FileSys.getDir ()}
       val () = FileIo.writeTextAtomic (goals, rules)
@@ -217,10 +251,11 @@ struct
         case List.find (fn m => OS.FileSys.access (root ^ "/" ^ m, [])) ["GNUmakefile", "makefile", "Makefile"] of
           SOME m => m
         | NONE => "Makefile"
-      val _ = makeAlone (command, root, ["-k", "-j", Int.toString cpus] @ makeOptions @ ["-f", makefile, "-f", goals]
+      val _ = makeAlone (command, root, ["-k", "-j", Int.toString (Int.max (1, cpus))] @ makeOptions
+                                        @ ["-f", makefile, "-f", goals]
                                         @ List.map (fn t => "rune-test-made/" ^ t) targets, log)
-      val made = lines madeFile
-    in List.filter (fn t => List.exists (fn m => m = t) made) targets end
+      val made = StringSet.fromList (lines madeFile)
+    in List.filter (fn t => StringSet.member (made, t)) targets end
 
   (* make's errors in the file log of its output (makeOptions): each line of
      make's that says a recipe failed ("make: *** [FILE:LINE: T] Error N")
@@ -233,12 +268,18 @@ struct
     let
       val ls = Vector.fromList (lines log)
       fun isError l = String.isSubstring ": *** " l andalso not (String.isSuffix "(ignored)" l)
-      (* the text after the last sep in s, or s *)
+      (* the text after the last sep in s, or s, in O(|s|) without allocating substrings *)
       fun afterLast (sep, s) =
-        let fun go i = if i < 0 then s
-                       else if String.isPrefix sep (String.extract (s, i, NONE)) then String.extract (s, i + size sep, NONE)
-                       else go (i - 1)
-        in go (size s - size sep) end
+        let
+          val slen = size sep
+          val nlen = size s
+          fun matchAt (i, k) =
+            k >= slen orelse (String.sub (s, i + k) = String.sub (sep, k) andalso matchAt (i, k + 1))
+          fun go i =
+            if i < 0 then s
+            else if matchAt (i, 0) then String.extract (s, i + slen, NONE)
+            else go (i - 1)
+        in if slen = 0 orelse slen > nlen then s else go (nlen - slen) end
       (* T of "*** [FILE:LINE: T] ...", the target whose recipe failed *)
       fun failedTarget l =
         let val (_, from) = Substring.position "*** [" (Substring.full l)
@@ -332,8 +373,8 @@ struct
                       ^ command ^ " -k -j " ^ Int.toString cpus ^ " " ^ String.concatWith " " makeOptions
                       ^ "; its output in " ^ log ^ ")\n")
         val t0 = Time.now ()
-        val made = locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = targets, log = log})
-        val failed = List.filter (fn t => not (List.exists (fn m => m = t) made)) targets
+        val made = StringSet.fromList (locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = targets, log = log}))
+        val failed = List.filter (fn t => not (StringSet.member (made, t))) targets
       in
         if null failed then (say ("rune-test: made in " ^ seconds (Time.- (Time.now (), t0)) ^ "\n"); [])
         else
@@ -343,25 +384,30 @@ struct
       end
 
   fun makeFirst {make as {command, ...} : make, root, cpus, targets} =
-    let
-      val () = mkdirs (root ^ "/build")
-      val log = root ^ "/build/rune-test-first.log"
-      val out = stale {make = make, root = root, targets = targets, log = log}
-    in
-      null out orelse
+    if null targets then false
+    else
       let
-        val () = say ("rune-test: making first " ^ Int.toString (length out) ^ " targets the inventory lists tests from ("
-                      ^ command ^ " -k -j " ^ Int.toString cpus ^ "; its output in " ^ log ^ ")\n")
-        val made = locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = out, log = log})
-        val failed = List.filter (fn t => not (List.exists (fn m => m = t) made)) out
+        val () = mkdirs (root ^ "/build")
+        val log = root ^ "/build/rune-test-first.log"
+        val out = stale {make = make, root = root, targets = targets, log = log}
       in
-        if null failed then () else say (couldNot (failed, log));
-        true
+        if null out then false
+        else
+          let
+            val () = say ("rune-test: making first " ^ Int.toString (length out) ^ " targets the inventory lists tests from ("
+                          ^ command ^ " -k -j " ^ Int.toString (Int.max (1, cpus)) ^ "; its output in " ^ log ^ ")\n")
+            val made = StringSet.fromList (locked (root, fn () => build {command = command, root = root, cpus = cpus, targets = out, log = log}))
+            val failed = List.filter (fn t => not (StringSet.member (made, t))) out
+          in
+            if null failed then () else say (couldNot (failed, log));
+            true
+          end
       end
-    end
 
   fun run {tests, root, out, history, cpus, memory, keep, reader, capabilities, strict, quarantine, about, make} =
     let
+      val cpus = Int.max (1, cpus)
+      val memory = Int.max (0, memory)
       val stamp = Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeLocal (Time.now ()))
                   ^ "-" ^ SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
       val runDir = out ^ "/" ^ stamp
@@ -376,10 +422,9 @@ struct
            (not (OS.FileSys.access (dir ^ "/running", [])) andalso
             OS.FileSys.access (dir ^ "/summary.md", []) andalso
             OS.FileSys.access (dir ^ "/junit.xml", [])) end
-      val earlier = List.filter (fn n => size n > 15 andalso Char.isDigit (String.sub (n, 0))
-                                         andalso completed n) (entries out)
-      val earlier = List.foldl (fn (x, acc) => let fun ins [] = [x] | ins (y :: ys) = if x > y then x :: y :: ys else y :: ins ys
-                                               in ins acc end) [] earlier
+      val earlier = ListSort.sort (fn (a, b) => String.compare (b, a))
+                      (List.filter (fn n => size n > 15 andalso Char.isDigit (String.sub (n, 0))
+                                            andalso completed n) (entries out))
       (* an old run that cannot be removed stays, and is said: the run goes on *)
       fun prune n =
         rmTree (out ^ "/" ^ n)
@@ -411,9 +456,9 @@ struct
                                                           else [])))})
         handle SML90.Interrupt => NONE
       val makeInterrupted = not (isSome unmade)
-      val unmade = getOpt (unmade, [])
+      val unmadeMap = StringMap.fromList (getOpt (unmade, []))
       val unmadeOf = Vector.map (fn (_, meta : Test.meta, _) =>
-                                   List.mapPartial (fn t => Option.map #2 (List.find (fn (u, _) => u = t) unmade))
+                                   List.mapPartial (fn t => StringMap.find (unmadeMap, t))
                                                    (distinct (#needs meta)))
                                 runnable
       (* what a test that does not run is: a capability it lacks, then a
@@ -444,23 +489,31 @@ struct
                          (* no more CPUs than the run has, and the job told how many *)
                          val n = Int.max (1, Int.min (cpus, getOpt (#cpus meta, #cpus c)))
                        in
-                       mkdirs (jobDir i);
-                        {program = if isSome (Vector.sub (blocked, i)) then "/bin/sh" else #program c,
-                         args = if isSome (Vector.sub (blocked, i)) then ["sh", "-c", "exit 0"] else #args c,
-                         env = ("RUNE_TEST_CPUS=" ^ Int.toString n) :: ("RUNE_TEST_RUN=" ^ absRun)
-                               :: ("RUNE_TEST_ROOT=" ^ absRoot)
-                               :: (if !accept then ["RUNE_TEST_ACCEPT=1"] else [])
-                               @ (if #build make then [] else ["RUNE_TEST_NO_BUILD=" ^ absRoot])
-                               @ getOpt (#env c, env),
-                         dir = case #dir c of NONE => jobDir i | SOME d => place d,
-                         stdin = getOpt (#stdin c, "/dev/null"), stdout = jobDir i ^ "/stdout",
-                         stderr = jobDir i ^ "/stderr", timeout = getOpt (#timeout meta, #timeout c), cap = #cap c,
-                         cost = getOpt (TestHistory.cost (!hist, path), 1.0), cpus = n,
-                         memory = getOpt (#memory meta, #memory c), pools = #pools c, exclusive = #exclusive c,
-                         failedLast = TestHistory.failedLast (!hist, path),
-                         deps = List.mapPartial index (#after c)} : Supervisor.command
+                         mkdirs (jobDir i);
+                         {program = if isSome (Vector.sub (blocked, i)) then "/bin/sh" else #program c,
+                          args = if isSome (Vector.sub (blocked, i)) then ["sh", "-c", "exit 0"] else #args c,
+                          env = ("RUNE_TEST_CPUS=" ^ Int.toString n) :: ("RUNE_TEST_RUN=" ^ absRun)
+                                :: ("RUNE_TEST_ROOT=" ^ absRoot)
+                                :: (if !accept then ["RUNE_TEST_ACCEPT=1"] else [])
+                                @ (if #build make then [] else ["RUNE_TEST_NO_BUILD=" ^ absRoot])
+                                @ getOpt (#env c, env),
+                          dir = case #dir c of NONE => jobDir i | SOME d => place d,
+                          stdin = getOpt (#stdin c, "/dev/null"), stdout = jobDir i ^ "/stdout",
+                          stderr = jobDir i ^ "/stderr", timeout = getOpt (#timeout meta, #timeout c), cap = #cap c,
+                          cost = getOpt (TestHistory.cost (!hist, path), 1.0), cpus = n,
+                          memory = getOpt (#memory meta, #memory c), pools = #pools c, exclusive = #exclusive c,
+                          failedLast = TestHistory.failedLast (!hist, path),
+                          deps = List.mapPartial index (#after c)} : Supervisor.command
                        end)
                     runnable
+      (* validate dependency graph before opening events.jsonl so cycles do not leak FDs *)
+      val _ =
+        if makeInterrupted then ()
+        else
+          ignore (Scheduler.plan (Vector.map (fn (c : Supervisor.command) =>
+                                                {cost = #cost c, cpus = #cpus c, memory = #memory c, pools = #pools c,
+                                                 exclusive = #exclusive c, failedLast = #failedLast c, deps = #deps c})
+                                             commands))
       val report = Report.start {reader = reader, events = runDir ^ "/events.jsonl", total = length tests, about = about}
       val freed = ref 0 and kept = ref 0
       val () =
@@ -507,17 +560,20 @@ struct
                   | _ => verdict
           val bytes = treeBytes (jobDir i)
           val keptDirs =
-            if cancelled orelse (not (isSome verdict) andalso not keep) then (freed := !freed + bytes; rmTree (jobDir i); [])
+            if cancelled orelse (not (isSome verdict) andalso not keep) then (freed := addSat (!freed, bytes); rmTree (jobDir i); [])
             else
-              let val target = runDir ^ "/" ^ (if isSome verdict then "failed/" else "passed/") ^ safe path
-              in kept := !kept + bytes; mkdirs (OS.Path.dir target); OS.FileSys.rename {old = jobDir i, new = target}; [target] end
+              let
+                val baseTarget = runDir ^ "/" ^ (if isSome verdict then "failed/" else "passed/") ^ safe path
+                val target = if OS.FileSys.access (baseTarget, []) then baseTarget ^ "-" ^ pad5 i else baseTarget
+              in kept := addSat (!kept, bytes); mkdirs (OS.Path.dir target); OS.FileSys.rename {old = jobDir i, new = target}; [target] end
               handle OS.SysErr _ => [jobDir i]
           val (v, reason) = getOpt (verdict, ("PASS", ""))
           val {suite, tags} = Vector.sub (labels, i)
         in
           if cancelled then ()
           else hist := TestHistory.record (!hist, {path = path, wall = Time.toReal (#wall r), passed = not (failing v)});
-          (if not (isSome verdict) orelse v = "FLAKY" then Supervisor.Passed else Supervisor.NotPassed) before Report.test (report, {path = path, suite = suite, tags = tags, verdict = v, reason = reason, wall = #wall r, user = #user r,
+          (if not (isSome verdict) orelse v = "FLAKY" then Supervisor.Passed else Supervisor.NotPassed) before
+          Report.test (report, {path = path, suite = suite, tags = tags, verdict = v, reason = reason, wall = #wall r, user = #user r,
                                 system = #system r, peakResident = #peakResident r, outputBytes = #outputBytes r,
                                 kept = keptDirs,
                                 command = "cd " ^ (if #dir sc = jobDir i then (case keptDirs of [d] => d | _ => #dir sc)

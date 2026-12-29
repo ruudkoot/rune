@@ -85,25 +85,25 @@ struct
 
   fun embeddedStyleTexts (doc : document) : string list =
     let
-      fun walkElem (e : Html.element, accRev : string list) : string list =
-        let
-          val acc1 =
-            if asciiLower (#tag e) = "style" then
-              Html.textContent (Html.Element e) :: accRev
-            else
-              accRev
-        in
-          List.foldl
-            (fn (Html.Element ch, a) => walkElem (ch, a)
-              | (_, a) => a)
-            acc1 (#children e)
-        end
-      fun walkDocNode (dn : Html.doc_node, accRev : string list) : string list =
-        case dn of
-            Html.DocElement e => walkElem (e, accRev)
-          | _ => accRev
+      fun walkStack ([], accRev) = List.rev accRev
+        | walkStack ([] :: rest, accRev) = walkStack (rest, accRev)
+        | walkStack ((Html.Element e :: sibs) :: rest, accRev) =
+            let
+              val acc1 =
+                if (#ns e = Html.HtmlNs orelse #ns e = Html.SvgNs)
+                   andalso asciiLower (#tag e) = "style" then
+                  Html.textContent (Html.Element e) :: accRev
+                else
+                  accRev
+            in
+              walkStack (#children e :: sibs :: rest, acc1)
+            end
+        | walkStack ((_ :: sibs) :: rest, accRev) =
+            walkStack (sibs :: rest, accRev)
+      val roots =
+        List.mapPartial (fn Html.DocElement e => SOME (Html.Element e) | _ => NONE) (#nodes doc)
     in
-      List.rev (List.foldl walkDocNode [] (#nodes doc))
+      walkStack ([roots], [])
     end
 end
 

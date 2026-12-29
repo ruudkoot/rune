@@ -38,13 +38,13 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`NLP_LIMITS`](sig/NLP_LIMITS.md) | Pre-allocation and search resource bounds for `lib/nlp`. |
 | [`NLP_PARSE`](sig/NLP_PARSE.md) | Constituency (PCFG CKY &amp; Earley) and transition-based dependency parsing (Arc-Standard, Arc-Eager, Arc-Hybrid, and non-projective Swap) with PTB S-expr I/O. |
 | [`NLP_PIPELINE`](sig/NLP_PIPELINE.md) | Composable functional NLP pipelines over [`NlpDoc.t`](sig/NLP_DOC.md#type-t) integrating segmentation, language detection, lemmatization, POS/NER tagging, and dependency parsing. |
-| [`NLP_REPL`](sig/NLP_REPL.md) | Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for [`NlpDoc.t`](sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for [`NlpEval.classification_report`](sig/NLP_EVAL.md#type-classification_report), activated upon `rune-repl --library nlp`. |
+| [`NLP_REPL`](sig/NLP_REPL.md) | Display-only REPL configuration and pretty-printing hooks for NLP values. |
 | [`NLP_SEGMENT`](sig/NLP_SEGMENT.md) | Unicode word/sentence tokenization, unsupervised Punkt sentence boundary detection, and multi-language stopword lookup. |
 | [`NLP_SIMILARITY`](sig/NLP_SIMILARITY.md) | String distance metrics, edit alignment, n-gram similarity, and phonetic encodings for `lib/nlp`. |
 | [`NLP_SPAN`](sig/NLP_SPAN.md) | Lossless 0-based UTF-8 byte spans and O(log n) checkpointed offset mapping. |
 | [`NLP_STATS`](sig/NLP_STATS.md) | N-grams, skip-grams, vocabulary builder, sparse CSR TF-IDF, Okapi BM25 / BM25+, and statistical collocation metrics. |
-| [`NLP_TAG`](sig/NLP_TAG.md) | Sequence labeling for POS tagging and NER: BIO/BILOU/IOBES span codecs, Averaged Structured Perceptron, HMM, First-Order Linear-Chain CRF with L-BFGS + L2 regularization, and Aho-Corasick / PcreLite entity matchers. |
-| [`NLP_TEXT`](sig/NLP_TEXT.md) | Keyword extraction (RAKE, TextRank), extractive summarization (TextRank, LexRank), Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment analysis. |
+| [`NLP_TAG`](sig/NLP_TAG.md) | Sequence labeling for POS tagging, NER, and rule-based entity matching. |
+| [`NLP_TEXT`](sig/NLP_TEXT.md) | Keyword extraction, extractive summarization, text classification, and VADER sentiment. |
 | [`NLP_TRIE`](sig/NLP_TRIE.md) | Compressed Double-Array Trie, Aho-Corasick multi-pattern automaton, and linear-time SA-IS suffix array with Kasai LCP. |
 
 ---

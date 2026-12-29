@@ -178,10 +178,118 @@ struct
         fn () => ST.inspectHeader lim negDimBytes)
     end
 
+  fun testAuditRegressions () =
+    let
+      val lim = E.defaultLimits
+      val badLim : E.limits = {
+        maxRank = #maxRank lim,
+        maxElements = #maxElements lim,
+        maxBytes = #maxBytes lim,
+        maxHeaderBytes = 0,
+        maxEntries = #maxEntries lim,
+        maxEinsumOperands = #maxEinsumOperands lim,
+        maxLapackIter = #maxLapackIter lim
+      }
+
+      (* 1. SafeTensors: duplicate keys in entry/metadata, unknown field, deep JSON bomb, empty {} *)
+      val dupEntryKey = mkSafetensorsRaw (
+        "{\"a\":{\"dtype\":\"U8\",\"dtype\":\"F32\",\"shape\":[4],\"data_offsets\":[0,4]}}",
+        Word8Vector.tabulate (4, fn _ => 0w0))
+      val dupMetaKey = mkSafetensorsRaw (
+        "{\"__metadata__\":{\"k\":\"1\",\"k\":\"2\"},\"a\":{\"dtype\":\"U8\",\"shape\":[2],\"data_offsets\":[0,2]}}",
+        Word8Vector.tabulate (2, fn _ => 0w0))
+      val extraField = mkSafetensorsRaw (
+        "{\"a\":{\"dtype\":\"U8\",\"shape\":[2],\"data_offsets\":[0,2],\"smuggled\":1}}",
+        Word8Vector.tabulate (2, fn _ => 0w0))
+      val deepHdr =
+        String.concat (List.tabulate (32, fn _ => "[")) ^ "0"
+        ^ String.concat (List.tabulate (32, fn _ => "]"))
+      val deepSt = mkSafetensorsRaw (deepHdr, Word8Vector.fromList [])
+      val emptySt = ST.encode {metadata = [], tensors = []}
+      val emptyDec = ST.decode lim emptySt
+
+      (* 2. NPZ: path traversal & empty logical name rejected; hierarchical name allowed *)
+      val tinyNpy = TensorNpy.encodeTyped (T.scalar D.u8 0w7)
+      val travNpz = Zip.createBytes Zip.defaultWriteOptions
+        [{header = Zip.makeEntryHeader "../escape.npy", data = tinyNpy}]
+      val absNpz = Zip.createBytes Zip.defaultWriteOptions
+        [{header = Zip.makeEntryHeader "/etc/passwd.npy", data = tinyNpy}]
+      val dotOnlyNpz = Zip.createBytes Zip.defaultWriteOptions
+        [{header = Zip.makeEntryHeader ".npy", data = tinyNpy}]
+      val hierNpz = Npz.encode {compress = false} [("layer0/weights", DT.pack (T.scalar D.u8 0w9))]
+      val hierNames = Npz.listNames lim hierNpz
+
+      (* 3. NPY: 3D F-order roundtrip, huge digit-string DoS, 0-size shape order independence *)
+      val t3d = T.asOrder T.FOrder (T.fromList D.i32 ([2, 3, 4],
+        List.tabulate (24, fn i => Int32.fromInt (i + 1))))
+      val t3dDec = TensorNpy.decodeAs lim D.i32 (TensorNpy.encodeTyped t3d)
+
+      fun mkNpyHdr dictStr =
+        let
+          val hdrStr = dictStr ^ "\n"
+          val hdrBytes = Byte.stringToBytes hdrStr
+          val out = Word8Array.array (10 + Word8Vector.length hdrBytes, 0w0)
+          val magic = [0wx93, 0wx4E, 0wx55, 0wx4D, 0wx50, 0wx59]
+          val () = ListPair.app (fn (i, b) => Word8Array.update (out, i, b)) ([0, 1, 2, 3, 4, 5], magic)
+          val () = Word8Array.update (out, 6, 0w1)
+          val () = Word8Array.update (out, 7, 0w0)
+          val () = Binary.setU16LE (out, 8, Word8Vector.length hdrBytes)
+          val () = Word8Array.copyVec {src = hdrBytes, dst = out, di = 10}
+        in
+          Word8Array.vector out
+        end
+      val hugeDigitsPos = mkNpyHdr ("{'descr': '|u1', 'fortran_order': False, 'shape': ("
+        ^ CharVector.tabulate (200, fn _ => #"9") ^ ",), }")
+      val hugeDigitsNeg = mkNpyHdr ("{'descr': '|u1', 'fortran_order': False, 'shape': (-"
+        ^ CharVector.tabulate (200, fn _ => #"9") ^ ",), }")
+      val zeroRight = mkNpyHdr "{'descr': '|u1', 'fortran_order': False, 'shape': (100000, 100000, 0), }"
+      val zeroRightHdr = TensorNpy.inspectHeader lim zeroRight
+    in
+      check ("empty safetensors {} round-trips cleanly",
+        List.null (#metadata emptyDec) andalso List.null (#tensors emptyDec));
+      check ("NPZ allows safe hierarchical tensor name",
+        hierNames = ["layer0/weights"]);
+      check ("NPY 3D F-order round-trips identically",
+        T.shape t3dDec = [2, 3, 4]
+        andalso T.isFContiguous t3dDec
+        andalso T.toList t3dDec = T.toList t3d);
+      check ("NPY zero-size (100000, 100000, 0) yields 0 data bytes",
+        #shape zeroRightHdr = [100000, 100000, 0]
+        andalso #dataBytes zeroRightHdr = IntInf.fromInt 0);
+
+      expectErr ("safetensors rejects duplicate key inside tensor entry", E.InvalidFormat,
+        fn () => ST.inspectHeader lim dupEntryKey);
+      expectErr ("safetensors rejects duplicate key inside __metadata__", E.InvalidFormat,
+        fn () => ST.inspectHeader lim dupMetaKey);
+      expectErr ("safetensors rejects unknown field in tensor entry", E.InvalidFormat,
+        fn () => ST.inspectHeader lim extraField);
+      expectErr ("safetensors rejects deep JSON nesting with LimitExceeded", E.LimitExceeded,
+        fn () => ST.inspectHeader lim deepSt);
+      expectErr ("safetensors rejects invalid limits (maxHeaderBytes=0)", E.LimitExceeded,
+        fn () => ST.inspectHeader badLim emptySt);
+      expectErr ("NPZ rejects ../ traversal entry on decode", E.InvalidFormat,
+        fn () => Npz.decode lim travNpz);
+      expectErr ("NPZ rejects absolute path entry on listNames", E.InvalidFormat,
+        fn () => Npz.listNames lim absNpz);
+      expectErr ("NPZ rejects empty logical name '.npy'", E.InvalidFormat,
+        fn () => Npz.listNames lim dotOnlyNpz);
+      expectErr ("NPZ encode rejects ../ traversal tensor name", E.InvalidFormat,
+        fn () => Npz.encode {compress = false} [("../bad", DT.pack (T.scalar D.u8 0w0))]);
+      expectErr ("NPZ rejects invalid limits (maxHeaderBytes=0)", E.LimitExceeded,
+        fn () => Npz.listNames badLim hierNpz);
+      expectErr ("NPY rejects 200-digit positive dim with LimitExceeded", E.LimitExceeded,
+        fn () => TensorNpy.inspectHeader lim hugeDigitsPos);
+      expectErr ("NPY rejects 200-digit negative dim with InvalidFormat", E.InvalidFormat,
+        fn () => TensorNpy.inspectHeader lim hugeDigitsNeg);
+      expectErr ("NPY rejects invalid limits (maxHeaderBytes=0)", E.LimitExceeded,
+        fn () => TensorNpy.inspectHeader badLim tinyNpy)
+    end
+
   val tests =
     Test.describe "tensor/io/npz_safetensors"
       [Test.it "npz-roundtrips-and-bombs" testNpzRoundTripsAndBombs,
-       Test.it "safetensors-roundtrips-and-strict-validation" testSafetensorsRoundTripsAndStrictValidation]
+       Test.it "safetensors-roundtrips-and-strict-validation" testSafetensorsRoundTripsAndStrictValidation,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure TensorNpzSafetensorsTestsMain =

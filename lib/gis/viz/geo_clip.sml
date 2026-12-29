@@ -32,25 +32,34 @@ struct
         radiusDeg : real
       }
 
+  val maxGeomDepth = 64
+
   fun clamp (lo : real, hi : real, x : real) : real =
-    if x < lo then lo else if x > hi then hi else x
+    if not (Real.isFinite x) then lo
+    else if x < lo then lo else if x > hi then hi else x
 
   fun wrapLonDeg (lon : real) : real =
-    let
-      val d = Real.rem (lon, 360.0)
-    in
-      if d > 180.0 then d - 360.0
-      else if d <= ~180.0 then d + 360.0
-      else d
-    end
+    if not (Real.isFinite lon) then 0.0
+    else
+      let
+        val d = Real.rem (lon, 360.0)
+      in
+        if not (Real.isFinite d) then 0.0
+        else if d > 180.0 then d - 360.0
+        else if d <= ~180.0 then d + 360.0
+        else d
+      end
 
   fun wrapTwoPi (a : real) : real =
-    let
-      val twoPi = 2.0 * pi
-      val r = Real.rem (a, twoPi)
-    in
-      if r < 0.0 then r + twoPi else r
-    end
+    if not (Real.isFinite a) then 0.0
+    else
+      let
+        val twoPi = 2.0 * pi
+        val r = Real.rem (a, twoPi)
+      in
+        if not (Real.isFinite r) then 0.0
+        else if r < 0.0 then r + twoPi else r
+      end
 
   (* ---- Projection-aware clip-region inference ---- *)
 
@@ -67,61 +76,58 @@ struct
         C.Geographic2D _ => ClipAntimeridian 0.0
       | C.Geographic3D _ => ClipAntimeridian 0.0
       | C.Projected {method, params, ...} =>
-          (case method of
-             C.Orthographic =>
-               ClipSmallCircle {
-                 lon0Deg = #lon0Deg params,
-                 lat0Deg = #lat0Deg params,
-                 radiusDeg = 89.8
-               }
-           | C.Gnomonic =>
-               ClipSmallCircle {
-                 lon0Deg = #lon0Deg params,
-                 lat0Deg = #lat0Deg params,
-                 radiusDeg = 72.0
-               }
-           | C.VerticalPerspective =>
-               let
-                 val h = if #heightMeters params <= 0.0 then 35785831.0 else #heightMeters params
-                 val p = 1.0 + h / 6378137.0
-                 val rDeg = Math.acos (clamp (~1.0, 1.0, 1.0 / p)) * radToDeg - 0.15
-               in
-                 ClipSmallCircle {
-                   lon0Deg = #lon0Deg params,
-                   lat0Deg = #lat0Deg params,
-                   radiusDeg = Real.max (5.0, rDeg)
-                 }
-               end
-           | C.Geostationary =>
-               let
-                 val h = if #heightMeters params <= 0.0 then 35785831.0 else #heightMeters params
-                 val rDeg = Math.acos (clamp (~1.0, 1.0, 6378137.0 / (6378137.0 + h))) * radToDeg - 0.3
-               in
-                 ClipSmallCircle {
-                   lon0Deg = #lon0Deg params,
-                   lat0Deg = 0.0,
-                   radiusDeg = Real.max (5.0, rDeg)
-                 }
-               end
-           | C.PolarStereographic =>
-               let
-                 val lat0 = if #south params orelse #lat0Deg params < 0.0 then ~90.0 else 90.0
-               in
-                 ClipSmallCircle {
-                   lon0Deg = #lon0Deg params,
-                   lat0Deg = lat0,
-                   radiusDeg = 135.0
-                 }
-               end
-           | C.Stereographic =>
-               ClipSmallCircle {lon0Deg = #lon0Deg params, lat0Deg = #lat0Deg params, radiusDeg = 172.0}
-           | C.ObliqueStereographic =>
-               ClipSmallCircle {lon0Deg = #lon0Deg params, lat0Deg = #lat0Deg params, radiusDeg = 172.0}
-           | C.LambertAzimuthalEqualArea =>
-               ClipSmallCircle {lon0Deg = #lon0Deg params, lat0Deg = #lat0Deg params, radiusDeg = 172.0}
-           | C.AzimuthalEquidistant =>
-               ClipSmallCircle {lon0Deg = #lon0Deg params, lat0Deg = #lat0Deg params, radiusDeg = 172.0}
-           | _ => ClipAntimeridian (#lon0Deg params))
+          let
+            val lon0 = if Real.isFinite (#lon0Deg params) then wrapLonDeg (#lon0Deg params) else 0.0
+            val lat0 = if Real.isFinite (#lat0Deg params) then clamp (~90.0, 90.0, #lat0Deg params) else 0.0
+          in
+            case method of
+              C.Orthographic =>
+                ClipSmallCircle {lon0Deg = lon0, lat0Deg = lat0, radiusDeg = 89.8}
+            | C.Gnomonic =>
+                ClipSmallCircle {lon0Deg = lon0, lat0Deg = lat0, radiusDeg = 72.0}
+            | C.VerticalPerspective =>
+                let
+                  val h =
+                    if Real.isFinite (#heightMeters params) andalso #heightMeters params > 0.0
+                    then #heightMeters params else 35785831.0
+                  val p = 1.0 + h / 6378137.0
+                  val rDeg = Math.acos (clamp (~1.0, 1.0, 1.0 / p)) * radToDeg - 0.15
+                in
+                  ClipSmallCircle {
+                    lon0Deg = lon0,
+                    lat0Deg = lat0,
+                    radiusDeg = Real.max (5.0, rDeg)
+                  }
+                end
+            | C.Geostationary =>
+                let
+                  val h =
+                    if Real.isFinite (#heightMeters params) andalso #heightMeters params > 0.0
+                    then #heightMeters params else 35785831.0
+                  val rDeg = Math.acos (clamp (~1.0, 1.0, 6378137.0 / (6378137.0 + h))) * radToDeg - 0.3
+                in
+                  ClipSmallCircle {
+                    lon0Deg = lon0,
+                    lat0Deg = 0.0,
+                    radiusDeg = Real.max (5.0, rDeg)
+                  }
+                end
+            | C.PolarStereographic =>
+                let
+                  val pLat0 = if #south params orelse lat0 < 0.0 then ~90.0 else 90.0
+                in
+                  ClipSmallCircle {lon0Deg = lon0, lat0Deg = pLat0, radiusDeg = 135.0}
+                end
+            | C.Stereographic =>
+                ClipSmallCircle {lon0Deg = lon0, lat0Deg = lat0, radiusDeg = 172.0}
+            | C.ObliqueStereographic =>
+                ClipSmallCircle {lon0Deg = lon0, lat0Deg = lat0, radiusDeg = 172.0}
+            | C.LambertAzimuthalEqualArea =>
+                ClipSmallCircle {lon0Deg = lon0, lat0Deg = lat0, radiusDeg = 172.0}
+            | C.AzimuthalEquidistant =>
+                ClipSmallCircle {lon0Deg = lon0, lat0Deg = lat0, radiusDeg = 172.0}
+            | _ => ClipAntimeridian lon0
+          end
       | _ => ClipNone
     end
 
@@ -222,7 +228,8 @@ struct
                     Real.abs (#1 b - #1 a) > 15.0 orelse Real.abs (#2 b - #2 a) > 15.0
                 | _ => false
               val needSplit =
-                if longLinearSpan then true
+                if not (Real.isFinite d2) then false
+                else if longLinearSpan then true
                 else if d2 <= 1.0e~12 then
                   let
                     val dmx = #x pm - #x pa
@@ -324,17 +331,14 @@ struct
               fun projVert i =
                 let val g = Vector.sub (ring, i)
                 in Option.map (fn p => (g, p)) (project g) end
-              fun collectAll i =
-                if i >= openCount then SOME []
+              fun collectAll (i, acc) =
+                if i >= openCount then SOME (List.rev acc)
                 else
                   case projVert i of
                     NONE => NONE
-                  | SOME gp =>
-                      (case collectAll (i + 1) of
-                         NONE => NONE
-                       | SOME rest => SOME (gp :: rest))
+                  | SOME gp => collectAll (i + 1, gp :: acc)
             in
-              case collectAll 0 of
+              case collectAll (0, []) of
                 NONE => NONE
               | SOME [] => NONE
               | SOME (first :: rest) =>
@@ -690,9 +694,7 @@ struct
                  (EvExit _, EvEntry _) => LESS
                | (EvEntry _, EvExit _) => GREATER
                | _ => EQUAL)
-          fun insertEv (x, []) = [x]
-            | insertEv (x, y :: ys) = if cmpEv (x, y) <> GREATER then x :: y :: ys else y :: insertEv (x, ys)
-          val sorted = List.foldl insertEv [] (!rawEvents)
+          val sorted = ListSort.sort cmpEv (!rawEvents)
           val evVec = Vector.fromList sorted
           val nEv = Vector.length evVec
 
@@ -792,13 +794,18 @@ struct
             else
               let
                 val c = Vector.sub (ring, i)
-                val p = S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c))
               in
-                case prevOpt of
-                  NONE => dedup (i + 1, SOME p, [p])
-                | SOME q =>
-                    if S2.angleRad (p, q) < 1.0e~11 then dedup (i + 1, prevOpt, acc)
-                    else dedup (i + 1, SOME p, p :: acc)
+                if not (G.isFiniteCoord c) then dedup (i + 1, prevOpt, acc)
+                else
+                  let
+                    val p = S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c))
+                  in
+                    case prevOpt of
+                      NONE => dedup (i + 1, SOME p, [p])
+                    | SOME q =>
+                        if S2.angleRad (p, q) < 1.0e~11 then dedup (i + 1, prevOpt, acc)
+                        else dedup (i + 1, SOME p, p :: acc)
+                  end
               end
           val pts = dedup (0, NONE, [])
         in
@@ -841,11 +848,30 @@ struct
 
       fun clipLine (cs : G.coord vector) : G.coord vector list =
         let
-          val s2Pts = Vector.map (fn c => S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c))) cs
-          val runs = clipS2LineToCap (axis, cosR) s2Pts
+          val n = Vector.length cs
+          fun flushRun (curRev, acc) =
+            if List.length curRev < 2 then acc
+            else
+              let
+                val s2Pts = Vector.fromList (List.rev curRev)
+                val runs = clipS2LineToCap (axis, cosR) s2Pts
+                val geoRuns = List.map (Vector.map (fn p =>
+                  let val (lon, lat) = S2.toLonLatDeg p in G.xy (lon, lat) end)) runs
+              in
+                List.revAppend (geoRuns, acc)
+              end
+          fun splitFinite (i, curRev, acc) =
+            if i >= n then List.rev (flushRun (curRev, acc))
+            else
+              let val c = Vector.sub (cs, i)
+              in
+                if G.isFiniteCoord c then
+                  splitFinite (i + 1, S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c)) :: curRev, acc)
+                else
+                  splitFinite (i + 1, [], flushRun (curRev, acc))
+              end
         in
-          List.map (Vector.map (fn p =>
-            let val (lon, lat) = S2.toLonLatDeg p in G.xy (lon, lat) end)) runs
+          splitFinite (0, [], [])
         end
 
       fun clipPoly {exterior, holes} : {exterior : G.coord vector, holes : G.coord vector vector} list =
@@ -882,37 +908,42 @@ struct
             end
         end
 
-      fun clipGm (gm : G.geom) : G.geom =
-        case gm of
-          G.Point NONE => G.Point NONE
-        | G.Point (SOME c) =>
-            let
-              val p = S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c))
-            in
-              if isInsideCap (axis, cosR, p) then G.Point (SOME c) else G.Point NONE
-            end
-        | G.LineString cs =>
-            (case clipLine cs of
-               [] => G.LineString (Vector.fromList [])
-             | [single] => G.LineString single
-             | many => G.MultiLineString (Vector.fromList many))
-        | G.Polygon NONE => G.Polygon NONE
-        | G.Polygon (SOME p) =>
-            (case clipPoly p of
-               [] => G.Polygon NONE
-             | [single] => G.Polygon (SOME single)
-             | many => G.MultiPolygon (Vector.fromList many))
-        | G.MultiPoint cs => G.MultiPoint (clipPts cs)
-        | G.MultiLineString ls =>
-            let val all = Vector.foldr (fn (l, acc) => clipLine l @ acc) [] ls
-            in G.MultiLineString (Vector.fromList all) end
-        | G.MultiPolygon ps =>
-            let val all = Vector.foldr (fn (p, acc) => clipPoly p @ acc) [] ps
-            in G.MultiPolygon (Vector.fromList all) end
-        | G.GeometryCollection gs => G.GeometryCollection (Vector.map clipGm gs)
+      fun clipGm (depth : int, gm : G.geom) : G.geom =
+        if depth > maxGeomDepth then G.Point NONE
+        else
+          case gm of
+            G.Point NONE => G.Point NONE
+          | G.Point (SOME c) =>
+              if not (G.isFiniteCoord c) then G.Point NONE
+              else
+                let
+                  val p = S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c))
+                in
+                  if isInsideCap (axis, cosR, p) then G.Point (SOME c) else G.Point NONE
+                end
+          | G.LineString cs =>
+              (case clipLine cs of
+                 [] => G.LineString (Vector.fromList [])
+               | [single] => G.LineString single
+               | many => G.MultiLineString (Vector.fromList many))
+          | G.Polygon NONE => G.Polygon NONE
+          | G.Polygon (SOME p) =>
+              (case clipPoly p of
+                 [] => G.Polygon NONE
+               | [single] => G.Polygon (SOME single)
+               | many => G.MultiPolygon (Vector.fromList many))
+          | G.MultiPoint cs => G.MultiPoint (clipPts cs)
+          | G.MultiLineString ls =>
+              let val all = Vector.foldr (fn (l, acc) => clipLine l @ acc) [] ls
+              in G.MultiLineString (Vector.fromList all) end
+          | G.MultiPolygon ps =>
+              let val all = Vector.foldr (fn (p, acc) => clipPoly p @ acc) [] ps
+              in G.MultiPolygon (Vector.fromList all) end
+          | G.GeometryCollection gs =>
+              G.GeometryCollection (Vector.map (fn sub => clipGm (depth + 1, sub)) gs)
     in
       let val _ = cfg in
-        G.make (#srid g) G.XY (clipGm (#geom g))
+        G.make (#srid g) G.XY (clipGm (0, #geom g))
       end
     end
 
@@ -998,14 +1029,31 @@ struct
       if n < 2 then []
       else
         let
-          val shifted = Vector.map (shiftCoordLon (~lon0Deg)) cs
-          val cut = GO.cutAntimeridian (G.lineString shifted)
-          fun extractLines (G.LineString l) = [l]
-            | extractLines (G.MultiLineString ls) = Vector.foldr (op ::) [] ls
-            | extractLines _ = []
-          val rawLines = extractLines (#geom cut)
+          fun cutRun (runVec : G.coord vector) : G.coord vector list =
+            let
+              val shifted = Vector.map (shiftCoordLon (~lon0Deg)) runVec
+              val cut = GO.cutAntimeridian (G.lineString shifted)
+              fun extractLines (G.LineString l) = [l]
+                | extractLines (G.MultiLineString ls) = Vector.foldr (op ::) [] ls
+                | extractLines _ = []
+              val rawLines = extractLines (#geom cut)
+            in
+              List.map (Vector.map nudgeSeam) rawLines
+            end
+            handle E.GisError _ => []
+          fun flushRun (curRev, acc) =
+            if List.length curRev < 2 then acc
+            else List.revAppend (cutRun (Vector.fromList (List.rev curRev)), acc)
+          fun splitFinite (i, curRev, acc) =
+            if i >= n then List.rev (flushRun (curRev, acc))
+            else
+              let val c = Vector.sub (cs, i)
+              in
+                if G.isFiniteCoord c then splitFinite (i + 1, c :: curRev, acc)
+                else splitFinite (i + 1, [], flushRun (curRev, acc))
+              end
         in
-          List.map (Vector.map nudgeSeam) rawLines
+          splitFinite (0, [], [])
         end
     end
 
@@ -1017,7 +1065,7 @@ struct
     let
       val n = Vector.length ring
     in
-      if n < 4 then false
+      if n < 4 orelse not (Vector.all G.isFiniteCoord ring) then false
       else
         let
           fun scan (i, minX, maxX, minY, maxY, hasPoleJump) =
@@ -1045,16 +1093,10 @@ struct
   fun polarRingToS2Poly (ring : G.coord vector) : S2.s2_polygon option =
     let
       val n = Vector.length ring
-      val allCoords = List.tabulate (n, fn i => Vector.sub (ring, i))
+      val allCoords = List.filter G.isFiniteCoord (List.tabulate (n, fn i => Vector.sub (ring, i)))
       val nonSkirt = List.filter (fn c => Real.abs (#y c) < 84.5) allCoords
       val chosen = if List.length nonSkirt >= 3 then nonSkirt else allCoords
       val s2Pts = List.map (fn c => S2.fromLonLatDeg (#x c, clamp (~90.0, 90.0, #y c))) chosen
-      fun dedup ([], acc) = List.rev acc
-        | dedup (p :: rest, []) = dedup (rest, [p])
-        | dedup (p :: rest, prev :: _) =
-            if S2.angleRad (p, prev) < 1.0e~10 then dedup (rest, prev :: List.tl (List.rev (p :: [])))
-            else dedup (rest, p :: prev :: [])
-      val _ = dedup
       fun clean ([], _, acc) = List.rev acc
         | clean (p :: rest, NONE, acc) = clean (rest, SOME p, p :: acc)
         | clean (p :: rest, SOME q, acc) =
@@ -1180,58 +1222,80 @@ struct
         if Real.isFinite lon0Deg then ()
         else E.fail (E.InvalidGeometry, "GisVizClip.clipAntimeridian: non-finite lon0Deg")
 
-      fun clipGeom (gm : G.geom) : G.geom =
-        case gm of
-          G.Point NONE => G.Point NONE
-        | G.Point (SOME c) => G.Point (SOME (nudgeSeam (shiftCoordLon (~lon0Deg) c)))
-        | G.LineString cs =>
-            (case clipAntimeridianLineShifted lon0Deg cs of
-               [] => G.LineString (Vector.fromList [])
-             | [l] => G.LineString l
-             | ls => G.MultiLineString (Vector.fromList ls))
-        | G.Polygon NONE => G.Polygon NONE
-        | G.Polygon (SOME {exterior, holes}) =>
-            if isPlanarPolarRing exterior then
-              (case polarRingToS2Poly exterior of
-                 SOME s2p => #geom (clipSphereToAntimeridianShifted lon0Deg s2p)
-               | NONE => G.Polygon NONE)
-            else
+      fun clipGeom (depth : int, gm : G.geom) : G.geom =
+        if depth > maxGeomDepth then G.Point NONE
+        else
+          case gm of
+            G.Point NONE => G.Point NONE
+          | G.Point (SOME c) =>
+              if not (G.isFiniteCoord c) then G.Point NONE
+              else G.Point (SOME (nudgeSeam (shiftCoordLon (~lon0Deg) c)))
+          | G.LineString cs =>
+              (case clipAntimeridianLineShifted lon0Deg cs of
+                 [] => G.LineString (Vector.fromList [])
+               | [l] => G.LineString l
+               | ls => G.MultiLineString (Vector.fromList ls))
+          | G.Polygon NONE => G.Polygon NONE
+          | G.Polygon (SOME {exterior, holes}) =>
+              if not (Vector.all G.isFiniteCoord exterior) then G.Polygon NONE
+              else if isPlanarPolarRing exterior then
+                (case polarRingToS2Poly exterior of
+                   SOME s2p => #geom (clipSphereToAntimeridianShifted lon0Deg s2p)
+                 | NONE => G.Polygon NONE)
+              else
+                let
+                  val shExt = Vector.map (shiftCoordLon (~lon0Deg)) exterior
+                  val validHoles =
+                    Vector.fromList (Vector.foldr (fn (h, acc) =>
+                      if Vector.length h >= 3 andalso Vector.all G.isFiniteCoord h then
+                        Vector.map (shiftCoordLon (~lon0Deg)) h :: acc
+                      else acc) [] holes)
+                  val cutOpt =
+                    SOME (GO.cutAntimeridian (G.polygon {exterior = shExt, holes = validHoles}))
+                    handle E.GisError _ => NONE
+                in
+                  case cutOpt of
+                    NONE => G.Polygon NONE
+                  | SOME cut =>
+                      (case #geom cut of
+                         G.Polygon NONE => G.Polygon NONE
+                       | G.Polygon (SOME p) =>
+                           G.Polygon (SOME {
+                             exterior = Vector.map nudgeSeam (#exterior p),
+                             holes = Vector.map (Vector.map nudgeSeam) (#holes p)
+                           })
+                       | G.MultiPolygon ps =>
+                           G.MultiPolygon (Vector.map (fn p => {
+                             exterior = Vector.map nudgeSeam (#exterior p),
+                             holes = Vector.map (Vector.map nudgeSeam) (#holes p)
+                           }) ps)
+                       | _ => G.Polygon NONE)
+                end
+          | G.MultiPoint cs =>
               let
-                val shExt = Vector.map (shiftCoordLon (~lon0Deg)) exterior
-                val shHoles = Vector.map (Vector.map (shiftCoordLon (~lon0Deg))) holes
-                val cut = GO.cutAntimeridian (G.polygon {exterior = shExt, holes = shHoles})
+                val kept = Vector.foldr (fn (c, acc) =>
+                  if G.isFiniteCoord c then nudgeSeam (shiftCoordLon (~lon0Deg) c) :: acc
+                  else acc) [] cs
               in
-                case #geom cut of
-                  G.Polygon NONE => G.Polygon NONE
-                | G.Polygon (SOME p) =>
-                    G.Polygon (SOME {
-                      exterior = Vector.map nudgeSeam (#exterior p),
-                      holes = Vector.map (Vector.map nudgeSeam) (#holes p)
-                    })
-                | G.MultiPolygon ps =>
-                    G.MultiPolygon (Vector.map (fn p => {
-                      exterior = Vector.map nudgeSeam (#exterior p),
-                      holes = Vector.map (Vector.map nudgeSeam) (#holes p)
-                    }) ps)
-                | _ => G.Polygon NONE
+                G.MultiPoint (Vector.fromList kept)
               end
-        | G.MultiPoint cs => G.MultiPoint (Vector.map (nudgeSeam o shiftCoordLon (~lon0Deg)) cs)
-        | G.MultiLineString ls =>
-            let val all = Vector.foldr (fn (l, acc) => clipAntimeridianLineShifted lon0Deg l @ acc) [] ls
-            in G.MultiLineString (Vector.fromList all) end
-        | G.MultiPolygon ps =>
-            let
-              val all = Vector.foldr (fn (p, acc) =>
-                case clipGeom (G.Polygon (SOME p)) of
-                  G.Polygon (SOME q) => q :: acc
-                | G.MultiPolygon qs => Vector.foldr (op ::) acc qs
-                | _ => acc) [] ps
-            in
-              G.MultiPolygon (Vector.fromList all)
-            end
-        | G.GeometryCollection gs => G.GeometryCollection (Vector.map clipGeom gs)
+          | G.MultiLineString ls =>
+              let val all = Vector.foldr (fn (l, acc) => clipAntimeridianLineShifted lon0Deg l @ acc) [] ls
+              in G.MultiLineString (Vector.fromList all) end
+          | G.MultiPolygon ps =>
+              let
+                val all = Vector.foldr (fn (p, acc) =>
+                  case clipGeom (depth + 1, G.Polygon (SOME p)) of
+                    G.Polygon (SOME q) => q :: acc
+                  | G.MultiPolygon qs => Vector.foldr (op ::) acc qs
+                  | _ => acc) [] ps
+              in
+                G.MultiPolygon (Vector.fromList all)
+              end
+          | G.GeometryCollection gs =>
+              G.GeometryCollection (Vector.map (fn sub => clipGeom (depth + 1, sub)) gs)
     in
-      G.make (#srid g) (#dim g) (clipGeom (#geom g))
+      G.make (#srid g) (#dim g) (clipGeom (0, #geom g))
     end
 
   fun clipAntimeridian (lon0Deg : real) (g : G.t) : G.t =
@@ -1271,52 +1335,54 @@ struct
 
       fun coordToPair (c : G.coord) = (#x c, #y c)
 
-      fun collectGm (gm : G.geom) =
-        case gm of
-          G.Point NONE => ()
-        | G.Point (SOME c) =>
-            (case projScreen (coordToPair c) of
-               SOME sp => ptsAcc := sp :: !ptsAcc
-             | NONE => ())
-        | G.MultiPoint cs =>
-            Vector.app (fn c =>
-              case projScreen (coordToPair c) of
-                SOME sp => ptsAcc := sp :: !ptsAcc
-              | NONE => ()) cs
-        | G.LineString cs =>
-            let
-              val pairs = Vector.map coordToPair cs
-              val runs = resampleLineWithMode mode cfg pairs
-            in
-              linesAcc := List.rev runs @ !linesAcc
-            end
-        | G.MultiLineString ls =>
-            Vector.app (fn cs =>
+      fun collectGm (depth : int, gm : G.geom) =
+        if depth > maxGeomDepth then ()
+        else
+          case gm of
+            G.Point NONE => ()
+          | G.Point (SOME c) =>
+              (case projScreen (coordToPair c) of
+                 SOME sp => ptsAcc := sp :: !ptsAcc
+               | NONE => ())
+          | G.MultiPoint cs =>
+              Vector.app (fn c =>
+                case projScreen (coordToPair c) of
+                  SOME sp => ptsAcc := sp :: !ptsAcc
+                | NONE => ()) cs
+          | G.LineString cs =>
               let
                 val pairs = Vector.map coordToPair cs
                 val runs = resampleLineWithMode mode cfg pairs
               in
                 linesAcc := List.rev runs @ !linesAcc
-              end) ls
-        | G.Polygon NONE => ()
-        | G.Polygon (SOME {exterior, holes}) =>
-            (case resampleRingWithMode mode cfg (Vector.map coordToPair exterior) of
-               NONE => ()
-             | SOME extS =>
-                 let
-                   val hsS = Vector.fromList (Vector.foldr (fn (h, acc) =>
-                     case resampleRingWithMode mode cfg (Vector.map coordToPair h) of
-                       NONE => acc
-                     | SOME hr => hr :: acc) [] holes)
-                 in
-                   polysAcc := {exterior = extS, holes = hsS} :: !polysAcc
-                 end)
-        | G.MultiPolygon ps =>
-            Vector.app (fn p => collectGm (G.Polygon (SOME p))) ps
-        | G.GeometryCollection gs =>
-            Vector.app collectGm gs
+              end
+          | G.MultiLineString ls =>
+              Vector.app (fn cs =>
+                let
+                  val pairs = Vector.map coordToPair cs
+                  val runs = resampleLineWithMode mode cfg pairs
+                in
+                  linesAcc := List.rev runs @ !linesAcc
+                end) ls
+          | G.Polygon NONE => ()
+          | G.Polygon (SOME {exterior, holes}) =>
+              (case resampleRingWithMode mode cfg (Vector.map coordToPair exterior) of
+                 NONE => ()
+               | SOME extS =>
+                   let
+                     val hsS = Vector.fromList (Vector.foldr (fn (h, acc) =>
+                       case resampleRingWithMode mode cfg (Vector.map coordToPair h) of
+                         NONE => acc
+                       | SOME hr => hr :: acc) [] holes)
+                   in
+                     polysAcc := {exterior = extS, holes = hsS} :: !polysAcc
+                   end)
+          | G.MultiPolygon ps =>
+              Vector.app (fn p => collectGm (depth + 1, G.Polygon (SOME p))) ps
+          | G.GeometryCollection gs =>
+              Vector.app (fn sub => collectGm (depth + 1, sub)) gs
 
-      val () = collectGm (#geom clipped)
+      val () = collectGm (0, #geom clipped)
     in
       {
         points = List.rev (!ptsAcc),

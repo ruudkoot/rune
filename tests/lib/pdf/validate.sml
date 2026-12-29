@@ -229,11 +229,89 @@ struct
                       andalso hasWarningCode (infoDiags, "DEPRECATED-INFO"))
     in () end
 
+  fun testAuditHardening () =
+    let
+      val base = makeCompliantPdfA4Doc ()
+
+      (* 1. PDF/A-4 /Crypt in filter array with array /DecodeParms & indirect /Name *)
+      val st0 = Pdf.store base
+      val (st1, nmRef) = PdfCos.alloc (st0, PdfCos.Name "StdCF")
+      val (st2, cryptStmRef) = PdfCos.alloc (st1, PdfCos.Stream {
+        dict = [
+          ("Filter", PdfCos.Array (Vector.fromList [PdfCos.Name "FlateDecode", PdfCos.Name "Crypt"])),
+          ("DecodeParms", PdfCos.Array (Vector.fromList [
+            PdfCos.Null,
+            PdfCos.Dict [("Name", PdfCos.Ref nmRef)]
+          ])),
+          ("Length", PdfCos.Int 0)
+        ],
+        rawData = Word8Vector.fromList []
+      })
+      val catD0 = case PdfCos.lookup (st2, Pdf.catalogRef base) of SOME (PdfCos.Dict d) => d | _ => []
+      val dCryptArr = Pdf.withStore (
+        PdfCos.update (st2, Pdf.catalogRef base,
+                       PdfCos.Dict (PdfCos.dictSet (catD0, "EncStream", PdfCos.Ref cryptStmRef)))) base
+      val () = check ("/Crypt with array /DecodeParms and indirect /Name flagged in PDF/A-4",
+                      hasErrorCode (PdfValidate.validate PdfValidate.ProfilePdfA4 dCryptArr,
+                                    "PDFA-ENCRYPT-DISALLOWED"))
+
+      (* 2. NaN /MediaBox must be rejected with INVALID-MEDIABOX *)
+      val nanVal = 0.0 / 0.0
+      val dNanBox = Pdf.updatePage (base, 0,
+        PdfPage.withMediaBox {llx = nanVal, lly = 0.0, urx = 100.0, ury = 100.0})
+      val () = check ("NaN /MediaBox flagged with INVALID-MEDIABOX",
+                      hasErrorCode (PdfValidate.validate PdfValidate.ProfilePdf2_0 dNanBox,
+                                    "INVALID-MEDIABOX"))
+
+      (* 3. Inline image /CS /CMYK with RGB-only OutputIntent flagged in PDF/A-4 *)
+      val dInlineCmyk = Pdf.updatePage (base, 0, PdfPage.appendOps [
+        PdfContent.InlineImage {
+          dict = [("W", PdfCos.Int 1), ("H", PdfCos.Int 1),
+                  ("BPC", PdfCos.Int 8), ("CS", PdfCos.Name "CMYK")],
+          data = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]
+        }
+      ])
+      val () = check ("inline image /CS /CMYK flagged with PDFA-UNTAGGED-DEVICE-COLOR",
+                      hasErrorCode (PdfValidate.validate PdfValidate.ProfilePdfA4 dInlineCmyk,
+                                    "PDFA-UNTAGGED-DEVICE-COLOR"))
+
+      (* 4. Inherited unembedded font when child page defines its own /Resources << /XObject <<>> >> *)
+      val stI0 = Pdf.store base
+      val catDI = case PdfCos.lookup (stI0, Pdf.catalogRef base) of SOME (PdfCos.Dict d) => d | _ => []
+      val pagesRef = case PdfCos.dictGet (catDI, "Pages") of SOME (PdfCos.Ref r) => r | _ => {objNum = 2, gen = 0}
+      val pagesD = case PdfCos.lookup (stI0, pagesRef) of SOME (PdfCos.Dict d) => d | _ => []
+      val (stI1, unembFRef) = PdfFont.embedIntoStore (stI0, PdfFont.standard14Font PdfFont.Helvetica)
+      val pagesD' = PdfCos.dictSet (pagesD, "Resources",
+        PdfCos.Dict [("Font", PdfCos.Dict [("FInh", PdfCos.Ref unembFRef)])])
+      val stI2 = PdfCos.update (stI1, pagesRef, PdfCos.Dict pagesD')
+      val pRef0 = PdfPage.pageRef (Pdf.getPage (base, 0))
+      val pD0 = case PdfCos.lookup (stI2, pRef0) of SOME (PdfCos.Dict d) => d | _ => []
+      val pD0' = PdfCos.dictSet (pD0, "Resources", PdfCos.Dict [("XObject", PdfCos.Dict [])])
+      val stI3 = PdfCos.update (stI2, pRef0, PdfCos.Dict pD0')
+      val dInhUnemb = Pdf.withStore stI3 base
+      val () = check ("inherited unembedded font caught despite child page /Resources",
+                      hasErrorCode (PdfValidate.validate PdfValidate.ProfilePdfA4 dInhUnemb,
+                                    "PDFA-FONT-NOT-EMBEDDED"))
+
+      (* 5. Cyclic indirect reference inside font resource emits CYCLIC-REF without crashing *)
+      val (stC1, cycRef) = PdfCos.alloc (st0, PdfCos.Null)
+      val stC2 = PdfCos.update (stC1, cycRef, PdfCos.Ref cycRef)
+      val pRefC = PdfPage.pageRef (Pdf.getPage (base, 0))
+      val pDC = case PdfCos.lookup (stC2, pRefC) of SOME (PdfCos.Dict d) => d | _ => []
+      val pDC' = PdfCos.dictSet (pDC, "Resources",
+        PdfCos.Dict [("Font", PdfCos.Dict [("FCyc", PdfCos.Ref cycRef)])])
+      val dCyc = Pdf.withStore (PdfCos.update (stC2, pRefC, PdfCos.Dict pDC')) base
+      val () = check ("cyclic font ref emits CYCLIC-REF cleanly without crashing",
+                      hasErrorCode (PdfValidate.validate PdfValidate.ProfilePdfA4 dCyc,
+                                    "CYCLIC-REF"))
+    in () end
+
   val tests =
     Test.describe "pdf/validate"
       [Test.it "valid-profiles-and-versions" testValidProfilesAndVersions,
        Test.it "pdfa4-violations" testPdfA4Violations,
-       Test.it "structural-and-deprecation-diagnostics" testStructuralAndDeprecationDiagnostics]
+       Test.it "structural-and-deprecation-diagnostics" testStructuralAndDeprecationDiagnostics,
+       Test.it "audit-hardening" testAuditHardening]
 end
 
 structure PdfValidateTestsMain =

@@ -85,8 +85,8 @@ sig
   (* `removeEdge (d, srcName, dstName)` removes edge statements matching `(srcName, dstName)`. *)
   val removeEdge : doc * string * string -> doc
 
-  (* `renameNode (d, oldName, newName)` renames node identifier `oldName` to `newName`
-     in place across node and edge statements while preserving attributes and comments. *)
+  (* `renameNode (d, oldName, newName)` renames `oldName` to `newName` in place
+     across node and edge statements while preserving comments. *)
   val renameNode : doc * string * string -> doc
 
   (* `setSubgraphAttr (d, subgraphName, name, value)` updates or inserts a graph

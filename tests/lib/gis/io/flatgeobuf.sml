@@ -204,11 +204,64 @@ struct
         ignore (FlatGeobuf.decodeWith {limits = strictLim} (Word8Array.vector b)))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Build a valid 2-level R-tree (5 features, nodeSize = 2 -> bounds [(0,1),(1,3),(3,6),(6,11)])
+         and corrupt internal node 2 to alias the same child index as node 1 *)
+      val feats5 = List.tabulate (5, fn i =>
+        {geometry = SOME (G.point (G.xy (Real.fromInt i, Real.fromInt i))),
+         properties = [("id", FlatGeobuf.PropInt (Int32.fromInt i))]})
+      val opts2 : FlatGeobuf.write_options = {
+        name = NONE, geometryType = SOME FlatGeobuf.Point, indexNodeSize = 2,
+        crs = NONE, title = NONE, description = NONE, metadata = NONE, columns = NONE
+      }
+      val validBytes = FlatGeobuf.encode opts2 feats5
+      val hdrSize =
+        case Binary.u32ToInt (Binary.getU32LE (validBytes, 8)) of
+          SOME n => n
+        | NONE => 0
+      val idxOff = 12 + hdrSize
+      val arr = Word8Array.array (Word8Vector.length validBytes, 0w0)
+      val () = Word8Array.copyVec {src = validBytes, dst = arr, di = 0}
+      (* Level 1 node at index 1 has childIdx at idxOff + 1*40 + 32; node 2 at idxOff + 2*40 + 32 *)
+      val child1 = Binary.getU64LE (validBytes, idxOff + 40 + 32)
+      val () = Binary.setU64LE (arr, idxOff + 80 + 32, child1)
+      val aliasedBytes = Word8Array.vector arr
+      val rAlias = FlatGeobuf.openReader FlatGeobuf.defaultReadOptions (ByteSource.fromBytes aliasedBytes)
+
+      (* 2. Cumulative maxCoords across multiple features in decodeWith *)
+      val tightLim : GisLimits.limits = {
+        maxCoords = 3, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+      }
+
+      (* 3. Out-of-range integer property on encode *)
+      val badByteOpts : FlatGeobuf.write_options = {
+        name = NONE, geometryType = NONE, indexNodeSize = 0,
+        crs = NONE, title = NONE, description = NONE, metadata = NONE,
+        columns = SOME (Vector.fromList [FlatGeobuf.makeColumn ("b", FlatGeobuf.Byte)])
+      }
+    in
+      raises ("rejects R-tree aliased-node DAG amplification", isCode E.FormatError, fn () =>
+        ignore (FlatGeobuf.queryBbox rAlias {minX = ~10.0, minY = ~10.0, maxX = 100.0, maxY = 100.0}));
+      FlatGeobuf.closeReader rAlias;
+      raises ("enforces cumulative maxCoords across features in decodeWith", isCode E.LimitExceeded, fn () =>
+        ignore (FlatGeobuf.decodeWith {limits = tightLim} validBytes));
+      raises ("rejects out-of-range PropByte on encode", isCode E.FormatError, fn () =>
+        ignore (FlatGeobuf.encode badByteOpts [{geometry = NONE, properties = [("b", FlatGeobuf.PropByte 200)]}]));
+      raises ("rejects indexNodeSize = 1 on encode", isCode E.FormatError, fn () =>
+        ignore (FlatGeobuf.encode {
+          name = NONE, geometryType = NONE, indexNodeSize = 1,
+          crs = NONE, title = NONE, description = NONE, metadata = NONE, columns = NONE
+        } []))
+    end
+
   val tests =
     Test.describe "gis/io/flatgeobuf"
       [Test.it "all-geoms-and-column-types" testAllGeomsAndColumnTypes,
        Test.it "spatial-query-ologn" testSpatialQueryOlogN,
-       Test.it "bombs-and-malformed" testBombsAndMalformed]
+       Test.it "bombs-and-malformed" testBombsAndMalformed,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GisFlatGeobufMain = Main (struct val name = "gis/io/flatgeobuf" val tests = GisFlatGeobufTests.tests end)

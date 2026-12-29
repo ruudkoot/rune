@@ -378,11 +378,86 @@ struct
         end
     end
 
+  fun testRtlMarkToBaseAndLongRuns () =
+    let
+      val box = [
+        Geom2d.SegLine (Geom2d.pt (50.0, 0.0), Geom2d.pt (50.0, 600.0)),
+        Geom2d.SegLine (Geom2d.pt (50.0, 600.0), Geom2d.pt (450.0, 600.0)),
+        Geom2d.SegLine (Geom2d.pt (450.0, 600.0), Geom2d.pt (450.0, 0.0)),
+        Geom2d.SegLine (Geom2d.pt (450.0, 0.0), Geom2d.pt (50.0, 0.0))
+      ]
+      (* GID 1 = U+05D0 Hebrew Alef (adv 500), GID 2 = U+05B0 mark (adv 0),
+         GID 3 = U+05B1 non-zero-advance mark (adv 200) *)
+      val base = OpenTypeOutline.createTrueType {
+        familyName = "RtlMarkTest", styleName = "Regular", postScriptName = "RtlMarkTest-Regular",
+        unitsPerEm = 1000, ascender = 800, descender = ~200, lineGap = 0,
+        glyphs = [
+          {name = "alef", codepoints = [0x05D0], advanceWidth = 500, lsb = 50, contours = [box]},
+          {name = "sheva", codepoints = [0x05B0], advanceWidth = 0, lsb = 0, contours = [box]},
+          {name = "hataf", codepoints = [0x05B1], advanceWidth = 200, lsb = 0, contours = [box]}
+        ]
+      }
+      (* GDEF: GID 1 = Base (1), GIDs 2..3 = Mark (3) *)
+      val gdefBytes = Word8Vector.fromList (
+        putU32 0x00010000 @ putU16 12 @ putU16 0 @ putU16 0 @ putU16 0
+        @ putU16 1 @ putU16 1 @ putU16 3 @ putU16 1 @ putU16 3 @ putU16 3)
+      (* MarkToBase: marks [2, 3] anchor (100, 500) attach to base [1] anchor (250, 650) *)
+      val lkM2B =
+        putU16 1 @ putU16 12 @ putU16 20 @ putU16 1 @ putU16 26 @ putU16 42
+        @ cov1 [2, 3] (* 8 bytes: 12..20 *)
+        @ cov1 [1]    (* 6 bytes: 20..26 *)
+        (* MarkArray at 26: cnt=2, (cls=0, rel=10), (cls=0, rel=10), anchor at 36 *)
+        @ putU16 2 @ putU16 0 @ putU16 10 @ putU16 0 @ putU16 10
+        @ putU16 1 @ putI16 100 @ putI16 500
+        (* BaseArray at 42: cnt=1, rel=4 -> anchor at 46 *)
+        @ putU16 1 @ putU16 4 @ putU16 1 @ putI16 250 @ putI16 650
+      val gposBytes = buildOtTable ([("mark", [0])], [(4, 0, lkM2B)])
+      val f = OpenType.withRawTable (OpenType.withRawTable (base, "GDEF", gdefBytes), "GPOS", gposBytes)
+      val book = FontBook.addFont (FontBook.default (), f)
+      val q : FontBook.query = {
+        families = ["RtlMarkTest"], weight = 400, slant = FontBook.Upright,
+        stretch = FontBook.NormalStretch, monospace = false
+      }
+      val rtlOpts : FontShape.shape_options = {
+        sizePt = 100.0, script = SOME "Hebr", language = NONE,
+        dir = FontBidi.Rtl, features = [], tabularNums = false
+      }
+      (* Visually reversed: [mark, base].
+         Zero-advance mark: mark.xOff = (250 - 100)/10 = +15.0 pt so markAnchor(15+10) == baseAnchor(0+25).
+         200-advance mark: mark.xOff = (250 - 100 + 200)/10 = +35.0 pt so markAnchor(35+10) == baseAnchor(20+25). *)
+      val gRtlZero = FontShape.shapeRun (book, q, rtlOpts, Utf8.implode [0x05D0, 0x05B0])
+      val gRtlAdv = FontShape.shapeRun (book, q, rtlOpts, Utf8.implode [0x05D0, 0x05B1])
+      val mZero = List.hd gRtlZero
+      val mAdv = List.hd gRtlAdv
+
+      (* Long Arabic transparent-mark run: O(n) sanity check *)
+      val longArab =
+        Utf8.encode 0x0628 ^ String.concat (List.tabulate (300, fn _ => Utf8.encode 0x064E)) ^ Utf8.encode 0x0628
+      val gsLongArab = FontShape.shapeRun (FontBook.default (), FontBook.defaultQuery, {
+        sizePt = 12.0, script = SOME "Arab", language = NONE,
+        dir = FontBidi.Rtl, features = [], tabularNums = false
+      }, longArab)
+    in
+      check ("RTL MarkToBase zero-advance mark aligns exact anchors (+15.0, +15.0 pt)",
+             List.length gRtlZero = 2
+             andalso #glyphId mZero = 2
+             andalso Real.abs (#xOffsetPt mZero - 15.0) < 1.0e~6
+             andalso Real.abs (#yOffsetPt mZero - 15.0) < 1.0e~6);
+      check ("RTL MarkToBase non-zero-advance mark compensates mark advance (+35.0, +15.0 pt)",
+             List.length gRtlAdv = 2
+             andalso #glyphId mAdv = 3
+             andalso Real.abs (#xOffsetPt mAdv - 35.0) < 1.0e~6
+             andalso Real.abs (#yOffsetPt mAdv - 15.0) < 1.0e~6);
+      check ("302-char Arabic transparent-mark run shapes cleanly in linear time",
+             List.length gsLongArab = 302)
+    end
+
   val tests =
     Test.describe "font/shape_gpos"
       [Test.it "all-gsub-lookups-1-to-8" testAllGsubLookups,
        Test.it "all-gpos-lookups-and-legacy-kern" testAllGposLookupsAndLegacyKern,
-       Test.it "real-system-fonts-shaping" testRealSystemFonts]
+       Test.it "real-system-fonts-shaping" testRealSystemFonts,
+       Test.it "rtl-mark-to-base-and-long-runs" testRtlMarkToBaseAndLongRuns]
 end
 
 structure FontShapeTestsMain =

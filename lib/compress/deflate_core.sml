@@ -130,6 +130,8 @@ struct
       val stopOff = baseOff + sliceLen
       val pos = ref baseOff
       val outLen = ref 0
+      val chunkIn = ref 0
+      val chunkOut = ref 0
       val win = #win inf
       val winSize = #winSize inf
       val winMask = #winMask inf
@@ -144,8 +146,42 @@ struct
       val maxOutput = #maxOutput inf
       val deflate64 = #deflate64 inf
 
+      val bigCap = 536870912
+      val bigCapInf = IntInf.fromInt bigCap
+      val remFast = ref (
+        case maxOutput of
+          NONE => 0
+        | SOME lim =>
+            let val r = IntInf.- (lim, !totalOut)
+            in
+              if IntInf.<= (r, 0) then 0
+              else if IntInf.> (r, bigCapInf) then bigCap
+              else IntInf.toInt r
+            end)
+
+      fun syncIn () =
+        let val di = !chunkIn
+        in
+          if di <> 0 then
+            (totalIn := IntInf.+ (!totalIn, IntInf.fromInt di);
+             chunkIn := 0)
+          else ()
+        end
+
+      fun syncOut () =
+        let val do' = !chunkOut
+        in
+          if do' <> 0 then
+            (totalOut := IntInf.+ (!totalOut, IntInf.fromInt do');
+             chunkOut := 0)
+          else ()
+        end
+
+      fun syncCounters () = (syncIn (); syncOut ())
+
       fun curByteOffset () =
         let
+          val () = syncCounters ()
           val raw = IntInf.- (!totalIn, IntInf.fromInt (!bitCount div 8))
           val maxIntInf =
             case Int.maxInt of
@@ -162,6 +198,7 @@ struct
         in
           if n > 0 then
             let
+              val () = syncCounters ()
               val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
             in
               outLen := 0;
@@ -182,9 +219,22 @@ struct
         case maxOutput of
           NONE => ()
         | SOME lim =>
-            if IntInf.> (IntInf.+ (!totalOut, IntInf.fromInt addBytes), lim) then
-              failInf ("OUTPUT-LIMIT", "decompressed output exceeds maxOutput limit")
-            else ()
+            if addBytes <= !remFast then
+              remFast := !remFast - addBytes
+            else
+              let
+                val () = syncOut ()
+                val remInf = IntInf.- (lim, !totalOut)
+                val addInf = IntInf.fromInt addBytes
+              in
+                if IntInf.< (remInf, addInf) then
+                  failInf ("OUTPUT-LIMIT", "decompressed output exceeds maxOutput limit")
+                else
+                  let val after = IntInf.- (remInf, addInf)
+                  in
+                    remFast := (if IntInf.> (after, bigCapInf) then bigCap else IntInf.toInt after)
+                  end
+              end
 
       fun emitByte (b : Word8.word) =
         let
@@ -197,7 +247,7 @@ struct
           if !winFilled < winSize then winFilled := !winFilled + 1 else ();
           Word8Array.update (outBuf, ol, b);
           outLen := ol + 1;
-          totalOut := IntInf.+ (!totalOut, 1);
+          chunkOut := !chunkOut + 1;
           if !outLen >= outBufCap then flushOut () else ()
         end
 
@@ -207,23 +257,31 @@ struct
         else
           let
             val () = checkOutLimit matchLen
-            fun go (0, wp, srcIdx) =
-                  (winPos := wp;
-                   let val nf = !winFilled + matchLen
-                   in winFilled := (if nf > winSize then winSize else nf) end;
-                   totalOut := IntInf.+ (!totalOut, IntInf.fromInt matchLen))
-              | go (k, wp, srcIdx) =
-                  let
-                    val b = Word8Array.sub (win, srcIdx)
-                    val ol = !outLen
+            fun copyRun (0, wp, srcIdx, ol) = (wp, srcIdx, ol)
+              | copyRun (k, wp, srcIdx, ol) =
+                  let val b = Word8Array.sub (win, srcIdx)
                   in
                     Word8Array.update (win, wp, b);
                     Word8Array.update (outBuf, ol, b);
-                    outLen := ol + 1;
-                    if !outLen >= outBufCap then flushOut () else ();
-                    go (k - 1,
-                        Word.toInt (Word.andb (Word.fromInt (wp + 1), winMask)),
-                        Word.toInt (Word.andb (Word.fromInt (srcIdx + 1), winMask)))
+                    copyRun (k - 1,
+                             Word.toInt (Word.andb (Word.fromInt (wp + 1), winMask)),
+                             Word.toInt (Word.andb (Word.fromInt (srcIdx + 1), winMask)),
+                             ol + 1)
+                  end
+            fun go (0, _, _) = ()
+              | go (k, wp, srcIdx) =
+                  let
+                    val ol0 = !outLen
+                    val run = Int.min (k, outBufCap - ol0)
+                    val (wp', srcIdx', ol') = copyRun (run, wp, srcIdx, ol0)
+                  in
+                    outLen := ol';
+                    winPos := wp';
+                    let val nf = !winFilled + run
+                    in winFilled := (if nf > winSize then winSize else nf) end;
+                    chunkOut := !chunkOut + run;
+                    if ol' >= outBufCap then flushOut () else ();
+                    go (k - run, wp', srcIdx')
                   end
             val wp0 = !winPos
             val src0 = Word.toInt (Word.andb (Word.fromInt (wp0 + winSize - dist), winMask))
@@ -240,7 +298,7 @@ struct
             bitBuf := Word64.orb (!bitBuf, Word64.<< (b, Word.fromInt (!bitCount)));
             bitCount := !bitCount + 8;
             pos := !pos + 1;
-            totalIn := IntInf.+ (!totalIn, 1);
+            chunkIn := !chunkIn + 1;
             ensureBits n
           end
 
@@ -272,13 +330,13 @@ struct
             (bitBuf := 0w0;
              bitCount := 0;
              pos := !pos - whole;
-             totalIn := IntInf.- (!totalIn, IntInf.fromInt whole))
+             chunkIn := !chunkIn - whole)
           else ()
         end
 
       (* Decode one Huffman symbol without consuming bits if more input is needed.
          Returns SOME sym if decoded, or NONE if waiting for more input. *)
-      fun tryDecodeSym ({primary, sub, empty} : DeflateHuff.decode_table) : int option =
+      fun tryDecodeSym ({primary, sub, empty, maxLen} : DeflateHuff.decode_table) : int option =
         if empty then
           failInf ("INVALID-HUFFMAN", "symbol decoded from empty Huffman tree")
         else
@@ -301,7 +359,7 @@ struct
                        SOME (entry div 16))
                   end
                 else if entry = 0 then
-                  if !bitCount < 9 then NONE
+                  if !bitCount < maxLen then NONE
                   else failInf ("INVALID-HUFFMAN", "invalid Huffman code")
                 else
                   let
@@ -334,7 +392,83 @@ struct
               end
           end
 
-      fun step () =
+      fun huffLoop (bfinal, litTab, distTab) =
+        case tryDecodeSym litTab of
+          NONE => ()
+        | SOME sym =>
+            if sym < 256 then
+              (emitByte (Word8.fromInt sym);
+               huffLoop (bfinal, litTab, distTab))
+            else if sym = 256 then
+              if bfinal then
+                (returnUnusedBytesToSlice ();
+                 state := StFinished)
+              else
+                (state := StBlockHeader;
+                 step ())
+            else if sym <= 285 then
+              let
+                val (baseL, extraL) =
+                  if sym = 285 andalso deflate64 then (3, 16)
+                  else
+                    let val li = sym - 257
+                    in (Vector.sub (DeflateHuff.lenBase, li),
+                        Vector.sub (DeflateHuff.lenExtra, li)) end
+                val matchLenOpt =
+                  if extraL = 0 then SOME baseL
+                  else
+                    let val () = ensureBits extraL
+                    in
+                      if !bitCount < extraL then
+                        (state := StHuffLenExtra {
+                           bfinal = bfinal, litTab = litTab, distTab = distTab,
+                           baseLen = baseL, extraBits = extraL
+                         };
+                         NONE)
+                      else SOME (baseL + takeBits extraL)
+                    end
+              in
+                case matchLenOpt of
+                  NONE => ()
+                | SOME matchLen =>
+                    (case tryDecodeSym distTab of
+                       NONE =>
+                         state := StHuffDistSym {
+                           bfinal = bfinal, litTab = litTab, distTab = distTab,
+                           matchLen = matchLen
+                         }
+                     | SOME dsym =>
+                         let val maxDsym = if deflate64 then 31 else 29
+                         in
+                           if dsym > maxDsym then
+                             failInf ("INVALID-DIST", "invalid distance symbol")
+                           else
+                             let
+                               val baseD = Vector.sub (distBase64, dsym)
+                               val extraD = Vector.sub (distExtra64, dsym)
+                             in
+                               if extraD = 0 then
+                                 (emitCopy (matchLen, baseD);
+                                  huffLoop (bfinal, litTab, distTab))
+                               else
+                                 let val () = ensureBits extraD
+                                 in
+                                   if !bitCount < extraD then
+                                     state := StHuffDistExtra {
+                                       bfinal = bfinal, litTab = litTab, distTab = distTab,
+                                       matchLen = matchLen, baseDist = baseD, extraBits = extraD
+                                     }
+                                   else
+                                     (emitCopy (matchLen, baseD + takeBits extraD);
+                                      huffLoop (bfinal, litTab, distTab))
+                                 end
+                             end
+                         end)
+              end
+            else
+              failInf ("INVALID-LEN", "invalid length symbol")
+
+      and step () =
         case !state of
           StFailed {code, message, byteOffset} => fail (code, message, byteOffset)
         | StFinished => ()
@@ -407,24 +541,32 @@ struct
                 else
                   let
                     val () = checkOutLimit take
-                    fun copyLoop (0, p, wp) =
-                          (pos := p;
-                           winPos := wp;
-                           let val nf = !winFilled + take
-                           in winFilled := (if nf > winSize then winSize else nf) end;
-                           totalIn := IntInf.+ (!totalIn, IntInf.fromInt take);
-                           totalOut := IntInf.+ (!totalOut, IntInf.fromInt take))
-                      | copyLoop (k, p, wp) =
-                          let
-                            val b = Word8Vector.sub (srcVec, p)
-                            val ol = !outLen
+                    fun copyRun (0, p, wp, ol) = (p, wp, ol)
+                      | copyRun (k, p, wp, ol) =
+                          let val b = Word8Vector.sub (srcVec, p)
                           in
                             Word8Array.update (win, wp, b);
                             Word8Array.update (outBuf, ol, b);
-                            outLen := ol + 1;
-                            if !outLen >= outBufCap then flushOut () else ();
-                            copyLoop (k - 1, p + 1,
-                                      Word.toInt (Word.andb (Word.fromInt (wp + 1), winMask)))
+                            copyRun (k - 1, p + 1,
+                                     Word.toInt (Word.andb (Word.fromInt (wp + 1), winMask)),
+                                     ol + 1)
+                          end
+                    fun copyLoop (0, _, _) = ()
+                      | copyLoop (k, p, wp) =
+                          let
+                            val ol0 = !outLen
+                            val run = Int.min (k, outBufCap - ol0)
+                            val (p', wp', ol') = copyRun (run, p, wp, ol0)
+                          in
+                            pos := p';
+                            winPos := wp';
+                            outLen := ol';
+                            let val nf = !winFilled + run
+                            in winFilled := (if nf > winSize then winSize else nf) end;
+                            chunkIn := !chunkIn + run;
+                            chunkOut := !chunkOut + run;
+                            if ol' >= outBufCap then flushOut () else ();
+                            copyLoop (k - run, p', wp')
                           end
                     val () = copyLoop (take, !pos, !winPos)
                     val rem' = rem - take
@@ -449,6 +591,8 @@ struct
                 in
                   if numLit > 286 then
                     failInf ("INVALID-HUFFMAN", "HLIT exceeds 286")
+                  else if not deflate64 andalso numDist > 30 then
+                    failInf ("INVALID-HUFFMAN", "HDIST exceeds 30")
                   else
                     (state := StDynClLens {
                        bfinal = bfinal, numLit = numLit, numDist = numDist,
@@ -610,43 +754,7 @@ struct
                         else
                           failInf ("INVALID-HUFFMAN", "invalid code-length symbol")))
         | StHuffSym {bfinal, litTab, distTab} =>
-            (case tryDecodeSym litTab of
-               NONE => ()
-             | SOME sym =>
-                 if sym < 256 then
-                   (emitByte (Word8.fromInt sym);
-                    step ())
-                 else if sym = 256 then
-                   if bfinal then
-                     (returnUnusedBytesToSlice ();
-                      state := StFinished)
-                   else
-                     (state := StBlockHeader;
-                      step ())
-                 else if sym <= 285 then
-                   let
-                     val (baseL, extraL) =
-                       if sym = 285 andalso deflate64 then (3, 16)
-                       else
-                         let val li = sym - 257
-                         in (Vector.sub (DeflateHuff.lenBase, li),
-                             Vector.sub (DeflateHuff.lenExtra, li)) end
-                   in
-                     if extraL = 0 then
-                       (state := StHuffDistSym {
-                          bfinal = bfinal, litTab = litTab, distTab = distTab,
-                          matchLen = baseL
-                        };
-                        step ())
-                     else
-                       (state := StHuffLenExtra {
-                          bfinal = bfinal, litTab = litTab, distTab = distTab,
-                          baseLen = baseL, extraBits = extraL
-                        };
-                        step ())
-                   end
-                 else
-                   failInf ("INVALID-LEN", "invalid length symbol"))
+            huffLoop (bfinal, litTab, distTab)
         | StHuffLenExtra {bfinal, litTab, distTab, baseLen, extraBits} =>
             let val () = ensureBits extraBits
             in
@@ -678,7 +786,7 @@ struct
                        if extraD = 0 then
                          (emitCopy (matchLen, baseD);
                           state := StHuffSym {bfinal = bfinal, litTab = litTab, distTab = distTab};
-                          step ())
+                          huffLoop (bfinal, litTab, distTab))
                        else
                          (state := StHuffDistExtra {
                             bfinal = bfinal, litTab = litTab, distTab = distTab,
@@ -696,12 +804,13 @@ struct
                 in
                   emitCopy (matchLen, d);
                   state := StHuffSym {bfinal = bfinal, litTab = litTab, distTab = distTab};
-                  step ()
+                  huffLoop (bfinal, litTab, distTab)
                 end
             end
 
       val () = step ()
       val () = flushOut ()
+      val () = syncCounters ()
       val finished = (case !state of StFinished => true | _ => false)
     in
       {consumed = !pos - baseOff, finished = finished}
@@ -1050,8 +1159,11 @@ struct
               val () =
                 if wl' - !(#blockStart d) >= blockLim then
                   (emitDeflateBlock (d, out, wl', false);
-                   #blockStart d := wl';
-                   if wl' >= defBufCap then slideWindow d else ())
+                   case #level d of
+                     Store => (#winLen d := 0; #blockStart d := 0)
+                   | _ =>
+                       (#blockStart d := wl';
+                        if wl' >= defBufCap then slideWindow d else ()))
                 else if wl' >= defBufCap then
                   (emitDeflateBlock (d, out, wl', false);
                    #blockStart d := wl';

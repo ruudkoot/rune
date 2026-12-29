@@ -115,120 +115,173 @@ struct
       Array.update (arr, r * w + c, v)
     else ()
 
+  (* Liang-Barsky segment clipping against [xMin, xMax] x [yMin, yMax]. *)
+  fun clipSegmentToBox (xMin : real, yMin : real, xMax : real, yMax : real,
+                        x0 : real, y0 : real, x1 : real, y1 : real)
+      : (real * real * real * real) option =
+    if not (isFiniteReal x0 andalso isFiniteReal y0 andalso isFiniteReal x1 andalso isFiniteReal y1) then
+      NONE
+    else
+      let
+        val dx = x1 - x0
+        val dy = y1 - y0
+        fun clipEdge (p : real, q : real, t0 : real, t1 : real) : (real * real) option =
+          if Real.== (p, 0.0) then
+            if q < 0.0 then NONE else SOME (t0, t1)
+          else
+            let val r = q / p in
+              if p < 0.0 then
+                if r > t1 then NONE else SOME (Real.max (t0, r), t1)
+              else
+                if r < t0 then NONE else SOME (t0, Real.min (t1, r))
+            end
+      in
+        case clipEdge (~dx, x0 - xMin, 0.0, 1.0) of
+          NONE => NONE
+        | SOME (t0, t1) =>
+            (case clipEdge (dx, xMax - x0, t0, t1) of
+               NONE => NONE
+             | SOME (t0', t1') =>
+                 (case clipEdge (~dy, y0 - yMin, t0', t1') of
+                    NONE => NONE
+                  | SOME (t0'', t1'') =>
+                      (case clipEdge (dy, yMax - y0, t0'', t1'') of
+                         NONE => NONE
+                       | SOME (ta, tb) =>
+                           SOME (x0 + ta * dx, y0 + ta * dy, x0 + tb * dx, y0 + tb * dy))))
+      end
+
   (* Amanatides-Woo grid traversal in continuous pixel coordinates (cx, cy).
      Burns every pixel touched by the segment (x0, y0) -> (x1, y1). *)
   fun rasterizeLineAllTouched (arr : real array, w : int, h : int,
-                               x0 : real, y0 : real, x1 : real, y1 : real,
+                               x0In : real, y0In : real, x1In : real, y1In : real,
                                burnVal : real) : unit =
-    let
-      val dx = x1 - x0
-      val dy = y1 - y0
-      val eps = 1.0e~12
-      val cStart = Real.floor x0
-      val rStart = Real.floor y0
-      val cEnd = Real.floor x1
-      val rEnd = Real.floor y1
-      val _ = burnPixel (arr, w, h, cStart, rStart, burnVal)
-      val _ = burnPixel (arr, w, h, cEnd, rEnd, burnVal)
-    in
-      if Real.abs dx <= eps andalso Real.abs dy <= eps then ()
-      else
+    case clipSegmentToBox (0.0, 0.0, Real.fromInt w, Real.fromInt h, x0In, y0In, x1In, y1In) of
+      NONE => ()
+    | SOME (x0, y0, x1, y1) =>
         let
-          val stepX = if dx > 0.0 then 1 else if dx < 0.0 then ~1 else 0
-          val stepY = if dy > 0.0 then 1 else if dy < 0.0 then ~1 else 0
-          val tDeltaX = if stepX = 0 then Real.posInf else Real.abs (1.0 / dx)
-          val tDeltaY = if stepY = 0 then Real.posInf else Real.abs (1.0 / dy)
-          val nextGridX =
-            if stepX > 0 then Real.fromInt (cStart + 1)
-            else if stepX < 0 then Real.fromInt cStart
-            else x0
-          val nextGridY =
-            if stepY > 0 then Real.fromInt (rStart + 1)
-            else if stepY < 0 then Real.fromInt rStart
-            else y0
-          val tMaxX0 = if stepX = 0 then Real.posInf else (nextGridX - x0) / dx
-          val tMaxY0 = if stepY = 0 then Real.posInf else (nextGridY - y0) / dy
-          val maxSteps = Int.abs (cEnd - cStart) + Int.abs (rEnd - rStart) + 4
-          fun walk (c, r, tx, ty, steps) =
-            if steps > maxSteps orelse (c = cEnd andalso r = rEnd) then ()
-            else if tx < ty then
-              if tx > 1.0 + 1.0e~9 then ()
-              else
-                let val c' = c + stepX in
-                  burnPixel (arr, w, h, c', r, burnVal);
-                  walk (c', r, tx + tDeltaX, ty, steps + 1)
-                end
-            else if ty < tx then
-              if ty > 1.0 + 1.0e~9 then ()
-              else
-                let val r' = r + stepY in
-                  burnPixel (arr, w, h, c, r', burnVal);
-                  walk (c, r', tx, ty + tDeltaY, steps + 1)
-                end
-            else
-              if tx > 1.0 + 1.0e~9 then ()
-              else
-                let
-                  val c' = c + stepX
-                  val r' = r + stepY
-                in
-                  burnPixel (arr, w, h, c', r, burnVal);
-                  burnPixel (arr, w, h, c, r', burnVal);
-                  burnPixel (arr, w, h, c', r', burnVal);
-                  walk (c', r', tx + tDeltaX, ty + tDeltaY, steps + 2)
-                end
+          val dx = x1 - x0
+          val dy = y1 - y0
+          val eps = 1.0e~12
+          val cStart = Real.floor x0
+          val rStart = Real.floor y0
+          val cEnd = Real.floor x1
+          val rEnd = Real.floor y1
+          val _ = burnPixel (arr, w, h, cStart, rStart, burnVal)
+          val _ = burnPixel (arr, w, h, cEnd, rEnd, burnVal)
         in
-          walk (cStart, rStart, tMaxX0, tMaxY0, 0)
+          if Real.abs dx <= eps andalso Real.abs dy <= eps then ()
+          else
+            let
+              val stepX = if dx > 0.0 then 1 else if dx < 0.0 then ~1 else 0
+              val stepY = if dy > 0.0 then 1 else if dy < 0.0 then ~1 else 0
+              val tDeltaX = if stepX = 0 then Real.posInf else Real.abs (1.0 / dx)
+              val tDeltaY = if stepY = 0 then Real.posInf else Real.abs (1.0 / dy)
+              val nextGridX =
+                if stepX > 0 then Real.fromInt (cStart + 1)
+                else if stepX < 0 then Real.fromInt cStart
+                else x0
+              val nextGridY =
+                if stepY > 0 then Real.fromInt (rStart + 1)
+                else if stepY < 0 then Real.fromInt rStart
+                else y0
+              val tMaxX0 = if stepX = 0 then Real.posInf else (nextGridX - x0) / dx
+              val tMaxY0 = if stepY = 0 then Real.posInf else (nextGridY - y0) / dy
+              val maxSteps = Int.abs (cEnd - cStart) + Int.abs (rEnd - rStart) + 4
+              fun walk (c, r, tx, ty, steps) =
+                if steps > maxSteps orelse (c = cEnd andalso r = rEnd) then ()
+                else if tx < ty then
+                  if tx > 1.0 + 1.0e~9 then ()
+                  else
+                    let val c' = c + stepX in
+                      burnPixel (arr, w, h, c', r, burnVal);
+                      walk (c', r, tx + tDeltaX, ty, steps + 1)
+                    end
+                else if ty < tx then
+                  if ty > 1.0 + 1.0e~9 then ()
+                  else
+                    let val r' = r + stepY in
+                      burnPixel (arr, w, h, c, r', burnVal);
+                      walk (c, r', tx, ty + tDeltaY, steps + 1)
+                    end
+                else
+                  if tx > 1.0 + 1.0e~9 then ()
+                  else
+                    let
+                      val c' = c + stepX
+                      val r' = r + stepY
+                    in
+                      burnPixel (arr, w, h, c', r, burnVal);
+                      burnPixel (arr, w, h, c, r', burnVal);
+                      burnPixel (arr, w, h, c', r', burnVal);
+                      walk (c', r', tx + tDeltaX, ty + tDeltaY, steps + 2)
+                    end
+            in
+              walk (cStart, rStart, tMaxX0, tMaxY0, 0)
+            end
         end
-    end
 
   (* Standard Bresenham line between pixel cells containing endpoints. *)
   fun rasterizeLineBresenham (arr : real array, w : int, h : int,
-                              x0 : real, y0 : real, x1 : real, y1 : real,
+                              x0In : real, y0In : real, x1In : real, y1In : real,
                               burnVal : real) : unit =
-    let
-      val c0 = Real.floor x0
-      val r0 = Real.floor y0
-      val c1 = Real.floor x1
-      val r1 = Real.floor y1
-      val dx = Int.abs (c1 - c0)
-      val sx = if c0 < c1 then 1 else ~1
-      val dy = ~(Int.abs (r1 - r0))
-      val sy = if r0 < r1 then 1 else ~1
-      fun loop (c, r, err) =
-        (burnPixel (arr, w, h, c, r, burnVal);
-         if c = c1 andalso r = r1 then ()
-         else
-           let
-             val e2 = 2 * err
-             val (c', err1) = if e2 >= dy then (c + sx, err + dy) else (c, err)
-             val (r', err2) = if e2 <= dx then (r + sy, err1 + dx) else (r, err1)
-           in
-             loop (c', r', err2)
-           end)
-    in
-      loop (c0, r0, dx + dy)
-    end
+    case clipSegmentToBox (~0.5, ~0.5, Real.fromInt w + 0.5, Real.fromInt h + 0.5, x0In, y0In, x1In, y1In) of
+      NONE => ()
+    | SOME (x0, y0, x1, y1) =>
+        let
+          val c0 = Real.floor x0
+          val r0 = Real.floor y0
+          val c1 = Real.floor x1
+          val r1 = Real.floor y1
+          val dx = Int.abs (c1 - c0)
+          val sx = if c0 < c1 then 1 else ~1
+          val dy = ~(Int.abs (r1 - r0))
+          val sy = if r0 < r1 then 1 else ~1
+          fun loop (c, r, err) =
+            (burnPixel (arr, w, h, c, r, burnVal);
+             if c = c1 andalso r = r1 then ()
+             else
+               let
+                 val e2 = 2 * err
+                 val (c', err1) = if e2 >= dy then (c + sx, err + dy) else (c, err)
+                 val (r', err2) = if e2 <= dx then (r + sy, err1 + dx) else (r, err1)
+               in
+                 loop (c', r', err2)
+               end)
+        in
+          loop (c0, r0, dx + dy)
+        end
 
   (* Scanline even-odd polygon fill at pixel centers (c + 0.5, r + 0.5). *)
   fun rasterizePolygonRings (arr : real array, w : int, h : int,
                              rings : (real * real) vector list,
                              allTouched : bool, burnVal : real) : unit =
     let
+      val wR = Real.fromInt w
+      val hR = Real.fromInt h
       val (minR, maxR) =
         let
-          val acc = ref (h, ~1)
+          val minYRef = ref Real.posInf
+          val maxYRef = ref Real.negInf
           val _ = List.app (fn ring =>
             Vector.app (fn (_, y) =>
-              let
-                val (lo, hi) = !acc
-                val ri = Real.floor y
-              in
-                acc := (Int.min (lo, ri - 1), Int.max (hi, ri + 1))
-              end) ring) rings
-          val (lo, hi) = !acc
+              if isFiniteReal y then (
+                if y < !minYRef then minYRef := y else ();
+                if y > !maxYRef then maxYRef := y else ()
+              ) else ()) ring) rings
+          val minY = !minYRef
+          val maxY = !maxYRef
         in
-          (Int.max (0, lo), Int.min (h - 1, hi))
+          if not (isFiniteReal minY andalso isFiniteReal maxY)
+             orelse maxY < 0.0 orelse minY > hR
+          then (1, 0)
+          else
+            let
+              val lo = if minY <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (hR, minY)) - 1)
+              val hi = if maxY >= hR - 1.0 then h - 1 else Int.min (h - 1, Real.floor (Real.max (0.0, maxY)) + 1)
+            in
+              (lo, hi)
+            end
         end
       val xsBuf = DA.new (64, 0.0)
       fun scanRow r =
@@ -250,7 +303,7 @@ struct
                       let
                         val xInt = x0 + (cy - y0) * (x1 - x0) / (y1 - y0)
                       in
-                        DA.push (xsBuf, xInt)
+                        if isFiniteReal xInt then DA.push (xsBuf, xInt) else ()
                       end
                     else ();
                     edgeLoop (i + 1)
@@ -270,13 +323,22 @@ struct
                   let
                     val xl = Array.sub (xsArr, i)
                     val xr = Array.sub (xsArr, i + 1)
-                    val cStart = Int.max (0, Real.ceil (xl - 0.5))
-                    val cEnd = Int.min (w - 1, Real.floor (xr - 0.5))
-                    fun cLoop c =
-                      if c > cEnd then ()
-                      else (Array.update (arr, r * w + c, burnVal); cLoop (c + 1))
                   in
-                    if cStart <= cEnd then cLoop cStart else ();
+                    if xr < 0.5 orelse xl > wR - 0.5 then ()
+                    else
+                      let
+                        val cStart =
+                          if xl <= 0.5 then 0
+                          else Real.ceil (Real.min (wR, xl - 0.5))
+                        val cEnd =
+                          if xr >= wR - 0.5 then w - 1
+                          else Real.floor (Real.max (0.0, xr - 0.5))
+                        fun cLoop c =
+                          if c > cEnd then ()
+                          else (Array.update (arr, r * w + c, burnVal); cLoop (c + 1))
+                      in
+                        if cStart <= cEnd then cLoop cStart else ()
+                      end;
                     fillPairs (i + 2)
                   end
             in
@@ -314,8 +376,16 @@ struct
       val _ = GR.checkDimensions (GR.defaultLimits, width, height, 1)
       val _ = ignore (GR.worldToPixel geotransform (0.0, 0.0))
       val arr = Array.array (width * height, burnDefault)
+      val wR = Real.fromInt width
+      val hR = Real.fromInt height
+      fun burnPointPix (px : real, py : real, v : real) : unit =
+        if isFiniteReal px andalso isFiniteReal py
+           andalso px >= 0.0 andalso px < wR andalso py >= 0.0 andalso py < hR
+        then burnPixel (arr, width, height, Real.floor px, Real.floor py, v)
+        else ()
       fun toPix (c : G.coord) : real * real =
-        GR.worldToPixel geotransform (#x c, #y c)
+        if G.isFiniteCoord c then GR.worldToPixel geotransform (#x c, #y c)
+        else E.fail (E.InvalidGeometry, "rasterize: non-finite geometry coordinate")
       fun closeRing (ring : G.coord vector) : (real * real) vector =
         let
           val n = Vector.length ring
@@ -352,7 +422,7 @@ struct
         in
           if n = 1 then
             let val (x0, y0) = toPix (Vector.sub (cs, 0)) in
-              burnPixel (arr, width, height, Real.floor x0, Real.floor y0, v)
+              burnPointPix (x0, y0, v)
             end
           else loop 0
         end
@@ -361,7 +431,7 @@ struct
           G.Point NONE => ()
         | G.Point (SOME c) =>
             let val (px, py) = toPix c in
-              burnPixel (arr, width, height, Real.floor px, Real.floor py, v)
+              burnPointPix (px, py, v)
             end
         | G.LineString cs => burnLine (cs, v)
         | G.Polygon NONE => ()
@@ -376,7 +446,7 @@ struct
         | G.MultiPoint cs =>
             Vector.app (fn c =>
               let val (px, py) = toPix c in
-                burnPixel (arr, width, height, Real.floor px, Real.floor py, v)
+                burnPointPix (px, py, v)
               end) cs
         | G.MultiLineString ls =>
             Vector.app (fn cs => burnLine (cs, v)) ls
@@ -510,6 +580,8 @@ struct
       val gverts = gw * gh
       (* Bitmask per vertex for outgoing boundary edges: bit d for direction d (0..3) *)
       val outMask = Array.array (gverts, 0)
+      (* O(1) index of each grid vertex inside the active DFS path (~1 = not in path) *)
+      val posInPath = Array.array (gverts, ~1)
 
       fun vIdx (vx, vy) = vy * gw + vx
 
@@ -613,7 +685,7 @@ struct
               if not (inComp (c - 1, r)) then (setEdge (c, r, 3); activeVerts := (c, r) :: !activeVerts) else ()
             end) pixList
 
-          (* Extract Eulerian loops and split at any repeated vertex into simple Jordan loops *)
+          (* Extract Eulerian loops and split at any repeated vertex into simple Jordan loops in O(P) *)
           val simpleLoops = ref []
           val _ = List.app (fn (svx, svy) =>
             let
@@ -623,32 +695,44 @@ struct
                 | SOME d0 =>
                     let
                       val path = DA.new (32, (0, 0))
-                      val _ = DA.push (path, (svx, svy))
+                      fun pushV (vx, vy) =
+                        let val pos = DA.length path in
+                          DA.push (path, (vx, vy));
+                          Array.update (posInPath, vIdx (vx, vy), pos)
+                        end
+                      fun clearFrom idx =
+                        let
+                          val plen = DA.length path
+                          fun clr i =
+                            if i >= plen then ()
+                            else
+                              let val (px, py) = DA.sub (path, i) in
+                                Array.update (posInPath, vIdx (px, py), ~1);
+                                clr (i + 1)
+                              end
+                        in
+                          clr idx;
+                          DA.truncate (path, idx)
+                        end
+                      val _ = pushV (svx, svy)
                       val (nx0, ny0) = stepVertex (svx, svy, d0)
                       fun walk (vx, vy, prevD) =
                         let
-                          (* Check if (vx, vy) already appears in path *)
-                          val plen = DA.length path
-                          fun findDup i =
-                            if i >= plen then NONE
-                            else
-                              let val (px, py) = DA.sub (path, i) in
-                                if px = vx andalso py = vy then SOME i
-                                else findDup (i + 1)
-                              end
+                          val vi = vIdx (vx, vy)
+                          val dupIdx = Array.sub (posInPath, vi)
                         in
-                          case findDup 0 of
-                            SOME idx =>
-                              let
-                                val sub = List.tabulate (plen - idx, fn k => DA.sub (path, idx + k))
-                              in
-                                if List.length sub >= 4 then
-                                  simpleLoops := sub :: !simpleLoops
-                                else ();
-                                DA.truncate (path, idx)
-                              end
-                          | NONE => ();
-                          DA.push (path, (vx, vy));
+                          if dupIdx >= 0 then
+                            let
+                              val plen = DA.length path
+                              val sub = List.tabulate (plen - dupIdx, fn k => DA.sub (path, dupIdx + k))
+                            in
+                              if List.length sub >= 4 then
+                                simpleLoops := sub :: !simpleLoops
+                              else ();
+                              clearFrom dupIdx
+                            end
+                          else ();
+                          pushV (vx, vy);
                           case chooseNextEdge (vx, vy, prevD) of
                             NONE => ()
                           | SOME dNext =>
@@ -658,6 +742,7 @@ struct
                         end
                     in
                       walk (nx0, ny0, d0);
+                      clearFrom 0;
                       drainVertex ()
                     end
             in
@@ -698,7 +783,7 @@ struct
           val shellHoles = Array.array (List.length sortedShells, [])
           val shellVec = Vector.fromList sortedShells
 
-          fun findEnclosingShell (holeRing : G.coord vector) : int option =
+          fun findEnclosingShell (holeRing : G.coord vector, holeAreaAbs : real) : int option =
             if Vector.length holeRing < 4 then NONE
             else
               let
@@ -715,18 +800,23 @@ struct
                         if i >= ns then NONE
                         else
                           let
-                            val (ext, _) = Vector.sub (shellVec, i)
-                            val poly = G.normalize (G.polygon {exterior = ext, holes = Vector.fromList []})
+                            val (ext, sArea) = Vector.sub (shellVec, i)
                           in
-                            if GT.covers (poly, probe) then SOME i else loop (i + 1)
+                            if sArea <= holeAreaAbs then loop (i + 1)
+                            else
+                              let
+                                val poly = G.normalize (G.polygon {exterior = ext, holes = Vector.fromList []})
+                              in
+                                if GT.covers (poly, probe) then SOME i else loop (i + 1)
+                              end
                           end
                     in
                       loop 0
                     end
               end
 
-          val _ = List.app (fn (hr, _) =>
-            case findEnclosingShell hr of
+          val _ = List.app (fn (hr, ha) =>
+            case findEnclosingShell (hr, Real.abs ha) of
               SOME si => Array.update (shellHoles, si, hr :: Array.sub (shellHoles, si))
             | NONE => ()) holes
 
@@ -808,10 +898,20 @@ struct
                   List.foldl (fn ((c, r), (a, b, d, e)) =>
                     (Real.min (a, c), Real.max (b, c), Real.min (d, r), Real.max (e, r)))
                     initBox (tl pixC)
-                val c0 = Int.max (0, Real.floor lc - 1)
-                val c1 = Int.min (w - 1, Real.ceil hc + 1)
-                val r0 = Int.max (0, Real.floor lr - 1)
-                val r1 = Int.min (h - 1, Real.ceil hr + 1)
+                val wR = Real.fromInt w
+                val hR = Real.fromInt h
+                val disjoint =
+                  not (isFiniteReal lc andalso isFiniteReal hc
+                       andalso isFiniteReal lr andalso isFiniteReal hr)
+                  orelse hc < ~1.0 orelse lc > wR orelse hr < ~1.0 orelse lr > hR
+                val c0 = if disjoint orelse lc <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (wR, lc)) - 1)
+                val c1 = if disjoint then ~1
+                         else if hc >= wR - 1.0 then w - 1
+                         else Int.min (w - 1, Real.ceil (Real.max (0.0, hc)) + 1)
+                val r0 = if disjoint orelse lr <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (hR, lr)) - 1)
+                val r1 = if disjoint then ~1
+                         else if hr >= hR - 1.0 then h - 1
+                         else Int.min (h - 1, Real.ceil (Real.max (0.0, hr)) + 1)
                 val valsBuf = DA.new (64, 0.0)
                 fun rLoop r =
                   if r > r1 then ()
@@ -952,6 +1052,39 @@ struct
               List.filter (fn cs => Vector.length cs > 0)
                 (List.tabulate (Vector.length ls, fn i => Vector.sub (ls, i)))
           | _ => E.fail (E.InvalidGeometry, "sampleProfile: geometry must be LineString or MultiLineString")
+        val maxProfileSamples = 1048576
+        val estSamplesRef = ref 0.0
+        val _ = List.app (fn cs =>
+          let
+            val n = Vector.length cs
+            fun checkLoop (i, lenAcc) =
+              if i >= n then lenAcc
+              else
+                let val c = Vector.sub (cs, i) in
+                  if not (G.isFiniteCoord c) then
+                    E.fail (E.InvalidGeometry, "sampleProfile: non-finite line coordinate")
+                  else if i + 1 < n then
+                    let
+                      val b = Vector.sub (cs, i + 1)
+                      val dx = #x b - #x c
+                      val dy = #y b - #y c
+                      val sl = Math.sqrt (dx * dx + dy * dy)
+                    in
+                      if not (isFiniteReal sl) then
+                        E.fail (E.InvalidGeometry, "sampleProfile: segment length overflow")
+                      else checkLoop (i + 1, lenAcc + sl)
+                    end
+                  else lenAcc
+                end
+            val partLen = checkLoop (0, 0.0)
+            val partSamples = partLen / stepDist + 2.0
+          in
+            estSamplesRef := !estSamplesRef + partSamples;
+            if not (isFiniteReal (!estSamplesRef))
+               orelse !estSamplesRef > Real.fromInt maxProfileSamples
+            then E.fail (E.LimitExceeded, "sampleProfile: sample count exceeds limit")
+            else ()
+          end) parts
         val out = DA.new (64, {dist = 0.0, coord = G.xy (0.0, 0.0), value = NONE})
         fun emit (d, c : G.coord) =
           DA.push (out, {
@@ -973,9 +1106,8 @@ struct
           let
             val n = Vector.length cs
             val cumDist = ref 0.0
-            val nextTarget = ref 0.0
+            val stepIdx = ref 1
             val _ = emit (0.0, Vector.sub (cs, 0))
-            val _ = nextTarget := stepDist
             fun segLoop i =
               if i + 1 >= n then ()
               else
@@ -989,14 +1121,23 @@ struct
                   val dEnd = dStart + segLen
                 in
                   if segLen > 1.0e~12 then
-                    while !nextTarget <= dEnd + 1.0e~12 do
-                      let
-                        val t = Real.min (1.0, Real.max (0.0, (!nextTarget - dStart) / segLen))
-                        val c = lerpCoord (a, b, t)
-                      in
-                        emit (!nextTarget, c);
-                        nextTarget := !nextTarget + stepDist
-                      end
+                    let
+                      fun emitSteps () =
+                        let val target = Real.fromInt (!stepIdx) * stepDist in
+                          if target <= dEnd + 1.0e~12 then
+                            let
+                              val t = Real.min (1.0, Real.max (0.0, (target - dStart) / segLen))
+                              val c = lerpCoord (a, b, t)
+                            in
+                              emit (target, c);
+                              stepIdx := !stepIdx + 1;
+                              emitSteps ()
+                            end
+                          else ()
+                        end
+                    in
+                      emitSteps ()
+                    end
                   else ();
                   cumDist := dEnd;
                   segLoop (i + 1)
@@ -1078,37 +1219,67 @@ struct
         }
       end
 
+  fun normalizedDiffIndex (rA : GR.t, bA : int, rB : GR.t, bB : int) : GR.t =
+    let
+      val w = GR.width rA
+      val h = GR.height rA
+      val _ =
+        if GR.width rB <> w orelse GR.height rB <> h then
+          E.fail (E.InvalidGeometry, "normalized difference rasters must have matching width and height")
+        else ()
+      val bdA = GR.band (rA, bA)
+      val ndA = GR.noData (rA, bA)
+      val bdB = GR.band (rB, bB)
+      val ndB = GR.noData (rB, bB)
+      val npix = w * h
+      val outNd = ~9999.0
+      val outArr = Array.array (npix, outNd)
+      fun loop i =
+        if i >= npix then ()
+        else
+          let
+            val va = readBandVal (bdA, i)
+          in
+            if isFiniteReal va andalso not (GR.isNoDataValue (ndA, va)) then
+              let val vb = readBandVal (bdB, i) in
+                if isFiniteReal vb andalso not (GR.isNoDataValue (ndB, vb)) then
+                  let val denom = va + vb in
+                    if Real.abs denom >= 1.0e~12 then
+                      let val res = (va - vb) / denom in
+                        if isFiniteReal res then Array.update (outArr, i, res) else ()
+                      end
+                    else ()
+                  end
+                else ()
+              end
+            else ();
+            loop (i + 1)
+          end
+      val _ = loop 0
+      val outMeta : GR.band_meta = {
+        name = NONE,
+        noData = SOME outNd,
+        scale = 1.0,
+        offset = 0.0,
+        unit = NONE
+      }
+    in
+      GR.make {
+        width = w,
+        height = h,
+        geotransform = GR.geotransform rA,
+        crs = GR.crs rA,
+        bands = Vector.fromList [packBand (GR.F32, outArr)],
+        meta = SOME (Vector.fromList [outMeta]),
+        overviews = []
+      }
+    end
+
   fun ndvi {red, redBand, nir, nirBand} : GR.t =
-    mapBands {
-      rasters = [nir, red],
-      bandIndices = [nirBand, redBand],
-      outBandType = GR.F32,
-      noData = SOME ~9999.0,
-      f = fn v =>
-        let
-          val n = Vector.sub (v, 0)
-          val r = Vector.sub (v, 1)
-          val denom = n + r
-        in
-          if Real.abs denom < 1.0e~12 then ~9999.0 else (n - r) / denom
-        end
-    }
+    normalizedDiffIndex (nir, nirBand, red, redBand)
 
   fun ndwi {green, greenBand, nir, nirBand} : GR.t =
-    mapBands {
-      rasters = [green, nir],
-      bandIndices = [greenBand, nirBand],
-      outBandType = GR.F32,
-      noData = SOME ~9999.0,
-      f = fn v =>
-        let
-          val g = Vector.sub (v, 0)
-          val n = Vector.sub (v, 1)
-          val denom = g + n
-        in
-          if Real.abs denom < 1.0e~12 then ~9999.0 else (g - n) / denom
-        end
-    }
+    normalizedDiffIndex (green, greenBand, nir, nirBand)
 
   fun focalKernel {raster, band, kernel, normalize} : GR.t =
     let
@@ -1119,7 +1290,10 @@ struct
       val _ = Vector.app (fn row =>
         if Vector.length row <> kw then
           E.fail (E.InvalidGeometry, "focalKernel: kernel must be rectangular")
-        else ()) kernel
+        else
+          Vector.app (fn wt =>
+            if isFiniteReal wt then ()
+            else E.fail (E.InvalidGeometry, "focalKernel: kernel weights must be finite")) row) kernel
       val w = GR.width raster
       val h = GR.height raster
       val bd = GR.band (raster, band)
@@ -1170,9 +1344,14 @@ struct
                       val (sv, sw) = kyLoop (0, 0.0, 0.0)
                     in
                       if normalize then
-                        if Real.abs sw > 1.0e~12 then Array.update (arr, r * w + c, sv / sw) else ()
-                      else
+                        if Real.abs sw > 1.0e~12 then
+                          let val res = sv / sw in
+                            if isFiniteReal res then Array.update (arr, r * w + c, res) else ()
+                          end
+                        else ()
+                      else if isFiniteReal sv then
                         Array.update (arr, r * w + c, sv)
+                      else ()
                     end;
                  cLoop (c + 1))
           in
@@ -1219,43 +1398,61 @@ struct
         val outArr = Array.tabulate (npix, fn i =>
           if Array.sub (valid, i) then Array.sub (srcVals, i) else outNd)
         val filledMask = Array.array (npix, false)
-        val maxR = Real.ceil maxSearchDist
+        val filledIndices = DA.new (64, 0)
+        val wR = Real.fromInt w
+        val wSqR = wR * wR
+        val maxDim = Int.max (w, h)
+        val maxR =
+          if maxSearchDist >= Real.fromInt maxDim then maxDim
+          else Real.ceil maxSearchDist
         val maxDistSq = maxSearchDist * maxSearchDist
         fun fillCell (c, r) =
           let
             val idx = r * w + c
             val r0 = Int.max (0, r - maxR)
             val r1 = Int.min (h - 1, r + maxR)
-            val c0 = Int.max (0, c - maxR)
-            val c1 = Int.min (w - 1, c + maxR)
             fun rLoop (sr, sv, sw) =
               if sr > r1 then (sv, sw)
               else
                 let
                   val dy = Real.fromInt (sr - r)
-                  fun cLoop (sc, sv', sw') =
-                    if sc > c1 then (sv', sw')
-                    else
-                      let
-                        val dx = Real.fromInt (sc - c)
-                        val d2 = dx * dx + dy * dy
-                        val si = sr * w + sc
-                      in
-                        if d2 > 0.0 andalso d2 <= maxDistSq andalso Array.sub (valid, si) then
-                          let val wt = 1.0 / d2 in
-                            cLoop (sc + 1, sv' + Array.sub (srcVals, si) * wt, sw' + wt)
-                          end
-                        else cLoop (sc + 1, sv', sw')
-                      end
-                  val (sv', sw') = cLoop (c0, sv, sw)
+                  val dy2 = dy * dy
+                  val rem2 = maxDistSq - dy2
                 in
-                  rLoop (sr + 1, sv', sw')
+                  if rem2 < 0.0 then rLoop (sr + 1, sv, sw)
+                  else
+                    let
+                      val maxDx =
+                        if rem2 >= wSqR then w
+                        else Real.floor (Math.sqrt rem2)
+                      val c0 = Int.max (0, c - maxDx)
+                      val c1 = Int.min (w - 1, c + maxDx)
+                      val rowOff = sr * w
+                      fun cLoop (sc, sv', sw') =
+                        if sc > c1 then (sv', sw')
+                        else
+                          let
+                            val dx = Real.fromInt (sc - c)
+                            val d2 = dx * dx + dy2
+                            val si = rowOff + sc
+                          in
+                            if d2 > 0.0 andalso d2 <= maxDistSq andalso Array.sub (valid, si) then
+                              let val wt = 1.0 / d2 in
+                                cLoop (sc + 1, sv' + Array.sub (srcVals, si) * wt, sw' + wt)
+                              end
+                            else cLoop (sc + 1, sv', sw')
+                          end
+                      val (sv', sw') = cLoop (c0, sv, sw)
+                    in
+                      rLoop (sr + 1, sv', sw')
+                    end
                 end
             val (sv, sw) = rLoop (r0, 0.0, 0.0)
           in
             if sw > 0.0 then (
               Array.update (outArr, idx, sv / sw);
-              Array.update (filledMask, idx, true)
+              Array.update (filledMask, idx, true);
+              DA.push (filledIndices, idx)
             ) else ()
           end
         val _ =
@@ -1276,54 +1473,54 @@ struct
           in
             rLoop 0
           end
-        fun smoothPass () =
-          let
-            val snap = Array.tabulate (npix, fn i => Array.sub (outArr, i))
-            fun hasVal idx = Array.sub (valid, idx) orelse Array.sub (filledMask, idx)
-            fun rLoop r =
-              if r >= h then ()
-              else
+        val nFilled = DA.length filledIndices
+        val _ =
+          if nFilled > 0 andalso smoothingPasses > 0 then
+            let
+              val tmpArr = Array.array (nFilled, 0.0)
+              fun hasVal idx = Array.sub (valid, idx) orelse Array.sub (filledMask, idx)
+              fun smoothPass () =
                 let
-                  fun cLoop c =
-                    if c >= w then ()
+                  fun compute i =
+                    if i >= nFilled then ()
                     else
-                      let val idx = r * w + c in
-                        if Array.sub (filledMask, idx) then
-                          let
-                            fun accNbr (dr, dc, sv, cnt) =
-                              let
-                                val nr = r + dr
-                                val nc = c + dc
-                              in
-                                if nr >= 0 andalso nr < h andalso nc >= 0 andalso nc < w then
-                                  let val ni = nr * w + nc in
-                                    if hasVal ni then (sv + Array.sub (snap, ni), cnt + 1)
-                                    else (sv, cnt)
-                                  end
-                                else (sv, cnt)
-                              end
-                            val (s0, k0) = (Array.sub (snap, idx), 1)
-                            val (s1, k1) = accNbr (~1, 0, s0, k0)
-                            val (s2, k2) = accNbr (1, 0, s1, k1)
-                            val (s3, k3) = accNbr (0, ~1, s2, k2)
-                            val (s4, k4) = accNbr (0, 1, s3, k3)
-                          in
-                            Array.update (outArr, idx, s4 / Real.fromInt k4)
-                          end
-                        else ();
-                        cLoop (c + 1)
+                      let
+                        val idx = DA.sub (filledIndices, i)
+                        val r = idx div w
+                        val c = idx mod w
+                        fun accNbr (nr, nc, sv, cnt) =
+                          if nr >= 0 andalso nr < h andalso nc >= 0 andalso nc < w then
+                            let val ni = nr * w + nc in
+                              if hasVal ni then (sv + Array.sub (outArr, ni), cnt + 1)
+                              else (sv, cnt)
+                            end
+                          else (sv, cnt)
+                        val (s0, k0) = (Array.sub (outArr, idx), 1)
+                        val (s1, k1) = accNbr (r - 1, c, s0, k0)
+                        val (s2, k2) = accNbr (r + 1, c, s1, k1)
+                        val (s3, k3) = accNbr (r, c - 1, s2, k2)
+                        val (s4, k4) = accNbr (r, c + 1, s3, k3)
+                      in
+                        Array.update (tmpArr, i, s4 / Real.fromInt k4);
+                        compute (i + 1)
                       end
+                  fun writeBack i =
+                    if i >= nFilled then ()
+                    else (
+                      Array.update (outArr, DA.sub (filledIndices, i), Array.sub (tmpArr, i));
+                      writeBack (i + 1)
+                    )
                 in
-                  cLoop 0;
-                  rLoop (r + 1)
+                  compute 0;
+                  writeBack 0
                 end
-          in
-            rLoop 0
-          end
-        fun runSmooth p =
-          if p >= smoothingPasses then ()
-          else (smoothPass (); runSmooth (p + 1))
-        val _ = runSmooth 0
+              fun runSmooth p =
+                if p >= smoothingPasses then ()
+                else (smoothPass (); runSmooth (p + 1))
+            in
+              runSmooth 0
+            end
+          else ()
       in
         GR.make {
           width = w,

@@ -28,7 +28,12 @@ struct
      check ("malformed UTF8 not silently widened",
        (ignore (L.encode (R.Notification {method = "\255", params = NONE})); false) handle Domain => true);
      check ("wide outgoing id refused", (ignore (L.encode (R.Request
-       {id = R.Number (valOf (IntInf.fromString "2147483648")), method = "m", params = NONE})); false) handle Domain => true))
+       {id = R.Number (valOf (IntInf.fromString "2147483648")), method = "m", params = NONE})); false) handle Domain => true);
+     check ("duplicate error member refused without reply",
+       invalid false "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32600,\"code\":1,\"message\":\"m\"}}");
+     check ("invalid Json.Number in encode raises Domain",
+       (ignore (L.encode (R.Notification {method = "m", params = SOME (Json.Object [("x", Json.Number "NaN")])})); false)
+       handle Domain => true))
   fun positions () =
     let
       val zero = {line = IntInf.fromInt 0, character = IntInf.fromInt 0}
@@ -54,6 +59,9 @@ struct
       check ("UTF32 offered", encoding "{\"general\":{\"positionEncodings\":[\"utf-32\"]}}" = SOME L.Utf32);
       check ("future encoding fallback", encoding "{\"general\":{\"positionEncodings\":[\"utf-64\"]}}" = SOME L.Utf16);
       check ("invalid encoding list", encoding "{\"general\":{\"positionEncodings\":[7]}}" = NONE);
+      check ("duplicate general or positionEncodings rejected",
+        encoding "{\"general\":{\"positionEncodings\":[\"utf-8\"]},\"general\":{\"positionEncodings\":[7]}}" = NONE
+        andalso encoding "{\"general\":{\"positionEncodings\":[\"utf-8\"],\"positionEncodings\":[7]}}" = NONE);
       check ("capability lookup", L.supports (caps, ["workspace", "configuration"])
              andalso not (L.supports (caps, ["workspace", "workspaceFolders"])));
       check ("extension capabilities retained", L.rawCapabilities caps = raw)

@@ -9,10 +9,20 @@ struct
 
   fun checkName (kind, s) =
     if String.size s = 0 then bErr ("EMPTY-NAME", "empty " ^ kind ^ " name")
+    else if not (Utf8.isValid s) then bErr ("BAD-NAME", "invalid UTF-8 in " ^ kind ^ " name")
     else
-      let val syn = SgmlDecl.syntaxOf SgmlDecl.webSgml
+      let
+        val syn = SgmlDecl.syntaxOf SgmlDecl.webSgml
+        val n = String.size s
+        val (cp0, w0) = Utf8.next (s, 0)
+        fun checkRest i =
+          if i >= n then true
+          else
+            let val (cp, w) = Utf8.next (s, i)
+            in SgmlDecl.isNameChar (syn, cp) andalso checkRest (i + w)
+            end
       in
-        if not (SgmlDecl.isNameStart (syn, #1 (Utf8.next (s, 0)))) then
+        if not (SgmlDecl.isNameStart (syn, cp0)) orelse not (checkRest w0) then
           bErr ("BAD-NAME", "invalid " ^ kind ^ " name '" ^ s ^ "'")
         else ()
       end
@@ -96,8 +106,26 @@ struct
     let
       val dtdData = SgmlDtdRep.unwrap (#dtd r)
       val syn = SgmlLexer.compileSyntax (SgmlDecl.syntaxOf (#decl r))
+      val feat = SgmlDecl.featuresOf (#decl r)
+      val hasDtdElems = not (StringMap.isEmpty (#elements dtdData))
       val seenIds = ref StringSet.empty
       val pendingRefs = ref ([] : string list)
+
+      val () =
+        case #doctypeName r of
+          SOME dn =>
+            if hasDtdElems andalso #validity feat = SgmlDecl.ValidityType
+               andalso #element (#implydef feat) = SgmlDecl.ImplyElemNo then
+              let
+                val expected = SgmlLexer.foldGeneral (syn, dn)
+                val actual = SgmlLexer.foldGeneral (syn, #gi (#root r))
+              in
+                if expected <> actual then
+                  bErr ("ROOT-MISMATCH", "root element " ^ actual ^ " does not match DOCTYPE " ^ expected)
+                else ()
+              end
+            else ()
+        | NONE => ()
 
       fun checkElem (e : Sgml.element, parIncl : StringSet.set, parExcl : StringSet.set) =
         let
@@ -108,13 +136,68 @@ struct
             else ()
           val edOpt = StringMap.find (#elements dtdData, gi)
           val () =
+            case edOpt of
+              SOME _ => ()
+            | NONE =>
+                if hasDtdElems andalso #validity feat = SgmlDecl.ValidityType
+                   andalso #element (#implydef feat) = SgmlDecl.ImplyElemNo then
+                  bErr ("UNDECL-ELEM", "undeclared element " ^ gi)
+                else ()
+          val attrMap =
+            List.foldl (fn (a : Sgml.attribute, mp) =>
+              let val an = SgmlLexer.foldGeneral (syn, #name a)
+              in
+                if StringMap.member (mp, an) then
+                  bErr ("DUP-ATTR", "duplicate attribute '" ^ an ^ "' on " ^ gi)
+                else StringMap.insert (mp, an, a)
+              end) StringMap.empty (#attributes e)
+          val () =
             List.app (fn (a : Sgml.attribute) =>
-              if #attrType a = M.Id then
-                if StringSet.member (!seenIds, #value a) then bErr ("DUP-ID", "duplicate ID " ^ #value a)
-                else seenIds := StringSet.add (!seenIds, #value a)
-              else if #attrType a = M.IdRef then
-                pendingRefs := #value a :: !pendingRefs
-              else ()) (#attributes e)
+              case #attrType a of
+                M.Id =>
+                  let val iv = SgmlLexer.foldGeneral (syn, SgmlParser.collapseSpaces (#value a))
+                  in
+                    if StringSet.member (!seenIds, iv) then bErr ("DUP-ID", "duplicate ID " ^ iv)
+                    else seenIds := StringSet.add (!seenIds, iv)
+                  end
+              | M.IdRef =>
+                  let val rv = SgmlLexer.foldGeneral (syn, SgmlParser.collapseSpaces (#value a))
+                  in pendingRefs := rv :: !pendingRefs
+                  end
+              | M.IdRefs =>
+                  let
+                    val toks = String.tokens Ascii.isSpace (#value a)
+                  in
+                    List.app (fn t =>
+                      pendingRefs := SgmlLexer.foldGeneral (syn, t) :: !pendingRefs) toks
+                  end
+              | _ => ()) (#attributes e)
+          val () =
+            let val adecls = SgmlDtd.attlistOf (#dtd r, gi)
+            in
+              List.app (fn (ad : SgmlDtd.attr_decl) =>
+                case (StringMap.find (attrMap, #name ad), #default ad) of
+                  (NONE, M.Required) =>
+                    bErr ("MISSING-REQUIRED", "missing #REQUIRED attribute '" ^ #name ad ^ "' on " ^ gi)
+                | (SOME a, M.Fixed fv) =>
+                    let
+                      val normFv =
+                        case #attrType ad of
+                          M.CData => fv
+                        | M.DataNotation _ => fv
+                        | _ => SgmlLexer.foldGeneral (syn, SgmlParser.collapseSpaces fv)
+                      val normAv =
+                        case #attrType ad of
+                          M.CData => #value a
+                        | M.DataNotation _ => #value a
+                        | _ => SgmlLexer.foldGeneral (syn, SgmlParser.collapseSpaces (#value a))
+                    in
+                      if normAv <> normFv then
+                        bErr ("FIXED-MISMATCH", "attribute '" ^ #name ad ^ "' violates #FIXED value '" ^ fv ^ "'")
+                      else ()
+                    end
+                | _ => ()) adecls
+            end
         in
           case edOpt of
             NONE => List.app (fn Sgml.Element ch => checkElem (ch, parIncl, parExcl) | _ => ()) (#children e)
@@ -123,12 +206,27 @@ struct
                  M.EmptySpec =>
                    if null (#children e) then ()
                    else bErr ("EMPTY", "element " ^ gi ^ " must be EMPTY")
+               | M.CDataSpec =>
+                   List.app (fn Sgml.Element ch =>
+                                  bErr ("CDATA-ELEM", "element " ^ #gi ch ^ " not allowed in CDATA element " ^ gi)
+                              | _ => ()) (#children e)
+               | M.RCDataSpec =>
+                   List.app (fn Sgml.Element ch =>
+                                  bErr ("RCDATA-ELEM", "element " ^ #gi ch ^ " not allowed in RCDATA element " ^ gi)
+                              | _ => ()) (#children e)
                | M.ModelSpec {inclusions, exclusions, ...} =>
                    let
                      val incl = StringSet.union (parIncl, StringSet.fromList inclusions)
                      val excl = StringSet.union (parExcl, StringSet.fromList exclusions)
                      val modelOpt = StringMap.find (#models dtdData, gi)
                      val stRef = ref (Option.map M.initState modelOpt)
+                     fun stepPcData () =
+                       case (modelOpt, !stRef) of
+                         (SOME cm, SOME ms) =>
+                           (case M.stepModel (cm, ms, M.pcdataTok) of
+                              SOME ms' => stRef := SOME ms'
+                            | NONE => bErr ("NO-PCDATA", "text not allowed in " ^ gi))
+                       | _ => ()
                      fun stepNode n =
                        case n of
                          Sgml.Element ch =>
@@ -146,13 +244,9 @@ struct
                            end
                        | Sgml.Text s =>
                            if CharVector.all Ascii.isSpace s then ()
-                           else
-                             (case (modelOpt, !stRef) of
-                                (SOME cm, SOME ms) =>
-                                  (case M.stepModel (cm, ms, M.pcdataTok) of
-                                     SOME ms' => stRef := SOME ms'
-                                   | NONE => bErr ("NO-PCDATA", "text not allowed in " ^ gi))
-                              | _ => ())
+                           else stepPcData ()
+                       | Sgml.Sdata _ => stepPcData ()
+                       | Sgml.ExternalData _ => stepPcData ()
                        | _ => ()
                      val () = List.app stepNode (#children e)
                    in

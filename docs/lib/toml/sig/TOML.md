@@ -22,8 +22,7 @@ structure Toml :> TOML
 | [`Toml`](../str/Toml.md) |  | [lib/toml/toml.sml](../../../../lib/toml/toml.sml) |
 
 High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty`
-syntax-annotated layout, `lib/json` interoperability, and native `toml-test`
-tagged-JSON codecs.
+layout, `lib/json` bridges, and `toml-test` tagged-JSON codecs.
 
 Tables preserve key insertion order, integers are arbitrary-precision
 [`IntInf.int`](../../basis/sig/INTEGER.md#type-int), floats are IEEE-754 [`real`](../../basis/sig/REAL.md#val-fromint), and all four TOML temporal types
@@ -321,9 +320,11 @@ values as strings and mapping non-finite floats to [`Json.Null`](../../json/sig/
 val toJsonStrict : value -> Json.value
 ```
 
-`toJsonStrict v` converts `v` into a [`Json.value`](../../json/sig/JSON.md#type-value), raising
-[`TomlPos.TomlError`](../sig/TOML_POS.md#exn-tomlerror) (`Serialization`) on non-finite floats or temporal
-values that have no native JSON type.
+`toJsonStrict v` converts `v` into a [`Json.value`](../../json/sig/JSON.md#type-value), rejecting values with
+no native JSON representation.
+
+**Raises** [`TomlPos.TomlError`](../sig/TOML_POS.md#exn-tomlerror) (`Serialization`) on non-finite floats or
+temporal values.
 
 ### <a name="val-fromjson"></a>`fromJson`
 

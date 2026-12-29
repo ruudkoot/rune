@@ -87,8 +87,14 @@ struct
   fun unsignedPitchBend s = Int.max (0, Int.min (16383, s + 8192))
 
   fun bpmToMicros bpm =
-    if bpm <= 0.0 then 500000
-    else Int.max (1, Int.min (16777215, Real.round (60000000.0 / bpm)))
+    if not (Real.isFinite bpm) orelse bpm <= 0.0 then 500000
+    else
+      let val us = 60000000.0 / bpm
+      in
+        if not (Real.isFinite us) orelse us >= 16777215.0 then 16777215
+        else if us <= 1.0 then 1
+        else Real.round us
+      end
 
   fun microsToBpm us =
     if us <= 0 then 120.0 else 60000000.0 / Real.fromInt us
@@ -128,16 +134,27 @@ struct
                   | #"B" => (~1, 2)
                   | _ => (0, 1)
                 val octTxt = String.extract (s, idx, NONE)
-                val smlOct =
-                  if String.size octTxt > 0 andalso String.sub (octTxt, 0) = #"-" then
-                    "~" ^ String.extract (octTxt, 1, NONE)
-                  else octTxt
+                val octLen = String.size octTxt
+                val (isNeg, dStart) =
+                  if octLen > 0 andalso String.sub (octTxt, 0) = #"-" then (true, 1) else (false, 0)
+                fun allDigits i =
+                  if i >= octLen then true
+                  else if Char.isDigit (String.sub (octTxt, i)) then allDigits (i + 1)
+                  else false
               in
-                case Int.fromString smlOct of
-                  NONE => NONE
-                | SOME oct =>
-                    let val key = (oct + 1) * 12 + pc0 + acc
-                    in if key >= 0 andalso key <= 127 then SOME key else NONE end
+                if dStart >= octLen orelse not (allDigits dStart) then NONE
+                else
+                  let
+                    val smlOct = if isNeg then "~" ^ String.extract (octTxt, 1, NONE) else octTxt
+                  in
+                    case (Int.fromString smlOct handle Overflow => NONE) of
+                      NONE => NONE
+                    | SOME oct =>
+                        if oct < ~1 orelse oct > 9 then NONE
+                        else
+                          let val key = (oct + 1) * 12 + pc0 + acc
+                          in if key >= 0 andalso key <= 127 then SOME key else NONE end
+                  end
               end
         end
     end

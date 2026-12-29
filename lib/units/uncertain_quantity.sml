@@ -1,6 +1,4 @@
-(* GUM (Guide to the Expression of Uncertainty in Measurement) linear Gaussian
-   uncertainty propagation for physical quantities with full correlation and
-   covariance tracking via unique independent variable sensitivities.
+(* GUM linear Gaussian uncertainty propagation with full correlation tracking.
 
    Implements: UNCERTAIN_QUANTITY *)
 structure UncertainQuantity :> UNCERTAIN_QUANTITY =
@@ -242,9 +240,9 @@ struct
                   val cij = Vector.sub (Vector.sub (covMatrix, i), j)
                   val cji = Vector.sub (Vector.sub (covMatrix, j), i)
                   val diff = Real.abs (cij - cji)
-                  val scale = Real.max (1.0, Real.max (Real.abs cij, Real.abs cji))
+                  val scale = Real.max (Real.abs cij, Real.abs cji)
                 in
-                  if diff > 1.0e~9 * scale then
+                  if scale > 0.0 andalso diff > 1.0e~9 * scale then
                     UnitError.fail (UnitError.InvalidArgument,
                       "Covariance matrix is not symmetric")
                   else 0.5 * (cij + cji)
@@ -258,7 +256,7 @@ struct
             in
               loop (0, 0.0)
             end
-          val tol = 1.0e~10 * Real.max (1.0, maxDiag)
+          val tol = 1.0e~12 * maxDiag
 
           val () =
             let
@@ -452,8 +450,15 @@ struct
       if Real.== (ua, 0.0) orelse Real.== (ub, 0.0) then NONE
       else
         let
-          val cov = covariance (a, b)
-          val rho = cov / (ua * ub)
+          fun dotNorm ([], [], acc) = acc
+            | dotNorm (_, [], acc) = acc
+            | dotNorm ([], _, acc) = acc
+            | dotNorm (xs as (id1, _, c1) :: xr, ys as (id2, _, c2) :: yr, acc) =
+                case Int.compare (id1, id2) of
+                  LESS => dotNorm (xr, ys, acc)
+                | GREATER => dotNorm (xs, yr, acc)
+                | EQUAL => dotNorm (xr, yr, acc + (c1 / ua) * (c2 / ub))
+          val rho = dotNorm (#sens a, #sens b, 0.0)
           val clamped =
             if rho > 1.0 then 1.0
             else if rho < ~1.0 then ~1.0
@@ -519,7 +524,7 @@ struct
                 if List.null (#sens q) then []
                 else
                   let
-                    val h = 1.0e~6 * Real.max (1.0, Real.abs x)
+                    val h = if Real.== (x, 0.0) then 1.0e~7 else 1.0e~6 * Real.abs x
                     val deriv =
                       let
                         val fp = forward (x + h)
@@ -598,13 +603,24 @@ struct
         val u' = Unit.divOp (#unit a, #unit b)
         val vb = #value b
         val qVal = ensureFiniteReal ("UncertainQuantity.divOp", #value a / vb)
-        val da = ensureFiniteReal ("UncertainQuantity.divOp", 1.0 / vb)
-        val db = ensureFiniteReal ("UncertainQuantity.divOp", ~(qVal / vb))
+        val sens' =
+          if List.null (#sens a) andalso List.null (#sens b) then []
+          else
+            let
+              val da =
+                if List.null (#sens a) then 0.0
+                else ensureFiniteReal ("UncertainQuantity.divOp", 1.0 / vb)
+              val db =
+                if List.null (#sens b) then 0.0
+                else ensureFiniteReal ("UncertainQuantity.divOp", ~(qVal / vb))
+            in
+              combineSens (da, #sens a, db, #sens b)
+            end
       in
         {
           value = qVal,
           unit = u',
-          sens = combineSens (da, #sens a, db, #sens b)
+          sens = sens'
         }
       end
 
@@ -637,12 +653,19 @@ struct
         val u' = Unit.inv (#unit q)
         val v = #value q
         val v' = ensureFiniteReal ("UncertainQuantity.inv", 1.0 / v)
-        val deriv = ensureFiniteReal ("UncertainQuantity.inv", ~(1.0 / (v * v)))
+        val sens' =
+          if List.null (#sens q) then []
+          else
+            let
+              val deriv = ensureFiniteReal ("UncertainQuantity.inv", ~(v' / v))
+            in
+              scaleSens (deriv, #sens q)
+            end
       in
         {
           value = v',
           unit = u',
-          sens = scaleSens (deriv, #sens q)
+          sens = sens'
         }
       end
 
@@ -657,18 +680,30 @@ struct
         val x = #value q
         val nf = Real.fromInt n
         val v' = ensureFiniteReal ("UncertainQuantity.pow", Math.pow (x, nf))
-        val deriv = ensureFiniteReal ("UncertainQuantity.pow", nf * Math.pow (x, Real.fromInt (n - 1)))
+        val sens' =
+          if List.null (#sens q) then []
+          else
+            let
+              val deriv = ensureFiniteReal ("UncertainQuantity.pow", nf * Math.pow (x, Real.fromInt (n - 1)))
+            in
+              scaleSens (deriv, #sens q)
+            end
       in
         {
           value = v',
           unit = u',
-          sens = scaleSens (deriv, #sens q)
+          sens = sens'
         }
       end
 
   fun powRat (q : t, r : Rational.t) : t =
     if Rational.isZero r then exact (1.0, Unit.dimensionless)
-    else if Rational.isInt r then pow (q, IntInf.toInt (Rational.num r))
+    else if Rational.isInt r then
+      let
+        val _ = Unit.powRat (#unit q, r)
+      in
+        pow (q, IntInf.toInt (Rational.num r))
+      end
     else
       let
         val u' = Unit.powRat (#unit q, r)
@@ -854,7 +889,7 @@ struct
               (* Affine points with negative net offset use ConvNonLinear with linear slope *)
               val x = #value p
               val v' = ensureFiniteReal ("UncertainQuantity.pointTo", forward x)
-              val slope = ensureFiniteReal ("UncertainQuantity.pointTo", forward (x + 1.0) - v')
+              val slope = ensureFiniteReal ("UncertainQuantity.pointTo", forward 1.0 - forward 0.0)
             in
               {value = v', unit = dst, sens = scaleSens (slope, #sens p)}
             end
@@ -892,8 +927,14 @@ struct
   fun pow10Int (p : int) : real =
     Math.pow (10.0, Real.fromInt p)
 
-  fun roundToInt (x : real) : int =
-    Real.round x
+  fun scaleByPow10 (x : real, exp10 : int) : real =
+    if exp10 >= ~300 andalso exp10 <= 300 then x * pow10Int exp10
+    else
+      let
+        val half = exp10 div 2
+      in
+        (x * pow10Int half) * pow10Int (exp10 - half)
+      end
 
   fun padLeftZero (n : int, s : string) : string =
     let
@@ -902,37 +943,39 @@ struct
       if d <= 0 then s else CharVector.tabulate (d, fn _ => #"0") ^ s
     end
 
-  fun padRightZero (n : int, s : string) : string =
-    let
-      val d = n - String.size s
-    in
-      if d <= 0 then s else s ^ CharVector.tabulate (d, fn _ => #"0")
-    end
-
   (* Format a non-negative real `x` rounded to `decPlaces >= 0` decimal places. *)
   fun fmtFixedRounded (negSign : bool, xAbs : real, decPlaces : int) : string =
     let
-      val scale = pow10Int decPlaces
+      val (usePlaces, extraZeros) =
+        if decPlaces <= 200 then (decPlaces, 0)
+        else (16, decPlaces - 16)
+      val scale = pow10Int usePlaces
       val scaled = xAbs * scale
       val intStr =
-        if scaled < 1.0e15 then
+        if Real.isFinite scaled andalso scaled < 1.0e15 then
           IntInf.toString (Real.toLargeInt IEEEReal.TO_NEAREST scaled)
-        else
+        else if Real.isFinite scaled then
           Real.fmt (StringCvt.FIX (SOME 0)) scaled
-      val body =
-        if decPlaces <= 0 then intStr
+        else
+          Real.fmt (StringCvt.FIX (SOME 0)) xAbs
+      val body0 =
+        if usePlaces <= 0 then intStr
         else
           let
-            val padded = padLeftZero (decPlaces + 1, intStr)
-            val splitAt = String.size padded - decPlaces
+            val padded = padLeftZero (usePlaces + 1, intStr)
+            val splitAt = String.size padded - usePlaces
             val whole = String.substring (padded, 0, splitAt)
-            val frac = String.substring (padded, splitAt, decPlaces)
+            val frac = String.substring (padded, splitAt, usePlaces)
           in
             whole ^ "." ^ frac
           end
+      val body =
+        if extraZeros <= 0 then body0
+        else body0 ^ CharVector.tabulate (extraZeros, fn _ => #"0")
+      fun allZeroStr s =
+        CharVector.all (fn c => c = #"0" orelse c = #".") s
     in
-      if negSign andalso body <> "0" andalso body <> ("0." ^ padRightZero (decPlaces, "")) then
-        "-" ^ body
+      if negSign andalso not (allZeroStr body) then "-" ^ body
       else body
     end
 
@@ -965,19 +1008,19 @@ struct
           let
             val expU0 = Real.floor (Math.log10 u)
             val p0 = expU0 - uncDigits + 1
-            val uncScaled0 = Real.toLargeInt IEEEReal.TO_NEAREST (u / pow10Int p0)
+            val uncScaled0 = Real.toLargeInt IEEEReal.TO_NEAREST (scaleByPow10 (u, ~p0))
             val thresh = IntInf.pow (10, uncDigits)
-            val (p, uncInt) =
+            val (p, expU, uncInt) =
               if uncScaled0 >= thresh then
-                (p0 + 1, Real.toLargeInt IEEEReal.TO_NEAREST (u / pow10Int (p0 + 1)))
-              else (p0, uncScaled0)
+                (p0 + 1, expU0 + 1, Real.toLargeInt IEEEReal.TO_NEAREST (scaleByPow10 (u, ~(p0 + 1))))
+              else (p0, expU0, uncScaled0)
             val uncStr = padLeftZero (uncDigits, IntInf.toString uncInt)
             val vAbs = Real.abs v
             val negSign = v < 0.0
             val expV =
               if Real.== (vAbs, 0.0) then p
               else Real.floor (Math.log10 vAbs)
-            val useSci = p > 0 orelse expV < ~4 orelse expV >= 6
+            val useSci = p > 0 orelse expV < ~4 orelse expV >= 6 orelse ~p > 250
           in
             if not useSci then
               let
@@ -988,12 +1031,15 @@ struct
               end
             else
               let
-                val scaleExp = expV
-                val mant = vAbs / pow10Int scaleExp
+                val scaleExp = Int.max (expV, expU)
+                val mant = scaleByPow10 (vAbs, ~scaleExp)
                 val decPlaces = Int.max (0, scaleExp - p)
                 val mantStr = fmtFixedRounded (negSign, mant, decPlaces)
+                val expStr =
+                  if scaleExp < 0 then "-" ^ Int.toString (~scaleExp)
+                  else Int.toString scaleExp
               in
-                mantStr ^ "(" ^ uncStr ^ ")e" ^ Int.toString scaleExp ^ suf
+                mantStr ^ "(" ^ uncStr ^ ")e" ^ expStr ^ suf
               end
           end
       end

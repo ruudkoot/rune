@@ -171,11 +171,41 @@ struct
         andalso #minX (#screenRectPt (#view p2)) > #maxX (#screenRectPt (#view p1)))
     end
 
+  fun testConnectEdgeIdPreservationAndCycleAutoLayout () =
+    let
+      val book = FontBook.default ()
+      val d1 = GV.withEdgeLabel (fn (eid, _) => SOME ("L:" ^ Int.toString eid)) (GV.chain () ["a", "b", "c"])
+      val d2 = GV.withEdgeLabel (fn (eid, _) => SOME ("R:" ^ Int.toString eid)) (GV.chain () ["x", "y"])
+      val dConn = GV.connect (d1, d2) [(2, 0, ())]
+      val cgConn = GV.compile book dConn
+      val lblTexts = Vector.foldr (fn (lg : GG.label_geom, acc) => #text lg :: acc) [] (#labels (#layout cgConn))
+      val hasL0 = List.exists (fn s => s = "L:0") lblTexts
+      val hasL1 = List.exists (fn s => s = "L:1") lblTexts
+      val hasR0 = List.exists (fn s => s = "R:0") lblTexts
+
+      (* Isolated root (inDeg = 0) + directed 3-cycle (all inDeg = 1): |E| = |V| - 1 but NOT a tree! *)
+      val gFakeTree = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2, 3],
+        edges = [(1, 2, ()), (2, 3, ()), (3, 1, ())]
+      }
+      val cgCycle = GV.compile book (GV.diagram gFakeTree)
+      val cycleAllFinite =
+        Vector.length (#nodes (#layout cgCycle)) = 4
+        andalso Vector.length (#edges (#layout cgCycle)) = 3
+        andalso Vector.all (fn ng : GG.node_geom => G.isFinitePoint (#center ng)) (#nodes (#layout cgCycle))
+    in
+      check ("GraphViz.connect preserves original edge IDs for edge callbacks on both sub-diagrams",
+        hasL0 andalso hasL1 andalso hasR0);
+      check ("LayoutAuto handles isolated root + directed cycle without misclassifying as pure tree",
+        cycleAllFinite)
+    end
+
   val tests =
     Test.describe "graphviz/api"
       [Test.it "empty-single-and-engines" testEmptySingleAndEngines,
        Test.it "tikz-combinators-and-styling" testTikzCombinatorsAndStyling,
-       Test.it "ports-swimlanes-and-vizfigure" testPortsSwimlanesConstraintsAndVizFigure]
+       Test.it "ports-swimlanes-and-vizfigure" testPortsSwimlanesConstraintsAndVizFigure,
+       Test.it "connect-edge-id-and-cycle-auto-layout" testConnectEdgeIdPreservationAndCycleAutoLayout]
 end
 
 structure GraphVizApiTestsMain =

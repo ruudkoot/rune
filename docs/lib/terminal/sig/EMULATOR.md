@@ -25,15 +25,15 @@ A terminal emulated in memory: what a screen shows after a program has
 written to it, for testing what a program draws without a terminal.
 
 It knows what a line editor writes: text, with grapheme clusters as wide
-as the width policy says and a wide one wrapped whole; carriage return,
-newline (which scrolls at the bottom), backspace and tab; ECMA-48's
-cursor movements (CUU, CUD, CUF, CUB, CHA, CUP), erasing in a line and
-in the display (EL, ED), and SGR; and xterm's pending wrap -- after a
-character in the last column the cursor stays there until the next
-character, which goes to the start of the next line. Modes are
-recorded (bracketed paste, a hidden cursor); OSC titles/marks and other
-control strings are consumed through their terminators across writes,
-without putting their payload on screen. Other escapes are ignored.
+as the width policy says and wide clusters wrapped whole; carriage return,
+newline (which scrolls within the scroll region), backspace and tab;
+ECMA-48 cursor movements (CUU, CUD, CUF, CUB, CNL, CPL, CHA, VPA, CUP,
+HVP, DECSC/DECRC), editing and scrolling (EL, ED, ICH, DCH, ECH, IL, DL,
+SU, SD, DECSTBM, IND, RI, NEL, RIS), SGR (including ITU T.416 colon
+forms), and xterm's pending wrap. Modes (bracketed paste 2004, hidden
+cursor 25, alternate screen 47/1047/1049) are supported; OSC/DCS/SOS/PM/APC
+control strings and 8-bit C1 controls are consumed through their
+terminators across writes without putting payload text on screen.
 
 ## Interface
 
@@ -84,6 +84,10 @@ val new : {columns : int, rows : int, policy : Grapheme.policy} -> screen
 `new {columns, rows, policy}` is a blank screen of that size with the
 cursor at its top left, measuring clusters by `policy`.
 
+Dimensions must be positive.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) when `columns < 1` or `rows < 1`.
+
 **Example** `cursor (new {columns = 80, rows = 24, policy = Grapheme.ByCluster}) = (0, 0)`
 
 | Field | Type | Description |
@@ -100,10 +104,11 @@ val resize : screen * {columns : int, rows : int} -> screen
 
 `resize (s, size)` preserves the top-left cells, styles and modes at the new dimensions.
 
-Cells past
-the new right/bottom edges are clipped; text does not reflow. The cursor
-is clamped and a wide cluster clipped in half is erased. Dimensions must
-be positive (otherwise Size). A program can redraw after its resize.
+Cells past the new right/bottom edges are clipped; text does not reflow.
+The cursor is clamped and any wide cluster clipped by the right edge is
+erased. Dimensions must be positive.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) when `columns < 1` or `rows < 1`.
 
 | Field | Type | Description |
 | --- | --- | --- |

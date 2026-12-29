@@ -571,47 +571,49 @@ struct
   fun newDecoder (f, startOff) = newState (f, startOff, false)
 
   fun processChunk (st : state, sl : Word8VectorSlice.slice) : Word8Vector.vector =
-    let
-      val prev = !(#tail st)
-      val pLen = Word8Vector.length prev
-      val sLen = Word8VectorSlice.length sl
-      val total = pLen + sLen
-    in
-      if total = 0 then Word8Vector.fromList []
-      else
-        let
-          val arr = Word8Array.array (total, 0w0)
-          fun cpPrev i = if i >= pLen then () else (Word8Array.update (arr, i, Word8Vector.sub (prev, i)); cpPrev (i + 1))
-          fun cpSl i = if i >= sLen then () else (Word8Array.update (arr, pLen + i, Word8VectorSlice.sub (sl, i)); cpSl (i + 1))
-          val () = (cpPrev 0; cpSl 0)
-          val ip = !(#ip st)
-          val enc = #encoding st
-          val processed =
-            case #filter st of
-              X86 => convertX86 (arr, total, ip, #x86Mask st, enc)
-            | Arm => convertArm (arr, total, ip, enc)
-            | ArmThumb => convertArmThumb (arr, total, ip, enc)
-            | Arm64 => convertArm64 (arr, total, ip, enc)
-            | PowerPc => convertPpc (arr, total, ip, enc)
-            | Sparc => convertSparc (arr, total, ip, enc)
-            | Ia64 => convertIa64 (arr, total, ip, enc)
-            | RiscV => convertRiscV (arr, total, ip, enc)
-            | Delta d => convertDelta (arr, total, d, #deltaHist st, #deltaPos st, enc)
-            | Swap2 => convertSwap2 (arr, total)
-            | Swap4 => convertSwap4 (arr, total)
-          val () = #ip st := Word32.+ (ip, Word32.fromInt processed)
-          val rem = total - processed
-          val () =
-            #tail st :=
-              (if rem <= 0 then Word8Vector.fromList []
-               else Word8ArraySlice.vector (Word8ArraySlice.slice (arr, processed, SOME rem)))
-          val () = #totalIn st := IntInf.+ (!(#totalIn st), IntInf.fromInt sLen)
-          val () = #totalOut st := IntInf.+ (!(#totalOut st), IntInf.fromInt (Int.max (0, processed)))
-        in
-          if processed <= 0 then Word8Vector.fromList []
-          else Word8ArraySlice.vector (Word8ArraySlice.slice (arr, 0, SOME processed))
-        end
-    end
+    if !(#finished st) then
+      fail ("BCJ-FINISHED", "processChunk called after finish")
+    else
+      let
+        val prev = !(#tail st)
+        val pLen = Word8Vector.length prev
+        val sLen = Word8VectorSlice.length sl
+        val total = pLen + sLen
+      in
+        if total = 0 then Word8Vector.fromList []
+        else
+          let
+            val arr = Word8Array.array (total, 0w0)
+            val () = if pLen > 0 then Word8Array.copyVec {src = prev, dst = arr, di = 0} else ()
+            val () = if sLen > 0 then Word8ArraySlice.copyVec {src = sl, dst = arr, di = pLen} else ()
+            val ip = !(#ip st)
+            val enc = #encoding st
+            val processed =
+              case #filter st of
+                X86 => convertX86 (arr, total, ip, #x86Mask st, enc)
+              | Arm => convertArm (arr, total, ip, enc)
+              | ArmThumb => convertArmThumb (arr, total, ip, enc)
+              | Arm64 => convertArm64 (arr, total, ip, enc)
+              | PowerPc => convertPpc (arr, total, ip, enc)
+              | Sparc => convertSparc (arr, total, ip, enc)
+              | Ia64 => convertIa64 (arr, total, ip, enc)
+              | RiscV => convertRiscV (arr, total, ip, enc)
+              | Delta d => convertDelta (arr, total, d, #deltaHist st, #deltaPos st, enc)
+              | Swap2 => convertSwap2 (arr, total)
+              | Swap4 => convertSwap4 (arr, total)
+            val () = #ip st := Word32.+ (ip, Word32.fromInt processed)
+            val rem = total - processed
+            val () =
+              #tail st :=
+                (if rem <= 0 then Word8Vector.fromList []
+                 else Word8ArraySlice.vector (Word8ArraySlice.slice (arr, processed, SOME rem)))
+            val () = #totalIn st := IntInf.+ (!(#totalIn st), IntInf.fromInt sLen)
+            val () = #totalOut st := IntInf.+ (!(#totalOut st), IntInf.fromInt (Int.max (0, processed)))
+          in
+            if processed <= 0 then Word8Vector.fromList []
+            else Word8ArraySlice.vector (Word8ArraySlice.slice (arr, 0, SOME processed))
+          end
+      end
 
   fun finish (st : state) : Word8Vector.vector =
     let val t = !(#tail st)
@@ -659,7 +661,10 @@ struct
       val () = if IntInf.< (outSize, IntInf.fromInt 0) then fail ("INVALID-LIMIT", "negative BCJ2 outSize") else ()
       val () =
         case maxOutput of
-          SOME m => if IntInf.> (outSize, m) then fail ("OUTPUT-LIMIT", "BCJ2 outSize exceeds maxOutput") else ()
+          SOME m =>
+            if IntInf.< (m, IntInf.fromInt 0) then fail ("INVALID-LIMIT", "negative BCJ2 maxOutput")
+            else if IntInf.> (outSize, m) then fail ("OUTPUT-LIMIT", "BCJ2 outSize exceeds maxOutput")
+            else ()
         | NONE => ()
       val mainLen = Word8Vector.length main
       val callLen = Word8Vector.length call
@@ -737,25 +742,33 @@ struct
                 val () = oPos := op0 + 1
                 val () = prevByte := b
               in
-                if isJ (pb, b) then
+                if !oPos >= target then ()
+                else if isJ (pb, b) then
                   let val bit = rcDecodeBit (bcj2ProbIndex (pb, b))
                   in
                     if bit = 1 then
-                      let
-                        val absDest = takeDest4 (b = 0wxE8)
-                        val curEnd = Word32.fromInt (!oPos + 4)
-                        val rel = Word32.- (absDest, curEnd)
-                        fun emit4 k =
-                          if k >= 4 orelse !oPos >= target then ()
-                          else
-                            let val bk = w32ToW8 (Word32.>> (rel, Word.fromInt (k * 8)))
-                            in Word8Array.update (out, !oPos, bk); oPos := !oPos + 1; prevByte := bk; emit4 (k + 1) end
-                      in emit4 0; loop () end
+                      if !oPos + 4 > target then
+                        fail ("BCJ2-STREAM", "BCJ2 converted jump/call exceeds outSize")
+                      else
+                        let
+                          val absDest = takeDest4 (b = 0wxE8)
+                          val curEnd = Word32.fromInt (!oPos + 4)
+                          val rel = Word32.- (absDest, curEnd)
+                          fun emit4 k =
+                            if k >= 4 then ()
+                            else
+                              let val bk = w32ToW8 (Word32.>> (rel, Word.fromInt (k * 8)))
+                              in Word8Array.update (out, !oPos, bk); oPos := !oPos + 1; prevByte := bk; emit4 (k + 1) end
+                        in emit4 0; loop () end
                     else loop ()
                   end
                 else loop ()
               end
           val () = loop ()
+          val () =
+            if !rcCode <> 0w0 then
+              fail ("BCJ2-STREAM", "non-zero BCJ2 range coder state at end of stream")
+            else ()
         in Word8Array.vector out end
     end
 
@@ -806,7 +819,6 @@ struct
           if Word32.< (!range, bcj2TopValue) then (range := Word32.<< (!range, 0w8); shiftLow ()) else ()
         end
 
-      val lim = Int.max (0, n - 4)
       fun loop (i, prevB) =
         if i >= n then ()
         else
@@ -814,7 +826,7 @@ struct
             val b = Word8Vector.sub (data, i)
             val () = ByteBuf.pushByte (mainBuf, b)
           in
-            if isJ (prevB, b) then
+            if isJ (prevB, b) andalso i + 1 < n then
               if i + 4 >= n then
                 (rcEncodeBit (bcj2ProbIndex (prevB, b), 0); loop (i + 1, b))
               else
@@ -830,7 +842,6 @@ struct
                 end
             else loop (i + 1, b)
           end
-      val _ = lim
       val () = loop (0, 0w0)
       val () = (shiftLow (); shiftLow (); shiftLow (); shiftLow (); shiftLow ())
     in

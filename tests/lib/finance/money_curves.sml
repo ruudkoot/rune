@@ -1320,6 +1320,65 @@ struct
         end)
     end
 
+  fun testAuditRegressions () =
+    let
+      val nanVal = 0.0 / 0.0
+      val badInf : Money.amount = {currency = Money.usd, amount = Real.posInf}
+      val badNan : Money.amount = {currency = Money.usd, amount = nanVal}
+      val bigPos = Money.roundMinor (Money.money (Money.usd, 1.0e14 + 0.25))
+      val bigNeg = Money.roundMinor (Money.money (Money.usd, ~(1.0e14 + 0.25)))
+
+      (* Weekend startDate carry-forward fixing in compoundedRfr *)
+      val asOfRfr = ymd (2026, 1, 6) (* Tuesday *)
+      val ycRfr = YieldCurve.flat {
+        id = "USD-SOFR", currency = Money.usd, asOf = asOfRfr,
+        continuousRate = 0.05, dayCount = BusinessCalendar.Act360
+      }
+      val dFri = ymd (2026, 1, 2)
+      val dSat = ymd (2026, 1, 3)
+      val dMon = ymd (2026, 1, 5)
+      val dEnd = ymd (2026, 1, 8)
+      fun fixLookup d =
+        if d = dFri orelse d = dMon then SOME 0.05 else NONE
+      val rfrRate = YieldCurve.compoundedRfr {
+        curve = ycRfr,
+        calendar = BusinessCalendar.usFederal,
+        dayCount = BusinessCalendar.Act360,
+        startDate = dSat,
+        endDate = dEnd,
+        lookupFixing = fixLookup
+      }
+
+      (* Tiny hazard defaultProb avoids 1 - exp(-h) catastrophic cancellation *)
+      val d0 = ymd (2026, 1, 5)
+      val d1 = ymd (2027, 1, 5)
+      val ccTiny = CreditCurve.flat {
+        entityId = "ULTRA-SAFE", currency = Money.usd, asOf = d0,
+        hazardRate = 1.0e~12, recoveryRate = 0.4, dayCount = BusinessCalendar.Act365Fixed
+      }
+      val dpTiny = CreditCurve.defaultProb (ccTiny, d1)
+    in
+      check ("Money.neg and same-currency convert reject forged NaN/Inf amounts",
+        raisesFinanceError (fn () => Money.neg badInf)
+        andalso raisesFinanceError (fn () => Money.neg badNan)
+        andalso raisesFinanceError (fn () => Money.convert (fn _ => 1.0) Money.usd badInf)
+        andalso raisesFinanceError (fn () => Money.convert (fn _ => 1.0) Money.usd badNan));
+      check ("Money.roundMinor preserves exact cents at large magnitudes (1e14 + 0.25)",
+        Real.== (#amount bigPos, 1.0e14 + 0.25)
+        andalso Real.== (#amount bigNeg, ~(1.0e14 + 0.25)));
+      check ("Money.riskClassOf classifies built-in FX and swaption vol naming conventions",
+        Money.riskClassOf (Money.VolFactor {surfaceId = "EURUSD-VOL", expiry = "1Y", strikeOrDelta = "ATM"}) = Money.FxRisk
+        andalso Money.riskClassOf (Money.VolFactor {surfaceId = "EUR/USD-VOL", expiry = "1Y", strikeOrDelta = "ATM"}) = Money.FxRisk
+        andalso Money.riskClassOf (Money.VolFactor {surfaceId = "USDJPY-VOL", expiry = "1Y", strikeOrDelta = "ATM"}) = Money.FxRisk
+        andalso Money.riskClassOf (Money.VolFactor {surfaceId = "EUR/USD", expiry = "1Y", strikeOrDelta = "ATM"}) = Money.FxRisk
+        andalso Money.riskClassOf (Money.VolFactor {surfaceId = "USD-SWPT-VOL", expiry = "5Y", strikeOrDelta = "ATM"}) = Money.Girr
+        andalso Money.riskClassOf (Money.VolFactor {surfaceId = "EUR-FLOOR-VOL", expiry = "2Y", strikeOrDelta = "ATM"}) = Money.Girr);
+      check ("YieldCurve.compoundedRfr carries forward prior business day fixing on weekend startDate",
+        approxEq (rfrRate, 0.05, 2.0e~3));
+      check ("CreditCurve.defaultProb preserves full precision for tiny cumulative hazard",
+        approxEq (dpTiny, 1.0e~12, 1.0e~20))
+    end
+
   val tests =
     Test.describe "finance/money_curves"
       [Test.it "money-currencies-bags-and-taxonomy" testMoneyAndTaxonomy,
@@ -1328,6 +1387,7 @@ struct
        Test.it "yield-curve-dual-curve-and-fx-basis" testDualCurveAndFxBasis,
        Test.it "yield-curve-compounded-rfr" testCompoundedRfr,
        Test.it "credit-curve-and-isda-cds-bootstrap" testCreditCurveAndBootstrap,
+       Test.it "audit-regressions" testAuditRegressions,
        Test.it "finance-error-limits-pretty-repl" testFinanceErrorPrettyRepl]
 end
 

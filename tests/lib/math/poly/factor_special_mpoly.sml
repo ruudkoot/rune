@@ -190,6 +190,12 @@ struct
         ipFromInfList [zs "~1338120", zs "2964375", zs "19010181",
                        zs "~30894765", zs "24313241", zs "~5182330", zs "17018"]
 
+      (* Regression: asymmetric degree split (deg 2 * deg 8, mod 5 splits as [x+1, x-1, x^8+2],
+         testing complement reconstruction when subset degree > d/2 in zassenhausRecombine) *)
+      val pAsym2 = ipFromList [~11, 0, 6]
+      val pAsym8 = ipFromList [~63, 205, ~85, 175, 100, 0, 0, 0, 1]
+      val pAsym = IP.mul (pAsym2, pAsym8)
+
       (* factorRatPoly & isIrreducibleRat *)
       val rq =
         RP.scale (q (5, 7),
@@ -223,6 +229,7 @@ struct
           List.length fs = 3 andalso
           List.all (fn (f, e) => IP.degree f = 2 andalso e = 1) fs
         end);
+      verifyIntFactorization ("pf-reg-asym-complement", pAsym, [1, 1]);
 
       Expect.eq R.toString ("pf-rat-lead", RP.lead rq, fn () => rqLc);
       Expect.that ("pf-rat-reconstruct", rqRecon = rq);
@@ -373,6 +380,14 @@ struct
                            CB.rect (RB.fromInt ~3, RB.zero),
                            CB.one]
         val cbTriRoots = PF.rootsComplexBall prec cbTriRootVec
+        (* Regression: huge-scale polynomial x^6 - 10^60 (Fujiwara initial radius + reciprocal Newton step)
+           and exact zero-root stripping on x^2 * (x^2 + 1) *)
+        val c10_60 = IntInf.pow (z 10, 60)
+        val c10_10 = IntInf.pow (z 10, 10)
+        val pHugeScale = RP.sub (RP.pow (RP.x, 6), RP.const (R.fromIntInf c10_60))
+        val hugeRoots = PF.rootsComplex prec pHugeScale
+        val pWithZero = RP.mul (RP.pow (RP.x, 2), rpFromList [(1, 1), (0, 1), (1, 1)])
+        val zeroRoots = PF.rootsComplex prec pWithZero
       in
         expectMathError ("pf-rootsComplex-zero", MathError.Domain, fn () => PF.rootsComplex prec RP.zero);
         Expect.eq Int.toString ("pf-wilk8-count", 8, fn () => List.length wRoots);
@@ -404,6 +419,17 @@ struct
             CB.isFinite r andalso
             RB.isFinite (CB.re r) andalso RB.isFinite (CB.im r) andalso
             CB.overlaps (r, CB.one)) cbTriRoots);
+        Expect.eq Int.toString ("pf-rootsComplex-hugescale-count", 6, fn () => List.length hugeRoots);
+        Expect.that ("pf-rootsComplex-hugescale-enclosures",
+          List.all (fn (r, m) =>
+            m = 1 andalso CB.isFinite r andalso
+            RB.overlaps (CB.abs prec r, RB.fromIntInf c10_10) andalso
+            CB.overlaps (CB.sub prec (CB.powInt prec (r, z 6), CB.fromIntInf c10_60), CB.zero)) hugeRoots);
+        Expect.eq Int.toString ("pf-rootsComplex-zero-strip-count", 3, fn () => List.length zeroRoots);
+        Expect.that ("pf-rootsComplex-zero-strip-mults",
+          List.exists (fn (r, m) => m = 2 andalso CB.overlaps (r, CB.zero)) zeroRoots andalso
+          List.exists (fn (r, m) => m = 1 andalso CB.overlaps (r, CB.rect (RB.zero, RB.one))) zeroRoots andalso
+          List.exists (fn (r, m) => m = 1 andalso CB.overlaps (r, CB.rect (RB.zero, RB.neg RB.one))) zeroRoots);
 
       (* Continued fractions and bestAppr / bestApprPade *)
       let
@@ -527,10 +553,42 @@ struct
         val scf13_6 = SP.subcycloFast (z 13, 6)
         val scf19_6 = SP.subcycloFast (z 19, 6)
         val scf31_5 = SP.subcycloFast (z 31, 5)
-        (* Gate 2 regression: large-prime BSGS subcycloFast *)
+        (* Gate 2 regression: large-prime BSGS & Stickelberger subcycloFast *)
         val scf25031_5 = SP.subcycloFast (z 25031, 5)
         val scf25033_6 = SP.subcycloFast (z 25033, 6)
         val scf25057_9 = SP.subcycloFast (z 25057, 9)
+        (* Regression: Minkowski LLL all-row norm-p scan + sign normalization (l=17, 19)
+           and non-principal prime fallback (l=23, h(Q(zeta_23)) = 3) *)
+        val scf25603_17 = SP.subcycloFast (z 25603, 17)
+        val scf25537_19 = SP.subcycloFast (z 25537, 19)
+        val scf25117_23 = SP.subcycloFast (z 25117, 23)
+        fun modPolyP (f : IP.t, m : IntInf.int) : IP.t =
+          let val cs = IP.toCoeffs f in
+            IP.fromCoeffs (Vector.tabulate (Vector.length cs, fn i => IntInf.mod (Vector.sub (cs, i), m)))
+          end
+        fun powModP (base : IP.t, e : int, m : IntInf.int) : IP.t =
+          let
+            fun go (b, k, acc) =
+              if k = 0 then acc
+              else
+                let val acc' = if k mod 2 = 1 then modPolyP (IP.mul (acc, b), m) else acc in
+                  if k = 1 then acc' else go (modPolyP (IP.mul (b, b), m), k div 2, acc')
+                end
+          in
+            go (modPolyP (base, m), e, IP.one)
+          end
+        fun checkGaussPeriodModP (label : string, p : IntInf.int, d : int, poly : IP.t) : unit =
+          let
+            val m = IntInf.quot (IntInf.- (p, z 1), z d)
+            val lin = IP.fromCoeffs (Vector.fromList [IntInf.~ m, z 1])
+            val expectedModP = powModP (lin, d, p)
+          in
+            Expect.that (label,
+              IP.degree poly = d andalso
+              IP.lead poly = z 1 andalso
+              IP.coeff (poly, d - 1) = z 1 andalso
+              modPolyP (poly, p) = expectedModP)
+          end
       in
         expectMathError ("sp-subcyclo-domain", MathError.Domain, fn () => SP.subcyclo (z 0, 2));
         expectMathError ("sp-subcycloFast-notprime", MathError.NotPrime, fn () => SP.subcycloFast (z 15, 2));
@@ -553,7 +611,12 @@ struct
         Expect.that ("sp-subcycloFast-reg-25033-6",
           IP.degree scf25033_6 = 6 andalso IP.lead scf25033_6 = z 1 andalso PF.isIrreducibleInt scf25033_6);
         Expect.that ("sp-subcycloFast-reg-25057-9",
-          IP.degree scf25057_9 = 9 andalso IP.lead scf25057_9 = z 1 andalso PF.isIrreducibleInt scf25057_9)
+          IP.degree scf25057_9 = 9 andalso IP.lead scf25057_9 = z 1 andalso PF.isIrreducibleInt scf25057_9);
+        checkGaussPeriodModP ("sp-subcycloFast-reg-25031-5-gp", z 25031, 5, scf25031_5);
+        checkGaussPeriodModP ("sp-subcycloFast-reg-25057-9-gp", z 25057, 9, scf25057_9);
+        checkGaussPeriodModP ("sp-subcycloFast-reg-25603-17-gp", z 25603, 17, scf25603_17);
+        checkGaussPeriodModP ("sp-subcycloFast-reg-25537-19-gp", z 25537, 19, scf25537_19);
+        checkGaussPeriodModP ("sp-subcycloFast-reg-25117-23-gp", z 25117, 23, scf25117_23)
     end
 
   fun testSpecialOrtho () =
@@ -608,6 +671,7 @@ struct
         val eu4 = SP.eulerianPol 4
 
         val zag21 = SP.zagier (2, 1)
+        val zag31 = SP.zagier (3, 1)
         val zag42 = SP.zagier (4, 2)
       in
         expectMathError ("sp-cheb-neg", MathError.Domain, fn () => SP.chebyshev (~1, 1));
@@ -683,8 +747,10 @@ struct
           IP.eval (eu4, z 1) = z 24);
 
         expectMathError ("sp-zagier-neg", MathError.Domain, fn () => SP.zagier (~1, 0));
-        Expect.that ("sp-zagier-nonempty",
-          RP.degree zag21 >= 0 andalso RP.degree zag42 >= 0)
+        Expect.that ("sp-zagier-exact",
+          zag21 = rpFromList [(1, 1), (~8, 1), (8, 1)] andalso
+          zag31 = rpFromList [(1, 1), (~20, 1), (54, 1), (~36, 1)] andalso
+          zag42 = rpFromList [(1, 1), (~40, 1), (632, 3), (~1024, 3), (512, 3)])
     end
 
   fun testSpecialClass () =
@@ -744,6 +810,9 @@ struct
       val mod2 = SP.modularPoly {level = 2, inv = SP.InvJ, seadataHook = NONE}
       val mod3 = SP.modularPoly {level = 3, inv = SP.InvJ, seadataHook = NONE}
       val mod5 = SP.modularPoly {level = 5, inv = SP.InvJ, seadataHook = NONE}
+      val mod2G2 = SP.modularPoly {level = 2, inv = SP.InvCode 5, seadataHook = NONE}
+      val mod5W = SP.modularPoly {level = 5, inv = SP.InvWeberF, seadataHook = NONE}
+      val mod5W23 = SP.modularPoly {level = 5, inv = SP.InvCode 6, seadataHook = NONE}
 
       fun checkModSymmetry (label : string, ell : int, mat : IP.t vector) : unit =
         let
@@ -778,6 +847,30 @@ struct
         fn () => evalBivar (mod2, z ~3375, z ~3375));
       Expect.eq IntInf.toString ("sp-mod3-m32768-m32768", z 0,
         fn () => evalBivar (mod3, z ~32768, z ~32768));
+      checkModSymmetry ("sp-mod2-gamma2", 2, mod2G2);
+      Expect.that ("sp-mod2-gamma2-exact",
+        Vector.sub (mod2G2, 0) = ipFromList [~54000, 0, 0, 1] andalso
+        Vector.sub (mod2G2, 1) = ipFromList [0, 495] andalso
+        Vector.sub (mod2G2, 2) = ipFromList [0, 0, ~1] andalso
+        Vector.sub (mod2G2, 3) = IP.one);
+      checkModSymmetry ("sp-mod5-weberF", 5, mod5W);
+      Expect.that ("sp-mod5-weberF-exact",
+        Vector.sub (mod5W, 0) = ipFromList [0, 0, 0, 0, 0, 0, 1] andalso
+        Vector.sub (mod5W, 1) = ipFromList [0, 4] andalso
+        Vector.sub (mod5W, 2) = IP.zero andalso
+        Vector.sub (mod5W, 3) = IP.zero andalso
+        Vector.sub (mod5W, 4) = IP.zero andalso
+        Vector.sub (mod5W, 5) = ipFromList [0, 0, 0, 0, 0, ~1] andalso
+        Vector.sub (mod5W, 6) = IP.one);
+      checkModSymmetry ("sp-mod5-w23", 5, mod5W23);
+      Expect.that ("sp-mod5-w23-exact",
+        Vector.sub (mod5W23, 0) = ipFromList [0, 0, 0, 0, 0, 0, 1] andalso
+        Vector.sub (mod5W23, 1) = ipFromList [0, ~1] andalso
+        Vector.sub (mod5W23, 2) = IP.zero andalso
+        Vector.sub (mod5W23, 3) = ipFromList [0, 0, 0, 5] andalso
+        Vector.sub (mod5W23, 4) = IP.zero andalso
+        Vector.sub (mod5W23, 5) = ipFromList [0, 0, 0, 0, 0, ~1] andalso
+        Vector.sub (mod5W23, 6) = IP.one);
       expectMathError ("sp-mod-notprime", MathError.NotPrime,
         fn () => SP.modularPoly {level = 4, inv = SP.InvJ, seadataHook = NONE})
     end
@@ -971,6 +1064,13 @@ struct
            MP.add zCtx (MP.mul zCtx (c2 2, x2), c2 1))
       val bivProd = MP.mul zCtx (c2 ~6, MP.mul zCtx (pow2 (bivF1, 2), MP.mul zCtx (bivF2, bivF3)))
       val bivIrred = MP.sub zCtx (MP.add zCtx (pow2 (x2, 2), pow2 (y2, 2)), c2 1)
+      (* Regression: PRS degree-drop >= 2 in pseudoRemU inside gcdIntMPoly / Yun SQF *)
+      val bivDrop1 = MP.mul zCtx (pow2 (MP.add zCtx (pow2 (x2, 2), y2), 2),
+                                  MP.add zCtx (MP.mul zCtx (y2, pow2 (x2, 3)), c2 1))
+      val bivDrop2 = MP.mul zCtx (pow2 (MP.add zCtx (MP.mul zCtx (y2, pow2 (x2, 2)), c2 1), 2),
+                                  MP.add zCtx (MP.mul zCtx (y2, pow2 (x2, 3)), MP.add zCtx (x2, c2 1)))
+      (* Regression: splits at y=0 as (x-1)(x+1) but irreducible at y=1 *)
+      val bivIrredSplitY0 = MP.sub zCtx (MP.sub zCtx (pow2 (x2, 2), pow2 (y2, 2)), c2 1)
 
       val trivF1_3 =
         MP.add zCtx (MP.sub zCtx (MP.mul zCtx (mconstZ (z 2), xZ), yZ),
@@ -985,6 +1085,9 @@ struct
     in
       verifyMPolyFactor ("mp-factor-biv-nonmonic-rep", bivProd, spec2, [2, 1, 1]);
       verifyMPolyFactor ("mp-factor-biv-irred", bivIrred, spec2, [1]);
+      verifyMPolyFactor ("mp-factor-biv-prs-degdrop-1", bivDrop1, spec2, [2, 1]);
+      verifyMPolyFactor ("mp-factor-biv-prs-degdrop-2", bivDrop2, spec2, [2, 1]);
+      verifyMPolyFactor ("mp-factor-biv-irred-split-y0", bivIrredSplitY0, spec2, [1]);
       verifyMPolyFactor ("mp-factor-triv-homog", fCubSym, spec3, [1, 1]);
       verifyMPolyFactor ("mp-factor-triv-nonhomog-rep", trivProd, spec3, [2, 1, 1])
     end

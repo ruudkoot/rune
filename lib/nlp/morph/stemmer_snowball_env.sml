@@ -244,8 +244,9 @@ struct
     let
       val c0 = !(#c e)
       val _ = f e
+      val l = !(#l e)
     in
-      #c e := c0;
+      #c e := (if c0 > l then l else c0);
       true
     end
 
@@ -253,8 +254,10 @@ struct
     let
       val m0 = !(#l e) - !(#c e)
       val _ = f e
+      val nc = !(#l e) - m0
+      val lb = !(#lb e)
     in
-      #c e := !(#l e) - m0;
+      #c e := (if nc < lb then lb else nc);
       true
     end
 
@@ -262,8 +265,9 @@ struct
     let
       val c0 = !(#c e)
       val ok = f e
+      val l = !(#l e)
     in
-      #c e := c0;
+      #c e := (if c0 > l then l else c0);
       ok
     end
 
@@ -271,8 +275,10 @@ struct
     let
       val m0 = !(#l e) - !(#c e)
       val ok = f e
+      val nc = !(#l e) - m0
+      val lb = !(#lb e)
     in
-      #c e := !(#l e) - m0;
+      #c e := (if nc < lb then lb else nc);
       ok
     end
 
@@ -281,7 +287,9 @@ struct
       val c0 = !(#c e)
     in
       if f e then true
-      else (#c e := c0; true)
+      else
+        let val l = !(#l e)
+        in #c e := (if c0 > l then l else c0); true end
     end
 
   fun tryCmdB (e : env, f : env -> bool) : bool =
@@ -289,21 +297,43 @@ struct
       val m0 = !(#l e) - !(#c e)
     in
       if f e then true
-      else (#c e := !(#l e) - m0; true)
+      else
+        let
+          val nc = !(#l e) - m0
+          val lb = !(#lb e)
+        in
+          #c e := (if nc < lb then lb else nc);
+          true
+        end
     end
 
   fun repeatCmd (e : env, f : env -> bool) : bool =
     let
       val c0 = !(#c e)
+      val l0 = !(#l e)
     in
-      if f e then repeatCmd (e, f)
-      else (#c e := c0; true)
+      if f e then
+        if !(#c e) = c0 andalso !(#l e) = l0 then true
+        else repeatCmd (e, f)
+      else
+        let val l = !(#l e)
+        in #c e := (if c0 > l then l else c0); true end
     end
 
   fun atleastCmd (e : env, n : int, f : env -> bool) : bool =
     let
-      fun need 0 = repeatCmd (e, f)
-        | need k = if f e then need (k - 1) else false
+      fun need k =
+        if k <= 0 then repeatCmd (e, f)
+        else
+          let
+            val c0 = !(#c e)
+            val l0 = !(#l e)
+          in
+            if f e then
+              if !(#c e) = c0 andalso !(#l e) = l0 then false
+              else need (k - 1)
+            else false
+          end
     in
       need n
     end
@@ -541,5 +571,86 @@ struct
         | inR (cp, (lo, hi) :: rest) = (cp >= lo andalso cp <= hi) orelse inR (cp, rest)
     in
       fn cp => IntSet.member (s, cp) orelse inR (cp, ranges)
+    end
+
+  fun rewriteAll (e : env, step : int array * int * int -> int * int list) : unit =
+    let
+      val src = !(#p e)
+      val len = !(#l e)
+      val initCap = if len * 2 + 16 < 32 then 32 else len * 2 + 16
+      val outCap = ref initCap
+      val outArr = ref (Array.array (initCap, 0))
+      val outLen = ref 0
+      fun pushCp cp =
+        let
+          val n = !outLen
+          val cap = !outCap
+        in
+          if n >= cap then
+            let
+              val newCap = cap * 2
+              val oldA = !outArr
+              val newA = Array.array (newCap, 0)
+              fun cpLoop k =
+                if k >= n then ()
+                else (Array.update (newA, k, Array.sub (oldA, k)); cpLoop (k + 1))
+            in
+              cpLoop 0;
+              outArr := newA;
+              outCap := newCap
+            end
+          else ();
+          Array.update (!outArr, n, cp);
+          outLen := n + 1
+        end
+      fun loop i =
+        if i >= len then ()
+        else
+          let
+            val (nextI, emitted) = step (src, len, i)
+            val safeNext = if nextI > i then nextI else i + 1
+          in
+            List.app pushCp emitted;
+            loop safeNext
+          end
+    in
+      loop 0;
+      #p e := !outArr;
+      #cap e := !outCap;
+      #l e := !outLen;
+      #c e := 0;
+      #lb e := 0;
+      #bra e := 0;
+      #ket e := !outLen
+    end
+
+  fun rewriteTrie (e : env, root : among_trie, onHit : int -> int list option) : unit =
+    let
+      fun longestMatch (arr, len, i) =
+        let
+          fun walk (Node {hits, children}, pos, best) =
+            let
+              val best' =
+                if pos > i andalso not (List.null hits) then
+                  SOME (pos, #1 (List.hd hits))
+                else best
+            in
+              if pos >= len then best'
+              else
+                case lookupChild (children, Array.sub (arr, pos)) of
+                  NONE => best'
+                | SOME child => walk (child, pos + 1, best')
+            end
+        in
+          walk (root, i, NONE)
+        end
+    in
+      rewriteAll (e, fn (arr, len, i) =>
+        case longestMatch (arr, len, i) of
+          SOME (endPos, code) =>
+            (case onHit code of
+               SOME rep => (endPos, rep)
+             | NONE => (i + 1, [Array.sub (arr, i)]))
+        | NONE => (i + 1, [Array.sub (arr, i)]))
     end
 end

@@ -83,7 +83,6 @@ struct
   fun next (s, i) =
     let
       val n = String.size s
-      val (c0, k0) = Utf8.next (s, i)
 
       (* SB8: ( ~(OLetter | Upper | Lower | ParaSep | SATerm) )* Lower *)
       fun sb8Match pos =
@@ -166,18 +165,20 @@ struct
                   end
               end
     in
-      case Utf8.decode (s, i) of
-        NONE => i + k0
-      | SOME _ =>
-          let
-            val p0 = propCode c0
-            val ph0 =
-              if p0 = pATerm then PATerm false
-              else if p0 = pSTerm then PSTerm
-              else PNormal
-          in
-            go (i + k0, p0, p0, ph0)
-          end
+      if i < 0 orelse i >= n then raise Subscript
+      else
+        case Utf8.decode (s, i) of
+          NONE => i + #2 (Utf8.next (s, i))
+        | SOME (c0, k0) =>
+            let
+              val p0 = propCode c0
+              val ph0 =
+                if p0 = pATerm then PATerm false
+                else if p0 = pSTerm then PSTerm
+                else PNormal
+            in
+              go (i + k0, p0, p0, ph0)
+            end
     end
 
   fun boundaries s =

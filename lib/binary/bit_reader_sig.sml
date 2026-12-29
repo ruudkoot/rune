@@ -30,18 +30,30 @@ sig
   (* `remainingBits r` returns unread bits remaining in `r`. *)
   val remainingBits : t -> int
 
-  (* `readBit r` reads 1 bit (`0` or `1`). Raises: `BitEof`. *)
+  (* `readBit r` reads 1 bit (`0` or `1`).
+
+     Raises: `BitEof` on truncation. *)
   val readBit : t -> int
 
   (* `readBits (r, n)` reads `n` bits (`0 <= n <= 32`) as an unsigned `Word32.word`.
 
-     Raises: `Domain` if `n < 0 orelse n > 32`; `BitEof` on truncation. *)
+     Raises: `Domain` if `n < 0 orelse n > 32`.
+
+     Raises: `BitEof` on truncation (leaving `r` unchanged). *)
   val readBits : t * int -> Word32.word
 
-  (* `readBits64 (r, n)` reads `n` bits (`0 <= n <= 64`) as `Word64.word`. *)
+  (* `readBits64 (r, n)` reads `n` bits (`0 <= n <= 64`) as `Word64.word`.
+
+     Raises: `Domain` if `n < 0 orelse n > 64`.
+
+     Raises: `BitEof` on truncation (leaving `r` unchanged). *)
   val readBits64 : t * int -> Word64.word
 
-  (* `readSigned (r, n)` reads an `n`-bit two's-complement signed integer (`1 <= n <= 64`) as `IntInf.int`. *)
+  (* `readSigned (r, n)` reads an `n`-bit two's-complement signed integer (`1 <= n <= 64`) as `IntInf.int`.
+
+     Raises: `Domain` if `n < 1 orelse n > 64`.
+
+     Raises: `BitEof` on truncation (leaving `r` unchanged). *)
   val readSigned : t * int -> IntInf.int
 
   (* `alignToByte r` discards `0..7` padding bits to reach the next byte boundary. *)

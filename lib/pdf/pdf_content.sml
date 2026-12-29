@@ -376,7 +376,7 @@ struct
       SOME x => SOME x
     | NONE => PdfCos.dictGet (d, k2)
 
-  fun expectedUncompressedInlineLen (d : (string * PdfCos.obj) list) : int option =
+  fun expectedUncompressedInlineLen (d : (string * PdfCos.obj) list, maxBytes : int) : int option =
     case dictGetAny (d, "F", "Filter") of
       SOME PdfCos.Null => NONE
     | SOME _ => NONE
@@ -425,8 +425,18 @@ struct
                in
                  case dimsOpt of
                    SOME (comps, bpc) =>
-                     let val rowBytes = (w * comps * bpc + 7) div 8
-                     in SOME (rowBytes * h) end
+                     let
+                       val bitsPerRowInf =
+                         IntInf.* (IntInf.* (IntInf.fromInt w, IntInf.fromInt comps),
+                                   IntInf.fromInt bpc)
+                       val rowBytesInf =
+                         IntInf.div (IntInf.+ (bitsPerRowInf, IntInf.fromInt 7), IntInf.fromInt 8)
+                       val totalInf = IntInf.* (rowBytesInf, IntInf.fromInt h)
+                     in
+                       if IntInf.<= (totalInf, IntInf.fromInt maxBytes) then
+                         SOME (IntInf.toInt totalInf)
+                       else NONE
+                     end
                  | NONE => NONE
                end
          | _ => NONE)
@@ -462,7 +472,7 @@ struct
             failTrunc (SOME p) "unterminated inline image before ID"
           else
             case PdfLex.matchKeywordAt (v, p, "ID") of
-              SOME pAfterID => (List.rev acc, pAfterID)
+              SOME pAfterID => (PdfLex.dedupDictRev acc, pAfterID)
             | NONE =>
                 if byteAt (v, p) <> 0x2F (* '/' *) then
                   failSyntax (SOME p) "expected name key or ID in inline image dictionary"
@@ -472,13 +482,8 @@ struct
                     val (value, p2) =
                       PdfLex.parseObjectWith {allowRefs = false, allowStream = false,
                                               resolveLength = fn _ => NONE} (v, p1)
-                    val acc' =
-                      if List.exists (fn (k, _) => k = key) acc then
-                        (key, value) :: List.filter (fn (k, _) => k <> key) acc
-                      else
-                        (key, value) :: acc
                   in
-                    parsePairs (p2, acc')
+                    parsePairs (p2, (key, value) :: acc)
                   end
         end
 
@@ -498,7 +503,7 @@ struct
           failSyntax (SOME pAfterID) "expected whitespace byte after inline image ID"
 
       fun checkEIAt (lenVal : int) : (Word8Vector.vector * int) option =
-        if lenVal < 0 orelse dataStart + lenVal > n then NONE
+        if lenVal < 0 orelse lenVal > n - dataStart then NONE
         else
           let
             val pEndData = dataStart + lenVal
@@ -525,7 +530,7 @@ struct
         case explicitRes of
           SOME r => SOME r
         | NONE =>
-            (case expectedUncompressedInlineLen dict of
+            (case expectedUncompressedInlineLen (dict, n - dataStart) of
                SOME k => checkEIAt k
              | NONE => NONE)
 
@@ -577,11 +582,13 @@ struct
 
   (* ---- Content stream parser ---- *)
 
+  val maxGStateDepth = 256
+
   fun parse (v : Word8Vector.vector) : op_code list =
     let
       val n = Word8Vector.length v
 
-      fun loop (pos0 : int, operandsRev : PdfCos.obj list, opsAcc : op_code list) : op_code list =
+      fun loop (pos0 : int, qDepth : int, operandsRev : PdfCos.obj list, opsAcc : op_code list) : op_code list =
         let val p = PdfLex.skipWsAndComments (v, pos0)
         in
           if p >= n then
@@ -599,19 +606,19 @@ struct
                     PdfLex.parseObjectWith {allowRefs = false, allowStream = false,
                                             resolveLength = fn _ => NONE} (v, p)
                 in
-                  loop (p', ob :: operandsRev, opsAcc)
+                  loop (p', qDepth, ob :: operandsRev, opsAcc)
                 end
               else if PdfLex.isDelimiterByte c then
                 failSyntax (SOME p) ("unexpected delimiter in content stream: " ^ String.str (Char.chr c))
               else
                 let val (tok, p1) = PdfLex.readRegularToken (v, p)
                 in
-                  if tok = "true" then loop (p1, PdfCos.Bool true :: operandsRev, opsAcc)
-                  else if tok = "false" then loop (p1, PdfCos.Bool false :: operandsRev, opsAcc)
-                  else if tok = "null" then loop (p1, PdfCos.Null :: operandsRev, opsAcc)
+                  if tok = "true" then loop (p1, qDepth, PdfCos.Bool true :: operandsRev, opsAcc)
+                  else if tok = "false" then loop (p1, qDepth, PdfCos.Bool false :: operandsRev, opsAcc)
+                  else if tok = "null" then loop (p1, qDepth, PdfCos.Null :: operandsRev, opsAcc)
                   else
                     case PdfLex.parsePdfNumber (tok, p) of
-                      SOME numObj => loop (p1, numObj :: operandsRev, opsAcc)
+                      SOME numObj => loop (p1, qDepth, numObj :: operandsRev, opsAcc)
                     | NONE =>
                         if tok = "BI" then
                           let
@@ -621,19 +628,31 @@ struct
                               | _ => failSyntax (SOME p) "unexpected operands before BI"
                             val (img, pAfterEI) = parseInlineImage (v, p1)
                           in
-                            loop (pAfterEI, [], InlineImage img :: opsAcc)
+                            loop (pAfterEI, qDepth, [], InlineImage img :: opsAcc)
                           end
                         else
                           let
                             val opVal = buildOp (tok, List.rev operandsRev, p)
+                            val nextQDepth =
+                              case opVal of
+                                Save =>
+                                  let val d' = qDepth + 1
+                                  in
+                                    if d' > maxGStateDepth then
+                                      PdfLex.fail PdfCos.LimitExceeded (SOME p)
+                                        "graphics state stack depth (q/Q) exceeded limit"
+                                    else d'
+                                  end
+                              | Restore => Int.max (0, qDepth - 1)
+                              | _ => qDepth
                           in
-                            loop (p1, [], opVal :: opsAcc)
+                            loop (p1, nextQDepth, [], opVal :: opsAcc)
                           end
                 end
             end
         end
     in
-      loop (0, [], [])
+      loop (0, 0, [], [])
     end
 
   (* ---- Content stream serializer ---- *)
@@ -705,6 +724,9 @@ struct
     | SetFillColorSpace cs => (PdfLex.encodeNameToBuf (b, cs); PdfLex.bufPushString (b, " cs"))
     | SetStrokeColorSpace cs => (PdfLex.encodeNameToBuf (b, cs); PdfLex.bufPushString (b, " CS"))
     | SetFillColorN (cs, nmOpt) => (
+        if List.null cs andalso not (Option.isSome nmOpt) then
+          failSyntax NONE "SetFillColorN requires at least one color component or pattern name"
+        else ();
         pushReals (b, cs);
         (case nmOpt of
            NONE => ()
@@ -715,6 +737,9 @@ struct
         PdfLex.bufPushString (b, " scn")
       )
     | SetStrokeColorN (cs, nmOpt) => (
+        if List.null cs andalso not (Option.isSome nmOpt) then
+          failSyntax NONE "SetStrokeColorN requires at least one color component or pattern name"
+        else ();
         pushReals (b, cs);
         (case nmOpt of
            NONE => ()
@@ -787,13 +812,36 @@ struct
         PdfLex.bufPushString (b, " BDC")
       )
     | EndMarked => PdfLex.bufPushString (b, "EMC")
-    | RawOp (nm, args) => (
-        List.app (fn ob => (
-          PdfLex.serializeObjToBuf (b, ob);
-          PdfLex.bufPushIntByte (b, 0x20)
-        )) args;
-        PdfLex.bufPushString (b, nm)
-      )
+    | RawOp (nm, args) =>
+        let
+          val m = String.size nm
+          fun allValid i =
+            if i >= m then true
+            else
+              let val c = Char.ord (String.sub (nm, i))
+              in
+                c >= 0x21 andalso c <= 0x7E
+                andalso PdfLex.isRegularByte c
+                andalso allValid (i + 1)
+              end
+          val looksNumeric =
+            (Option.isSome (PdfLex.parsePdfNumber (nm, 0)))
+            handle PdfCos.PdfError _ => true
+          val () =
+            if m = 0 orelse not (allValid 0)
+               orelse nm = "true" orelse nm = "false" orelse nm = "null"
+               orelse nm = "BI" orelse nm = "ID" orelse nm = "EI"
+               orelse looksNumeric
+            then
+              failSyntax NONE ("invalid PDF content operator name: " ^ nm)
+            else ()
+        in
+          List.app (fn ob => (
+            PdfLex.serializeObjToBuf (b, ob);
+            PdfLex.bufPushIntByte (b, 0x20)
+          )) args;
+          PdfLex.bufPushString (b, nm)
+        end
 
   fun serialize (ops : op_code list) : Word8Vector.vector =
     let

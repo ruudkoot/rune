@@ -258,7 +258,10 @@ struct
           SOME tn => if tn = raw then NONE else SOME (zero + scale * Real.fromLargeInt (Int64.toLarge raw))
         | NONE => SOME (zero + scale * Real.fromLargeInt (Int64.toLarge raw))
       fun scaleReal (v : real) : real option =
-        if Real.isNan v then NONE else SOME (zero + scale * v)
+        if Real.isNan v then NONE
+        else
+          let val phys = zero + scale * v
+          in if Real.isNan phys then NONE else SOME phys end
       fun checkVecLen (len : int) =
         if len = 1 then ()
         else fail (AstroError.InvalidArgument, ctx, "cell in scalar column '" ^ colName ^ "' does not have length 1")
@@ -616,9 +619,16 @@ struct
               SOME t => t
             | NONE => fail (AstroError.FormatError, ctx, "unknown type code in TFORM '" ^ s ^ "'")
           val () =
-            if dEnd + 1 <> n then
+            if dEnd + 1 = n then ()
+            else if codeChar = #"A" then
+              (* FITS 4.0 Section 7.3.3.1 substring array convention rAw (w >= 1) *)
+              (case parseUint (s, dEnd + 1, n) of
+                 SOME w =>
+                   if w >= 1 then ()
+                   else fail (AstroError.FormatError, ctx, "substring width in TFORM '" ^ s ^ "' must be >= 1")
+               | NONE => fail (AstroError.FormatError, ctx, "unexpected trailing characters in TFORM '" ^ s ^ "'"))
+            else
               fail (AstroError.FormatError, ctx, "unexpected trailing characters in TFORM '" ^ s ^ "'")
-            else ()
         in
           (ct, Fixed repCount)
         end

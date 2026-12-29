@@ -394,6 +394,160 @@ struct
           xAxis = xAxM, yAxis = xAxM, title = NONE, sizePt = SOME (0.0, 200.0),
           policy = UnitConvert.defaultPolicy,
           layers = [UnitPlot.line2d UnitPlot.defaultSeriesStyle {x = xsM, y = xsM}]
+        }));
+      Expect.raises ("non-positive lineWidthPt raises InvalidArgument",
+        isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitPlot.line2d {
+          name = NONE, color = NONE, marker = Plot.MarkerNone, lineWidthPt = SOME 0.0
+        } {x = xsM, y = xsM}));
+      Expect.raises ("NaN lineWidthPt raises InvalidArgument",
+        isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitPlot.scatter2d {
+          name = NONE, color = NONE, marker = Plot.MarkerCircle, lineWidthPt = SOME (0.0 / 0.0)
+        } {x = xsM, y = xsM}));
+      Expect.raises ("excessive histogram bins raises LimitExceeded",
+        isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (UnitPlot.histogram UnitPlot.defaultSeriesStyle {values = xsM, bins = 100000}));
+      Expect.raises ("empty QuantityVec with wrong dimension still raises DimensionMismatch",
+        isUnitErr UnitError.DimensionMismatch,
+        fn () => ignore (UnitPlot.unitPlot2d {
+          xAxis = xAxM, yAxis = xAxM, title = NONE, sizePt = NONE,
+          policy = UnitConvert.defaultPolicy,
+          layers = [UnitPlot.line2d UnitPlot.defaultSeriesStyle {
+            x = QuantityVec.fromList ([], SiUnits.meter),
+            y = QuantityVec.fromList ([], SiUnits.second)
+          }]
+        }))
+    end
+
+  fun testAffineLogAndEdgeCases () =
+    let
+      (* Affine Celsius & Fahrenheit axes with errorBars2d:
+         300.0 +/- 2.0 K -> 26.85 +/- 2.0 degC ([24.85, 28.85]), NOT +/- 275.15!
+         300.0 +/- 2.0 K -> 80.33 +/- 3.6 degF ([76.73, 83.93]) *)
+      val xT = Vector.fromList [
+        UncertainQuantity.exact (1.0, SiUnits.second),
+        UncertainQuantity.exact (2.0, SiUnits.second)
+      ]
+      val yK = Vector.fromList [
+        UncertainQuantity.fromValUnc {value = 300.0, stdUnc = 2.0, unit = SiUnits.kelvin, tag = SOME "T1"},
+        UncertainQuantity.fromValUnc {value = 310.0, stdUnc = 2.0, unit = SiUnits.kelvin, tag = SOME "T2"}
+      ]
+      val ebStyle : UnitPlot.series_style = {
+        name = SOME "Temp", color = NONE, marker = Plot.MarkerCircle, lineWidthPt = SOME 1.5
+      }
+      val upC = UnitPlot.unitPlot2d {
+        xAxis = UnitPlot.axis {label = "Time", unit = SiUnits.second},
+        yAxis = UnitPlot.axis {label = "Temperature", unit = SiUnits.degC},
+        title = SOME "Kelvin to Celsius Error Bars",
+        sizePt = SOME (320.0, 200.0),
+        policy = UnitConvert.defaultPolicy,
+        layers = [UnitPlot.errorBars2d ebStyle {x = xT, y = yK, k = 1.0}]
+      }
+      val cfC = Plot.compile (FontBook.default ()) (Plot.single (UnitPlot.toPlot2d upC))
+      val pvC = Vector.sub (#panels2d cfC, 0)
+      val (yLoC, yHiC) = #yLim pvC
+      val hasHitC = Vector.exists (fn (_, h) =>
+        case h of Plot.HitPoint2d {series = "Temp", x, y, ...} =>
+          approx (x, 1.0, 1.0e~6) andalso approx (y, 26.85, 1.0e~6)
+        | _ => false) (#hits cfC)
+
+      val upF = UnitPlot.unitPlot2d {
+        xAxis = UnitPlot.axis {label = "Time", unit = SiUnits.second},
+        yAxis = UnitPlot.axis {label = "Temperature", unit = SiUnits.degF},
+        title = SOME "Kelvin to Fahrenheit Error Bars",
+        sizePt = SOME (320.0, 200.0),
+        policy = UnitConvert.defaultPolicy,
+        layers = [UnitPlot.errorBars2d ebStyle {x = xT, y = yK, k = 1.0}]
+      }
+      val cfF = Plot.compile (FontBook.default ()) (Plot.single (UnitPlot.toPlot2d upF))
+      val pvF = Vector.sub (#panels2d cfF, 0)
+      val (yLoF, yHiF) = #yLim pvF
+      val hasHitF = Vector.exists (fn (_, h) =>
+        case h of Plot.HitPoint2d {series = "Temp", x, y, ...} =>
+          approx (x, 1.0, 1.0e~6) andalso approx (y, 80.33, 1.0e~4)
+        | _ => false) (#hits cfF)
+
+      (* Logarithmic dBm display axis with errorBars2d:
+         10.0 +/- 1.0 mW -> 10.0 dBm with asymmetric [9.5424, 10.4139] dBm *)
+      val mW = Unit.withPrefix (Option.valOf (Unit.lookupPrefix "m"), SiUnits.watt)
+      val yPow = Vector.fromList [
+        UncertainQuantity.fromValUnc {value = 10.0, stdUnc = 1.0, unit = mW, tag = SOME "P1"},
+        UncertainQuantity.fromValUnc {value = 100.0, stdUnc = 10.0, unit = mW, tag = SOME "P2"}
+      ]
+      val upDbm = UnitPlot.unitPlot2d {
+        xAxis = UnitPlot.axis {label = "", unit = SiUnits.second},
+        yAxis = UnitPlot.axis {label = "Power", unit = SiUnits.dBm},
+        title = SOME "Power in dBm",
+        sizePt = SOME (320.0, 200.0),
+        policy = UnitConvert.defaultPolicy,
+        layers = [UnitPlot.errorBars2d {
+          name = SOME "RF", color = NONE, marker = Plot.MarkerSquare, lineWidthPt = NONE
+        } {x = xT, y = yPow, k = 1.0}]
+      }
+      val cfDbm = Plot.compile (FontBook.default ()) (Plot.single (UnitPlot.toPlot2d upDbm))
+      val pvDbm = Vector.sub (#panels2d cfDbm, 0)
+      val (yLoDbm, yHiDbm) = #yLim pvDbm
+      val hasHitDbm = Vector.exists (fn (_, h) =>
+        case h of Plot.HitPoint2d {series = "RF", x, y, ...} =>
+          approx (x, 1.0, 1.0e~6) andalso approx (y, 10.0, 1.0e~6)
+        | _ => false) (#hits cfDbm)
+
+      (* Large-magnitude constant histogram (1e16 +/- 0.5 used to collapse lo = hi and raise Domain) *)
+      val hugeConst = QuantityVec.fromList ([1.0e16, 1.0e16, 1.0e16], SiUnits.meter)
+      val upHugeHist = UnitPlot.unitPlot2d {
+        xAxis = UnitPlot.axis {label = "x", unit = SiUnits.meter},
+        yAxis = UnitPlot.axis {label = "Count", unit = Unit.dimensionless},
+        title = NONE, sizePt = NONE, policy = UnitConvert.defaultPolicy,
+        layers = [UnitPlot.histogram UnitPlot.defaultSeriesStyle {values = hugeConst, bins = 4}]
+      }
+      val scHugeHist = Plot.toDraw (FontBook.default ()) (Plot.single (UnitPlot.toPlot2d upHugeHist))
+
+      (* Empty series and single-bin histogram and reversed fun2d domain *)
+      val emptyPlot = UnitPlot.unitPlot2d {
+        xAxis = UnitPlot.axis {label = "x", unit = SiUnits.meter},
+        yAxis = UnitPlot.axis {label = "y", unit = SiUnits.meter},
+        title = NONE, sizePt = NONE, policy = UnitConvert.defaultPolicy,
+        layers = [
+          UnitPlot.line2d UnitPlot.defaultSeriesStyle {
+            x = QuantityVec.fromList ([], SiUnits.meter),
+            y = QuantityVec.fromList ([], SiUnits.meter)
+          },
+          UnitPlot.errorBars2d UnitPlot.defaultSeriesStyle {
+            x = Vector.fromList [], y = Vector.fromList [], k = 1.0
+          },
+          UnitPlot.fun2d UnitPlot.defaultSeriesStyle {
+            xDomain = (Quantity.make (2.0, SiUnits.meter), Quantity.make (0.0, SiUnits.meter)),
+            f = fn q => q
+          }
+        ]
+      }
+      val scEmpty = Plot.toDraw (FontBook.default ()) (Plot.single (UnitPlot.toPlot2d emptyPlot))
+    in
+      check ("degC center hit at 26.85 C", hasHitC);
+      check ("degC yLim tightly encloses [24.85, 38.85] without 273.15 offset corruption",
+        yLoC > 20.0 andalso yLoC <= 24.86 andalso yHiC >= 38.84 andalso yHiC < 45.0);
+      check ("degF center hit at 80.33 F", hasHitF);
+      check ("degF yLim tightly encloses [76.73, 101.93] using delta scaling (1.8x)",
+        yLoF > 70.0 andalso yLoF <= 76.74 andalso yHiF >= 101.92 andalso yHiF < 110.0);
+      check ("dBm center hit at 10.0 dBm", hasHitDbm);
+      check ("dBm yLim encloses asymmetric [9.54, 20.41] dBm",
+        yLoDbm <= 9.55 andalso yHiDbm >= 20.41);
+      check ("huge constant histogram renders cleanly without Domain",
+        #widthPt scHugeHist > 0.0 andalso #heightPt scHugeHist > 0.0);
+      check ("empty series and reversed fun2d domain render cleanly",
+        #widthPt scEmpty > 0.0 andalso #heightPt scEmpty > 0.0);
+      Expect.raises ("dBm errorBar crossing <= 0 linear power raises LogScaleError",
+        isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitPlot.unitPlot2d {
+          xAxis = UnitPlot.axis {label = "t", unit = SiUnits.second},
+          yAxis = UnitPlot.axis {label = "P", unit = SiUnits.dBm},
+          title = NONE, sizePt = NONE, policy = UnitConvert.defaultPolicy,
+          layers = [UnitPlot.errorBars2d UnitPlot.defaultSeriesStyle {
+            x = Vector.fromList [UncertainQuantity.exact (1.0, SiUnits.second)],
+            y = Vector.fromList [UncertainQuantity.fromValUnc {value = 1.0, stdUnc = 2.0, unit = mW, tag = NONE}],
+            k = 1.0
+          }]
         }))
     end
 
@@ -401,7 +555,8 @@ struct
     Test.it "axis formatting, line2d, and scatter2d" testAxisFormattingAndLineScatter,
     Test.it "errorBars2d and band2d" testErrorBarsAndBands,
     Test.it "fun2d, histogram, and toPanel" testFun2dAndHistogram,
-    Test.it "policies and error cases" testPoliciesAndErrors
+    Test.it "policies and error cases" testPoliciesAndErrors,
+    Test.it "affine, logarithmic, and edge cases" testAffineLogAndEdgeCases
   ]
 end
 

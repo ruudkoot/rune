@@ -70,6 +70,44 @@ struct
         loop n []
       end
 
+  fun decodeUnsignedRange (bytes, off, len) =
+    if len <= 0 then zero
+    else if len <= 3 then
+      let
+        fun lp i acc =
+          if i >= off + len then IntInf.fromInt acc
+          else lp (i + 1) (acc * 256 + Word8.toInt (Word8Vector.sub (bytes, i)))
+      in lp off 0 end
+    else
+      let
+        val mid = len div 2
+        val rightLen = len - mid
+        val hi = decodeUnsignedRange (bytes, off, mid)
+        val lo = decodeUnsignedRange (bytes, off + mid, rightLen)
+      in
+        IntInf.+ (IntInf.<< (hi, Word.fromInt (rightLen * 8)), lo)
+      end
+
+  fun decodeIntInfUnsigned bytes =
+    decodeUnsignedRange (bytes, 0, Word8Vector.length bytes)
+
+  (* Non-strict signed two's-complement decoder (for OER/PER fixed widths). *)
+  fun decodeIntInfTwosRaw bytes =
+    let
+      val n = Word8Vector.length bytes
+    in
+      if n = 0 then zero
+      else
+        let
+          val b0 = Word8Vector.sub (bytes, 0)
+          val u = decodeUnsignedRange (bytes, 0, n)
+        in
+          if Word8.andb (b0, 0wx80) <> 0wx00 then
+            IntInf.- (u, IntInf.<< (one, Word.fromInt (n * 8)))
+          else u
+        end
+    end
+
   (* Strict X.690 section 8.3.2 minimal two's-complement decoder. *)
   fun decodeIntInfTwos (bytes, span) =
     let
@@ -87,43 +125,8 @@ struct
             else ()
           end
         else ()
-      val neg = Word8.andb (b0, 0wx80) <> 0wx00
-      val init =
-        if neg then IntInf.fromInt (Word8.toInt b0 - 256)
-        else IntInf.fromInt (Word8.toInt b0)
-      fun loop i acc =
-        if i >= n then acc
-        else
-          let val b = IntInf.fromInt (Word8.toInt (Word8Vector.sub (bytes, i)))
-          in loop (i + 1) (IntInf.+ (IntInf.* (acc, b256), b)) end
     in
-      loop 1 init
-    end
-
-  (* Non-strict signed two's-complement decoder (for OER/PER fixed widths). *)
-  fun decodeIntInfTwosRaw bytes =
-    let
-      val n = Word8Vector.length bytes
-      val b0 = Word8Vector.sub (bytes, 0)
-      val neg = Word8.andb (b0, 0wx80) <> 0wx00
-      val init =
-        if neg then IntInf.fromInt (Word8.toInt b0 - 256)
-        else IntInf.fromInt (Word8.toInt b0)
-      fun loop i acc =
-        if i >= n then acc
-        else loop (i + 1) (IntInf.+ (IntInf.* (acc, b256), IntInf.fromInt (Word8.toInt (Word8Vector.sub (bytes, i)))))
-    in
-      if n = 0 then zero else loop 1 init
-    end
-
-  fun decodeIntInfUnsigned bytes =
-    let
-      val n = Word8Vector.length bytes
-      fun loop i acc =
-        if i >= n then acc
-        else loop (i + 1) (IntInf.+ (IntInf.* (acc, b256), IntInf.fromInt (Word8.toInt (Word8Vector.sub (bytes, i)))))
-    in
-      loop 0 zero
+      decodeIntInfTwosRaw bytes
     end
 
   (* Minimal definite X.690 length encoding (always canonical DER/CER/BER). *)
@@ -247,38 +250,89 @@ struct
       lp 0 0 []
     end
 
+  fun checkPemPreLimits (cfg : Asn1Config.config, text : string) : unit =
+    let
+      val srcOpt = Asn1Config.sourceNameOf cfg
+      val lims = Asn1Config.limitsOf cfg
+      val () =
+        case #maxInputBytes lims of
+            SOME lim =>
+              if size text > lim then
+                err (Asn1Pos.Limit, "E_MAX_INPUT", "PEM input size exceeds maxInputBytes", Asn1Pos.emptySpan)
+              else ()
+          | NONE => ()
+      val () =
+        case #maxPemBlocks lims of
+            SOME maxB =>
+              let
+                val lines = splitLinesForPem text
+                fun count ([], cnt) = ()
+                  | count (line :: rest, cnt) =
+                      let val t = Ascii.trim line
+                      in
+                        case pemParseBegin t of
+                            SOME _ =>
+                              if cnt + 1 > maxB then
+                                err (Asn1Pos.Limit, "E_MAX_PEM_BLOCKS",
+                                     "PEM block count exceeds maxPemBlocks",
+                                     {source = srcOpt, startPos = Asn1Pos.start, endPos = Asn1Pos.start})
+                              else count (rest, cnt + 1)
+                          | NONE => count (rest, cnt)
+                      end
+              in count (lines, 0) end
+          | NONE => ()
+    in () end
+
   fun validatePemStrictLines (srcOpt : string option, text : string) : unit =
     let
       fun pemFail (code, msg, ln) =
         let val p : Asn1Pos.pos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = ln, column = 1}
         in err (Asn1Pos.Pem, code, msg, {source = srcOpt, startPos = p, endPos = p}) end
       fun chkBody [] = ()
-        | chkBody [last] =
+        | chkBody [(last, ln)] =
             if size last > 64 then
-              pemFail ("E_PEM_LINE_WIDTH", "strict RFC 7468 Base64 line exceeds 64 chars", 1)
+              pemFail ("E_PEM_LINE_WIDTH", "strict RFC 7468 Base64 line exceeds 64 chars", ln)
             else ()
-        | chkBody (l :: ls) =
+        | chkBody ((l, ln) :: ls) =
             if size l <> 64 then
-              pemFail ("E_PEM_LINE_WIDTH", "strict RFC 7468 non-final Base64 line must be 64 chars", 1)
+              pemFail ("E_PEM_LINE_WIDTH", "strict RFC 7468 non-final Base64 line must be 64 chars", ln)
+            else if String.isSubstring "=" l then
+              pemFail ("E_PEM_PAD", "strict RFC 7468 forbids '=' padding before final Base64 line", ln)
             else chkBody ls
       fun scanOut ([], _) = ()
         | scanOut (line :: rest, ln) =
-            case pemParseBegin line of
-                NONE => scanOut (rest, ln + 1)
-              | SOME _ => scanIn (rest, ln + 1, [], false)
+            let val trimmed = Ascii.trim line
+            in
+              case pemParseBegin trimmed of
+                  NONE => scanOut (rest, ln + 1)
+                | SOME lbl =>
+                    if trimmed <> line then
+                      pemFail ("E_PEM_WS", "strict RFC 7468 forbids whitespace around BEGIN line", ln)
+                    else
+                      (pemValidateLabel (lbl, ln);
+                       scanIn (rest, ln + 1, lbl, []))
+            end
       and scanIn ([], ln, _, _) =
             pemFail ("E_PEM_UNCLOSED", "unterminated PEM block", ln)
-        | scanIn (line :: rest, ln, b64Rev, seenBody) =
-            case pemParseEnd line of
-                SOME _ => (chkBody (List.rev b64Rev); scanOut (rest, ln + 1))
-              | NONE =>
-                  if line = "" then
-                    if seenBody then
+        | scanIn (line :: rest, ln, lbl, b64Rev) =
+            let val trimmed = Ascii.trim line
+            in
+              case pemParseEnd trimmed of
+                  SOME endLbl =>
+                    if trimmed <> line then
+                      pemFail ("E_PEM_WS", "strict RFC 7468 forbids whitespace around END line", ln)
+                    else if endLbl <> lbl then
+                      pemFail ("E_PEM_MISMATCH", "PEM END label does not match BEGIN label", ln)
+                    else (chkBody (List.rev b64Rev); scanOut (rest, ln + 1))
+                | NONE =>
+                    if line = "" then
                       pemFail ("E_PEM_BLANK", "blank line inside strict RFC 7468 PEM body", ln)
-                    else scanIn (rest, ln + 1, b64Rev, seenBody)
-                  else if not seenBody andalso String.isSubstring ":" line then
-                    pemFail ("E_PEM_HEADER", "RFC 7468 strict PEM forbids legacy encapsulation headers", ln)
-                  else scanIn (rest, ln + 1, line :: b64Rev, true)
+                    else if String.isSubstring ":" line then
+                      pemFail ("E_PEM_HEADER", "RFC 7468 strict PEM forbids legacy encapsulation headers", ln)
+                    else if trimmed <> line then
+                      pemFail ("E_PEM_WS", "strict RFC 7468 forbids whitespace on Base64 line", ln)
+                    else scanIn (rest, ln + 1, lbl, (line, ln) :: b64Rev)
+            end
     in
       scanOut (splitLinesForPem text, 1)
     end
@@ -286,6 +340,7 @@ struct
   fun pemParseAll (cfg : Asn1Config.config, text : string) : Pem.block list =
     let
       val srcOpt = Asn1Config.sourceNameOf cfg
+      val () = checkPemPreLimits (cfg, text)
       val () =
         if Asn1Config.pemModeOf cfg = Asn1Config.PemStrict then
           validatePemStrictLines (srcOpt, text)
@@ -294,13 +349,6 @@ struct
         (Pem.decodeAll text)
         handle Pem.PemError {offset, message} =>
           err (Asn1Pos.Pem, "E_PEM", message, Asn1Pos.byteSpan (srcOpt, offset, 0))
-      val () =
-        case #maxPemBlocks (Asn1Config.limitsOf cfg) of
-            SOME lim =>
-              if length blocks > lim then
-                err (Asn1Pos.Limit, "E_MAX_PEM_BLOCKS", "PEM block count exceeds maxPemBlocks", Asn1Pos.emptySpan)
-              else ()
-          | NONE => ()
     in
       blocks
     end

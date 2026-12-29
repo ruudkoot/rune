@@ -142,7 +142,11 @@ struct
 
   fun writeFixedUnsigned (buf, k, width) =
     let
-      val () = if IntInf.< (k, zero) then fail ("E_OER_INT_NEG", "negative value for unsigned OER integer") else ()
+      val limit = IntInf.<< (one, Word.fromInt (width * 8))
+      val () =
+        if IntInf.< (k, zero) then fail ("E_OER_INT_NEG", "negative value for unsigned OER integer")
+        else if IntInf.>= (k, limit) then fail ("E_OER_RANGE", "unsigned OER integer exceeds fixed width")
+        else ()
       val arr = Word8Array.array (width, 0wx00)
       fun fill i v =
         if i < 0 then ()
@@ -156,18 +160,116 @@ struct
 
   fun writeFixedSigned (buf, k, width) =
     let
+      val half = IntInf.<< (one, Word.fromInt (width * 8 - 1))
+      val () =
+        if IntInf.< (k, IntInf.~ half) orelse IntInf.>= (k, half) then
+          fail ("E_OER_RANGE", "signed OER integer exceeds fixed width")
+        else ()
       val base = IntInf.<< (one, Word.fromInt (width * 8))
       val u = if IntInf.< (k, zero) then IntInf.+ (base, k) else k
     in
       writeFixedUnsigned (buf, u, width)
     end
 
+  val maxFixedBound = IntInf.fromInt 268435455
+
   fun fixedSizeOpt (schema, ty) =
     let val b = Asn1Schema.effectiveBounds (schema, ty)
     in
       case (#lower b, #upper b, #extensible b) of
-          (SOME lo, SOME hi, false) => if lo = hi then SOME (IntInf.toInt lo) else NONE
+          (SOME lo, SOME hi, false) =>
+            if lo = hi andalso IntInf.>= (lo, zero) andalso IntInf.<= (lo, maxFixedBound) then
+              SOME (IntInf.toInt lo)
+            else NONE
         | _ => NONE
+    end
+
+  fun isKnownMultStringTag (tg : Asn1Tag.tag) =
+    Asn1Tag.sameIdentity (tg, Asn1Tag.numericStringTag)
+    orelse Asn1Tag.sameIdentity (tg, Asn1Tag.printableStringTag)
+    orelse Asn1Tag.sameIdentity (tg, Asn1Tag.visibleStringTag)
+    orelse Asn1Tag.sameIdentity (tg, Asn1Tag.ia5StringTag)
+    orelse Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag)
+    orelse Asn1Tag.sameIdentity (tg, Asn1Tag.universalStringTag)
+
+  fun groupExtComps (extComps : P.component list) : P.component list list =
+    let
+      fun stripGrp (c : P.component) : P.component = {
+        name = #name c, typ = #typ c, optional = #optional c,
+        defaultVal = #defaultVal c, extensionGroup = NONE
+      }
+      fun lp ([], curOpt, accRev) =
+            (case curOpt of
+                 NONE => List.rev accRev
+               | SOME (_, grpRev) => List.rev (List.rev grpRev :: accRev))
+        | lp (c :: cs, curOpt, accRev) =
+            let val gid = getOpt (#extensionGroup c, ~1)
+            in
+              case curOpt of
+                  NONE => lp (cs, SOME (gid, [stripGrp c]), accRev)
+                | SOME (g0, grpRev) =>
+                    if g0 = gid andalso gid >= 0 then
+                      lp (cs, SOME (g0, stripGrp c :: grpRev), accRev)
+                    else
+                      lp (cs, SOME (gid, [stripGrp c]), List.rev grpRev :: accRev)
+            end
+    in
+      lp (extComps, NONE, [])
+    end
+
+  fun stripTrailingZeroBits (bs as {bytes = _, unusedBits = _} : Asn1.bit_string) =
+    let
+      val tot = Asn1.bitLength bs
+      fun lastOne i =
+        if i < 0 then 0
+        else if Asn1.getBit (bs, i) then i + 1
+        else lastOne (i - 1)
+      val keep = lastOne (tot - 1)
+      val nBytes = (keep + 7) div 8
+      val unused = if keep = 0 then 0 else nBytes * 8 - keep
+      val arr = Word8Array.array (nBytes, 0wx00)
+      fun fill i =
+        if i >= keep then ()
+        else
+          (if Asn1.getBit (bs, i) then
+             let val bi = i div 8
+                 val mask = Word8.<< (0wx01, Word.fromInt (7 - (i mod 8)))
+             in Word8Array.update (arr, bi, Word8.orb (Word8Array.sub (arr, bi), mask)) end
+           else ();
+           fill (i + 1))
+      val () = fill 0
+    in {bytes = Word8Array.vector arr, unusedBits = unused} end
+
+  fun maskUnusedBits ({bytes, unusedBits} : Asn1.bit_string) =
+    let
+      val n = Word8Vector.length bytes
+      val () =
+        if unusedBits < 0 orelse unusedBits > 7 then
+          fail ("E_OER_BITSTR", "invalid BIT STRING unusedBits")
+        else if n = 0 andalso unusedBits <> 0 then
+          fail ("E_OER_BITSTR", "empty BIT STRING must have 0 unusedBits")
+        else ()
+    in
+      if n > 0 andalso unusedBits > 0 then
+        let
+          val mask = Word8.notb (Word8.- (Word8.<< (0wx01, Word.fromInt unusedBits), 0wx01))
+          val last = Word8.andb (Word8Vector.sub (bytes, n - 1), mask)
+          val arr = Word8Array.tabulate (n, fn i => if i = n - 1 then last else Word8Vector.sub (bytes, i))
+        in Word8Array.vector arr end
+      else bytes
+    end
+
+  fun checkZeroPadBits (raw : Word8Vector.vector, unused : int, code : string, msg : string) =
+    let val n = Word8Vector.length raw
+    in
+      if n > 0 andalso unused > 0 then
+        let
+          val mask = Word8.- (Word8.<< (0wx01, Word.fromInt unused), 0wx01)
+          val last = Word8Vector.sub (raw, n - 1)
+        in
+          if Word8.andb (last, mask) <> 0wx00 then fail (code, msg) else ()
+        end
+      else ()
     end
 
   (* OER CHOICE tag prefix (X.696 section 20). *)
@@ -217,15 +319,21 @@ struct
             let val i = !posRef
             in
               if i >= n then fail ("E_OER_EOF", "truncated OER long CHOICE tag")
-              else if octs > 16 then fail ("E_OER_TAG", "OER CHOICE tag too large")
+              else if octs >= 16 then fail ("E_OER_TAG", "OER CHOICE tag too large")
               else
                 let
                   val b = Word8Vector.sub (bv, i)
                   val () = posRef := i + 1
+                  val () =
+                    if octs = 0 andalso b = 0wx80 then
+                      fail ("E_OER_TAG_NONMIN", "non-minimal OER CHOICE tag with leading 0x80")
+                    else ()
                   val acc' = IntInf.+ (IntInf.* (acc, IntInf.fromInt 128),
                                        IntInf.fromInt (Word8.toInt (Word8.andb (b, 0wx7F))))
                 in
                   if Word8.andb (b, 0wx80) <> 0wx00 then lp acc' (octs + 1)
+                  else if IntInf.< (acc', IntInf.fromInt 63) then
+                    fail ("E_OER_TAG_NONMIN", "OER CHOICE tag < 63 encoded in long form")
                   else {tagClass = cls, constructed = false, number = acc'}
                 end
             end
@@ -263,24 +371,36 @@ struct
                    if IntInf.>= (value, zero) andalso IntInf.<= (value, IntInf.fromInt 127) then
                      ByteBuf.pushIntByte (buf, IntInf.toInt value)
                    else
-                     let val octs = Asn1Util.encodeIntInfTwos value
+                     let
+                       val octs = Asn1Util.encodeIntInfTwos value
+                       val nOcts = Word8Vector.length octs
+                       val () =
+                         if nOcts > 127 then fail ("E_OER_ENUM", "OER ENUMERATED exceeds 127 octets")
+                         else ()
                      in
-                       ByteBuf.pushByte (buf, Word8.orb (0wx80, Word8.fromInt (Word8Vector.length octs)));
+                       ByteBuf.pushByte (buf, Word8.orb (0wx80, Word8.fromInt nOcts));
                        ByteBuf.pushBytes (buf, octs)
                      end
                | _ => fail ("E_OER_TYPE", "expected VEnum"))
-        | P.TBitString _ =>
+        | P.TBitString {named} =>
             (case v of
                  T.VBitString bs =>
                    (case fixedSizeOpt (schema, ty0) of
-                        SOME _ => ByteBuf.pushBytes (buf, #bytes bs)
+                        SOME bits =>
+                          let
+                            val () =
+                              if Asn1.bitLength bs <> bits then
+                                fail ("E_OER_SIZE", "BIT STRING does not match fixed SIZE")
+                              else ()
+                          in ByteBuf.pushBytes (buf, maskUnusedBits bs) end
                       | NONE =>
                           let
-                            val raw = #bytes bs
+                            val bs' = if canonical andalso not (null named) then stripTrailingZeroBits bs else bs
+                            val raw = maskUnusedBits bs'
                             val len = Word8Vector.length raw + 1
                           in
                             writeLen (buf, len);
-                            ByteBuf.pushIntByte (buf, #unusedBits bs);
+                            ByteBuf.pushIntByte (buf, #unusedBits bs');
                             ByteBuf.pushBytes (buf, raw)
                           end)
                | _ => fail ("E_OER_TYPE", "expected VBitString"))
@@ -316,21 +436,27 @@ struct
                | _ => fail ("E_OER_TYPE", "expected VReal"))
         | P.TString tg =>
             let
-              val raw =
+              val (raw, charCountOpt) =
                 case v of
                     T.VString s =>
-                      if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then Asn1Strings.encodeBmp (s, Asn1Pos.emptySpan)
-                      else if Asn1Tag.sameIdentity (tg, Asn1Tag.universalStringTag) then Asn1Strings.encodeUniversal (s, Asn1Pos.emptySpan)
-                      else Byte.stringToBytes s
-                  | T.VRawString bv => bv
+                      let
+                        val b =
+                          if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then Asn1Strings.encodeBmp (s, Asn1Pos.emptySpan)
+                          else if Asn1Tag.sameIdentity (tg, Asn1Tag.universalStringTag) then Asn1Strings.encodeUniversal (s, Asn1Pos.emptySpan)
+                          else Byte.stringToBytes s
+                      in (b, SOME (Utf8.size s)) end
+                  | T.VRawString bv => (bv, NONE)
                   | _ => fail ("E_OER_TYPE", "expected string typed_value")
-              val isFixed =
-                case fixedSizeOpt (schema, ty0) of
-                    SOME _ => not (Asn1Tag.sameIdentity (tg, Asn1Tag.utf8StringTag))
-                  | NONE => false
             in
-              if isFixed then ByteBuf.pushBytes (buf, raw)
-              else (writeLen (buf, Word8Vector.length raw); ByteBuf.pushBytes (buf, raw))
+              case (fixedSizeOpt (schema, ty0), isKnownMultStringTag tg) of
+                  (SOME n, true) =>
+                    let
+                      val () =
+                        case charCountOpt of
+                            SOME cc => if cc <> n then fail ("E_OER_SIZE", "string does not match fixed SIZE") else ()
+                          | NONE => ()
+                    in ByteBuf.pushBytes (buf, raw) end
+                | _ => (writeLen (buf, Word8Vector.length raw); ByteBuf.pushBytes (buf, raw))
             end
         | P.TUtcTime =>
             (case v of T.VUtcTime u =>
@@ -342,6 +468,7 @@ struct
                let val b = Byte.stringToBytes (Asn1Time.formatGeneralizedTimeDer g)
                in writeLen (buf, Word8Vector.length b); ByteBuf.pushBytes (buf, b) end
                      | _ => fail ("E_OER_TYPE", "expected VGeneralizedTime"))
+        | P.TTime => (case v of T.VString s => let val b = Byte.stringToBytes s in writeLen (buf, Word8Vector.length b); ByteBuf.pushBytes (buf, b) end | _ => fail ("E_OER_TYPE", "expected VString for TIME"))
         | P.TDate => (case v of T.VDate d => let val b = Byte.stringToBytes (Asn1Time.formatDate d) in writeLen (buf, Word8Vector.length b); ByteBuf.pushBytes (buf, b) end | _ => fail ("E_OER_TYPE", "expected VDate"))
         | P.TTimeOfDay => (case v of T.VTimeOfDay t => let val b = Byte.stringToBytes (Asn1Time.formatTimeOfDay t) in writeLen (buf, Word8Vector.length b); ByteBuf.pushBytes (buf, b) end | _ => fail ("E_OER_TYPE", "expected VTimeOfDay"))
         | P.TDateTime => (case v of T.VDateTime p => let val b = Byte.stringToBytes (Asn1Time.formatDateTime p) in writeLen (buf, Word8Vector.length b); ByteBuf.pushBytes (buf, b) end | _ => fail ("E_OER_TYPE", "expected VDateTime"))
@@ -423,13 +550,24 @@ struct
                        SOME dv => T.equal (fv, T.schemaDefaultToTyped (schema, #typ c, dv))
                      | NONE => false)
               in if omit then NONE else SOME fv end
+      val extGroups = groupExtComps extComps
       val extEncoded =
-        List.map (fn c =>
-          case lookupPresent c of
-              NONE => NONE
-            | SOME fv =>
-                let val eb = ByteBuf.new 32
-                in encodeInto (canonical, schema, #typ c, fv, eb); SOME (ByteBuf.toVector eb) end) extComps
+        List.map (fn grp =>
+          case grp of
+              [c] =>
+                (case lookupPresent c of
+                     NONE => NONE
+                   | SOME fv =>
+                       let val eb = ByteBuf.new 32
+                       in encodeInto (canonical, schema, #typ c, fv, eb); SOME (ByteBuf.toVector eb) end)
+            | _ =>
+                if List.exists (fn c => isSome (lookupPresent c)) grp then
+                  let val eb = ByteBuf.new 32
+                  in
+                    encodeSeqOrSet (canonical, schema, false, grp, false, fields, [], eb);
+                    SOME (ByteBuf.toVector eb)
+                  end
+                else NONE) extGroups
         @ List.map SOME unknownExtensions
       val hasAnyExt = List.exists isSome extEncoded
       val optBits =
@@ -494,7 +632,7 @@ struct
   fun takeBytes (bv, posRef, k) =
     let
       val p = !posRef
-      val () = if k < 0 orelse p + k > Word8Vector.length bv then fail ("E_OER_EOF", "truncated OER payload") else ()
+      val () = if k < 0 orelse k > Word8Vector.length bv - p then fail ("E_OER_EOF", "truncated OER payload") else ()
       val () = posRef := p + k
     in Asn1Util.sliceBytes (bv, p, k) end
 
@@ -525,38 +663,82 @@ struct
                | SignedFixed w => T.VInt (Asn1Util.decodeIntInfTwosRaw (takeBytes (bv, posRef, w)))
                | UnsignedVar =>
                    let val l = readLen (canonical, maxLen, bv, posRef)
-                       val sl = takeBytes (bv, posRef, l)
                        val () = if l = 0 then fail ("E_OER_INT", "empty OER integer") else ()
+                       val sl = takeBytes (bv, posRef, l)
+                       val () =
+                         if canonical andalso l > 1 andalso Word8Vector.sub (sl, 0) = 0wx00 then
+                           fail ("E_COER_INT", "non-minimal COER unsigned integer with leading 0x00")
+                         else ()
                    in T.VInt (Asn1Util.decodeIntInfUnsigned sl) end
                | SignedVar =>
                    let val l = readLen (canonical, maxLen, bv, posRef)
+                       val () = if l = 0 then fail ("E_OER_INT", "empty OER integer") else ()
                        val sl = takeBytes (bv, posRef, l)
-                   in T.VInt (Asn1Util.decodeIntInfTwos (sl, Asn1Pos.emptySpan)) end)
-        | P.TEnumerated {root, extensions, ...} =>
+                   in
+                     if canonical then T.VInt (Asn1Util.decodeIntInfTwos (sl, Asn1Pos.emptySpan))
+                     else T.VInt (Asn1Util.decodeIntInfTwosRaw sl)
+                   end)
+        | P.TEnumerated {root, extensible, extensions} =>
             let
               val b0 = Word8Vector.sub (takeBytes (bv, posRef, 1), 0)
               val k =
                 if Word8.andb (b0, 0wx80) = 0wx00 then IntInf.fromInt (Word8.toInt b0)
                 else
-                  let val nOcts = Word8.toInt (Word8.andb (b0, 0wx7F))
-                      val sl = takeBytes (bv, posRef, nOcts)
-                  in Asn1Util.decodeIntInfTwos (sl, Asn1Pos.emptySpan) end
-              val nm = Option.map #name (List.find (fn n => #value n = k) (root @ extensions))
-            in T.VEnum {name = nm, value = k} end
-        | P.TBitString _ =>
+                  let
+                    val nOcts = Word8.toInt (Word8.andb (b0, 0wx7F))
+                    val () = if nOcts = 0 then fail ("E_OER_ENUM", "zero-length OER ENUMERATED") else ()
+                    val sl = takeBytes (bv, posRef, nOcts)
+                    val v = if canonical then Asn1Util.decodeIntInfTwos (sl, Asn1Pos.emptySpan)
+                            else Asn1Util.decodeIntInfTwosRaw sl
+                    val () =
+                      if canonical andalso IntInf.>= (v, zero) andalso IntInf.<= (v, IntInf.fromInt 127) then
+                        fail ("E_COER_ENUM", "COER ENUMERATED 0..127 must use short form")
+                      else ()
+                  in v end
+            in
+              case List.find (fn n => #value n = k) (root @ extensions) of
+                  SOME n => T.VEnum {name = SOME (#name n), value = k}
+                | NONE =>
+                    if extensible then T.VEnum {name = NONE, value = k}
+                    else fail ("E_OER_ENUM", "ENUMERATED value not in non-extensible schema")
+            end
+        | P.TBitString {named} =>
             (case fixedSizeOpt (schema, ty0) of
                  SOME bits =>
                    let val nBytes = (bits + 7) div 8
                        val unused = nBytes * 8 - bits
                        val raw = takeBytes (bv, posRef, nBytes)
+                       val () =
+                         if canonical then
+                           checkZeroPadBits (raw, unused, "E_COER_BITSTR_PAD",
+                                             "COER fixed BIT STRING trailing unused bits must be zero")
+                         else ()
                    in T.VBitString {bytes = raw, unusedBits = unused} end
                | NONE =>
                    let
                      val len = readLen (canonical, maxLen, bv, posRef)
                      val () = if len = 0 then fail ("E_OER_BITSTR", "empty variable OER BIT STRING") else ()
                      val unused = Word8.toInt (Word8Vector.sub (takeBytes (bv, posRef, 1), 0))
-                     val () = if unused > 7 then fail ("E_OER_BITSTR", "invalid OER BIT STRING unusedBits") else ()
+                     val () =
+                       if unused > 7 then fail ("E_OER_BITSTR", "invalid OER BIT STRING unusedBits")
+                       else if len = 1 andalso unused <> 0 then
+                         fail ("E_OER_BITSTR", "empty OER BIT STRING must have 0 unusedBits")
+                       else ()
                      val raw = takeBytes (bv, posRef, len - 1)
+                     val () =
+                       if canonical then
+                         (checkZeroPadBits (raw, unused, "E_COER_BITSTR_PAD",
+                                            "COER BIT STRING trailing unused bits must be zero");
+                          if not (null named) then
+                            let val bs = {bytes = raw, unusedBits = unused}
+                                val bl = Asn1.bitLength bs
+                            in
+                              if bl > 0 andalso not (Asn1.getBit (bs, bl - 1)) then
+                                fail ("E_COER_NAMEDBITS", "COER NamedBitList BIT STRING must strip trailing zero bits")
+                              else ()
+                            end
+                          else ())
+                       else ()
                    in T.VBitString {bytes = raw, unusedBits = unused} end)
         | P.TOctetString =>
             (case fixedSizeOpt (schema, ty0) of
@@ -579,23 +761,34 @@ struct
         | P.TString tg =>
             let
               val raw =
-                case fixedSizeOpt (schema, ty0) of
-                    SOME n =>
-                      if Asn1Tag.sameIdentity (tg, Asn1Tag.utf8StringTag) then
-                        takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef))
-                      else if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then takeBytes (bv, posRef, n * 2)
+                case (fixedSizeOpt (schema, ty0), isKnownMultStringTag tg) of
+                    (SOME n, true) =>
+                      if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then takeBytes (bv, posRef, n * 2)
                       else if Asn1Tag.sameIdentity (tg, Asn1Tag.universalStringTag) then takeBytes (bv, posRef, n * 4)
                       else takeBytes (bv, posRef, n)
-                  | NONE => takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef))
+                  | _ => takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef))
+              val strict = Asn1Config.strictStringsOf cfg
+              val sp = Asn1Pos.emptySpan
             in
-              if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then T.VString (Asn1Strings.decodeBmp (raw, Asn1Pos.emptySpan))
-              else if Asn1Tag.sameIdentity (tg, Asn1Tag.universalStringTag) then T.VString (Asn1Strings.decodeUniversal (raw, Asn1Pos.emptySpan))
-              else T.VString (Byte.bytesToString raw)
+              if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then T.VString (Asn1Strings.decodeBmp (raw, sp))
+              else if Asn1Tag.sameIdentity (tg, Asn1Tag.universalStringTag) then T.VString (Asn1Strings.decodeUniversal (raw, sp))
+              else
+                let val s = Byte.bytesToString raw
+                in
+                  if not strict then T.VString s
+                  else if Asn1Tag.sameIdentity (tg, Asn1Tag.utf8StringTag) then T.VString (Asn1Strings.validateUtf8 (s, sp))
+                  else if Asn1Tag.sameIdentity (tg, Asn1Tag.numericStringTag) then T.VString (Asn1Strings.validateNumeric (s, sp))
+                  else if Asn1Tag.sameIdentity (tg, Asn1Tag.printableStringTag) then T.VString (Asn1Strings.validatePrintable (s, sp))
+                  else if Asn1Tag.sameIdentity (tg, Asn1Tag.ia5StringTag) then T.VString (Asn1Strings.validateIA5 (s, sp))
+                  else if Asn1Tag.sameIdentity (tg, Asn1Tag.visibleStringTag) then T.VString (Asn1Strings.validateVisible (s, sp))
+                  else T.VString s
+                end
             end
         | P.TUtcTime =>
             T.VUtcTime (Asn1Time.parseUtcTime cfg (Byte.bytesToString (takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef)))))
         | P.TGeneralizedTime =>
             T.VGeneralizedTime (Asn1Time.parseGeneralizedTime cfg (Byte.bytesToString (takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef)))))
+        | P.TTime => T.VString (Byte.bytesToString (takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef))))
         | P.TDate => T.VDate (Asn1Time.parseDate (Byte.bytesToString (takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef)))))
         | P.TTimeOfDay => T.VTimeOfDay (Asn1Time.parseTimeOfDay (Byte.bytesToString (takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef)))))
         | P.TDateTime => T.VDateTime (Asn1Time.parseDateTime (Byte.bytesToString (takeBytes (bv, posRef, readLen (canonical, maxLen, bv, posRef)))))
@@ -615,9 +808,23 @@ struct
         | P.TSetOf {elemType, ...} =>
             let
               val cnt = readQuantity (canonical, maxCh, bv, posRef)
-              fun lp 0 acc = T.VSetOf (List.rev acc)
-                | lp k acc = lp (k - 1) (decodeFrom (cfg, canonical, schema, elemType, bv, posRef, depth + 1) :: acc)
-            in lp cnt [] end
+              fun lp (0, _, acc) = T.VSetOf (List.rev acc)
+                | lp (k, prevSliceOpt, acc) =
+                    let
+                      val startP = !posRef
+                      val elem = decodeFrom (cfg, canonical, schema, elemType, bv, posRef, depth + 1)
+                      val curSlice = Asn1Util.sliceBytes (bv, startP, !posRef - startP)
+                      val () =
+                        if canonical then
+                          case prevSliceOpt of
+                              SOME prev =>
+                                if Asn1Util.compareBytes (prev, curSlice) = GREATER then
+                                  fail ("E_COER_SETOF_ORDER", "COER SET OF elements not in canonical ascending byte order")
+                                else ()
+                            | NONE => ()
+                        else ()
+                    in lp (k - 1, SOME curSlice, elem :: acc) end
+            in lp (cnt, NONE, []) end
         | P.TChoice {alternatives, ...} =>
             let val tg = readOerTag (bv, posRef)
             in
@@ -629,8 +836,12 @@ struct
                         val extLen = readLen (canonical, maxLen, bv, posRef)
                         val extRaw = takeBytes (bv, posRef, extLen)
                         val subPos = ref 0
-                      in T.VChoice {alternative = #name a,
-                                    value = decodeFrom (cfg, canonical, schema, #typ a, extRaw, subPos, depth + 1)} end
+                        val innerV = decodeFrom (cfg, canonical, schema, #typ a, extRaw, subPos, depth + 1)
+                        val () =
+                          if !subPos <> Word8Vector.length extRaw then
+                            fail ("E_OER_TRAILING", "trailing bytes inside OER CHOICE extension open type")
+                          else ()
+                      in T.VChoice {alternative = #name a, value = innerV} end
                     else
                       T.VChoice {alternative = #name a,
                                  value = decodeFrom (cfg, canonical, schema, #typ a, bv, posRef, depth + 1)}
@@ -643,6 +854,7 @@ struct
   and decodeSeqOrSet (cfg, canonical, schema, isSet, components, extensible, bv, posRef, depth) =
     let
       val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
+      val maxCh = #maxChildren (Asn1Config.limitsOf cfg)
       val rootComps0 = List.filter (fn c => not (isSome (#extensionGroup c))) components
       val rootComps =
         if isSet then
@@ -651,9 +863,16 @@ struct
                                       T.canonicalTagOf (schema, #typ b))) rootComps0
         else rootComps0
       val extComps = List.filter (fn c => isSome (#extensionGroup c)) components
+      val extGroups = groupExtComps extComps
       val optCount = length (List.filter (fn c => #optional c orelse isSome (#defaultVal c)) rootComps)
       val totalBits = (if extensible then 1 else 0) + optCount
-      val preBytes = if totalBits = 0 then Word8Vector.fromList [] else takeBytes (bv, posRef, (totalBits + 7) div 8)
+      val preLen = (totalBits + 7) div 8
+      val preBytes = if totalBits = 0 then Word8Vector.fromList [] else takeBytes (bv, posRef, preLen)
+      val () =
+        if canonical andalso totalBits > 0 then
+          checkZeroPadBits (preBytes, preLen * 8 - totalBits, "E_COER_PREAMBLE_PAD",
+                            "COER SEQUENCE/SET preamble padding bits must be zero")
+        else ()
       fun preBit i =
         let val b = Word8Vector.sub (preBytes, i div 8)
         in Word8.andb (Word8.>> (b, Word.fromInt (7 - (i mod 8))), 0wx01) <> 0wx00 end
@@ -667,7 +886,18 @@ struct
                 val () = bitIdx := !bitIdx + 1
               in
                 if present then
-                  let val fv = decodeFrom (cfg, canonical, schema, #typ c, bv, posRef, depth + 1)
+                  let
+                    val fv = decodeFrom (cfg, canonical, schema, #typ c, bv, posRef, depth + 1)
+                    val () =
+                      if canonical then
+                        case #defaultVal c of
+                            SOME dv =>
+                              if T.equal (fv, T.schemaDefaultToTyped (schema, #typ c, dv)) then
+                                fail ("E_COER_DEFAULT_PRESENT",
+                                      "COER forbids explicitly encoding DEFAULT value for '" ^ #name c ^ "'")
+                              else ()
+                          | NONE => ()
+                      else ()
                   in readRoots (cs, (#name c, fv) :: accRev) end
                 else
                   case #defaultVal c of
@@ -685,28 +915,56 @@ struct
             val bmLen = readLen (canonical, maxLen, bv, posRef)
             val () = if bmLen = 0 then fail ("E_OER_EXT", "empty OER extension bitmap") else ()
             val unused = Word8.toInt (Word8Vector.sub (takeBytes (bv, posRef, 1), 0))
+            val () =
+              if unused > 7 then fail ("E_OER_EXT", "invalid OER extension bitmap unusedBits")
+              else if bmLen = 1 andalso unused <> 0 then
+                fail ("E_OER_EXT", "empty OER extension bitmap must have 0 unusedBits")
+              else ()
             val bmBytes = takeBytes (bv, posRef, bmLen - 1)
+            val () =
+              if canonical then
+                checkZeroPadBits (bmBytes, unused, "E_COER_EXT_PAD",
+                                  "COER extension bitmap padding bits must be zero")
+              else ()
             val nBits = (bmLen - 1) * 8 - unused
+            val () =
+              case maxCh of
+                  SOME lim => if nBits > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_CHILDREN", "OER extension bitmap exceeds maxChildren") else ()
+                | NONE => ()
             fun extBit i =
               let val b = Word8Vector.sub (bmBytes, i div 8)
               in Word8.andb (Word8.>> (b, Word.fromInt (7 - (i mod 8))), 0wx01) <> 0wx00 end
-            fun readExts (i, comps, fRev, uRev) =
+            fun readExts (i, grps, fRev, uRev) =
               if i >= nBits then (List.rev fRev, List.rev uRev)
               else if not (extBit i) then
-                readExts (i + 1, case comps of [] => [] | _ :: cs => cs, fRev, uRev)
+                readExts (i + 1, case grps of [] => [] | _ :: gs => gs, fRev, uRev)
               else
                 let
                   val rawLen = readLen (canonical, maxLen, bv, posRef)
                   val raw = takeBytes (bv, posRef, rawLen)
                 in
-                  case comps of
-                      c :: cs =>
-                        let val subPos = ref 0
-                            val fv = decodeFrom (cfg, canonical, schema, #typ c, raw, subPos, depth + 1)
-                        in readExts (i + 1, cs, (#name c, fv) :: fRev, uRev) end
+                  case grps of
+                      [c] :: gs =>
+                        let
+                          val subPos = ref 0
+                          val fv = decodeFrom (cfg, canonical, schema, #typ c, raw, subPos, depth + 1)
+                          val () =
+                            if !subPos <> Word8Vector.length raw then
+                              fail ("E_OER_TRAILING", "trailing bytes inside OER extension open type")
+                            else ()
+                        in readExts (i + 1, gs, (#name c, fv) :: fRev, uRev) end
+                    | grp :: gs =>
+                        let
+                          val subPos = ref 0
+                          val (gFlds, _) = decodeSeqOrSet (cfg, canonical, schema, false, grp, false, raw, subPos, depth + 1)
+                          val () =
+                            if !subPos <> Word8Vector.length raw then
+                              fail ("E_OER_TRAILING", "trailing bytes inside OER extension group open type")
+                            else ()
+                        in readExts (i + 1, gs, List.revAppend (gFlds, fRev), uRev) end
                     | [] => readExts (i + 1, [], fRev, raw :: uRev)
                 end
-          in readExts (0, extComps, [], []) end
+          in readExts (0, extGroups, [], []) end
     in
       (rootFields @ extFields, unkExts)
     end

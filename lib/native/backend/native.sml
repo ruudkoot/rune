@@ -35,14 +35,14 @@ struct
   structure EmitX64 = NativeEmitFn (NativeX64)
   val x86_64 : (SelectX64.env, NativeX64.fixup) machine =
     {select = SelectX64.selectFunc, spills = SelectX64.spills,
-     fresh = fn () => (EmitX64.helpers := []; EmitX64.reals := []),
+     fresh = EmitX64.fresh,
      emit = EmitX64.emitFunc, layout = EmitX64.layout, maxResultRegs = NativeX64.maxResultRegs,
      maxFrame = NativeX64.maxFrame, oddLandings = NativeX64.oddLandings, flag = 0}
   structure SelectA64 = NativeSelectFn (NativeA64)
   structure EmitA64 = NativeEmitFn (NativeA64)
   val aarch64 : (SelectA64.env, NativeA64.fixup) machine =
     {select = SelectA64.selectFunc, spills = SelectA64.spills,
-     fresh = fn () => (EmitA64.helpers := []; EmitA64.reals := []),
+     fresh = EmitA64.fresh,
      emit = EmitA64.emitFunc, layout = EmitA64.layout, maxResultRegs = NativeA64.maxResultRegs,
      maxFrame = NativeA64.maxFrame, oddLandings = NativeA64.oddLandings, flag = 4}
 
@@ -81,10 +81,13 @@ struct
       val parent = Array.tabulate (nf, fn i => i)
       fun find i = let val p = Array.sub (parent, i)
                    in if p = i then i else let val r = find p in Array.update (parent, i, r); r end end
-      fun union (a, b) = if a >= nf orelse b >= nf then ()
-                         else let val ra = find a val rb = find b in if ra = rb then () else Array.update (parent, ra, rb) end
-      val width = Array.array (nf, 0)
       val ctail = Array.array (nf, false)
+      fun union (a, b) =
+        if a < nf andalso b >= nf then Array.update (ctail, a, true)
+        else if b < nf andalso a >= nf then Array.update (ctail, b, true)
+        else if a >= nf orelse b >= nf then ()
+        else let val ra = find a val rb = find b in if ra = rb then () else Array.update (parent, ra, rb) end
+      val width = Array.array (nf, 0)
       val calls = ref []
       fun widen (g, k) = if g < nf andalso k > Array.sub (width, g) then Array.update (width, g, k) else ()
       fun func ({id, blocks, ...} : L.func) =
@@ -360,11 +363,12 @@ struct
   fun sourceOf (info : progInfo, code : Code.program, placed : (int * 'fixup fnOut) list) () : NativeObject.source =
     let
       val files : string list ref = ref []
+      val nfiles = ref 0
       val index = ref StringMap.empty
       fun fileOf name =
         case StringMap.find (!index, name) of
           SOME k => k
-        | NONE => (files := name :: !files; index := StringMap.insert (!index, name, List.length (!files)); List.length (!files))
+        | NONE => (files := name :: !files; nfiles := !nfiles + 1; index := StringMap.insert (!index, name, !nfiles); !nfiles)
       fun place (NONE : L.pos option) = (1, 0, 0)
         | place (SOME (sp, _)) =
             case Source.lineColOf sp of

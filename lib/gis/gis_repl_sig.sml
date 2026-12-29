@@ -1,6 +1,9 @@
 (* REPL display options and automatic `Compiler.addPrettyPrinter` hooks for
-   `GeoGeom.geom`, `Crs.t`, `Proj.t`, `Proj.shift_grid`, `GeoPrepared.t`,
-   `S2Cell.t`, `H3.t`, `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`.
+   `lib/gis` geometries, CRSs, projections, grids, cells, and spatial indices.
+
+   Pretty-printers are registered for `GeoGeom.geom`, `Crs.t`, `Proj.t`,
+   `Proj.shift_grid`, `GeoPrepared.t`, `S2Cell.t`, `H3.t`, `'a GeoIndex.t`,
+   and `'a GeoIndex.sphere_index`.
 
    When `lib/gis` is loaded in `rune-repl`, `GisRepl` automatically installs
    custom pretty-printers via `PrettyRepl`. In batch programs compiled by `rune`,

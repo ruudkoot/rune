@@ -139,9 +139,18 @@ struct
                   if len <= 24 then wordAcc := wordStr :: !wordAcc
                   else ()
                 val () =
-                  Vector.app (fn (c, cs) =>
-                    if c >= 128 then addNonAscii (cs, 1.0) else ())
-                  (Vector.tabulate (len, fn k => (Vector.sub (tokCps, k), Vector.sub (tokStrs, k))))
+                  let
+                    fun scanNonAscii k =
+                      if k >= len then ()
+                      else (
+                        if Vector.sub (tokCps, k) >= 128 then
+                          addNonAscii (Vector.sub (tokStrs, k), 1.0)
+                        else ();
+                        scanNonAscii (k + 1)
+                      )
+                  in
+                    scanNonAscii 0
+                  end
                 val () =
                   if isUnspaced then
                     let
@@ -742,24 +751,28 @@ struct
 
           val classified = classifyWindows (rawWindows, [])
 
-          (* Step 5: merge consecutive windows with identical iso639_1 and script *)
+          (* Step 5: coalesce consecutive windows with identical iso639_1 and script,
+             re-scoring each merged span once in O(n) total time. *)
           fun mergeSame ([], acc) = List.rev acc
             | mergeSame ((bLo, bHi, pred) :: rest, []) =
-                mergeSame (rest, [(bLo, bHi, pred)])
-            | mergeSame ((bLo, bHi, pred) :: rest, (pLo, pHi, pPred) :: accTail) =
+                mergeSame (rest, [(bLo, bHi, pred, false)])
+            | mergeSame ((bLo, bHi, pred) :: rest, (pLo, pHi, pPred, wasMerged) :: accTail) =
                 if #iso639_1 pred = #iso639_1 pPred andalso #script pred = #script pPred then
-                  let
-                    val mergedSub = String.substring (s, pLo, bHi - pLo)
-                    val mergedPred = Option.getOpt (detect det mergedSub, pPred)
-                  in
-                    mergeSame (rest, (pLo, bHi, mergedPred) :: accTail)
-                  end
+                  mergeSame (rest, (pLo, bHi, pPred, true) :: accTail)
                 else
-                  mergeSame (rest, (bLo, bHi, pred) :: (pLo, pHi, pPred) :: accTail)
+                  mergeSame (rest, (bLo, bHi, pred, false) :: (pLo, pHi, pPred, wasMerged) :: accTail)
 
           val merged = mergeSame (classified, [])
         in
-          List.map (fn (lo, hi, pred) => (NlpSpan.byteSpan (lo, hi), pred)) merged
+          List.map (fn (lo, hi, pred, wasMerged) =>
+            let
+              val finalPred =
+                if wasMerged then
+                  Option.getOpt (detect det (String.substring (s, lo, hi - lo)), pred)
+                else pred
+            in
+              (NlpSpan.byteSpan (lo, hi), finalPred)
+            end) merged
         end
     end
 

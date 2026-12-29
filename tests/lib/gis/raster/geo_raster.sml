@@ -220,12 +220,60 @@ struct
            geotransform = GR.identityGeotransform, crs = NONE, noData = NONE
          } (fn _ => 0.0)))
 
+  fun testHardeningAndEdgeCases () =
+    let
+      val tinyGt = GR.northUpGeotransform {
+        originX = 0.0, originY = 0.0, pixelWidth = 1.0e~20, pixelHeightAbs = 1.0e~20
+      }
+      val (cTiny, rTiny) = GR.worldToPixel tinyGt (3.0e~20, ~4.0e~20)
+      val rU32 = GR.tabulate {
+        width = 2, height = 2, bandCount = 1, bandType = GR.U32,
+        geotransform = GR.identityGeotransform, crs = NONE, noData = NONE
+      } (fn (_, x, y) => if x = 0 andalso y = 0 then 3000000001.0 else 42.0)
+      val rU32Set = GR.setSample (rU32, 0, 1, 1, 99.0)
+      val bgraImg = Image.fromBytes {
+        width = 2, height = 1, layout = Image.Bgra8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated,
+        bytes = Word8Vector.fromList [0w10, 0w20, 0w30, 0w255, 0w40, 0w50, 0w60, 0w128]
+      }
+      val rBgra = GR.fromImage {
+        image = bgraImg, geotransform = GR.identityGeotransform, crs = NONE, noData = NONE
+      }
+      val rBase = GR.constant {
+        width = 2, height = 2, bandCount = 1, bandType = GR.F32,
+        geotransform = GR.identityGeotransform, crs = NONE, noData = NONE, value = 1.0
+      }
+      val nanMeta : GR.band_meta = {
+        name = NONE, noData = NONE, scale = 0.0 / 0.0, offset = 0.0, unit = NONE
+      }
+      val infMeta : GR.band_meta = {
+        name = NONE, noData = NONE, scale = 1.0, offset = Real.posInf, unit = NONE
+      }
+    in
+      check ("unrotated worldToPixel handles tiny pixel spacing without det underflow",
+        approx (cTiny, 3.0, 1.0e~9) andalso approx (rTiny, 4.0, 1.0e~9));
+      check ("setSample preserves untouched U32 pixel and updates target",
+        approx (GR.getSample (rU32Set, 0, 0, 0), 3000000001.0, 0.5)
+        andalso Real.== (GR.getSample (rU32Set, 0, 1, 1), 99.0));
+      check ("fromImage Bgra8 decodes RGBA channel order in single pass",
+        GR.bandCount rBgra = 4
+        andalso Real.== (GR.getSample (rBgra, 0, 0, 0), 30.0)
+        andalso Real.== (GR.getSample (rBgra, 1, 0, 0), 20.0)
+        andalso Real.== (GR.getSample (rBgra, 2, 0, 0), 10.0)
+        andalso Real.== (GR.getSample (rBgra, 3, 1, 0), 128.0));
+      raises ("withBandMeta rejects NaN scale", isErr E.InvalidGeometry,
+        fn () => GR.withBandMeta (0, nanMeta) rBase);
+      raises ("withBandMeta rejects Inf offset", isErr E.InvalidGeometry,
+        fn () => GR.withBandMeta (0, infMeta) rBase)
+    end
+
   val tests =
     Test.describe "gis/raster/geo_raster"
       [Test.it "all-band-types-and-n-bands" testAllBandTypesAndNBands,
        Test.it "affine-geotransform-and-bounds" testAffineGeotransformAndBounds,
        Test.it "overviews-and-image-bridges" testOverviewsAndImageBridges,
-       Test.it "pre-allocation-limits" testPreAllocationLimits]
+       Test.it "pre-allocation-limits" testPreAllocationLimits,
+       Test.it "hardening-and-edge-cases" testHardeningAndEdgeCases]
 end
 
 structure GisRasterGeoRasterTestsMain =

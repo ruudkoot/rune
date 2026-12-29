@@ -122,9 +122,12 @@ struct
     in ByteBuf.toVector buf end
 
   fun huffmanDecode {maxOut : int} (src : Word8Vector.vector) : Word8Vector.vector =
+    if maxOut < 0 then
+      HttpError.fail (HttpError.LimitExceeded, "HPACK-HUFF-LIMIT", "negative maxOut")
+    else
     let
       val n = Word8Vector.length src
-      val out = ByteBuf.new (Int.min (maxOut, n * 2))
+      val out = ByteBuf.new (Int.max (0, Int.min (maxOut, n * 2)))
       fun walk (byteIdx, bitIdx, node, depth, allOnes) =
         if byteIdx >= n then
           (* RFC 7541 s.5.2: trailing padding must be <= 7 bits and all 1s *)
@@ -157,6 +160,10 @@ struct
 
   fun pushPrefixInt (buf : ByteBuf.t, prefixBits : int, firstByteMask : Word8.word, value : int) : unit =
     let
+      val () =
+        if prefixBits < 1 orelse prefixBits > 8 orelse value < 0 then
+          HttpError.fail (HttpError.HpackError, "HPACK-INT-ARG", "invalid HPACK prefix integer arguments")
+        else ()
       val maxPrefix = Word.toInt (Word.- (Word.<< (0w1, Word.fromInt prefixBits), 0w1))
     in
       if value < maxPrefix then
@@ -173,9 +180,16 @@ struct
     end
 
   fun decodePrefixInt (v : Word8Vector.vector, off : int, prefixBits : int) : int * int =
-    let val total = Word8Vector.length v
+    let
+      val () =
+        if prefixBits < 1 orelse prefixBits > 8 then
+          HttpError.fail (HttpError.HpackError, "HPACK-INT-PREFIX", "invalid HPACK prefix bit width")
+        else ()
+      val total = Word8Vector.length v
+      val maxIntBound = IntInf.fromInt 536870911
+      val i128 = IntInf.fromInt 128
     in
-      if off >= total then HttpError.fail (HttpError.HpackError, "HPACK-INT-EOF", "truncated HPACK integer")
+      if off < 0 orelse off >= total then HttpError.fail (HttpError.HpackError, "HPACK-INT-EOF", "truncated HPACK integer")
       else
         let
           val maxPrefix = Word.toInt (Word.- (Word.<< (0w1, Word.fromInt prefixBits), 0w1))
@@ -184,21 +198,21 @@ struct
           if first < maxPrefix then (first, off + 1)
           else
             let
-              fun lp (pos, acc, mult, steps) =
+              fun lp (pos, acc : IntInf.int, mult : IntInf.int, steps : int) =
                 if pos >= total then HttpError.fail (HttpError.HpackError, "HPACK-INT-EOF", "truncated multi-byte HPACK integer")
                 else if steps > 5 then HttpError.fail (HttpError.HpackError, "HPACK-INT-OVERFLOW", "HPACK integer overflow")
                 else
                   let
                     val b = Word8.toInt (Word8Vector.sub (v, pos))
-                    val add = (b mod 128) * mult
-                    val nextAcc = acc + add
+                    val add = IntInf.* (IntInf.fromInt (b mod 128), mult)
+                    val nextAcc = IntInf.+ (acc, add)
                   in
-                    if nextAcc > 536870911 then
+                    if IntInf.> (nextAcc, maxIntBound) then
                       HttpError.fail (HttpError.HpackError, "HPACK-INT-OVERFLOW", "HPACK integer exceeds bound")
-                    else if b >= 128 then lp (pos + 1, nextAcc, mult * 128, steps + 1)
-                    else (nextAcc, pos + 1)
+                    else if b >= 128 then lp (pos + 1, nextAcc, IntInf.* (mult, i128), steps + 1)
+                    else (IntInf.toInt nextAcc, pos + 1)
                   end
-            in lp (off + 1, first, 1, 0) end
+            in lp (off + 1, IntInf.fromInt first, IntInf.fromInt 1, 0) end
         end
     end
 
@@ -282,14 +296,14 @@ struct
 
   fun evictToFit (dt : dyn_table, target : int) =
     let
-      fun trimRev ([], sz, acc) = (acc, sz)
-        | trimRev ((e :: rest), sz, acc) =
-            if sz <= target then (List.rev (e :: rest) @ acc, sz)
-            else trimRev (rest, sz - entrySize e, acc)
+      fun trimRev ([], sz) = ([], sz)
+        | trimRev ((e :: rest), sz) =
+            if sz <= target then (List.rev (e :: rest), sz)
+            else trimRev (rest, sz - entrySize e)
     in
       if !(#size dt) <= target then ()
       else
-        let val (kept, newSz) = trimRev (List.rev (!(#entries dt)), !(#size dt), [])
+        let val (kept, newSz) = trimRev (List.rev (!(#entries dt)), !(#size dt))
         in #entries dt := kept; #size dt := newSz end
     end
 
@@ -316,19 +330,28 @@ struct
   type encoder = {
     dyn : dyn_table,
     useHuffman : bool,
-    pendingSizeUpdate : int option ref
+    pendingMinSize : int option ref,
+    pendingFinalSize : int option ref
   }
 
   fun newEncoder {maxTableSize, useHuffman} : encoder = {
-    dyn = newDyn maxTableSize,
+    dyn = newDyn (Int.max (0, maxTableSize)),
     useHuffman = useHuffman,
-    pendingSizeUpdate = ref NONE
+    pendingMinSize = ref NONE,
+    pendingFinalSize = ref NONE
   }
 
   fun setEncoderMaxTableSize (enc : encoder, newMax : int) =
-    (#maxSize (#dyn enc) := newMax;
-     evictToFit (#dyn enc, newMax);
-     #pendingSizeUpdate enc := SOME newMax)
+    let val sz = Int.max (0, newMax)
+    in
+      #maxSize (#dyn enc) := sz;
+      evictToFit (#dyn enc, sz);
+      #pendingMinSize enc :=
+        (case !(#pendingMinSize enc) of
+           NONE => SOME sz
+         | SOME m => SOME (Int.min (m, sz)));
+      #pendingFinalSize enc := SOME sz
+    end
 
   fun pushString (buf : ByteBuf.t, useHuff : bool, s : string) =
     let
@@ -348,7 +371,7 @@ struct
     end
 
   fun isSensitiveName (k : string) =
-    k = "authorization" orelse k = "proxy-authorization" orelse k = "set-cookie"
+    k = "authorization" orelse k = "proxy-authorization" orelse k = "cookie" orelse k = "set-cookie"
 
   fun findMatch (dt : dyn_table, name : string, value : string) : (int * bool) option =
     let
@@ -378,9 +401,17 @@ struct
     let
       val buf = ByteBuf.new 256
       val () =
-        case !(#pendingSizeUpdate enc) of
-          NONE => ()
-        | SOME sz => (#pendingSizeUpdate enc := NONE; pushPrefixInt (buf, 5, 0wx20, sz))
+        case (!(#pendingMinSize enc), !(#pendingFinalSize enc)) of
+          (SOME minSz, SOME finSz) =>
+            (#pendingMinSize enc := NONE;
+             #pendingFinalSize enc := NONE;
+             if minSz < finSz then pushPrefixInt (buf, 5, 0wx20, minSz) else ();
+             pushPrefixInt (buf, 5, 0wx20, finSz))
+        | (_, SOME finSz) =>
+            (#pendingMinSize enc := NONE;
+             #pendingFinalSize enc := NONE;
+             pushPrefixInt (buf, 5, 0wx20, finSz))
+        | _ => ()
       val () = List.app (fn {name, value, sensitive} =>
         let val sens = sensitive orelse isSensitiveName name
         in
@@ -431,7 +462,7 @@ struct
   }
 
   fun setDecoderMaxTableSize (dec : decoder, newMax : int) =
-    let val cap = Int.min (newMax, #maxHpackTableSize (#limits dec))
+    let val cap = Int.min (Int.max (0, newMax), #maxHpackTableSize (#limits dec))
     in
       #maxAllowedTableSize dec := cap;
       if !(#maxSize (#dyn dec)) > cap then
@@ -440,7 +471,10 @@ struct
     end
 
   fun decodeString (v : Word8Vector.vector, off : int, maxOut : int) : string * int =
-    if off >= Word8Vector.length v then HttpError.fail (HttpError.HpackError, "HPACK-STR-EOF", "truncated HPACK string")
+    if maxOut < 0 then
+      HttpError.fail (HttpError.LimitExceeded, "HPACK-STR-LIMIT", "HPACK header byte cap exceeded")
+    else if off >= Word8Vector.length v then
+      HttpError.fail (HttpError.HpackError, "HPACK-STR-EOF", "truncated HPACK string")
     else
       let
         val isHuff = Word8.toInt (Word8Vector.sub (v, off)) >= 128
@@ -457,12 +491,14 @@ struct
           in (Byte.bytesToString decoded, p1 + len) end
       end
 
+  val maxSizeUpdatesPerBlock = 8
+
   fun decode (dec : decoder, block : Word8Vector.vector) : (string * string) list =
     let
       val total = Word8Vector.length block
       val maxCnt = #maxHeaderCount (#limits dec)
       val maxBytes = #maxHeaderBytes (#limits dec)
-      fun lp (off, allowSizeUpd, cnt, bytesAcc, acc) =
+      fun lp (off, allowSizeUpd, sizeUpds, cnt, bytesAcc, acc) =
         if off >= total then List.rev acc
         else
           let
@@ -474,8 +510,27 @@ struct
               in
                 if nc > maxCnt orelse nb > maxBytes then
                   HttpError.fail (HttpError.LimitExceeded, "HPACK-HDR-LIMIT", "decoded HPACK headers exceed limit")
-                else lp (nextOff, false, nc, nb, (k, v) :: acc)
+                else lp (nextOff, false, sizeUpds, nc, nb, (k, v) :: acc)
               end
+            fun decodeLiteral (idx, p1, doInsert) =
+              let
+                val remForPair = maxBytes - bytesAcc - 32
+                val () =
+                  if cnt + 1 > maxCnt orelse remForPair < 0 then
+                    HttpError.fail (HttpError.LimitExceeded, "HPACK-HDR-LIMIT", "decoded HPACK headers exceed limit")
+                  else ()
+                val (k, p2) =
+                  if idx = 0 then decodeString (block, p1, remForPair)
+                  else
+                    let val kn = #1 (lookupIndex (#dyn dec, idx))
+                    in
+                      if String.size kn > remForPair then
+                        HttpError.fail (HttpError.LimitExceeded, "HPACK-HDR-LIMIT", "decoded HPACK header name exceeds limit")
+                      else (kn, p1)
+                    end
+                val (v, p3) = decodeString (block, p2, remForPair - String.size k)
+                val () = if doInsert then insertDyn (#dyn dec, k, v) else ()
+              in emitPair (k, v, p3) end
           in
             if b >= 128 then
               (* 1xxxxxxx: Indexed Header Field *)
@@ -485,17 +540,14 @@ struct
               in emitPair (k, v, p1) end
             else if b >= 64 then
               (* 01xxxxxx: Literal Header Field with Incremental Indexing *)
-              let
-                val (idx, p1) = decodePrefixInt (block, off, 6)
-                val remB = Int.max (1, maxBytes - bytesAcc)
-                val (k, p2) = if idx = 0 then decodeString (block, p1, remB) else (#1 (lookupIndex (#dyn dec, idx)), p1)
-                val (v, p3) = decodeString (block, p2, remB)
-                val () = insertDyn (#dyn dec, k, v)
-              in emitPair (k, v, p3) end
+              let val (idx, p1) = decodePrefixInt (block, off, 6)
+              in decodeLiteral (idx, p1, true) end
             else if b >= 32 then
               (* 001xxxxx: Dynamic Table Size Update (ONLY allowed at start of header block!) *)
               if not allowSizeUpd then
                 HttpError.fail (HttpError.HpackError, "HPACK-SIZE-POS", "HPACK dynamic table size update after header field")
+              else if sizeUpds >= maxSizeUpdatesPerBlock then
+                HttpError.fail (HttpError.HpackError, "HPACK-SIZE-FLOOD", "too many consecutive HPACK dynamic table size updates")
               else
                 let val (newSz, p1) = decodePrefixInt (block, off, 5)
                 in
@@ -504,16 +556,12 @@ struct
                   else
                     (#maxSize (#dyn dec) := newSz;
                      evictToFit (#dyn dec, newSz);
-                     lp (p1, true, cnt, bytesAcc, acc))
+                     lp (p1, true, sizeUpds + 1, cnt, bytesAcc, acc))
                 end
             else
               (* 0000xxxx (Without Indexing) or 0001xxxx (Never Indexed) *)
-              let
-                val (idx, p1) = decodePrefixInt (block, off, 4)
-                val remB = Int.max (1, maxBytes - bytesAcc)
-                val (k, p2) = if idx = 0 then decodeString (block, p1, remB) else (#1 (lookupIndex (#dyn dec, idx)), p1)
-                val (v, p3) = decodeString (block, p2, remB)
-              in emitPair (k, v, p3) end
+              let val (idx, p1) = decodePrefixInt (block, off, 4)
+              in decodeLiteral (idx, p1, false) end
           end
-    in lp (0, true, 0, 0, []) end
+    in lp (0, true, 0, 0, 0, []) end
 end

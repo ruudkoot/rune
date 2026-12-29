@@ -193,29 +193,43 @@ struct
 
   fun pow (z : t, w : t) : t =
     if Real.== (#re w, 0.0) andalso Real.== (#im w, 0.0) then one
-    else if Real.== (#re z, 0.0) andalso Real.== (#im z, 0.0) andalso #re w > 0.0 then zero
+    else if Real.== (#re z, 0.0) andalso Real.== (#im z, 0.0) then
+      if #re w > 0.0 then zero
+      else if #re w < 0.0 andalso Real.== (#im w, 0.0) then {re = Real.posInf, im = 0.0}
+      else exp (mul (w, ln z))
     else exp (mul (w, ln z))
 
   fun powReal (z : t, p : real) : t =
     if Real.== (p, 0.0) then one
     else if Real.== (p, 1.0) then z
-    else if Real.== (#re z, 0.0) andalso Real.== (#im z, 0.0) andalso p > 0.0 then zero
+    else if Real.== (#re z, 0.0) andalso Real.== (#im z, 0.0) then
+      if p > 0.0 then zero
+      else if p < 0.0 then {re = Real.posInf, im = 0.0}
+      else {re = nan, im = nan}
     else
       let
         val mag = Math.exp (p * logAbs z)
-        val ang = p * arg z
+        val th = arg z
       in
-        {re = mag * Math.cos ang, im = mag * Math.sin ang}
+        if Real.== (th, 0.0) andalso not (Real.isNan mag) then {re = mag, im = 0.0}
+        else if Real.== (mag, 0.0) andalso Real.isFinite p then zero
+        else
+          let val ang = p * th
+          in {re = mag * Math.cos ang, im = mag * Math.sin ang} end
       end
 
   fun sin ({re = x, im = y} : t) : t =
     if Real.== (y, 0.0) andalso Real.isFinite x then
       {re = Math.sin x, im = Real.copySign (0.0, Math.cos x * y)}
+    else if Real.== (x, 0.0) andalso not (Real.isNan y) then
+      {re = x, im = Math.sinh y}
     else {re = Math.sin x * Math.cosh y, im = Math.cos x * Math.sinh y}
 
   fun cos ({re = x, im = y} : t) : t =
     if Real.== (y, 0.0) andalso Real.isFinite x then
       {re = Math.cos x, im = ~(Math.sin x * y)}
+    else if Real.== (x, 0.0) andalso not (Real.isNan y) then
+      {re = Math.cosh y, im = Real.copySign (0.0, if Real.signBit x = Real.signBit y then ~1.0 else 1.0)}
     else {re = Math.cos x * Math.cosh y, im = ~(Math.sin x * Math.sinh y)}
 
   fun tan ({re = x, im = y} : t) : t =
@@ -225,23 +239,28 @@ struct
       let
         val e = Math.exp (~2.0 * Real.abs y)
         val s = if y >= 0.0 then 1.0 else ~1.0
-        val e2 = e * e
-        val x2 = 2.0 * x
-        val den = 1.0 + 2.0 * e * Math.cos x2 + e2
       in
-        {re = (2.0 * e * Math.sin x2) / den,
-         im = (s * (1.0 - e2)) / den}
+        if Real.== (e, 0.0) then {re = 0.0, im = s}
+        else
+          let
+            val e2 = e * e
+            val x2 = 2.0 * x
+            val den = 1.0 + 2.0 * e * Math.cos x2 + e2
+          in
+            {re = (2.0 * e * Math.sin x2) / den,
+             im = (s * (1.0 - e2)) / den}
+          end
       end
     else
       cdiv (sin {re = x, im = y}, cos {re = x, im = y})
 
   fun sinh ({re = x, im = y} : t) : t =
-    if Real.== (y, 0.0) andalso Real.isFinite x then
+    if Real.== (y, 0.0) andalso not (Real.isNan x) then
       {re = Math.sinh x, im = Real.copySign (0.0, y)}
     else {re = Math.sinh x * Math.cos y, im = Math.cosh x * Math.sin y}
 
   fun cosh ({re = x, im = y} : t) : t =
-    if Real.== (y, 0.0) andalso Real.isFinite x then
+    if Real.== (y, 0.0) andalso not (Real.isNan x) then
       {re = Math.cosh x, im = Real.copySign (0.0, if Real.signBit x then ~y else y)}
     else {re = Math.cosh x * Math.cos y, im = Math.sinh x * Math.sin y}
 
@@ -252,12 +271,17 @@ struct
       let
         val e = Math.exp (~2.0 * Real.abs x)
         val s = if x >= 0.0 then 1.0 else ~1.0
-        val e2 = e * e
-        val y2 = 2.0 * y
-        val den = 1.0 + 2.0 * e * Math.cos y2 + e2
       in
-        {re = (s * (1.0 - e2)) / den,
-         im = (2.0 * e * Math.sin y2) / den}
+        if Real.== (e, 0.0) then {re = s, im = 0.0}
+        else
+          let
+            val e2 = e * e
+            val y2 = 2.0 * y
+            val den = 1.0 + 2.0 * e * Math.cos y2 + e2
+          in
+            {re = (s * (1.0 - e2)) / den,
+             im = (2.0 * e * Math.sin y2) / den}
+          end
       end
     else
       cdiv (sinh {re = x, im = y}, cosh {re = x, im = y})
@@ -269,39 +293,70 @@ struct
     else
       Math.ln (1.0 + u)
 
-  fun acoshReal a =
-    if a <= 1.0 then 0.0
-    else if a > 1.0e8 then Math.ln 2.0 + Math.ln a
-    else
-      let val t = a - 1.0
-      in ln1p (t + Math.sqrt (t * (a + 1.0))) end
+  fun asinhReal u =
+    let val a = Real.abs u
+    in
+      if a > 1.0e8 then Math.ln 2.0 + Math.ln a
+      else if a < 1.0e~4 then
+        a * (1.0 - a * a * (1.0 / 6.0 - 3.0 * a * a / 40.0))
+      else
+        ln1p (a + a * a / (1.0 + Math.sqrt (1.0 + a * a)))
+    end
 
-  (* Hull-Fairgrieve-Tang real/imag decomposition matching C99 Annex G. *)
-  fun asinAcosParts ({re = x, im = y} : t) =
-    if Real.abs x > 1.0e8 orelse Real.abs y > 1.0e8 then
-      let
-        val m = Real.max (Real.abs x, Real.abs y)
-        val xs = x / m
-        val ys = y / m
-        val bRaw = xs / hypot (xs, ys)
-        val b = if bRaw > 1.0 then 1.0 else if bRaw < ~1.0 then ~1.0 else bRaw
-        val imMag = Math.ln 2.0 + logAbs {re = x, im = y}
-      in
-        (b, imMag)
-      end
-    else
-      let
-        val r = hypot (x + 1.0, y)
-        val s = hypot (x - 1.0, y)
-        val a = 0.5 * (r + s)
-        val bRaw =
-          if Real.== (x, 0.0) then Real.copySign (0.0, x)
-          else 0.5 * (r - s)
-        val b = if bRaw > 1.0 then 1.0 else if bRaw < ~1.0 then ~1.0 else bRaw
-        val imMag = acoshReal a
-      in
-        (b, imMag)
-      end
+  (* Hull-Fairgrieve-Tang (1997, ACM TOMS 771) cancellation-free real/imag parts
+     for finite (x, y), returning (reAsinPos, reAcosPos, imMag) all >= 0. *)
+  fun hftAsinAcos ({re = x, im = y} : t) : real * real * real =
+    let
+      val ax = Real.abs x
+      val ay = Real.abs y
+    in
+      if ax > 1.0e150 orelse ay > 1.0e150 then
+        (Math.atan2 (ax, ay), Math.atan2 (ay, ax), Math.ln 2.0 + logAbs {re = ax, im = ay})
+      else if ax <= 1.0 andalso Real.== (ay, 0.0) then
+        (Math.asin ax, Math.acos ax, 0.0)
+      else if Real.== (ax, 0.0) then
+        (0.0, 0.5 * Math.pi, asinhReal ay)
+      else
+        let
+          val xp1 = ax + 1.0
+          val xm1 = ax - 1.0
+          val r = hypot (xp1, ay)
+          val s = hypot (xm1, ay)
+          val a = 0.5 * (r + s)
+          val b = ax / a
+          val (reAsinPos, reAcosPos) =
+            if b <= 0.6417 then
+              (Math.asin b, Math.acos b)
+            else
+              let
+                val sq =
+                  if ax <= 1.0 then
+                    let val amx = 0.5 * (ay * (ay / (r + xp1)) + (s + (1.0 - ax)))
+                    in Math.sqrt (amx * (a + ax)) end
+                  else
+                    ay * Math.sqrt (0.5 * (a + ax) * (1.0 / (r + xp1) + 1.0 / (s + xm1)))
+              in
+                if Real.== (sq, 0.0) then (0.5 * Math.pi, 0.0)
+                else (Math.atan (ax / sq), Math.atan (sq / ax))
+              end
+          val imMag =
+            if a <= 1.5 then
+              if ax < 1.0 then
+                let
+                  val t = 0.5 * (1.0 / (r + xp1) + 1.0 / (s + (1.0 - ax)))
+                  val sq = ay * Math.sqrt (t * (a + 1.0))
+                in
+                  ln1p (ay * (ay * t) + sq)
+                end
+              else
+                let val am1 = 0.5 * (ay * (ay / (r + xp1)) + (s + xm1))
+                in ln1p (am1 + Math.sqrt (am1 * (a + 1.0))) end
+            else
+              Math.ln (a + Math.sqrt (a * a - 1.0))
+        in
+          (reAsinPos, reAcosPos, imMag)
+        end
+    end
 
   fun asin (z as {re = x, im = y} : t) : t =
     if Real.isNan x andalso isInf y then
@@ -318,12 +373,9 @@ struct
       {re = Real.copySign (0.0, x), im = Real.copySign (Real.posInf, y)}
     else
       let
-        val (b, imMag) = asinAcosParts z
-        val rePart =
-          if Real.== (b, 0.0) then Real.copySign (0.0, x)
-          else Math.asin b
+        val (reAsinPos, _, imMag) = hftAsinAcos z
       in
-        {re = rePart, im = Real.copySign (imMag, y)}
+        {re = Real.copySign (reAsinPos, x), im = Real.copySign (imMag, y)}
       end
 
   fun acos (z as {re = x, im = y} : t) : t =
@@ -346,8 +398,12 @@ struct
         {re = 0.5 * Math.pi,
          im = Real.copySign (Real.posInf, negSignY)}
       else
-        let val (b, imMag) = asinAcosParts z
-        in {re = Math.acos b, im = Real.copySign (imMag, negSignY)} end
+        let
+          val (_, reAcosPos, imMag) = hftAsinAcos z
+          val rePart = if x < 0.0 then Math.pi - reAcosPos else reAcosPos
+        in
+          {re = rePart, im = Real.copySign (imMag, negSignY)}
+        end
     end
 
   fun asinh ({re = x, im = y} : t) : t =
@@ -365,8 +421,12 @@ struct
     else if Real.isNan x orelse Real.isNan y then
       {re = nan, im = nan}
     else
-      let val (b, imMag) = asinAcosParts z
-      in {re = imMag, im = Real.copySign (Math.acos b, y)} end
+      let
+        val (_, reAcosPos, imMag) = hftAsinAcos z
+        val ang = if x < 0.0 then Math.pi - reAcosPos else reAcosPos
+      in
+        {re = imMag, im = Real.copySign (ang, y)}
+      end
 
   fun atanh ({re = x, im = y} : t) : t =
     if isInf x then
@@ -395,20 +455,18 @@ struct
             in
               0.25 * ln1p ((4.0 * xs * inv) / (dx * dx + ys * ys))
             end
+          else if Real.== (y, 0.0) andalso Real.== (Real.abs x, 1.0) then
+            if x > 0.0 then Real.posInf else Real.negInf
           else
             let
               val y2 = y * y
               val dxMinus = 1.0 - x
-              val dxPlus = 1.0 + x
               val den = dxMinus * dxMinus + y2
-              val num = dxPlus * dxPlus + y2
             in
-              if Real.== (den, 0.0) then Real.posInf
-              else if Real.== (num, 0.0) then Real.negInf
-              else if Real.abs (4.0 * x) < 0.5 * den then
+              if Real.abs (4.0 * x) < 0.5 * den then
                 0.25 * ln1p ((4.0 * x) / den)
               else
-                0.25 * (Math.ln num - Math.ln den)
+                0.5 * (logAbs {re = 1.0 + x, im = y} - logAbs {re = 1.0 - x, im = y})
             end
         val imPart =
           if Real.== (y, 0.0) then
@@ -458,13 +516,15 @@ struct
   fun isNonPosInt ({re, im} : t) =
     Real.== (im, 0.0) andalso re <= 0.0 andalso Real.== (re, Real.realFloor re)
 
+  fun evenIntSign (k : real) : real =
+    if Real.== (Real.rem (k, 2.0), 0.0) then 1.0 else ~1.0
+
   (* Range-reduced sin(pi * z) preserving exact zeros at integers. *)
   fun sinPi ({re = x, im = y} : t) : t =
     let
       val k = Real.realRound x
       val r = x - k
-      val ki = Real.round k handle Overflow => 0
-      val sgn = if (ki mod 2) = 0 then 1.0 else ~1.0
+      val sgn = evenIntSign k
       val pr = Math.pi * r
       val py = Math.pi * y
     in
@@ -475,32 +535,44 @@ struct
          im = sgn * Math.cos pr * Math.sinh py}
     end
 
+  (* Overflow-safe log(sin(pi * z)) for z with Im(z) <> 0 or non-integer Re(z). *)
+  fun logSinPi (z as {re = x, im = y} : t) : t =
+    if Real.abs y > 20.0 then
+      let
+        val k = Real.realFloor x
+        val r = x - k
+        val par = evenIntSign k
+        val sgnY = if y >= 0.0 then 1.0 else ~1.0
+        val pr = Math.pi * r
+        val phase = {re = par * Math.sin pr, im = par * sgnY * Math.cos pr}
+      in
+        add (fromReal (Math.pi * Real.abs y - Math.ln 2.0), ln phase)
+      end
+    else
+      ln (sinPi z)
+
   fun gamma (z : t) : t =
     if isNan z then {re = nan, im = nan}
+    else if not (isFinite z) then
+      if Real.== (#im z, 0.0) andalso #re z > 0.0 then {re = Real.posInf, im = 0.0}
+      else if Real.isFinite (#re z) then zero
+      else {re = nan, im = nan}
     else if isNonPosInt z then {re = Real.posInf, im = 0.0}
     else if #re z < 0.5 then
       let
         val oneMinusZ = sub (one, z)
         val lg = lgammaRight oneMinusZ
-        val sp = sinPi z
       in
-        if Real.abs (#im z) > 20.0 then
-          (* Compute in log-domain so sin(pi*z) * Gamma(1-z) cannot overflow. *)
+        if Real.== (#im z, 0.0) then
           let
-            val logPi = fromReal (Math.ln Math.pi)
-            val sgnY = if #im z >= 0.0 then 1.0 else ~1.0
-            (* sin(pi*(x+iy)) ~ 0.5 * exp(pi*|y|) * (sin(pi*x) + i*sgnY*cos(pi*x)) *)
-            val r = #re z - Real.realFloor (#re z)
-            val ki = Real.floor (#re z) handle Overflow => 0
-            val par = if (ki mod 2) = 0 then 1.0 else ~1.0
-            val pr = Math.pi * r
-            val phase = {re = par * Math.sin pr, im = par * sgnY * Math.cos pr}
-            val logSinPi = add (fromReal (Math.pi * Real.abs (#im z) - Math.ln 2.0), ln phase)
+            val sp = #re (sinPi z)
+            val sgn = if sp >= 0.0 then 1.0 else ~1.0
+            val logMag = Math.ln Math.pi - Math.ln (Real.abs sp) - #re lg
           in
-            exp (sub (logPi, add (logSinPi, lg)))
+            {re = sgn * Math.exp logMag, im = 0.0}
           end
         else
-          cdiv (fromReal Math.pi, mul (sp, exp lg))
+          exp (sub (fromReal (Math.ln Math.pi), add (logSinPi z, lg)))
       end
     else
       exp (lgammaRight z)
@@ -555,8 +627,9 @@ struct
         if absIm <= 4.0 then borwein24
         else
           let
-            val req = 24 + Real.ceil (1.05 * absIm)
-            val n = if req > 120 then 120 else req
+            val n =
+              if absIm >= 91.5 then 120
+              else Int.min (120, 24 + Real.ceil (1.05 * absIm))
           in
             borweinWeights n
           end
@@ -587,25 +660,57 @@ struct
     andalso Real.== (re, Real.realFloor re)
     andalso Real.== (Real.rem (re, 2.0), 0.0)
 
+  (* Log-domain functional equation:
+     zeta(s) = 2^s * pi^(s-1) * sin(pi*s/2) * Gamma(1-s) * zeta(1-s). *)
+  fun zetaFuncEq (s : t) : t =
+    let
+      val oneMinusS = sub (one, s)
+      val z1 = zetaRight oneMinusS
+      val lg =
+        if #re oneMinusS < 0.5 then sub (lgammaRight (add (oneMinusS, one)), ln oneMinusS)
+        else lgammaRight oneMinusS
+    in
+      if Real.== (#im s, 0.0) then
+        let
+          val x = #re s
+          val sp = #re (sinPi (fromReal (0.5 * x)))
+          val sgn = if sp >= 0.0 then 1.0 else ~1.0
+          val logPref =
+            x * Math.ln 2.0 + (x - 1.0) * Math.ln Math.pi
+            + Math.ln (Real.abs sp) + #re lg
+        in
+          {re = sgn * Math.exp logPref * #re z1, im = 0.0}
+        end
+      else
+        let
+          val logPref =
+            add (add (scale (Math.ln 2.0, s), scale (Math.ln Math.pi, sub (s, one))),
+                 add (logSinPi (scale (0.5, s)), lg))
+        in
+          mul (exp logPref, z1)
+        end
+    end
+
   fun zeta (s : t) : t =
     if isNan s then {re = nan, im = nan}
+    else if not (isFinite s) then
+      if Real.== (#im s, 0.0) andalso #re s > 0.0 then one
+      else {re = nan, im = nan}
     else if Real.== (#re s, 1.0) andalso Real.== (#im s, 0.0) then
       {re = Real.posInf, im = 0.0}
     else if isNegEvenInt s then
       zero
-    else if #re s >= 0.0 then
-      zetaRight s
+    else if #re s < 0.0 then
+      zetaFuncEq s
     else
-      (* Functional equation: zeta(s) = 2^s * pi^(s-1) * sin(pi*s/2) * Gamma(1-s) * zeta(1-s). *)
       let
-        val oneMinusS = sub (one, s)
-        val p2 = exp (scale (Math.ln 2.0, s))
-        val pPi = exp (scale (Math.ln Math.pi, sub (s, one)))
-        val sinHalf = sinPi (scale (0.5, s))
-        val g = gamma oneMinusS
-        val z1 = zetaRight oneMinusS
+        val pow2 = exp (scale (Math.ln 2.0, sub (one, s)))
+        val denom = sub (one, pow2)
       in
-        mul (mul (mul (p2, pPi), mul (sinHalf, g)), z1)
+        if #re s <= 1.5 andalso abs denom < 0.05 then
+          zetaFuncEq s
+        else
+          zetaRight s
       end
 
   val divide = cdiv

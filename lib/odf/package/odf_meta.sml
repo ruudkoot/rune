@@ -66,11 +66,39 @@ struct
       handle _ => NONE
     end
 
+  fun parseStrictIntOpt (s : string) : int option =
+    let
+      val t = Ascii.trim s
+      val n = String.size t
+    in
+      if n = 0 orelse n > 24 then NONE
+      else
+        let
+          val (neg, start) =
+            if String.sub (t, 0) = #"-" then (true, 1)
+            else if String.sub (t, 0) = #"+" then (false, 1)
+            else (false, 0)
+          val digits = String.extract (t, start, NONE)
+        in
+          if String.size digits = 0 orelse not (CharVector.all Char.isDigit digits) then NONE
+          else
+            let val sml = if neg then "~" ^ digits else digits
+            in Int.fromString sml handle Overflow => NONE end
+        end
+    end
+
+  fun parseStrictFloatOpt (s : string) : real option =
+    let val t = Ascii.trim s
+    in
+      if String.size t = 0 then NONE
+      else Option.map #value (OdfUnit.parseLength (t ^ "pt"))
+    end
+
   fun childText (el : Xml.element, ns : string, loc : string) : string option =
     Option.map Xml.textContent (Xml.findChild (el, {uri = SOME ns, localName = loc}))
 
   fun attrInt (el : Xml.element, ns : string, loc : string) : int option =
-    Option.mapPartial Int.fromString (Xml.attrValQ (el, {uri = SOME ns, localName = loc}))
+    Option.mapPartial parseStrictIntOpt (Xml.attrValQ (el, {uri = SOME ns, localName = loc}))
 
   fun parseMetaElement (metaEl : Xml.element) : metadata =
     let
@@ -101,7 +129,7 @@ struct
                 val v =
                   case ty of
                     "float" =>
-                      (case Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (Ascii.trim txt)) of
+                      (case parseStrictFloatOpt txt of
                          SOME r => UserFloat r | NONE => UserString txt)
                   | "boolean" => UserBool (Ascii.trim txt = "true")
                   | "date" => (case parseInstantOpt txt of SOME i => UserDate i | NONE => UserString txt)
@@ -123,7 +151,7 @@ struct
         date = Option.mapPartial parseInstantOpt (childText (metaEl, OdfNs.nsDc, "date")),
         printDate = Option.mapPartial parseInstantOpt (childText (metaEl, OdfNs.nsMeta, "print-date")),
         language = childText (metaEl, OdfNs.nsDc, "language"),
-        editingCycles = Option.mapPartial Int.fromString (childText (metaEl, OdfNs.nsMeta, "editing-cycles")),
+        editingCycles = Option.mapPartial parseStrictIntOpt (childText (metaEl, OdfNs.nsMeta, "editing-cycles")),
         editingDuration = Option.mapPartial OdfUnit.parseIsoDuration (childText (metaEl, OdfNs.nsMeta, "editing-duration")),
         templateHref = tplHref,
         statistics = statOpt,
@@ -132,9 +160,15 @@ struct
     end
 
   fun parseMeta (doc : Xml.document) : metadata =
-    case Xml.findChild (#root doc, {uri = SOME OdfNs.nsOffice, localName = "meta"}) of
-      SOME me => parseMetaElement me
-    | NONE => emptyMeta
+    let val root = #root doc
+    in
+      if #uri (#name root) = SOME OdfNs.nsOffice andalso #localName (#name root) = "meta" then
+        parseMetaElement root
+      else
+        case Xml.findChild (root, {uri = SOME OdfNs.nsOffice, localName = "meta"}) of
+          SOME me => parseMetaElement me
+        | NONE => emptyMeta
+    end
 
   fun buildMetaElement (m : metadata) : Xml.element =
     let

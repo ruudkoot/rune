@@ -1,6 +1,5 @@
-(* Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows
-   NTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly
-   to `lib/calendar`.
+(* Archive timestamp codecs bridging MS-DOS, Windows NTFS FILETIME, and unsigned
+   32-bit Unix epoch seconds to `lib/calendar`.
 
    Area: Compression and archives *)
 signature ARCHIVE_TIME =

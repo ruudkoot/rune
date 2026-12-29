@@ -156,7 +156,7 @@ struct
     | Zstd _ =>
         DecZstd (Zstd.newInflater {
           maxOutput = #maxStreamBytes limits,
-          maxWindowBytes = SOME Zstd.defaultMaxWindowBytes,
+          maxWindowBytes = SOME (IntInf.fromInt (Int.max (0, #maxDictSize limits))),
           multiFrame = true
         })
     | Lz4 _ =>
@@ -211,8 +211,28 @@ struct
           val n = Word8VectorSlice.length sl
         in
           if n > 0 then
-            (ByteBuf.pushSlice (buf, sl);
-             {out = Word8Vector.fromList [], consumed = n, finished = false})
+            let
+              val () =
+                case maxOut of
+                  SOME m =>
+                    let
+                      val maxIn = IntInf.+ (IntInf.* (IntInf.max (IntInf.fromInt 0, m), IntInf.fromInt 2),
+                                            IntInf.fromInt 65536)
+                      val nextIn = IntInf.+ (IntInf.fromInt (ByteBuf.length buf), IntInf.fromInt n)
+                    in
+                      if IntInf.> (nextIn, maxIn) then
+                        raise Deflate.CompressError {
+                          code = "OUTPUT-LIMIT",
+                          message = "Unix .Z compressed input exceeds maxStreamBytes bound",
+                          byteOffset = 0
+                        }
+                      else ()
+                    end
+                | NONE => ()
+            in
+              ByteBuf.pushSlice (buf, sl);
+              {out = Word8Vector.fromList [], consumed = n, finished = false}
+            end
           else if !decoded then
             {out = Word8Vector.fromList [], consumed = 0, finished = true}
           else

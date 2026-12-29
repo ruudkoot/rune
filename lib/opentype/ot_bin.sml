@@ -126,11 +126,17 @@ struct
 
   fun putFixed (b, r : real) =
     let
-      val fl = Real.floor r
-      val frac = Real.round ((r - Real.fromInt fl) * 65536.0)
+      val v =
+        if not (Real.isFinite r) then 0.0
+        else if r < ~32768.0 then ~32768.0
+        else if r > 32767.99998474121 then 32767.99998474121
+        else r
+      val fl = Real.floor v
+      val frac = Real.round ((v - Real.fromInt fl) * 65536.0)
       val (hi, lo) = if frac >= 65536 then (fl + 1, frac - 65536) else (fl, frac)
+      val hiClamped = if hi > 32767 then 32767 else if hi < ~32768 then ~32768 else hi
     in
-      putI16 (b, hi);
+      putI16 (b, hiClamped);
       putU16 (b, lo)
     end
 
@@ -192,7 +198,7 @@ struct
     else
       let
         fun lp (p, k) =
-          if p * 2 <= n then lp (p * 2, k + 1)
+          if p <= n div 2 then lp (p * 2, k + 1)
           else (p, k)
       in
         lp (1, 0)

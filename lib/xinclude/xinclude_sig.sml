@@ -45,8 +45,9 @@ sig
   (* An immutable XInclude processor configuration. *)
   type config
 
-  (* Default offline-safe configuration: denies external resources, caps
-     inclusion depth at `SOME 64`, and enables `xml:base` and `xml:lang` fixup. *)
+  (* Default offline-safe configuration: denies external resources, enables
+     `xml:base`/`xml:lang` fixup, and caps depth (64), nodes (100000) and
+     bytes (32 MiB). *)
   val default : config
 
   (* `withResolver r cfg` sets the external resource resolver function of
@@ -73,6 +74,14 @@ sig
      (`NONE` disables the cap). *)
   val withMaxDepth : int option -> config -> config
 
+  (* `withMaxNodes n cfg` sets the cumulative expanded node budget of `cfg`
+     (`NONE` disables the cap). *)
+  val withMaxNodes : int option -> config -> config
+
+  (* `withMaxExpandedBytes n cfg` sets the cumulative expanded byte budget of
+     `cfg` (`NONE` disables the cap). *)
+  val withMaxExpandedBytes : int option -> config -> config
+
   (* Raised on fatal XInclude errors, unrecovered resource errors, or
      syntactically invalid XPointer expressions. *)
   exception XIncludeError of {code : string, message : string, uri : string option}
@@ -93,7 +102,7 @@ sig
      to `cfg` and returns the resulting XML Infoset document.
 
      Raises: `XIncludeError` on fatal XInclude errors, circular inclusions,
-     exceeded depth limits, or unrecovered resource errors.
+     exceeded depth or expansion limits, or unrecovered resource errors.
 
      Example: `Xml.toString (process default (Xml.parse "<doc xmlns:xi=\"http://www.w3.org/2001/XInclude\"><xi:include href=\"missing.xml\"><xi:fallback>ok</xi:fallback></xi:include></doc>")) = "<doc xmlns:xi=\"http://www.w3.org/2001/XInclude\">ok</doc>"` *)
   val process : config -> Xml.document -> Xml.document

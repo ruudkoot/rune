@@ -123,6 +123,17 @@ struct
       val dGaz = P.run (P.withNerTagger (P.NerGazetteer gaz) (P.withSegmenter NONE P.empty)) "Fly to new york soon."
       val dRe = P.run (P.withNerTagger (P.NerRegex [("\\d{4}", "YEAR")]) (P.withSegmenter NONE P.empty)) "Founded in 1999."
       val dReNoToks = P.run (P.withNerTagger (P.NerRegex [("\\d{4}", "YEAR")]) P.empty) "Born 2024"
+      val dGazMulti = P.run (P.withNerTagger (P.NerGazetteer gaz) (P.withSegmenter NONE P.empty))
+        "Start in New York. Visit New York again."
+      val unsortedText = "New York"
+      val unsortedToks = Vector.fromList [
+        {id = 1, form = "York", span = S.byteSpan (4, 8), lemma = NONE, upos = NONE,
+         xpos = NONE, feats = [], head = NONE, deprel = NONE, spaceAfter = false},
+        {id = 2, form = "New", span = S.byteSpan (0, 3), lemma = NONE, upos = NONE,
+         xpos = NONE, feats = [], head = NONE, deprel = NONE, spaceAfter = true}
+      ]
+      val dUnsorted = P.runDoc (P.withNerTagger (P.NerGazetteer gaz) P.empty)
+        (D.withTokens unsortedToks (D.empty unsortedText))
     in
       check ("NerPerceptron extracts PER and LOC entities",
         Vector.length (D.entities dPerc) = 2
@@ -143,6 +154,15 @@ struct
         andalso S.slice (D.text dRe, #span (Vector.sub (D.entities dRe, 0))) = "1999");
       check ("NerRegex works even without prior segmentation",
         Vector.length (D.entities dReNoToks) = 1);
+      check ("NerGazetteer binary-search alignment handles multiple matches and unsorted fallback",
+        Vector.length (D.entities dGazMulti) = 2
+        andalso #startToken (Vector.sub (D.entities dGazMulti, 0)) = 2
+        andalso #endToken (Vector.sub (D.entities dGazMulti, 0)) = 4
+        andalso #startToken (Vector.sub (D.entities dGazMulti, 1)) = 6
+        andalso #endToken (Vector.sub (D.entities dGazMulti, 1)) = 8
+        andalso Vector.length (D.entities dUnsorted) = 1
+        andalso #startToken (Vector.sub (D.entities dUnsorted, 0)) = 0
+        andalso #endToken (Vector.sub (D.entities dUnsorted, 0)) = 2);
       raises ("invalid NerRegex pattern raises Regex", isErr E.Regex, fn () =>
         ignore (P.withNerTagger (P.NerRegex [("[unclosed", "BAD")]) P.empty))
     end
@@ -244,11 +264,17 @@ struct
           gold = ["POS", "POS", "NEG", "NEG"],
           pred = ["POS", "NEG", "NEG", "NEG"]
         }
+      val evalMany =
+        NlpEval.classificationMetrics {
+          gold = ["C1", "C2", "C3", "C4", "C5", "C6"],
+          pred = ["C1", "C2", "C3", "C4", "C5", "C6"]
+        }
 
       val () = (R.maxTokens := 2; R.ascii := true; R.showSpans := true)
       val docAscii = Pretty.render 100 (R.prettyDoc doc)
       val treeAscii = Pretty.render 100 (R.prettyParseTree tree)
       val evalAscii = Pretty.render 100 (R.prettyEval evalRep)
+      val evalManyTrunc = Pretty.render 100 (R.prettyEval evalMany)
 
       val () = (R.maxTokens := 24; R.ascii := false; R.showSpans := false)
       val docUtf8 = Pretty.render 100 (R.prettyDoc doc)
@@ -282,7 +308,8 @@ struct
       check ("prettyEval renders accuracy, F1, kappa, and confusion matrix",
         String.isSubstring "Eval: acc=0.7500" evalAscii
         andalso String.isSubstring "kappa=0.5000" evalAscii
-        andalso String.isSubstring "Confusion (2x2):" evalUtf8)
+        andalso String.isSubstring "Confusion (2x2):" evalUtf8
+        andalso String.isSubstring "4 more classes" evalManyTrunc)
     end
 
   fun testSigExamples () =

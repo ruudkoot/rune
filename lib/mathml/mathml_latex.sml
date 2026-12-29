@@ -270,6 +270,7 @@ struct
     | "mathsf"     => SOME MathmlOpDict.SansSerif
     | "mathtt"     => SOME MathmlOpDict.Monospace
     | "mathcal"    => SOME MathmlOpDict.Script
+    | "mathfrak"   => SOME MathmlOpDict.Fraktur
     | "mathbb"     => SOME MathmlOpDict.DoubleStruck
     | _ => NONE
 
@@ -281,8 +282,7 @@ struct
     | "widetilde" => SOME (u 0x02DC, true)
     | "vec"       => SOME (u 0x20D7, false)
     | "bar"       => SOME (u 0x00AF, false)
-    | "overline"  => SOME ("overline", true)
-    | "underline" => SOME ("underline", true)
+    | "overline"  => SOME (u 0x00AF, true)
     | "dot"       => SOME (u 0x02D9, false)
     | "ddot"      => SOME (u 0x00A8, false)
     | "acute"     => SOME (u 0x00B4, false)
@@ -309,7 +309,21 @@ struct
   fun fromLatex {display} (src : string) : T.document =
     let
       val n = String.size src
+      val maxNodes = #maxNodes MathmlLimits.defaults
+      val maxCells = #maxTableCells MathmlLimits.defaults
+      val nodeCount = ref 0
+      val cellCount = ref 0
       fun err (_, msg) = MathmlError.fail (MathmlError.XmlError, "MML-LATEX", msg)
+      fun tickNode () =
+        (nodeCount := !nodeCount + 1;
+         if !nodeCount > maxNodes then
+           MathmlError.fail (MathmlError.LimitExceeded, "MML-LATEX-NODES", "LaTeX math node count exceeds maxNodes")
+         else ())
+      fun tickCell () =
+        (cellCount := !cellCount + 1;
+         if !cellCount > maxCells then
+           MathmlError.fail (MathmlError.LimitExceeded, "MML-LATEX-CELLS", "LaTeX matrix cell count exceeds maxTableCells")
+         else ())
 
       fun skipWs i =
         if i < n andalso (let val c = String.sub (src, i)
@@ -353,7 +367,10 @@ struct
                         else
                           lp (j + 2, depth, String.str nx :: "\\" :: acc)
                       end
-                    else if c = #"{" then lp (j + 1, depth + 1, "{" :: acc)
+                    else if c = #"{" then
+                      if depth >= maxNestingDepth then
+                        err (j, "brace nesting depth exceeds limit (" ^ Int.toString maxNestingDepth ^ ")")
+                      else lp (j + 1, depth + 1, "{" :: acc)
                     else if c = #"}" then
                       if depth = 0 then (String.concat (List.rev acc), j + 1)
                       else lp (j + 1, depth - 1, "}" :: acc)
@@ -449,17 +466,25 @@ struct
           val i = skipWs i0
         in
           if i >= n then err (i, "missing required argument")
-          else if String.sub (src, i) = #"{" then
-            let val (xs, j, _) = parseSeq (i + 1, depth + 1, "}")
-            in (simplifyRow xs, j) end
-          else if String.sub (src, i) = #"\\" then
-            let val (cmd, j) = readCmd (i + 1)
-            in parseCommandAtom (i, cmd, j, depth + 1) end
-          else parsePrimary (i, depth + 1)
+          else
+            let val c = String.sub (src, i)
+            in
+              if c = #"{" then
+                let val (xs, j, _) = parseSeq (i + 1, depth + 1, "}")
+                in (simplifyRow xs, j) end
+              else if c = #"\\" then
+                let val (cmd, j) = readCmd (i + 1)
+                in parseCommandAtom (i, cmd, j, depth + 1) end
+              else if c = #"}" orelse c = #"]" orelse c = #"&" orelse c = #"^" orelse c = #"_" then
+                err (i, "unexpected '" ^ String.str c ^ "' where argument expected")
+              else parsePrimary (i, depth + 1)
+            end
         end
 
       and parsePrimary (i : int, depth : int) : T.node * int =
-        let val c = String.sub (src, i)
+        let
+          val () = tickNode ()
+          val c = String.sub (src, i)
         in
           if c = #"{" then
             let val (xs, j, _) = parseSeq (i + 1, depth + 1, "}")
@@ -550,6 +575,8 @@ struct
         end
 
       and parseCommandAtom (cmdOff : int, cmd : string, j : int, depth : int) : T.node * int =
+        let val () = tickNode ()
+        in
         if cmd = "frac" orelse cmd = "dfrac" orelse cmd = "tfrac" then
           let
             val (num, j1) = parseRequiredArg (j, depth + 1)
@@ -615,6 +642,7 @@ struct
               else j1
             fun parseCells (pos, curRow, allRows) =
               let
+                val () = tickCell ()
                 val (cellItems, nextPos, term) = parseSeq (pos, depth + 1, "env")
                 val cell = simplifyRow cellItems
               in
@@ -653,6 +681,9 @@ struct
           in
             (if null lPart andalso null rPart then tbl else B.mrow (lPart @ [tbl] @ rPart), jEnd)
           end
+        else if cmd = "underline" then
+          let val (body, j1) = parseRequiredArg (j, depth + 1)
+          in (T.Munder {attrs = T.emptyAttrs, base = body, under = B.mo "_", accentunder = SOME true}, j1) end
         else if cmd = "displaystyle" orelse cmd = "textstyle"
                 orelse cmd = "scriptstyle" orelse cmd = "scriptscriptstyle" then
           (B.mspace (T.Em 0.0), j)
@@ -693,6 +724,7 @@ struct
                                                    (B.mo d, j)
                                                  else (mkOrdNode d, j)
                                              | NONE => err (cmdOff, "unknown LaTeX command \\" ^ cmd))))))))
+        end
 
       val (items, _, _) = parseSeq (0, 0, "eof")
     in
@@ -726,72 +758,82 @@ struct
     | "\226\133\134" => "\\,d" | "\226\133\135" => "e" | "\226\133\136" => "i"
     | _ => s
 
-  fun nodeToLatex (node : T.node) : string =
-    case node of
-      T.Mi {attrs, parts} =>
-        let val core = unicodeToLatex (T.tokenText parts)
-        in
-          case #mathvariant attrs of
-            SOME MathmlOpDict.Bold => "\\mathbf{" ^ core ^ "}"
-          | SOME MathmlOpDict.DoubleStruck => "\\mathbb{" ^ core ^ "}"
-          | SOME MathmlOpDict.Script => "\\mathcal{" ^ core ^ "}"
-          | SOME MathmlOpDict.Fraktur => "\\mathfrak{" ^ core ^ "}"
-          | SOME MathmlOpDict.SansSerif => "\\mathsf{" ^ core ^ "}"
-          | SOME MathmlOpDict.Monospace => "\\mathtt{" ^ core ^ "}"
-          | SOME MathmlOpDict.Normal => if String.size core > 1 then "\\operatorname{" ^ core ^ "}" else "\\mathrm{" ^ core ^ "}"
-          | _ => core
-        end
-    | T.Mn {parts, ...} => T.tokenText parts
-    | T.Mo {parts, ...} => unicodeToLatex (T.tokenText parts)
-    | T.Mtext {parts, ...} => "\\text{" ^ T.tokenText parts ^ "}"
-    | T.Mspace _ => "\\,"
-    | T.Ms {parts, ...} => "\\text{\"" ^ T.tokenText parts ^ "\"}"
-    | T.Mrow {children, ...} => String.concatWith " " (List.filter (fn s => s <> "") (List.map nodeToLatex children))
-    | T.Mfrac {num, den, ...} => "\\frac{" ^ nodeToLatex num ^ "}{" ^ nodeToLatex den ^ "}"
-    | T.Msqrt {children, ...} => "\\sqrt{" ^ String.concatWith " " (List.map nodeToLatex children) ^ "}"
-    | T.Mroot {base, index, ...} => "\\sqrt[" ^ nodeToLatex index ^ "]{" ^ nodeToLatex base ^ "}"
-    | T.Msub {base, sub, ...} => nodeToLatex base ^ "_{" ^ nodeToLatex sub ^ "}"
-    | T.Msup {base, sup, ...} => nodeToLatex base ^ "^{" ^ nodeToLatex sup ^ "}"
-    | T.Msubsup {base, sub, sup, ...} => nodeToLatex base ^ "_{" ^ nodeToLatex sub ^ "}^{" ^ nodeToLatex sup ^ "}"
-    | T.Munder {base, under, ...} =>
-        let val b = nodeToLatex base
-        in if String.isPrefix "\\sum" b orelse String.isPrefix "\\prod" b orelse String.isPrefix "\\lim" b then b ^ "_{" ^ nodeToLatex under ^ "}"
-           else "\\underset{" ^ nodeToLatex under ^ "}{" ^ b ^ "}" end
-    | T.Mover {base, over, ...} => "\\overset{" ^ nodeToLatex over ^ "}{" ^ nodeToLatex base ^ "}"
-    | T.Munderover {base, under, over, ...} => nodeToLatex base ^ "_{" ^ nodeToLatex under ^ "}^{" ^ nodeToLatex over ^ "}"
-    | T.Mmultiscripts {base, postScripts, preScripts, ...} =>
-        let
-          fun fmtP (sb, sp) =
-            (case sb of SOME x => "_{" ^ nodeToLatex x ^ "}" | NONE => "")
-            ^ (case sp of SOME y => "^{" ^ nodeToLatex y ^ "}" | NONE => "")
-          val pre = if null preScripts then "" else "{}" ^ String.concat (List.map fmtP preScripts)
-        in pre ^ nodeToLatex base ^ String.concat (List.map fmtP postScripts) end
-    | T.Mfenced _ => nodeToLatex (MathmlXml.expandMfenced node)
-    | T.Menclose {notations, children, ...} =>
-        let val inner = String.concatWith " " (List.map nodeToLatex children)
-        in
-          if List.exists (fn T.EnclBox => true | T.EnclRoundedbox => true | _ => false) notations then "\\boxed{" ^ inner ^ "}"
-          else if List.exists (fn T.EnclUpdiagonalstrike => true | _ => false) notations then "\\cancel{" ^ inner ^ "}"
-          else inner
-        end
-    | T.Mphantom {children, ...} => "\\phantom{" ^ String.concatWith " " (List.map nodeToLatex children) ^ "}"
-    | T.Mtable {rows, ...} =>
-        let
-          fun fmtCell (T.Mtd {children, ...}) = String.concatWith " " (List.map nodeToLatex children)
-          fun fmtRow (T.Mtr {cells, ...}) = String.concatWith " & " (List.map fmtCell cells)
-            | fmtRow (T.Mlabeledtr {cells, ...}) = String.concatWith " & " (List.map fmtCell cells)
-        in "\\begin{matrix}" ^ String.concatWith " \\\\ " (List.map fmtRow rows) ^ "\\end{matrix}" end
-    | T.Mstyle {children, ...} => String.concatWith " " (List.map nodeToLatex children)
-    | T.Mpadded {children, ...} => String.concatWith " " (List.map nodeToLatex children)
-    | T.Merror {children, ...} => String.concatWith " " (List.map nodeToLatex children)
-    | T.Semantics {body, ...} => nodeToLatex body
-    | T.Cn _ => nodeToLatex (MathmlContent.toPresentation MathmlLimits.defaults node)
-    | T.Ci _ => nodeToLatex (MathmlContent.toPresentation MathmlLimits.defaults node)
-    | T.Capply _ => nodeToLatex (MathmlContent.toPresentation MathmlLimits.defaults node)
-    | T.Cbind _ => nodeToLatex (MathmlContent.toPresentation MathmlLimits.defaults node)
-    | T.Cbuiltin _ => nodeToLatex (MathmlContent.toPresentation MathmlLimits.defaults node)
-    | T.Ccontainer _ => nodeToLatex (MathmlContent.toPresentation MathmlLimits.defaults node)
-    | _ => ""
+  fun nodeToLatex (root : T.node) : string =
+    let
+      val maxD = #maxDepth MathmlLimits.defaults
+      fun go (d : int) (node : T.node) : string =
+        if d > maxD then ""
+        else
+          let val sub = go (d + 1)
+          in
+            case node of
+              T.Mi {attrs, parts} =>
+                let val core = unicodeToLatex (T.tokenText parts)
+                in
+                  case #mathvariant attrs of
+                    SOME MathmlOpDict.Bold => "\\mathbf{" ^ core ^ "}"
+                  | SOME MathmlOpDict.DoubleStruck => "\\mathbb{" ^ core ^ "}"
+                  | SOME MathmlOpDict.Script => "\\mathcal{" ^ core ^ "}"
+                  | SOME MathmlOpDict.Fraktur => "\\mathfrak{" ^ core ^ "}"
+                  | SOME MathmlOpDict.SansSerif => "\\mathsf{" ^ core ^ "}"
+                  | SOME MathmlOpDict.Monospace => "\\mathtt{" ^ core ^ "}"
+                  | SOME MathmlOpDict.Normal => if String.size core > 1 then "\\operatorname{" ^ core ^ "}" else "\\mathrm{" ^ core ^ "}"
+                  | _ => core
+                end
+            | T.Mn {parts, ...} => T.tokenText parts
+            | T.Mo {parts, ...} => unicodeToLatex (T.tokenText parts)
+            | T.Mtext {parts, ...} => "\\text{" ^ T.tokenText parts ^ "}"
+            | T.Mspace _ => "\\,"
+            | T.Ms {parts, ...} => "\\text{\"" ^ T.tokenText parts ^ "\"}"
+            | T.Mrow {children, ...} => String.concatWith " " (List.filter (fn s => s <> "") (List.map sub children))
+            | T.Mfrac {num, den, ...} => "\\frac{" ^ sub num ^ "}{" ^ sub den ^ "}"
+            | T.Msqrt {children, ...} => "\\sqrt{" ^ String.concatWith " " (List.map sub children) ^ "}"
+            | T.Mroot {base, index, ...} => "\\sqrt[" ^ sub index ^ "]{" ^ sub base ^ "}"
+            | T.Msub {base, sub = sb, ...} => sub base ^ "_{" ^ sub sb ^ "}"
+            | T.Msup {base, sup, ...} => sub base ^ "^{" ^ sub sup ^ "}"
+            | T.Msubsup {base, sub = sb, sup, ...} => sub base ^ "_{" ^ sub sb ^ "}^{" ^ sub sup ^ "}"
+            | T.Munder {base, under, ...} =>
+                let val b = sub base
+                in if String.isPrefix "\\sum" b orelse String.isPrefix "\\prod" b orelse String.isPrefix "\\lim" b then b ^ "_{" ^ sub under ^ "}"
+                   else "\\underset{" ^ sub under ^ "}{" ^ b ^ "}" end
+            | T.Mover {base, over, ...} => "\\overset{" ^ sub over ^ "}{" ^ sub base ^ "}"
+            | T.Munderover {base, under, over, ...} => sub base ^ "_{" ^ sub under ^ "}^{" ^ sub over ^ "}"
+            | T.Mmultiscripts {base, postScripts, preScripts, ...} =>
+                let
+                  fun fmtP (sb, sp) =
+                    (case sb of SOME x => "_{" ^ sub x ^ "}" | NONE => "")
+                    ^ (case sp of SOME y => "^{" ^ sub y ^ "}" | NONE => "")
+                  val pre = if null preScripts then "" else "{}" ^ String.concat (List.map fmtP preScripts)
+                in pre ^ sub base ^ String.concat (List.map fmtP postScripts) end
+            | T.Mfenced _ => sub (MathmlXml.expandMfenced node)
+            | T.Menclose {notations, children, ...} =>
+                let val inner = String.concatWith " " (List.map sub children)
+                in
+                  if List.exists (fn T.EnclBox => true | T.EnclRoundedbox => true | _ => false) notations then "\\boxed{" ^ inner ^ "}"
+                  else if List.exists (fn T.EnclUpdiagonalstrike => true | _ => false) notations then "\\cancel{" ^ inner ^ "}"
+                  else inner
+                end
+            | T.Mphantom {children, ...} => "\\phantom{" ^ String.concatWith " " (List.map sub children) ^ "}"
+            | T.Mtable {rows, ...} =>
+                let
+                  fun fmtCell (T.Mtd {children, ...}) = String.concatWith " " (List.map sub children)
+                  fun fmtRow (T.Mtr {cells, ...}) = String.concatWith " & " (List.map fmtCell cells)
+                    | fmtRow (T.Mlabeledtr {cells, ...}) = String.concatWith " & " (List.map fmtCell cells)
+                in "\\begin{matrix}" ^ String.concatWith " \\\\ " (List.map fmtRow rows) ^ "\\end{matrix}" end
+            | T.Mstyle {children, ...} => String.concatWith " " (List.map sub children)
+            | T.Mpadded {children, ...} => String.concatWith " " (List.map sub children)
+            | T.Merror {children, ...} => String.concatWith " " (List.map sub children)
+            | T.Semantics {body, ...} => sub body
+            | T.Cn _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | T.Ci _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | T.Csymbol _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | T.Capply _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | T.Cbind _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | T.Cbuiltin _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | T.Ccontainer _ => sub (MathmlContent.toPresentation MathmlLimits.defaults node)
+            | _ => ""
+          end
+    in go 0 root end
 
   fun toLatex (doc : T.document) : string =
     String.concatWith " " (List.filter (fn s => s <> "") (List.map nodeToLatex (#body doc)))

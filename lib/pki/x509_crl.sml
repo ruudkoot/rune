@@ -36,6 +36,9 @@ struct
 
   val fail = PkiAsn1.fail
 
+  fun isSeqTag (tag : Asn1Tag.tag) =
+    #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16
+
   fun reasonFromInt 0 = SOME Unspecified | reasonFromInt 1 = SOME KeyCompromise
     | reasonFromInt 2 = SOME CaCompromise | reasonFromInt 3 = SOME AffiliationChanged
     | reasonFromInt 4 = SOME Superseded | reasonFromInt 5 = SOME CessationOfOperation
@@ -72,27 +75,46 @@ struct
 
   fun parseRevokedEntry (cfg, tlv) : revoked_entry =
     case tlv of
-      Asn1.TlvConstructed {children = serTlv :: dtTlv :: extOpt, ...} =>
+      Asn1.TlvConstructed {tag, children = serTlv :: dtTlv :: extOpt} =>
+        if not (isSeqTag tag) then fail (PkiConfig.MalformedDer, "PKI-CRL-ENT", "revokedCertificates entry must be SEQUENCE")
+        else
         let
-          val serial = case Asn1.fromTlv cfg serTlv of Asn1.Integer n => n | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-SER", "bad revoked serial")
+          val serial =
+            case (Asn1.fromTlv cfg serTlv
+                  handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-SER", message)) of
+              Asn1.Integer n => n
+            | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-SER", "bad revoked serial")
           val revDate = parseTimeTlv (cfg, dtTlv)
           val reasonRef = ref (NONE : crl_reason option)
           val invRef = ref (NONE : DateTime.instant option)
           val () =
             case extOpt of
-              [extsTlv] =>
+              [] => ()
+            | [extsTlv] =>
                 let val exts = X509Ext.parseExtensions {maxExtensions = 32} extsTlv
                 in
                   List.app (fn e =>
                     if #oid e = PkiOid.extCrlReason then
-                      (case Asn1.fromTlv cfg (Asn1.parseTlvDer (#rawValue e)) of
-                         Asn1.Enumerated n => reasonRef := reasonFromInt (IntInf.toInt n)
-                       | _ => ())
+                      let
+                        val v = Asn1.fromTlv cfg (Asn1.parseTlvDer (#rawValue e))
+                          handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-REASON", message)
+                      in
+                        case v of
+                          Asn1.Enumerated n =>
+                            let val r = PkiAsn1.intInfToIntBounded (PkiConfig.MalformedDer, "PKI-CRL-REASON", "invalid CRLReason code", 0, 10, n)
+                            in reasonRef := reasonFromInt r end
+                        | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-REASON", "CRLReason must be ENUMERATED")
+                      end
                     else if #oid e = PkiOid.extInvalidityDate then
-                      (invRef := SOME (parseTimeTlv (cfg, Asn1.parseTlvDer (#rawValue e))) handle _ => ())
+                      let val t = Asn1.parseTlvDer (#rawValue e)
+                            handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-INVDATE", message)
+                      in invRef := SOME (parseTimeTlv (cfg, t)) end
+                    else if #critical e then
+                      fail (PkiConfig.CriticalUnknownExtension, "PKI-CRL-ENT-CRIT",
+                            "unrecognized critical CRL entry extension " ^ Asn1Oid.toString (#oid e))
                     else ()) exts
                 end
-            | _ => ()
+            | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-ENT", "unexpected fields in revokedCertificates entry")
         in {serialNumber = serial, revocationDate = revDate, reason = !reasonRef, invalidityDate = !invRef} end
     | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-ENT", "malformed revokedCertificates entry")
 
@@ -104,32 +126,53 @@ struct
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-DER", message)
       val (tbsTlv, outerAlgTlv, sigBsTlv) =
         case Asn1Doc.toTlv doc of
-          Asn1.TlvConstructed {children = [t0, t1, t2], ...} => (t0, t1, t2)
+          Asn1.TlvConstructed {tag, children = [t0, t1, t2]} =>
+            if isSeqTag tag then (t0, t1, t2)
+            else fail (PkiConfig.MalformedDer, "PKI-CRL", "CertificateList must be SEQUENCE")
         | _ => fail (PkiConfig.MalformedDer, "PKI-CRL", "CertificateList must have 3 fields")
       val tbsDer = Option.getOpt (Asn1Doc.rawSlice (doc, Asn1Path.fromSegments [Asn1Path.Index 0]), Asn1.encodeTlvDer tbsTlv)
       val outerAlg = PkiAlg.parseSigAlgId policy outerAlgTlv
       val sigBytes =
         case sigBsTlv of
           Asn1.TlvPrimitive {tag, bytes} =>
-            if #number tag = IntInf.fromInt 3 andalso Word8Vector.length bytes >= 1 andalso Word8Vector.sub (bytes, 0) = 0w0 then
+            if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 3
+               andalso Word8Vector.length bytes >= 1 andalso Word8Vector.sub (bytes, 0) = 0w0 then
               Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 1, NONE))
             else fail (PkiConfig.MalformedDer, "PKI-CRL-SIG", "bad CRL signature BIT STRING")
         | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-SIG", "bad CRL signature")
-      val tbsCh = case tbsTlv of Asn1.TlvConstructed {children, ...} => children | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-TBS", "bad TBSCertList")
-      val (version, rest0) =
+      val tbsCh =
+        case tbsTlv of
+          Asn1.TlvConstructed {tag, children} =>
+            if isSeqTag tag then children
+            else fail (PkiConfig.MalformedDer, "PKI-CRL-TBS", "TBSCertList must be SEQUENCE")
+        | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-TBS", "bad TBSCertList")
+      val (version, issIdx, rest0) =
         case tbsCh of
           (t0 as Asn1.TlvPrimitive {tag, ...}) :: r =>
             if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 2 then
-              (case Asn1.fromTlv cfg t0 of Asn1.Integer v => (IntInf.toInt v + 1, r) | _ => (1, tbsCh))
-            else (1, tbsCh)
-        | _ => (1, tbsCh)
+              (case (Asn1.fromTlv cfg t0
+                     handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-VER", message)) of
+                 Asn1.Integer v =>
+                   let val vi = PkiAsn1.intInfToIntBounded (PkiConfig.MalformedDer, "PKI-CRL-VER", "invalid CRL version", 0, 1, v) + 1
+                   in
+                     if policy = PkiConfig.StrictDer andalso vi = 1 then
+                       fail (PkiConfig.MalformedDer, "PKI-CRL-VER", "v1 CRL version must be omitted in DER")
+                     else (vi, 2, r)
+                   end
+               | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-VER", "bad CRL version"))
+            else (1, 1, tbsCh)
+        | _ => (1, 1, tbsCh)
       val (tbsAlgTlv, issTlv, thisTlv, tail1) =
         case rest0 of
           a :: b :: c :: r => (a, b, c, r)
         | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-FIELDS", "TBSCertList missing required fields")
       val tbsAlg = PkiAlg.parseSigAlgId policy tbsAlgTlv
-      val () = if outerAlg <> tbsAlg then fail (PkiConfig.MalformedDer, "PKI-CRL-ALG", "CRL outer signatureAlgorithm != TBSCertList.signature") else ()
-      val issuer = PkiName.parseTlv (issTlv, SOME (Asn1.encodeTlvDer issTlv))
+      val () =
+        if outerAlg <> tbsAlg orelse not (Asn1.equalTlv (outerAlgTlv, tbsAlgTlv)) then
+          fail (PkiConfig.MalformedDer, "PKI-CRL-ALG", "CRL outer signatureAlgorithm != TBSCertList.signature")
+        else ()
+      val rawIssOpt = Asn1Doc.rawSlice (doc, Asn1Path.fromSegments [Asn1Path.Index 0, Asn1Path.Index issIdx])
+      val issuer = PkiName.parseTlv (issTlv, case rawIssOpt of SOME _ => rawIssOpt | NONE => SOME (Asn1.encodeTlvDer issTlv))
       val thisUpdate = parseTimeTlv (cfg, thisTlv)
       val (nextUpdate, tail2) =
         case tail1 of
@@ -138,7 +181,7 @@ struct
       val (revoked, tail3) =
         case tail2 of
           Asn1.TlvConstructed {tag, children} :: r =>
-            if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16 then
+            if isSeqTag tag then
               if length children > #maxCrlEntries lim then
                 fail (PkiConfig.SecurityLimitExceeded, "PKI-CRL-LIMIT", "CRL entries exceed maxCrlEntries")
               else (List.map (fn ch => parseRevokedEntry (cfg, ch)) children, r)
@@ -146,14 +189,20 @@ struct
         | _ => ([], tail2)
       val exts =
         case tail3 of
-          [Asn1.TlvConstructed {tag, children = [extsSeq]}] =>
+          [] => []
+        | [Asn1.TlvConstructed {tag, children = [extsSeq]}] =>
             if #tagClass tag = Asn1Tag.Context andalso #number tag = IntInf.fromInt 0 then
-              X509Ext.parseExtensions {maxExtensions = #maxExtensions lim} extsSeq
-            else []
-        | _ => []
+              if version < 2 then fail (PkiConfig.MalformedDer, "PKI-CRL-V1EXT", "CRL extensions require v2 CRL")
+              else X509Ext.parseExtensions {maxExtensions = #maxExtensions lim} extsSeq
+            else fail (PkiConfig.MalformedDer, "PKI-CRL-EXT", "unexpected field in TBSCertList")
+        | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-TAIL", "unexpected trailing fields in TBSCertList")
       fun findIntExt oid =
         case List.find (fn e => #oid e = oid) exts of
-          SOME e => (case Asn1.fromTlv cfg (Asn1.parseTlvDer (#rawValue e)) of Asn1.Integer n => SOME n | _ => NONE)
+          SOME e =>
+            (case (Asn1.fromTlv cfg (Asn1.parseTlvDer (#rawValue e))
+                   handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CRL-NUM", message)) of
+               Asn1.Integer n => SOME n
+             | _ => fail (PkiConfig.MalformedDer, "PKI-CRL-NUM", "expected INTEGER in CRL number extension"))
         | NONE => NONE
       val akiOpt =
         case List.find (fn e => #oid e = PkiOid.extAuthorityKeyId) exts of
@@ -168,12 +217,17 @@ struct
     end
 
   fun parseDer der = parseDerWith (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits) der
+
   fun parsePem pem =
-    let val blk = Asn1.parsePem pem handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-CRL-PEM", message)
+    let
+      val pemCfg = Asn1Config.withPemMode Asn1Config.PemLenient (PkiConfig.asn1ConfigFor (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits))
+      val blk = Asn1.parsePemWith pemCfg pem
+        handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-CRL-PEM", message)
     in
       if #label blk = "X509 CRL" then parseDer (#bytes blk)
       else fail (PkiConfig.MalformedPem, "PKI-CRL-PEM", "expected X509 CRL PEM block")
     end
+
   fun encodePem (c : crl) = Asn1.encodePem {label = "X509 CRL", headers = [], bytes = #rawDer c}
 
   fun verifySignature {crl = c, issuerKey} =
@@ -185,6 +239,17 @@ struct
 
   fun mergeDelta {base : crl, delta : crl} : crl =
     let
+      val () =
+        if not (PkiName.equal (#issuer base, #issuer delta)) then
+          fail (PkiConfig.PolicyViolation, "PKI-CRL-DELTA", "delta CRL issuer does not match base CRL issuer")
+        else ()
+      val () =
+        case (#crlNumber base, #deltaCrlIndicator delta) of
+          (SOME bn, SOME ind) =>
+            if IntInf.< (bn, ind) then
+              fail (PkiConfig.PolicyViolation, "PKI-CRL-DELTA", "base CRL number is older than deltaCRLIndicator")
+            else ()
+        | _ => ()
       val tbl = ref StringMap.empty
       val () = List.app (fn e => tbl := StringMap.insert (!tbl, IntInf.toString (#serialNumber e), e)) (#revoked base)
       val () = List.app (fn e =>

@@ -40,20 +40,25 @@ struct
     end
 
   fun contextJAndOChecks () =
-    ( (* CONTEXTJ A.1 ZWNJ: virama or Arabic/Persian joining *)
+    ( (* CONTEXTJ A.1 ZWNJ: virama or Arabic/Persian joining (with transparent marks) *)
       check ("CONTEXTJ ZWNJ after Devanagari Virama valid",
              null (Idna.checkContextJ [0x0915, 0x094D, 0x200C, 0x0916]));
-      check ("CONTEXTJ ZWNJ between Arabic Dual/Right joining valid",
-             null (Idna.checkContextJ [0x0628, 0x200C, 0x0628]));
-      check ("CONTEXTJ ZWNJ between Latin invalid (C1)",
+      check ("CONTEXTJ ZWNJ between Arabic Dual/Right joining (including JoinT) valid",
+             null (Idna.checkContextJ [0x0628, 0x200C, 0x0628])
+             andalso null (Idna.checkContextJ [0x0628, 0x064E, 0x200C, 0x064F, 0x0627]));
+      check ("CONTEXTJ ZWNJ between Latin or doubled invalid (C1)",
              List.exists (fn e => #code e = Idna.ContextJInvalidZwnj)
-               (Idna.checkContextJ [0x61, 0x200C, 0x62]));
+               (Idna.checkContextJ [0x61, 0x200C, 0x62])
+             andalso List.exists (fn e => #code e = Idna.ContextJInvalidZwnj)
+                       (Idna.checkContextJ [0x0628, 0x200C, 0x200C, 0x0628]));
       (* CONTEXTJ A.2 ZWJ: only after Virama *)
       check ("CONTEXTJ ZWJ after Sinhala Virama U+0DCA valid",
              null (Idna.checkContextJ [0x0DC1, 0x0DCA, 0x200D, 0x0DBB]));
-      check ("CONTEXTJ ZWJ between Arabic letters invalid (C2)",
+      check ("CONTEXTJ ZWJ between Arabic letters or at start invalid (C2)",
              List.exists (fn e => #code e = Idna.ContextJInvalidZwj)
-               (Idna.checkContextJ [0x0628, 0x200D, 0x0628]));
+               (Idna.checkContextJ [0x0628, 0x200D, 0x0628])
+             andalso List.exists (fn e => #code e = Idna.ContextJInvalidZwj)
+                       (Idna.checkContextJ [0x200D, 0x0915]));
       (* CONTEXTO A.3 U+00B7 middle dot *)
       check ("CONTEXTO A.3 Catalan l.l valid, a.b invalid",
              null (Idna.checkContextO [0x6C, 0x00B7, 0x6C])
@@ -87,41 +92,57 @@ struct
              andalso not (null (Idna.checkContextO [0x0628, 0x0661, 0x06F2]))) )
 
   fun bidiAndLabelClassChecks () =
-    (check ("Bidi domain checks B1-B6 directly",
+    (check ("Bidi domain checks all 6 rules B1-B6 directly",
             null (Idna.checkBidiDomain [[0x05D0, 0x05D1], [0x63, 0x6F, 0x6D]])
+            andalso null (Idna.checkBidiDomain [[0x05D0, 0x0308], [0x61, 0x30, 0x0308]])
             andalso List.exists (fn e => #code e = Idna.BidiFirstChar)
                       (Idna.checkBidiDomain [[0x30, 0x61], [0x05D0]])
             andalso List.exists (fn e => #code e = Idna.BidiRtlChar)
                       (Idna.checkBidiDomain [[0x05D0, 0x61, 0x05D1]])
+            andalso List.exists (fn e => #code e = Idna.BidiRtlEnd)
+                      (Idna.checkBidiDomain [[0x05D0, 0x2D]])
             andalso List.exists (fn e => #code e = Idna.BidiMixedDigits)
-                      (Idna.checkBidiDomain [[0x05D0, 0x30, 0x0660, 0x05D0]]));
+                      (Idna.checkBidiDomain [[0x05D0, 0x30, 0x0660, 0x05D0]])
+            andalso List.exists (fn e => #code e = Idna.BidiLtrChar)
+                      (Idna.checkBidiDomain [[0x61, 0x05D0, 0x62]])
+            andalso List.exists (fn e => #code e = Idna.BidiLtrEnd)
+                      (Idna.checkBidiDomain [[0x61, 0x2D], [0x05D0]]));
      check ("classifyLabel ALabel / ULabel / AsciiLdh / NonLdhAscii / InvalidLabel",
             Idna.classifyLabel "example" = Idna.AsciiLdh
             andalso Idna.classifyLabel "xn--bcher-kva" = Idna.ALabel
+            andalso Idna.classifyLabel "XN--BCHER-KVA" = Idna.ALabel
             andalso Idna.isALabel "xn--bcher-kva"
             andalso Idna.classifyLabel "b\195\188cher" = Idna.ULabel
             andalso Idna.isULabel "b\195\188cher"
             andalso Idna.classifyLabel "_dmarc" = Idna.NonLdhAscii
+            andalso Idna.classifyLabel ("_" ^ CharVector.tabulate (63, fn _ => #"a")) = Idna.InvalidLabel
+            andalso Idna.classifyLabel "ab--cd" = Idna.InvalidLabel
             andalso Idna.classifyLabel "xn--0" = Idna.InvalidLabel
             andalso Idna.classifyLabel "xn--abc-" = Idna.InvalidLabel
             andalso Idna.classifyLabel "-bad" = Idna.InvalidLabel
             andalso Idna.classifyLabel "" = Idna.InvalidLabel))
 
   fun whatwgChecks () =
-    (check ("WHATWG domainToAscii strict vs lenient",
-            Idna.domainToAscii {beStrict = false} "B\195\188cher.example" = SOME "xn--bcher-kva.example"
-            andalso Idna.domainToAscii {beStrict = true} "B\195\188cher.example" = SOME "xn--bcher-kva.example"
-            andalso Idna.domainToAscii {beStrict = false} "_dmarc.example.com" = SOME "_dmarc.example.com"
-            andalso Idna.domainToAscii {beStrict = true} "_dmarc.example.com" = NONE
-            andalso Idna.domainToAscii {beStrict = false} "r3---sn.example.com" = SOME "r3---sn.example.com"
-            andalso Idna.domainToAscii {beStrict = true} "r3---sn.example.com" = NONE
-            andalso Idna.domainToAscii {beStrict = false} "" = NONE
-            andalso Idna.domainToAscii {beStrict = false} "exa#mple.org" = NONE
-            andalso Idna.domainToAscii {beStrict = false} "XN--0.PT" = SOME "xn--0.pt"
-            andalso Idna.domainToAscii {beStrict = true} "XN--0.PT" = NONE);
-     check ("WHATWG domainToUnicode",
-            Idna.domainToUnicode "xn--bcher-kva.example" = "b\195\188cher.example"
-            andalso Idna.domainToUnicode "_dmarc.xn--bcher-kva.example" = "_dmarc.b\195\188cher.example"))
+    let
+      val oversizedAscii = CharVector.tabulate (4200, fn _ => #"a")
+    in
+      check ("WHATWG domainToAscii strict vs lenient and maxInputBytes guard",
+             Idna.domainToAscii {beStrict = false} "B\195\188cher.example" = SOME "xn--bcher-kva.example"
+             andalso Idna.domainToAscii {beStrict = true} "B\195\188cher.example" = SOME "xn--bcher-kva.example"
+             andalso Idna.domainToAscii {beStrict = false} "_dmarc.example.com" = SOME "_dmarc.example.com"
+             andalso Idna.domainToAscii {beStrict = true} "_dmarc.example.com" = NONE
+             andalso Idna.domainToAscii {beStrict = false} "r3---sn.example.com" = SOME "r3---sn.example.com"
+             andalso Idna.domainToAscii {beStrict = true} "r3---sn.example.com" = NONE
+             andalso Idna.domainToAscii {beStrict = false} "" = NONE
+             andalso Idna.domainToAscii {beStrict = false} "exa#mple.org" = NONE
+             andalso Idna.domainToAscii {beStrict = false} "XN--0.PT" = SOME "xn--0.pt"
+             andalso Idna.domainToAscii {beStrict = true} "XN--0.PT" = NONE
+             andalso Idna.domainToAscii {beStrict = false} oversizedAscii = NONE
+             andalso Idna.domainToAscii {beStrict = true} oversizedAscii = NONE);
+      check ("WHATWG domainToUnicode",
+             Idna.domainToUnicode "xn--bcher-kva.example" = "b\195\188cher.example"
+             andalso Idna.domainToUnicode "_dmarc.xn--bcher-kva.example" = "_dmarc.b\195\188cher.example")
+    end
 
   val tests =
     Test.describe "idna/idna2008"

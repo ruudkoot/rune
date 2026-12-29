@@ -254,21 +254,38 @@ struct
     end
 
   fun parseBsizeFromExtra (vec : Word8Vector.vector, pos : int, limit : int, coff : IntInf.int) : int option =
-    if pos + 4 > limit then NONE
-    else
-      let
-        val si1 = Word8Vector.sub (vec, pos)
-        val si2 = Word8Vector.sub (vec, pos + 1)
-        val slen = Binary.getU16LE (vec, pos + 2)
-      in
-        if pos + 4 + slen > limit then
+    let
+      fun scan (p : int, found : int option) : int option =
+        if p = limit then found
+        else if limit - p < 4 then
           failBio (BioError.Codec, "TRUNCATED_BGZF_EXTRA",
-                   "BGZF FEXTRA subfield exceeds XLEN", SOME coff)
-        else if si1 = 0wx42 andalso si2 = 0wx43 andalso slen = 2 then
-          SOME (Binary.getU16LE (vec, pos + 4))
+                   "truncated BGZF FEXTRA subfield header", SOME coff)
         else
-          parseBsizeFromExtra (vec, pos + 4 + slen, limit, coff)
-      end
+          let
+            val si1 = Word8Vector.sub (vec, p)
+            val si2 = Word8Vector.sub (vec, p + 1)
+            val slen = Binary.getU16LE (vec, p + 2)
+          in
+            if limit - p - 4 < slen then
+              failBio (BioError.Codec, "TRUNCATED_BGZF_EXTRA",
+                       "BGZF FEXTRA subfield exceeds XLEN", SOME coff)
+            else if si1 = 0wx42 andalso si2 = 0wx43 then
+              if slen <> 2 then
+                failBio (BioError.Codec, "INVALID_BC_SUBFIELD",
+                         "BGZF BC subfield must have SLEN=2, got " ^ Int.toString slen, SOME coff)
+              else
+                case found of
+                  SOME _ =>
+                    failBio (BioError.Codec, "DUPLICATE_BC_SUBFIELD",
+                             "duplicate BGZF BC extra subfield", SOME coff)
+                | NONE =>
+                    scan (p + 6, SOME (Binary.getU16LE (vec, p + 4)))
+            else
+              scan (p + 4 + slen, found)
+          end
+    in
+      scan (pos, NONE)
+    end
 
   fun findNulInBlock (block : Word8Vector.vector, pos : int, limit : int, coff : IntInf.int, what : string) : int =
     if pos >= limit then
@@ -324,6 +341,17 @@ struct
         if payloadStart > trailerPos then
           failBio (BioError.Codec, "INVALID_BGZF_HEADER", "BGZF header overlaps trailer", SOME coff)
         else ()
+      val expectedCrc = Binary.getU32LE (block, trailerPos)
+      val expectedIsize = Binary.getU32LE (block, trailerPos + 4)
+      val () =
+        if Word32.> (expectedIsize, Word32.fromInt maxBlockPayload) then
+          failBio (BioError.Codec, "INVALID_BGZF_ISIZE",
+                   "BGZF ISIZE exceeds 65536", SOME coff)
+        else ()
+      val cappedByBlock =
+        case remBudget of
+          NONE => true
+        | SOME r => IntInf.> (r, IntInf.fromInt maxBlockPayload)
       val maxOut =
         case remBudget of
           NONE => SOME (IntInf.fromInt maxBlockPayload)
@@ -331,14 +359,20 @@ struct
       val payloadSl = Word8VectorSlice.slice (block, payloadStart, SOME (trailerPos - payloadStart))
       val {data, consumed} =
         Deflate.decompressSliceWith maxOut payloadSl
-        handle exn => wrapCompressError (SOME coff) exn
+        handle Deflate.CompressError {code = "OUTPUT-LIMIT", message, byteOffset} =>
+                 if cappedByBlock then
+                   failBio (BioError.Codec, "BGZF_BLOCK_TOO_LARGE",
+                            "BGZF block uncompressed payload exceeds 65536 bytes",
+                            SOME (IntInf.+ (coff, IntInf.fromInt byteOffset)))
+                 else
+                   failBio (BioError.LimitExceeded, "BGZF_DECOMPRESSED_LIMIT",
+                            message, SOME (IntInf.+ (coff, IntInf.fromInt byteOffset)))
+             | exn => wrapCompressError (SOME coff) exn
       val () =
         if payloadStart + consumed <> trailerPos then
           failBio (BioError.Codec, "BGZF_TRAILING_DATA",
                    "trailing bytes between DEFLATE stream and BGZF trailer", SOME coff)
         else ()
-      val expectedCrc = Binary.getU32LE (block, trailerPos)
-      val expectedIsize = Binary.getU32LE (block, trailerPos + 4)
       val actualCrc = Crc32.compute data
       val () =
         if actualCrc <> expectedCrc then
@@ -403,8 +437,9 @@ struct
                          "BGZF block missing BC extra subfield", SOME coff)
           end
       val blockSize = bsize + 1
+      val minBlockSize = 12 + xlen + 10
       val () =
-        if blockSize < bgzfWrapperBytes orelse blockSize > maxCompressedBlock then
+        if blockSize < minBlockSize orelse blockSize > maxCompressedBlock then
           failBio (BioError.Codec, "INVALID_BGZF_BSIZE",
                    "invalid BGZF block size " ^ Int.toString blockSize, SOME coff)
         else if IntInf.< (rem, IntInf.fromInt blockSize) then
@@ -471,8 +506,9 @@ struct
                          "BGZF block missing BC extra subfield", SOME coff)
           end
       val blockSize = bsize + 1
+      val minBlockSize = 12 + xlen + 10
       val () =
-        if blockSize < bgzfWrapperBytes orelse blockSize > maxCompressedBlock then
+        if blockSize < minBlockSize orelse blockSize > maxCompressedBlock then
           failBio (BioError.Codec, "INVALID_BGZF_BSIZE",
                    "invalid BGZF block size " ^ Int.toString blockSize, SOME coff)
         else if IntInf.< (rem, IntInf.fromInt blockSize) then
@@ -512,8 +548,9 @@ struct
         else
           let
             val coff = IntInf.fromInt pos
+            val remBytes = totalLen - pos
             val () =
-              if pos + bgzfWrapperBytes > totalLen then
+              if remBytes < bgzfWrapperBytes then
                 failBio (BioError.Codec, "TRUNCATED_BGZF_BLOCK",
                          "truncated BGZF header", SOME coff)
               else ()
@@ -533,7 +570,7 @@ struct
               else ()
             val xlen = Binary.getU16LE (data, pos + 10)
             val () =
-              if pos + 12 + xlen + 8 > totalLen then
+              if remBytes < 12 + xlen + 8 then
                 failBio (BioError.Codec, "TRUNCATED_BGZF_EXTRA", "BGZF FEXTRA extends past EOF", SOME coff)
               else ()
             val bsize =
@@ -543,11 +580,12 @@ struct
                   failBio (BioError.Codec, "MISSING_BC_SUBFIELD",
                            "BGZF block missing BC extra subfield", SOME coff)
             val blockSize = bsize + 1
+            val minBlockSize = 12 + xlen + 10
             val () =
-              if blockSize < bgzfWrapperBytes orelse blockSize > maxCompressedBlock then
+              if blockSize < minBlockSize orelse blockSize > maxCompressedBlock then
                 failBio (BioError.Codec, "INVALID_BGZF_BSIZE",
                          "invalid BGZF block size " ^ Int.toString blockSize, SOME coff)
-              else if pos + blockSize > totalLen then
+              else if remBytes < blockSize then
                 failBio (BioError.Codec, "TRUNCATED_BGZF_BLOCK",
                          "BGZF block extends past EOF", SOME coff)
               else ()
@@ -740,6 +778,19 @@ struct
       CharBuf.pushString (cb, s)
     end
 
+  fun newLineCharBuf (maxOpt : int option) : CharBuf.t =
+    case maxOpt of
+      NONE => CharBuf.new 128
+    | SOME m =>
+        let
+          val cap =
+            case Int.maxInt of
+              SOME maxI => if m >= maxI then maxI else m + 1
+            | NONE => m + 1
+        in
+          CharBuf.newBounded {initial = Int.min (128, cap), maxLen = cap}
+        end
+
   fun readLine (r : reader) : string option =
     let
       val () = checkNotClosed r
@@ -748,10 +799,7 @@ struct
       else
         let
           val maxOpt = #maxLineBytes (#limits r)
-          val cb =
-            case maxOpt of
-              NONE => CharBuf.new 128
-            | SOME m => CharBuf.newBounded {initial = Int.min (128, m + 1), maxLen = m + 1}
+          val cb = newLineCharBuf maxOpt
           fun checkFinalLine () : string =
             let
               val len = CharBuf.length cb
@@ -834,16 +882,11 @@ struct
       val _ = loadBlockAt (r, coff)
       val blen = Word8Vector.length (!(#blockData r))
     in
-      if uoff > blen then
+      if (blen = 0 andalso uoff > 0) orelse (blen > 0 andalso uoff >= blen) then
         failBio (BioError.Coordinate, "UOFFSET_PAST_BLOCK_END",
                  "BGZF seek intra-block offset " ^ Int.toString uoff ^
-                 " > block uncompressed length " ^ Int.toString blen,
+                 " >= block uncompressed length " ^ Int.toString blen,
                  SOME coff)
-      else if uoff = blen andalso blen > 0 then
-        (#blockCoffset r := !(#nextCoffset r);
-         #uoffset r := 0;
-         #blockData r := Word8Vector.fromList [];
-         #loaded r := false)
       else
         #uoffset r := uoff
     end
@@ -1034,6 +1077,12 @@ struct
           val off = 8 + i * 16
           val coff = Binary.getU64LE (bytes, off)
           val uoff = Binary.getU64LE (bytes, off + 8)
+          val () =
+            if IntInf.>= (coff, coffsetMax) then
+              failBio (BioError.Index, "INVALID_GZI_COFFSET",
+                       ".gzi compressed offset exceeds 48-bit BGZF range at index " ^ Int.toString i,
+                       SOME (IntInf.fromInt off))
+            else ()
         in
           {compressedOffset = coff, uncompressedOffset = uoff}
         end
@@ -1103,7 +1152,7 @@ struct
                   else ()
             val seen' =
               if isize > 0 then
-                (if seenNonEmpty then
+                (if seenNonEmpty orelse IntInf.> (coff, IntInf.fromInt 0) then
                    (case maxEntries of
                       SOME m =>
                         if DynArray.length arr >= m then
@@ -1187,11 +1236,27 @@ struct
       val srcSize = ByteSource.size src
         handle exn => wrapCompressError NONE exn
       val prefixLen = IntInf.toInt (IntInf.min (IntInf.fromInt 64, srcSize))
-      val prefix =
+      val prefix0 =
         if prefixLen = 0 then Word8Vector.fromList []
         else
           ByteSource.readExact (src, IntInf.fromInt 0, prefixLen)
           handle exn => wrapCompressError (SOME (IntInf.fromInt 0)) exn
+      val prefix =
+        if prefixLen >= 12
+           andalso Word8Vector.sub (prefix0, 0) = 0wx1F
+           andalso Word8Vector.sub (prefix0, 1) = 0wx8B
+           andalso Word8Vector.sub (prefix0, 2) = 0wx08
+           andalso ((Word8.toInt (Word8Vector.sub (prefix0, 3)) div 4) mod 2) = 1 then
+          let
+            val xlen = Binary.getU16LE (prefix0, 10)
+            val need = IntInf.toInt (IntInf.min (srcSize, IntInf.fromInt (12 + xlen)))
+          in
+            if need > prefixLen then
+              ByteSource.readExact (src, IntInf.fromInt 0, need)
+              handle exn => wrapCompressError (SOME (IntInf.fromInt 0)) exn
+            else prefix0
+          end
+        else prefix0
       val kind = sniffKind prefix
       val backend =
         case kind of
@@ -1351,10 +1416,7 @@ struct
     if not (ensureChunk ()) then NONE
     else
       let
-        val cb =
-          case maxOpt of
-            NONE => CharBuf.new 128
-          | SOME m => CharBuf.newBounded {initial = Int.min (128, m + 1), maxLen = m + 1}
+        val cb = newLineCharBuf maxOpt
         fun checkFinalLine () =
           let
             val len = CharBuf.length cb

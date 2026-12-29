@@ -66,7 +66,28 @@ struct
       val isCompact = String.isSuffix ".rnc" path
       val ast =
         if isCompact then RngCompact.parseFile path
-        else RngXml.parseFile path
+        else
+          let
+            val xc = XmlConfig.withBaseUri (RngConfig.baseUriOf cfg') (RngConfig.xmlConfigOf cfg')
+            val () =
+              case #maxInputBytes (XmlConfig.limitsOf xc) of
+                NONE => ()
+              | SOME lim =>
+                  let val fszOpt = (SOME (OS.FileSys.fileSize path)) handle OS.SysErr _ => NONE
+                  in
+                    case fszOpt of
+                      SOME sz =>
+                        if Position.> (sz, Position.fromInt lim) then
+                          raise SchemaError {code = "RNG-LIMIT-SIZE", message = "RELAX NG schema file exceeds maxInputBytes", span = NONE}
+                        else ()
+                    | NONE => ()
+                  end
+            val bv = FileIo.readBytes path
+              handle IO.Io {name, ...} => raise SchemaError {code = "RNG-IO", message = "Cannot open RELAX NG file '" ^ name ^ "'", span = NONE}
+                   | OS.SysErr (msg, _) => raise SchemaError {code = "RNG-IO", message = "Cannot open RELAX NG file '" ^ path ^ "': " ^ msg, span = NONE}
+          in
+            RngXml.parseStream {baseUri = RngConfig.baseUriOf cfg'} (XmlStream.fromBytes xc bv)
+          end
     in
       compileAst cfg' ast
     end

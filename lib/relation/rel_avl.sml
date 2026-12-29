@@ -93,14 +93,14 @@ struct
             (case f NONE of
                NONE => E
              | SOME v => T (1, 1, E, k, v, E))
-        | go (T (_, _, l, tk, tv, r)) =
+        | go (T (h, n, l, tk, tv, r)) =
             case cmp (k, tk) of
               LESS => bal (go l, tk, tv, r)
             | GREATER => bal (l, tk, tv, go r)
             | EQUAL =>
                 (case f (SOME tv) of
                    NONE => joinPair (l, r)
-                 | SOME v' => mk (l, tk, v', r))
+                 | SOME v' => T (h, n, l, tk, v', r))
     in
       go t
     end

@@ -93,11 +93,85 @@ struct
         length (GraphEmbed.faceBoundary (emb, GraphEmbed.outerFace emb)) = n)
     end
 
+  fun raisesCode (expected : GraphError.error_code) (f : unit -> 'a) : bool =
+    (ignore (f ()); false)
+    handle GraphError.GraphError {code, ...} => code = expected
+         | _ => false
+
+  fun testPinchedSelfLoopBridgeAndDisconnected () =
+    let
+      (* Two triangles sharing vertex 0 with two disconnected rotation cycles at vertex 0 *)
+      val pinchedDarts = [
+        {origin = 0, twin = 1, next = 2},
+        {origin = 1, twin = 0, next = 5},
+        {origin = 1, twin = 3, next = 4},
+        {origin = 2, twin = 2, next = 1},
+        {origin = 2, twin = 5, next = 0},
+        {origin = 0, twin = 4, next = 3},
+        {origin = 0, twin = 7, next = 8},
+        {origin = 3, twin = 6, next = 11},
+        {origin = 3, twin = 9, next = 10},
+        {origin = 4, twin = 8, next = 7},
+        {origin = 4, twin = 11, next = 6},
+        {origin = 0, twin = 10, next = 9}
+      ]
+
+      (* Self-loop at vertex 0: V=1, E=1, F=2 *)
+      val loopEmb = GraphEmbed.fromRotationSystem {
+        nodeCount = 1,
+        edgeEndpoints = Vector.fromList [(0, 0)],
+        dartOrder = Vector.fromList [[0, 1]],
+        outerFaceDart = SOME 0
+      }
+      val loopDual = GraphEmbed.dualGraph loopEmb
+
+      (* Single bridge edge (0, 1): V=2, E=1, F=1; dual has 1 vertex and 1 self-loop *)
+      val bridgeEmb = GraphEmbed.fromRotationSystem {
+        nodeCount = 2,
+        edgeEndpoints = Vector.fromList [(0, 1)],
+        dartOrder = Vector.fromList [[0], [1]],
+        outerFaceDart = SOME 0
+      }
+      val bridgeDual = GraphEmbed.dualGraph bridgeEmb
+
+      (* Disconnected planar graph: two disjoint triangles (0,1,2) and (3,4,5) *)
+      val discEmb = GraphEmbed.fromRotationSystem {
+        nodeCount = 6,
+        edgeEndpoints = Vector.fromList [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)],
+        dartOrder = Vector.fromList [[0, 5], [2, 1], [4, 3], [6, 11], [8, 7], [10, 9]],
+        outerFaceDart = NONE
+      }
+
+      (* Empty embedding *)
+      val emptyEmb = GraphEmbed.fromDarts {nodeCount = 0, darts = [], outerFace = NONE}
+    in
+      check ("pinched multi-cycle vertex in fromDarts raises NotPlanar",
+        raisesCode GraphError.NotPlanar (fn () =>
+          GraphEmbed.fromDarts {nodeCount = 5, darts = pinchedDarts, outerFace = NONE}));
+      check ("self-loop embedding satisfies Euler with F=2 and dual has 2 nodes, 1 edge",
+        GraphEmbed.verifyEuler loopEmb
+        andalso GraphEmbed.faceCount loopEmb = 2
+        andalso GraphEmbed.vertexDarts (loopEmb, 0) = [0, 1]
+        andalso Graph.nodeCount loopDual = 2
+        andalso Graph.edgeCount loopDual = 1);
+      check ("bridge dual graph has 1 node and 1 self-loop edge",
+        GraphEmbed.verifyEuler bridgeEmb
+        andalso GraphEmbed.faceCount bridgeEmb = 1
+        andalso Graph.nodeCount bridgeDual = 1
+        andalso Graph.edgeCount bridgeDual = 1);
+      check ("disconnected two-triangle embedding satisfies per-component Euler",
+        GraphEmbed.verifyEuler discEmb andalso GraphEmbed.faceCount discEmb = 4);
+      check ("empty embedding verifies Euler and outerFace raises InvalidArgument",
+        GraphEmbed.verifyEuler emptyEmb
+        andalso raisesCode GraphError.InvalidArgument (fn () => GraphEmbed.outerFace emptyEmb))
+    end
+
   val tests =
     Test.describe "graph/embed"
       [Test.it "tetrahedron-and-dual" testTetrahedronClean,
        Test.it "toroidal-k33-fails-euler" testDisconnectedAndToroidal,
-       Test.it "large-cycle-50k-iterative" testLargeCycleStackSafety]
+       Test.it "large-cycle-50k-iterative" testLargeCycleStackSafety,
+       Test.it "pinched-selfloop-bridge-disconnected" testPinchedSelfLoopBridgeAndDisconnected]
 end
 
 structure GraphEmbedTestsMain =

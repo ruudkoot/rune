@@ -231,11 +231,122 @@ struct
       check ("withXslFormatter callback receives step options", gotCtOpt)
     end
 
+  fun testResourceLimitsAndDosHardening () =
+    let
+      (* 1. Exponential recursive fan-out bomb stopped by step-execution budget (XD0030) *)
+      val fanoutPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' xmlns:my='urn:dos'>" ^
+         "  <p:input port='source'/>" ^
+         "  <p:output port='result'/>" ^
+         "  <p:declare-step type='my:boom'>" ^
+         "    <p:input port='source'/>" ^
+         "    <p:output port='result'/>" ^
+         "    <p:option name='n' as='xs:integer' xmlns:xs='http://www.w3.org/2001/XMLSchema'/>" ^
+         "    <p:choose>" ^
+         "      <p:when test='$n le 0'><p:identity/></p:when>" ^
+         "      <p:otherwise>" ^
+         "        <my:boom><p:with-option name='n' select='$n - 1'/></my:boom>" ^
+         "        <my:boom><p:with-option name='n' select='$n - 1'/></my:boom>" ^
+         "      </p:otherwise>" ^
+         "    </p:choose>" ^
+         "  </p:declare-step>" ^
+         "  <my:boom n='30'/>" ^
+         "</p:declare-step>"))
+
+      (* 2. 30 sibling <p:declare-step> declarations compile in O(N) without 2^N memory blowup *)
+      fun mkSiblingDecls k =
+        if k <= 0 then ""
+        else
+          "<p:declare-step type='my:s" ^ Int.toString k ^ "'>" ^
+          "<p:input port='source'/><p:output port='result'/><p:identity/>" ^
+          "</p:declare-step>" ^ mkSiblingDecls (k - 1)
+      val manyDeclsPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' xmlns:my='urn:many'>" ^
+         "  <p:input port='source'/>" ^
+         "  <p:output port='result'/>" ^
+         mkSiblingDecls 30 ^
+         "  <my:s1/>" ^
+         "</p:declare-step>"))
+      val manyOut = XProc.run manyDeclsPipe {inputs = [("source", [mkXml "<ok/>"])], options = []}
+
+      (* 3. Import storms capped by maxCompileDepth (linear chain) and maxImports (wide fan-out), both XS0052 *)
+      val chainIdx = ref 0
+      val chainCfg = XProc.withImportResolver (fn _ =>
+        let val k = !chainIdx + 1
+        in
+          chainIdx := k;
+          SOME (Xml.parse
+            ("<p:library version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+             "  <p:import href='urn:chain:" ^ Int.toString k ^ "'/>" ^
+             "</p:library>"))
+        end) XProc.defaultConfig
+
+      val fanIdx = ref 0
+      val fanCfg = XProc.withImportResolver (fn u =>
+        let
+          val uStr = Uri.toString u
+        in
+          if uStr = "urn:fan:root" then
+            let
+              fun mkImports n =
+                if n <= 0 then ""
+                else "<p:import href='urn:fan:leaf:" ^ Int.toString n ^ "'/>" ^ mkImports (n - 1)
+            in
+              SOME (Xml.parse
+                ("<p:library version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+                 mkImports 260 ^
+                 "</p:library>"))
+            end
+          else
+            (fanIdx := !fanIdx + 1;
+             SOME (Xml.parse "<p:library version='3.0' xmlns:p='http://www.w3.org/ns/xproc'/>"))
+        end) XProc.defaultConfig
+
+      (* 4. p:load with binary content-type returns BinaryPayload *)
+      val binRes : XPath.resource_resolver = {
+        loadDoc = fn _ => NONE,
+        loadText = fn (u, _) => if Uri.toString u = "urn:bin:blob" then SOME "ABC" else NONE,
+        loadCollection = fn _ => NONE
+      }
+      val binPipe = XProc.compile (XProc.withResolver binRes XProc.defaultConfig) (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+         "  <p:output port='result'/>" ^
+         "  <p:load href='urn:bin:blob' content-type='application/octet-stream'/>" ^
+         "</p:declare-step>"))
+      val binOut = XProc.run binPipe {inputs = [], options = []}
+      val binOk =
+        case getPort (binOut, "result") of
+          [{contentType = "application/octet-stream", payload = XProc.BinaryPayload bv, ...}] =>
+            Word8Vector.length bv = 3 andalso Word8.toInt (Word8Vector.sub (bv, 0)) = 65
+        | _ => false
+    in
+      expectError ("exponential recursive fan-out bomb hits XD0030 step budget", "XD0030", NONE, fn () =>
+        XProc.run fanoutPipe {inputs = [("source", [mkXml "<a/>"])], options = []});
+      check ("30 sibling <p:declare-step> declarations compile and execute linearly",
+        case getPort (manyOut, "result") of [{payload = XProc.XmlPayload n, ...}] => serXml n = "<ok/>" | _ => false);
+      expectError ("deep <p:import> chain hits maxCompileDepth limit (XS0052)", "XS0052", NONE, fn () =>
+        XProc.compile chainCfg (Xml.parse
+          ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+           "  <p:import href='urn:chain:0'/>" ^
+           "  <p:output port='result'/>" ^
+           "  <p:identity><p:with-input><p:inline><a/></p:inline></p:with-input></p:identity>" ^
+           "</p:declare-step>")));
+      expectError ("wide <p:import> fan-out hits maxImports limit (XS0052)", "XS0052", NONE, fn () =>
+        XProc.compile fanCfg (Xml.parse
+          ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+           "  <p:import href='urn:fan:root'/>" ^
+           "  <p:output port='result'/>" ^
+           "  <p:identity><p:with-input><p:inline><a/></p:inline></p:with-input></p:identity>" ^
+           "</p:declare-step>")));
+      check ("p:load with application/octet-stream returns BinaryPayload", binOk)
+    end
+
   val tests =
     Test.describe "xproc/security"
       [Test.it "default-deny-sandbox" testDefaultDenySandbox,
        Test.it "opt-in-resolver-sink-custom-steps" testOptInResolverSinkAndCustomSteps,
-       Test.it "xsl-formatter-hook-D7" testXslFormatterHookD7]
+       Test.it "xsl-formatter-hook-D7" testXslFormatterHookD7,
+       Test.it "resource-limits-and-dos-hardening" testResourceLimitsAndDosHardening]
 end
 
 structure XProcSecurityTestsMain = Main (struct val name = "xproc/security" val tests = XProcSecurityTests.tests end)

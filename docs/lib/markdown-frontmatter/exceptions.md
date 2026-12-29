@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MdPos.MdError`: [`yamlFrontmatter`](sig/MD_FRONTMATTER.md#val-yamlfrontmatter) of MD_FRONTMATTER, [`tomlFrontmatter`](sig/MD_FRONTMATTER.md#val-tomlfrontmatter) of MD_FRONTMATTER, [`jsonFrontmatter`](sig/MD_FRONTMATTER.md#val-jsonfrontmatter) of MD_FRONTMATTER, [`updateYamlFrontmatter`](sig/MD_FRONTMATTER.md#val-updateyamlfrontmatter) of MD_FRONTMATTER, [`updateTomlFrontmatter`](sig/MD_FRONTMATTER.md#val-updatetomlfrontmatter) of MD_FRONTMATTER, [`updateJsonFrontmatter`](sig/MD_FRONTMATTER.md#val-updatejsonfrontmatter) of MD_FRONTMATTER
+- `MdPos.MdError`: [`yamlFrontmatter`](sig/MD_FRONTMATTER.md#val-yamlfrontmatter) of MD_FRONTMATTER, [`tomlFrontmatter`](sig/MD_FRONTMATTER.md#val-tomlfrontmatter) of MD_FRONTMATTER, [`jsonFrontmatter`](sig/MD_FRONTMATTER.md#val-jsonfrontmatter) of MD_FRONTMATTER, [`updateYamlFrontmatter`](sig/MD_FRONTMATTER.md#val-updateyamlfrontmatter) of MD_FRONTMATTER, [`updateTomlFrontmatter`](sig/MD_FRONTMATTER.md#val-updatetomlfrontmatter) of MD_FRONTMATTER, [`updateJsonFrontmatter`](sig/MD_FRONTMATTER.md#val-updatejsonfrontmatter) of MD_FRONTMATTER, [`makeYamlFrontmatter`](sig/MD_FRONTMATTER.md#val-makeyamlfrontmatter) of MD_FRONTMATTER, [`makeTomlFrontmatter`](sig/MD_FRONTMATTER.md#val-maketomlfrontmatter) of MD_FRONTMATTER, [`makeJsonFrontmatter`](sig/MD_FRONTMATTER.md#val-makejsonfrontmatter) of MD_FRONTMATTER
 
 ---
 

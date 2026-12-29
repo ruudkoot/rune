@@ -38,7 +38,9 @@ struct
         ctr : Word8Array.array,
         ks : Word8Array.array,
         ksPos : int ref,
-        hmac : HmacSha1.context ref
+        hmacInit : HmacSha1.context,
+        hmac : HmacSha1.context ref,
+        preverifiedTag : Word8Vector.vector option ref
       }
 
   fun tradUpdateKeys (k0 : Word32.word ref, k1 : Word32.word ref, k2 : Word32.word ref, b : Word8.word) =
@@ -192,14 +194,19 @@ struct
       if not (ConstantTime.equal (Byte.bytesToString expectedPv, Byte.bytesToString pwdVerify)) then
         fail ("BAD-PASSWORD", "incorrect WinZip AES password")
       else
-        AesCipher {
-          encrypting = false,
-          key = Aes.expandKey encKey,
-          ctr = initCtr (),
-          ks = Word8Array.array (16, 0w0),
-          ksPos = ref 16,
-          hmac = ref (HmacSha1.init macKey)
-        }
+        let val h0 = HmacSha1.init macKey
+        in
+          AesCipher {
+            encrypting = false,
+            key = Aes.expandKey encKey,
+            ctr = initCtr (),
+            ks = Word8Array.array (16, 0w0),
+            ksPos = ref 16,
+            hmacInit = h0,
+            hmac = ref h0,
+            preverifiedTag = ref NONE
+          }
+        end
     end
 
   fun newAesEncryptorWith {password : string, strength : ZipFormat.aes_strength, rng : Random.gen option} =
@@ -225,6 +232,7 @@ struct
       val encKey = Word8VectorSlice.vector (Word8VectorSlice.slice (dk, 0, SOME kLen))
       val macKey = Word8VectorSlice.vector (Word8VectorSlice.slice (dk, kLen, SOME kLen))
       val pwdVerify = Word8VectorSlice.vector (Word8VectorSlice.slice (dk, 2 * kLen, SOME 2))
+      val h0 = HmacSha1.init macKey
     in
       {cipher = AesCipher {
          encrypting = true,
@@ -232,7 +240,9 @@ struct
          ctr = initCtr (),
          ks = Word8Array.array (16, 0w0),
          ksPos = ref 16,
-         hmac = ref (HmacSha1.init macKey)
+         hmacInit = h0,
+         hmac = ref h0,
+         preverifiedTag = ref NONE
        },
        salt = salt,
        pwdVerify = pwdVerify,
@@ -273,10 +283,14 @@ struct
             in
               Word8Array.vector out
             end
-        | AesCipher {encrypting, key, ctr, ks, ksPos, hmac} =>
+        | AesCipher {encrypting, key, ctr, ks, ksPos, hmac, preverifiedTag, ...} =>
             let
-              (* On decrypt, authenticate incoming ciphertext BEFORE decrypting *)
-              val () = if not encrypting then hmac := HmacSha1.updateSlice (!hmac, sl) else ()
+              (* On decrypt, authenticate incoming ciphertext BEFORE decrypting
+                 (skipped only when `preverifyAesAuthTag` already authenticated the full stream) *)
+              val () =
+                if not encrypting andalso not (Option.isSome (!preverifiedTag)) then
+                  hmac := HmacSha1.updateSlice (!hmac, sl)
+                else ()
               val out = Word8Array.array (len, 0w0)
               fun loop i =
                 if i >= len then ()
@@ -307,9 +321,12 @@ struct
   fun finishAuthTag (c : cipher) : Word8Vector.vector =
     case c of
       TradCipher _ => Word8Vector.fromList []
-    | AesCipher {hmac, ...} =>
-        let val full20 = HmacSha1.finish (!hmac)
-        in Word8VectorSlice.vector (Word8VectorSlice.slice (full20, 0, SOME 10)) end
+    | AesCipher {hmac, preverifiedTag, ...} =>
+        (case !preverifiedTag of
+           SOME tag10 => tag10
+         | NONE =>
+             let val full20 = HmacSha1.finish (!hmac)
+             in Word8VectorSlice.vector (Word8VectorSlice.slice (full20, 0, SOME 10)) end)
 
   fun verifyAuthTag (c : cipher, expectedTag10 : Word8Vector.vector) : unit =
     case c of
@@ -322,5 +339,26 @@ struct
           in
             if ConstantTime.equal (Byte.bytesToString actual, Byte.bytesToString expectedTag10) then ()
             else fail ("BAD-MAC", "WinZip AES HMAC-SHA1-80 authentication failed")
+          end
+
+  fun preverifyAesAuthTag {cipher, feedCiphertext, expectedTag10} : unit =
+    case cipher of
+      TradCipher _ => ()
+    | AesCipher {encrypting, hmacInit, preverifiedTag, ...} =>
+        if encrypting then
+          fail ("CRYPTO-PARAM", "preverifyAesAuthTag is only valid on decryptors")
+        else if Word8Vector.length expectedTag10 <> 10 then
+          fail ("BAD-MAC", "truncated WinZip AES authentication tag")
+        else
+          let
+            val h = ref hmacInit
+            val () = feedCiphertext (fn sl => h := HmacSha1.updateSlice (!h, sl))
+            val full20 = HmacSha1.finish (!h)
+            val actual10 = Word8VectorSlice.vector (Word8VectorSlice.slice (full20, 0, SOME 10))
+          in
+            if ConstantTime.equal (Byte.bytesToString actual10, Byte.bytesToString expectedTag10) then
+              preverifiedTag := SOME actual10
+            else
+              fail ("BAD-MAC", "WinZip AES HMAC-SHA1-80 authentication failed")
           end
 end

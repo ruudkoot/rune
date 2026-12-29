@@ -122,13 +122,18 @@ struct
                   else ()) (atomVars, cols)) matAtoms
             else ()
 
-          (* Verify every variable in varOrder appears in at least one atom *)
+          (* Verify every variable in varOrder appears in at least one atom, and any variable
+             outside varOrder appears at most once (otherwise it is an unjoined shared variable). *)
           val covered = StringTable.new (List.length varOrder * 2 + 4)
+          val extraSeen = StringTable.new 16
           val () =
             List.app (fn (atomVars, _, _, _) =>
               List.app (fn v =>
                 if StringTable.member (varSet, v) then StringTable.insert (covered, v, ())
-                else ()) atomVars) matAtoms
+                else if StringTable.member (extraSeen, v) then
+                  raise Rel.SchemaError ("RelWcoj.wcojRel: variable '" ^ v
+                                         ^ "' appears in multiple positions and must be included in varOrder")
+                else StringTable.insert (extraSeen, v, ())) atomVars) matAtoms
           val () =
             List.app (fn v =>
               if StringTable.member (covered, v) then ()

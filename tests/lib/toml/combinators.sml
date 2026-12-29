@@ -130,6 +130,150 @@ struct
           tblFwd = n andalso tblBack = n
           andalso TomlCursor.currentKey tblLast = SOME ("k" ^ Int.toString (n - 1))
           andalso TomlCursor.currentKey tblFirst = SOME "k0")
+      end),
+
+    Test.it "regression: Toml.prettyWith V1_0 single-line inline tables & dup-key check" (fn () =>
+      let
+        val v = Toml.Table [("items", Toml.Array [
+          Toml.Table [("alpha", Toml.String "first-value"), ("beta", Toml.String "second-value"), ("gamma", Toml.String "third-value")]
+        ])]
+        val rendered10 = Toml.prettyWith TomlConfig.emitV1_0 20 v
+        val parsed10 = Toml.parseWith TomlConfig.v1_0 rendered10
+        val dupFails =
+          (ignore (Toml.toDoc TomlConfig.defaultEmit (Toml.Table [("a", Toml.Int (IntInf.fromInt 1)), ("a", Toml.Int (IntInf.fromInt 2))])); false)
+          handle TomlPos.TomlError e => #category e = TomlPos.DuplicateKey
+      in
+        check ("V1_0 narrow pretty re-parses under strict V1_0", Toml.equal (parsed10, v));
+        check ("Toml.toDoc rejects duplicate keys", dupFails)
+      end),
+
+    Test.it "regression: TomlPath.parse safety, escapes, strict indices & separators" (fn () =>
+      let
+        fun raisesPath s =
+          (ignore (TomlPath.parse s); false)
+          handle TomlPos.TomlError e => #category e = TomlPos.Path
+        val weirdKey = "a\008b\012c\027d\195\169"
+        val pWeird = TomlPath.fromSegments [TomlPath.Key weirdKey, TomlPath.Index 0]
+        val roundTripWeird = TomlPath.parse (TomlPath.toString pWeird)
+      in
+        check ("unterminated [-   raises Path not Subscript", raisesPath "[-   ");
+        check ("unterminated [*   raises Path not Subscript", raisesPath "[*   ");
+        check ("trailing junk index [0abc] rejected", raisesPath "a[0abc]");
+        check ("tilde index [~1] rejected", raisesPath "a[~1]");
+        check ("mixed sign index [-~1] rejected", raisesPath "a[-~1]");
+        check ("spaced sign index [- 1] rejected", raisesPath "a[- 1]");
+        check ("missing dot 'a b' rejected", raisesPath "a b");
+        check ("missing dot '\"a\"\"b\"' rejected", raisesPath "\"a\"\"b\"");
+        check ("missing dot 'a[0]b' rejected", raisesPath "a[0]b");
+        check ("quoted escapes round-trip", TomlPath.equal (pWeird, roundTripWeird))
+      end),
+
+    Test.it "regression: TomlStream writer inline comments & validation" (fn () =>
+      let
+        fun emitEvs opts evs =
+          let
+            val outRef = ref ([] : string list)
+            val w = TomlStream.writerToSink opts (fn chunk => outRef := chunk :: !outRef)
+            val () = List.app (fn ev => TomlStream.writeEvent (w, ev)) evs
+            val () = TomlStream.finishWriter w
+          in
+            String.concat (List.rev (!outRef))
+          end
+        fun raisesCat cat f =
+          (ignore (f ()); false)
+          handle TomlPos.TomlError e => #category e = cat
+        val inlineOut = emitEvs TomlConfig.defaultEmit [
+          TomlStream.DocumentStart,
+          TomlStream.Key [{name = "a", style = TomlStream.BareKey}],
+          TomlStream.IntVal {value = IntInf.fromInt 1, raw = "1", radix = TomlStream.Decimal},
+          TomlStream.Comment {text = " inline note", inline = true},
+          TomlStream.DocumentEnd
+        ]
+      in
+        check ("inline comment stays on same line", inlineOut = "a = 1 # inline note\n");
+        check ("empty TableHeader rejected",
+          raisesCat TomlPos.Serialization (fn () => emitEvs TomlConfig.defaultEmit [TomlStream.TableHeader []]));
+        check ("invalid FloatVal rejected",
+          raisesCat TomlPos.Serialization (fn () => emitEvs TomlConfig.defaultEmit [
+            TomlStream.Key [{name = "x", style = TomlStream.BareKey}],
+            TomlStream.FloatVal {raw = "not_a_float\nevil = 1"}
+          ]));
+        check ("newline in comment rejected",
+          raisesCat TomlPos.ControlChar (fn () => emitEvs TomlConfig.defaultEmit [
+            TomlStream.Comment {text = "bad\nline", inline = false}
+          ]));
+        check ("comment inside V1_0 inline table rejected",
+          raisesCat TomlPos.VersionError (fn () => emitEvs TomlConfig.emitV1_0 [
+            TomlStream.Key [{name = "t", style = TomlStream.BareKey}],
+            TomlStream.InlineTableStart,
+            TomlStream.Comment {text = " nope", inline = false},
+            TomlStream.InlineTableEnd
+          ]))
+      end),
+
+    Test.it "regression: TomlCursor dirty tracking, section replaceValue, AoT insert order & dotted paths" (fn () =>
+      let
+        (* 1. Dirty flag preserved on edit -> parent -> down -> toDoc for inline tables & arrays *)
+        val s1 = "t = { a = 1, b = 2 }\nxs = [10, 20]\n"
+        val cT = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse s1), "t"))
+        val cTA = TomlCursor.replaceValue (Toml.Int (IntInf.fromInt 99)) (valOf (TomlCursor.downKey (cT, "a")))
+        val cTB = valOf (TomlCursor.downKey (valOf (TomlCursor.parent cTA), "b"))
+        val d1 = TomlCursor.toDoc cTB
+
+        val cXs = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse s1), "xs"))
+        val cX0 = TomlCursor.replaceValue (Toml.Int (IntInf.fromInt 77)) (valOf (TomlCursor.downIndex (cXs, 0)))
+        val cX1 = valOf (TomlCursor.downIndex (valOf (TomlCursor.parent cX0), 1))
+        val d2 = TomlCursor.toDoc cX1
+
+        (* 2. replaceValue on a [section] with a scalar and with a new table *)
+        val s2 = "[pkg]\nname = \"old\"\n"
+        val cPkg = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse s2), "pkg"))
+        val dSecToScalar = TomlCursor.toDoc (TomlCursor.replaceValue (Toml.Int (IntInf.fromInt 42)) cPkg)
+        val dSecToTbl = TomlCursor.toDoc (TomlCursor.replaceValue (Toml.Table [("name", Toml.String "new")]) cPkg)
+
+        (* 3. insertAfterArray on AoT with subtable splices right after [bin.meta], before bin[1] *)
+        val s3 = "[[bin]]\nname = \"a\"\n[bin.meta]\ntag = \"v1\"\n\n[[bin]]\nname = \"b\"\n\n[other]\nk = 1\n"
+        val cBin0 = valOf (TomlCursor.downIndex (valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse s3), "bin")), 0))
+        val dInsAot = TomlCursor.toDoc (TomlCursor.insertAfterArray (Toml.Table [("name", Toml.String "mid")]) cBin0)
+
+        (* 4. delete on AoT re-indexes remaining elements for subsequent TomlDoc.set *)
+        val dDelAot = TomlCursor.toDoc (valOf (TomlCursor.delete cBin0))
+        val dDelAotPatched = TomlDoc.set (dDelAot, TomlPath.parse "bin[0].name", Toml.String "b2")
+
+        (* 5. Inline table dotted key full path *)
+        val s5 = "t = { a.b = 1 }\n"
+        val cDot = valOf (TomlCursor.firstChild (valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse s5), "t"))))
+
+        (* 6. Interleaved dotted keys without trailing newline stay valid when edited *)
+        val s6 = "a.b = 1\nz = 9\na.c = 2"
+        val cZ = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse s6), "z"))
+        val d6 = TomlCursor.toDoc (TomlCursor.replaceValue (Toml.Int (IntInf.fromInt 10)) cZ)
+
+        (* 7. Duplicate key & invalid inline comment rejected *)
+        val dupKeyRejected =
+          (ignore (TomlCursor.insertAfterKey ("z", Toml.Int (IntInf.fromInt 1)) cZ); false)
+          handle TomlPos.TomlError e => #category e = TomlPos.DuplicateKey
+        val badCmtRejected =
+          (ignore (TomlCursor.setInlineComment (SOME "bad\nline") cZ); false)
+          handle TomlPos.TomlError e => #category e = TomlPos.ControlChar
+      in
+        check ("inline table dirty preserved across parent->down", someEq (TomlDoc.get (d1, TomlPath.parse "t.a"), Toml.Int (IntInf.fromInt 99)));
+        check ("array dirty preserved across parent->down", someEq (TomlDoc.get (d2, TomlPath.parse "xs[0]"), Toml.Int (IntInf.fromInt 77)));
+        check ("section replaced with scalar", someEq (TomlDoc.get (dSecToScalar, TomlPath.parse "pkg"), Toml.Int (IntInf.fromInt 42)));
+        check ("section replaced with table", someEq (TomlDoc.get (dSecToTbl, TomlPath.parse "pkg.name"), Toml.String "new"));
+        check ("AoT insertAfterArray preserves [bin.meta] and exact order",
+          someEq (TomlDoc.get (dInsAot, TomlPath.parse "bin[0].meta.tag"), Toml.String "v1")
+          andalso someEq (TomlDoc.get (dInsAot, TomlPath.parse "bin[1].name"), Toml.String "mid")
+          andalso someEq (TomlDoc.get (dInsAot, TomlPath.parse "bin[2].name"), Toml.String "b")
+          andalso someEq (TomlDoc.get (dInsAot, TomlPath.parse "other.k"), Toml.Int (IntInf.fromInt 1)));
+        check ("AoT delete re-indexes for subsequent TomlDoc.set",
+          someEq (TomlDoc.get (dDelAotPatched, TomlPath.parse "bin[0].name"), Toml.String "b2"));
+        check ("InlineFrame dotted key reports full path t.a.b", TomlPath.toString (TomlCursor.path cDot) = "t.a.b");
+        check ("reordered dotted entries without trailing newline keep valid syntax",
+          someEq (TomlDoc.get (d6, TomlPath.parse "z"), Toml.Int (IntInf.fromInt 10))
+          andalso someEq (TomlDoc.get (d6, TomlPath.parse "a.c"), Toml.Int (IntInf.fromInt 2)));
+        check ("insertAfterKey rejects duplicate key", dupKeyRejected);
+        check ("setInlineComment rejects newline", badCmtRejected)
       end)
   ]
 

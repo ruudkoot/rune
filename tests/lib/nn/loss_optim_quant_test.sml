@@ -143,7 +143,98 @@ struct
         [ctcLogits]);
       check ("Loss.ctc zeroInfinity=true on impossible lengths returns 0",
         approx (1.0e~12, T.item ctcZeroVal, 0.0)
-        andalso vecApprox (1.0e~12, ctcZeroGrad, T.zeros D.f64 [2, 1, 4]))
+        andalso vecApprox (1.0e~12, ctcZeroGrad, T.zeros D.f64 [2, 1, 4]));
+
+      (* Hardening regressions for all losses:
+         1) bceWithLogits extreme x=+/-100, +/-1000, +/-inf: zero cancellation & no 0*inf=NaN
+         2) nll & crossEntropy (w/ labelSmoothing) all targets ignored -> 0.0 loss & 0.0 grad (no 0/0=NaN)
+         3) crossEntropy classWeights=[0,2] + labelSmoothing>0 on uniform logits -> ln(2)
+         4) klDiv logTarget=true at target=-inf & logTarget=false at target=0, input=-inf -> 0.0, no NaN
+         5) focal gamma=0.5 at extreme logit=100 -> finite exact loss/grad (no 0^(-0.5)*0=NaN)
+         6) ctc zeroInfinity=true propagates NaN instead of zeroing it
+         7) cosineEmbedding invalid target raises InvalidArgument; tripletMargin eps=0 at a=p -> finite *)
+      let
+        val xBceExt = T.fromList D.f64 ([4], [100.0, ~100.0, 1000.0, ~1000.0])
+        val yBceExt = T.fromList D.f64 ([4], [1.0, 0.0, 1.0, 0.0])
+        val (lBceExt, gBceExt) = A.valueAndGrad (fn vx =>
+          Loss.bceWithLogits {posWeight = NONE, reduction = Loss.Sum} (vx, A.const yBceExt)) xBceExt
+        val lBce100 = T.item (A.primal (Loss.bceWithLogits {posWeight = NONE, reduction = Loss.NoReduction}
+                        (A.const (T.fromList D.f64 ([1], [100.0])), A.const (T.fromList D.f64 ([1], [1.0])))))
+        val (lBceInf, gBceInf) = A.valueAndGrad (fn vx =>
+          Loss.bceWithLogits {posWeight = NONE, reduction = Loss.Sum}
+            (vx, A.const (T.fromList D.f64 ([2], [1.0, 0.0]))))
+            (T.fromList D.f64 ([2], [Real.posInf, Real.negInf]))
+
+        val allIgn = T.fromList D.i64 ([3], List.map Int64.fromInt [~100, ~100, ~100])
+        val (lNllIgn, gNllIgn) = A.valueAndGrad (fn vx =>
+          Loss.nll {ignoreIndex = SOME ~100, weight = NONE, reduction = Loss.Mean}
+            (A.logSoftmax {axis = 1} vx, allIgn)) logits
+        val (lCeIgn, gCeIgn) = A.valueAndGrad (fn vx =>
+          Loss.crossEntropy {labelSmoothing = 0.1, ignoreIndex = SOME ~100,
+                             classWeights = SOME clsW, reduction = Loss.Mean} (vx, allIgn)) logits
+        val lCeUnif = T.item (A.primal (Loss.crossEntropy {
+          labelSmoothing = 0.2, ignoreIndex = NONE,
+          classWeights = SOME (T.fromList D.f64 ([2], [0.0, 2.0])),
+          reduction = Loss.Mean
+        } (A.const (T.zeros D.f64 [1, 2]), T.fromList D.i64 ([1], [Int64.fromInt 0]))))
+
+        val (lKlLog, gKlLog) = A.valueAndGrad (fn vx =>
+          Loss.klDiv {logTarget = true, reduction = Loss.Sum}
+            (vx, A.const (T.fromList D.f64 ([2], [Real.negInf, ~1.0]))))
+            (T.fromList D.f64 ([2], [~2.0, ~0.5]))
+        val (lKlLin, gKlLin) = A.valueAndGrad (fn vx =>
+          Loss.klDiv {logTarget = false, reduction = Loss.Sum}
+            (A.const (T.fromList D.f64 ([2], [Real.negInf, ~0.5])), vx))
+            (T.fromList D.f64 ([2], [0.0, 1.0]))
+
+        val xFocExt = T.fromList D.f64 ([2, 2], [100.0, 0.0, ~100.0, 0.0])
+        val tFocExt = T.fromList D.i64 ([2], List.map Int64.fromInt [0, 0])
+        val (lFocHalf, gFocHalf) = A.valueAndGrad (fn vx =>
+          Loss.focal {alpha = SOME 0.5, gamma = 0.5, reduction = Loss.Mean} (vx, tFocExt)) xFocExt
+
+        val ctcNanIn = T.fromList D.f64 ([2, 1, 3], [0.0 / 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        val (ctcNanVal, ctcNanGrad) = A.valueAndGrad (fn vx =>
+          Loss.ctc {blank = 0, zeroInfinity = true, reduction = Loss.Mean}
+            {logProbs = vx, targets = [Vector.fromList [1]],
+             inputLengths = Vector.fromList [2], targetLengths = Vector.fromList [1]}) ctcNanIn
+
+        val aSame = T.fromList D.f64 ([1, 3], [1.0, 2.0, 3.0])
+        val nDiff = T.fromList D.f64 ([1, 3], [1.5, 2.0, 3.0])
+        val gTrip0 = A.grad (fn vx =>
+          Loss.tripletMargin {margin = 1.0, p = 2.0, eps = 0.0, swap = false, reduction = Loss.Mean}
+            {anchor = vx, positive = A.const aSame, negative = A.const nDiff}) aSame
+      in
+        check ("bceWithLogits extreme precision (no cancellation) & +/-inf stability",
+          Real.isFinite (T.item lBceExt) andalso List.all Real.isFinite (T.toList gBceExt)
+          andalso lBce100 > 3.0e~44 andalso lBce100 < 4.5e~44
+          andalso approx (1.0e~12, T.item lBceInf, 0.0)
+          andalso vecApprox (1.0e~12, gBceInf, T.zeros D.f64 [2]));
+        check ("nll & crossEntropy all-ignored -> 0 & weighted smoothed uniform -> ln 2",
+          approx (1.0e~12, T.item lNllIgn, 0.0)
+          andalso vecApprox (1.0e~12, gNllIgn, T.zeros D.f64 [3, 4])
+          andalso approx (1.0e~12, T.item lCeIgn, 0.0)
+          andalso vecApprox (1.0e~12, gCeIgn, T.zeros D.f64 [3, 4])
+          andalso approx (1.0e~12, lCeUnif, Math.ln 2.0));
+        check ("klDiv logTarget=true (-inf) & logTarget=false (0 * -inf) avoid NaN",
+          Real.isFinite (T.item lKlLog) andalso List.all Real.isFinite (T.toList gKlLog)
+          andalso approx (1.0e~12, T.get (gKlLog, [0]), 0.0)
+          andalso Real.isFinite (T.item lKlLin) andalso List.all Real.isFinite (T.toList gKlLin)
+          andalso approx (1.0e~12, T.get (gKlLin, [0]), 0.0));
+        check ("focal gamma=0.5 at extreme confident logit=100 has finite loss & grad",
+          Real.isFinite (T.item lFocHalf) andalso List.all Real.isFinite (T.toList gFocHalf));
+        checkGrad64 ("Loss.focal gamma=0.5",
+          fn [vlg] => Loss.focal {alpha = SOME 0.5, gamma = 0.5, reduction = Loss.Mean} (vlg, clsTgt)
+           | _ => raise Fail "arity",
+          [logits]);
+        check ("ctc zeroInfinity=true propagates NaN in loss and grad",
+          Real.isNan (T.item ctcNanVal) andalso Real.isNan (T.get (ctcNanGrad, [0, 0, 0])));
+        check ("tripletMargin eps=0 at anchor=positive has finite gradient",
+          List.all Real.isFinite (T.toList gTrip0));
+        Expect.raises ("cosineEmbedding invalid target raises InvalidArgument",
+          fn E.NnError {code = E.InvalidArgument, ...} => true | _ => false,
+          fn () => ignore (Loss.cosineEmbedding {margin = 0.0, reduction = Loss.Mean}
+                             {x1 = A.const x1, x2 = A.const x2, target = T.fromList D.f64 ([2], [0.5, 1.0])}))
+      end
     end
 
   fun testOptimizersAndSchedulers () =
@@ -252,12 +343,24 @@ struct
       val sc5 = Sch.exponentialLr {gamma = 0.5, baseLr = 1.0} 3
       val sc6 = Sch.cosineAnnealing {tMax = 10, baseLr = 1.0, etaMin = 0.0} 10
       val sc7 = Sch.cosineWarmup {warmupSteps = 4, totalSteps = 14, baseLr = 1.0, minLr = 0.1} 4
-      val sc8 = Sch.oneCycle {maxLr = 1.0, totalSteps = 10, pctStart = 0.3, divFactor = 10.0, finalDivFactor = 100.0} 3
+      val ocSched = Sch.oneCycle {maxLr = 1.0, totalSteps = 10, pctStart = 0.3, divFactor = 10.0, finalDivFactor = 100.0}
+      val ocVals = List.tabulate (11, ocSched)
+      val sc8 = List.nth (ocVals, 3)
       val pl0 = Sch.plateauInit {mode = Sch.PlateauMin, factor = 0.5, patience = 1, threshold = 0.01, minLr = 1.0e~4, initLr = 1.0}
       val pl1 = Sch.plateauStep 1.0 pl0
       val pl2 = Sch.plateauStep 1.0 pl1
       val pl3 = Sch.plateauStep 1.0 pl2
       val _ = g1
+
+      (* clipByGlobalNorm small maxNorm exactness; rmsprop/lion NaN propagation *)
+      val clipSmall = Opt.clipByGlobalNorm 1.0e~12
+      val tinyGrads = PT.singleton ("w", T.fromList D.f64 ([2], [2.0e~12, 0.0]))
+      val (clippedTiny, _) = Opt.update clipSmall (tinyGrads, tinyGrads, Opt.init clipSmall tinyGrads)
+      val nanTree = PT.singleton ("w", T.fromList D.f64 ([1], [0.0 / 0.0]))
+      val rmsCentered = Opt.rmsprop {lr = 0.1, alpha = 0.9, eps = 1.0e~8, momentum = 0.0, weightDecay = 0.0, centered = true}
+      val (rmsNanU, _) = Opt.update rmsCentered (nanTree, PT.singleton ("w", T.zeros D.f64 [1]), Opt.init rmsCentered nanTree)
+      val lionOpt = Opt.lion {lr = 0.1, beta1 = 0.9, beta2 = 0.99, weightDecay = 0.0}
+      val (lionNanU, _) = Opt.update lionOpt (nanTree, PT.singleton ("w", T.zeros D.f64 [1]), Opt.init lionOpt nanTree)
     in
       check ("Optim.newtonSchulz5 improves near-orthogonality",
         nsErr < 0.6 andalso nsErr < initNsErr);
@@ -268,7 +371,11 @@ struct
         vecApprox (1.0e~11, PT.lookup (Opt.emaParams ema1, "bias"), T.full D.f64 ([2], 9.0 / 11.0)));
       check ("Optim.L-BFGS reduces non-quadratic loss",
         T.item lbL2 < T.item lbL1 andalso T.item lbL1 < lbInit);
-      check ("Sched all 9 schedulers",
+      check ("Optim.clipByGlobalNorm exact at 1e-12 & rmsprop/lion propagate NaN",
+        approx (1.0e~24, PT.globalNorm clippedTiny, 1.0e~12)
+        andalso Real.isNan (T.item (PT.lookup (rmsNanU, "w")))
+        andalso Real.isNan (T.item (PT.lookup (lionNanU, "w"))));
+      check ("Sched all 9 schedulers & oneCycle full rise-and-decay monotonicity",
         approx (1.0e~12, sc1, 0.1)
         andalso approx (1.0e~12, sc2, 0.5)
         andalso approx (1.0e~12, sc3, 0.25)
@@ -276,9 +383,16 @@ struct
         andalso approx (1.0e~12, sc5, 0.125)
         andalso approx (1.0e~12, sc6, 0.0)
         andalso approx (1.0e~12, sc7, 1.0)
-        andalso approx (1.0e~6, sc8, 1.0)
+        andalso approx (1.0e~12, List.nth (ocVals, 0), 0.1)
+        andalso approx (1.0e~12, sc8, 1.0)
+        andalso List.nth (ocVals, 4) > 0.9 andalso List.nth (ocVals, 4) < 1.0
+        andalso List.nth (ocVals, 6) < List.nth (ocVals, 4)
+        andalso approx (1.0e~12, List.nth (ocVals, 10), 0.001)
         andalso approx (1.0e~12, Sch.plateauLr pl1, 1.0)
-        andalso approx (1.0e~12, Sch.plateauLr pl3, 0.5))
+        andalso approx (1.0e~12, Sch.plateauLr pl3, 0.5));
+      Expect.raises ("Optim.multiTransform duplicate label raises InvalidArgument",
+        fn E.NnError {code = E.InvalidArgument, ...} => true | _ => false,
+        fn () => ignore (Opt.multiTransform (fn _ => "a") [("a", Opt.identity), ("a", Opt.identity)]))
     end
 
   fun testQuantDataTrainAndRepl () =
@@ -408,6 +522,32 @@ struct
         fn () => ignore (Q.quantize qpZero w));
       Expect.raises ("NnQuant.fakeQuantize scale=0.0 raises InvalidArgument", isInvalidArg,
         fn () => ignore (Q.fakeQuantize qpZero (A.const w)));
+      (* Quantization extreme outlier clamping, constant zero tensor, percentile<50, NaN rejection *)
+      let
+        val qpConstZero = Q.calibrateMinMax {qdtype = Q.QInt8, symmetric = true, scheme = Q.PerTensor} (T.zeros D.f64 [4])
+        val xOutlier = T.fromList D.f64 ([4], [1.0e20, ~1.0e20, Real.posInf, Real.negInf])
+        val qtOutlier = Q.quantize qpConstZero xOutlier
+        val fqOutlier = A.primal (Q.fakeQuantize qpConstZero (A.const xOutlier))
+        val (yFqNan, gFqNan) = A.valueAndGrad (fn vx =>
+          A.sum {axes = NONE, keepdims = false} (Q.fakeQuantize qpMm vx))
+          (T.fromList D.f64 ([2], [0.0 / 0.0, 0.25]))
+        val qpPct25 = Q.calibratePercentile {qdtype = Q.QUInt8, symmetric = false, scheme = Q.PerTensor, percentile = 25.0} w
+        fun isNumErr (E.NnError {code = E.NumericalError, ...}) = true | isNumErr _ = false
+      in
+        check ("NnQuant clamps 1e20/+/-inf without Overflow, propagates NaN, handles percentile<50",
+          T.toList (#data qtOutlier) = List.map Int64.fromInt [127, ~127, 127, ~127]
+          andalso List.all Real.isFinite (T.toList fqOutlier)
+          andalso Real.isNan (T.item yFqNan)
+          andalso Real.isNan (T.get (gFqNan, [0]))
+          andalso approx (1.0e~12, T.get (gFqNan, [1]), 1.0)
+          andalso T.item (#scale qpPct25) > 0.0);
+        Expect.raises ("NnQuant.calibratePercentile rejects NaN with NumericalError", isNumErr,
+          fn () => ignore (Q.calibratePercentile {qdtype = Q.QInt8, symmetric = true, scheme = Q.PerTensor, percentile = 99.0}
+                             (T.fromList D.f64 ([2], [0.0 / 0.0, 1.0]))));
+        Expect.raises ("NnQuant.calibrateEntropy rejects Inf with NumericalError", isNumErr,
+          fn () => ignore (Q.calibrateEntropy {qdtype = Q.QInt8, symmetric = true, scheme = Q.PerTensor, numBins = 32}
+                             (T.fromList D.f64 ([2], [Real.posInf, 1.0]))))
+      end;
       check ("DataLoader deterministic shuffling",
         Data.DataLoader.numBatches loader = 2
         andalso List.length bList1 = 2

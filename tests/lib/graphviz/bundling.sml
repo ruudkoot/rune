@@ -111,11 +111,60 @@ struct
       check ("FDEB rejects negative cycles with InvalidArgument", badCycles)
     end
 
+  fun testSecurityCapsAndCoincident () =
+    let
+      val gEmpty = Graph.empty Graph.Directed
+      val hEmpty = GraphHierarchy.empty ()
+      val hugeSamples =
+        (ignore (GR.bundleHierarchical {beta = 0.8, samples = 5000, clusterCenterOverride = []}
+                  (gEmpty, hEmpty, GG.emptyLayout)); false)
+        handle GraphError.GraphError {code = GraphError.LimitExceeded, ...} => true
+             | _ => false
+      val hugeCycles =
+        (ignore (GR.bundleForceDirected {cycles = 30, initialSteps = 10, stepSize = 0.04,
+                                          compatibilityThreshold = 0.5, springConstant = 0.1,
+                                          initialSubdivisions = 1} (gEmpty, GG.emptyLayout)); false)
+        handle GraphError.GraphError {code = GraphError.LimitExceeded, ...} => true
+             | _ => false
+      val negSpring =
+        (ignore (GR.bundleForceDirected {cycles = 2, initialSteps = 10, stepSize = 0.04,
+                                          compatibilityThreshold = 0.5, springConstant = ~0.5,
+                                          initialSubdivisions = 1} (gEmpty, GG.emptyLayout)); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+
+      val gCoinc = Graph.fromEdges Graph.Undirected {
+        nodes = [0, 1],
+        edges = [(0, 1, ())]
+      }
+      val hCoinc = GraphHierarchy.flat 2
+      val layCoinc = GG.makeLayout {
+        nodes = Vector.fromList [mkNode (0, 50.0, 50.0), mkNode (1, 50.0, 50.0)],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val holCoinc = GR.bundleHierarchical GR.defaultHolten (gCoinc, hCoinc, layCoinc)
+      val fdebCoinc = GR.bundleForceDirected GR.defaultFdeb (gCoinc, layCoinc)
+      fun allEdgesFinite (lay : GG.layout) : bool =
+        Vector.length (#edges lay) = 1
+        andalso Vector.all (fn eg : GG.edge_geom =>
+          not (List.null (#segments eg))
+          andalso List.all (fn s =>
+            G.isFinitePoint (G.segmentStart s) andalso G.isFinitePoint (G.segmentEnd s)) (#segments eg)) (#edges lay)
+    in
+      check ("Holten rejects samples > 4096 and FDEB rejects cycles > 16 with LimitExceeded",
+        hugeSamples andalso hugeCycles);
+      check ("FDEB rejects negative springConstant with InvalidArgument", negSpring);
+      check ("Holten and FDEB handle coincident distinct endpoints with finite segments",
+        allEdgesFinite holCoinc andalso allEdgesFinite fdebCoinc)
+    end
+
   val tests =
     Test.describe "graphviz/bundling"
       [Test.it "holten-hierarchical-bundling" testHoltenHierarchicalBundling,
        Test.it "force-directed-edge-bundling" testForceDirectedEdgeBundling,
-       Test.it "validation" testValidation]
+       Test.it "validation" testValidation,
+       Test.it "security-caps-and-coincident" testSecurityCapsAndCoincident]
 end
 
 structure GraphRouteBundlingTestsMain =

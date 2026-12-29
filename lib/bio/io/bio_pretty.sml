@@ -28,6 +28,30 @@ struct
 
   fun txt (s : string) : role Pretty.doc = Pretty.text s
 
+  fun tildeToMinus (s : string) : string =
+    String.map (fn #"~" => #"-" | c => c) s
+
+  fun fmtInt (n : int) : string = tildeToMinus (Int.toString n)
+  fun fmtInt64 (n : Int64.int) : string = tildeToMinus (Int64.toString n)
+  fun fmtIntInf (n : IntInf.int) : string = tildeToMinus (IntInf.toString n)
+
+  fun sanitizeText (s : string) : string =
+    String.map (fn c =>
+      let val code = Char.ord c in
+        if c = #"\t" orelse c = #"\n" orelse c = #"\r" then #" "
+        else if code < 32 orelse code = 127 then #"?"
+        else c
+      end) s
+
+  fun truncateLabel (maxLen : int, s : string) : string =
+    let
+      val clean = sanitizeText s
+    in
+      if String.size clean <= maxLen then clean
+      else if maxLen <= 3 then String.substring (clean, 0, Int.max (0, maxLen))
+      else String.substring (clean, 0, maxLen - 3) ^ "..."
+    end
+
   fun padRight (s : string, w : int) : string =
     let val n = String.size s in
       if n >= w then s
@@ -46,28 +70,11 @@ struct
       else if r > 0.0 then "Inf"
       else "-Inf"
     else
-      let
-        val raw = Real.toString r
-        val n = String.size raw
-      in
-        CharVector.tabulate (n, fn i =>
-          let val c = String.sub (raw, i) in
-            if c = #"~" then #"-" else c
-          end)
-      end
+      tildeToMinus (Real.toString r)
 
   fun fmtFixed (prec : int, r : real) : string =
     if not (Real.isFinite r) then asciiReal r
-    else
-      let
-        val raw = Real.fmt (StringCvt.FIX (SOME prec)) r
-        val n = String.size raw
-      in
-        CharVector.tabulate (n, fn i =>
-          let val c = String.sub (raw, i) in
-            if c = #"~" then #"-" else c
-          end)
-      end
+    else tildeToMinus (Real.fmt (StringCvt.FIX (SOME prec)) r)
 
   fun jsonReal (r : real) : Json.value =
     if not (Real.isFinite r) then Json.Null
@@ -204,15 +211,26 @@ struct
 
   (* ---- Pretty.doc Formatters ---- *)
 
+  val maxWidthCap : int = 4096
+  val maxAlignCols : int = 200000
+  val maxMsaCols : int = 100000
+  val maxMsaRows : int = 1000
+  val maxTableRows : int = 10000
+  val maxCladoNodes : int = 5000
+
   fun alignmentDoc {lineWidth : int, queryName : string, targetName : string}
                    (q : BioSeq.seq, t : BioSeq.seq, aln : BioAlign.alignment) : role Pretty.doc =
     let
-      val width = if lineWidth < 1 then 60 else lineWidth
-      val {alignedQuery, midline, alignedTarget} = BioAlign.renderPairwise (q, t, aln)
-      val totalCols = String.size alignedQuery
+      val width = Int.min (maxWidthCap, if lineWidth < 1 then 60 else lineWidth)
+      val {alignedQuery = rawQ, midline = rawM, alignedTarget = rawT} = BioAlign.renderPairwise (q, t, aln)
+      val alignedQuery = sanitizeText rawQ
+      val midline = sanitizeText rawM
+      val alignedTarget = sanitizeText rawT
+      val fullCols = String.size alignedQuery
+      val totalCols = Int.min (fullCols, maxAlignCols)
       val alpha = BioSeq.alphabetOf q
-      val qLbl = if queryName = "" then "Query" else queryName
-      val tLbl = if targetName = "" then "Target" else targetName
+      val qLbl = truncateLabel (64, if queryName = "" then "Query" else queryName)
+      val tLbl = truncateLabel (64, if targetName = "" then "Target" else targetName)
       val nameW = Int.max (String.size qLbl, String.size tLbl) + 1
       val qStart0 = #queryStart aln + 1
       val tStart0 = #targetStart aln + 1
@@ -222,10 +240,10 @@ struct
         ann (IdRole, qLbl),
         txt " vs ",
         ann (IdRole, tLbl),
-        txt " | score=", ann (MetricRole, Int.toString (#score aln)),
-        txt " matches=", ann (MetricRole, Int.toString (#matches aln)),
-        txt " mismatches=", ann (MetricRole, Int.toString (#mismatches aln)),
-        txt " gaps=", ann (MetricRole, Int.toString (#gaps aln))
+        txt " | score=", ann (MetricRole, fmtInt (#score aln)),
+        txt " matches=", ann (MetricRole, fmtInt (#matches aln)),
+        txt " mismatches=", ann (MetricRole, fmtInt (#mismatches aln)),
+        txt " gaps=", ann (MetricRole, fmtInt (#gaps aln))
       ]
 
       fun buildBlocks (col : int, qPos : int, tPos : int, acc : role Pretty.doc list) =
@@ -237,8 +255,8 @@ struct
             val tBases = countNonGap (alignedTarget, col, chunkLen)
             val qEnd = if qBases > 0 then qPos + qBases - 1 else qPos
             val tEnd = if tBases > 0 then tPos + tBases - 1 else tPos
-            val qPosStr = padLeft (Int.toString (if qBases > 0 then qPos else qPos), 6)
-            val tPosStr = padLeft (Int.toString (if tBases > 0 then tPos else tPos), 6)
+            val qPosStr = padLeft (fmtInt qPos, 6)
+            val tPosStr = padLeft (fmtInt tPos, 6)
             val prefixBlank = CharVector.tabulate (nameW + 8, fn _ => #" ")
 
             val qLine = Pretty.concat [
@@ -248,7 +266,7 @@ struct
               txt " ",
               seqSliceDoc (alpha, alignedQuery, col, chunkLen),
               txt " ",
-              ann (CoordRole, Int.toString qEnd)
+              ann (CoordRole, fmtInt qEnd)
             ]
             val mLine = Pretty.concat [
               txt prefixBlank,
@@ -261,7 +279,7 @@ struct
               txt " ",
               seqSliceDoc (alpha, alignedTarget, col, chunkLen),
               txt " ",
-              ann (CoordRole, Int.toString tEnd)
+              ann (CoordRole, fmtInt tEnd)
             ]
             val block = joinLines [qLine, mLine, tLine]
           in
@@ -269,29 +287,59 @@ struct
           end
 
       val blocks = buildBlocks (0, qStart0, tStart0, [])
+      val truncFooter =
+        if fullCols > totalCols then
+          [txt ("... (" ^ fmtInt (fullCols - totalCols) ^ " more columns omitted)")]
+        else []
     in
       if List.null blocks then headerLine
-      else joinLines (headerLine :: blocks)
+      else joinLines ((headerLine :: blocks) @ truncFooter)
     end
 
   fun msaDoc {blockWidth : int} (m : BioMsa.msa) : role Pretty.doc =
     let
-      val width = if blockWidth < 1 then 60 else blockWidth
+      val width = Int.min (maxWidthCap, if blockWidth < 1 then 60 else blockWidth)
       val alpha = BioMsa.alphabetOf m
-      val nRows = BioMsa.rowCount m
-      val nCols = BioMsa.columnCount m
+      val totalRows = BioMsa.rowCount m
+      val totalCols = BioMsa.columnCount m
+      val nRows = Int.min (totalRows, maxMsaRows)
+      val nCols = Int.min (totalCols, maxMsaCols)
       val rowVec = BioMsa.rows m
-      val consStr = BioSeq.toString (BioMsa.consensus {gapThreshold = 0.5} m)
+      val consStr = sanitizeText (BioSeq.toString (BioMsa.consensus {gapThreshold = 0.5} m))
       val profs = BioMsa.columnProfiles m
 
       val maxIdLen =
-        Vector.foldl (fn (r : BioMsa.row, acc) => Int.max (String.size (#id r), acc)) 9 rowVec
+        let
+          fun loop (i, mx) =
+            if i >= nRows then mx
+            else
+              let val cleanId = sanitizeText (#id (Vector.sub (rowVec, i))) in
+                loop (i + 1, Int.max (String.size cleanId, mx))
+              end
+        in
+          loop (0, 9)
+        end
       val nameW = Int.min (24, Int.max (10, maxIdLen)) + 2
+
+      (* Hoist sanitized labels and sequence strings once outside block loop (O(nRows * nCols)) *)
+      val rowData =
+        Vector.tabulate (nRows, fn rIdx =>
+          let
+            val r = Vector.sub (rowVec, rIdx)
+            val cleanId = sanitizeText (#id r)
+            val idLabel =
+              if String.size cleanId > nameW - 2 then
+                String.substring (cleanId, 0, nameW - 2)
+              else cleanId
+            val rowStr = sanitizeText (BioSeq.toString (#aligned r))
+          in
+            (padRight (idLabel, nameW), rowStr)
+          end)
 
       val headerLine = Pretty.concat [
         ann (HeaderRole, "MSA"),
-        txt " (", ann (MetricRole, Int.toString nRows), txt " sequences, ",
-        ann (MetricRole, Int.toString nCols), txt " columns)"
+        txt " (", ann (MetricRole, fmtInt totalRows), txt " sequences, ",
+        ann (MetricRole, fmtInt totalCols), txt " columns)"
       ]
 
       fun consMark col =
@@ -323,19 +371,14 @@ struct
             val chunkLen = Int.min (width, nCols - col)
             val rangeHeader = Pretty.concat [
               txt (padRight ("", nameW)),
-              ann (CoordRole, Int.toString (col + 1) ^ ".." ^ Int.toString (col + chunkLen))
+              ann (CoordRole, fmtInt (col + 1) ^ ".." ^ fmtInt (col + chunkLen))
             ]
             val seqLines = List.tabulate (nRows, fn rIdx =>
               let
-                val r = Vector.sub (rowVec, rIdx)
-                val idLabel =
-                  if String.size (#id r) > nameW - 2 then
-                    String.substring (#id r, 0, nameW - 2)
-                  else #id r
-                val rowStr = BioSeq.toString (#aligned r)
+                val (paddedId, rowStr) = Vector.sub (rowData, rIdx)
               in
                 Pretty.concat [
-                  ann (IdRole, padRight (idLabel, nameW)),
+                  ann (IdRole, paddedId),
                   seqSliceDoc (alpha, rowStr, col, chunkLen)
                 ]
               end)
@@ -352,9 +395,16 @@ struct
           in
             buildBlocks (col + chunkLen, blk :: acc)
           end
+      val truncNotes =
+        (if totalRows > nRows then
+           [txt ("... (" ^ fmtInt (totalRows - nRows) ^ " more sequences omitted)")]
+         else []) @
+        (if totalCols > nCols then
+           [txt ("... (" ^ fmtInt (totalCols - nCols) ^ " more columns omitted)")]
+         else [])
     in
       if nCols = 0 then headerLine
-      else joinLines (headerLine :: buildBlocks (0, []))
+      else joinLines ((headerLine :: buildBlocks (0, [])) @ truncNotes)
     end
 
   fun flagstatDoc (fs : BioBam.flagstat) : role Pretty.doc =
@@ -368,9 +418,9 @@ struct
       fun rowLine (passed : IntInf.int, failed : IntInf.int, desc : string, extra : string option) =
         let
           val base = [
-            ann (MetricRole, IntInf.toString passed),
+            ann (MetricRole, fmtIntInf passed),
             txt " + ",
-            ann (MetricRole, IntInf.toString failed),
+            ann (MetricRole, fmtIntInf failed),
             txt (" " ^ desc)
           ]
           val tail =
@@ -414,16 +464,23 @@ struct
       ]
       fun fmtRow (r : BioBam.idxstats_row) : role Pretty.doc =
         Pretty.concat [
-          ann (IdRole, padRight (#refName r, 16)),
+          ann (IdRole, padRight (sanitizeText (#refName r), 16)),
           txt "\t",
-          ann (CoordRole, padLeft (Int64.toString (#refLength r), 12)),
+          ann (CoordRole, padLeft (fmtInt64 (#refLength r), 12)),
           txt "\t",
           ann (MetricRole, padLeft (Word64.fmt StringCvt.DEC (#mapped r), 12)),
           txt "\t",
           ann (MetricRole, padLeft (Word64.fmt StringCvt.DEC (#unmapped r), 12))
         ]
+      fun takeRows (_, [], acc) = (List.rev acc, 0)
+        | takeRows (0, rest, acc) = (List.rev acc, List.length rest)
+        | takeRows (k, r :: rs, acc) = takeRows (k - 1, rs, fmtRow r :: acc)
+      val (shownRows, omitted) = takeRows (maxTableRows, rows, [])
+      val footer =
+        if omitted > 0 then [txt ("... (" ^ fmtInt omitted ^ " more rows omitted)")]
+        else []
     in
-      joinLines (hdr :: List.map fmtRow rows)
+      joinLines ((hdr :: shownRows) @ footer)
     end
 
   fun fastqQcDoc (qc : BioFastq.qc_summary) : role Pretty.doc =
@@ -437,9 +494,9 @@ struct
       val header = ann (HeaderRole, "FASTQ QC Summary")
       val summaryLines = [
         header,
-        kv ("Reads", IntInf.toString (#readCount qc)),
-        kv ("Total bases", IntInf.toString (#totalBases qc)),
-        kv ("Length range", Int.toString (#minLength qc) ^ ".." ^ Int.toString (#maxLength qc) ^
+        kv ("Reads", fmtIntInf (#readCount qc)),
+        kv ("Total bases", fmtIntInf (#totalBases qc)),
+        kv ("Length range", fmtInt (#minLength qc) ^ ".." ^ fmtInt (#maxLength qc) ^
                             " (mean " ^ fmtFixed (2, #meanLength qc) ^ ")"),
         kv ("GC %", fmtFixed (2, #gcFraction qc * 100.0) ^ "%"),
         kv ("Q20 %", fmtFixed (2, #q20Fraction qc * 100.0) ^ "%"),
@@ -465,21 +522,21 @@ struct
       ]
       fun fmtCyc (cs : BioFastq.cycle_stats) =
         Pretty.concat [
-          ann (CoordRole, padLeft (Int.toString (#cycle cs), 6)),
+          ann (CoordRole, padLeft (fmtInt (#cycle cs), 6)),
           txt " ",
-          ann (MetricRole, padLeft (IntInf.toString (#count cs), 10)),
+          ann (MetricRole, padLeft (fmtIntInf (#count cs), 10)),
           txt " ",
           ann (MetricRole, padLeft (fmtFixed (2, #mean cs), 7)),
           txt " ",
-          ann (MetricRole, padLeft (Int.toString (#q10 cs), 5)),
+          ann (MetricRole, padLeft (fmtInt (#q10 cs), 5)),
           txt " ",
-          ann (MetricRole, padLeft (Int.toString (#q25 cs), 5)),
+          ann (MetricRole, padLeft (fmtInt (#q25 cs), 5)),
           txt " ",
-          ann (MetricRole, padLeft (Int.toString (#median cs), 5)),
+          ann (MetricRole, padLeft (fmtInt (#median cs), 5)),
           txt " ",
-          ann (MetricRole, padLeft (Int.toString (#q75 cs), 5)),
+          ann (MetricRole, padLeft (fmtInt (#q75 cs), 5)),
           txt " ",
-          ann (MetricRole, padLeft (Int.toString (#q90 cs), 5))
+          ann (MetricRole, padLeft (fmtInt (#q90 cs), 5))
         ]
       val cycLines =
         if cycLen = 0 then []
@@ -487,8 +544,12 @@ struct
           let
             val nShow = Int.min (cycLen, 200)
             val rows = List.tabulate (nShow, fn i => fmtCyc (Vector.sub (#perCycle qc, i)))
+            val footer =
+              if cycLen > nShow then
+                [txt ("... (" ^ fmtInt (cycLen - nShow) ^ " more cycles omitted)")]
+              else []
           in
-            [Pretty.empty, cycHeader] @ rows
+            [Pretty.empty, cycHeader] @ rows @ footer
           end
     in
       joinLines (summaryLines @ cycLines)
@@ -497,46 +558,60 @@ struct
   fun cladogramDoc {maxWidth : int, showSupport : bool, showLengths : bool}
                    (t : BioPhylo.tree) : role Pretty.doc =
     let
-      val width = Int.max (30, maxWidth)
-      fun maxDepth (BioPhylo.Node {branchLength, children, ...}, acc : real, cnt : int) : real * int =
+      val width = Int.min (1000, Int.max (30, maxWidth))
+      fun blStep (blOpt : real option) : real =
+        if showLengths then
+          case blOpt of
+            SOME b => if Real.isFinite b andalso b > 0.0 then b else 0.0
+          | NONE => 1.0
+        else 1.0
+
+      fun computeMaxDistAndLabel (rootNode : BioPhylo.node) : real * int =
         let
-          val bl = if showLengths then Option.getOpt (branchLength, 1.0) else 1.0
-          val step = if bl > 0.0 then bl else 0.0
-          val nextAcc = acc + step
+          val initWork =
+            case rootNode of
+              BioPhylo.Node {children = [], ...} => []
+            | BioPhylo.Node {children, ...} =>
+                List.map (fn ch => (ch, 0.0)) children
+          fun loop ([], mxDist : real, mxLbl : int) = (mxDist, mxLbl)
+            | loop ((BioPhylo.Node {name, branchLength, children, ...}, acc) :: rest, mxDist, mxLbl) =
+                let
+                  val step = blStep branchLength
+                  val nextAcc =
+                    let val s = acc + step in
+                      if Real.isFinite s then s else mxDist
+                    end
+                  val lblLen =
+                    case children of
+                      [] => Int.min (64, String.size (sanitizeText (Option.getOpt (name, "(leaf)"))))
+                    | _ => 0
+                  val mxLbl' = Int.max (mxLbl, lblLen)
+                  val mxDist' = Real.max (mxDist, nextAcc)
+                  val nextWork = List.foldl (fn (ch, w) => (ch, nextAcc) :: w) rest (List.rev children)
+                in
+                  loop (nextWork, mxDist', mxLbl')
+                end
         in
-          case children of
-            [] => (nextAcc, cnt + 1)
-          | _ =>
-              List.foldl (fn (ch, (mxA, mxC)) =>
-                let val (a, c) = maxDepth (ch, nextAcc, cnt + 1)
-                in (Real.max (mxA, a), Int.max (mxC, c)) end)
-                (nextAcc, cnt + 1) children
+          case initWork of
+            [] =>
+              let
+                val lblLen =
+                  case rootNode of
+                    BioPhylo.Node {name, ...} =>
+                      Int.min (64, String.size (sanitizeText (Option.getOpt (name, "(leaf)"))))
+              in
+                (1.0, Int.max (4, lblLen))
+              end
+          | _ => loop (initWork, 0.0, 4)
         end
 
-      val (maxDist, _) =
-        case #root t of
-          BioPhylo.Node {children = [], ...} => (1.0, 1)
-        | BioPhylo.Node {children, ...} =>
-            List.foldl (fn (ch, (mxA, mxC)) =>
-              let val (a, c) = maxDepth (ch, 0.0, 0)
-              in (Real.max (mxA, a), Int.max (mxC, c)) end) (0.0, 0) children
-
-      val leaves = BioPhylo.leafNames t
-      val maxLabelLen =
-        List.foldl (fn (s, m) => Int.max (String.size s, m)) 4 leaves
+      val (maxDist, maxLabelLen) = computeMaxDistAndLabel (#root t)
       val treeCols = Int.max (12, width - maxLabelLen - (if showLengths then 10 else 3))
-      val distDenom = if maxDist > 0.0 then maxDist else 1.0
-
-      datatype cell =
-          EmptyC
-        | HorizC
-        | VertC
-        | TeeC
-        | CornerTopC
-        | CornerBotC
-        | BranchJoinC
+      val distDenom = if Real.isFinite maxDist andalso maxDist > 0.0 then maxDist else 1.0
 
       val linesAcc : role Pretty.doc list ref = ref []
+      val renderedNodes = ref 0
+      val truncated = ref false
 
       fun nodeTag (nameOpt : string option, supOpt : real option, blOpt : real option) : role Pretty.doc list =
         let
@@ -554,81 +629,103 @@ struct
             else []
           val nmDocs =
             case nameOpt of
-              SOME nm => if nm = "" then [] else [txt " ", ann (IdRole, nm)]
+              SOME nm =>
+                let val clean = sanitizeText nm in
+                  if clean = "" then [] else [txt " ", ann (IdRole, clean)]
+                end
             | NONE => []
         in
           supDocs @ lenDocs @ nmDocs
         end
 
-      fun renderSubtree (BioPhylo.Node {name, branchLength, support, children, ...},
-                         prefixParts : role Pretty.doc list,
-                         isLast : bool,
-                         isRoot : bool,
-                         cumDist : real) : unit =
+      fun distToCol (d : real) : int =
         let
-          val bl = if showLengths then Option.getOpt (branchLength, 1.0) else 1.0
-          val stepDist = if bl > 0.0 then bl else 0.0
-          val newDist = if isRoot then 0.0 else cumDist + stepDist
-          val colSpan =
-            if isRoot then 0
-            else
-              let
-                val prevC = Real.round ((cumDist / distDenom) * Real.fromInt treeCols)
-                val curC = Real.round ((newDist / distDenom) * Real.fromInt treeCols)
-              in
-                Int.max (2, curC - prevC)
-              end
-          val branchDash =
-            if isRoot then ""
-            else (if isLast then "`" else "+") ^ CharVector.tabulate (Int.max (1, colSpan - 1), fn _ => #"-")
-          val prefDoc = Pretty.concat (List.rev prefixParts)
-          val branchDoc = if branchDash = "" then Pretty.empty else ann (BranchRole, branchDash)
+          val frac =
+            if not (Real.isFinite d) orelse distDenom <= 0.0 then 0.0
+            else Real.max (0.0, Real.min (1.0, d / distDenom))
         in
-          case children of
-            [] =>
-              let
-                val lbl = Option.getOpt (name, "(leaf)")
-                val lenDocs =
-                  if showLengths then
-                    case branchLength of
-                      SOME blv => [txt " (", ann (CoordRole, fmtFixed (3, blv)), txt ")"]
-                    | NONE => []
-                  else []
-                val lineDoc = Pretty.concat ([prefDoc, branchDoc, txt " ", ann (IdRole, lbl)] @ lenDocs)
-              in
-                linesAcc := lineDoc :: (!linesAcc)
-              end
-          | _ =>
-              let
-                val internalLabel = nodeTag (name, support, branchLength)
-                val _ =
-                  if not isRoot orelse not (List.null internalLabel) then
-                    linesAcc := Pretty.concat ([prefDoc, branchDoc] @ internalLabel) :: (!linesAcc)
-                  else ()
-                val padStr = CharVector.tabulate (Int.max (0, colSpan), fn _ => #" ")
-                val childPref =
-                  if isRoot then prefixParts
-                  else
-                    let val bar = if isLast then " " else "|" in
-                      ann (BranchRole, bar ^ padStr) :: prefixParts
-                    end
-                val nKids = List.length children
-                fun loopKids (_, []) = ()
-                  | loopKids (idx, ch :: rest) =
-                      (renderSubtree (ch, childPref, idx = nKids - 1, false, newDist);
-                       loopKids (idx + 1, rest))
-              in
-                loopKids (0, children)
-              end
+          Real.round (frac * Real.fromInt treeCols)
+        end
+
+      fun renderAll () : unit =
+        let
+          fun loop ([] : (BioPhylo.node * role Pretty.doc list * bool * bool * real) list) : unit = ()
+            | loop ((BioPhylo.Node {name, branchLength, support, children, ...},
+                     prefixParts, isLast, isRoot, cumDist) :: rest) =
+                if !renderedNodes >= maxCladoNodes then
+                  (truncated := true; ())
+                else
+                  let
+                    val () = renderedNodes := !renderedNodes + 1
+                    val stepDist = blStep branchLength
+                    val newDist =
+                      if isRoot then 0.0
+                      else
+                        let val s = cumDist + stepDist in
+                          if Real.isFinite s then s else distDenom
+                        end
+                    val colSpan =
+                      if isRoot then 0
+                      else Int.max (2, distToCol newDist - distToCol cumDist)
+                    val branchDash =
+                      if isRoot then ""
+                      else (if isLast then "`" else "+") ^ CharVector.tabulate (Int.max (1, colSpan - 1), fn _ => #"-")
+                    val prefDoc = Pretty.concat (List.rev prefixParts)
+                    val branchDoc = if branchDash = "" then Pretty.empty else ann (BranchRole, branchDash)
+                  in
+                    case children of
+                      [] =>
+                        let
+                          val lbl = sanitizeText (Option.getOpt (name, "(leaf)"))
+                          val lenDocs =
+                            if showLengths then
+                              case branchLength of
+                                SOME blv => [txt " (", ann (CoordRole, fmtFixed (3, blv)), txt ")"]
+                              | NONE => []
+                            else []
+                          val lineDoc = Pretty.concat ([prefDoc, branchDoc, txt " ", ann (IdRole, lbl)] @ lenDocs)
+                        in
+                          linesAcc := lineDoc :: (!linesAcc);
+                          loop rest
+                        end
+                    | _ =>
+                        let
+                          val internalLabel = nodeTag (name, support, branchLength)
+                          val () =
+                            if not isRoot orelse not (List.null internalLabel) then
+                              linesAcc := Pretty.concat ([prefDoc, branchDoc] @ internalLabel) :: (!linesAcc)
+                            else ()
+                          val padStr = CharVector.tabulate (Int.max (0, colSpan), fn _ => #" ")
+                          val childPref =
+                            if isRoot then prefixParts
+                            else
+                              let val bar = if isLast then " " else "|" in
+                                ann (BranchRole, bar ^ padStr) :: prefixParts
+                              end
+                          val nKids = List.length children
+                          fun revKids (_, [], acc) = acc
+                            | revKids (idx, ch :: more, acc) =
+                                revKids (idx + 1, more, (ch, childPref, idx = nKids - 1, false, newDist) :: acc)
+                          val nextWork =
+                            List.foldl (fn (f, acc) => f :: acc) rest (revKids (0, children, []))
+                        in
+                          loop nextWork
+                        end
+                  end
+        in
+          loop [(#root t, [], true, true, 0.0)]
         end
 
       val titleDoc =
         case #name t of
-          SOME nm => [Pretty.concat [ann (HeaderRole, "Tree: "), ann (IdRole, nm)]]
+          SOME nm => [Pretty.concat [ann (HeaderRole, "Tree: "), ann (IdRole, sanitizeText nm)]]
         | NONE => []
+      val () = renderAll ()
+      val truncDoc =
+        if !truncated then [txt ("... (tree truncated at " ^ fmtInt maxCladoNodes ^ " nodes)")]
+        else []
     in
-      renderSubtree (#root t, [], true, true, 0.0);
-      joinLines (titleDoc @ List.rev (!linesAcc))
+      joinLines (titleDoc @ List.rev (!linesAcc) @ truncDoc)
     end
 
   fun diversityDoc (stats : BioPopGen.diversity_stats list) : role Pretty.doc =
@@ -650,7 +747,7 @@ struct
       ]
       fun fmtRow (s : BioPopGen.diversity_stats) : role Pretty.doc =
         let
-          val regStr = BioCoord.formatRegion (#region s)
+          val regStr = sanitizeText (BioCoord.formatRegion (#region s))
           val tdStr =
             case #tajimasD s of
               SOME d => fmtFixed (4, d)
@@ -659,9 +756,9 @@ struct
           Pretty.concat [
             ann (CoordRole, padRight (regStr, 24)),
             txt " ",
-            ann (MetricRole, padLeft (Int.toString (#segregatingSites s), 6)),
+            ann (MetricRole, padLeft (fmtInt (#segregatingSites s), 6)),
             txt " ",
-            ann (MetricRole, padLeft (Int.toString (#sampleChromosomes s), 6)),
+            ann (MetricRole, padLeft (fmtInt (#sampleChromosomes s), 6)),
             txt " ",
             ann (MetricRole, padLeft (fmtFixed (4, #pi s), 10)),
             txt " ",
@@ -672,8 +769,15 @@ struct
             ann (MetricRole, padLeft (tdStr, 10))
           ]
         end
+      fun takeRows (_, [], acc) = (List.rev acc, 0)
+        | takeRows (0, rest, acc) = (List.rev acc, List.length rest)
+        | takeRows (k, r :: rs, acc) = takeRows (k - 1, rs, fmtRow r :: acc)
+      val (shownRows, omitted) = takeRows (maxTableRows, stats, [])
+      val footer =
+        if omitted > 0 then [txt ("... (" ^ fmtInt omitted ^ " more rows omitted)")]
+        else []
     in
-      joinLines (hdr :: List.map fmtRow stats)
+      joinLines ((hdr :: shownRows) @ footer)
     end
 
   (* ---- JSON Export Bridges ---- *)
@@ -770,20 +874,55 @@ struct
 
   fun phyloToJson (t : BioPhylo.tree) : Json.value =
     let
-      fun nodeJson (BioPhylo.Node {id, name, branchLength, support, meta, children}) : Json.value =
-        Json.Object [
-          ("id", Json.int id),
-          ("name", optJson Json.String name),
-          ("branchLength", optJson jsonReal branchLength),
-          ("support", optJson jsonReal support),
-          ("meta", Json.Object (List.map (fn (k, v) => (k, Json.String v)) meta)),
-          ("children", Json.Array (List.map nodeJson children))
-        ]
+      datatype pframe =
+          PVisit of BioPhylo.node
+        | PBuild of {
+            id : int,
+            name : string option,
+            branchLength : real option,
+            support : real option,
+            meta : (string * string) list,
+            nChildren : int
+          }
+      fun popN (0, acc, xs) = (acc, xs)
+        | popN (k, acc, x :: xs) = popN (k - 1, x :: acc, xs)
+        | popN (_, acc, []) = (acc, [])
+      fun loop ([], [rootJson]) = rootJson
+        | loop ([], _) = Json.Null
+        | loop (PVisit (BioPhylo.Node {id, name, branchLength, support, meta, children}) :: rest, res) =
+            let
+              val f = PBuild {
+                id = id,
+                name = name,
+                branchLength = branchLength,
+                support = support,
+                meta = meta,
+                nChildren = List.length children
+              }
+              val nextWork =
+                List.foldl (fn (c, acc) => PVisit c :: acc) (f :: rest) (List.rev children)
+            in
+              loop (nextWork, res)
+            end
+        | loop (PBuild {id, name, branchLength, support, meta, nChildren} :: rest, res) =
+            let
+              val (kidJsons, rem) = popN (nChildren, [], res)
+              val j = Json.Object [
+                ("id", Json.int id),
+                ("name", optJson Json.String name),
+                ("branchLength", optJson jsonReal branchLength),
+                ("support", optJson jsonReal support),
+                ("meta", Json.Object (List.map (fn (k, v) => (k, Json.String v)) meta)),
+                ("children", Json.Array kidJsons)
+              ]
+            in
+              loop (rest, j :: rem)
+            end
     in
       Json.Object [
         ("name", optJson Json.String (#name t)),
         ("rooted", Json.Bool (#rooted t)),
-        ("root", nodeJson (#root t))
+        ("root", loop ([PVisit (#root t)], []))
       ]
     end
 

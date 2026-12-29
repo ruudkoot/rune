@@ -55,8 +55,9 @@ struct
                       heights : real vector,
                       storedLevels : level list option) : t =
     if cCount = 0 then
-      if Vector.length nodeClusters = 0 then empty ()
-      else GraphError.fail (GraphError.InvalidArgument, "non-empty nodes with zero clusters")
+      if Vector.length nodeClusters = 0 andalso Vector.length parents = 0 andalso Vector.length heights = 0 then
+        empty ()
+      else GraphError.fail (GraphError.InvalidArgument, "non-empty vectors with zero clusters")
     else
       let
         val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, cCount)
@@ -176,17 +177,19 @@ struct
       end
 
   fun flat (n : int) : t =
-    if n < 0 then
-      GraphError.fail (GraphError.InvalidArgument, "flat: negative node count")
-    else
+    let
+      val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, n)
+    in
       buildValidated (1,
         Vector.fromList [NONE],
         Vector.tabulate (n, fn _ => 0),
         Vector.fromList [0.0],
         NONE)
+    end
 
   fun fromParentArray {clusterCount, clusterParents, nodeClusters} : t =
     let
+      val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, clusterCount)
       val heights = Vector.tabulate (clusterCount, fn _ => 0.0)
     in
       buildValidated (clusterCount, clusterParents, nodeClusters, heights, NONE)
@@ -202,6 +205,8 @@ struct
       GraphError.fail (GraphError.InvalidArgument, "fromTree: root out of range")
     else
       let
+        val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, clusterCount)
+        val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, nodeCount)
         val parentsArr = Array.array (clusterCount, NONE : cluster_id option)
         val seen = Array.array (clusterCount, false)
         val q = DynArray.new (16, 0)
@@ -241,9 +246,11 @@ struct
   fun fromCoarseningChain (lvls : level list) : t =
     case lvls of
       [] => empty ()
-    | first :: rest =>
+    | first :: _ =>
         let
           val n = Vector.length (#fineToCoarse first)
+          val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, n)
+          val maxN = #maxNodes GraphLimits.defaultLimits
           (* Validate every level and compute cluster offsets. *)
           fun validate ([], prevCoarse, totalC) = (prevCoarse, totalC)
             | validate ({fineToCoarse, coarseCount} :: tl, expectedFine, totalC) =
@@ -251,6 +258,8 @@ struct
                   GraphError.fail (GraphError.InvalidArgument, "coarseCount must be positive")
                 else if Vector.length fineToCoarse <> expectedFine then
                   GraphError.fail (GraphError.InvalidArgument, "coarsening level size mismatch")
+                else if coarseCount > maxN orelse totalC > maxN - coarseCount then
+                  GraphError.fail (GraphError.LimitExceeded, "coarsening chain cluster count exceeds maxNodes")
                 else
                   (Vector.app (fn c =>
                      if c < 0 orelse c >= coarseCount then
@@ -259,6 +268,10 @@ struct
                    validate (tl, coarseCount, totalC + coarseCount))
           val (topCount, sumClusters) = validate (lvls, n, 0)
           val needExtraRoot = topCount > 1
+          val () =
+            if needExtraRoot andalso sumClusters >= maxN then
+              GraphError.fail (GraphError.LimitExceeded, "coarsening chain root exceeds maxNodes")
+            else ()
           val totalClusters = if needExtraRoot then sumClusters + 1 else sumClusters
           val parentsArr = Array.array (totalClusters, NONE : cluster_id option)
           fun assignParents ([], offset) = ()
@@ -301,7 +314,17 @@ struct
        | _ => GraphError.fail (GraphError.InvalidArgument, "fromDendrogram: merges with 0 leaves"))
     else
       let
+        val () = GraphLimits.checkNodes (GraphLimits.defaultLimits, leafCount)
         val m = List.length merges
+        val () =
+          if m <> leafCount - 1 then
+            GraphError.fail (GraphError.InvalidArgument, "fromDendrogram: expected leafCount - 1 merges")
+          else ()
+        val maxN = #maxNodes GraphLimits.defaultLimits
+        val () =
+          if leafCount > maxN - m then
+            GraphError.fail (GraphError.LimitExceeded, "fromDendrogram: cluster count exceeds maxNodes")
+          else ()
         val cCount = leafCount + m
         val parentsArr = Array.array (cCount, NONE : cluster_id option)
         val heightsArr = Array.array (cCount, 0.0)
@@ -460,43 +483,53 @@ struct
           let
             val cCount = #cCount h
             val maxD = Vector.foldl Int.max 0 (#depths h)
-            fun buildFromDepth (d, fineToCluster : int vector, fineCount) =
-              if d < 0 then []
-              else
-                let
-                  val coarseMap = Array.array (cCount, ~1)
-                  val nextIdx = ref 0
-                  fun mapOf c =
-                    let val m = Array.sub (coarseMap, c)
-                    in
-                      if m >= 0 then m
-                      else
-                        let val id = !nextIdx
-                        in nextIdx := id + 1; Array.update (coarseMap, c, id); id end
-                    end
-                  val fineToCoarse = Vector.tabulate (fineCount, fn i =>
-                    let val cid = Vector.sub (fineToCluster, i)
-                    in
-                      if Vector.sub (#depths h, cid) > d then
-                        (case Vector.sub (#parents h, cid) of
-                           SOME p => mapOf p
-                         | NONE => mapOf cid)
-                      else mapOf cid
-                    end)
-                  val cNext = !nextIdx
-                  val coarseToCluster = Array.array (cNext, 0)
-                  fun fillBack c =
-                    if c >= cCount then ()
-                    else
-                      let val id = Array.sub (coarseMap, c)
-                      in if id >= 0 then Array.update (coarseToCluster, id, c) else (); fillBack (c + 1) end
-                  val () = fillBack 0
-                in
-                  {fineToCoarse = fineToCoarse, coarseCount = cNext}
-                  :: buildFromDepth (d - 1, Array.vector coarseToCluster, cNext)
-                end
           in
             if maxD = 0 then [{fineToCoarse = #nodeClusters h, coarseCount = 1}]
-            else buildFromDepth (maxD, #nodeClusters h, #nCount h)
+            else if #nCount h = 0 then []
+            else
+              let
+                val coarseMap = Array.array (cCount, ~1)
+                val touched = DynArray.new (16, 0)
+                fun buildFromDepth (d, fineToCluster : int vector, fineCount, acc) =
+                  if d < 0 then List.rev acc
+                  else
+                    let
+                      val () = DynArray.clear touched
+                      fun mapOf c =
+                        let val m = Array.sub (coarseMap, c)
+                        in
+                          if m >= 0 then m
+                          else
+                            let val id = DynArray.length touched
+                            in
+                              Array.update (coarseMap, c, id);
+                              DynArray.push (touched, c);
+                              id
+                            end
+                        end
+                      val fineToCoarse = Vector.tabulate (fineCount, fn i =>
+                        let val cid = Vector.sub (fineToCluster, i)
+                        in
+                          if Vector.sub (#depths h, cid) > d then
+                            (case Vector.sub (#parents h, cid) of
+                               SOME p => mapOf p
+                             | NONE => mapOf cid)
+                          else mapOf cid
+                        end)
+                      val cNext = DynArray.length touched
+                      val coarseToCluster = DynArray.toVector touched
+                      fun resetTouched i =
+                        if i >= cNext then ()
+                        else
+                          (Array.update (coarseMap, Vector.sub (coarseToCluster, i), ~1);
+                           resetTouched (i + 1))
+                      val () = resetTouched 0
+                      val lvl = {fineToCoarse = fineToCoarse, coarseCount = cNext}
+                    in
+                      buildFromDepth (d - 1, coarseToCluster, cNext, lvl :: acc)
+                    end
+              in
+                buildFromDepth (maxD, #nodeClusters h, #nCount h, [])
+              end
           end
 end

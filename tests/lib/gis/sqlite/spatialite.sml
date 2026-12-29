@@ -177,6 +177,55 @@ struct
              | _ => false)
         | _ => false);
       check ("queryAll returns both rows", List.length all = 2);
+
+      (* XYM coordDim round-trip through registerGeometryColumn + listGeometryColumns *)
+      Sqlite.exec (db, "CREATE TABLE tracks (id INTEGER PRIMARY KEY, geom BLOB);");
+      SpatiaLite.registerGeometryColumn (sp, {
+        tableName = "tracks",
+        columnName = "geom",
+        geometryType = 2,
+        coordDim = G.XYM,
+        srid = 4326,
+        createRtree = false
+      });
+      check ("registerGeometryColumn preserves G.XYM through listGeometryColumns",
+        case List.find (fn gc => #tableName gc = "tracks") (SpatiaLite.listGeometryColumns sp) of
+          SOME gc => #coordDim gc = G.XYM andalso #geometryType gc = 2002
+        | NONE => false);
+
+      (* Quoted identifiers with embedded double quotes survive R-tree + queries *)
+      Sqlite.exec (db, "CREATE TABLE \"my\"\"tbl\" (\"pk\"\"id\" INTEGER PRIMARY KEY, \"g\"\"col\" BLOB);");
+      Sqlite.execParams (db, "INSERT INTO \"my\"\"tbl\" (\"pk\"\"id\", \"g\"\"col\") VALUES (7, ?)",
+        [SqliteValue.Blob (SpatiaLite.encodeBlob Binary.LittleEndian p1)]);
+      SpatiaLite.rebuildSpatialIndex (sp, {
+        tableName = "my\"tbl", pkColumn = "pk\"id", geomColumn = "g\"col"
+      });
+      check ("quoted identifier table works in rebuildSpatialIndex + queryBbox",
+        List.length (SpatiaLite.queryBbox (sp, {
+          tableName = "my\"tbl", pkColumn = "pk\"id", geomColumn = "g\"col",
+          bbox = {minX = ~1.0, minY = ~1.0, maxX = 1.0, maxY = 1.0}
+        })) = 1);
+
+      (* Inverted bbox rejected & GisLimits maxParts row cap enforced *)
+      raises ("inverted queryBbox raises InvalidGeometry", isCode E.InvalidGeometry, fn () =>
+        ignore (SpatiaLite.queryBbox (sp, {
+          tableName = "parcels", pkColumn = "id", geomColumn = "geom",
+          bbox = {minX = 10.0, minY = 0.0, maxX = 5.0, maxY = 10.0}
+        })));
+      let
+        val tinyLim : GisLimits.limits = {
+          maxCoords = 100, maxRings = 10, maxParts = 1, maxNestingDepth = 8,
+          maxInputBytes = IntInf.fromInt 65536, maxGridCells = 100,
+          maxBufferSegments = 100, maxOverlayNodes = 100
+        }
+        val tinySp = SpatiaLite.fromDbWithLimits tinyLim db
+      in
+        raises ("queryAll enforces GisLimits maxParts row cap", isCode E.LimitExceeded, fn () =>
+          ignore (SpatiaLite.queryAll (tinySp, {
+            tableName = "parcels", pkColumn = "id", geomColumn = "geom"
+          })))
+      end;
+
       SpatiaLite.close sp
     end
 

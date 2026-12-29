@@ -173,9 +173,7 @@ struct
     | _ =>
         let
           val buf = CharBuf.new totalBytes
-          fun push [] = ()
-            | push (x :: xs) = (push xs; CharBuf.pushString (buf, x))
-          val () = push xsRev
+          val () = List.app (fn x => CharBuf.pushString (buf, x)) (List.rev xsRev)
         in
           CharBuf.toString buf
         end
@@ -618,7 +616,7 @@ struct
                 | FmScanJson depth =>
                     let
                       val tl = MdBlocks.trim rawNoEol
-                      val d' = CharVector.foldl (fn (#"{", d) => d + 1 | (#"}", d) => d - 1 | (_, d) => d) depth rawNoEol
+                      val d' = MdBlocks.jsonBraceDelta (rawNoEol, depth)
                     in
                       (case lineWithEolOpt of SOME s => pushCompletedChunk (s, lineWithBytes) | NONE => pushChunkSeg afterLineIdx);
                       linesCountR := !linesCountR + 1;
@@ -798,10 +796,8 @@ struct
       else
         let
           val buf = CharBuf.new totalRem
-          fun push [] = ()
-            | push (x :: xs) = (push xs; CharBuf.pushString (buf, x))
-          val () = push (#linesRev st)
-          val () = push (#tailRev st)
+          val () = List.app (fn x => CharBuf.pushString (buf, x)) (List.rev (#linesRev st))
+          val () = List.app (fn x => CharBuf.pushString (buf, x)) (List.rev (#tailRev st))
           val rem = CharBuf.toString buf
         in
           case #contFence st of
@@ -979,109 +975,178 @@ struct
   type writer = {
     mode : writer_mode,
     sink : string -> unit,
+    inTable : bool ref,
     inTableHead : bool ref,
+    tableBodyOpen : bool ref,
     tableCol : int ref,
-    tableAligns : MdAst.alignment list ref,
+    tableAligns : MdAst.alignment vector ref,
+    imgDepth : int ref,
+    imgTitles : string option list ref,
+    linkStack : (string * string option) list ref,
     listStack : (bool * int ref * bool) list ref
   }
 
-  fun htmlWriterToSink opts sink : writer =
-    {mode = HtmlMode opts, sink = sink, inTableHead = ref false, tableCol = ref 0, tableAligns = ref [], listStack = ref []}
+  fun mkWriter (mode : writer_mode, sink : string -> unit) : writer =
+    {
+      mode = mode,
+      sink = sink,
+      inTable = ref false,
+      inTableHead = ref false,
+      tableBodyOpen = ref false,
+      tableCol = ref 0,
+      tableAligns = ref (Vector.fromList []),
+      imgDepth = ref 0,
+      imgTitles = ref [],
+      linkStack = ref [],
+      listStack = ref []
+    }
+
+  fun htmlWriterToSink opts sink : writer = mkWriter (HtmlMode opts, sink)
 
   fun htmlWriterToTextStream opts outs =
     htmlWriterToSink opts (fn s => TextIO.output (outs, s))
 
-  fun mdWriterToSink opts sink : writer =
-    {mode = MdMode opts, sink = sink, inTableHead = ref false, tableCol = ref 0, tableAligns = ref [], listStack = ref []}
+  fun mdWriterToSink opts sink : writer = mkWriter (MdMode opts, sink)
 
   fun mdWriterToTextStream opts outs =
     mdWriterToSink opts (fn s => TextIO.output (outs, s))
+
+  fun htmlAlignAttr (aligns : MdAst.alignment vector, col : int) : string =
+    if col < 0 orelse col >= Vector.length aligns then ""
+    else
+      case Vector.sub (aligns, col) of
+        MdAst.AlignDefault => ""
+      | MdAst.AlignLeft => " align=\"left\""
+      | MdAst.AlignCenter => " align=\"center\""
+      | MdAst.AlignRight => " align=\"right\""
+
+  fun mdAlignSep (a : MdAst.alignment) : string =
+    case a of
+      MdAst.AlignDefault => "---"
+    | MdAst.AlignLeft => ":---"
+    | MdAst.AlignCenter => ":---:"
+    | MdAst.AlignRight => "---:"
 
   fun writeEvent (w : writer, ev : event) : unit =
     let val out = #sink w in
       case #mode w of
         HtmlMode opts =>
-          (case ev of
-             DocumentStart => ()
-           | DocumentEnd => ()
-           | Frontmatter _ => ()
-           | HeadingStart {level, id} =>
-               let val a = case id of SOME i => " id=\"" ^ MdHtml.escapeHtml i ^ "\"" | NONE => "" in
-                 out ("<h" ^ Int.toString level ^ a ^ ">")
-               end
-           | HeadingEnd level => out ("</h" ^ Int.toString level ^ ">\n")
-           | ParagraphStart => out "<p>"
-           | ParagraphEnd => out "</p>\n"
-           | CodeBlock {info, text, ...} =>
-               let val lang = case String.tokens MdUnicode.isAsciiWhite info of [] => "" | x :: _ => " class=\"language-" ^ MdHtml.escapeHtml x ^ "\"" in
-                 out ("<pre><code" ^ lang ^ ">" ^ MdHtml.escapeHtml text ^ "</code></pre>\n")
-               end
-           | MathBlock tex => out ("<div class=\"math display\">" ^ MdHtml.escapeHtml tex ^ "</div>\n")
-           | HtmlBlock h => out (MdHtml.renderRawHtml (opts, h) ^ "\n")
-           | QuoteStart => out "<blockquote>\n"
-           | QuoteEnd => out "</blockquote>\n"
-           | AlertStart k =>
-               let val (sl, ti) = MdHtml.alertSlug k in
-                 out ("<div class=\"markdown-alert markdown-alert-" ^ sl ^ "\">\n<p class=\"markdown-alert-title\">" ^ ti ^ "</p>\n")
-               end
-           | AlertEnd _ => out "</div>\n"
-           | ListStart {ordered, start, tight} =>
-               (#listStack w := (ordered, ref start, tight) :: !(#listStack w);
-                let val tag = if ordered then "ol" else "ul"
-                    val sa = if ordered andalso start <> 1 then " start=\"" ^ Int.toString start ^ "\"" else ""
-                in out ("<" ^ tag ^ sa ^ ">\n") end)
-           | ListEnd =>
-               (case !(#listStack w) of
-                  (ordered, _, _) :: rest => (#listStack w := rest; out (if ordered then "</ol>\n" else "</ul>\n"))
-                | [] => ())
-           | ListItemStart {checked} =>
-               (out "<li>";
-                case checked of
-                  SOME true => out "<input checked=\"\" disabled=\"\" type=\"checkbox\"> "
-                | SOME false => out "<input disabled=\"\" type=\"checkbox\"> "
-                | NONE => ())
-           | ListItemEnd => out "</li>\n"
-           | TableStart aligns => (#tableAligns w := aligns; out "<table>\n")
-           | TableEnd => out "</tbody>\n</table>\n"
-           | TableHeadStart => (#inTableHead w := true; #tableCol w := 0; out "<thead>\n<tr>\n")
-           | TableHeadEnd => (#inTableHead w := false; out "</tr>\n</thead>\n<tbody>\n")
-           | TableRowStart => (#tableCol w := 0; out "<tr>\n")
-           | TableRowEnd => out "</tr>\n"
-           | TableCellStart =>
-               let val tag = if !(#inTableHead w) then "th" else "td" in
-                 out ("<" ^ tag ^ ">")
-               end
-           | TableCellEnd =>
-               let val tag = if !(#inTableHead w) then "th" else "td" in
-                 #tableCol w := !(#tableCol w) + 1;
-                 out ("</" ^ tag ^ ">\n")
-               end
-           | Rule => out "<hr />\n"
-           | LinkDef _ => ()
-           | FootnoteStart lbl => out ("<div id=\"fn-" ^ MdHtml.escapeHref lbl ^ "\">\n")
-           | FootnoteEnd => out "</div>\n"
-           | Text t => out (MdHtml.escapeHtml t)
-           | Code c => out ("<code>" ^ MdHtml.escapeHtml c ^ "</code>")
-           | EmphasisStart => out "<em>"
-           | EmphasisEnd => out "</em>"
-           | StrongStart => out "<strong>"
-           | StrongEnd => out "</strong>"
-           | StrikeStart => out "<del>"
-           | StrikeEnd => out "</del>"
-           | LinkStart {destination, title, ...} =>
-               (out ("<a href=\"" ^ MdHtml.escapeHref destination ^ "\"");
-                (case title of SOME t => out (" title=\"" ^ MdHtml.escapeHtml t ^ "\"") | NONE => ());
-                out ">")
-           | LinkEnd => out "</a>"
-           | ImageStart {source, title, ...} =>
-               (out ("<img src=\"" ^ MdHtml.escapeHref source ^ "\" alt=\"");
-                ignore title)
-           | ImageEnd => out "\" />"
-           | InlineHtml h => out (MdHtml.renderRawHtml (opts, h))
-           | InlineMath tex => out ("<span class=\"math inline\">" ^ MdHtml.escapeHtml tex ^ "</span>")
-           | FootnoteRef lbl => out ("<sup><a href=\"#fn-" ^ MdHtml.escapeHref lbl ^ "\">" ^ MdHtml.escapeHtml lbl ^ "</a></sup>")
-           | SoftBreak => out (#softBreak opts)
-           | HardBreak => out (#hardBreak opts))
+          let val inImg = !(#imgDepth w) > 0 in
+            case ev of
+              DocumentStart => ()
+            | DocumentEnd => ()
+            | Frontmatter _ => ()
+            | HeadingStart {level, id} =>
+                let val a = case id of SOME i => " id=\"" ^ MdHtml.escapeHtml i ^ "\"" | NONE => "" in
+                  out ("<h" ^ Int.toString level ^ a ^ ">")
+                end
+            | HeadingEnd level => out ("</h" ^ Int.toString level ^ ">\n")
+            | ParagraphStart => out "<p>"
+            | ParagraphEnd => out "</p>\n"
+            | CodeBlock {info, text, ...} =>
+                let val lang = case String.tokens MdUnicode.isAsciiWhite info of [] => "" | x :: _ => " class=\"language-" ^ MdHtml.escapeHtml x ^ "\"" in
+                  out ("<pre><code" ^ lang ^ ">" ^ MdHtml.escapeHtml text ^ "</code></pre>\n")
+                end
+            | MathBlock tex => out ("<div class=\"math display\">" ^ MdHtml.escapeHtml tex ^ "</div>\n")
+            | HtmlBlock h => out (MdHtml.renderRawHtml (opts, h) ^ "\n")
+            | QuoteStart => out "<blockquote>\n"
+            | QuoteEnd => out "</blockquote>\n"
+            | AlertStart k =>
+                let val (sl, ti) = MdHtml.alertSlug k in
+                  out ("<div class=\"markdown-alert markdown-alert-" ^ sl ^ "\">\n<p class=\"markdown-alert-title\">" ^ ti ^ "</p>\n")
+                end
+            | AlertEnd _ => out "</div>\n"
+            | ListStart {ordered, start, tight} =>
+                (#listStack w := (ordered, ref start, tight) :: !(#listStack w);
+                 let val tag = if ordered then "ol" else "ul"
+                     val sa = if ordered andalso start <> 1 then " start=\"" ^ Int.toString start ^ "\"" else ""
+                 in out ("<" ^ tag ^ sa ^ ">\n") end)
+            | ListEnd =>
+                (case !(#listStack w) of
+                   (ordered, _, _) :: rest => (#listStack w := rest; out (if ordered then "</ol>\n" else "</ul>\n"))
+                 | [] => ())
+            | ListItemStart {checked} =>
+                (out "<li>";
+                 case checked of
+                   SOME true => out "<input checked=\"\" disabled=\"\" type=\"checkbox\"> "
+                 | SOME false => out "<input disabled=\"\" type=\"checkbox\"> "
+                 | NONE => ())
+            | ListItemEnd => out "</li>\n"
+            | TableStart aligns =>
+                (#tableAligns w := Vector.fromList aligns;
+                 #tableBodyOpen w := false;
+                 out "<table>\n")
+            | TableEnd =>
+                (if !(#tableBodyOpen w) then (out "</tbody>\n"; #tableBodyOpen w := false) else ();
+                 out "</table>\n")
+            | TableHeadStart => (#inTableHead w := true; #tableCol w := 0; out "<thead>\n<tr>\n")
+            | TableHeadEnd => (#inTableHead w := false; out "</tr>\n</thead>\n")
+            | TableRowStart =>
+                (if not (!(#tableBodyOpen w)) then (out "<tbody>\n"; #tableBodyOpen w := true) else ();
+                 #tableCol w := 0;
+                 out "<tr>\n")
+            | TableRowEnd => out "</tr>\n"
+            | TableCellStart =>
+                let
+                  val tag = if !(#inTableHead w) then "th" else "td"
+                  val attr = htmlAlignAttr (!(#tableAligns w), !(#tableCol w))
+                in
+                  out ("<" ^ tag ^ attr ^ ">")
+                end
+            | TableCellEnd =>
+                let val tag = if !(#inTableHead w) then "th" else "td" in
+                  #tableCol w := !(#tableCol w) + 1;
+                  out ("</" ^ tag ^ ">\n")
+                end
+            | Rule => out "<hr />\n"
+            | LinkDef _ => ()
+            | FootnoteStart lbl => out ("<div id=\"fn-" ^ MdHtml.escapeHref lbl ^ "\">\n")
+            | FootnoteEnd => out "</div>\n"
+            | Text t => out (MdHtml.escapeHtml t)
+            | Code c =>
+                if inImg then out (MdHtml.escapeHtml c)
+                else out ("<code>" ^ MdHtml.escapeHtml c ^ "</code>")
+            | EmphasisStart => if inImg then () else out "<em>"
+            | EmphasisEnd => if inImg then () else out "</em>"
+            | StrongStart => if inImg then () else out "<strong>"
+            | StrongEnd => if inImg then () else out "</strong>"
+            | StrikeStart => if inImg then () else out "<del>"
+            | StrikeEnd => if inImg then () else out "</del>"
+            | LinkStart {destination, title, ...} =>
+                if inImg then ()
+                else
+                  (out ("<a href=\"" ^ MdHtml.renderHref (opts, destination) ^ "\"");
+                   (case title of SOME t => out (" title=\"" ^ MdHtml.escapeHtml t ^ "\"") | NONE => ());
+                   out ">")
+            | LinkEnd => if inImg then () else out "</a>"
+            | ImageStart {source, title, ...} =>
+                (if not inImg then
+                   (out ("<img src=\"" ^ MdHtml.renderHref (opts, source) ^ "\" alt=\"");
+                    #imgTitles w := title :: !(#imgTitles w))
+                 else ();
+                 #imgDepth w := !(#imgDepth w) + 1)
+            | ImageEnd =>
+                let val d = !(#imgDepth w) - 1 in
+                  #imgDepth w := Int.max (0, d);
+                  if d <= 0 then
+                    (out "\"";
+                     (case !(#imgTitles w) of
+                        SOME t :: rest => (#imgTitles w := rest; out (" title=\"" ^ MdHtml.escapeHtml t ^ "\""))
+                      | NONE :: rest => #imgTitles w := rest
+                      | [] => ());
+                     out " />")
+                  else ()
+                end
+            | InlineHtml h => if inImg then () else out (MdHtml.renderRawHtml (opts, h))
+            | InlineMath tex =>
+                if inImg then out (MdHtml.escapeHtml tex)
+                else out ("<span class=\"math inline\">" ^ MdHtml.escapeHtml tex ^ "</span>")
+            | FootnoteRef lbl =>
+                if inImg then out (MdHtml.escapeHtml ("[^" ^ lbl ^ "]"))
+                else out ("<sup><a href=\"#fn-" ^ MdHtml.escapeHref lbl ^ "\">" ^ MdHtml.escapeHtml lbl ^ "</a></sup>")
+            | SoftBreak => out (if inImg then " " else #softBreak opts)
+            | HardBreak => out (if inImg then "\n" else #hardBreak opts)
+          end
       | MdMode opts =>
           let val nl = #lineEnding opts in
             case ev of
@@ -1094,12 +1159,28 @@ struct
             | HeadingEnd _ => out (nl ^ nl)
             | ParagraphStart => ()
             | ParagraphEnd => out (nl ^ nl)
-            | CodeBlock {info, text, ...} => out ("```" ^ info ^ nl ^ text ^ "```" ^ nl ^ nl)
+            | CodeBlock {info, text, ...} =>
+                let
+                  val fenceCh =
+                    if #fence opts = MdConfig.Backtick andalso CharVector.exists (fn c => c = #"`") info then #"~"
+                    else if #fence opts = MdConfig.Tilde then #"~"
+                    else #"`"
+                  val runLen = Int.max (3, MdEmit.maxRun (text, fenceCh) + 1)
+                  val fStr = CharVector.tabulate (runLen, fn _ => fenceCh)
+                  val body =
+                    if String.size text > 0 andalso String.sub (text, String.size text - 1) = #"\n" then
+                      String.substring (text, 0, String.size text - 1)
+                    else text
+                in
+                  if text = "" then out (fStr ^ info ^ nl ^ fStr ^ nl ^ nl)
+                  else out (fStr ^ info ^ nl ^ body ^ nl ^ fStr ^ nl ^ nl)
+                end
             | MathBlock tex => out ("$$" ^ nl ^ tex ^ nl ^ "$$" ^ nl ^ nl)
             | HtmlBlock h => out (h ^ nl ^ nl)
             | QuoteStart => out "> "
             | QuoteEnd => out nl
-            | AlertStart _ => out "> [!NOTE]"
+            | AlertStart k =>
+                out ("> [!" ^ Ascii.toUpper (#1 (MdHtml.alertSlug k)) ^ "]" ^ nl)
             | AlertEnd _ => out nl
             | ListStart {ordered, start, tight} => #listStack w := (ordered, ref start, tight) :: !(#listStack w)
             | ListEnd => (case !(#listStack w) of _ :: rest => (#listStack w := rest; out nl) | [] => ())
@@ -1112,37 +1193,65 @@ struct
                   val chk = case checked of SOME true => "[x] " | SOME false => "[ ] " | NONE => ""
                 in out (mk ^ chk) end
             | ListItemEnd => out nl
-            | TableStart _ => ()
-            | TableEnd => out nl
-            | TableHeadStart => out "| "
-            | TableHeadEnd => out (nl ^ "| --- |" ^ nl)
-            | TableRowStart => out "| "
-            | TableRowEnd => out nl
-            | TableCellStart => ()
-            | TableCellEnd => out " | "
+            | TableStart aligns =>
+                (#inTable w := true;
+                 #tableAligns w := Vector.fromList aligns)
+            | TableEnd => (#inTable w := false; out nl)
+            | TableHeadStart => (#tableCol w := 0; out "| ")
+            | TableHeadEnd =>
+                let
+                  val aligns = !(#tableAligns w)
+                  val cols = Vector.length aligns
+                  val seps =
+                    if cols = 0 then ["---"]
+                    else List.tabulate (cols, fn i => mdAlignSep (Vector.sub (aligns, i)))
+                in
+                  out (" |" ^ nl ^ "| " ^ String.concatWith " | " seps ^ " |" ^ nl)
+                end
+            | TableRowStart => (#tableCol w := 0; out "| ")
+            | TableRowEnd => out (" |" ^ nl)
+            | TableCellStart =>
+                (if !(#tableCol w) > 0 then out " | " else ())
+            | TableCellEnd => (#tableCol w := !(#tableCol w) + 1)
             | Rule => out ("---" ^ nl ^ nl)
             | LinkDef {label, destination, title} =>
-                out ("[" ^ label ^ "]: " ^ destination
-                     ^ (case title of SOME t => " \"" ^ t ^ "\"" | NONE => "") ^ nl)
+                out ("[" ^ label ^ "]: " ^ MdEmit.formatDestination destination
+                     ^ (case title of SOME t => MdEmit.formatTitle t | NONE => "") ^ nl)
             | FootnoteStart lbl => out ("[^" ^ lbl ^ "]: ")
             | FootnoteEnd => out (nl ^ nl)
-            | Text t => out t
-            | Code c => out ("`" ^ c ^ "`")
+            | Text t => out (MdEmit.escapeInlineText (!(#inTable w), false, t))
+            | Code c => out (MdEmit.formatCodeSpan (!(#inTable w), c))
             | EmphasisStart => out "*"
             | EmphasisEnd => out "*"
             | StrongStart => out "**"
             | StrongEnd => out "**"
             | StrikeStart => out "~~"
             | StrikeEnd => out "~~"
-            | LinkStart _ => out "["
-            | LinkEnd => out "]"
-            | ImageStart _ => out "!["
-            | ImageEnd => out "]"
+            | LinkStart {destination, title, ...} =>
+                (#linkStack w := (destination, title) :: !(#linkStack w);
+                 out "[")
+            | LinkEnd =>
+                (case !(#linkStack w) of
+                   (dest, titleOpt) :: rest =>
+                     (#linkStack w := rest;
+                      out ("](" ^ MdEmit.formatDestination dest
+                           ^ (case titleOpt of SOME t => MdEmit.formatTitle t | NONE => "") ^ ")"))
+                 | [] => out "]")
+            | ImageStart {source, title, ...} =>
+                (#linkStack w := (source, title) :: !(#linkStack w);
+                 out "![")
+            | ImageEnd =>
+                (case !(#linkStack w) of
+                   (src, titleOpt) :: rest =>
+                     (#linkStack w := rest;
+                      out ("](" ^ MdEmit.formatDestination src
+                           ^ (case titleOpt of SOME t => MdEmit.formatTitle t | NONE => "") ^ ")"))
+                 | [] => out "]")
             | InlineHtml h => out h
             | InlineMath tex => out ("$" ^ tex ^ "$")
             | FootnoteRef lbl => out ("[^" ^ lbl ^ "]")
-            | SoftBreak => out nl
-            | HardBreak => out ("\\" ^ nl)
+            | SoftBreak => out (if !(#inTable w) then " " else nl)
+            | HardBreak => out (if !(#inTable w) then "<br />" else "\\" ^ nl)
           end
     end
 

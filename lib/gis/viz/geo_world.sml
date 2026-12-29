@@ -540,11 +540,16 @@ struct
 
   (* ---- Synthetic DEM and choropleth fixtures ---- *)
 
+  val maxDemCells : IntInf.int = 16777216
+
   fun makeSyntheticDem {cols, rows, bounds : G.bbox} : dem_grid =
     let
+      val cellCount = IntInf.* (IntInf.fromInt cols, IntInf.fromInt rows)
       val _ =
         if cols < 2 orelse rows < 2 then
           E.fail (E.InvalidGeometry, "GeoWorld.makeSyntheticDem: cols and rows must be >= 2")
+        else if IntInf.> (cellCount, maxDemCells) then
+          E.fail (E.InvalidGeometry, "GeoWorld.makeSyntheticDem: grid size exceeds memory safety limit")
         else if not (Real.isFinite (#minX bounds) andalso Real.isFinite (#minY bounds)
                      andalso Real.isFinite (#maxX bounds) andalso Real.isFinite (#maxY bounds))
                 orelse #maxX bounds <= #minX bounds orelse #maxY bounds <= #minY bounds
@@ -553,6 +558,10 @@ struct
         else ()
       val dLon = (#maxX bounds - #minX bounds) / Real.fromInt (cols - 1)
       val dLat = (#maxY bounds - #minY bounds) / Real.fromInt (rows - 1)
+      val _ =
+        if not (Real.isFinite dLon andalso Real.isFinite dLat) then
+          E.fail (E.InvalidGeometry, "GeoWorld.makeSyntheticDem: bounds span overflow")
+        else ()
       val elevs = Vector.tabulate (cols * rows, fn idx =>
         let
           val r = idx div cols

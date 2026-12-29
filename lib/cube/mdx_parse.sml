@@ -178,16 +178,48 @@ struct
         else
           (i, line, col)
 
+      fun normalizeDecimal (s : string) : string =
+        let
+          val len = String.size s
+          fun findDot k =
+            if k >= len then ~1
+            else if String.sub (s, k) = #"." then k
+            else findDot (k + 1)
+          val d = findDot 0
+        in
+          if d < 0 then s
+          else if d + 1 >= len then s ^ "0"
+          else if isDigit (String.sub (s, d + 1)) then s
+          else String.substring (s, 0, d + 1) ^ "0" ^ String.substring (s, d + 1, len - d - 1)
+        end
+
+      fun hasExpDigitsAt (idx : int) : bool =
+        if idx >= n orelse (charAt idx <> #"e" andalso charAt idx <> #"E") then false
+        else
+          let
+            val idx1 =
+              if idx + 1 < n andalso (charAt (idx + 1) = #"+" orelse charAt (idx + 1) = #"-") then
+                idx + 2
+              else idx + 1
+          in
+            idx1 < n andalso isDigit (charAt idx1)
+          end
+
       fun scanNumber (startSp, startIdx, i, line, col, sawDotStart) =
         let
           val (i1, l1, c1) = scanDigits (i, line, col)
           val (hasDot, i2, l2, c2) =
-            if not sawDotStart andalso i1 < n andalso charAt i1 = #"."
-               andalso i1 + 1 < n andalso isDigit (charAt (i1 + 1))
-            then
-              let val (ia, la, ca) = scanDigits (i1 + 1, l1, c1 + 1)
-              in (true, ia, la, ca)
-              end
+            if not sawDotStart andalso i1 < n andalso charAt i1 = #"." then
+              if i1 + 1 < n andalso isDigit (charAt (i1 + 1)) then
+                let val (ia, la, ca) = scanDigits (i1 + 1, l1, c1 + 1)
+                in (true, ia, la, ca)
+                end
+              else if hasExpDigitsAt (i1 + 1) then
+                (true, i1 + 1, l1, c1 + 1)
+              else if i1 + 1 >= n orelse (not (isIdentStart (charAt (i1 + 1))) andalso charAt (i1 + 1) <> #".") then
+                (true, i1 + 1, l1, c1 + 1)
+              else
+                (sawDotStart, i1, l1, c1)
             else
               (sawDotStart, i1, l1, c1)
           val (hasExp, i3, l3, c3) =
@@ -212,7 +244,7 @@ struct
           val kind =
             if hasDot orelse hasExp then
               let
-                val norm = if sawDotStart then "0" ^ raw else raw
+                val norm = normalizeDecimal (if sawDotStart then "0" ^ raw else raw)
               in
                 case Real.fromString norm of
                   SOME r =>
@@ -476,9 +508,10 @@ struct
       case #kind t of
         TokInt k =>
           (ignore (advance st);
-           let val v = if neg then Int64.~ k else k
-           in Int64.toInt v handle General.Overflow => syntaxErr (#span t, "Integer out of range")
-           end)
+           (let val v = if neg then Int64.~ k else k
+            in Int64.toInt v
+            end)
+           handle General.Overflow => syntaxErr (#span t, "Integer out of range"))
       | _ => syntaxErr (#span t, "Expected integer literal")
     end
 
@@ -743,38 +776,59 @@ struct
       | _ => syntaxErr (#span t, "Unexpected token in MDX expression")
     end
 
+  and parseDotMunChain (st : state, revSegs : MdxAst.mun_segment list) : MdxAst.expr =
+    case #kind (peek st) of
+      TokDot =>
+        let
+          val () = ignore (advance st) (* consume '.' *)
+          val t = peek st
+        in
+          case #kind t of
+            TokAmp => parseDotMunChain (st, parseKeySegment st :: revSegs)
+          | TokBracketed name =>
+              (ignore (advance st);
+               case #kind (peek st) of
+                 TokLParen => MdxAst.MethodCall (MdxAst.MunRef (List.rev revSegs), name, parseArgList st)
+               | _ => parseDotMunChain (st, MdxAst.SegName name :: revSegs))
+          | _ =>
+              case tokenAsName t of
+                SOME name =>
+                  (ignore (advance st);
+                   case #kind (peek st) of
+                     TokLParen => MdxAst.MethodCall (MdxAst.MunRef (List.rev revSegs), name, parseArgList st)
+                   | _ =>
+                       if isKnownMdxProp name then
+                         MdxAst.DotProp (MdxAst.MunRef (List.rev revSegs), name)
+                       else
+                         parseDotMunChain (st, MdxAst.SegName name :: revSegs))
+              | NONE => syntaxErr (#span t, "Expected property, method, or MUN segment after '.'")
+        end
+    | _ => MdxAst.MunRef (List.rev revSegs)
+
   and parseDot (st : state, lhs : MdxAst.expr) : MdxAst.expr =
-    let
-      val () = ignore (advance st) (* consume '.' *)
-      val t = peek st
-    in
-      case #kind t of
-        TokAmp =>
-          (case lhs of
-             MdxAst.MunRef segs => MdxAst.MunRef (segs @ [parseKeySegment st])
-           | _ => syntaxErr (#span t, "Key reference '.&[...]' must follow a MUN path"))
-      | TokBracketed name =>
-          (ignore (advance st);
-           case #kind (peek st) of
-             TokLParen => MdxAst.MethodCall (lhs, name, parseArgList st)
-           | _ =>
-               case lhs of
-                 MdxAst.MunRef segs => MdxAst.MunRef (segs @ [MdxAst.SegName name])
-               | _ => MdxAst.DotProp (lhs, name))
-      | _ =>
-          case tokenAsName t of
-            SOME name =>
+    case lhs of
+      MdxAst.MunRef segs => parseDotMunChain (st, List.rev segs)
+    | _ =>
+        let
+          val () = ignore (advance st) (* consume '.' *)
+          val t = peek st
+        in
+          case #kind t of
+            TokAmp => syntaxErr (#span t, "Key reference '.&[...]' must follow a MUN path")
+          | TokBracketed name =>
               (ignore (advance st);
                case #kind (peek st) of
                  TokLParen => MdxAst.MethodCall (lhs, name, parseArgList st)
-               | _ =>
-                   case lhs of
-                     MdxAst.MunRef segs =>
-                       if isKnownMdxProp name then MdxAst.DotProp (lhs, name)
-                       else MdxAst.MunRef (segs @ [MdxAst.SegName name])
+               | _ => MdxAst.DotProp (lhs, name))
+          | _ =>
+              case tokenAsName t of
+                SOME name =>
+                  (ignore (advance st);
+                   case #kind (peek st) of
+                     TokLParen => MdxAst.MethodCall (lhs, name, parseArgList st)
                    | _ => MdxAst.DotProp (lhs, name))
-          | NONE => syntaxErr (#span t, "Expected property, method, or MUN segment after '.'")
-    end
+              | NONE => syntaxErr (#span t, "Expected property, method, or MUN segment after '.'")
+        end
 
   and parseExprPrec (st : state, minPrec : int) : MdxAst.expr =
     let
@@ -971,7 +1025,7 @@ struct
                 loopProps (so, fs, parseNonEmptyList st, props)
               else
                 let val v = parseExpr st
-                in loopProps (so, fs, neb, props @ [(propName, v)])
+                in loopProps (so, fs, neb, (propName, v) :: props)
                 end
             end
         | _ =>
@@ -981,7 +1035,7 @@ struct
               solveOrder = so,
               formatString = fs,
               nonEmptyBehavior = neb,
-              props = props
+              props = List.rev props
             }
     in
       loopProps (NONE, NONE, [], [])
@@ -1130,6 +1184,9 @@ struct
           (ignore (advance st);
            expectKw (st, KwProperties, "PROPERTIES");
            parseCommaMuns st)
+        else if isKw (KwProperties, peek st) then
+          (ignore (advance st);
+           parseCommaMuns st)
         else
           []
       val () = expectKw (st, KwOn, "ON")
@@ -1204,10 +1261,26 @@ struct
     let
       val () = expectKw (st, KwDrillthrough, "DRILLTHROUGH")
       val maxRows =
-        if isKw (KwMaxrows, peek st) then (ignore (advance st); SOME (parseIntLit st))
+        if isKw (KwMaxrows, peek st) then
+          let
+            val () = ignore (advance st)
+            val sp = curSpan st
+            val n = parseIntLit st
+          in
+            if n < 0 then syntaxErr (sp, "MAXROWS must be non-negative")
+            else SOME n
+          end
         else NONE
       val firstRowset =
-        if isKw (KwFirstrowset, peek st) then (ignore (advance st); SOME (parseIntLit st))
+        if isKw (KwFirstrowset, peek st) then
+          let
+            val () = ignore (advance st)
+            val sp = curSpan st
+            val n = parseIntLit st
+          in
+            if n < 0 then syntaxErr (sp, "FIRSTROWSET must be non-negative")
+            else SOME n
+          end
         else NONE
       val query = parseSelectQuery st
       val returnCols =

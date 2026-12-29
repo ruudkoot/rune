@@ -27,6 +27,7 @@ struct
         rawValue : string option,
         inlineComment : inline_comment option,
         needsBackslashCont : bool,
+        backslashContInQuote : bool,
         unclosedQuote : bool,
         keyStart : int,
         keyEnd : int,
@@ -331,9 +332,11 @@ struct
                     if IniConfig.dialectOf cfg = IniConfig.Python then rawName
                     else trimHspace rawName
                   val () =
-                    if String.size name = 0 andalso IniConfig.dialectOf cfg = IniConfig.Strict then
+                    if String.size name = 0
+                       andalso (IniConfig.dialectOf cfg = IniConfig.Strict
+                                orelse IniConfig.dialectOf cfg = IniConfig.Python) then
                       fail (src, byteBase, line, openIdx + 2, IniPos.InvalidSectionName, "S011",
-                            "empty section name in strict mode")
+                            "empty section name")
                     else ()
                   val ic = parseTrailingHeaderComment (cfg, src, byteBase, line, s, closeIdx + 1)
                   val rawHeader = String.substring (s, openIdx, closeIdx - openIdx + 1)
@@ -356,18 +359,32 @@ struct
       | IniConfig.InlineAfterSpace =>
           let
             val n = String.size s
-            fun loop i =
+            val qm = IniConfig.quoteModeOf cfg
+            val respectQuotes = qm <> IniConfig.RawValue andalso qm <> IniConfig.FreedesktopEscape
+            fun loop (i, inD, inS) =
               if i >= n then (s, NONE)
               else
                 let val c = String.sub (s, i)
                 in
-                  if charIn (c, prefixes) andalso i > 0 andalso isHspace (String.sub (s, i - 1)) then
+                  if respectQuotes andalso inD then
+                    if qm <> IniConfig.StripOuterQuotes andalso c = #"\\" andalso i + 1 < n then
+                      loop (i + 2, true, false)
+                    else if c = #"\"" then loop (i + 1, false, false)
+                    else loop (i + 1, true, false)
+                  else if respectQuotes andalso inS then
+                    if c = #"'" then loop (i + 1, false, false)
+                    else loop (i + 1, false, true)
+                  else if respectQuotes andalso c = #"\"" then
+                    loop (i + 1, true, false)
+                  else if respectQuotes andalso c = #"'" andalso qm <> IniConfig.GitQuoted then
+                    loop (i + 1, false, true)
+                  else if charIn (c, prefixes) andalso i > 0 andalso isHspace (String.sub (s, i - 1)) then
                     (String.substring (s, 0, i),
                      SOME {prefix = c, text = String.substring (s, i + 1, n - i - 1), startCol = baseCol + i})
-                  else loop (i + 1)
+                  else loop (i + 1, false, false)
                 end
           in
-            loop 0
+            loop (0, false, false)
           end
       | IniConfig.InlineUnquoted =>
           let
@@ -522,8 +539,10 @@ struct
                     else
                       let
                         val rc = String.sub (raw, rest)
+                        val mode = IniConfig.inlineCommentModeOf cfg
                         val allowIc =
-                          IniConfig.inlineCommentModeOf cfg <> IniConfig.NoInlineComments
+                          (mode = IniConfig.InlineUnquoted
+                           orelse (mode = IniConfig.InlineAfterSpace andalso rest > i + 1))
                           andalso charIn (rc, IniConfig.inlineCommentPrefixesOf cfg)
                       in
                         if allowIc then
@@ -568,8 +587,10 @@ struct
                     else
                       let
                         val rc = String.sub (raw, rest)
+                        val mode = IniConfig.inlineCommentModeOf cfg
                         val allowIc =
-                          IniConfig.inlineCommentModeOf cfg <> IniConfig.NoInlineComments
+                          (mode = IniConfig.InlineUnquoted
+                           orelse (mode = IniConfig.InlineAfterSpace andalso rest > i + 1))
                           andalso charIn (rc, IniConfig.inlineCommentPrefixesOf cfg)
                       in
                         if allowIc then
@@ -676,39 +697,71 @@ struct
                      "invalid Git key name: " ^ key)
       | _ => ()
 
-  (* Check whether backslash continuation applies on a raw value fragment. *)
-  fun needsCont (cfg : IniConfig.config, rawAfterDelim : string) : bool =
+  (* Scan a physical line fragment for backslash continuation, tracking active
+     quote state across lines in GitQuoted mode. Returns (needsCont, endInQ). *)
+  fun scanBackslashCont (cfg : IniConfig.config, rawFrag : string, startInQ : bool) : bool * bool =
     case IniConfig.multilineModeOf cfg of
       IniConfig.BackslashContinuation _ =>
-        let
-          (* In Git, a trailing '\' before an inline comment is NOT continuation;
-             trailing '\' at the physical end of line (no unquoted comment before it) IS. *)
-          val n = String.size rawAfterDelim
-          val (vPart, icOpt) =
-            if IniConfig.quoteModeOf cfg = IniConfig.GitQuoted then
-              let
-                fun scan (i, inQ) =
-                  if i >= n then (rawAfterDelim, NONE)
-                  else
-                    let val c = String.sub (rawAfterDelim, i)
-                    in
-                      if c = #"\\" andalso i + 1 < n then scan (i + 2, inQ)
-                      else if c = #"\"" then scan (i + 1, not inQ)
-                      else if not inQ andalso charIn (c, IniConfig.inlineCommentPrefixesOf cfg)
-                              andalso IniConfig.inlineCommentModeOf cfg <> IniConfig.NoInlineComments then
-                        (String.substring (rawAfterDelim, 0, i), SOME c)
-                      else scan (i + 1, inQ)
-                    end
-              in
-                scan (0, false)
-              end
-            else (rawAfterDelim, NONE)
-        in
-          case icOpt of
-            SOME _ => false
-          | NONE => hasTrailingContinuationBackslash vPart
-        end
-    | _ => false
+        if IniConfig.quoteModeOf cfg = IniConfig.GitQuoted then
+          let
+            val n = String.size rawFrag
+            val icMode = IniConfig.inlineCommentModeOf cfg
+            val icPfxs = IniConfig.inlineCommentPrefixesOf cfg
+            fun scan (i, inQ) =
+              if i >= n then (false, inQ)
+              else
+                let val c = String.sub (rawFrag, i)
+                in
+                  if c = #"\\" then
+                    if i + 1 >= n then (true, inQ)
+                    else scan (i + 2, inQ)
+                  else if c = #"\"" then
+                    scan (i + 1, not inQ)
+                  else if not inQ andalso icMode <> IniConfig.NoInlineComments
+                          andalso charIn (c, icPfxs)
+                          andalso (icMode = IniConfig.InlineUnquoted
+                                   orelse (i > 0 andalso isHspace (String.sub (rawFrag, i - 1)))) then
+                    (false, false)
+                  else scan (i + 1, inQ)
+                end
+          in
+            scan (0, startInQ)
+          end
+        else
+          (hasTrailingContinuationBackslash rawFrag, false)
+    | _ => (false, false)
+
+  fun needsCont (cfg : IniConfig.config, rawAfterDelim : string) : bool =
+    #1 (scanBackslashCont (cfg, rawAfterDelim, false))
+
+  (* Return the opening quote character of a raw value fragment, if any. *)
+  fun openingQuoteChar (rawAfter : string) : char option =
+    let
+      val lo = skipHspace (rawAfter, 0)
+    in
+      if lo < String.size rawAfter then
+        let val c = String.sub (rawAfter, lo)
+        in if c = #"\"" orelse c = #"'" then SOME c else NONE end
+      else NONE
+    end
+
+  (* O(line) check for whether a continuation line closes an open multiline quote.
+     In StandardQuoted double quotes, '\' escapes the following character on this line. *)
+  fun closesQuotedLine (quoteChar : char, hasEscapes : bool, line : string) : bool =
+    let
+      val n = String.size line
+      fun scan i =
+        if i >= n then false
+        else
+          let val c = String.sub (line, i)
+          in
+            if c = quoteChar then true
+            else if hasEscapes andalso c = #"\\" andalso i + 1 < n then scan (i + 2)
+            else scan (i + 1)
+          end
+    in
+      scan 0
+    end
 
   (* Parse a single physical line (without line terminator). *)
   fun lexLine (cfg : IniConfig.config, src : string option, byteBase : int, line : int, s : string) : line_kind =
@@ -728,12 +781,17 @@ struct
           else
             let
               val delims = IniConfig.delimitersOf cfg
+              val icMode = IniConfig.inlineCommentModeOf cfg
+              val icPfxs = IniConfig.inlineCommentPrefixesOf cfg
               fun findDelim i =
                 if i >= n then NONE
                 else
                   let val c = String.sub (s, i)
                   in
                     if charIn (c, delims) then SOME (i, c)
+                    else if icMode = IniConfig.InlineUnquoted andalso charIn (c, icPfxs) then NONE
+                    else if icMode = IniConfig.InlineAfterSpace andalso i > first
+                            andalso isHspace (String.sub (s, i - 1)) andalso charIn (c, icPfxs) then NONE
                     else findDelim (i + 1)
                   end
             in
@@ -748,7 +806,7 @@ struct
                     val () = validateKey (cfg, src, byteBase, line, first + 1, key)
                     val afterIdx = dIdx + 1
                     val rawAfter = String.substring (s, afterIdx, n - afterIdx)
-                    val cont = needsCont (cfg, rawAfter)
+                    val (cont, contInQ) = scanBackslashCont (cfg, rawAfter, false)
                   in
                     if cont then
                       let
@@ -763,6 +821,7 @@ struct
                           rawValue = SOME (String.substring (s, vLo, n - vLo)),
                           inlineComment = NONE,
                           needsBackslashCont = true,
+                          backslashContInQuote = contInQ,
                           unclosedQuote = false,
                           keyStart = first,
                           keyEnd = keyEnd,
@@ -792,6 +851,7 @@ struct
                           rawValue = SOME (String.substring (s, vLo, Int.max (0, vHi - vLo))),
                           inlineComment = icOpt,
                           needsBackslashCont = false,
+                          backslashContInQuote = false,
                           unclosedQuote = unclosedQ,
                           keyStart = first,
                           keyEnd = keyEnd,
@@ -819,7 +879,8 @@ struct
                          LineEntry {
                            key = key, arrayKey = arrayKey, delimiter = NONE,
                            rawAfterDelim = NONE, value = NONE, rawValue = NONE,
-                           inlineComment = icOpt, needsBackslashCont = false, unclosedQuote = false,
+                           inlineComment = icOpt, needsBackslashCont = false, backslashContInQuote = false,
+                           unclosedQuote = false,
                            keyStart = first, keyEnd = keyEnd, delimOffset = NONE,
                            valStart = NONE, valEnd = NONE
                          })
@@ -828,7 +889,8 @@ struct
                          LineEntry {
                            key = key, arrayKey = arrayKey, delimiter = NONE,
                            rawAfterDelim = NONE, value = SOME "true", rawValue = NONE,
-                           inlineComment = icOpt, needsBackslashCont = false, unclosedQuote = false,
+                           inlineComment = icOpt, needsBackslashCont = false, backslashContInQuote = false,
+                           unclosedQuote = false,
                            keyStart = first, keyEnd = keyEnd, delimOffset = NONE,
                            valStart = NONE, valEnd = NONE
                          })
@@ -837,7 +899,8 @@ struct
                          LineEntry {
                            key = key, arrayKey = arrayKey, delimiter = NONE,
                            rawAfterDelim = NONE, value = SOME "", rawValue = NONE,
-                           inlineComment = icOpt, needsBackslashCont = false, unclosedQuote = false,
+                           inlineComment = icOpt, needsBackslashCont = false, backslashContInQuote = false,
+                           unclosedQuote = false,
                            keyStart = first, keyEnd = keyEnd, delimOffset = NONE,
                            valStart = NONE, valEnd = NONE
                          })

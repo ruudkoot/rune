@@ -240,11 +240,65 @@ struct
       }
     end
 
+  fun tokensSortedBySpan (toks : NlpDoc.token vector) : bool =
+    let
+      val n = Vector.length toks
+      fun check (i, prevS, prevE) =
+        if i >= n then true
+        else
+          let val sp = #span (Vector.sub (toks, i))
+          in
+            if #startByte sp < prevS orelse #endByte sp < prevE then false
+            else check (i + 1, #startByte sp, #endByte sp)
+          end
+    in
+      check (0, 0, 0)
+    end
+
+  fun alignMatchToTokensSorted (toks : NlpDoc.token vector) (m : NlpTag.entity_match) : NlpDoc.entity =
+    let
+      val n = Vector.length toks
+      val sp = #span m
+      val mLo = #startByte sp
+      val mHi = #endByte sp
+      val i0 = BinarySearch.partitionPoint
+        (fn i => #endByte (#span (Vector.sub (toks, i))) <= mLo) (0, n)
+      fun findEnd i =
+        if i >= n then i
+        else
+          let val tsp = #span (Vector.sub (toks, i))
+          in
+            if #startByte tsp < mHi andalso #endByte tsp > mLo then findEnd (i + 1)
+            else i
+          end
+      val (startTok, endTok) =
+        if i0 < n andalso #startByte (#span (Vector.sub (toks, i0))) < mHi then
+          (i0, findEnd (i0 + 1))
+        else
+          let
+            val k = BinarySearch.partitionPoint
+              (fn i => #startByte (#span (Vector.sub (toks, i))) < mHi) (0, n)
+          in
+            (k, k)
+          end
+    in
+      {
+        label = #label m,
+        startToken = startTok,
+        endToken = endTok,
+        span = sp,
+        score = 1.0
+      }
+    end
+
   fun nerMatchWith (matchFn : string -> NlpTag.entity_match list) (doc : NlpDoc.t) : NlpDoc.t =
     let
       val toks = NlpDoc.tokens doc
       val matches = matchFn (NlpDoc.text doc)
-      val ents = List.map (alignMatchToTokens toks) matches
+      val alignFn =
+        if tokensSortedBySpan toks then alignMatchToTokensSorted toks
+        else alignMatchToTokens toks
+      val ents = List.map alignFn matches
     in
       NlpDoc.withEntities (Vector.fromList ents) doc
     end

@@ -38,4 +38,9 @@ sig
 
   (* `macString {key, message}` computes the raw MAC over string inputs and returns raw bytes. *)
   val macString : {key : string, message : string} -> Word8Vector.vector
+
+  (* `verify {key, message, tag}` tests in constant time whether `tag` equals `mac {key = key, message = message}`.
+
+     Example: `HmacSha256.verify {key = Byte.stringToBytes "k", message = Byte.stringToBytes "m", tag = HmacSha256.mac {key = Byte.stringToBytes "k", message = Byte.stringToBytes "m"}}` *)
+  val verify : {key : Word8Vector.vector, message : Word8Vector.vector, tag : Word8Vector.vector} -> bool
 end

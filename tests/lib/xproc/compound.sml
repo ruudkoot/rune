@@ -90,7 +90,15 @@ struct
         singleXmlStr (out, "result") =
         "<doc a=\"1\"><!--keep--><section idx=\"1/2\"><sec>nested</sec></section><mid/><?pi ok?><section idx=\"2/2\">two</section></doc>");
       check ("p:viewport replacing matched nodes with empty sequence removes them",
-        singleXmlStr (delOut, "result") = "<r><ok/><ok2/></r>")
+        singleXmlStr (delOut, "result") = "<r><ok/><ok2/></r>");
+      expectErrorCode ("p:viewport matching attribute node raises XD0010", "XD0010", fn () =>
+        XProc.run (XProc.compile XProc.defaultConfig (Xml.parse
+          ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+           "  <p:input port='source'/>" ^
+           "  <p:output port='result'/>" ^
+           "  <p:viewport match='@a'><p:identity/></p:viewport>" ^
+           "</p:declare-step>")))
+          {inputs = [("source", [mkXml "<r a='1'/>"])], options = []})
     end
 
   fun testChooseIfAndGroup () =
@@ -145,7 +153,17 @@ struct
            "  <p:output port='result'/>" ^
            "  <p:choose><p:when test='false()'><p:identity/></p:when></p:choose>" ^
            "</p:declare-step>")))
-          {inputs = [("source", [mkXml "<a/>"])], options = []})
+          {inputs = [("source", [mkXml "<a/>"])], options = []});
+      expectErrorCode ("p:choose mismatched branch output ports raises XS0009", "XS0009", fn () =>
+        XProc.compile XProc.defaultConfig (Xml.parse
+          ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc'>" ^
+           "  <p:input port='source'/>" ^
+           "  <p:output port='result'/>" ^
+           "  <p:choose>" ^
+           "    <p:when test='true()'><p:output port='a'/><p:identity/></p:when>" ^
+           "    <p:otherwise><p:output port='b'/><p:identity/></p:otherwise>" ^
+           "  </p:choose>" ^
+           "</p:declare-step>")))
     end
 
   fun testTryCatchAndFinally () =
@@ -203,6 +221,17 @@ struct
          "    </p:finally>" ^
          "  </p:try>" ^
          "</p:declare-step>"))
+      (* p:try with custom non-'result' primary output delivers p:catch output on that port *)
+      val customOutPipe = XProc.compile XProc.defaultConfig (Xml.parse
+        ("<p:declare-step version='3.0' xmlns:p='http://www.w3.org/ns/xproc' xmlns:my='urn:err'>" ^
+         "  <p:output port='result' pipe='custom@t'/>" ^
+         "  <p:try name='t'>" ^
+         "    <p:output port='custom' primary='true'/>" ^
+         "    <p:error code='my:BOOM'/>" ^
+         "    <p:catch><p:identity><p:with-input><p:inline><recovered/></p:inline></p:with-input></p:identity></p:catch>" ^
+         "  </p:try>" ^
+         "</p:declare-step>"))
+      val rCustom = XProc.run customOutPipe {inputs = [], options = []}
     in
       check ("p:try success path", singleXmlStr (rOk, "result") = "<req mode=\"ok\" status=\"ok\"/>");
       check ("p:catch code='my:E1' reads c:errors/c:error code and message",
@@ -215,7 +244,9 @@ struct
       check ("p:finally ran on all 4 try outcomes", !finallyCount = 4);
       expectErrorCode ("uncaught error propagates after p:finally", "UNCAUGHT", fn () =>
         XProc.run uncaughtPipe {inputs = [], options = []});
-      check ("p:finally also ran on uncaught error", !finallyCount = 5)
+      check ("p:finally also ran on uncaught error", !finallyCount = 5);
+      check ("p:try with non-result primary output delivers catch on custom port",
+        singleXmlStr (rCustom, "result") = "<recovered/>")
     end
 
   val tests =

@@ -47,10 +47,12 @@ struct
   fun withSizePt (w : real, h : real) (th : t) : t =
     let
       val pt = #plotTheme th
+      val safeW = if Real.isFinite w then Real.max (40.0, w) else #widthPt pt
+      val safeH = if Real.isFinite h then Real.max (40.0, h) else #heightPt pt
       val pt' : PlotTheme.t = {
         base = #base pt,
-        widthPt = Real.max (40.0, w),
-        heightPt = Real.max (40.0, h),
+        widthPt = safeW,
+        heightPt = safeH,
         panelBackground = #panelBackground pt,
         gridColor = #gridColor pt,
         minorGridColor = #minorGridColor pt,

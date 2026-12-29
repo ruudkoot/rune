@@ -79,6 +79,14 @@ struct
       | ord => ord
   end)
 
+  structure AgentWorldMap = OrdMapFn(struct
+    type ord_key = string * int
+    fun compare ((a1, w1), (a2, w2)) =
+      case String.compare (a1, a2) of
+        EQUAL => Int.compare (w1, w2)
+      | ord => ord
+  end)
+
   (* ---- Section 1: Term.t <-> Modal.formula Bridge ---- *)
 
   fun validateEncoding (ctx : string, enc : modal_encoding) : unit =
@@ -182,76 +190,127 @@ struct
     let
       val () = validateEncoding ("Modal.toTerm", enc)
       val pSort = #propSort enc
+      val nodeBudget : int ref = ref Term.maxTermNodes
 
-      fun go (f : formula) : Term.t =
-        case f of
-          MTop =>
-            (case #topSym enc of
-               SOME sym => Term.App (sym, [])
-             | NONE => raise Signature.LogicError "Modal.toTerm: topSym not configured")
-        | MBot =>
-            (case #botSym enc of
-               SOME sym => Term.App (sym, [])
-             | NONE => raise Signature.LogicError "Modal.toTerm: botSym not configured")
-        | MVar p => Term.Var (Term.mkVar (p, pSort))
-        | MNot a => Term.App (#notSym enc, [go a])
-        | MAnd (a, b) => Term.App (#andSym enc, [go a, go b])
-        | MOr (a, b) => Term.App (#orSym enc, [go a, go b])
-        | MImpl (a, b) =>
-            (case #implSym enc of
-               SOME sym => Term.App (sym, [go a, go b])
-             | NONE => Term.App (#orSym enc, [Term.App (#notSym enc, [go a]), go b]))
-        | MIff (a, b) =>
-            (case #iffSym enc of
-               SOME sym => Term.App (sym, [go a, go b])
-             | NONE =>
-                 let
-                   val ab = go (MImpl (a, b))
-                   val ba = go (MImpl (b, a))
-                 in
-                   Term.App (#andSym enc, [ab, ba])
-                 end)
-        | MBox (ag, a) =>
-            (case findSymByAgent (#boxSyms enc, ag) of
-               SOME sym => Term.App (sym, [go a])
-             | NONE =>
-                 (case findSymByAgent (#diamondSyms enc, ag) of
-                    SOME dSym =>
-                      Term.App (#notSym enc, [Term.App (dSym, [Term.App (#notSym enc, [go a])])])
-                  | NONE =>
-                      raise Signature.LogicError
-                        ("Modal.toTerm: no box symbol registered for agent \"" ^ ag ^ "\"")))
-        | MDiamond (ag, a) =>
-            (case findSymByAgent (#diamondSyms enc, ag) of
-               SOME sym => Term.App (sym, [go a])
-             | NONE =>
-                 (case findSymByAgent (#boxSyms enc, ag) of
-                    SOME bSym =>
-                      Term.App (#notSym enc, [Term.App (bSym, [Term.App (#notSym enc, [go a])])])
-                  | NONE =>
-                      raise Signature.LogicError
-                        ("Modal.toTerm: no diamond symbol registered for agent \"" ^ ag ^ "\"")))
+      fun charge (k : int) : unit =
+        let
+          val rem = !nodeBudget - k
+        in
+          if rem < 0 then
+            raise Signature.LogicError "Modal.toTerm: resulting term exceeds Term.maxTermNodes"
+          else
+            nodeBudget := rem
+        end
+
+      fun go (depth : int, f : formula) : Term.t =
+        if depth > Term.maxTermDepth then
+          raise Signature.LogicError "Modal.toTerm: resulting term exceeds Term.maxTermDepth"
+        else
+          case f of
+            MTop =>
+              (case #topSym enc of
+                 SOME sym => (charge 1; Term.App (sym, []))
+               | NONE => raise Signature.LogicError "Modal.toTerm: topSym not configured")
+          | MBot =>
+              (case #botSym enc of
+                 SOME sym => (charge 1; Term.App (sym, []))
+               | NONE => raise Signature.LogicError "Modal.toTerm: botSym not configured")
+          | MVar p => (charge 1; Term.Var (Term.mkVar (p, pSort)))
+          | MNot a => (charge 1; Term.App (#notSym enc, [go (depth + 1, a)]))
+          | MAnd (a, b) =>
+              (charge 1; Term.App (#andSym enc, [go (depth + 1, a), go (depth + 1, b)]))
+          | MOr (a, b) =>
+              (charge 1; Term.App (#orSym enc, [go (depth + 1, a), go (depth + 1, b)]))
+          | MImpl (a, b) =>
+              (case #implSym enc of
+                 SOME sym => (charge 1; Term.App (sym, [go (depth + 1, a), go (depth + 1, b)]))
+               | NONE =>
+                   (charge 2;
+                    Term.App (#orSym enc,
+                              [Term.App (#notSym enc, [go (depth + 2, a)]), go (depth + 1, b)])))
+          | MIff (a, b) =>
+              (case #iffSym enc of
+                 SOME sym => (charge 1; Term.App (sym, [go (depth + 1, a), go (depth + 1, b)]))
+               | NONE =>
+                   let
+                     val ab = go (depth + 1, MImpl (a, b))
+                     val ba = go (depth + 1, MImpl (b, a))
+                   in
+                     charge 1;
+                     Term.App (#andSym enc, [ab, ba])
+                   end)
+          | MBox (ag, a) =>
+              (case findSymByAgent (#boxSyms enc, ag) of
+                 SOME sym => (charge 1; Term.App (sym, [go (depth + 1, a)]))
+               | NONE =>
+                   (case findSymByAgent (#diamondSyms enc, ag) of
+                      SOME dSym =>
+                        (charge 3;
+                         Term.App (#notSym enc,
+                                   [Term.App (dSym,
+                                              [Term.App (#notSym enc, [go (depth + 3, a)])])]))
+                    | NONE =>
+                        raise Signature.LogicError
+                          ("Modal.toTerm: no box symbol registered for agent \"" ^ ag ^ "\"")))
+          | MDiamond (ag, a) =>
+              (case findSymByAgent (#diamondSyms enc, ag) of
+                 SOME sym => (charge 1; Term.App (sym, [go (depth + 1, a)]))
+               | NONE =>
+                   (case findSymByAgent (#boxSyms enc, ag) of
+                      SOME bSym =>
+                        (charge 3;
+                         Term.App (#notSym enc,
+                                   [Term.App (bSym,
+                                              [Term.App (#notSym enc, [go (depth + 3, a)])])]))
+                    | NONE =>
+                        raise Signature.LogicError
+                          ("Modal.toTerm: no diamond symbol registered for agent \"" ^ ag ^ "\"")))
     in
-      go phi
+      go (0, phi)
     end
 
   (* ---- Section 2: Kripke Semantics & Frame Verification ---- *)
 
   fun evalKripke (model : kripke_model, world : int, phi : formula) : bool =
     let
-      val rels = #relations model
-      val vals = #valuation model
+      val valMap : StringSet.set IntMap.map =
+        List.foldl
+          (fn ((vw, ps), acc) =>
+             let
+               val prev =
+                 case IntMap.find (acc, vw) of
+                   SOME s => s
+                 | NONE => StringSet.empty
+               val next = List.foldl (fn (p, s) => StringSet.add (s, p)) prev ps
+             in
+               IntMap.insert (acc, vw, next)
+             end)
+          IntMap.empty
+          (#valuation model)
+
+      val succMap : int list AgentWorldMap.map =
+        List.foldr
+          (fn ((a, u, v), acc) =>
+             let
+               val prev =
+                 case AgentWorldMap.find (acc, (a, u)) of
+                   SOME vs => vs
+                 | NONE => []
+             in
+               AgentWorldMap.insert (acc, (a, u), v :: prev)
+             end)
+          AgentWorldMap.empty
+          (#relations model)
 
       fun holdsProp (w : int, p : string) : bool =
-        List.exists
-          (fn (vw, ps) => vw = w andalso List.exists (fn q => q = p) ps)
-          vals
+        case IntMap.find (valMap, w) of
+          SOME s => StringSet.member (s, p)
+        | NONE => false
 
       fun succs (ag : string, w : int) : int list =
-        List.foldr
-          (fn ((a, u, v), acc) => if a = ag andalso u = w then v :: acc else acc)
-          []
-          rels
+        case AgentWorldMap.find (succMap, (ag, w)) of
+          SOME vs => vs
+        | NONE => []
 
       fun eval (w : int, f : formula) : bool =
         case f of
@@ -343,79 +402,6 @@ struct
 
   (* ---- Section 3: NNF Subformula Table & Tableau State ---- *)
 
-  datatype nnf =
-      NTop
-    | NBot
-    | NPos of string
-    | NNeg of string
-    | NAnd of nnf * nnf
-    | NOr of nnf * nnf
-    | NBox of string * nnf
-    | NDia of string * nnf
-
-  fun compareNnf (a : nnf, b : nnf) : order =
-    case (a, b) of
-      (NTop, NTop) => EQUAL
-    | (NTop, _) => LESS
-    | (_, NTop) => GREATER
-    | (NBot, NBot) => EQUAL
-    | (NBot, _) => LESS
-    | (_, NBot) => GREATER
-    | (NPos s1, NPos s2) => String.compare (s1, s2)
-    | (NPos _, _) => LESS
-    | (_, NPos _) => GREATER
-    | (NNeg s1, NNeg s2) => String.compare (s1, s2)
-    | (NNeg _, _) => LESS
-    | (_, NNeg _) => GREATER
-    | (NAnd (a1, b1), NAnd (a2, b2)) =>
-        (case compareNnf (a1, a2) of EQUAL => compareNnf (b1, b2) | ord => ord)
-    | (NAnd _, _) => LESS
-    | (_, NAnd _) => GREATER
-    | (NOr (a1, b1), NOr (a2, b2)) =>
-        (case compareNnf (a1, a2) of EQUAL => compareNnf (b1, b2) | ord => ord)
-    | (NOr _, _) => LESS
-    | (_, NOr _) => GREATER
-    | (NBox (ag1, f1), NBox (ag2, f2)) =>
-        (case String.compare (ag1, ag2) of EQUAL => compareNnf (f1, f2) | ord => ord)
-    | (NBox _, _) => LESS
-    | (_, NBox _) => GREATER
-    | (NDia (ag1, f1), NDia (ag2, f2)) =>
-        (case String.compare (ag1, ag2) of EQUAL => compareNnf (f1, f2) | ord => ord)
-
-  structure NnfMap = OrdMapFn(struct
-    type ord_key = nnf
-    val compare = compareNnf
-  end)
-
-  fun toNnf (pol : bool, phi : formula) : nnf =
-    case phi of
-      MTop => if pol then NTop else NBot
-    | MBot => if pol then NBot else NTop
-    | MVar p => if pol then NPos p else NNeg p
-    | MNot a => toNnf (not pol, a)
-    | MAnd (a, b) =>
-        if pol then NAnd (toNnf (true, a), toNnf (true, b))
-        else NOr (toNnf (false, a), toNnf (false, b))
-    | MOr (a, b) =>
-        if pol then NOr (toNnf (true, a), toNnf (true, b))
-        else NAnd (toNnf (false, a), toNnf (false, b))
-    | MImpl (a, b) =>
-        if pol then NOr (toNnf (false, a), toNnf (true, b))
-        else NAnd (toNnf (true, a), toNnf (false, b))
-    | MIff (a, b) =>
-        if pol then
-          NAnd (NOr (toNnf (false, a), toNnf (true, b)),
-                NOr (toNnf (false, b), toNnf (true, a)))
-        else
-          NOr (NAnd (toNnf (true, a), toNnf (false, b)),
-               NAnd (toNnf (false, a), toNnf (true, b)))
-    | MBox (ag, a) =>
-        if pol then NBox (ag, toNnf (true, a))
-        else NDia (ag, toNnf (false, a))
-    | MDiamond (ag, a) =>
-        if pol then NDia (ag, toNnf (true, a))
-        else NBox (ag, toNnf (false, a))
-
   datatype sub_entry =
       STop
     | SBot
@@ -426,6 +412,40 @@ struct
     | SBox of string * int
     | SDia of string * int
 
+  fun compareSubEntry (a : sub_entry, b : sub_entry) : order =
+    case (a, b) of
+      (STop, STop) => EQUAL
+    | (STop, _) => LESS
+    | (_, STop) => GREATER
+    | (SBot, SBot) => EQUAL
+    | (SBot, _) => LESS
+    | (_, SBot) => GREATER
+    | (SPos s1, SPos s2) => String.compare (s1, s2)
+    | (SPos _, _) => LESS
+    | (_, SPos _) => GREATER
+    | (SNeg s1, SNeg s2) => String.compare (s1, s2)
+    | (SNeg _, _) => LESS
+    | (_, SNeg _) => GREATER
+    | (SAnd (a1, b1), SAnd (a2, b2)) =>
+        (case Int.compare (a1, a2) of EQUAL => Int.compare (b1, b2) | ord => ord)
+    | (SAnd _, _) => LESS
+    | (_, SAnd _) => GREATER
+    | (SOr (a1, b1), SOr (a2, b2)) =>
+        (case Int.compare (a1, a2) of EQUAL => Int.compare (b1, b2) | ord => ord)
+    | (SOr _, _) => LESS
+    | (_, SOr _) => GREATER
+    | (SBox (ag1, f1), SBox (ag2, f2)) =>
+        (case String.compare (ag1, ag2) of EQUAL => Int.compare (f1, f2) | ord => ord)
+    | (SBox _, _) => LESS
+    | (_, SBox _) => GREATER
+    | (SDia (ag1, f1), SDia (ag2, f2)) =>
+        (case String.compare (ag1, ag2) of EQUAL => Int.compare (f1, f2) | ord => ord)
+
+  structure SubEntryMap = OrdMapFn(struct
+    type ord_key = sub_entry
+    val compare = compareSubEntry
+  end)
+
   type subformula_pool = {
     rootId : int,
     entries : sub_entry vector,
@@ -433,52 +453,186 @@ struct
   }
 
   val maxFormulaNodes : int = 50000
+  val maxFormulaDepth : int = 512
 
-  fun buildSubformulaPool (rootNnf : nnf) : subformula_pool =
+  (* Build the hash-consed NNF subformula pool directly from `(rootPol, rootPhi)`
+     in a single linear pass (using dual-polarity interning under `MIff` so nested
+     biconditionals never blow up exponentially). *)
+  fun buildSubformulaPool (rootPol : bool, rootPhi : formula) : subformula_pool =
     let
-      val idMapRef : int NnfMap.map ref = ref NnfMap.empty
+      val entryMapRef : int SubEntryMap.map ref = ref SubEntryMap.empty
       val revEntriesRef : sub_entry list ref = ref ([] : sub_entry list)
       val agentsRef : StringSet.set ref = ref StringSet.empty
       val nextIdRef : int ref = ref 0
+      val visitsRef : int ref = ref 0
 
-      fun intern (f : nnf) : int =
-        case NnfMap.find (!idMapRef, f) of
+      fun checkVisit (depth : int) : unit =
+        if depth > maxFormulaDepth then
+          raise Signature.LogicError "Modal: formula depth exceeds maximum limit"
+        else
+          let
+            val v = !visitsRef + 1
+          in
+            if v > maxFormulaNodes then
+              raise Signature.LogicError "Modal: formula size exceeds maximum limit"
+            else
+              visitsRef := v
+          end
+
+      fun internEntry (entry : sub_entry) : int =
+        case SubEntryMap.find (!entryMapRef, entry) of
           SOME id => id
         | NONE =>
             let
-              val entry =
-                case f of
-                  NTop => STop
-                | NBot => SBot
-                | NPos p => SPos p
-                | NNeg p => SNeg p
-                | NAnd (a, b) => SAnd (intern a, intern b)
-                | NOr (a, b) => SOr (intern a, intern b)
-                | NBox (ag, a) =>
-                    (agentsRef := StringSet.add (!agentsRef, ag);
-                     SBox (ag, intern a))
-                | NDia (ag, a) =>
-                    (agentsRef := StringSet.add (!agentsRef, ag);
-                     SDia (ag, intern a))
+              val id = !nextIdRef
+              val () =
+                if id >= maxFormulaNodes then
+                  raise Signature.LogicError "Modal: formula size exceeds maximum limit"
+                else ()
+              val () = nextIdRef := id + 1
+              val () = entryMapRef := SubEntryMap.insert (!entryMapRef, entry, id)
+              val () = revEntriesRef := entry :: !revEntriesRef
             in
-              case NnfMap.find (!idMapRef, f) of
-                SOME id => id
-              | NONE =>
-                  let
-                    val id = !nextIdRef
-                    val () =
-                      if id >= maxFormulaNodes then
-                        raise Signature.LogicError "Modal: formula size exceeds maximum limit"
-                      else ()
-                    val () = nextIdRef := id + 1
-                    val () = idMapRef := NnfMap.insert (!idMapRef, f, id)
-                    val () = revEntriesRef := entry :: !revEntriesRef
-                  in
-                    id
-                  end
+              id
             end
 
-      val rootId = intern rootNnf
+      fun internBoth (depth : int, phi : formula) : int * int =
+        let
+          val () = checkVisit depth
+        in
+          case phi of
+            MTop => (internEntry STop, internEntry SBot)
+          | MBot => (internEntry SBot, internEntry STop)
+          | MVar p => (internEntry (SPos p), internEntry (SNeg p))
+          | MNot a =>
+              let
+                val (ta, fa) = internBoth (depth + 1, a)
+              in
+                (fa, ta)
+              end
+          | MAnd (a, b) =>
+              let
+                val (ta, fa) = internBoth (depth + 1, a)
+                val (tb, fb) = internBoth (depth + 1, b)
+              in
+                (internEntry (SAnd (ta, tb)), internEntry (SOr (fa, fb)))
+              end
+          | MOr (a, b) =>
+              let
+                val (ta, fa) = internBoth (depth + 1, a)
+                val (tb, fb) = internBoth (depth + 1, b)
+              in
+                (internEntry (SOr (ta, tb)), internEntry (SAnd (fa, fb)))
+              end
+          | MImpl (a, b) =>
+              let
+                val (ta, fa) = internBoth (depth + 1, a)
+                val (tb, fb) = internBoth (depth + 1, b)
+              in
+                (internEntry (SOr (fa, tb)), internEntry (SAnd (ta, fb)))
+              end
+          | MIff (a, b) =>
+              let
+                val (ta, fa) = internBoth (depth + 1, a)
+                val (tb, fb) = internBoth (depth + 1, b)
+                val posId =
+                  internEntry (SAnd (internEntry (SOr (fa, tb)), internEntry (SOr (fb, ta))))
+                val negId =
+                  internEntry (SOr (internEntry (SAnd (ta, fb)), internEntry (SAnd (fa, tb))))
+              in
+                (posId, negId)
+              end
+          | MBox (ag, a) =>
+              let
+                val () = agentsRef := StringSet.add (!agentsRef, ag)
+                val (ta, fa) = internBoth (depth + 1, a)
+              in
+                (internEntry (SBox (ag, ta)), internEntry (SDia (ag, fa)))
+              end
+          | MDiamond (ag, a) =>
+              let
+                val () = agentsRef := StringSet.add (!agentsRef, ag)
+                val (ta, fa) = internBoth (depth + 1, a)
+              in
+                (internEntry (SDia (ag, ta)), internEntry (SBox (ag, fa)))
+              end
+        end
+
+      fun intern (depth : int, pol : bool, phi : formula) : int =
+        let
+          val () = checkVisit depth
+        in
+          case phi of
+            MTop => internEntry (if pol then STop else SBot)
+          | MBot => internEntry (if pol then SBot else STop)
+          | MVar p => internEntry (if pol then SPos p else SNeg p)
+          | MNot a => intern (depth + 1, not pol, a)
+          | MAnd (a, b) =>
+              if pol then
+                let
+                  val ia = intern (depth + 1, true, a)
+                  val ib = intern (depth + 1, true, b)
+                in
+                  internEntry (SAnd (ia, ib))
+                end
+              else
+                let
+                  val ia = intern (depth + 1, false, a)
+                  val ib = intern (depth + 1, false, b)
+                in
+                  internEntry (SOr (ia, ib))
+                end
+          | MOr (a, b) =>
+              if pol then
+                let
+                  val ia = intern (depth + 1, true, a)
+                  val ib = intern (depth + 1, true, b)
+                in
+                  internEntry (SOr (ia, ib))
+                end
+              else
+                let
+                  val ia = intern (depth + 1, false, a)
+                  val ib = intern (depth + 1, false, b)
+                in
+                  internEntry (SAnd (ia, ib))
+                end
+          | MImpl (a, b) =>
+              if pol then
+                let
+                  val ia = intern (depth + 1, false, a)
+                  val ib = intern (depth + 1, true, b)
+                in
+                  internEntry (SOr (ia, ib))
+                end
+              else
+                let
+                  val ia = intern (depth + 1, true, a)
+                  val ib = intern (depth + 1, false, b)
+                in
+                  internEntry (SAnd (ia, ib))
+                end
+          | MIff (a, b) =>
+              let
+                val (ta, fa) = internBoth (depth + 1, a)
+                val (tb, fb) = internBoth (depth + 1, b)
+              in
+                if pol then
+                  internEntry (SAnd (internEntry (SOr (fa, tb)), internEntry (SOr (fb, ta))))
+                else
+                  internEntry (SOr (internEntry (SAnd (ta, fb)), internEntry (SAnd (fa, tb))))
+              end
+          | MBox (ag, a) =>
+              (agentsRef := StringSet.add (!agentsRef, ag);
+               if pol then internEntry (SBox (ag, intern (depth + 1, true, a)))
+               else internEntry (SDia (ag, intern (depth + 1, false, a))))
+          | MDiamond (ag, a) =>
+              (agentsRef := StringSet.add (!agentsRef, ag);
+               if pol then internEntry (SDia (ag, intern (depth + 1, true, a)))
+               else internEntry (SBox (ag, intern (depth + 1, false, a))))
+        end
+
+      val rootId = intern (0, rootPol, rootPhi)
     in
       {rootId = rootId,
        entries = Vector.fromList (List.rev (!revEntriesRef)),
@@ -772,8 +926,7 @@ struct
       val maxNodes = #maxNodes bdg
       val maxDepth = #maxDepth bdg
 
-      val rootNnf = toNnf (false, phi)
-      val pool = buildSubformulaPool rootNnf
+      val pool = buildSubformulaPool (false, phi)
       val entries = #entries pool
       val nodesRef : int ref = ref 0
 
@@ -1121,7 +1274,7 @@ struct
           else Char.isDigit (String.sub (s, i)) andalso check (i + 1)
       in
         if not (check 0) then NONE
-        else Int.fromString s
+        else (Int.fromString s) handle Overflow => NONE
       end
 
   fun parseLabel2 (rest : string) : (int * int) option =
@@ -1156,8 +1309,7 @@ struct
 
   fun verifyTableauProof (sys : logic_system, phi : formula, pf : tableau_proof) : bool =
     let
-      val rootNnf = toNnf (false, phi)
-      val pool = buildSubformulaPool rootNnf
+      val pool = buildSubformulaPool (false, phi)
       val entries = #entries pool
       val nEntries = Vector.length entries
 
@@ -1213,7 +1365,7 @@ struct
                              SDia (ag, inner) =>
                                let
                                  val br' : branch = {
-                                   nextWorld = Int.max (#nextWorld br, wNew + 1),
+                                   nextWorld = #nextWorld br,
                                    worlds = #worlds br @ [wNew],
                                    parent = IntMap.insert (#parent br, wNew, (ag, w)),
                                    formulas = IntMap.insert (#formulas br, wNew, IntSet.singleton inner),
@@ -1233,7 +1385,7 @@ struct
                           if hasWorld (br, w) andalso not (hasWorld (br, wNew)) then
                             let
                               val br' : branch = {
-                                nextWorld = Int.max (#nextWorld br, wNew + 1),
+                                nextWorld = #nextWorld br,
                                 worlds = #worlds br @ [wNew],
                                 parent = IntMap.insert (#parent br, wNew, (ag, w)),
                                 formulas = IntMap.insert (#formulas br, wNew, IntSet.empty),

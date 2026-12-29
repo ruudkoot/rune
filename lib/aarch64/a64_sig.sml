@@ -180,7 +180,8 @@ sig
 
      One where the machine has one: a move of 16 of its bits into zeros or
      ones, or a logical immediate; else a move for each 16 bits that are
-     not the filling.
+     not the filling. Raises `Encode` if `d` is not a register or `n` is out
+     of range.
 
      Example: `List.map A64.toString (A64.load (3, IntInf.fromInt ~2)) = ["movn x3, #1, lsl #0"]` *)
   val load : reg * IntInf.int -> instr list
@@ -192,7 +193,7 @@ sig
      Example: `A64.bitmask (A64.X, 0w1) = SOME 0x1000` *)
   val bitmask : size * LargeWord.word -> int option
 
-  (* `ofBitmask (size, k)` is the number that `Mask k` means, which `bitmask` gave `k` for. *)
+  (* `ofBitmask (size, k)` is the number that `Mask k` means, which `bitmask` gave `k` for; raises `Encode` if `k` is not a valid logical immediate encoding for `size`. *)
   val ofBitmask : size * int -> LargeWord.word
 
   (* `relocate (kind, w, place, value)` is the 32 bits `w`, which lie at the address `place`, with the field that `kind` names filled for `value`.

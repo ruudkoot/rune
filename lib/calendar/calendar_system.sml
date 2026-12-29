@@ -917,7 +917,7 @@ struct
       case eraYearToAstro (era, year) of
         NONE => NONE
       | SOME hy =>
-          if hy < minYear orelse hy > maxYear then NONE
+          if hy < ~1100000000 orelse hy > 1100000000 then NONE
           else
             let
               val dim = uaqDaysInMonthAstro (hy, month)
@@ -1012,7 +1012,7 @@ struct
       case eraYearToAstro (era, year) of
         NONE => NONE
       | SOME ay =>
-          if ay < minYear - 1000 orelse ay > maxYear + 1000 then NONE
+          if ay < minYear - 5000 orelse ay > maxYear + 5000 then NONE
           else
             let
               val dim = persianDaysInMonth (isLeapFn ay, month)
@@ -1354,28 +1354,22 @@ struct
       case eraYearToAstro (era, year) of
         NONE => NONE
       | SOME sy =>
-          if sy < minYear - 100 orelse sy > maxYear + 100 then NONE
+          if sy < minYear - 200 orelse sy > maxYear + 200 then NONE
           else
             let
-              val gy = sy + 78
+              val dim = indianDaysInMonthAstro (sy, month)
             in
-              if gy < minYear + 1 orelse gy > maxYear - 1 then NONE
+              if day < 1 orelse day > dim then NONE
               else
                 let
-                  val dim = indianDaysInMonthAstro (sy, month)
+                  val chaitraLen = if indianIsLeapAstro sy then 31 else 30
+                  val offset =
+                    if month = 1 then day - 1
+                    else if month <= 6 then chaitraLen + (month - 2) * 31 + (day - 1)
+                    else chaitraLen + 155 + (month - 7) * 30 + (day - 1)
+                  val rd = indianYearStartRd sy + offset
                 in
-                  if day < 1 orelse day > dim then NONE
-                  else
-                    let
-                      val chaitraLen = if indianIsLeapAstro sy then 31 else 30
-                      val offset =
-                        if month = 1 then day - 1
-                        else if month <= 6 then chaitraLen + (month - 2) * 31 + (day - 1)
-                        else chaitraLen + 155 + (month - 7) * 30 + (day - 1)
-                      val rd = indianYearStartRd sy + offset
-                    in
-                      if rd < minRd orelse rd > maxRd then NONE else SOME rd
-                    end
+                  if rd < minRd orelse rd > maxRd then NONE else SOME rd
                 end
             end
 
@@ -1741,15 +1735,13 @@ struct
         let
           val () = validateFiscalMonthly cfg
         in
-          if not (signedEraYearValid (era, year)) orelse year < minYear + 2 orelse year > maxYear - 2 then false
+          if not (signedEraYearValid (era, year)) orelse year < minYear - 2 orelse year > maxYear + 2 then false
           else
             let
               val (gy1, gm1) = fiscalMonthlyToGregYm (cfg, year, 1)
               val (gy2, gm2) = fiscalMonthlyToGregYm (cfg, year + 1, 1)
-              val d1 = CivilDate.fromYmd {year = gy1, month = gm1, day = 1}
-              val d2 = CivilDate.fromYmd {year = gy2, month = gm2, day = 1}
             in
-              CivilDate.diffDays (d1, d2) = 366
+              gregYmdToRdRaw (gy2, gm2, 1) - gregYmdToRdRaw (gy1, gm1, 1) = 366
             end
         end
     | Fiscal (FiscalRetail445 cfg) =>
@@ -1757,7 +1749,7 @@ struct
           val () = validateFiscal445 cfg
         in
           signedEraYearValid (era, year)
-          andalso year >= minYear + 2 andalso year <= maxYear - 2
+          andalso year >= minYear - 2 andalso year <= maxYear + 2
           andalso fiscal445IsLeap (cfg, year)
         end
     | Hebrew =>
@@ -2697,33 +2689,242 @@ struct
     isLeap = #isLeap b
   }
 
+  val minRdBig = IntInf.fromInt minRd
+  val maxRdBig = IntInf.fromInt maxRd
+  val minStepAyBig = IntInf.fromInt ~1200000000
+  val maxStepAyBig = IntInf.fromInt 1200000000
+  val bigOne = IntInf.fromInt 1
+
+  fun resolveBucketSpan (sys, g, startBig, endBig) =
+    if IntInf.< (endBig, minRdBig) orelse IntInf.> (startBig, maxRdBig) then
+      calErr "stepBucket moved outside representable dates"
+    else
+      let
+        val witness = IntInf.toInt (if IntInf.< (startBig, minRdBig) then minRdBig else startBig)
+      in
+        bucketOf (sys, g) (CivilDate.fromRataDie witness)
+      end
+
+  fun stepLinearSub (sys, g, curAy, curSub0, perYear, n, spanFor) =
+    let
+      val perBig = IntInf.fromInt perYear
+      val curIdx = IntInf.+ (IntInf.* (IntInf.fromInt curAy, perBig), IntInf.fromInt curSub0)
+      val targetIdx = IntInf.+ (curIdx, IntInf.fromInt n)
+      val (tAyBig, tSubBig) = IntInf.divMod (targetIdx, perBig)
+    in
+      if IntInf.< (tAyBig, minStepAyBig) orelse IntInf.> (tAyBig, maxStepAyBig) then
+        calErr "stepBucket moved outside representable dates"
+      else
+        let
+          val (startBig, endBig) = spanFor (IntInf.toInt tAyBig, IntInf.toInt tSubBig)
+        in
+          resolveBucketSpan (sys, g, startBig, endBig)
+        end
+    end
+
+  fun hebrewMonthOffsetDays (ay, targetPos) =
+    let
+      fun walk ([], _, acc) = acc
+        | walk (m :: rest, idx, acc) =
+            if idx >= targetPos then acc
+            else walk (rest, idx + 1, acc + hebrewDaysInMonthAstro (ay, m, m = 13))
+    in
+      walk (hebrewMonthSeq ay, 0, 0)
+    end
+
+  fun hebrewMonthsBeforeBig yBig =
+    IntInf.div (IntInf.- (IntInf.* (big235, yBig), big234), big19)
+
+  fun fixedMonthStartOpt (sys, ay, m) =
+    case sys of
+      Julian => SOME (IntInf.fromInt (julianYmdToRdUnchecked (ay, m, 1)))
+    | Fiscal (FiscalMonthly cfg) =>
+        let
+          val (gy, gm) = fiscalMonthlyToGregYm (cfg, ay, m)
+        in
+          SOME (IntInf.fromInt (gregYmdToRdRaw (gy, gm, 1)))
+        end
+    | Fiscal (FiscalRetail445 cfg) =>
+        let
+          val (yStart, _) = fiscal445YearBounds (cfg, ay)
+          fun sumPrev (k, acc) =
+            if k >= m then acc
+            else sumPrev (k + 1, acc + fiscal445MonthDays (cfg, ay, k))
+        in
+          SOME (IntInf.fromInt (yStart + sumPrev (1, 0)))
+        end
+    | IslamicTabularCivil => SOME (islamicTabularToRdBig (islamicCivilEpochRd, ay, m, 1))
+    | IslamicTabularAstro => SOME (islamicTabularToRdBig (islamicAstroEpochRd, ay, m, 1))
+    | IslamicUmmAlQura => SOME (IntInf.fromInt (uaqMonthStartRd (ay, m)))
+    | PersianAstro =>
+        let
+          val yStart =
+            if ay < ~4000 orelse ay > 10000 then persianArithYearStartRdBig ay
+            else IntInf.fromInt (persianAstroYearStartRd ay)
+        in
+          SOME (IntInf.+ (yStart, IntInf.fromInt (persianMonthOffset m)))
+        end
+    | PersianArithmetic =>
+        SOME (IntInf.+ (persianArithYearStartRdBig ay, IntInf.fromInt (persianMonthOffset m)))
+    | Coptic => SOME (copticToRdBig (copticEpochRd, ay, m, 1))
+    | Ethiopic => SOME (copticToRdBig (ethiopicEpochRd, ay, m, 1))
+    | IndianCivil =>
+        let
+          val chaitraLen = if indianIsLeapAstro ay then 31 else 30
+          val off =
+            if m = 1 then 0
+            else if m <= 6 then chaitraLen + (m - 2) * 31
+            else chaitraLen + 155 + (m - 7) * 30
+        in
+          SOME (IntInf.fromInt (indianYearStartRd ay + off))
+        end
+    | _ => NONE
+
+  fun fixedMonthsPerYearOpt sys =
+    case sys of
+      Julian => SOME 12
+    | Fiscal _ => SOME 12
+    | IslamicTabularCivil => SOME 12
+    | IslamicTabularAstro => SOME 12
+    | IslamicUmmAlQura => SOME 12
+    | PersianAstro => SOME 12
+    | PersianArithmetic => SOME 12
+    | Coptic => SOME 13
+    | Ethiopic => SOME 13
+    | IndianCivil => SOME 12
+    | _ => NONE
+
+  fun bucketSignedYear (b : bucket) =
+    case #system b of
+      IsoWeek => #year b
+    | Fiscal _ => #year b
+    | _ => Option.valOf (eraYearToAstro (#era b, #year b))
+
+  fun stepWeekLike (sys, g, b : bucket, n : int) =
+    let
+      val targetBig =
+        if n > 0 then
+          IntInf.+ (
+            IntInf.fromInt (CivilDate.toRataDie (#last b)),
+            IntInf.+ (bigOne, IntInf.* (IntInf.fromInt (n - 1), IntInf.fromInt 7)))
+        else
+          IntInf.+ (
+            IntInf.fromInt (CivilDate.toRataDie (#first b)),
+            IntInf.- (IntInf.* (IntInf.fromInt (n + 1), IntInf.fromInt 7), bigOne))
+    in
+      if IntInf.< (targetBig, minRdBig) orelse IntInf.> (targetBig, maxRdBig) then
+        calErr "stepBucket moved outside representable dates"
+      else
+        bucketOf (sys, g) (CivilDate.fromRataDie (IntInf.toInt targetBig))
+    end
+
   fun stepBucket (b : bucket, n : int) : bucket =
     if n = 0 then b
     else
       let
         val sys = #system b
         val g = #grain b
+        fun stepFallback (cur0, k0) =
+          let
+            val _ =
+              case (sys, g) of
+                (Chinese, _) =>
+                  if k0 > 300000 orelse k0 < ~300000 then
+                    calErr "stepBucket moved outside representable dates"
+                  else ()
+              | (_, GrainEra) =>
+                  if k0 > 400 orelse k0 < ~400 then
+                    calErr "stepBucket moved outside representable dates"
+                  else ()
+              | _ => ()
+            fun jumpIfUniform (cur : bucket, rem : int) =
+              case (sys, g) of
+                (Japanese, GrainMonth) =>
+                  if rem < 0 andalso #era cur = 0 andalso #year cur < 1868 then
+                    SOME (bucketOf (Japanese, GrainMonth) (#first (stepBucket (bucketOf (Gregorian, GrainMonth) (#first cur), rem))))
+                  else if rem > 0 andalso #era cur = 5 andalso #year cur > 1 then
+                    SOME (bucketOf (Japanese, GrainMonth) (#first (stepBucket (bucketOf (Gregorian, GrainMonth) (#first cur), rem))))
+                  else NONE
+              | (Japanese, GrainQuarter) =>
+                  if rem < 0 andalso #era cur = 0 andalso #year cur < 1868 then
+                    SOME (bucketOf (Japanese, GrainQuarter) (#first (stepBucket (bucketOf (Gregorian, GrainQuarter) (#first cur), rem))))
+                  else if rem > 0 andalso #era cur = 5 andalso #year cur > 1 then
+                    SOME (bucketOf (Japanese, GrainQuarter) (#first (stepBucket (bucketOf (Gregorian, GrainQuarter) (#first cur), rem))))
+                  else NONE
+              | (Japanese, GrainHalfYear) =>
+                  if rem < 0 andalso #era cur = 0 andalso #year cur < 1868 then
+                    SOME (bucketOf (Japanese, GrainHalfYear) (#first (stepBucket (bucketOf (Gregorian, GrainHalfYear) (#first cur), rem))))
+                  else if rem > 0 andalso #era cur = 5 andalso #year cur > 1 then
+                    SOME (bucketOf (Japanese, GrainHalfYear) (#first (stepBucket (bucketOf (Gregorian, GrainHalfYear) (#first cur), rem))))
+                  else NONE
+              | (Japanese, GrainYear) =>
+                  if rem < 0 andalso #era cur = 0 andalso #year cur < 1868 then
+                    SOME (bucketOf (Japanese, GrainYear) (#first (stepBucket (bucketOf (Gregorian, GrainYear) (#first cur), rem))))
+                  else if rem > 0 andalso #era cur = 5 andalso #year cur > 1 then
+                    SOME (bucketOf (Japanese, GrainYear) (#first (stepBucket (bucketOf (Gregorian, GrainYear) (#first cur), rem))))
+                  else NONE
+              | (JulianGregorian cutover, GrainMonth) =>
+                  if rem < 0 andalso CivilDate.compare (#last cur, cutover) = LESS
+                     andalso #year (julianRdToYmd (CivilDate.toRataDie (#last cur))) < #year (julianRdToYmd (CivilDate.toRataDie cutover)) then
+                    SOME (bucketOf (sys, GrainMonth) (#first (stepBucket (bucketOf (Julian, GrainMonth) (#first cur), rem))))
+                  else if rem > 0 andalso CivilDate.compare (#first cur, cutover) = GREATER
+                     andalso #year (CivilDate.toYmd (#first cur)) > #year (CivilDate.toYmd cutover) then
+                    SOME (bucketOf (sys, GrainMonth) (#first (stepBucket (bucketOf (Gregorian, GrainMonth) (#first cur), rem))))
+                  else NONE
+              | (JulianGregorian cutover, GrainQuarter) =>
+                  if rem < 0 andalso CivilDate.compare (#last cur, cutover) = LESS
+                     andalso #year (julianRdToYmd (CivilDate.toRataDie (#last cur))) < #year (julianRdToYmd (CivilDate.toRataDie cutover)) then
+                    SOME (bucketOf (sys, GrainQuarter) (#first (stepBucket (bucketOf (Julian, GrainQuarter) (#first cur), rem))))
+                  else if rem > 0 andalso CivilDate.compare (#first cur, cutover) = GREATER
+                     andalso #year (CivilDate.toYmd (#first cur)) > #year (CivilDate.toYmd cutover) then
+                    SOME (bucketOf (sys, GrainQuarter) (#first (stepBucket (bucketOf (Gregorian, GrainQuarter) (#first cur), rem))))
+                  else NONE
+              | (JulianGregorian cutover, GrainHalfYear) =>
+                  if rem < 0 andalso CivilDate.compare (#last cur, cutover) = LESS
+                     andalso #year (julianRdToYmd (CivilDate.toRataDie (#last cur))) < #year (julianRdToYmd (CivilDate.toRataDie cutover)) then
+                    SOME (bucketOf (sys, GrainHalfYear) (#first (stepBucket (bucketOf (Julian, GrainHalfYear) (#first cur), rem))))
+                  else if rem > 0 andalso CivilDate.compare (#first cur, cutover) = GREATER
+                     andalso #year (CivilDate.toYmd (#first cur)) > #year (CivilDate.toYmd cutover) then
+                    SOME (bucketOf (sys, GrainHalfYear) (#first (stepBucket (bucketOf (Gregorian, GrainHalfYear) (#first cur), rem))))
+                  else NONE
+              | (JulianGregorian cutover, GrainYear) =>
+                  if rem < 0 andalso CivilDate.compare (#last cur, cutover) = LESS
+                     andalso #year (julianRdToYmd (CivilDate.toRataDie (#last cur))) < #year (julianRdToYmd (CivilDate.toRataDie cutover)) then
+                    SOME (bucketOf (sys, GrainYear) (#first (stepBucket (bucketOf (Julian, GrainYear) (#first cur), rem))))
+                  else if rem > 0 andalso CivilDate.compare (#first cur, cutover) = GREATER
+                     andalso #year (CivilDate.toYmd (#first cur)) > #year (CivilDate.toYmd cutover) then
+                    SOME (bucketOf (sys, GrainYear) (#first (stepBucket (bucketOf (Gregorian, GrainYear) (#first cur), rem))))
+                  else NONE
+              | _ => NONE
+            fun forward (0, cur) = cur
+              | forward (k, cur) =
+                  (case jumpIfUniform (cur, k) of
+                     SOME jumped => jumped
+                   | NONE =>
+                       let
+                         val nextDay = CivilDate.addDays (#last cur, 1)
+                       in
+                         forward (k - 1, bucketOf (sys, g) nextDay)
+                       end)
+            fun backward (0, cur) = cur
+              | backward (k, cur) =
+                  (case jumpIfUniform (cur, k) of
+                     SOME jumped => jumped
+                   | NONE =>
+                       let
+                         val prevDay = CivilDate.addDays (#first cur, ~1)
+                       in
+                         backward (k + 1, bucketOf (sys, g) prevDay)
+                       end)
+          in
+            if k0 > 0 then forward (k0, cur0) else backward (k0, cur0)
+          end
       in
         case (sys, g) of
           (_, GrainDay) =>
             bucketOf (sys, GrainDay) (CivilDate.addDays (#first b, n))
-        | (_, GrainWeek) =>
-            let
-              val targetBig =
-                if n > 0 then
-                  IntInf.+ (
-                    IntInf.fromInt (CivilDate.toRataDie (#last b)),
-                    IntInf.+ (IntInf.fromInt 1, IntInf.* (IntInf.fromInt (n - 1), IntInf.fromInt 7)))
-                else
-                  IntInf.+ (
-                    IntInf.fromInt (CivilDate.toRataDie (#first b)),
-                    IntInf.- (IntInf.* (IntInf.fromInt (n + 1), IntInf.fromInt 7), IntInf.fromInt 1))
-            in
-              if IntInf.< (targetBig, IntInf.fromInt minRd) orelse IntInf.> (targetBig, IntInf.fromInt maxRd) then
-                calErr "stepBucket moved outside representable dates"
-              else
-                bucketOf (sys, GrainWeek) (CivilDate.fromRataDie (IntInf.toInt targetBig))
-            end
+        | (_, GrainWeek) => stepWeekLike (sys, GrainWeek, b, n)
+        | (IsoWeek, GrainMonth) => stepWeekLike (IsoWeek, GrainMonth, b, n)
         | (Gregorian, GrainMonth) =>
             let
               val d1 = CivilDate.addPeriod CivilDate.ConstrainEndOfMonth (#first b, {years = 0, months = n, weeks = 0, days = 0})
@@ -2752,31 +2953,124 @@ struct
             in
               bucketOf (Gregorian, GrainYear) d1
             end
+        | (IsoWeek, GrainYear) =>
+            stepLinearSub (IsoWeek, GrainYear, #year b, 0, 1, n, fn (ay, _) =>
+              (IntInf.fromInt (isoWeekMonRdRaw (ay, 1)),
+               IntInf.fromInt (isoWeekMonRdRaw (ay + 1, 1) - 1)))
+        | (IsoWeek, GrainHalfYear) =>
+            stepLinearSub (IsoWeek, GrainHalfYear, #year b, #index b - 1, 2, n, fn (ay, sub0) =>
+              if sub0 = 0 then
+                (IntInf.fromInt (isoWeekMonRdRaw (ay, 1)),
+                 IntInf.fromInt (isoWeekMonRdRaw (ay, 27) - 1))
+              else
+                (IntInf.fromInt (isoWeekMonRdRaw (ay, 27)),
+                 IntInf.fromInt (isoWeekMonRdRaw (ay + 1, 1) - 1)))
+        | (IsoWeek, GrainQuarter) =>
+            stepLinearSub (IsoWeek, GrainQuarter, #year b, #index b - 1, 4, n, fn (ay, sub0) =>
+              let
+                val wStart = sub0 * 13 + 1
+                val sRd = isoWeekMonRdRaw (ay, wStart)
+                val nextRd =
+                  if sub0 < 3 then isoWeekMonRdRaw (ay, wStart + 13)
+                  else isoWeekMonRdRaw (ay + 1, 1)
+              in
+                (IntInf.fromInt sRd, IntInf.fromInt (nextRd - 1))
+              end)
+        | (Hebrew, GrainYear) =>
+            stepLinearSub (Hebrew, GrainYear, bucketSignedYear b, 0, 1, n, fn (ay, _) =>
+              (hebrewNewYearRdBig ay, IntInf.- (hebrewNewYearRdBig (ay + 1), bigOne)))
+        | (Hebrew, GrainHalfYear) =>
+            stepLinearSub (Hebrew, GrainHalfYear, bucketSignedYear b, #index b - 1, 2, n, fn (ay, sub0) =>
+              let
+                val ny = hebrewNewYearRdBig ay
+                val nisanPos = if hebrewIsLeapAstro ay then 7 else 6
+                val nisanStart = IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, nisanPos)))
+              in
+                if sub0 = 0 then (ny, IntInf.- (nisanStart, bigOne))
+                else (nisanStart, IntInf.- (hebrewNewYearRdBig (ay + 1), bigOne))
+              end)
+        | (Hebrew, GrainQuarter) =>
+            stepLinearSub (Hebrew, GrainQuarter, bucketSignedYear b, #index b - 1, 4, n, fn (ay, sub0) =>
+              let
+                val ny = hebrewNewYearRdBig ay
+                val nisanPos = if hebrewIsLeapAstro ay then 7 else 6
+              in
+                case sub0 of
+                  0 => (ny, IntInf.- (IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, 3))), bigOne))
+                | 1 => (IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, 3))),
+                        IntInf.- (IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, nisanPos))), bigOne))
+                | 2 => (IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, nisanPos))),
+                        IntInf.- (IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, nisanPos + 3))), bigOne))
+                | _ => (IntInf.+ (ny, IntInf.fromInt (hebrewMonthOffsetDays (ay, nisanPos + 3))),
+                        IntInf.- (hebrewNewYearRdBig (ay + 1), bigOne))
+              end)
+        | (Hebrew, GrainMonth) =>
+            let
+              val curAy = bucketSignedYear b
+              val curPos =
+                if #index b >= 7 then #index b - 7
+                else (if hebrewIsLeapAstro curAy then 7 else 6) + (#index b - 1)
+              val targetM =
+                IntInf.+ (
+                  IntInf.+ (hebrewMonthsBeforeBig (IntInf.fromInt curAy), IntInf.fromInt curPos),
+                  IntInf.fromInt n)
+              val y0 = IntInf.div (IntInf.+ (IntInf.* (big19, targetM), big234), big235)
+              fun refine y =
+                if IntInf.<= (hebrewMonthsBeforeBig (IntInf.+ (y, bigOne)), targetM) then
+                  refine (IntInf.+ (y, bigOne))
+                else if IntInf.> (hebrewMonthsBeforeBig y, targetM) then
+                  refine (IntInf.- (y, bigOne))
+                else y
+              val tAyBig = refine y0
+            in
+              if IntInf.< (tAyBig, minStepAyBig) orelse IntInf.> (tAyBig, maxStepAyBig) then
+                calErr "stepBucket moved outside representable dates"
+              else
+                let
+                  val tAy = IntInf.toInt tAyBig
+                  val tPos = IntInf.toInt (IntInf.- (targetM, hebrewMonthsBeforeBig tAyBig))
+                  val tMonth = List.nth (hebrewMonthSeq tAy, tPos)
+                  val startBig = IntInf.+ (hebrewNewYearRdBig tAy, IntInf.fromInt (hebrewMonthOffsetDays (tAy, tPos)))
+                  val endBig = IntInf.+ (startBig, IntInf.fromInt (hebrewDaysInMonthAstro (tAy, tMonth, tMonth = 13) - 1))
+                in
+                  resolveBucketSpan (Hebrew, GrainMonth, startBig, endBig)
+                end
+            end
         | _ =>
-            if n > 0 then
-              let
-                fun forward (0, cur) = cur
-                  | forward (k, cur) =
-                      let
-                        val nextDay = CivilDate.addDays (#last cur, 1)
-                      in
-                        forward (k - 1, bucketOf (sys, g) nextDay)
-                      end
-              in
-                forward (n, b)
-              end
-            else
-              let
-                fun backward (0, cur) = cur
-                  | backward (k, cur) =
-                      let
-                        val prevDay = CivilDate.addDays (#first cur, ~1)
-                      in
-                        backward (k - 1, bucketOf (sys, g) prevDay)
-                      end
-              in
-                backward (~n, b)
-              end
+            (case fixedMonthsPerYearOpt sys of
+               NONE => stepFallback (b, n)
+             | SOME mPerYear =>
+                 let
+                   fun startOf (ay, m) = Option.valOf (fixedMonthStartOpt (sys, ay, m))
+                 in
+                   case g of
+                     GrainYear =>
+                       stepLinearSub (sys, GrainYear, bucketSignedYear b, 0, 1, n, fn (ay, _) =>
+                         (startOf (ay, 1), IntInf.- (startOf (ay + 1, 1), bigOne)))
+                   | GrainHalfYear =>
+                       stepLinearSub (sys, GrainHalfYear, bucketSignedYear b, #index b - 1, 2, n, fn (ay, sub0) =>
+                         if sub0 = 0 then (startOf (ay, 1), IntInf.- (startOf (ay, 7), bigOne))
+                         else (startOf (ay, 7), IntInf.- (startOf (ay + 1, 1), bigOne)))
+                   | GrainQuarter =>
+                       stepLinearSub (sys, GrainQuarter, bucketSignedYear b, #index b - 1, 4, n, fn (ay, sub0) =>
+                         if sub0 < 3 then
+                           let
+                             val m = sub0 * 3 + 1
+                           in
+                             (startOf (ay, m), IntInf.- (startOf (ay, m + 3), bigOne))
+                           end
+                         else
+                           (startOf (ay, 10), IntInf.- (startOf (ay + 1, 1), bigOne)))
+                   | GrainMonth =>
+                       stepLinearSub (sys, GrainMonth, bucketSignedYear b, #index b - 1, mPerYear, n, fn (ay, sub0) =>
+                         let
+                           val m = sub0 + 1
+                           val nextS = if m = mPerYear then startOf (ay + 1, 1) else startOf (ay, m + 1)
+                         in
+                           (startOf (ay, m), IntInf.- (nextS, bigOne))
+                         end)
+                   | _ => stepFallback (b, n)
+                 end)
       end
 
   fun bucketsInRange {system, grain, range, maxBuckets} =

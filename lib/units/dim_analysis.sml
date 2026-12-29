@@ -1,6 +1,5 @@
-(* Exact `Rational.t` dimensional analysis engine: Buckingham Pi theorem,
-   scaling-law exponent solver, symbolic formula homogeneity checking,
-   dimension-matrix rank and independence, and dimensional change of basis.
+(* Exact `Rational.t` dimensional analysis engine (Buckingham Pi, scaling laws,
+   formula homogeneity, rank, and change of basis).
 
    Implements: DIM_ANALYSIS *)
 structure DimAnalysis :> DIM_ANALYSIS =
@@ -61,13 +60,14 @@ struct
   fun buildMatrix (bases : Dimension.base_dim list, dims : Dimension.t list)
       : Rational.t array array =
     let
-      val m = List.length bases
-      val n = List.length dims
+      val baseVec = Vector.fromList bases
+      val m = Vector.length baseVec
       val dimVec = Vector.fromList dims
+      val n = Vector.length dimVec
     in
       Array.tabulate (m, fn r =>
         let
-          val b = List.nth (bases, r)
+          val b = Vector.sub (baseVec, r)
         in
           Array.tabulate (n, fn c => Dimension.exponentOf (Vector.sub (dimVec, c), b))
         end)
@@ -328,11 +328,12 @@ struct
         let
           val dims = List.map #dim vars
           val bases = collectBases (target :: dims)
-          val m = List.length bases
+          val baseVec = Vector.fromList bases
+          val m = Vector.length baseVec
           val n = List.length vars
           val varVec = Vector.fromList vars
           val aug = Array.tabulate (m, fn r =>
-            let val b = List.nth (bases, r)
+            let val b = Vector.sub (baseVec, r)
             in
               Array.tabulate (n + 1, fn c =>
                 if c < n then Dimension.exponentOf (#dim (Vector.sub (varVec, c)), b)

@@ -79,8 +79,8 @@ struct
         ()
     end
 
-  fun isSpaceNotDelim (delim : char, c : char) : bool =
-    c <> delim andalso (c = #" " orelse c = #"\t")
+  fun isTrimSpace (delim : char, quote : char, c : char) : bool =
+    c <> delim andalso c <> quote andalso (c = #" " orelse c = #"\t")
 
   fun unescapeQuoted (text : string, contentStart : int, contentEnd : int, outBytes : int, quote : char) : string =
     if outBytes = 0 then
@@ -168,13 +168,13 @@ struct
         end
 
       fun skipLeadingWS p =
-        if p < n andalso isSpaceNotDelim (delim, String.sub (text, p)) then
+        if p < n andalso isTrimSpace (delim, quote, String.sub (text, p)) then
           skipLeadingWS (p + 1)
         else
           p
 
       fun trimTrailingWS (p0, p) =
-        if p > p0 andalso isSpaceNotDelim (delim, String.sub (text, p - 1)) then
+        if p > p0 andalso isTrimSpace (delim, quote, String.sub (text, p - 1)) then
           trimTrailingWS (p0, p - 1)
         else
           p
@@ -587,16 +587,21 @@ struct
               else TString
             else
               let
+                fun isFiniteRealSlice () =
+                  case Real.scan Substring.getc (Substring.substring (s, off, len)) of
+                    SOME (r, rest) => Substring.isEmpty rest andalso Real.isFinite r
+                  | NONE => false
+                val hasDot = i1 < finish andalso String.sub (s, i1) = #"."
                 val (i2, fracDigits) =
-                  if i1 < finish andalso String.sub (s, i1) = #"." then
+                  if hasDot then
                     scanDigits (i1 + 1, 0)
                   else
                     (i1, 0)
               in
-                if intDigits = 0 andalso fracDigits = 0 then
+                if (intDigits = 0 andalso fracDigits = 0) orelse (hasDot andalso fracDigits = 0) then
                   TString
                 else if i2 = finish then
-                  TReal
+                  if isFiniteRealSlice () then TReal else TString
                 else
                   let
                     val ec = String.sub (s, i2)
@@ -617,7 +622,10 @@ struct
                               else eStart
                             val (i3, expDigits) = scanDigits (eDigitsStart, 0)
                           in
-                            if i3 = finish andalso expDigits > 0 then TReal else TString
+                            if i3 = finish andalso expDigits > 0 andalso isFiniteRealSlice () then
+                              TReal
+                            else
+                              TString
                           end
                       end
                   end
@@ -689,7 +697,7 @@ struct
         fun onRow (rowIdx : int, slices : Substring.substring vector, ()) : unit =
           let
             val ncols = Vector.length slices
-            val hadPrior = !sawAnyRow orelse #hasHeader options
+            val hadPrior = !sawAnyRow
             val () = sawAnyRow := true
             val () = ensureCols (ncols, hadPrior)
             val totalCols = DynArray.length colsArr

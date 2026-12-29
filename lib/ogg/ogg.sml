@@ -55,115 +55,271 @@ struct
     comments = []
   }
 
+  val emptyVec : Word8Vector.vector = Word8Vector.fromList []
+  val zero4 : Word8Vector.vector = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0]
+  val negOne : IntInf.int = IntInf.fromInt ~1
+
+  fun isCaptureAt (v : Word8Vector.vector, off : int) : bool =
+    Word8Vector.sub (v, off) = 0wx4F
+    andalso Word8Vector.sub (v, off + 1) = 0wx67
+    andalso Word8Vector.sub (v, off + 2) = 0wx67
+    andalso Word8Vector.sub (v, off + 3) = 0wx53
+
   fun isOgg (v : Word8Vector.vector) : bool =
-    Word8Vector.length v >= 4 andalso Binary.fourcc (v, 0) = "OggS"
+    Word8Vector.length v >= 4 andalso isCaptureAt (v, 0)
 
   fun subVec (v, s, len) =
-    if len <= 0 then Word8Vector.fromList []
+    if len <= 0 then emptyVec
     else Word8VectorSlice.vector (Word8VectorSlice.slice (v, s, SOME len))
 
   fun computePageCrc (v : Word8Vector.vector, start : int, pageLen : int) : Word32.word =
     let
       (* Ogg CRC-32 computed over entire page with bytes 22..25 zeroed *)
       val c1 = Crc32Ogg.updateSlice (Crc32Ogg.init, Word8VectorSlice.slice (v, start, SOME 22))
-      val c2 = Crc32Ogg.update (c1, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0])
-    in Crc32Ogg.finish (Crc32Ogg.updateSlice (c2, Word8VectorSlice.slice (v, start + 26, SOME (pageLen - 26)))) end
+      val c2 = Crc32Ogg.update (c1, zero4)
+    in
+      Crc32Ogg.finish
+        (Crc32Ogg.updateSlice (c2, Word8VectorSlice.slice (v, start + 26, SOME (pageLen - 26))))
+    end
 
-  fun decodePages (lim : limits) (v : Word8Vector.vector) : page list =
+  fun sumSegLens (v : Word8Vector.vector, segOff : int, nSegs : int) : int =
+    let
+      fun lp (i, acc) =
+        if i >= nSegs then acc
+        else lp (i + 1, acc + Word8.toInt (Word8Vector.sub (v, segOff + i)))
+    in lp (0, 0) end
+
+  fun sliceSegs (v : Word8Vector.vector, segOff : int, nSegs : int, bodyOff : int) : Word8Vector.vector list =
+    let
+      fun lp (i, cur, acc) =
+        if i >= nSegs then List.rev acc
+        else
+          let val l = Word8.toInt (Word8Vector.sub (v, segOff + i))
+          in lp (i + 1, cur + l, subVec (v, cur, l) :: acc) end
+    in lp (0, bodyOff, []) end
+
+  fun buildPage (v : Word8Vector.vector, off : int, nSegs : int) : page =
+    let
+      val flagByte = Word8Vector.sub (v, off + 5)
+      val gran = Binary.getI64LE (v, off + 6)
+      val ser = Binary.getU32LE (v, off + 14)
+      val pseq = Binary.getU32LE (v, off + 18)
+      val segs = sliceSegs (v, off + 27, nSegs, off + 27 + nSegs)
+    in
+      {
+        continued = Word8.andb (flagByte, 0w1) <> 0w0,
+        bos = Word8.andb (flagByte, 0w2) <> 0w0,
+        eos = Word8.andb (flagByte, 0w4) <> 0w0,
+        granulePos = gran,
+        serial = ser,
+        pageSeq = pseq,
+        segments = segs
+      }
+    end
+
+  fun foldPagesStrict (lim : limits, v : Word8Vector.vector, initAcc : 'a, f : page * 'a -> 'a) : 'a =
     let
       val n = Word8Vector.length v
       val maxP = #maxPages lim
+      val checkCrc = #verifyCrc lim
       fun lp (off, cnt, acc) =
-        if off >= n then List.rev acc
+        if off >= n then acc
         else if cnt >= maxP then fail (LimitExceeded, SOME off, "Ogg page count exceeds maxPages")
-        else if off + 27 > n then fail (TruncatedData, SOME off, "truncated Ogg page header")
-        else if Binary.fourcc (v, off) <> "OggS" then
+        else if n - off < 27 then fail (TruncatedData, SOME off, "truncated Ogg page header")
+        else if not (isCaptureAt (v, off)) then
           fail (InvalidCapture, SOME off, "expected 'OggS' capture pattern")
         else if Word8Vector.sub (v, off + 4) <> 0w0 then
           fail (InvalidCapture, SOME (off + 4), "unsupported Ogg structure version")
         else
           let
-            val flags = Word8.toInt (Word8Vector.sub (v, off + 5))
-            val gran = Binary.getI64LE (v, off + 6)
-            val ser = Binary.getU32LE (v, off + 14)
-            val pseq = Binary.getU32LE (v, off + 18)
-            val storedCrc = Binary.getU32LE (v, off + 22)
             val nSegs = Word8.toInt (Word8Vector.sub (v, off + 26))
-            val () = if off + 27 + nSegs > n then fail (TruncatedData, SOME off, "truncated Ogg lacing table") else ()
-            val segLens = List.tabulate (nSegs, fn i => Word8.toInt (Word8Vector.sub (v, off + 27 + i)))
-            val bodyLen = List.foldl (op +) 0 segLens
-            val pageLen = 27 + nSegs + bodyLen
-            val () = if off + pageLen > n then fail (TruncatedData, SOME off, "truncated Ogg page body") else ()
             val () =
-              if #verifyCrc lim then
-                let val calc = computePageCrc (v, off, pageLen)
-                in if calc <> storedCrc then fail (BadCrc, SOME (off + 22), "Ogg page CRC-32 mismatch") else () end
+              if n - off - 27 < nSegs then fail (TruncatedData, SOME off, "truncated Ogg lacing table")
               else ()
-            fun sliceSegs ([], _, sAcc) = List.rev sAcc
-              | sliceSegs (l :: ls, cur, sAcc) = sliceSegs (ls, cur + l, subVec (v, cur, l) :: sAcc)
-            val segs = sliceSegs (segLens, off + 27 + nSegs, [])
-            val pg : page = {
-              continued = (flags mod 2 = 1),
-              bos = ((flags div 2) mod 2 = 1),
-              eos = ((flags div 4) mod 2 = 1),
-              granulePos = gran,
-              serial = ser,
-              pageSeq = pseq,
-              segments = segs
-            }
-          in lp (off + pageLen, cnt + 1, pg :: acc) end
-    in lp (0, 0, []) end
+            val bodyLen = sumSegLens (v, off + 27, nSegs)
+            val pageLen = 27 + nSegs + bodyLen
+            val () =
+              if n - off < pageLen then fail (TruncatedData, SOME off, "truncated Ogg page body")
+              else ()
+            val () =
+              if checkCrc then
+                let
+                  val storedCrc = Binary.getU32LE (v, off + 22)
+                  val calc = computePageCrc (v, off, pageLen)
+                in
+                  if calc <> storedCrc then fail (BadCrc, SOME (off + 22), "Ogg page CRC-32 mismatch")
+                  else ()
+                end
+              else ()
+            val pg = buildPage (v, off, nSegs)
+          in lp (off + pageLen, cnt + 1, f (pg, acc)) end
+    in lp (0, 0, initAcc) end
+
+  fun foldPagesSync (lim : limits, v : Word8Vector.vector, initAcc : 'a, f : page * 'a -> 'a) : 'a =
+    let
+      val n = Word8Vector.length v
+      val maxP = #maxPages lim
+      val checkCrc = #verifyCrc lim
+      fun lp (off, cnt, acc) =
+        if n - off < 27 then acc
+        else if not (isCaptureAt (v, off)) orelse Word8Vector.sub (v, off + 4) <> 0w0 then
+          lp (off + 1, cnt, acc)
+        else
+          let
+            val nSegs = Word8.toInt (Word8Vector.sub (v, off + 26))
+          in
+            if n - off - 27 < nSegs then lp (off + 1, cnt, acc)
+            else
+              let
+                val bodyLen = sumSegLens (v, off + 27, nSegs)
+                val pageLen = 27 + nSegs + bodyLen
+              in
+                if n - off < pageLen then lp (off + 1, cnt, acc)
+                else if checkCrc andalso computePageCrc (v, off, pageLen) <> Binary.getU32LE (v, off + 22) then
+                  lp (off + 1, cnt, acc)
+                else if cnt >= maxP then
+                  fail (LimitExceeded, SOME off, "Ogg page count exceeds maxPages")
+                else
+                  let val pg = buildPage (v, off, nSegs)
+                  in lp (off + pageLen, cnt + 1, f (pg, acc)) end
+              end
+          end
+    in lp (0, 0, initAcc) end
+
+  fun decodePages (lim : limits) (v : Word8Vector.vector) : page list =
+    List.rev (foldPagesStrict (lim, v, [], op ::))
+
+  fun syncPages (lim : limits) (v : Word8Vector.vector) : page list =
+    List.rev (foldPagesSync (lim, v, [], op ::))
 
   fun encodePage ({continued, bos, eos, granulePos, serial, pageSeq, segments} : page) : Word8Vector.vector =
     let
-      val nSegs = length segments
-      val () = if nSegs > 255 then fail (LimitExceeded, NONE, "Ogg page cannot hold more than 255 segments") else ()
-      val bodyLen = List.foldl (fn (s, a) => a + Word8Vector.length s) 0 segments
-      val buf = ByteBuf.new (27 + nSegs + bodyLen)
-      val flags = (if continued then 1 else 0) + (if bos then 2 else 0) + (if eos then 4 else 0)
+      fun checkSegs ([], nS, bLen) = (nS, bLen)
+        | checkSegs (s :: rest, nS, bLen) =
+            let
+              val () =
+                if nS >= 255 then fail (LimitExceeded, NONE, "Ogg page cannot hold more than 255 segments")
+                else ()
+              val l = Word8Vector.length s
+              val () =
+                if l > 255 then fail (LimitExceeded, NONE, "Ogg segment exceeds 255 bytes")
+                else ()
+            in checkSegs (rest, nS + 1, bLen + l) end
+      val (nSegs, bodyLen) = checkSegs (segments, 0, 0)
+      val pageLen = 27 + nSegs + bodyLen
+      val arr = Word8Array.array (pageLen, 0w0)
+      val flags =
+        Word8.fromInt
+          ((if continued then 1 else 0) + (if bos then 2 else 0) + (if eos then 4 else 0))
       val () = (
-        ByteBuf.pushString (buf, "OggS");
-        ByteBuf.pushByte (buf, 0w0);
-        ByteBuf.pushIntByte (buf, flags);
-        ByteBuf.pushU64LE (buf, granulePos);
-        ByteBuf.pushU32LE (buf, serial);
-        ByteBuf.pushU32LE (buf, pageSeq);
-        ByteBuf.pushU32LE (buf, 0w0); (* CRC placeholder *)
-        ByteBuf.pushIntByte (buf, nSegs);
-        List.app (fn s =>
-          let val l = Word8Vector.length s
-          in if l > 255 then fail (LimitExceeded, NONE, "Ogg segment exceeds 255 bytes") else ByteBuf.pushIntByte (buf, l) end) segments;
-        List.app (fn s => ByteBuf.pushBytes (buf, s)) segments
+        Word8Array.update (arr, 0, 0wx4F);
+        Word8Array.update (arr, 1, 0wx67);
+        Word8Array.update (arr, 2, 0wx67);
+        Word8Array.update (arr, 3, 0wx53);
+        Word8Array.update (arr, 4, 0w0);
+        Word8Array.update (arr, 5, flags);
+        Binary.setI64LE (arr, 6, granulePos);
+        Binary.setU32LE (arr, 14, serial);
+        Binary.setU32LE (arr, 18, pageSeq);
+        Word8Array.update (arr, 26, Word8.fromInt nSegs)
       )
-      val raw0 = ByteBuf.toVector buf
-      val crc = Crc32Ogg.compute raw0
-      val () = ByteBuf.setU32LE (buf, 22, crc)
-    in ByteBuf.toVector buf end
+      fun writeSegs ([], _, _) = ()
+        | writeSegs (s :: rest, segIdx, bodyOff) =
+            let val l = Word8Vector.length s
+            in
+              Word8Array.update (arr, segIdx, Word8.fromInt l);
+              if l > 0 then Word8Array.copyVec {src = s, dst = arr, di = bodyOff} else ();
+              writeSegs (rest, segIdx + 1, bodyOff + l)
+            end
+      val () = writeSegs (segments, 27, 27 + nSegs)
+      val crc = Crc32Ogg.finish (Crc32Ogg.updateArraySlice (Crc32Ogg.init, Word8ArraySlice.full arr))
+      val () = Binary.setU32LE (arr, 22, crc)
+    in Word8Array.vector arr end
 
-  fun decodePackets (lim : limits) (v : Word8Vector.vector) : packet list =
+  fun findLastTerm (segs : Word8Vector.vector list) : int =
     let
-      val pages = decodePages lim v
+      fun lp (_, [], last) = last
+        | lp (i, s :: rest, last) =
+            lp (i + 1, rest, if Word8Vector.length s < 255 then i else last)
+    in lp (0, segs, ~1) end
+
+  fun decodePacketsWith
+      (folder : limits * Word8Vector.vector * unit * (page * unit -> unit) -> unit)
+      (lim : limits)
+      (v : Word8Vector.vector) : packet list =
+    let
       val maxB = #maxPacketBytes lim
       val outRev = ref ([] : packet list)
       type stream_buf = {
         serial : Word32.word,
         chunks : Word8Vector.vector list ref,
         bytes : int ref,
-        bos : bool ref
+        bos : bool ref,
+        skipping : bool ref,
+        lastSeq : Word32.word option ref
       }
-      val streams = ref ([] : stream_buf list)
+      val bucketsRef = ref (Array.array (16, [] : stream_buf list))
+      val countRef = ref 0
+
+      fun bucketIdx (ser : Word32.word, cap : int) : int =
+        let
+          val h = Word32.xorb (ser, Word32.>> (ser, 0w16))
+          val mask = Word32.fromInt (cap - 1)
+        in Word32.toInt (Word32.andb (h, mask)) end
+
+      fun rehash () =
+        let
+          val oldB = !bucketsRef
+          val oldCap = Array.length oldB
+        in
+          if oldCap >= 1048576 then ()
+          else
+            let
+              val newCap = oldCap * 2
+              val newB = Array.array (newCap, [] : stream_buf list)
+              fun ins (s : stream_buf) =
+                let val idx = bucketIdx (#serial s, newCap)
+                in Array.update (newB, idx, s :: Array.sub (newB, idx)) end
+            in
+              Array.app (List.app ins) oldB;
+              bucketsRef := newB
+            end
+        end
 
       fun getStream (ser : Word32.word) : stream_buf =
-        case List.find (fn s => #serial s = ser) (!streams) of
-          SOME s => s
-        | NONE =>
-            let val s : stream_buf = {serial = ser, chunks = ref [], bytes = ref 0, bos = ref false}
-            in streams := s :: !streams; s end
+        let
+          val b = !bucketsRef
+          val idx = bucketIdx (ser, Array.length b)
+        in
+          case List.find (fn s => #serial s = ser) (Array.sub (b, idx)) of
+            SOME s => s
+          | NONE =>
+              let
+                val () = if !countRef * 2 >= Array.length b then rehash () else ()
+                val b' = !bucketsRef
+                val idx' = bucketIdx (ser, Array.length b')
+                val s : stream_buf = {
+                  serial = ser,
+                  chunks = ref [],
+                  bytes = ref 0,
+                  bos = ref false,
+                  skipping = ref false,
+                  lastSeq = ref NONE
+                }
+              in
+                Array.update (b', idx', s :: Array.sub (b', idx'));
+                countRef := !countRef + 1;
+                s
+              end
+        end
 
       fun flushPacket (st : stream_buf, gran, eos) =
         let
           val pkt : packet = {
-            serial = #serial st, granulePos = gran, bos = !(#bos st), eos = eos,
+            serial = #serial st,
+            granulePos = gran,
+            bos = !(#bos st),
+            eos = eos,
             data = Word8Vector.concat (List.rev (!(#chunks st)))
           }
         in
@@ -173,31 +329,66 @@ struct
           #bos st := false
         end
 
-      val () = List.app (fn pg =>
+      fun processPage (pg : page, ()) =
         let
           val st = getStream (#serial pg)
           val chunks = #chunks st
           val bytes = #bytes st
           val bos = #bos st
+          val skipping = #skipping st
+          val lastSeq = #lastSeq st
+          val seqGap =
+            case !lastSeq of
+              NONE => false
+            | SOME prev => #pageSeq pg <> Word32.+ (prev, 0w1)
+          val () = lastSeq := SOME (#pageSeq pg)
           val () =
-            if not (#continued pg) andalso not (null (!chunks)) then
-              (chunks := []; bytes := 0; bos := false)
-            else ()
-          fun procSegs ([], _) = ()
-            | procSegs (seg :: rest, isFirstOnPage) =
-                let
-                  val l = Word8Vector.length seg
-                  val () = if null (!chunks) andalso isFirstOnPage andalso #bos pg then bos := true else ()
-                  val () =
-                    if l > maxB - !bytes then fail (LimitExceeded, NONE, "Ogg packet exceeds maxPacketBytes")
-                    else bytes := !bytes + l
-                  val () = chunks := seg :: !chunks
+            if #continued pg then
+              if !skipping then ()
+              else if null (!chunks) orelse seqGap then
+                (chunks := []; bytes := 0; bos := false; skipping := true)
+              else ()
+            else
+              (chunks := []; bytes := 0; bos := false; skipping := false)
+          val lastTerm = findLastTerm (#segments pg)
+          fun procSegs (_, []) = ()
+            | procSegs (idx, seg :: rest) =
+                let val l = Word8Vector.length seg
                 in
-                  if l < 255 then (flushPacket (st, #granulePos pg, #eos pg andalso null rest); procSegs (rest, false))
-                  else procSegs (rest, false)
+                  if !skipping then
+                    (if l < 255 then skipping := false else ();
+                     procSegs (idx + 1, rest))
+                  else
+                    let
+                      val () =
+                        if null (!chunks) andalso idx = 0 andalso #bos pg then bos := true
+                        else ()
+                      val () =
+                        if l > maxB - !bytes then fail (LimitExceeded, NONE, "Ogg packet exceeds maxPacketBytes")
+                        else bytes := !bytes + l
+                      val () = chunks := seg :: !chunks
+                    in
+                      if l < 255 then
+                        let
+                          val pktGran = if idx = lastTerm then #granulePos pg else negOne
+                          val pktEos = #eos pg andalso null rest
+                        in
+                          flushPacket (st, pktGran, pktEos);
+                          procSegs (idx + 1, rest)
+                        end
+                      else procSegs (idx + 1, rest)
+                    end
                 end
-        in procSegs (#segments pg, true) end) pages
+        in procSegs (0, #segments pg) end
+
+      val () = folder (lim, v, (), processPage)
     in List.rev (!outRev) end
+
+  fun decodePackets (lim : limits) (v : Word8Vector.vector) : packet list =
+    decodePacketsWith foldPagesStrict lim v
+
+  fun syncPackets (lim : limits) (v : Word8Vector.vector) : packet list =
+    decodePacketsWith foldPagesSync lim v
 
   fun segmentPacket (data : Word8Vector.vector) : Word8Vector.vector list =
     let
@@ -210,12 +401,18 @@ struct
         end
     in lp (0, []) end
 
+  fun splitAt (k : int, xs : 'a list) : 'a list * 'a list =
+    let
+      fun lp (0, rest, acc) = (List.rev acc, rest)
+        | lp (_, [], acc) = (List.rev acc, [])
+        | lp (n, x :: rest, acc) = lp (n - 1, rest, x :: acc)
+    in lp (k, xs, []) end
+
   fun encodePackets {serial : Word32.word, packets : (IntInf.int * Word8Vector.vector) list} : Word8Vector.vector =
     let
       val nPkts = length packets
       val pagesBuf = ByteBuf.new 512
       val seqRef = ref (0w0 : Word32.word)
-      val negOne = IntInf.fromInt ~1
 
       fun emitPkt (idx, (gran, data)) =
         let
@@ -224,9 +421,7 @@ struct
           val allSegs = segmentPacket data
           fun emitChunks (segs, isCont) =
             let
-              val takeN = Int.min (255, length segs)
-              val here = List.take (segs, takeN)
-              val rest = List.drop (segs, takeN)
+              val (here, rest) = splitAt (255, segs)
               val isDone = null rest
               val pg : page = {
                 continued = isCont,
@@ -251,14 +446,31 @@ struct
 
   (* ---- Shared Vorbis Comment Codec ---- *)
 
-  fun splitEq (s : string) : string * string =
+  fun isValidFieldName (s : string) : bool =
+    let
+      val n = String.size s
+      fun lp i =
+        if i >= n then true
+        else
+          let val c = Char.ord (String.sub (s, i))
+          in c >= 0x20 andalso c <= 0x7D andalso c <> 0x3D andalso lp (i + 1) end
+    in n > 0 andalso lp 0 end
+
+  fun splitComment (off : int, s : string) : string * string =
     let
       val n = String.size s
       fun find i = if i >= n then ~1 else if String.sub (s, i) = #"=" then i else find (i + 1)
       val k = find 0
     in
-      if k < 0 then (s, "")
-      else (String.substring (s, 0, k), String.substring (s, k + 1, n - k - 1))
+      if k <= 0 then
+        fail (InvalidComment, SOME off, "Vorbis comment missing '=' or empty field name")
+      else
+        let val key = String.substring (s, 0, k)
+        in
+          if not (isValidFieldName key) then
+            fail (InvalidComment, SOME off, "invalid character in Vorbis comment field name")
+          else (key, String.substring (s, k + 1, n - k - 1))
+        end
     end
 
   fun parseVorbisComment (v : Word8Vector.vector) : vorbis_comment =
@@ -278,7 +490,7 @@ struct
         | NONE => fail (InvalidComment, SOME cntOff, "Vorbis comment count overflow")
       fun lp (i, off, acc) =
         if i >= cnt then List.rev acc
-        else if off > n - 4 then fail (TruncatedData, SOME off, "truncated Vorbis comment entry length")
+        else if n - off < 4 then fail (TruncatedData, SOME off, "truncated Vorbis comment entry length")
         else
           let
             val elen =
@@ -287,20 +499,35 @@ struct
               | NONE => fail (InvalidComment, SOME off, "Vorbis comment entry length overflow")
             val entry = Byte.bytesToString (subVec (v, off + 4, elen))
             val () = if not (Utf8.isValid entry) then fail (InvalidComment, SOME (off + 4), "invalid UTF-8 in Vorbis comment") else ()
-          in lp (i + 1, off + 4 + elen, splitEq entry :: acc) end
+          in lp (i + 1, off + 4 + elen, splitComment (off + 4, entry) :: acc) end
     in {vendor = vendor, comments = lp (0, cntOff + 4, [])} end
 
   fun encodeVorbisComment ({vendor, comments} : vorbis_comment) : Word8Vector.vector =
     let
+      val () =
+        if not (Utf8.isValid vendor) then
+          fail (InvalidComment, NONE, "invalid UTF-8 in Vorbis vendor string")
+        else ()
       val vBytes = Byte.stringToBytes vendor
-      val buf = ByteBuf.new (8 + Word8Vector.length vBytes + length comments * 24)
+      val initCap = Int.min (65536, 8 + Word8Vector.length vBytes)
+      val buf = ByteBuf.new initCap
       val () = (
         ByteBuf.pushU32LE (buf, Word32.fromInt (Word8Vector.length vBytes));
         ByteBuf.pushBytes (buf, vBytes);
         ByteBuf.pushU32LE (buf, Word32.fromInt (length comments));
         List.app (fn (k, vl) =>
-          let val eb = Byte.stringToBytes (k ^ "=" ^ vl)
-          in ByteBuf.pushU32LE (buf, Word32.fromInt (Word8Vector.length eb)); ByteBuf.pushBytes (buf, eb) end) comments
+          let
+            val () =
+              if not (isValidFieldName k) then
+                fail (InvalidComment, NONE, "invalid Vorbis comment field name")
+              else if not (Utf8.isValid vl) then
+                fail (InvalidComment, NONE, "invalid UTF-8 in Vorbis comment value")
+              else ()
+            val eb = Byte.stringToBytes (k ^ "=" ^ vl)
+          in
+            ByteBuf.pushU32LE (buf, Word32.fromInt (Word8Vector.length eb));
+            ByteBuf.pushBytes (buf, eb)
+          end) comments
       )
     in ByteBuf.toVector buf end
 

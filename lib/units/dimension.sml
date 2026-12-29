@@ -167,21 +167,14 @@ struct
   val absorbedDose = withKind (KindAbsorbedDose, fromExponents [(Length, two), (Time, neg2)])
   val equivalentDose = withKind (KindEquivalentDose, fromExponents [(Length, two), (Time, neg2)])
 
-  fun combineKindMul (kA, kB) =
-    if kA = KindPlain then kB
-    else if kB = KindPlain then kA
-    else if kA = kB then kA
-    else KindPlain
-
   fun mul (a : t, b : t) : t =
     let
       val exps' = mergeExps (#exps a, #exps b)
       val kind' =
-        if List.null exps'
-           andalso not (List.null (#exps a))
-           andalso not (List.null (#exps b)) then
-          KindPlain
-        else combineKindMul (#kind a, #kind b)
+        case ((#exps a, #kind a), (#exps b, #kind b)) of
+          (([], KindPlain), _) => #kind b
+        | (_, ([], KindPlain)) => #kind a
+        | _ => KindPlain
     in
       {exps = exps', kind = kind'}
     end

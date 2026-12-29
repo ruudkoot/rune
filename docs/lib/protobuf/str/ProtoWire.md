@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PROTO_WIRE`](../sig/PROTO_WIRE.md) |
 | Status | required |
-| Members | 52 |
+| Members | 54 |
 | Tests | not listed |
 | Source | [lib/protobuf/proto\_wire.sml](../../../../lib/protobuf/proto_wire.sml) |
 
@@ -68,11 +68,13 @@ What each means is on [`PROTO_WIRE`](../sig/PROTO_WIRE.md); the types are this s
 | val | [`readVarint`](../sig/PROTO_WIRE.md#val-readvarint) | `cursor -> IntInf.int * cursor` |
 | val | [`remaining`](../sig/PROTO_WIRE.md#val-remaining) | `cursor -> int` |
 | val | [`skipField`](../sig/PROTO_WIRE.md#val-skipfield) | `limits * int * wire_type * cursor -> cursor` |
+| val | [`skipGroup`](../sig/PROTO_WIRE.md#val-skipgroup) | `limits * int * IntInf.int * cursor -> cursor` |
 | val | [`streamAtEnd`](../sig/PROTO_WIRE.md#val-streamatend) | `stream_cursor -> bool` |
 | val | [`streamReadBytes`](../sig/PROTO_WIRE.md#val-streamreadbytes) | `stream_cursor -> Word8Vector.vector` |
 | val | [`streamReadTag`](../sig/PROTO_WIRE.md#val-streamreadtag) | `stream_cursor -> (IntInf.int * wire_type) option` |
 | val | [`streamReadVarint`](../sig/PROTO_WIRE.md#val-streamreadvarint) | `stream_cursor -> IntInf.int` |
 | val | [`streamSkipField`](../sig/PROTO_WIRE.md#val-streamskipfield) | `stream_cursor * int * wire_type -> unit` |
+| val | [`streamSkipGroup`](../sig/PROTO_WIRE.md#val-streamskipgroup) | `stream_cursor * int * IntInf.int -> unit` |
 | val | [`strictLimits`](../sig/PROTO_WIRE.md#val-strictlimits) | `limits` |
 | val | [`validateLimits`](../sig/PROTO_WIRE.md#val-validatelimits) | `limits -> unit` |
 | val | [`zigzagDecode`](../sig/PROTO_WIRE.md#val-zigzagdecode) | `IntInf.int -> IntInf.int` |

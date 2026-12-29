@@ -73,9 +73,7 @@ struct
                 val pStart = p
                 val pNext = advancePosCp (p, cp, width)
               in
-                if cp = 0 then
-                  addErr (HtmlPos.Tokenize, "unexpected-null-character", "unexpected null character", pStart)
-                else if isSurrogate cp then
+                if isSurrogate cp then
                   addErr (HtmlPos.Tokenize, "surrogate-in-input-stream", "surrogate character in input stream", pStart)
                 else if isNonCharacter cp then
                   addErr (HtmlPos.Tokenize, "noncharacter-in-input-stream", "noncharacter in input stream", pStart)

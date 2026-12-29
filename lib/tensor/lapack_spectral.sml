@@ -84,8 +84,10 @@ struct
           val h = 0.5 * (sc - sb)
           val q = C.cHypot (e, h)
           val r = C.cHypot (f, g)
-          val s1 = (q + r) * m
-          val s2 = Real.abs (q - r) * m
+          val qr = q + r
+          val det = sa * sd - sb * sc
+          val s1 = qr * m
+          val s2 = if qr > 0.0 then Real.min (s1, (Real.abs det / qr) * m) else 0.0
           val a1 = Math.atan2 (g, f)
           val a2 = Math.atan2 (h, e)
           val theta = 0.5 * (a1 - a2)
@@ -94,7 +96,7 @@ struct
           val sp = Math.sin phi
           val ct = Math.cos theta
           val st = Math.sin theta
-          val sgn = if q >= r then 1.0 else ~1.0
+          val sgn = if det >= 0.0 then 1.0 else ~1.0
         in
           {u = (cp, ~sp * sgn, sp, cp * sgn),
            s1 = s1,
@@ -273,7 +275,9 @@ struct
                         val tst = Real.abs (RealArray.sub (d, m)) + Real.abs (RealArray.sub (d, m + 1))
                         val em = Real.abs (RealArray.sub (e, m))
                       in
-                        if em <= machEps * tst orelse Real.== (em, 0.0) then m
+                        if not (Real.isFinite em) orelse not (Real.isFinite tst) then
+                          TensorError.fail (TensorError.ConvergenceFailure, "eigh: non-finite intermediate value in tridiagonal QL")
+                        else if em <= machEps * tst orelse Real.== (em, 0.0) then m
                         else findM (m + 1)
                       end
                   val m = findM l
@@ -994,7 +998,9 @@ struct
                     val em1 = Real.abs (RealArray.sub (e, iHigh - 1))
                     val thresh = tol * (Real.abs (RealArray.sub (d, iHigh - 1)) + Real.abs (RealArray.sub (d, iHigh)))
                   in
-                    if em1 <= thresh orelse em1 <= machEps * 4.0 then
+                    if not (Real.isFinite em1) orelse not (Real.isFinite thresh) then
+                      TensorError.fail (TensorError.ConvergenceFailure, "svd: non-finite intermediate value in bidiagonal QR")
+                    else if em1 <= thresh orelse Real.== (em1, 0.0) then
                       (RealArray.update (e, iHigh - 1, 0.0);
                        mainLoop (iHigh - 1, 0))
                     else if iter >= 80 * k then
@@ -1008,15 +1014,21 @@ struct
                               val ej = Real.abs (RealArray.sub (e, j - 1))
                               val t = tol * (Real.abs (RealArray.sub (d, j - 1)) + Real.abs (RealArray.sub (d, j)))
                             in
-                              if ej <= t orelse ej <= machEps * 4.0 then
+                              if ej <= t orelse Real.== (ej, 0.0) then
                                 (RealArray.update (e, j - 1, 0.0); j)
                               else findLow (j - 1)
                             end
                         val iLow = findLow (iHigh - 1)
                         fun findZeroD j =
                           if j >= iHigh then NONE
-                          else if Real.abs (RealArray.sub (d, j)) <= machEps * 4.0 then SOME j
-                          else findZeroD (j + 1)
+                          else
+                            let
+                              val adj = Real.abs (RealArray.sub (d, j))
+                              val aej = Real.abs (RealArray.sub (e, j))
+                            in
+                              if Real.== (adj, 0.0) orelse adj <= machEps * aej then SOME j
+                              else findZeroD (j + 1)
+                            end
                       in
                         case findZeroD iLow of
                           SOME p => (chaseZeroDiag (p, iHigh); mainLoop (iHigh, iter + 1))
@@ -1026,22 +1038,38 @@ struct
                               val dm = RealArray.sub (d, iHigh)
                               val ehm1 = RealArray.sub (e, iHigh - 1)
                               val ehm2 = if iHigh - 1 > iLow then RealArray.sub (e, iHigh - 2) else 0.0
+                              val d0 = RealArray.sub (d, iLow)
+                              val e0 = RealArray.sub (e, iLow)
+                              val subMax =
+                                Real.max (Real.max (Real.abs dm1, Real.abs dm),
+                                Real.max (Real.max (Real.abs ehm1, Real.abs ehm2),
+                                          Real.max (Real.abs d0, Real.abs e0)))
                               (* Estimate smallest singular value in [iLow .. iHigh] for zero-shift switch *)
                               val useZeroShift =
                                 let
                                   val absDm = Real.abs dm
-                                  val absD0 = Real.abs (RealArray.sub (d, iLow))
+                                  val absD0 = Real.abs d0
                                 in
-                                  absDm <= 1.0e~4 * absD0 orelse absD0 <= 1.0e~4 * absDm
+                                  Real.== (subMax, 0.0)
+                                  orelse (iter > 0 andalso iter mod 10 = 0)
+                                  orelse absDm <= 1.0e~4 * absD0
+                                  orelse absD0 <= 1.0e~4 * absDm
                                 end
                               val (f0, g0) =
                                 if useZeroShift then
-                                  (RealArray.sub (d, iLow), RealArray.sub (e, iLow))
+                                  (d0, e0)
                                 else
                                   let
-                                    val t11 = dm1 * dm1 + ehm2 * ehm2
-                                    val t12 = dm1 * ehm1
-                                    val t22 = dm * dm + ehm1 * ehm1
+                                    (* Scale locally by subMax so tiny sub-blocks (e.g. 1e-200) never underflow squaring *)
+                                    val sdm1 = dm1 / subMax
+                                    val sdm = dm / subMax
+                                    val sehm1 = ehm1 / subMax
+                                    val sehm2 = ehm2 / subMax
+                                    val sd0 = d0 / subMax
+                                    val se0 = e0 / subMax
+                                    val t11 = sdm1 * sdm1 + sehm2 * sehm2
+                                    val t12 = sdm1 * sehm1
+                                    val t22 = sdm * sdm + sehm1 * sehm1
                                     val delta = 0.5 * (t11 - t22)
                                     val mu =
                                       if Real.== (t12, 0.0) then t22
@@ -1052,10 +1080,8 @@ struct
                                         in
                                           t22 - (t12 * t12) / denom
                                         end
-                                    val d0 = RealArray.sub (d, iLow)
-                                    val e0 = RealArray.sub (e, iLow)
                                   in
-                                    (d0 * d0 - mu, d0 * e0)
+                                    (sd0 * sd0 - mu, sd0 * se0)
                                   end
 
                               fun sweep (i, f, g) =
@@ -1673,7 +1699,7 @@ struct
       val wArr = f64ToArr a
       val vArr = mkEyeF64Arr n
       val tol = 4.0 * machEps
-      val maxSweeps = 40
+      val maxSweeps = 60
 
       fun colNorm (arr, cols, c) =
         scaledF64Norm (m, fn r => RealArray.sub (arr, r * cols + c))
@@ -1785,16 +1811,44 @@ struct
                 end
             val () = fillCol 0
 
-            (* Orthonormalize any zero-singular-value columns and SvdFull complement via MGS *)
+            (* Re-orthogonalize all U columns against prior columns (preserving true orthogonal
+               tiny-singular-value directions while replacing parallel rounding noise via basis completion). *)
             fun orthoFrom (jStart, colLimit) =
               let
+                fun projectAgainstPrev (j : int) =
+                  let
+                    fun proj prev =
+                      if prev >= j then ()
+                      else
+                        let
+                          fun dot (r, acc) = if r >= m then acc else
+                            dot (r + 1, acc + RealArray.sub (uArr, r * uCols + prev) * RealArray.sub (uArr, r * uCols + j))
+                          val d = dot (0, 0.0)
+                          fun sub r = if r >= m then () else
+                            (RealArray.update (uArr, r * uCols + j, RealArray.sub (uArr, r * uCols + j) - d * RealArray.sub (uArr, r * uCols + prev));
+                             sub (r + 1))
+                        in sub 0; proj (prev + 1) end
+                  in
+                    proj 0; proj 0
+                  end
                 fun fillK j =
                   if j >= colLimit then ()
                   else
                     let
-                      val nrm = colNorm (uArr, uCols, j)
+                      val nrm0 = colNorm (uArr, uCols, j)
+                      val okExisting =
+                        if nrm0 > 0.5 then
+                          (if j > 0 then projectAgainstPrev j else ();
+                           let val nrm1 = colNorm (uArr, uCols, j)
+                           in
+                             if nrm1 > 0.1 then
+                               (let fun sc r = if r >= m then () else (RealArray.update (uArr, r * uCols + j, RealArray.sub (uArr, r * uCols + j) / nrm1); sc (r + 1))
+                                in sc 0 end; true)
+                             else false
+                           end)
+                        else false
                     in
-                      if nrm > 0.5 then fillK (j + 1)
+                      if okExisting then fillK (j + 1)
                       else
                         let
                           fun tryBasis b =
@@ -1804,19 +1858,7 @@ struct
                                 fun init r = if r >= m then () else
                                   (RealArray.update (uArr, r * uCols + j, if r = b then 1.0 else 0.0); init (r + 1))
                                 val () = init 0
-                                fun proj prev =
-                                  if prev >= j then ()
-                                  else
-                                    let
-                                      fun dot (r, acc) = if r >= m then acc else
-                                        dot (r + 1, acc + RealArray.sub (uArr, r * uCols + prev) * RealArray.sub (uArr, r * uCols + j))
-                                      val d = dot (0, 0.0)
-                                      fun sub r = if r >= m then () else
-                                        (RealArray.update (uArr, r * uCols + j, RealArray.sub (uArr, r * uCols + j) - d * RealArray.sub (uArr, r * uCols + prev));
-                                         sub (r + 1))
-                                    in sub 0; proj (prev + 1) end
-                                val () = proj 0
-                                val () = proj 0
+                                val () = projectAgainstPrev j
                                 val nn = colNorm (uArr, uCols, j)
                               in
                                 if nn > 0.1 then
@@ -1848,7 +1890,7 @@ struct
         let val p = 2 * (r * cols + c) in RealArray.update (arr, p, re); RealArray.update (arr, p + 1, im) end
 
       val tol = 4.0 * machEps
-      val maxSweeps = 40
+      val maxSweeps = 60
 
       fun colNorm (arr, cols, c) =
         scaledC128Norm (m, fn r => getZ (arr, cols, r, c))
@@ -1893,7 +1935,7 @@ struct
                                 val () = changed := true
                                 val ph = {re = #re apq / aapq, im = ~(#im apq) / aapq}
                                 val () =
-                                  if Real.abs (#im apq) > 0.0 then
+                                  if Real.abs (#im apq) > 0.0 orelse #re apq < 0.0 then
                                     let
                                       fun phW r = if r >= m then () else (setZ (wArr, n, r, q, C.cMul (ph, getZ (wArr, n, r, q))); phW (r + 1))
                                       fun phV r = if r >= n then () else (setZ (vArr, n, r, q, C.cMul (ph, getZ (vArr, n, r, q))); phV (r + 1))
@@ -1976,9 +2018,36 @@ struct
               if j >= uCols then ()
               else
                 let
-                  val nrm = colNorm (uArr, uCols, j)
+                  fun projectAgainstPrev () =
+                    let
+                      fun proj prev =
+                        if prev >= j then ()
+                        else
+                          let
+                            fun dot (r, acc) = if r >= m then acc else
+                              dot (r + 1, C.cAdd (acc, C.cMul (C.cConj (getZ (uArr, uCols, r, prev)), getZ (uArr, uCols, r, j))))
+                            val d = dot (0, C.cZero ())
+                            fun sub r = if r >= m then () else
+                              (setZ (uArr, uCols, r, j, C.cSub (getZ (uArr, uCols, r, j), C.cMul (d, getZ (uArr, uCols, r, prev))));
+                               sub (r + 1))
+                          in sub 0; proj (prev + 1) end
+                    in proj 0; proj 0 end
+                  val nrm0 = colNorm (uArr, uCols, j)
+                  val okExisting =
+                    if nrm0 > 0.5 then
+                      (if j > 0 then projectAgainstPrev () else ();
+                       let val nrm1 = colNorm (uArr, uCols, j)
+                       in
+                         if nrm1 > 0.1 then
+                           (let fun sc r = if r >= m then () else
+                                  let val v = getZ (uArr, uCols, r, j)
+                                  in setZ (uArr, uCols, r, j, {re = #re v / nrm1, im = #im v / nrm1}); sc (r + 1) end
+                            in sc 0 end; true)
+                         else false
+                       end)
+                    else false
                 in
-                  if nrm > 0.5 then fillZeroAndComp (j + 1)
+                  if okExisting then fillZeroAndComp (j + 1)
                   else
                     let
                       fun tryBasis b =
@@ -1988,19 +2057,7 @@ struct
                             fun init r = if r >= m then () else
                               (setZ (uArr, uCols, r, j, if r = b then C.cOne () else C.cZero ()); init (r + 1))
                             val () = init 0
-                            fun proj prev =
-                              if prev >= j then ()
-                              else
-                                let
-                                  fun dot (r, acc) = if r >= m then acc else
-                                    dot (r + 1, C.cAdd (acc, C.cMul (C.cConj (getZ (uArr, uCols, r, prev)), getZ (uArr, uCols, r, j))))
-                                  val d = dot (0, C.cZero ())
-                                  fun sub r = if r >= m then () else
-                                    (setZ (uArr, uCols, r, j, C.cSub (getZ (uArr, uCols, r, j), C.cMul (d, getZ (uArr, uCols, r, prev))));
-                                     sub (r + 1))
-                                in sub 0; proj (prev + 1) end
-                            val () = proj 0
-                            val () = proj 0
+                            val () = projectAgainstPrev ()
                             val nn = colNorm (uArr, uCols, j)
                           in
                             if nn > 0.1 then
@@ -2208,7 +2265,7 @@ struct
           val cutoff = rc * sMax
           val sInv = Tensor.tabulate TensorDtype.f64 ([k, 1], fn [i, _] =>
             let val si = RealVector.sub (sv, i)
-            in if si > cutoff then 1.0 / si else 0.0 end | _ => 0.0)
+            in if si > 0.0 andalso si > cutoff then 1.0 / si else 0.0 end | _ => 0.0)
           val sInvUH = Tensor.mul (sInv, I.permute (u, [1, 0]))
         in
           Blas.matmul (I.permute (vh, [1, 0]), sInvUH)
@@ -2230,7 +2287,7 @@ struct
           val cutoff = rc * sMax
           val sInv = Tensor.tabulate TensorDtype.c128 ([k, 1], fn [i, _] =>
             let val si = RealVector.sub (sv, i)
-            in if si > cutoff then {re = 1.0 / si, im = 0.0} else C.cZero () end | _ => C.cZero ())
+            in if si > 0.0 andalso si > cutoff then {re = 1.0 / si, im = 0.0} else C.cZero () end | _ => C.cZero ())
           val sInvUH = Tensor.mul (sInv, Tensor.conj (I.permute (u, [1, 0])))
         in
           Blas.matmul (Tensor.conj (I.permute (vh, [1, 0])), sInvUH)
@@ -2257,12 +2314,15 @@ struct
           val rc = case rcondOpt of SOME r => r | NONE => Real.fromInt (Int.max (m, n)) * eps
           val cutoff = rc * sMax
           val rk =
-            let fun cnt (i, c) = if i >= k then c else if RealVector.sub (sv, i) > cutoff then cnt (i + 1, c + 1) else cnt (i + 1, c)
+            let fun cnt (i, c) =
+                  if i >= k then c
+                  else let val si = RealVector.sub (sv, i)
+                       in if si > 0.0 andalso si > cutoff then cnt (i + 1, c + 1) else cnt (i + 1, c) end
             in cnt (0, 0) end
           val uTb = Blas.matmul (I.permute (u, [1, 0]), b)
           val sInv = Tensor.tabulate TensorDtype.f64 ([k, 1], fn [i, _] =>
             let val si = RealVector.sub (sv, i)
-            in if si > cutoff then 1.0 / si else 0.0 end | _ => 0.0)
+            in if si > 0.0 andalso si > cutoff then 1.0 / si else 0.0 end | _ => 0.0)
           val scaled = Tensor.mul (sInv, uTb)
           val sol = Blas.matmul (I.permute (vh, [1, 0]), scaled)
           val residuals =
@@ -2299,12 +2359,15 @@ struct
           val rc = case rcondOpt of SOME r => r | NONE => Real.fromInt (Int.max (m, n)) * eps
           val cutoff = rc * sMax
           val rk =
-            let fun cnt (i, c) = if i >= k then c else if RealVector.sub (sv, i) > cutoff then cnt (i + 1, c + 1) else cnt (i + 1, c)
+            let fun cnt (i, c) =
+                  if i >= k then c
+                  else let val si = RealVector.sub (sv, i)
+                       in if si > 0.0 andalso si > cutoff then cnt (i + 1, c + 1) else cnt (i + 1, c) end
             in cnt (0, 0) end
           val uHb = Blas.matmul (Tensor.conj (I.permute (u, [1, 0])), b)
           val sInv = Tensor.tabulate TensorDtype.c128 ([k, 1], fn [i, _] =>
             let val si = RealVector.sub (sv, i)
-            in if si > cutoff then {re = 1.0 / si, im = 0.0} else C.cZero () end | _ => C.cZero ())
+            in if si > 0.0 andalso si > cutoff then {re = 1.0 / si, im = 0.0} else C.cZero () end | _ => C.cZero ())
           val scaled = Tensor.mul (sInv, uHb)
           val sol = Blas.matmul (Tensor.conj (I.permute (vh, [1, 0])), scaled)
           val residuals =
@@ -2336,6 +2399,17 @@ struct
       if n = 0 then {values = Tensor.zeros TensorDtype.f64 [0], vectors = Tensor.zeros TensorDtype.f64 [0, 0]}
       else
         let
+          val aSym =
+            let
+              val work = f64ToArr a
+              fun symI i = if i >= n then () else
+                let fun symJ j = if j >= i then () else
+                      (case up of
+                         C.Lower => RealArray.update (work, j * n + i, RealArray.sub (work, i * n + j))
+                       | C.Upper => RealArray.update (work, i * n + j, RealArray.sub (work, j * n + i));
+                       symJ (j + 1))
+                in symJ 0; symI (i + 1) end
+            in symI 0; f64ArrToTensor (n, n, work) end
           val factor = C.potrf2DF64 (up, b)
           fun symm m = Tensor.mul (Tensor.scalar TensorDtype.f64 0.5, Tensor.add (m, I.permute (m, [1, 0])))
           fun triSolve (u, tr, matA, matB) =
@@ -2345,39 +2419,39 @@ struct
           case (itype, up) of
             (C.AxEqLambdaBx, C.Lower) =>
               let
-                val y = triSolve (C.Lower, Blas.NoTrans, factor, a)
+                val y = triSolve (C.Lower, Blas.NoTrans, factor, aSym)
                 val c = symm (I.permute (triSolve (C.Lower, Blas.NoTrans, factor, I.permute (y, [1, 0])), [1, 0]))
                 val {values, vectors = z} = eigh2DF64 (true, C.Lower, c)
                 val x = triSolve (C.Lower, Blas.Trans, factor, z)
               in {values = values, vectors = x} end
           | (C.AxEqLambdaBx, C.Upper) =>
               let
-                val y = triSolve (C.Upper, Blas.Trans, factor, a)
+                val y = triSolve (C.Upper, Blas.Trans, factor, aSym)
                 val c = symm (I.permute (triSolve (C.Upper, Blas.Trans, factor, I.permute (y, [1, 0])), [1, 0]))
                 val {values, vectors = z} = eigh2DF64 (true, C.Upper, c)
                 val x = triSolve (C.Upper, Blas.NoTrans, factor, z)
               in {values = values, vectors = x} end
           | (C.ABxEqLambdaX, C.Lower) =>
               let
-                val c = symm (Blas.matmul (Blas.matmul (I.permute (factor, [1, 0]), a), factor))
+                val c = symm (Blas.matmul (Blas.matmul (I.permute (factor, [1, 0]), aSym), factor))
                 val {values, vectors = z} = eigh2DF64 (true, C.Lower, c)
                 val x = triSolve (C.Lower, Blas.Trans, factor, z)
               in {values = values, vectors = x} end
           | (C.ABxEqLambdaX, C.Upper) =>
               let
-                val c = symm (Blas.matmul (Blas.matmul (factor, a), I.permute (factor, [1, 0])))
+                val c = symm (Blas.matmul (Blas.matmul (factor, aSym), I.permute (factor, [1, 0])))
                 val {values, vectors = z} = eigh2DF64 (true, C.Upper, c)
                 val x = triSolve (C.Upper, Blas.NoTrans, factor, z)
               in {values = values, vectors = x} end
           | (C.BAxEqLambdaX, C.Lower) =>
               let
-                val c = symm (Blas.matmul (Blas.matmul (I.permute (factor, [1, 0]), a), factor))
+                val c = symm (Blas.matmul (Blas.matmul (I.permute (factor, [1, 0]), aSym), factor))
                 val {values, vectors = z} = eigh2DF64 (true, C.Lower, c)
                 val x = Blas.matmul (factor, z)
               in {values = values, vectors = x} end
           | (C.BAxEqLambdaX, C.Upper) =>
               let
-                val c = symm (Blas.matmul (Blas.matmul (factor, a), I.permute (factor, [1, 0])))
+                val c = symm (Blas.matmul (Blas.matmul (factor, aSym), I.permute (factor, [1, 0])))
                 val {values, vectors = z} = eigh2DF64 (true, C.Upper, c)
                 val x = Blas.matmul (I.permute (factor, [1, 0]), z)
               in {values = values, vectors = x} end
@@ -2396,6 +2470,22 @@ struct
       if n = 0 then {values = Tensor.zeros TensorDtype.f64 [0], vectors = Tensor.zeros TensorDtype.c128 [0, 0]}
       else
         let
+          val aHerm =
+            let
+              val work = c128ToArr a
+              fun getZ (r, c) = let val p = 2 * (r * n + c) in {re = RealArray.sub (work, p), im = RealArray.sub (work, p + 1)} end
+              fun setZ (r, c, {re, im} : TensorDtype.complex128) =
+                let val p = 2 * (r * n + c) in RealArray.update (work, p, re); RealArray.update (work, p + 1, im) end
+              fun symI i = if i >= n then () else
+                let
+                  val () = setZ (i, i, {re = #re (getZ (i, i)), im = 0.0})
+                  fun symJ j = if j >= i then () else
+                    (case up of
+                       C.Lower => setZ (j, i, C.cConj (getZ (i, j)))
+                     | C.Upper => setZ (i, j, C.cConj (getZ (j, i)));
+                     symJ (j + 1))
+                in symJ 0; symI (i + 1) end
+            in symI 0; c128ArrToTensor (n, n, work) end
           val factor = C.potrf2DC128 (up, b)
           fun herm m = Tensor.mul (Tensor.scalar TensorDtype.c128 {re = 0.5, im = 0.0},
                                    Tensor.add (m, Tensor.conj (I.permute (m, [1, 0]))))
@@ -2407,39 +2497,39 @@ struct
           case (itype, up) of
             (C.AxEqLambdaBx, C.Lower) =>
               let
-                val y = triSolve (C.Lower, Blas.NoTrans, factor, a)
+                val y = triSolve (C.Lower, Blas.NoTrans, factor, aHerm)
                 val c = herm (conjT (triSolve (C.Lower, Blas.NoTrans, factor, conjT y)))
                 val {values, vectors = z} = eigh2DC128 (true, C.Lower, c)
                 val x = triSolve (C.Lower, Blas.ConjTrans, factor, z)
               in {values = values, vectors = x} end
           | (C.AxEqLambdaBx, C.Upper) =>
               let
-                val y = triSolve (C.Upper, Blas.ConjTrans, factor, a)
+                val y = triSolve (C.Upper, Blas.ConjTrans, factor, aHerm)
                 val c = herm (conjT (triSolve (C.Upper, Blas.ConjTrans, factor, conjT y)))
                 val {values, vectors = z} = eigh2DC128 (true, C.Upper, c)
                 val x = triSolve (C.Upper, Blas.NoTrans, factor, z)
               in {values = values, vectors = x} end
           | (C.ABxEqLambdaX, C.Lower) =>
               let
-                val c = herm (Blas.matmul (Blas.matmul (conjT factor, a), factor))
+                val c = herm (Blas.matmul (Blas.matmul (conjT factor, aHerm), factor))
                 val {values, vectors = z} = eigh2DC128 (true, C.Lower, c)
                 val x = triSolve (C.Lower, Blas.ConjTrans, factor, z)
               in {values = values, vectors = x} end
           | (C.ABxEqLambdaX, C.Upper) =>
               let
-                val c = herm (Blas.matmul (Blas.matmul (factor, a), conjT factor))
+                val c = herm (Blas.matmul (Blas.matmul (factor, aHerm), conjT factor))
                 val {values, vectors = z} = eigh2DC128 (true, C.Upper, c)
                 val x = triSolve (C.Upper, Blas.NoTrans, factor, z)
               in {values = values, vectors = x} end
           | (C.BAxEqLambdaX, C.Lower) =>
               let
-                val c = herm (Blas.matmul (Blas.matmul (conjT factor, a), factor))
+                val c = herm (Blas.matmul (Blas.matmul (conjT factor, aHerm), factor))
                 val {values, vectors = z} = eigh2DC128 (true, C.Lower, c)
                 val x = Blas.matmul (factor, z)
               in {values = values, vectors = x} end
           | (C.BAxEqLambdaX, C.Upper) =>
               let
-                val c = herm (Blas.matmul (Blas.matmul (factor, a), conjT factor))
+                val c = herm (Blas.matmul (Blas.matmul (factor, aHerm), conjT factor))
                 val {values, vectors = z} = eigh2DC128 (true, C.Upper, c)
                 val x = Blas.matmul (conjT factor, z)
               in {values = values, vectors = x} end

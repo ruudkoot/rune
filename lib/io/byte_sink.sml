@@ -78,7 +78,10 @@ struct
   fun toFile (path : string) : sink =
     let
       val outs = BinIO.openOut path
-      val (BinPrimIO.WR wr, _) = BinIO.StreamIO.getWriter (BinIO.getOutstream outs)
+      val (rawWr, _) =
+        BinIO.StreamIO.getWriter (BinIO.getOutstream outs)
+        handle e => ((BinIO.closeOut outs handle _ => ()); raise e)
+      val BinPrimIO.WR wr = BinPrimIO.augmentWriter rawWr
       val writeVec =
         case #writeVec wr of
           SOME f => f
@@ -89,7 +92,7 @@ struct
       val pos = ref zero
       val closed = ref false
 
-      fun writeAll (sl : Word8VectorSlice.slice) : unit =
+      fun writeAll (updatePos : bool, sl : Word8VectorSlice.slice) : unit =
         let
           val n = Word8VectorSlice.length sl
           fun go off =
@@ -100,7 +103,13 @@ struct
                 val wrote = writeVec sub
               in
                 if wrote <= 0 then ioErr (path, "ByteSink.writeSlice", Fail "short write")
-                else go (off + wrote)
+                else
+                  let
+                    val step = Int.min (wrote, n - off)
+                  in
+                    if updatePos then pos := IntInf.+ (!pos, IntInf.fromInt step) else ();
+                    go (off + step)
+                  end
               end
         in
           go 0
@@ -108,9 +117,7 @@ struct
 
       fun writeFn (sl : Word8VectorSlice.slice) : unit =
         if !closed then ioErr (path, "ByteSink.writeSlice", IO.ClosedStream)
-        else
-          (writeAll sl;
-           pos := IntInf.+ (!pos, IntInf.fromInt (Word8VectorSlice.length sl)))
+        else writeAll (true, sl)
 
       val seekAndWriteOpt =
         case setPosOpt of
@@ -118,11 +125,26 @@ struct
         | SOME setPos =>
             SOME (fn (off : IntInf.int, sl : Word8VectorSlice.slice) =>
               if !closed then ioErr (path, "ByteSink.patchAt", IO.ClosedStream)
-              else if IntInf.< (off, zero) then raise Subscript
               else
-                (setPos (Position.fromLarge off);
-                 writeAll sl;
-                 setPos (Position.fromLarge (!pos))))
+                let
+                  val n = Word8VectorSlice.length sl
+                  val curPos = !pos
+                in
+                  if IntInf.< (off, zero) orelse IntInf.> (IntInf.+ (off, IntInf.fromInt n), curPos) then
+                    raise Subscript
+                  else if n = 0 then ()
+                  else
+                    let
+                      val restorePos = Position.fromLarge (IntInf.toLarge curPos)
+                    in
+                      (setPos (Position.fromLarge (IntInf.toLarge off));
+                       writeAll (false, sl);
+                       setPos restorePos)
+                      handle ex =>
+                        ((setPos restorePos handle _ => ());
+                         raise ex)
+                    end
+                end)
 
       fun closeFn () =
         if !closed then ()
@@ -145,8 +167,20 @@ struct
        writeFn = fn sl =>
          if !closed then ioErr ("<outstream>", "ByteSink.writeSlice", IO.ClosedStream)
          else
-           (BinIO.output (out, Word8VectorSlice.vector sl);
-            pos := IntInf.+ (!pos, IntInf.fromInt (Word8VectorSlice.length sl))),
+           let
+             val (vec, start, len) = Word8VectorSlice.base sl
+           in
+             if len > 0 then
+               let
+                 val v =
+                   if start = 0 andalso len = Word8Vector.length vec then vec
+                   else Word8VectorSlice.vector sl
+               in
+                 BinIO.output (out, v);
+                 pos := IntInf.+ (!pos, IntInf.fromInt len)
+               end
+             else ()
+           end,
        seekAndWriteOpt = NONE,
        flushFn = fn () => if !closed then () else BinIO.flushOut out,
        closeFn = fn () =>
@@ -215,7 +249,13 @@ struct
                  length : IntInf.int,
                  dst : sink} : unit =
     let
+      val () =
+        if !(#closed dst) then ioErr ("<byte-sink>", "ByteSink.copyRange", IO.ClosedStream)
+        else ()
       val () = if IntInf.< (offset, zero) orelse IntInf.< (length, zero) then raise Subscript else ()
+      val () =
+        if IntInf.<= (length, zero) then ignore (ByteSource.readExact (src, offset, 0))
+        else ()
       fun loop (off : IntInf.int, rem : IntInf.int) : unit =
         if IntInf.<= (rem, zero) then ()
         else

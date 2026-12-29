@@ -358,6 +358,66 @@ struct
   fun visibleCols (cs : out_col list) : out_col list =
     List.filter (fn c => not (#hidden c)) cs
 
+  fun retagSubqueryOp (node : phys_op, newCols : out_col list) : phys_op =
+    let
+      val oldCols = opCols node
+      fun wrapProj () =
+        let
+          val visOld = visibleCols oldCols
+          val pairs =
+            ListPair.map (fn (oc : out_col, nc : out_col) =>
+              (Q.EColumn {schema = #schema oc, table = #table oc, column = #name oc}, nc))
+              (visOld, newCols)
+        in
+          Project {child = node, exprs = pairs, cols = newCols}
+        end
+    in
+      if List.length oldCols <> List.length newCols then wrapProj ()
+      else
+        case node of
+          Empty _ => Empty {cols = newCols}
+        | OneRow _ => OneRow {cols = newCols}
+        | ValuesScan {rows, ...} => ValuesScan {cols = newCols, rows = rows}
+        | Project {child, exprs, ...} =>
+            Project
+              {child = child,
+               exprs = ListPair.map (fn ((e, _), nc) => (e, nc)) (exprs, newCols),
+               cols = newCols}
+        | Sort {child, keys, ...} => Sort {child = child, keys = keys, cols = newCols}
+        | TopN {child, keys, limitExpr, offsetExpr, ...} =>
+            TopN {child = child, keys = keys, limitExpr = limitExpr,
+                  offsetExpr = offsetExpr, cols = newCols}
+        | HashAggregate {child, groupBy, groupColls, aggs, having, postExprs, ...} =>
+            HashAggregate
+              {child = child, groupBy = groupBy, groupColls = groupColls, aggs = aggs,
+               having = having,
+               postExprs = ListPair.map (fn ((e, _), nc) => (e, nc)) (postExprs, newCols),
+               cols = newCols}
+        | StreamAggregate {child, groupBy, groupColls, aggs, having, postExprs, ...} =>
+            StreamAggregate
+              {child = child, groupBy = groupBy, groupColls = groupColls, aggs = aggs,
+               having = having,
+               postExprs = ListPair.map (fn ((e, _), nc) => (e, nc)) (postExprs, newCols),
+               cols = newCols}
+        | Distinct {child, ...} => Distinct {child = child, cols = newCols}
+        | Compound {kind, left, right, ...} =>
+            Compound {kind = kind, left = left, right = right, cols = newCols}
+        | LimitOffset {child, limitExpr, offsetExpr, ...} =>
+            LimitOffset {child = child, limitExpr = limitExpr, offsetExpr = offsetExpr, cols = newCols}
+        | CteMaterialize {name, colNames, query, body, ...} =>
+            CteMaterialize {name = name, colNames = colNames, query = query, body = body, cols = newCols}
+        | RecursiveCte {name, unionAll, baseOp, stepOp, body, orderBy, limit, ...} =>
+            RecursiveCte {name = name, unionAll = unionAll, baseOp = baseOp, stepOp = stepOp,
+                          body = body, orderBy = orderBy, limit = limit, cols = newCols}
+        | CteScan {name, alias, ...} => CteScan {name = name, alias = alias, cols = newCols}
+        | WindowEval {child, specs, exprs, ...} =>
+            WindowEval
+              {child = child, specs = specs,
+               exprs = ListPair.map (fn ((e, _), nc) => (e, nc)) (exprs, newCols),
+               cols = newCols}
+        | _ => wrapProj ()
+    end
+
   (* ====================================================================== *)
   (* sqlite_stat1 & ANALYZE                                                 *)
   (* ====================================================================== *)
@@ -367,9 +427,7 @@ struct
       val parts = List.filter (fn p => p <> "") (String.fields Char.isSpace s)
     in
       List.mapPartial (fn p =>
-        case Int64.fromString p of
-          SOME n => SOME n
-        | NONE => NONE) parts
+        (Int64.fromString p handle Overflow => NONE)) parts
     end
 
   type table_stats =
@@ -793,13 +851,66 @@ struct
             in collectFrom (right, a1, c1)
             end
 
-      fun freeRefsInSelect (Q.SelectStmt {ctes, head, compounds, ...}) =
+      fun frameBoundExprs (b : Q.frame_bound) : Q.expr list =
+        case b of
+          Q.Preceding x => [x]
+        | Q.Following x => [x]
+        | _ => []
+
+      fun windowSpecExprs (Q.WindowSpec {partitionBy, orderBy, frame, ...}) : Q.expr list =
+        partitionBy @
+        List.map (fn Q.OrderTerm {expr, ...} => expr) orderBy @
+        (case frame of
+           NONE => []
+         | SOME {start, finish, ...} =>
+             frameBoundExprs start @
+             (case finish of NONE => [] | SOME f => frameBoundExprs f))
+
+      fun freeRefsInSelect (Q.SelectStmt {ctes, head, compounds, orderBy, limit, ...}) =
             let
               val cteFree = List.concat (List.map (fn Q.Cte {query, ...} => freeRefsInSelect query) ctes)
               val headFree = freeRefsInCore head
               val compFree = List.concat (List.map (fn (_, c) => freeRefsInCore c) compounds)
+              val orderFree =
+                if List.null orderBy then []
+                else
+                  let
+                    val (headAliases, headCols) =
+                      case head of
+                        Q.ValuesCore _ => (StringSet.empty, StringSet.empty)
+                      | Q.SelectCore {columns, from, ...} =>
+                          let
+                            val (al, cs) =
+                              case from of
+                                NONE => (StringSet.empty, StringSet.empty)
+                              | SOME tr => collectFrom (tr, StringSet.empty, StringSet.empty)
+                            val cs' =
+                              List.foldl (fn (rc, s) =>
+                                case rc of
+                                  Q.ResExpr (_, SOME a) => StringSet.add (s, norm a)
+                                | Q.ResExpr (Q.EColumn {column, ...}, NONE) => StringSet.add (s, norm column)
+                                | _ => s) cs columns
+                          in
+                            (al, cs')
+                          end
+                    val rawOrdRefs =
+                      List.concat (List.map (fn Q.OrderTerm {expr, ...} =>
+                        exprColRefsWithCat (catOpt, expr)) orderBy)
+                    fun isBoundHead {schema = _, table, column} =
+                      case table of
+                        SOME t => StringSet.member (headAliases, norm t)
+                      | NONE => StringSet.member (headCols, norm column)
+                  in
+                    List.filter (fn cr => not (isBoundHead cr)) rawOrdRefs
+                  end
+              val limitFree =
+                case limit of
+                  NONE => []
+                | SOME {count, offset} =>
+                    exprColRefsWithCat (catOpt, count) @
+                    (case offset of NONE => [] | SOME oe => exprColRefsWithCat (catOpt, oe))
             in
-              cteFree @ headFree @ compFree
+              cteFree @ headFree @ compFree @ orderFree @ limitFree
             end
       and freeRefsInCore (sc : Q.select_core) =
             case sc of
@@ -822,8 +933,7 @@ struct
                         refsOfFrom left @ refsOfFrom right @
                         (case on of NONE => [] | SOME oe => exprColRefsWithCat (catOpt, oe))
                   val winExprs =
-                    List.concat (List.map (fn (_, Q.WindowSpec {partitionBy, orderBy, ...}) =>
-                      partitionBy @ List.map (fn Q.OrderTerm {expr, ...} => expr) orderBy) windows)
+                    List.concat (List.map (fn (_, ws) => windowSpecExprs ws) windows)
                   val allCoreExprs =
                     (List.concat (List.map (fn rc =>
                       case rc of Q.ResExpr (ex, _) => [ex] | _ => []) columns)) @
@@ -867,9 +977,7 @@ struct
         | Q.ECall {args, filter, over, ...} =>
             (List.app visit args;
              Option.app visit filter;
-             Option.app (fn Q.WindowSpec {partitionBy, orderBy, ...} =>
-               (List.app visit partitionBy;
-                List.app (fn Q.OrderTerm {expr, ...} => visit expr) orderBy)) over)
+             Option.app (fn ws => List.app visit (windowSpecExprs ws)) over)
         | Q.ESubquery query =>
             List.app (fn cr => acc := cr :: !acc) (freeRefsInSelect query)
         | Q.EExists {query, ...} =>
@@ -909,23 +1017,55 @@ struct
         (case operand of SOME oe => exprContainsSubqueryOrNonDet oe | NONE => false) orelse
         List.exists (fn (w, t) => exprContainsSubqueryOrNonDet w orelse exprContainsSubqueryOrNonDet t) whens orelse
         (case elseExpr of SOME ee => exprContainsSubqueryOrNonDet ee | NONE => false)
-    | Q.ECall {args, filter, ...} =>
-        List.exists exprContainsSubqueryOrNonDet args orelse
-        (case filter of SOME f => exprContainsSubqueryOrNonDet f | NONE => false)
+    | Q.ECall {name, args, filter, over, ...} =>
+        let
+          val ln = norm name
+          val isNonDetFn =
+            ln = "random" orelse ln = "randomblob" orelse
+            ln = "changes" orelse ln = "total_changes" orelse
+            ln = "last_insert_rowid" orelse
+            ((ln = "date" orelse ln = "time" orelse ln = "datetime" orelse
+              ln = "julianday" orelse ln = "unixepoch" orelse ln = "strftime") andalso
+             let
+               val timeArgs =
+                 if ln = "strftime" then
+                   (case args of _ :: rest => rest | [] => [])
+                 else args
+             in
+               List.null timeArgs orelse
+               (case timeArgs of
+                  Q.ELiteral (SqliteValue.Text s) :: _ => norm s = "now"
+                | _ => false)
+             end)
+        in
+          isNonDetFn orelse Option.isSome over orelse
+          List.exists exprContainsSubqueryOrNonDet args orelse
+          (case filter of SOME f => exprContainsSubqueryOrNonDet f | NONE => false)
+        end
     | Q.ESubquery _ => true
     | Q.EExists _ => true
     | Q.ERaise _ => true
     | Q.ETuple xs => List.exists exprContainsSubqueryOrNonDet xs
 
+  fun isTupleExpr (ex : Q.expr) : bool =
+    case ex of
+      Q.ETuple _ => true
+    | Q.ECollate (x, _) => isTupleExpr x
+    | _ => false
+
   (* Check if expression `e` rejects NULLs on a given set of table aliases:
      i.e., if every column belonging to `aliases` evaluates to NULL, `e` MUST
      evaluate to FALSE or NULL (never TRUE / non-zero). *)
-  fun exprRejectsAllNulls (e : Q.expr, aliases : StringSet.set, colsMap : StringSet.set) : bool =
+  fun exprRejectsAllNulls (e : Q.expr, aliases : StringSet.set, colsMap : StringSet.set,
+                           leftCols : StringSet.set) : bool =
     let
       fun isRightCol {schema = _, table, column} =
         case table of
           SOME t => StringSet.member (aliases, norm t)
-        | NONE => StringSet.member (colsMap, norm column)
+        | NONE =>
+            let val cn = norm column
+            in StringSet.member (colsMap, cn) andalso not (StringSet.member (leftCols, cn))
+            end
 
       fun evalsToNullWhenRightNull ex =
         case ex of
@@ -939,9 +1079,11 @@ struct
             (case bop of
                Q.OpIs => false
              | Q.OpIsNot => false
-             | Q.OpAnd => evalsToNullWhenRightNull l orelse evalsToNullWhenRightNull r
-             | Q.OpOr => evalsToNullWhenRightNull l andalso evalsToNullWhenRightNull r
-             | _ => evalsToNullWhenRightNull l orelse evalsToNullWhenRightNull r)
+             | Q.OpAnd => false
+             | Q.OpOr => false
+             | _ =>
+                 if isTupleExpr l orelse isTupleExpr r then false
+                 else evalsToNullWhenRightNull l orelse evalsToNullWhenRightNull r)
         | _ => false
 
       fun rejects ex =
@@ -950,13 +1092,16 @@ struct
         | Q.EBinary (Q.OpOr, l, r) => rejects l andalso rejects r
         | Q.EBinary (Q.OpIs, _, _) => false
         | Q.EBinary (Q.OpIsNot, _, _) => false
-        | Q.EBinary (_, l, r) => evalsToNullWhenRightNull l orelse evalsToNullWhenRightNull r
+        | Q.EBinary (_, l, r) =>
+            if isTupleExpr l orelse isTupleExpr r then false
+            else evalsToNullWhenRightNull l orelse evalsToNullWhenRightNull r
         | Q.EIsNull {value, negated = true} => evalsToNullWhenRightNull value
         | Q.EIsNull {negated = false, ...} => false
         | Q.EBetween {value, negated = false, low, high} =>
-            evalsToNullWhenRightNull value orelse evalsToNullWhenRightNull low orelse evalsToNullWhenRightNull high
+            not (isTupleExpr value) andalso
+            (evalsToNullWhenRightNull value orelse evalsToNullWhenRightNull low orelse evalsToNullWhenRightNull high)
         | Q.EInList {value, negated = false, items} =>
-            (not (List.null items)) andalso evalsToNullWhenRightNull value
+            (not (List.null items)) andalso not (isTupleExpr value) andalso evalsToNullWhenRightNull value
         | Q.ELike {value, negated = false, pattern, ...} =>
             evalsToNullWhenRightNull value orelse evalsToNullWhenRightNull pattern
         | Q.EMatch {value, negated = false, pattern, ...} =>
@@ -1128,51 +1273,52 @@ struct
     end
 
   fun exprEqIgnoringAlias (a : Q.expr, b : Q.expr) : bool =
-    let
-      val (a0, _) = stripCollate a
-      val (b0, _) = stripCollate b
-    in
-      case (a0, b0) of
-        (Q.EColumn c1, Q.EColumn c2) => norm (#column c1) = norm (#column c2)
-      | (Q.ELiteral v1, Q.ELiteral v2) => SqliteValue.compare (v1, v2) = EQUAL
-      | (Q.EParam p1, Q.EParam p2) => p1 = p2
-      | (Q.ECall {name = n1, args = args1, star = s1, distinct = d1, ...},
-         Q.ECall {name = n2, args = args2, star = s2, distinct = d2, ...}) =>
-          norm n1 = norm n2 andalso s1 = s2 andalso d1 = d2 andalso
-          List.length args1 = List.length args2 andalso
-          ListPair.all exprEqIgnoringAlias (args1, args2)
-      | (Q.EBinary (op1, l1, r1), Q.EBinary (op2, l2, r2)) =>
-          op1 = op2 andalso exprEqIgnoringAlias (l1, l2) andalso exprEqIgnoringAlias (r1, r2)
-      | (Q.EUnary (u1, x1), Q.EUnary (u2, x2)) =>
-          u1 = u2 andalso exprEqIgnoringAlias (x1, x2)
-      | (Q.ECast (x1, t1), Q.ECast (x2, t2)) =>
-          Ascii.toUpper t1 = Ascii.toUpper t2 andalso exprEqIgnoringAlias (x1, x2)
-      | (Q.EMatch {value = v1, negated = n1, pattern = p1, matchOp = m1},
-         Q.EMatch {value = v2, negated = n2, pattern = p2, matchOp = m2}) =>
-          n1 = n2 andalso Ascii.toUpper m1 = Ascii.toUpper m2 andalso
-          exprEqIgnoringAlias (v1, v2) andalso exprEqIgnoringAlias (p1, p2)
-      | (Q.ELike {value = v1, negated = n1, pattern = p1, escape = e1, isGlob = g1},
-         Q.ELike {value = v2, negated = n2, pattern = p2, escape = e2, isGlob = g2}) =>
-          n1 = n2 andalso g1 = g2 andalso
-          exprEqIgnoringAlias (v1, v2) andalso exprEqIgnoringAlias (p1, p2) andalso
-          (case (e1, e2) of
-             (NONE, NONE) => true
-           | (SOME x1, SOME x2) => exprEqIgnoringAlias (x1, x2)
-           | _ => false)
-      | (Q.EBetween {value = v1, negated = n1, low = l1, high = h1},
-         Q.EBetween {value = v2, negated = n2, low = l2, high = h2}) =>
-          n1 = n2 andalso exprEqIgnoringAlias (v1, v2) andalso
-          exprEqIgnoringAlias (l1, l2) andalso exprEqIgnoringAlias (h1, h2)
-      | (Q.EIsNull {value = v1, negated = n1}, Q.EIsNull {value = v2, negated = n2}) =>
-          n1 = n2 andalso exprEqIgnoringAlias (v1, v2)
-      | (Q.EInList {value = v1, negated = n1, items = it1},
-         Q.EInList {value = v2, negated = n2, items = it2}) =>
-          n1 = n2 andalso List.length it1 = List.length it2 andalso
-          exprEqIgnoringAlias (v1, v2) andalso ListPair.all exprEqIgnoringAlias (it1, it2)
-      | (Q.ETuple xs1, Q.ETuple xs2) =>
-          List.length xs1 = List.length xs2 andalso ListPair.all exprEqIgnoringAlias (xs1, xs2)
-      | _ => false
-    end
+    case (a, b) of
+      (Q.EColumn c1, Q.EColumn c2) => norm (#column c1) = norm (#column c2)
+    | (Q.ELiteral v1, Q.ELiteral v2) =>
+        SqliteValue.storageClass v1 = SqliteValue.storageClass v2 andalso
+        SqliteValue.compare (v1, v2) = EQUAL
+    | (Q.EParam p1, Q.EParam p2) => p1 = p2
+    | (Q.ECollate (x1, c1), Q.ECollate (x2, c2)) =>
+        Ascii.toUpper c1 = Ascii.toUpper c2 andalso exprEqIgnoringAlias (x1, x2)
+    | (Q.ECall {name = n1, args = args1, star = s1, distinct = d1, filter = f1, over = o1},
+       Q.ECall {name = n2, args = args2, star = s2, distinct = d2, filter = f2, over = o2}) =>
+        norm n1 = norm n2 andalso s1 = s2 andalso d1 = d2 andalso
+        not (Option.isSome f1) andalso not (Option.isSome f2) andalso
+        not (Option.isSome o1) andalso not (Option.isSome o2) andalso
+        List.length args1 = List.length args2 andalso
+        ListPair.all exprEqIgnoringAlias (args1, args2)
+    | (Q.EBinary (op1, l1, r1), Q.EBinary (op2, l2, r2)) =>
+        op1 = op2 andalso exprEqIgnoringAlias (l1, l2) andalso exprEqIgnoringAlias (r1, r2)
+    | (Q.EUnary (u1, x1), Q.EUnary (u2, x2)) =>
+        u1 = u2 andalso exprEqIgnoringAlias (x1, x2)
+    | (Q.ECast (x1, t1), Q.ECast (x2, t2)) =>
+        Ascii.toUpper t1 = Ascii.toUpper t2 andalso exprEqIgnoringAlias (x1, x2)
+    | (Q.EMatch {value = v1, negated = n1, pattern = p1, matchOp = m1},
+       Q.EMatch {value = v2, negated = n2, pattern = p2, matchOp = m2}) =>
+        n1 = n2 andalso Ascii.toUpper m1 = Ascii.toUpper m2 andalso
+        exprEqIgnoringAlias (v1, v2) andalso exprEqIgnoringAlias (p1, p2)
+    | (Q.ELike {value = v1, negated = n1, pattern = p1, escape = e1, isGlob = g1},
+       Q.ELike {value = v2, negated = n2, pattern = p2, escape = e2, isGlob = g2}) =>
+        n1 = n2 andalso g1 = g2 andalso
+        exprEqIgnoringAlias (v1, v2) andalso exprEqIgnoringAlias (p1, p2) andalso
+        (case (e1, e2) of
+           (NONE, NONE) => true
+         | (SOME x1, SOME x2) => exprEqIgnoringAlias (x1, x2)
+         | _ => false)
+    | (Q.EBetween {value = v1, negated = n1, low = l1, high = h1},
+       Q.EBetween {value = v2, negated = n2, low = l2, high = h2}) =>
+        n1 = n2 andalso exprEqIgnoringAlias (v1, v2) andalso
+        exprEqIgnoringAlias (l1, l2) andalso exprEqIgnoringAlias (h1, h2)
+    | (Q.EIsNull {value = v1, negated = n1}, Q.EIsNull {value = v2, negated = n2}) =>
+        n1 = n2 andalso exprEqIgnoringAlias (v1, v2)
+    | (Q.EInList {value = v1, negated = n1, items = it1},
+       Q.EInList {value = v2, negated = n2, items = it2}) =>
+        n1 = n2 andalso List.length it1 = List.length it2 andalso
+        exprEqIgnoringAlias (v1, v2) andalso ListPair.all exprEqIgnoringAlias (it1, it2)
+    | (Q.ETuple xs1, Q.ETuple xs2) =>
+        List.length xs1 = List.length xs2 andalso ListPair.all exprEqIgnoringAlias (xs1, xs2)
+    | _ => false
 
   fun exprMatchesIndexCol (rel : rel_entry, tbl : S.table_info, ic : S.index_col_info, e : Q.expr)
       : (string * SqliteValue.affinity option) option =
@@ -1194,21 +1340,29 @@ struct
       | NONE =>
           (case #expr ic of
              SOME ixExpr =>
-               if exprEqIgnoringAlias (base, ixExpr) andalso
-                  Ascii.toUpper effColl = Ascii.toUpper (#collation ic) then
-                 SOME (#collation ic, NONE)
-               else NONE
+               let
+                 val (ixBase, _) = stripCollate ixExpr
+                 val refsBelong = List.all (fn cr => colBelongsToRel (rel, cr)) (exprColRefs base)
+               in
+                 if refsBelong andalso exprEqIgnoringAlias (base, ixBase) andalso
+                    Ascii.toUpper effColl = Ascii.toUpper (#collation ic) then
+                   SOME (#collation ic, NONE)
+                 else NONE
+               end
            | NONE => NONE)
     end
 
-  fun canUsePartialIndex (idx : S.index_info, usablePreds : Q.expr list) : bool =
+  fun canUsePartialIndex (rel : rel_entry, idx : S.index_info, usablePreds : Q.expr list) : bool =
     case #partialWhere idx of
       NONE => true
     | SOME pw =>
         let
           val pwConjs = splitConjuncts pw
         in
-          List.all (fn pc => List.exists (fn up => exprEqIgnoringAlias (pc, up)) usablePreds) pwConjs
+          List.all (fn pc =>
+            List.exists (fn up =>
+              List.all (fn cr => colBelongsToRel (rel, cr)) (exprColRefs up) andalso
+              exprEqIgnoringAlias (pc, up)) usablePreds) pwConjs
         end
 
   fun flipBinCmp (bop : Q.bin_op) : Q.bin_op =
@@ -1501,21 +1655,22 @@ struct
            | NONE => fallback)
     end
 
-  fun bestAccessPathForTable
-        {ctx : plan_ctx,
-         statsMap : table_stats StringMap.map,
-         rel : rel_entry,
-         schema : string option,
-         tbl : S.table_info,
-         alias : string option,
-         indexedBy : string option,
-         notIndexed : bool,
-         vtabArgs : Q.expr list,
-         availOuterRels : rel_entry list,
-         allRels : rel_entry list,
-         usablePreds : Q.expr list,
-         neededTableCols : int list,
-         orderTerms : sort_key list}
+  fun bestAccessPathForTableInner
+        (allowOrUnion : bool,
+         {ctx : plan_ctx,
+          statsMap : table_stats StringMap.map,
+          rel : rel_entry,
+          schema : string option,
+          tbl : S.table_info,
+          alias : string option,
+          indexedBy : string option,
+          notIndexed : bool,
+          vtabArgs : Q.expr list,
+          availOuterRels : rel_entry list,
+          allRels : rel_entry list,
+          usablePreds : Q.expr list,
+          neededTableCols : int list,
+          orderTerms : sort_key list})
       : access_candidate =
     let
       val cols = #cols rel
@@ -1777,10 +1932,10 @@ struct
                 (case List.find (fn (ix : S.index_info) => norm (#name ix) = norm ixName) (#indexes tbl) of
                    NONE => raise PlanError ("no such index: " ^ ixName)
                  | SOME ix =>
-                     if canUsePartialIndex (ix, usablePreds) then [ix]
+                     if canUsePartialIndex (rel, ix, usablePreds) then [ix]
                      else raise PlanError ("cannot use index: " ^ ixName))
             | NONE =>
-                List.filter (fn ix => canUsePartialIndex (ix, usablePreds)) (#indexes tbl)
+                List.filter (fn ix => canUsePartialIndex (rel, ix, usablePreds)) (#indexes tbl)
 
         fun candsForIndex (idx : S.index_info) : access_candidate list =
           let
@@ -1986,7 +2141,7 @@ struct
 
         (* 4. Candidate: OR union-by-rowid *)
         val orUnionCands : access_candidate list =
-          if #withoutRowid tbl orelse Option.isSome indexedBy orelse notIndexed then []
+          if not allowOrUnion orelse #withoutRowid tbl orelse Option.isSome indexedBy orelse notIndexed then []
           else
             let
               val orPreds =
@@ -2000,12 +2155,13 @@ struct
                     val branches = splitDisjuncts orP
                     val branchCands =
                       List.map (fn br =>
-                        bestAccessPathForTable
-                          {ctx = ctx, statsMap = statsMap, rel = rel, schema = schema,
-                           tbl = tbl, alias = alias, indexedBy = NONE, notIndexed = false,
-                           vtabArgs = [], availOuterRels = availOuterRels, allRels = allRels,
-                           usablePreds = splitConjuncts br, neededTableCols = neededTableCols,
-                           orderTerms = []}) branches
+                        bestAccessPathForTableInner
+                          (false,
+                           {ctx = ctx, statsMap = statsMap, rel = rel, schema = schema,
+                            tbl = tbl, alias = alias, indexedBy = NONE, notIndexed = false,
+                            vtabArgs = [], availOuterRels = availOuterRels, allRels = allRels,
+                            usablePreds = splitConjuncts br, neededTableCols = neededTableCols,
+                            orderTerms = []})) branches
                     val allIndexed =
                       List.all (fn c =>
                         case #planOp c of
@@ -2060,6 +2216,8 @@ struct
       end
     end
 
+  and bestAccessPathForTable arg = bestAccessPathForTableInner (true, arg)
+
   and bestAccessPathForRel
         {ctx : plan_ctx,
          statsMap : table_stats StringMap.map,
@@ -2079,13 +2237,14 @@ struct
            orderTerms = orderTerms}
     | SrcOp {subOp, estRows, estCost, ...} =>
         let
+          val taggedSub = retagSubqueryOp (subOp, #cols rel)
           val resOpt = combineConjuncts usablePreds
           val baseOp =
             case resOpt of
-              NONE => subOp
-            | SOME p => Filter {child = subOp, pred = p, cols = #cols rel}
+              NONE => taggedSub
+            | SOME p => Filter {child = taggedSub, pred = p, cols = #cols rel}
           val eqpTxt =
-            case subOp of
+            case taggedSub of
               CteScan {name, ...} => "SCAN " ^ name
             | _ => "SCAN SUBQUERY"
         in
@@ -2153,48 +2312,64 @@ struct
       fun checkOne (p : Q.expr) =
         case p of
           Q.EBinary (Q.OpEq, l, r) =>
-            let
-              val lInLeft = exprOnlyRefsRels (l, leftRels, allRels) andalso
-                            not (List.null (exprColRefs l)) andalso
-                            not (exprContainsSubqueryOrNonDet l)
-              val rInRight = exprOnlyRefsRels (r, rightRels, allRels) andalso
-                             not (List.null (exprColRefs r)) andalso
-                             not (exprContainsSubqueryOrNonDet r)
-              val rInLeft = exprOnlyRefsRels (r, leftRels, allRels) andalso
-                            not (List.null (exprColRefs r)) andalso
-                            not (exprContainsSubqueryOrNonDet r)
-              val lInRight = exprOnlyRefsRels (l, rightRels, allRels) andalso
-                             not (List.null (exprColRefs l)) andalso
-                             not (exprContainsSubqueryOrNonDet l)
-            in
-              if lInLeft andalso rInRight then SOME (l, r)
-              else if rInLeft andalso lInRight then SOME (r, l)
-              else NONE
-            end
+            if isTupleExpr l orelse isTupleExpr r then NONE
+            else
+              let
+                val lInLeft = exprOnlyRefsRels (l, leftRels, allRels) andalso
+                              not (List.null (exprColRefs l)) andalso
+                              not (exprContainsSubqueryOrNonDet l)
+                val rInRight = exprOnlyRefsRels (r, rightRels, allRels) andalso
+                               not (List.null (exprColRefs r)) andalso
+                               not (exprContainsSubqueryOrNonDet r)
+                val rInLeft = exprOnlyRefsRels (r, leftRels, allRels) andalso
+                              not (List.null (exprColRefs r)) andalso
+                              not (exprContainsSubqueryOrNonDet r)
+                val lInRight = exprOnlyRefsRels (l, rightRels, allRels) andalso
+                               not (List.null (exprColRefs l)) andalso
+                               not (exprContainsSubqueryOrNonDet l)
+              in
+                if lInLeft andalso rInRight then SOME (l, r, false)
+                else if rInLeft andalso lInRight then SOME (r, l, true)
+                else NONE
+              end
         | _ => NONE
 
-      fun colInfoFor (rels : rel_entry list, e : Q.expr) : SqliteValue.affinity option * string option =
-        let val (b, explColl) = stripCollate e
+      fun colInfoFor (rels : rel_entry list, e : Q.expr)
+          : SqliteValue.affinity option * string option * string option =
+        let
+          fun stripPos ex =
+            case ex of
+              Q.EUnary (Q.OpPos, inner) => stripPos inner
+            | _ => ex
+          val (b0, explColl) = stripCollate e
+          val b = stripPos b0
+          fun findColImpl cr =
+            let
+              fun findC [] = (NONE, NONE)
+                | findC (rel :: rest) =
+                    case resolveColInList (#cols rel, cr) of
+                      SOME i =>
+                        let val c = Option.valOf (SqliteUtil.listNthOpt (#cols rel, i))
+                        in (#affinity c, #collation c)
+                        end
+                    | NONE => findC rest
+            in
+              findC rels
+            end
         in
-          case b of
+          case b0 of
             Q.EColumn cr =>
-              let
-                fun findC [] = (NONE, explColl)
-                  | findC (rel :: rest) =
-                      case resolveColInList (#cols rel, cr) of
-                        SOME i =>
-                          let
-                            val c = Option.valOf (SqliteUtil.listNthOpt (#cols rel, i))
-                            val co = case explColl of SOME x => SOME x | NONE => #collation c
-                          in
-                            (#affinity c, co)
-                          end
-                      | NONE => findC rest
-              in
-                findC rels
+              let val (aff, implColl) = findColImpl cr
+              in (aff, explColl, implColl)
               end
-          | Q.ECast (_, ty) => (SOME (SqliteValue.affinityFromTypeName ty), explColl)
-          | _ => (NONE, explColl)
+          | Q.ECast (_, ty) => (SOME (SqliteValue.affinityFromTypeName ty), explColl, NONE)
+          | _ =>
+              (case b of
+                 Q.EColumn cr =>
+                   let val (_, implColl) = findColImpl cr
+                   in (NONE, explColl, implColl)
+                   end
+               | _ => (NONE, explColl, NONE))
         end
 
       fun isNumAff a =
@@ -2217,12 +2392,20 @@ struct
           [] => (List.rev lk, List.rev rk, List.rev affs, List.rev colls, List.rev rem)
         | p :: pr =>
             (case checkOne p of
-               SOME (le, re) =>
+               SOME (le, re, swapped) =>
                  let
-                   val (la, lc) = colInfoFor (leftRels, le)
-                   val (ra, rc) = colInfoFor (rightRels, re)
+                   val (la, lExpl, lImpl) = colInfoFor (leftRels, le)
+                   val (ra, rExpl, rImpl) = colInfoFor (rightRels, re)
                    val aff = cmpAff (la, ra)
-                   val coll = Option.getOpt (lc, Option.getOpt (rc, "BINARY"))
+                   val (origLExpl, origLImpl) = if swapped then (rExpl, rImpl) else (lExpl, lImpl)
+                   val (origRExpl, origRImpl) = if swapped then (lExpl, lImpl) else (rExpl, rImpl)
+                   val coll =
+                     case (origLExpl, origRExpl, origLImpl, origRImpl) of
+                       (SOME c, _, _, _) => c
+                     | (NONE, SOME c, _, _) => c
+                     | (NONE, NONE, SOME c, _) => c
+                     | (NONE, NONE, NONE, SOME c) => c
+                     | (NONE, NONE, NONE, NONE) => "BINARY"
                  in
                    loop (pr, le :: lk, re :: rk, aff :: affs, coll :: colls, rem)
                  end
@@ -2260,11 +2443,12 @@ struct
               val (effKind, effOn) =
                 if kind = Q.JoinLeft then
                   let
+                    val (_, lCol) = collectTreeAliases left
                     val (rAl, rCol) = collectTreeAliases right
                     val converts =
-                      List.exists (fn p => exprRejectsAllNulls (p, rAl, rCol)) preds
+                      List.exists (fn p => exprRejectsAllNulls (p, rAl, rCol, lCol)) preds
                   in
-                    if converts then (Q.JoinInner, onPreds @ preds)
+                    if converts then (Q.JoinInner, onPreds)
                     else (kind, onPreds)
                   end
                 else if kind = Q.JoinInner orelse kind = Q.JoinCross then
@@ -2339,36 +2523,29 @@ struct
               val rRels = collectTreeRels right
               val lrRels = lRels @ rRels
               val lPlan = planNode (left, [], if kind = Q.JoinLeft then ord else [])
+              val rPlan = planNode (right, [], [])
               val (lk, rk, affs, colls, remOn) = findEquiJoinKeys (onPreds, lRels, rRels, allRels)
-              val combinedCols = opCols (#planOp lPlan) @ List.concat (List.map #cols rRels)
+              val combinedCols = opCols (#planOp lPlan) @ opCols (#planOp rPlan)
               val postPreds = List.filter (fn p => exprOnlyRefsRelsWithCat (catOpt, p, lrRels, allRels)) availPreds
               val joinOp =
                 if not (List.null lk) andalso (kind = Q.JoinLeft orelse kind = Q.JoinRight orelse kind = Q.JoinFull) then
-                  let
-                    val rPlan = planNode (right, [], [])
-                  in
-                    HashJoin
-                      {left = #planOp lPlan,
-                       right = #planOp rPlan,
-                       kind = kind,
-                       leftKeys = lk,
-                       rightKeys = rk,
-                       keyAffs = affs,
-                       keyColls = colls,
-                       residual = combineConjuncts remOn,
-                       cols = combinedCols}
-                  end
+                  HashJoin
+                    {left = #planOp lPlan,
+                     right = #planOp rPlan,
+                     kind = kind,
+                     leftKeys = lk,
+                     rightKeys = rk,
+                     keyAffs = affs,
+                     keyColls = colls,
+                     residual = combineConjuncts remOn,
+                     cols = combinedCols}
                 else
-                  let
-                    val rPlan = planNode (right, [], [])
-                  in
-                    NestedLoopJoin
-                      {left = #planOp lPlan,
-                       right = #planOp rPlan,
-                       kind = kind,
-                       onExpr = combineConjuncts onPreds,
-                       cols = combinedCols}
-                  end
+                  NestedLoopJoin
+                    {left = #planOp lPlan,
+                     right = #planOp rPlan,
+                     kind = kind,
+                     onExpr = combineConjuncts onPreds,
+                     cols = combinedCols}
               val withPost =
                 case combineConjuncts postPreds of
                   NONE => joinOp
@@ -2449,13 +2626,12 @@ struct
                   not (exprOnlyRefsRelsWithCat (catOpt, p, leftRels, allRels)) andalso
                   not (exprOnlyRefsRelsWithCat (catOpt, p, rightRels, allRels)) andalso
                   exprOnlyRefsRelsWithCat (catOpt, p, lrRels, allRels)) allPreds
-              val combinedCols = opCols (#planOp leftP) @ List.concat (List.map #cols rightRels)
-
               (* Option A: Index Nested Loop Join (right uses leftRels as outer) *)
               val (rIdxP, consumedPreds) = planSingleNode (rightIdx, leftRels, [])
               val remNljPreds =
                 List.filter (fn p =>
                   not (List.exists (fn cp => exprEqIgnoringAlias (p, cp)) consumedPreds)) joinPreds
+              val nljCols = opCols (#planOp leftP) @ opCols (#planOp rIdxP)
               val nljCost = #cost leftP + #estRows leftP * #cost rIdxP
               val nljRows = Real.max (1.0, #estRows leftP * #estRows rIdxP *
                                            (if List.null remNljPreds then 1.0 else 0.25))
@@ -2464,7 +2640,7 @@ struct
                  right = #planOp rIdxP,
                  kind = Q.JoinInner,
                  onExpr = combineConjuncts remNljPreds,
-                 cols = combinedCols}
+                 cols = nljCols}
               val nljCand =
                 {planOp = nljOp, cost = nljCost, estRows = nljRows,
                  orderSatisfied = #orderSatisfied leftP}
@@ -2477,6 +2653,7 @@ struct
               if List.null lk then nljCand
               else
                 let
+                  val hjCols = opCols (#planOp leftP) @ opCols (#planOp rScanP)
                   val hjCost = #cost leftP + #cost rScanP + (#estRows leftP + #estRows rScanP) * 0.5
                   val hjRows = Real.max (1.0, Real.min (#estRows leftP, #estRows rScanP))
                   val hjOp = HashJoin
@@ -2488,131 +2665,161 @@ struct
                      keyAffs = affs,
                      keyColls = colls,
                      residual = combineConjuncts remHashPreds,
-                     cols = combinedCols}
+                     cols = hjCols}
                   val hjCand =
                     {planOp = hjOp, cost = hjCost, estRows = hjRows, orderSatisfied = false}
                 in
                   if #cost hjCand < #cost nljCand then hjCand else nljCand
                 end
             end
-        in
-          if n <= 8 then
-            (* Dynamic Programming over bitmasks 1 .. (2^n - 1) *)
-            let
-              val totalMasks = Word.toInt (Word.<< (0w1, Word.fromInt n))
-              val dp : {planOp : phys_op, cost : real, estRows : real, orderSatisfied : bool} option array =
-                Array.array (totalMasks, NONE)
-              fun initSingles i =
-                if i >= n then ()
-                else
-                  let
-                    val m = Word.toInt (Word.<< (0w1, Word.fromInt i))
-                    val (p0, _) = planSingleNode (i, [], ord)
-                  in
-                    Array.update (dp, m, SOME p0);
-                    initSingles (i + 1)
-                  end
-              val () = initSingles 0
 
-              fun fillSize (sz : int) : unit =
-                if sz > n then ()
-                else
-                  let
-                    fun loopMask (m : int) : unit =
-                      if m >= totalMasks then ()
-                      else
-                        let
-                          fun popCnt (w : Word.word, c : int) =
-                            if w = 0w0 then c
-                            else popCnt (Word.andb (w, Word.- (w, 0w1)), c + 1)
-                          val mw = Word.fromInt m
-                        in
-                          if popCnt (mw, 0) <> sz then loopMask (m + 1)
-                          else
-                            let
-                              fun trySplit (j : int) =
-                                if j >= n then ()
-                                else
-                                  let val bit = Word.<< (0w1, Word.fromInt j)
-                                  in
-                                    if Word.andb (mw, bit) = 0w0 then trySplit (j + 1)
-                                    else
-                                      let
-                                        val prevMask = Word.andb (mw, Word.notb bit)
-                                      in
-                                        case Array.sub (dp, Word.toInt prevMask) of
-                                          NONE => trySplit (j + 1)
-                                        | SOME prevP =>
-                                            let
-                                              val cand = combinePlans (prevP, relsForMask prevMask, j)
-                                            in
-                                              case Array.sub (dp, m) of
-                                                NONE => Array.update (dp, m, SOME cand)
-                                              | SOME cur =>
-                                                  if #cost cand < #cost cur then
-                                                    Array.update (dp, m, SOME cand)
-                                                  else ();
-                                              trySplit (j + 1)
-                                            end
-                                      end
-                                  end
-                            in
-                              trySplit 0;
-                              loopMask (m + 1)
-                            end
-                        end
-                  in
-                    loopMask 1;
-                    fillSize (sz + 1)
-                  end
-              val () = fillSize 2
-            in
-              case Array.sub (dp, totalMasks - 1) of
-                SOME p => p
-              | NONE => raise PlanError "DP join planner produced no plan"
-            end
-          else
-            (* Greedy minimum-cost expansion for > 8 tables *)
-            let
-              val singles = List.tabulate (n, fn i => (i, #1 (planSingleNode (i, [], ord))))
-              val (bestFirstIdx, bestFirstPlan) =
-                List.foldl (fn ((i, p), (bi, bp)) =>
-                  if #cost p < #cost bp then (i, p) else (bi, bp))
-                  (List.hd singles) (List.tl singles)
-              val initUsed = List.tabulate (n, fn i => i = bestFirstIdx)
-              fun greedyStep (curPlan, curMask : Word.word, used : bool list) =
-                let
-                  val remIndices =
+          fun predTouchesRel (p : Q.expr, r : rel_entry) : bool =
+            exprRefsRelWithCat (catOpt, p, r) orelse
+            (case p of
+               Q.EMatch {value, negated = false, matchOp, ...} =>
+                 Ascii.toUpper matchOp = "MATCH" andalso isVtabMatchOnRel (r, value)
+             | _ => false)
+
+          val groupRels = List.concat (List.tabulate (n, fn i => Vector.sub (relsVec, i)))
+          val constPreds =
+            List.filter (fn p => not (List.exists (fn r => predTouchesRel (p, r)) groupRels)) allPreds
+
+          val baseRes =
+            if n <= 8 then
+              (* Dynamic Programming over bitmasks 1 .. (2^n - 1) *)
+              let
+                val totalMasks = Word.toInt (Word.<< (0w1, Word.fromInt n))
+                val dp : {planOp : phys_op, cost : real, estRows : real, orderSatisfied : bool} option array =
+                  Array.array (totalMasks, NONE)
+                fun initSingles i =
+                  if i >= n then ()
+                  else
                     let
-                      fun loop (xs, i, acc) =
-                        case xs of
-                          [] => List.rev acc
-                        | u :: rest => if u then loop (rest, i + 1, acc) else loop (rest, i + 1, i :: acc)
+                      val m = Word.toInt (Word.<< (0w1, Word.fromInt i))
+                      val (p0, _) = planSingleNode (i, [], ord)
                     in
-                      loop (used, 0, [])
+                      Array.update (dp, m, SOME p0);
+                      initSingles (i + 1)
                     end
-                in
-                  case remIndices of
-                    [] => curPlan
-                  | _ =>
+                val () = initSingles 0
+
+                fun fillSize (sz : int) : unit =
+                  if sz > n then ()
+                  else
+                    let
+                      fun loopMask (m : int) : unit =
+                        if m >= totalMasks then ()
+                        else
+                          let
+                            fun popCnt (w : Word.word, c : int) =
+                              if w = 0w0 then c
+                              else popCnt (Word.andb (w, Word.- (w, 0w1)), c + 1)
+                            val mw = Word.fromInt m
+                          in
+                            if popCnt (mw, 0) <> sz then loopMask (m + 1)
+                            else
+                              let
+                                fun trySplit (j : int) =
+                                  if j >= n then ()
+                                  else
+                                    let val bit = Word.<< (0w1, Word.fromInt j)
+                                    in
+                                      if Word.andb (mw, bit) = 0w0 then trySplit (j + 1)
+                                      else
+                                        let
+                                          val prevMask = Word.andb (mw, Word.notb bit)
+                                        in
+                                          case Array.sub (dp, Word.toInt prevMask) of
+                                            NONE => trySplit (j + 1)
+                                          | SOME prevP =>
+                                              let
+                                                val cand = combinePlans (prevP, relsForMask prevMask, j)
+                                              in
+                                                case Array.sub (dp, m) of
+                                                  NONE => Array.update (dp, m, SOME cand)
+                                                | SOME cur =>
+                                                    if #cost cand < #cost cur then
+                                                      Array.update (dp, m, SOME cand)
+                                                    else ();
+                                                trySplit (j + 1)
+                                              end
+                                        end
+                                    end
+                              in
+                                trySplit 0;
+                                loopMask (m + 1)
+                              end
+                          end
+                    in
+                      loopMask 1;
+                      fillSize (sz + 1)
+                    end
+                val () = fillSize 2
+              in
+                case Array.sub (dp, totalMasks - 1) of
+                  SOME p => p
+                | NONE => raise PlanError "DP join planner produced no plan"
+              end
+            else
+              (* Greedy minimum-cost expansion for > 8 tables *)
+              let
+                fun relsForUsed (used : bool list) : rel_entry list =
+                  let
+                    fun loop (xs, i, acc) =
+                      case xs of
+                        [] => acc
+                      | u :: rest =>
+                          if u then loop (rest, i + 1, acc @ Vector.sub (relsVec, i))
+                          else loop (rest, i + 1, acc)
+                  in
+                    loop (used, 0, [])
+                  end
+                val singles = List.tabulate (n, fn i => (i, #1 (planSingleNode (i, [], ord))))
+                val (bestFirstIdx, bestFirstPlan) =
+                  List.foldl (fn ((i, p), (bi, bp)) =>
+                    if #cost p < #cost bp then (i, p) else (bi, bp))
+                    (List.hd singles) (List.tl singles)
+                val initUsed = List.tabulate (n, fn i => i = bestFirstIdx)
+                fun greedyStep (curPlan, used : bool list) =
+                  let
+                    val remIndices =
                       let
-                        val curRels = relsForMask curMask
-                        val cands = List.map (fn j => (j, combinePlans (curPlan, curRels, j))) remIndices
-                        val (bestJ, bestP) =
-                          List.foldl (fn ((j, p), (bj, bp)) =>
-                            if #cost p < #cost bp then (j, p) else (bj, bp))
-                            (List.hd cands) (List.tl cands)
-                        val nextMask = Word.orb (curMask, Word.<< (0w1, Word.fromInt bestJ))
-                        val nextUsed =
-                          List.map (fn (i, u) => u orelse i = bestJ)
-                            (ListPair.zip (List.tabulate (n, fn i => i), used))
+                        fun loop (xs, i, acc) =
+                          case xs of
+                            [] => List.rev acc
+                          | u :: rest => if u then loop (rest, i + 1, acc) else loop (rest, i + 1, i :: acc)
                       in
-                        greedyStep (bestP, nextMask, nextUsed)
+                        loop (used, 0, [])
                       end
-                end
-            in
-              greedyStep (bestFirstPlan, Word.<< (0w1, Word.fromInt bestFirstIdx), initUsed)
-            end
+                  in
+                    case remIndices of
+                      [] => curPlan
+                    | _ =>
+                        let
+                          val curRels = relsForUsed used
+                          val cands = List.map (fn j => (j, combinePlans (curPlan, curRels, j))) remIndices
+                          val (bestJ, bestP) =
+                            List.foldl (fn ((j, p), (bj, bp)) =>
+                              if #cost p < #cost bp then (j, p) else (bj, bp))
+                              (List.hd cands) (List.tl cands)
+                          val nextUsed =
+                            List.map (fn (i, u) => u orelse i = bestJ)
+                              (ListPair.zip (List.tabulate (n, fn i => i), used))
+                        in
+                          greedyStep (bestP, nextUsed)
+                        end
+                  end
+              in
+                greedyStep (bestFirstPlan, initUsed)
+              end
+        in
+          case combineConjuncts constPreds of
+            NONE => baseRes
+          | SOME cp =>
+              {planOp = Filter {child = #planOp baseRes, pred = cp, cols = opCols (#planOp baseRes)},
+               cost = #cost baseRes,
+               estRows = #estRows baseRes * 0.5,
+               orderSatisfied = #orderSatisfied baseRes}
         end
 
       val topRes = planNode (jtPushed, topRemPreds, orderTerms)
@@ -2804,6 +3011,14 @@ struct
            (Option.isSome filter orelse isAggregateFnNameWith (isAggFnOpt, name, List.length args, star))
         then
           let
+            val ln = norm name
+            val nArgs = List.length args
+            val () =
+              if ln = "string_agg" andalso (star orelse nArgs <> 2) then
+                raise PlanError "wrong number of arguments to function string_agg()"
+              else if ln = "group_concat" andalso (star orelse (nArgs <> 1 andalso nArgs <> 2)) then
+                raise PlanError "wrong number of arguments to function group_concat()"
+              else ()
             val idx = !counter
             val () = counter := idx + 1
             val spec : agg_call_spec =
@@ -2858,11 +3073,12 @@ struct
     | Q.ResAll => "*"
     | Q.ResTableAll t => t ^ ".*"
 
-  fun expandResultColumnsWithStar
-        (rcs : Q.result_column list, starCols : out_col list, inputCols : out_col list)
+  fun expandResultColumnsWithStarItems
+        (rcs : Q.result_column list, starItems : (Q.expr * out_col) list,
+         tableStarCols : out_col list, inputCols : out_col list)
       : (Q.expr * out_col) list =
     let
-      fun mkColOut (e : Q.expr, name : string, tblOpt : string option, affOpt : SqliteValue.affinity option,
+      fun mkColOut (name : string, tblOpt : string option, affOpt : SqliteValue.affinity option,
                     collOpt : string option) : out_col =
         {schema = NONE, table = tblOpt, origTable = NONE, name = name,
          affinity = affOpt, collation = collOpt, isRowid = false, hidden = false}
@@ -2870,24 +3086,17 @@ struct
       fun expandOne (rc : Q.result_column) : (Q.expr * out_col) list =
         case rc of
           Q.ResAll =>
-            let val vis = visibleCols starCols
-            in
-              if List.null vis then raise PlanError "no tables specified for *"
-              else
-                List.map (fn (c : out_col) =>
-                  let
-                    val e = Q.EColumn {schema = #schema c, table = #table c, column = #name c}
-                  in
-                    (e, mkColOut (e, #name c, #table c, #affinity c, #collation c))
-                  end) vis
-            end
+            if List.null starItems then raise PlanError "no tables specified for *"
+            else
+              List.map (fn (e, c : out_col) =>
+                (e, mkColOut (#name c, #table c, #affinity c, #collation c))) starItems
         | Q.ResTableAll tblName =>
             let
               val tk = norm tblName
               val vis =
                 List.filter (fn (c : out_col) =>
                   not (#hidden c) andalso
-                  (case #table c of SOME t => norm t = tk | NONE => false)) starCols
+                  (case #table c of SOME t => norm t = tk | NONE => false)) tableStarCols
             in
               if List.null vis then raise PlanError ("no such table: " ^ tblName)
               else
@@ -2895,7 +3104,7 @@ struct
                   let
                     val e = Q.EColumn {schema = #schema c, table = #table c, column = #name c}
                   in
-                    (e, mkColOut (e, #name c, #table c, #affinity c, #collation c))
+                    (e, mkColOut (#name c, #table c, #affinity c, #collation c))
                   end) vis
             end
         | Q.ResExpr (e, aliasOpt) =>
@@ -2917,30 +3126,156 @@ struct
                   SOME a => a
                 | NONE => inferOutColName rc
             in
-              [(e, mkColOut (e, nm, tblO, aff, coll))]
+              [(e, mkColOut (nm, tblO, aff, coll))]
             end
     in
       List.concat (List.map expandOne rcs)
+    end
+
+  fun expandResultColumnsWithStar
+        (rcs : Q.result_column list, starCols : out_col list, inputCols : out_col list)
+      : (Q.expr * out_col) list =
+    let
+      val starItems =
+        List.map (fn (c : out_col) =>
+          (Q.EColumn {schema = #schema c, table = #table c, column = #name c}, c))
+          (visibleCols starCols)
+    in
+      expandResultColumnsWithStarItems (rcs, starItems, starCols, inputCols)
     end
 
   fun expandResultColumns (rcs : Q.result_column list, inputCols : out_col list)
       : (Q.expr * out_col) list =
     expandResultColumnsWithStar (rcs, inputCols, inputCols)
 
+  fun countOutName (cols : out_col list, nm : string) : int =
+    let val nk = norm nm
+    in List.foldl (fn (c, acc) => if norm (#name c) = nk then acc + 1 else acc) 0 cols
+    end
+
+  fun substOrderAliases (e : Q.expr, projPairs : (Q.expr * out_col) list, fromCols : out_col list) : Q.expr =
+    let
+      val outCols = List.map #2 projPairs
+      fun go ex =
+        case ex of
+          Q.ELiteral _ => ex
+        | Q.EParam _ => ex
+        | Q.EColumn (cr as {schema = NONE, table = NONE, column = _}) =>
+            (case resolveColInList (fromCols, cr) of
+               SOME _ => ex
+             | NONE =>
+                 (case resolveColInList (outCols, cr) of
+                    SOME idx => #1 (Option.valOf (SqliteUtil.listNthOpt (projPairs, idx)))
+                  | NONE => ex))
+        | Q.EColumn _ => ex
+        | Q.EUnary (u, x) => Q.EUnary (u, go x)
+        | Q.EBinary (b, l, r) => Q.EBinary (b, go l, go r)
+        | Q.ECollate (x, c) => Q.ECollate (go x, c)
+        | Q.EBetween {value, negated, low, high} =>
+            Q.EBetween {value = go value, negated = negated, low = go low, high = go high}
+        | Q.EInList {value, negated, items} =>
+            Q.EInList {value = go value, negated = negated, items = List.map go items}
+        | Q.EInSelect {value, negated, query} =>
+            Q.EInSelect {value = go value, negated = negated, query = query}
+        | Q.EInTable {value, negated, schema, table, args} =>
+            Q.EInTable {value = go value, negated = negated, schema = schema, table = table,
+                        args = Option.map (List.map go) args}
+        | Q.ELike {value, negated, pattern, escape, isGlob} =>
+            Q.ELike {value = go value, negated = negated, pattern = go pattern,
+                     escape = Option.map go escape, isGlob = isGlob}
+        | Q.EMatch {value, negated, pattern, matchOp} =>
+            Q.EMatch {value = go value, negated = negated, pattern = go pattern, matchOp = matchOp}
+        | Q.EIsNull {value, negated} => Q.EIsNull {value = go value, negated = negated}
+        | Q.ECast (x, t) => Q.ECast (go x, t)
+        | Q.ECase {operand, whens, elseExpr} =>
+            Q.ECase {operand = Option.map go operand,
+                     whens = List.map (fn (w, t) => (go w, go t)) whens,
+                     elseExpr = Option.map go elseExpr}
+        | Q.ECall {name, distinct, args, star, filter, over} =>
+            Q.ECall {name = name, distinct = distinct, args = List.map go args,
+                     star = star, filter = Option.map go filter, over = over}
+        | Q.ESubquery _ => ex
+        | Q.EExists _ => ex
+        | Q.ERaise _ => ex
+        | Q.ETuple xs => Q.ETuple (List.map go xs)
+    in
+      go e
+    end
+
+  fun resolveOrderForScan (orderTerms : Q.order_term list, projPairs : (Q.expr * out_col) list,
+                           fromCols : out_col list) : sort_key list =
+    let
+      val outCols = List.map #2 projPairs
+      val n = List.length projPairs
+      val n64 = Int64.fromInt n
+    in
+      List.map (fn (Q.OrderTerm {expr, order, nulls}) =>
+        let
+          val (base, explColl) = stripCollate expr
+          val (resolvedExpr, coll) =
+            case base of
+              Q.ELiteral (SqliteValue.Int idx64) =>
+                if idx64 >= 1 andalso idx64 <= n64 then
+                  let
+                    val idx = Int64.toInt idx64 - 1
+                    val (pe, pc) = Option.valOf (SqliteUtil.listNthOpt (projPairs, idx))
+                    val (peBase, peColl) = stripCollate pe
+                    val c = Option.getOpt (explColl, Option.getOpt (peColl, Option.getOpt (#collation pc, "BINARY")))
+                  in
+                    (peBase, c)
+                  end
+                else
+                  raise PlanError ("ORDER BY term out of range - should be between 1 and " ^ Int.toString n)
+            | Q.EColumn (cr as {schema = NONE, table = NONE, column = _}) =>
+                (case resolveColInList (outCols, cr) of
+                   SOME idx =>
+                     let
+                       val (pe, pc) = Option.valOf (SqliteUtil.listNthOpt (projPairs, idx))
+                       val (peBase, peColl) = stripCollate pe
+                       val c = Option.getOpt (explColl, Option.getOpt (peColl, Option.getOpt (#collation pc, "BINARY")))
+                     in
+                       (peBase, c)
+                     end
+                 | NONE =>
+                     let
+                       val collO =
+                         case resolveColInList (fromCols, cr) of
+                           SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
+                         | NONE => NONE
+                     in
+                       (base, Option.getOpt (explColl, Option.getOpt (collO, "BINARY")))
+                     end)
+            | Q.EColumn cr =>
+                let
+                  val collO =
+                    case resolveColInList (fromCols, cr) of
+                      SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
+                    | NONE => NONE
+                in
+                  (base, Option.getOpt (explColl, Option.getOpt (collO, "BINARY")))
+                end
+            | _ =>
+                (substOrderAliases (base, projPairs, fromCols), Option.getOpt (explColl, "BINARY"))
+        in
+          {expr = resolvedExpr, order = order, nulls = nulls, collation = coll}
+        end) orderTerms
+    end
+
   fun resolveOrderTerms (orderTerms : Q.order_term list, projCols : out_col list,
                        fromCols : out_col list) : sort_key list =
-    List.map (fn (Q.OrderTerm {expr, order, nulls}) =>
-      let
-        val (base, explColl) = stripCollate expr
-        val (resolvedExpr, coll) =
-          case base of
-            Q.ELiteral (SqliteValue.Int idx64) =>
-              let
-                val idx = Int64.toInt idx64
-                val n = List.length projCols
-              in
-                if idx >= 1 andalso idx <= n then
+    let
+      val n = List.length projCols
+      val n64 = Int64.fromInt n
+    in
+      List.map (fn (Q.OrderTerm {expr, order, nulls}) =>
+        let
+          val (base, explColl) = stripCollate expr
+          val (resolvedExpr, coll) =
+            case base of
+              Q.ELiteral (SqliteValue.Int idx64) =>
+                if idx64 >= 1 andalso idx64 <= n64 then
                   let
+                    val idx = Int64.toInt idx64
                     val c = Option.valOf (SqliteUtil.listNthOpt (projCols, idx - 1))
                     val e' = Q.EColumn {schema = NONE, table = NONE, column = #name c}
                   in
@@ -2948,23 +3283,172 @@ struct
                   end
                 else
                   raise PlanError ("ORDER BY term out of range - should be between 1 and " ^ Int.toString n)
-              end
-          | Q.EColumn cr =>
-              let
-                val collO =
-                  case resolveColInList (fromCols, cr) of
-                    SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
-                  | NONE =>
-                      (case resolveColInList (projCols, cr) of
-                         SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (projCols, i))
-                       | NONE => NONE)
-              in
-                (base, Option.getOpt (explColl, Option.getOpt (collO, "BINARY")))
-              end
-          | _ => (base, Option.getOpt (explColl, "BINARY"))
-      in
-        {expr = resolvedExpr, order = order, nulls = nulls, collation = coll}
-      end) orderTerms
+            | Q.EColumn (cr as {schema = NONE, table = NONE, column = _}) =>
+                let
+                  val collO =
+                    case resolveColInList (projCols, cr) of
+                      SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (projCols, i))
+                    | NONE =>
+                        (case resolveColInList (fromCols, cr) of
+                           SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
+                         | NONE => NONE)
+                in
+                  (base, Option.getOpt (explColl, Option.getOpt (collO, "BINARY")))
+                end
+            | Q.EColumn cr =>
+                let
+                  val collO =
+                    case resolveColInList (fromCols, cr) of
+                      SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
+                    | NONE =>
+                        (case resolveColInList (projCols, cr) of
+                           SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (projCols, i))
+                         | NONE => NONE)
+                in
+                  (base, Option.getOpt (explColl, Option.getOpt (collO, "BINARY")))
+                end
+            | _ => (base, Option.getOpt (explColl, "BINARY"))
+        in
+          {expr = resolvedExpr, order = order, nulls = nulls, collation = coll}
+        end) orderTerms
+    end
+
+  fun planOrderPost
+        (orderTerms : Q.order_term list,
+         projPairs : (Q.expr * out_col) list,
+         fromCols : out_col list,
+         rewriteExpr : Q.expr -> Q.expr)
+      : (Q.expr * out_col) list * out_col list * sort_key list * bool =
+    let
+      val outCols = List.map #2 projPairs
+      val n = List.length projPairs
+      val n64 = Int64.fromInt n
+      datatype ord_target =
+          DirectOut of int
+        | ExtraCol of string * Q.expr
+      val extraCnt = ref 0
+      val hasDupDirect = ref false
+      val extraRev : (Q.expr * out_col) list ref = ref []
+
+      fun addExtra (ex : Q.expr, coll : string) : string =
+        let
+          val nm = "__ord_" ^ Int.toString (!extraCnt)
+          val () = extraCnt := !extraCnt + 1
+          val colDef : out_col =
+            {schema = NONE, table = NONE, origTable = NONE,
+             name = nm, affinity = NONE,
+             collation = SOME coll,
+             isRowid = false, hidden = true}
+        in
+          extraRev := (ex, colDef) :: !extraRev;
+          nm
+        end
+
+      val planned =
+        List.map (fn (Q.OrderTerm {expr, order, nulls}) =>
+          let
+            val (base, explColl) = stripCollate expr
+            val (tgt, coll) =
+              case base of
+                Q.ELiteral (SqliteValue.Int idx64) =>
+                  if idx64 >= 1 andalso idx64 <= n64 then
+                    let
+                      val idx = Int64.toInt idx64 - 1
+                      val (_, pc) = Option.valOf (SqliteUtil.listNthOpt (projPairs, idx))
+                      val c = Option.getOpt (explColl, Option.getOpt (#collation pc, "BINARY"))
+                      val () = if countOutName (outCols, #name pc) > 1 then hasDupDirect := true else ()
+                    in
+                      (DirectOut idx, c)
+                    end
+                  else
+                    raise PlanError ("ORDER BY term out of range - should be between 1 and " ^ Int.toString n)
+              | Q.EColumn (cr as {schema = NONE, table = NONE, column = _}) =>
+                  (case resolveColInList (outCols, cr) of
+                     SOME idx =>
+                       let
+                         val (_, pc) = Option.valOf (SqliteUtil.listNthOpt (projPairs, idx))
+                         val c = Option.getOpt (explColl, Option.getOpt (#collation pc, "BINARY"))
+                         val () = if countOutName (outCols, #name pc) > 1 then hasDupDirect := true else ()
+                       in
+                         (DirectOut idx, c)
+                       end
+                   | NONE =>
+                       let
+                         val collO =
+                           case resolveColInList (fromCols, cr) of
+                             SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
+                           | NONE => NONE
+                         val c = Option.getOpt (explColl, Option.getOpt (collO, "BINARY"))
+                         val ex' = rewriteExpr base
+                         val nm = addExtra (ex', c)
+                       in
+                         (ExtraCol (nm, ex'), c)
+                       end)
+              | Q.EColumn cr =>
+                  let
+                    val collO =
+                      case resolveColInList (fromCols, cr) of
+                        SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
+                      | NONE => NONE
+                    val c = Option.getOpt (explColl, Option.getOpt (collO, "BINARY"))
+                    val ex' = rewriteExpr base
+                    val nm = addExtra (ex', c)
+                  in
+                    (ExtraCol (nm, ex'), c)
+                  end
+              | _ =>
+                  let
+                    val c = Option.getOpt (explColl, "BINARY")
+                    val ex' = rewriteExpr (substOrderAliases (base, projPairs, fromCols))
+                    val nm = addExtra (ex', c)
+                  in
+                    (ExtraCol (nm, ex'), c)
+                  end
+          in
+            (tgt, order, nulls, coll)
+          end) orderTerms
+
+      val extraPairs = List.rev (!extraRev)
+      val needRename = (not (List.null extraPairs)) orelse (!hasDupDirect)
+      val outColVec = Vector.fromList outCols
+
+      val allPairs =
+        if not needRename then projPairs
+        else
+          let
+            fun renameList (ps, i, acc) =
+              case ps of
+                [] => List.rev acc
+              | (e, c : out_col) :: rest =>
+                  let
+                    val c' : out_col =
+                      {schema = NONE, table = NONE, origTable = #origTable c,
+                       name = "__p_" ^ Int.toString i,
+                       affinity = #affinity c, collation = #collation c,
+                       isRowid = false, hidden = false}
+                  in
+                    renameList (rest, i + 1, (e, c') :: acc)
+                  end
+          in
+            renameList (projPairs, 0, []) @ extraPairs
+          end
+
+      val sortKeys : sort_key list =
+        List.map (fn (tgt, order, nulls, coll) =>
+          let
+            val colName =
+              case tgt of
+                DirectOut idx =>
+                  if needRename then "__p_" ^ Int.toString idx
+                  else #name (Vector.sub (outColVec, idx))
+              | ExtraCol (nm, _) => nm
+          in
+            {expr = Q.EColumn {schema = NONE, table = NONE, column = colName},
+             order = order, nulls = nulls, collation = coll}
+          end) planned
+    in
+      (allPairs, List.map #2 allPairs, sortKeys, needRename)
+    end
 
   fun tableRefRefsName (target : string, tr : Q.table_ref) : bool =
     case tr of
@@ -3304,40 +3788,45 @@ struct
                 else NONE
             in
               case recSplitOpt of
-                SOME (baseCompounds, combOp, stepCore, _) =>
+                SOME (baseCompounds, combOp, stepCore, trailingCompounds) =>
                 let
+                  val () =
+                    if combOp <> Q.Union andalso combOp <> Q.UnionAll then
+                      raise PlanError ("circular reference: " ^ name)
+                    else if not (List.null trailingCompounds) then
+                      raise PlanError "recursive query cannot have compound clauses after recursive step"
+                    else ()
                   val unionAll = (combOp = Q.UnionAll)
                   val baseSel = Q.SelectStmt
                     {recursive = false, ctes = [], head = cHead, compounds = baseCompounds,
                      orderBy = [], limit = NONE}
                   val (baseOp, bRows, bCost) = planSelectInternal (ctx, statsMap, sc, baseSel)
+                  val bVis = visibleCols (opCols baseOp)
+                  val nBVis = List.length bVis
                   val baseCols =
                     case columns of
-                      NONE => visibleCols (opCols baseOp)
+                      NONE => bVis
                     | SOME cNames =>
-                        let
-                          val bVisVec = Vector.fromList (visibleCols (opCols baseOp))
-                          val nBVis = Vector.length bVisVec
-                          fun loop (_, [], acc) = List.rev acc
-                            | loop (i, cname :: rest, acc) =
-                                let
-                                  val col =
-                                    if i < nBVis then
-                                      let val c = Vector.sub (bVisVec, i)
-                                      in {schema = NONE, table = SOME name, origTable = SOME name,
-                                          name = cname, affinity = #affinity c,
-                                          collation = #collation c, isRowid = false, hidden = false}
-                                      end
-                                    else
+                        if List.length cNames <> nBVis then
+                          raise PlanError ("table " ^ name ^ " has " ^ Int.toString nBVis ^
+                                           " values for " ^ Int.toString (List.length cNames) ^ " columns")
+                        else
+                          let
+                            val bVisVec = Vector.fromList bVis
+                            fun loop (_, [], acc) = List.rev acc
+                              | loop (i, cname :: rest, acc) =
+                                  let
+                                    val c = Vector.sub (bVisVec, i)
+                                    val col =
                                       {schema = NONE, table = SOME name, origTable = SOME name,
-                                       name = cname, affinity = NONE,
-                                       collation = NONE, isRowid = false, hidden = false}
-                                in
-                                  loop (i + 1, rest, col :: acc)
-                                end
-                        in
-                          loop (0, cNames, [])
-                        end
+                                       name = cname, affinity = #affinity c,
+                                       collation = #collation c, isRowid = false, hidden = false}
+                                  in
+                                    loop (i + 1, rest, col :: acc)
+                                  end
+                          in
+                            loop (0, cNames, [])
+                          end
                   val cteEntry = CteMat {name = name, cols = baseCols, isRecursive = true}
                   val scRec =
                     {cteMap = StringMap.insert (#cteMap sc, k, cteEntry),
@@ -3357,17 +3846,24 @@ struct
                     {recursive = false, ctes = [], head = stepCore, compounds = [],
                      orderBy = [], limit = NONE}
                   val (stepOp, _, _) = planSelectInternal (ctx, statsMap, scRec, stepSel)
+                  val () =
+                    if List.length (visibleCols (opCols stepOp)) <> nBVis then
+                      raise PlanError "SELECTs to the left and right of compound do not have the same number of result columns"
+                    else ()
                   val cOrderKeys =
                     if List.null cOrderBy then []
                     else resolveOrderTerms (cOrderBy, baseCols, baseCols)
                   val (scFinal, wrapRest) = buildCteScope (rest, scRec)
                   val _ = (bRows, bCost)
                   fun wrapBody bodyOp =
-                    RecursiveCte
-                      {name = name, unionAll = unionAll, baseOp = baseOp,
-                       stepOp = stepOp, body = wrapRest bodyOp,
-                       orderBy = cOrderKeys, limit = cLimit,
-                       cols = opCols (wrapRest bodyOp)}
+                    let val wrapped = wrapRest bodyOp
+                    in
+                      RecursiveCte
+                        {name = name, unionAll = unionAll, baseOp = baseOp,
+                         stepOp = stepOp, body = wrapped,
+                         orderBy = cOrderKeys, limit = cLimit,
+                         cols = opCols wrapped}
+                    end
                 in
                   (scFinal, wrapBody)
                 end
@@ -3388,6 +3884,7 @@ struct
                 let
                   val (cteOp, _, _) = planSelectInternal (ctx, statsMap, sc, query)
                   val rawVis = visibleCols (opCols cteOp)
+                  val nRawVis = List.length rawVis
                   val cteCols =
                     case columns of
                       NONE =>
@@ -3396,25 +3893,28 @@ struct
                            name = #name c, affinity = #affinity c, collation = #collation c,
                            isRowid = false, hidden = false}) rawVis
                     | SOME cNames =>
-                        let
-                          val rawVisVec = Vector.fromList rawVis
-                          val nRawVis = Vector.length rawVisVec
-                          fun loop (_, [], acc) = List.rev acc
-                            | loop (i, cname :: rest, acc) =
-                                let
-                                  val baseC = if i < nRawVis then SOME (Vector.sub (rawVisVec, i)) else NONE
-                                  val col =
-                                    {schema = NONE, table = SOME name, origTable = SOME name,
-                                     name = cname,
-                                     affinity = Option.mapPartial #affinity baseC,
-                                     collation = Option.mapPartial #collation baseC,
-                                     isRowid = false, hidden = false}
-                                in
-                                  loop (i + 1, rest, col :: acc)
-                                end
-                        in
-                          loop (0, cNames, [])
-                        end
+                        if List.length cNames <> nRawVis then
+                          raise PlanError ("table " ^ name ^ " has " ^ Int.toString nRawVis ^
+                                           " values for " ^ Int.toString (List.length cNames) ^ " columns")
+                        else
+                          let
+                            val rawVisVec = Vector.fromList rawVis
+                            fun loop (_, [], acc) = List.rev acc
+                              | loop (i, cname :: rest, acc) =
+                                  let
+                                    val baseC = Vector.sub (rawVisVec, i)
+                                    val col =
+                                      {schema = NONE, table = SOME name, origTable = SOME name,
+                                       name = cname,
+                                       affinity = #affinity baseC,
+                                       collation = #collation baseC,
+                                       isRowid = false, hidden = false}
+                                  in
+                                    loop (i + 1, rest, col :: acc)
+                                  end
+                          in
+                            loop (0, cNames, [])
+                          end
                   val scNext =
                     {cteMap = StringMap.insert (#cteMap sc, k,
                        CteMat {name = name, cols = cteCols, isRecursive = false}),
@@ -3424,9 +3924,12 @@ struct
                      isAggFn = #isAggFn sc}
                   val (scFinal, wrapRest) = buildCteScope (rest, scNext)
                   fun wrapBody bodyOp =
-                    CteMaterialize
-                      {name = name, colNames = columns, query = cteOp,
-                       body = wrapRest bodyOp, cols = opCols (wrapRest bodyOp)}
+                    let val wrapped = wrapRest bodyOp
+                    in
+                      CteMaterialize
+                        {name = name, colNames = columns, query = cteOp,
+                         body = wrapped, cols = opCols wrapped}
+                    end
                 in
                   (scFinal, wrapBody)
                 end
@@ -3507,15 +4010,21 @@ struct
                       let
                         val visVec = Vector.fromList vis
                         val nVis = Vector.length visVec
+                        val () =
+                          if List.length cns <> nVis then
+                            raise PlanError ("table " ^ Option.getOpt (aliasOpt, "subquery") ^
+                                             " has " ^ Int.toString nVis ^
+                                             " values for " ^ Int.toString (List.length cns) ^ " columns")
+                          else ()
                         fun loop (_, [], acc) = List.rev acc
                           | loop (i, cn :: rest, acc) =
                               let
-                                val cOpt = if i < nVis then SOME (Vector.sub (visVec, i)) else NONE
+                                val c = Vector.sub (visVec, i)
                                 val col =
                                   {schema = NONE, table = aliasOpt, origTable = aliasOpt,
                                    name = cn,
-                                   affinity = Option.mapPartial #affinity cOpt,
-                                   collation = Option.mapPartial #collation cOpt,
+                                   affinity = #affinity c,
+                                   collation = #collation c,
                                    isRowid = false, hidden = false}
                               in
                                 loop (i + 1, rest, col :: acc)
@@ -3525,7 +4034,12 @@ struct
                       end
                 end
 
-              fun buildJoinTree (tr : Q.table_ref) : join_tree =
+              fun leafStars (rel : rel_entry) : (Q.expr * out_col) list =
+                List.map (fn (c : out_col) =>
+                  (Q.EColumn {schema = #schema c, table = #table c, column = #name c}, c))
+                  (visibleCols (#cols rel))
+
+              fun buildJoinTree (tr : Q.table_ref) : join_tree * (Q.expr * out_col) list =
                 case tr of
                   Q.FromTable {schema, name, args, alias, indexedBy, notIndexed} =>
                     let val k = norm name
@@ -3543,20 +4057,21 @@ struct
                                                subOp = CteScan {name = cteN, alias = SOME effAlias, cols = renamed},
                                                estRows = 100.0, estCost = 100.0}}
                           in
-                            JtLeaf rel
+                            (JtLeaf rel, leafStars rel)
                           end
                       | (NONE, SOME (CteInline {name = cteN, colNames, query})) =>
                           let
                             val (subOp, sr, scost) = planSelectInternal (ctx, statsMap, effScope, query)
                             val effAlias = Option.getOpt (alias, cteN)
                             val renamed = renameSubqueryCols (opCols subOp, SOME effAlias, colNames)
+                            val subOp' = retagSubqueryOp (subOp, renamed)
                             val rel : rel_entry =
                               {relId = freshId (), alias = SOME effAlias, origName = SOME cteN,
                                cols = renamed,
-                               source = SrcOp {alias = SOME effAlias, subOp = subOp,
+                               source = SrcOp {alias = SOME effAlias, subOp = subOp',
                                                estRows = sr, estCost = scost}}
                           in
-                            JtLeaf rel
+                            (JtLeaf rel, leafStars rel)
                           end
                       | _ =>
                           let
@@ -3576,7 +4091,7 @@ struct
                                         indexedBy = indexedBy, notIndexed = notIndexed,
                                         vtabArgs = Option.getOpt (args, [])}}
                                 in
-                                  JtLeaf rel
+                                  (JtLeaf rel, leafStars rel)
                                 end
                             | NONE =>
                                 (* 3. View? *)
@@ -3597,13 +4112,14 @@ struct
                                          val effAlias = Option.getOpt (alias, #name vw)
                                          val renamed =
                                            renameSubqueryCols (opCols subOp, SOME effAlias, #colNames vw)
+                                         val subOp' = retagSubqueryOp (subOp, renamed)
                                          val rel : rel_entry =
                                            {relId = freshId (), alias = SOME effAlias,
                                             origName = SOME (#name vw), cols = renamed,
-                                            source = SrcOp {alias = SOME effAlias, subOp = subOp,
+                                            source = SrcOp {alias = SOME effAlias, subOp = subOp',
                                                             estRows = sr, estCost = scost}}
                                        in
-                                         JtLeaf rel
+                                         (JtLeaf rel, leafStars rel)
                                        end
                                  | NONE =>
                                      (* 4. Eponymous virtual table? (like json_each/json_tree) *)
@@ -3638,7 +4154,7 @@ struct
                                                     indexedBy = indexedBy, notIndexed = notIndexed,
                                                     vtabArgs = Option.getOpt (args, [])}}
                                             in
-                                              JtLeaf rel
+                                              (JtLeaf rel, leafStars rel)
                                             end
                                           else raise PlanError ("no such table: " ^ name)
                                       | NONE => raise PlanError ("no such table: " ^ name)))
@@ -3649,49 +4165,145 @@ struct
                       val (subOp, sr, scost) = planSelectInternal (ctx, statsMap, effScope, query)
                       val effAlias = Option.getOpt (alias, "_sub")
                       val renamed = renameSubqueryCols (opCols subOp, SOME effAlias, NONE)
+                      val subOp' = retagSubqueryOp (subOp, renamed)
                       val rel : rel_entry =
                         {relId = freshId (), alias = alias, origName = NONE, cols = renamed,
-                         source = SrcOp {alias = alias, subOp = subOp, estRows = sr, estCost = scost}}
+                         source = SrcOp {alias = alias, subOp = subOp', estRows = sr, estCost = scost}}
                     in
-                      JtLeaf rel
+                      (JtLeaf rel, leafStars rel)
                     end
                 | Q.FromJoin {left, kind, natural, right, on, using} =>
                     let
-                      val lTree = buildJoinTree left
-                      val rTree = buildJoinTree right
-                      val lCols = visibleCols (List.concat (List.map #cols (collectTreeRels lTree)))
-                      val rCols = visibleCols (List.concat (List.map #cols (collectTreeRels rTree)))
+                      val (lTree, lStars) = buildJoinTree left
+                      val (rTree, rStars) = buildJoinTree right
                       val joinColsNames : string list =
                         if natural then
-                          List.mapPartial (fn (lc : out_col) =>
-                            if List.exists (fn (rc : out_col) => norm (#name lc) = norm (#name rc)) rCols then
-                              SOME (#name lc)
-                            else NONE) lCols
+                          let
+                            val (_, revNames) =
+                              List.foldl (fn ((_, lc : out_col), (seen, acc)) =>
+                                let val lk = norm (#name lc)
+                                in
+                                  if StringSet.member (seen, lk) then (seen, acc)
+                                  else if List.exists (fn (_, rc : out_col) => norm (#name rc) = lk) rStars then
+                                    (StringSet.add (seen, lk), #name lc :: acc)
+                                  else (seen, acc)
+                                end) (StringSet.empty, []) lStars
+                          in
+                            List.rev revNames
+                          end
                         else Option.getOpt (using, [])
                       val naturalOrUsingOn : Q.expr list =
                         List.map (fn cn =>
                           let
-                            val lcOpt = List.find (fn (c : out_col) => norm (#name c) = norm cn) lCols
-                            val rcOpt = List.find (fn (c : out_col) => norm (#name c) = norm cn) rCols
+                            val lcOpt = List.find (fn (_, c : out_col) => norm (#name c) = norm cn) lStars
+                            val rcOpt = List.find (fn (_, c : out_col) => norm (#name c) = norm cn) rStars
                           in
                             case (lcOpt, rcOpt) of
-                              (SOME lc, SOME rc) =>
-                                Q.EBinary (Q.OpEq,
-                                  Q.EColumn {schema = #schema lc, table = #table lc, column = #name lc},
-                                  Q.EColumn {schema = #schema rc, table = #table rc, column = #name rc})
+                              (SOME (le, _), SOME (re, _)) => Q.EBinary (Q.OpEq, le, re)
                             | _ => raise PlanError ("cannot join using column " ^ cn)
                           end) joinColsNames
                       val explicitOn =
                         case on of
                           NONE => []
                         | SOME oe => splitConjuncts oe
+                      val mergedStars =
+                        if List.null joinColsNames then lStars @ rStars
+                        else
+                          let
+                            val joinColSet =
+                              List.foldl (fn (cn, s) => StringSet.add (s, norm cn)) StringSet.empty joinColsNames
+                            val needCoalesce = (kind = Q.JoinRight orelse kind = Q.JoinFull)
+                            val lStars' =
+                              if not needCoalesce then lStars
+                              else
+                                List.map (fn (le, lc : out_col) =>
+                                  let val lk = norm (#name lc)
+                                  in
+                                    if StringSet.member (joinColSet, lk) then
+                                      case List.find (fn (_, rc : out_col) => norm (#name rc) = lk) rStars of
+                                        SOME (re, _) =>
+                                          (Q.ECall {name = "coalesce", distinct = false,
+                                                    args = [le, re], star = false,
+                                                    filter = NONE, over = NONE},
+                                           {schema = NONE, table = NONE, origTable = NONE,
+                                            name = #name lc, affinity = #affinity lc,
+                                            collation = #collation lc, isRowid = false,
+                                            hidden = false})
+                                      | NONE => (le, lc)
+                                    else (le, lc)
+                                  end) lStars
+                            val rStars' =
+                              List.filter (fn (_, rc : out_col) =>
+                                not (StringSet.member (joinColSet, norm (#name rc)))) rStars
+                          in
+                            lStars' @ rStars'
+                          end
                     in
-                      JtJoin {left = lTree, right = rTree, kind = kind,
-                              onPreds = naturalOrUsingOn @ explicitOn}
+                      (JtJoin {left = lTree, right = rTree, kind = kind,
+                               onPreds = naturalOrUsingOn @ explicitOn},
+                       mergedStars)
                     end
 
-              val (basePlan, baseEstRows, baseCost, scanCols, rawCols, ordSatisfiedByScan) =
+              val (jtOpt, allRels, rawCols, starItems) =
                 case from of
+                  NONE => (NONE, [], [], [])
+                | SOME tr =>
+                    let
+                      val (jt, stars) = buildJoinTree tr
+                      val rels = collectTreeRels jt
+                      val rCols = List.concat (List.map #cols rels)
+                    in
+                      (SOME jt, rels, rCols, stars)
+                    end
+
+              val isAggFnOpt = #isAggFn effScope
+              val projPairsInit = expandResultColumnsWithStarItems (columns, starItems, rawCols, rawCols)
+              val projOutColsInit = List.map #2 projPairsInit
+              val nProjInit64 = Int64.fromInt (List.length projPairsInit)
+
+              fun resolveGroupByTerm (g : Q.expr) : Q.expr =
+                let
+                  val (base, explColl) = stripCollate g
+                  fun wrapColl e =
+                    case explColl of
+                      NONE => e
+                    | SOME c => Q.ECollate (e, c)
+                in
+                  case base of
+                    Q.ELiteral (SqliteValue.Int idx64) =>
+                      if idx64 >= 1 andalso idx64 <= nProjInit64 then
+                        let
+                          val idx = Int64.toInt idx64 - 1
+                          val (pe, _) = Option.valOf (SqliteUtil.listNthOpt (projPairsInit, idx))
+                        in
+                          if exprHasAggWith isAggFnOpt pe then
+                            raise PlanError "misuse of aggregate function in GROUP BY"
+                          else if exprHasWindow pe then
+                            raise PlanError "misuse of window function in GROUP BY"
+                          else wrapColl pe
+                        end
+                      else
+                        raise PlanError ("GROUP BY term out of range - should be between 1 and " ^
+                                         Int.toString (List.length projPairsInit))
+                  | Q.EColumn (cr as {schema = NONE, table = NONE, column = _}) =>
+                      (case resolveColInList (rawCols, cr) of
+                         SOME _ => g
+                       | NONE =>
+                           (case resolveColInList (projOutColsInit, cr) of
+                              SOME idx =>
+                                let val (pe, _) = Option.valOf (SqliteUtil.listNthOpt (projPairsInit, idx))
+                                in
+                                  if exprHasAggWith isAggFnOpt pe orelse exprHasWindow pe then g
+                                  else wrapColl pe
+                                end
+                            | NONE => g))
+                  | _ => g
+                end
+
+              val groupBy = List.map resolveGroupByTerm groupBy
+
+              val (basePlan, baseEstRows, baseCost, scanCols, ordSatisfiedByScan) =
+                case jtOpt of
                   NONE =>
                     let
                       val one = OneRow {cols = []}
@@ -3700,14 +4312,10 @@ struct
                           NONE => one
                         | SOME w => Filter {child = one, pred = w, cols = []}
                     in
-                      (filtered, 1.0, 1.0, [], [], true)
+                      (filtered, 1.0, 1.0, [], List.null topOrder)
                     end
-                | SOME tr =>
+                | SOME jt =>
                     let
-                      val jt = buildJoinTree tr
-                      val allRels = collectTreeRels jt
-                      val rawCols = List.concat (List.map #cols allRels)
-
                       fun collectJoinTreeExprs (t : join_tree) : Q.expr list =
                         case t of
                           JtLeaf rel =>
@@ -3717,10 +4325,22 @@ struct
                         | JtJoin {left, right, onPreds, ...} =>
                             onPreds @ collectJoinTreeExprs left @ collectJoinTreeExprs right
 
+                      fun frameBoundExprs (b : Q.frame_bound) : Q.expr list =
+                        case b of
+                          Q.Preceding x => [x]
+                        | Q.Following x => [x]
+                        | _ => []
+
                       (* Determine needed table column indices for covering index detection *)
                       val winScopeExprs =
-                        List.concat (List.map (fn (_, Q.WindowSpec {partitionBy, orderBy = wOrd, ...}) =>
-                          partitionBy @ List.map (fn Q.OrderTerm {expr, ...} => expr) wOrd) windows)
+                        List.concat (List.map (fn (_, Q.WindowSpec {partitionBy, orderBy = wOrd, frame, ...}) =>
+                          partitionBy @
+                          List.map (fn Q.OrderTerm {expr, ...} => expr) wOrd @
+                          (case frame of
+                             NONE => []
+                           | SOME {start, finish, ...} =>
+                               frameBoundExprs start @
+                               (case finish of NONE => [] | SOME f => frameBoundExprs f))) windows)
                       val allNeededExprs =
                         collectJoinTreeExprs jt @
                         (case whereExpr of NONE => [] | SOME w => [w]) @
@@ -3732,28 +4352,12 @@ struct
                           case rc of Q.ResExpr (e, _) => [e] | _ => []) columns))
                       val allNeededRefs =
                         List.concat (List.map (fn ex => exprColRefsWithCat (SOME (#catalog ctx), ex)) allNeededExprs)
-                      val neededByRel : int list =
-                        let
-                          val hasStar =
-                            List.exists (fn rc =>
-                              case rc of Q.ResAll => true | Q.ResTableAll _ => true | _ => false) columns
-                        in
-                          if hasStar then [~999] (* sentinel: all columns needed *)
-                          else
-                            let
-                              val idxs = ref []
-                            in
-                              List.app (fn cr =>
-                                List.app (fn (rel : rel_entry) =>
-                                  case #source rel of
-                                    SrcBase {table, ...} =>
-                                      (case resolveTableColIdx (rel, table, Q.EColumn cr) of
-                                         (SOME ci, _) => idxs := ci :: !idxs
-                                       | _ => ())
-                                  | _ => ()) allRels) allNeededRefs;
-                              !idxs
-                            end
-                        end
+                      val hasGlobalStar =
+                        List.exists (fn rc => case rc of Q.ResAll => true | _ => false) columns
+                      val tableStarSet =
+                        List.foldl (fn (rc, s) =>
+                          case rc of Q.ResTableAll t => StringSet.add (s, norm t) | _ => s)
+                          StringSet.empty columns
 
                       fun neededForRelId (rid : int) : int list =
                         case List.find (fn (r : rel_entry) => #relId r = rid) allRels of
@@ -3761,21 +4365,27 @@ struct
                         | SOME rel =>
                             case #source rel of
                               SrcBase {table, ...} =>
-                                if List.exists (fn x => x = ~999) neededByRel then
-                                  List.tabulate (List.length (#columns table), fn i => i)
-                                else
-                                  let
-                                    val acc = ref []
-                                  in
-                                    List.app (fn cr =>
-                                      case resolveTableColIdx (rel, table, Q.EColumn cr) of
-                                        (SOME ci, _) => if ci >= 0 then acc := ci :: !acc else ()
-                                      | _ => ()) allNeededRefs;
-                                    !acc
-                                  end
+                                let
+                                  val needsAll =
+                                    hasGlobalStar orelse
+                                    (case #alias rel of SOME a => StringSet.member (tableStarSet, norm a) | NONE => false) orelse
+                                    (case #origName rel of SOME n => StringSet.member (tableStarSet, norm n) | NONE => false)
+                                in
+                                  if needsAll then
+                                    List.tabulate (List.length (#columns table), fn i => i)
+                                  else
+                                    let
+                                      val acc = ref []
+                                    in
+                                      List.app (fn cr =>
+                                        case resolveTableColIdx (rel, table, Q.EColumn cr) of
+                                          (SOME ci, _) => if ci >= 0 then acc := ci :: !acc else ()
+                                        | _ => ()) allNeededRefs;
+                                      !acc
+                                    end
+                                end
                             | _ => []
 
-                      val isAggFnOpt = #isAggFn effScope
                       val hasWinAny =
                         List.exists (fn rc =>
                           case rc of Q.ResExpr (e, _) => exprHasWindow e | _ => false) columns orelse
@@ -3787,30 +4397,29 @@ struct
                           case rc of
                             Q.ResExpr (e, _) => exprHasAggWith isAggFnOpt e
                           | _ => false) columns
-              val preSortKeys =
-                if not isAggOrWin andalso not (List.null topOrder) then
-                  resolveOrderTerms (topOrder, [], rawCols)
-                else if not (List.null groupBy) andalso not hasWinAny
-                then
-                  List.map (fn g =>
-                    let
-                      val (base, explColl) = stripCollate g
-                      val coll =
-                        case explColl of
-                          SOME c => c
-                        | NONE =>
-                            (case base of
-                               Q.EColumn cr =>
-                                 (case resolveColInList (rawCols, cr) of
-                                    SOME i =>
-                                      Option.getOpt
-                                        (Option.mapPartial #collation (SqliteUtil.listNthOpt (rawCols, i)), "BINARY")
-                                  | NONE => "BINARY")
-                             | _ => "BINARY")
-                    in
-                      {expr = g, order = Q.Asc, nulls = NONE, collation = coll}
-                    end) groupBy
-                else []
+                      val preSortKeys =
+                        if not isAggOrWin andalso not (List.null topOrder) then
+                          resolveOrderForScan (topOrder, projPairsInit, rawCols)
+                        else if not (List.null groupBy) andalso not hasWinAny then
+                          List.map (fn g =>
+                            let
+                              val (base, explColl) = stripCollate g
+                              val coll =
+                                case explColl of
+                                  SOME c => c
+                                | NONE =>
+                                    (case base of
+                                       Q.EColumn cr =>
+                                         (case resolveColInList (rawCols, cr) of
+                                            SOME i =>
+                                              Option.getOpt
+                                                (Option.mapPartial #collation (SqliteUtil.listNthOpt (rawCols, i)), "BINARY")
+                                          | NONE => "BINARY")
+                                     | _ => "BINARY")
+                            in
+                              {expr = g, order = Q.Asc, nulls = NONE, collation = coll}
+                            end) groupBy
+                        else []
 
                       val wPreds = case whereExpr of NONE => [] | SOME w => splitConjuncts w
                       val joined = planJoinTree
@@ -3819,11 +4428,10 @@ struct
                          orderTerms = preSortKeys}
                     in
                       (#planOp joined, #estRows joined, #cost joined,
-                       opCols (#planOp joined), rawCols, #orderSatisfied joined)
+                       opCols (#planOp joined), #orderSatisfied joined)
                     end
 
               (* 3. Check aggregates / GROUP BY / HAVING / WINDOW / ORDER BY *)
-              val isAggFnOpt = #isAggFn effScope
               val hasAggInCols =
                 List.exists (fn rc =>
                   case rc of Q.ResExpr (e, _) => exprHasAggWith isAggFnOpt e | _ => false) columns
@@ -3887,10 +4495,10 @@ struct
                     | _ => NONE
                   end
 
-              val (postAggOp, postAggCols, aggRows, aggOrdSat, sortKeysPreOpt) =
+              val (postAggOp, postAggCols, aggRows, aggOrdSat, sortPlanOpt) =
                 if isAgg then
                   let
-                    val projPairs = expandResultColumnsWithStar (columns, rawCols, scanCols)
+                    val projPairs = expandResultColumnsWithStarItems (columns, starItems, rawCols, scanCols)
                     val aggsRev = ref []
                     val aggCounter = ref 0
                     val havingRewritten =
@@ -3921,54 +4529,13 @@ struct
                     val projRewritten =
                       List.map (fn (e, c) => (extractAggsAndRewriteWith (isAggFnOpt, e, aggsRev, aggCounter), c)) projPairs
                     val outCols = List.map #2 projRewritten
-                    val rawSortKeys =
-                      if List.null topOrder then []
-                      else resolveOrderTerms (topOrder, outCols, scanCols)
-                    val rewrittenSortKeys =
-                      List.map (fn sk : sort_key =>
-                        {expr = extractAggsAndRewriteWith (isAggFnOpt, #expr sk, aggsRev, aggCounter),
-                         order = #order sk,
-                         nulls = #nulls sk,
-                         collation = #collation sk}) rawSortKeys
-                    val aggSpecs = List.rev (!aggsRev)
-                    val (rewrittenSortKeys', extraOrderPairs) =
-                      if List.null rewrittenSortKeys then ([], [])
+                    val (allProjRewritten, allOutCols, sortKeys, needRename) =
+                      if List.null topOrder then (projRewritten, outCols, [], false)
                       else
-                        let
-                          val visNames = List.map (fn c => norm (#name c)) outCols
-                          fun needsExtra (sk : sort_key) =
-                            case #expr sk of
-                              Q.EColumn {table = NONE, column, ...} =>
-                                not (List.exists (fn vn => vn = norm column) visNames)
-                            | _ => true
-                          val cnt = ref 0
-                          fun proc (sk : sort_key) =
-                            if not (needsExtra sk) then (sk, NONE)
-                            else
-                              let
-                                val nm = "__ord_" ^ Int.toString (!cnt)
-                                val () = cnt := !cnt + 1
-                                val sk' : sort_key =
-                                  {expr = Q.EColumn {schema = NONE, table = NONE, column = nm},
-                                   order = #order sk,
-                                   nulls = #nulls sk,
-                                   collation = #collation sk}
-                                val colDef : out_col =
-                                  {schema = NONE, table = NONE, origTable = NONE,
-                                   name = nm, affinity = NONE,
-                                   collation = SOME (#collation sk),
-                                   isRowid = false, hidden = true}
-                              in
-                                (sk', SOME (#expr sk, colDef))
-                              end
-                          val processed = List.map proc rewrittenSortKeys
-                        in
-                          (List.map #1 processed, List.mapPartial #2 processed)
-                        end
-                    val allProjRewritten =
-                      if List.null extraOrderPairs then projRewritten
-                      else projRewritten @ extraOrderPairs
-                    val allOutCols = List.map #2 allProjRewritten
+                        planOrderPost
+                          (topOrder, projRewritten, scanCols,
+                           fn ex => extractAggsAndRewriteWith (isAggFnOpt, ex, aggsRev, aggCounter))
+                    val aggSpecs = List.rev (!aggsRev)
                     val (aggPostExprs, aggOutCols) =
                       if not hasWin then (allProjRewritten, allOutCols)
                       else
@@ -4045,52 +4612,16 @@ struct
                         aggOp
                   in
                     (finalAggOrWinOp, outCols, Real.max (1.0, baseEstRows * 0.2), false,
-                     if List.null rewrittenSortKeys' then NONE else SOME (rewrittenSortKeys', allOutCols))
+                     if List.null sortKeys then NONE else SOME (sortKeys, allOutCols, needRename))
                   end
                 else
                   let
-                    val projPairs = expandResultColumnsWithStar (columns, rawCols, scanCols)
+                    val projPairs = expandResultColumnsWithStarItems (columns, starItems, rawCols, scanCols)
                     val outCols = List.map #2 projPairs
-                    val rawSortKeys =
-                      if List.null topOrder then []
-                      else resolveOrderTerms (topOrder, outCols, scanCols)
-                    val (rawSortKeys', extraOrderPairs) =
-                      if distinct orelse List.null rawSortKeys orelse ordSatisfiedByScan then
-                        (rawSortKeys, [])
-                      else
-                        let
-                          val outNames = List.map (fn c => norm (#name c)) outCols
-                          fun needsExtra (sk : sort_key) =
-                            case #expr sk of
-                              Q.EColumn {schema = NONE, table = NONE, column} =>
-                                not (List.exists (fn vn => vn = norm column) outNames)
-                            | _ => true
-                          val cnt = ref 0
-                          fun proc (sk : sort_key) =
-                            if not (needsExtra sk) then (sk, NONE)
-                            else
-                              let
-                                val nm = "__ord_" ^ Int.toString (!cnt)
-                                val () = cnt := !cnt + 1
-                                val sk' : sort_key =
-                                  {expr = Q.EColumn {schema = NONE, table = NONE, column = nm},
-                                   order = #order sk,
-                                   nulls = #nulls sk,
-                                   collation = #collation sk}
-                                val colDef : out_col =
-                                  {schema = NONE, table = NONE, origTable = NONE,
-                                   name = nm, affinity = NONE,
-                                   collation = SOME (#collation sk),
-                                   isRowid = false, hidden = true}
-                              in
-                                (sk', SOME (#expr sk, colDef))
-                              end
-                          val processed = List.map proc rawSortKeys
-                        in
-                          (List.map #1 processed, List.mapPartial #2 processed)
-                        end
-                    val allPairs = projPairs @ extraOrderPairs
-                    val allOutCols = List.map #2 allPairs
+                    val willSort = not (List.null topOrder) andalso (not ordSatisfiedByScan orelse distinct)
+                    val (allPairs, allOutCols, sortKeys, needRename) =
+                      if not willSort then (projPairs, outCols, [], false)
+                      else planOrderPost (topOrder, projPairs, scanCols, fn ex => ex)
                     val opNode =
                       if hasWin then
                         WindowEval {child = basePlan, specs = windows, exprs = allPairs, cols = allOutCols}
@@ -4098,57 +4629,70 @@ struct
                         Project {child = basePlan, exprs = allPairs, cols = allOutCols}
                   in
                     (opNode, outCols, baseEstRows, ordSatisfiedByScan,
-                     if List.null rawSortKeys' then NONE else SOME (rawSortKeys', allOutCols))
+                     if not willSort then NONE else SOME (sortKeys, allOutCols, needRename))
                   end
 
-              (* 4. DISTINCT *)
-              val postDistinctOp =
-                if distinct then Distinct {child = postAggOp, cols = postAggCols}
-                else postAggOp
-
-              (* 5. ORDER BY & LIMIT/OFFSET (if top-level single core) *)
-              fun trimHiddenIfNeeded (node : phys_op, fullCols : out_col list) : phys_op =
-                if List.length fullCols = List.length postAggCols then node
+              (* 4. DISTINCT, ORDER BY & LIMIT/OFFSET (if top-level single core) *)
+              fun trimToPostAgg (node : phys_op, needRename : bool) : phys_op =
+                if not needRename then node
                 else
                   let
-                    val trimPairs =
-                      List.map (fn (c : out_col) =>
-                        (Q.EColumn {schema = #schema c, table = #table c, column = #name c}, c)) postAggCols
+                    fun mkPairs (cs, i, acc) =
+                      case cs of
+                        [] => List.rev acc
+                      | c :: rest =>
+                          mkPairs (rest, i + 1,
+                            (Q.EColumn {schema = NONE, table = NONE, column = "__p_" ^ Int.toString i}, c) :: acc)
                   in
-                    Project {child = node, exprs = trimPairs, cols = postAggCols}
+                    Project {child = node, exprs = mkPairs (postAggCols, 0, []), cols = postAggCols}
                   end
 
+              fun wrapLimit (node : phys_op) : phys_op =
+                case topLimit of
+                  NONE => node
+                | SOME {count, offset} =>
+                    LimitOffset {child = node, limitExpr = count, offsetExpr = offset, cols = postAggCols}
+
               val finalCoreOp =
-                case sortKeysPreOpt of
+                case sortPlanOpt of
                   NONE =>
-                    (case topLimit of
-                       NONE => postDistinctOp
-                     | SOME {count, offset} =>
-                         LimitOffset {child = postDistinctOp, limitExpr = count,
-                                      offsetExpr = offset, cols = postAggCols})
-                | SOME (sortKeys, fullCols) =>
                     let
-                      val needSort = not aggOrdSat orelse distinct
+                      val dOp =
+                        if distinct then Distinct {child = postAggOp, cols = postAggCols}
+                        else postAggOp
                     in
-                      if not needSort then
-                        case topLimit of
-                          NONE => postDistinctOp
-                        | SOME {count, offset} =>
-                            LimitOffset {child = postDistinctOp, limitExpr = count,
-                                         offsetExpr = offset, cols = postAggCols}
-                      else
-                        let
-                          val sortedOp =
-                            case topLimit of
-                              NONE => Sort {child = postDistinctOp, keys = sortKeys, cols = fullCols}
-                            | SOME {count, offset} =>
-                                TopN {child = postDistinctOp, keys = sortKeys,
-                                      limitExpr = count, offsetExpr = offset, cols = fullCols}
-                        in
-                          if distinct then sortedOp
-                          else trimHiddenIfNeeded (sortedOp, fullCols)
-                        end
+                      wrapLimit dOp
                     end
+                | SOME (sortKeys, fullCols, needRename) =>
+                    if distinct andalso needRename then
+                      let
+                        val sortedOp = Sort {child = postAggOp, keys = sortKeys, cols = fullCols}
+                        val trimmedOp = trimToPostAgg (sortedOp, true)
+                        val distOp = Distinct {child = trimmedOp, cols = postAggCols}
+                      in
+                        wrapLimit distOp
+                      end
+                    else if distinct then
+                      let
+                        val distOp = Distinct {child = postAggOp, cols = postAggCols}
+                      in
+                        case topLimit of
+                          NONE => Sort {child = distOp, keys = sortKeys, cols = postAggCols}
+                        | SOME {count, offset} =>
+                            TopN {child = distOp, keys = sortKeys,
+                                  limitExpr = count, offsetExpr = offset, cols = postAggCols}
+                      end
+                    else
+                      let
+                        val sortedOp =
+                          case topLimit of
+                            NONE => Sort {child = postAggOp, keys = sortKeys, cols = fullCols}
+                          | SOME {count, offset} =>
+                              TopN {child = postAggOp, keys = sortKeys,
+                                    limitExpr = count, offsetExpr = offset, cols = fullCols}
+                      in
+                        trimToPostAgg (sortedOp, needRename)
+                      end
             in
               (finalCoreOp, aggRows, baseCost, aggOrdSat)
             end

@@ -722,13 +722,244 @@ struct
         #name (SBK.currentBackend ()) = #name SBK.pureBackend)
     end
 
+  fun testDirectEdgeCasesAndRegressions () =
+    let
+      (* 1. 0x0 and 1x1 matrices across all 5 direct solver modules *)
+      val e00 = SM.empty D.f64 (0, 0)
+      val b0 = T.zeros D.f64 [0]
+      val s11 = SM.fromTriplets D.f64 {rows = 1, cols = 1, entries = [(0, 0, 4.0)]}
+      val b1 = T.fromList D.f64 ([1], [8.0])
+
+      val xC0 = SC.solve SC.defaultOptions (e00, b0)
+      val xL0 = SL.solve SL.defaultOptions (e00, b0)
+      val xU0 = SLU.solve SLU.defaultOptions (e00, b0)
+      val xQ0 = SQR.solveLeastSquares SQR.defaultOptions (e00, b0)
+      val xQm0 = SQR.solveMinNorm SQR.defaultOptions (e00, b0)
+      val xD0 = SD.solve SD.defaultOptions (e00, b0)
+
+      val xC1 = SC.solve SC.defaultOptions (s11, b1)
+      val xL1 = SL.solve SL.defaultOptions (s11, b1)
+      val xU1 = SLU.solve SLU.defaultOptions (s11, b1)
+      val xQ1 = SQR.solveLeastSquares SQR.defaultOptions (s11, b1)
+      val xQm1 = SQR.solveMinNorm SQR.defaultOptions (s11, b1)
+      val xD1 = SD.solve SD.defaultOptions (s11, b1)
+
+      (* 2. Supernodal SparseChol cholUpdate & cholDowndate (81x81 F64 & C128) *)
+      val grid81 = makeGridSpd 9
+      val b81 = #1 (Tensor.randUniform {low = ~1.0, high = 1.0} [81] (Random.fromSeed 0w303))
+      val w81 = T.fromList D.f64 ([81], List.tabulate (81, fn i => if i mod 4 = 0 then 0.3 else 0.0))
+      val optsSup = {
+        ordering = SO.Amd, supernodal = true, relaxMerge = 4,
+        refineSteps = 1, limits = SLIM.default
+      }
+      val facSup81 = SC.factorize (SC.analyze optsSup grid81, grid81)
+      val facSupUp = SC.cholUpdate (facSup81, w81)
+      val xSupUp = SC.solveVec (facSupUp, b81)
+      val wDotX = B.dot (w81, xSupUp)
+      val axUp = T.map2 D.f64 op + (SM.matVec (grid81, xSupUp), T.map D.f64 (fn wi => wi * wDotX) w81)
+      val resSupUp = B.nrm2 (T.map2 D.f64 op - (axUp, b81)) / (SM.normFro grid81 * B.nrm2 xSupUp + B.nrm2 b81)
+      val facSupDn = SC.cholDowndate (facSupUp, w81)
+      val xSupDn = SC.solveVec (facSupDn, b81)
+
+      (* 3. Near-singular Chambers mixed stable cholDowndate (1 - ||L^-1 w||^2 = 1e-10) *)
+      val aNear = SM.fromTriplets D.f64 {
+        rows = 3, cols = 3,
+        entries = [(0, 0, 4.0), (0, 1, 1.0), (1, 0, 1.0), (1, 1, 4.0), (1, 2, 1.0), (2, 1, 1.0), (2, 2, 4.0)]
+      }
+      val lNearDense = L.cholesky {uplo = L.Lower} (SM.toTensor aNear)
+      val zNear = T.fromList D.f64 ([3, 1], [Math.sqrt (1.0 - 1.0e~10), 1.0e~7, 1.0e~7])
+      val wNearCol = B.matmul (lNearDense, zNear)
+      val wNear = T.reshape (wNearCol, [3])
+      val aNearTarget = SM.fromTensor {tol = 0.0}
+        (T.map2 D.f64 op - (SM.toTensor aNear, B.matmul (wNearCol, T.reshape (wNear, [1, 3]))))
+      val b3Near = T.fromList D.f64 ([3], [1.0, ~2.0, 3.0])
+      val facNear = SC.factorize (SC.analyze SC.defaultOptions aNear, aNear)
+      val facNearDn = SC.cholDowndate (facNear, wNear)
+      val xNearDn = SC.solveVec (facNearDn, b3Near)
+
+      (* 4. Extreme-scale Chol update/downdate (no d*d + u*u overflow/underflow) *)
+      val aHi = SM.fromTriplets D.f64 {rows = 2, cols = 2, entries = [(0, 0, 2.0e307), (1, 1, 2.0e307)]}
+      val wHi = T.fromList D.f64 ([2], [1.4e154, 0.5e154])
+      val facHi = SC.factorize (SC.analyze SC.defaultOptions aHi, aHi)
+      val facHiUp = SC.cholUpdate (facHi, wHi)
+      val facHiDn = SC.cholDowndate (facHiUp, wHi)
+      val aLo = SM.fromTriplets D.f64 {rows = 2, cols = 2, entries = [(0, 0, 4.0e~300), (1, 1, 4.0e~300)]}
+      val wLo = T.fromList D.f64 ([2], [1.0e~150, 0.5e~150])
+      val facLo = SC.factorize (SC.analyze SC.defaultOptions aLo, aLo)
+      val facLoUp = SC.cholUpdate (facLo, wLo)
+      val facLoDn = SC.cholDowndate (facLoUp, wLo)
+
+      (* 5. Small-scale non-symmetric matrix rejected by Chol & Ldlt *)
+      val tinyUnsym = SM.fromTriplets D.f64 {
+        rows = 2, cols = 2,
+        entries = [(0, 0, 2.0e~15), (0, 1, 1.0e~15), (1, 1, 2.0e~15)]
+      }
+
+      (* 6. Extreme-scale LDLT Bunch-Kaufman (1e200 and 1e-200) + refineSteps = 2 *)
+      val indefHi = SM.fromTriplets D.f64 {
+        rows = 3, cols = 3,
+        entries = [
+          (0, 0, 1.0e200), (0, 1, 1.0e201), (1, 0, 1.0e201),
+          (1, 1, 1.0e200), (1, 2, 1.0e201), (2, 1, 1.0e201), (2, 2, 1.0e200)
+        ]
+      }
+      val indefLo = SM.fromTriplets D.f64 {
+        rows = 3, cols = 3,
+        entries = [
+          (0, 0, 1.0e~200), (0, 1, 1.0e~199), (1, 0, 1.0e~199),
+          (1, 1, 1.0e~200), (1, 2, 1.0e~199), (2, 1, 1.0e~199), (2, 2, 1.0e~200)
+        ]
+      }
+      val optsLdltRef2 = {
+        mode = SL.LdltIndefinite, ordering = SO.Natural,
+        pivTol = #pivTol SL.defaultOptions, refineSteps = 2, limits = SLIM.default
+      }
+      val facLdltHi = SL.factorize (SL.analyze optsLdltRef2 indefHi, indefHi)
+      val facLdltLo = SL.factorize (SL.analyze optsLdltRef2 indefLo, indefLo)
+      val inHi = SL.inertia facLdltHi
+      val inLo = SL.inertia facLdltLo
+      val xLdltHi = SL.solveVec (facLdltHi, T.fromList D.f64 ([3], [1.1e201, 2.1e201, 1.1e201]))
+      val xLdltLo = SL.solveVec (facLdltLo, T.fromList D.f64 ([3], [1.1e~199, 2.1e~199, 1.1e~199]))
+
+      (* 7. Extreme-scale LU with equilibration + btf = false, pivTol = 0.0 *)
+      val luExt = SM.fromTriplets D.f64 {
+        rows = 2, cols = 2,
+        entries = [(0, 0, 1.0e200), (0, 1, 1.0e199), (1, 0, 1.0e~201), (1, 1, 2.0e~200)]
+      }
+      val bLuExt = T.fromList D.f64 ([2], [1.1e200, 2.1e~200])
+      val xLuExt = SLU.solve SLU.defaultOptions (luExt, bLuExt)
+
+      (* 8. SparseQr: solveMinNorm with UserPerm of length n, underdetermined solve with gap pivot, C128 min-norm *)
+      val aUnder36 = SM.fromTriplets D.f64 {
+        rows = 3, cols = 6,
+        entries = [
+          (0, 0, 1.0), (0, 2, 2.0), (0, 4, ~1.0),
+          (1, 1, 3.0), (1, 2, ~1.0), (1, 5, 2.0),
+          (2, 0, ~1.0), (2, 3, 4.0), (2, 5, 1.0)
+        ]
+      }
+      val bUnder3 = T.fromList D.f64 ([3], [2.0, ~1.0, 3.0])
+      val optsQrUser = {
+        ordering = SO.UserPerm (Vector.fromList [5, 4, 3, 2, 1, 0]),
+        rankTol = NONE, limits = SLIM.default
+      }
+      val xMinUser = SQR.solveMinNorm optsQrUser (aUnder36, bUnder3)
+      val {solution = refMin36, ...} = L.lstsq {rcond = NONE} (SM.toTensor aUnder36, bUnder3)
+
+      val aGap = SM.fromTriplets D.f64 {
+        rows = 2, cols = 3,
+        entries = [(0, 0, 1.0), (0, 1, 2.0), (1, 2, 3.0)]
+      }
+      val bGap = T.fromList D.f64 ([2], [5.0, 9.0])
+      val facGap = SQR.factorize (SQR.analyze {ordering = SO.Natural, rankTol = NONE, limits = SLIM.default} aGap, aGap)
+      val xGap = SQR.solve (facGap, bGap)
+
+      val cUnder = SM.fromTriplets D.c128 {
+        rows = 2, cols = 4,
+        entries = [
+          (0, 0, {re = 1.0, im = 1.0}), (0, 2, {re = 2.0, im = ~1.0}),
+          (1, 1, {re = 0.0, im = 3.0}), (1, 3, {re = ~1.0, im = 2.0})
+        ]
+      }
+      val bcUnder = T.fromList D.c128 ([2], [{re = 1.0, im = 2.0}, {re = ~1.0, im = 1.0}])
+      val xcMin = SQR.solveMinNorm SQR.defaultOptions (cUnder, bcUnder)
+      val {solution = refCMin, ...} = L.lstsq {rcond = NONE} (SM.toTensor cUnder, bcUnder)
+
+      (* 9. SparseDirect Auto Chol->Ldlt fallback (pure & with failing backend hook) + Auto underdetermined *)
+      val symIndefPosDiag = SM.fromTriplets D.f64 {
+        rows = 2, cols = 2,
+        entries = [(0, 0, 1.0), (0, 1, 2.0), (1, 0, 2.0), (1, 1, 1.0)]
+      }
+      val b2Ind = T.fromList D.f64 ([2], [5.0, 4.0])
+      val xAutoFallback = SD.solve SD.defaultOptions (symIndefPosDiag, b2Ind)
+      val xAutoUnder = SD.solve SD.defaultOptions (aUnder36, bUnder3)
+
+      val mockFailChol : SBK.backend = {
+        name = "mock-npd-chol",
+        minNnz = 1,
+        minFlops = IntInf.fromInt 1,
+        spmvF64 = fn _ => NONE, spmmF64 = fn _ => NONE, spgemmF64 = fn _ => NONE,
+        cholSolveF64 = fn _ => E.fail (E.NotPositiveDefinite, "mock npd"),
+        luSolveF64 = fn _ => NONE,
+        qrSolveF64 = fn _ => NONE,
+        eigshF64 = fn _ => NONE, eigsF64 = fn _ => NONE
+      }
+      val xAutoHookFallback = SBK.withBackend mockFailChol (fn () =>
+        SD.solve SD.defaultOptions (symIndefPosDiag, b2Ind))
+
+      (* 10. Invalid SparseLimits (zero bound) & Ldlt maxDim/maxNnz enforcement *)
+      val zeroLim : SLIM.t = {
+        maxDim = 100, maxNnz = 100, maxFactorNnz = 0,
+        maxDenseBytes = IntInf.fromInt 1000, maxFormatBytes = IntInf.fromInt 1000,
+        maxTensorRank = 8, maxBlockSize = 16
+      }
+      val tightDimLim : SLIM.t = {
+        maxDim = 1, maxNnz = 100, maxFactorNnz = 100,
+        maxDenseBytes = IntInf.fromInt 1000, maxFormatBytes = IntInf.fromInt 1000,
+        maxTensorRank = 8, maxBlockSize = 16
+      }
+    in
+      check ("0x0 and 1x1 solves across Chol, Ldlt, Lu, Qr, Direct",
+        T.size xC0 = 0 andalso T.size xL0 = 0 andalso T.size xU0 = 0
+        andalso T.size xQ0 = 0 andalso T.size xQm0 = 0 andalso T.size xD0 = 0
+        andalso approx (1.0e~12, T.get (xC1, [0]), 2.0)
+        andalso approx (1.0e~12, T.get (xL1, [0]), 2.0)
+        andalso approx (1.0e~12, T.get (xU1, [0]), 2.0)
+        andalso approx (1.0e~12, T.get (xQ1, [0]), 2.0)
+        andalso approx (1.0e~12, T.get (xQm1, [0]), 2.0)
+        andalso approx (1.0e~12, T.get (xD1, [0]), 2.0));
+      check ("Supernodal 81x81 Chol cholUpdate & cholDowndate",
+        resSupUp < 1.0e~11
+        andalso relBackwardF64 (grid81, xSupDn, b81) < 1.0e~11);
+      check ("Near-singular Chambers mixed cholDowndate accuracy",
+        relBackwardF64 (aNearTarget, xNearDn, b3Near) < 1.0e~10);
+      check ("Extreme-scale 1e154 / 1e-150 Chol update & downdate finite",
+        Real.isFinite (SC.logdet facHiUp) andalso Real.isFinite (SC.logdet facHiDn)
+        andalso Real.isFinite (SC.logdet facLoUp) andalso Real.isFinite (SC.logdet facLoDn));
+      expectSparseErr ("Chol rejects small-scale non-symmetric matrix", E.NotSymmetric,
+        fn () => SC.analyze SC.defaultOptions tinyUnsym);
+      expectSparseErr ("Ldlt rejects small-scale non-symmetric matrix", E.NotSymmetric,
+        fn () => SL.analyze SL.defaultOptions tinyUnsym);
+      check ("Extreme-scale 1e200 / 1e-200 Ldlt Bunch-Kaufman inertia & solves",
+        #pos inHi = 2 andalso #neg inHi = 1 andalso #zero inHi = 0
+        andalso #pos inLo = 2 andalso #neg inLo = 1 andalso #zero inLo = 0
+        andalso T.item (T.all {axes = NONE, keepdims = false} (T.isFinite xLdltHi))
+        andalso T.item (T.all {axes = NONE, keepdims = false} (T.isFinite xLdltLo))
+        andalso approx (1.0e~10, T.get (xLdltHi, [1]), 1.0)
+        andalso approx (1.0e~10, T.get (xLdltLo, [1]), 1.0));
+      check ("Extreme-scale LU equilibrated solve",
+        approx (1.0e~11, T.get (xLuExt, [0]), 1.0)
+        andalso approx (1.0e~11, T.get (xLuExt, [1]), 1.0));
+      check ("QR solveMinNorm UserPerm, gap-pivot underdetermined solve, C128 min-norm",
+        T.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (xMinUser, refMin36)
+        andalso relBackwardF64 (aGap, xGap, bGap) < 1.0e~12
+        andalso T.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (xcMin, refCMin));
+      check ("SparseDirect Auto Chol->Ldlt fallback (pure & hook) + underdetermined",
+        relBackwardF64 (symIndefPosDiag, xAutoFallback, b2Ind) < 1.0e~12
+        andalso relBackwardF64 (symIndefPosDiag, xAutoHookFallback, b2Ind) < 1.0e~12
+        andalso relBackwardF64 (aUnder36, xAutoUnder, bUnder3) < 1.0e~12);
+      expectSparseErr ("Chol rejects invalid zero maxFactorNnz", E.InvalidOption,
+        fn () => SC.analyze {ordering = SO.Amd, supernodal = true, relaxMerge = 4, refineSteps = 0, limits = zeroLim} s11);
+      expectSparseErr ("Ldlt rejects invalid zero maxFactorNnz", E.InvalidOption,
+        fn () => SL.analyze {mode = SL.LdltIndefinite, ordering = SO.Amd, pivTol = 0.5, refineSteps = 0, limits = zeroLim} s11);
+      expectSparseErr ("Ldlt enforces maxDim LimitExceeded", E.LimitExceeded,
+        fn () => SL.analyze {mode = SL.LdltIndefinite, ordering = SO.Amd, pivTol = 0.5, refineSteps = 0, limits = tightDimLim} symIndefPosDiag);
+      expectSparseErr ("Lu rejects invalid zero maxFactorNnz", E.InvalidOption,
+        fn () => SLU.analyze {ordering = SO.Colamd, btf = true, equilibrate = false, pivTol = 0.1, refineSteps = 0, limits = zeroLim} s11);
+      expectSparseErr ("Qr rejects invalid zero maxFactorNnz", E.InvalidOption,
+        fn () => SQR.analyze {ordering = SO.Colamd, rankTol = NONE, limits = zeroLim} s11);
+      expectSparseErr ("Direct rejects invalid zero maxFactorNnz", E.InvalidOption,
+        fn () => SD.factorize {method = SD.Auto, ordering = SO.Amd, btf = true, equilibrate = true, pivTol = 0.1, refineSteps = 0, limits = zeroLim} s11)
+    end
+
   val tests =
     Test.describe "sparse/direct_solvers"
       [Test.it "sparse-chol" testSparseChol,
        Test.it "sparse-ldlt" testSparseLdlt,
        Test.it "sparse-lu" testSparseLu,
        Test.it "sparse-qr" testSparseQr,
-       Test.it "sparse-direct-and-backend-hooks" testSparseDirectAndBackendHooks]
+       Test.it "sparse-direct-and-backend-hooks" testSparseDirectAndBackendHooks,
+       Test.it "direct-edge-cases-and-regressions" testDirectEdgeCasesAndRegressions]
 end
 
 structure SparseDirectSolversTestsMain =

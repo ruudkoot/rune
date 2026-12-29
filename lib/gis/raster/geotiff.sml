@@ -176,6 +176,11 @@ struct
 
   fun readDoublesTag (order : Tiff.byte_order, rt : Tiff.raw_tag) : real list =
     let
+      val () =
+        if #fieldType rt <> 12 then
+          E.failDetail (E.FormatError, "expected TIFF DOUBLE field type (12)",
+            Int.toString (#fieldType rt))
+        else ()
       val bv = #bytes rt
       val nBytes = Word8Vector.length bv
       val maxCnt = nBytes div 8
@@ -215,7 +220,7 @@ struct
 
   fun fmtReal (x : real) : string =
     let
-      val y = if Real.abs x < 1.0e~15 then 0.0 else x
+      val y = if Real.== (x, 0.0) then 0.0 else x
       val s = Real.fmt (StringCvt.GEN (SOME 15)) y
       val s1 = String.map (fn #"~" => #"-" | c => c) s
     in
@@ -228,16 +233,17 @@ struct
       val trimmed = Ascii.trim s
       val low = Ascii.toLower trimmed
     in
-      if low = "nan" then SOME (0.0 / 0.0)
+      if String.size trimmed = 0 orelse CharVector.exists (fn c => c = #"~") trimmed then NONE
+      else if low = "nan" orelse low = "+nan" orelse low = "-nan" then SOME (0.0 / 0.0)
+      else if low = "inf" orelse low = "+inf" orelse low = "infinity" orelse low = "+infinity" then
+        SOME Real.posInf
+      else if low = "-inf" orelse low = "-infinity" then
+        SOME Real.negInf
       else
-        let
-          val norm = String.map (fn #"-" => #"~" | c => c) trimmed
-        in
-          case Real.scan Substring.getc (Substring.full norm) of
-            SOME (v, rest) =>
-              if Substring.isEmpty rest then SOME v else NONE
-          | NONE => NONE
-        end
+        case Real.scan Substring.getc (Substring.full trimmed) of
+          SOME (v, rest) =>
+            if Substring.isEmpty rest andalso Real.isFinite v then SOME v else NONE
+        | NONE => NONE
     end
 
   (* ---- GeoKey directory decoder / encoder ---- *)
@@ -247,6 +253,10 @@ struct
       NONE => []
     | SOME dirTag =>
         let
+          val () =
+            if #fieldType dirTag <> 3 then
+              E.fail (E.FormatError, "GeoKeyDirectoryTag must have TIFF SHORT type")
+            else ()
           val bv = #bytes dirTag
           val byteLen = Word8Vector.length bv
           val () =
@@ -269,6 +279,10 @@ struct
               NONE => Vector.fromList []
             | SOME dt =>
                 let
+                  val () =
+                    if #fieldType dt <> 12 then
+                      E.fail (E.FormatError, "GeoDoubleParamsTag must have TIFF DOUBLE type")
+                    else ()
                   val dbv = #bytes dt
                   val dlen = Word8Vector.length dbv
                   val () =
@@ -283,6 +297,10 @@ struct
               NONE => ""
             | SOME at =>
                 let
+                  val () =
+                    if #fieldType at <> 2 then
+                      E.fail (E.FormatError, "GeoAsciiParamsTag must have TIFF ASCII type")
+                    else ()
                   val abv = #bytes at
                   val alen = Word8Vector.length abv
                   val () =
@@ -352,29 +370,47 @@ struct
         val shortsRev : int list ref = ref [numKeys, 0, 1, 1]
         fun pushShorts xs = List.app (fn x => shortsRev := x :: !shortsRev) xs
         fun addKey ({keyId, value} : geokey) =
-          case value of
-            GkShort v => pushShorts [keyId, 0, 1, v]
-          | GkDoubles [] => pushShorts [keyId, tagGeoDoubleParams, 0, !dblIdx]
-          | GkDoubles ds =>
-              let
-                val off = !dblIdx
-                val cnt = List.length ds
-              in
-                List.app (fn d => dblRev := d :: !dblRev) ds;
-                dblIdx := off + cnt;
-                pushShorts [keyId, tagGeoDoubleParams, cnt, off]
-              end
-          | GkAscii s =>
-              let
-                val off = !ascIdx
-                val clean = String.map (fn #"|" => #"/" | #"\000" => #" " | c => c) s
-                val entry = clean ^ "|"
-                val cnt = String.size entry
-              in
-                CharBuf.pushString (ascBuf, entry);
-                ascIdx := off + cnt;
-                pushShorts [keyId, tagGeoAsciiParams, cnt, off]
-              end
+          let
+            val () =
+              if keyId < 0 orelse keyId > 65535 then
+                E.fail (E.FormatError, "GeoKey ID out of 16-bit range")
+              else ()
+          in
+            case value of
+              GkShort v =>
+                if v < 0 orelse v > 65535 then
+                  E.fail (E.FormatError, "GeoKey SHORT value out of 16-bit range")
+                else pushShorts [keyId, 0, 1, v]
+            | GkDoubles [] => pushShorts [keyId, tagGeoDoubleParams, 0, !dblIdx]
+            | GkDoubles ds =>
+                let
+                  val off = !dblIdx
+                  val cnt = List.length ds
+                  val () =
+                    if off + cnt > 65535 then
+                      E.fail (E.LimitExceeded, "GeoDoubleParams exceeds 16-bit index limit")
+                    else ()
+                in
+                  List.app (fn d => dblRev := d :: !dblRev) ds;
+                  dblIdx := off + cnt;
+                  pushShorts [keyId, tagGeoDoubleParams, cnt, off]
+                end
+            | GkAscii s =>
+                let
+                  val off = !ascIdx
+                  val clean = String.map (fn #"|" => #"/" | #"\000" => #" " | c => c) s
+                  val entry = clean ^ "|"
+                  val cnt = String.size entry
+                  val () =
+                    if off + cnt > 65535 then
+                      E.fail (E.LimitExceeded, "GeoAsciiParams exceeds 16-bit index limit")
+                    else ()
+                in
+                  CharBuf.pushString (ascBuf, entry);
+                  ascIdx := off + cnt;
+                  pushShorts [keyId, tagGeoAsciiParams, cnt, off]
+                end
+          end
         val () = List.app addKey sorted
         val dirTag = makeShortTag (order, tagGeoKeyDirectory, List.rev (!shortsRev))
         val dblTagOpt =
@@ -675,33 +711,45 @@ struct
               keyDouble (keys, gkGeogInvFlattening),
               keyDouble (keys, gkGeogSemiMinorAxis)) of
           (SOME a, SOME invF, _) =>
-            if a > 0.0 andalso (Real.== (invF, 0.0) orelse invF >= 1.0) then
+            if Real.isFinite a andalso Real.isFinite invF
+               andalso a > 0.0 andalso (Real.== (invF, 0.0) orelse invF >= 1.0)
+            then
               D.customEllipsoid {name = #name (#ellipsoid baseDatum), a = a, invF = invF}
-            else #ellipsoid baseDatum
+            else E.fail (E.InvalidCrs, "invalid GeoKey ellipsoid semi-major axis or inverse flattening")
         | (SOME a, NONE, SOME b) =>
-            if a > 0.0 andalso b > 0.0 andalso b <= a then
+            if Real.isFinite a andalso Real.isFinite b andalso a > 0.0 andalso b > 0.0 andalso b <= a then
               let
                 val invF = if Real.== (a, b) then 0.0 else a / (a - b)
               in
-                D.customEllipsoid {name = #name (#ellipsoid baseDatum), a = a, invF = invF}
+                if Real.isFinite invF then
+                  D.customEllipsoid {name = #name (#ellipsoid baseDatum), a = a, invF = invF}
+                else E.fail (E.InvalidCrs, "invalid GeoKey ellipsoid flattening")
               end
-            else #ellipsoid baseDatum
+            else E.fail (E.InvalidCrs, "invalid GeoKey ellipsoid axes")
         | _ =>
             (case keyShort (keys, gkGeogEllipsoid) of
                SOME ec => Option.getOpt (epsgToEllipsoid ec, #ellipsoid baseDatum)
              | NONE => #ellipsoid baseDatum)
       val pm =
         case keyDouble (keys, gkGeogPrimeMeridianLong) of
-          SOME lon => {name = "CustomPM", lonDeg = lon, epsg = NONE}
+          SOME lon =>
+            if Real.isFinite lon andalso Real.abs lon <= 360.0 then
+              {name = "CustomPM", lonDeg = lon, epsg = NONE}
+            else E.fail (E.InvalidCrs, "invalid GeoKey prime meridian longitude")
         | NONE =>
             (case keyShort (keys, gkGeogPrimeMeridian) of
                SOME pc => Option.getOpt (epsgToPrimeMeridian pc, #primeMeridian baseDatum)
              | NONE => #primeMeridian baseDatum)
       val shift =
         case keyDoubles (keys, gkGeogTowgs84) of
-          SOME [dx, dy, dz] => C.Helmert3 {dx = dx, dy = dy, dz = dz}
+          SOME [dx, dy, dz] =>
+            if Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz then
+              C.Helmert3 {dx = dx, dy = dy, dz = dz}
+            else E.fail (E.InvalidCrs, "non-finite GeoKey TOWGS84 parameters")
         | SOME [dx, dy, dz, rx, ry, rz, ds] =>
-            C.Helmert7 {dx = dx, dy = dy, dz = dz, rx = rx, ry = ry, rz = rz, ds = ds}
+            if List.all Real.isFinite [dx, dy, dz, rx, ry, rz, ds] then
+              C.Helmert7 {dx = dx, dy = dy, dz = dz, rx = rx, ry = ry, rz = rz, ds = ds}
+            else E.fail (E.InvalidCrs, "non-finite GeoKey TOWGS84 parameters")
         | _ => #shift baseDatum
     in
       {
@@ -720,7 +768,9 @@ struct
         if code = userDefined then
           (case keyDouble (keys, gkProjLinearUnitSize) of
              SOME fac =>
-               C.customUnit {name = "custom", kind = C.Linear, toBaseFactor = fac, epsg = NONE}
+               if Real.isFinite fac andalso fac > 0.0 then
+                 C.customUnit {name = "custom", kind = C.Linear, toBaseFactor = fac, epsg = NONE}
+               else E.fail (E.InvalidCrs, "invalid GeoKey linear unit size")
            | NONE => C.metre)
         else
           Option.getOpt (epsgToLinearUnit code, C.metre)
@@ -732,7 +782,9 @@ struct
         if code = userDefined then
           (case keyDouble (keys, gkGeogAngularUnitSize) of
              SOME fac =>
-               C.customUnit {name = "custom", kind = C.Angular, toBaseFactor = fac, epsg = NONE}
+               if Real.isFinite fac andalso fac > 0.0 then
+                 C.customUnit {name = "custom", kind = C.Angular, toBaseFactor = fac, epsg = NONE}
+               else E.fail (E.InvalidCrs, "invalid GeoKey angular unit size")
            | NONE => C.degree)
         else
           Option.getOpt (epsgToAngularUnit code, C.degree)
@@ -804,6 +856,11 @@ struct
                       ], 1.0)
                       val azi = Option.getOpt (keyDouble (keys, gkProjAzimuthAngle), 0.0)
                       val rga = Option.getOpt (keyDouble (keys, gkProjRectifiedGridAngle), 0.0)
+                      val () =
+                        if not (List.all Real.isFinite [lat0, lon0, lat1, lat2, x0, y0, k0, azi, rga])
+                           orelse k0 <= 0.0
+                        then E.fail (E.InvalidCrs, "invalid GeoKey projection parameters")
+                        else ()
                       val params : C.proj_params = {
                         lat0Deg = lat0, lon0Deg = lon0, lat1Deg = lat1, lat2Deg = lat2,
                         k0 = k0, x0 = x0, y0 = y0, aziDeg = azi,
@@ -878,14 +935,17 @@ struct
   fun parseGeotransform (order : Tiff.byte_order, tags : Tiff.raw_tag list, rtype : raster_type)
       : GR.geotransform =
     let
-      val baseGt =
+      val (hasGeo, baseGt) =
         case findTag (tags, tagModelTransformation) of
           SOME trTag =>
             let val xs = readDoublesTag (order, trTag) in
-              case xs of
-                a :: b :: _ :: c :: d :: e :: _ :: f :: _ =>
-                  {originX = c, pixelWidth = a, rotX = b, originY = f, rotY = d, pixelHeight = e}
-              | _ => E.fail (E.FormatError, "ModelTransformationTag requires 16 doubles")
+              if List.length xs < 16 then
+                E.fail (E.FormatError, "ModelTransformationTag requires 16 doubles")
+              else
+                case xs of
+                  a :: b :: _ :: c :: d :: e :: _ :: f :: _ =>
+                    (true, {originX = c, pixelWidth = a, rotX = b, originY = f, rotY = d, pixelHeight = e})
+                | _ => E.fail (E.FormatError, "ModelTransformationTag requires 16 doubles")
             end
         | NONE =>
             (case (findTag (tags, tagModelPixelScale), findTag (tags, tagModelTiepoint)) of
@@ -893,32 +953,46 @@ struct
                  let
                    val ps = readDoublesTag (order, psTag)
                    val tp = readDoublesTag (order, tpTag)
+                   val () =
+                     if List.length ps < 3 orelse List.length tp < 6 orelse List.length tp mod 6 <> 0 then
+                       E.fail (E.FormatError, "malformed ModelPixelScaleTag or ModelTiepointTag")
+                     else ()
                  in
                    case (ps, tp) of
                      (sx :: sy :: _, i :: j :: _ :: x :: y :: _ :: _) =>
-                       {
+                       (true, {
                          originX = x - i * sx,
                          pixelWidth = sx,
                          rotX = 0.0,
                          originY = y + j * sy,
                          rotY = 0.0,
                          pixelHeight = ~sy
-                       }
+                       })
                    | _ => E.fail (E.FormatError, "malformed ModelPixelScaleTag or ModelTiepointTag")
                  end
-             | _ => GR.identityGeotransform)
+             | _ => (false, GR.identityGeotransform))
+      val finalGt =
+        if not hasGeo then baseGt
+        else
+          case rtype of
+            PixelIsArea => baseGt
+          | PixelIsPoint =>
+              {
+                originX = #originX baseGt - 0.5 * #pixelWidth baseGt - 0.5 * #rotX baseGt,
+                pixelWidth = #pixelWidth baseGt,
+                rotX = #rotX baseGt,
+                originY = #originY baseGt - 0.5 * #rotY baseGt - 0.5 * #pixelHeight baseGt,
+                rotY = #rotY baseGt,
+                pixelHeight = #pixelHeight baseGt
+              }
+      val () =
+        if Real.isFinite (#originX finalGt) andalso Real.isFinite (#pixelWidth finalGt)
+           andalso Real.isFinite (#rotX finalGt) andalso Real.isFinite (#originY finalGt)
+           andalso Real.isFinite (#rotY finalGt) andalso Real.isFinite (#pixelHeight finalGt)
+        then ()
+        else E.fail (E.FormatError, "non-finite geotransform in GeoTIFF tags")
     in
-      case rtype of
-        PixelIsArea => baseGt
-      | PixelIsPoint =>
-          {
-            originX = #originX baseGt - 0.5 * #pixelWidth baseGt - 0.5 * #rotX baseGt,
-            pixelWidth = #pixelWidth baseGt,
-            rotX = #rotX baseGt,
-            originY = #originY baseGt - 0.5 * #rotY baseGt - 0.5 * #pixelHeight baseGt,
-            rotY = #rotY baseGt,
-            pixelHeight = #pixelHeight baseGt
-          }
+      finalGt
     end
 
   fun encodeGeotransformTags (order : Tiff.byte_order, gt : GR.geotransform, rtype : raster_type)
@@ -957,6 +1031,8 @@ struct
           val ds = readDoublesTag (order, rt)
         in
           if List.length ds < 92 then NONE
+          else if not (List.all Real.isFinite (List.take (ds, 92))) then
+            E.fail (E.FormatError, "non-finite coefficient in RPCCoefficientTag")
           else
             let
               val v = Vector.fromList ds
@@ -986,6 +1062,13 @@ struct
 
   fun encodeRpcTag (order : Tiff.byte_order, rpc : rpc_model) : Tiff.raw_tag =
     let
+      val () =
+        if Vector.length (#lineNumCoeff rpc) <> 20
+           orelse Vector.length (#lineDenCoeff rpc) <> 20
+           orelse Vector.length (#sampleNumCoeff rpc) <> 20
+           orelse Vector.length (#sampleDenCoeff rpc) <> 20
+        then E.fail (E.InvalidGeometry, "RPC coefficient vectors must each have length 20")
+        else ()
       val hdr = [
         #errBias rpc, #errRand rpc,
         #lineOffset rpc, #sampleOffset rpc, #latOffset rpc, #lonOffset rpc, #heightOffset rpc,
@@ -995,6 +1078,10 @@ struct
       val all =
         hdr @ vecList (#lineNumCoeff rpc) @ vecList (#lineDenCoeff rpc)
             @ vecList (#sampleNumCoeff rpc) @ vecList (#sampleDenCoeff rpc)
+      val () =
+        if not (List.all Real.isFinite all) then
+          E.fail (E.InvalidGeometry, "RPC parameters must be finite")
+        else ()
     in
       makeDoubleTag (order, tagRpcCoefficient, all)
     end
@@ -1025,9 +1112,13 @@ struct
   fun pageBandTypes (info : Tiff.page_info) : GR.band_type vector =
     let
       val spp = #samplesPerPixel info
-      val bpc = Vector.sub (#bitsPerSample info, 0)
+      val bpsVec = #bitsPerSample info
+      val () =
+        if spp <= 0 orelse Vector.length bpsVec = 0 then
+          E.fail (E.FormatError, "invalid TIFF SamplesPerPixel or BitsPerSample")
+        else ()
       val sf = #sampleFormat info
-      val bt =
+      fun mapBt bpc =
         case (sf, bpc) of
           (1, 1) => GR.U8
         | (1, 2) => GR.U8
@@ -1042,7 +1133,10 @@ struct
         | (3, 64) => GR.F64
         | _ => E.fail (E.FormatError, "unsupported TIFF sample format or bit depth")
     in
-      Vector.tabulate (spp, fn _ => bt)
+      Vector.tabulate (spp, fn i =>
+        let val bpc = Vector.sub (bpsVec, if i < Vector.length bpsVec then i else 0) in
+          mapBt bpc
+        end)
     end
 
   (* ---- O(IFDs) TIFF/BigTIFF IFD-order walker for COG validation ---- *)
@@ -1158,7 +1252,7 @@ struct
                         if tid = 324 (* TileOffsets *) then
                           let
                             val () =
-                              if esz <> 4 andalso esz <> 8 then
+                              if esz <> 2 andalso esz <> 4 andalso esz <> 8 then
                                 E.fail (E.FormatError, "invalid TileOffsets field type")
                               else ()
                             val rawVec =
@@ -1167,6 +1261,10 @@ struct
                                    orelse IntInf.+ (extOff, payloadBytesInf) > fileSize
                                 then
                                   E.fail (E.FormatError, "TileOffsets table extends beyond EOF")
+                                else if cnt64 > IntInf.fromInt 1048576
+                                        orelse IntInf.> (payloadBytesInf, IntInf.fromInt 8388608)
+                                then
+                                  E.fail (E.LimitExceeded, "TileOffsets table exceeds COG inspection limit")
                                 else
                                   ByteSource.readExact (src, extOff, IntInf.toInt payloadBytesInf)
                               else
@@ -1178,7 +1276,10 @@ struct
                                 let
                                   val offV =
                                     if esz = 8 then B.getU64 order (rawVec, k * 8)
-                                    else IntInf.fromLarge (Word32.toLargeInt (B.getU32 order (rawVec, k * 4)))
+                                    else if esz = 4 then
+                                      IntInf.fromLarge (Word32.toLargeInt (B.getU32 order (rawVec, k * 4)))
+                                    else
+                                      IntInf.fromInt (B.getU16 order (rawVec, k * 2))
                                   val mn' =
                                     if offV <= IntInf.fromInt 0 then mn
                                     else
@@ -1217,6 +1318,7 @@ struct
 
   fun validateCogSource (src : ByteSource.source) : cog_report =
     let
+      val {ifdsBeforeData, layoutIssues} = inspectCogLayoutFromSource src
       val tr = wrapTiff (fn () => TiffStream.openTiledReaderFromSource Tiff.defaultLimits src)
     in
       (let
@@ -1232,7 +1334,6 @@ struct
                andalso (#width b < #width a orelse #height b < #height a)
                andalso checkDesc (b :: rest)
          val descOk = checkDesc pagesInfo
-         val {ifdsBeforeData, layoutIssues} = inspectCogLayoutFromSource src
          val issues =
            (if nPages >= 1 then [] else ["no IFD pages found"])
            @ (if allTiled then [] else ["one or more IFDs use strips instead of tiles"])
@@ -1306,33 +1407,48 @@ struct
            if nPages <= 0 then E.fail (E.FormatError, "TIFF contains no pages")
            else ()
          val info0 = wrapTiff (fn () => TiffStream.tiledPageInfo (tr, 0))
-         val order = Tiff.LittleEndian (* GeoTIFF raw tag bytes are stored in container order; inspect header *)
          val hdr4 = ByteSource.readExact (src, IntInf.fromInt 0, 2)
          val byteOrder =
            if Word8Vector.sub (hdr4, 0) = 0wx4D andalso Word8Vector.sub (hdr4, 1) = 0wx4D
            then Tiff.BigEndian else Tiff.LittleEndian
-         val _ = order
          val tags0 = wrapTiff (fn () => TiffStream.tiledPageRawTags (tr, 0))
          val meta0 = parseMetadataTags (byteOrder, tags0)
          val gt0 = #geotransform meta0
          val w0 = #width info0
          val h0 = #height info0
+         val () =
+           if w0 <= 0 orelse h0 <= 0 then
+             E.fail (E.FormatError, "GeoTIFF base page has non-positive dimensions")
+           else ()
          val bt = pageBandTypes info0
          fun mkPageMeta i =
            let
              val pi = wrapTiff (fn () => TiffStream.tiledPageInfo (tr, i))
              val pw = #width pi
              val ph = #height pi
+             val () =
+               if pw <= 0 orelse ph <= 0 then
+                 E.fail (E.FormatError, "GeoTIFF overview page has non-positive dimensions")
+               else ()
              val gt =
                if i = 0 then gt0
                else
                  let
                    val pt = wrapTiff (fn () => TiffStream.tiledPageRawTags (tr, i))
-                   val hasGeo = Option.isSome (findTag (pt, tagModelPixelScale))
-                                orelse Option.isSome (findTag (pt, tagModelTransformation))
+                   val hasGeo =
+                     Option.isSome (findTag (pt, tagModelTransformation))
+                     orelse (Option.isSome (findTag (pt, tagModelPixelScale))
+                             andalso Option.isSome (findTag (pt, tagModelTiepoint)))
                  in
                    if hasGeo then
-                     parseGeotransform (byteOrder, pt, #rasterType meta0)
+                     let
+                       val pRtype =
+                         case findTag (pt, tagGeoKeyDirectory) of
+                           SOME _ => rasterTypeFromKeys (decodeGeoKeys (byteOrder, pt))
+                         | NONE => #rasterType meta0
+                     in
+                       parseGeotransform (byteOrder, pt, pRtype)
+                     end
                    else
                      let
                        val sx = Real.fromInt w0 / Real.fromInt pw
@@ -1419,9 +1535,19 @@ struct
           E.failDetail (E.InvalidGeometry, "GeoTiff page index out of bounds", Int.toString pageIdx)
         else ()
       val pm = Vector.sub (#pages r, pageIdx)
+      val () =
+        if #x rect < 0 orelse #y rect < 0 orelse #width rect <= 0 orelse #height rect <= 0
+           orelse IntInf.> (IntInf.+ (IntInf.fromInt (#x rect), IntInf.fromInt (#width rect)),
+                            IntInf.fromInt (#width pm))
+           orelse IntInf.> (IntInf.+ (IntInf.fromInt (#y rect), IntInf.fromInt (#height rect)),
+                            IntInf.fromInt (#height pm))
+        then E.fail (E.InvalidGeometry, "GeoTiff window rectangle out of page bounds")
+        else ()
       val spp = Vector.length (#bandTypes r)
       val () = GR.checkDimensions (#limits r, #width rect, #height rect, spp)
       val raw = wrapTiff (fn () => TiffStream.readWindowBands (#tr r, pageIdx, rect))
+      val nb = Vector.length (#bands raw)
+      val () = GR.checkDimensions (#limits r, #width raw, #height raw, nb)
       val gt = #geotransform pm
       val (ox, oy) = GR.pixelToWorld gt (Real.fromInt (#x rect), Real.fromInt (#y rect))
       val winGt : GR.geotransform = {
@@ -1432,13 +1558,18 @@ struct
         rotY = #rotY gt,
         pixelHeight = #pixelHeight gt
       }
-      val ndVec = Vector.tabulate (spp, fn _ => #noData r)
+      val metaVec = Vector.tabulate (nb, fn _ => {
+        name = NONE, noData = #noData r, scale = 1.0, offset = 0.0, unit = NONE
+      })
     in
-      GR.fromRawBands {
-        raw = raw,
+      GR.makeWithLimits (#limits r) {
+        width = #width raw,
+        height = #height raw,
         geotransform = winGt,
         crs = #crs r,
-        noData = SOME ndVec
+        bands = #bands raw,
+        meta = SOME metaVec,
+        overviews = []
       }
     end
 
@@ -1446,25 +1577,43 @@ struct
     case targetResOpt of
       NONE => 0
     | SOME {targetPixelWidth, targetPixelHeight} =>
-        let
-          val n = Vector.length (#pages r)
-          fun loop (i, best) =
-            if i >= n then best
-            else
-              let val pm = Vector.sub (#pages r, i) in
-                if #pixelResX pm <= targetPixelWidth * 1.05
-                   andalso #pixelResY pm <= targetPixelHeight * 1.05
-                then loop (i + 1, i)
-                else best
-              end
-        in
-          loop (1, 0)
-        end
+        if not (Real.isFinite targetPixelWidth andalso Real.isFinite targetPixelHeight)
+           orelse targetPixelWidth <= 0.0 orelse targetPixelHeight <= 0.0
+        then E.fail (E.InvalidGeometry, "target resolution must be finite and positive")
+        else
+          let
+            val n = Vector.length (#pages r)
+            val p0 = Vector.sub (#pages r, 0)
+            fun pageArea (pm : page_meta) = #pixelResX pm * #pixelResY pm
+            fun loop (i, bestIdx, bestArea) =
+              if i >= n then bestIdx
+              else
+                let val pm = Vector.sub (#pages r, i) in
+                  if #pixelResX pm <= targetPixelWidth * 1.05
+                     andalso #pixelResY pm <= targetPixelHeight * 1.05
+                  then
+                    let val a = pageArea pm in
+                      if bestIdx = 0 orelse a > bestArea then
+                        loop (i + 1, i, a)
+                      else
+                        loop (i + 1, bestIdx, bestArea)
+                    end
+                  else loop (i + 1, bestIdx, bestArea)
+                end
+          in
+            loop (1, 0, pageArea p0)
+          end
 
   fun readWindowBboxAtResolution (r : reader, bbox : G.bbox, targetResOpt) : GR.t =
     let
       val () =
         if !(#closed r) then E.fail (E.FormatError, "GeoTiff reader is closed")
+        else ()
+      val () =
+        if not (Real.isFinite (#minX bbox) andalso Real.isFinite (#minY bbox)
+                andalso Real.isFinite (#maxX bbox) andalso Real.isFinite (#maxY bbox))
+           orelse #minX bbox > #maxX bbox orelse #minY bbox > #maxY bbox
+        then E.fail (E.InvalidGeometry, "bounding box must be finite and ordered")
         else ()
       val pageIdx = selectOverviewPage (r, targetResOpt)
       val pm = Vector.sub (#pages r, pageIdx)
@@ -1477,15 +1626,25 @@ struct
       val maxC = Real.max (Real.max (c0, c1), Real.max (c2, c3))
       val minR = Real.min (Real.min (r0, r1), Real.min (r2, r3))
       val maxR = Real.max (Real.max (r0, r1), Real.max (r2, r3))
-      val x0 = Int.max (0, Real.floor (minC + 1.0e~9))
-      val y0 = Int.max (0, Real.floor (minR + 1.0e~9))
-      val x1 = Int.min (#width pm, Real.ceil (maxC - 1.0e~9))
-      val y1 = Int.min (#height pm, Real.ceil (maxR - 1.0e~9))
+      val wR = Real.fromInt (#width pm)
+      val hR = Real.fromInt (#height pm)
     in
-      if x1 <= x0 orelse y1 <= y0 then
-        E.fail (E.InvalidGeometry, "requested bounding box does not intersect raster extent")
+      if not (Real.isFinite minC andalso Real.isFinite maxC
+              andalso Real.isFinite minR andalso Real.isFinite maxR)
+         orelse maxC <= 0.0 orelse minC >= wR orelse maxR <= 0.0 orelse minR >= hR
+      then E.fail (E.InvalidGeometry, "requested bounding box does not intersect raster extent")
       else
-        readWindowPixels (r, pageIdx, {x = x0, y = y0, width = x1 - x0, height = y1 - y0})
+        let
+          val x0 = if minC <= 0.0 then 0 else Real.floor (Real.min (wR, minC + 1.0e~9))
+          val y0 = if minR <= 0.0 then 0 else Real.floor (Real.min (hR, minR + 1.0e~9))
+          val x1 = if maxC >= wR then #width pm else Real.ceil (Real.max (0.0, maxC - 1.0e~9))
+          val y1 = if maxR >= hR then #height pm else Real.ceil (Real.max (0.0, maxR - 1.0e~9))
+        in
+          if x1 <= x0 orelse y1 <= y0 then
+            E.fail (E.InvalidGeometry, "requested bounding box does not intersect raster extent")
+          else
+            readWindowPixels (r, pageIdx, {x = x0, y = y0, width = x1 - x0, height = y1 - y0})
+        end
     end
 
   fun readWindowBbox (r : reader, bbox : G.bbox) : GR.t =
@@ -1531,7 +1690,9 @@ struct
     let
       val src = ByteSource.fromFile path
     in
-      readFromSource lim src
+      (if IntInf.> (ByteSource.size src, IntInf.fromInt (#maxInputBytes lim)) then
+         E.fail (E.LimitExceeded, "GeoTIFF file size exceeds maxInputBytes")
+       else readFromSource lim src)
       handle e => (ByteSource.close src handle _ => (); raise e)
     end
 
@@ -1554,17 +1715,54 @@ struct
   fun sliceBandTile (bd : Tiff.band_data, fullW : int, x0 : int, y0 : int, cw : int, ch : int) : Tiff.band_data =
     let
       val n = cw * ch
-      fun srcIdx i = (y0 + (i div cw)) * fullW + (x0 + (i mod cw))
+      fun copyGeneric (srcVec : 'a vector, dummy : 'a) : 'a vector =
+        let
+          val arr = Array.array (n, dummy)
+          fun rLoop dy =
+            if dy >= ch then ()
+            else
+              let
+                val sRow = (y0 + dy) * fullW + x0
+                val dRow = dy * cw
+                fun cLoop dx =
+                  if dx >= cw then ()
+                  else (
+                    Array.update (arr, dRow + dx, Vector.sub (srcVec, sRow + dx));
+                    cLoop (dx + 1)
+                  )
+              in
+                cLoop 0;
+                rLoop (dy + 1)
+              end
+          val () = rLoop 0
+        in
+          Array.vector arr
+        end
     in
       case bd of
-        Tiff.BandU8 v => Tiff.BandU8 (Word8Vector.tabulate (n, fn i => Word8Vector.sub (v, srcIdx i)))
-      | Tiff.BandS8 v => Tiff.BandS8 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
-      | Tiff.BandU16 v => Tiff.BandU16 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
-      | Tiff.BandS16 v => Tiff.BandS16 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
-      | Tiff.BandU32 v => Tiff.BandU32 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
-      | Tiff.BandS32 v => Tiff.BandS32 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
-      | Tiff.BandF32 v => Tiff.BandF32 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
-      | Tiff.BandF64 v => Tiff.BandF64 (Vector.tabulate (n, fn i => Vector.sub (v, srcIdx i)))
+        Tiff.BandU8 v =>
+          let
+            val arr = Word8Array.array (n, 0w0)
+            fun rLoop dy =
+              if dy >= ch then ()
+              else
+                let
+                  val sl = Word8VectorSlice.slice (v, (y0 + dy) * fullW + x0, SOME cw)
+                in
+                  Word8ArraySlice.copyVec {src = sl, dst = arr, di = dy * cw};
+                  rLoop (dy + 1)
+                end
+            val () = rLoop 0
+          in
+            Tiff.BandU8 (Word8Array.vector arr)
+          end
+      | Tiff.BandS8 v => Tiff.BandS8 (copyGeneric (v, 0))
+      | Tiff.BandU16 v => Tiff.BandU16 (copyGeneric (v, 0))
+      | Tiff.BandS16 v => Tiff.BandS16 (copyGeneric (v, 0))
+      | Tiff.BandU32 v => Tiff.BandU32 (copyGeneric (v, 0w0))
+      | Tiff.BandS32 v => Tiff.BandS32 (copyGeneric (v, Int32.fromInt 0))
+      | Tiff.BandF32 v => Tiff.BandF32 (copyGeneric (v, 0.0))
+      | Tiff.BandF64 v => Tiff.BandF64 (copyGeneric (v, 0.0))
     end
 
   fun buildExtraTagsForPage (opts : write_options, r : GR.t, isMainPage : bool) : Tiff.raw_tag list =
@@ -1632,7 +1830,8 @@ struct
                       else
                         validFactors (fs, prevW, prevH, acc)
                     end
-            val factors = validFactors (#overviewFactors opts, rw, rh, [])
+            val sortedFactors = ListSort.sort Int.compare (#overviewFactors opts)
+            val factors = validFactors (sortedFactors, rw, rh, [])
           in
             if List.null factors then [raster]
             else
@@ -1820,20 +2019,48 @@ struct
       val latMinDeg = if flipY then c1y else c0y
       val dLonDeg = Real.abs (#pixelWidth gt)
       val dLatDeg = Real.abs (#pixelHeight gt)
+      val () =
+        if dLonDeg <= 0.0 orelse dLatDeg <= 0.0 then
+          E.fail (E.DatumUnsupported, "GeoTIFF shift grid pixel spacing must be positive")
+        else ()
       val ndEast = GR.noData (r, eastBand)
       val ndNorth = GR.noData (r, northBand)
-      fun mapVal (bIdx, ndOpt, col, row) =
-        let
-          val sx = if flipX then w - 1 - col else col
-          val sy = if flipY then h - 1 - row else row
-          val v = GR.getSample (r, bIdx, sx, sy)
-        in
-          if GR.isNoDataValue (ndOpt, v) orelse not (Real.isFinite v) then 0.0
-          else v * scale
-        end
+      val eastVals = GR.getBandReals (r, eastBand)
+      val northVals = GR.getBandReals (r, northBand)
       val n = w * h
-      val dLonVec = Vector.tabulate (n, fn i => mapVal (eastBand, ndEast, i mod w, i div w))
-      val dLatVec = Vector.tabulate (n, fn i => mapVal (northBand, ndNorth, i mod w, i div w))
+      fun buildShiftVec (vals : real vector, ndOpt : real option) : real vector =
+        let
+          val arr = Array.array (n, 0.0)
+          fun rLoop row =
+            if row >= h then ()
+            else
+              let
+                val sy = if flipY then h - 1 - row else row
+                val srcRow = sy * w
+                val dstRow = row * w
+                fun cLoop col =
+                  if col >= w then ()
+                  else
+                    let
+                      val sx = if flipX then w - 1 - col else col
+                      val v = Vector.sub (vals, srcRow + sx)
+                      val outV =
+                        if GR.isNoDataValue (ndOpt, v) orelse not (Real.isFinite v) then 0.0
+                        else v * scale
+                    in
+                      Array.update (arr, dstRow + col, outV);
+                      cLoop (col + 1)
+                    end
+              in
+                cLoop 0;
+                rLoop (row + 1)
+              end
+          val () = rLoop 0
+        in
+          Array.vector arr
+        end
+      val dLonVec = buildShiftVec (eastVals, ndEast)
+      val dLatVec = buildShiftVec (northVals, ndNorth)
     in
       P.makeShiftGrid {
         lonMinDeg = lonMinDeg,

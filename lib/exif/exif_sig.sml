@@ -47,7 +47,7 @@ sig
     | InvalidByteOrder  (* TIFF byte-order mark is neither 'II' (0x4949) nor 'MM' (0x4D4D). *)
     | InvalidOffset     (* IFD or out-of-line data offset lies outside the TIFF payload. *)
     | CyclicIfd         (* An IFD link or sub-IFD pointer forms a loop to an already visited IFD. *)
-    | LimitExceeded     (* Total IFD entry count exceeds the 4096-entry safety limit. *)
+    | LimitExceeded     (* Total IFD entry count (4096), IFD count (1024), or decoded byte budget exceeded. *)
     | TruncatedData     (* Payload ends before a header, IFD directory, or field value completes. *)
     | InvalidApp1Prefix (* JPEG APP1 payload does not begin with the 6-byte "Exif\000\000" prefix. *)
 
@@ -240,10 +240,16 @@ sig
   (* `decodeField order {fieldType, count, bytes, offset}` decodes `count` TIFF
      field elements starting at `offset` in byte order `order`.
 
-     Returns `NONE` if `fieldType` is not in `{1..10, 13}`. *)
+     Returns `NONE` if `fieldType` is not in `{1..10, 13}`.
+
+     Raises: `ExifError` (`TruncatedData`) if `count < 0`, `offset < 0`, or the
+     requested byte span exceeds `bytes`. *)
   val decodeField : byte_order -> {fieldType : int, count : int, bytes : Word8Vector.vector, offset : int} -> value option
 
   (* `encodeField order v` encodes `v` into its TIFF `(fieldType, count, bytes)` representation in byte order `order`.
+
+     Raises: `ExifError` (`InvalidHeader`) if a `Shorts`, `SBytes`, or `SShorts`
+     element is out of its TIFF integer range.
 
      Example: `decodeField LittleEndian {fieldType = 3, count = 1, bytes = #bytes (encodeField LittleEndian (Shorts (Vector.fromList [6]))), offset = 0} = SOME (Shorts (Vector.fromList [6]))` *)
   val encodeField : byte_order -> value -> {fieldType : int, count : int, bytes : Word8Vector.vector}

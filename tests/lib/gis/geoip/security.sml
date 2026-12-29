@@ -221,6 +221,73 @@ struct
         0wxA0,       (* Uint16(0) as key! *)
         0wx40        (* "" as value *)
       ]))
+
+      (* Pointer-DAG byte amplification bomb: 32 KiB string referenced 64 times (2 MiB > 256 KiB strict) *)
+      val bigStrLen = 32768
+      val ampBuf = BB.new (bigStrLen + 256)
+      val _ = (
+        (* Offset 0: Array[64] of pointers to string at offset 3 + 64*2 = 131 *)
+        BB.pushIntByte (ampBuf, 29); BB.pushIntByte (ampBuf, 4); BB.pushIntByte (ampBuf, 64 - 29);
+        ignore (List.tabulate (64, fn _ => (BB.pushIntByte (ampBuf, 0x20); BB.pushIntByte (ampBuf, 131))));
+        (* Offset 131: Utf8String of length 32768 (sizeBits=30, u16 = 32768 - 285 = 32483) *)
+        BB.pushIntByte (ampBuf, 2 * 32 + 30);
+        BB.pushU16BE (ampBuf, bigStrLen - 285);
+        BB.pushString (ampBuf, CharVector.tabulate (bigStrLen, fn _ => #"A"))
+      )
+      val ampDbStrict = Mmdb.fromBytesWith GisLimits.strict (wrapSingleDataRecord (BB.toVector ampBuf))
+
+      (* Non-zero 16-byte separator rejected *)
+      val badSepBuf = BB.new 128
+      val _ = (
+        BB.pushU24BE (badSepBuf, 1);
+        BB.pushU24BE (badSepBuf, 1);
+        BB.pushZeros (badSepBuf, 15);
+        BB.pushIntByte (badSepBuf, 1); (* corrupt last separator byte *)
+        BB.pushBytes (badSepBuf, marker);
+        BB.pushBytes (badSepBuf, mkValidMetaBytes (1, 24, 4, 2))
+      )
+
+      (* node_count = 2^24 with record_size = 24 rejected *)
+      val overCapMeta =
+        let val b = BB.new 128
+        in
+          BB.pushIntByte (b, 7 * 32 + 4);
+          BB.pushIntByte (b, 2 * 32 + 10); BB.pushString (b, "node_count");
+          BB.pushIntByte (b, 6 * 32 + 4); BB.pushU32BE (b, 0wx01000000); (* 2^24 *)
+          BB.pushIntByte (b, 2 * 32 + 11); BB.pushString (b, "record_size");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, 24);
+          BB.pushIntByte (b, 2 * 32 + 10); BB.pushString (b, "ip_version");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, 4);
+          BB.pushIntByte (b, 2 * 32 + 27); BB.pushString (b, "binary_format_major_version");
+          BB.pushIntByte (b, 5 * 32 + 1); BB.pushIntByte (b, 2);
+          BB.toVector b
+        end
+      val overCapDbBytes =
+        let val b = BB.new 128
+        in
+          BB.pushZeros (b, 6 + 16);
+          BB.pushBytes (b, marker);
+          BB.pushBytes (b, overCapMeta);
+          BB.toVector b
+        end
+
+      (* 28-bit middle-nibble bit-splitting: left high nibble vs right high nibble *)
+      fun mk28BitNibbleDb (midByte : int) =
+        let val b = BB.new 128
+        in
+          (* Node 0 (7 bytes): left lo = 17 (1+16+0), mid = midByte, right lo = 17 (1+16+0) *)
+          BB.pushU24BE (b, 17);
+          BB.pushIntByte (b, midByte);
+          BB.pushU24BE (b, 17);
+          BB.pushZeros (b, 16);
+          BB.pushIntByte (b, 2 * 32 + 2); BB.pushString (b, "ok");
+          BB.pushBytes (b, marker);
+          BB.pushBytes (b, mkValidMetaBytes (1, 28, 4, 2));
+          Mmdb.fromBytes (BB.toVector b)
+        end
+      val db28RightHi = mk28BitNibbleDb 0x01 (* left = 17 (ok), right = 0x01000011 (OOB) *)
+      val db28LeftHi = mk28BitNibbleDb 0x10  (* left = 0x01000011 (OOB), right = 17 (ok) *)
+      val leftIp = IpAddr.v4 (0w0, 0w0, 0w0, 0w1)
     in
       raises ("cyclic pointer loop rejected", isCode E.LimitExceeded, fn () =>
         ignore (Mmdb.lookup (selfPtrDb, probeIp)));
@@ -237,7 +304,21 @@ struct
       raises ("exponential pointer-DAG array bomb stopped inside 16 MiB", isCode E.LimitExceeded, fn () =>
         ignore (Mmdb.lookup (dagDataDb, probeIp)));
       raises ("non-Utf8String Map key rejected", isCode E.FormatError, fn () =>
-        ignore (Mmdb.lookup (badKeyDb, probeIp)))
+        ignore (Mmdb.lookup (badKeyDb, probeIp)));
+      raises ("pointer-DAG byte amplification stopped by cumulative byte budget", isCode E.LimitExceeded, fn () =>
+        ignore (Mmdb.lookup (ampDbStrict, probeIp)));
+      raises ("non-zero 16-byte separator rejected", isCode E.FormatError, fn () =>
+        ignore (Mmdb.fromBytes (BB.toVector badSepBuf)));
+      raises ("node_count >= 2^record_size rejected", isCode E.FormatError, fn () =>
+        ignore (Mmdb.fromBytes overCapDbBytes));
+      check ("28-bit mid=0x01 left branch resolves ok",
+        case Mmdb.lookup (db28RightHi, leftIp) of SOME (Mmdb.Utf8String "ok") => true | _ => false);
+      raises ("28-bit mid=0x01 right branch high nibble detected OOB", isCode E.FormatError, fn () =>
+        ignore (Mmdb.lookup (db28RightHi, probeIp)));
+      check ("28-bit mid=0x10 right branch resolves ok",
+        case Mmdb.lookup (db28LeftHi, probeIp) of SOME (Mmdb.Utf8String "ok") => true | _ => false);
+      raises ("28-bit mid=0x10 left branch high nibble detected OOB", isCode E.FormatError, fn () =>
+        ignore (Mmdb.lookup (db28LeftHi, leftIp)))
     end
 
   val tests =

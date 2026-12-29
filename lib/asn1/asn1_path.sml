@@ -27,6 +27,27 @@ struct
   fun isConcrete p =
     not (List.exists (fn Wildcard => true | Recursive => true | _ => false) p)
 
+  fun parseNonNegIntInf s =
+    let
+      val t = Ascii.trim s
+      val n = size t
+      val ten = IntInf.fromInt 10
+      val zero = IntInf.fromInt 0
+    in
+      if n = 0 then NONE
+      else
+        let
+          fun lp i acc =
+            if i >= n then SOME acc
+            else
+              let val c = String.sub (t, i)
+              in
+                if Ascii.isDigit c then
+                  lp (i + 1) (IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (ord c - ord #"0")))
+                else NONE
+              end
+        in lp 0 zero end
+    end
   fun parseSignedInt s =
     let
       val t = Ascii.trim s
@@ -98,9 +119,8 @@ struct
                       | "priv" => Asn1Tag.Private
                       | _ => pathFail ("unknown tag class '@" ^ clsStr ^ "'")
                 in
-                  case parseSignedInt numStr of
-                      SOME k => if k >= 0 then ByTag (Asn1Tag.make (cls, false, k))
-                                else pathFail "negative tag number in path"
+                  case parseNonNegIntInf numStr of
+                      SOME k => ByTag (Asn1Tag.makeInf (cls, false, k))
                     | NONE => pathFail ("invalid tag number '" ^ numStr ^ "'")
                 end
         end
@@ -259,34 +279,48 @@ struct
   (* ---- Schema-Guided TLV Navigation (supports Field over raw TLVs) ---- *)
 
   fun unwrapSchemaNode (schema, ty, nd) =
-    case Asn1CodecTypes.stripConstraints (schema, ty) of
-        Asn1Schema.TTagged {mode = SOME Asn1Tag.Implicit, inner, ...} =>
-          unwrapSchemaNode (schema, inner, nd)
-      | Asn1Schema.TTagged {inner, ...} =>
-          (case nd of
-               Asn1.TlvConstructed {children = [c], ...} => unwrapSchemaNode (schema, inner, c)
-             | _ => (ty, nd))
-      | base => (base, nd)
-
-  fun matchSeqField (schema, components : Asn1Schema.component list, children : Asn1.tlv list, targetName : string) =
     let
-      fun walk ([], _) = NONE
-        | walk (_, []) = NONE
-        | walk (c :: cs, nd :: nds) =
+      fun go (t, cur, fuel) =
+        if fuel <= 0 then (t, cur)
+        else
+          case Asn1CodecTypes.stripConstraints (schema, t) of
+              Asn1Schema.TTagged {mode = SOME Asn1Tag.Implicit, inner, ...} =>
+                go (inner, cur, fuel - 1)
+            | Asn1Schema.TTagged {inner, ...} =>
+                (case cur of
+                     Asn1.TlvConstructed {children = [c], ...} => go (inner, c, fuel - 1)
+                   | _ => (t, cur))
+            | base => (base, cur)
+    in
+      go (ty, nd, 32)
+    end
+
+  fun alignSeqChildren (schema, components : Asn1Schema.component list, children : Asn1.tlv list)
+      : (Asn1.tlv * string * Asn1Schema.asn_type) list =
+    let
+      fun walk (_, [], acc) = List.rev acc
+        | walk ([], nd :: nds, acc) =
+            walk ([], nds, (nd, "", Asn1Schema.TAny {definedBy = NONE}) :: acc)
+        | walk (c :: cs, nd :: nds, acc) =
             if #name c = "$COMPONENTS_OF" then
               (case Asn1CodecTypes.stripConstraints (schema, #typ c) of
-                   Asn1Schema.TSequence {components = sub, ...} => walk (sub @ cs, nd :: nds)
-                 | Asn1Schema.TSet {components = sub, ...} => walk (sub @ cs, nd :: nds)
-                 | _ => walk (cs, nd :: nds))
+                   Asn1Schema.TSequence {components = sub, ...} => walk (sub @ cs, nd :: nds, acc)
+                 | Asn1Schema.TSet {components = sub, ...} => walk (sub @ cs, nd :: nds, acc)
+                 | _ => walk (cs, nd :: nds, acc))
             else if Asn1CodecTypes.tagMatchesExpected (schema, #typ c, tagOfTlv nd) then
-              if #name c = targetName then SOME (nd, #typ c)
-              else walk (cs, nds)
-            else if #optional c orelse isSome (#defaultVal c) then
-              walk (cs, nd :: nds)
-            else walk (cs, nds)
+              walk (cs, nds, (nd, #name c, #typ c) :: acc)
+            else if #optional c orelse isSome (#defaultVal c) orelse isSome (#extensionGroup c) then
+              walk (cs, nd :: nds, acc)
+            else
+              walk (cs, nds, (nd, #name c, #typ c) :: acc)
     in
-      walk (components, children)
+      walk (components, children, [])
     end
+
+  fun matchSeqField (schema, components : Asn1Schema.component list, children : Asn1.tlv list, targetName : string) =
+    case List.find (fn (_, nm, _) => nm = targetName) (alignSeqChildren (schema, components, children)) of
+        SOME (nd, _, ty) => SOME (nd, ty)
+      | NONE => NONE
 
   fun matchSetField (schema, components : Asn1Schema.component list, children : Asn1.tlv list, targetName : string) =
     case List.find (fn c => #name c = targetName) components of
@@ -315,52 +349,29 @@ struct
         | _ => NONE
     end
 
-  fun childPairAt (schema, ty, nd, i) =
-    let
-      val (base, curNd) = unwrapSchemaNode (schema, ty, nd)
-    in
-      case nthRel (childrenOf curNd, i) of
-          NONE => NONE
-        | SOME ch =>
-            let
-              val chTy =
-                case base of
-                    Asn1Schema.TSequenceOf {elemType, ...} => elemType
-                  | Asn1Schema.TSetOf {elemType, ...} => elemType
-                  | Asn1Schema.TSequence {components, ...} =>
-                      (case List.find (fn c => Asn1CodecTypes.tagMatchesExpected (schema, #typ c, tagOfTlv ch)) components of
-                           SOME c => #typ c
-                         | NONE => Asn1Schema.TAny {definedBy = NONE})
-                  | Asn1Schema.TSet {components, ...} =>
-                      (case List.find (fn c => Asn1CodecTypes.tagMatchesExpected (schema, #typ c, tagOfTlv ch)) components of
-                           SOME c => #typ c
-                         | NONE => Asn1Schema.TAny {definedBy = NONE})
-                  | _ => Asn1Schema.TAny {definedBy = NONE}
-            in
-              SOME (ch, chTy)
-            end
-    end
-
   fun childPairsOf (schema, ty, nd) =
     let
       val (base, curNd) = unwrapSchemaNode (schema, ty, nd)
       val chs = childrenOf curNd
-      fun tyFor ch =
-        case base of
-            Asn1Schema.TSequenceOf {elemType, ...} => elemType
-          | Asn1Schema.TSetOf {elemType, ...} => elemType
-          | Asn1Schema.TSequence {components, ...} =>
-              (case List.find (fn c => Asn1CodecTypes.tagMatchesExpected (schema, #typ c, tagOfTlv ch)) components of
-                   SOME c => #typ c
-                 | NONE => Asn1Schema.TAny {definedBy = NONE})
-          | Asn1Schema.TSet {components, ...} =>
-              (case List.find (fn c => Asn1CodecTypes.tagMatchesExpected (schema, #typ c, tagOfTlv ch)) components of
-                   SOME c => #typ c
-                 | NONE => Asn1Schema.TAny {definedBy = NONE})
-          | _ => Asn1Schema.TAny {definedBy = NONE}
     in
-      List.map (fn ch => (ch, tyFor ch)) chs
+      case base of
+          Asn1Schema.TSequenceOf {elemType, ...} => List.map (fn ch => (ch, elemType)) chs
+        | Asn1Schema.TSetOf {elemType, ...} => List.map (fn ch => (ch, elemType)) chs
+        | Asn1Schema.TSequence {components, ...} =>
+            List.map (fn (ch, _, chTy) => (ch, chTy)) (alignSeqChildren (schema, components, chs))
+        | Asn1Schema.TSet {components, ...} =>
+            List.map (fn ch =>
+              let
+                val chTy =
+                  case List.find (fn c => Asn1CodecTypes.tagMatchesExpected (schema, #typ c, tagOfTlv ch)) components of
+                      SOME c => #typ c
+                    | NONE => Asn1Schema.TAny {definedBy = NONE}
+              in (ch, chTy) end) chs
+        | _ => List.map (fn ch => (ch, Asn1Schema.TAny {definedBy = NONE})) chs
     end
+
+  fun childPairAt (schema, ty, nd, i) =
+    nthRel (childPairsOf (schema, ty, nd), i)
 
   fun getTlvWithTarget (p, target as {schema, ...} : Asn1Codec.target, rootTlv) =
     let

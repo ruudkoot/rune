@@ -596,6 +596,129 @@ struct
       end
     end
 
+  fun auditRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val inf = 1.0 / 0.0
+      val unitBox : Geom3d.box3 = {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}
+      val nanBox : Geom3d.box3 = {minX = nan, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}
+      val hugeBox : Geom3d.box3 = {
+        minX = 1.0e308, minY = 1.0e308, minZ = 1.0e308,
+        maxX = 1.5e308, maxY = 1.5e308, maxZ = 1.5e308
+      }
+      val padNan = Geom3d.padBox3 nan unitBox
+      val padHuge = Geom3d.padBox3 ~0.5e308 hugeBox
+      val centerHuge = Geom3d.boxCenter3 hugeBox
+      val lerpHuge = Geom3d.lerp3 (Geom3d.pt3 (~1.0e308, 0.0, 0.0), Geom3d.pt3 (1.0e308, 0.0, 0.0), 0.5)
+
+      (* Extreme scale matrix inversion *)
+      val hugeScaleM = Geom3d.scale4 (1.0e150, 1.0e150, 1.0e150)
+      val mixedScaleM = Geom3d.fromCols4 (Vector.fromList [
+        1.0e~200, 0.0, 0.0, 0.0,
+        0.0, 1.0e~200, 0.0, 0.0,
+        0.0, 0.0, 1.0e200, 0.0,
+        0.0, 0.0, 0.0, 1.0e200
+      ])
+
+      (* Collinear non-axis-aligned dihedral3 must return 0.0, not amplified 1e-16 roundoff *)
+      val q0 = Geom3d.pt3 (0.1, ~0.2, 0.3)
+      val dv = Geom3d.vec3 (1.1, 2.3, ~3.7)
+      val q1 = Geom3d.add3 (q0, Geom3d.scale3 (0.3, dv))
+      val q2 = Geom3d.add3 (q1, Geom3d.scale3 (0.51, dv))
+      val q3 = Geom3d.add3 (q2, Geom3d.vec3 (0.0, 1.0, 0.0))
+
+      (* Overflow-safe centroid3 *)
+      val cHuge = Geom3d.centroid3 (Vector.fromList [
+        Geom3d.pt3 (1.0e308, 1.0e308, 1.0e308),
+        Geom3d.pt3 (1.0e308, 1.0e308, 1.0e308)
+      ])
+
+      (* Extreme-scale Kabsch alignment (1e200 and 1e-200) *)
+      val basePts = Vector.fromList [
+        Geom3d.pt3 (1.0, 0.0, 0.0),
+        Geom3d.pt3 (0.0, 2.0, 0.0),
+        Geom3d.pt3 (0.0, 0.0, 3.0),
+        Geom3d.pt3 (1.5, ~1.0, 2.5)
+      ]
+      val qTrue = Geom3d.quatFromAxisAngle (Geom3d.normalize3 (Geom3d.vec3 (1.0, ~2.0, 3.0)), 1.15)
+      val rTrue = Geom3d.quatToMat4 qTrue
+      fun scalePts s = Vector.map (fn {x, y, z} => Geom3d.pt3 (s * x, s * y, s * z)) basePts
+      val mobHuge = scalePts 1.0e200
+      val tgtHuge = Vector.map (fn p => Geom3d.transformPoint4 (rTrue, p)) mobHuge
+      val resHuge = Geom3d.kabschAlign (mobHuge, tgtHuge)
+      val mobTiny = scalePts 1.0e~200
+      val tgtTiny = Vector.map (fn p => Geom3d.transformPoint4 (rTrue, p)) mobTiny
+      val resTiny = Geom3d.kabschAlign (mobTiny, tgtTiny)
+
+      (* svd2x2 high condition number and tiny negative singular value *)
+      val s2Small = Geom3d.svd2x2 (1.0, 0.0, 0.0, 1.0e~15)
+      val s2NegTiny = Geom3d.svd2x2 (1.0, 0.0, 0.0, ~1.0e~20)
+      val {u = (_, _, u10, u11), s1 = st1, s2 = st2, vt = (_, v01, _, v11)} = s2NegTiny
+      val rec11 = u10 * st1 * v01 + u11 * st2 * v11
+
+      (* svd3x3 ill-conditioned rotated diag(1, 1e-9, 1e-14) and extreme aspect diag(1, 1e-200, 1e-250) *)
+      val rA = Geom3d.mat3Mul (Geom3d.mat3RotX 0.7, Geom3d.mat3RotY ~1.1)
+      val rB = Geom3d.mat3Mul (Geom3d.mat3RotZ 0.9, Geom3d.mat3RotX ~0.4)
+      val dIll : Geom3d.mat3 = ((1.0, 0.0, 0.0), (0.0, 1.0e~9, 0.0), (0.0, 0.0, 1.0e~14))
+      val mIll = Geom3d.mat3Mul (rA, Geom3d.mat3Mul (dIll, Geom3d.mat3Transpose rB))
+      val svdIll = Geom3d.svd3x3 mIll
+      val (is1, is2, is3) = #s svdIll
+      val svdExt = Geom3d.svd3x3 ((1.0, 0.0, 0.0), (0.0, 1.0e~200, 0.0), (0.0, 0.0, 1.0e~250))
+      val (es1, es2, es3) = #s svdExt
+    in
+      check ("norm3 propagates NaN even with zero siblings",
+        Real.isNan (Geom3d.norm3 (Geom3d.vec3 (0.0, nan, 0.0)))
+        andalso Real.isNan (Geom3d.dist3 (Geom3d.pt3 (0.0, nan, 0.0), Geom3d.origin3)));
+      check ("normalize3 returns zeroVec3 on any non-finite component",
+        approxVec3 (0.0, Geom3d.normalize3 (Geom3d.vec3 (nan, 1.0, 0.0)), Geom3d.zeroVec3)
+        andalso approxVec3 (0.0, Geom3d.normalize3 (Geom3d.vec3 (inf, 1.0, 0.0)), Geom3d.zeroVec3));
+      check ("intersectBox3 rejects NaN box",
+        not (isSome (Geom3d.intersectBox3 (nanBox, unitBox))));
+      check ("boxFromPoints3/unionBox3/expandBox3 propagate NaN",
+        (case Geom3d.boxFromPoints3 [Geom3d.origin3, Geom3d.pt3 (nan, 1.0, 1.0)] of
+           Geom3d.Box3 b => Real.isNan (#minX b) andalso Real.isNan (#maxX b)
+         | Geom3d.EmptyBox3 => false)
+        andalso (case Geom3d.unionBox3 (Geom3d.Box3 nanBox, Geom3d.Box3 unitBox) of
+                   Geom3d.Box3 b => Real.isNan (#minX b)
+                 | Geom3d.EmptyBox3 => false)
+        andalso (case Geom3d.expandBox3 (Geom3d.Box3 unitBox, Geom3d.pt3 (nan, 1.0, 1.0)) of
+                   Geom3d.Box3 b => Real.isNan (#minX b) andalso Real.isNan (#maxX b)
+                 | Geom3d.EmptyBox3 => false));
+      check ("padBox3 propagates NaN d and avoids huge midpoint overflow",
+        Real.isNan (#minX padNan) andalso Real.isNan (#maxX padNan)
+        andalso Real.isFinite (#minX padHuge) andalso approx (1.0e296, #minX padHuge, 1.25e308));
+      check ("boxCenter3 and lerp3 avoid huge coordinate overflow",
+        approxPt3 (1.0e296, centerHuge, Geom3d.pt3 (1.25e308, 1.25e308, 1.25e308))
+        andalso approxPt3 (1.0e~12, lerpHuge, Geom3d.origin3));
+      check ("invert4 handles extreme scales without det overflow/underflow",
+        (case Geom3d.invert4 hugeScaleM of
+           SOME inv => approxMat4 (1.0e~10, Geom3d.mul4 (hugeScaleM, inv), Geom3d.identity4)
+         | NONE => false)
+        andalso (case Geom3d.invert4 mixedScaleM of
+                   SOME inv => approxMat4 (1.0e~10, Geom3d.mul4 (mixedScaleM, inv), Geom3d.identity4)
+                 | NONE => false));
+      check ("dihedral3 collinear non-axis-aligned returns 0.0",
+        Real.== (Geom3d.dihedral3 (q0, q1, q2, q3), 0.0));
+      check ("centroid3 huge coordinates avoid overflow",
+        approxPt3 (1.0e296, cHuge, Geom3d.pt3 (1.0e308, 1.0e308, 1.0e308)));
+      check ("kabschAlign works at extreme scales 1e200 and 1e-200",
+        approxMat4 (1.0e~10, #rotation resHuge, rTrue)
+        andalso Real.isFinite (#rmsd resHuge) andalso #rmsd resHuge <= 1.0e188
+        andalso approxMat4 (1.0e~10, #rotation resTiny, rTrue)
+        andalso Real.isFinite (#rmsd resTiny) andalso #rmsd resTiny <= 1.0e~210);
+      check ("svd2x2 preserves tiny s2 and reflection sign",
+        Real.abs (#s2 s2Small - 1.0e~15) <= 1.0e~28
+        andalso Real.abs (st2 - 1.0e~20) <= 1.0e~33
+        andalso Real.abs (rec11 + 1.0e~20) <= 1.0e~33);
+      check ("svd3x3 accurate on ill-conditioned and extreme aspect matrices",
+        Real.abs (is1 - 1.0) <= 1.0e~12
+        andalso Real.abs (is2 - 1.0e~9) / 1.0e~9 <= 1.0e~5
+        andalso Real.abs (is3 - 1.0e~14) <= 1.0e~13
+        andalso approx (1.0e~14, es1, 1.0)
+        andalso Real.abs (es2 - 1.0e~200) <= 1.0e~212
+        andalso Real.abs (es3 - 1.0e~250) <= 1.0e~262)
+    end
+
   val tests =
     Test.describe "geom3d/vec_mat"
       [Test.it "points-and-vectors" pointsAndVectors,
@@ -605,7 +728,8 @@ struct
        Test.it "geom2d-aligned-aliases" geom2dAlignedAliases,
        Test.it "angles-dihedrals-and-rodrigues" anglesDihedralsAndRodrigues,
        Test.it "centroid-and-kabsch" centroidAndKabsch,
-       Test.it "small-mat-linalg" smallMatLinalg]
+       Test.it "small-mat-linalg" smallMatLinalg,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure Geom3dVecMatTestsMain =

@@ -49,6 +49,7 @@ struct
 
   type stream_info = {
     id : int,
+    isHead : bool,
     headersSeen : bool ref,
     expectedContentLen : IntInf.int option ref,
     recvBodyBytes : IntInf.int ref,
@@ -63,6 +64,7 @@ struct
   type cont_state = {
     streamId : int,
     endStream : bool,
+    contCount : int ref,
     buf : ByteBuf.t
   }
 
@@ -70,6 +72,7 @@ struct
     isClient : bool,
     limits : HttpLimits.limits,
     prefaceDone : bool ref,
+    peerSettingsSeen : bool ref,
     inBuf : ByteBuf.t,
     inPos : int ref,
     outBuf : ByteBuf.t,
@@ -90,9 +93,12 @@ struct
     closed : bool ref
   }
 
+  val i0 = IntInf.fromInt 0
+  val maxWindowInf = IntInf.fromInt 2147483647
   val defaultInitWindow = 65535
   val localConnWindow = 1048576
   val localStreamWindow = 262144
+  val maxContFramesPerBlock = 32
 
   (* Frame types *)
   val ftData         = 0x0
@@ -112,6 +118,9 @@ struct
   val flEndHeaders = 0x04
   val flPadded     = 0x08
   val flPriority   = 0x20
+
+  fun bufSubVector (buf : ByteBuf.t, off : int, len : int) : Word8Vector.vector =
+    Word8Vector.tabulate (len, fn i => ByteBuf.sub (buf, off + i))
 
   fun pushFrame (out : ByteBuf.t, ftype : int, flags : int, sid : int, payload : Word8Vector.vector) =
     let val len = Word8Vector.length payload
@@ -156,6 +165,7 @@ struct
         isClient = isClient,
         limits = limits,
         prefaceDone = ref isClient,
+        peerSettingsSeen = ref false,
         inBuf = ByteBuf.new 4096,
         inPos = ref 0,
         outBuf = out,
@@ -195,16 +205,32 @@ struct
     (sendGoAway (c, code, msg);
      HttpError.fail (HttpError.ConnectionError code, codeStr, msg))
 
+  fun isPeerParity (c : conn, sid : int) : bool =
+    if #isClient c then sid mod 2 = 0 else sid mod 2 = 1
+
+  fun isIdleStream (c : conn, sid : int) : bool =
+    if sid <= 0 then false
+    else if isPeerParity (c, sid) then sid > !(#lastPeerStreamId c)
+    else sid >= !(#nextStreamId c)
+
   fun findStream (c : conn, sid : int) : stream_info option =
     List.find (fn s => #id s = sid) (!(#streams c))
 
-  fun createStream (c : conn, sid : int) : stream_info =
+  fun pruneIfClosed (c : conn, s : stream_info) : unit =
+    if !(#localClosed s) andalso !(#remoteClosed s)
+       andalso not (isSome (!(#pendingHead s)))
+       andalso Queue.isEmpty (!(#pendingData s)) then
+      #streams c := List.filter (fn st => #id st <> #id s) (!(#streams c))
+    else ()
+
+  fun createStream (c : conn, sid : int, isHead : bool) : stream_info =
     let
       val s : stream_info = {
         id = sid,
+        isHead = isHead,
         headersSeen = ref false,
         expectedContentLen = ref NONE,
-        recvBodyBytes = ref (IntInf.fromInt 0),
+        recvBodyBytes = ref i0,
         remoteClosed = ref false,
         localClosed = ref false,
         sendWindow = ref (!(#peerInitStreamWin c)),
@@ -226,7 +252,7 @@ struct
     let
       fun lp () =
         case popPending s of
-          NONE => ()
+          NONE => pruneIfClosed (c, s)
         | SOME (chunk, endS) =>
             let
               val cl = Word8Vector.length chunk
@@ -279,6 +305,12 @@ struct
         end
     in sendPart (0, true) end
 
+  fun checkControlFlood (c : conn) =
+    (#controlFrameCount c := !(#controlFrameCount c) + 1;
+     if !(#controlFrameCount c) > #maxH2ControlFrames (#limits c) then
+       connError (c, errEnhanceYourCalm, "H2-CTRL-FLOOD", "HTTP/2 control frame flood limit exceeded")
+     else ())
+
   (* ---- RFC 9113 Section 8.1.2 / 8.3 Header Block Validation ---- *)
 
   fun validateAndDispatchHeaders (c : conn, sid : int, endStream : bool, rawPairs : (string * string) list,
@@ -287,75 +319,167 @@ struct
       val existingOpt = findStream (c, sid)
       val active = length (List.filter (fn st => not (!(#remoteClosed st) andalso !(#localClosed st))) (!(#streams c)))
     in
-      if not (isSome existingOpt) andalso active >= #maxH2ConcurrentStreams (#limits c) then
-        pushFrame (#outBuf c, ftRstStream, 0, sid,
-          let val b = ByteBuf.new 4 in ByteBuf.pushU32BE (b, Word32.fromLargeInt errRefusedStream); ByteBuf.toVector b end)
-      else
-        let
-          val s = case existingOpt of SOME st => st | NONE => createStream (c, sid)
-          val isTrailer = !(#headersSeen s)
-          val {methodOpt, schemeOpt, authOpt, pathOpt, protoOpt, statusOpt, headers = hdrs, contentLen} =
-            HttpHeaders.decodeBlock {
-              isClient = #isClient c,
-              isTrailer = isTrailer,
-              pairs = rawPairs,
-              allowProtocol = true,
-              onError = fn (code, msg) => connError (c, errProtocolError, code, msg)
-            }
-          val () = if endStream then #remoteClosed s := true else ()
-        in
-          if isTrailer then
-            (if not endStream then connError (c, errProtocolError, "H2-TRAILER-NO-ES", "HTTP/2 trailers must set END_STREAM")
-             else emit (Trailers {streamId = sid, headers = hdrs}))
+      case existingOpt of
+        NONE =>
+          if #isClient c then
+            if isIdleStream (c, sid) then
+              connError (c, errProtocolError, "H2-RESP-IDLE", "HEADERS received on idle stream")
+            else
+              connError (c, errStreamClosed, "H2-RESP-CLOSED", "HEADERS received on closed stream")
+          else if not (isPeerParity (c, sid)) then
+            connError (c, errProtocolError, "H2-SID-PARITY", "client initiated even stream ID")
+          else if sid <= !(#lastPeerStreamId c) then
+            connError (c, errStreamClosed, "H2-SID-ORDER", "non-monotonic or closed client stream ID")
+          else if active >= #maxH2ConcurrentStreams (#limits c) then
+            (#lastPeerStreamId c := sid;
+             checkControlFlood c;
+             pushFrame (#outBuf c, ftRstStream, 0, sid,
+               let val b = ByteBuf.new 4 in ByteBuf.pushU32BE (b, Word32.fromLargeInt errRefusedStream); ByteBuf.toVector b end))
           else
             let
+              val () = #lastPeerStreamId c := sid
+              val s = createStream (c, sid, false)
+              val {methodOpt, schemeOpt, authOpt, pathOpt, protoOpt, headers = hdrs, contentLen, ...} =
+                HttpHeaders.decodeBlock {
+                  isClient = false,
+                  isTrailer = false,
+                  pairs = rawPairs,
+                  allowProtocol = true,
+                  onError = fn (code, msg) => connError (c, errProtocolError, code, msg)
+                }
               val () = #headersSeen s := true
               val () = case contentLen of SOME n => #expectedContentLen s := SOME n | NONE => ()
+              val () = if endStream then #remoteClosed s := true else ()
+              val () =
+                if endStream then
+                  case contentLen of
+                    SOME n => if n <> i0 then connError (c, errProtocolError, "H2-CL-MISMATCH", "request Content-Length non-zero with END_STREAM") else ()
+                  | NONE => ()
+                else ()
             in
-              if #isClient c then
+              case (methodOpt, schemeOpt, pathOpt, protoOpt) of
+                (SOME "CONNECT", NONE, NONE, NONE) =>
+                  let val auth = Option.getOpt (authOpt, "")
+                  in
+                    if auth = "" then connError (c, errProtocolError, "H2-CONNECT-AUTH", "CONNECT missing :authority")
+                    else
+                      (emit (RequestHead {
+                         streamId = sid, method = HttpTypes.Connect, scheme = "", authority = auth,
+                         target = auth, protocol = NONE, headers = hdrs, endStream = endStream
+                       });
+                       pruneIfClosed (c, s))
+                  end
+              | (SOME "CONNECT", SOME sch, SOME path, SOME proto) =>
+                  if not (HttpHeaders.isValidScheme sch)
+                     orelse not (HttpHeaders.isValidRequestPath (sch, "CONNECT", path))
+                     orelse not (HttpTypes.isValidFieldName proto) then
+                    connError (c, errProtocolError, "H2-EXTCONNECT", "invalid Extended CONNECT pseudo-headers")
+                  else
+                    let val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
+                    in
+                      if auth = "" then connError (c, errProtocolError, "H2-CONNECT-AUTH", "Extended CONNECT missing :authority")
+                      else
+                        (emit (RequestHead {
+                           streamId = sid, method = HttpTypes.Connect, scheme = sch, authority = auth,
+                           target = path, protocol = SOME proto, headers = hdrs, endStream = endStream
+                         });
+                         pruneIfClosed (c, s))
+                    end
+              | (SOME mStr, SOME sch, SOME path, NONE) =>
+                  if mStr = "CONNECT" then
+                    connError (c, errProtocolError, "H2-CONNECT-PSEUDO", "CONNECT without :protocol must omit :scheme and :path")
+                  else if not (HttpTypes.isValidFieldName mStr) then
+                    connError (c, errProtocolError, "H2-BAD-METHOD", "invalid :method token")
+                  else if not (HttpHeaders.isValidScheme sch) then
+                    connError (c, errProtocolError, "H2-BAD-SCHEME", "invalid :scheme pseudo-header")
+                  else if not (HttpHeaders.isValidRequestPath (sch, mStr, path)) then
+                    connError (c, errProtocolError, "H2-BAD-PATH", "invalid :path pseudo-header")
+                  else
+                    let
+                      val m = HttpTypes.methodFromString mStr
+                      val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
+                      val lsch = Ascii.toLower sch
+                      val () =
+                        if (lsch = "http" orelse lsch = "https") andalso auth = "" then
+                          connError (c, errProtocolError, "H2-NO-AUTH", "http(s) request missing :authority and Host")
+                        else ()
+                    in
+                      emit (RequestHead {
+                        streamId = sid, method = m, scheme = sch, authority = auth,
+                        target = path, protocol = NONE, headers = hdrs, endStream = endStream
+                      });
+                      pruneIfClosed (c, s)
+                    end
+              | _ => connError (c, errProtocolError, "H2-MISSING-PSEUDO", "HTTP/2 request missing or invalid pseudo-headers")
+            end
+      | SOME s =>
+          if !(#remoteClosed s) then
+            connError (c, errStreamClosed, "H2-HDR-CLOSED", "HEADERS received on half-closed remote stream")
+          else
+            let
+              val isTrailer = !(#headersSeen s)
+              val {statusOpt, headers = hdrs, contentLen, ...} =
+                HttpHeaders.decodeBlock {
+                  isClient = #isClient c,
+                  isTrailer = isTrailer,
+                  pairs = rawPairs,
+                  allowProtocol = true,
+                  onError = fn (code, msg) => connError (c, errProtocolError, code, msg)
+                }
+            in
+              if isTrailer then
+                if not endStream then
+                  connError (c, errProtocolError, "H2-TRAILER-NO-ES", "HTTP/2 trailers must set END_STREAM")
+                else
+                  let
+                    val () = #remoteClosed s := true
+                    val () =
+                      case !(#expectedContentLen s) of
+                        SOME exp =>
+                          if !(#recvBodyBytes s) <> exp then
+                            connError (c, errProtocolError, "H2-CL-MISMATCH", "HTTP/2 body length disagrees with Content-Length before trailers")
+                          else ()
+                      | NONE => ()
+                  in
+                    emit (Trailers {streamId = sid, headers = hdrs});
+                    pruneIfClosed (c, s)
+                  end
+              else if not (#isClient c) then
+                connError (c, errProtocolError, "H2-REQ-DUP-HDR", "unexpected second non-trailer HEADERS on server stream")
+              else
                 case statusOpt of
                   NONE => connError (c, errProtocolError, "H2-NO-STATUS", "HTTP/2 response missing :status")
                 | SOME stStr =>
-                    (case Int.fromString stStr of
-                       SOME st =>
-                         if st >= 100 andalso st <= 599 then
-                           emit (ResponseHead {streamId = sid, status = st, headers = hdrs, endStream = endStream})
-                         else connError (c, errProtocolError, "H2-BAD-STATUS", "HTTP/2 :status out of range")
-                     | NONE => connError (c, errProtocolError, "H2-BAD-STATUS", "non-numeric :status"))
-              else
-                case (methodOpt, schemeOpt, pathOpt) of
-                  (SOME mStr, SOME sch, SOME path) =>
-                    if path = "" then connError (c, errProtocolError, "H2-EMPTY-PATH", "empty :path pseudo-header")
-                    else
-                      let
-                        val m = HttpTypes.methodFromString mStr
-                        val auth = Option.getOpt (authOpt, Option.getOpt (HttpTypes.getHeader (hdrs, "host"), ""))
-                      in
-                        emit (RequestHead {
-                          streamId = sid, method = m, scheme = sch, authority = auth,
-                          target = path, protocol = protoOpt, headers = hdrs, endStream = endStream
-                        })
-                      end
-                | (SOME "CONNECT", NONE, NONE) =>
-                    let val auth = Option.getOpt (authOpt, "")
-                    in
-                      if auth = "" then connError (c, errProtocolError, "H2-CONNECT-AUTH", "CONNECT missing :authority")
-                      else
-                        emit (RequestHead {
-                          streamId = sid, method = HttpTypes.Connect, scheme = "", authority = auth,
-                          target = auth, protocol = NONE, headers = hdrs, endStream = endStream
-                        })
-                    end
-                | _ => connError (c, errProtocolError, "H2-MISSING-PSEUDO", "HTTP/2 request missing required pseudo-headers")
+                    (case HttpHeaders.parseStrictStatus stStr of
+                       NONE => connError (c, errProtocolError, "H2-BAD-STATUS", "invalid HTTP/2 :status")
+                     | SOME st =>
+                         if st = 101 then
+                           connError (c, errProtocolError, "H2-101", "HTTP 101 Switching Protocols forbidden in HTTP/2")
+                         else if st >= 100 andalso st < 200 then
+                           if endStream then
+                             connError (c, errProtocolError, "H2-1XX-ES", "1xx informational response must not set END_STREAM")
+                           else
+                             emit (ResponseHead {streamId = sid, status = st, headers = hdrs, endStream = false})
+                         else
+                           let
+                             val () = #headersSeen s := true
+                             val () = case contentLen of SOME n => #expectedContentLen s := SOME n | NONE => ()
+                             val () = if endStream then #remoteClosed s := true else ()
+                             val () =
+                               if endStream then
+                                 case contentLen of
+                                   SOME n =>
+                                     if n <> i0 andalso not (#isHead s) andalso st <> 204 andalso st <> 304 then
+                                       connError (c, errProtocolError, "H2-CL-MISMATCH", "response Content-Length non-zero with END_STREAM")
+                                     else ()
+                                 | NONE => ()
+                               else ()
+                           in
+                             emit (ResponseHead {streamId = sid, status = st, headers = hdrs, endStream = endStream});
+                             pruneIfClosed (c, s)
+                           end)
             end
-        end
     end
-
-  fun checkControlFlood (c : conn) =
-    (#controlFrameCount c := !(#controlFrameCount c) + 1;
-     if !(#controlFrameCount c) > #maxH2ControlFrames (#limits c) then
-       connError (c, errEnhanceYourCalm, "H2-CTRL-FLOOD", "HTTP/2 control frame flood limit exceeded")
-     else ())
 
   fun stripPadding (c : conn, flags : int, payload : Word8Vector.vector) : Word8Vector.vector =
     if (flags div flPadded) mod 2 = 0 then payload
@@ -372,6 +496,12 @@ struct
   fun processFrame (c : conn, ftype : int, flags : int, sid : int, payload : Word8Vector.vector, emit : event -> unit) =
     let
       val plen = Word8Vector.length payload
+      (* RFC 9113 s.3.5: first frame from peer must be non-ACK SETTINGS *)
+      val () =
+        if not (!(#peerSettingsSeen c)) then
+          if ftype = ftSettings andalso sid = 0 andalso flags mod 2 = 0 then ()
+          else connError (c, errProtocolError, "H2-NO-INIT-SETTINGS", "first HTTP/2 frame must be non-ACK SETTINGS")
+        else ()
       (* Strict CONTINUATION ordering: while expecting CONTINUATION, NO other frame is allowed! *)
       val () =
         case !(#cont c) of
@@ -390,22 +520,39 @@ struct
           val data = stripPadding (c, flags, payload)
           val endS = flags mod 2 = 1
           val () = if Word8Vector.length data = 0 andalso not endS then checkControlFlood c else ()
-          (* Replenish connection flow-control window *)
+          (* Enforce & replenish connection flow-control window (RFC 9113 s.6.9) *)
           val () =
             if plen > 0 then
               (#connRecvWindow c := !(#connRecvWindow c) - plen;
-               if !(#connRecvWindow c) < localConnWindow div 2 then
+               if !(#connRecvWindow c) < 0 then
+                 connError (c, errFlowControlError, "H2-CONN-FC", "peer exceeded connection receive flow-control window")
+               else if !(#connRecvWindow c) < localConnWindow div 2 then
                  let val inc = localConnWindow - !(#connRecvWindow c)
                  in #connRecvWindow c := localConnWindow; pushWindowUpdate (#outBuf c, 0, inc) end
                else ())
             else ()
         in
           case findStream (c, sid) of
-            NONE => connError (c, errStreamClosed, "H2-DATA-NOSTREAM", "DATA frame on unknown stream")
+            NONE =>
+              if isIdleStream (c, sid) then
+                connError (c, errProtocolError, "H2-DATA-IDLE", "DATA frame on idle stream")
+              else
+                connError (c, errStreamClosed, "H2-DATA-NOSTREAM", "DATA frame on closed stream")
           | SOME s =>
               let
                 val () =
                   if !(#remoteClosed s) then connError (c, errStreamClosed, "H2-DATA-CLOSED", "DATA on half-closed remote stream")
+                  else if not (!(#headersSeen s)) then connError (c, errProtocolError, "H2-DATA-NOHDR", "DATA received before initial HEADERS")
+                  else ()
+                val () =
+                  if plen > 0 then
+                    (#recvWindow s := !(#recvWindow s) - plen;
+                     if !(#recvWindow s) < 0 then
+                       connError (c, errFlowControlError, "H2-STREAM-FC", "peer exceeded stream receive flow-control window")
+                     else if not endS andalso !(#recvWindow s) < localStreamWindow div 2 then
+                       let val inc = localStreamWindow - !(#recvWindow s)
+                       in #recvWindow s := localStreamWindow; pushWindowUpdate (#outBuf c, sid, inc) end
+                     else ())
                   else ()
                 val newBody = IntInf.+ (!(#recvBodyBytes s), IntInf.fromInt (Word8Vector.length data))
                 val () =
@@ -419,28 +566,27 @@ struct
                         connError (c, errProtocolError, "H2-CL-MISMATCH", "HTTP/2 DATA length disagrees with Content-Length")
                       else ()
                   | NONE => ()
-                val () =
-                  if plen > 0 andalso not endS then
-                    (#recvWindow s := !(#recvWindow s) - plen;
-                     if !(#recvWindow s) < localStreamWindow div 2 then
-                       let val inc = localStreamWindow - !(#recvWindow s)
-                       in #recvWindow s := localStreamWindow; pushWindowUpdate (#outBuf c, sid, inc) end
-                     else ())
-                  else ()
                 val () = if endS then #remoteClosed s := true else ()
-              in emit (DataChunk {streamId = sid, data = data, endStream = endS}) end
+              in
+                emit (DataChunk {streamId = sid, data = data, endStream = endS});
+                pruneIfClosed (c, s)
+              end
         end
       else if ftype = ftHeaders then
         let
           val () = if sid = 0 then connError (c, errProtocolError, "H2-HDR-SID0", "HEADERS on stream 0") else ()
-          val () = if sid > !(#lastPeerStreamId c) andalso (if #isClient c then sid mod 2 = 0 else sid mod 2 = 1) then
-                     #lastPeerStreamId c := sid else ()
           val unpad = stripPadding (c, flags, payload)
           val hasPrio = (flags div flPriority) mod 2 = 1
           val frag =
             if hasPrio then
               if Word8Vector.length unpad < 5 then connError (c, errFrameSizeError, "H2-HDR-PRIO", "truncated HEADERS priority")
-              else Word8VectorSlice.vector (Word8VectorSlice.slice (unpad, 5, NONE))
+              else
+                let val depSid = Word32.toInt (Word32.andb (Binary.getU32BE (unpad, 0), 0wx7FFFFFFF))
+                in
+                  if depSid = sid then
+                    connError (c, errProtocolError, "H2-PRIO-SELF", "HEADERS priority stream depends on itself")
+                  else Word8VectorSlice.vector (Word8VectorSlice.slice (unpad, 5, NONE))
+                end
             else unpad
           val endS = flags mod 2 = 1
           val endH = (flags div flEndHeaders) mod 2 = 1
@@ -459,7 +605,7 @@ struct
             in
               if Word8Vector.length frag > #maxHeaderBytes (#limits c) then
                 connError (c, errEnhanceYourCalm, "H2-HDR-BOMB", "HEADERS fragment exceeds maxHeaderBytes")
-              else (ByteBuf.pushBytes (b, frag); #cont c := SOME {streamId = sid, endStream = endS, buf = b})
+              else (ByteBuf.pushBytes (b, frag); #cont c := SOME {streamId = sid, endStream = endS, contCount = ref 0, buf = b})
             end
         end
       else if ftype = ftContinuation then
@@ -468,8 +614,11 @@ struct
          | SOME cs =>
              let
                val () = checkControlFlood c
+               val () = #contCount cs := !(#contCount cs) + 1
                val () =
-                 if ByteBuf.length (#buf cs) + plen > #maxHeaderBytes (#limits c) then
+                 if !(#contCount cs) > maxContFramesPerBlock then
+                   connError (c, errEnhanceYourCalm, "H2-CONT-FLOOD", "excessive CONTINUATION frames in header block")
+                 else if ByteBuf.length (#buf cs) + plen > #maxHeaderBytes (#limits c) then
                    connError (c, errEnhanceYourCalm, "H2-CONT-BOMB", "CONTINUATION header block exceeds maxHeaderBytes")
                  else ByteBuf.pushBytes (#buf cs, payload)
                val endH = (flags div flEndHeaders) mod 2 = 1
@@ -488,11 +637,27 @@ struct
                else ()
              end)
       else if ftype = ftPriority then
-        (if sid = 0 orelse plen <> 5 then connError (c, errFrameSizeError, "H2-PRIO", "invalid PRIORITY frame") else ();
-         checkControlFlood c)
+        let
+          val () =
+            if sid = 0 then connError (c, errProtocolError, "H2-PRIO-SID0", "PRIORITY frame on stream 0")
+            else if plen <> 5 then connError (c, errFrameSizeError, "H2-PRIO", "invalid PRIORITY frame length")
+            else ()
+          val depSid = Word32.toInt (Word32.andb (Binary.getU32BE (payload, 0), 0wx7FFFFFFF))
+          val () =
+            if depSid = sid then connError (c, errProtocolError, "H2-PRIO-SELF", "PRIORITY frame stream depends on itself")
+            else ()
+        in checkControlFlood c end
       else if ftype = ftRstStream then
         let
-          val () = if sid = 0 orelse plen <> 4 then connError (c, errFrameSizeError, "H2-RST", "invalid RST_STREAM") else ()
+          val () =
+            if sid = 0 then connError (c, errProtocolError, "H2-RST-SID0", "RST_STREAM on stream 0")
+            else if plen <> 4 then connError (c, errFrameSizeError, "H2-RST", "invalid RST_STREAM length")
+            else ()
+          val streamOpt = findStream (c, sid)
+          val () =
+            if not (isSome streamOpt) andalso isIdleStream (c, sid) then
+              connError (c, errProtocolError, "H2-RST-IDLE", "RST_STREAM received on idle stream")
+            else ()
           (* CVE-2023-44487 Rapid Reset Defense! *)
           val () = #rapidResetCount c := !(#rapidResetCount c) + 1
           val () =
@@ -501,8 +666,11 @@ struct
             else ()
           val ec = Word32.toLargeInt (Binary.getU32BE (payload, 0))
           val () =
-            case findStream (c, sid) of
-              SOME s => (#remoteClosed s := true; #localClosed s := true; #pendingHead s := NONE; #pendingData s := Queue.empty)
+            case streamOpt of
+              SOME s =>
+                (#remoteClosed s := true; #localClosed s := true;
+                 #pendingHead s := NONE; #pendingData s := Queue.empty;
+                 pruneIfClosed (c, s))
             | NONE => ()
         in emit (StreamReset {streamId = sid, errorCode = ec}) end
       else if ftype = ftSettings then
@@ -518,29 +686,50 @@ struct
             connError (c, errFrameSizeError, "H2-SET-LEN", "SETTINGS length not multiple of 6")
           else
             let
+              val () = #peerSettingsSeen c := true
               fun parseSet off =
                 if off >= plen then ()
                 else
                   let
                     val id = Binary.getU16BE (payload, off)
                     val v = Binary.getU32BE (payload, off + 2)
-                    val vi = Word32.toInt v
+                    val vInf = Word32.toLargeInt v
                   in
                     (case id of
-                       0x1 => HttpHpack.setEncoderMaxTableSize (#hpackEnc c, Int.min (vi, #maxHpackTableSize (#limits c)))
-                     | 0x2 => if v <> 0w0 andalso v <> 0w1 then connError (c, errProtocolError, "H2-SET-PUSH", "invalid ENABLE_PUSH") else ()
-                     | 0x3 => #peerMaxConcStreams c := vi
+                       0x1 =>
+                         let val cap = IntInf.toInt (IntInf.min (vInf, IntInf.fromInt (#maxHpackTableSize (#limits c))))
+                         in HttpHpack.setEncoderMaxTableSize (#hpackEnc c, cap) end
+                     | 0x2 =>
+                         if v <> 0w0 andalso v <> 0w1 then
+                           connError (c, errProtocolError, "H2-SET-PUSH", "invalid ENABLE_PUSH")
+                         else if #isClient c andalso v = 0w1 then
+                           connError (c, errProtocolError, "H2-SET-PUSH-SRV", "server must not send ENABLE_PUSH=1")
+                         else ()
+                     | 0x3 =>
+                         #peerMaxConcStreams c := IntInf.toInt (IntInf.min (vInf, IntInf.fromInt 1000000))
                      | 0x4 =>
-                         if Word32.> (v, 0wx7FFFFFFF) then connError (c, errFlowControlError, "H2-SET-WIN", "INITIAL_WINDOW_SIZE > 2^31-1")
+                         if Word32.> (v, 0wx7FFFFFFF) then
+                           connError (c, errFlowControlError, "H2-SET-WIN", "INITIAL_WINDOW_SIZE > 2^31-1")
                          else
-                           let val delta = vi - !(#peerInitStreamWin c)
+                           let
+                             val newInit = IntInf.toInt vInf
+                             val delta = IntInf.- (vInf, IntInf.fromInt (!(#peerInitStreamWin c)))
+                             val () = List.app (fn s =>
+                               let val nw = IntInf.+ (IntInf.fromInt (!(#sendWindow s)), delta)
+                               in
+                                 if IntInf.> (nw, maxWindowInf) then
+                                   connError (c, errFlowControlError, "H2-SET-WIN-OVF", "SETTINGS_INITIAL_WINDOW_SIZE overflows stream window")
+                                 else ()
+                               end) (!(#streams c))
                            in
-                             #peerInitStreamWin c := vi;
-                             List.app (fn s => #sendWindow s := !(#sendWindow s) + delta) (!(#streams c))
+                             #peerInitStreamWin c := newInit;
+                             List.app (fn s =>
+                               #sendWindow s := IntInf.toInt (IntInf.+ (IntInf.fromInt (!(#sendWindow s)), delta))) (!(#streams c))
                            end
                      | 0x5 =>
-                         if vi < 16384 orelse vi > 16777215 then connError (c, errProtocolError, "H2-SET-MFS", "MAX_FRAME_SIZE out of range")
-                         else #peerMaxFrameSize c := vi
+                         if Word32.< (v, 0w16384) orelse Word32.> (v, 0w16777215) then
+                           connError (c, errProtocolError, "H2-SET-MFS", "MAX_FRAME_SIZE out of range")
+                         else #peerMaxFrameSize c := IntInf.toInt vInf
                      | 0x8 =>
                          if v = 0w1 then #peerExtendedConnect c := true
                          else if v = 0w0 then #peerExtendedConnect c := false
@@ -555,7 +744,10 @@ struct
         end
       else if ftype = ftPing then
         let
-          val () = if sid <> 0 orelse plen <> 8 then connError (c, errFrameSizeError, "H2-PING", "invalid PING frame") else ()
+          val () =
+            if sid <> 0 then connError (c, errProtocolError, "H2-PING-SID", "PING on non-zero stream")
+            else if plen <> 8 then connError (c, errFrameSizeError, "H2-PING", "invalid PING frame length")
+            else ()
           val () = checkControlFlood c
         in
           if flags mod 2 = 1 then emit (PingAck payload)
@@ -563,7 +755,10 @@ struct
         end
       else if ftype = ftGoAway then
         let
-          val () = if sid <> 0 orelse plen < 8 then connError (c, errFrameSizeError, "H2-GOAWAY", "invalid GOAWAY frame") else ()
+          val () =
+            if sid <> 0 then connError (c, errProtocolError, "H2-GOAWAY-SID", "GOAWAY on non-zero stream")
+            else if plen < 8 then connError (c, errFrameSizeError, "H2-GOAWAY", "invalid GOAWAY frame length")
+            else ()
           val lastSid = Word32.toInt (Word32.andb (Binary.getU32BE (payload, 0), 0wx7FFFFFFF))
           val ec = Word32.toLargeInt (Binary.getU32BE (payload, 4))
           val dbg = Word8VectorSlice.vector (Word8VectorSlice.slice (payload, 8, NONE))
@@ -574,22 +769,25 @@ struct
           val () = if plen <> 4 then connError (c, errFrameSizeError, "H2-WU-LEN", "invalid WINDOW_UPDATE length") else ()
           val inc = Word32.toInt (Word32.andb (Binary.getU32BE (payload, 0), 0wx7FFFFFFF))
           val () = if inc = 0 then connError (c, errProtocolError, "H2-WU-ZERO", "zero WINDOW_UPDATE increment") else ()
+          val () = if inc < 64 then checkControlFlood c else ()
         in
           if sid = 0 then
-            let
-              val nw = IntInf.+ (IntInf.fromInt (!(#connSendWindow c)), IntInf.fromInt inc)
+            let val nw = IntInf.+ (IntInf.fromInt (!(#connSendWindow c)), IntInf.fromInt inc)
             in
-              if IntInf.> (nw, IntInf.fromInt 2147483647) then
+              if IntInf.> (nw, maxWindowInf) then
                 connError (c, errFlowControlError, "H2-WU-OVERFLOW", "connection flow control window overflow")
               else (#connSendWindow c := IntInf.toInt nw; flushAllStreams c)
             end
           else
             case findStream (c, sid) of
-              NONE => ()
+              NONE =>
+                if isIdleStream (c, sid) then
+                  connError (c, errProtocolError, "H2-WU-IDLE", "WINDOW_UPDATE on idle stream")
+                else ()
             | SOME s =>
                 let val nw = IntInf.+ (IntInf.fromInt (!(#sendWindow s)), IntInf.fromInt inc)
                 in
-                  if IntInf.> (nw, IntInf.fromInt 2147483647) then
+                  if IntInf.> (nw, maxWindowInf) then
                     connError (c, errFlowControlError, "H2-WU-SOVERFLOW", "stream flow control window overflow")
                   else (#sendWindow s := IntInf.toInt nw; flushStreamData (c, s))
                 end
@@ -609,8 +807,8 @@ struct
       if off = 0 then ()
       else if off >= total then (ByteBuf.clear (#inBuf c); #inPos c := 0)
       else if off >= 4096 then
-        let val v = ByteBuf.toVector (#inBuf c)
-        in ByteBuf.clear (#inBuf c); ByteBuf.pushSlice (#inBuf c, Word8VectorSlice.slice (v, off, NONE)); #inPos c := 0 end
+        let val rem = bufSubVector (#inBuf c, off, total - off)
+        in ByteBuf.clear (#inBuf c); ByteBuf.pushBytes (#inBuf c, rem); #inPos c := 0 end
       else ()
     end
 
@@ -628,9 +826,7 @@ struct
           if not (!(#prefaceDone c)) then
             if avail < 24 then ()
             else
-              let
-                val v = ByteBuf.toVector (#inBuf c)
-                val got = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME 24))
+              let val got = bufSubVector (#inBuf c, off, 24)
               in
                 if got <> clientPreface then
                   connError (c, errProtocolError, "H2-PREFACE", "invalid HTTP/2 client connection preface")
@@ -639,20 +835,24 @@ struct
           else if avail < 9 then ()
           else
             let
-              val v = ByteBuf.toVector (#inBuf c)
-              val flen = Word8.toInt (Word8Vector.sub (v, off)) * 65536
-                         + Word8.toInt (Word8Vector.sub (v, off + 1)) * 256
-                         + Word8.toInt (Word8Vector.sub (v, off + 2))
+              val b0 = Word8.toInt (ByteBuf.sub (#inBuf c, off))
+              val b1 = Word8.toInt (ByteBuf.sub (#inBuf c, off + 1))
+              val b2 = Word8.toInt (ByteBuf.sub (#inBuf c, off + 2))
+              val flen = b0 * 65536 + b1 * 256 + b2
             in
               if flen > #maxH2FrameSize (#limits c) then
                 connError (c, errFrameSizeError, "H2-FRAME-TOO-BIG", "HTTP/2 frame exceeds SETTINGS_MAX_FRAME_SIZE")
               else if avail < 9 + flen then ()
               else
                 let
-                  val ftype = Word8.toInt (Word8Vector.sub (v, off + 3))
-                  val flags = Word8.toInt (Word8Vector.sub (v, off + 4))
-                  val sid = Word32.toInt (Word32.andb (Binary.getU32BE (v, off + 5), 0wx7FFFFFFF))
-                  val pay = Word8VectorSlice.vector (Word8VectorSlice.slice (v, off + 9, SOME flen))
+                  val ftype = Word8.toInt (ByteBuf.sub (#inBuf c, off + 3))
+                  val flags = Word8.toInt (ByteBuf.sub (#inBuf c, off + 4))
+                  val s0 = Word8.toInt (ByteBuf.sub (#inBuf c, off + 5)) mod 128
+                  val s1 = Word8.toInt (ByteBuf.sub (#inBuf c, off + 6))
+                  val s2 = Word8.toInt (ByteBuf.sub (#inBuf c, off + 7))
+                  val s3 = Word8.toInt (ByteBuf.sub (#inBuf c, off + 8))
+                  val sid = ((s0 * 256 + s1) * 256 + s2) * 256 + s3
+                  val pay = bufSubVector (#inBuf c, off + 9, flen)
                   val () = #inPos c := off + 9 + flen
                   val () = processFrame (c, ftype, flags, sid, pay, emit)
                 in step () end
@@ -671,16 +871,32 @@ struct
 
   fun openRequest (c : conn, req : HttpTypes.request, {protocol, endStream}) : int =
     let
+      val () =
+        if !(#closed c) then
+          HttpError.fail (HttpError.Closed, "H2-CLOSED", "cannot open HTTP/2 stream on closed connection")
+        else ()
+      val mStr = HttpTypes.methodToString (#method req)
+      val () =
+        if not (HttpTypes.isValidFieldName mStr) then
+          HttpError.fail (HttpError.InvalidHeader, "H2-METHOD", "invalid HTTP/2 method token")
+        else if not (HttpHeaders.isValidH2FieldValue (#target req)) orelse not (HttpHeaders.isValidH2FieldValue (#authority req)) then
+          HttpError.fail (HttpError.InvalidHeader, "H2-PSEUDO", "invalid HTTP/2 request pseudo-header")
+        else ()
       val sid = !(#nextStreamId c)
       val () = #nextStreamId c := sid + 2
-      val s = createStream (c, sid)
+      val s = createStream (c, sid, #method req = HttpTypes.Head)
       val () = if endStream then #localClosed s := true else ()
       val pseudos =
-        [ {name = ":method", value = HttpTypes.methodToString (#method req), sensitive = false},
-          {name = ":scheme", value = #scheme req, sensitive = false},
-          {name = ":authority", value = #authority req, sensitive = false},
-          {name = ":path", value = #target req, sensitive = false} ]
-        @ (case protocol of SOME p => [{name = ":protocol", value = p, sensitive = false}] | NONE => [])
+        case (#method req, protocol) of
+          (HttpTypes.Connect, NONE) =>
+            [ {name = ":method", value = "CONNECT", sensitive = false},
+              {name = ":authority", value = #authority req, sensitive = false} ]
+        | _ =>
+            [ {name = ":method", value = mStr, sensitive = false},
+              {name = ":scheme", value = #scheme req, sensitive = false},
+              {name = ":authority", value = #authority req, sensitive = false},
+              {name = ":path", value = #target req, sensitive = false} ]
+            @ (case protocol of SOME p => [{name = ":protocol", value = p, sensitive = false}] | NONE => [])
       val fields = pseudos @ toLowerFields (#headers req)
       val block = HttpHpack.encode (#hpackEnc c, fields)
       val () = pushHeaderBlock (c, sid, block, endStream)
@@ -688,11 +904,12 @@ struct
 
   fun sendResponseHead (c : conn, sid : int, resp : HttpTypes.response, {endStream}) =
     let
-      val s = case findStream (c, sid) of SOME st => st | NONE => createStream (c, sid)
+      val s = case findStream (c, sid) of SOME st => st | NONE => createStream (c, sid, false)
       val () = if endStream then #localClosed s := true else ()
       val fields = {name = ":status", value = Int.toString (#status resp), sensitive = false} :: toLowerFields (#headers resp)
       val block = HttpHpack.encode (#hpackEnc c, fields)
-    in pushHeaderBlock (c, sid, block, endStream) end
+      val () = pushHeaderBlock (c, sid, block, endStream)
+    in pruneIfClosed (c, s) end
 
   fun sendData (c : conn, sid : int, data : Word8Vector.vector, {endStream}) =
     case findStream (c, sid) of
@@ -704,7 +921,7 @@ struct
       val block = HttpHpack.encode (#hpackEnc c, toLowerFields trailers)
     in
       pushHeaderBlock (c, sid, block, true);
-      case findStream (c, sid) of SOME s => #localClosed s := true | NONE => ()
+      case findStream (c, sid) of SOME s => (#localClosed s := true; pruneIfClosed (c, s)) | NONE => ()
     end
 
   fun resetStream (c : conn, sid : int, errorCode : IntInf.int) =
@@ -712,11 +929,15 @@ struct
     in
       ByteBuf.pushU32BE (b, Word32.fromLargeInt errorCode);
       pushFrame (#outBuf c, ftRstStream, 0, sid, ByteBuf.toVector b);
-      case findStream (c, sid) of SOME s => (#localClosed s := true; #remoteClosed s := true; #pendingHead s := NONE; #pendingData s := Queue.empty) | NONE => ()
+      case findStream (c, sid) of
+        SOME s => (#localClosed s := true; #remoteClosed s := true; #pendingHead s := NONE; #pendingData s := Queue.empty; pruneIfClosed (c, s))
+      | NONE => ()
     end
 
   fun sendPing (c : conn, opaque8 : Word8Vector.vector) =
-    pushFrame (#outBuf c, ftPing, 0, 0, opaque8)
+    if Word8Vector.length opaque8 <> 8 then
+      HttpError.fail (HttpError.ProtocolError, "H2-PING-LEN", "HTTP/2 PING payload must be exactly 8 bytes")
+    else pushFrame (#outBuf c, ftPing, 0, 0, opaque8)
 
   fun peerSupportsExtendedConnect (c : conn) = !(#peerExtendedConnect c)
   fun isClosed (c : conn) = !(#closed c)

@@ -326,46 +326,48 @@ struct
 
   fun toString (u : t) = #raw u
 
-  (* RFC 3986 section 5.2.4 remove_dot_segments *)
+  (* RFC 3986 section 5.2.4 remove_dot_segments in O(n) time and space. *)
   fun removeDotSegments input =
     let
+      val n = String.size input
       fun dropLast [] = []
         | dropLast (_ :: xs) = xs
+      fun subAt (i, c) = i < n andalso String.sub (input, i) = c
+      fun findSlash i =
+        if i >= n then n
+        else if String.sub (input, i) = #"/" then i
+        else findSlash (i + 1)
 
-      fun nextSeg s =
-        let
-          val n = size s
-          fun find i =
-            if i >= n then n
-            else if String.sub (s, i) = #"/" then i
-            else find (i + 1)
-          val start = if n > 0 andalso String.sub (s, 0) = #"/" then 1 else 0
-          val cut = find start
-        in
-          (String.substring (s, 0, cut), String.extract (s, cut, NONE))
-        end
-
-      fun loop ("", outRev) = String.concat (List.rev outRev)
-        | loop (buf, outRev) =
-            if String.isPrefix "../" buf then
-              loop (String.extract (buf, 3, NONE), outRev)
-            else if String.isPrefix "./" buf then
-              loop (String.extract (buf, 2, NONE), outRev)
-            else if String.isPrefix "/./" buf then
-              loop ("/" ^ String.extract (buf, 3, NONE), outRev)
-            else if buf = "/." then
-              loop ("/", outRev)
-            else if String.isPrefix "/../" buf then
-              loop ("/" ^ String.extract (buf, 4, NONE), dropLast outRev)
-            else if buf = "/.." then
-              loop ("/", dropLast outRev)
-            else if buf = "." orelse buf = ".." then
-              loop ("", outRev)
+      fun loop (i, outRev) =
+        if i >= n then String.concat (List.rev outRev)
+        else
+          let val rem = n - i in
+            if rem >= 3 andalso subAt (i, #".") andalso subAt (i + 1, #".") andalso subAt (i + 2, #"/") then
+              loop (i + 3, outRev)
+            else if rem >= 2 andalso subAt (i, #".") andalso subAt (i + 1, #"/") then
+              loop (i + 2, outRev)
+            else if rem >= 3 andalso subAt (i, #"/") andalso subAt (i + 1, #".") andalso subAt (i + 2, #"/") then
+              loop (i + 2, outRev)
+            else if rem = 2 andalso subAt (i, #"/") andalso subAt (i + 1, #".") then
+              String.concat (List.rev ("/" :: outRev))
+            else if rem >= 4 andalso subAt (i, #"/") andalso subAt (i + 1, #".")
+                    andalso subAt (i + 2, #".") andalso subAt (i + 3, #"/") then
+              loop (i + 3, dropLast outRev)
+            else if rem = 3 andalso subAt (i, #"/") andalso subAt (i + 1, #".") andalso subAt (i + 2, #".") then
+              String.concat (List.rev ("/" :: dropLast outRev))
+            else if (rem = 1 andalso subAt (i, #"."))
+                    orelse (rem = 2 andalso subAt (i, #".") andalso subAt (i + 1, #".")) then
+              String.concat (List.rev outRev)
             else
-              let val (seg, rest) = nextSeg buf
-              in loop (rest, seg :: outRev) end
+              let
+                val start = if String.sub (input, i) = #"/" then i + 1 else i
+                val cut = findSlash start
+              in
+                loop (cut, String.substring (input, i, cut - i) :: outRev)
+              end
+          end
     in
-      loop (input, [])
+      loop (0, [])
     end
 
   (* RFC 3986 section 5.2.3 merge *)
@@ -384,18 +386,45 @@ struct
         else String.substring (basePath, 0, idx + 1) ^ relPath
       end
 
-  (* RFC 3986 section 5.3 recompose *)
+  fun firstSegHasColon (s : string) : bool =
+    let
+      val n = String.size s
+      fun loop i =
+        if i >= n then false
+        else
+          let val c = String.sub (s, i) in
+            if c = #"/" then false
+            else if c = #":" then true
+            else loop (i + 1)
+          end
+    in
+      loop 0
+    end
+
+  (* RFC 3986 section 5.3 recompose, preserving RFC 3986 section 3.3 / Errata
+     4547 invariants so authority-less paths never begin with "//" and
+     schemeless, authority-less relative paths never have ":" in their first
+     segment. *)
   fun recompose ({scheme, authority, path, query, fragment} : components) : t =
     let
+      val safePath =
+        if not (Option.isSome authority) andalso String.isPrefix "//" path then
+          "/." ^ path
+        else if not (Option.isSome scheme) andalso not (Option.isSome authority)
+                andalso String.size path > 0 andalso String.sub (path, 0) <> #"/"
+                andalso firstSegHasColon path then
+          "./" ^ path
+        else
+          path
       val parts =
         (case scheme of SOME s => [s, ":"] | NONE => [])
         @ (case authority of SOME a => ["//", a] | NONE => [])
-        @ [path]
+        @ [safePath]
         @ (case query of SOME q => ["?", q] | NONE => [])
         @ (case fragment of SOME f => ["#", f] | NONE => [])
       val raw = String.concat parts
     in
-      {raw = raw, scheme = scheme, authority = authority, path = path,
+      {raw = raw, scheme = scheme, authority = authority, path = safePath,
        query = query, fragment = fragment}
     end
 
@@ -433,7 +462,10 @@ struct
       resolve {base = base, reference = reference}
     else
       case #scheme reference of
-        SOME _ => reference
+        SOME rs =>
+          recompose {scheme = SOME rs, authority = #authority reference,
+                     path = removeDotSegments (#path reference),
+                     query = #query reference, fragment = #fragment reference}
       | NONE =>
           let
             val (tAuth, tPath, tQuery) =
@@ -461,23 +493,30 @@ struct
       let
         val bp = #path base
         val tp = #path target
+        fun verify cand =
+          if toString (resolve {base = base, reference = cand}) = toString target then cand
+          else target
       in
-        if bp = tp then
-          if #query base = #query target then
-            case #fragment target of
-              SOME f => recompose {scheme = NONE, authority = NONE, path = "", query = NONE, fragment = SOME f}
-            | NONE => recompose {scheme = NONE, authority = NONE, path = "", query = NONE, fragment = NONE}
-          else
-            recompose {scheme = NONE, authority = NONE, path = "", query = #query target, fragment = #fragment target}
-        else if String.size bp > 0 andalso String.sub (bp, 0) = #"/"
+        if bp = tp andalso (#query base = #query target orelse Option.isSome (#query target)) then
+          let
+            val q = if #query base = #query target then NONE else #query target
+          in
+            verify (recompose {scheme = NONE, authority = NONE, path = "", query = q, fragment = #fragment target})
+          end
+        else if (String.size bp > 0 andalso String.sub (bp, 0) = #"/"
+                 orelse (bp = "" andalso Option.isSome (#authority base)))
                 andalso String.size tp > 0 andalso String.sub (tp, 0) = #"/" then
           let
             fun splitDir p =
-              let
-                val segs = String.fields (fn c => c = #"/") (String.extract (p, 1, NONE))
-                fun init [] = [] | init [_] = [] | init (x :: xs) = x :: init xs
-                fun last [] = "" | last [x] = x | last (_ :: xs) = last xs
-              in (init segs, last segs) end
+              if p = "" then ([], "")
+              else
+                let
+                  val segs = String.fields (fn c => c = #"/") (String.extract (p, 1, NONE))
+                in
+                  case List.rev segs of
+                    [] => ([], "")
+                  | lastSeg :: revInit => (List.rev revInit, lastSeg)
+                end
             val (bDirs, _) = splitDir bp
             val (tDirs, tFile) = splitDir tp
             fun stripCommon (b :: bs, t :: ts) = if b = t then stripCommon (bs, ts) else (b :: bs, t :: ts)
@@ -488,11 +527,12 @@ struct
             val relPath0 = String.concatWith "/" relSegs
             val relPath =
               if relPath0 = "" then "./"
-              else if not (String.isPrefix "." relPath0) andalso CharVector.exists (fn c => c = #":") (case relSegs of s :: _ => s | [] => "") then
-                "./" ^ relPath0
+              else if String.sub (relPath0, 0) = #"/" then "./" ^ relPath0
+              else if relPath0 = "." orelse relPath0 = ".." then "./" ^ relPath0
+              else if firstSegHasColon relPath0 then "./" ^ relPath0
               else relPath0
           in
-            recompose {scheme = NONE, authority = NONE, path = relPath, query = #query target, fragment = #fragment target}
+            verify (recompose {scheme = NONE, authority = NONE, path = relPath, query = #query target, fragment = #fragment target})
           end
         else target
       end
@@ -731,6 +771,10 @@ struct
       }
     end
 
+  fun isValidIriRegName (s : string) : bool =
+    (validateChars (Rfc3987, false, fn c => isUnreservedAscii c orelse isSubDelim c, s, 0, String.size s); true)
+    handle InvalidUri _ => false
+
   fun uriToDisplayIri ({scheme, authority, path, query, fragment, ...} : t) : t =
     case authority of
       NONE => recompose {scheme = scheme, authority = NONE, path = path, query = query, fragment = fragment}
@@ -740,7 +784,11 @@ struct
           val hostStr =
             case host of
               RegName "" => ""
-            | RegName h => IdnaSecurity.safeDisplayDefault h
+            | RegName h =>
+                let val disp = IdnaSecurity.safeDisplayDefault h
+                in
+                  if disp <> "" andalso isValidIriRegName disp then disp else h
+                end
             | other => formatHost other
         in
           recompose {

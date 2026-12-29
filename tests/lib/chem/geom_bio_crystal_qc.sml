@@ -780,6 +780,760 @@ struct
              fbOk andalso noHelixBleed)
     end
 
+  fun testSliceBHardening () =
+    let
+      fun rejectsWith (cat : ChemError.category) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle ChemError.Error err => #category err = cat
+             | _ => false
+
+      fun allFinite2d (pts : Geom2d.point vector) : bool =
+        Vector.all (fn p => Real.isFinite (#x p) andalso Real.isFinite (#y p)) pts
+
+      fun allFiniteVec3 (vs : Geom3d.vec3 vector) : bool =
+        Vector.all (fn v => Real.isFinite (#dx v) andalso Real.isFinite (#dy v) andalso Real.isFinite (#dz v)) vs
+
+      (* 1. ChemCoord2d: edge topologies, adjacent stereocenters, reversed-bond E/Z *)
+      val edge2dOk =
+        List.all (fn smi =>
+          let val pts = ChemCoord2d.compute2dCoords (ChemSmiles.parse smi)
+          in allFinite2d pts
+          end)
+          ["C", "CC", "C.O.N", "C1CCC2(CC1)CCC2", "C1CC2CCC1C2", "C1CCCCCCCCCCCCCCC1"]
+
+      val adjOrig = ChemPerceive.assignStereochemistry (ChemSmiles.parse "C[C@H](O)[C@H](N)C")
+      val adj2d = ChemPerceive.assignStereochemistry (ChemCoord2d.add2dConformer adjOrig)
+      val adjStereoOk =
+        Option.isSome (#cip (ChemMol.atom (adjOrig, 1)))
+        andalso Option.isSome (#cip (ChemMol.atom (adjOrig, 3)))
+        andalso #cip (ChemMol.atom (adj2d, 1)) = #cip (ChemMol.atom (adjOrig, 1))
+        andalso #cip (ChemMol.atom (adj2d, 3)) = #cip (ChemMol.atom (adjOrig, 3))
+
+      fun doubleBondCip (mol : ChemMol.t) : ChemMol.cip_label option =
+        let
+          val m = ChemMol.bondCount mol
+          fun findDbl b =
+            if b >= m then NONE
+            else
+              let val bd = ChemMol.bond (mol, b)
+              in if #order bd = ChemMol.Double then #cip bd else findDbl (b + 1)
+              end
+        in
+          findDbl 0
+        end
+      val revE = ChemPerceive.assignStereochemistry (ChemCoord2d.add2dConformer (ChemSmiles.parse "CC(C)/C=C/CC"))
+      val revZ = ChemPerceive.assignStereochemistry (ChemCoord2d.add2dConformer (ChemSmiles.parse "CC(C)/C=C\\CC"))
+      val revEzOk =
+        doubleBondCip revE = SOME ChemMol.CipE
+        andalso doubleBondCip revZ = SOME ChemMol.CipZ
+
+      (* 2. ChemGeom3d: Z-matrix validation/sign, Kabsch reflection rejection, isotopic H RMSD, heavyOnly with [H+], NaN perceiveBonds, limits *)
+      val zRow0 : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = NONE, bondLen = 0.0, angleRef = NONE, angleDeg = 0.0, dihedralRef = NONE, dihedralDeg = 0.0
+      }
+      val zRow1 : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = SOME 0, bondLen = 1.5, angleRef = NONE, angleDeg = 0.0, dihedralRef = NONE, dihedralDeg = 0.0
+      }
+      val zRow2 : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = SOME 1, bondLen = 1.5, angleRef = SOME 0, angleDeg = 109.5, dihedralRef = NONE, dihedralDeg = 0.0
+      }
+      val zRow3Neg : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = SOME 2, bondLen = 1.5, angleRef = SOME 1, angleDeg = 109.5, dihedralRef = SOME 0, dihedralDeg = ~60.0
+      }
+      val zRow3Pos : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = SOME 2, bondLen = 1.5, angleRef = SOME 1, angleDeg = 109.5, dihedralRef = SOME 0, dihedralDeg = 60.0
+      }
+      val zBadPartial : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = NONE, bondLen = 1.5, angleRef = SOME 0, angleDeg = 109.5, dihedralRef = NONE, dihedralDeg = 0.0
+      }
+      val zBadDup : ChemGeom3d.zmatrix_row = {
+        atomicNum = 6, bondRef = SOME 0, bondLen = 1.5, angleRef = SOME 0, angleDeg = 109.5, dihedralRef = NONE, dihedralDeg = 0.0
+      }
+      val zPtsNeg = ChemGeom3d.fromZMatrix (Vector.fromList [zRow0, zRow1, zRow2, zRow3Neg])
+      val zPtsPos = ChemGeom3d.fromZMatrix (Vector.fromList [zRow0, zRow1, zRow2, zRow3Pos])
+      val zmatOk =
+        approx (1.0e~6, ChemGeom3d.dihedralAngle (zPtsNeg, 0, 1, 2, 3), ~60.0)
+        andalso approx (1.0e~6, ChemGeom3d.dihedralAngle (zPtsPos, 0, 1, 2, 3), 60.0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemGeom3d.fromZMatrix (Vector.fromList [zRow0, zBadPartial]))
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemGeom3d.fromZMatrix (Vector.fromList [zRow0, zRow1, zBadDup]))
+
+      val chiralTet = Vector.fromList [
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (1.0, 0.0, 0.0),
+        Geom3d.pt3 (0.0, 1.2, 0.0),
+        Geom3d.pt3 (0.0, 0.0, 1.5)
+      ]
+      val mirrorTet = Vector.map (fn p => Geom3d.pt3 (#x p, #y p, ~(#z p))) chiralTet
+      val properRotOk = ChemGeom3d.kabschRmsd (chiralTet, mirrorTet) > 0.3
+
+      (* Isotopic H non-automorphism: CH3D cannot map D onto H *)
+      val ch3d = ChemSmiles.parse "[2H]C([H])([H])[H]"
+      val ch3dC1 = Vector.fromList [
+        Geom3d.pt3 (1.5, 0.0, 0.0),
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (~0.33, 0.94, 0.0),
+        Geom3d.pt3 (~0.33, ~0.47, 0.82),
+        Geom3d.pt3 (~0.33, ~0.47, ~0.82)
+      ]
+      val ch3dC2 = Vector.fromList [
+        Geom3d.pt3 (~0.33, 0.94, 0.0),
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (1.5, 0.0, 0.0),
+        Geom3d.pt3 (~0.33, ~0.47, 0.82),
+        Geom3d.pt3 (~0.33, ~0.47, ~0.82)
+      ]
+      val isoH1Ok = ChemGeom3d.bestSymmetryRmsd {heavyOnly = false} (ch3d, ch3dC1, ch3dC2) > 0.1
+
+      (* heavyOnly = true excludes isolated [H+] *)
+      val cProton = ChemSmiles.parse "C.[H+]"
+      val cp1 = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (2.0, 0.0, 0.0)]
+      val cp2 = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (12.0, 0.0, 0.0)]
+      val heavyProtonOk = ChemGeom3d.bestSymmetryRmsd {heavyOnly = true} (cProton, cp1, cp2) < 1.0e~9
+
+      val nanVal = 0.0 / 0.0
+      val nanMol = ChemMol.withConformer (ChemSmiles.parse "C.C", {
+        id = 0, is3d = true,
+        coords = Vector.fromList [Geom3d.pt3 (nanVal, 0.0, 0.0), Geom3d.pt3 (1.0, 0.0, 0.0)]
+      })
+      val smallLim : ChemLimits.limits = {
+        maxAtoms = 2, maxBonds = #maxBonds ChemLimits.defaults,
+        maxRings = #maxRings ChemLimits.defaults, maxRingSize = #maxRingSize ChemLimits.defaults,
+        maxSmilesBranchDepth = #maxSmilesBranchDepth ChemLimits.defaults,
+        maxRecursiveSmartsDepth = #maxRecursiveSmartsDepth ChemLimits.defaults,
+        maxMatchStates = #maxMatchStates ChemLimits.defaults, maxMcsStates = #maxMcsStates ChemLimits.defaults,
+        maxInputBytes = #maxInputBytes ChemLimits.defaults,
+        maxDecompressedBytes = #maxDecompressedBytes ChemLimits.defaults,
+        maxCifRows = #maxCifRows ChemLimits.defaults, maxCifColumns = #maxCifColumns ChemLimits.defaults,
+        maxCubeGridPoints = #maxCubeGridPoints ChemLimits.defaults,
+        maxSymOps = #maxSymOps ChemLimits.defaults, maxConformers = #maxConformers ChemLimits.defaults
+      }
+      val geomLimitsOk =
+        rejectsWith ChemError.Format (fn () => ChemGeom3d.perceiveBonds ChemLimits.defaults nanMol)
+        andalso rejectsWith ChemError.LimitExceeded (fn () =>
+          ChemGeom3d.embedMultiple {numConfs = 1, seed = 0w1, pruneRmsd = NONE, limits = smallLim}
+            (ChemSmiles.parse "CCC"))
+
+      (* 3. ChemForceField: analytic vs finite-diff gradients, linear sp, r=0 repulsion, MMFF94 water/nitro/carboxylate, MD blowup *)
+      fun fdGradOk (cfg, mol, pts : Geom3d.point3 vector, tol : real) : bool =
+        let
+          val (_, gAnalytic) = ChemForceField.energyAndGrad cfg mol pts
+          val h = 1.0e~6
+          val n = Vector.length pts
+          fun perturb (idx, comp, delta) =
+            Vector.tabulate (n, fn i =>
+              let val p = Vector.sub (pts, i)
+              in
+                if i <> idx then p
+                else case comp of
+                  0 => Geom3d.pt3 (#x p + delta, #y p, #z p)
+                | 1 => Geom3d.pt3 (#x p, #y p + delta, #z p)
+                | _ => Geom3d.pt3 (#x p, #y p, #z p + delta)
+              end)
+          fun chk i =
+            if i >= n then true
+            else
+              let
+                val ga = Vector.sub (gAnalytic, i)
+                fun chkComp (comp, gVal) =
+                  let
+                    val ep = #1 (ChemForceField.energyAndGrad cfg mol (perturb (i, comp, h)))
+                    val em = #1 (ChemForceField.energyAndGrad cfg mol (perturb (i, comp, ~h)))
+                    val gFd = (ep - em) / (2.0 * h)
+                    val scale = Real.max (1.0, Real.abs gFd)
+                  in
+                    Real.isFinite gVal andalso Real.abs (gVal - gFd) <= tol * scale
+                  end
+              in
+                chkComp (0, #dx ga) andalso chkComp (1, #dy ga) andalso chkComp (2, #dz ga)
+                andalso chk (i + 1)
+              end
+        in
+          chk 0
+        end
+
+      val h2oMol = ChemMol.addHydrogens {explicitOnly = false, addCoords = false} (ChemSmiles.parse "O")
+      val h2oPts = Vector.fromList [
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (1.05, 0.0, 0.0),
+        Geom3d.pt3 (~0.30, 0.95, 0.10)
+      ]
+      val alkMol = ChemSmiles.parse "CC#CC"
+      val alkBent = Vector.fromList [
+        Geom3d.pt3 (~2.5, 0.1, 0.0),
+        Geom3d.pt3 (~1.0, 0.0, 0.0),
+        Geom3d.pt3 (0.2, 0.0, 0.0),
+        Geom3d.pt3 (1.7, ~0.1, 0.05)
+      ]
+      val alkCollinear = Vector.fromList [
+        Geom3d.pt3 (~2.6, 0.0, 0.0),
+        Geom3d.pt3 (~1.1, 0.0, 0.0),
+        Geom3d.pt3 (0.1, 0.0, 0.0),
+        Geom3d.pt3 (1.6, 0.0, 0.0)
+      ]
+      val butMol = ChemSmiles.parse "CCCC"
+      val butPts = Vector.fromList [
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (1.5, 0.0, 0.0),
+        Geom3d.pt3 (2.1, 1.3, 0.1),
+        Geom3d.pt3 (3.4, 1.5, 0.8)
+      ]
+      val restrList = [
+        ChemForceField.AngleRestraint {i = 0, j = 1, kIdx = 2, minDeg = 90.0, maxDeg = 100.0, k = 0.05},
+        ChemForceField.TorsionRestraint {i = 0, j = 1, kIdx = 2, l = 3, minDeg = ~20.0, maxDeg = 20.0, k = 0.02}
+      ]
+      val (eAlkLinUff, gAlkLinUff) = ChemForceField.energyAndGrad {
+        kind = ChemForceField.UFF, nonbondedCutoff = NONE, restraints = []
+      } alkMol alkCollinear
+      val (eAlkLinMmff, gAlkLinMmff) = ChemForceField.energyAndGrad {
+        kind = ChemForceField.MMFF94, nonbondedCutoff = NONE, restraints = []
+      } alkMol alkCollinear
+      val ffGradOk =
+        fdGradOk ({kind = ChemForceField.UFF, nonbondedCutoff = NONE, restraints = []}, h2oMol, h2oPts, 1.0e~4)
+        andalso fdGradOk ({kind = ChemForceField.MMFF94, nonbondedCutoff = NONE, restraints = []}, h2oMol, h2oPts, 1.0e~4)
+        andalso fdGradOk ({kind = ChemForceField.UFF, nonbondedCutoff = NONE, restraints = []}, alkMol, alkBent, 1.0e~4)
+        andalso fdGradOk ({kind = ChemForceField.MMFF94, nonbondedCutoff = NONE, restraints = []}, alkMol, alkBent, 1.0e~4)
+        andalso fdGradOk ({kind = ChemForceField.UFF, nonbondedCutoff = NONE, restraints = restrList}, butMol, butPts, 1.0e~4)
+        andalso Real.isFinite eAlkLinUff andalso allFiniteVec3 gAlkLinUff
+        andalso Real.isFinite eAlkLinMmff andalso allFiniteVec3 gAlkLinMmff
+
+      (* Coincident r = 0 atoms have finite repulsive energy (no zero-energy black hole or NaN) *)
+      val ccZero = Vector.fromList [Geom3d.origin3, Geom3d.origin3]
+      val (eZeroUffNb, gZeroUffNb) = ChemForceField.energyAndGrad {
+        kind = ChemForceField.UFF, nonbondedCutoff = NONE, restraints = []
+      } (ChemSmiles.parse "C.C") ccZero
+      val (eZeroMmffNb, gZeroMmffNb) = ChemForceField.energyAndGrad {
+        kind = ChemForceField.MMFF94, nonbondedCutoff = NONE, restraints = []
+      } (ChemSmiles.parse "C.C") ccZero
+      val (eZeroBondUff, gZeroBondUff) = ChemForceField.energyAndGrad {
+        kind = ChemForceField.UFF, nonbondedCutoff = NONE,
+        restraints = [ChemForceField.DistRestraint {i = 0, j = 1, minDist = 2.0, maxDist = 3.0, k = 10.0}]
+      } (ChemSmiles.parse "CC") ccZero
+      val (eZeroBondMmff, gZeroBondMmff) = ChemForceField.energyAndGrad {
+        kind = ChemForceField.MMFF94, nonbondedCutoff = NONE, restraints = []
+      } (ChemSmiles.parse "CC") ccZero
+      val rZeroOk =
+        Real.isFinite eZeroUffNb andalso eZeroUffNb > 100.0 andalso allFiniteVec3 gZeroUffNb
+        andalso Real.isFinite eZeroMmffNb andalso eZeroMmffNb > 100.0 andalso allFiniteVec3 gZeroMmffNb
+        andalso Real.isFinite eZeroBondUff andalso eZeroBondUff > 100.0 andalso allFiniteVec3 gZeroBondUff
+        andalso Real.isFinite eZeroBondMmff andalso eZeroBondMmff > 100.0 andalso allFiniteVec3 gZeroBondMmff
+
+      (* MMFF94 water geometry & nitromethane/acetate symmetric bond lengths *)
+      val h2oMin = ChemForceField.minimize {
+        kind = ChemForceField.MMFF94, maxIter = 200, gradTol = 1.0e~6, nonbondedCutoff = NONE, restraints = []
+      } (ChemMol.withConformer (h2oMol, {id = 0, is3d = true, coords = h2oPts})) 0
+      val h2oMinC = #coords (hd (ChemMol.conformers (#mol h2oMin)))
+      val h2oGeomOk =
+        #converged h2oMin
+        andalso approx (0.02, ChemGeom3d.bondLength (h2oMinC, 0, 1), 0.969)
+        andalso approx (0.02, ChemGeom3d.bondLength (h2oMinC, 0, 2), 0.969)
+        andalso approx (3.0, ChemGeom3d.bondAngle (h2oMinC, 1, 0, 2), 104.5)
+
+      fun symTerminalOxygensOk (smi : string, centerZ : int) : bool =
+        let
+          val m0 = ChemMol.addHydrogens {explicitOnly = false, addCoords = false} (ChemSmiles.parse smi)
+          val mEmb = ChemGeom3d.embedMultiple {numConfs = 1, seed = 0w11, pruneRmsd = NONE, limits = ChemLimits.defaults} m0
+          val minRes = ChemForceField.minimize {
+            kind = ChemForceField.MMFF94, maxIter = 300, gradTol = 1.0e~5, nonbondedCutoff = NONE, restraints = []
+          } mEmb 0
+          val cs = #coords (hd (ChemMol.conformers (#mol minRes)))
+          val m = ChemMol.bondCount (#mol minRes)
+          fun collectLens (b, acc) =
+            if b >= m then acc
+            else
+              let
+                val bd = ChemMol.bond (#mol minRes, b)
+                val zu = #atomicNum (ChemMol.atom (#mol minRes, #src bd))
+                val zv = #atomicNum (ChemMol.atom (#mol minRes, #dst bd))
+              in
+                if (zu = centerZ andalso zv = 8) orelse (zv = centerZ andalso zu = 8) then
+                  collectLens (b + 1, ChemGeom3d.bondLength (cs, #src bd, #dst bd) :: acc)
+                else collectLens (b + 1, acc)
+              end
+        in
+          case collectLens (0, []) of
+            [d1, d2] => approx (1.0e~3, d1, d2)
+          | _ => false
+        end
+      val mmffSymOk =
+        symTerminalOxygensOk ("CC(=O)[O-]", 6)
+        andalso symTerminalOxygensOk ("C[N+](=O)[O-]", 7)
+
+      val emptyConfMol = ChemMol.withConformer (ChemMol.empty, {id = 0, is3d = true, coords = Vector.fromList []})
+      val h2Compressed = ChemMol.withConformer (ChemSmiles.parse "[H][H]", {
+        id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (0.1, 0.0, 0.0)]
+      })
+      val ffGuardsOk =
+        rejectsWith ChemError.Format (fn () =>
+          ChemForceField.minimize {
+            kind = ChemForceField.UFF, maxIter = 10, gradTol = 1.0e~4,
+            nonbondedCutoff = SOME ~1.0, restraints = []
+          } emptyConfMol 0)
+        andalso rejectsWith ChemError.Convergence (fn () =>
+          ChemForceField.velocityVerlet {
+            kind = ChemForceField.UFF, dtFs = 1.0e160, steps = 5, temperatureK = 0.0, seed = 0w1
+          } h2Compressed 0)
+
+      (* 4. ChemCrystal: invalid cell angles, symop errors, extreme-shear Niggli, empty/overflow supercell, NaN sites & periodic caps *)
+      val badAngleOk =
+        rejectsWith ChemError.Symmetry (fn () =>
+          ChemCrystal.fromCellParams {
+            a = 5.0, b = 5.0, c = 5.0,
+            alphaDeg = 120.0, betaDeg = 120.0, gammaDeg = 130.0,
+            periodic = (true, true, true)
+          })
+      val badSymOpOk =
+        rejectsWith ChemError.Symmetry (fn () => ChemCrystal.parseSymOp "x+1/0, y, z")
+        andalso rejectsWith ChemError.Symmetry (fn () => ChemCrystal.parseSymOp "999999999x, y, z")
+
+      val shearCell : ChemCrystal.cell = {
+        a = Geom3d.vec3 (1.0, 0.0, 0.0),
+        b = Geom3d.vec3 (10000.0, 1.0, 0.0),
+        c = Geom3d.vec3 (10000.0, 10000.0, 1.0),
+        periodic = (true, true, true)
+      }
+      val shearCr : ChemCrystal.crystal = {
+        title = "shear", cell = shearCell, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList [{atomicNum = 1, label = "H1", frac = (0.25, 0.25, 0.25), occupancy = 1.0, charge = 0.0}]
+      }
+      val shearRed = ChemCrystal.niggliReduce {tol = 1.0e~5} shearCr
+      val shearParams = ChemCrystal.toCellParams (#cell shearRed)
+      val shearNiggliOk =
+        approx (1.0e~8, ChemCrystal.cellVolume (#cell shearRed), 1.0)
+        andalso approx (1.0e~6, #a shearParams, 1.0)
+        andalso approx (1.0e~6, #b shearParams, 1.0)
+        andalso approx (1.0e~6, #c shearParams, 1.0)
+
+      val unitCube = ChemCrystal.fromCellParams {
+        a = 1.0, b = 1.0, c = 1.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0,
+        periodic = (true, true, true)
+      }
+      val emptyCr : ChemCrystal.crystal = {
+        title = "empty", cell = unitCube, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList []
+      }
+      val oneSiteCr : ChemCrystal.crystal = {
+        title = "one", cell = unitCube, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList [{atomicNum = 6, label = "C1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]
+      }
+      val superEmpty = ChemCrystal.makeSupercell ChemLimits.defaults (10000, 10000, 10000) emptyCr
+      val supercellOk =
+        Vector.length (#sites superEmpty) = 0
+        andalso rejectsWith ChemError.LimitExceeded (fn () =>
+          ChemCrystal.makeSupercell ChemLimits.defaults (1000, 1000, 1000) oneSiteCr)
+
+      val nanSiteCr : ChemCrystal.crystal = {
+        title = "nan", cell = unitCube, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList [{atomicNum = 6, label = "C1", frac = (nanVal, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]
+      }
+      val skewCell : ChemCrystal.cell = {
+        a = Geom3d.vec3 (5.0, 0.0, 0.0),
+        b = Geom3d.vec3 (4.0, 3.0, 0.0),
+        c = Geom3d.vec3 (0.0, 0.0, 5.0),
+        periodic = (true, true, true)
+      }
+      val skewDupCr : ChemCrystal.crystal = {
+        title = "skew-dup", cell = skewCell, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList [
+          {atomicNum = 6, label = "C1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0},
+          {atomicNum = 6, label = "C2", frac = (0.9999, 0.9999, 0.0), occupancy = 1.0, charge = 0.0}
+        ]
+      }
+      val skewExp = ChemCrystal.expandSymmetry {limits = ChemLimits.defaults, tol = 0.02}
+                      skewDupCr (ChemCrystal.spaceGroupSymOps 1)
+      val shearDupCell : ChemCrystal.cell = {
+        a = Geom3d.vec3 (10.0, 0.0, 0.0),
+        b = Geom3d.vec3 (10.0, 0.01, 0.0),
+        c = Geom3d.vec3 (0.0, 0.0, 5.0),
+        periodic = (true, true, true)
+      }
+      val shearDupCr : ChemCrystal.crystal = {
+        title = "shear-dup", cell = shearDupCell, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList [
+          {atomicNum = 6, label = "C1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0},
+          {atomicNum = 6, label = "C2", frac = (0.499, 0.499, 0.0), occupancy = 1.0, charge = 0.0}
+        ]
+      }
+      val shearDupExp = ChemCrystal.expandSymmetry {limits = ChemLimits.defaults, tol = 0.03}
+                          shearDupCr (ChemCrystal.spaceGroupSymOps 1)
+      val bigCell50 = ChemCrystal.fromCellParams {
+        a = 50.0, b = 50.0, c = 50.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0,
+        periodic = (true, true, true)
+      }
+      val bigCr50 : ChemCrystal.crystal = {
+        title = "big50", cell = bigCell50, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList [{atomicNum = 6, label = "C1", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]
+      }
+      val crystalGuardsOk =
+        rejectsWith ChemError.Symmetry (fn () =>
+          ChemCrystal.expandSymmetry {limits = ChemLimits.defaults, tol = 0.01}
+            nanSiteCr (ChemCrystal.spaceGroupSymOps 1))
+        andalso Vector.length (#sites skewExp) = 1
+        andalso Vector.length (#sites shearDupExp) = 1
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemCrystal.neighborList 500.0 oneSiteCr)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemCrystal.rdf {rMax = 5.0, bins = 2000000} oneSiteCr)
+        andalso rejectsWith ChemError.LimitExceeded (fn () =>
+          ChemCrystal.powderXrd {
+            wavelength = 0.01, twoThetaMin = 10.0, twoThetaMax = 170.0, step = 1.0, fwhm = 0.5
+          } bigCr50)
+    in
+      check ("ChemCoord2d edge topologies, adjacent stereocenters, and reversed-bond E/Z",
+             edge2dOk andalso adjStereoOk andalso revEzOk);
+      check ("ChemGeom3d Z-matrix checks, proper Kabsch rotation, isotopic H RMSD, heavyOnly [H+], and limits",
+             zmatOk andalso properRotOk andalso isoH1Ok andalso heavyProtonOk andalso geomLimitsOk);
+      check ("ChemForceField finite-diff gradients, linear sp, r=0 repulsion, MMFF94 water/resonance, and guards",
+             ffGradOk andalso rZeroOk andalso h2oGeomOk andalso mmffSymOk andalso ffGuardsOk);
+      check ("ChemCrystal cell angle checks, symop guards, extreme-shear Niggli, supercell, and periodic caps",
+             badAngleOk andalso badSymOpOk andalso shearNiggliOk andalso supercellOk andalso crystalGuardsOk)
+    end
+
+  fun testChemIoBioCrystalQcHardening () =
+    let
+      fun rejectsWith (cat : ChemError.category) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle ChemError.Error err => #category err = cat
+             | _ => false
+
+      val bom = "\239\187\191"
+      val badLim : ChemLimits.limits = {
+        maxAtoms = #maxAtoms ChemLimits.defaults,
+        maxBonds = #maxBonds ChemLimits.defaults,
+        maxRings = #maxRings ChemLimits.defaults,
+        maxRingSize = #maxRingSize ChemLimits.defaults,
+        maxSmilesBranchDepth = #maxSmilesBranchDepth ChemLimits.defaults,
+        maxRecursiveSmartsDepth = #maxRecursiveSmartsDepth ChemLimits.defaults,
+        maxMatchStates = #maxMatchStates ChemLimits.defaults,
+        maxMcsStates = #maxMcsStates ChemLimits.defaults,
+        maxInputBytes = #maxInputBytes ChemLimits.defaults,
+        maxDecompressedBytes = #maxDecompressedBytes ChemLimits.defaults,
+        maxCifColumns = 0,
+        maxCifRows = #maxCifRows ChemLimits.defaults,
+        maxCubeGridPoints = #maxCubeGridPoints ChemLimits.defaults,
+        maxSymOps = #maxSymOps ChemLimits.defaults,
+        maxConformers = #maxConformers ChemLimits.defaults
+      }
+      val smallLim : ChemLimits.limits = {
+        maxAtoms = 2,
+        maxBonds = 4,
+        maxRings = #maxRings ChemLimits.defaults,
+        maxRingSize = #maxRingSize ChemLimits.defaults,
+        maxSmilesBranchDepth = #maxSmilesBranchDepth ChemLimits.defaults,
+        maxRecursiveSmartsDepth = #maxRecursiveSmartsDepth ChemLimits.defaults,
+        maxMatchStates = #maxMatchStates ChemLimits.defaults,
+        maxMcsStates = #maxMcsStates ChemLimits.defaults,
+        maxInputBytes = #maxInputBytes ChemLimits.defaults,
+        maxDecompressedBytes = #maxDecompressedBytes ChemLimits.defaults,
+        maxCifColumns = 16,
+        maxCifRows = 64,
+        maxCubeGridPoints = IntInf.fromInt 50,
+        maxSymOps = 32,
+        maxConformers = 2
+      }
+      val modelLim : ChemLimits.limits = {
+        maxAtoms = 10,
+        maxBonds = 10,
+        maxRings = #maxRings ChemLimits.defaults,
+        maxRingSize = #maxRingSize ChemLimits.defaults,
+        maxSmilesBranchDepth = #maxSmilesBranchDepth ChemLimits.defaults,
+        maxRecursiveSmartsDepth = #maxRecursiveSmartsDepth ChemLimits.defaults,
+        maxMatchStates = #maxMatchStates ChemLimits.defaults,
+        maxMcsStates = #maxMcsStates ChemLimits.defaults,
+        maxInputBytes = #maxInputBytes ChemLimits.defaults,
+        maxDecompressedBytes = #maxDecompressedBytes ChemLimits.defaults,
+        maxCifColumns = 16,
+        maxCifRows = 64,
+        maxCubeGridPoints = IntInf.fromInt 50,
+        maxSymOps = 32,
+        maxConformers = 2
+      }
+
+      (* 1. ChemCif strict ASCII float/SU parsing, control char rejection, ChemLimits.validate *)
+      fun realValOptEq (eps, vOpt, target) =
+        case vOpt of SOME x => approx (eps, x, target) | NONE => false
+      val badCtrlDoc : ChemCif.cif_doc = {
+        version = "1.1",
+        blocks = [{name = "x", items = [ChemCif.TagItem ("_t", ChemCif.VScalar "a\007b")], saveFrames = []}]
+      }
+      val cifHardOk =
+        realValOptEq (1.0e~6, ChemCif.valueToReal (ChemCif.VScalar "1.e5"), 100000.0)
+        andalso realValOptEq (1.0e~6, ChemCif.valueToReal (ChemCif.VScalar "1."), 1.0)
+        andalso realValOptEq (1.0e~12, ChemCif.valueToReal (ChemCif.VScalar "1.23(4)e-5"), 1.23e~5)
+        andalso realValOptEq (1.0e~12, ChemCif.valueToReal (ChemCif.VScalar "-1.(4)e-5"), ~1.0e~5)
+        andalso not (Option.isSome (ChemCif.valueToReal (ChemCif.VScalar "1.23(4)e-5(6)")))
+        andalso not (Option.isSome (ChemCif.valueToReal (ChemCif.VScalar "~1.0")))
+        andalso not (Option.isSome (ChemCif.valueToReal (ChemCif.VScalar "NaN")))
+        andalso not (Option.isSome (ChemCif.valueToReal (ChemCif.VScalar "Inf")))
+        andalso not (Option.isSome (ChemCif.valueToReal (ChemCif.VScalar "1.0abc")))
+        andalso not (Option.isSome (ChemCif.valueToReal (ChemCif.VScalar "(4)")))
+        andalso rejectsWith ChemError.Format (fn () => ChemCif.toString badCtrlDoc)
+        andalso rejectsWith ChemError.Format (fn () => ChemCif.parseWith badLim "data_x\n_a 1\n")
+
+      (* 2. ChemBio PDB BOM/CR-only, SSBOND/LINK, MODEL cap, CRYST1 validation, toPdb charge, mmCIF, DCD, O(N) DSSP *)
+      val pdbLinksCr =
+        bom
+        ^ "SSBOND   1 CYS A    1    CYS A    5                          1555   1555  2.05\r"
+        ^ "LINK         FE  HEM A  10A                NE2 HIS A  11     1555   1555  2.10\r"
+        ^ "ATOM      1  SG  CYS A   1       0.000   0.000   0.000  1.00 10.00           S  \r"
+        ^ "ATOM      2  SG  CYS A   5       2.050   0.000   0.000  1.00 10.00           S  \r"
+        ^ "ATOM      3  FE  HEM A  10A      4.000   0.000   0.000  1.00 10.00          FE2+\r"
+        ^ "ATOM      4  NE2BHIS A  11       6.000   0.000   0.000  1.00 10.00           N  \r"
+        ^ "ATOM      5  NE2AHIS A  11       6.100   0.000   0.000  1.00 10.00           N  \r"
+        ^ "END\r"
+      val bioLinks = ChemBio.parsePdb pdbLinksCr
+      val bioLinksStream =
+        ChemBio.parsePdbStream ChemLimits.defaults (ByteSource.fromBytes (Byte.stringToBytes pdbLinksCr))
+      fun hasPair (p, xs) = List.exists (fn q => q = p) xs
+      val pdb3Models =
+        "MODEL        1\nATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\nENDMDL\n"
+        ^ "MODEL        2\nATOM      1  CA  ALA A   1       1.000   0.000   0.000  1.00 10.00           C\nENDMDL\n"
+        ^ "MODEL        3\nATOM      1  CA  ALA A   1       2.000   0.000   0.000  1.00 10.00           C\nENDMDL\nEND\n"
+      val badCryst1 =
+        "CRYST1    0.000   10.000   10.000  90.00  90.00  90.00 P 1           1\nEND\n"
+      val chgPdb =
+        ChemBio.parsePdb
+          "HETATM    1  C1  LIG A  10       0.000   0.000   0.000  1.00  0.00           C-1\nEND\n"
+      val chgPdbOut = ChemBio.toPdb chgPdb
+      val chgSignOnly =
+        ChemBio.parsePdb
+          "HETATM    1  C1  LIG A  10       0.000   0.000   0.000  1.00  0.00           C -\nEND\n"
+      val ligSignOnly = ChemBio.extractLigand {chainId = "A", seqId = 10, resName = SOME "LIG"} chgSignOnly
+      val mmcifBadChg =
+        ChemBio.parseMmcif
+          ("data_x\nloop_\n"
+           ^ "_atom_site.group_PDB\n_atom_site.id\n_atom_site.type_symbol\n"
+           ^ "_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.auth_asym_id\n"
+           ^ "_atom_site.auth_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+           ^ "_atom_site.pdbx_formal_charge\n"
+           ^ "HETATM 1 C C1 LIG A 10 0.0 0.0 0.0 -1-\n")
+      val mmcifInsModel2 =
+        ChemBio.parseMmcif
+          ("data_x\nloop_\n"
+           ^ "_atom_site.group_PDB\n_atom_site.id\n_atom_site.type_symbol\n"
+           ^ "_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.auth_asym_id\n"
+           ^ "_atom_site.auth_seq_id\n_atom_site.pdbx_PDB_ins_code\n"
+           ^ "_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.pdbx_PDB_model_num\n"
+           ^ "ATOM 1 S SG CYS A 10 A 0.0 0.0 0.0 2\n"
+           ^ "ATOM 2 S SG CYS A 10 B 2.0 0.0 0.0 2\n"
+           ^ "loop_\n_struct_conn.conn_type_id\n_struct_conn.ptnr1_auth_asym_id\n"
+           ^ "_struct_conn.ptnr1_auth_seq_id\n_struct_conn.pdbx_ptnr1_PDB_ins_code\n_struct_conn.ptnr1_label_atom_id\n"
+           ^ "_struct_conn.ptnr2_auth_asym_id\n_struct_conn.ptnr2_auth_seq_id\n"
+           ^ "_struct_conn.pdbx_ptnr2_PDB_ins_code\n_struct_conn.ptnr2_label_atom_id\n"
+           ^ "disulf A 10 A SG A 10 B SG\n")
+      val mmcif3Models =
+        "data_x\nloop_\n_atom_site.group_PDB\n_atom_site.id\n_atom_site.type_symbol\n"
+        ^ "_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.auth_asym_id\n"
+        ^ "_atom_site.auth_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n"
+        ^ "_atom_site.pdbx_PDB_model_num\n"
+        ^ "ATOM 1 C CA ALA A 1 0.0 0.0 0.0 1\n"
+        ^ "ATOM 2 C CA ALA A 1 1.0 0.0 0.0 2\n"
+        ^ "ATOM 3 C CA ALA A 1 2.0 0.0 0.0 3\n"
+      val wsIdBio : ChemBio.structure_bio = {
+        id = "1A BC", title = "ws", models = Vector.fromList [],
+        spaceGroup = NONE, unitCell = NONE, conect = []
+      }
+      val wsMmcifRt = ChemBio.parseMmcif (ChemBio.toMmcif wsIdBio)
+
+      (* DCD zero-atom bomb & NaN coordinate guard *)
+      val dcdZeroBomb = ChemBio.writeDcd {
+        nAtoms = 0,
+        frames = Vector.tabulate (5, fn _ => Vector.fromList []),
+        unitCells = Vector.fromList [],
+        deltaT = 0.002
+      }
+      val dcd1 = ChemBio.writeDcd {
+        nAtoms = 1,
+        frames = Vector.fromList [Vector.fromList [Geom3d.pt3 (1.0, 2.0, 3.0)]],
+        unitCells = Vector.fromList [NONE],
+        deltaT = 0.002
+      }
+      val dcdNan = Word8Vector.tabulate (Word8Vector.length dcd1, fn i =>
+        if i = 200 orelse i = 201 then 0wx00
+        else if i = 202 then 0wxC0
+        else if i = 203 then 0wx7F
+        else Word8Vector.sub (dcd1, i))
+
+      (* Antiparallel beta-sheet DSSP regression for O(N) markBetaBridges *)
+      fun mkRes (seqId : int, nP, caP, cP, oP) : ChemBio.residue =
+        let
+          fun mkA (s, nm, z, el, p) : ChemBio.bio_atom = {
+            serial = s, name = nm, altLoc = "", atomicNum = z, element = el,
+            pos = p, occupancy = 1.0, bFactor = 10.0, charge = "", isHet = false
+          }
+        in
+          {
+            name = "ALA", seqId = seqId, iCode = "", isHet = false, secStruct = ChemBio.Coil,
+            atoms = Vector.fromList [
+              mkA (seqId * 4, "N", 7, "N", nP),
+              mkA (seqId * 4 + 1, "CA", 6, "C", caP),
+              mkA (seqId * 4 + 2, "C", 6, "C", cP),
+              mkA (seqId * 4 + 3, "O", 8, "O", oP)
+            ]
+          }
+        end
+      val strandARes = Vector.tabulate (4, fn k =>
+        let val x0 = Real.fromInt k * 3.3
+        in
+          if k mod 2 = 0 then
+            mkRes (k + 1, Geom3d.pt3 (x0, 0.3, 0.0), Geom3d.pt3 (x0 + 1.1, 0.0, 0.0),
+                   Geom3d.pt3 (x0 + 2.3, 0.3, 0.0), Geom3d.pt3 (x0 + 2.3, 1.53, 0.0))
+          else
+            mkRes (k + 1, Geom3d.pt3 (x0, ~0.3, 0.0), Geom3d.pt3 (x0 + 1.1, 0.0, 0.0),
+                   Geom3d.pt3 (x0 + 2.3, ~0.3, 0.0), Geom3d.pt3 (x0 + 2.3, ~1.53, 0.0))
+        end)
+      val strandBRes = Vector.tabulate (4, fn k =>
+        let val x0 = Real.fromInt (3 - k) * 3.3 + 2.3
+        in
+          if k mod 2 = 1 then
+            mkRes (k + 1, Geom3d.pt3 (x0, 4.3, 0.0), Geom3d.pt3 (x0 - 1.1, 4.6, 0.0),
+                   Geom3d.pt3 (x0 - 2.3, 4.3, 0.0), Geom3d.pt3 (x0 - 2.3, 3.07, 0.0))
+          else
+            mkRes (k + 1, Geom3d.pt3 (x0, 4.9, 0.0), Geom3d.pt3 (x0 - 1.1, 4.6, 0.0),
+                   Geom3d.pt3 (x0 - 2.3, 4.9, 0.0), Geom3d.pt3 (x0 - 2.3, 6.13, 0.0))
+        end)
+      val sheetModel : ChemBio.model = {
+        id = 1,
+        chains = Vector.fromList [{id = "A", residues = strandARes}, {id = "B", residues = strandBRes}]
+      }
+      val sheetDssp = ChemBio.assignSecondaryStructure sheetModel
+      val ssA2 = #secStruct (Vector.sub (#residues (Vector.sub (#chains sheetDssp, 0)), 2))
+      val ssB1 = #secStruct (Vector.sub (#residues (Vector.sub (#chains sheetDssp, 1)), 1))
+
+      val bioHardOk =
+        hasPair ((1, 2), #conect bioLinks)
+        andalso hasPair ((3, 5), #conect bioLinks)
+        andalso hasPair ((1, 2), #conect bioLinksStream)
+        andalso hasPair ((3, 5), #conect bioLinksStream)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemBio.parsePdbWith modelLim pdb3Models)
+        andalso rejectsWith ChemError.Symmetry (fn () => ChemBio.parsePdb badCryst1)
+        andalso String.isSubstring "C1-" chgPdbOut
+        andalso #formalCharge (ChemMol.atom (ligSignOnly, 0)) = ~1
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemBio.extractLigand {chainId = "A", seqId = 10, resName = SOME "LIG"} mmcifBadChg)
+        andalso hasPair ((1, 2), #conect mmcifInsModel2)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemBio.parseMmcifWith modelLim mmcif3Models)
+        andalso #id wsMmcifRt = "1A_BC"
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemBio.readDcd smallLim dcdZeroBomb)
+        andalso rejectsWith ChemError.Format (fn () => ChemBio.readDcd ChemLimits.defaults dcdNan)
+        andalso rejectsWith ChemError.Format (fn () => ChemBio.readDcd badLim dcd1)
+        andalso ssA2 = ChemBio.StrandBeta andalso ssB1 = ChemBio.StrandBeta
+
+      (* 3. ChemCrystalIo: CIF sign-before-digit & neg occ, POSCAR 0-atom/Fortran D/neg/bomb, extXYZ guards *)
+      val cifOx =
+        "data_fe\n_cell_length_a 1.e1\n_cell_length_b 10.\n_cell_length_c 10.0\n"
+        ^ "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+        ^ "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
+        ^ "_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n"
+        ^ "Fe1 Fe+3 0.0 0.0 0.0 1.0\n"
+      val crOx = ChemCrystalIo.parseCif cifOx
+      val cifNegOcc =
+        "data_fe\n_cell_length_a 10.0\n_cell_length_b 10.0\n_cell_length_c 10.0\n"
+        ^ "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+        ^ "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
+        ^ "_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n"
+        ^ "Fe1 Fe 0.0 0.0 0.0 -0.5\n"
+      val emptyCell = ChemCrystal.fromCellParams {
+        a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0,
+        periodic = (true, true, true)
+      }
+      val emptyCr : ChemCrystal.crystal = {
+        title = "empty\ncell", cell = emptyCell, spaceGroup = NONE, hallNumber = NONE,
+        sites = Vector.fromList []
+      }
+      val poscarEmptyRt = ChemCrystalIo.parsePoscar (ChemCrystalIo.toPoscar {direct = true} emptyCr)
+      val poscarFortranCr =
+        bom ^ "Cu\r1.0D+00\r3.6D+00 0 0\r0 3.6 0\r0 0 3.6\rCu\r1\rDirect\r5.D-1 0. 0.0\r"
+      val crFortran = ChemCrystalIo.parsePoscar poscarFortranCr
+      val poscarNegCnt = "Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n-1\nDirect\n"
+      val poscarBomb = "Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n999999999\nDirect\n"
+      val poscarBlank = "\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\n\n\nDirect\n"
+      val extBadPbc = "1\nLattice=\"4 0 0 0 4 0 0 0 4\" pbc=\"T maybe T\"\nCu 0 0 0\n"
+      val extBadProps = "1\nLattice=\"4 0 0 0 4 0 0 0 4\" Properties=species:S:1:pos:R:2\nCu 0 0\n"
+      val crystIoHardOk =
+        approx (1.0e~6, #a (ChemCrystal.toCellParams (#cell crOx)), 10.0)
+        andalso approx (1.0e~6, #charge (Vector.sub (#sites crOx, 0)), 3.0)
+        andalso rejectsWith ChemError.Format (fn () => ChemCrystalIo.parseCif cifNegOcc)
+        andalso Vector.length (#sites poscarEmptyRt) = 0
+        andalso approx (1.0e~6, #1 (#frac (Vector.sub (#sites crFortran, 0))), 0.5)
+        andalso rejectsWith ChemError.Format (fn () => ChemCrystalIo.parsePoscar poscarNegCnt)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemCrystalIo.parsePoscar poscarBomb)
+        andalso rejectsWith ChemError.Format (fn () => ChemCrystalIo.parsePoscar poscarBlank)
+        andalso rejectsWith ChemError.Format (fn () => ChemCrystalIo.parseExtXyz extBadPbc)
+        andalso rejectsWith ChemError.Format (fn () => ChemCrystalIo.parseExtXyz extBadProps)
+
+      (* 4. ChemQuantumIo: Cube strict float/tiny density/BOM/CR, Molden Fortran D/[5D]/MO bomb, QC log overflow *)
+      val cubeCr =
+        bom ^ "t\rc\r1 0.0 0.0 0.0\r1 1.0 0.0 0.0\r1 0.0 1.0 0.0\r1 0.0 0.0 1.0\r"
+        ^ "1 1.0 0.0 0.0 0.0\r1.e-2\r"
+      val cubeParsed = ChemQuantumIo.parseCube cubeCr
+      val tinyCube : ChemQuantum.cube_grid = {
+        title = "t\n1", comment = "c\r2",
+        origin = Geom3d.origin3,
+        counts = (1, 1, 1),
+        axes = (Geom3d.vec3 (1.0, 0.0, 0.0), Geom3d.vec3 (0.0, 1.0, 0.0), Geom3d.vec3 (0.0, 0.0, 1.0)),
+        atomicNums = Vector.fromList [1],
+        charges = Vector.fromList [1.0],
+        coords = Vector.fromList [Geom3d.origin3],
+        values = Vector.fromList [1.0e~40]
+      }
+      val tinyCubeRt = ChemQuantumIo.parseCube (ChemQuantumIo.toCube tinyCube)
+
+      val moldenTest =
+        bom ^ "[Molden Format]\r[Atoms] AU\rH 1 1 0.0 0.0 0.0\r[5D]\r[GTO]\r"
+        ^ "1 0\rs 1 1.0\r1.D-03 1.0D+00\r\r[MO]\r"
+        ^ "Spin= Alpha\rEne= -0.5\rOccup= 2.0\r1 1.0\r"
+        ^ "Spin= Beta\rEne= -0.4\rOccup= 0.0\r1 0.5\r"
+      val mdParsed = ChemQuantumIo.parseMolden moldenTest
+      val md5d10f =
+        ChemQuantumIo.parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[5D10F]\n"
+      val md5d10fRt = ChemQuantumIo.parseMolden (ChemQuantumIo.toMolden md5d10f)
+      val moldenMoBomb =
+        let
+          val moBlock = "Sym= a\nEne= 0.0\nSpin= Alpha\nOccup= 0.0\n20 1.0\n"
+        in
+          "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[MO]\n"
+          ^ moBlock ^ moBlock ^ moBlock
+        end
+      val moldenBadAlpha =
+        "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\ns 1 1.0\n0.0 1.0\n"
+      val moldenBadSp =
+        "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\nsp 1 1.0\n1.0 1.0\n"
+      val orcaBigBasis =
+        ChemQuantumIo.parseOrcaLog
+          (bom ^ "O   R   C   A\rNumber of basis functions ... 99999999999999999999999999\r"
+           ^ "FINAL SINGLE POINT ENERGY     -1.1\rORCA TERMINATED NORMALLY\r")
+      val gaussBigBasis =
+        ChemQuantumIo.parseGaussianLog
+          (bom ^ "Entering Gaussian System\r99999999999999999999999999 basis functions, 1 primitives\r"
+           ^ "SCF Done:  E(RHF) =  -1.1\rNormal termination of Gaussian\r")
+      val psi4BigBasis =
+        ChemQuantumIo.parsePsi4Log
+          (bom ^ "Psi4:\rNumber of basis functions = 99999999999999999999999999\r"
+           ^ "@RHF Final Energy: -1.1\rPsi4 exiting successfully\r")
+      val qcIoHardOk =
+        approx (1.0e~6, Vector.sub (#values cubeParsed, 0), 0.01)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantumIo.parseCube "t\nc\n1 0 0 0\n1 1 0 0\n1 0 1 0\n1 0 0 1\n1 1 0 0 0\n~1.0\n")
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemQuantumIo.parseCube "t\nc\n1 0 0 0\n1 1 0 0\n1 0 1 0\n1 0 0 1\n1 1 0 0 0\n1.0abc\n")
+        andalso Vector.sub (#values tinyCubeRt, 0) > 1.0e~41
+        andalso approx (1.0e~9, #alpha (hd (#primitives (hd (#shells mdParsed)))), 0.001)
+        andalso #d (#spherical mdParsed) andalso #f (#spherical mdParsed)
+        andalso List.length (#mos mdParsed) = 2
+        andalso #d (#spherical md5d10fRt) andalso not (#f (#spherical md5d10fRt))
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemQuantumIo.parseMoldenWith smallLim moldenMoBomb)
+        andalso rejectsWith ChemError.Format (fn () => ChemQuantumIo.parseMolden moldenBadAlpha)
+        andalso rejectsWith ChemError.Format (fn () => ChemQuantumIo.parseMolden moldenBadSp)
+        andalso #basisCount orcaBigBasis = 0 andalso #converged orcaBigBasis
+        andalso #basisCount gaussBigBasis = 0 andalso #converged gaussBigBasis
+        andalso #basisCount psi4BigBasis = 0 andalso #converged psi4BigBasis
+    in
+      check ("ChemCif strict float/SU parsing, control-char rejection, and limit validation", cifHardOk);
+      check ("ChemBio PDB BOM/CR, SSBOND/LINK, MODEL/CRYST1/mmCIF/DCD guards, and O(N) DSSP beta bridges", bioHardOk);
+      check ("ChemCrystalIo CIF oxidation/occupancy, POSCAR 0-atom/Fortran D/bounds, and extXYZ validation", crystIoHardOk);
+      check ("ChemQuantumIo Cube/Molden strict floats, [5D]/[5D10F], MO bomb cap, and QC log overflow safety", qcIoHardOk)
+    end
+
   val tests =
     Test.describe "chem/geom_bio_crystal_qc"
       [Test.it "coord2d-layouts-and-wedges" testCoord2dLayouts,
@@ -789,7 +1543,9 @@ struct
        Test.it "bio-pdb-mmcif-dcd-and-analyses" testBio,
        Test.it "crystal-230-groups-formats-and-materials" testCrystal,
        Test.it "quantum-cube-molden-logs-and-huckel" testQuantum,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "slice-b-hardening" testSliceBHardening,
+       Test.it "chem-io-bio-crystal-qc-hardening" testChemIoBioCrystalQcHardening]
 end
 
 structure ChemGeomBioCrystalQcMain =

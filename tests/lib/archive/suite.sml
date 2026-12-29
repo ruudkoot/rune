@@ -57,13 +57,27 @@ struct
      check ("reject empty", ArchivePath.validateSafePath "" = ArchivePath.UnsafePath ArchivePath.EmptyPath);
      check ("reject abs", ArchivePath.validateSafePath "/etc/passwd" = ArchivePath.UnsafePath ArchivePath.AbsolutePath);
      check ("reject drive", ArchivePath.validateSafePath "C:\\evil.txt" = ArchivePath.UnsafePath ArchivePath.DrivePrefix);
+     check ("reject dot-slash drive bypass", ArchivePath.validateSafePath "./C:/Windows/System32" = ArchivePath.UnsafePath ArchivePath.DrivePrefix);
+     check ("reject nested dot drive bypass", ArchivePath.validateSafePath "././D:\\evil.exe" = ArchivePath.UnsafePath ArchivePath.DrivePrefix);
+     check ("reject UNC path", ArchivePath.validateSafePath "\\\\server\\share\\x" = ArchivePath.UnsafePath ArchivePath.AbsolutePath);
      check ("reject traversal", ArchivePath.validateSafePath "a/../../evil" = ArchivePath.UnsafePath ArchivePath.ParentTraversal);
      check ("reject nul", ArchivePath.validateSafePath "a\000b" = ArchivePath.UnsafePath ArchivePath.NulByte);
      check ("reject control", ArchivePath.validateSafePath "a\nb" = ArchivePath.UnsafePath ArchivePath.ControlCharacter);
      check ("reject DEL chr 127", ArchivePath.validateSafePath ("a" ^ String.str (chr 127) ^ "b") = ArchivePath.UnsafePath ArchivePath.ControlCharacter);
+     check ("reject trailing dot", ArchivePath.validateSafePath "a/file." = ArchivePath.UnsafePath ArchivePath.TrailingDotOrSpace);
+     check ("reject trailing space", ArchivePath.validateSafePath "a/file " = ArchivePath.UnsafePath ArchivePath.TrailingDotOrSpace);
+     check ("reject dot-dot-space", ArchivePath.validateSafePath "a/.. /evil" = ArchivePath.UnsafePath ArchivePath.TrailingDotOrSpace);
+     check ("reject triple-dot", ArchivePath.validateSafePath "a/.../evil" = ArchivePath.UnsafePath ArchivePath.TrailingDotOrSpace);
+     check ("accept hidden dotfile", ArchivePath.validateSafePath ".hidden/.gitignore" = ArchivePath.SafePath ".hidden/.gitignore");
+     check ("collisionKey normalizes variants",
+       ArchivePath.collisionKey "./Dir\\Sub/File.TXT/" = ArchivePath.collisionKey "dir/sub/file.txt");
      check ("safe symlink", ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/b/link", linkTarget = "../c.txt"});
      check ("unsafe symlink escape", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "../../etc/passwd"}));
-     check ("unsafe symlink abs", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "/etc/passwd"})))
+     check ("unsafe symlink abs", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "/etc/passwd"}));
+     check ("unsafe symlink chaining s1/..", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/b/s2", linkTarget = "s1/.."}));
+     check ("unsafe symlink drive after dot", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "./C:/Windows"}));
+     check ("unsafe symlink drive after parent", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/b/link", linkTarget = "../C:/Windows"}));
+     check ("unsafe symlink trailing space", not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = ".. /.. /etc/passwd"})))
 
   fun testArchiveTime () =
     let
@@ -150,6 +164,96 @@ struct
         path = extPath, chunkSize = 4,
         onChunk = fn sl => ByteBuf.pushSlice (streamedBuf, sl)
       }
+      (* Verify mkdirsSafe rejects traversal segment BEFORE creating anything on disk *)
+      val probeName = "rune_archive_escape_probe_" ^ Int.toString (Word.toInt (Word.andb (Word.fromInt (String.size rootReal * 31 + 7), 0wxFFFF)))
+      val () = Expect.raises ("mkdirsSafe rejects .. segment",
+        fn Fail _ => true | _ => false,
+        fn () => ignore (ArchiveFs.mkdirsSafe {
+          rootReal = rootReal,
+          relSegments = ["../" ^ probeName],
+          onError = fn ArchiveFs.EscapedRoot _ => raise Fail "escaped"
+                     | _ => raise Fail "other"
+        }))
+      val () = check ("mkdirsSafe did not create escaped dir",
+        not (ArchiveFs.pathExists (OS.Path.concat (OS.Path.dir rootReal, probeName))))
+
+      (* Verify extractFileSafe rejects empty and slash-containing entrySegments *)
+      val () = Expect.raises ("extractFileSafe rejects empty entrySegments",
+        fn Fail _ => true | _ => false,
+        fn () => ignore (ArchiveFs.extractFileSafe {
+          rootReal = rootReal, entrySegments = [],
+          overwrite = ArchiveFs.FailIfExists, mode = NONE, mtime = NONE, stripSpecial = true,
+          writeTo = fn _ => IntInf.fromInt 0,
+          onFsError = fn ArchiveFs.EscapedRoot _ => raise Fail "escaped" | _ => raise Fail "other",
+          onExistingError = fn _ => raise Fail "existing"
+        }))
+      val () = Expect.raises ("extractFileSafe rejects slash in segment",
+        fn Fail _ => true | _ => false,
+        fn () => ignore (ArchiveFs.extractFileSafe {
+          rootReal = rootReal, entrySegments = ["sub", "../evil.txt"],
+          overwrite = ArchiveFs.FailIfExists, mode = NONE, mtime = NONE, stripSpecial = true,
+          writeTo = fn _ => IntInf.fromInt 0,
+          onFsError = fn ArchiveFs.EscapedRoot _ => raise Fail "escaped" | _ => raise Fail "other",
+          onExistingError = fn _ => raise Fail "existing"
+        }))
+
+      (* Verify self-hardlink under Overwrite preserves the existing file *)
+      val selfHlRes = ArchiveFs.createHardlinkSafe {
+        rootReal = rootReal,
+        entrySegments = ["sub", "nested", "orig.txt"],
+        targetRaw = "sub/nested/orig.txt",
+        overwrite = ArchiveFs.Overwrite,
+        onError = fn _ => raise Fail "unexpected self-hardlink error"
+      }
+      val selfHlPreserved = FileIo.readText targetFile = "hardlink-target"
+
+      (* Verify hardlink refuses traversing an intermediate symlink inside root *)
+      val subLink = OS.Path.concat (rootReal, "sub_sym")
+      val () = Posix.FileSys.symlink {old = "sub", new = subLink}
+      val () = Expect.raises ("createHardlinkSafe rejects intermediate symlink",
+        fn Fail _ => true | _ => false,
+        fn () => ignore (ArchiveFs.createHardlinkSafe {
+          rootReal = rootReal,
+          entrySegments = ["sub", "via_sym.txt"],
+          targetRaw = "sub_sym/nested/orig.txt",
+          overwrite = ArchiveFs.FailIfExists,
+          onError = fn ArchiveFs.HardlinkFsError (ArchiveFs.SymlinkTraversal _) => raise Fail "sym-trav"
+                     | _ => raise Fail "other"
+        }))
+
+      (* Verify walkDirSorted PackFollow handles self-loops, parent cycles, and dangling symlinks safely *)
+      val loopDir = OS.Path.concat (rootReal, "loopdir")
+      val () = OS.FileSys.mkDir loopDir
+      val loopChild = OS.Path.concat (loopDir, "child")
+      val () = OS.FileSys.mkDir loopChild
+      val loopLeaf = OS.Path.concat (loopChild, "leaf.txt")
+      val () = FileIo.writeText (loopLeaf, "ok")
+      val loopSym = OS.Path.concat (loopDir, "self_loop")
+      val () = Posix.FileSys.symlink {old = ".", new = loopSym}
+      val parentSym = OS.Path.concat (loopChild, "parent_loop")
+      val () = Posix.FileSys.symlink {old = "..", new = parentSym}
+      val danglingSym = OS.Path.concat (loopDir, "dangling")
+      val () = Posix.FileSys.symlink {old = "does_not_exist_anywhere", new = danglingSym}
+      val followItems = ArchiveFs.walkDirSorted {
+        rootDir = loopDir,
+        symlinks = ArchiveFs.PackFollow,
+        includeEmptyDirs = false,
+        filter = NONE
+      }
+      val followFromChild = ArchiveFs.walkDirSorted {
+        rootDir = loopChild,
+        symlinks = ArchiveFs.PackFollow,
+        includeEmptyDirs = false,
+        filter = NONE
+      }
+
+      val () = OS.FileSys.remove danglingSym handle _ => ()
+      val () = OS.FileSys.remove parentSym handle _ => ()
+      val () = OS.FileSys.remove loopLeaf handle _ => ()
+      val () = OS.FileSys.rmDir loopChild handle _ => ()
+      val () = OS.FileSys.remove loopSym handle _ => ()
+      val () = OS.FileSys.rmDir loopDir handle _ => ()
+      val () = OS.FileSys.remove subLink handle _ => ()
       val () = OS.FileSys.remove (OS.Path.concat (OS.Path.concat (rootReal, "sub"), "safe_sym")) handle _ => ()
       val () = OS.FileSys.remove extPath handle _ => ()
       val () = OS.FileSys.remove (OS.Path.concat (dirPath, "link.txt")) handle _ => ()
@@ -160,11 +264,16 @@ struct
       val () = OS.FileSys.rmDir rootReal handle _ => ()
     in
       check ("walkDirSorted finds symlink and empty dir", List.length items = 2);
-      check ("isContained handles rootReal = '/' safely",
+      check ("walkDirSorted PackFollow terminates on symlink cycles and dangling link",
+        List.length followItems = 1 andalso List.length followFromChild = 1);
+      check ("isContained handles rootReal = '/', trailing slash, and rejects empty rootReal",
         ArchiveFs.isContained {rootReal = "/", canonicalPath = "/tmp/a"}
-        andalso not (ArchiveFs.isContained {rootReal = "/tmp/a", canonicalPath = "/tmp/ab"}));
-      check ("createHardlinkSafe creates link inside root",
-        #created hlRes andalso hlText = "hardlink-target");
+        andalso ArchiveFs.isContained {rootReal = "/tmp/a/", canonicalPath = "/tmp/a/b"}
+        andalso not (ArchiveFs.isContained {rootReal = "/tmp/a", canonicalPath = "/tmp/ab"})
+        andalso not (ArchiveFs.isContained {rootReal = "", canonicalPath = "/etc/passwd"}));
+      check ("createHardlinkSafe creates link inside root and preserves self-hardlink",
+        #created hlRes andalso hlText = "hardlink-target"
+        andalso not (#created selfHlRes) andalso selfHlPreserved);
       check ("extractFileSafe + statMeta + streamDiskFile",
         #extracted extRes andalso #bytesWritten extRes = IntInf.fromInt 14
         andalso #size extMeta = IntInf.fromInt 14 andalso not (#isDir extMeta) andalso not (#isLink extMeta)
@@ -173,12 +282,60 @@ struct
         #created symRes andalso #isLink symMeta)
     end
 
+  fun testArchiveLimitsAndPretty () =
+    let
+      val () = Expect.raises ("checkEntryCount rejects negative count",
+        fn Fail _ => true | _ => false,
+        fn () => ArchiveLimits.checkEntryCount {
+          maxEntries = SOME 10, count = ~1, onExceeded = fn m => raise Fail m
+        })
+      val () = Expect.raises ("checkEntryCount rejects negative even when NONE",
+        fn Fail _ => true | _ => false,
+        fn () => ArchiveLimits.checkEntryCount {
+          maxEntries = NONE, count = ~5, onExceeded = fn m => raise Fail m
+        })
+      val () = check ("isRatioExceeded detects 0-byte compressed bomb",
+        ArchiveLimits.isRatioExceeded {
+          maxRatio = SOME 100, ratioMinBytes = ArchiveLimits.oneMiB,
+          compressed = IntInf.fromInt 0, uncompressed = ArchiveLimits.sixteenMiB
+        })
+      val () = check ("isRatioExceeded enforces maxRatio = SOME 0",
+        ArchiveLimits.isRatioExceeded {
+          maxRatio = SOME 0, ratioMinBytes = ArchiveLimits.oneKiB,
+          compressed = ArchiveLimits.oneMiB, uncompressed = ArchiveLimits.sixteenMiB
+        })
+      val () = check ("isRatioExceeded rejects negative uncompressed",
+        ArchiveLimits.isRatioExceeded {
+          maxRatio = SOME 100, ratioMinBytes = ArchiveLimits.oneMiB,
+          compressed = IntInf.fromInt 10, uncompressed = IntInf.fromInt ~1
+        })
+      val () = check ("isRatioExceeded clamps negative ratioMinBytes",
+        not (ArchiveLimits.isRatioExceeded {
+          maxRatio = SOME 100, ratioMinBytes = IntInf.fromInt ~10,
+          compressed = IntInf.fromInt 0, uncompressed = IntInf.fromInt 0
+        }))
+
+      val earlyPlain = DateTime.makePlain (CivilDate.fromYmd {year = 500, month = 3, day = 7},
+                                           TimeOfDay.fromHms {hour = 4, minute = 5, second = 6})
+      val earlyInst = DateTime.instantFromUtcPlain earlyPlain
+      val manyLines = List.tabulate (5000, fn i => "line-" ^ Int.toString i)
+      val rendered = ArchivePretty.render80 (ArchivePretty.renderTextLines manyLines)
+    in
+      check ("fmtInstant zero-pads year < 1000",
+        ArchivePretty.fmtInstant earlyInst = "0500-03-07 04:05:06");
+      check ("fmtInstantOpt NONE", ArchivePretty.fmtInstantOpt NONE = "-------------------");
+      check ("hexWord32", ArchivePretty.hexWord32 0wx00FF0A12 = "00ff0a12");
+      check ("joinLines handles 5000 lines tail-recursively",
+        String.isPrefix "line-0\n" rendered andalso String.isSuffix "line-4999" rendered)
+    end
+
   val tests =
     Test.describe "archive/suite" [
       Test.it "archive-io" testArchiveIo,
       Test.it "archive-path" testArchivePath,
       Test.it "archive-time" testArchiveTime,
-      Test.it "archive-fs" testArchiveFs
+      Test.it "archive-fs" testArchiveFs,
+      Test.it "archive-limits-and-pretty" testArchiveLimitsAndPretty
     ]
 end
 

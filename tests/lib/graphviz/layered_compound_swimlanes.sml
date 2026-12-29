@@ -169,10 +169,56 @@ struct
         andalso #y (#center (valOf (GG.findNode (lHorizLR, 2)))) < #y (#center (valOf (GG.findNode (lHorizLR, 4)))))
     end
 
+  fun testSwimlaneCycleBreakingNoDoubleFlip () =
+    let
+      (* Rank-band swimlanes with backward feedback edge 2 -> 0 (lane 2 -> lane 0).
+         Both CycleDfs and CycleGreedyFas must reverse 2 -> 0 once (not double-flip it)
+         and preserve lane 0 < lane 1 < lane 2 Y ordering. *)
+      val g = Graph.fromEdges Graph.Directed {
+        nodes = [0, 1, 2],
+        edges = [(0, 1, ()), (1, 2, ()), (2, 0, ())]
+      }
+      val lanes : GL.swimlane_spec list = [
+        {id = 0, label = "L0", order = 0, nodes = [0], minSizePt = 40.0},
+        {id = 1, label = "L1", order = 1, nodes = [1], minSizePt = 40.0},
+        {id = 2, label = "L2", order = 2, nodes = [2], minSizePt = 40.0}
+      ]
+      fun runBreaker cb = GL.layoutWithResult {
+        rankdir = GL.RankTB,
+        cycleBreaker = cb,
+        rankAssigner = GL.RankNetworkSimplex,
+        crossingMinimizer = GL.CrossBarycenter,
+        coordAssigner = GL.CoordBrandesKopf,
+        edgeRouter = GL.RoutePolyline,
+        nodesepPt = 20.0, ranksepPt = 36.0, clusterPaddingPt = 10.0,
+        defaultNodeSize = {width = 40.0, height = 24.0},
+        defaultNodeShape = GraphShape.Box,
+        nodeSize = fn _ => {width = 40.0, height = 24.0},
+        nodeShape = fn _ => GraphShape.Box,
+        nodePorts = fn _ => NONE, edgePorts = fn _ => NONE,
+        rankConstraints = [], hierarchy = NONE, hyperedges = [],
+        swimlaneOrientation = GL.LaneHorizontal,
+        swimlanes = lanes,
+        limits = GraphVizLimits.defaultLimits,
+        crossingPasses = 8,
+        phaseHooks = GL.defaultHooks
+      } g
+      val rDfs = runBreaker GL.CycleDfs
+      val rGreedy = runBreaker GL.CycleGreedyFas
+      fun yOf (res : GL.result, u) = #y (#center (valOf (GG.findNode (#layout res, u))))
+    in
+      check ("rank-band swimlane cycle breaking reverses backward lane edge cleanly under CycleDfs and CycleGreedyFas",
+        not (List.null (#reversedEdges rDfs))
+        andalso not (List.null (#reversedEdges rGreedy))
+        andalso yOf (rDfs, 0) < yOf (rDfs, 1) andalso yOf (rDfs, 1) < yOf (rDfs, 2)
+        andalso yOf (rGreedy, 0) < yOf (rGreedy, 1) andalso yOf (rGreedy, 1) < yOf (rGreedy, 2))
+    end
+
   val tests =
     Test.describe "graphviz/layered-compound-swimlanes"
       [Test.it "compound-hierarchy" testCompoundHierarchy,
-       Test.it "swimlanes-vertical-and-horizontal" testSwimlanesVerticalAndHorizontal]
+       Test.it "swimlanes-vertical-and-horizontal" testSwimlanesVerticalAndHorizontal,
+       Test.it "swimlane-cycle-breaking-no-double-flip" testSwimlaneCycleBreakingNoDoubleFlip]
 end
 
 structure GraphLayeredCompoundSwimlanesTestsMain =

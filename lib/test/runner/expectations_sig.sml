@@ -1,6 +1,8 @@
-(* What a suite expects of its tests in some ways (docs/plans/unit-testing.md,
-   D16; docs/testing.md, Expectations): one format, and one meaning for
-   each category, for every list of deviations and skips.
+(* Uniform expectation, deviation, skip, and quarantine rules for test suites
+   (docs/plans/unit-testing.md, D16; docs/testing.md, Expectations).
+
+   One format and one meaning for each category across every list of deviations
+   and skips.
 
    A file has a line for each expectation, and `#` begins a comment:
 

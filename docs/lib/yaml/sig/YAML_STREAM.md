@@ -22,8 +22,7 @@ structure YamlStream :> YAML_STREAM
 | [`YamlStream`](../str/YamlStream.md) |  | [lib/yaml/yaml\_stream.sml](../../../../lib/yaml/yaml_stream.sml) |
 
 Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push
-decoder, symmetric streaming writer, and official `yaml-test-suite`
-`.event` format codec.
+decoder, streaming writer, and `yaml-test-suite` `.event` codec.
 
 ## Contents
 

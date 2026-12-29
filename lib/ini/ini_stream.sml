@@ -123,7 +123,8 @@ struct
   type writer = {
     opts : IniConfig.emit_config,
     emitStr : string -> unit,
-    emitBomDone : bool ref,
+    onFinish : unit -> unit,
+    pendingEol : bool ref,
     hasEmittedSection : bool ref,
     hasEmittedAny : bool ref,
     finished : bool ref
@@ -132,7 +133,8 @@ struct
   fun writerToSink (opts : IniConfig.emit_config) (sink : string -> unit) : writer = {
     opts = opts,
     emitStr = sink,
-    emitBomDone = ref false,
+    onFinish = fn () => (),
+    pendingEol = ref false,
     hasEmittedSection = ref false,
     hasEmittedAny = ref false,
     finished = ref false
@@ -149,19 +151,34 @@ struct
         | Encoding.Utf32 => Encoding.Utf32BE
         | s => s
       val bomWritten = ref false
+      fun ensureBom () =
+        if not (!bomWritten) then
+          (bomWritten := true;
+           if #emitBom opts then BinIO.output (outs, IniInput.bomBytes rawScheme) else ())
+        else ()
       fun sink s =
         let
-          val () =
-            if not (!bomWritten) andalso #emitBom opts then
-              (bomWritten := true; BinIO.output (outs, IniInput.bomBytes rawScheme))
-            else bomWritten := true
+          val () = ensureBom ()
           val bytes = IniInput.encodeWithBom (rawScheme, false, s)
         in
           BinIO.output (outs, bytes)
         end
     in
-      writerToSink opts sink
+      {
+        opts = opts,
+        emitStr = sink,
+        onFinish = ensureBom,
+        pendingEol = ref false,
+        hasEmittedSection = ref false,
+        hasEmittedAny = ref false,
+        finished = ref false
+      }
     end
+
+  fun flushPendingEol (w : writer) : unit =
+    if !(#pendingEol w) then
+      (#emitStr w (#lineEnding (#opts w)); #pendingEol w := false)
+    else ()
 
   fun writeEvent (w : writer, ev : event) : unit =
     let
@@ -174,23 +191,49 @@ struct
     in
       case ev of
         StartDocument _ => ()
-      | EndDocument => #finished w := true
-      | BlankLine => (emit eol; #hasEmittedAny w := true)
+      | EndDocument =>
+          (flushPendingEol w; (#onFinish w) (); #finished w := true)
+      | BlankLine =>
+          (flushPendingEol w; emit eol; #hasEmittedAny w := true)
       | Comment {prefix, text, inline} =>
-          if inline then emit (" " ^ String.str prefix ^ text)
-          else (emit (String.str prefix ^ text ^ eol); #hasEmittedAny w := true)
+          let
+            val () = IniInput.validateUtf8 (NONE, text)
+          in
+            if inline then
+              if IniEmitter.hasControlBreak text then
+                IniEmitter.serErr ("SE12", "inline comment cannot contain newline or NUL")
+              else if !(#pendingEol w) then
+                (emit (" " ^ String.str prefix ^ text ^ eol); #pendingEol w := false)
+              else
+                (emit (String.str prefix ^ text ^ eol); #hasEmittedAny w := true)
+            else
+              let
+                val () = flushPendingEol w
+                val () =
+                  if CharVector.exists (fn c => c = #"\000") text then
+                    IniEmitter.serErr ("SE12", "comment cannot contain NUL")
+                  else ()
+                val lines = IniEmitter.splitLines text
+              in
+                List.app (fn ln => emit (String.str prefix ^ ln ^ eol)) lines;
+                #hasEmittedAny w := true
+              end
+          end
       | SectionHeader {name, subsection, ...} =>
           let
+            val () = flushPendingEol w
             val () =
               if !(#hasEmittedAny w) andalso #blankLineBetweenSections opts then emit eol else ()
             val hdr = IniEmitter.formatSectionHeader (opts, name, subsection)
           in
-            emit (hdr ^ eol);
+            emit hdr;
+            #pendingEol w := true;
             #hasEmittedSection w := true;
             #hasEmittedAny w := true
           end
       | Entry {key, arrayKey, delimiter, value, ...} =>
           let
+            val () = flushPendingEol w
             val d = #dialect opts
             val forbidRoot =
               d = IniConfig.Python orelse d = IniConfig.Git
@@ -201,11 +244,12 @@ struct
               else ()
             val line = IniEmitter.formatEntryLine (opts, key, arrayKey, delimiter, value)
           in
-            emit (line ^ eol);
+            emit line;
+            #pendingEol w := true;
             #hasEmittedAny w := true
           end
     end
 
   fun finishWriter (w : writer) : unit =
-    #finished w := true
+    (flushPendingEol w; (#onFinish w) (); #finished w := true)
 end

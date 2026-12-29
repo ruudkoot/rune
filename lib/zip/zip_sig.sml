@@ -1,6 +1,7 @@
-(* Safe-by-default random-access ZIP archive reader, validator, inspector,
-   and one-shot creator (PKWARE APPNOTE.TXT 6.3.10, ZIP64, ISO/IEC 21320-1,
-   Store / Deflate / Deflate64 / BZip2 / LZMA / Zstd).
+(* Safe-by-default random-access ZIP reader, validator, and one-shot creator.
+
+   Supports PKWARE APPNOTE 6.3.10, ZIP64, ISO/IEC 21320-1, and Store / Deflate /
+   Deflate64 / BZip2 / LZMA / Zstd compression methods.
 
    Area: Compression and archives *)
 signature ZIP =

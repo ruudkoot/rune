@@ -437,25 +437,28 @@ struct
   fun findSplitOp (s : string) : (int * bool) option =
     let
       val n = String.size s
-      fun scan (idx, lastMatch) =
+      fun scan (idx, prevNonSpace, lastMatch) =
         if Int.>= (idx, n) then lastMatch
         else
-          let val c = String.sub (s, idx)
+          let
+            val c = String.sub (s, idx)
+            val nextPrev = if Char.isSpace c then prevNonSpace else c
           in
             if Int.> (idx, 0) andalso (c = #"+" orelse c = #"-") then
               let
                 val prev = String.sub (s, Int.- (idx, 1))
-                val skip = prev = #"e" orelse prev = #"E" orelse prev = #"/" orelse
-                           prev = #"+" orelse prev = #"-"
+                val skip = prev = #"e" orelse prev = #"E" orelse
+                           prevNonSpace = #"/" orelse prevNonSpace = #"+" orelse
+                           prevNonSpace = #"-" orelse prevNonSpace = #"\000"
               in
-                if skip then scan (Int.+ (idx, 1), lastMatch)
-                else scan (Int.+ (idx, 1), SOME (idx, c = #"-"))
+                if skip then scan (Int.+ (idx, 1), nextPrev, lastMatch)
+                else scan (Int.+ (idx, 1), nextPrev, SOME (idx, c = #"-"))
               end
             else
-              scan (Int.+ (idx, 1), lastMatch)
+              scan (Int.+ (idx, 1), nextPrev, lastMatch)
           end
     in
-      scan (0, NONE)
+      scan (0, #"\000", NONE)
     end
 
   fun fromString (raw : string) : t option =
@@ -624,9 +627,10 @@ struct
           (case (RealInf.decideSign {maxBits = maxBits} rePart,
                  RealInf.decideSign {maxBits = maxBits} imPart) of
              (SOME 0, SOME 0) => SOME true
-           | (SOME s, _) => if s <> 0 then SOME false else NONE
-           | (_, SOME s) => if s <> 0 then SOME false else NONE
-           | _ => NONE)
+           | (SOME 0, NONE) => NONE
+           | (NONE, SOME 0) => NONE
+           | (NONE, NONE) => NONE
+           | _ => SOME false)
       | LazyComplex _ =>
           let
             fun loop p =
@@ -689,8 +693,8 @@ struct
   fun neg (z : t) : t =
     case z of
       ExactGaussRat (qr, qi) => ExactGaussRat (Rational.~ qr, Rational.~ qi)
-    | LazyRect {rePart, imPart, ...} =>
-        LazyRect {rePart = RealInf.~ rePart, imPart = RealInf.~ imPart, cache = ref NONE, depth = 1}
+    | LazyRect {rePart, imPart, depth, ...} =>
+        LazyRect {rePart = RealInf.~ rePart, imPart = RealInf.~ imPart, cache = ref NONE, depth = depth}
     | LazyComplex _ => mkUnary (fn _ => ComplexBall.neg) z
 
   fun inv (z : t) : t =

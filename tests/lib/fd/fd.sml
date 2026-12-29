@@ -742,6 +742,161 @@ struct
       eqInt ("store restored after BudgetExceeded (4-queens = 2 sols)", 2, List.length sols)
     end
 
+  fun testAuditRegressions () =
+    let
+      fun raisesSubscript f = (ignore (f ()); false) handle Subscript => true
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+
+      (* 1. reify propagates watchers on b and marks store failed when branch returns false *)
+      val stR1 = S.create ()
+      val rb = S.freshVar (stR1, range (0, 1))
+      val rnb = S.freshVar (stR1, range (0, 1))
+      val () = check ("reify-watch-not", S.boolNot (stR1, rb, rnb))
+      val () = check ("reify-const-true", S.reify (stR1, rb, fn _ => true, fn _ => false))
+      val () = check ("reify-propagated-watcher",
+                      D.equal (S.domain (stR1, rb), D.singleton (ii 1))
+                      andalso D.equal (S.domain (stR1, rnb), D.singleton (ii 0)))
+
+      val stR2 = S.create ()
+      val rb2 = S.freshVar (stR2, D.singleton (ii 1))
+      val () = check ("reify-false-branch-fails", not (S.reify (stR2, rb2, fn _ => false, fn _ => true)))
+      val () = check ("reify-false-marks-store-failed", not (S.propagate stR2))
+      val () = eqInt ("reify-false-zero-solutions", 0,
+                      List.length (collectAll (stR2, {vars = [rb2], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})))
+
+      (* 2. element aliasing GAC: arr = #[idx, y], valVar = 2 => idx = 2 immediately *)
+      val stEl1 = S.create ()
+      val eIdx1 = S.freshVar (stEl1, range (1, 2))
+      val eY1 = S.freshVar (stEl1, D.singleton (ii 2))
+      val eVal1 = S.freshVar (stEl1, D.singleton (ii 2))
+      val () = check ("element-alias-arr-ok", S.element (stEl1, eIdx1, Vector.fromList [eIdx1, eY1], eVal1))
+      val () = check ("element-alias-arr-gac", D.equal (S.domain (stEl1, eIdx1), D.singleton (ii 2)))
+
+      (* element aliasing GAC: idx = valVar, arr = #[2, 2] => idx = 2 immediately *)
+      val stEl2 = S.create ()
+      val eIdx2 = S.freshVar (stEl2, range (1, 2))
+      val eA = S.freshVar (stEl2, D.singleton (ii 2))
+      val eB = S.freshVar (stEl2, D.singleton (ii 2))
+      val () = check ("element-alias-val-ok", S.element (stEl2, eIdx2, Vector.fromList [eA, eB], eIdx2))
+      val () = check ("element-alias-val-gac", D.equal (S.domain (stEl2, eIdx2), D.singleton (ii 2)))
+
+      (* 3. Boolean aliasing: r = x / r = y in boolXor, boolEquiv, boolImp *)
+      val stBool = S.create ()
+      val bx = S.freshVar (stBool, range (0, 1))
+      val by = S.freshVar (stBool, range (0, 1))
+      val () = check ("boolXor r=x forces y=0",
+                      S.boolXor (stBool, bx, bx, by)
+                      andalso D.equal (S.domain (stBool, by), D.singleton (ii 0)))
+      val stBool2 = S.create ()
+      val ex = S.freshVar (stBool2, range (0, 1))
+      val ey = S.freshVar (stBool2, range (0, 1))
+      val () = check ("boolEquiv r=x forces y=1",
+                      S.boolEquiv (stBool2, ex, ex, ey)
+                      andalso D.equal (S.domain (stBool2, ey), D.singleton (ii 1)))
+      val stBool3 = S.create ()
+      val ix = S.freshVar (stBool3, range (0, 1))
+      val iy = S.freshVar (stBool3, range (0, 1))
+      val () = check ("boolImp r=x forces x=1, y=1",
+                      S.boolImp (stBool3, ix, ix, iy)
+                      andalso D.equal (S.domain (stBool3, ix), D.singleton (ii 1))
+                      andalso D.equal (S.domain (stBool3, iy), D.singleton (ii 1)))
+      val stBool4 = S.create ()
+      val jx = S.freshVar (stBool4, range (0, 1))
+      val jy = S.freshVar (stBool4, range (0, 1))
+      val () = check ("boolImp r=y enforces x+y>=1", S.boolImp (stBool4, jy, jx, jy))
+      val () = eqInt ("boolImp r=y has 3 solutions", 3,
+                      List.length (collectAll (stBool4, {vars = [jx, jy], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})))
+
+      (* 4. reifyLinear GCD & hole disentailment *)
+      val stRL = S.create ()
+      val lx = S.freshVar (stRL, D.fromList (List.map ii [1, 3]))
+      val ly = S.freshVar (stRL, range (0, 5))
+      val bGcdEq = S.freshVar (stRL, range (0, 1))
+      val bGcdNeq = S.freshVar (stRL, range (0, 1))
+      val bHole = S.freshVar (stRL, range (0, 1))
+      val () = check ("reifyLinear GCD Eq => 0",
+                      S.reifyLinear (stRL, bGcdEq, [(ii 2, lx), (ii 4, ly)], S.Eq, ii 3)
+                      andalso D.equal (S.domain (stRL, bGcdEq), D.singleton (ii 0)))
+      val () = check ("reifyLinear GCD Neq => 1",
+                      S.reifyLinear (stRL, bGcdNeq, [(ii 2, lx), (ii 4, ly)], S.Neq, ii 3)
+                      andalso D.equal (S.domain (stRL, bGcdNeq), D.singleton (ii 1)))
+      val () = check ("reifyLinear single-var hole => 0",
+                      S.reifyLinear (stRL, bHole, [(ii 1, lx)], S.Eq, ii 2)
+                      andalso D.equal (S.domain (stRL, bHole), D.singleton (ii 0)))
+
+      (* 5. Duplicate variables in linear and allDifferent *)
+      val stDup = S.create ()
+      val dx = S.freshVar (stDup, range (0, 10))
+      val () = check ("x + x = 4 => x = 2",
+                      S.linear (stDup, [(ii 1, dx), (ii 1, dx)], S.Eq, ii 4)
+                      andalso D.equal (S.domain (stDup, dx), D.singleton (ii 2)))
+      val stDup2 = S.create ()
+      val dx2 = S.freshVar (stDup2, range (0, 10))
+      val () = check ("allDifferent [x, x] fails", not (S.allDifferent (stDup2, [dx2, dx2])))
+
+      (* 6. Out-of-range var raises Subscript even when store is failed *)
+      val () = check ("linear checks var when failed",
+                      raisesSubscript (fn () => S.linear (stDup2, [(ii 1, 99)], S.Eq, ii 0)))
+      val () = check ("allDistinct checks var when failed",
+                      raisesSubscript (fn () => S.allDistinct (stDup2, [99])))
+      val () = check ("element checks var when failed",
+                      raisesSubscript (fn () => S.element (stDup2, 99, Vector.fromList [dx2], dx2)))
+      val () = check ("circuit checks var when failed",
+                      raisesSubscript (fn () => S.circuit (stDup2, Vector.fromList [99])))
+      val () = check ("propagateWithBudget negative raises Domain",
+                      raisesDomain (fn () => S.propagateWithBudget {maxPropSteps = ~1, maxSearchNodes = 1} stDup))
+
+      (* 7. FdDomain multi-interval add (>32 intervals) & scale canonical *)
+      val evens = D.fromList (List.tabulate (40, fn i => ii (2 * i)))
+      val sumEvens = D.add (evens, evens)
+      val scaledPos = D.scale (ii 3, D.fromIntervals [(D.NegInf, fin ~2), (fin 1, fin 2), (fin 5, D.PosInf)])
+      val scaledNeg = D.scale (ii ~2, D.fromIntervals [(fin 1, fin 2), (fin 5, fin 6)])
+      val () = check ("add >32 intervals sound enclosure",
+                      D.equal (sumEvens, range (0, 156)))
+      val () = check ("scale positive preserves canonical gaps & infinities",
+                      D.intervals scaledPos = [(D.NegInf, fin ~6), (fin 3, fin 6), (fin 15, D.PosInf)])
+      val () = check ("scale negative reverses canonical intervals",
+                      D.intervals scaledNeg = [(fin ~12, fin ~10), (fin ~4, fin ~2)])
+
+      (* 8. divMod/quotRem with zero in divisor and aliasing x = y *)
+      val stDM = S.create ()
+      val mx = S.freshVar (stDM, range (~3, 3))
+      val mq = S.freshVar (stDM, range (~5, 5))
+      val mr = S.freshVar (stDM, range (~5, 5))
+      val () = check ("divMod alias x=y excludes 0", S.divMod (stDM, mx, mx, mq, mr))
+      val dmSols = collectAll (stDM, {vars = [mx, mq, mr], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})
+      val () = eqInt ("divMod x=y has 6 solutions (x in -3..-1, 1..3)", 6, List.length dmSols)
+      val () = check ("divMod x=y always q=1, r=0",
+                      List.all (fn s => lookup (mq, s) = ii 1 andalso lookup (mr, s) = ii 0) dmSols)
+
+      (* 9. Up/Down labeling + active reify probes over wide domain preserves trail/epoch consistency *)
+      val stEp = S.create ()
+      val ev = S.freshVar (stEp, range (1, 50))
+      val eb1 = S.freshVar (stEp, range (0, 1))
+      val eb2 = S.freshVar (stEp, range (0, 1))
+      val er = S.freshVar (stEp, D.singleton (ii 1))
+      val () = check ("epoch-reify-ok",
+                      S.reify (stEp, eb1,
+                        fn s => S.linear (s, [(ii 1, ev)], S.Eq, ii 47),
+                        fn s => S.linear (s, [(ii 1, ev)], S.Neq, ii 47))
+                      andalso S.reify (stEp, eb2,
+                        fn s => S.linear (s, [(ii 1, ev)], S.Eq, ii 48),
+                        fn s => S.linear (s, [(ii 1, ev)], S.Neq, ii 48))
+                      andalso S.boolOr (stEp, er, eb1, eb2))
+      val epUp = collectAll (stEp, {vars = [ev], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})
+      val epDown = collectAll (stEp, {vars = [ev], sel = S.Leftmost, ord = S.Down, obj = S.NoObj})
+      val () = check ("epoch-reify-up-finds-47-48",
+                      List.map (fn s => lookup (ev, s)) epUp = [ii 47, ii 48])
+      val () = check ("epoch-reify-down-finds-48-47",
+                      List.map (fn s => lookup (ev, s)) epDown = [ii 48, ii 47])
+      val () = check ("epoch-reify-restored",
+                      D.equal (S.domain (stEp, ev), range (1, 50))
+                      andalso D.equal (S.domain (stEp, eb1), range (0, 1))
+                      andalso D.equal (S.domain (stEp, eb2), range (0, 1)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "fd"
       [Test.it "domain/basics" testDomainBasics,
@@ -760,7 +915,8 @@ struct
        Test.it "reify/booleans" testReification,
        Test.it "search/branch-and-bound" testBranchAndBound,
        Test.it "arith-and-trail" testArithAndTrail,
-       Test.it "budgets" testBudgets]
+       Test.it "budgets" testBudgets,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FdMain = Main (struct val name = "fd" val tests = FdTest.tests end)

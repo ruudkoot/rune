@@ -139,11 +139,33 @@ struct
         isGisErr E.InvalidCrs, fn () => P.distance (p, q))
     end
 
+  fun testSlantedAndHoleEdgeCases () =
+    let
+      val t1 = wkt "POLYGON ((0.1 0.2, 7.3 3.1, 2.7 9.4, 0.1 0.2))"
+      val edgeLine = wkt "LINESTRING (0.1 0.2, 7.3 3.1)"
+      val pt1 = P.prepare t1
+      val pHoled = wkt "POLYGON ((0 0, 22 0, 22 22, 0 22, 0 0), (2 2, 2 8, 8 8, 8 2, 2 2))"
+      val bSwallow = wkt "POLYGON ((2 2, 20 2, 20 20, 2 20, 2 2))"
+      val pPrep = P.prepare pHoled
+    in
+      check ("prepared slanted polygon covers but does not contain boundary edge",
+        P.covers (pt1, edgeLine) andalso not (P.contains (pt1, edgeLine))
+        andalso P.covers (pt1, edgeLine) = T.covers (t1, edgeLine)
+        andalso P.contains (pt1, edgeLine) = T.contains (t1, edgeLine));
+      check ("prepared slanted polygon covers and contains itself",
+        P.covers (pt1, t1) andalso P.contains (pt1, t1));
+      check ("prepared holed polygon rejects candidate that swallows hole sharing vertex 0 and edge 0->1",
+        not (P.covers (pPrep, bSwallow)) andalso not (P.contains (pPrep, bSwallow))
+        andalso P.covers (pPrep, bSwallow) = T.covers (pHoled, bSwallow)
+        andalso P.contains (pPrep, bSwallow) = T.contains (pHoled, bSwallow))
+    end
+
   val tests =
     Test.describe "gis/prepared"
       [Test.it "matches-geotopo" testMatchesGeoTopo,
        Test.it "large-star-polygon" testLargeStarPolygon,
-       Test.it "srid-errors" testSridErrors]
+       Test.it "srid-errors" testSridErrors,
+       Test.it "slanted-and-hole-edge-cases" testSlantedAndHoleEdgeCases]
 end
 
 structure GisPreparedMain = Main (struct val name = "gis/prepared" val tests = GisPreparedTests.tests end)

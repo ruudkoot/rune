@@ -43,12 +43,15 @@ struct
      the instruction just before, the operation reads what was copied and
      the copy goes: the register it wrote is written again. *)
   fun source (a, d) =
-    case B.last a of
-      SOME w =>
-        if Word32.andb (w, 0wxFFE0FFFF) = Word32.orb (0wxAA0003E0, Word32.fromInt d)
-        then (B.drop a; Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0w31)))
-        else d
-    | NONE => d
+    if d = 31 then d
+    else
+      case B.last a of
+        SOME w =>
+          if Word32.andb (w, 0wxFFE0FFFF) = Word32.orb (0wxAA0003E0, Word32.fromInt d) then
+            let val s = Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0w31))
+            in if s = 31 then d else (B.drop a; s) end
+          else d
+      | NONE => d
   (* the two sources of d := d op s *)
   fun sources (a, d, s) = let val n = source (a, d) in (n, if s = d then n else s) end
 
@@ -81,13 +84,11 @@ struct
   fun shiftOf s = case s of 1 => 0 | 2 => 1 | 4 => 2 | 8 => 3 | _ => raise A.Encode ("a scale of " ^ Int.toString s)
   (* an addition or a subtraction of an immediate, the opposite one of its opposite where it is negative *)
   fun arithI (a, plus, minus, d, s, n) =
-    let
-      val (oper, k) = if n < 0 then (minus, ~ n) else (plus, n)
-    in
-      if k < 4096 then emit (a, A.Arith (oper, A.X, d, s, A.Imm k))
-      else if k mod 4096 = 0 andalso k div 4096 < 4096 then emit (a, A.Arith (oper, A.X, d, s, A.ImmHi (k div 4096)))
-      else (movInt (a, far, n); emit (a, A.Arith (plus, A.X, d, s, A.Reg far)))
-    end
+    if n >= 0 andalso n < 4096 then emit (a, A.Arith (plus, A.X, d, s, A.Imm n))
+    else if n < 0 andalso n > ~4096 then emit (a, A.Arith (minus, A.X, d, s, A.Imm (~ n)))
+    else if n >= 0 andalso n mod 4096 = 0 andalso n div 4096 < 4096 then emit (a, A.Arith (plus, A.X, d, s, A.ImmHi (n div 4096)))
+    else if n < 0 andalso n > ~16777216 andalso (~ n) mod 4096 = 0 then emit (a, A.Arith (minus, A.X, d, s, A.ImmHi ((~ n) div 4096)))
+    else (movInt (a, far, n); emit (a, A.Arith (plus, A.X, d, s, A.Reg far)))
   fun lea (a, d, b, k) =
     if k = 0 then movRR (a, d, b) else arithI (a, A.ADD, A.SUB, d, if b = d then source (a, d) else b, k)
   fun leax (a, d, b, x, s, k) =
@@ -133,7 +134,7 @@ struct
   fun shlRI (a, r, n) = emit (a, A.Field (A.UBFM, A.X, r, source (a, r), (64 - n) mod 64, 63 - n))
   fun shrRI (a, r, n) = emit (a, A.Field (A.UBFM, A.X, r, source (a, r), n, 63))
   fun sarRI (a, r, n) = emit (a, A.Field (A.SBFM, A.X, r, source (a, r), n, 63))
-  fun addMI (a, b, k, n) = (ld64 (a, own, b, k); lea (a, own, own, n); st64 (a, b, k, own))
+  fun addMI (a, b, k, n) = (ld64 (a, own, b, k); arithI (a, A.ADDS, A.SUBS, own, own, n); st64 (a, b, k, own))
   fun addRM (a, d, b, k) = (ld64 (a, own, b, k); arith (a, A.ADDS, d, own))
   fun addMR (a, b, k, s) = (ld64 (a, own, b, k); arith (a, A.ADDS, own, s); st64 (a, b, k, own))
   fun subRM (a, d, b, k) = (ld64 (a, own, b, k); arith (a, A.SUBS, d, own))
@@ -161,8 +162,8 @@ struct
             fun reg k = Word32.toInt (Word32.andb (Word32.>> (w, k), 0w31))
             val n = reg 0w5
           in
-            if is (0wxFFFFFC1F, 0wxF100001F) then either (A.Cbz (A.X, n, to), A.Cbnz (A.X, n, to))       (* cmp xn, #0 *)
-            else if is (0wxFFFFFC1F, 0wx7100001F) then either (A.Cbz (A.W, n, to), A.Cbnz (A.W, n, to))  (* cmp wn, #0 *)
+            if n <> 31 andalso is (0wxFFFFFC1F, 0wxF100001F) then either (A.Cbz (A.X, n, to), A.Cbnz (A.X, n, to))       (* cmp xn, #0 *)
+            else if n <> 31 andalso is (0wxFFFFFC1F, 0wx7100001F) then either (A.Cbz (A.W, n, to), A.Cbnz (A.W, n, to))  (* cmp wn, #0 *)
             else if is (0wxFFE0FC1F, 0wxEA00001F) andalso reg 0w16 = n then                              (* tst xn, xn *)
               (case c of
                  Sign => fused (A.Tbnz (n, 63, to))

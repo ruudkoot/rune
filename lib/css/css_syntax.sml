@@ -556,49 +556,87 @@ struct
 
   (* ---- Section 5 component values, declarations, and stylesheets ---- *)
 
-  fun consumeComponentValue (toks : token list) : (component_value * token list) option =
-    case toks of
-      [] => NONE
-    | LBrace :: rest =>
-        let val (inner, rest') = consumeSimpleBlock (RBrace, rest, [])
-        in SOME (CurlyBlock inner, rest') end
-    | LParen :: rest =>
-        let val (inner, rest') = consumeSimpleBlock (RParen, rest, [])
-        in SOME (ParenBlock inner, rest') end
-    | LBracket :: rest =>
-        let val (inner, rest') = consumeSimpleBlock (RBracket, rest, [])
-        in SOME (BracketBlock inner, rest') end
-    | Function name :: rest =>
-        let val (args, rest') = consumeSimpleBlock (RParen, rest, [])
-        in SOME (FunctionBlock {name = name, args = args}, rest') end
-    | t :: rest => SOME (Token t, rest)
+  datatype frame_kind = FCurly | FParen | FBracket | FFunc of string
 
-  and consumeSimpleBlock (ending : token, toks : token list, accRev : component_value list)
-      : component_value list * token list =
-    case toks of
-      [] => (List.rev accRev, [])
-    | t :: rest =>
-        if sameDelimiter (t, ending) then (List.rev accRev, rest)
-        else
-          (case consumeComponentValue (t :: rest) of
-             NONE => (List.rev accRev, [])
-           | SOME (cv, rest') => consumeSimpleBlock (ending, rest', cv :: accRev))
+  val maxBlockDepth = 128
 
-  and sameDelimiter (a : token, b : token) : bool =
-    case (a, b) of
-      (RBrace, RBrace) => true
-    | (RParen, RParen) => true
-    | (RBracket, RBracket) => true
+  fun closeFrame (kind : frame_kind, itemsRev : component_value list) : component_value =
+    let val items = List.rev itemsRev
+    in
+      case kind of
+        FCurly => CurlyBlock items
+      | FParen => ParenBlock items
+      | FBracket => BracketBlock items
+      | FFunc name => FunctionBlock {name = name, args = items}
+    end
+
+  fun matchesClose (kind : frame_kind, tok : token) : bool =
+    case (kind, tok) of
+      (FCurly, RBrace) => true
+    | (FParen, RParen) => true
+    | (FBracket, RBracket) => true
+    | (FFunc _, RParen) => true
     | _ => false
 
+  (* Iterative O(n) block/function builder with nesting cap to prevent stack overflow.
+     Open delimiters beyond `maxBlockDepth` are tracked in `excess` as flat tokens
+     inside the deepest block so matching closers balance without deepening the AST. *)
   fun parseComponentValuesFromTokens (toks : token list) : component_value list =
     let
-      fun loop (ts, accRev) =
-        case consumeComponentValue ts of
-          NONE => List.rev accRev
-        | SOME (cv, rest) => loop (rest, cv :: accRev)
+      fun pushCv (cv, [], topRev) = ([], cv :: topRev)
+        | pushCv (cv, (k, accRev) :: fs, topRev) = ((k, cv :: accRev) :: fs, topRev)
+
+      fun unwindAll ([], topRev) = List.rev topRev
+        | unwindAll ((k, accRev) :: fs, topRev) =
+            let val blk = closeFrame (k, accRev)
+            in
+              case fs of
+                [] => List.rev (blk :: topRev)
+              | (pk, pAcc) :: pfs => unwindAll ((pk, blk :: pAcc) :: pfs, topRev)
+            end
+
+      fun openKind (t : token) : frame_kind option =
+        case t of
+          LBrace => SOME FCurly
+        | LParen => SOME FParen
+        | LBracket => SOME FBracket
+        | Function name => SOME (FFunc name)
+        | _ => NONE
+
+      fun loop ([], frames, _, _, topRev) = unwindAll (frames, topRev)
+        | loop (t :: rest, frames, depth, excess, topRev) =
+            case frames of
+              (k, accRev) :: fs =>
+                (case excess of
+                   ek :: exRest =>
+                     if matchesClose (ek, t) then
+                       loop (rest, (k, Token t :: accRev) :: fs, depth, exRest, topRev)
+                     else
+                       (case openKind t of
+                          SOME nk => loop (rest, (k, Token t :: accRev) :: fs, depth, nk :: excess, topRev)
+                        | NONE => loop (rest, (k, Token t :: accRev) :: fs, depth, excess, topRev))
+                 | [] =>
+                     if matchesClose (k, t) then
+                       let
+                         val blk = closeFrame (k, accRev)
+                         val (frames', topRev') = pushCv (blk, fs, topRev)
+                       in
+                         loop (rest, frames', depth - 1, [], topRev')
+                       end
+                     else
+                       (case openKind t of
+                          SOME nk =>
+                            if depth < maxBlockDepth then
+                              loop (rest, (nk, []) :: frames, depth + 1, [], topRev)
+                            else
+                              loop (rest, (k, Token t :: accRev) :: fs, depth, [nk], topRev)
+                        | NONE => loop (rest, (k, Token t :: accRev) :: fs, depth, [], topRev)))
+            | [] =>
+                (case openKind t of
+                   SOME nk => loop (rest, [(nk, [])], 1, [], topRev)
+                 | NONE => loop (rest, [], 0, [], Token t :: topRev))
     in
-      loop (toks, [])
+      loop (toks, [], 0, [], [])
     end
 
   fun parseComponentValues (src : string) : component_value list =
@@ -684,11 +722,11 @@ struct
 
   fun parseDeclarations (src : string) : declaration list =
     let
-      fun keep [] = []
-        | keep (Decl d :: rest) = d :: keep rest
-        | keep (NestedAtRule _ :: rest) = keep rest
+      fun keep ([], accRev) = List.rev accRev
+        | keep (Decl d :: rest, accRev) = keep (rest, d :: accRev)
+        | keep (NestedAtRule _ :: rest, accRev) = keep (rest, accRev)
     in
-      keep (parseDeclarationList src)
+      keep (parseDeclarationList src, [])
     end
 
   fun parseRulesFromCvs (topLevel : bool, cvs : component_value list) : stylesheet =
@@ -782,7 +820,8 @@ struct
             let
               val (cp, step) = Utf8.next (s, i)
               val piece =
-                if isIdentCp cp then encodeCp cp
+                if cp = 0x00 then encodeCp Utf8.replacement
+                else if isIdentCp cp then encodeCp cp
                 else if (cp >= 0x01 andalso cp <= 0x1F) orelse cp = 0x7F then hexEscapeCp cp
                 else "\\" ^ encodeCp cp
             in
@@ -1051,7 +1090,7 @@ struct
         | Token (Delim #"~") => true
         | Token (Delim #"=") => true
         | Token (Delim #"/") => true
-        | Token (Delim #"*") => true
+        | Token (Delim #"*") => keepAddSubWs
         | Token (Delim #"+") => not keepAddSubWs
         | _ => false
 

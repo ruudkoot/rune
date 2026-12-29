@@ -97,8 +97,9 @@ struct
             maxDictSize = SOME Lzma.defaultMaxDictSize,
             uncompressedSize = SOME (IntInf.fromInt (Word8Vector.length payload))
           }
-          val {data = dZipNoEos, ...} =
-            Lzma.decompressZipSlice decOptsKnown (Word8VectorSlice.full zipNoEos)
+          val {data = dZipNoEos, consumed = cZipNoEos} =
+            Lzma.decompressZipSlice decOptsKnown
+              (Word8VectorSlice.full (Word8Vector.concat [zipNoEos, trailer]))
           val {data = dRaw, consumed = cRaw} =
             Lzma.decompressRawSlice (#props optsEos, Lzma.defaultDecodeOptions)
               (Word8VectorSlice.full (Word8Vector.concat [rawEos, trailer]))
@@ -106,7 +107,8 @@ struct
           check (nm ^ " alone round-trip", Lzma.decompressAlone alone = payload);
           check (nm ^ " zip14 EOPM round-trip", dZipEos = payload);
           check (nm ^ " zip14 EOPM exact consumed", cZipEos = Word8Vector.length zipEos);
-          check (nm ^ " zip14 known-size (bit1=0) round-trip", dZipNoEos = payload);
+          check (nm ^ " zip14 known-size (bit1=0) round-trip + exact consumed",
+            dZipNoEos = payload andalso cZipNoEos = Word8Vector.length zipNoEos);
           check (nm ^ " raw EOPM round-trip + exact consumed",
             dRaw = payload andalso cRaw = Word8Vector.length rawEos)
         end) samples
@@ -136,9 +138,48 @@ struct
           end
       val endPos = feed 0
       val () = Lzma.finishInflate inf
+
+      (* 1-byte streaming for Zip, Alone, and Raw with trailing bytes *)
+      val small = Byte.stringToBytes (repeatStr (40, "1-byte-stream-lzma!"))
+      val optsSmall : Lzma.encode_options = {
+        props = {lc = 3, lp = 0, pb = 2, dictSize = 16384},
+        level = Deflate.Fast,
+        writeEndMarker = true
+      }
+      fun stream1B (mkInf, comp) =
+        let
+          val inf1 = mkInf ()
+          val framed1 = Word8Vector.concat [comp, trailer]
+          val outAcc = ref ([] : Word8Vector.vector list)
+          fun go p =
+            if p >= Word8Vector.length framed1 then p
+            else
+              let
+                val {out, consumed, finished} =
+                  Lzma.inflateChunk (inf1, Word8VectorSlice.slice (framed1, p, SOME 1))
+                val () = if Word8Vector.length out > 0 then outAcc := out :: !outAcc else ()
+              in
+                if finished then p + consumed else go (p + consumed)
+              end
+          val ep = go 0
+          val () = Lzma.finishInflate inf1
+        in (Word8Vector.concat (List.rev (!outAcc)), ep, Lzma.inflaterStats inf1) end
+
+      val cZip1 = Lzma.compressZip optsSmall small
+      val cAlone1 = Lzma.compressAlone optsSmall small
+      val cRaw1 = Lzma.compressRaw optsSmall small
+      val (dZ1, pZ1, stZ1) = stream1B (fn () => Lzma.newZipInflater Lzma.defaultDecodeOptions, cZip1)
+      val (dA1, pA1, stA1) = stream1B (fn () => Lzma.newAloneInflater Lzma.defaultDecodeOptions, cAlone1)
+      val (dR1, pR1, stR1) = stream1B (fn () => Lzma.newRawInflater (#props optsSmall, Lzma.defaultDecodeOptions), cRaw1)
     in
       check ("streaming zip14 payload matches", Word8Vector.concat (List.rev (!acc)) = payload);
-      check ("streaming zip14 exact consumed", endPos = Word8Vector.length comp)
+      check ("streaming zip14 exact consumed", endPos = Word8Vector.length comp);
+      check ("1B streaming zip14 matches + exact consumed",
+        dZ1 = small andalso pZ1 = Word8Vector.length cZip1 andalso #totalIn stZ1 = IntInf.fromInt (Word8Vector.length cZip1));
+      check ("1B streaming alone matches + exact consumed",
+        dA1 = small andalso pA1 = Word8Vector.length cAlone1 andalso #totalIn stA1 = IntInf.fromInt (Word8Vector.length cAlone1));
+      check ("1B streaming raw matches + exact consumed",
+        dR1 = small andalso pR1 = Word8Vector.length cRaw1 andalso #totalIn stR1 = IntInf.fromInt (Word8Vector.length cRaw1))
     end
 
   fun testSecurityAndBombs () =
@@ -173,6 +214,22 @@ struct
         maxDictSize = SOME 1048576,
         uncompressedSize = NONE
       }
+      (* Known-size 0-byte .lzma edge cases *)
+      val aloneSize0Hdr = fromHex "5d000001000000000000000000"
+      val aloneSize0Valid = Word8Vector.concat [aloneSize0Hdr, Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0]]
+      val aloneSize0BadLead = Word8Vector.concat [aloneSize0Hdr, Word8Vector.fromList [0w1, 0w0, 0w0, 0w0, 0w0]]
+      (* Known-size .lzma without EOPM with flipped last byte *)
+      val knownNoEos = Lzma.compressAlone {
+        props = {lc = 3, lp = 0, pb = 2, dictSize = 16384},
+        level = Deflate.Fast,
+        writeEndMarker = false
+      } (Byte.stringToBytes "hello known-size lzma")
+      val nK = Word8Vector.length knownNoEos
+      val flippedKnown = Word8Vector.tabulate (nK, fn i =>
+        if i = nK - 1 then Word8.xorb (Word8Vector.sub (knownNoEos, i), 0wx01)
+        else Word8Vector.sub (knownNoEos, i))
+      (* 4 GiB dictSize in 5-byte props must NOT be silently clamped to 256 MiB *)
+      val props4G = Lzma.decodeProps5 (fromHex "5dffffffff")
     in
       check ("128 KiB LZMA zero bomb compresses tightly (< 1 KiB)", Word8Vector.length bomb < 1024);
       Expect.raises ("LZMA zero bomb hits OUTPUT-LIMIT",
@@ -186,7 +243,27 @@ struct
         fn () => ignore (Lzma.decompressZipSlice Lzma.defaultDecodeOptions (Word8VectorSlice.full badLead)));
       Expect.raises ("bad ZIP LZMA propSize rejected",
         fn Deflate.CompressError {code = "LZMA-HEADER", ...} => true | _ => false,
-        fn () => ignore (Lzma.decompressZipSlice Lzma.defaultDecodeOptions (Word8VectorSlice.full badPropSize)))
+        fn () => ignore (Lzma.decompressZipSlice Lzma.defaultDecodeOptions (Word8VectorSlice.full badPropSize)));
+      check ("known-size 0-byte .lzma with 5-byte RC header decodes empty",
+        Lzma.decompressAlone aloneSize0Valid = Byte.stringToBytes "");
+      Expect.raises ("known-size 0-byte .lzma with truncated body rejected",
+        fn Deflate.CompressError {code = "TRUNCATED", ...} => true | _ => false,
+        fn () => ignore (Lzma.decompressAlone aloneSize0Hdr));
+      Expect.raises ("known-size 0-byte .lzma with bad lead byte rejected",
+        fn Deflate.CompressError {code = "LZMA-STREAM", ...} => true | _ => false,
+        fn () => ignore (Lzma.decompressAlone aloneSize0BadLead));
+      Expect.raises ("known-size .lzma with flipped tail byte rejected",
+        fn Deflate.CompressError _ => true | _ => false,
+        fn () => ignore (Lzma.decompressAlone flippedKnown));
+      check ("decodeProps5 preserves >256 MiB dictSize", #dictSize props4G > 268435456);
+      Expect.raises ("decompressRawSlice rejects 4 GiB props under maxDictSize=NONE",
+        fn Deflate.CompressError {code = "LZMA-DICT-LIMIT", ...} => true | _ => false,
+        fn () => ignore (Lzma.decompressRawSlice (props4G, {maxOutput = NONE, maxDictSize = NONE, uncompressedSize = NONE})
+          (Word8VectorSlice.full (Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0]))));
+      Expect.raises ("decompressRawSlice rejects negative dictSize",
+        fn Deflate.CompressError {code = "LZMA-PARAM", ...} => true | _ => false,
+        fn () => ignore (Lzma.decompressRawSlice ({lc = 3, lp = 0, pb = 2, dictSize = ~1}, Lzma.defaultDecodeOptions)
+          (Word8VectorSlice.full (Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0]))))
     end
 
   val tests =

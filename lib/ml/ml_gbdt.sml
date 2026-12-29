@@ -104,7 +104,6 @@ struct
   val leafChild : int = ~1
   val catMissing : int = ~1
   val maxCatIdLimit : int = 1000000
-  val catSmoothLambda : real = 10.0
 
   (* ---- Small Helpers & Sorting ---- *)
 
@@ -142,11 +141,6 @@ struct
       go (0, Vector.length v - 1)
     end
 
-  fun containsInt (xs : int list, x : int) : bool =
-    case xs of
-      [] => false
-    | y :: ys => y = x orelse containsInt (ys, x)
-
   fun softplus (z : real) : real =
     if z >= 0.0 then z + Math.ln (1.0 + Math.exp (~z))
     else Math.ln (1.0 + Math.exp z)
@@ -158,11 +152,11 @@ struct
       in e / (1.0 + e) end
 
   fun safeExp (z : real) : real =
-    Math.exp (Real.max (~700.0, Real.min (700.0, z)))
+    Math.exp (Real.max (~100.0, Real.min (100.0, z)))
 
   fun safeMidpoint (a : real, b : real) : real =
-    let val m = a + 0.5 * (b - a)
-    in if m >= b then a else m end
+    let val m = 0.5 * a + 0.5 * b
+    in if not (Real.isFinite m) orelse m >= b orelse m < a then a else m end
 
   fun clampInterval (v : real, lo : real, hi : real) : real =
     let val v1 = if v < lo then lo else v
@@ -333,16 +327,28 @@ struct
           else
             let
               val target = alpha * wSum
+              fun nextPosWeight j =
+                if j >= m then NONE
+                else
+                  let val jIdx = Array.sub (idxs, j)
+                  in
+                    if RealVector.sub (weights, jIdx) > 0.0 then SOME (RealVector.sub (vals, jIdx))
+                    else nextPosWeight (j + 1)
+                  end
               fun scan (k, cw) =
                 let
                   val idx = Array.sub (idxs, k)
-                  val cw' = cw + RealVector.sub (weights, idx)
+                  val wk = RealVector.sub (weights, idx)
+                  val cw' = cw + wk
                 in
                   if k >= m - 1 then RealVector.sub (vals, idx)
+                  else if wk <= 0.0 then scan (k + 1, cw)
                   else if cw' > target then RealVector.sub (vals, idx)
                   else if Real.== (cw', target) then
                     if Real.== (alpha, 0.5) then
-                      0.5 * (RealVector.sub (vals, idx) + RealVector.sub (vals, Array.sub (idxs, k + 1)))
+                      (case nextPosWeight (k + 1) of
+                         SOME vNext => 0.5 * RealVector.sub (vals, idx) + 0.5 * vNext
+                       | NONE => RealVector.sub (vals, idx))
                     else
                       RealVector.sub (vals, idx)
                   else scan (k + 1, cw')
@@ -459,7 +465,7 @@ struct
         | LeafWise {maxLeaves = ml} =>
             if ml < 2 then
               MlError.fail (MlError.InvalidConfig, "LeafWise maxLeaves must be >= 2")
-            else if ml > #maxNodes lim then
+            else if ml > (#maxNodes lim + 1) div 2 then
               MlError.fail (MlError.LimitExceeded, "LeafWise maxLeaves exceeds maxNodes")
             else (true, ml)
       val (isHist, maxNumBins) =
@@ -845,7 +851,9 @@ struct
               leafObjective (gR, hR, wR, regA, regL)
             val rawGain = parentObj - childObj
           in
-            if rawGain <= #minSplitGain cfg orelse rawGain <= 1.0e~12 then NONE
+            if rawGain <= #minSplitGain cfg
+               orelse rawGain <= 0.0
+               orelse rawGain <= 1.0e~14 * Real.abs parentObj then NONE
             else
               let
                 val (vMinL, vMaxL, vMinR, vMaxR) =
@@ -1333,8 +1341,12 @@ struct
               val catVec = Vector.fromList groups
               val ordArr = Array.tabulate (kCats, fn i => i)
               fun ratioScore idx =
-                let val (_, g, h, _) = Vector.sub (catVec, idx)
-                in g / (h + Real.max (#regLambda cfg, catSmoothLambda)) end
+                let
+                  val (_, g, h, _) = Vector.sub (catVec, idx)
+                  val denom = h + #regLambda cfg
+                in
+                  if denom <= 0.0 then 0.0 else g / denom
+                end
               val () = ArraySort.sort (fn (a, b) =>
                 let
                   val ra = ratioScore a
@@ -1356,7 +1368,16 @@ struct
               val fc = !finTotC
 
               fun scan (pos, gAcc, hAcc, cAcc, bestGain, bestPos, bestDefL) =
-                if pos >= kCats - 1 then (bestGain, bestPos, bestDefL)
+                if pos >= kCats - 1 then
+                  if nc > 0 then
+                    (case evaluateSplit (f, 0.0, SOME [], false,
+                            fg, fh, fc, ng, nh, nc,
+                            parentObj, vMin, vMax, 0, cfg) of
+                       NONE => (bestGain, bestPos, bestDefL)
+                     | SOME cand =>
+                         if #gain cand > bestGain then (#gain cand, kCats - 1, false)
+                         else (bestGain, bestPos, bestDefL))
+                  else (bestGain, bestPos, bestDefL)
                 else
                   let
                     val (_, gi, hiVal, ci) = Vector.sub (catVec, Array.sub (ordArr, pos))
@@ -1547,23 +1568,31 @@ struct
     let
       val f = #feature sp
       val defL = #defaultLeft sp
-      fun goesLeft (row : int) : bool =
+      val goesLeft : int -> bool =
         case #catLeft sp of
           SOME cats =>
             let
               val catCol = Option.valOf (Vector.sub (#catCols data, f))
-              val cid = Vector.sub (catCol, row)
+              val catVec = Vector.fromList cats
             in
-              if cid = catMissing then defL
-              else containsInt (cats, cid)
+              fn row =>
+                let val cid = Vector.sub (catCol, row)
+                in
+                  if cid = catMissing then defL
+                  else bsearchInt (catVec, cid)
+                end
             end
         | NONE =>
             let
               val col = Vector.sub (#cols data, f)
-              val v = RealVector.sub (col, row)
+              val thr = #threshold sp
             in
-              if Real.isNan v then defL
-              else v <= #threshold sp
+              fn row =>
+                let val v = RealVector.sub (col, row)
+                in
+                  if Real.isNan v then defL
+                  else v <= thr
+                end
             end
       fun loop (i, j) =
         if i > j then i
@@ -1744,10 +1773,33 @@ struct
           value = 0.0
         })
 
+      val maxNodesLim = #maxNodes MlError.defaultLimits
+
       fun isEligible (depth : int, lo : int, hi : int, h : real) : bool =
         depth < maxD
+        andalso !nodeCount + 2 <= maxNodesLim
         andalso (hi - lo) >= 2 * #minSamplesLeaf cfg
         andalso h >= 2.0 * #minChildWeight cfg
+
+      fun refineChildBounds (sp : split_cand, lo : int, mid : int, hi : int, vMin : real, vMax : real)
+          : real * real * real * real =
+        case (refine, #mono vcfg) of
+          (RefineQuantile _, SOME mv) =>
+            let
+              val monoDir = Vector.sub (mv, #feature sp)
+            in
+              if monoDir = 0 then (#vMinL sp, #vMaxL sp, #vMinR sp, #vMaxR sp)
+              else
+                let
+                  val qL = computeLeafValue (refine, #gLeft sp, #hLeft sp, vMin, vMax, samples, lo, mid, cfg)
+                  val qR = computeLeafValue (refine, #gRight sp, #hRight sp, vMin, vMax, samples, mid, hi, cfg)
+                  val midVal = 0.5 * qL + 0.5 * qR
+                in
+                  if monoDir = 1 then (vMin, midVal, midVal, vMax)
+                  else (midVal, vMax, vMin, midVal)
+                end
+            end
+        | _ => (#vMinL sp, #vMaxL sp, #vMinR sp, #vMaxR sp)
 
       fun makeChildHists (parentHistOpt : node_hist option, lo : int, mid : int, hi : int,
                           depthChild : int, hL : real, hR : real) : node_hist option * node_hist option =
@@ -1828,14 +1880,16 @@ struct
                           | SOME sp =>
                               let
                                 val mid = partitionSamples (data, samples, lo, hi, sp)
+                                val (vMinL, vMaxL, vMinR, vMaxR) =
+                                  refineChildBounds (sp, lo, mid, hi, vMin, vMax)
                                 val lc = allocNode ()
                                 val rc = allocNode ()
                                 val () = setInternal (nid, sp, lc, rc, h)
                                 val nextAllowed = nextAllowedGroups (#feature sp, allowed, vcfg)
                                 val (hlOpt, hrOpt) =
                                   makeChildHists (nhOpt, lo, mid, hi, depth + 1, #hLeft sp, #hRight sp)
-                                val leftItem = (lc, lo, mid, #gLeft sp, #hLeft sp, #vMinL sp, #vMaxL sp, nextAllowed, hlOpt)
-                                val rightItem = (rc, mid, hi, #gRight sp, #hRight sp, #vMinR sp, #vMaxR sp, nextAllowed, hrOpt)
+                                val leftItem = (lc, lo, mid, #gLeft sp, #hLeft sp, vMinL, vMaxL, nextAllowed, hlOpt)
+                                val rightItem = (rc, mid, hi, #gRight sp, #hRight sp, vMinR, vMaxR, nextAllowed, hrOpt)
                               in
                                 rightItem :: leftItem :: nextRev
                               end
@@ -1894,7 +1948,7 @@ struct
             val nLeaves = ref 1
 
             fun loopPq () =
-              if !nLeaves >= maxLeaves then ()
+              if !nLeaves >= maxLeaves orelse !nodeCount + 2 > maxNodesLim then ()
               else
                 case PriorityQueue.pop pq of
                   NONE => ()
@@ -1904,6 +1958,8 @@ struct
                       val lo = #lo item
                       val hi = #hi item
                       val mid = partitionSamples (data, samples, lo, hi, sp)
+                      val (vMinL, vMaxL, vMinR, vMaxR) =
+                        refineChildBounds (sp, lo, mid, hi, #vMin item, #vMax item)
                       val lc = allocNode ()
                       val rc = allocNode ()
                       val () = setInternal (#nid item, sp, lc, rc, #h item)
@@ -1911,15 +1967,15 @@ struct
                       val nextDepth = #depth item + 1
                       val nextAllowed = nextAllowedGroups (#feature sp, #allowed item, vcfg)
                       val (hlOpt, hrOpt) =
-                        if !nLeaves >= maxLeaves then (NONE, NONE)
+                        if !nLeaves >= maxLeaves orelse !nodeCount + 2 > maxNodesLim then (NONE, NONE)
                         else makeChildHists (#nhOpt item, lo, mid, hi, nextDepth, #hLeft sp, #hRight sp)
                     in
-                      if !nLeaves >= maxLeaves then
-                        (setLeaf (lc, #gLeft sp, #hLeft sp, #vMinL sp, #vMaxL sp, lo, mid);
-                         setLeaf (rc, #gRight sp, #hRight sp, #vMinR sp, #vMaxR sp, mid, hi))
+                      if !nLeaves >= maxLeaves orelse !nodeCount + 2 > maxNodesLim then
+                        (setLeaf (lc, #gLeft sp, #hLeft sp, vMinL, vMaxL, lo, mid);
+                         setLeaf (rc, #gRight sp, #hRight sp, vMinR, vMaxR, mid, hi))
                       else
-                        (considerLeaf (lc, nextDepth, lo, mid, #gLeft sp, #hLeft sp, #vMinL sp, #vMaxL sp, nextAllowed, hlOpt);
-                         considerLeaf (rc, nextDepth, mid, hi, #gRight sp, #hRight sp, #vMinR sp, #vMaxR sp, nextAllowed, hrOpt);
+                        (considerLeaf (lc, nextDepth, lo, mid, #gLeft sp, #hLeft sp, vMinL, vMaxL, nextAllowed, hlOpt);
+                         considerLeaf (rc, nextDepth, mid, hi, #gRight sp, #hRight sp, vMinR, vMaxR, nextAllowed, hrOpt);
                          loopPq ())
                     end
 
@@ -2232,19 +2288,22 @@ struct
                 else calcPrior (i + 1, posW, totW + w)
               end
           val (posW, totW) = calcPrior (0, 0.0, 0.0)
-          val p0 = Real.max (1.0e~12, Real.min (1.0 - 1.0e~12, posW / Real.max (1.0e~12, totW)))
+          val rawP0 = if totW <= 0.0 then 0.5 else posW / totW
+          val p0 = Real.max (1.0e~12, Real.min (1.0 - 1.0e~12, rawP0))
           val baseScore = Math.ln (p0 / (1.0 - p0))
           val rawTr = RealArray.array (nTr, baseScore)
           val gArr = RealArray.array (nTr, 0.0)
           val hArr = RealArray.array (nTr, 0.0)
           val rawVal = RealArray.array (nVal, baseScore)
+          val xvTr = Tensor.toRealVector (Tensor.contiguous xTrain)
 
           fun evalValLogLoss () : real =
             case (yValIdxOpt, wValOpt) of
               (SOME yVi, SOME wVi) =>
                 let
                   fun lp (i, lSum, wSum) =
-                    if i >= nVal then lSum / Real.max (1.0e~12, wSum)
+                    if i >= nVal then
+                      if wSum <= 0.0 then 0.0 else lSum / wSum
                     else
                       let
                         val z = RealArray.sub (rawVal, i)
@@ -2260,7 +2319,13 @@ struct
             | _ => 0.0
 
           fun boost (round, g, treesRev, bestLoss, bestRound, noImp) =
-            if round >= nEst then List.rev treesRev
+            if round >= nEst then
+              let val allTrees = List.rev treesRev
+              in
+                case (#earlyStoppingRounds cfg, xValRvOpt) of
+                  (SOME _, SOME _) => List.take (allTrees, bestRound + 1)
+                | _ => allTrees
+              end
             else
               let
                 fun fillGH i =
@@ -2280,7 +2345,6 @@ struct
                   data, vcfg, cfg, RealArray.vector gArr, RealArray.vector hArr,
                   RefineNewton, allTrIdx, g)
                 val nodes = #nodes tree
-                val xvTr = Tensor.toRealVector (Tensor.contiguous xTrain)
                 fun updTr i =
                   if i >= nTr then ()
                   else
@@ -2299,8 +2363,11 @@ struct
                            updVal (i + 1))
                       val () = updVal 0
                       val vLoss = evalValLogLoss ()
+                      val improved =
+                        not (Real.isFinite bestLoss)
+                        orelse vLoss < bestLoss - 1.0e~12 * Real.abs bestLoss
                       val (bestLoss', bestRound', noImp') =
-                        if vLoss < bestLoss - 1.0e~12 then (vLoss, round, 0)
+                        if improved then (vLoss, round, 0)
                         else (bestLoss, bestRound, noImp + 1)
                     in
                       if noImp' >= patience then
@@ -2311,9 +2378,7 @@ struct
                 | _ => boost (round + 1, g', treesRev', bestLoss, bestRound, noImp)
               end
 
-          val initValLoss =
-            case #earlyStoppingRounds cfg of SOME _ => evalValLogLoss () | NONE => 0.0
-          val trees = boost (0, Random.fromSeed (#seed cfg), [], initValLoss, 0, 0)
+          val trees = boost (0, Random.fromSeed (#seed cfg), [], Real.posInf, 0, 0)
         in
           {
             classes = classes,
@@ -2344,9 +2409,10 @@ struct
             in
               lp 0
             end
-          val denomW = Real.max (1.0e~12, !totW)
+          val totWVal = !totW
           val baseScores = Vector.tabulate (nClasses, fn k =>
-            Math.ln (Real.max (1.0e~12, RealArray.sub (kCnt, k) / denomW)))
+            let val pk = if totWVal <= 0.0 then 1.0 / Real.fromInt nClasses else RealArray.sub (kCnt, k) / totWVal
+            in Math.ln (Real.max (1.0e~12, pk)) end)
           val rawTr = RealArray.array (nTr * nClasses, 0.0)
           val () =
             let
@@ -2412,7 +2478,8 @@ struct
               (SOME yVi, SOME wVi) =>
                 let
                   fun lp (i, lSum, wSum) =
-                    if i >= nVal then lSum / Real.max (1.0e~12, wSum)
+                    if i >= nVal then
+                      if wSum <= 0.0 then 0.0 else lSum / wSum
                     else
                       let
                         val base = i * nClasses
@@ -2438,7 +2505,13 @@ struct
           val xvTr = Tensor.toRealVector (Tensor.contiguous xTrain)
 
           fun boost (round, g, treesRev, bestLoss, bestRound, noImp) =
-            if round >= nEst then List.rev treesRev
+            if round >= nEst then
+              let val allTrees = List.rev treesRev
+              in
+                case (#earlyStoppingRounds cfg, xValRvOpt) of
+                  (SOME _, SOME _) => List.take (allTrees, (bestRound + 1) * nClasses)
+                | _ => allTrees
+              end
             else
               let
                 fun fillProb i =
@@ -2502,8 +2575,11 @@ struct
                   (SOME patience, SOME _) =>
                     let
                       val vLoss = evalValMultiLoss ()
+                      val improved =
+                        not (Real.isFinite bestLoss)
+                        orelse vLoss < bestLoss - 1.0e~12 * Real.abs bestLoss
                       val (bestLoss', bestRound', noImp') =
-                        if vLoss < bestLoss - 1.0e~12 then (vLoss, round, 0)
+                        if improved then (vLoss, round, 0)
                         else (bestLoss, bestRound, noImp + 1)
                     in
                       if noImp' >= patience then
@@ -2514,9 +2590,7 @@ struct
                 | _ => boost (round + 1, g', treesRev', bestLoss, bestRound, noImp)
               end
 
-          val initValLoss =
-            case #earlyStoppingRounds cfg of SOME _ => evalValMultiLoss () | NONE => 0.0
-          val trees = boost (0, Random.fromSeed (#seed cfg), [], initValLoss, 0, 0)
+          val trees = boost (0, Random.fromSeed (#seed cfg), [], Real.posInf, 0, 0)
         in
           {
             classes = classes,
@@ -2881,7 +2955,8 @@ struct
       fun weightedMean () =
         let
           fun lp (i, s, ws) =
-            if i >= nTr then s / Real.max (1.0e~12, ws)
+            if i >= nTr then
+              if ws <= 0.0 then 0.0 else s / ws
             else
               let val wi = RealVector.sub (wTrain, i)
               in lp (i + 1, s + wi * RealVector.sub (yTrain, i), ws + wi) end
@@ -2909,7 +2984,8 @@ struct
           (SOME yV, SOME wV) =>
             let
               fun lp (i, lSum, wSum) =
-                if i >= nVal then lSum / Real.max (1.0e~12, wSum)
+                if i >= nVal then
+                  if wSum <= 0.0 then 0.0 else lSum / wSum
                 else
                   let
                     val yhat = RealArray.sub (rawVal, i)
@@ -2938,7 +3014,13 @@ struct
       val xvTr = Tensor.toRealVector (Tensor.contiguous xTrain)
 
       fun boost (round, g, treesRev, bestLoss, bestRound, noImp) =
-        if round >= nEst then List.rev treesRev
+        if round >= nEst then
+          let val allTrees = List.rev treesRev
+          in
+            case (#earlyStoppingRounds cfg, xValRvOpt) of
+              (SOME _, SOME _) => List.take (allTrees, bestRound + 1)
+            | _ => allTrees
+          end
         else
           let
             fun fillGH i =
@@ -3007,8 +3089,11 @@ struct
                        updVal (i + 1))
                   val () = updVal 0
                   val vLoss = evalValLoss ()
+                  val improved =
+                    not (Real.isFinite bestLoss)
+                    orelse vLoss < bestLoss - 1.0e~12 * Real.abs bestLoss
                   val (bestLoss', bestRound', noImp') =
-                    if vLoss < bestLoss - 1.0e~12 then (vLoss, round, 0)
+                    if improved then (vLoss, round, 0)
                     else (bestLoss, bestRound, noImp + 1)
                 in
                   if noImp' >= patience then
@@ -3019,9 +3104,7 @@ struct
             | _ => boost (round + 1, g', treesRev', bestLoss, bestRound, noImp)
           end
 
-      val initValLoss =
-        case #earlyStoppingRounds cfg of SOME _ => evalValLoss () | NONE => 0.0
-      val trees = boost (0, Random.fromSeed (#seed cfg), [], initValLoss, 0, 0)
+      val trees = boost (0, Random.fromSeed (#seed cfg), [], Real.posInf, 0, 0)
     in
       {
         baseScore = baseScore,
@@ -3227,6 +3310,7 @@ struct
       val gArr = RealArray.array (n, 0.0)
       val hArr = RealArray.array (n, 0.0)
       val grpOrder = Array.array (maxGsz, 0)
+      val tmpOrd = Array.array (maxGsz, 0)
       val grpRank = Array.array (n, 0)
 
       fun computeLambdaGradients () : unit =
@@ -3249,7 +3333,6 @@ struct
                       if k >= gsz then ()
                       else (Array.update (grpOrder, k, off + k); initOrd (k + 1))
                     val () = initOrd 0
-                    val tmpOrd = Array.array (gsz, 0)
                     val () = sortIntSlice (fn (a, b) =>
                       case Real.compare (RealArray.sub (rawScores, b), RealArray.sub (rawScores, a)) of
                         EQUAL => Int.compare (a, b)

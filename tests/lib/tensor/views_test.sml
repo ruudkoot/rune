@@ -482,6 +482,90 @@ struct
       loop (40, g0)
     end
 
+  fun testSecurityAndEdgeCases () =
+    let
+      val maxI = case Int.maxInt of SOME m => m | NONE => 1000000000
+      val minI = case Int.minInt of SOME m => m | NONE => ~1000000000
+      val vec6 = T.arangeInt {start = 0, stop = 6, step = 1}
+      val gf7 = mkGf7 ()
+
+      (* Zero-size huge-dim strides without Overflow *)
+      val zHugeC = T.zeros D.f64 [0, 1000000, 1000000]
+      val zHugeF = T.asOrder T.FOrder (T.zeros D.f64 [1000000, 1000000, 0])
+
+      (* Empty tensor slice / flip / diagonal / Mut.sliceView (cap = 0) *)
+      val e03 = T.zeros D.f64 [0, 3]
+      val e033 = T.zeros D.f64 [0, 3, 3]
+      val eSlice = T.slice (e03, [T.All, T.Idx 1])
+      val eFlip = T.flip (e03, [1])
+      val eDiag = T.diagonal {offset = 1, axis1 = 1, axis2 = 2} e033
+      val eMutSlice = M.sliceView (M.zeros D.f64 [0, 3], [T.All, T.Idx 1])
+
+      (* Extreme steps and offsets without Int overflow *)
+      val slMaxStep = T.slice (vec6, [T.Range {start = NONE, stop = NONE, step = SOME maxI}])
+      val slMinStep = T.slice (vec6, [T.Range {start = NONE, stop = NONE, step = SOME minI}])
+      val diagMinOff = T.diagonal {offset = minI, axis1 = 0, axis2 = 1} (T.zeros D.f64 [3, 3])
+      val unfHugeStep = T.unfold {axis = 0, size = 3, step = maxI} vec6
+
+      (* Contiguous non-zero offset F64 binRingOp / div fast paths *)
+      val f6 = T.fromList D.f64 ([6], [2.0, 4.0, 6.0, 8.0, 10.0, 12.0])
+      val fSliceA = T.slice (f6, [T.Range {start = SOME 1, stop = SOME 4, step = SOME 1}])
+      val fSliceB = T.slice (f6, [T.Range {start = SOME 2, stop = SOME 5, step = SOME 1}])
+      val fSliceAdd = T.add (fSliceA, fSliceB)
+      val fSliceDiv = T.div (fSliceB, fSliceA)
+
+      (* DynTensor.matmul on flipped/non-contiguous F64 & K=513 F16/BF16 F64-accum *)
+      val aMat = T.flip (T.fromList D.f64 ([2, 3], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]), [0, 1])
+      val bMat = T.transpose (T.fromList D.f64 ([2, 3], [1.0, 0.0, ~1.0, 2.0, 1.0, 0.5]))
+      val dynFlipMM = DT.unpackExn D.f64 (DT.matmul (DT.pack aMat, DT.pack bMat))
+      val refFlipMM = DT.unpackExn D.f64 (DT.matmul (DT.pack (T.contiguous aMat), DT.pack (T.contiguous bMat)))
+
+      val kLarge = 513
+      val f16A = T.tabulate D.f16 ([2, kLarge], fn [_, k] =>
+        if k = 0 then F16.fromReal 1.0 else F16.fromReal 0.015625 | _ => F16.zero)
+      val f16B = T.tabulate D.f16 ([kLarge, 2], fn [k, _] =>
+        if k = 0 then F16.fromReal 1.0 else F16.fromReal 0.0078125 | _ => F16.zero)
+      val f16MM = DT.unpackExn D.f16 (DT.matmul (DT.pack f16A, DT.pack f16B))
+
+      val bf16A = T.tabulate D.bf16 ([2, kLarge], fn [_, k] =>
+        if k = 0 then BF16.fromReal 1.0 else BF16.fromReal 0.03125 | _ => BF16.zero)
+      val bf16B = T.tabulate D.bf16 ([kLarge, 2], fn [k, _] =>
+        if k = 0 then BF16.fromReal 1.0 else BF16.fromReal 0.015625 | _ => BF16.zero)
+      val bf16MM = DT.unpackExn D.bf16 (DT.matmul (DT.pack bf16A, DT.pack bf16B))
+    in
+      expectTensorErr ("maxBytes rejects C128 [40000000] (> 512 MiB)", E.LimitExceeded,
+        fn () => T.zeros D.c128 [40000000]);
+      expectTensorErr ("maxBytes rejects materializing broadcast C128 [40000000]", E.LimitExceeded,
+        fn () => T.copy (T.broadcastTo (T.scalar D.c128 {re = 1.0, im = 0.0}, [40000000])));
+      check ("zero-size huge dims avoid stride overflow",
+        T.shape zHugeC = [0, 1000000, 1000000] andalso T.isEmpty zHugeC
+        andalso T.shape zHugeF = [1000000, 1000000, 0] andalso T.isEmpty zHugeF);
+      check ("empty tensor slice / flip / diagonal / Mut.sliceView avoid OOB",
+        T.shape eSlice = [0] andalso T.shape eFlip = [0, 3]
+        andalso T.shape eDiag = [0, 2] andalso M.shape eMutSlice = [0]);
+      check ("extreme slice steps, minInt diagonal offset, huge unfold step",
+        T.toList slMaxStep = [Int64.fromInt 0]
+        andalso T.toList slMinStep = [Int64.fromInt 5]
+        andalso T.shape diagMinOff = [0]
+        andalso T.shape unfHugeStep = [1, 3]
+        andalso T.toList unfHugeStep = List.map Int64.fromInt [0, 1, 2]);
+      expectTensorErr ("cast empty Boxed GF(7) to f64 raises UnsupportedDtype", E.UnsupportedDtype,
+        fn () => T.cast D.f64 (T.zeros gf7 [0]));
+      check ("non-zero-offset F64 add/div fast paths",
+        realListEq (T.toList fSliceAdd, [10.0, 14.0, 18.0])
+        andalso ListPair.all (fn (a, b) => approx (1.0e~14, a, b))
+                             (T.toList fSliceDiv, [1.5, 8.0 / 6.0, 1.25]));
+      expectTensorErr ("DynTensor.matmul output overflow raises LimitExceeded", E.LimitExceeded,
+        fn () => DT.matmul (DT.pack (T.zeros D.f64 [100000, 1]), DT.pack (T.zeros D.f64 [1, 100000])));
+      check ("DynTensor.matmul flipped/transposed F64 matches contiguous",
+        T.shape dynFlipMM = [2, 2]
+        andalso ListPair.all (fn (a, b) => approx (1.0e~13, a, b))
+                             (T.toList dynFlipMM, T.toList refFlipMM));
+      check ("DynTensor.matmul K=513 F16/BF16 accumulates in F64",
+        List.all (fn x => F16.toBits x = F16.toBits (F16.fromReal 1.0625)) (T.toList f16MM)
+        andalso List.all (fn x => BF16.toBits x = BF16.toBits (BF16.fromReal 1.25)) (T.toList bf16MM))
+    end
+
   val tests =
     Test.describe "tensor/views"
       [Test.it "all-17-dtypes-and-gf7-creation" testAllDtypesAndCreation,
@@ -490,7 +574,8 @@ struct
        Test.it "views-reshape-slice-flip-unfold" testViewsReshapeSliceFlipUnfold,
        Test.it "tensor-mut-isolation-and-ops" testTensorMutIsolationAndOps,
        Test.it "dyntensor-nep50-and-boxed" testDynTensorNep50AndBoxed,
-       Test.it "view-coordinate-properties" testViewCoordinateProperties]
+       Test.it "view-coordinate-properties" testViewCoordinateProperties,
+       Test.it "security-and-edge-cases" testSecurityAndEdgeCases]
 end
 
 structure TensorViewsTestsMain =

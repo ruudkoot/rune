@@ -128,12 +128,43 @@ struct
         (isOk (XsdDatatypes.validate {xsd1_0 = false, typeName = "date", params = [], context = empty} "0000-01-01"))
     end
 
+  fun testAuditHardeningDatatypes () =
+    (check "fractionDigits > 0 on integer rejected by checkParams"
+       (not (isOk (XsdDatatypes.checkParams {xsd1_0 = true, typeName = "integer",
+                                             params = [("fractionDigits", "2")]})));
+     check "fractionDigits > 0 on int rejected by validate"
+       (not (isOk (XsdDatatypes.validate {xsd1_0 = true, typeName = "int",
+                                          params = [("fractionDigits", "1")],
+                                          context = empty} "42")));
+     check "huge maxLength does not raise Overflow"
+       (isOk (XsdDatatypes.checkParams {xsd1_0 = true, typeName = "string",
+                                        params = [("maxLength", "99999999999999999999999999")]}) andalso
+        isOk (XsdDatatypes.validate {xsd1_0 = true, typeName = "string",
+                                     params = [("maxLength", "99999999999999999999999999")],
+                                     context = empty} "abc"));
+     check "huge minLength fails cleanly without Overflow"
+       (not (isOk (XsdDatatypes.validate {xsd1_0 = true, typeName = "string",
+                                          params = [("minLength", "99999999999999999999999999")],
+                                          context = empty} "abc")));
+     check "NaN bound rejected by checkParams"
+       (not (isOk (XsdDatatypes.checkParams {xsd1_0 = true, typeName = "double",
+                                             params = [("minInclusive", "NaN")]})));
+     check "inapplicable length on integer rejected by validate"
+       (not (isOk (XsdDatatypes.validate {xsd1_0 = true, typeName = "integer",
+                                          params = [("length", "2")],
+                                          context = empty} "42")));
+     check "inapplicable minInclusive on string rejected by validate"
+       (not (isOk (XsdDatatypes.validate {xsd1_0 = true, typeName = "string",
+                                          params = [("minInclusive", "a")],
+                                          context = empty} "b"))))
+
   val tests =
     Test.describe "xsd/datatypes"
       [Test.it "known types and id kinds" testKnownAndKinds,
        Test.it "OASIS param rules" testParamRules,
        Test.it "built-in list types" testBuiltinLists,
-       Test.it "context and value-space equality" testContextAndEquality]
+       Test.it "context and value-space equality" testContextAndEquality,
+       Test.it "audit hardening datatypes" testAuditHardeningDatatypes]
 end
 
 structure XsdDatatypesTestsMain = Main (struct val name = "xsd/datatypes" val tests = XsdDatatypesTests.tests end)

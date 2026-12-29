@@ -70,21 +70,37 @@ struct
       go (0, [])
     end
 
-  fun splitLines (s : string) : string list =
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
+
+  fun splitLines (s0 : string) : string list =
     let
+      val s = stripUtf8Bom s0
       val n = String.size s
-      fun stripCr str =
-        let val m = String.size str
-        in if m > 0 andalso String.sub (str, m - 1) = #"\r" then String.substring (str, 0, m - 1) else str
-        end
       fun go (i, start, acc) =
         if i >= n then
           if start >= n then List.rev acc
-          else List.rev (stripCr (String.substring (s, start, n - start)) :: acc)
-        else if String.sub (s, i) = #"\n" then
-          go (i + 1, i + 1, stripCr (String.substring (s, start, i - start)) :: acc)
+          else List.rev (String.substring (s, start, n - start) :: acc)
         else
-          go (i + 1, start, acc)
+          let val c = String.sub (s, i)
+          in
+            if c = #"\n" then
+              go (i + 1, i + 1, String.substring (s, start, i - start) :: acc)
+            else if c = #"\r" then
+              let
+                val ln = String.substring (s, start, i - start)
+                val nextI = if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then i + 2 else i + 1
+              in
+                go (nextI, nextI, ln :: acc)
+              end
+            else
+              go (i + 1, start, acc)
+          end
     in
       go (0, 0, [])
     end
@@ -97,7 +113,7 @@ struct
          ^ IntInf.toString (#maxInputBytes lim))
      else ())
 
-  fun parseIntInfStrict (s : string, ctx : string) : IntInf.int =
+  fun parseIntInfOpt (s : string) : IntInf.int option =
     let
       val t = trim s
       val n = String.size t
@@ -107,16 +123,43 @@ struct
           let val c = String.sub (t, i)
           in c >= #"0" andalso c <= #"9" andalso checkDigits (i + 1)
           end
-      val start =
-        if n > 0 andalso (String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"~" orelse String.sub (t, 0) = #"+") then 1
-        else 0
     in
-      if n > start andalso checkDigits start then
-        case IntInf.fromString t of
-          SOME v => v
-        | NONE => ChemError.fail (ChemError.Format, "QC-INT", "invalid integer '" ^ s ^ "' in " ^ ctx)
-      else ChemError.fail (ChemError.Format, "QC-INT", "invalid integer '" ^ s ^ "' in " ^ ctx)
+      if n = 0 then NONE
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (checkDigits start) then NONE
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val smlStr = if isNeg then "~" ^ digits else digits
+            in
+              IntInf.fromString smlStr
+            end
+        end
     end
+
+  fun parseIntInfStrict (s : string, ctx : string) : IntInf.int =
+    case parseIntInfOpt s of
+      SOME v => v
+    | NONE => ChemError.fail (ChemError.Format, "QC-INT", "invalid integer '" ^ s ^ "' in " ^ ctx)
+
+  fun parseIntOpt (s : string) : int option =
+    case parseIntInfOpt s of
+      NONE => NONE
+    | SOME v =>
+        let
+          val minI = IntInf.fromInt (Option.getOpt (Int.minInt, ~1073741824))
+          val maxI = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+        in
+          if IntInf.< (v, minI) orelse IntInf.> (v, maxI) then NONE
+          else SOME (IntInf.toInt v)
+        end
 
   fun parseIntStrict (s : string, ctx : string) : int =
     let
@@ -129,51 +172,85 @@ struct
       else IntInf.toInt v
     end
 
-  fun normalizeFloatStr (s : string) : string =
+  fun parseRealOpt (s : string) : real option =
     let
       val t = trim s
       val n = String.size t
-      val t1 =
-        if n > 0 andalso String.sub (t, 0) = #"+" then String.substring (t, 1, n - 1)
-        else t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-") then 1
+        else 0
+      val i1 = scanDigs i0
+      val hasInt = i1 > i0
+      val (hasDot, dotPos, i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigs (i1 + 1)
+          in (true, i1, j, j > i1 + 1)
+          end
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasInt orelse hasFrac) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let val ec = String.sub (t, i2)
+          in
+            if ec <> #"e" andalso ec <> #"E" andalso ec <> #"d" andalso ec <> #"D" then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (t, e0) = #"+" orelse String.sub (t, e0) = #"-") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigs e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
     in
-      String.map (fn c =>
-        if c = #"D" orelse c = #"d" then #"E"
-        else if c = #"-" then #"~"
-        else c) t1
+      if not valid then NONE
+      else
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFrac andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
+        in
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME r => if Real.isFinite r then SOME r else NONE
+           | NONE => NONE)
+          handle Overflow => NONE
+        end
     end
 
   fun parseRealStrict (s : string, ctx : string) : real =
-    let val t = normalizeFloatStr s
-    in
-      if String.size t = 0 then
-        ChemError.fail (ChemError.Format, "QC-REAL", "empty real in " ^ ctx)
-      else
-        case Real.fromString t of
-          SOME r =>
-            if Real.isFinite r then r
-            else ChemError.fail (ChemError.Format, "QC-REAL", "non-finite real '" ^ s ^ "' in " ^ ctx)
-        | NONE => ChemError.fail (ChemError.Format, "QC-REAL", "invalid real '" ^ s ^ "' in " ^ ctx)
-    end
-
-  fun parseRealOpt (s : string) : real option =
-    let val t = normalizeFloatStr s
-    in
-      if String.size t = 0 then NONE
-      else
-        case Real.fromString t of
-          SOME r => if Real.isFinite r then SOME r else NONE
-        | NONE => NONE
-    end
+    case parseRealOpt s of
+      SOME r => r
+    | NONE => ChemError.fail (ChemError.Format, "QC-REAL", "invalid real '" ^ s ^ "' in " ^ ctx)
 
   fun smlRealToAscii (s : string) : string =
     String.map (fn c => if c = #"~" then #"-" else c) s
 
   fun fmtSci (x : real) : string =
     let
-      val y = if not (Real.isFinite x) then 0.0
-              else if Real.abs x < 1.0e~30 then 0.0
-              else x
+      val y = if not (Real.isFinite x) orelse Real.== (x, 0.0) then 0.0 else x
     in
       smlRealToAscii (Real.fmt (StringCvt.SCI (SOME 6)) y)
     end
@@ -181,7 +258,7 @@ struct
   fun fmtFix (dec : int) (x : real) : string =
     let
       val y = if not (Real.isFinite x) then 0.0
-              else if Real.abs x < 0.5e~12 then 0.0
+              else if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~dec)) then 0.0
               else x
     in
       smlRealToAscii (Real.fmt (StringCvt.FIX (SOME dec)) y)
@@ -217,16 +294,27 @@ struct
       val totalBytes = ByteSource.size src
       val () = checkInputBytes (lim, totalBytes, "QC-BYTES")
       val chunkLen = 65536
-      val carry = ref ""
-      fun stripCr str =
-        let val m = String.size str
-        in if m > 0 andalso String.sub (str, m - 1) = #"\r" then String.substring (str, 0, m - 1) else str
+      val carryBuf = CharBuf.new 256
+      val firstLine = ref true
+      val skipNextLf = ref false
+      fun emitLine (raw : string) : unit =
+        let
+          val ln =
+            if !firstLine then (firstLine := false; stripUtf8Bom raw)
+            else raw
+        in
+          onLine ln
         end
-      fun processChunk (off : IntInf.int) =
-        if IntInf.>= (off, totalBytes) then
-          let val rem = !carry
-          in if String.size rem > 0 then onLine (stripCr rem) else ()
+      fun flushCarry () : unit =
+        if CharBuf.length carryBuf > 0 then
+          let val rem = CharBuf.toString carryBuf
+          in
+            CharBuf.clear carryBuf;
+            emitLine rem
           end
+        else ()
+      fun processChunk (off : IntInf.int) =
+        if IntInf.>= (off, totalBytes) then flushCarry ()
         else
           let
             val remBytes = IntInf.- (totalBytes, off)
@@ -234,23 +322,46 @@ struct
             val bv = ByteSource.readAt (src, off, want)
             val got = Word8Vector.length bv
           in
-            if got = 0 then
-              let val rem = !carry
-              in if String.size rem > 0 then onLine (stripCr rem) else ()
-              end
+            if got = 0 then flushCarry ()
             else
               let
                 val txt = Byte.bytesToString bv
-                val combined = !carry ^ txt
-                val n = String.size combined
+                val n = String.size txt
                 fun scanLines (i, start) =
                   if i >= n then
-                    carry := String.substring (combined, start, n - start)
-                  else if String.sub (combined, i) = #"\n" then
-                    (onLine (stripCr (String.substring (combined, start, i - start)));
-                     scanLines (i + 1, i + 1))
+                    if start < n then
+                      CharBuf.pushString (carryBuf, String.substring (txt, start, n - start))
+                    else ()
+                  else if !skipNextLf then
+                    (skipNextLf := false;
+                     if String.sub (txt, i) = #"\n" then scanLines (i + 1, i + 1)
+                     else scanLines (i, start))
                   else
-                    scanLines (i + 1, start)
+                    let val c = String.sub (txt, i)
+                    in
+                      if c = #"\n" orelse c = #"\r" then
+                        let
+                          val seg = String.substring (txt, start, i - start)
+                          val line =
+                            if CharBuf.length carryBuf > 0 then
+                              (CharBuf.pushString (carryBuf, seg);
+                               let val s = CharBuf.toString carryBuf
+                               in CharBuf.clear carryBuf; s
+                               end)
+                            else seg
+                          val nextI =
+                            if c = #"\r" then
+                              if i + 1 < n andalso String.sub (txt, i + 1) = #"\n" then i + 2
+                              else if i + 1 >= n then (skipNextLf := true; i + 1)
+                              else i + 1
+                            else i + 1
+                        in
+                          emitLine line;
+                          scanLines (nextI, nextI)
+                        end
+                      else
+                        scanLines (i + 1, start)
+                    end
               in
                 scanLines (0, 0);
                 processChunk (IntInf.+ (off, IntInf.fromInt got))
@@ -264,25 +375,30 @@ struct
 
   (* ---- Gaussian Cube File Codec ---- *)
 
-  fun parseCubeWith (lim : ChemLimits.limits) (s : string) : ChemQuantum.cube_grid =
+  fun parseCubeWith (lim : ChemLimits.limits) (s0 : string) : ChemQuantum.cube_grid =
     let
+      val () = checkInputBytes (lim, IntInf.fromInt (String.size s0), "CUBE-BYTES")
+      val s = stripUtf8Bom s0
       val len = String.size s
-      val () = checkInputBytes (lim, IntInf.fromInt len, "CUBE-BYTES")
       fun readLine (pos : int) : string * int =
-        if pos > len then
+        if pos >= len then
           ChemError.fail (ChemError.Format, "CUBE-EOF", "unexpected end of Gaussian Cube header")
         else
           let
-            fun findNl i =
-              if i >= len then (i, i)
-              else if String.sub (s, i) = #"\n" then (i, i + 1)
-              else findNl (i + 1)
-            val (lineEnd, nextPos) = findNl pos
-            val rawEnd =
-              if lineEnd > pos andalso String.sub (s, lineEnd - 1) = #"\r" then lineEnd - 1
-              else lineEnd
+            fun findEol i =
+              if i >= len then (len, len)
+              else
+                let val c = String.sub (s, i)
+                in
+                  if c = #"\n" then (i, i + 1)
+                  else if c = #"\r" then
+                    if i + 1 < len andalso String.sub (s, i + 1) = #"\n" then (i, i + 2)
+                    else (i, i + 1)
+                  else findEol (i + 1)
+                end
+            val (lineEnd, nextPos) = findEol pos
           in
-            (String.substring (s, pos, rawEnd - pos), nextPos)
+            (String.substring (s, pos, lineEnd - pos), nextPos)
           end
       val (title, p1) = readLine 0
       val (comment, p2) = readLine p1
@@ -459,9 +575,11 @@ struct
       val acc = ref []
       fun emit str = acc := str :: !acc
       fun fmtCoord (r : real) = padLeft (12, fmtFix 6 r)
+      fun cleanLine str =
+        String.map (fn c => if c = #"\n" orelse c = #"\r" then #" " else c) str
       val orig = #origin grid
-      val () = emit (#title grid ^ "\n")
-      val () = emit (#comment grid ^ "\n")
+      val () = emit (cleanLine (#title grid) ^ "\n")
+      val () = emit (cleanLine (#comment grid) ^ "\n")
       val () = emit (padLeft (5, Int.toString natoms)
                      ^ fmtCoord (#x orig) ^ fmtCoord (#y orig) ^ fmtCoord (#z orig) ^ "\n")
       val () = emit (padLeft (5, Int.toString nx)
@@ -475,6 +593,11 @@ struct
         else
           let
             val z = Vector.sub (#atomicNums grid, i)
+            val () =
+              if z < 0 orelse z > ChemElement.maxAtomicNum then
+                ChemError.fail (ChemError.Valence, "CUBE-Z",
+                  "atomic number " ^ Int.toString z ^ " out of range in toCube")
+              else ()
             val q = Vector.sub (#charges grid, i)
             val p = Vector.sub (#coords grid, i)
           in
@@ -532,11 +655,16 @@ struct
                                    #maxCubeGridPoints lim)
       val sphD = ref false
       val sphF = ref false
+      val explicitF = ref false
       val sphG = ref false
       val shellsRef : ChemQuantum.gto_shell list ref = ref []
+      val shellCountRef = ref 0
       val mosRef : ChemQuantum.mo_orbital list ref = ref []
+      val moCountRef = ref 0
+      val totalMoCoeffsInf = ref (IntInf.fromInt 0)
       val freqsRef : real list ref = ref []
       val modesRef : G3.vec3 vector list ref = ref []
+      val modeCountRef = ref 0
 
       datatype section =
           SecNone
@@ -562,11 +690,19 @@ struct
           let
             val maxIdx = List.foldl (fn ((idx, _), mx) => Int.max (idx, mx)) 0 (!moCoeffs)
             val nAo = Int.max (maxIdx, ChemQuantum.totalAoCount {d = !sphD, f = !sphF, g = !sphG} (!shellsRef))
+            val nextMoCount = !moCountRef + 1
+            val nextTotalCoeffs = IntInf.+ (!totalMoCoeffsInf, IntInf.fromInt nAo)
             val () =
               if IntInf.> (IntInf.fromInt nAo, maxAoLimit) then
                 ChemError.fail (ChemError.LimitExceeded, "MOLDEN-MO-LIMIT",
                   "MO AO basis size " ^ Int.toString nAo
                   ^ " exceeds limit " ^ IntInf.toString maxAoLimit)
+              else if IntInf.> (IntInf.fromInt nextMoCount, maxAoLimit) then
+                ChemError.fail (ChemError.LimitExceeded, "MOLDEN-MO-COUNT",
+                  "Molden MO count exceeds limit")
+              else if IntInf.> (nextTotalCoeffs, #maxCubeGridPoints lim) then
+                ChemError.fail (ChemError.LimitExceeded, "MOLDEN-MO-COEFFS",
+                  "total Molden MO coefficient entries exceed maxCubeGridPoints")
               else ()
             val arr = Array.array (nAo, 0.0)
             val () = List.app (fn (idx, c) =>
@@ -574,6 +710,8 @@ struct
               else ChemError.fail (ChemError.Format, "MOLDEN-MO-IDX",
                 "MO AO index " ^ Int.toString idx ^ " out of bounds 1.." ^ Int.toString nAo)) (!moCoeffs)
           in
+            moCountRef := nextMoCount;
+            totalMoCoeffsInf := nextTotalCoeffs;
             mosRef := {
               symmetry = !moSym,
               energy = !moEne,
@@ -594,9 +732,14 @@ struct
       val inMode = ref false
       fun flushMode () =
         if !inMode then
-          (modesRef := Vector.fromList (List.rev (!modeVecs)) :: !modesRef;
-           modeVecs := [];
-           inMode := false)
+          (if !modeCountRef >= #maxConformers lim * 64 then
+             ChemError.fail (ChemError.LimitExceeded, "MOLDEN-MODES",
+               "Molden vibrational mode count exceeds limit")
+           else
+             (modeCountRef := !modeCountRef + 1;
+              modesRef := Vector.fromList (List.rev (!modeVecs)) :: !modesRef;
+              modeVecs := [];
+              inMode := false))
         else ()
 
       fun isHeader (t : string) : bool =
@@ -616,17 +759,19 @@ struct
           else if containsSubstr (tl, "[mo]") then
             curSec := SecMo
           else if containsSubstr (tl, "[5d7f]") then
-            (sphD := true; sphF := true; curSec := SecNone)
+            (sphD := true; sphF := true; explicitF := true; curSec := SecNone)
           else if containsSubstr (tl, "[5d10f]") then
-            (sphD := true; sphF := false; curSec := SecNone)
+            (sphD := true; sphF := false; explicitF := true; curSec := SecNone)
           else if containsSubstr (tl, "[5d]") then
-            (sphD := true; curSec := SecNone)
+            (sphD := true;
+             if not (!explicitF) then sphF := true else ();
+             curSec := SecNone)
           else if containsSubstr (tl, "[6d]") then
             (sphD := false; curSec := SecNone)
           else if containsSubstr (tl, "[7f]") then
-            (sphF := true; curSec := SecNone)
+            (sphF := true; explicitF := true; curSec := SecNone)
           else if containsSubstr (tl, "[10f]") then
-            (sphF := false; curSec := SecNone)
+            (sphF := false; explicitF := true; curSec := SecNone)
           else if containsSubstr (tl, "[9g]") then
             (sphG := true; curSec := SecNone)
           else if containsSubstr (tl, "[15g]") then
@@ -688,10 +833,31 @@ struct
                           val shL = toLower shStr
                           val nPrim = parseIntStrict (npStr, "Molden nPrim")
                           val () =
-                            if nPrim < 0 orelse nPrim > 4096 then
+                            if nPrim < 0 then
+                              ChemError.fail (ChemError.Format, "MOLDEN-NPRIM",
+                                "negative primitive count in Molden GTO")
+                            else if nPrim > 4096 then
                               ChemError.fail (ChemError.LimitExceeded, "MOLDEN-NPRIM",
                                 "primitive count out of bounds")
                             else ()
+                          fun pushShell sh =
+                            let val nextSh = !shellCountRef + 1
+                            in
+                              if IntInf.> (IntInf.fromInt nextSh, maxAoLimit) then
+                                ChemError.fail (ChemError.LimitExceeded, "MOLDEN-SHELL-LIMIT",
+                                  "Molden shell count exceeds limit")
+                              else
+                                (shellCountRef := nextSh;
+                                 shellsRef := sh :: !shellsRef)
+                            end
+                          fun checkAlpha aStr =
+                            let val a = parseRealStrict (aStr, "GTO alpha")
+                            in
+                              if a <= 0.0 then
+                                ChemError.fail (ChemError.Format, "MOLDEN-PRIM",
+                                  "GTO primitive exponent must be positive")
+                              else a
+                            end
                           fun readPrims (k, ls, sAcc, pAcc) =
                             if k >= nPrim then (List.rev sAcc, List.rev pAcc, ls)
                             else
@@ -701,23 +867,34 @@ struct
                               | pln :: ls' =>
                                   case splitFields pln of
                                     [aStr, cStr] =>
-                                      readPrims (k + 1, ls',
-                                        {alpha = parseRealStrict (aStr, "GTO alpha"),
-                                         coeff = parseRealStrict (cStr, "GTO coeff")} :: sAcc,
-                                        pAcc)
+                                      if shL = "sp" then
+                                        ChemError.fail (ChemError.Format, "MOLDEN-PRIM",
+                                          "Molden SP shell primitive requires 3 fields")
+                                      else
+                                        readPrims (k + 1, ls',
+                                          {alpha = checkAlpha aStr,
+                                           coeff = parseRealStrict (cStr, "GTO coeff")} :: sAcc,
+                                          pAcc)
                                   | [aStr, csStr, cpStr] =>
-                                      readPrims (k + 1, ls',
-                                        {alpha = parseRealStrict (aStr, "GTO alpha"),
-                                         coeff = parseRealStrict (csStr, "GTO s-coeff")} :: sAcc,
-                                        {alpha = parseRealStrict (aStr, "GTO alpha"),
-                                         coeff = parseRealStrict (cpStr, "GTO p-coeff")} :: pAcc)
+                                      if shL <> "sp" then
+                                        ChemError.fail (ChemError.Format, "MOLDEN-PRIM",
+                                          "non-SP Molden GTO primitive expects 2 fields")
+                                      else
+                                        let val a = checkAlpha aStr
+                                        in
+                                          readPrims (k + 1, ls',
+                                            {alpha = a,
+                                             coeff = parseRealStrict (csStr, "GTO s-coeff")} :: sAcc,
+                                            {alpha = a,
+                                             coeff = parseRealStrict (cpStr, "GTO p-coeff")} :: pAcc)
+                                        end
                                   | _ => ChemError.fail (ChemError.Format, "MOLDEN-PRIM",
                                            "malformed GTO primitive line")
                           val (prims1, prims2, restAfter) = readPrims (0, rest, [], [])
                         in
                           if shL = "sp" then
-                            (shellsRef := {atomIdx = !gtoAtomIdx, kind = ChemQuantum.ShellS, primitives = prims1} :: !shellsRef;
-                             shellsRef := {atomIdx = !gtoAtomIdx, kind = ChemQuantum.ShellP, primitives = prims2} :: !shellsRef)
+                            (pushShell {atomIdx = !gtoAtomIdx, kind = ChemQuantum.ShellS, primitives = prims1};
+                             pushShell {atomIdx = !gtoAtomIdx, kind = ChemQuantum.ShellP, primitives = prims2})
                           else
                             let
                               val kind =
@@ -729,7 +906,7 @@ struct
                                 else ChemError.fail (ChemError.Unsupported, "MOLDEN-SHELL",
                                        "unsupported GTO shell type '" ^ shStr ^ "'")
                             in
-                              shellsRef := {atomIdx = !gtoAtomIdx, kind = kind, primitives = prims1} :: !shellsRef
+                              pushShell {atomIdx = !gtoAtomIdx, kind = kind, primitives = prims1}
                             end;
                           parseGtoBlock restAfter
                         end
@@ -763,11 +940,16 @@ struct
                        [sym, _, zStr, xs, ys, zs] =>
                          let
                            val () =
-                             if !atomCountRef + 1 > #maxAtoms lim then
+                             if !atomCountRef >= #maxAtoms lim then
                                ChemError.fail (ChemError.LimitExceeded, "MOLDEN-ATOMS",
                                  "atom count exceeds maxAtoms")
                              else ()
                            val z = parseIntStrict (zStr, "Molden atomic number")
+                           val () =
+                             if z < 0 orelse z > ChemElement.maxAtomicNum then
+                               ChemError.fail (ChemError.Valence, "MOLDEN-Z",
+                                 "Molden atomic number " ^ Int.toString z ^ " out of range")
+                             else ()
                            val scale = if isAngs then angToBohr else 1.0
                            val pos = G3.pt3 (
                              parseRealStrict (xs, "Molden x") * scale,
@@ -783,14 +965,13 @@ struct
                 | SecMo =>
                     (case parseKeyVal t of
                        SOME (k, v) =>
-                         (if k = "sym" then
-                            (if !moHasData andalso not (List.null (!moCoeffs)) then flushMo () else ();
-                             moHasData := true;
-                             moSym := v)
+                         (if k = "sym" orelse k = "ene" orelse k = "spin" orelse k = "occup" then
+                            if !moHasData andalso not (List.null (!moCoeffs)) then flushMo () else ()
+                          else ();
+                          if k = "sym" then
+                            (moHasData := true; moSym := v)
                           else if k = "ene" then
-                            (if !moHasData andalso not (List.null (!moCoeffs)) then flushMo () else ();
-                             moHasData := true;
-                             moEne := parseRealStrict (v, "Molden MO energy"))
+                            (moHasData := true; moEne := parseRealStrict (v, "Molden MO energy"))
                           else if k = "spin" then
                             (moHasData := true; moSpin := v)
                           else if k = "occup" then
@@ -803,12 +984,15 @@ struct
                               let
                                 val idxInf = parseIntInfStrict (idxStr, "Molden AO idx")
                                 val () =
-                                  if IntInf.> (idxInf, maxAoLimit) then
+                                  if IntInf.< (idxInf, IntInf.fromInt 1) then
+                                    ChemError.fail (ChemError.Format, "MOLDEN-MO-IDX",
+                                      "MO AO index must be >= 1")
+                                  else if IntInf.> (idxInf, maxAoLimit) then
                                     ChemError.fail (ChemError.LimitExceeded, "MOLDEN-MO-LIMIT",
                                       "MO AO index " ^ IntInf.toString idxInf
                                       ^ " exceeds limit " ^ IntInf.toString maxAoLimit)
                                   else ()
-                                val idx = parseIntStrict (idxStr, "Molden AO idx")
+                                val idx = IntInf.toInt idxInf
                               in
                                 moHasData := true;
                                 moCoeffs := (idx, parseRealStrict (cStr, "Molden MO coeff")) :: !moCoeffs;
@@ -890,8 +1074,12 @@ struct
                    ^ fmtFix 8 (#z (#pos a)) ^ "\n")) atoms)
         else ()
       val sph = #spherical doc
-      val () = if #d sph then emit "[5D]\n" else ()
-      val () = if #f sph then emit "[7F]\n" else ()
+      val () =
+        case (#d sph, #f sph) of
+          (true, true) => emit "[5D7F]\n"
+        | (true, false) => emit "[5D10F]\n"
+        | (false, true) => emit "[7F]\n"
+        | (false, false) => ()
       val () = if #g sph then emit "[9G]\n" else ()
       val shells = #shells doc
       fun kindStr k =
@@ -902,13 +1090,21 @@ struct
         | ChemQuantum.ShellF => "f"
         | ChemQuantum.ShellG => "g"
       val () =
-        if not (List.null shells) then
+        if not (List.null shells) andalso nAtoms > 0 then
           let
+            val byAtom = Array.array (nAtoms, [] : ChemQuantum.gto_shell list)
+            val () = List.app (fn sh =>
+              let val ai = #atomIdx sh
+              in
+                if ai >= 0 andalso ai < nAtoms then
+                  Array.update (byAtom, ai, sh :: Array.sub (byAtom, ai))
+                else ()
+              end) shells
             val () = emit "[GTO]\n"
             fun emitAtomShells aIdx =
               if aIdx >= nAtoms then ()
               else
-                let val mine = List.filter (fn sh => #atomIdx sh = aIdx) shells
+                let val mine = List.rev (Array.sub (byAtom, aIdx))
                 in
                   if not (List.null mine) then
                     (emit (" " ^ Int.toString (aIdx + 1) ^ " 0\n");
@@ -953,11 +1149,16 @@ struct
                       ^ fmtFix 8 (#y (#pos a)) ^ " " ^ fmtFix 8 (#z (#pos a)) ^ "\n")) atoms)
            else ();
            emit "[FR-NORM-COORD]\n";
-           List.app (fn (idx, vecs) =>
-             (emit (" vibration " ^ Int.toString (idx + 1) ^ "\n");
-              Vector.app (fn v =>
-                emit (" " ^ fmtFix 6 (#dx v) ^ " " ^ fmtFix 6 (#dy v) ^ " " ^ fmtFix 6 (#dz v) ^ "\n")) vecs))
-             (List.tabulate (List.length modes, fn i => (i, List.nth (modes, i)))))
+           let
+             fun emitModes (_, []) = ()
+               | emitModes (idx, vecs :: restModes) =
+                   (emit (" vibration " ^ Int.toString (idx + 1) ^ "\n");
+                    Vector.app (fn v =>
+                      emit (" " ^ fmtFix 6 (#dx v) ^ " " ^ fmtFix 6 (#dy v) ^ " " ^ fmtFix 6 (#dz v) ^ "\n")) vecs;
+                    emitModes (idx + 1, restModes))
+           in
+             emitModes (0, modes)
+           end)
         else ()
     in
       String.concat (List.rev (!acc))
@@ -1003,6 +1204,7 @@ struct
       val zRef : int list ref = ref []
       val curCoords : G3.point3 list ref = ref []
       val curZs : int list ref = ref []
+      val curCoordCount = ref 0
       val inCoords = ref false
       val coordDashCount = ref 0
 
@@ -1012,6 +1214,7 @@ struct
       val moList : real list ref = ref []
       val homoRef : int option ref = ref NONE
       val curMos : real list ref = ref []
+      val curMoCount = ref 0
       val curHomo : int option ref = ref NONE
       val inOrb = ref false
       val orbSkipHeader = ref 0
@@ -1060,7 +1263,8 @@ struct
                 [sym, xs, ys, zs] =>
                   (case (parseRealOpt xs, parseRealOpt ys, parseRealOpt zs) of
                      (SOME x, SOME y, SOME z) =>
-                       (checkAtomLimit (List.length (!curCoords) + 1);
+                       (checkAtomLimit (!curCoordCount + 1);
+                        curCoordCount := !curCoordCount + 1;
                         curCoords := G3.pt3 (x, y, z) :: !curCoords;
                         curZs := symbolToZ sym :: !curZs)
                    | _ => ())
@@ -1080,8 +1284,9 @@ struct
                 _ :: occS :: ehS :: _ =>
                   (case (parseRealOpt occS, parseRealOpt ehS) of
                      (SOME occ, SOME eh) =>
-                       let val idx = List.length (!curMos)
+                       let val idx = !curMoCount
                        in
+                         curMoCount := idx + 1;
                          curMos := eh :: !curMos;
                          if occ > 0.01 then curHomo := SOME idx else ()
                        end
@@ -1131,12 +1336,12 @@ struct
             else ()
           else
             if containsSubstr (t, "CARTESIAN COORDINATES (ANGSTROEM)") then
-              (inCoords := true; coordDashCount := 0; curCoords := []; curZs := [])
+              (inCoords := true; coordDashCount := 0; curCoords := []; curZs := []; curCoordCount := 0)
             else if containsSubstr (t, "Number of basis functions") orelse containsSubstr (t, "Basis Dimension") then
               (case List.rev (splitFields t) of
                  nS :: _ =>
-                   (case Int.fromString nS of
-                      SOME nb => basisCnt := nb
+                   (case parseIntOpt nS of
+                      SOME nb => if nb >= 0 then basisCnt := nb else ()
                     | NONE => ())
                | _ => ())
             else if containsSubstr (t, "FINAL SINGLE POINT ENERGY") then
@@ -1147,7 +1352,7 @@ struct
                     | NONE => ())
                | _ => ())
             else if containsSubstr (t, "ORBITAL ENERGIES") then
-              (inOrb := true; orbSkipHeader := 2; curMos := []; curHomo := NONE)
+              (inOrb := true; orbSkipHeader := 2; curMos := []; curMoCount := 0; curHomo := NONE)
             else if containsSubstr (t, "MULLIKEN ATOMIC CHARGES") then
               (inMul := true; curMul := [])
             else if containsSubstr (t, "LOEWDIN ATOMIC CHARGES") then
@@ -1210,6 +1415,7 @@ struct
       val zRef : int list ref = ref []
       val curCoords : G3.point3 list ref = ref []
       val curZs : int list ref = ref []
+      val curCoordCount = ref 0
       val inOrient = ref false
       val orientDashes = ref 0
 
@@ -1286,14 +1492,17 @@ struct
             else if !orientDashes = 2 then
               case splitFields t of
                 [_, zStr, _, xs, ys, zs] =>
-                  (case (Int.fromString zStr, parseRealOpt xs, parseRealOpt ys, parseRealOpt zs) of
+                  (case (parseIntOpt zStr, parseRealOpt xs, parseRealOpt ys, parseRealOpt zs) of
                      (SOME z, SOME x, SOME y, SOME zp) =>
-                       (if List.length (!curCoords) + 1 > #maxAtoms lim then
-                          ChemError.fail (ChemError.LimitExceeded, "GAUSS-ATOMS",
-                            "Gaussian atom count exceeds maxAtoms")
-                        else ();
-                        curZs := z :: !curZs;
-                        curCoords := G3.pt3 (x, y, zp) :: !curCoords)
+                       if z >= 0 andalso z <= ChemElement.maxAtomicNum then
+                         (if !curCoordCount >= #maxAtoms lim then
+                            ChemError.fail (ChemError.LimitExceeded, "GAUSS-ATOMS",
+                              "Gaussian atom count exceeds maxAtoms")
+                          else ();
+                          curCoordCount := !curCoordCount + 1;
+                          curZs := z :: !curZs;
+                          curCoords := G3.pt3 (x, y, zp) :: !curCoords)
+                       else ()
                    | _ => ())
               | _ => ()
             else ()
@@ -1311,18 +1520,18 @@ struct
               | _ => ()
           else
             if containsSubstr (t, "Standard orientation:") orelse containsSubstr (t, "Input orientation:") then
-              (inOrient := true; orientDashes := 0; curCoords := []; curZs := [])
+              (inOrient := true; orientDashes := 0; curCoords := []; curZs := []; curCoordCount := 0)
             else if containsSubstr (t, "basis functions,") then
               (case splitFields t of
                  nbS :: "basis" :: _ =>
-                   (case Int.fromString nbS of SOME nb => basisCnt := nb | NONE => ())
+                   (case parseIntOpt nbS of SOME nb => if nb >= 0 then basisCnt := nb else () | NONE => ())
                | _ => ())
             else if containsSubstr (t, "NBasis=") then
               (case findSubstr (t, "NBasis=") of
                  SOME idx =>
                    (case splitFields (String.substring (t, idx + 7, String.size t - idx - 7)) of
                       nbS :: _ =>
-                        (case Int.fromString nbS of SOME nb => basisCnt := nb | NONE => ())
+                        (case parseIntOpt nbS of SOME nb => if nb >= 0 then basisCnt := nb else () | NONE => ())
                     | _ => ())
                | NONE => ())
             else if containsSubstr (t, "SCF Done:") then
@@ -1401,6 +1610,7 @@ struct
       val zRef : int list ref = ref []
       val curCoords : G3.point3 list ref = ref []
       val curZs : int list ref = ref []
+      val curCoordCount = ref 0
       val inGeom = ref false
       val geomUnitScale = ref 1.0
 
@@ -1466,10 +1676,11 @@ struct
                 sym :: xs :: ys :: zs :: _ =>
                   (case (parseRealOpt xs, parseRealOpt ys, parseRealOpt zs) of
                      (SOME x, SOME y, SOME zp) =>
-                       (if List.length (!curCoords) + 1 > #maxAtoms lim then
+                       (if !curCoordCount >= #maxAtoms lim then
                           ChemError.fail (ChemError.LimitExceeded, "PSI4-ATOMS",
                             "Psi4 atom count exceeds maxAtoms")
                         else ();
+                        curCoordCount := !curCoordCount + 1;
                         curZs := symbolToZ sym :: !curZs;
                         curCoords := G3.pt3 (x * !geomUnitScale, y * !geomUnitScale, zp * !geomUnitScale) :: !curCoords)
                    | _ =>
@@ -1521,13 +1732,13 @@ struct
               | _ => ()
           else
             if containsSubstr (t, "Geometry (in Angstrom)") then
-              (inGeom := true; geomUnitScale := 1.0; curCoords := []; curZs := [])
+              (inGeom := true; geomUnitScale := 1.0; curCoords := []; curZs := []; curCoordCount := 0)
             else if containsSubstr (t, "Geometry (in Bohr)") then
-              (inGeom := true; geomUnitScale := bohrToAng; curCoords := []; curZs := [])
+              (inGeom := true; geomUnitScale := bohrToAng; curCoords := []; curZs := []; curCoordCount := 0)
             else if containsSubstr (t, "Number of basis functions") then
               (case List.rev (splitFields t) of
                  nbS :: _ =>
-                   (case Int.fromString nbS of SOME nb => basisCnt := nb | NONE => ())
+                   (case parseIntOpt nbS of SOME nb => if nb >= 0 then basisCnt := nb else () | NONE => ())
                | _ => ())
             else if containsSubstr (t, "Final Energy:") then
               (seenFinalEnergy := true;

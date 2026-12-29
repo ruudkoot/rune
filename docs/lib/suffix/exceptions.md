@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`invertBwt`](sig/SUFFIX_ARRAY.md#val-invertbwt) of SUFFIX_ARRAY
+- `Domain`: [`lcpArrayBytes`](sig/SUFFIX_ARRAY.md#val-lcparraybytes) of SUFFIX_ARRAY, [`invertBwt`](sig/SUFFIX_ARRAY.md#val-invertbwt) of SUFFIX_ARRAY
 - `Size`: [`lcpArrayBytes`](sig/SUFFIX_ARRAY.md#val-lcparraybytes) of SUFFIX_ARRAY
 
 ---

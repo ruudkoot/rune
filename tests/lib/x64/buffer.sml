@@ -123,7 +123,181 @@ struct
     in
       B.bind (b, l);
       Expect.that ("a label bound twice", (B.bind (b, l); false) handle Encode _ => true);
-      Expect.that ("an alignment of 3", (B.align (b, 3, B.Nops); false) handle Encode _ => true)
+      Expect.that ("an alignment of 3", (B.align (b, 3, B.Nops); false) handle Encode _ => true);
+      Expect.that ("an alignment of 0 or negative",
+                   ((B.align (b, 0, B.Nops); false) handle Encode _ => true)
+                   andalso ((B.align (b, ~4, B.Nops); false) handle Encode _ => true));
+      Expect.that ("negative zeros", (B.zeros (b, ~1); false) handle Encode _ => true)
+    end
+
+  fun big s = valOf (IntInf.fromString s)
+  fun slice (v, i, n) = Word8VectorSlice.vector (Word8VectorSlice.slice (v, i, SOME n))
+
+  fun testRelaxStaleCum () =
+    (* Matches GNU as 2.42: j0 expands 2->5, l1 has lk=1 == i of j1, true
+       distance from j1 to l1 is -128 (fits short EB 80). *)
+    let
+      val b = B.new ()
+      val l1 = B.newLabel b
+      val lfar = B.newLabel b
+      val () = (B.jump (b, NONE, lab lfar); B.bind (b, l1); B.zeros (b, 126);
+                B.jump (b, NONE, lab l1); B.zeros (b, 100); B.bind (b, lfar); B.emit (b, Ret))
+      val {code, short, long, labelOffset, ...} = B.finish (b, fn _ => true)
+    in
+      Expect.that ("one long jump and one short -128 backward jump",
+                   short = 1 andalso long = 1 andalso Word8Vector.length code = 234);
+      Expect.that ("exact label offsets", labelOffset l1 = SOME 5 andalso labelOffset lfar = SOME 233);
+      eqBytes ("first jump is E9 E4 00 00 00", bytes [0xE9, 0xE4, 0x00, 0x00, 0x00], fn () => slice (code, 0, 5));
+      eqBytes ("second jump is EB 80", bytes [0xEB, 0x80], fn () => slice (code, 131, 2))
+    end
+
+  fun testBoundaries () =
+    let
+      fun fwd (c, n) =
+        let val b = B.new () val l = B.newLabel b
+        in B.jump (b, c, lab l); B.zeros (b, n); B.bind (b, l); B.finish (b, fn _ => true) end
+      fun bwd (c, n) =
+        let val b = B.new () val l = B.here b
+        in B.zeros (b, n); B.jump (b, c, lab l); B.finish (b, fn _ => true) end
+      val fJmpShort = fwd (NONE, 127)
+      val fJmpLong = fwd (NONE, 128)
+      val fJccLong = fwd (SOME Equal, 128)
+      val bJmpShort = bwd (NONE, 126)
+      val bJmpLong = bwd (NONE, 127)
+      val bJccShort = bwd (SOME Equal, 126)
+      val bJccLong = bwd (SOME Equal, 127)
+    in
+      eqBytes ("forward jmp +127 short", bytes [0xEB, 0x7F], fn () => slice (#code fJmpShort, 0, 2));
+      eqBytes ("forward jmp +128 long", bytes [0xE9, 0x80, 0, 0, 0], fn () => slice (#code fJmpLong, 0, 5));
+      eqBytes ("forward jcc +128 long", bytes [0x0F, 0x84, 0x80, 0, 0, 0], fn () => slice (#code fJccLong, 0, 6));
+      eqBytes ("backward jmp -128 short", bytes [0xEB, 0x80], fn () => slice (#code bJmpShort, 126, 2));
+      eqBytes ("backward jmp -129 long", bytes [0xE9, 0x7C, 0xFF, 0xFF, 0xFF], fn () => slice (#code bJmpLong, 127, 5));
+      eqBytes ("backward jcc -128 short", bytes [0x74, 0x80], fn () => slice (#code bJccShort, 126, 2));
+      eqBytes ("backward jcc -129 long", bytes [0x0F, 0x84, 0x7B, 0xFF, 0xFF, 0xFF],
+               fn () => slice (#code bJccLong, 127, 6))
+    end
+
+  fun testLargeAddend () =
+    let
+      val b1 = B.new ()
+      val extL = B.newLabel b1
+      val () = (B.external (b1, extL);
+                B.jump (b1, NONE, Lab {label = extL, add = big "~1073741824"});
+                B.jump (b1, SOME Equal, Lab {label = extL, add = big "2000000000"}))
+      val {fixups, ...} = B.finish (b1, fn _ => true)
+
+      val b2 = B.new ()
+      val l2 = B.here b2
+      val () = (B.zeros (b2, 200); B.jump (b2, NONE, Lab {label = l2, add = IntInf.fromInt 100}))
+      val r2 = B.finish (b2, fn _ => true)
+
+      val b3 = B.new ()
+      val l3 = B.here b3
+      val () = B.jump (b3, NONE, Lab {label = l3, add = big "3000000000"})
+
+      val b4 = B.new ()
+      val l4 = B.here b4
+      val () = B.emit (b4, Lea (Q, Rip (Lab {label = l4, add = big "3000000000"}), rax))
+
+      val b5 = B.new ()
+      val l5 = B.newLabel b5
+      val () = (B.emit (b5, Jmp (Short (lab l5))); B.zeros (b5, 127); B.bind (b5, l5))
+      val r5 = B.finish (b5, fn _ => true)
+
+      val b6 = B.new ()
+      val l6 = B.newLabel b6
+      val () = (B.emit (b6, Jmp (Short (lab l6))); B.zeros (b6, 128); B.bind (b6, l6))
+    in
+      Expect.that ("external jumps with 31-bit boundary and >31-bit addends do not overflow",
+                   case fixups of
+                     [{offset = 1, kind = PLT32, referent = ToLabel 0, addend = a1, branch = true},
+                      {offset = 7, kind = PLT32, referent = ToLabel 0, addend = a2, branch = true}] =>
+                       a1 = big "~1073741828" andalso a2 = big "1999999996"
+                   | _ => false);
+      eqBytes ("bound jump with addend landing within short range stays short",
+               bytes [0xEB, 0x9A], fn () => slice (#code r2, 200, 2));
+      Expect.that ("resolved long jump out of signed 32-bit range raises Encode",
+                   (ignore (B.finish (b3, fn _ => true)); false) handle Encode _ => true);
+      Expect.that ("resolved PC32 fixup out of signed 32-bit range raises Encode",
+                   (ignore (B.finish (b4, fn _ => true)); false) handle Encode _ => true);
+      eqBytes ("explicit short jump over 127 bytes resolves", bytes [0xEB, 0x7F], fn () => slice (#code r5, 0, 2));
+      Expect.that ("explicit short jump over 128 bytes raises Encode",
+                   (ignore (B.finish (b6, fn _ => true)); false) handle Encode _ => true)
+    end
+
+  fun testLabelOffsetImmutable () =
+    let
+      val b = B.new ()
+      val l0 = B.here b
+      val l1 = B.newLabel b
+      val r1 = B.finish (b, fn _ => true)
+      val () = (B.emit (b, Nop); B.align (b, 16, B.Nops); B.bind (b, l1))
+      val r2 = B.finish (b, fn _ => true)
+    in
+      Expect.that ("first finish labelOffset is unaffected by later buffer mutations",
+                   #labelOffset r1 l0 = SOME 0 andalso #labelOffset r1 l1 = NONE
+                   andalso #labelOffset r1 (~1) = NONE andalso #labelOffset r1 99 = NONE);
+      Expect.that ("second finish sees newly bound label",
+                   #labelOffset r2 l0 = SOME 0 andalso #labelOffset r2 l1 = SOME 16)
+    end
+
+  fun testEmptyDataAlign () =
+    let
+      val b = B.new ()
+      val () = (B.emit (b, Ret); B.bytes (b, Word8Vector.fromList []); B.zeros (b, 0);
+                B.align (b, 1, B.Nops); B.align (b, 8, B.Nops))
+    in
+      eqBytes ("empty bytes/zeros do not force 1-byte NOP before align",
+               bytes [0xC3, 0x0F, 0x1F, 0x80, 0, 0, 0, 0], fn () => code b)
+    end
+
+  fun testValidation () =
+    let
+      val b = B.new ()
+      val () = B.emit (b, Nop)
+      fun fails f = (f (); false) handle Encode _ => true
+      val ext = Sym {sym = "f", add = z, md = Plain}
+      val b2 = B.new ()
+      val () = (B.emit (b2, Jmp (Short ext)); B.emit (b2, Jcc (Equal, Short ext)))
+      val {fixups, ...} = B.finish (b2, fn _ => true)
+    in
+      Expect.that ("emit rejects invalid labels without modifying buffer",
+                   fails (fn () => B.emit (b, Lea (Q, Rip (Lab {label = ~1, add = z}), rax)))
+                   andalso fails (fn () => B.emit (b, Lea (Q, Rip (Lab {label = 10, add = z}), rax)))
+                   andalso fails (fn () => B.emit (b, Lea (Q, Rip (Lab {label = 999, add = z}), rax)))
+                   andalso code b = bytes [0x90]);
+      Expect.that ("data rejects bad width, out-of-range int, and non-Plain modifiers",
+                   fails (fn () => B.data (b, 3, imm 0))
+                   andalso fails (fn () => B.data (b, 1, imm 256))
+                   andalso fails (fn () => B.data (b, 1, imm ~129))
+                   andalso fails (fn () => B.data (b, 2, imm 65536))
+                   andalso fails (fn () => B.data (b, 4, Int (big "4294967296")))
+                   andalso fails (fn () => B.data (b, 4, Sym {sym = "f", add = z, md = AtPlt})));
+      Expect.that ("short jmp and jcc emit fixups with branch = true",
+                   case fixups of
+                     [{offset = 1, kind = PC8, branch = true, ...},
+                      {offset = 3, kind = PC8, branch = true, ...}] => true
+                   | _ => false)
+    end
+
+  fun testManyFixups () =
+    let
+      val b = B.new ()
+      val ls = List.tabulate (100, fn _ => let val l = B.newLabel b in B.external (b, l); l end)
+      val ext = Sym {sym = "g", add = z, md = Plain}
+      fun loop 0 = ()
+        | loop k =
+            (B.jump (b, NONE, lab (List.nth (ls, k mod 100)));
+             B.emit (b, Call (Near ext));
+             loop (k - 1))
+      val () = loop 1000
+      val {fixups, long, ...} = B.finish (b, fn _ => true)
+      fun sorted ([] : B.fixup list) = true
+        | sorted [_] = true
+        | sorted (x :: (rest as y :: _)) = #offset x < #offset y andalso sorted rest
+    in
+      Expect.that ("2000 merged fixups sorted strictly by offset",
+                   long = 1000 andalso List.length fixups = 2000 andalso sorted fixups)
     end
 
   val tests =
@@ -132,7 +306,11 @@ struct
        Test.it "forward-short" testForwardShort, Test.it "growth" testGrowth, Test.it "align" testAlign,
        Test.it "align-after-data" testAlignAfterData, Test.it "zeros" testZeros, Test.it "lea" testLea,
        Test.it "kept" testKept, Test.it "external" testExternal, Test.it "data" testData,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors, Test.it "relax-stale-cum" testRelaxStaleCum,
+       Test.it "boundaries" testBoundaries, Test.it "large-addend" testLargeAddend,
+       Test.it "label-offset-immutable" testLabelOffsetImmutable,
+       Test.it "empty-data-align" testEmptyDataAlign, Test.it "validation" testValidation,
+       Test.it "many-fixups" testManyFixups]
 end
 
 structure X64BufferMain = Main (struct val name = "x64/buffer" val tests = X64BufferTests.tests end)

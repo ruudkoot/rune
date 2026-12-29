@@ -351,23 +351,27 @@ struct
     fun isoStrToInt (s : string) : int =
       let
         val n = String.size s
+        val base26 = IntInf.fromInt 26
+        val oneInf = IntInf.fromInt 1
         fun validLower c = Char.>= (c, #"a") andalso Char.<= (c, #"z")
-        fun loop (i, acc) =
+        fun loop (i, acc : IntInf.int) : IntInf.int =
           if i >= n then acc
           else
             let val c = String.sub (s, i) in
               if not (validLower c) then
                 MathError.raiseError (MathError.Domain, "EllDb.convertName", "invalid isogeny class letters")
               else
-                let val d = Char.ord c - Char.ord #"a" in
-                  loop (i + 1, acc * 26 + d + 1)
+                let val d = IntInf.fromInt (Char.ord c - Char.ord #"a" + 1) in
+                  loop (i + 1, IntInf.+ (IntInf.* (acc, base26), d))
                 end
             end
       in
         if n = 0 then
           MathError.raiseError (MathError.Domain, "EllDb.convertName", "empty isogeny class")
         else
-          loop (0, 0) - 1
+          (IntInf.toInt (IntInf.- (loop (0, IntInf.fromInt 0), oneInf))
+           handle Overflow =>
+             MathError.raiseError (MathError.Domain, "EllDb.convertName", "isogeny class index out of range"))
       end
 
     fun intToIsoStr (k : int) : string =
@@ -406,12 +410,17 @@ struct
         if List.null d1 orelse List.null al orelse List.null d2 orelse not (List.null r3) then
           MathError.raiseError (MathError.Domain, "EllDb.convertName", "malformed Cremona label: " ^ s)
         else
-          case (Int.fromString (String.implode d1), Int.fromString (String.implode d2)) of
-            (SOME c, SOME n) =>
-              if c >= 1 andalso n >= 1 then {cond = c, iso = String.implode al, num = n}
-              else MathError.raiseError (MathError.Domain, "EllDb.convertName",
-                "conductor and curveNum must be >= 1: " ^ s)
-          | _ => MathError.raiseError (MathError.Domain, "EllDb.convertName", "malformed Cremona label: " ^ s)
+          let
+            val cOpt = (Int.fromString (String.implode d1)) handle Overflow => NONE
+            val nOpt = (Int.fromString (String.implode d2)) handle Overflow => NONE
+          in
+            case (cOpt, nOpt) of
+              (SOME c, SOME n) =>
+                if c >= 1 andalso n >= 1 then {cond = c, iso = String.implode al, num = n}
+                else MathError.raiseError (MathError.Domain, "EllDb.convertName",
+                  "conductor and curveNum must be >= 1: " ^ s)
+            | _ => MathError.raiseError (MathError.Domain, "EllDb.convertName", "malformed Cremona label: " ^ s)
+          end
       end
 
     fun rawToEntry (cond : int, raw : Ell.ell_entry_raw) : entry option =
@@ -471,7 +480,7 @@ struct
       in
         if List.null d1 orelse not (List.null r3) then []
         else
-          case Int.fromString (String.implode d1) of
+          case ((Int.fromString (String.implode d1)) handle Overflow => NONE) of
             NONE => []
           | SOME cond =>
               let val byC = searchByConductor (hookOpt, cond) in
@@ -486,10 +495,8 @@ struct
 
     fun identify (hookOpt : ell_hook option, e : Ell.curve_q) : (entry * Rational.t Ell.change) option =
       let
-        val (eMin, _) = Ell.minimalModel e
-        val gr = Ell.globalRed eMin
-        val cond = IntInf.toInt (#conductor gr)
-        val cands = searchByConductor (hookOpt, cond)
+        val gr = Ell.globalRed e
+        val condOpt = (SOME (IntInf.toInt (#conductor gr))) handle Overflow => NONE
         fun tryCands [] = NONE
           | tryCands (ent :: rest) =
               let
@@ -500,20 +507,24 @@ struct
                 | NONE => tryCands rest
               end
       in
-        tryCands cands
+        case condOpt of
+          NONE => NONE
+        | SOME cond => tryCands (searchByConductor (hookOpt, cond))
       end
 
     fun forEll (hookOpt : ell_hook option, lo : int, hi : int, optimalOnly : bool) : entry MathIter.stream =
       let
-        val loC = Int.max (1, lo)
-        fun step (c, []) =
-              if c > hi then MathIter.Nil
+        val loC = IntInf.fromInt (Int.max (1, lo))
+        val hiC = IntInf.fromInt hi
+        val oneInf = IntInf.fromInt 1
+        fun step (c : IntInf.int, []) =
+              if IntInf.> (c, hiC) then MathIter.Nil
               else
                 let
-                  val es = searchByConductor (hookOpt, c)
+                  val es = searchByConductor (hookOpt, IntInf.toInt c)
                   val filt = if optimalOnly then List.filter (fn e => #curveNum e = 1) es else es
                 in
-                  step (c + 1, filt)
+                  step (IntInf.+ (c, oneInf), filt)
                 end
           | step (c, ent :: rest) =
               MathIter.Cons (ent, fn () => step (c, rest))

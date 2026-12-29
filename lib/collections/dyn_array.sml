@@ -100,6 +100,8 @@ struct
     in
       if n < Array.length arr then
         (Array.update (arr, n, x); len := n + 1)
+      else if n >= Array.maxLen then
+        raise Size
       else
         (ensure (a, n + 1); Array.update (!data, n, x); len := n + 1)
     end

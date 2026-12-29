@@ -21,11 +21,11 @@ structure Shards :> SHARDS
 | --- | --- | --- |
 | [`Shards`](../str/Shards.md) | The shards of a run: units of tests joined by waiting, placed the costliest first on the least loaded shard. | [lib/test/runner/shards.sml](../../../../../lib/test/runner/shards.sml) |
 
-The shards of a run (docs/plans/testing/testing-time.md, D8 and M9;
-docs/testing.md, CI): its tests split into parts that as many jobs run
-at once, each test in one part with the tests it waits for, the parts
-balanced by a cost that is the same in every job, so that each job
-computes the same parts and together they run every test once.
+Cost-balanced deterministic sharding for parallel CI jobs
+(docs/plans/testing/testing-time.md, D8 and M9; docs/testing.md, CI).
+
+Splits tests into parts so each test stays with the tests it waits for and
+every job computes the same partition, running every test once between them.
 
 ## Interface
 
@@ -77,6 +77,8 @@ first of those that tie), each to the shard with the least cost so
 far (the first of those that tie): so tests of no known cost spread
 over the shards too. A test tagged `always`, a canary, is in every
 shard.
+
+**Raises** [`Fail`](../../../basis/sig/GENERAL.md#exn-fail) if `count < 1`.
 
 | Field | Type | Description |
 | --- | --- | --- |

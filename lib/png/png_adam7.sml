@@ -521,8 +521,13 @@ struct
         else ()
 
       val outBpp = Image.bytesPerPixel layout
-      val outStride = width * outBpp
-      val outArr = Word8Array.array (height * outStride, 0w0)
+      val outStride = safeMulAdd (0, width, outBpp)
+      val outBytes = safeMulAdd (0, height, outStride)
+      val () =
+        if outBytes > Word8Array.maxLen then
+          PngChunks.fail (PngChunks.LimitExceeded, NONE, "decoded PNG image exceeds maximum buffer size")
+        else ()
+      val outArr = Word8Array.array (outBytes, 0w0)
       val filtBpp = PngFilter.bpp (colorType, bitDepth)
       val maxRb = PngFilter.rowBytes (width, colorType, bitDepth)
       val bufA = Word8Array.array (maxRb, 0w0)
@@ -686,6 +691,10 @@ struct
       val {bytes = srcBytes, offset = srcOff, pitch = srcPitch} = Image.rawBytes img
       val srcBpp = Image.bytesPerPixel (Image.layout img)
       val totalBytes = expectedUnfilteredBytes (w, h, colorType, bitDepth, interlace)
+      val () =
+        if totalBytes > Word8Array.maxLen then
+          PngChunks.fail (PngChunks.LimitExceeded, NONE, "filtered PNG scanlines exceed maximum buffer size")
+        else ()
       val outArr = Word8Array.array (totalBytes, 0w0)
       val maxRb = PngFilter.rowBytes (w, colorType, bitDepth)
       val bufA = Word8Array.array (maxRb, 0w0)
@@ -844,6 +853,9 @@ struct
     | Image.GrayGamma _ => true
     | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Gray
     | _ => false
+
+  fun isPngColorSpace (cs : Image.color_space) : bool =
+    isPngRgbSpace cs orelse isPngGraySpace cs
 
   fun intentOf (cs : Image.color_space) : Icc.rendering_intent =
     case cs of

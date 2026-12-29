@@ -138,6 +138,7 @@ struct
                  if b <= 0 then NnError.argError (opName, "blockSizeQ must be positive") else b
       val bc = case #blockSizeKv opts of NONE => 64 | SOME b =>
                  if b <= 0 then NnError.argError (opName, "blockSizeKv must be positive") else b
+      val () = NnLimits.validateTensorSize NnLimits.defaultLimits [br, bc] 8
 
       val qShp = A.shape q
       val kShp = A.shape k
@@ -305,18 +306,34 @@ struct
                                           let
                                             val qi = qStart + r
                                             val sRowOff = r * curBc
+                                            val mOld = RealArray.sub (mTile, r)
                                             fun findMax (c, mx) =
                                               if c >= curBc then mx
                                               else
                                                 let val v = RealArray.sub (sTile, sRowOff + c)
-                                                in findMax (c + 1, if v > mx then v else mx) end
+                                                in
+                                                  if Real.isNan v then v
+                                                  else findMax (c + 1, if v > mx then v else mx)
+                                                end
                                             val rowMax = findMax (0, Real.negInf)
                                           in
-                                            if Real.== (rowMax, Real.negInf) then
+                                            if Real.isNan mOld orelse Real.isNan rowMax then
+                                              let
+                                                val nanV = 0.0 / 0.0
+                                                val oOff = oHeadBase + qi * dV
+                                                fun setNan d =
+                                                  if d >= dV then ()
+                                                  else (RealArray.update (oArr, oOff + d, nanV); setNan (d + 1))
+                                              in
+                                                setNan 0;
+                                                RealArray.update (mTile, r, nanV);
+                                                RealArray.update (lTile, r, nanV);
+                                                updateRow (r + 1)
+                                              end
+                                            else if Real.== (rowMax, Real.negInf) then
                                               updateRow (r + 1)
                                             else
                                               let
-                                                val mOld = RealArray.sub (mTile, r)
                                                 val mNew = Real.max (mOld, rowMax)
                                                 val alpha =
                                                   if Real.== (mOld, Real.negInf) then 0.0
@@ -401,7 +418,9 @@ struct
                                   val mVal = RealArray.sub (mTile, r)
                                   val oOff = oHeadBase + qi * dV
                                 in
-                                  if lVal > 0.0 then
+                                  if Real.isNan lVal orelse Real.isNan mVal then
+                                    RealArray.update (lseArr, lHeadBase + qi, 0.0 / 0.0)
+                                  else if lVal > 0.0 then
                                     let
                                       val invL = 1.0 / lVal
                                       fun divD d =
@@ -455,6 +474,14 @@ struct
                           DynTensor.unpackExn dt dynLse
                           handle TensorError.TensorError {message, ...} =>
                             NnError.dtypeError (opName, "backend sdpaForward L dtype mismatch: " ^ message)
+                        val expectedO4d = [bEff, hQ, nQ, dV]
+                        val oShp = Tensor.shape tO
+                        val () =
+                          if oShp = expectedO4d orelse oShp = outShp then ()
+                          else NnError.shapeError (opName, "backend sdpaForward O returned unexpected shape")
+                        val () =
+                          if Tensor.size tL = totalHeadsQ * nQ then ()
+                          else NnError.shapeError (opName, "backend sdpaForward L returned unexpected shape")
                       in
                         (toF64Vec tO, toF64Vec tL)
                       end
@@ -470,7 +497,6 @@ struct
                   val dkArr = RealArray.array (bEff * hKv * nK * dK, 0.0)
                   val dvArr = RealArray.array (bEff * hKv * nK * dV, 0.0)
                   val dVec = RealArray.array (nQ, 0.0)
-                  val pTile = RealArray.array (br * bc, 0.0)
                   val pDropTile = RealArray.array (br * bc, 0.0)
                   val dsTile = RealArray.array (br * bc, 0.0)
 
@@ -536,9 +562,9 @@ struct
                                                 let
                                                   val kj = kStart + c
                                                   val tIdx = r * curBc + c
-                                                  val (pVal, pDropVal, dsVal) =
+                                                  val (pDropVal, dsVal) =
                                                     if Real.== (lse, Real.negInf) orelse not (isAllowed (qi, kj)) then
-                                                      (0.0, 0.0, 0.0)
+                                                      (0.0, 0.0)
                                                     else
                                                       let
                                                         val kOff = kHeadBase + kj * dK
@@ -554,7 +580,7 @@ struct
                                                             NONE => rawS
                                                           | SOME mv => rawS + RealVector.sub (mv, mHeadBase + qi * nK + kj)
                                                       in
-                                                        if Real.== (s, Real.negInf) then (0.0, 0.0, 0.0)
+                                                        if Real.== (s, Real.negInf) then (0.0, 0.0)
                                                         else
                                                           let
                                                             val p = Math.exp (s - lse)
@@ -575,11 +601,10 @@ struct
                                                             val dp = dpRaw * keepMul
                                                             val ds = p * (dp - dRow)
                                                           in
-                                                            (p, pDrop, ds)
+                                                            (pDrop, ds)
                                                           end
                                                       end
                                                 in
-                                                  RealArray.update (pTile, tIdx, pVal);
                                                   RealArray.update (pDropTile, tIdx, pDropVal);
                                                   RealArray.update (dsTile, tIdx, dsVal);
                                                   compTileC (c + 1)
@@ -706,6 +731,10 @@ struct
       val () = checkFloat (opName, q)
       val () = checkSameDtype (opName, q, k)
       val () = checkSameDtype (opName, q, v)
+      val () =
+        case slidingWindow of
+          NONE => ()
+        | SOME w => if w <= 0 then NnError.argError (opName, "slidingWindow must be positive") else ()
       val qShp = A.shape q
       val kShp = A.shape k
       val vShp = A.shape v
@@ -715,8 +744,30 @@ struct
       val outShp = batchDims @ [hQ, nQ, dV]
       val scaleVal =
         case scale of
-          SOME s => s
+          SOME s =>
+            if Real.isFinite s then s
+            else NnError.argError (opName, "scale must be finite")
         | NONE => 1.0 / Math.sqrt (Real.fromInt dK)
+      val mask4Opt =
+        case mask of
+          NONE => NONE
+        | SOME m =>
+            let
+              val () =
+                if D.id (Tensor.dtype m) = D.id dt then ()
+                else NnError.dtypeError (opName, "mask dtype must match q dtype")
+              val mBcast =
+                Tensor.broadcastTo (m, batchDims @ [hQ, nQ, nK])
+                handle TensorError.TensorError {message, ...} =>
+                  NnError.shapeError (opName, "mask shape cannot broadcast to q/k: " ^ message)
+            in
+              SOME (Tensor.reshape (mBcast, [bEff, hQ, nQ, nK]))
+            end
+    in
+      if bEff = 0 orelse nQ = 0 orelse nK = 0 then
+        A.const (Tensor.zeros dt outShp)
+      else
+      let
       val groupSize = hQ div hKv
       val q4 = A.reshape (q, [bEff, hQ, nQ, dK])
       val k4 = repeatKvHeads (groupSize, A.reshape (k, [bEff, hKv, nK, dK]), bEff, hKv, nK, dK)
@@ -726,8 +777,6 @@ struct
       val scoresMasked =
         if causal orelse Option.isSome slidingWindow then
           let
-            val negInf = scalarOf (dt, Real.negInf)
-            val zero = scalarOf (dt, 0.0)
             val mArr = RealArray.array (nQ * nK, 0.0)
             fun fill (qi, kj) =
               if qi >= nQ then ()
@@ -746,26 +795,19 @@ struct
                   fill (qi, kj + 1)
                 end
             val () = fill (0, 0)
-            val _ = (negInf, zero)
             val mT = Tensor.cast dt (Tensor.fromRealVector ([1, 1, nQ, nK], RealArray.vector mArr))
           in
             A.add (scores, A.const mT)
           end
         else scores
       val scoresFinal =
-        case mask of
+        case mask4Opt of
           NONE => scoresMasked
-        | SOME m =>
-            let
-              val mBcast = Tensor.broadcastTo (m, batchDims @ [hQ, nQ, nK])
-              val m4 = Tensor.reshape (mBcast, [bEff, hQ, nQ, nK])
-            in
-              A.add (scoresMasked, A.const m4)
-            end
+        | SOME m4 => A.add (scoresMasked, A.const m4)
       val pScores = A.primal scoresFinal
       val rowHasValid =
         Tensor.any {axes = SOME [~1], keepdims = true}
-          (Tensor.gt (pScores, Tensor.fullLike (pScores, scalarOf (dt, Real.negInf))))
+          (Tensor.ne (pScores, Tensor.fullLike (pScores, scalarOf (dt, Real.negInf))))
       val allRowsValid =
         Tensor.item (Tensor.all {axes = NONE, keepdims = false} rowHasValid)
       val probs =
@@ -783,6 +825,7 @@ struct
       val out4 = A.matmul (probs, v4)
     in
       A.reshape (out4, outShp)
+    end
     end
 
   (* ---- Rotary Position Embeddings (RoPE) ---- *)
@@ -882,8 +925,8 @@ struct
         | Llama3 {factor, lowFreqFactor, highFreqFactor, origMaxPos} =>
             if not (Real.isFinite factor) orelse factor <= 0.0
                orelse origMaxPos <= 0
-               orelse not (Real.isFinite lowFreqFactor)
-               orelse not (Real.isFinite highFreqFactor)
+               orelse not (Real.isFinite lowFreqFactor) orelse lowFreqFactor <= 0.0
+               orelse not (Real.isFinite highFreqFactor) orelse highFreqFactor <= 0.0
                orelse highFreqFactor <= lowFreqFactor then
               NnError.argError (opName, "invalid Llama3 scaling parameters")
             else
@@ -911,6 +954,7 @@ struct
                 (vec, 1.0)
               end
 
+      val () = NnLimits.validateTensorSize NnLimits.defaultLimits [maxSeqLen, half] 8
       val cosArr = RealArray.array (maxSeqLen * half, 0.0)
       val sinArr = RealArray.array (maxSeqLen * half, 0.0)
       fun fillPos (p, k) =
@@ -1126,7 +1170,10 @@ struct
           NnError.shapeError (opName, "positions must be 1-D i64 tensor")
         else ()
       val p64 = Tensor.toVector (Tensor.contiguous positions)
-      val posVec = Vector.tabulate (Vector.length p64, fn i => Int64.toInt (Vector.sub (p64, i)))
+      val posVec =
+        Vector.tabulate (Vector.length p64, fn i =>
+          Int64.toInt (Vector.sub (p64, i))
+          handle Overflow => NnError.argError (opName, "RoPE position overflow"))
     in
       applyRopeCore (opName, cache, posVec, seqAxis, x)
     end
@@ -1139,7 +1186,7 @@ struct
       val () =
         if numHeads <= 0 then NnError.argError (opName, "numHeads must be positive")
         else ()
-      fun pow2Floor (n, p) = if p * 2 > n then p else pow2Floor (n, p * 2)
+      fun pow2Floor (n, p) = if p > n div 2 then p else pow2Floor (n, p * 2)
       val closestPow2 = pow2Floor (numHeads, 1)
       fun slopesPowerOf2 n =
         let
@@ -1153,7 +1200,6 @@ struct
         let
           val baseSlopes = slopesPowerOf2 closestPow2
           val extraSlopes = slopesPowerOf2 (2 * closestPow2)
-          val rem = numHeads - closestPow2
         in
           Vector.tabulate (numHeads, fn i =>
             if i < closestPow2 then Vector.sub (baseSlopes, i)
@@ -1314,18 +1360,20 @@ struct
               [l, d] => (true, 1, l, d)
             | [b, l, d] => (false, b, l, d)
             | _ => NnError.shapeError (opName, "expected [B, L, D] or [L, D] query")
-          val (kB, lK, kDim) =
+          val (kWas2d, kB, lK, kDim) =
             case kShp of
-              [l, d] => (1, l, d)
-            | [b, l, d] => (b, l, d)
+              [l, d] => (true, 1, l, d)
+            | [b, l, d] => (false, b, l, d)
             | _ => NnError.shapeError (opName, "expected [B, L, D] or [L, D] key")
-          val (vB, lV, vDim) =
+          val (vWas2d, vB, lV, vDim) =
             case vShp of
-              [l, d] => (1, l, d)
-            | [b, l, d] => (b, l, d)
+              [l, d] => (true, 1, l, d)
+            | [b, l, d] => (false, b, l, d)
             | _ => NnError.shapeError (opName, "expected [B, L, D] or [L, D] value")
           val () =
-            if qDim <> ed orelse kDim <> ed orelse vDim <> ed then
+            if was2d <> kWas2d orelse was2d <> vWas2d then
+              NnError.shapeError (opName, "query, key, and value must have matching rank")
+            else if qDim <> ed orelse kDim <> ed orelse vDim <> ed then
               NnError.shapeError (opName, "query/key/value feature dim must equal embedDim")
             else if kB <> bSz orelse vB <> bSz orelse lK <> lV then
               NnError.shapeError (opName, "query/key/value batch or kv sequence mismatch")
@@ -1353,8 +1401,28 @@ struct
             case kvCacheOpt of
               NONE => (kRot, vHeads)
             | SOME (kPrev, vPrev) =>
-                (A.concat {axis = 2} [A.const kPrev, kRot],
-                 A.concat {axis = 2} [A.const vPrev, vHeads])
+                let
+                  val () =
+                    if D.id (Tensor.dtype kPrev) <> D.id dt
+                       orelse D.id (Tensor.dtype vPrev) <> D.id dt then
+                      NnError.dtypeError (opName, "KV-cache dtype mismatch")
+                    else ()
+                  val prevLen =
+                    case (Tensor.shape kPrev, Tensor.shape vPrev) of
+                      ([kb, kh, kl, kd], [vb, vh, vl, vd]) =>
+                        if kb <> bSz orelse vb <> bSz orelse kh <> nkv orelse vh <> nkv
+                           orelse kd <> headDim orelse vd <> headDim orelse kl <> vl then
+                          NnError.shapeError (opName, "KV-cache shape mismatch")
+                        else kl
+                    | _ => NnError.shapeError (opName, "KV-cache entries must be 4-D [B, H_kv, L, D]")
+                  val () =
+                    if prevLen + lK > #maxKvSeqLen NnLimits.defaultLimits then
+                      NnError.limitError (opName, "KV-cache sequence length exceeds maxKvSeqLen")
+                    else ()
+                in
+                  (A.concat {axis = 2} [A.const kPrev, kRot],
+                   A.concat {axis = 2} [A.const vPrev, vHeads])
+                end
           val totalK = List.nth (A.shape kFull, 2)
           val nextKv = SOME (A.primal kFull, A.primal vFull)
 
@@ -1366,11 +1434,30 @@ struct
               in
                 case mask of
                   NONE => SOME ab
-                | SOME m => SOME (Tensor.add (m, ab))
+                | SOME m =>
+                    let
+                      val () =
+                        if D.id (Tensor.dtype m) = D.id dt then ()
+                        else NnError.dtypeError (opName, "mask dtype mismatch")
+                    in
+                      SOME (Tensor.add (m, ab)
+                        handle TensorError.TensorError {message, ...} =>
+                          NnError.shapeError (opName, "mask cannot broadcast with ALiBi bias: " ^ message))
+                    end
               end
 
+          val scaleOpt =
+            case #rope cfg of
+              NONE => NONE
+            | SOME rc =>
+                let val ms = #mscale rc
+                in
+                  if Real.== (ms, 1.0) then NONE
+                  else SOME ((ms * ms) / Math.sqrt (Real.fromInt headDim))
+                end
+
           val sdpaOpts : sdpa_opts = {
-            scale = NONE,
+            scale = scaleOpt,
             causal = #causal cfg,
             slidingWindow = #slidingWindow cfg,
             dropoutP = #dropoutP cfg,
@@ -1402,7 +1489,11 @@ struct
             val posOffset =
               case kvOpt of
                 NONE => 0
-              | SOME (kPrev, _) => List.nth (Tensor.shape kPrev, 2)
+              | SOME (kPrev, _) =>
+                  case Tensor.shape kPrev of
+                    [_, _, kl, _] => kl
+                  | _ => NnError.shapeError ("NnAttention.selfAttention",
+                           "KV-cache key must be 4-D [B, H_kv, L, D]")
             val (y, nextKv, ctx') =
               #apply mha (vt, kvOpt, ctx, {query = x, key = x, value = x, mask = NONE, posOffset = posOffset})
             val outState = if NnContext.isTrain ctx then NONE else nextKv

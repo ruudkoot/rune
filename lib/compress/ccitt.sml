@@ -475,52 +475,51 @@ struct
       val rowBytesInf =
         IntInf.div (IntInf.+ (IntInf.fromInt columns, IntInf.fromInt 7), IntInf.fromInt 8)
       val inLen = Word8Vector.length data
-      val () =
-        case rows of
-          SOME 0 => ()
-        | SOME r =>
-            let
-              val totalBytesInf = IntInf.* (IntInf.fromInt r, rowBytesInf)
-              val () =
-                case maxOutputInf of
-                  SOME m =>
-                    if IntInf.> (totalBytesInf, m) then
-                      fail ("OUTPUT-LIMIT", "CCITT output size exceeds maxOutput limit", 0)
-                    else ()
-                | NONE => ()
-              val () =
-                if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
-                   orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
-                  fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
-                else ()
-            in
-              if inLen = 0 then
-                fail ("TRUNCATED", "truncated CCITT stream", 0)
-              else ()
-            end
-        | NONE =>
-            (case maxOutputInf of
-               SOME m =>
-                 if IntInf.> (rowBytesInf, m) then
-                   fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maxOutput limit", 0)
-                 else ()
-             | NONE => ();
-             if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
-                orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
-               fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
-             else ())
-      val maxOutput =
-        case maxOutputInf of
-          NONE => NONE
-        | SOME m =>
-            case Int.maxInt of
-              SOME hi => if IntInf.> (m, IntInf.fromInt hi) then SOME hi else SOME (IntInf.toInt m)
-            | NONE => SOME (IntInf.toInt m)
     in
       if rows = SOME 0 orelse (rows = NONE andalso inLen = 0) then
         Word8Vector.fromList []
       else
         let
+          val () =
+            case rows of
+              SOME r =>
+                let
+                  val totalBytesInf = IntInf.* (IntInf.fromInt r, rowBytesInf)
+                  val () =
+                    case maxOutputInf of
+                      SOME m =>
+                        if IntInf.> (totalBytesInf, m) then
+                          fail ("OUTPUT-LIMIT", "CCITT output size exceeds maxOutput limit", 0)
+                        else ()
+                    | NONE => ()
+                  val () =
+                    if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
+                       orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
+                      fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
+                    else ()
+                in
+                  if inLen = 0 then
+                    fail ("TRUNCATED", "truncated CCITT stream", 0)
+                  else ()
+                end
+            | NONE =>
+                (if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
+                    orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
+                   fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
+                 else ();
+                 case maxOutputInf of
+                   SOME m =>
+                     if IntInf.> (m, IntInf.fromInt 0) andalso IntInf.> (rowBytesInf, m) then
+                       fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maxOutput limit", 0)
+                     else ()
+                 | NONE => ())
+          val maxOutput =
+            case maxOutputInf of
+              NONE => NONE
+            | SOME m =>
+                case Int.maxInt of
+                  SOME hi => if IntInf.> (m, IntInf.fromInt hi) then SOME hi else SOME (IntInf.toInt m)
+                | NONE => SOME (IntInf.toInt m)
           val rowBytes = IntInf.toInt rowBytesInf
           val bytePos = ref 0
             val curByte = ref 0

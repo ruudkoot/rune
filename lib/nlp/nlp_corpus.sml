@@ -609,14 +609,28 @@ struct
             MultiwordId (lo, hi) => (lo, hi, #form ct, not (hasSpaceAfterNo (#misc ct))) :: acc
           | _ => acc) [] ctoks
 
-      fun findMwtFor (wid : int) =
-        List.find (fn (lo, hi, _, _) => wid >= lo andalso wid <= hi) mwts
-
       val wordToks =
         Vector.foldr (fn (ct : conllu_token, acc) =>
           case #id ct of
             WordId w => (w, ct) :: acc
           | _ => acc) [] ctoks
+
+      val maxWordId =
+        List.foldl (fn ((w, _), m) => Int.max (w, m)) 0 wordToks
+
+      (* Map each word id covered by an MWT to its MWT record in O(n log n). *)
+      val mwtByWordId : (int * int * string * bool) IntMap.map =
+        List.foldl (fn (mwt as (lo, hi, _, _), m) =>
+          let
+            val hiBound = Int.min (hi, maxWordId)
+            fun addRange (w, acc) =
+              if w > hiBound then acc
+              else addRange (w + 1, IntMap.insert (acc, w, mwt))
+          in
+            addRange (lo, m)
+          end) IntMap.empty mwts
+
+      fun findMwtFor (wid : int) = IntMap.find (mwtByWordId, wid)
 
       val rawText =
         case #text sent of
@@ -633,7 +647,7 @@ struct
                       EmptyId _ => build (i + 1, activeMwtEnd)
                     | MultiwordId (_, hi) =>
                         (CharBuf.pushString (buf, #form ct);
-                         if not (hasSpaceAfterNo (#misc ct)) andalso hi < List.length wordToks then
+                         if not (hasSpaceAfterNo (#misc ct)) andalso hi < maxWordId then
                            CharBuf.pushChar (buf, #" ")
                          else ();
                          build (i + 1, Int.max (activeMwtEnd, hi)))
@@ -642,7 +656,7 @@ struct
                           build (i + 1, activeMwtEnd)
                         else
                           (CharBuf.pushString (buf, #form ct);
-                           if not (hasSpaceAfterNo (#misc ct)) andalso i + 1 < cn then
+                           if not (hasSpaceAfterNo (#misc ct)) andalso w < maxWordId then
                              CharBuf.pushChar (buf, #" ")
                            else ();
                            build (i + 1, activeMwtEnd))
@@ -654,11 +668,11 @@ struct
 
       val textLen = String.size rawText
       val cursor = ref 0
-      val mwtCache = ref ([] : (int * int * int * int) list)
+      val mwtCache = ref (IntMap.empty : (int * int) IntMap.map)
 
-      fun findMwtSpan (lo, hi, mwtForm) =
-        case List.find (fn (l, h, _, _) => l = lo andalso h = hi) (!mwtCache) of
-          SOME (_, _, s, e) => (s, e)
+      fun findMwtSpan (lo, _, mwtForm) =
+        case IntMap.find (!mwtCache, lo) of
+          SOME sp => sp
         | NONE =>
             let
               val (s, e) =
@@ -667,7 +681,7 @@ struct
                 | NONE => (Int.min (!cursor, textLen), Int.min (!cursor, textLen))
             in
               cursor := e;
-              mwtCache := (lo, hi, s, e) :: !mwtCache;
+              mwtCache := IntMap.insert (!mwtCache, lo, (s, e));
               (s, e)
             end
 
@@ -1270,6 +1284,7 @@ struct
     let
       val maxVocab = #maxVocabSize lim
       val synMapRef = ref IntMap.empty
+      val dataIdxRevRef = ref StringMap.empty
       val idxMapRef = ref StringMap.empty
       val excMapRef = ref StringMap.empty
       val countRef = ref 0
@@ -1296,9 +1311,9 @@ struct
                  List.app (fn w =>
                    let val key = normalizeWnLemma w
                    in
-                     if not (StringMap.member (!idxMapRef, key)) then
-                       idxMapRef := StringMap.insert (!idxMapRef, key, [#offset syn])
-                     else ()
+                     dataIdxRevRef :=
+                       StringMap.insertWith (fn (old, new) => new @ old)
+                         (!dataIdxRevRef, key, [#offset syn])
                    end) (#words syn)
                end;
              loadData ())
@@ -1335,6 +1350,7 @@ struct
              loadExc ())
     in
       loadData ();
+      idxMapRef := StringMap.map List.rev (!dataIdxRevRef);
       loadIndex ();
       loadExc ();
       {synsets = !synMapRef, index = !idxMapRef, exc = !excMapRef}

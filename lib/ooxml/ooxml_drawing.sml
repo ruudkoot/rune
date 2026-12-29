@@ -108,9 +108,104 @@ struct
   }
 
   val i0 = IntInf.fromInt 0
-  fun parseInf s = IntInf.fromString (String.map (fn #"-" => #"~" | c => c) (Ascii.trim s))
-  fun parseIntA s = Int.fromString (String.map (fn #"-" => #"~" | c => c) (Ascii.trim s))
+  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
+
+  fun parseInf (raw : string) : IntInf.int option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+    in
+      if n = 0 orelse n > 32 then NONE
+      else
+        let
+          val (neg, start) =
+            if String.sub (s, 0) = #"-" then (true, 1)
+            else if String.sub (s, 0) = #"+" then (false, 1)
+            else (false, 0)
+          fun allDigits i =
+            if i >= n then true
+            else if isAsciiDigit (String.sub (s, i)) then allDigits (i + 1)
+            else false
+        in
+          if start >= n orelse not (allDigits start) then NONE
+          else
+            let val body = String.extract (s, start, NONE)
+            in IntInf.fromString (if neg then "~" ^ body else body) end
+        end
+    end
+
+  fun parseIntA (raw : string) : int option =
+    case parseInf raw of
+      NONE => NONE
+    | SOME v => (SOME (IntInf.toInt v) handle Overflow => NONE)
+
+  fun parseStrictReal (raw : string) : real option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+      fun scanDigits i =
+        if i < n andalso isAsciiDigit (String.sub (s, i)) then scanDigits (i + 1) else i
+    in
+      if n = 0 orelse n > 64 then NONE
+      else
+        let
+          val (neg, i0) =
+            if String.sub (s, 0) = #"-" then (true, 1)
+            else if String.sub (s, 0) = #"+" then (false, 1)
+            else (false, 0)
+          val i1 = scanDigits i0
+          val hasInt = i1 > i0
+          val (hasDot, fracStart, i2) =
+            if i1 < n andalso String.sub (s, i1) = #"." then (true, i1 + 1, scanDigits (i1 + 1))
+            else (false, i1, i1)
+          val hasFrac = hasDot andalso i2 > fracStart
+        in
+          if not hasInt andalso not hasFrac then NONE
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, i1 - i0) else "0"
+              val fracPart =
+                if hasFrac then "." ^ String.substring (s, fracStart, i2 - fracStart)
+                else if hasDot then ".0"
+                else ""
+              val (expOk, expPart) =
+                if i2 = n then (true, "")
+                else if String.sub (s, i2) = #"e" orelse String.sub (s, i2) = #"E" then
+                  let
+                    val (eNeg, e0) =
+                      if i2 + 1 < n andalso String.sub (s, i2 + 1) = #"-" then (true, i2 + 2)
+                      else if i2 + 1 < n andalso String.sub (s, i2 + 1) = #"+" then (false, i2 + 2)
+                      else (false, i2 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    if e1 > e0 andalso e1 = n then
+                      (true, "e" ^ (if eNeg then "~" else "") ^ String.substring (s, e0, e1 - e0))
+                    else (false, "")
+                  end
+                else (false, "")
+            in
+              if not expOk then NONE
+              else
+                case Real.fromString ((if neg then "~" else "") ^ intPart ^ fracPart ^ expPart) of
+                  SOME r => if Real.isFinite r then SOME r else NONE
+                | NONE => NONE
+            end
+        end
+    end
+
+  fun parsePctFrac (raw : string) : real option =
+    let
+      val t = Ascii.trim raw
+      val n = String.size t
+    in
+      if n > 0 andalso String.sub (t, n - 1) = #"%" then
+        Option.map (fn r => r / 100.0) (parseStrictReal (String.substring (t, 0, n - 1)))
+      else
+        Option.map OoxmlUnit.pct1000ToFrac (parseInf t)
+    end
+
   fun fmtInf n = if IntInf.< (n, i0) then "-" ^ IntInf.toString (IntInf.~ n) else IntInf.toString n
+  fun fmtInt n = if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n)) else Int.toString n
 
   fun findLoc (el : Xml.element, loc : string) : Xml.element option =
     List.find (fn ch => #localName (#name ch) = loc) (Xml.childElements el)
@@ -164,7 +259,7 @@ struct
                     | SOME gl =>
                         List.mapPartial (fn gs =>
                           let
-                            val pos = Option.getOpt (Option.mapPartial (fn s => Option.map OoxmlUnit.pct1000ToFrac (parseInf s)) (Xml.attrVal (gs, "pos")), 0.0)
+                            val pos = Option.getOpt (Option.mapPartial parsePctFrac (Xml.attrVal (gs, "pos")), 0.0)
                           in
                             case Xml.childElements gs of
                               ce :: _ => Option.map (fn c => (pos, c)) (OoxmlColor.parseColorElement ce)
@@ -235,11 +330,15 @@ struct
               val startX = ref 0.0
               val startY = ref 0.0
               val segsRev = ref ([] : Geom2d.segment list)
+              fun finiteInf (v : IntInf.int) : real =
+                let val r = Real.fromLargeInt v
+                in if Real.isFinite r then r else 0.0 end
               fun ptOf e =
                 let
-                  val x = Real.fromLargeInt (Option.getOpt (Option.mapPartial parseInf (Xml.attrVal (e, "x")), i0))
-                  val y = Real.fromLargeInt (Option.getOpt (Option.mapPartial parseInf (Xml.attrVal (e, "y")), i0))
+                  val x = finiteInf (Option.getOpt (Option.mapPartial parseInf (Xml.attrVal (e, "x")), i0))
+                  val y = finiteInf (Option.getOpt (Option.mapPartial parseInf (Xml.attrVal (e, "y")), i0))
                 in {x = x, y = y} end
+              val degToRad = Math.pi / 180.0
               val () =
                 List.app
                   (fn cmd =>
@@ -254,6 +353,41 @@ struct
                              let val dst as {x, y} = ptOf p
                              in segsRev := Geom2d.SegLine ({x = !curX, y = !curY}, dst) :: !segsRev; curX := x; curY := y end
                          | NONE => ())
+                    | "arcTo" =>
+                        (case (Option.mapPartial parseInf (Xml.attrVal (cmd, "wR")),
+                               Option.mapPartial parseInf (Xml.attrVal (cmd, "hR")),
+                               Option.mapPartial parseInf (Xml.attrVal (cmd, "stAng")),
+                               Option.mapPartial parseInf (Xml.attrVal (cmd, "swAng"))) of
+                           (SOME wrI, SOME hrI, SOME stI, SOME swI) =>
+                             let
+                               val wr = finiteInf wrI
+                               val hr = finiteInf hrI
+                               val stDeg = OoxmlUnit.angle60000ToDeg stI
+                               val swDeg = OoxmlUnit.angle60000ToDeg swI
+                             in
+                               if wr > 0.0 andalso hr > 0.0 andalso Real.isFinite stDeg andalso Real.isFinite swDeg then
+                                 let
+                                   val stRad = stDeg * degToRad
+                                   val enRad = (stDeg + swDeg) * degToRad
+                                   val cx = !curX - wr * Math.cos stRad
+                                   val cy = !curY - hr * Math.sin stRad
+                                   val nx = cx + wr * Math.cos enRad
+                                   val ny = cy + hr * Math.sin enRad
+                                 in
+                                   if Real.isFinite nx andalso Real.isFinite ny then
+                                     (segsRev := Geom2d.SegArc {
+                                        from = {x = !curX, y = !curY}, rx = wr, ry = hr,
+                                        xAxisRotationDeg = 0.0,
+                                        largeArc = Real.abs swDeg > 180.0,
+                                        sweep = swDeg >= 0.0,
+                                        to = {x = nx, y = ny}
+                                      } :: !segsRev;
+                                      curX := nx; curY := ny)
+                                   else ()
+                                 end
+                               else ()
+                             end
+                         | _ => ())
                     | "quadBezTo" =>
                         (case findLocs (cmd, "pt") of
                            [p1, p2] =>
@@ -379,7 +513,11 @@ struct
 
   val emptySpPr : shape_props = {xfrm = NONE, geometry = NONE, fill = NONE, line = NONE, has3d = false, raw = NONE}
 
-  fun parseShapeNode (el : Xml.element) : shape_node option =
+  val maxShapeDepth = 128
+
+  fun parseShapeNodeD (depth : int) (el : Xml.element) : shape_node option =
+    if depth <= 0 then NONE
+    else
     case #localName (#name el) of
       "sp" =>
         let
@@ -402,7 +540,7 @@ struct
         let
           val (id, nm, _) = extractNvMeta (el, "nvGrpSpPr")
           val xf = Option.mapPartial (fn gp => Option.map parseXfrm (findLoc (gp, "xfrm"))) (findLoc (el, "grpSpPr"))
-          val chs = List.mapPartial parseShapeNode (Xml.childElements el)
+          val chs = List.mapPartial (parseShapeNodeD (depth - 1)) (Xml.childElements el)
         in SOME (Group {id = id, name = nm, xfrm = xf, children = chs, raw = SOME el}) end
     | "graphicFrame" =>
         let
@@ -440,9 +578,15 @@ struct
         end
     | _ => NONE
 
+  fun parseShapeNode (el : Xml.element) : shape_node option =
+    parseShapeNodeD maxShapeDepth el
+
   (* ---- Preset geometry -> Geom2d.segment list list ---- *)
 
-  fun evalPresetGeometry {name, guides = _, width, height} : Geom2d.segment list list option =
+  fun evalPresetGeometry {name, guides, width, height} : Geom2d.segment list list option =
+    if not (Real.isFinite width) orelse not (Real.isFinite height) orelse width < 0.0 orelse height < 0.0 then
+      NONE
+    else
     let
       val w = width
       val h = height
@@ -452,6 +596,30 @@ struct
         Geom2d.SegLine ({x = w, y = h}, {x = 0.0, y = h}),
         Geom2d.SegLine ({x = 0.0, y = h}, {x = 0.0, y = 0.0})
       ]]
+      fun roundRect () =
+        let
+          val adjRaw =
+            case List.find (fn (g, _) => g = "adj") guides of
+              SOME (_, v) => Real.fromLargeInt v / 100000.0
+            | NONE => 0.16667
+          val adj = if not (Real.isFinite adjRaw) then 0.16667
+                    else if adjRaw < 0.0 then 0.0
+                    else if adjRaw > 0.5 then 0.5
+                    else adjRaw
+          val r = Real.min (w, h) * adj
+        in
+          if r <= 0.0 then rect ()
+          else [[
+            Geom2d.SegLine ({x = r, y = 0.0}, {x = w - r, y = 0.0}),
+            Geom2d.SegArc {from = {x = w - r, y = 0.0}, rx = r, ry = r, xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = {x = w, y = r}},
+            Geom2d.SegLine ({x = w, y = r}, {x = w, y = h - r}),
+            Geom2d.SegArc {from = {x = w, y = h - r}, rx = r, ry = r, xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = {x = w - r, y = h}},
+            Geom2d.SegLine ({x = w - r, y = h}, {x = r, y = h}),
+            Geom2d.SegArc {from = {x = r, y = h}, rx = r, ry = r, xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = {x = 0.0, y = h - r}},
+            Geom2d.SegLine ({x = 0.0, y = h - r}, {x = 0.0, y = r}),
+            Geom2d.SegArc {from = {x = 0.0, y = r}, rx = r, ry = r, xAxisRotationDeg = 0.0, largeArc = false, sweep = true, to = {x = r, y = 0.0}}
+          ]]
+        end
       fun triangle () = [[
         Geom2d.SegLine ({x = w * 0.5, y = 0.0}, {x = w, y = h}),
         Geom2d.SegLine ({x = w, y = h}, {x = 0.0, y = h}),
@@ -473,7 +641,7 @@ struct
     in
       case name of
         "rect" => SOME (rect ())
-      | "roundRect" => SOME (rect ())
+      | "roundRect" => SOME (roundRect ())
       | "ellipse" => SOME (ellipse ())
       | "triangle" => SOME (triangle ())
       | "diamond" => SOME (diamond ())
@@ -486,21 +654,29 @@ struct
 
   fun probeImageEmu (bytes : Word8Vector.vector) =
     let
-      (* Default 96 DPI: 1 pixel = 9525 EMU *)
-      fun pxToEmu px = IntInf.* (IntInf.fromInt px, IntInf.fromInt 9525)
+      (* Default 96 DPI: 1 pixel = 9525 EMU; honor embedded DPI when valid *)
+      fun pxToEmu (px : int, dpiOpt : real option) : OoxmlUnit.emu =
+        case dpiOpt of
+          SOME d =>
+            if Real.isFinite d andalso d >= 1.0 andalso d <= 100000.0 then
+              (OoxmlUnit.inchToEmu (Real.fromInt px / d) handle Overflow => IntInf.* (IntInf.fromInt px, IntInf.fromInt 9525) | Domain => IntInf.* (IntInf.fromInt px, IntInf.fromInt 9525))
+            else IntInf.* (IntInf.fromInt px, IntInf.fromInt 9525)
+        | NONE => IntInf.* (IntInf.fromInt px, IntInf.fromInt 9525)
     in
-      case ImageProbe.probe bytes of
+      case (ImageProbe.probe bytes handle _ => NONE) of
         NONE => NONE
       | SOME h =>
-          let
-            val (ct, ext) =
-              case #format h of
-                ImageProbe.FormatPng => ("image/png", "png")
-              | ImageProbe.FormatJpeg => ("image/jpeg", "jpeg")
-              | ImageProbe.FormatTiff => ("image/tiff", "tiff")
-          in
-            SOME {contentType = ct, extension = ext, cx = pxToEmu (#width h), cy = pxToEmu (#height h)}
-          end
+          if #width h <= 0 orelse #height h <= 0 then NONE
+          else
+            let
+              val (ct, ext) =
+                case #format h of
+                  ImageProbe.FormatPng => ("image/png", "png")
+                | ImageProbe.FormatJpeg => ("image/jpeg", "jpeg")
+                | ImageProbe.FormatTiff => ("image/tiff", "tiff")
+            in
+              SOME {contentType = ct, extension = ext, cx = pxToEmu (#width h, #dpiX h), cy = pxToEmu (#height h, #dpiY h)}
+            end
     end
 
   (* ---- WordprocessingDrawing (wp:inline / wp:anchor) ---- *)
@@ -575,28 +751,34 @@ struct
         | WpAnchor {cx, cy, id, name, descr, content, ...} => (cx, cy, id, name, descr, content)
       val graphicNode =
         case content of
-          Picture {blip = BlipFill {embedRelId = SOME rId, ...}, ...} =>
-            #node a "graphic" [#decl a] [
-              #node a "graphicData" [XmlBuild.attr ("uri", OoxmlNs.nsUri (conf, OoxmlNs.NsDmlPic))] [
-                #node pic "pic" [#decl pic] [
-                  #node pic "nvPicPr" [] [
-                    #node pic "cNvPr" [XmlBuild.attr ("id", Int.toString id), XmlBuild.attr ("name", nm)] [],
-                    #node pic "cNvPicPr" [] []
-                  ],
-                  #node pic "blipFill" [] [
-                    #node a "blip" [#attr r ("embed", rId)] [],
-                    #node a "stretch" [] [#node a "fillRect" [] []]
-                  ],
-                  #node pic "spPr" [] [
-                    #node a "xfrm" [] [
-                      #node a "off" [XmlBuild.attr ("x", "0"), XmlBuild.attr ("y", "0")] [],
-                      #node a "ext" [XmlBuild.attr ("cx", fmtInf cx), XmlBuild.attr ("cy", fmtInf cy)] []
+          Picture {blip = BlipFill {embedRelId, linkRelId, ...}, ...} =>
+            let
+              val blipAttrs =
+                (case embedRelId of SOME rId => [#attr r ("embed", rId)] | NONE => [])
+                @ (case linkRelId of SOME rId => [#attr r ("link", rId)] | NONE => [])
+            in
+              #node a "graphic" [#decl a] [
+                #node a "graphicData" [XmlBuild.attr ("uri", OoxmlNs.nsUri (conf, OoxmlNs.NsDmlPic))] [
+                  #node pic "pic" [#decl pic] [
+                    #node pic "nvPicPr" [] [
+                      #node pic "cNvPr" [XmlBuild.attr ("id", fmtInt id), XmlBuild.attr ("name", nm)] [],
+                      #node pic "cNvPicPr" [] []
                     ],
-                    #node a "prstGeom" [XmlBuild.attr ("prst", "rect")] [#node a "avLst" [] []]
+                    #node pic "blipFill" [] [
+                      #node a "blip" blipAttrs [],
+                      #node a "stretch" [] [#node a "fillRect" [] []]
+                    ],
+                    #node pic "spPr" [] [
+                      #node a "xfrm" [] [
+                        #node a "off" [XmlBuild.attr ("x", "0"), XmlBuild.attr ("y", "0")] [],
+                        #node a "ext" [XmlBuild.attr ("cx", fmtInf cx), XmlBuild.attr ("cy", fmtInf cy)] []
+                      ],
+                      #node a "prstGeom" [XmlBuild.attr ("prst", "rect")] [#node a "avLst" [] []]
+                    ]
                   ]
                 ]
               ]
-            ]
+            end
         | ChartGraphic {chartRelId, ...} =>
             let val c = XmlBuild.ns {prefix = SOME "c", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDmlChart)}
             in
@@ -611,19 +793,53 @@ struct
             #node a "graphic" [#decl a] [
               #node a "graphicData" [XmlBuild.attr ("uri", OoxmlNs.nsUri (conf, OoxmlNs.NsDml))] []
             ]
-      val inlineNode =
-        #node wp "inline" [XmlBuild.attr ("distT", "0"), XmlBuild.attr ("distB", "0"),
-                           XmlBuild.attr ("distL", "0"), XmlBuild.attr ("distR", "0")] [
-          #node wp "extent" [XmlBuild.attr ("cx", fmtInf cx), XmlBuild.attr ("cy", fmtInf cy)] [],
-          #node wp "effectExtent" [XmlBuild.attr ("l", "0"), XmlBuild.attr ("t", "0"),
-                                   XmlBuild.attr ("r", "0"), XmlBuild.attr ("b", "0")] [],
-          #node wp "docPr" [XmlBuild.attr ("id", Int.toString id), XmlBuild.attr ("name", nm),
-                            XmlBuild.attr ("descr", descr)] [],
-          #node wp "cNvGraphicFramePr" [] [#node a "graphicFrameLocks" [#decl a, XmlBuild.attr ("noChangeAspect", "1")] []],
-          graphicNode
+      val docPrNode =
+        #node wp "docPr" [XmlBuild.attr ("id", fmtInt id), XmlBuild.attr ("name", nm),
+                          XmlBuild.attr ("descr", descr)] []
+      val cNvNode =
+        #node wp "cNvGraphicFramePr" [] [
+          #node a "graphicFrameLocks" [#decl a, XmlBuild.attr ("noChangeAspect", OoxmlUnit.formatOnOff conf true)] []
         ]
+      val extNode = #node wp "extent" [XmlBuild.attr ("cx", fmtInf cx), XmlBuild.attr ("cy", fmtInf cy)] []
+      val effNode = #node wp "effectExtent" [XmlBuild.attr ("l", "0"), XmlBuild.attr ("t", "0"),
+                                             XmlBuild.attr ("r", "0"), XmlBuild.attr ("b", "0")] []
+      val bodyNode =
+        case wd of
+          WpInline _ =>
+            #node wp "inline" [#decl wp, #decl r,
+                               XmlBuild.attr ("distT", "0"), XmlBuild.attr ("distB", "0"),
+                               XmlBuild.attr ("distL", "0"), XmlBuild.attr ("distR", "0")] [
+              extNode, effNode, docPrNode, cNvNode, graphicNode
+            ]
+        | WpAnchor {behindDoc, wrapKind, ...} =>
+            let
+              val wrapNode =
+                case wrapKind of
+                  "wrapSquare" => #node wp "wrapSquare" [XmlBuild.attr ("wrapText", "bothSides")] []
+                | "wrapTight" => #node wp "wrapTight" [XmlBuild.attr ("wrapText", "bothSides")] []
+                | "wrapThrough" => #node wp "wrapThrough" [XmlBuild.attr ("wrapText", "bothSides")] []
+                | "wrapTopAndBottom" => #node wp "wrapTopAndBottom" [] []
+                | _ => #node wp "wrapNone" [] []
+              val b0 = OoxmlUnit.formatOnOff conf false
+              val b1 = OoxmlUnit.formatOnOff conf true
+            in
+              #node wp "anchor" [#decl wp, #decl r,
+                                 XmlBuild.attr ("distT", "0"), XmlBuild.attr ("distB", "0"),
+                                 XmlBuild.attr ("distL", "0"), XmlBuild.attr ("distR", "0"),
+                                 XmlBuild.attr ("simplePos", b0),
+                                 XmlBuild.attr ("relativeHeight", "0"),
+                                 XmlBuild.attr ("behindDoc", OoxmlUnit.formatOnOff conf behindDoc),
+                                 XmlBuild.attr ("locked", b0),
+                                 XmlBuild.attr ("layoutInCell", b1),
+                                 XmlBuild.attr ("allowOverlap", b1)] [
+                #node wp "simplePos" [XmlBuild.attr ("x", "0"), XmlBuild.attr ("y", "0")] [],
+                #node wp "positionH" [XmlBuild.attr ("relativeFrom", "column")] [#node wp "posOffset" [] [XmlBuild.txt "0"]],
+                #node wp "positionV" [XmlBuild.attr ("relativeFrom", "paragraph")] [#node wp "posOffset" [] [XmlBuild.txt "0"]],
+                extNode, effNode, wrapNode, docPrNode, cNvNode, graphicNode
+              ]
+            end
     in
-      #el w "drawing" [] [inlineNode]
+      #el w "drawing" [] [bodyNode]
     end
 
   (* ---- SpreadsheetDrawing (xdr:wsDr) ---- *)
@@ -679,40 +895,98 @@ struct
       val xdr = XmlBuild.ns {prefix = SOME "xdr", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDmlXdr)}
       val a = XmlBuild.ns {prefix = SOME "a", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDml)}
       val r = XmlBuild.ns {prefix = SOME "r", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsRel)}
+      val c = XmlBuild.ns {prefix = SOME "c", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDmlChart)}
       fun wrMarker (tag, m : cell_marker) =
         #node xdr tag [] [
-          #node xdr "col" [] [XmlBuild.txt (Int.toString (#col m))],
+          #node xdr "col" [] [XmlBuild.txt (fmtInt (#col m))],
           #node xdr "colOff" [] [XmlBuild.txt (fmtInf (#colOff m))],
-          #node xdr "row" [] [XmlBuild.txt (Int.toString (#row m))],
+          #node xdr "row" [] [XmlBuild.txt (fmtInt (#row m))],
           #node xdr "rowOff" [] [XmlBuild.txt (fmtInf (#rowOff m))]
         ]
+      fun wrContent (sn : shape_node) : Xml.node list =
+        case sn of
+          ChartGraphic {id, name, chartRelId, ...} => [
+            #node xdr "graphicFrame" [] [
+              #node xdr "nvGraphicFramePr" [] [
+                #node xdr "cNvPr" [XmlBuild.attr ("id", fmtInt id), XmlBuild.attr ("name", name)] [],
+                #node xdr "cNvGraphicFramePr" [] []
+              ],
+              #node xdr "xfrm" [] [#node a "off" [XmlBuild.attr ("x", "0"), XmlBuild.attr ("y", "0")] [],
+                                   #node a "ext" [XmlBuild.attr ("cx", "0"), XmlBuild.attr ("cy", "0")] []],
+              #node a "graphic" [] [
+                #node a "graphicData" [XmlBuild.attr ("uri", OoxmlNs.nsUri (conf, OoxmlNs.NsDmlChart))] [
+                  #node c "chart" [#decl c, #attr r ("id", chartRelId)] []
+                ]
+              ]
+            ]
+          ]
+        | Picture {id, name, descr, blip = BlipFill {embedRelId, linkRelId, ...}, ...} =>
+            let
+              val blipAttrs =
+                (case embedRelId of SOME rId => [#attr r ("embed", rId)] | NONE => [])
+                @ (case linkRelId of SOME rId => [#attr r ("link", rId)] | NONE => [])
+            in
+              [
+                #node xdr "pic" [] [
+                  #node xdr "nvPicPr" [] [
+                    #node xdr "cNvPr" [XmlBuild.attr ("id", fmtInt id), XmlBuild.attr ("name", name), XmlBuild.attr ("descr", descr)] [],
+                    #node xdr "cNvPicPr" [] []
+                  ],
+                  #node xdr "blipFill" [] [
+                    #node a "blip" blipAttrs [],
+                    #node a "stretch" [] [#node a "fillRect" [] []]
+                  ],
+                  #node xdr "spPr" [] [
+                    #node a "prstGeom" [XmlBuild.attr ("prst", "rect")] [#node a "avLst" [] []]
+                  ]
+                ]
+              ]
+            end
+        | Shape {raw = SOME e, ...} => [Xml.Element e]
+        | Shape {id, name, descr, txBody, ...} =>
+            let
+              val txNodes =
+                case txBody of
+                  NONE => []
+                | SOME tb =>
+                    let
+                      val ps = List.map (fn p =>
+                        #node a "p" [] (List.map (fn run => #node a "r" [] [#node a "t" [] [XmlBuild.txt (#text run)]]) (#runs p))) (#paragraphs tb)
+                    in [#node xdr "txBody" [] (#node a "bodyPr" [] [] :: #node a "lstStyle" [] [] :: ps)] end
+            in
+              [
+                #node xdr "sp" [] (
+                  [
+                    #node xdr "nvSpPr" [] [
+                      #node xdr "cNvPr" [XmlBuild.attr ("id", fmtInt id), XmlBuild.attr ("name", name), XmlBuild.attr ("descr", descr)] [],
+                      #node xdr "cNvSpPr" [] []
+                    ],
+                    #node xdr "spPr" [] [#node a "prstGeom" [XmlBuild.attr ("prst", "rect")] [#node a "avLst" [] []]]
+                  ] @ txNodes
+                )
+              ]
+            end
+        | OtherGraphic {raw, ...} => [Xml.Element raw]
+        | _ => []
       fun wrAnchor anc =
         case anc of
           TwoCellAnchor {raw = SOME e, ...} => Xml.Element e
         | OneCellAnchor {raw = SOME e, ...} => Xml.Element e
         | AbsoluteAnchor {raw = SOME e, ...} => Xml.Element e
-        | TwoCellAnchor {from, to, content = ChartGraphic {id, name, chartRelId, ...}, raw = NONE} =>
-            let val c = XmlBuild.ns {prefix = SOME "c", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDmlChart)}
-            in
-              #node xdr "twoCellAnchor" [] [
-                wrMarker ("from", from), wrMarker ("to", to),
-                #node xdr "graphicFrame" [] [
-                  #node xdr "nvGraphicFramePr" [] [
-                    #node xdr "cNvPr" [XmlBuild.attr ("id", Int.toString id), XmlBuild.attr ("name", name)] [],
-                    #node xdr "cNvGraphicFramePr" [] []
-                  ],
-                  #node xdr "xfrm" [] [#node a "off" [XmlBuild.attr ("x", "0"), XmlBuild.attr ("y", "0")] [],
-                                       #node a "ext" [XmlBuild.attr ("cx", "0"), XmlBuild.attr ("cy", "0")] []],
-                  #node a "graphic" [] [
-                    #node a "graphicData" [XmlBuild.attr ("uri", OoxmlNs.nsUri (conf, OoxmlNs.NsDmlChart))] [
-                      #node c "chart" [#decl c, #attr r ("id", chartRelId)] []
-                    ]
-                  ]
-                ],
-                #node xdr "clientData" [] []
-              ]
-            end
-        | _ => #node xdr "absoluteAnchor" [] [#node xdr "clientData" [] []]
+        | TwoCellAnchor {from, to, content, raw = NONE} =>
+            #node xdr "twoCellAnchor" [] ([wrMarker ("from", from), wrMarker ("to", to)] @ wrContent content @ [#node xdr "clientData" [] []])
+        | OneCellAnchor {from, cx, cy, content, raw = NONE} =>
+            #node xdr "oneCellAnchor" [] (
+              [wrMarker ("from", from),
+               #node xdr "ext" [XmlBuild.attr ("cx", fmtInf cx), XmlBuild.attr ("cy", fmtInf cy)] []]
+              @ wrContent content @ [#node xdr "clientData" [] []]
+            )
+        | AbsoluteAnchor {x, y, cx, cy, content, raw = NONE} =>
+            #node xdr "absoluteAnchor" [] (
+              [#node xdr "pos" [XmlBuild.attr ("x", fmtInf x), XmlBuild.attr ("y", fmtInf y)] [],
+               #node xdr "ext" [XmlBuild.attr ("cx", fmtInf cx), XmlBuild.attr ("cy", fmtInf cy)] []]
+              @ wrContent content @ [#node xdr "clientData" [] []]
+            )
       val root = #el xdr "wsDr" [#decl xdr, #decl a, #decl r] (List.map wrAnchor anchors)
     in
       {version = XmlName.V1_0, encoding = SOME "UTF-8", standalone = SOME true,
@@ -724,25 +998,27 @@ struct
   fun parseVmlShapes (doc : Xml.document) : vml_shape list =
     let
       val outRev = ref ([] : vml_shape list)
-      fun walk (e : Xml.element) =
-        let val loc = #localName (#name e)
-        in
-          if OoxmlNs.isFamily OoxmlNs.NsVml (#name e)
-             andalso (loc = "shape" orelse loc = "rect" orelse loc = "oval" orelse loc = "line" orelse loc = "roundrect")
-          then
-            let
-              val txt = Ascii.trim (Xml.textContent e)
-            in
-              outRev := {
-                id = Xml.attrVal (e, "id"),
-                shapeType = Xml.attrVal (e, "type"),
-                style = Xml.attrVal (e, "style"),
-                text = if size txt > 0 then SOME txt else NONE,
-                raw = e
-              } :: !outRev
-            end
-          else List.app walk (Xml.childElements e)
-        end
-      val () = walk (#root doc)
+      fun walk (depth : int, e : Xml.element) =
+        if depth <= 0 then ()
+        else
+          let val loc = #localName (#name e)
+          in
+            if OoxmlNs.isFamily OoxmlNs.NsVml (#name e)
+               andalso (loc = "shape" orelse loc = "rect" orelse loc = "oval" orelse loc = "line" orelse loc = "roundrect")
+            then
+              let
+                val txt = Ascii.trim (Xml.textContent e)
+              in
+                outRev := {
+                  id = Xml.attrVal (e, "id"),
+                  shapeType = Xml.attrVal (e, "type"),
+                  style = Xml.attrVal (e, "style"),
+                  text = if size txt > 0 then SOME txt else NONE,
+                  raw = e
+                } :: !outRev
+              end
+            else List.app (fn ch => walk (depth - 1, ch)) (Xml.childElements e)
+          end
+      val () = walk (maxShapeDepth, #root doc)
     in List.rev (!outRev) end
 end

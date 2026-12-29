@@ -112,8 +112,6 @@ struct
     limits = defaultLimits
   }
 
-  fun update (c : config) f = f c
-
   fun withMode v (c : config) =
     {mode = v, versionMode = #versionMode c, validation = #validation c, namespaces = #namespaces c,
      checkNamespaceUris = #checkNamespaceUris c, xmlId = #xmlId c, checkNormalization = #checkNormalization c,

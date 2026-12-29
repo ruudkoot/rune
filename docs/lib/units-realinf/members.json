@@ -1,7 +1,7 @@
 {
  "signatures": {
   "UNIT_BALL": {
-   "doc": "Certified arbitrary-precision midpoint-radius ball (`RealBall.t`) and\ndemand-driven exact real (`RealInf.t`) physical quantities over\n`lib/units`, `lib/rational`, and `lib/math/realinf`.\n\nEvaluates symbolic `(Rational.t * pi^p)` conversion factors at arbitrary\nbit precision using certified `RealConst.pi` enclosures and wraps CODATA\n2022 constants as rigorous `[value +/- stdUnc]` balls.\n\n",
+   "doc": "Certified arbitrary-precision ball (`RealBall.t`) and exact real\n(`RealInf.t`) physical quantities over `lib/units`, `lib/rational`, and\n`lib/math/realinf`.\n\nEvaluates symbolic `(Rational.t * pi^p)` conversion factors at arbitrary\nbit precision using certified `RealConst.pi` enclosures and wraps CODATA\n2022 constants as rigorous `[value +/- stdUnc]` balls.\n\n",
    "page": "sig/UNIT_BALL.md",
    "members": [
     {

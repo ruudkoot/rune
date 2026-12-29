@@ -133,12 +133,26 @@ struct
     else if bps <= 24 then (Audio.S24, 3, 24 - bps)
     else (Audio.S32, 4, 32 - bps)
 
+  fun validateLimits (lim : limits) : unit =
+    if #maxChannels lim < 0 orelse #maxSampleRate lim < 0 orelse #maxBlockSize lim < 0
+       orelse #maxTotalSamples lim < 0 orelse #maxDataBytes lim < 0
+       orelse #maxMetadataBytes lim < 0 orelse #maxMetadataBlocks lim < 0 then
+      fail (LimitExceeded, NONE, "FLAC limits must be non-negative")
+    else ()
+
+  fun wrapOgg f =
+    f ()
+    handle Ogg.OggError {code = Ogg.BadCrc, offset, message} => fail (BadCrc, offset, message)
+         | Ogg.OggError {code = Ogg.TruncatedData, offset, message} => fail (TruncatedData, offset, message)
+         | Ogg.OggError {code = Ogg.LimitExceeded, offset, message} => fail (LimitExceeded, offset, message)
+         | Ogg.OggError {offset, message, ...} => fail (InvalidMetadata, offset, message)
+
   (* ---- Metadata Block List Decoding ---- *)
 
-  fun collectMetadata (blocks : (int * Word8Vector.vector) list) : metadata =
+  fun collectMetadata (strict : bool, blocks : (int * Word8Vector.vector) list) : metadata =
     let
       val vcRef = ref (NONE : Ogg.vorbis_comment option)
-      val seekRef = ref ([] : seek_point list)
+      val seekRev = ref ([] : seek_point list list)
       val picsRev = ref ([] : picture list)
       val cueRef = ref (NONE : cuesheet option)
       val appsRev = ref ([] : application_block list)
@@ -149,19 +163,18 @@ struct
           0 => ()
         | 1 => padRef := !padRef + Word8Vector.length payload
         | 2 => (case M.parseApplication payload of SOME a => appsRev := a :: !appsRev | NONE => ())
-        | 3 => seekRef := !seekRef @ M.parseSeekTable payload
-        | 4 =>
-            vcRef := SOME (
-              Ogg.parseVorbisComment payload
-              handle Ogg.OggError {code = Ogg.TruncatedData, offset, message} => fail (TruncatedData, offset, message)
-                   | Ogg.OggError {code = Ogg.LimitExceeded, offset, message} => fail (LimitExceeded, offset, message)
-                   | Ogg.OggError {offset, message, ...} => fail (InvalidMetadata, offset, message))
+        | 3 =>
+            (if strict andalso Word8Vector.length payload mod 18 <> 0 then
+               fail (InvalidMetadata, NONE, "FLAC SEEKTABLE payload length not a multiple of 18")
+             else ();
+             seekRev := M.parseSeekTable payload :: !seekRev)
+        | 4 => vcRef := SOME (wrapOgg (fn () => Ogg.parseVorbisComment payload))
         | 5 => cueRef := M.parseCueSheet payload
         | 6 => (case M.parsePicture payload of SOME p => picsRev := p :: !picsRev | NONE => ())
         | _ => rawRev := {blockType = bType, data = payload} :: !rawRev) blocks
     in {
       vorbisComment = !vcRef,
-      seekTable = !seekRef,
+      seekTable = List.concat (List.rev (!seekRev)),
       pictures = List.rev (!picsRev),
       cuesheet = !cueRef,
       applications = List.rev (!appsRev),
@@ -177,20 +190,38 @@ struct
          andalso Byte.bytesToString (subVec (v, 0, 3)) = "ID3" then
         let
           fun b i = Word8.toInt (Word8Vector.sub (v, i))
-          val sz = ((b 6 mod 128) * 2097152) + ((b 7 mod 128) * 16384) + ((b 8 mod 128) * 128) + (b 9 mod 128)
-        in Int.min (n, 10 + sz) end
+          val syncsafe = b 6 < 128 andalso b 7 < 128 andalso b 8 < 128 andalso b 9 < 128
+        in
+          if not syncsafe then 0
+          else
+            let
+              val sz = (b 6 * 2097152) + (b 7 * 16384) + (b 8 * 128) + b 9
+              val hasFooter = Word8.andb (Word8Vector.sub (v, 5), 0wx10) <> 0w0
+              val total = 10 + sz + (if hasFooter then 10 else 0)
+            in Int.min (n, total) end
+        end
       else 0
     end
 
   fun validateStreamInfo (lim : limits, si : stream_info) : unit =
-    if #channels si < 1 orelse #channels si > #maxChannels lim then
-      fail (LimitExceeded, NONE, "FLAC channels out of allowed range")
-    else if #sampleRate si < 1 orelse #sampleRate si > #maxSampleRate lim then
-      fail (LimitExceeded, NONE, "FLAC sampleRate out of allowed range")
+    if #channels si < 1 then
+      fail (InvalidMetadata, NONE, "FLAC channels must be >= 1")
+    else if #channels si > #maxChannels lim then
+      fail (LimitExceeded, NONE, "FLAC channels exceeds maxChannels")
+    else if #sampleRate si < 1 then
+      fail (InvalidMetadata, NONE, "FLAC sampleRate must be >= 1")
+    else if #sampleRate si > #maxSampleRate lim then
+      fail (LimitExceeded, NONE, "FLAC sampleRate exceeds maxSampleRate")
     else if #bitsPerSample si < 4 orelse #bitsPerSample si > 32 then
       fail (UnsupportedFormat, NONE, "FLAC bitsPerSample outside 4..32")
-    else if #maxBlockSize si < 16 orelse #maxBlockSize si > #maxBlockSize lim then
-      fail (LimitExceeded, NONE, "FLAC maxBlockSize out of allowed range")
+    else if #minBlockSize si < 16 then
+      fail (InvalidMetadata, NONE, "FLAC minBlockSize must be >= 16")
+    else if #maxBlockSize si < #minBlockSize si then
+      fail (InvalidMetadata, NONE, "FLAC maxBlockSize smaller than minBlockSize")
+    else if #maxBlockSize si > #maxBlockSize lim then
+      fail (LimitExceeded, NONE, "FLAC maxBlockSize exceeds maxBlockSize limit")
+    else if #mode lim = Strict andalso #maxFrameSize si > 0 andalso #minFrameSize si > #maxFrameSize si then
+      fail (InvalidMetadata, NONE, "FLAC minFrameSize exceeds maxFrameSize")
     else if IntInf.> (#totalSamples si, IntInf.fromInt (#maxTotalSamples lim)) then
       fail (LimitExceeded, NONE, "FLAC totalSamples exceeds maxTotalSamples")
     else
@@ -205,6 +236,8 @@ struct
 
   fun parseNativeHeader (lim : limits, v : Word8Vector.vector) : header_info * metadata =
     let
+      val () = validateLimits lim
+      val strict = (#mode lim = Strict)
       val n = Word8Vector.length v
       val start = skipId3v2IfLenient (lim, v)
       val () =
@@ -221,10 +254,13 @@ struct
             val isLast = h0 >= 128
             val bType = h0 mod 128
             val () = if bType = 127 then fail (InvalidMetadata, SOME off, "forbidden metadata block type 127") else ()
+            val () = if strict andalso cnt > 0 andalso bType = 0 then fail (InvalidMetadata, SOME off, "duplicate STREAMINFO metadata block") else ()
             val len = Binary.getU24BE (v, off + 1)
-            val () = metaBytes := !metaBytes + len
-            val () = if !metaBytes > #maxMetadataBytes lim then fail (LimitExceeded, SOME off, "FLAC metadata exceeds maxMetadataBytes") else ()
-            val () = if off + 4 + len > n then fail (TruncatedData, SOME off, "truncated FLAC metadata block payload") else ()
+            val () =
+              if len > #maxMetadataBytes lim - !metaBytes then
+                fail (LimitExceeded, SOME off, "FLAC metadata exceeds maxMetadataBytes")
+              else metaBytes := !metaBytes + len
+            val () = if len > n - off - 4 then fail (TruncatedData, SOME off, "truncated FLAC metadata block payload") else ()
             val payload = subVec (v, off + 4, len)
             val siOpt' =
               if cnt = 0 then
@@ -240,7 +276,7 @@ struct
               case siOpt' of
                 SOME si =>
                   let
-                    val meta = collectMetadata (List.rev acc')
+                    val meta = collectMetadata (strict, List.rev acc')
                     val lay = M.resolveChannelLayout (#channels si, #vorbisComment meta)
                   in ({container = NativeFlac, streamInfo = si, channelLayout = lay, audioOffset = nextOff}, meta) end
               | NONE => fail (InvalidMetadata, SOME off, "missing STREAMINFO block")
@@ -250,8 +286,10 @@ struct
 
   fun parseOggHeaderAndPackets (lim : limits, v : Word8Vector.vector) : header_info * metadata * Word8Vector.vector list =
     let
+      val () = validateLimits lim
+      val strict = (#mode lim = Strict)
       val oggLim : Ogg.limits = {
-        verifyCrc = (#mode lim = Strict),
+        verifyCrc = strict,
         maxPages = 1048576,
         maxPacketBytes = Int.max (#maxDataBytes lim, #maxMetadataBytes lim)
       }
@@ -279,12 +317,15 @@ struct
             val siIsLast = siHdr0 >= 128
             val siLen = Binary.getU24BE (d0, 14)
             val () = if (siHdr0 mod 128) <> 0 orelse siLen <> 34 then fail (InvalidMetadata, SOME 13, "invalid Ogg FLAC STREAMINFO") else ()
+            val () = if 34 > #maxMetadataBytes lim then fail (LimitExceeded, SOME 13, "Ogg FLAC STREAMINFO exceeds maxMetadataBytes") else ()
+            val () = if #maxMetadataBlocks lim < 1 then fail (LimitExceeded, SOME 13, "Ogg FLAC metadata block count exceeded") else ()
             val si =
               case M.parseStreamInfo (subVec (d0, 17, 34)) of
                 SOME s => (validateStreamInfo (lim, s); s)
               | NONE => fail (InvalidMetadata, SOME 17, "malformed Ogg FLAC STREAMINFO")
 
-            fun splitMeta (ps, seenLast, rem, acc) =
+            val metaBytes = ref 34
+            fun splitMeta (ps, seenLast, rem, cnt, acc) =
               if seenLast orelse (numHdr > 0 andalso rem <= 0) then (List.rev acc, ps)
               else
                 case ps of
@@ -298,14 +339,28 @@ struct
                           val bType = h0 mod 128
                           val len = Binary.getU24BE (d, 1)
                         in
-                          if bType < 127 andalso 4 + len <= Word8Vector.length d then
-                            splitMeta (more, h0 >= 128, rem - 1, (bType, subVec (d, 4, len)) :: acc)
+                          if bType = 127 then
+                            if numHdr > 0 then fail (InvalidMetadata, NONE, "forbidden metadata block type 127 in Ogg FLAC")
+                            else (List.rev acc, ps)
+                          else if len <= Word8Vector.length d - 4 then
+                            let
+                              val () =
+                                if cnt >= #maxMetadataBlocks lim then
+                                  fail (LimitExceeded, NONE, "Ogg FLAC metadata block count exceeded")
+                                else if strict andalso bType = 0 then
+                                  fail (InvalidMetadata, NONE, "duplicate STREAMINFO metadata block in Ogg FLAC")
+                                else if len > #maxMetadataBytes lim - !metaBytes then
+                                  fail (LimitExceeded, NONE, "Ogg FLAC metadata exceeds maxMetadataBytes")
+                                else metaBytes := !metaBytes + len
+                            in splitMeta (more, h0 >= 128, rem - 1, cnt + 1, (bType, subVec (d, 4, len)) :: acc) end
+                          else if numHdr > 0 andalso strict then
+                            fail (TruncatedData, NONE, "truncated Ogg FLAC metadata packet")
                           else (List.rev acc, ps)
                         end
                       else (List.rev acc, ps)
                     end
-            val (metaBlocks, framePkts) = splitMeta (rest, siIsLast, numHdr, [])
-            val meta = collectMetadata metaBlocks
+            val (metaBlocks, framePkts) = splitMeta (rest, siIsLast, numHdr, 1, [])
+            val meta = collectMetadata (strict, metaBlocks)
             val lay = M.resolveChannelLayout (#channels si, #vorbisComment meta)
             val hi : header_info = {container = OggFlac, streamInfo = si, channelLayout = lay, audioOffset = 0}
           in (hi, meta, List.map #data framePkts) end
@@ -407,12 +462,22 @@ struct
   fun decodeDocumentWithLimits (lim : limits) (v : Word8Vector.vector) : document =
     let
       val strict = (#mode lim = Strict)
-      fun wrapFrame f =
+      fun wrapFrame (offOpt, f) =
         f ()
-        handle F.FrameError msg =>
-          if String.isSubstring "CRC" msg then fail (BadCrc, NONE, msg)
-          else fail (InvalidFrame, NONE, msg)
-             | Size => fail (LimitExceeded, NONE, "FLAC frame allocation exceeded memory limit")
+        handle F.FrameLimit msg => fail (LimitExceeded, offOpt, msg)
+             | F.FrameError msg =>
+                 if String.isSubstring "CRC" msg then fail (BadCrc, offOpt, msg)
+                 else if String.isSubstring "unexpected end" msg then fail (TruncatedData, offOpt, msg)
+                 else fail (InvalidFrame, offOpt, msg)
+             | Size => fail (LimitExceeded, offOpt, "FLAC frame allocation exceeded memory limit")
+      fun mkFrameLim (si : stream_info) : F.decode_limits = {
+        maxBlockSize = #maxBlockSize lim,
+        maxChannels = #maxChannels lim,
+        maxSampleRate = #maxSampleRate lim,
+        expectedChannels = #channels si,
+        expectedBps = #bitsPerSample si,
+        strict = strict
+      }
       fun checkDecodedFrame (lim : limits, bpfInf : IntInf.int, maxBytesInf : IntInf.int, df : F.decoded_frame, tot : int, offOpt : int option) : int =
         let
           val hdr = #header df
@@ -431,11 +496,23 @@ struct
               fail (LimitExceeded, offOpt, "decoded PCM bytes exceeded maxDataBytes")
             else ()
         in tot' end
+      fun checkTotalSamples (si : stream_info, tot : int) : unit =
+        let val exp = #totalSamples si
+        in
+          if strict andalso IntInf.> (exp, IntInf.fromInt 0) then
+            if IntInf.< (IntInf.fromInt tot, exp) then
+              fail (TruncatedData, NONE, "FLAC stream ended before STREAMINFO.totalSamples")
+            else if IntInf.> (IntInf.fromInt tot, exp) then
+              fail (InvalidFrame, NONE, "FLAC decoded samples exceed STREAMINFO.totalSamples")
+            else ()
+          else ()
+        end
     in
       if Ogg.isOgg v then
         let
           val (hi, meta, frameVecs) = parseOggHeaderAndPackets (lim, v)
           val si = #streamInfo hi
+          val flim = mkFrameLim si
           val (_, sBytes, _) = audioFormatForBps (#bitsPerSample si)
           val bpfInf = IntInf.fromInt (#channels si * sBytes)
           val maxBytesInf = IntInf.fromInt (Int.max (0, #maxDataBytes lim))
@@ -443,31 +520,43 @@ struct
           val frames =
             List.map (fn fv =>
               let
-                val df = wrapFrame (fn () => F.decodeFrame (fv, 0, si, strict))
+                val df = wrapFrame (NONE, fn () => F.decodeFrameWithLimits (flim, fv, 0, si))
                 val tot' = checkDecodedFrame (lim, bpfInf, maxBytesInf, df, !totSamples, NONE)
                 val () = totSamples := tot'
               in df end) frameVecs
+          val () = checkTotalSamples (si, !totSamples)
           val audio = packFramesToAudioAndMd5 (#maxDataBytes lim, si, #channelLayout hi, frames, #verifyMd5 lim, strict)
         in {header = hi, audio = audio, metadata = meta} end
       else
         let
           val (hi, meta) = parseNativeHeader (lim, v)
           val si = #streamInfo hi
+          val flim = mkFrameLim si
           val (_, sBytes, _) = audioFormatForBps (#bitsPerSample si)
           val bpfInf = IntInf.fromInt (#channels si * sBytes)
           val maxBytesInf = IntInf.fromInt (Int.max (0, #maxDataBytes lim))
           val n = Word8Vector.length v
           val expectedTot = #totalSamples si
           fun lp (off, tot, acc) =
-            if off >= n then List.rev acc
+            if off >= n then (List.rev acc, tot)
             else if IntInf.> (expectedTot, IntInf.fromInt 0) andalso IntInf.>= (IntInf.fromInt tot, expectedTot) then
-              List.rev acc
+              (List.rev acc, tot)
             else
               let
-                val df = wrapFrame (fn () => F.decodeFrame (v, off, si, strict))
-                val tot' = checkDecodedFrame (lim, bpfInf, maxBytesInf, df, tot, SOME off)
-              in lp (#nextOffset df, tot', df :: acc) end
-          val frames = lp (#audioOffset hi, 0, [])
+                val dfOpt =
+                  SOME (wrapFrame (SOME off, fn () => F.decodeFrameWithLimits (flim, v, off, si)))
+                  handle FlacError {code = TruncatedData, ...} =>
+                    if not strict andalso not (null acc) then NONE
+                    else fail (TruncatedData, SOME off, "unexpected end of FLAC frame")
+              in
+                case dfOpt of
+                  NONE => (List.rev acc, tot)
+                | SOME df =>
+                    let val tot' = checkDecodedFrame (lim, bpfInf, maxBytesInf, df, tot, SOME off)
+                    in lp (#nextOffset df, tot', df :: acc) end
+              end
+          val (frames, tot) = lp (#audioOffset hi, 0, [])
+          val () = checkTotalSamples (si, tot)
           val audio = packFramesToAudioAndMd5 (#maxDataBytes lim, si, #channelLayout hi, frames, #verifyMd5 lim, strict)
         in {header = hi, audio = audio, metadata = meta} end
     end
@@ -581,8 +670,8 @@ struct
         else vcBase
       val vcBlocks =
         if Option.isSome (#vorbisComment meta) orelse needsMaskTag then
-          [(4, Ogg.encodeVorbisComment vcFinal)]
-        else [(4, Ogg.encodeVorbisComment {vendor = "Rune lib/flac", comments = []})]
+          [(4, wrapOgg (fn () => Ogg.encodeVorbisComment vcFinal))]
+        else [(4, wrapOgg (fn () => Ogg.encodeVorbisComment {vendor = "Rune lib/flac", comments = []}))]
       val effSeek = if not (null seekPts) then seekPts else #seekTable meta
       val seekBlocks = if null effSeek then [] else [(3, M.encodeSeekTable effSeek)]
       val appBlocks = List.map (fn a => (2, M.encodeApplication a)) (#applications meta)
@@ -592,7 +681,14 @@ struct
       val padBlocks =
         if #paddingBytes meta > 0 then [(1, Word8Vector.tabulate (#paddingBytes meta, fn _ => 0w0))]
         else []
-    in seekBlocks @ vcBlocks @ appBlocks @ cueBlocks @ picBlocks @ rawBs @ padBlocks end
+      val all = seekBlocks @ vcBlocks @ appBlocks @ cueBlocks @ picBlocks @ rawBs @ padBlocks
+      val () = List.app (fn (bt, pl) =>
+        if bt < 0 orelse bt >= 127 then
+          fail (InvalidMetadata, NONE, "FLAC metadata block type out of range 0..126")
+        else if Word8Vector.length pl > 16777215 then
+          fail (LimitExceeded, NONE, "FLAC metadata block exceeds 24-bit max length 16777215")
+        else ()) all
+    in all end
 
   fun encodeWith (opts : encode_options) (a0 : Audio.t) : Word8Vector.vector =
     let
@@ -646,8 +742,8 @@ struct
 
       val () = encLoop (0, 0)
       val md5Bytes = Md5.finish (!md5Ref)
-      val effMinF = if totFrames = 0 then 0 else !minFrSz
-      val effMaxF = if totFrames = 0 then 0 else !maxFrSz
+      val effMinF = if totFrames = 0 orelse !minFrSz > 16777215 then 0 else !minFrSz
+      val effMaxF = if totFrames = 0 orelse !maxFrSz > 16777215 then 0 else !maxFrSz
       val si : stream_info = {
         minBlockSize = nomBs, maxBlockSize = nomBs,
         minFrameSize = effMinF, maxFrameSize = effMaxF,
@@ -694,7 +790,7 @@ struct
                         val () = M.pushBlock (b, false, bt, pl)
                     in (IntInf.fromInt 0, ByteBuf.toVector b) :: mkMetaPkts rest end
               val allPkts = (IntInf.fromInt 0, ByteBuf.toVector p0Buf) :: mkMetaPkts metaBlocks @ encodedFrames
-            in Ogg.encodePackets {serial = 0wx464C4143, packets = allPkts} end
+            in wrapOgg (fn () => Ogg.encodePackets {serial = 0wx464C4143, packets = allPkts}) end
 
       val () =
         if #verify opts then

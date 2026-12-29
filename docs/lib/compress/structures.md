@@ -31,7 +31,7 @@ the signature names and no others.
 | [`Ppmd`](str/Ppmd.md) | :> | [`PPMD`](sig/PPMD.md) |  |  | [lib/compress/ppmd.sml](../../../lib/compress/ppmd.sml) |
 | [`Predictor`](str/Predictor.md) | :> | [`PREDICTOR`](sig/PREDICTOR.md) |  |  | [lib/compress/predictor.sml](../../../lib/compress/predictor.sml) |
 | [`Xz`](str/Xz.md) | :> | [`XZ`](sig/XZ.md) |  |  | [lib/compress/xz.sml](../../../lib/compress/xz.sml) |
-| [`Zlib`](str/Zlib.md) | : | [`ZLIB`](sig/ZLIB.md) |  |  | [lib/compress/zlib.sml](../../../lib/compress/zlib.sml) |
+| [`Zlib`](str/Zlib.md) | :> | [`ZLIB`](sig/ZLIB.md) |  |  | [lib/compress/zlib.sml](../../../lib/compress/zlib.sml) |
 | [`Zstd`](str/Zstd.md) | :> | [`ZSTD`](sig/ZSTD.md) |  |  | [lib/compress/zstd.sml](../../../lib/compress/zstd.sml) |
 
 ---

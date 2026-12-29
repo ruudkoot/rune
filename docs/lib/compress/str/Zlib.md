@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Zlib : ZLIB
+structure Zlib :> ZLIB
 ```
 
 RFC 1950 ZLIB compression and decompression over Deflate and Adler32.
@@ -24,9 +24,9 @@ What each means is on [`ZLIB`](../sig/ZLIB.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`deflater`](../sig/ZLIB.md#type-deflater) | `{adler : Word32.word ref, defl : DeflateStream.deflater, done : bool ref, hdrSent : bool ref, level : Deflate.level}` |
+| type | [`deflater`](../sig/ZLIB.md#type-deflater) | *a type of its own* |
 | type | [`header`](../sig/ZLIB.md#type-header) | `{flevel : int, hasDict : bool, windowBits : int}` |
-| type | [`inflater`](../sig/ZLIB.md#type-inflater) | `{adler : Word32.word ref, defl : DeflateStream.inflater, hdrBuf : Word8Array.array, hdrLen : int ref, stage : inf_stage ref, totalIn : int ref, trlBuf : Word8Array.array, trlLen : int ref}` |
+| type | [`inflater`](../sig/ZLIB.md#type-inflater) | *a type of its own* |
 | type | [`stats`](../sig/ZLIB.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/ZLIB.md#val-compress) | `Deflate.level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/ZLIB.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |

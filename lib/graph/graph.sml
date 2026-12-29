@@ -460,16 +460,19 @@ struct
       val ns = nodes g
       val g0 = emptyWithLimits lim (#dir g)
       val g1 = List.foldl (fn ((u, lbl), acc) => addNodeWithId (acc, u, lbl)) g0 ns
-      fun hasDirectedPair (u, v) =
+      fun outNeighborsSet u =
         let
           val outs = getSet (#outAdj g, u)
         in
-          IntSet.exists (fn e =>
+          IntSet.foldl (fn (e, s) =>
             let val {src, dst, directed, ...} = edgeInfo (g, e)
             in
-              if directed then src = u andalso dst = v
-              else (src = u andalso dst = v) orelse (src = v andalso dst = u)
-            end) outs
+              if directed then
+                if src = u then IntSet.add (s, dst) else s
+              else if src = u then IntSet.add (s, dst)
+              else if dst = u then IntSet.add (s, src)
+              else s
+            end) IntSet.empty outs
         end
       val ids = Vector.fromList (List.map #1 ns)
       val len = Vector.length ids
@@ -478,13 +481,14 @@ struct
         else
           let
             val u = Vector.sub (ids, i)
+            val nbrs = outNeighborsSet u
             val startJ = case #dir g of Undirected => i + 1 | _ => 0
             fun loopJ (j, accJ) =
               if j >= len then accJ
               else
                 let val v = Vector.sub (ids, j)
                 in
-                  if u = v orelse hasDirectedPair (u, v) then loopJ (j + 1, accJ)
+                  if u = v orelse IntSet.member (nbrs, v) then loopJ (j + 1, accJ)
                   else
                     let
                       val isDir = (#dir g <> Undirected)
@@ -506,55 +510,75 @@ struct
       val g0 = emptyWithLimits (#lim g) (#dir g)
       val g1 = foldEdges (fn (e, info, acc) =>
         addNodeWithId (acc, e, (e, #data info))) g0 g
-      fun connectNode (u, _, acc) =
+      fun connectPairsDir (srcList, dstList, u, acc) =
+        List.foldl (fn (e1, a1) =>
+          List.foldl (fn (e2, a2) =>
+            #1 (insertEdgeRaw (a2, e1, e2, u, true))) a1 dstList) acc srcList
+      fun connectUndirVec (vec, u, acc) =
         let
-          val outSet = getSet (#outAdj g, u)
-          val inSet = getSet (#inAdj g, u)
-          val incList = IntSet.toList (IntSet.union (outSet, inSet))
-          val vec = Vector.fromList incList
           val len = Vector.length vec
           fun loopI (i, accI) =
             if i >= len then accI
             else
               let
                 val e1 = Vector.sub (vec, i)
-                val info1 = edgeInfo (g, e1)
                 fun loopJ (j, accJ) =
                   if j >= len then accJ
                   else
                     let
                       val e2 = Vector.sub (vec, j)
-                      val info2 = edgeInfo (g, e2)
+                      val (a', _) = insertEdgeRaw (accJ, e1, e2, u, false)
                     in
-                      case (#directed info1, #directed info2) of
-                        (false, false) =>
-                          if e1 < e2 then
-                            let val (a', _) = insertEdgeRaw (accJ, e1, e2, u, false)
-                            in loopJ (j + 1, a') end
-                          else loopJ (j + 1, accJ)
-                      | (true, true) =>
-                          if #dst info1 = u andalso #src info2 = u then
-                            let val (a', _) = insertEdgeRaw (accJ, e1, e2, u, true)
-                            in loopJ (j + 1, a') end
-                          else loopJ (j + 1, accJ)
-                      | (true, false) =>
-                          if #dst info1 = u andalso (#src info2 = u orelse #dst info2 = u) then
-                            let val (a', _) = insertEdgeRaw (accJ, e1, e2, u, true)
-                            in loopJ (j + 1, a') end
-                          else loopJ (j + 1, accJ)
-                      | (false, true) =>
-                          if (#src info1 = u orelse #dst info1 = u) andalso #src info2 = u then
-                            let val (a', _) = insertEdgeRaw (accJ, e1, e2, u, true)
-                            in loopJ (j + 1, a') end
-                          else loopJ (j + 1, accJ)
+                      loopJ (j + 1, a')
                     end
               in
-                loopI (i + 1, loopJ (0, accI))
+                loopI (i + 1, loopJ (i + 1, accI))
               end
         in
           loopI (0, acc)
         end
-      (* Handle helper pipe syntax cleanly. *)
+      fun connectNode (u, _, acc) =
+        case #dir g of
+          Directed =>
+            let
+              val inList = IntSet.toList (getSet (#inAdj g, u))
+              val outList = IntSet.toList (getSet (#outAdj g, u))
+            in
+              if List.null inList orelse List.null outList then acc
+              else connectPairsDir (inList, outList, u, acc)
+            end
+        | Undirected =>
+            let
+              val vec = Vector.fromList (IntSet.toList (getSet (#outAdj g, u)))
+            in
+              if Vector.length vec < 2 then acc
+              else connectUndirVec (vec, u, acc)
+            end
+        | Mixed =>
+            let
+              val outSet = getSet (#outAdj g, u)
+              val inSet = getSet (#inAdj g, u)
+              val incList = IntSet.toList (IntSet.union (outSet, inSet))
+              val (inDirRev, outDirRev, undirRev) =
+                List.foldl (fn (e, (ins, outs, us)) =>
+                  let val info = edgeInfo (g, e)
+                  in
+                    if #directed info then
+                      (if #dst info = u then e :: ins else ins,
+                       if #src info = u then e :: outs else outs,
+                       us)
+                    else
+                      (ins, outs, e :: us)
+                  end) ([], [], []) incList
+              val inDir = List.rev inDirRev
+              val outDir = List.rev outDirRev
+              val undir = List.rev undirRev
+              val acc1 = connectUndirVec (Vector.fromList undir, u, acc)
+              val acc2 = connectPairsDir (inDir, outDir, u, acc1)
+              val acc3 = connectPairsDir (inDir, undir, u, acc2)
+            in
+              connectPairsDir (undir, outDir, u, acc3)
+            end
     in
       foldNodes connectNode g1 g
     end
@@ -566,8 +590,19 @@ struct
       val m1 = edgeCount g1
       val m2 = edgeCount g2
       val lim = #lim g1
-      val () = GraphLimits.checkNodes (lim, n1 * n2)
-      val () = GraphLimits.checkEdges (lim, m1 * n2 + n1 * m2)
+      val maxN = #maxNodes lim
+      val maxE = #maxEdges lim
+      val () =
+        if n1 > 0 andalso n2 > maxN div n1 then
+          GraphError.fail (GraphError.LimitExceeded, "cartesianProduct node count exceeds maxNodes")
+        else GraphLimits.checkNodes (lim, n1 * n2)
+      val () =
+        if (m1 > 0 andalso n2 > maxE div m1)
+           orelse (n1 > 0 andalso m2 > maxE div n1)
+           orelse (m1 * n2 > maxE - n1 * m2)
+        then
+          GraphError.fail (GraphError.LimitExceeded, "cartesianProduct edge count exceeds maxEdges")
+        else GraphLimits.checkEdges (lim, m1 * n2 + n1 * m2)
       val outDir =
         case (#dir g1, #dir g2) of
           (Directed, Directed) => Directed
@@ -636,7 +671,15 @@ struct
       val n = GraphCsr.nodeCount csr
       val m = GraphCsr.edgeCount csr
       val dir = GraphCsr.direction csr
-      val g0 = empty dir
+      val defLim = GraphLimits.defaultLimits
+      val csrLim : GraphLimits.limits = {
+        maxNodes = Int.max (#maxNodes defLim, n),
+        maxEdges = Int.max (#maxEdges defLim, m),
+        maxCrossings = #maxCrossings defLim,
+        maxIsoStates = #maxIsoStates defLim,
+        exactBudget = #exactBudget defLim
+      }
+      val g0 = emptyWithLimits csrLim dir
       fun addNodes (i, acc) =
         if i >= n then acc
         else addNodes (i + 1, #1 (addNode (acc, i)))

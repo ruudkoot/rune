@@ -245,12 +245,72 @@ struct
       check ("TiffStream + updateMetadataFile/Atomic on BigTIFF", runOne true)
     end
 
+  fun testStreamFloatAlphaAndClearMetadata () =
+    let
+      (* 1. Opaque Float32x4 via TiffStream.readStrip must initialize alpha = 1.0, not 0.0! *)
+      val f32Img = Image.tabulate {
+        width = 4, height = 4, layout = Image.Float32x4,
+        colorSpace = Image.LinearSRgb, alpha = Image.Opaque
+      } (fn (x, y) => (Real.fromInt x * 0.25, Real.fromInt y * 0.25, 0.5, 1.0))
+      val f32Path = OS.FileSys.tmpName () ^ ".f32stream.tif"
+      val f32Opts : Tiff.encode_options = {
+        byteOrder = Tiff.LittleEndian, bigTiff = false,
+        compression = Tiff.Deflate, predictor = Tiff.PredFloatingPoint,
+        storage = Tiff.Strips 2, jpegQuality = 85,
+        dpi = NONE, orientation = NONE, exif = NONE, icc = NONE, extraTags = []
+      }
+      val () = Tiff.writeFileWith f32Opts f32Path f32Img
+      val fullDec = Tiff.decodeFile f32Path
+      val r = TiffStream.openReader Tiff.defaultLimits f32Path
+      val s0 = Option.valOf (TiffStream.readStrip r)
+      val s1 = Option.valOf (TiffStream.readStrip r)
+      val () = TiffStream.closeReader r
+      val () = OS.FileSys.remove f32Path handle _ => ()
+      val streamedBytes = Word8Vector.concat [Image.toCompactBytes s0, Image.toCompactBytes s1]
+
+      (* 2. Clearing orientation = NONE and dpi = NONE in updateMetadata must NOT be
+            resurrected from Exif.Ifd0! *)
+      val ex = Exif.set (
+        Exif.set (Exif.empty, {ifd = Exif.Ifd0, tag = 0x010F, value = Exif.Ascii "ClearCam"}),
+        {ifd = Exif.ExifIfd, tag = 0x9003, value = Exif.Ascii "2026:12:28 10:00:00"})
+      val rgbImg = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (12, fn i => Word8.fromInt (i * 17))
+      }
+      val metaTiff = Tiff.encodeWith {
+        byteOrder = Tiff.LittleEndian, bigTiff = false,
+        compression = Tiff.Uncompressed, predictor = Tiff.PredNone,
+        storage = Tiff.Strips 2, jpegQuality = 85,
+        dpi = SOME {x = 300.0, y = 300.0}, orientation = SOME 6,
+        exif = SOME ex, icc = NONE, extraTags = []
+      } rgbImg
+      val cleared = Tiff.updateMetadata (fn m => {
+        dpi = NONE, orientation = NONE,
+        exif = #exif m, icc = #icc m, extraTags = #extraTags m
+      }) metaTiff
+      val clearedDoc = Tiff.decodeDocument cleared
+      val clearedPg = Vector.sub (#pages clearedDoc, 0)
+    in
+      check ("TiffStream.readStrip on opaque Float32x4 matches Tiff.decode (alpha = 1.0)",
+        streamedBytes = Image.toCompactBytes fullDec
+        andalso streamedBytes = Image.toCompactBytes f32Img);
+      check ("updateMetadata clearing orientation=NONE & dpi=NONE is not resurrected by Exif.Ifd0",
+        #orientation (#info clearedPg) = NONE
+        andalso not (Option.isSome (#dpi clearedPg))
+        andalso (case #exif clearedPg of
+                   SOME e => Exif.make e = SOME "ClearCam"
+                 | NONE => false)
+        andalso Image.toCompactBytes (#image clearedPg) = Image.toCompactBytes rgbImg)
+    end
+
   val tests =
     Test.describe "tiff/bigtiff"
       [Test.it "bigtiff-headers-tiles-exif-long8-pred2-pred3" testBigTiffHeaderAndRoundTrips,
        Test.it "bigtiff-big-endian-8byte-inline-left-aligned" testBigTiffBigEndianInlineLeftAlignedExplicit,
        Test.it "multipage-bigtiff" testMultiPageBigTiff,
-       Test.it "tiff-stream-and-update-metadata" testTiffStreamAndUpdateMetadata]
+       Test.it "tiff-stream-and-update-metadata" testTiffStreamAndUpdateMetadata,
+       Test.it "stream-float-alpha-and-clear-metadata" testStreamFloatAlphaAndClearMetadata]
 end
 
 structure TiffBigTiffTestsMain =

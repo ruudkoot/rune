@@ -163,6 +163,8 @@ struct
           if firstGe <= lastLe then
             (* Flat plateau matching y0: return midpoint of matching indices. *)
             (Real.fromInt firstGe + Real.fromInt lastLe) / (2.0 * denom)
+          else if lastLe < 0 then 0.0
+          else if firstGe >= n then 1.0
           else
             let
               val a = Vector.sub (tbl, lastLe)
@@ -175,69 +177,150 @@ struct
         end
     end
 
-  (* Binary-search inverse for a monotonically non-increasing table. *)
-  fun invertTableDesc (tbl : real vector, y0 : real) : real =
+  (* Safe fallback inverse for a non-monotonic table: find the first segment
+     bracketing y0, or else the index whose value is nearest to y0. *)
+  fun invertTableGeneral (tbl : real vector, y0 : real) : real =
     let
       val n = Vector.length tbl
-      val revTbl = Vector.tabulate (n, fn i => Vector.sub (tbl, n - 1 - i))
+      val denom = Real.fromInt (n - 1)
+      fun scanSeg i =
+        if i + 1 >= n then NONE
+        else
+          let
+            val a = Vector.sub (tbl, i)
+            val b = Vector.sub (tbl, i + 1)
+          in
+            if (a <= y0 andalso y0 <= b) orelse (b <= y0 andalso y0 <= a) then
+              let
+                val span = b - a
+                val frac = if Real.abs span < 1e~15 then 0.5 else (y0 - a) / span
+              in
+                SOME (IccBin.clamp01 ((Real.fromInt i + frac) / denom))
+              end
+            else scanSeg (i + 1)
+          end
+      fun nearest (i, bestI, bestD) =
+        if i >= n then Real.fromInt bestI / denom
+        else
+          let val d = Real.abs (Vector.sub (tbl, i) - y0)
+          in if d < bestD then nearest (i + 1, i, d) else nearest (i + 1, bestI, bestD) end
     in
-      1.0 - invertTableAsc (revTbl, y0)
+      case scanSeg 0 of
+        SOME x => x
+      | NONE => nearest (1, 0, Real.abs (Vector.sub (tbl, 0) - y0))
     end
 
-  fun invert (c : curve) (y : real) : real =
+  fun isMonotoneAsc (tbl : real vector) : bool =
     let
-      val y0 = IccBin.clamp01 y
-    in
-      case c of
-        Identity => y0
-      | Gamma g =>
-          if g <= 0.0 then 0.0
-          else if y0 <= 0.0 then 0.0
-          else IccBin.clamp01 (Math.pow (y0, 1.0 / g))
-      | Table tbl =>
-          let
-            val n = Vector.length tbl
+      val n = Vector.length tbl
+      fun go i =
+        i + 1 >= n orelse (Vector.sub (tbl, i) <= Vector.sub (tbl, i + 1) andalso go (i + 1))
+    in go 0 end
+
+  fun isMonotoneDesc (tbl : real vector) : bool =
+    let
+      val n = Vector.length tbl
+      fun go i =
+        i + 1 >= n orelse (Vector.sub (tbl, i) >= Vector.sub (tbl, i + 1) andalso go (i + 1))
+    in go 0 end
+
+  fun invert (c : curve) : real -> real =
+    case c of
+      Identity => IccBin.clamp01
+    | Gamma g =>
+        if g <= 0.0 then (fn _ => 0.0)
+        else
+          let val invG = 1.0 / g
           in
-            if n = 0 then y0
-            else if n = 1 then 0.0
-            else if Vector.sub (tbl, 0) <= Vector.sub (tbl, n - 1) then
-              invertTableAsc (tbl, y0)
-            else
-              invertTableDesc (tbl, y0)
+            fn y =>
+              let val y0 = IccBin.clamp01 y
+              in if y0 <= 0.0 then 0.0 else IccBin.clamp01 (Math.pow (y0, invG)) end
           end
-      | Para0 g =>
-          if g <= 0.0 then 0.0
-          else if y0 <= 0.0 then 0.0
-          else IccBin.clamp01 (Math.pow (y0, 1.0 / g))
-      | Para1 (g, a, b) =>
-          if Real.abs a < 1e~15 orelse g <= 0.0 then 0.0
-          else if y0 <= 0.0 then IccBin.clamp01 (~b / a)
-          else IccBin.clamp01 ((powPos (y0, 1.0 / g) - b) / a)
-      | Para2 (g, a, b, cVal) =>
-          if Real.abs a < 1e~15 orelse g <= 0.0 then 0.0
-          else if y0 <= cVal then IccBin.clamp01 (~b / a)
-          else IccBin.clamp01 ((powPos (y0 - cVal, 1.0 / g) - b) / a)
-      | Para3 (g, a, b, cVal, d) =>
-          let
-            val yd = cVal * d
+    | Table tbl =>
+        let
+          val n = Vector.length tbl
+        in
+          if n = 0 then IccBin.clamp01
+          else if n = 1 then (fn _ => 0.0)
+          else if isMonotoneAsc tbl then
+            (fn y => invertTableAsc (tbl, IccBin.clamp01 y))
+          else if isMonotoneDesc tbl then
+            let
+              val revTbl = Vector.tabulate (n, fn i => Vector.sub (tbl, n - 1 - i))
+            in
+              fn y => 1.0 - invertTableAsc (revTbl, IccBin.clamp01 y)
+            end
+          else
+            (fn y => invertTableGeneral (tbl, IccBin.clamp01 y))
+        end
+    | Para0 g =>
+        if g <= 0.0 then (fn _ => 0.0)
+        else
+          let val invG = 1.0 / g
           in
-            if y0 >= yd then
-              if Real.abs a < 1e~15 orelse g <= 0.0 then IccBin.clamp01 d
-              else IccBin.clamp01 ((powPos (y0, 1.0 / g) - b) / a)
-            else
-              if Real.abs cVal < 1e~15 then 0.0
-              else IccBin.clamp01 (y0 / cVal)
+            fn y =>
+              let val y0 = IccBin.clamp01 y
+              in if y0 <= 0.0 then 0.0 else IccBin.clamp01 (Math.pow (y0, invG)) end
           end
-      | Para4 (g, a, b, cVal, d, e, f) =>
+    | Para1 (g, a, b) =>
+        if Real.abs a < 1e~15 orelse g <= 0.0 then (fn _ => 0.0)
+        else
           let
-            val yd = cVal * d + f
+            val invG = 1.0 / g
+            val thresh = IccBin.clamp01 (~b / a)
           in
-            if y0 >= yd then
-              if Real.abs a < 1e~15 orelse g <= 0.0 then IccBin.clamp01 d
-              else IccBin.clamp01 ((powPos (y0 - e, 1.0 / g) - b) / a)
-            else
-              if Real.abs cVal < 1e~15 then 0.0
-              else IccBin.clamp01 ((y0 - f) / cVal)
+            fn y =>
+              let val y0 = IccBin.clamp01 y
+              in
+                if y0 <= 0.0 then thresh
+                else IccBin.clamp01 ((powPos (y0, invG) - b) / a)
+              end
           end
-    end
+    | Para2 (g, a, b, cVal) =>
+        if Real.abs a < 1e~15 orelse g <= 0.0 then (fn _ => 0.0)
+        else
+          let
+            val invG = 1.0 / g
+            val thresh = IccBin.clamp01 (~b / a)
+          in
+            fn y =>
+              let val y0 = IccBin.clamp01 y
+              in
+                if y0 <= cVal then thresh
+                else IccBin.clamp01 ((powPos (y0 - cVal, invG) - b) / a)
+              end
+          end
+    | Para3 (g, a, b, cVal, d) =>
+        let
+          val yd = cVal * d
+          val dClamped = IccBin.clamp01 d
+        in
+          fn y =>
+            let val y0 = IccBin.clamp01 y
+            in
+              if y0 >= yd then
+                if Real.abs a < 1e~15 orelse g <= 0.0 then dClamped
+                else IccBin.clamp01 ((powPos (y0, 1.0 / g) - b) / a)
+              else
+                if Real.abs cVal < 1e~15 then 0.0
+                else IccBin.clamp01 (y0 / cVal)
+            end
+        end
+    | Para4 (g, a, b, cVal, d, e, f) =>
+        let
+          val yd = cVal * d + f
+          val dClamped = IccBin.clamp01 d
+        in
+          fn y =>
+            let val y0 = IccBin.clamp01 y
+            in
+              if y0 >= yd then
+                if Real.abs a < 1e~15 orelse g <= 0.0 then dClamped
+                else if a > 0.0 andalso y0 <= e then dClamped
+                else IccBin.clamp01 ((powPos (y0 - e, 1.0 / g) - b) / a)
+              else
+                if Real.abs cVal < 1e~15 then 0.0
+                else IccBin.clamp01 ((y0 - f) / cVal)
+            end
+        end
 end

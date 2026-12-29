@@ -541,6 +541,63 @@ struct
         andalso Option.isSome (D.ordOps box1) andalso not (Option.isSome (D.ringOps box1)))
     end
 
+  fun testDtypeEdgeCases () =
+    let
+      val c128Div = #div (Option.valOf (D.fieldOps D.c128))
+      val c64Div = #div (Option.valOf (D.fieldOps D.c64))
+      val f16Neg = #neg (Option.valOf (D.ringOps D.f16))
+      val bf16Neg = #neg (Option.valOf (D.ringOps D.bf16))
+      fun r32 x = Real32.fromLarge IEEEReal.TO_NEAREST x
+
+      (* Complex division extreme-scale overflow/underflow & infinite denominator *)
+      val qHuge = c128Div ({re = 1.0e308, im = 1.0e308}, {re = 1.0e308, im = 1.0e308})
+      val qTiny = c128Div ({re = 1.0e~308, im = 1.0e~308}, {re = 1.0e~308, im = 1.0e~308})
+      val qInfDen = c128Div ({re = 1.0, im = 2.0}, {re = Real.posInf, im = Real.posInf})
+      val qZeroDen = c128Div ({re = 1.0, im = 0.0}, {re = 0.0, im = 0.0})
+      val q64Huge = c64Div ({re = r32 1.0e38, im = r32 1.0e38}, {re = r32 1.0e38, im = r32 1.0e38})
+
+      (* Float16 / BFloat16 sign-bit negation preserves -0.0 and NaN *)
+      val negF16Zero = f16Neg F16.zero
+      val negF16Nan = f16Neg (F16.fromBits 0wx7E01)
+      val negBF16Zero = bf16Neg BF16.zero
+      val negBF16Nan = bf16Neg (BF16.fromBits 0wx7FC1)
+
+      (* Two's complement wrapping casts matching NumPy/PyTorch astype *)
+      val u8ToI8 = Tensor.cast D.i8 (Tensor.fromList D.u8 ([2], [0w255, 0w128]))
+      val i8ToU8 = Tensor.cast D.u8 (Tensor.fromList D.i8 ([2], [Int8.fromInt ~1, Int8.fromInt ~128]))
+      val i32ToI8 = Tensor.cast D.i8 (Tensor.fromList D.i32 ([3], List.map Int32.fromInt [256, ~129, 128]))
+      val f64ToI8 = Tensor.cast D.i8 (Tensor.fromList D.f64 ([2], [256.0, ~129.0]))
+
+      val nan = Real.posInf - Real.posInf
+      fun isNonFin (E.TensorError {code = E.NonFiniteInput, ...}) = true | isNonFin _ = false
+    in
+      check ("c128Div huge/tiny scaling avoids overflow/underflow",
+        Real.abs (#re qHuge - 1.0) <= 1.0e~14 andalso Real.abs (#im qHuge) <= 1.0e~14
+        andalso Real.abs (#re qTiny - 1.0) <= 1.0e~14 andalso Real.abs (#im qTiny) <= 1.0e~14);
+      check ("c128Div finite / (inf + inf*i) = 0 + 0i and zero den non-finite",
+        Real.== (#re qInfDen, 0.0) andalso Real.== (#im qInfDen, 0.0)
+        andalso not (Real.isFinite (#re qZeroDen)));
+      check ("c64Div huge scaling avoids overflow",
+        Real.abs (Real32.toLarge (#re q64Huge) - 1.0) <= 1.0e~6
+        andalso Real.abs (Real32.toLarge (#im q64Huge)) <= 1.0e~6);
+      check ("f16/bf16 ring neg flips sign bit cleanly on 0 and NaN",
+        F16.toBits negF16Zero = 0wx8000
+        andalso F16.isNan negF16Nan
+        andalso BF16.toBits negBF16Zero = 0wx8000
+        andalso BF16.isNan negBF16Nan);
+      check ("two's complement wrapping int casts",
+        Tensor.toList u8ToI8 = [Int8.fromInt ~1, Int8.fromInt ~128]
+        andalso Tensor.toList i8ToU8 = [0w255, 0w128]
+        andalso Tensor.toList i32ToI8 = [Int8.fromInt 0, Int8.fromInt 127, Int8.fromInt ~128]
+        andalso Tensor.toList f64ToI8 = [Int8.fromInt 0, Int8.fromInt 127]);
+      Expect.raises ("cast NaN to i64 raises NonFiniteInput", isNonFin,
+        fn () => Tensor.cast D.i64 (Tensor.scalar D.f64 nan));
+      Expect.raises ("cast +Inf to i32 raises NonFiniteInput", isNonFin,
+        fn () => Tensor.cast D.i32 (Tensor.scalar D.f64 Real.posInf));
+      Expect.raises ("cast -Inf to intInf raises NonFiniteInput", isNonFin,
+        fn () => Tensor.cast D.intInf (Tensor.scalar D.f64 Real.negInf))
+    end
+
   val tests =
     Test.describe "tensor/dtype"
       [Test.it "tensor-error" testTensorError,
@@ -548,7 +605,8 @@ struct
        Test.it "bfloat16-exhaustive-65536" testBFloat16Exhaustive,
        Test.it "dtype-metadata-traits" testDtypeMetadataAndTraits,
        Test.it "nep50-and-safe-cast-matrix" testNep50AndSafeCastMatrix,
-       Test.it "generative-boxed-prisms" testGenerativeBoxedPrisms]
+       Test.it "generative-boxed-prisms" testGenerativeBoxedPrisms,
+       Test.it "dtype-edge-cases" testDtypeEdgeCases]
 end
 
 structure TensorDtypeTestsMain =

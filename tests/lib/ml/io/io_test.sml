@@ -907,6 +907,220 @@ struct
           fn () => MlPmml.exportLinearRegression {featureNames = SOME (Vector.fromList ["only_one"]), targetName = NONE} mLr)
       end)
 
+  fun testHardeningRegressions () =
+    let
+      (* 1. MlPersist: OneHotEncoder ignore & OrdinalEncoder use_encoded_value round-trip *)
+      val xCat = Tensor.fromList TensorDtype.f64 ([4, 2], [1.0, 10.0,  2.0, 20.0,  1.0, 20.0,  3.0, 10.0])
+      val xUnseen = Tensor.fromList TensorDtype.f64 ([2, 2], [99.0, 10.0,  2.0, 999.0])
+      val mOhIgn = MlPreproc.fitOneHot {handleUnknown = "ignore"} xCat
+      val mOrdUnk = MlPreproc.fitOrdinalEncoder {handleUnknown = "use_encoded_value", unknownValue = SOME ~7.5} xCat
+      val () =
+        (case roundTrip (MlPersist.OneHotEncoder mOhIgn) of
+           MlPersist.OneHotEncoder m2 =>
+             check ("OneHotEncoder handleUnknown=ignore parity",
+               tensorApprox (1.0e~12, MlPreproc.transformOneHotDense mOhIgn xUnseen, MlPreproc.transformOneHotDense m2 xUnseen))
+         | _ => check ("OneHotEncoder ignore tag", false))
+      val () =
+        (case roundTrip (MlPersist.OrdinalEncoder mOrdUnk) of
+           MlPersist.OrdinalEncoder m2 =>
+             check ("OrdinalEncoder use_encoded_value parity",
+               tensorApprox (1.0e~12, MlPreproc.transformOrdinalEncoder mOrdUnk xUnseen, MlPreproc.transformOrdinalEncoder m2 xUnseen))
+         | _ => check ("OrdinalEncoder unk tag", false))
+
+      fun buildRmlBytes (metaStr : string, stBytes : Word8Vector.vector) : Word8Vector.vector =
+        let
+          val metaBytes = Byte.stringToBytes metaStr
+          val hdr = Word8Array.array (24, 0w0)
+        in
+          Word8Array.update (hdr, 0, Word8.fromInt (Char.ord #"R"));
+          Word8Array.update (hdr, 1, Word8.fromInt (Char.ord #"M"));
+          Word8Array.update (hdr, 2, Word8.fromInt (Char.ord #"L"));
+          Word8Array.update (hdr, 3, Word8.fromInt (Char.ord #"1"));
+          Binary.setU32LE (hdr, 4, Word32.fromInt 1);
+          Binary.setU64LE (hdr, 8, IntInf.fromInt (Word8Vector.length metaBytes));
+          Binary.setU64LE (hdr, 16, IntInf.fromInt (Word8Vector.length stBytes));
+          Word8Vector.concat [Word8Array.vector hdr, metaBytes, stBytes]
+        end
+
+      (* Duplicate JSON key in .rml metadata *)
+      val dupKeyRml =
+        buildRmlBytes (
+          "{\"format\":\"rml\",\"model_type\":\"LabelEncoder\",\"params\":{\"n_classes\":1,\"n_classes\":2,\"classes\":[\"a\"]},\"version\":1}",
+          Word8Vector.fromList [])
+
+      (* Lying params.n_features=1 with coef tensor shape [10] exceeding maxFeatures=4 *)
+      val lyingCoefSt = TensorSafetensors.encode {
+        metadata = [],
+        tensors = [
+          ("coef", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [10])),
+          ("intercept", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [1]))
+        ]
+      }
+      val lyingCoefRml =
+        buildRmlBytes (
+          "{\"format\":\"rml\",\"model_type\":\"LinearRegression\",\"params\":{\"n_features\":1},\"version\":1}",
+          lyingCoefSt)
+
+      (* Half-leaf / unreachable node in .rml CART tree *)
+      val orphanTreeSt = TensorSafetensors.encode {
+        metadata = [],
+        tensors = [
+          ("tree_node_counts", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt 2]))),
+          ("tree_feature", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([2], List.map Int64.fromInt [~1, ~1]))),
+          ("tree_threshold", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([2], [0.0, 0.0]))),
+          ("tree_left_child", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([2], List.map Int64.fromInt [~1, ~1]))),
+          ("tree_right_child", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([2], List.map Int64.fromInt [~1, ~1]))),
+          ("tree_impurity", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([2], [0.0, 0.0]))),
+          ("tree_n_samples", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([2], List.map Int64.fromInt [1, 1]))),
+          ("tree_w_samples", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([2], [1.0, 1.0]))),
+          ("tree_value", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([2, 1], [0.5, 0.5])))
+        ]
+      }
+      val orphanTreeRml =
+        buildRmlBytes (
+          "{\"format\":\"rml\",\"model_type\":\"DtRegressor\",\"params\":{\"n_features\":2,\"n_nodes\":2,\"n_trees\":1},\"version\":1}",
+          orphanTreeSt)
+
+      (* Non-monotonic gbdt_cat_offsets amplification bomb *)
+      val catBombSt = TensorSafetensors.encode {
+        metadata = [],
+        tensors = [
+          ("base_score", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([1], [0.0]))),
+          ("learning_rate", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([1], [1.0]))),
+          ("gbdt_node_counts", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt 3]))),
+          ("gbdt_feature", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [0, ~1, ~1]))),
+          ("gbdt_threshold", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([3], [0.0, 0.0, 0.0]))),
+          ("gbdt_default_left", DynTensor.U8 (Tensor.fromList TensorDtype.u8 ([3], [0w1, 0w0, 0w0]))),
+          ("gbdt_left_child", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [1, ~1, ~1]))),
+          ("gbdt_right_child", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [2, ~1, ~1]))),
+          ("gbdt_gain", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([3], [1.0, 0.0, 0.0]))),
+          ("gbdt_cover", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([3], [2.0, 1.0, 1.0]))),
+          ("gbdt_value", DynTensor.F64 (Tensor.fromList TensorDtype.f64 ([3], [0.0, 1.0, 2.0]))),
+          ("gbdt_has_cat", DynTensor.U8 (Tensor.fromList TensorDtype.u8 ([3], [0w1, 0w0, 0w1]))),
+          ("gbdt_cat_offsets", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 2, 0, 2]))),
+          ("gbdt_cat_values", DynTensor.I64 (Tensor.fromList TensorDtype.i64 ([2], List.map Int64.fromInt [0, 1])))
+        ]
+      }
+      val catBombRml =
+        buildRmlBytes (
+          "{\"format\":\"rml\",\"model_type\":\"HistGbdtRegressor\",\"params\":{\"loss\":{\"kind\":\"squared_error\"},\"n_features\":2,\"n_nodes\":3,\"n_trees\":1},\"version\":1}",
+          catBombSt)
+
+      (* 2. MlXgboostJson: 1.e5 parsing, trailing garbage, duplicate keys, overlapping cat segments, Poisson underflow *)
+      fun xgbRegWithBs (bs : string) : string =
+        "{\"version\":[2,0,3],\"learner\":{\"learner_model_param\":{\"base_score\":\"" ^ bs ^
+        "\",\"num_class\":\"0\",\"num_feature\":\"2\"},\"objective\":{\"name\":\"reg:squarederror\"}," ^
+        "\"gradient_booster\":{\"name\":\"gbtree\",\"model\":{\"gbtree_model_param\":{\"num_trees\":\"1\"}," ^
+        "\"tree_info\":[0],\"trees\":[{\"tree_param\":{\"num_nodes\":\"1\"},\"left_children\":[-1],\"right_children\":[-1]," ^
+        "\"split_indices\":[0],\"split_conditions\":[0.0],\"default_left\":[0]}]}}}}"
+      val mXgb1e5 = MlXgboostJson.decodeRegressor MlError.defaultLimits (xgbRegWithBs "1.e5")
+      val xProbe2 = Tensor.fromList TensorDtype.f64 ([1, 2], [0.0, 0.0])
+      val xgbDupKey =
+        "{\"learner\":{\"learner_model_param\":{\"base_score\":\"0.5\",\"base_score\":\"1.5\",\"num_class\":\"0\",\"num_feature\":\"2\"}," ^
+        "\"objective\":{\"name\":\"reg:squarederror\"},\"gradient_booster\":{\"name\":\"gbtree\",\"model\":{" ^
+        "\"gbtree_model_param\":{\"num_trees\":\"1\"},\"trees\":[{\"tree_param\":{\"num_nodes\":\"1\"}," ^
+        "\"left_children\":[-1],\"right_children\":[-1],\"split_indices\":[0],\"split_conditions\":[0.0],\"default_left\":[0]}]}}}}"
+      val xgbOverlapCat =
+        "{\"learner\":{\"learner_model_param\":{\"base_score\":\"0.5\",\"num_class\":\"0\",\"num_feature\":\"2\"}," ^
+        "\"objective\":{\"name\":\"reg:squarederror\"},\"gradient_booster\":{\"name\":\"gbtree\",\"model\":{" ^
+        "\"gbtree_model_param\":{\"num_trees\":\"1\"},\"trees\":[{\"tree_param\":{\"num_nodes\":\"5\"}," ^
+        "\"left_children\":[1,3,-1,-1,-1],\"right_children\":[2,4,-1,-1,-1],\"split_indices\":[0,1,0,0,0]," ^
+        "\"split_conditions\":[NaN,NaN,1.0,2.0,3.0],\"default_left\":[0,0,0,0,0],\"split_type\":[1,1,0,0,0]," ^
+        "\"categories\":[0,1],\"categories_nodes\":[0,1],\"categories_segments\":[0,0],\"categories_sizes\":[2,2]}]}}}}"
+      val mPoisExtreme = MlGbdt.fromRegressorSpec {
+        baseScore = ~1000.0,
+        trees = Vector.fromList [{nodes = Vector.fromList [{
+          feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+          leftChild = ~1, rightChild = ~1, gain = 0.0, cover = 1.0, value = 1000.5
+        }]}],
+        nFeatures = 2,
+        learningRate = 1.0,
+        loss = MlGbdt.Poisson
+      }
+      val mPoisExtreme2 = MlXgboostJson.decodeRegressor MlError.defaultLimits (MlXgboostJson.encodeRegressor mPoisExtreme)
+
+      (* 3. MlLibsvm: 1.e5 parsing, strict syntax rejections, multi-chunk single long line, duplicate header, nr_sv overflow *)
+      val src1e5 = ByteSource.fromBytes (Byte.stringToBytes "1.e2 1:1.e5 2:2.\n")
+      val {x = x1e5, y = y1e5, nFeatures = nf1e5} = MlLibsvm.readSparseSource MlError.defaultLimits src1e5
+      val () = ByteSource.close src1e5
+      val longPairs = String.concatWith " " (List.tabulate (8000, fn i => Int.toString (i + 1) ^ ":1.0"))
+      val longLineSrc = ByteSource.fromBytes (Byte.stringToBytes ("1 " ^ longPairs ^ "\n"))
+      val {x = xLong, nFeatures = nfLong, ...} = MlLibsvm.readSparseSource MlError.defaultLimits longLineSrc
+      val () = ByteSource.close longLineSrc
+      val dupHdrSvc =
+        "svm_type c_svc\nsvm_type c_svc\nkernel_type linear\nnr_class 2\ntotal_sv 2\nrho 0\nlabel 0 1\nnr_sv 1 1\nSV\n1.0 1:1.0\n-1.0 1:2.0\n"
+      val overflowNrSv =
+        "svm_type c_svc\nkernel_type linear\nnr_class 2\ntotal_sv 2\nrho 0\nlabel 0 1\nnr_sv 1073741823 1073741823\nSV\n1.0 1:1.0\n-1.0 1:2.0\n"
+      val badPrecompSvc =
+        "svm_type c_svc\nkernel_type precomputed\nnr_class 2\ntotal_sv 2\nrho 0\nlabel 0 1\nnr_sv 1 1\nSV\n1.0 0:1.5\n-1.0 0:2\n"
+
+      (* 4. MlPmml: duplicate names, target collision, illegal XML char, GBDT margin collision *)
+      val {x = xReg, y = yReg, ...} = MlDataset.makeRegression {nSamples = 20, nFeatures = 2, nInformative = 2, nTargets = 1, noise = 0.1, bias = 0.0, seed = 0w1}
+      val mLr = MlLinear.fitLinearRegression {fitIntercept = true} (xReg, yReg)
+      val {x = xMoons, y = yMoons} = MlDataset.makeMoons {nSamples = 20, noise = 0.1, shuffle = true, seed = 0w1}
+      val mGbBin = MlGbdt.fitClassifier {
+        nEstimators = 2, learningRate = 0.2, maxDepth = 2,
+        growth = MlGbdt.DepthWise, splitMethod = MlGbdt.Exact,
+        minChildWeight = 1.0, minSamplesLeaf = 1,
+        regLambda = 1.0, regAlpha = 0.0, minSplitGain = 0.0,
+        subsample = 1.0, colsampleByTree = 1.0, colsampleByLevel = 1.0,
+        categoricalFeatures = [], monotonicConstraints = NONE, interactionConstraints = NONE,
+        earlyStoppingRounds = NONE, valFraction = 0.1, seed = 0w1
+      } (xMoons, yMoons)
+      val dGbCollide = MlPmml.exportGbdt {
+        featureNames = SOME (Vector.fromList ["gbdt_margin", "x1"]),
+        targetName = SOME "cls"
+      } mGbBin
+    in
+      Expect.raises ("MlPersist rejects duplicate JSON keys", isMlErr MlError.InvalidFormat,
+        fn () => MlPersist.decode MlError.defaultLimits dupKeyRml);
+      Expect.raises ("MlPersist enforces maxFeatures on coef pre-decode", isMlErr MlError.LimitExceeded,
+        fn () => MlPersist.inspectHeader (setSparseLimits (MlError.defaultLimits, 1000, 4)) lyingCoefRml);
+      Expect.raises ("MlPersist rejects unreachable CART tree nodes", isMlErr MlError.InvalidFormat,
+        fn () => MlPersist.decode MlError.defaultLimits orphanTreeRml);
+      Expect.raises ("MlPersist rejects non-monotonic gbdt_cat_offsets bomb", isMlErr MlError.InvalidFormat,
+        fn () => MlPersist.decode MlError.defaultLimits catBombRml);
+      check ("MlXgboostJson parses 1.e5 base_score exactly",
+        approx (1.0e~9, Tensor.get (MlGbdt.predictRegressor mXgb1e5 xProbe2, [0]), 100000.0));
+      Expect.raises ("MlXgboostJson rejects trailing garbage in base_score", isMlErr MlError.InvalidFormat,
+        fn () => MlXgboostJson.decodeRegressor MlError.defaultLimits (xgbRegWithBs "0.5abc"));
+      Expect.raises ("MlXgboostJson rejects SML tilde in base_score", isMlErr MlError.InvalidFormat,
+        fn () => MlXgboostJson.decodeRegressor MlError.defaultLimits (xgbRegWithBs "~0.5"));
+      Expect.raises ("MlXgboostJson rejects duplicate JSON keys", isMlErr MlError.InvalidFormat,
+        fn () => MlXgboostJson.decodeRegressor MlError.defaultLimits xgbDupKey);
+      Expect.raises ("MlXgboostJson rejects overlapping categories segments", isMlErr MlError.InvalidFormat,
+        fn () => MlXgboostJson.decodeRegressor MlError.defaultLimits xgbOverlapCat);
+      check ("MlXgboostJson Poisson extreme negative baseScore round-trips",
+        tensorApprox (1.0e~9, MlGbdt.predictRegressor mPoisExtreme xProbe2, MlGbdt.predictRegressor mPoisExtreme2 xProbe2));
+      check ("MlLibsvm parses 1.e5 and 2. accurately",
+        nf1e5 = 2 andalso approx (1.0e~9, Tensor.get (y1e5, [0]), 100.0)
+        andalso approx (1.0e~9, Tensor.get (SparseMat.toTensor x1e5, [0, 0]), 100000.0)
+        andalso approx (1.0e~9, Tensor.get (SparseMat.toTensor x1e5, [0, 1]), 2.0));
+      check ("MlLibsvm streams multi-chunk single line",
+        SparseMat.rows xLong = 1 andalso nfLong = 8000 andalso SparseMat.nnz xLong = 8000);
+      Expect.raises ("MlLibsvm rejects trailing garbage in real token", isMlErr MlError.InvalidFormat,
+        fn () => MlLibsvm.readSparseSource MlError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes "1 1:1.5abc\n")));
+      Expect.raises ("MlLibsvm rejects SML tilde in real token", isMlErr MlError.InvalidFormat,
+        fn () => MlLibsvm.readSparseSource MlError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes "1 1:~1.5\n")));
+      Expect.raises ("MlLibsvm rejects +-1.5 sign sequence", isMlErr MlError.InvalidFormat,
+        fn () => MlLibsvm.readSparseSource MlError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes "1 1:+-1.5\n")));
+      Expect.raises ("MlLibsvm rejects duplicate header key", isMlErr MlError.InvalidFormat,
+        fn () => MlLibsvm.decodeSvcModel MlError.defaultLimits dupHdrSvc);
+      Expect.raises ("MlLibsvm rejects nr_sv sum overflow without Overflow exn", isMlErr MlError.InvalidFormat,
+        fn () => MlLibsvm.decodeSvcModel MlError.defaultLimits overflowNrSv);
+      Expect.raises ("MlLibsvm rejects fractional precomputed SV index", isMlErr MlError.InvalidFormat,
+        fn () => MlLibsvm.decodeSvcModel MlError.defaultLimits badPrecompSvc);
+      Expect.raises ("MlPmml rejects duplicate featureNames", isMlErr MlError.InvalidInput,
+        fn () => MlPmml.exportLinearRegression {featureNames = SOME (Vector.fromList ["a", "a"]), targetName = NONE} mLr);
+      Expect.raises ("MlPmml rejects targetName colliding with featureName", isMlErr MlError.InvalidInput,
+        fn () => MlPmml.exportLinearRegression {featureNames = SOME (Vector.fromList ["a", "target"]), targetName = NONE} mLr);
+      Expect.raises ("MlPmml rejects illegal XML control char in featureName", isMlErr MlError.InvalidInput,
+        fn () => MlPmml.exportLinearRegression {featureNames = SOME (Vector.fromList ["a\000b", "c"]), targetName = NONE} mLr);
+      Expect.raises ("MlPmml rejects invalid UTF-8 in targetName", isMlErr MlError.InvalidInput,
+        fn () => MlPmml.exportLinearRegression {featureNames = NONE, targetName = SOME "\255"} mLr);
+      checkPmmlDoc ("Gbdt with gbdt_margin feature name", dGbCollide, "MiningModel")
+    end
+
   val tests =
     Test.describe "ml/io"
       [Test.it "persist-linear-and-preproc" testPersistLinearAndPreproc,
@@ -914,7 +1128,8 @@ struct
        Test.it "persist-file-and-bombs" testPersistFileAndBombs,
        Test.it "xgboost-json" testXgboostJson,
        Test.it "libsvm-sparse-and-models" testLibsvmSparseAndModels,
-       Test.it "pmml-exports" testPmmlExports]
+       Test.it "pmml-exports" testPmmlExports,
+       Test.it "hardening-regressions" testHardeningRegressions]
 end
 
 structure MlIoTestsMain =

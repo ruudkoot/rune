@@ -66,11 +66,14 @@ struct
         let
           val id = !len
         in
-          ensureById (byId, id + 1);
-          Array.update (!byId, id, SOME k);
-          len := id + 1;
-          Table.insert (byKey, k, id);
-          id
+          if id >= Array.maxLen then
+            raise Size
+          else
+            (ensureById (byId, id + 1);
+             Table.insert (byKey, k, id);
+             Array.update (!byId, id, SOME k);
+             len := id + 1;
+             id)
         end
 
   fun toVector ({byId, len, ...} : table) =

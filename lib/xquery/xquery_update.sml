@@ -7,6 +7,16 @@ structure XQueryUpdate =
 struct
   open XQueryAst
 
+  structure NodeMap = OrdMapFn (struct
+    type ord_key = Xdm.node
+    val compare = Xdm.compareOrder
+  end)
+
+  structure QNameMap = OrdMapFn (struct
+    type ord_key = XmlName.qname
+    val compare = XmlName.compareExpanded
+  end)
+
   (* ---- Static expression classification (XUF 3.0 section 2.2) ---- *)
 
   datatype expr_cat =
@@ -110,18 +120,29 @@ struct
           | EUnaryLookup (LKExpr k) => (reqSimp k "unary lookup key"; CatSimple)
           | EUnaryLookup _ => CatSimple
           | EArrow {base, target, args} =>
-              (reqSimp base "arrow base";
-               (case target of ArrowExpr te => reqSimp te "arrow target" | _ => ());
-               List.app (fn ArgExpr a => reqSimp a "arrow argument" | ArgPlaceholder => ()) args;
-               case target of
-                 ArrowQName q =>
-                   if isUpdatingFn (q, List.length args + 1) then CatUpdating else CatSimple
-               | _ => CatSimple)
+              let
+                val isPartial = List.exists (fn ArgPlaceholder => true | ArgExpr _ => false) args
+              in
+                reqSimp base "arrow base";
+                (case target of ArrowExpr te => reqSimp te "arrow target" | _ => ());
+                List.app (fn ArgExpr a => reqSimp a "arrow argument" | ArgPlaceholder => ()) args;
+                if isPartial then CatSimple
+                else
+                  case target of
+                    ArrowQName q =>
+                      if isUpdatingFn (q, List.length args + 1) then CatUpdating else CatSimple
+                  | _ => CatSimple
+              end
           | ECall {name, args} =>
-              (List.app (fn ArgExpr a => reqSimp a "function argument" | ArgPlaceholder => ()) args;
-               if isFnErrorCall name then CatVacuous
-               else if isUpdatingFn (name, List.length args) then CatUpdating
-               else CatSimple)
+              let
+                val isPartial = List.exists (fn ArgPlaceholder => true | ArgExpr _ => false) args
+              in
+                List.app (fn ArgExpr a => reqSimp a "function argument" | ArgPlaceholder => ()) args;
+                if isPartial then CatSimple
+                else if isFnErrorCall name then CatVacuous
+                else if isUpdatingFn (name, List.length args) then CatUpdating
+                else CatSimple
+              end
           | ENamedFuncRef _ => CatSimple
           | EInlineFunc {annotations, body, ...} =>
               let
@@ -148,8 +169,9 @@ struct
           | ECompCtor cc => (checkCompCtor spOpt cc; CatSimple)
           | EStringCtor parts =>
               (List.app (fn StrCtorInterp (SOME a) => reqSimp a "string constructor" | _ => ()) parts; CatSimple)
-          | EFTContains {source, ignore, ...} =>
+          | EFTContains {source, selection, ignore} =>
               (reqSimp source "contains text source";
+               checkFTSelection spOpt selection;
                (case ignore of SOME ig => reqSimp ig "without content" | NONE => ());
                CatSimple)
           | EUpdate upd =>
@@ -174,6 +196,36 @@ struct
                     requireUpdatingOrVacuous (go spOpt modify, "modify clause of transform with", spOpt);
                     CatSimple))
         end
+
+      and checkFTRange spOpt r =
+        case r of
+          FTExactly e => requireSimple (go spOpt e, "full-text range", spOpt)
+        | FTAtLeast e => requireSimple (go spOpt e, "full-text range", spOpt)
+        | FTAtMost e => requireSimple (go spOpt e, "full-text range", spOpt)
+        | FTFromTo (a, b) =>
+            (requireSimple (go spOpt a, "full-text range", spOpt);
+             requireSimple (go spOpt b, "full-text range", spOpt))
+
+      and checkFTSelection spOpt sel =
+        case sel of
+          FTOr ss => List.app (checkFTSelection spOpt) ss
+        | FTAnd ss => List.app (checkFTSelection spOpt) ss
+        | FTMildNot (a, b) => (checkFTSelection spOpt a; checkFTSelection spOpt b)
+        | FTNot a => checkFTSelection spOpt a
+        | FTPosFilter {inner, filters} =>
+            (checkFTSelection spOpt inner;
+             List.app (fn FTWindow {size, ...} => requireSimple (go spOpt size, "full-text window size", spOpt)
+                        | FTDistance {range, ...} => checkFTRange spOpt range
+                        | _ => ()) filters)
+        | FTPrimary {body, weight, options} =>
+            ((case body of
+                FTGroup inner => checkFTSelection spOpt inner
+              | FTWords {expr, times, ...} =>
+                  (requireSimple (go spOpt expr, "full-text words", spOpt);
+                   case times of SOME r => checkFTRange spOpt r | NONE => ()));
+             (case weight of SOME w => requireSimple (go spOpt w, "full-text weight", spOpt) | NONE => ());
+             List.app (fn FTThesaurus (FTThesaurusUri {levels = SOME r, ...}) => checkFTRange spOpt r
+                        | _ => ()) options)
 
       and checkDirElem spOpt ({attrs, content, ...} : dir_elem) =
         (List.app (fn a =>
@@ -273,53 +325,52 @@ struct
 
   fun validatePulConflicts (p : pul) : unit =
     let
-      fun hasDup (nodes : Xdm.node list) : bool =
-        let
-          fun loop [] = false
-            | loop (x :: xs) = List.exists (fn y => Xdm.sameNode (x, y)) xs orelse loop xs
-        in loop nodes end
-
-      val renames = List.mapPartial (fn PRename {target, ...} => SOME target | _ => NONE) p
-      val repNodes = List.mapPartial (fn PReplaceNode {target, ...} => SOME target | _ => NONE) p
-      val repVals = List.mapPartial (fn PReplaceValue {target, ...} => SOME target
-                                      | PReplaceElemContent {target, ...} => SOME target
-                                      | _ => NONE) p
+      fun step (pr, (renM, repNodeM, repValM)) =
+        case pr of
+          PRename {target, ...} =>
+            if NodeMap.member (renM, target) then
+              fail ("XUDY0015", "Multiple rename primitives target the same node", NONE)
+            else (NodeMap.insert (renM, target, ()), repNodeM, repValM)
+        | PReplaceNode {target, ...} =>
+            if NodeMap.member (repNodeM, target) then
+              fail ("XUDY0016", "Multiple replace node primitives target the same node", NONE)
+            else (renM, NodeMap.insert (repNodeM, target, ()), repValM)
+        | PReplaceValue {target, ...} =>
+            if NodeMap.member (repValM, target) then
+              fail ("XUDY0017", "Multiple replace value of node primitives target the same node", NONE)
+            else (renM, repNodeM, NodeMap.insert (repValM, target, ()))
+        | PReplaceElemContent {target, ...} =>
+            if NodeMap.member (repValM, target) then
+              fail ("XUDY0017", "Multiple replace value of node primitives target the same node", NONE)
+            else (renM, repNodeM, NodeMap.insert (repValM, target, ()))
+        | _ => (renM, repNodeM, repValM)
+      val _ = List.foldl step (NodeMap.empty, NodeMap.empty, NodeMap.empty) p
     in
-      if hasDup renames then
-        fail ("XUDY0015", "Multiple rename primitives target the same node", NONE)
-      else if hasDup repNodes then
-        fail ("XUDY0016", "Multiple replace node primitives target the same node", NONE)
-      else if hasDup repVals then
-        fail ("XUDY0017", "Multiple replace value of node primitives target the same node", NONE)
-      else ()
+      ()
     end
 
   (* ---- Functional immutable section 3.2.2 applyUpdates ---- *)
 
   fun checkUniqueAttrs (attrs : Xdm.node list) : unit =
     let
-      fun loop [] = ()
-        | loop (a :: rest) =
-            let
-              val q1 =
-                case Xdm.nodeName a of
-                  SOME q => q
-                | NONE => fail ("XUDY0021", "Attribute node has no name", NONE)
-              val dup =
-                List.exists (fn b =>
-                  case Xdm.nodeName b of
-                    SOME q2 => XmlName.equalExpanded (q1, q2)
-                  | NONE => false) rest
-            in
-              if dup then
-                fail ("XUDY0021", "Duplicate attribute '" ^ XmlName.qualifiedName q1 ^ "' after updates", NONE)
-              else loop rest
-            end
+      fun step (a, seen) =
+        let
+          val q1 =
+            case Xdm.nodeName a of
+              SOME q => q
+            | NONE => fail ("XUDY0021", "Attribute node has no name", NONE)
+        in
+          if QNameMap.member (seen, q1) then
+            fail ("XUDY0021", "Duplicate attribute '" ^ XmlName.qualifiedName q1 ^ "' after updates", NONE)
+          else QNameMap.insert (seen, q1, ())
+        end
+      val _ = List.foldl step QNameMap.empty attrs
     in
-      loop attrs
+      ()
     end
 
-  fun fixupNamespaces (elemName : XmlName.qname, attrs : Xdm.node list, origNs : (string option * string) list) : (string option * string) list =
+  fun fixupNamespaces (elemName : XmlName.qname, attrs : Xdm.node list, origNs : (string option * string) list)
+      : Xdm.node list * (string option * string) list =
     let
       fun bind (pOpt, uri, env) =
         case List.find (fn (p, _) => p = pOpt) env of
@@ -330,6 +381,19 @@ struct
               if pOpt = NONE then (NONE, uri) :: List.filter (fn (p, _) => p <> NONE) env
               else fail ("XUDY0024", "Conflicting namespace binding for prefix '" ^ Option.valOf pOpt ^ "'", NONE)
         | NONE => (pOpt, uri) :: env
+
+      fun freshPrefix (uri : string, env : (string option * string) list) : string =
+        case List.find (fn (SOME _, u) => u = uri | _ => false) env of
+          SOME (SOME p, _) => p
+        | _ =>
+            let
+              fun tryIdx i =
+                let val cand = "ns" ^ Int.toString i
+                in
+                  if List.exists (fn (SOME p, _) => p = cand | _ => false) env then tryIdx (i + 1)
+                  else cand
+                end
+            in tryIdx 0 end
 
       val ns0 =
         List.filter (fn (SOME "xml", _) => false | _ => true) origNs
@@ -343,177 +407,273 @@ struct
             else ns0
         | (SOME _, NONE) => ns0
 
-      val ns2 =
-        List.foldl (fn (a, acc) =>
+      val (fixedAttrsRev, ns2) =
+        List.foldl (fn (a, (aAcc, envAcc)) =>
           case Xdm.nodeName a of
             SOME q =>
               (case (#prefix q, #uri q) of
-                 (SOME "xml", _) => acc
-               | (SOME p, SOME u) => bind (SOME p, u, acc)
-               | _ => acc)
-          | NONE => acc) ns1 attrs
+                 (SOME "xml", _) => (a :: aAcc, envAcc)
+               | (SOME p, SOME u) => (a :: aAcc, bind (SOME p, u, envAcc))
+               | (NONE, SOME u) =>
+                   let
+                     val p = freshPrefix (u, envAcc)
+                     val q' = {uri = SOME u, localName = #localName q, prefix = SOME p}
+                     val a' = Xdm.makeAttribute {name = q', value = Xdm.stringValue a}
+                   in (a' :: aAcc, bind (SOME p, u, envAcc)) end
+               | _ => (a :: aAcc, envAcc))
+          | NONE => (a :: aAcc, envAcc)) ([], ns1) attrs
     in
-      ns2
+      (List.rev fixedAttrsRev, ns2)
     end
+
+  type node_ops = {
+    rename : XmlName.qname option,
+    replaceVal : string option,
+    replaceElemContent : string option option,
+    replaceNode : Xdm.node list option,
+    deleted : bool,
+    insBeforeRev : Xdm.node list list,
+    insAfterRev : Xdm.node list list,
+    insFirstRev : Xdm.node list list,
+    insIntoRev : Xdm.node list list,
+    insLastRev : Xdm.node list list,
+    insAttrsRev : Xdm.node list list
+  }
+
+  val emptyNodeOps : node_ops = {
+    rename = NONE,
+    replaceVal = NONE,
+    replaceElemContent = NONE,
+    replaceNode = NONE,
+    deleted = false,
+    insBeforeRev = [],
+    insAfterRev = [],
+    insFirstRev = [],
+    insIntoRev = [],
+    insLastRev = [],
+    insAttrsRev = []
+  }
 
   fun applyUpdates (schemaOpt : Xsd.schema option) (p : pul) (rootNode : Xdm.node) : Xdm.node =
     let
       val () = validatePulConflicts p
       val targetTree = Xdm.treeId rootNode
-      val rel = List.filter (fn pr => Xdm.treeId (primTarget pr) = targetTree) p
 
-      fun findRename n =
-        case List.find (fn PRename {target, ...} => Xdm.sameNode (target, n) | _ => false) rel of
-          SOME (PRename {newName, ...}) => SOME newName
-        | _ => NONE
+      fun addPrim (pr : upd_prim, tbl : node_ops NodeMap.map) : node_ops NodeMap.map =
+        let
+          val tgt = primTarget pr
+        in
+          if Xdm.treeId tgt <> targetTree then tbl
+          else
+            let
+              val cur = Option.getOpt (NodeMap.find (tbl, tgt), emptyNodeOps)
+              val next : node_ops =
+                case pr of
+                  PRename {newName, ...} =>
+                    {rename = SOME newName, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PReplaceValue {value, ...} =>
+                    {rename = #rename cur, replaceVal = SOME value, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PReplaceElemContent {textOpt, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = SOME textOpt,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PReplaceNode {replacement, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = SOME replacement, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PDelete _ =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = true, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PInsertBefore {content, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = content :: #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PInsertAfter {content, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = content :: #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PInsertFirst {content, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = content :: #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PInsertInto {content, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = content :: #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PInsertLast {content, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = content :: #insLastRev cur, insAttrsRev = #insAttrsRev cur}
+                | PInsertAttrs {attrs, ...} =>
+                    {rename = #rename cur, replaceVal = #replaceVal cur, replaceElemContent = #replaceElemContent cur,
+                     replaceNode = #replaceNode cur, deleted = #deleted cur, insBeforeRev = #insBeforeRev cur,
+                     insAfterRev = #insAfterRev cur, insFirstRev = #insFirstRev cur, insIntoRev = #insIntoRev cur,
+                     insLastRev = #insLastRev cur, insAttrsRev = attrs :: #insAttrsRev cur}
+            in
+              NodeMap.insert (tbl, tgt, next)
+            end
+        end
 
-      fun findReplaceVal n =
-        case List.find (fn PReplaceValue {target, ...} => Xdm.sameNode (target, n) | _ => false) rel of
-          SOME (PReplaceValue {value, ...}) => SOME value
-        | _ => NONE
+      val opsMap = List.foldl addPrim NodeMap.empty p
 
-      fun findReplaceElemContent n =
-        case List.find (fn PReplaceElemContent {target, ...} => Xdm.sameNode (target, n) | _ => false) rel of
-          SOME (PReplaceElemContent {textOpt, ...}) => SOME textOpt
-        | _ => NONE
-
-      fun findReplaceNode n =
-        case List.find (fn PReplaceNode {target, ...} => Xdm.sameNode (target, n) | _ => false) rel of
-          SOME (PReplaceNode {replacement, ...}) => SOME replacement
-        | _ => NONE
-
-      fun isDeleted n =
-        List.exists (fn PDelete {target} => Xdm.sameNode (target, n) | _ => false) rel
-
-      fun collectNodes pred =
-        List.concat (List.mapPartial pred rel)
-
-      fun insertsBefore n =
-        collectNodes (fn PInsertBefore {target, content} => if Xdm.sameNode (target, n) then SOME content else NONE | _ => NONE)
-
-      fun insertsAfter n =
-        collectNodes (fn PInsertAfter {target, content} => if Xdm.sameNode (target, n) then SOME content else NONE | _ => NONE)
-
-      fun insertsFirst n =
-        collectNodes (fn PInsertFirst {target, content} => if Xdm.sameNode (target, n) then SOME content else NONE | _ => NONE)
-
-      fun insertsInto n =
-        collectNodes (fn PInsertInto {target, content} => if Xdm.sameNode (target, n) then SOME content else NONE | _ => NONE)
-
-      fun insertsLast n =
-        collectNodes (fn PInsertLast {target, content} => if Xdm.sameNode (target, n) then SOME content else NONE | _ => NONE)
-
-      fun insertsAttrs n =
-        collectNodes (fn PInsertAttrs {target, attrs} => if Xdm.sameNode (target, n) then SOME attrs else NONE | _ => NONE)
-
+      fun opsOf n = Option.getOpt (NodeMap.find (opsMap, n), emptyNodeOps)
+      fun flattenRev chunks = List.concat (List.rev chunks)
       fun copyAll ns = List.map Xdm.copySubtree ns
 
+      fun ensureAllAttrs (ns : Xdm.node list) : unit =
+        List.app (fn nd =>
+          if Xdm.nodeKind nd <> Xdm.AttributeNode then
+            fail ("XUTY0011", "Expected attribute node in attribute update", NONE)
+          else ()) ns
+
+      fun ensureAllContent (ns : Xdm.node list, forDoc : bool) : unit =
+        List.app (fn nd =>
+          case Xdm.nodeKind nd of
+            Xdm.AttributeNode =>
+              fail (if forDoc then "XUTY0022" else "XUTY0010", "Attribute node cannot be used as child content", NONE)
+          | Xdm.NamespaceNode =>
+              fail ("XUTY0010", "Namespace node cannot be used as child content", NONE)
+          | _ => ()) ns
+
       fun rebuildAttr (a : Xdm.node) : Xdm.node list =
-        if isDeleted a then []
-        else
-          case findReplaceNode a of
-            SOME reps => copyAll reps
+        let val ops = opsOf a
+        in
+          (* XUF 3.0 section 3.2.2: Phase 4 (replaceNode) precedes Phase 5 (delete) *)
+          case #replaceNode ops of
+            SOME reps => (ensureAllAttrs reps; copyAll reps)
           | NONE =>
-              let
-                val origName =
-                  case Xdm.nodeName a of
-                    SOME q => q
-                  | NONE => {uri = NONE, localName = "", prefix = NONE}
-                val nm = Option.getOpt (findRename a, origName)
-                val v = Option.getOpt (findReplaceVal a, Xdm.stringValue a)
-              in
-                [Xdm.makeAttribute {name = nm, value = v}]
-              end
+              if #deleted ops then []
+              else
+                let
+                  val origName =
+                    case Xdm.nodeName a of
+                      SOME q => q
+                    | NONE => {uri = NONE, localName = "", prefix = NONE}
+                  val nm = Option.getOpt (#rename ops, origName)
+                  val v = Option.getOpt (#replaceVal ops, Xdm.stringValue a)
+                in
+                  [Xdm.makeAttribute {name = nm, value = v}]
+                end
+        end
 
       fun rebuildChild (c : Xdm.node) : Xdm.node list =
         let
-          val bef = copyAll (insertsBefore c)
-          val aft = copyAll (insertsAfter c)
+          val ops = opsOf c
+          val bef = copyAll (flattenRev (#insBeforeRev ops))
+          val aft = copyAll (flattenRev (#insAfterRev ops))
           val mid =
-            if isDeleted c then []
-            else
-              case findReplaceNode c of
-                SOME reps => copyAll reps
-              | NONE => [rebuildNode c]
+            (* XUF 3.0 section 3.2.2: Phase 4 (replaceNode) precedes Phase 5 (delete) *)
+            case #replaceNode ops of
+              SOME reps => copyAll reps
+            | NONE =>
+                if #deleted ops then []
+                else [rebuildNode c]
         in
           bef @ mid @ aft
         end
 
       and rebuildNode (n : Xdm.node) : Xdm.node =
-        case Xdm.nodeKind n of
-          Xdm.DocumentNode =>
-            let
-              val kids =
-                copyAll (insertsFirst n) @
-                List.concat (List.map rebuildChild (Xdm.children n)) @
-                copyAll (insertsInto n) @
-                copyAll (insertsLast n)
-            in
-              Xdm.makeDocument {baseUri = Xdm.baseUri n, children = kids}
-            end
-        | Xdm.ElementNode =>
-            let
-              val origName = Option.valOf (Xdm.nodeName n)
-              val nm = Option.getOpt (findRename n, origName)
-              val origAttrs = List.concat (List.map rebuildAttr (Xdm.attributes n))
-              val addedAttrs = copyAll (insertsAttrs n)
-              val allAttrs = origAttrs @ addedAttrs
-              val () = checkUniqueAttrs allAttrs
-              val fixedNs = fixupNamespaces (nm, allAttrs, Xdm.namespaces n)
-              val kids =
-                case findReplaceElemContent n of
-                  SOME NONE => []
-                | SOME (SOME txt) => if txt = "" then [] else [Xdm.makeText txt]
-                | NONE =>
-                    copyAll (insertsFirst n) @
-                    List.concat (List.map rebuildChild (Xdm.children n)) @
-                    copyAll (insertsInto n) @
-                    copyAll (insertsLast n)
-            in
-              Xdm.makeElement {
-                name = nm,
-                attributes = allAttrs,
-                namespaces = fixedNs,
-                children = kids,
-                baseUri = Xdm.baseUri n
-              }
-            end
-        | Xdm.AttributeNode =>
-            let
-              val origName = Option.valOf (Xdm.nodeName n)
-              val nm = Option.getOpt (findRename n, origName)
-              val v = Option.getOpt (findReplaceVal n, Xdm.stringValue n)
-            in
-              Xdm.makeAttribute {name = nm, value = v}
-            end
-        | Xdm.TextNode =>
-            Xdm.makeText (Option.getOpt (findReplaceVal n, Xdm.stringValue n))
-        | Xdm.CommentNode =>
-            let
-              val v = Option.getOpt (findReplaceVal n, Xdm.stringValue n)
-              val () =
-                if String.isSubstring "--" v orelse (size v > 0 andalso String.sub (v, size v - 1) = #"-") then
-                  fail ("XQDY0072", "Invalid comment content after replace value", NONE)
-                else ()
-            in
-              Xdm.makeComment v
-            end
-        | Xdm.PINode =>
-            let
-              val origTgt = Option.getOpt (Xdm.piTarget n, "")
-              val tgt = case findRename n of SOME q => #localName q | NONE => origTgt
-              val v = Option.getOpt (findReplaceVal n, Xdm.stringValue n)
-              val () =
-                if String.isSubstring "?>" v then
-                  fail ("XQDY0026", "Invalid processing-instruction content containing '?>'", NONE)
-                else ()
-            in
-              Xdm.makePI {target = tgt, data = v}
-            end
-        | Xdm.NamespaceNode => Xdm.copySubtree n
+        let val ops = opsOf n
+        in
+          case Xdm.nodeKind n of
+            Xdm.DocumentNode =>
+              let
+                val kids =
+                  copyAll (flattenRev (#insFirstRev ops)) @
+                  List.concat (List.map rebuildChild (Xdm.children n)) @
+                  copyAll (flattenRev (#insIntoRev ops)) @
+                  copyAll (flattenRev (#insLastRev ops))
+                val () = ensureAllContent (kids, true)
+              in
+                Xdm.makeDocument {baseUri = Xdm.baseUri n, children = kids}
+              end
+          | Xdm.ElementNode =>
+              let
+                val origName = Option.valOf (Xdm.nodeName n)
+                val nm = Option.getOpt (#rename ops, origName)
+                val origAttrs = List.concat (List.map rebuildAttr (Xdm.attributes n))
+                val addedAttrs = copyAll (flattenRev (#insAttrsRev ops))
+                val () = ensureAllAttrs addedAttrs
+                val allAttrs0 = origAttrs @ addedAttrs
+                val () = checkUniqueAttrs allAttrs0
+                val (allAttrs, fixedNs) = fixupNamespaces (nm, allAttrs0, Xdm.namespaces n)
+                val kids =
+                  case #replaceElemContent ops of
+                    SOME NONE => []
+                  | SOME (SOME txt) => if txt = "" then [] else [Xdm.makeText txt]
+                  | NONE =>
+                      copyAll (flattenRev (#insFirstRev ops)) @
+                      List.concat (List.map rebuildChild (Xdm.children n)) @
+                      copyAll (flattenRev (#insIntoRev ops)) @
+                      copyAll (flattenRev (#insLastRev ops))
+                val () = ensureAllContent (kids, false)
+              in
+                Xdm.makeElement {
+                  name = nm,
+                  attributes = allAttrs,
+                  namespaces = fixedNs,
+                  children = kids,
+                  baseUri = Xdm.baseUri n
+                }
+              end
+          | Xdm.AttributeNode =>
+              let
+                val origName = Option.valOf (Xdm.nodeName n)
+                val nm = Option.getOpt (#rename ops, origName)
+                val v = Option.getOpt (#replaceVal ops, Xdm.stringValue n)
+              in
+                Xdm.makeAttribute {name = nm, value = v}
+              end
+          | Xdm.TextNode =>
+              Xdm.makeText (Option.getOpt (#replaceVal ops, Xdm.stringValue n))
+          | Xdm.CommentNode =>
+              let
+                val v = Option.getOpt (#replaceVal ops, Xdm.stringValue n)
+                val () =
+                  if String.isSubstring "--" v orelse (size v > 0 andalso String.sub (v, size v - 1) = #"-") then
+                    fail ("XQDY0072", "Invalid comment content after replace value", NONE)
+                  else ()
+              in
+                Xdm.makeComment v
+              end
+          | Xdm.PINode =>
+              let
+                val origTgt = Option.getOpt (Xdm.piTarget n, "")
+                val tgt =
+                  case #rename ops of
+                    SOME q =>
+                      if #uri q <> NONE orelse #prefix q <> NONE orelse not (XmlName.isNCName (#localName q)) orelse Ascii.eqIgnoreCase (#localName q, "xml") then
+                        fail ("XQDY0064", "Invalid processing-instruction rename target", NONE)
+                      else #localName q
+                  | NONE => origTgt
+                val v = Option.getOpt (#replaceVal ops, Xdm.stringValue n)
+                val () =
+                  if String.isSubstring "?>" v then
+                    fail ("XQDY0026", "Invalid processing-instruction content containing '?>'", NONE)
+                  else ()
+              in
+                Xdm.makePI {target = tgt, data = v}
+              end
+          | Xdm.NamespaceNode => Xdm.copySubtree n
+        end
 
       val rebuilt =
-        case findReplaceNode rootNode of
+        case #replaceNode (opsOf rootNode) of
           SOME [single] => Xdm.copySubtree single
         | SOME _ => fail ("XUDY0009", "Cannot replace root node with multiple or zero nodes", NONE)
         | NONE => rebuildNode rootNode

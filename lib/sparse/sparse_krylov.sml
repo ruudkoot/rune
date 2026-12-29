@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure LO = LinearOp
   structure S = SparseStorage
 
@@ -524,8 +525,10 @@ struct
                             val (pq, _) = vDotC (isCpx, n, p, q)
                           in
                             if not (Real.isFinite pq) then mkResult (c, x, rNorm, iter, NonFinite, hist)
-                            else if pq <= 1.0e~300 * rho andalso pq <= 0.0 then
+                            else if pq <= 0.0 then
                               mkResult (c, x, rNorm, iter, Breakdown "non-positive p^H A p", hist)
+                            else if not (Real.isFinite (rho / pq)) then
+                              mkResult (c, x, rNorm, iter, Breakdown "zero p^H A p", hist)
                             else
                               let
                                 val alpha = rho / pq
@@ -548,6 +551,7 @@ struct
                                   in
                                     if not okT then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
                                     else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
+                                    else if nextIt >= maxIt then mkResult (c, x, rTrue, nextIt, MaxIterReached, hist')
                                     else
                                       let val (zNext, okZ) = (#applyM c) rt
                                       in
@@ -563,6 +567,8 @@ struct
                                           end
                                       end
                                   end
+                                else if nextIt >= maxIt then
+                                  mkResult (c, x, rn, nextIt, MaxIterReached, hist')
                                 else
                                   let val (zNext, okZ) = (#applyM c) rNext
                                   in
@@ -817,9 +823,12 @@ struct
                                     else
                                       let val (bNextSq, _) = vDotC (isCpx, n, r2B, zNext)
                                       in
-                                        if not (Real.isFinite bNextSq) orelse bNextSq < 0.0 then
+                                        if not (Real.isFinite bNextSq) then
                                           let val (_, rn, _) = computeResidual (c, xLB)
                                           in mkResult (c, xLB, rn, iter, NonFinite, !histB) end
+                                        else if bNextSq < 0.0 then
+                                          let val (_, rn, _) = computeResidual (c, xLB)
+                                          in mkResult (c, xLB, rn, iter, Breakdown "non-SPD preconditioner in symmlq", !histB) end
                                         else
                                           let
                                             val betaNext = Math.sqrt bNextSq
@@ -850,39 +859,46 @@ struct
                                             else
                                               let
                                                 val (cs, sn, gamma) = symOrtho (!gbarB, bCur)
-                                                val delta = cs * (!dbarB) + sn * alpha
-                                                val gbarNew = sn * (!dbarB) - cs * alpha
-                                                val eps = sn * betaNext
-                                                val dbarNew = ~cs * betaNext
-                                                val zVal = (!rhs1) / gamma
-                                                val () = vAxpyC (isCpx, n, zVal * cs, 0.0, wBarB, xLB)
-                                                val () = vAxpyC (isCpx, n, zVal * sn, 0.0, v, xLB)
-                                                val wTmp = vClone (wBarB, len)
-                                                val () = vScaleC (isCpx, n, sn, 0.0, wTmp)
-                                                val () = vAxpyC (isCpx, n, ~cs, 0.0, v, wTmp)
-                                                val () = vCopy (wTmp, wBarB, len)
-                                                val () = gbarB := gbarNew
-                                                val () = dbarB := dbarNew
-                                                val () = rhs1 := !rhs2 - delta * zVal
-                                                val () = rhs2 := ~(eps * zVal)
-                                                val xc = vClone (xLB, len)
-                                                val () =
-                                                  if Real.abs gbarNew > 1.0e~300 then
-                                                    vAxpyC (isCpx, n, (!rhs1) / gbarNew, 0.0, wBarB, xc)
-                                                  else ()
-                                                val (_, rnL, okL) = computeResidual (c, xLB)
-                                                val (_, rnC, okC) = computeResidual (c, xc)
-                                                val (bestX, bestR, okB) =
-                                                  if okC andalso (not okL orelse rnC <= rnL) then (xc, rnC, okC)
-                                                  else (xLB, rnL, okL)
-                                                val () = notify opts (nextIt, bestR)
-                                                val () = histB := bestR :: !histB
                                               in
-                                                if not okB then mkResult (c, bestX, bestR, nextIt, NonFinite, !histB)
-                                                else if bestR <= #tol c then mkResult (c, bestX, bestR, nextIt, Converged, !histB)
-                                                else if betaNext <= 1.0e~300 then
-                                                  mkResult (c, bestX, bestR, nextIt, Breakdown "exact breakdown in symmlq", !histB)
-                                                else runLoop nextIt
+                                                if gamma <= 1.0e~300 then
+                                                  let val (_, rn, _) = computeResidual (c, xLB)
+                                                  in mkResult (c, xLB, rn, nextIt, Breakdown "singular tridiagonal in symmlq", !histB) end
+                                                else
+                                                  let
+                                                    val delta = cs * (!dbarB) + sn * alpha
+                                                    val gbarNew = sn * (!dbarB) - cs * alpha
+                                                    val eps = sn * betaNext
+                                                    val dbarNew = ~cs * betaNext
+                                                    val zVal = (!rhs1) / gamma
+                                                    val () = vAxpyC (isCpx, n, zVal * cs, 0.0, wBarB, xLB)
+                                                    val () = vAxpyC (isCpx, n, zVal * sn, 0.0, v, xLB)
+                                                    val wTmp = vClone (wBarB, len)
+                                                    val () = vScaleC (isCpx, n, sn, 0.0, wTmp)
+                                                    val () = vAxpyC (isCpx, n, ~cs, 0.0, v, wTmp)
+                                                    val () = vCopy (wTmp, wBarB, len)
+                                                    val () = gbarB := gbarNew
+                                                    val () = dbarB := dbarNew
+                                                    val () = rhs1 := !rhs2 - delta * zVal
+                                                    val () = rhs2 := ~(eps * zVal)
+                                                    val xc = vClone (xLB, len)
+                                                    val () =
+                                                      if Real.abs gbarNew > 1.0e~300 then
+                                                        vAxpyC (isCpx, n, (!rhs1) / gbarNew, 0.0, wBarB, xc)
+                                                      else ()
+                                                    val (_, rnL, okL) = computeResidual (c, xLB)
+                                                    val (_, rnC, okC) = computeResidual (c, xc)
+                                                    val (bestX, bestR, okB) =
+                                                      if okC andalso (not okL orelse rnC <= rnL) then (xc, rnC, okC)
+                                                      else (xLB, rnL, okL)
+                                                    val () = notify opts (nextIt, bestR)
+                                                    val () = histB := bestR :: !histB
+                                                  in
+                                                    if not okB then mkResult (c, bestX, bestR, nextIt, NonFinite, !histB)
+                                                    else if bestR <= #tol c then mkResult (c, bestX, bestR, nextIt, Converged, !histB)
+                                                    else if betaNext <= 1.0e~300 then
+                                                      mkResult (c, bestX, bestR, nextIt, Breakdown "exact breakdown in symmlq", !histB)
+                                                    else runLoop nextIt
+                                                  end
                                               end
                                           end
                                       end
@@ -970,6 +986,23 @@ struct
           else if maxIt = 0 then mkResult (c, x, r0Norm, 0, MaxIterReached, [r0Norm])
           else
             let
+              val mCap = Int.min (mBase, maxIt)
+              val _ =
+                if isCpx then S.validateDenseBytes L.default D.c128 (Int.max (n, mCap + outerK + 1), mCap + outerK + 1)
+                else S.validateDenseBytes L.default D.f64 (Int.max (n, mCap + outerK + 1), mCap + outerK + 1)
+              val (tolLeft, okLeftInit) =
+                if rightSide then (#tol c, true)
+                else
+                  let val (mb, okMb) = (#applyM c) (#bArr c)
+                  in
+                    if not okMb then (#tol c, false)
+                    else
+                      let val mbNorm = vNorm2 (mb, len)
+                      in
+                        if not (Real.isFinite mbNorm) then (#tol c, false)
+                        else (Real.max (#rtol opts * mbNorm, #atol opts), true)
+                      end
+                  end
               val errVecs = ref ([] : RealArray.array list)
               val hist = ref [r0Norm]
               val totalIters = ref 0
@@ -1042,7 +1075,7 @@ struct
                                 val () = RealArray.update (gRe, 0, beta)
                                 val tolWork =
                                   if rightSide then #tol c
-                                  else Real.max (#rtol opts * beta, #atol opts)
+                                  else tolLeft
 
                                 fun applyGivens (k : int) : unit =
                                   let
@@ -1251,7 +1284,8 @@ struct
                       end
                   end
             in
-              outerCycle ()
+              if not okLeftInit then mkResult (c, x, r0Norm, 0, NonFinite, !hist)
+              else outerCycle ()
             end
         end
     end
@@ -1349,20 +1383,8 @@ struct
                                             val () = vAxpyC (isCpx, n, ~aR, ~aI, v, s)
                                             val sNorm = vNorm2 (s, len)
                                             val nextIt = iter + 1
-                                          in
-                                            if sNorm <= #tol c then
-                                              let
-                                                val () = vAxpyC (isCpx, n, aR, aI, pHat, x)
-                                                val (_, rTrue, okT) = computeResidual (c, x)
-                                                val () = notify opts (nextIt, rTrue)
-                                                val hist' = rTrue :: hist
-                                              in
-                                                if not okT then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                                else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
-                                                else mkResult (c, x, rTrue, nextIt, Converged, hist')
-                                              end
-                                            else
-                                              let val (sHat, okSH) = (#applyM c) s
+                                            fun continueSecondHalf (sCur : RealArray.array) =
+                                              let val (sHat, okSH) = (#applyM c) sCur
                                               in
                                                 if not okSH then
                                                   let val (_, rn, _) = computeResidual (c, x)
@@ -1375,7 +1397,7 @@ struct
                                                       in mkResult (c, x, rn, iter, NonFinite, hist) end
                                                     else
                                                       let
-                                                        val (ttR, ttI) = vDotC (isCpx, n, t, t)
+                                                        val (ttR, _) = vDotC (isCpx, n, t, t)
                                                       in
                                                         if not (Real.isFinite ttR) then
                                                           let val (_, rn, _) = computeResidual (c, x)
@@ -1392,12 +1414,12 @@ struct
                                                           end
                                                         else
                                                           let
-                                                            val (tsR, tsI) = vDotC (isCpx, n, t, s)
+                                                            val (tsR, tsI) = vDotC (isCpx, n, t, sCur)
                                                             val wR = tsR / ttR
                                                             val wI = tsI / ttR
                                                             val () = vAxpyC (isCpx, n, aR, aI, pHat, x)
                                                             val () = vAxpyC (isCpx, n, wR, wI, sHat, x)
-                                                            val () = vCopy (s, r, len)
+                                                            val () = vCopy (sCur, r, len)
                                                             val () = vAxpyC (isCpx, n, ~wR, ~wI, t, r)
                                                             val rNorm = vNorm2 (r, len)
                                                             val () = notify opts (nextIt, rNorm)
@@ -1420,6 +1442,25 @@ struct
                                                       end
                                                   end
                                               end
+                                          in
+                                            if sNorm <= #tol c then
+                                              let
+                                                val xCand = vClone (x, len)
+                                                val () = vAxpyC (isCpx, n, aR, aI, pHat, xCand)
+                                                val (rt, rTrue, okT) = computeResidual (c, xCand)
+                                              in
+                                                if not okT then
+                                                  (notify opts (nextIt, rTrue);
+                                                   mkResult (c, xCand, rTrue, nextIt, NonFinite, rTrue :: hist))
+                                                else if rTrue <= #tol c then
+                                                  (vCopy (xCand, x, len);
+                                                   notify opts (nextIt, rTrue);
+                                                   mkResult (c, x, rTrue, nextIt, Converged, rTrue :: hist))
+                                                else
+                                                  continueSecondHalf rt
+                                              end
+                                            else
+                                              continueSecondHalf s
                                           end
                                       end
                                   end
@@ -1453,6 +1494,9 @@ struct
           else if maxIt = 0 then mkResult (c, x, r0Norm, 0, MaxIterReached, [r0Norm])
           else
             let
+              val _ =
+                if isCpx then S.validateDenseBytes L.default D.c128 (Int.max (n, ell + 1), ell + 1)
+                else S.validateDenseBytes L.default D.f64 (Int.max (n, ell + 1), ell + 1)
               val rHat = Array.tabulate (ell + 1, fn _ => vZeros (isCpx, n))
               val uHat = Array.tabulate (ell + 1, fn _ => vZeros (isCpx, n))
               val () = vCopy (r0, Array.sub (rHat, 0), len)
@@ -1751,16 +1795,20 @@ struct
               if not okU1 then mkResult (c, x, r0Norm, 0, NonFinite, [r0Norm])
               else
                 let
-                  val (v1, okV1) = (#applyA c) u1Hat
+                  val (au1, okV1) = (#applyA c) u1Hat
                 in
                   if not okV1 then mkResult (c, x, r0Norm, 0, NonFinite, [r0Norm])
                   else
                     let
+                      val v1 = vClone (au1, len)
                       val (rhoInitR, rhoInitI) = vDotC (isCpx, n, rTilde, r0)
-                      fun loop (k, v, uA, uB, rhoR, rhoI, tau, theta, etaR, etaI, hist) =
+                      fun loop (k, v, uA, uAHat, auA, uB, rhoR, rhoI, tau, theta, etaR, etaI, hist) =
                         if k >= maxIt then
                           let val (_, rn, _) = computeResidual (c, x)
                           in mkResult (c, x, rn, k, MaxIterReached, hist) end
+                        else if cAbs (rhoR, rhoI) <= 1.0e~300 then
+                          let val (_, rn, _) = computeResidual (c, x)
+                          in mkResult (c, x, rn, k, Breakdown "rho = 0 in tfqmr", hist) end
                         else
                           let
                             val (sigR, sigI) = vDotC (isCpx, n, rTilde, v)
@@ -1776,150 +1824,62 @@ struct
                                 val (aR, aI) = cDiv (rhoR, rhoI, sigR, sigI)
                                 (* uB = uA - alpha * v *)
                                 val () = vSubScaled (isCpx, n, uA, aR, aI, v, uB)
-                                (* Inner step m = 1, 2 *)
-                                fun innerStep (mIdx, curTau, curTheta, curEtaR, curEtaI) =
+                                fun applyHalf (mIdx, umHat, aum, curTau, curTheta, curEtaR, curEtaI) =
                                   let
-                                    val um = if mIdx = 1 then uA else uB
-                                    val (umHat, okUm) = (#applyM c) um
+                                    val () = vAxpyC (isCpx, n, ~aR, ~aI, aum, w)
+                                    val wNorm = vNorm2 (w, len)
+                                    val thetaNew = if curTau > 1.0e~300 then wNorm / curTau else 0.0
+                                    val cVal = 1.0 / Math.sqrt (1.0 + thetaNew * thetaNew)
+                                    val tauNew = curTau * thetaNew * cVal
+                                    val c2 = cVal * cVal
+                                    val (etaNewR, etaNewI) = (c2 * aR, c2 * aI)
+                                    val (fR, fI) =
+                                      if cAbs (aR, aI) > 1.0e~300 then
+                                        let val (qr, qi) = cDiv (curEtaR, curEtaI, aR, aI)
+                                            val th2 = curTheta * curTheta
+                                        in (th2 * qr, th2 * qi) end
+                                      else (0.0, 0.0)
+                                    val () = vScaleC (isCpx, n, fR, fI, d)
+                                    val () = vAxpyC (isCpx, n, 1.0, 0.0, umHat, d)
+                                    val () = vAxpyC (isCpx, n, etaNewR, etaNewI, d, x)
+                                    val upperBound = tauNew * Math.sqrt (Real.fromInt (2 * k + mIdx + 1))
                                   in
-                                    if not okUm then (false, Converged, curTau, curTheta, curEtaR, curEtaI, hist)
-                                    else
-                                      let val (aum, okAum) = (#applyA c) umHat
-                                      in
-                                        if not okAum then (false, Converged, curTau, curTheta, curEtaR, curEtaI, hist)
-                                        else
-                                          let
-                                            val () = vAxpyC (isCpx, n, ~aR, ~aI, aum, w)
-                                            val wNorm = vNorm2 (w, len)
-                                            val thetaNew = if curTau > 1.0e~300 then wNorm / curTau else 0.0
-                                            val cVal = 1.0 / Math.sqrt (1.0 + thetaNew * thetaNew)
-                                            val tauNew = curTau * thetaNew * cVal
-                                            val c2 = cVal * cVal
-                                            val (etaNewR, etaNewI) = (c2 * aR, c2 * aI)
-                                            (* d = umHat + (theta^2 * eta / alpha) * d *)
-                                            val (fR, fI) =
-                                              if cAbs (aR, aI) > 1.0e~300 then
-                                                let val (qr, qi) = cDiv (curEtaR, curEtaI, aR, aI)
-                                                    val th2 = curTheta * curTheta
-                                                in (th2 * qr, th2 * qi) end
-                                              else (0.0, 0.0)
-                                            val () = vScaleC (isCpx, n, fR, fI, d)
-                                            val () = vAxpyC (isCpx, n, 1.0, 0.0, umHat, d)
-                                            val () = vAxpyC (isCpx, n, etaNewR, etaNewI, d, x)
-                                            val upperBound = tauNew * Math.sqrt (Real.fromInt (2 * k + mIdx + 1))
-                                          in
-                                            if upperBound <= #tol c then
-                                              (true, Converged, tauNew, thetaNew, etaNewR, etaNewI, hist)
-                                            else
-                                              (true, MaxIterReached, tauNew, thetaNew, etaNewR, etaNewI, hist)
-                                          end
-                                      end
+                                    (upperBound, tauNew, thetaNew, etaNewR, etaNewI)
                                   end
 
-                                val (ok1, st1, tau1, th1, e1R, e1I, _) = innerStep (1, tau, theta, etaR, etaI)
-                              in
-                                if not ok1 then
-                                  let val (_, rn, _) = computeResidual (c, x)
-                                  in mkResult (c, x, rn, k, NonFinite, hist) end
-                                else if st1 = Converged then
+                                fun finishSecondAndAdvance (tau1, th1, e1R, e1I, histBase, alreadyNotified) =
                                   let
-                                    val (_, rTrue, okT) = computeResidual (c, x)
-                                    val nextIt = k + 1
-                                    val () = notify opts (nextIt, rTrue)
-                                    val hist' = rTrue :: hist
-                                  in
-                                    if not okT then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                    else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
-                                    else
-                                      (* Continue to second half-step *)
-                                      let
-                                        val (ok2, _, tau2, th2, e2R, e2I, _) = innerStep (2, tau1, th1, e1R, e1I)
-                                      in
-                                        if not ok2 then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                        else
-                                          let
-                                            val (rhoNewR, rhoNewI) = vDotC (isCpx, n, rTilde, w)
-                                            val (bR, bI) = cDiv (rhoNewR, rhoNewI, rhoR, rhoI)
-                                            val () = vSubScaled (isCpx, n, w, ~bR, ~bI, uB, uA)
-                                            val (uAHat, okUH) = (#applyM c) uA
-                                            val (auA, okAU) = if okUH then (#applyA c) uAHat else (uA, false)
-                                            val (uBHat, okBH) = (#applyM c) uB
-                                            val (auB, okBU) = if okBH then (#applyA c) uBHat else (uB, false)
-                                          in
-                                            if not (okAU andalso okBU) then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                            else
-                                              let
-                                                (* vNew = auA + beta * (auB + beta * v) *)
-                                                val vNew = vClone (v, len)
-                                                val () = vScaleC (isCpx, n, bR, bI, vNew)
-                                                val () = vAxpyC (isCpx, n, 1.0, 0.0, auB, vNew)
-                                                val () = vScaleC (isCpx, n, bR, bI, vNew)
-                                                val () = vAxpyC (isCpx, n, 1.0, 0.0, auA, vNew)
-                                              in
-                                                loop (nextIt, vNew, uA, uB, rhoNewR, rhoNewI, tau2, th2, e2R, e2I, hist')
-                                              end
-                                          end
-                                      end
-                                  end
-                                else
-                                  let
-                                    val (ok2, st2, tau2, th2, e2R, e2I, _) = innerStep (2, tau1, th1, e1R, e1I)
+                                    val (uBHat, okBH) = (#applyM c) uB
+                                    val (auB, okBU) = if okBH then (#applyA c) uBHat else (uB, false)
                                     val nextIt = k + 1
                                   in
-                                    if not ok2 then
+                                    if not okBU then
                                       let val (_, rn, _) = computeResidual (c, x)
-                                      in mkResult (c, x, rn, nextIt, NonFinite, hist) end
+                                      in mkResult (c, x, rn, nextIt, NonFinite, histBase) end
                                     else
                                       let
-                                        val est = tau2 * Math.sqrt (Real.fromInt (2 * k + 3))
-                                        val () = notify opts (nextIt, est)
-                                        val hist' = est :: hist
-                                      in
-                                        if st2 = Converged orelse est <= #tol c then
-                                          let val (_, rTrue, okT) = computeResidual (c, x)
-                                          in
-                                            if not okT then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                            else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
-                                            else
-                                              let
-                                                val (rhoNewR, rhoNewI) = vDotC (isCpx, n, rTilde, w)
-                                                val (bR, bI) = cDiv (rhoNewR, rhoNewI, rhoR, rhoI)
-                                                val () = vSubScaled (isCpx, n, w, ~bR, ~bI, uB, uA)
-                                                val (uAHat, okUH) = (#applyM c) uA
-                                                val (auA, okAU) = if okUH then (#applyA c) uAHat else (uA, false)
-                                                val (uBHat, okBH) = (#applyM c) uB
-                                                val (auB, okBU) = if okBH then (#applyA c) uBHat else (uB, false)
-                                              in
-                                                if not (okAU andalso okBU) then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                                else
-                                                  let
-                                                    val vNew = vClone (v, len)
-                                                    val () = vScaleC (isCpx, n, bR, bI, vNew)
-                                                    val () = vAxpyC (isCpx, n, 1.0, 0.0, auB, vNew)
-                                                    val () = vScaleC (isCpx, n, bR, bI, vNew)
-                                                    val () = vAxpyC (isCpx, n, 1.0, 0.0, auA, vNew)
-                                                  in
-                                                    loop (nextIt, vNew, uA, uB, rhoNewR, rhoNewI, tau2, th2, e2R, e2I, hist')
-                                                  end
-                                              end
-                                          end
-                                        else
+                                        val (ub2, tau2, th2, e2R, e2I) = applyHalf (2, uBHat, auB, tau1, th1, e1R, e1I)
+                                        val hist' =
+                                          if alreadyNotified then histBase
+                                          else (notify opts (nextIt, ub2); ub2 :: histBase)
+                                        fun advance () =
                                           let
                                             val (rhoNewR, rhoNewI) = vDotC (isCpx, n, rTilde, w)
                                           in
-                                            if cAbs (rhoNewR, rhoNewI) <= 1.0e~300 then
+                                            if not (Real.isFinite rhoNewR andalso Real.isFinite rhoNewI) then
+                                              let val (_, rn, _) = computeResidual (c, x)
+                                              in mkResult (c, x, rn, nextIt, NonFinite, hist') end
+                                            else if cAbs (rhoNewR, rhoNewI) <= 1.0e~300 then
                                               let val (_, rn, _) = computeResidual (c, x)
                                               in mkResult (c, x, rn, nextIt, Breakdown "rho = 0 in tfqmr", hist') end
                                             else
                                               let
                                                 val (bR, bI) = cDiv (rhoNewR, rhoNewI, rhoR, rhoI)
                                                 val () = vSubScaled (isCpx, n, w, ~bR, ~bI, uB, uA)
-                                                val (uAHat, okUH) = (#applyM c) uA
-                                                val (auA, okAU) = if okUH then (#applyA c) uAHat else (uA, false)
-                                                val (uBHat, okBH) = (#applyM c) uB
-                                                val (auB, okBU) = if okBH then (#applyA c) uBHat else (uB, false)
+                                                val (uANextHat, okUH) = (#applyM c) uA
+                                                val (auANext, okAU) = if okUH then (#applyA c) uANextHat else (uA, false)
                                               in
-                                                if not (okAU andalso okBU) then
+                                                if not okAU then
                                                   let val (_, rn, _) = computeResidual (c, x)
                                                   in mkResult (c, x, rn, nextIt, NonFinite, hist') end
                                                 else
@@ -1928,18 +1888,50 @@ struct
                                                     val () = vScaleC (isCpx, n, bR, bI, vNew)
                                                     val () = vAxpyC (isCpx, n, 1.0, 0.0, auB, vNew)
                                                     val () = vScaleC (isCpx, n, bR, bI, vNew)
-                                                    val () = vAxpyC (isCpx, n, 1.0, 0.0, auA, vNew)
+                                                    val () = vAxpyC (isCpx, n, 1.0, 0.0, auANext, vNew)
                                                   in
-                                                    loop (nextIt, vNew, uA, uB, rhoNewR, rhoNewI, tau2, th2, e2R, e2I, hist')
+                                                    loop (nextIt, vNew, uA, uANextHat, auANext, uB,
+                                                          rhoNewR, rhoNewI, tau2, th2, e2R, e2I, hist')
                                                   end
                                               end
                                           end
+                                      in
+                                        if not (Real.isFinite ub2) then
+                                          let val (_, rn, _) = computeResidual (c, x)
+                                          in mkResult (c, x, rn, nextIt, NonFinite, hist') end
+                                        else if ub2 <= #tol c then
+                                          let val (_, rTrue, okT) = computeResidual (c, x)
+                                          in
+                                            if not okT then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
+                                            else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
+                                            else advance ()
+                                          end
+                                        else advance ()
                                       end
                                   end
+
+                                val (ub1, tau1, th1, e1R, e1I) = applyHalf (1, uAHat, auA, tau, theta, etaR, etaI)
+                              in
+                                if not (Real.isFinite ub1) then
+                                  let val (_, rn, _) = computeResidual (c, x)
+                                  in mkResult (c, x, rn, k, NonFinite, hist) end
+                                else if ub1 <= #tol c then
+                                  let
+                                    val (_, rTrue, okT) = computeResidual (c, x)
+                                    val nextIt = k + 1
+                                    val () = notify opts (nextIt, rTrue)
+                                    val hist' = rTrue :: hist
+                                  in
+                                    if not okT then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
+                                    else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
+                                    else finishSecondAndAdvance (tau1, th1, e1R, e1I, hist', true)
+                                  end
+                                else
+                                  finishSecondAndAdvance (tau1, th1, e1R, e1I, hist, false)
                               end
                           end
                     in
-                      loop (0, v1, u1, u2, rhoInitR, rhoInitI, r0Norm, 0.0, 0.0, 0.0, [r0Norm])
+                      loop (0, v1, u1, u1Hat, au1, u2, rhoInitR, rhoInitI, r0Norm, 0.0, 0.0, 0.0, [r0Norm])
                     end
                 end
             end
@@ -1997,6 +1989,7 @@ struct
                       val q = vZeros (isCpx, n)
                       val d = vZeros (isCpx, n)
                       val s = vZeros (isCpx, n)
+                      val rCur = vClone (r0, len)
 
                       fun loop (iter, rho, xi, gamma, gammaOld, etaR, etaI, thetaOld,
                                 epsR, epsI, hist) =
@@ -2058,51 +2051,78 @@ struct
                                         else
                                           let
                                             val (betaR, betaI) = cDiv (neR, neI, ndR, ndI)
-                                            val () = vSubScaled (isCpx, n, pTilde, betaR, betaI, v, vTilde)
-                                            val (yNew, okYn) = applyM1 vTilde
-                                            val (qtW, okAt) = (#applyAT c) q
+                                            val betaMag = cAbs (betaR, betaI)
                                           in
-                                            if not (okYn andalso okAt) then
+                                            if not (Real.isFinite betaMag) orelse betaMag <= 1.0e~300 then
                                               let val (_, rn, _) = computeResidual (c, x)
-                                              in mkResult (c, x, rn, iter, NonFinite, hist) end
+                                              in mkResult (c, x, rn, iter, Breakdown "beta = 0 in qmr", hist) end
                                             else
                                               let
-                                                val () = vCopy (yNew, y, len)
-                                                val rhoNew = vNorm2 (y, len)
-                                                val () = vSubScaled (isCpx, n, qtW, betaR, ~betaI, w, wTilde)
-                                                val (zNew, okZn) = applyM2T wTilde
+                                                val () = vSubScaled (isCpx, n, pTilde, betaR, betaI, v, vTilde)
+                                                val (yNew, okYn) = applyM1 vTilde
+                                                val (qtW, okAt) = (#applyAT c) q
                                               in
-                                                if not okZn then
+                                                if not (okYn andalso okAt) then
                                                   let val (_, rn, _) = computeResidual (c, x)
                                                   in mkResult (c, x, rn, iter, NonFinite, hist) end
                                                 else
                                                   let
-                                                    val () = vCopy (zNew, z, len)
-                                                    val xiNew = vNorm2 (z, len)
-                                                    val thetaNew = rhoNew / (gamma * cAbs (betaR, betaI))
-                                                    val gammaNew = 1.0 / Math.sqrt (1.0 + thetaNew * thetaNew)
-                                                    val g2 = gammaNew * gammaNew
-                                                    val gOld2 = gamma * gamma
-                                                    val sc = ~(rho * g2 / gOld2)
-                                                    val (etaNewR, etaNewI) =
-                                                      cDiv (sc * etaR, sc * etaI, betaR, betaI)
-                                                    val thG2 = (thetaOld * gammaNew) * (thetaOld * gammaNew)
-                                                    val () = vScaleC (isCpx, n, thG2, 0.0, d)
-                                                    val () = vAxpyC (isCpx, n, etaNewR, etaNewI, p, d)
-                                                    val () = vScaleC (isCpx, n, thG2, 0.0, s)
-                                                    val () = vAxpyC (isCpx, n, etaNewR, etaNewI, pTilde, s)
-                                                    val () = vAxpyC (isCpx, n, 1.0, 0.0, d, x)
-                                                    val nextIt = iter + 1
-                                                    val (_, rTrue, okTr) = computeResidual (c, x)
-                                                    val () = notify opts (nextIt, rTrue)
-                                                    val hist' = rTrue :: hist
-                                                    val _ = gammaOld
+                                                    val () = vCopy (yNew, y, len)
+                                                    val rhoNew = vNorm2 (y, len)
+                                                    val () = vSubScaled (isCpx, n, qtW, betaR, ~betaI, w, wTilde)
+                                                    val (zNew, okZn) = applyM2T wTilde
                                                   in
-                                                    if not okTr then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
-                                                    else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
+                                                    if not okZn then
+                                                      let val (_, rn, _) = computeResidual (c, x)
+                                                      in mkResult (c, x, rn, iter, NonFinite, hist) end
                                                     else
-                                                      loop (nextIt, rhoNew, xiNew, gammaNew, gamma, etaNewR, etaNewI,
-                                                            thetaNew, neR, neI, hist')
+                                                      let
+                                                        val () = vCopy (zNew, z, len)
+                                                        val xiNew = vNorm2 (z, len)
+                                                        val thetaNew = rhoNew / (gamma * betaMag)
+                                                        val gammaNew = 1.0 / Math.sqrt (1.0 + thetaNew * thetaNew)
+                                                        val g2 = gammaNew * gammaNew
+                                                        val gOld2 = gamma * gamma
+                                                        val sc = ~(rho * g2 / gOld2)
+                                                        val (etaNewR, etaNewI) =
+                                                          cDiv (sc * etaR, sc * etaI, betaR, betaI)
+                                                        val thG2 = (thetaOld * gammaNew) * (thetaOld * gammaNew)
+                                                        val () = vScaleC (isCpx, n, thG2, 0.0, d)
+                                                        val () = vAxpyC (isCpx, n, etaNewR, etaNewI, p, d)
+                                                        val () = vScaleC (isCpx, n, thG2, 0.0, s)
+                                                        val () = vAxpyC (isCpx, n, etaNewR, etaNewI, pTilde, s)
+                                                        val () = vAxpyC (isCpx, n, 1.0, 0.0, d, x)
+                                                        val () = vAxpyC (isCpx, n, ~1.0, 0.0, s, rCur)
+                                                        val nextIt = iter + 1
+                                                        val (rNorm, okStep) =
+                                                          if nextIt mod 50 = 0 then
+                                                            let val (rt, rTrue, okTr) = computeResidual (c, x)
+                                                            in
+                                                              if okTr then vCopy (rt, rCur, len) else ();
+                                                              (rTrue, okTr)
+                                                            end
+                                                          else
+                                                            let val rn = vNorm2 (rCur, len)
+                                                            in (rn, Real.isFinite rn) end
+                                                        val () = notify opts (nextIt, rNorm)
+                                                        val hist' = rNorm :: hist
+                                                        val _ = gammaOld
+                                                      in
+                                                        if not okStep then mkResult (c, x, rNorm, nextIt, NonFinite, hist')
+                                                        else if rNorm <= #tol c then
+                                                          let val (rt, rTrue, okTr) = computeResidual (c, x)
+                                                          in
+                                                            if not okTr then mkResult (c, x, rTrue, nextIt, NonFinite, hist')
+                                                            else if rTrue <= #tol c then mkResult (c, x, rTrue, nextIt, Converged, hist')
+                                                            else
+                                                              (vCopy (rt, rCur, len);
+                                                               loop (nextIt, rhoNew, xiNew, gammaNew, gamma, etaNewR, etaNewI,
+                                                                     thetaNew, neR, neI, hist'))
+                                                          end
+                                                        else
+                                                          loop (nextIt, rhoNew, xiNew, gammaNew, gamma, etaNewR, etaNewI,
+                                                                thetaNew, neR, neI, hist')
+                                                      end
                                                   end
                                               end
                                           end
@@ -2258,22 +2278,23 @@ struct
           else if maxIt = 0 then mkResult (c, x, r0Norm, 0, MaxIterReached, [r0Norm])
           else
             let
-              (* Build sDim orthonormal shadow vectors P[0..sDim-1] *)
+              val _ =
+                if isCpx then S.validateDenseBytes L.default D.c128 (Int.max (n, sDim), sDim)
+                else S.validateDenseBytes L.default D.f64 (Int.max (n, sDim), sDim)
+              (* Build sDim orthonormal random shadow vectors P[0..sDim-1] (Sonneveld-van Gijzen 2008:
+                 never pin p_0 = r_0, which makes p_0^H A r_0 = 0 on skew-symmetric systems) *)
               val rng = ref (Random.fromSeed (0wx9E3779B97F4A7C15 : Word64.word))
-              val pMat = Array.tabulate (sDim, fn k =>
+              fun fillRandVec (arr : RealArray.array) : unit =
+                let
+                  fun lp i =
+                    if i >= len then ()
+                    else
+                      let val (u, st') = Random.real (!rng)
+                      in rng := st'; RealArray.update (arr, i, 2.0 * u - 1.0); lp (i + 1) end
+                in lp 0 end
+              val pMat = Array.tabulate (sDim, fn _ =>
                 let val arr = vZeros (isCpx, n)
-                in
-                  if k = 0 then vCopy (r, arr, len)
-                  else
-                    let
-                      fun fill i =
-                        if i >= len then ()
-                        else
-                          let val (sg, st') = S.rademacher (!rng)
-                          in rng := st'; RealArray.update (arr, i, sg); fill (i + 1) end
-                    in fill 0 end;
-                  arr
-                end)
+                in fillRandVec arr; arr end)
               fun orthP k =
                 if k >= sDim then ()
                 else
@@ -2289,11 +2310,26 @@ struct
                           vAxpyC (isCpx, n, ~dr, ~di, pi, pk);
                           subP (i + 1)
                         end
-                    val () = subP 0
-                    val () = subP 0
-                    val nrm = vNorm2 (pk, len)
+                    fun tryOrth (attempt, basisIdx) =
+                      let
+                        val () = (subP 0; subP 0)
+                        val nrm = vNorm2 (pk, len)
+                      in
+                        if nrm > 1.0e~12 then vScaleC (isCpx, n, 1.0 / nrm, 0.0, pk)
+                        else if attempt < 8 then
+                          (fillRandVec pk; tryOrth (attempt + 1, basisIdx))
+                        else if basisIdx < n then
+                          let
+                            fun clr i = if i >= len then () else (RealArray.update (pk, i, 0.0); clr (i + 1))
+                            val () = clr 0
+                            val () = RealArray.update (pk, if isCpx then 2 * basisIdx else basisIdx, 1.0)
+                          in
+                            tryOrth (attempt, basisIdx + 1)
+                          end
+                        else ()
+                      end
                   in
-                    if nrm > 1.0e~300 then vScaleC (isCpx, n, 1.0 / nrm, 0.0, pk) else ();
+                    tryOrth (0, 0);
                     orthP (k + 1)
                   end
               val () = orthP 0
@@ -2312,6 +2348,8 @@ struct
               val iter = ref 0
               val hist = ref [r0Norm]
 
+              datatype idr_status = IdrOk | IdrNonFinite | IdrBreakdown of string
+
               fun loop () : 'a solve_result =
                 if !iter >= maxIt then
                   let val (_, rn, _) = computeResidual (c, x)
@@ -2327,7 +2365,7 @@ struct
                     val () = fillF 0
 
                     fun innerK k =
-                      if k >= sDim orelse !iter >= maxIt then SOME ()
+                      if k >= sDim orelse !iter >= maxIt then IdrOk
                       else
                         let
                           val rhsR = RealArray.array (sDim - k, 0.0)
@@ -2352,7 +2390,7 @@ struct
                           val () = cpSub 0
                           val (cRe, cIm, okS) = solveSmallDense (isCpx, sk, subMRe, subMIm, rhsR, rhsIm)
                         in
-                          if not okS then NONE
+                          if not okS then IdrBreakdown "singular M matrix in idr(s)"
                           else
                             let
                               val v = vClone (r, len)
@@ -2365,7 +2403,7 @@ struct
                               val () = subG 0
                               val (vHat, okM) = (#applyM c) v
                             in
-                              if not okM then NONE
+                              if not okM then IdrNonFinite
                               else
                                 let
                                   (* u_k = omega * vHat + sum c_i * u_{k+i} *)
@@ -2381,7 +2419,7 @@ struct
                                   val () = addU 1
                                   val (gk, okA) = (#applyA c) uk
                                 in
-                                  if not okA then NONE
+                                  if not okA then IdrNonFinite
                                   else
                                     let
                                       val () = vCopy (gk, Array.sub (gMat, k), len)
@@ -2413,7 +2451,8 @@ struct
                                       val mkkR = RealArray.sub (mRe, k * sDim + k)
                                       val mkkI = RealArray.sub (mIm, k * sDim + k)
                                     in
-                                      if cAbs (mkkR, mkkI) <= 1.0e~300 then NONE
+                                      if not (Real.isFinite mkkR andalso Real.isFinite mkkI) then IdrNonFinite
+                                      else if cAbs (mkkR, mkkI) <= 1.0e~300 then IdrBreakdown "zero pivot m_kk in idr(s)"
                                       else
                                         let
                                           val (bR, bI) = cDiv (RealArray.sub (fRe, k), RealArray.sub (fIm, k), mkkR, mkkI)
@@ -2424,8 +2463,8 @@ struct
                                           val () = notify opts (!iter, rNorm)
                                           val () = hist := rNorm :: !hist
                                         in
-                                          if not (Real.isFinite rNorm) then NONE
-                                          else if rNorm <= #tol c then SOME ()
+                                          if not (Real.isFinite rNorm) then IdrNonFinite
+                                          else if rNorm <= #tol c then IdrOk
                                           else
                                             let
                                               fun updF i =
@@ -2450,13 +2489,13 @@ struct
                         end
                   in
                     case innerK 0 of
-                      NONE =>
-                        let val (_, rn, okR) = computeResidual (c, x)
-                        in
-                          mkResult (c, x, rn, !iter,
-                            if not okR then NonFinite else Breakdown "breakdown in idr(s)", !hist)
-                        end
-                    | SOME () =>
+                      IdrNonFinite =>
+                        let val (_, rn, _) = computeResidual (c, x)
+                        in mkResult (c, x, rn, !iter, NonFinite, !hist) end
+                    | IdrBreakdown msg =>
+                        let val (_, rn, _) = computeResidual (c, x)
+                        in mkResult (c, x, rn, !iter, Breakdown msg, !hist) end
+                    | IdrOk =>
                         let val rNormNow = vNorm2 (r, len)
                         in
                           if rNormNow <= #tol c then
@@ -2483,12 +2522,26 @@ struct
                                       val (ttR, _) = vDotC (isCpx, n, t, t)
                                       val (trR, trI) = vDotC (isCpx, n, t, r)
                                     in
-                                      if not (Real.isFinite ttR) orelse ttR <= 1.0e~300 then
+                                      if not (Real.isFinite ttR andalso Real.isFinite trR andalso Real.isFinite trI) then
+                                        mkResult (c, x, rNormNow, !iter, NonFinite, !hist)
+                                      else if ttR <= 1.0e~300 then
                                         mkResult (c, x, rNormNow, !iter, Breakdown "omega denominator zero in idr(s)", !hist)
                                       else
                                         let
-                                          val nwR = trR / ttR
-                                          val nwI = trI / ttR
+                                          (* Sonneveld-van Gijzen (2008) angle safeguard kappa = 0.7 *)
+                                          val tNorm = Math.sqrt ttR
+                                          val trMag = cAbs (trR, trI)
+                                          val rhoAng =
+                                            if rNormNow > 1.0e~300 then trMag / (tNorm * rNormNow) else 1.0
+                                          val (nwR, nwI) =
+                                            if rhoAng < 0.7 then
+                                              let val targetMag = 0.7 * rNormNow / tNorm
+                                              in
+                                                if trMag > 1.0e~300 then
+                                                  (targetMag * (trR / trMag), targetMag * (trI / trMag))
+                                                else (targetMag, 0.0)
+                                              end
+                                            else (trR / ttR, trI / ttR)
                                           val () = omR := nwR
                                           val () = omI := nwI
                                           val () = vAxpyC (isCpx, n, ~(nwR), ~(nwI), t, r)
@@ -2646,7 +2699,31 @@ struct
 
   (* ---- 13. LSQR & lsqrWithStats (Paige-Saunders 1982) ---- *)
 
-  fun lsqrWithStats (opts : options) args : {
+  fun mkDampedAugArgs (dt : 'a D.dtype, m : int, n : int, damp : real,
+                       op1 : 'a LO.t, b : 'a T.t, x0Ten : 'a T.t, precond : 'a LO.t option)
+      : {a : 'a LO.t, b : 'a T.t, x0 : 'a T.t option, precond : 'a LO.t option} =
+    let
+      val scDamp = T.cast dt (T.scalar D.f64 damp)
+      val scNegDamp = T.cast dt (T.scalar D.f64 (~damp))
+      val aAug = LO.fromFn dt {
+        shape = (m + n, n),
+        matvec = fn v => T.concat {axis = 0} [LO.matvec (op1, v), T.mul (scDamp, v)],
+        rmatvec = SOME (fn u =>
+          let
+            val u1 = T.slice (u, [T.Range {start = SOME 0, stop = SOME m, step = NONE}])
+            val u2 = T.slice (u, [T.Range {start = SOME m, stop = SOME (m + n), step = NONE}])
+          in
+            T.add (LO.rmatvec (op1, u1), T.mul (scDamp, u2))
+          end),
+        matmat = NONE,
+        rmatmat = NONE
+      }
+      val bAug = T.concat {axis = 0} [T.sub (b, LO.matvec (op1, x0Ten)), T.mul (scNegDamp, x0Ten)]
+    in
+      {a = aAug, b = bAug, x0 = NONE, precond = precond}
+    end
+
+  fun lsqrWithStats (opts : options) (args as {a = op1, b, x0, precond}) : {
     result : 'a solve_result,
     stdError : T.f64,
     anorm : real,
@@ -2669,13 +2746,61 @@ struct
       val ctol = if conlim > 0.0 then 1.0 / conlim else 0.0
     in
       if n = 0 orelse m = 0 then
-        {
-          result = mkResult (c, x, #bNorm c, 0, Converged, [#bNorm c]),
-          stdError = T.zeros D.f64 [n],
-          anorm = 0.0,
-          acond = 1.0,
-          xnorm = 0.0
-        }
+        let
+          val xOut = if m = 0 andalso damp > 0.0 then vZeros (isCpx, n) else x
+        in
+          {
+            result = mkResult (c, xOut, #bNorm c, 0, Converged, [#bNorm c]),
+            stdError = T.zeros D.f64 [n],
+            anorm = if m = 0 then damp else 0.0,
+            acond = 1.0,
+            xnorm = vNorm2 (xOut, lenN)
+          }
+        end
+      else if damp > 0.0 andalso vNorm2 (x, lenN) > 0.0 then
+        let
+          val x0Ten = valOf x0
+          val (_, okAT0) = (#applyAT c) (#bArr c)
+          val (_, r0Norm, okR0) = if okAT0 then computeResidual (c, x) else (vZeros (isCpx, m), #bNorm c, false)
+          val scNegDampOk = Real.isFinite (damp * vNorm2 (x, lenN))
+        in
+          if not okAT0 orelse not okR0 orelse not scNegDampOk then
+            {
+              result = mkResult (c, x, r0Norm, 0, NonFinite, [r0Norm]),
+              stdError = T.zeros D.f64 [n],
+              anorm = 0.0,
+              acond = 1.0,
+              xnorm = vNorm2 (x, lenN)
+            }
+          else
+            let
+              val optsAug : options = {
+                rtol = #rtol opts, atol = #atol opts, maxIter = #maxIter opts,
+                restart = #restart opts, outerK = #outerK opts, s = #s opts, ell = #ell opts,
+                damp = 0.0, btol = #btol opts, conlim = #conlim opts,
+                precondSide = #precondSide opts, callback = #callback opts
+              }
+              val augArgs = mkDampedAugArgs (#dt c, m, n, damp, op1, b, x0Ten, precond)
+              val augStats = lsqrWithStats optsAug augArgs
+              val augRes = #result augStats
+              val xFinalTen = T.add (x0Ten, #solution augRes)
+              val (xFinalArr, okXF) = tensorToArrAllowNonFinite (isCpx, xFinalTen)
+              val (_, rTrue, okT) = if okXF then computeResidual (c, xFinalArr) else (vZeros (isCpx, m), Real.posInf, false)
+              val finalReason = if not okXF orelse not okT then NonFinite else #reason augRes
+              val dofScale = Math.sqrt (Real.fromInt (Int.max (1, m)) / Real.fromInt (Int.max (1, m - n)))
+              val seScaled = T.mul (T.scalar D.f64 dofScale, #stdError augStats)
+              val xNormF = if okXF then vNorm2 (xFinalArr, lenN) else Real.posInf
+            in
+              {
+                result = mkResult (c, xFinalArr, rTrue, #iterations augRes, finalReason,
+                                   List.rev (Vector.foldr (op ::) [] (#history augRes))),
+                stdError = seScaled,
+                anorm = #anorm augStats,
+                acond = #acond augStats,
+                xnorm = xNormF
+              }
+            end
+        end
       else
         let
           (* Verify rmatvec works upfront *)
@@ -2762,11 +2887,12 @@ struct
                         let
                           val (_, rTrue, okT) = computeResidual (c, x)
                           val finalReason = if not okT then NonFinite else reason
+                          val xNormFinal = vNorm2 (x, lenN)
                           val acont =
                             if !anorm > 0.0 andalso !ddnorm > 0.0 then (!anorm) * Math.sqrt (!ddnorm)
                             else 1.0
                           val dof = Real.fromInt (Int.max (1, m - n))
-                          val rScale = (rTrue * rTrue + damp * damp * (!xnorm) * (!xnorm)) / dof
+                          val rScale = (rTrue * rTrue + damp * damp * xNormFinal * xNormFinal) / dof
                           val seVec = RealVector.tabulate (n, fn i =>
                             Math.sqrt (Real.max (0.0, rScale * RealArray.sub (varArr, i))))
                         in
@@ -2775,7 +2901,7 @@ struct
                             stdError = T.fromRealVector ([n], seVec),
                             anorm = !anorm,
                             acond = acont,
-                            xnorm = !xnorm
+                            xnorm = xNormFinal
                           }
                         end
 
@@ -2818,76 +2944,82 @@ struct
                                         val psi = sn1 * (!phiBar)
                                         val phiBarTmp = cs1 * (!phiBar)
                                         val (cs, sn, rho) = symOrtho (rhoBar1, bNew)
-                                        val theta = sn * aNew
-                                        val rhoBarNext = ~cs * aNew
-                                        val phi = cs * phiBarTmp
-                                        val phiBarNext = sn * phiBarTmp
-                                        val tau = sn * phi
-                                        val t1 = phi / rho
-                                        val t2 = ~(theta / rho)
-                                        val (wPre, okWp) = if #hasM c then (#applyM c) w else (w, true)
                                       in
-                                        if not okWp then finish (iter, NonFinite)
+                                        if not (Real.isFinite rho) then finish (iter, NonFinite)
+                                        else if rho <= 1.0e~300 then finish (iter, Converged)
                                         else
                                           let
-                                            (* Accumulate dk = wPre / rho and variance *)
-                                            val () =
-                                              let
-                                                fun accV i =
-                                                  if i >= n then ()
-                                                  else
-                                                    let
-                                                      val dkSq =
-                                                        if not isCpx then
-                                                          let val d = RealArray.sub (wPre, i) / rho in d * d end
-                                                        else
-                                                          let
-                                                            val dr = RealArray.sub (wPre, 2 * i) / rho
-                                                            val di = RealArray.sub (wPre, 2 * i + 1) / rho
-                                                          in dr * dr + di * di end
-                                                    in
-                                                      RealArray.update (varArr, i, RealArray.sub (varArr, i) + dkSq);
-                                                      ddnorm := !ddnorm + dkSq;
-                                                      accV (i + 1)
-                                                    end
-                                              in accV 0 end
-                                            val () = vAxpyC (isCpx, n, t1, 0.0, wPre, x)
-                                            val () = vScaleC (isCpx, n, t2, 0.0, w)
-                                            val () = vAxpyC (isCpx, n, 1.0, 0.0, v, w)
-
-                                            val delta = (!sn2) * rho
-                                            val gbar = ~(!cs2) * rho
-                                            val eps = (!cs2) * rho
-                                            val (cs2N, sn2N, gamma) = symOrtho (gbar, theta)
-                                            val () = cs2 := cs2N
-                                            val () = sn2 := sn2N
-                                            val zNew = if gamma > 1.0e~300 then (tau - delta * (!z)) / gamma else 0.0
-                                            val () = xxnorm := !xxnorm + zNew * zNew
-                                            val () = xnorm := Math.sqrt (!xxnorm)
-                                            val () = z := zNew
-                                            val () = res2 := !res2 + psi * psi
-                                            val rNormNext = Math.sqrt (phiBarNext * phiBarNext + (!res2))
-                                            val () = rnorm := rNormNext
-                                            val () = phiBar := phiBarNext
-                                            val () = rhoBar := rhoBarNext
-                                            val () = alpha := aNew
-                                            val () = beta := bNew
-                                            val nextIt = iter + 1
-                                            val () = notify opts (nextIt, rNormNext)
-                                            val () = hist := rNormNext :: !hist
-                                            val arnorm = aNew * Real.abs tau
-                                            val test1 = if bnorm > 0.0 then rNormNext / bnorm else rNormNext
-                                            val test2 =
-                                              if (!anorm) > 0.0 andalso rNormNext > 0.0 then arnorm / ((!anorm) * rNormNext)
-                                              else 0.0
-                                            val test3 = if (!anorm) > 0.0 andalso (!ddnorm) > 0.0 then 1.0 / ((!anorm) * Math.sqrt (!ddnorm)) else 1.0
-                                            val tTol = btol + atol * (!anorm) * (!xnorm) / (if bnorm > 0.0 then bnorm else 1.0)
-                                            val _ = eps
+                                            val theta = sn * aNew
+                                            val rhoBarNext = ~cs * aNew
+                                            val phi = cs * phiBarTmp
+                                            val phiBarNext = sn * phiBarTmp
+                                            val tau = sn * phi
+                                            val t1 = phi / rho
+                                            val t2 = ~(theta / rho)
+                                            val (wPre, okWp) = if #hasM c then (#applyM c) w else (w, true)
                                           in
-                                            if not (Real.isFinite rNormNext) then finish (nextIt, NonFinite)
-                                            else if test1 <= tTol orelse test2 <= atol then finish (nextIt, Converged)
-                                            else if ctol > 0.0 andalso test3 <= ctol then finish (nextIt, Converged)
-                                            else step nextIt
+                                            if not okWp then finish (iter, NonFinite)
+                                            else
+                                              let
+                                                (* Accumulate dk = wPre / rho and variance *)
+                                                val () =
+                                                  let
+                                                    fun accV i =
+                                                      if i >= n then ()
+                                                      else
+                                                        let
+                                                          val dkSq =
+                                                            if not isCpx then
+                                                              let val d = RealArray.sub (wPre, i) / rho in d * d end
+                                                            else
+                                                              let
+                                                                val dr = RealArray.sub (wPre, 2 * i) / rho
+                                                                val di = RealArray.sub (wPre, 2 * i + 1) / rho
+                                                              in dr * dr + di * di end
+                                                        in
+                                                          RealArray.update (varArr, i, RealArray.sub (varArr, i) + dkSq);
+                                                          ddnorm := !ddnorm + dkSq;
+                                                          accV (i + 1)
+                                                        end
+                                                  in accV 0 end
+                                                val () = vAxpyC (isCpx, n, t1, 0.0, wPre, x)
+                                                val () = vScaleC (isCpx, n, t2, 0.0, w)
+                                                val () = vAxpyC (isCpx, n, 1.0, 0.0, v, w)
+
+                                                val delta = (!sn2) * rho
+                                                val gbar = ~(!cs2) * rho
+                                                val rhsX = phi - delta * (!z)
+                                                val zbar = if Real.abs gbar > 1.0e~300 then rhsX / gbar else 0.0
+                                                val () = xnorm := Math.sqrt (!xxnorm + zbar * zbar)
+                                                val (cs2N, sn2N, gamma) = symOrtho (gbar, theta)
+                                                val () = cs2 := cs2N
+                                                val () = sn2 := sn2N
+                                                val zNew = if gamma > 1.0e~300 then rhsX / gamma else 0.0
+                                                val () = xxnorm := !xxnorm + zNew * zNew
+                                                val () = z := zNew
+                                                val () = res2 := !res2 + psi * psi
+                                                val rNormNext = Math.sqrt (phiBarNext * phiBarNext + (!res2))
+                                                val () = rnorm := rNormNext
+                                                val () = phiBar := phiBarNext
+                                                val () = rhoBar := rhoBarNext
+                                                val () = alpha := aNew
+                                                val () = beta := bNew
+                                                val nextIt = iter + 1
+                                                val () = notify opts (nextIt, rNormNext)
+                                                val () = hist := rNormNext :: !hist
+                                                val arnorm = aNew * Real.abs tau
+                                                val test1 = if bnorm > 0.0 then rNormNext / bnorm else rNormNext
+                                                val test2 =
+                                                  if (!anorm) > 0.0 andalso rNormNext > 0.0 then arnorm / ((!anorm) * rNormNext)
+                                                  else 0.0
+                                                val test3 = if (!anorm) > 0.0 andalso (!ddnorm) > 0.0 then 1.0 / ((!anorm) * Math.sqrt (!ddnorm)) else 1.0
+                                                val tTol = btol + atol * (!anorm) * (!xnorm) / (if bnorm > 0.0 then bnorm else 1.0)
+                                              in
+                                                if not (Real.isFinite rNormNext) then finish (nextIt, NonFinite)
+                                                else if test1 <= tTol orelse test2 <= atol then finish (nextIt, Converged)
+                                                else if ctol > 0.0 andalso test3 <= ctol then finish (nextIt, Stagnated)
+                                                else step nextIt
+                                              end
                                           end
                                       end
                                   end
@@ -2906,7 +3038,7 @@ struct
 
   (* ---- 14. LSMR (Fong-Saunders 2011) ---- *)
 
-  fun lsmr (opts : options) args : 'a solve_result =
+  fun lsmr (opts : options) (args as {a = op1, b, x0, precond}) : 'a solve_result =
     let
       val c = prepareProblem ("SparseKrylov.lsmr", false, opts, args)
       val m = #m c
@@ -2922,7 +3054,37 @@ struct
       val conlim = #conlim opts
       val ctol = if conlim > 0.0 then 1.0 / conlim else 0.0
     in
-      if n = 0 orelse m = 0 then mkResult (c, x, #bNorm c, 0, Converged, [#bNorm c])
+      if n = 0 orelse m = 0 then
+        let val xOut = if m = 0 andalso damp > 0.0 then vZeros (isCpx, n) else x
+        in mkResult (c, xOut, #bNorm c, 0, Converged, [#bNorm c]) end
+      else if damp > 0.0 andalso vNorm2 (x, lenN) > 0.0 then
+        let
+          val x0Ten = valOf x0
+          val (_, okAT0) = (#applyAT c) (#bArr c)
+          val (_, r0Norm, okR0) = if okAT0 then computeResidual (c, x) else (vZeros (isCpx, m), #bNorm c, false)
+          val scNegDampOk = Real.isFinite (damp * vNorm2 (x, lenN))
+        in
+          if not okAT0 orelse not okR0 orelse not scNegDampOk then
+            mkResult (c, x, r0Norm, 0, NonFinite, [r0Norm])
+          else
+            let
+              val optsAug : options = {
+                rtol = #rtol opts, atol = #atol opts, maxIter = #maxIter opts,
+                restart = #restart opts, outerK = #outerK opts, s = #s opts, ell = #ell opts,
+                damp = 0.0, btol = #btol opts, conlim = #conlim opts,
+                precondSide = #precondSide opts, callback = #callback opts
+              }
+              val augArgs = mkDampedAugArgs (#dt c, m, n, damp, op1, b, x0Ten, precond)
+              val augRes = lsmr optsAug augArgs
+              val xFinalTen = T.add (x0Ten, #solution augRes)
+              val (xFinalArr, okXF) = tensorToArrAllowNonFinite (isCpx, xFinalTen)
+              val (_, rTrue, okT) = if okXF then computeResidual (c, xFinalArr) else (vZeros (isCpx, m), Real.posInf, false)
+              val finalReason = if not okXF orelse not okT then NonFinite else #reason augRes
+            in
+              mkResult (c, xFinalArr, rTrue, #iterations augRes, finalReason,
+                        List.rev (Vector.foldr (op ::) [] (#history augRes)))
+            end
+        end
       else
         let
           val (_, okAT0) = (#applyAT c) (#bArr c)
@@ -3019,49 +3181,58 @@ struct
                                         val (cBarN, sBarN, rhoBarN) = symOrtho (rhoTmp, thetaNew)
                                         val zeta = cBarN * (!zetaBar)
                                         val zetaBarNext = ~(sBarN) * (!zetaBar)
-
-                                        (* Update hBar and x *)
-                                        val () = vScaleC (isCpx, n, ~(thetaBar * rhoNew / (rhoOld * rhoBarOld)), 0.0, hBar)
-                                        val () = vAxpyC (isCpx, n, 1.0, 0.0, h, hBar)
-                                        val (hBPre, okHp) = if #hasM c then (#applyM c) hBar else (hBar, true)
                                       in
-                                        if not okHp then finish (iter, NonFinite)
+                                        if not (Real.isFinite rhoNew andalso Real.isFinite rhoBarN) then
+                                          finish (iter, NonFinite)
+                                        else if rhoNew <= 1.0e~300 orelse rhoBarN <= 1.0e~300 then
+                                          finish (iter, Converged)
                                         else
                                           let
-                                            val () = vAxpyC (isCpx, n, zeta / (rhoNew * rhoBarN), 0.0, hBPre, x)
-                                            val () = vScaleC (isCpx, n, ~(thetaNew / rhoNew), 0.0, h)
-                                            val () = vAxpyC (isCpx, n, 1.0, 0.0, v, h)
-
-                                            val () = normA2 := !normA2 + bNew * bNew + damp * damp
-                                            val anorm = Math.sqrt (!normA2)
-                                            val () = if iter > 0 then maxrbar := Real.max (!maxrbar, rhoBarOld) else ()
-                                            val () = if iter > 1 then minrbar := Real.min (!minrbar, rhoBarOld) else ()
-                                            val condA =
-                                              if (!minrbar) < 1.0e99 andalso (!minrbar) > 0.0 then
-                                                Real.max (!maxrbar, rhoTmp) / Real.min (!minrbar, rhoTmp)
-                                              else 1.0
-                                            val normAr = Real.abs zetaBarNext
-                                            val nextIt = iter + 1
-                                            val () = normR := (if nextIt = 1 then !beta else !normR)
-                                            val _ = (cHat, sHat, zetaOld)
-                                            val (_, rEst, okEst) = computeResidual (c, x)
-                                            val () = normX := vNorm2 (x, lenN)
-                                            val () = notify opts (nextIt, rEst)
-                                            val () = hist := rEst :: !hist
-                                            val () =
-                                              (alpha := aNew; beta := bNew;
-                                               alphaBar := alphaBarNext; zetaBar := zetaBarNext;
-                                               rho := rhoNew; rhoBar := rhoBarN;
-                                               cBar := cBarN; sBar := sBarN)
-                                            val test1 = if normB > 0.0 then rEst / normB else rEst
-                                            val test2 = if anorm > 0.0 andalso rEst > 0.0 then normAr / (anorm * rEst) else 0.0
-                                            val test3 = 1.0 / condA
-                                            val tTol = btol + atol * anorm * (!normX) / (if normB > 0.0 then normB else 1.0)
+                                            (* Update hBar and x *)
+                                            val () = vScaleC (isCpx, n, ~(thetaBar * rhoNew / (rhoOld * rhoBarOld)), 0.0, hBar)
+                                            val () = vAxpyC (isCpx, n, 1.0, 0.0, h, hBar)
+                                            val (hBPre, okHp) = if #hasM c then (#applyM c) hBar else (hBar, true)
                                           in
-                                            if not okEst orelse not (Real.isFinite rEst) then finish (nextIt, NonFinite)
-                                            else if test1 <= tTol orelse test2 <= atol then finish (nextIt, Converged)
-                                            else if ctol > 0.0 andalso test3 <= ctol then finish (nextIt, Converged)
-                                            else step nextIt
+                                            if not okHp then finish (iter, NonFinite)
+                                            else
+                                              let
+                                                val () = vAxpyC (isCpx, n, zeta / (rhoNew * rhoBarN), 0.0, hBPre, x)
+                                                val () = vScaleC (isCpx, n, ~(thetaNew / rhoNew), 0.0, h)
+                                                val () = vAxpyC (isCpx, n, 1.0, 0.0, v, h)
+
+                                                val () = normA2 := !normA2 + bNew * bNew + damp * damp
+                                                val anorm = Math.sqrt (!normA2)
+                                                val () = normA2 := !normA2 + aNew * aNew
+                                                val () = if iter > 0 then maxrbar := Real.max (!maxrbar, rhoBarOld) else ()
+                                                val () = if iter > 1 then minrbar := Real.min (!minrbar, rhoBarOld) else ()
+                                                val condA =
+                                                  if (!minrbar) < 1.0e99 andalso (!minrbar) > 0.0 then
+                                                    Real.max (!maxrbar, rhoTmp) / Real.min (!minrbar, rhoTmp)
+                                                  else 1.0
+                                                val normAr = Real.abs zetaBarNext
+                                                val nextIt = iter + 1
+                                                val () = normR := (if nextIt = 1 then !beta else !normR)
+                                                val _ = (cHat, sHat, zetaOld)
+                                                val (_, rEst, okEst) = computeResidual (c, x)
+                                                val () = normX := vNorm2 (x, lenN)
+                                                val rAug = if Real.== (damp, 0.0) then rEst else S.hypot (rEst, damp * (!normX))
+                                                val () = notify opts (nextIt, rEst)
+                                                val () = hist := rEst :: !hist
+                                                val () =
+                                                  (alpha := aNew; beta := bNew;
+                                                   alphaBar := alphaBarNext; zetaBar := zetaBarNext;
+                                                   rho := rhoNew; rhoBar := rhoBarN;
+                                                   cBar := cBarN; sBar := sBarN)
+                                                val test1 = if normB > 0.0 then rAug / normB else rAug
+                                                val test2 = if anorm > 0.0 andalso rAug > 0.0 then normAr / (anorm * rAug) else 0.0
+                                                val test3 = 1.0 / condA
+                                                val tTol = btol + atol * anorm * (!normX) / (if normB > 0.0 then normB else 1.0)
+                                              in
+                                                if not okEst orelse not (Real.isFinite rEst) then finish (nextIt, NonFinite)
+                                                else if test1 <= tTol orelse test2 <= atol then finish (nextIt, Converged)
+                                                else if ctol > 0.0 andalso test3 <= ctol then finish (nextIt, Stagnated)
+                                                else step nextIt
+                                              end
                                           end
                                       end
                                   end

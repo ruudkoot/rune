@@ -157,10 +157,148 @@ struct
                       String.isSubstring "E_INT_NONMIN" errText andalso String.isSubstring "02 02 00 7F" errText)
     in () end
 
+  fun testAuditRegressions () =
+    let
+      (* Tag: UNIVERSAL 0 constructed rejected; 17-octet high tag rejected *)
+      val () = check ("DER rejects UNIVERSAL 0 constructed (20 00)",
+                      raisesCat (Asn1Pos.Tag, fn () => Asn1.parseTlvDer (hex "2000")))
+      val () = check ("Asn1Tag rejects 17-octet high tag",
+                      raisesCat (Asn1Pos.Tag, fn () =>
+                        Asn1Tag.decodeTag (Word8Vector.fromList
+                          [0wx1F, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81,
+                           0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx81, 0wx01], 0)))
+
+      (* OID: arc-0-aware brace names, maxOidArcs=1, invalid brace name *)
+      val () = check ("OID { itu-t identified-organization 1 } = 0.4.1",
+                      Asn1Oid.toString (Asn1Oid.parse "{ itu-t identified-organization 1 }") = "0.4.1")
+      val () = check ("OID { iso registration-authority 1 } = 1.1.1",
+                      Asn1Oid.toString (Asn1Oid.parse "{ iso registration-authority 1 }") = "1.1.1")
+      val () = check ("OID { iso identified-organization 6 } = 1.3.6",
+                      Asn1Oid.toString (Asn1Oid.parse "{ iso identified-organization 6 }") = "1.3.6")
+      val () = check ("OID rejects invalid brace token 123(1)",
+                      raisesCat (Asn1Pos.Content, fn () => Asn1Oid.parse "{ 123(1) 2 }"))
+      val lim1 = Asn1Config.withLimits {
+        maxDepth = SOME 64, maxLengthBytes = SOME 4096, maxChildren = SOME 64,
+        maxOidArcs = SOME 1, maxFragments = SOME 8, maxPemBlocks = SOME 8,
+        maxInputBytes = SOME 4096, maxSchemaExpansion = SOME 64
+      } Asn1Config.der
+      val () = check ("OID decodeContentWith enforces maxOidArcs = SOME 1",
+                      raisesCat (Asn1Pos.Limit, fn () => Asn1Oid.decodeContentWith lim1 (hex "2A")))
+
+      (* Time: BER fractional hours/minutes, 2-digit offset, DURATION validation & fractions *)
+      val gtHalfHr = Asn1Time.parseGeneralizedTime Asn1Config.ber "2026121212.5Z"
+      val gtQuarterMin = Asn1Time.parseGeneralizedTime Asn1Config.ber "202612121230.25Z"
+      val gtOff2 = Asn1Time.parseGeneralizedTime Asn1Config.ber "20261212123000+02"
+      val () = check ("BER GeneralizedTime fractional hours 12.5Z = 12:30:00Z",
+                      Asn1Time.formatGeneralizedTimeDer gtHalfHr = "20261212123000Z")
+      val () = check ("BER GeneralizedTime fractional minutes 1230.25Z = 12:30:15Z",
+                      Asn1Time.formatGeneralizedTimeDer gtQuarterMin = "20261212123015Z")
+      val () = check ("BER GeneralizedTime +02 offset -> 10:30:00Z",
+                      Asn1Time.formatGeneralizedTimeDer gtOff2 = "20261212103000Z")
+      val () = check ("DER rejects GeneralizedTime +02 offset",
+                      raisesCat (Asn1Pos.Canonical, fn () => Asn1Time.parseGeneralizedTime Asn1Config.der "20261212123000+02"))
+      val () = check ("DURATION rejects trailing T (P1DT)",
+                      raisesCat (Asn1Pos.Content, fn () => Asn1Time.parseDuration "P1DT"))
+      val () = check ("DURATION rejects dangling dot (PT1.S)",
+                      raisesCat (Asn1Pos.Content, fn () => Asn1Time.parseDuration "PT1.S"))
+      val () = check ("DURATION rejects out-of-order units (PT30S1H)",
+                      raisesCat (Asn1Pos.Content, fn () => Asn1Time.parseDuration "PT30S1H"))
+      val () = check ("DURATION PT1.5H = 5400 seconds",
+                      DateTime.durationToTotalNanos (Asn1Time.parseDuration "PT1.5H")
+                      = IntInf.* (IntInf.fromInt 5400, IntInf.fromInt 1000000000))
+      val gtA : Asn1Time.generalized_time = {
+        date = CivilDate.fromYmd {year = 2026, month = 12, day = 12},
+        time = TimeOfDay.fromHmsNano {hour = 10, minute = 0, second = 0, nanosecond = 500000000},
+        fracDigits = NONE,
+        zone = Asn1Time.Utc
+      }
+      val gtB = Asn1Time.parseGeneralizedTime Asn1Config.der "20261212100000.5Z"
+      val () = check ("compareGeneralizedTime treats fracDigits=NONE and SOME '5' with same nanos EQUAL",
+                      Asn1Time.compareGeneralizedTime (gtA, gtB) = EQUAL)
+
+      (* REAL: decimal NR3 realToIeee, huge binary mantissa, DER NR3 canonicalization & rejection, compare *)
+      val () = check ("realToIeee (RealDecimal '12345.E-2') = 123.45",
+                      Real.== (Asn1.realToIeee (Asn1.RealDecimal "12345.E-2"), 123.45))
+      val hugeM = IntInf.+ (IntInf.<< (IntInf.fromInt 1, 0w1200), IntInf.fromInt 1)
+      val () = check ("realToIeee ((2^1200+1)*2^-1200) = 1.0",
+                      Real.== (Asn1.realToIeee (Asn1.RealBinary {mantissa = hugeM, base = 2, exp = IntInf.fromInt ~1200}), 1.0))
+      val () = check ("realToIeee (1 * 2^-1074) > 0.0 (minimum subnormal)",
+                      Real.> (Asn1.realToIeee (Asn1.RealBinary {mantissa = IntInf.fromInt 1, base = 2, exp = IntInf.fromInt ~1074}), 0.0))
+      val () = check ("DER canonicalizes RealDecimal '100' -> 1.E2",
+                      Hex.encodeUpper (Asn1.encodeDer (Asn1.Real (Asn1.RealDecimal "100"))) = "090503312E4532")
+      val () = check ("DER canonicalizes RealDecimal '-0.050' -> -5.E-2",
+                      Hex.encodeUpper (Asn1.encodeDer (Asn1.Real (Asn1.RealDecimal "-0.050"))) = "0907032D352E452D32")
+      val () = check ("DER canonicalizes RealDecimal '0.0' -> 09 00",
+                      Hex.encodeUpper (Asn1.encodeDer (Asn1.Real (Asn1.RealDecimal "0.0"))) = "0900")
+      val () = check ("DER rejects garbage decimal REAL 'abc'",
+                      raisesAny (fn () => Asn1.parseDer (hex "090403616263")))
+      val () = check ("BER rejects garbage decimal REAL 'abc'",
+                      raisesAny (fn () => Asn1.parseBer (hex "090403616263")))
+      val () = check ("DER rejects non-canonical decimal REAL '1.0E+0'",
+                      raisesCat (Asn1Pos.Canonical, fn () => Asn1.parseDer (hex "090703312E30452B30")))
+      val () = check ("DER rejects non-minimal binary REAL expFmt=3 for 1-byte exp",
+                      raisesCat (Asn1Pos.Canonical, fn () => Asn1.parseDer (hex "090483010101")))
+      val () = check ("Asn1.compare orders negative RealBinary < RealZero < positive RealBinary",
+                      Asn1.compare (Asn1.Real (Asn1.realFromIeee ~5.0), Asn1.Real Asn1.RealZero) = LESS
+                      andalso Asn1.compare (Asn1.Real (Asn1.RealBinary {mantissa = IntInf.fromInt 0, base = 2, exp = IntInf.fromInt 5}),
+                                            Asn1.Real Asn1.RealZero) = EQUAL)
+
+      (* CER constructed character string uses 0x04 inner segment tags per X.690 s8.23.3 & s9.2 *)
+      val bigUtf8 = CharVector.tabulate (1005, fn _ => #"A")
+      val cerUtf8 = Asn1.encodeCer (Asn1.Utf8String bigUtf8)
+      val () = check ("CER UTF8String >1000 uses 2C 80 04 82 03 E8 ... and roundtrips",
+                      Hex.encode (Word8VectorSlice.vector (Word8VectorSlice.slice (cerUtf8, 0, SOME 6))) = "2c80048203e8"
+                      andalso Asn1.equal (Asn1.parseCer cerUtf8, Asn1.Utf8String bigUtf8))
+
+      (* Constructed primitive-only time types and primitive constructed-only types *)
+      val berConstrUtc = hex "3711040632363132313204073130333030305A"
+      val () = check ("DER rejects constructed UTCTime",
+                      raisesCat (Asn1Pos.Canonical, fn () => Asn1.parseDer berConstrUtc))
+      val () = check ("BER reassembles constructed UTCTime",
+                      case Asn1.parseBer berConstrUtc of
+                          Asn1.UtcTime u => Asn1Time.formatUtcTimeDer u = "261212103000Z"
+                        | _ => false)
+      val () = check ("DER rejects primitive EXTERNAL (08 00)",
+                      raisesCat (Asn1Pos.Tag, fn () => Asn1.parseDer (hex "0800")))
+      val () = check ("DER rejects constructed DATE (3F 1F 00)",
+                      raisesCat (Asn1Pos.Tag, fn () => Asn1.parseDer (hex "3F1F00")))
+
+      (* Asn1Stream: PrimitiveChunk >16 KiB reader->writer pipe roundtrip & strict PEM *)
+      val bigOct = Word8Vector.tabulate (20000, fn i => Word8.fromInt (i mod 251))
+      val bigDer = Asn1.encodeDer (Asn1.OctetString bigOct)
+      val outChunks = ref []
+      val w = Asn1Stream.writerToSink Asn1Config.der (fn bv => outChunks := bv :: !outChunks)
+      val () = Asn1Stream.app (fn (ev, _) => Asn1Stream.writeEvent (w, ev)) (Asn1Stream.fromBytes Asn1Config.der bigDer)
+      val () = Asn1Stream.finishWriter w
+      val piped = Word8Vector.concat (List.rev (!outChunks))
+      val () = check ("Asn1Stream PrimitiveChunk (>16 KiB) reader->writer roundtrip is byte-identical",
+                      Hex.encode piped = Hex.encode bigDer)
+
+      val blankPem = "-----BEGIN TEST-----\n\nBQA=\n-----END TEST-----\n"
+      val () = check ("PemStrict rejects blank line right after BEGIN",
+                      raisesCat (Asn1Pos.Pem, fn () => Asn1.parsePem blankPem))
+
+      (* Value Notation: decimal REAL, ENUMERATED, TRUE--comment, invalid REAL base *)
+      val () = check ("Value Notation parses decimal REAL and ENUMERATED and TRUE--comment",
+                      Asn1.equal (Asn1.parseValueNotation "12345.E-2", Asn1.Real (Asn1.RealDecimal "12345.E-2"))
+                      andalso Asn1.equal (Asn1.parseValueNotation "ENUMERATED 7", Asn1.Enumerated (IntInf.fromInt 7))
+                      andalso Asn1.equal (Asn1.parseValueNotation "TRUE--inline comment", Asn1.Bool true))
+      val () = check ("Value Notation rejects invalid REAL base 7 and huge base",
+                      raisesCat (Asn1Pos.Lexical, fn () => Asn1.parseValueNotation "{ mantissa 1, base 7, exponent 0 }")
+                      andalso raisesCat (Asn1Pos.Lexical, fn () => Asn1.parseValueNotation "{ mantissa 1, base 999999999999999999999999999, exponent 0 }"))
+      val bs65 : Asn1.bit_string = {bytes = Word8Vector.tabulate (9, fn i => if i = 8 then 0wx80 else 0wxAA), unusedBits = 7}
+      val () = check ("Value Notation preserves >64-bit BitString with non-zero unusedBits",
+                      Asn1.equal (Asn1.parseValueNotation (Asn1.pretty 120 (Asn1.BitString bs65)), Asn1.BitString bs65))
+      val negBinReal = Asn1.Real (Asn1.RealBinary {mantissa = IntInf.fromInt ~3, base = 2, exp = IntInf.fromInt ~1})
+      val () = check ("Value Notation round-trips negative RealBinary with ASCII '-' signs",
+                      Asn1.equal (Asn1.parseValueNotation (Asn1.pretty 80 negBinReal), negBinReal))
+    in () end
+
   val suite = Test.describe "asn1/x690" [
     Test.it "universal-types-and-oids" testUniversalRoundtrips,
     Test.it "der-non-malleability-and-ber-cer" testNonMalleabilityAndBerCer,
-    Test.it "pem-value-notation-and-1byte-push" testPemAndValueNotationAndPush
+    Test.it "pem-value-notation-and-1byte-push" testPemAndValueNotationAndPush,
+    Test.it "audit-regressions" testAuditRegressions
   ]
 end
 

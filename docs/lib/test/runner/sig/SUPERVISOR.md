@@ -21,11 +21,11 @@ structure Supervisor :> SUPERVISOR
 | --- | --- | --- |
 | [`Supervisor`](../str/Supervisor.md) | The supervisor: children in groups, reaped with what they cost, ended for their time or their output, and the scheduler's admission. | [lib/test/runner/supervisor.sml](../../../../../lib/test/runner/supervisor.sml) |
 
-Running jobs as children (docs/plans/unit-testing.md, D9 and D11): one
-loop that starts what the scheduler admits, reaps what ended, ends what
-ran too long or wrote too much, and sleeps a little when nothing
-happened. There are no threads and no handlers of signals but the
-interrupt, so this loop is the runner.
+Child-process supervisor for test runs (docs/plans/unit-testing.md, D9 and D11).
+
+Runs one loop that starts what the scheduler admits, reaps what ended, ends
+what ran too long or wrote too much, and sleeps briefly when idle. There are
+no threads and no signal handlers besides the interrupt.
 
 A job is a process in a process group of its own (a job on Windows), with
 its standard input from a file and its output and errors to files, which

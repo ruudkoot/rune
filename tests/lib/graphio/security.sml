@@ -60,6 +60,18 @@ struct
 
       val deepJson = rep (200, "{\"id\":\"n\",\"children\":[", []) ^ "{}" ^ rep (200, "]}", [])
       val deepElkt = rep (200, "node n {\n", []) ^ "node leaf\n" ^ rep (200, "}\n", [])
+      val smallLim : GraphIoLimits.limits = {
+        maxNodes = 100,
+        maxEdges = 200,
+        maxDepth = 32,
+        maxXmlBytes = 65536,
+        maxAttrCount = 256
+      }
+      val hundredAs = String.concatWith "," (List.tabulate (100, fn _ => "\"a\""))
+      val hundredBs = String.concatWith "," (List.tabulate (100, fn _ => "\"b\""))
+      val hyperBombJson =
+        "{\"id\":\"root\",\"children\":[{\"id\":\"a\"},{\"id\":\"b\"}]," ^
+        "\"edges\":[{\"id\":\"e0\",\"sources\":[" ^ hundredAs ^ "],\"targets\":[" ^ hundredBs ^ "]}]}"
     in
       check ("GEXF deep nesting rejected with LimitExceeded",
         raisesCode GraphIoError.LimitExceeded (fn () => Gexf.decodeWith GraphIoLimits.strictLimits deepGexf));
@@ -68,7 +80,10 @@ struct
       check ("ELK JSON 200-level nesting rejected with LimitExceeded",
         raisesCode GraphIoError.LimitExceeded (fn () => ElkIo.decodeJsonWith GraphIoLimits.strictLimits deepJson));
       check ("ELKT 200-level nesting rejected with LimitExceeded",
-        raisesCode GraphIoError.LimitExceeded (fn () => ElkIo.decodeElktWith GraphIoLimits.strictLimits deepElkt))
+        raisesCode GraphIoError.LimitExceeded (fn () => ElkIo.decodeElktWith GraphIoLimits.strictLimits deepElkt));
+      check ("ELK hyperedge Cartesian product (100x100 > maxEdges=200) rejected before allocation",
+        raisesCode GraphIoError.LimitExceeded (fn () =>
+          ElkIo.toGraphWithLimits smallLim (ElkIo.decodeJsonWith smallLim hyperBombJson)))
     end
 
   fun testGraph6BogusHugeHeaders () =

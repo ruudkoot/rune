@@ -423,6 +423,371 @@ struct
              pmiErrOk andalso sasaErrOk)
     end
 
+  fun testSliceBHardening () =
+    let
+      fun rejectsWith (cat : ChemError.category) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle ChemError.Error err => #category err = cat
+             | _ => false
+
+      (* Fingerprint bit-size guards and 0/0 empty bitset similarity *)
+      val fpCapsOk =
+        rejectsWith ChemError.Format (fn () => ChemFingerprint.emptyBitVect 0)
+        andalso rejectsWith ChemError.Format (fn () => ChemFingerprint.emptyBitVect ~8)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemFingerprint.emptyBitVect 20000000)
+
+      val e64 = ChemFingerprint.emptyBitVect 64
+      val emptySimOk =
+        approx (1.0e~12, ChemFingerprint.tanimoto (e64, e64), 1.0)
+        andalso approx (1.0e~12, ChemFingerprint.dice (e64, e64), 0.0)
+        andalso approx (1.0e~12, ChemFingerprint.cosine (e64, e64), 0.0)
+        andalso approx (1.0e~12, ChemFingerprint.tversky {alpha = 1.0, beta = 1.0} (e64, e64), 1.0)
+
+      (* countTanimoto/countDice normalize unsorted/duplicate inputs and reject negative counts *)
+      val unsortedCv : ChemFingerprint.count_vect = [(0w5, 1), (0w1, 1), (0w1, 1)]
+      val canonicalCv : ChemFingerprint.count_vect = [(0w1, 2), (0w5, 1)]
+      val countNormOk =
+        approx (1.0e~12, ChemFingerprint.countTanimoto (unsortedCv, canonicalCv), 1.0)
+        andalso approx (1.0e~12, ChemFingerprint.countDice (unsortedCv, canonicalCv), 1.0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemFingerprint.countTanimoto ([(0w1, ~1)], canonicalCv))
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemFingerprint.countDice (canonicalCv, [(0w2, ~3)]))
+
+      (* Morgan early-exit on huge radius & RDKit path termination when minPath > diameter *)
+      val benz = ChemSmiles.parse "c1ccccc1"
+      val fpR10 = ChemFingerprint.morgan {
+        radius = 10, nBits = 1024, useChirality = false, useBondTypes = true, featureMode = false
+      } benz
+      val fpR10k = ChemFingerprint.morgan {
+        radius = 10000, nBits = 1024, useChirality = false, useBondTypes = true, featureMode = false
+      } benz
+      val fpHighMin = ChemFingerprint.rdkitPath {minPath = 20, maxPath = 25, nBits = 512} benz
+      val fpPerfOk =
+        ChemFingerprint.onBits fpR10 = ChemFingerprint.onBits fpR10k
+        andalso ChemFingerprint.popcount fpHighMin = 0
+
+      (* ChemDescriptor: thiol HBD, triangle-corrected Kappa3, BFS Wiener index, Gasteiger huge nIter & noble gas *)
+      val thiolHbd = ChemDescriptor.hbd (ChemSmiles.parse "CCS")
+      val k3MeCycProp = ChemDescriptor.kappa3 (ChemSmiles.parse "CC1CC1")
+      val k3Bicyclo = ChemDescriptor.kappa3 (ChemSmiles.parse "C12CC1C2")
+      val wiBenz = ChemDescriptor.wienerIndex benz
+      val wiIsobut = ChemDescriptor.wienerIndex (ChemSmiles.parse "CC(C)C")
+      val wiDisconn = ChemDescriptor.wienerIndex (ChemSmiles.parse "C.C")
+
+      val eth = ChemSmiles.parse "CCO"
+      val g200 = ChemDescriptor.gasteigerCharges {nIter = 200} eth
+      val g1M = ChemDescriptor.gasteigerCharges {nIter = 1000000} eth
+      val gAr = ChemDescriptor.gasteigerCharges {nIter = 12} (ChemSmiles.parse "[Ar]")
+      val gastOk =
+        Vector.length g200 = Vector.length g1M
+        andalso approx (1.0e~12, Vector.sub (g200, 0), Vector.sub (g1M, 0))
+        andalso approx (1.0e~12, Vector.sub (g200, 2), Vector.sub (g1M, 2))
+        andalso Vector.length gAr = 1 andalso approx (1.0e~12, Vector.sub (gAr, 0), 0.0)
+
+      (* PMI scaling avoids intermediate overflow on 1e80 coordinates; SASA caps nSpherePoints & probeRadius *)
+      val ccBig = ChemMol.withConformer (ChemSmiles.parse "CC", {
+        id = 0, is3d = true,
+        coords = Vector.fromList [Geom3d.pt3 (0.0, 0.0, 0.0), Geom3d.pt3 (1.0e80, 0.0, 0.0)]
+      })
+      val pmiBig = ChemDescriptor.pmi ccBig 0
+      val pmiScaleOk =
+        Real.isFinite (#pmi1 pmiBig) andalso Real.isFinite (#pmi2 pmiBig) andalso Real.isFinite (#pmi3 pmiBig)
+        andalso approx (1.0e~9, #npr1 pmiBig, 0.0)
+        andalso approx (1.0e~9, #npr2 pmiBig, 1.0)
+
+      val sasaCapsOk =
+        rejectsWith ChemError.LimitExceeded (fn () =>
+          ChemDescriptor.sasa {probeRadius = 1.4, nSpherePoints = 2000000} ccBig 0)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemDescriptor.sasa {probeRadius = 1.0e9, nSpherePoints = 92} ccBig 0)
+    in
+      check ("ChemFingerprint nBits caps and 0/0 empty bitset similarities", fpCapsOk andalso emptySimOk);
+      check ("ChemFingerprint countTanimoto/countDice normalization and negative-count rejection", countNormOk);
+      check ("ChemFingerprint Morgan huge-radius early exit and RDKit high-minPath termination", fpPerfOk);
+      check ("ChemDescriptor thiol HBD, triangle-corrected Kappa3, and exact Wiener index",
+             thiolHbd = 1
+             andalso approx (1.0e~6, k3MeCycProp, 2.0 / 9.0)
+             andalso approx (1.0e~6, k3Bicyclo, 0.03125)
+             andalso wiBenz = IntInf.fromInt 27
+             andalso wiIsobut = IntInf.fromInt 9
+             andalso wiDisconn = IntInf.fromInt 0);
+      check ("ChemDescriptor Gasteiger early termination, noble gas, PMI scaling, and SASA caps",
+             gastOk andalso pmiScaleOk andalso sasaCapsOk)
+    end
+
+  fun testChemIoHardening () =
+    let
+      fun rejectsWith (cat : ChemError.category) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle ChemError.Error err => #category err = cat
+             | _ => false
+
+      val bom = "\239\187\191"
+      val badLim : ChemLimits.limits = {
+        maxAtoms = 0,
+        maxBonds = #maxBonds ChemLimits.defaults,
+        maxRings = #maxRings ChemLimits.defaults,
+        maxRingSize = #maxRingSize ChemLimits.defaults,
+        maxSmilesBranchDepth = #maxSmilesBranchDepth ChemLimits.defaults,
+        maxRecursiveSmartsDepth = #maxRecursiveSmartsDepth ChemLimits.defaults,
+        maxMatchStates = #maxMatchStates ChemLimits.defaults,
+        maxMcsStates = #maxMcsStates ChemLimits.defaults,
+        maxInputBytes = #maxInputBytes ChemLimits.defaults,
+        maxDecompressedBytes = #maxDecompressedBytes ChemLimits.defaults,
+        maxCifColumns = #maxCifColumns ChemLimits.defaults,
+        maxCifRows = #maxCifRows ChemLimits.defaults,
+        maxCubeGridPoints = #maxCubeGridPoints ChemLimits.defaults,
+        maxSymOps = #maxSymOps ChemLimits.defaults,
+        maxConformers = #maxConformers ChemLimits.defaults
+      }
+      val tinyLim : ChemLimits.limits = {
+        maxAtoms = 4,
+        maxBonds = 4,
+        maxRings = #maxRings ChemLimits.defaults,
+        maxRingSize = #maxRingSize ChemLimits.defaults,
+        maxSmilesBranchDepth = #maxSmilesBranchDepth ChemLimits.defaults,
+        maxRecursiveSmartsDepth = #maxRecursiveSmartsDepth ChemLimits.defaults,
+        maxMatchStates = #maxMatchStates ChemLimits.defaults,
+        maxMcsStates = #maxMcsStates ChemLimits.defaults,
+        maxInputBytes = #maxInputBytes ChemLimits.defaults,
+        maxDecompressedBytes = #maxDecompressedBytes ChemLimits.defaults,
+        maxCifColumns = #maxCifColumns ChemLimits.defaults,
+        maxCifRows = #maxCifRows ChemLimits.defaults,
+        maxCubeGridPoints = #maxCubeGridPoints ChemLimits.defaults,
+        maxSymOps = #maxSymOps ChemLimits.defaults,
+        maxConformers = #maxConformers ChemLimits.defaults
+      }
+
+      (* 1. Strict ASCII numeric parsing ("1.e5", "1.", reject ~, NaN, Inf, trailing junk, overflow) *)
+      val xyzSci = ChemMolFile.parseXyz (bom ^ "1\rsci\rC 1.e5 1. -2.5E-1\r")
+      val xyzSciPt = Vector.sub (#coords (hd (ChemMol.conformers xyzSci)), 0)
+      val strictNumOk =
+        approx (1.0e~6, #x xyzSciPt, 100000.0)
+        andalso approx (1.0e~6, #y xyzSciPt, 1.0)
+        andalso approx (1.0e~6, #z xyzSciPt, ~0.25)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseXyz "1\nt\nC ~1.0 0.0 0.0\n")
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseXyz "1\nt\nC NaN 0.0 0.0\n")
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseXyz "1\nt\nC Inf 0.0 0.0\n")
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseXyz "1\nt\nC 1.0abc 0.0 0.0\n")
+        andalso rejectsWith ChemError.Valence (fn () =>
+          ChemMolFile.parseXyz "1\nt\n99999999999999999999999 0.0 0.0 0.0\n")
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemMolFile.parseXyz "1\nProperties=species:S:1:pos:R:2\nC 0.0 0.0\n")
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemMolFile.parseXyz "1\nProperties=species:S:0:pos:R:3\nC 0.0 0.0 0.0\n")
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseXyzWith badLim "0\nt\n")
+
+      (* 2. V2000 M CHG / M RAD / M ISO override semantics, S SKP, free-format M CHG, bounds *)
+      val v2Override =
+        "override\n  Rune\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n"
+        ^ "    1.0000    0.0000    0.0000 C   1  3  0  0  0  0  0  0  0  0  0  0\n"
+        ^ "    0.0000    0.0000    0.0000 D   0  0  0  0  0  0  0  0  0  0  0  0\n"
+        ^ "    2.0000    0.0000    0.0000 C   1  0  0  0  0  0  0  0  0  0  0  0\n"
+        ^ "  1  2  1  0  0  0  0\n"
+        ^ "  1  3  1  0  0  0  0\n"
+        ^ "S  SKP  1\n"
+        ^ "M  CHG  1   1   7\n"
+        ^ "M  CHG 1 3 0\n"
+        ^ "M  ISO  1   1  14\n"
+        ^ "M  END\n"
+      val v2OvMol = ChemMolFile.parseMol v2Override
+      val v2Atom0 = ChemMol.atom (v2OvMol, 0)
+      val v2Atom1 = ChemMol.atom (v2OvMol, 1)
+      val v2Atom2 = ChemMol.atom (v2OvMol, 2)
+      val v2NegCnt = "t\n\n\n -1  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n"
+      val v2TooMany = "t\n\n\n  5  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n"
+      val v2Trunc = "t\n\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\n   1.0\nM  END\n"
+      val v2Ok =
+        #formalCharge v2Atom0 = 0
+        andalso #isotope v2Atom0 = SOME 14
+        andalso #isotope v2Atom1 = SOME 2
+        andalso #isotope v2Atom2 = NONE
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseMolWith tinyLim v2NegCnt)
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemMolFile.parseMolWith tinyLim v2TooMany)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseMol v2Trunc)
+
+      (* 3. V3000 continuations, quote/paren validation, negative MASS & non-positive STERAC0 *)
+      val v3Cont =
+        "cont\n  Rune\n\n  0  0  0     0  0            999 V3000\n"
+        ^ "M  V30 BEGIN CTAB\n"
+        ^ "M  V30 COUNTS 1 0 0 0 0\n"
+        ^ "M  V30 BEGIN ATOM\n"
+        ^ "M  V30 1 C 0.0 0.0 -\n"
+        ^ "M  V30 0.0 0 MASS=13\n"
+        ^ "M  V30 END ATOM\n"
+        ^ "M  V30 END CTAB\n"
+        ^ "M  END\n"
+      val v3ContMol = ChemMolFile.parseMol v3Cont
+      val v3BadQuote =
+        "q\n  Rune\n\n  0  0  0     0  0            999 V3000\n"
+        ^ "M  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\n"
+        ^ "M  V30 1 \"C 0.0 0.0 0.0 0\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n"
+      val v3BadMass =
+        "m\n  Rune\n\n  0  0  0     0  0            999 V3000\n"
+        ^ "M  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\n"
+        ^ "M  V30 1 C 0.0 0.0 0.0 0 MASS=-2\nM  V30 END ATOM\nM  V30 END CTAB\nM  END\n"
+      val v3BadSterac =
+        "s\n  Rune\n\n  0  0  0     0  0            999 V3000\n"
+        ^ "M  V30 BEGIN CTAB\nM  V30 COUNTS 1 0 0 0 0\nM  V30 BEGIN ATOM\n"
+        ^ "M  V30 1 C 0.0 0.0 0.0 0\nM  V30 END ATOM\nM  V30 BEGIN COLLECTION\n"
+        ^ "M  V30 MDLV30/STERAC0 ATOMS=(1 1)\nM  V30 END COLLECTION\nM  V30 END CTAB\nM  END\n"
+      val v3Ok =
+        ChemMol.atomCount v3ContMol = 1
+        andalso #isotope (ChemMol.atom (v3ContMol, 0)) = SOME 13
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseMol v3BadQuote)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseMol v3BadMass)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseMol v3BadSterac)
+
+      (* 4. SDF & SdfStream: UTF-8 BOM, CR-only line endings, M  END title, invalid limits *)
+      val sdfCrOnly =
+        bom
+        ^ "M  END title\r  Rune\r\r  1  0  0  0  0  0  0  0  0  0999 V2000\r"
+        ^ "    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0\r"
+        ^ "M  END\r> <KEY>\rval1\r\r$$$$\r"
+      val sdfList = ChemMolFile.parseSdf sdfCrOnly
+      val strm = ChemMolFile.SdfStream.openSource ChemLimits.defaults
+                   (ByteSource.fromBytes (Byte.stringToBytes sdfCrOnly))
+      val strmM1 = ChemMolFile.SdfStream.next strm
+      val strmM2 = ChemMolFile.SdfStream.next strm
+      val () = ChemMolFile.SdfStream.close strm
+      val sdfOk =
+        List.length sdfList = 1
+        andalso ChemMol.title (hd sdfList) = "M  END title"
+        andalso ChemMol.getProp (hd sdfList, "KEY") = SOME "val1"
+        andalso (case (strmM1, strmM2) of
+                   (SOME m, NONE) =>
+                     ChemMol.title m = "M  END title"
+                     andalso ChemMol.atomCount m = 1
+                     andalso ChemMol.getProp (m, "KEY") = SOME "val1"
+                 | _ => false)
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemMolFile.SdfStream.openSource badLim (ByteSource.fromBytes (Byte.stringToBytes "")))
+
+      (* 5. MOL2 multi-record isolation, blank title, duplicate atom id; CML & CommonChem JSON *)
+      val mol2Multi =
+        "@<TRIPOS>MOLECULE\n\n1 0 0 0 0\nSMALL\nNO_CHARGES\n\n"
+        ^ "@<TRIPOS>ATOM\n1 C1 0.0 0.0 0.0 C.3\n"
+        ^ "@<TRIPOS>MOLECULE\nrec2\n1 0 0 0 0\nSMALL\nNO_CHARGES\n\n"
+        ^ "@<TRIPOS>ATOM\n1 O1 1.0 0.0 0.0 O.3\n"
+      val mol2M1 = ChemMolFile.parseMol2 mol2Multi
+      val mol2Dup =
+        "@<TRIPOS>MOLECULE\ndup\n2 0 0 0 0\nSMALL\nNO_CHARGES\n\n"
+        ^ "@<TRIPOS>ATOM\n1 C1 0.0 0.0 0.0 C.3\n1 O1 1.0 0.0 0.0 O.3\n"
+      val cmlCompact =
+        bom ^ "<molecule><atomArray atomID=\"a1 a2\" elementType=\"C O\" x3=\"0.0 1.4\" y3=\"0.0 0.0\" z3=\"0.0 0.0\"/>"
+        ^ "<bondArray atomRef1=\"a1\" atomRef2=\"a2\" order=\"1\"/></molecule>"
+      val cmlM = ChemMolFile.parseCml cmlCompact
+      val cmlBadLen = "<molecule><atomArray atomID=\"a1 a2\" elementType=\"C\"/></molecule>"
+      val cmlBadBondLen = "<molecule><atomArray atomID=\"a1 a2\" elementType=\"C O\"/><bondArray atomRef1=\"a1 a2\" atomRef2=\"a2\"/></molecule>"
+      val cmlDupId = "<molecule><atomArray><atom id=\"a1\" elementType=\"C\"/><atom id=\"a1\" elementType=\"O\"/></atomArray></molecule>"
+      val cmlBadSpin = "<molecule><atomArray><atom id=\"a1\" elementType=\"C\" spinMultiplicity=\"0\"/></atomArray></molecule>"
+      val ccjBom = bom ^ ChemMolFile.toCommonChemJson (ChemSmiles.parse "CO")
+      val ccjBadDim = "{\"commonchem\":{\"version\":10},\"molecules\":[{\"atoms\":[{\"z\":6}],\"bonds\":[],\"conformers\":[{\"dim\":4,\"coords\":[[0,0,0]]}]}]}"
+      val ccjNegH = "{\"commonchem\":{\"version\":10},\"molecules\":[{\"atoms\":[{\"z\":6,\"impHs\":-1}],\"bonds\":[]}]}"
+      val ccjBadStereo = "{\"commonchem\":{\"version\":10},\"molecules\":[{\"atoms\":[{\"z\":6},{\"z\":6}],\"bonds\":[{\"atoms\":[0,1],\"bo\":2,\"stereoAtoms\":[0,99]}]}]}"
+      val mol2CmlCcjOk =
+        ChemMol.atomCount mol2M1 = 1
+        andalso #atomicNum (ChemMol.atom (mol2M1, 0)) = 6
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseMol2 mol2Dup)
+        andalso ChemMol.atomCount cmlM = 2 andalso ChemMol.bondCount cmlM = 1
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCml cmlBadLen)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCml cmlBadBondLen)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCml cmlDupId)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCml cmlBadSpin)
+        andalso ChemMol.atomCount (ChemMolFile.parseCommonChemJson ccjBom) = 2
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCommonChemJson ccjBadDim)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCommonChemJson ccjNegH)
+        andalso rejectsWith ChemError.Format (fn () => ChemMolFile.parseCommonChemJson ccjBadStereo)
+
+      (* 6. ChemSmiles, CXSMILES, SELFIES, and ChemInchi hardening *)
+      val cxCoord = ChemSmiles.parseCxSmiles (bom ^ "C |(1.e2,1.,0)|")
+      val cxPt = Vector.sub (#coords (hd (ChemMol.conformers cxCoord)), 0)
+      val sfRtSrc = ChemSmiles.parse "c1ccccc1CC(C)O"
+      val sfRt = ChemSmiles.fromSelfies (bom ^ ChemSmiles.toSelfies sfRtSrc)
+      val smilesSelfiesOk =
+        approx (1.0e~6, #x cxPt, 100.0) andalso approx (1.0e~6, #y cxPt, 1.0)
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.parseCxSmiles "C |(1,2,3|")
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.parseCxSmiles "C |$unclosed|")
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.parseCxSmiles "C |o0:0|")
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.parseCxSmiles "C |^-1:0|")
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.parseCxSmiles "C |(~1.0,0,0)|")
+        andalso ChemMol.atomCount sfRt = ChemMol.atomCount sfRtSrc
+        andalso ChemMol.bondCount sfRt = ChemMol.bondCount sfRtSrc
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.fromSelfies "[0C]")
+        andalso rejectsWith ChemError.Syntax (fn () => ChemSmiles.fromSelfies "[Cfoo]")
+
+      val keyMulProt = ChemInchi.inchiToKey (bom ^ "InChI=1S/2C2H4O2/c2*1-2(3)4/h2*1H3,(H,3,4)/p2*-1")
+      val keyHugeProt = ChemInchi.inchiToKey "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,3,4)/p999999999999999999999999"
+      val inchiBomMol = ChemInchi.parse (bom ^ "InChI=1S/CH4/h1H4")
+      val inchiOk =
+        String.isSuffix "-L" keyMulProt
+        andalso String.isSuffix "-A" keyHugeProt
+        andalso ChemMol.atomCount inchiBomMol = 1
+        andalso rejectsWith ChemError.Syntax (fn () => ChemInchi.parse "InChI=1S/0C")
+        andalso rejectsWith ChemError.Valence (fn () => ChemInchi.parse "InChI=1S/CH4/h1H4/p+100000000")
+        andalso rejectsWith ChemError.Valence (fn () => ChemInchi.parse "InChI=1S/CH4/h1H4/i1-20")
+        andalso rejectsWith ChemError.Syntax (fn () => ChemInchi.parse "InChI=1S/CH4/h1abcH4")
+
+      (* 7. ChemReactionIo, ChemFormat, and ChemRepl hardening *)
+      val rxnCr = String.map (fn c => if c = #"\n" then #"\r" else c)
+                    (ChemReactionIo.toRxnV2000 (ChemReactionIo.parseSmirks "C.O>>CO"))
+      val rxnParsedCr = ChemReactionIo.parseRxn (bom ^ rxnCr)
+      val rxnV3Bomb =
+        "$RXN V3000\n\n\n\nM  V30 COUNTS 999999 0\nM  END\n"
+      val rxnV3Neg =
+        "$RXN V3000\n\n\n\nM  V30 COUNTS -1 0\nM  END\n"
+      val rxnStereo = ChemReaction.fromParts {
+        reactants = [ChemSmiles.parseCxSmiles "C[C@H](N)O |a:1|"],
+        agents = [],
+        products = [ChemSmiles.parse "CC(=O)N"],
+        props = [("k\n2", "v")],
+        title = ""
+      }
+      val rdText = ChemReactionIo.toRdfile [rxnStereo]
+      val rxnOk =
+        List.length (ChemReaction.reactants rxnParsedCr) = 2
+        andalso rejectsWith ChemError.LimitExceeded (fn () => ChemReactionIo.parseRxnWith tinyLim rxnV3Bomb)
+        andalso rejectsWith ChemError.Format (fn () => ChemReactionIo.parseRxnWith tinyLim rxnV3Neg)
+        andalso String.isSubstring "$RXN V3000" rdText
+
+      val pdbAltChg =
+        "ATOM      1  FE  HEM A  10A      4.000   0.000   0.000  1.00 10.00          FE2+\n"
+        ^ "ATOM      2  NE2BHIS A  11       6.000   0.000   0.000  1.00 10.00           N  \n"
+        ^ "ATOM      3  NE2AHIS A  11       6.100   0.000   0.000  1.00 10.00           N  \n"
+        ^ "CONECT    1    3\nEND\n"
+      val pdbMol = ChemFormat.readMol ChemLimits.defaults {filename = SOME "t.pdb", content = bom ^ pdbAltChg}
+      val pdbMolPt1 = Vector.sub (#coords (hd (ChemMol.conformers pdbMol)), 1)
+      val detBomOk =
+        ChemFormat.detectFormat {filename = NONE, content = bom ^ "InChI=1S/CH4/h1H4"} = SOME ChemFormat.Inchi
+        andalso ChemFormat.detectFormat {
+          filename = NONE, content = "9999999999999999999999999\nt\nC 0 0 0\n"
+        } <> SOME ChemFormat.Xyz
+      val ctrlMol = ChemMol.setProp (ChemMol.withTitle (ChemSmiles.parse "C", "hi\nthere"), "k\r", "v\n2")
+      val savedReplOpts = ChemRepl.getPrintOptions ()
+      val () = ChemRepl.setPrintOptions {maxAtoms = 10, ascii = true, showFormula = false, showProperties = true}
+      val replRendered = Pretty.render 80 (ChemRepl.prettyMol ctrlMol)
+      val () = ChemRepl.setPrintOptions savedReplOpts
+      val fmtReplOk =
+        detBomOk
+        andalso ChemMol.atomCount pdbMol = 2
+        andalso #formalCharge (ChemMol.atom (pdbMol, 0)) = 2
+        andalso approx (1.0e~3, #x pdbMolPt1, 6.1)
+        andalso ChemMol.bondCount pdbMol = 1
+        andalso rejectsWith ChemError.Format (fn () =>
+          ChemFormat.readMol badLim {filename = SOME "a.smi", content = "C"})
+        andalso String.isSubstring "hi there" replRendered
+        andalso not (String.isSubstring "\r" replRendered)
+    in
+      check ("Strict ASCII numeric parsing and ChemLimits validation in ChemMolFile", strictNumOk);
+      check ("V2000 M CHG/RAD/ISO overrides, S SKP, free-format M pairs, and count bounds", v2Ok);
+      check ("V3000 line continuations, quote/paren checks, and MASS/STERAC validation", v3Ok);
+      check ("SDF and SdfStream UTF-8 BOM, CR-only line endings, and M END title handling", sdfOk);
+      check ("MOL2 multi-record isolation, CML compact vectorization, and CommonChem JSON guards", mol2CmlCcjOk);
+      check ("ChemSmiles/CXSMILES/SELFIES and ChemInchi hardening regressions", smilesSelfiesOk andalso inchiOk);
+      check ("ChemReactionIo, ChemFormat PDB altLoc/charge/BOM, and ChemRepl control sanitization", rxnOk andalso fmtReplOk)
+    end
+
   val tests =
     Test.describe "chem/formats_fp_desc"
       [Test.it "molfile-and-codecs" testMolFileAndCodecs,
@@ -433,7 +798,9 @@ struct
        Test.it "fingerprints-butina-and-maxmin" testMolecularFingerprintsClusteringAndMaxMin,
        Test.it "physicochemical-and-alerts" testPhysicochemicalAndAlerts,
        Test.it "topological-gasteiger-pmi-sasa" testTopologicalElectronicAnd3d,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "slice-b-hardening" testSliceBHardening,
+       Test.it "chem-io-hardening" testChemIoHardening]
 end
 
 structure ChemFormatsFpDescMain =

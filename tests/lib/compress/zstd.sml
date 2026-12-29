@@ -33,6 +33,11 @@ struct
       val vRep1 = fromHex "28b52ffd0448b50100d40254686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e200100e512f455199c2788f4"
       val vRep19 = fromHex "28b52ffd0468b50100d40254686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e200100e512f455199c2788f4"
       val vNoCheck = fromHex "28b52ffd0058fd0000c86e6f20636865636b73756d206672616d65207061796c6f616401000d2963"
+      (* Real zstd -19 stream with FSE-compressed Huffman weights (huf_hdr=14) *)
+      val vFseHuff = fromHex "28b52ffd04683d020042440b0ef03903059d4ea7f3241d20742c034f63efe62a7d2c8d83b3f8b3b54e9ecac3d03cfa6a2f53e7e2e8ddbb37041ea810105fdff095cd10ceefffffff06897a2903442d53cfe9f458"
+      val expFseHuff = Word8Vector.tabulate (3000, fn i =>
+        if i mod 10 = 0 then Word8.fromInt (((i div 10) mod 10) * 25)
+        else Word8.fromInt (65 + (i mod 3)))
       (* Skippable frame magic 0x184D2A53 + 4-byte len 4 + "SKIP" *)
       val skipFrame = Word8Vector.fromList [
         0wx53, 0wx2A, 0wx4D, 0wx18, 0w4, 0w0, 0w0, 0w0,
@@ -41,6 +46,13 @@ struct
       val expFox = Byte.stringToBytes (repeatStr (60, "The quick brown fox jumps over the lazy dog. "))
       val expNoCheck = Byte.stringToBytes "no checksum frame payload payload payload"
       val hdrEmpty = Zstd.inspectHeader vEmpty
+      (* Verify 1-byte streaming on FSE-compressed Huffman weights vector *)
+      val fseInf = Zstd.newInflater Zstd.defaultDecodeOptions
+      val fseAcc = ref ([] : Word8Vector.vector list)
+      val () = Word8Vector.appi (fn (i, _) =>
+        let val {out, ...} = Zstd.inflateChunk (fseInf, Word8VectorSlice.slice (vFseHuff, i, SOME 1))
+        in if Word8Vector.length out > 0 then fseAcc := out :: !fseAcc else () end) vFseHuff
+      val () = Zstd.finishInflate fseInf
     in
       check ("isZstd true on Zstd frame", Zstd.isZstd vHello);
       check ("isZstd true on skippable frame", Zstd.isZstd skipFrame);
@@ -54,6 +66,9 @@ struct
       check ("zstd -1 repeat vector", Zstd.decompress vRep1 = expFox);
       check ("zstd -19 repeat vector", Zstd.decompress vRep19 = expFox);
       check ("zstd --no-check vector", Zstd.decompress vNoCheck = expNoCheck);
+      check ("zstd -19 FSE-compressed Huffman weights one-shot", Zstd.decompress vFseHuff = expFseHuff);
+      check ("zstd -19 FSE-compressed Huffman weights 1B streaming",
+        Word8Vector.concat (List.rev (!fseAcc)) = expFseHuff);
       check ("skippable + multi-frame concatenation",
         Zstd.decompress (Word8Vector.concat [skipFrame, vHello, skipFrame, vEmpty, vHello])
         = Byte.stringToBytes "hello zstd world!hello zstd world!")
@@ -123,11 +138,37 @@ struct
           end
       val endPos = feed 0
       val () = Zstd.finishInflate inf
+      (* Leading skippable frame split across chunk boundary with multiFrame = false *)
+      val skipLead = Word8Vector.fromList [
+        0wx53, 0wx2A, 0wx4D, 0wx18, 0w4, 0w0, 0w0, 0w0,
+        0wx53, 0wx4B, 0wx49, 0wx50
+      ]
+      val smallPayload = Byte.stringToBytes "after skippable frame!"
+      val smallComp = Zstd.compress Deflate.Default smallPayload
+      val skipInf = Zstd.newInflater singleOpts
+      val rSkip = Zstd.inflateChunk (skipInf, Word8VectorSlice.full skipLead)
+      val rReal = Zstd.inflateChunk (skipInf, Word8VectorSlice.full (Word8Vector.concat [smallComp, trailer]))
+      val () = Zstd.finishInflate skipInf
+      (* 1-byte multi-frame streaming across two Zstd frames *)
+      val mf1 = Zstd.compress Deflate.Fast (Byte.stringToBytes "frame-one ")
+      val mf2 = Zstd.compress Deflate.Best (Byte.stringToBytes "frame-two!")
+      val mfAll = Word8Vector.concat [mf1, mf2]
+      val mfInf = Zstd.newInflater Zstd.defaultDecodeOptions
+      val mfAcc = ref ([] : Word8Vector.vector list)
+      val () = Word8Vector.appi (fn (i, _) =>
+        let val {out, ...} = Zstd.inflateChunk (mfInf, Word8VectorSlice.slice (mfAll, i, SOME 1))
+        in if Word8Vector.length out > 0 then mfAcc := out :: !mfAcc else () end) mfAll
+      val () = Zstd.finishInflate mfInf
     in
       check ("streaming deflate -> inflate matches",
         Word8Vector.concat (List.rev (!acc)) = sPayload);
       check ("streaming inflate exact consumed with trailer",
-        endPos = Word8Vector.length compStream)
+        endPos = Word8Vector.length compStream);
+      check ("leading skippable frame does not prematurely finish multiFrame=false",
+        not (#finished rSkip) andalso #finished rReal andalso
+        #out rReal = smallPayload andalso #consumed rReal = Word8Vector.length smallComp);
+      check ("1-byte streaming multi-frame decode",
+        Word8Vector.concat (List.rev (!mfAcc)) = Byte.stringToBytes "frame-one frame-two!")
     end
 
   fun testSecurityAndBombs () =
@@ -156,14 +197,41 @@ struct
         maxWindowBytes = SOME (IntInf.fromInt 1048576),
         multiFrame = true
       }
+      (* 6-byte header claiming 128 MiB window: must fail TRUNCATED without allocating 128 MiB *)
+      val lazyWin128M = fromHex "28b52ffd0088"
+      val cap128M : Zstd.decode_options = {
+        maxOutput = SOME (IntInf.fromInt 1024),
+        maxWindowBytes = SOME Zstd.defaultMaxWindowBytes,
+        multiFrame = true
+      }
+      (* Zero-sequence Compressed_Block: valid vs trailing garbage byte inside block *)
+      val zeroSeqOk = fromHex "28b52ffd000025000010414200"
+      val zeroSeqTrail = fromHex "28b52ffd00002d000010414200ff"
+      (* Error latching on streaming Zstd inflater *)
+      val latchInf = Zstd.newInflater Zstd.defaultDecodeOptions
+      val l1 = (ignore (Zstd.inflateChunk (latchInf, Word8VectorSlice.full badReserved)); false)
+        handle Deflate.CompressError {code = "ZSTD-HEADER", ...} => true | _ => false
+      val l2 = (ignore (Zstd.inflateChunk (latchInf, Word8VectorSlice.full valid)); false)
+        handle Deflate.CompressError _ => true | _ => false
+      val l3 = (Zstd.finishInflate latchInf; false)
+        handle Deflate.CompressError _ => true | _ => false
     in
       check ("256 KiB Zstd zero bomb compresses tightly (< 100 bytes)", Word8Vector.length bomb < 100);
+      check ("valid zero-sequence Compressed_Block decodes to AB",
+        Zstd.decompress zeroSeqOk = Byte.stringToBytes "AB");
+      check ("streaming Zstd inflater latches error", l1 andalso l2 andalso l3);
       Expect.raises ("Zstd bomb hits OUTPUT-LIMIT",
         fn Deflate.CompressError {code = "OUTPUT-LIMIT", ...} => true | _ => false,
         fn () => ignore (Zstd.decompressWith capOut bomb));
       Expect.raises ("crafted 2 GiB window hits ZSTD-WINDOW-LIMIT before allocation",
         fn Deflate.CompressError {code = "ZSTD-WINDOW-LIMIT", ...} => true | _ => false,
         fn () => ignore (Zstd.decompressWith capWin hugeWin));
+      Expect.raises ("6-byte 128 MiB window header fails TRUNCATED lazily (no 128 MiB alloc)",
+        fn Deflate.CompressError {code = "TRUNCATED", ...} => true | _ => false,
+        fn () => ignore (Zstd.decompressWith cap128M lazyWin128M));
+      Expect.raises ("zero-sequence Compressed_Block with trailing byte rejected",
+        fn Deflate.CompressError {code = "ZSTD-BLOCK", ...} => true | _ => false,
+        fn () => ignore (Zstd.decompress zeroSeqTrail));
       Expect.raises ("corrupt XXH64 checksum rejected",
         fn Deflate.CompressError {code = "ZSTD-CHECKSUM", ...} => true | _ => false,
         fn () => ignore (Zstd.decompress badChk));

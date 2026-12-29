@@ -310,27 +310,39 @@ struct
           let
             val hLen0 = Binary.getU16LE (lead22, 0)
             val () = if hLen0 < 26 then fail (CorruptHeader, NONE, SOME off, "Level 2 header_len < 26") else ()
-            val () = if IntInf.+ (off, IntInf.fromInt 26) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 2 base header") else ()
-            val base26 = ByteSource.readExact (src, off, 26)
-            (* Compensate for OS-9/68k off-by-2 Level 2 total length *)
-            val hLen = if Word8Vector.sub (base26, 23) = 0wx4B then hLen0 + 2 else hLen0
-            val () = if hLen > maxH then fail (HeaderLimitExceeded, NONE, SOME off, "Level 2 header exceeds maxHeaderBytes") else ()
-            val () = if IntInf.+ (off, IntInf.fromInt hLen) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 2 header") else ()
-            val raw = ByteSource.readExact (src, off, hLen)
-            (* Bound extended header count before returning *)
-            fun countExts (pos, cnt) =
-              if pos + 2 > hLen then ()
+            val () = if hLen0 > maxH then fail (HeaderLimitExceeded, NONE, SOME off, "Level 2 header exceeds maxHeaderBytes") else ()
+            val () = if IntInf.+ (off, IntInf.fromInt hLen0) > fSize then fail (Truncated, NONE, SOME off, "truncated Level 2 header") else ()
+            val raw0 = ByteSource.readExact (src, off, hLen0)
+            val isOsk = Word8Vector.sub (raw0, 23) = 0wx4B
+            (* Walk extended headers; detect OS-9/68k off-by-2 only when the chain ends at hLen0 without 0x0000 *)
+            fun walkExts (pos, cnt) : bool =
+              if pos > hLen0 - 2 then
+                fail (CorruptExtendedHeader, NONE, SOME off, "Level 2 unterminated extended header chain")
               else
-                let val el = Binary.getU16LE (raw, pos)
+                let val el = Binary.getU16LE (raw0, pos)
                 in
-                  if el = 0 then ()
+                  if el = 0 then false
                   else if cnt >= maxExt then fail (HeaderLimitExceeded, NONE, SOME off, "Level 2 extended header count exceeds limit")
-                  else if el < 3 orelse pos + el > hLen then fail (CorruptExtendedHeader, NONE, SOME off, "Level 2 corrupt extended header")
-                  else countExts (pos + el, cnt + 1)
+                  else if el < 3 orelse el > hLen0 - pos then
+                    fail (CorruptExtendedHeader, NONE, SOME off, "Level 2 corrupt extended header")
+                  else if pos + el = hLen0 andalso isOsk then true
+                  else if pos + el > hLen0 - 2 then
+                    fail (CorruptExtendedHeader, NONE, SOME off, "Level 2 extended header exceeds header length")
+                  else walkExts (pos + el, cnt + 1)
                 end
-            val () = countExts (24, 0)
+            val needsOsk2 = walkExts (24, 0)
           in
-            (raw, IntInf.+ (off, IntInf.fromInt hLen))
+            if needsOsk2 then
+              let
+                val hLen = hLen0 + 2
+                val () = if hLen > maxH then fail (HeaderLimitExceeded, NONE, SOME off, "Level 2 header exceeds maxHeaderBytes") else ()
+                val () = if IntInf.+ (off, IntInf.fromInt hLen) > fSize then fail (Truncated, NONE, SOME off, "truncated OS-9/68k Level 2 header") else ()
+                val extra2 = ByteSource.readExact (src, IntInf.+ (off, IntInf.fromInt hLen0), 2)
+                val () = if Binary.getU16LE (extra2, 0) <> 0 then fail (CorruptExtendedHeader, NONE, SOME off, "OS-9/68k Level 2 missing 0x0000 terminator") else ()
+              in
+                (Word8Vector.concat [raw0, extra2], IntInf.+ (off, IntInf.fromInt hLen))
+              end
+            else (raw0, IntInf.+ (off, IntInf.fromInt hLen0))
           end
       | 3 =>
           let
@@ -350,13 +362,14 @@ struct
             val hLen = IntInf.toInt hLenInf
             val raw = ByteSource.readExact (src, off, hLen)
             fun countExts (pos, cnt) =
-              if pos + 4 > hLen then ()
+              if pos > hLen - 4 then
+                fail (CorruptExtendedHeader, NONE, SOME off, "Level 3 unterminated extended header chain")
               else
                 let val elInf = Word32.toLargeInt (Binary.getU32LE (raw, pos))
                 in
                   if elInf = IntInf.fromInt 0 then ()
                   else if cnt >= maxExt then fail (HeaderLimitExceeded, NONE, SOME off, "Level 3 extended header count exceeds limit")
-                  else if IntInf.< (elInf, IntInf.fromInt 5) orelse IntInf.> (IntInf.+ (IntInf.fromInt pos, elInf), IntInf.fromInt hLen) then
+                  else if IntInf.< (elInf, IntInf.fromInt 5) orelse IntInf.> (elInf, IntInf.fromInt (hLen - pos - 4)) then
                     fail (CorruptExtendedHeader, NONE, SOME off, "Level 3 corrupt extended header")
                   else countExts (pos + IntInf.toInt elInf, cnt + 1)
                 end
@@ -476,15 +489,17 @@ struct
         if IntInf.>= (off, fSize) then (off, IntInf.fromInt 0)
         else
           let val b0 = Word8Vector.sub (ByteSource.readExact (src, off, 1), 0)
-              val isUnpaddedLvl2 =
-                b0 = 0w0 andalso IntInf.+ (off, IntInf.fromInt 26) <= fSize andalso
+              val hasMethodAtOff =
+                IntInf.+ (off, IntInf.fromInt 7) <= fSize andalso
                 looksLikeMethodBytes (ByteSource.readExact (src, off, 7), 2)
+              val isUnpaddedLvl2 =
+                b0 = 0w0 andalso IntInf.+ (off, IntInf.fromInt 26) <= fSize andalso hasMethodAtOff
           in
             if b0 = 0w0 andalso not isUnpaddedLvl2 then
               (* Level-0/1/2/3 EOA terminator byte 0x00 *)
               (off, IntInf.- (fSize, IntInf.+ (off, IntInf.fromInt 1)))
             else if IntInf.+ (off, IntInf.fromInt 22) > fSize then
-              if #allowTrailingBytes lims andalso !count > 0 then (off, IntInf.- (fSize, off))
+              if #allowTrailingBytes lims andalso !count > 0 andalso not hasMethodAtOff then (off, IntInf.- (fSize, off))
               else fail (Truncated, NONE, SOME off, "truncated LHA entry header")
             else
               let
@@ -492,7 +507,7 @@ struct
                   (SOME (readOneRawHeader (src, off, lims)))
                   handle ex as LhaError {kind = HeaderLimitExceeded, ...} => raise ex
                        | ex as LhaError _ =>
-                           if #allowTrailingBytes lims andalso !count > 0 then NONE
+                           if #allowTrailingBytes lims andalso !count > 0 andalso not hasMethodAtOff then NONE
                            else raise ex
               in
                 case nextHdrOpt of
@@ -588,6 +603,8 @@ struct
   fun prefixLength (a : archive) = #prefixLen a
   fun prefixBytes (a : archive) =
     if IntInf.<= (#prefixLen a, IntInf.fromInt 0) then Word8Vector.fromList []
+    else if IntInf.> (#prefixLen a, IntInf.fromInt Word8Vector.maxLen) then
+      fail (OutputLimitExceeded, NONE, SOME (IntInf.fromInt 0), "LHA SFX prefix exceeds maximum vector length")
     else ByteSource.readExact (#source a, IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
 
   fun entryCount (a : archive) = Vector.length (#entriesVec a)
@@ -649,7 +666,18 @@ struct
         LhaFormat.Directory => ()
       | LhaFormat.Symlink _ => ()
       | LhaFormat.File =>
-          if uSz = IntInf.fromInt 0 then ()
+          if uSz = IntInf.fromInt 0 then
+            let
+              val isStored =
+                case #method e of
+                  LhaFormat.Lh0 => true | LhaFormat.Lz4 => true | LhaFormat.Pm0 => true | _ => false
+            in
+              if isStored andalso cSz <> IntInf.fromInt 0 then
+                fail (SizeMismatch, SOME nm, SOME dOff, "stored LHA entry compressedSize <> uncompressedSize")
+              else if #crc16 e <> 0w0 then
+                fail (ChecksumMismatch, SOME nm, SOME dOff, "CRC-16-IBM mismatch on empty LHA entry")
+              else ()
+            end
           else
             let
               val crcR = ref Crc16Ibm.init
@@ -679,11 +707,15 @@ struct
                         lp (IntInf.+ (off, IntInf.fromInt take), IntInf.- (rem, IntInf.fromInt take))
                       end
                 in lp (dOff, cSz) end
+              fun streamStored () =
+                if cSz <> uSz then
+                  fail (SizeMismatch, SOME nm, SOME dOff, "stored LHA entry compressedSize <> uncompressedSize")
+                else feedChunks onOut
               val () =
                 case #method e of
-                  LhaFormat.Lh0 => feedChunks onOut
-                | LhaFormat.Lz4 => feedChunks onOut
-                | LhaFormat.Pm0 => feedChunks onOut
+                  LhaFormat.Lh0 => streamStored ()
+                | LhaFormat.Lz4 => streamStored ()
+                | LhaFormat.Pm0 => streamStored ()
                 | LhaFormat.Lhd => ()
                 | m =>
                     (case mapToLzhMethod m of
@@ -776,12 +808,43 @@ struct
   fun verifyAll (a : archive) : validation_issue list =
     let
       val issues = ref ([] : validation_issue list)
-      fun one e =
-        (streamEntry (a, e, fn _ => ()))
-        handle LhaError {kind, entry, message, ...} =>
-          issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues
+      val lims = #limits (#opts a)
+      val totalOut = ref (IntInf.fromInt 0)
+      fun loop [] = ()
+        | loop (e :: rest) =
+            let
+              val nextTot = IntInf.+ (!totalOut, #uncompressedSize e)
+              val overTot =
+                case #maxTotalUncompressed lims of
+                  SOME m => IntInf.> (nextTot, m)
+                | NONE => false
+            in
+              if overTot then
+                issues := {
+                  severity = SeverityError,
+                  kind = OutputLimitExceeded,
+                  entry = SOME (#name e),
+                  message = "LHA total uncompressed size exceeds maxTotalUncompressed"
+                } :: !issues
+              else
+                ((streamEntry (a, e, fn sl =>
+                    let val n = IntInf.+ (!totalOut, IntInf.fromInt (Word8VectorSlice.length sl))
+                    in
+                      (case #maxTotalUncompressed lims of
+                         SOME m =>
+                           if IntInf.> (n, m) then
+                             fail (OutputLimitExceeded, SOME (#name e), SOME (#dataOffset e),
+                                   "LHA total uncompressed size exceeds maxTotalUncompressed")
+                           else ()
+                       | NONE => ());
+                      totalOut := n
+                    end))
+                 handle LhaError {kind, entry, message, ...} =>
+                   issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues;
+                 loop rest)
+            end
     in
-      List.app one (entries a);
+      loop (entries a);
       List.rev (!issues)
     end
 

@@ -79,7 +79,8 @@ struct
                                 val effPm = if pm = lbp then Word32.+ (pm, 0w1) else pm
                               in
                                 if Word32.<= (effPm, nPages) then markSeen effPm else ();
-                                markPm (Word32.+ (pm, step))
+                                if Word32.< (Word32.- (0wxFFFFFFFF, pm), step) then ()
+                                else markPm (Word32.+ (pm, step))
                               end
                         in
                           markPm 0w2
@@ -155,8 +156,14 @@ struct
                       let
                         val chunk = u - 4
                         val remTotal = plen - locLen
+                        val maxPossible = IntInf.* (Word32.toLargeInt nPages, IntInf.fromInt chunk)
+                      in
+                        if remTotal < 0 orelse chunk <= 0 orelse IntInf.fromInt remTotal > maxPossible then
+                          (addErr ("Page " ^ Word32.toString ownerPg ^ ": overflow payload exceeds database size"); NONE)
+                        else
+                      let
                         val expCount = (remTotal + chunk - 1) div chunk
-                        val bufOpt = if fullCheck then SOME (ByteBuf.new plen) else NONE
+                        val bufOpt = if fullCheck then SOME (ByteBuf.new (Int.min (plen, 65536))) else NONE
                         fun loop (pg : Word32.word, prevPgOpt : Word32.word option, rem : int, idx : int) : Word8Vector.vector option =
                           if not (hasRoom ()) then NONE
                           else if rem <= 0 then
@@ -190,11 +197,14 @@ struct
                       in
                         loop (firstOv, NONE, remTotal, 0)
                       end
+                      end
 
                     fun checkSubtree (pgno : Word32.word, expIsTable : bool, parentOpt : Word32.word option,
                                       minBound : Int64.int option, maxBound : Int64.int option,
                                       depth : int, leafDepthRef : int option ref) : unit =
                       if not (hasRoom ()) then ()
+                      else if depth > 64 then
+                        addErr ("Page " ^ Word32.toString pgno ^ ": B-tree depth exceeds maximum")
                       else if not (inRange pgno) then
                         addErr ("B-tree page out of range: " ^ Word32.toString pgno)
                       else if autoVac andalso B.isPtrmapPage (pgno, ps, u) then
@@ -453,29 +463,123 @@ struct
                         end
                       else markSeen 0w1
 
-                    (* 5. Check all other root B-tree pages *)
-                    fun scanOtherRoots (pg : Word32.word) : unit =
+                    (* 4b. Check declared sqlite_schema roots first (handles child < root) *)
+                    val () =
+                      if hasRoom () andalso Binary.getU8 (pg1, SqliteFormat.headerSize) <> 0 then
+                        let
+                          val maxPgI64 = Int64.fromLarge (Word32.toLargeInt nPages)
+                          val schemaRootsRev : Word32.word list ref = ref []
+                          val () =
+                            (SqliteBtreeVacuum.foldTreeEntries (p, u, 0w1, fn (_, payload) =>
+                               let
+                                 val vals = SqliteFormat.decodeRecord (#textEncoding hdr, payload)
+                               in
+                                 case vals of
+                                   [_, _, _, SqliteValue.Int rPg, _] =>
+                                     if rPg > (1 : Int64.int) andalso rPg <= maxPgI64 then
+                                       schemaRootsRev := Word32.fromLargeInt (Int64.toLarge rPg) :: !schemaRootsRev
+                                     else ()
+                                 | _ => ()
+                               end handle SqliteFormat.FormatError _ => ()))
+                            handle B.BtreeError _ => ()
+                                 | SqliteFormat.FormatError _ => ()
+                        in
+                          List.app (fn rp =>
+                            if hasRoom () andalso inRange rp andalso not (isFree rp) andalso not (isSeen rp)
+                               andalso not (autoVac andalso B.isPtrmapPage (rp, ps, u))
+                            then
+                              let
+                                val pv = SqlitePager.getPage (p, rp)
+                                val tag = Binary.getU8 (pv, 0)
+                              in
+                                if tag = 0x02 orelse tag = 0x05 orelse tag = 0x0A orelse tag = 0x0D then
+                                  let
+                                    val isTbl = tag = 0x05 orelse tag = 0x0D
+                                    val ld = ref NONE
+                                  in
+                                    checkSubtree (rp, isTbl, NONE, NONE, NONE, 0, ld)
+                                  end
+                                else ()
+                              end
+                            else ()) (List.rev (!schemaRootsRev))
+                        end
+                      else ()
+
+                    (* 5. Check all other root B-tree pages (preferring true roots over child pages) *)
+                    val nonRootHints = ref SqliteJournal.PageSet.empty
+                    val () =
+                      if hasRoom () andalso Word32.>= (nPages, 0w2) then
+                        let
+                          fun scanHints (pg : Word32.word) : unit =
+                            if Word32.> (pg, nPages) then ()
+                            else
+                              let
+                                val () =
+                                  if pg = lbp orelse isFree pg orelse isSeen pg
+                                     orelse (autoVac andalso B.isPtrmapPage (pg, ps, u))
+                                  then ()
+                                  else
+                                    (let
+                                       val pv = SqlitePager.getPage (p, pg)
+                                       val (bh, cells) = B.readPageCells (pv, 0, u)
+                                       val () =
+                                         List.app (fn c =>
+                                           (case B.cellLeftChild c of
+                                              SOME ch => nonRootHints := SqliteJournal.PageSet.add (!nonRootHints, ch)
+                                            | NONE => ();
+                                            let val ov = B.cellOverflow c
+                                            in if ov <> 0w0 then nonRootHints := SqliteJournal.PageSet.add (!nonRootHints, ov)
+                                               else ()
+                                            end)) cells
+                                     in
+                                       case #rightMostChild bh of
+                                         SOME rmc => nonRootHints := SqliteJournal.PageSet.add (!nonRootHints, rmc)
+                                       | NONE => ()
+                                     end handle B.BtreeError _ => () | SqliteFormat.FormatError _ => ())
+                              in
+                                if pg = nPages then ()
+                                else scanHints (Word32.+ (pg, 0w1))
+                              end
+                        in
+                          scanHints 0w2
+                        end
+                      else ()
+
+                    fun scanOtherRoots (onlyNonHinted : bool) (pg : Word32.word) : unit =
                       if Word32.> (pg, nPages) orelse not (hasRoom ()) then ()
-                      else if pg = lbp orelse isFree pg orelse isSeen pg orelse
-                              (autoVac andalso B.isPtrmapPage (pg, ps, u))
-                      then scanOtherRoots (Word32.+ (pg, 0w1))
                       else
                         let
-                          val pv = SqlitePager.getPage (p, pg)
-                          val tag = Binary.getU8 (pv, 0)
+                          val skip =
+                            pg = lbp orelse isFree pg orelse isSeen pg
+                            orelse (autoVac andalso B.isPtrmapPage (pg, ps, u))
+                            orelse (onlyNonHinted andalso SqliteJournal.PageSet.member (!nonRootHints, pg))
+                            orelse (onlyNonHinted andalso autoVac andalso
+                                    (case B.readPtrmap (p, u, pg) of
+                                       SOME (pt, _) => pt <> B.ptrMapRoot
+                                     | NONE => false))
+                          val () =
+                            if skip then ()
+                            else
+                              let
+                                val pv = SqlitePager.getPage (p, pg)
+                                val tag = Binary.getU8 (pv, 0)
+                              in
+                                if tag = 0x02 orelse tag = 0x05 orelse tag = 0x0A orelse tag = 0x0D then
+                                  let
+                                    val isTbl = tag = 0x05 orelse tag = 0x0D
+                                    val ld = ref NONE
+                                  in
+                                    checkSubtree (pg, isTbl, NONE, NONE, NONE, 0, ld)
+                                  end
+                                else ()
+                              end
                         in
-                          if tag = 0x02 orelse tag = 0x05 orelse tag = 0x0A orelse tag = 0x0D then
-                            let
-                              val isTbl = tag = 0x05 orelse tag = 0x0D
-                              val ld = ref NONE
-                            in
-                              checkSubtree (pg, isTbl, NONE, NONE, NONE, 0, ld)
-                            end
-                          else ();
-                          scanOtherRoots (Word32.+ (pg, 0w1))
+                          if pg = nPages then ()
+                          else scanOtherRoots onlyNonHinted (Word32.+ (pg, 0w1))
                         end
 
-                    val () = scanOtherRoots 0w2
+                    val () = if Word32.>= (nPages, 0w2) then scanOtherRoots true 0w2 else ()
+                    val () = if Word32.>= (nPages, 0w2) then scanOtherRoots false 0w2 else ()
 
                     (* 6. Check for unreferenced pages *)
                     fun checkOrphans (pg : Word32.word) : unit =
@@ -484,7 +588,8 @@ struct
                         (if pg <> lbp andalso not (isSeen pg) andalso not (isFree pg) then
                            addErr ("Page " ^ Word32.toString pg ^ " is never used")
                          else ();
-                         checkOrphans (Word32.+ (pg, 0w1)))
+                         if pg = nPages then ()
+                         else checkOrphans (Word32.+ (pg, 0w1)))
                     val () = checkOrphans 0w1
                   in
                     if !errCount = 0 then ["ok"]

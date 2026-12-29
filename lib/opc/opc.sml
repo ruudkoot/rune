@@ -168,8 +168,8 @@ struct
       val doc = parseXmlStrict (opts, "/[Content_Types].xml", bytes)
       val root = #root doc
       val () =
-        if #localName (#name root) <> "Types" then
-          fail (CorruptContentTypes, SOME "/[Content_Types].xml", "root element must be <Types>")
+        if #uri (#name root) <> SOME nsCt orelse #localName (#name root) <> "Types" then
+          fail (CorruptContentTypes, SOME "/[Content_Types].xml", "root element must be <Types> in OPC Content-Types namespace")
         else ()
       val rulesRev = ref ([] : content_type_rule list)
       val defsRef = ref (StringMap.empty : string StringMap.map)
@@ -177,29 +177,54 @@ struct
       val () =
         List.app
           (fn ch =>
-            case #localName (#name ch) of
-              "Default" =>
-                (case (Xml.attrVal (ch, "Extension"), Xml.attrVal (ch, "ContentType")) of
-                   (SOME ext, SOME ct) =>
-                     let val lowExt = Ascii.toLower ext
-                     in
-                       rulesRev := CtDefault {extension = lowExt, contentType = ct} :: !rulesRev;
-                       defsRef := StringMap.insert (!defsRef, lowExt, ct)
-                     end
-                 | _ => fail (CorruptContentTypes, SOME "/[Content_Types].xml", "<Default> missing Extension or ContentType"))
-            | "Override" =>
-                (case (Xml.attrVal (ch, "PartName"), Xml.attrVal (ch, "ContentType")) of
-                   (SOME pnStr, SOME ct) =>
-                     let
-                       val pn = OpcUri.parse pnStr
-                         handle OpcUri.InvalidPartName m => fail (CorruptContentTypes, SOME "/[Content_Types].xml", m)
-                     in
-                       rulesRev := CtOverride {partName = pn, contentType = ct} :: !rulesRev;
-                       ovsRef := StringMap.insert (!ovsRef, OpcUri.canonicalKey pn, ct)
-                     end
-                 | _ => fail (CorruptContentTypes, SOME "/[Content_Types].xml", "<Override> missing PartName or ContentType"))
-            | other =>
-                fail (CorruptContentTypes, SOME "/[Content_Types].xml", "unexpected element <" ^ other ^ "> in [Content_Types].xml"))
+            if #uri (#name ch) <> SOME nsCt then
+              fail (CorruptContentTypes, SOME "/[Content_Types].xml",
+                    "unexpected namespace on element <" ^ #localName (#name ch) ^ "> in [Content_Types].xml")
+            else
+              case #localName (#name ch) of
+                "Default" =>
+                  (case (Xml.attrVal (ch, "Extension"), Xml.attrVal (ch, "ContentType")) of
+                     (SOME ext, SOME ct) =>
+                       let
+                         val lowExt = Ascii.toLower ext
+                         val () =
+                           if String.size lowExt = 0
+                              orelse CharVector.exists (fn c => c = #"." orelse c = #"/" orelse c = #"\\") lowExt
+                           then fail (CorruptContentTypes, SOME "/[Content_Types].xml", "invalid <Default> Extension '" ^ ext ^ "'")
+                           else if String.size (Ascii.trim ct) = 0 then
+                             fail (CorruptContentTypes, SOME "/[Content_Types].xml", "empty ContentType in <Default>")
+                           else if isSome (StringMap.find (!defsRef, lowExt)) then
+                             fail (CorruptContentTypes, SOME "/[Content_Types].xml", "duplicate <Default> Extension '" ^ lowExt ^ "'")
+                           else ()
+                       in
+                         rulesRev := CtDefault {extension = lowExt, contentType = ct} :: !rulesRev;
+                         defsRef := StringMap.insert (!defsRef, lowExt, ct)
+                       end
+                   | _ => fail (CorruptContentTypes, SOME "/[Content_Types].xml", "<Default> missing Extension or ContentType"))
+              | "Override" =>
+                  (case (Xml.attrVal (ch, "PartName"), Xml.attrVal (ch, "ContentType")) of
+                     (SOME pnStr, SOME ct) =>
+                       let
+                         val () =
+                           if String.size pnStr = 0 orelse String.sub (pnStr, 0) <> #"/" then
+                             fail (CorruptContentTypes, SOME "/[Content_Types].xml", "<Override> PartName must begin with '/'")
+                           else if String.size (Ascii.trim ct) = 0 then
+                             fail (CorruptContentTypes, SOME "/[Content_Types].xml", "empty ContentType in <Override>")
+                           else ()
+                         val pn = OpcUri.parse pnStr
+                           handle OpcUri.InvalidPartName m => fail (CorruptContentTypes, SOME "/[Content_Types].xml", m)
+                         val k = OpcUri.canonicalKey pn
+                         val () =
+                           if isSome (StringMap.find (!ovsRef, k)) then
+                             fail (CorruptContentTypes, SOME "/[Content_Types].xml", "duplicate <Override> PartName '" ^ pnStr ^ "'")
+                           else ()
+                       in
+                         rulesRev := CtOverride {partName = pn, contentType = ct} :: !rulesRev;
+                         ovsRef := StringMap.insert (!ovsRef, k, ct)
+                       end
+                   | _ => fail (CorruptContentTypes, SOME "/[Content_Types].xml", "<Override> missing PartName or ContentType"))
+              | other =>
+                  fail (CorruptContentTypes, SOME "/[Content_Types].xml", "unexpected element <" ^ other ^ "> in [Content_Types].xml"))
           (Xml.childElements root)
     in
       (List.rev (!rulesRev), !defsRef, !ovsRef)
@@ -228,21 +253,25 @@ struct
       val doc = parseXmlStrict (opts, relsPartName, bytes)
       val root = #root doc
       val () =
-        if #localName (#name root) <> "Relationships" then
-          fail (CorruptRelationships, SOME relsPartName, "root element must be <Relationships>")
+        if #uri (#name root) <> SOME nsRels orelse #localName (#name root) <> "Relationships" then
+          fail (CorruptRelationships, SOME relsPartName, "root element must be <Relationships> in OPC relationships namespace")
         else ()
       val seenIds = ref StringSet.empty
       val relsRev = ref ([] : relationship list)
       val () =
         List.app
           (fn ch =>
-            if #localName (#name ch) <> "Relationship" then ()
+            if #uri (#name ch) <> SOME nsRels orelse #localName (#name ch) <> "Relationship" then
+              fail (CorruptRelationships, SOME relsPartName,
+                    "unexpected element <" ^ #localName (#name ch) ^ "> inside <Relationships>")
             else
               case (Xml.attrVal (ch, "Id"), Xml.attrVal (ch, "Type"), Xml.attrVal (ch, "Target")) of
                 (SOME id, SOME ty, SOME tgt) =>
                   let
                     val () =
-                      if StringSet.member (!seenIds, id) then
+                      if String.size id = 0 orelse String.size ty = 0 orelse String.size tgt = 0 then
+                        fail (CorruptRelationships, SOME relsPartName, "<Relationship> has empty Id, Type, or Target")
+                      else if StringSet.member (!seenIds, id) then
                         fail (DuplicateRelationshipId id, SOME relsPartName,
                               "duplicate Relationship Id '" ^ id ^ "' in " ^ relsPartName)
                       else seenIds := StringSet.add (!seenIds, id)
@@ -287,9 +316,62 @@ struct
       }
     end
 
+  fun validatePieces (partLabel : string, pcs : (int * bool * Zip.entry) list) : Zip.entry list =
+    let
+      val sorted = ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) pcs
+      fun check ([], _, _) =
+            fail (NotAnOpcPackage, SOME partLabel, "interleaved part has no pieces")
+        | check ([(idx, isLast, e)], expected, acc) =
+            if idx <> expected then
+              fail (NotAnOpcPackage, SOME partLabel,
+                    "interleaved piece index mismatch (expected " ^ Int.toString expected ^ ", got " ^ Int.toString idx ^ ")")
+            else if not isLast then
+              fail (NotAnOpcPackage, SOME partLabel, "interleaved part missing .last.piece terminator")
+            else List.rev (e :: acc)
+        | check ((idx, isLast, e) :: rest, expected, acc) =
+            if idx <> expected then
+              fail (NotAnOpcPackage, SOME partLabel,
+                    "interleaved piece index gap or duplicate (expected " ^ Int.toString expected ^ ", got " ^ Int.toString idx ^ ")")
+            else if isLast then
+              fail (NotAnOpcPackage, SOME partLabel, "interleaved .last.piece appears before final piece")
+            else check (rest, expected + 1, e :: acc)
+    in
+      check (sorted, 0, [])
+    end
+
+  fun readPiecesChecked (opts : read_options, arch : Zip.archive, partLabel : string, es : Zip.entry list) : Word8Vector.vector =
+    let
+      val maxEntryOpt = #maxEntryUncompressed (#zipLimits opts)
+      val totalRef = ref (IntInf.fromInt 0)
+      val chunks =
+        List.map
+          (fn e =>
+            let
+              val bv =
+                Zip.readEntry (arch, e)
+                handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME partLabel, message)
+              val nextTotal = IntInf.+ (!totalRef, IntInf.fromInt (Word8Vector.length bv))
+              val () =
+                case maxEntryOpt of
+                  SOME lim =>
+                    if IntInf.> (nextTotal, lim) then
+                      fail (SecurityLimitExceeded, SOME partLabel,
+                            "interleaved OPC part '" ^ partLabel ^ "' exceeds maxEntryUncompressed")
+                    else ()
+                | NONE => ()
+            in
+              totalRef := nextTotal;
+              bv
+            end)
+          es
+    in
+      Word8Vector.concat chunks
+    end
+
   fun openZipArchive (opts : read_options, arch : Zip.archive) : package =
     let
       val allEntries = Zip.entries arch
+      val forbidDuplicates = not (#allowDuplicateNames (#zipLimits opts))
       (* Group Annex C pieces vs regular entries *)
       val singlesRev = ref ([] : (OpcUri.part_name * Zip.entry) list)
       val piecesMap = ref (StringMap.empty : (OpcUri.part_name * (int * bool * Zip.entry) list) StringMap.map)
@@ -321,31 +403,36 @@ struct
                       handle OpcUri.InvalidPartName msg => fail (NotAnOpcPackage, SOME (#name e), msg)
                   in
                     if OpcUri.equal (pn, OpcUri.contentTypesPart) then
-                      ctEntryRef := SOME (ZipSingle e)
+                      (case !ctEntryRef of
+                         SOME _ =>
+                           if forbidDuplicates then
+                             fail (ZipError Zip.DuplicateEntry, SOME "/[Content_Types].xml",
+                                   "duplicate [Content_Types].xml entry (case-insensitive collision)")
+                           else ()
+                       | NONE => ctEntryRef := SOME (ZipSingle e))
                     else
                       singlesRev := (pn, e) :: !singlesRev
                   end)
           allEntries
 
       val ctBacking =
-        case !ctEntryRef of
-          SOME b => b
-        | NONE =>
-            if null (!ctPiecesRev) then
-              fail (MissingContentTypes, NONE, "OPC package is missing /[Content_Types].xml")
-            else
-              let val sorted = ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) (!ctPiecesRev)
-              in ZipPieces (List.map #3 sorted) end
+        case (!ctEntryRef, !ctPiecesRev) of
+          (SOME _, _ :: _) =>
+            fail (ZipError Zip.DuplicateEntry, SOME "/[Content_Types].xml",
+                  "conflicting single and interleaved [Content_Types].xml entries")
+        | (SOME b, []) => b
+        | (NONE, []) =>
+            fail (MissingContentTypes, NONE, "OPC package is missing /[Content_Types].xml")
+        | (NONE, pcs) =>
+            ZipPieces (validatePieces ("/[Content_Types].xml", pcs))
 
-      fun readBacking b =
+      fun readBacking (partLabel, b) =
         case b of
-          ZipSingle e => (Zip.readEntry (arch, e) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME (#name e), message))
-        | ZipPieces es =>
-            Word8Vector.concat (List.map (fn e =>
-              Zip.readEntry (arch, e) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME (#name e), message)) es)
+          ZipSingle e => (Zip.readEntry (arch, e) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME partLabel, message))
+        | ZipPieces es => readPiecesChecked (opts, arch, partLabel, es)
         | MemBytes bv => bv
 
-      val ctBytes = readBacking ctBacking
+      val ctBytes = readBacking ("/[Content_Types].xml", ctBacking)
       val (ctRules, ctDefaults, ctOverrides) = parseContentTypes (opts, ctBytes)
 
       val pMapRef = ref (StringMap.empty : part_entry StringMap.map)
@@ -353,7 +440,11 @@ struct
       fun addPartEntry (pn : OpcUri.part_name, backing : part_backing, isInterleaved : bool) =
         let val k = OpcUri.canonicalKey pn
         in
-          if isSome (StringMap.find (!pMapRef, k)) then ()
+          if isSome (StringMap.find (!pMapRef, k)) then
+            if isInterleaved orelse forbidDuplicates then
+              fail (ZipError Zip.DuplicateEntry, SOME (OpcUri.toString pn),
+                    "duplicate OPC part name (case-insensitive collision): " ^ OpcUri.toString pn)
+            else ()
           else
             (pMapRef := StringMap.insert (!pMapRef, k, {name = pn, backing = backing, isInterleaved = isInterleaved});
              pOrderRev := pn :: !pOrderRev)
@@ -363,8 +454,8 @@ struct
       val () =
         List.app
           (fn (_, (pn, pcs)) =>
-            let val sorted = ListSort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) pcs
-            in addPartEntry (pn, ZipPieces (List.map #3 sorted), true) end)
+            let val validEs = validatePieces (OpcUri.toString pn, pcs)
+            in addPartEntry (pn, ZipPieces validEs, true) end)
           (StringMap.toList (!piecesMap))
 
       val order = List.rev (!pOrderRev)
@@ -446,6 +537,8 @@ struct
       val plainZip =
         OpcCrypto.decryptFile (#decryptOptions opts) {path = path, password = password}
         handle OpcCrypto.CryptoError {kind, message} => fail (CryptoError kind, SOME path, message)
+             | IO.Io {name, ...} => fail (IoError, SOME path, "cannot open " ^ name)
+             | OS.SysErr (msg, _) => fail (IoError, SOME path, msg)
     in
       openBytesWith opts plainZip
     end
@@ -508,8 +601,7 @@ struct
          | (ZipSingle e, SOME arch) =>
              (Zip.readEntry (arch, e) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME (OpcUri.toString pn), message))
          | (ZipPieces es, SOME arch) =>
-             Word8Vector.concat (List.map (fn e =>
-               Zip.readEntry (arch, e) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME (OpcUri.toString pn), message)) es)
+             readPiecesChecked (#opts pkg, arch, OpcUri.toString pn, es)
          | _ => fail (IoError, SOME (OpcUri.toString pn), "missing backing archive"))
 
   fun streamPart (pkg : package, pn : OpcUri.part_name, emit : Word8VectorSlice.slice -> unit) : unit =
@@ -521,8 +613,30 @@ struct
          | (ZipSingle e, SOME arch) =>
              (Zip.streamEntry (arch, e, emit) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME (OpcUri.toString pn), message))
          | (ZipPieces es, SOME arch) =>
-             List.app (fn e =>
-               Zip.streamEntry (arch, e, emit) handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME (OpcUri.toString pn), message)) es
+             let
+               val partLabel = OpcUri.toString pn
+               val maxEntryOpt = #maxEntryUncompressed (#zipLimits (#opts pkg))
+               val emittedRef = ref (IntInf.fromInt 0)
+               fun checkedEmit sl =
+                 let
+                   val nextTotal = IntInf.+ (!emittedRef, IntInf.fromInt (Word8VectorSlice.length sl))
+                   val () =
+                     case maxEntryOpt of
+                       SOME lim =>
+                         if IntInf.> (nextTotal, lim) then
+                           fail (SecurityLimitExceeded, SOME partLabel,
+                                 "interleaved OPC part '" ^ partLabel ^ "' exceeds maxEntryUncompressed")
+                         else ()
+                     | NONE => ()
+                 in
+                   emittedRef := nextTotal;
+                   emit sl
+                 end
+             in
+               List.app (fn e =>
+                 Zip.streamEntry (arch, e, checkedEmit)
+                 handle Zip.ZipError {kind, message, ...} => fail (ZipError kind, SOME partLabel, message)) es
+             end
          | _ => fail (IoError, SOME (OpcUri.toString pn), "missing backing archive"))
 
   fun readPartXml (pkg : package, pn : OpcUri.part_name) : Xml.document =
@@ -534,9 +648,28 @@ struct
 
   fun streamPartXml (pkg : package, pn : OpcUri.part_name) : XmlStream.reader =
     let
+      val partLabel = OpcUri.toString pn
       val bytes = readPartBytes (pkg, pn)
+      val cfg = #xmlConfig (#opts pkg)
+      val () =
+        if #forbidDoctype (#opts pkg) then
+          let
+            val probe = XmlStream.fromBytes cfg bytes
+            fun scanProlog () =
+              case XmlStream.next probe of
+                NONE => ()
+              | SOME (XmlStream.Doctype _, _) =>
+                  fail (ForbiddenDoctype partLabel, SOME partLabel,
+                        "ISO/IEC 29500-2 section 9.1.4 forbids <!DOCTYPE> in OPC XML part '" ^ partLabel ^ "'")
+              | SOME (XmlStream.StartElement _, _) => ()
+              | SOME _ => scanProlog ()
+          in
+            scanProlog ()
+            handle XmlPos.XmlError err => fail (XmlError err, SOME partLabel, XmlPos.formatError err)
+          end
+        else ()
     in
-      XmlStream.fromBytes (#xmlConfig (#opts pkg)) bytes
+      XmlStream.fromBytes cfg bytes
     end
 
   fun packageRelationships (pkg : package) : relationship list =
@@ -609,9 +742,13 @@ struct
 
   fun fromFlatOpc (doc : Xml.document) : package =
     let
+      val () =
+        if isSome (#doctype doc) then
+          fail (ForbiddenDoctype "flat-opc", NONE, "ISO/IEC 29500-2 section 9.1.4 forbids <!DOCTYPE> in Flat OPC")
+        else ()
       val root = #root doc
       val () =
-        if #localName (#name root) <> "package" then
+        if #uri (#name root) <> SOME nsFlatPkg orelse #localName (#name root) <> "package" then
           fail (NotAnOpcPackage, NONE, "Flat OPC root element must be <pkg:package>")
         else ()
       val pMapRef = ref (StringMap.empty : part_entry StringMap.map)
@@ -621,7 +758,7 @@ struct
       val () =
         List.app
           (fn ch =>
-            if #localName (#name ch) <> "part" then ()
+            if #uri (#name ch) <> SOME nsFlatPkg orelse #localName (#name ch) <> "part" then ()
             else
               let
                 val nameStr =
@@ -633,6 +770,12 @@ struct
                     SOME s => s
                   | NONE => Option.getOpt (Xml.attrVal (ch, "contentType"), "application/octet-stream")
                 val pn = OpcUri.parse nameStr handle OpcUri.InvalidPartName m => fail (NotAnOpcPackage, SOME nameStr, m)
+                val k = OpcUri.canonicalKey pn
+                val () =
+                  if isSome (StringMap.find (!pMapRef, k)) then
+                    fail (ZipError Zip.DuplicateEntry, SOME (OpcUri.toString pn),
+                          "duplicate Flat OPC part name (case-insensitive collision): " ^ OpcUri.toString pn)
+                  else ()
                 val dataBytes =
                   case Xml.findChild (ch, {uri = SOME nsFlatPkg, localName = "xmlData"}) of
                     SOME xd =>
@@ -648,9 +791,12 @@ struct
                       (case Xml.findChild (ch, {uri = SOME nsFlatPkg, localName = "binaryData"}) of
                          SOME bd =>
                            let val cleaned = String.implode (List.filter (fn c => not (Char.isSpace c)) (String.explode (Xml.textContent bd)))
-                           in Option.getOpt (Base64.decode cleaned, Word8Vector.fromList []) end
+                           in
+                             case Base64.decode cleaned of
+                               SOME bv => bv
+                             | NONE => fail (NotAnOpcPackage, SOME (OpcUri.toString pn), "invalid base64 in Flat OPC binaryData")
+                           end
                        | NONE => Word8Vector.fromList [])
-                val k = OpcUri.canonicalKey pn
               in
                 pMapRef := StringMap.insert (!pMapRef, k, {name = pn, backing = MemBytes dataBytes, isInterleaved = false});
                 pOrderRev := pn :: !pOrderRev;
@@ -658,13 +804,20 @@ struct
                 rulesRev := CtOverride {partName = pn, contentType = ctStr} :: !rulesRev
               end)
           (Xml.childElements root)
+      val order = List.rev (!pOrderRev)
+      val () =
+        case OpcUri.checkPrefixShadowing order of
+          (p1, p2) :: _ =>
+            fail (PrefixShadowing (OpcUri.toString p1, OpcUri.toString p2), SOME (OpcUri.toString p2),
+                  "Flat OPC part '" ^ OpcUri.toString p1 ^ "' shadows '" ^ OpcUri.toString p2 ^ "'")
+        | [] => ()
     in
       {
         zipArch = NONE,
         closed = ref false,
         opts = defaultReadOptions,
         partMap = !pMapRef,
-        partOrder = List.rev (!pOrderRev),
+        partOrder = order,
         ctRules = List.rev (!rulesRev),
         ctDefaults = StringMap.empty,
         ctOverrides = !ovsRef,
@@ -688,9 +841,9 @@ struct
               val raw = readPartBytes (pkg, pn)
               val bodyNode =
                 if isXmlContentType ct then
-                  (let val doc = Xml.parseBytes XmlConfig.default raw
+                  (let val doc = parseXmlStrict (#opts pkg, OpcUri.toString pn, raw)
                    in #node flat "xmlData" [] [Xml.Element (#root doc)] end
-                   handle XmlPos.XmlError _ => #node flat "binaryData" [] [XmlBuild.txt (Base64.encode raw)])
+                   handle OpcError {kind = XmlError _, ...} => #node flat "binaryData" [] [XmlBuild.txt (Base64.encode raw)])
                 else #node flat "binaryData" [] [XmlBuild.txt (Base64.encode raw)]
             in
               #node flat "part" [
@@ -709,10 +862,95 @@ struct
 
   (* ---- Signatures & Validation ---- *)
 
+  val defaultSigAlg : OpcSig.sig_alg =
+    Option.valOf (XmlDsig.parseSigUri "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256")
+
+  fun extractRefContentType (uri : string) : (OpcUri.part_name * string) option =
+    let
+      val n = String.size uri
+      fun findQ i = if i >= n then NONE else if String.sub (uri, i) = #"?" then SOME i else findQ (i + 1)
+    in
+      case findQ 0 of
+        NONE => NONE
+      | SOME qi =>
+          let
+            val pathStr = String.substring (uri, 0, qi)
+            val queryStr = String.extract (uri, qi + 1, NONE)
+            val queryNoFrag =
+              let
+                val qn = String.size queryStr
+                fun findH i = if i >= qn then queryStr else if String.sub (queryStr, i) = #"#" then String.substring (queryStr, 0, i) else findH (i + 1)
+              in findH 0 end
+            val params = String.fields (fn c => c = #"&") queryNoFrag
+            val ctOpt =
+              List.find (fn p => String.isPrefix "ContentType=" p) params
+          in
+            case ctOpt of
+              NONE => NONE
+            | SOME kv =>
+                let
+                  val rawCtVal = String.extract (kv, String.size "ContentType=", NONE)
+                  val ctVal = Option.getOpt (Uri.percentDecode rawCtVal, rawCtVal)
+                in
+                  if String.size pathStr > 0 andalso String.sub (pathStr, 0) = #"/" then
+                    (SOME (OpcUri.parse pathStr, ctVal) handle OpcUri.InvalidPartName _ => NONE)
+                  else NONE
+                end
+          end
+    end
+
+  fun checkSignedContentTypes (pkg : package, sigDoc : Xml.document) : string option =
+    let
+      val root = #root sigDoc
+      val dsNs = XmlDsig.nsDs
+      val signedObjIds =
+        case Xml.findChild (root, {uri = SOME dsNs, localName = "SignedInfo"}) of
+          NONE => StringSet.empty
+        | SOME si =>
+            List.foldl (fn (r, s) =>
+              case Xml.attrVal (r, "URI") of
+                SOME u => if String.size u > 1 andalso String.sub (u, 0) = #"#" then StringSet.add (s, String.extract (u, 1, NONE)) else s
+              | NONE => s)
+              StringSet.empty (Xml.findChildren (si, {uri = SOME dsNs, localName = "Reference"}))
+      val objs = Xml.findChildren (root, {uri = SOME dsNs, localName = "Object"})
+      val manifests =
+        List.concat (List.map (fn ob =>
+          let
+            val idHit =
+              List.exists (fn opt => case opt of SOME id => StringSet.member (signedObjIds, id) | NONE => false)
+                [Xml.attrVal (ob, "Id"), Xml.attrVal (ob, "ID"), Xml.attrValQ (ob, {uri = SOME XmlName.xmlNamespace, localName = "id"})]
+          in
+            if idHit then Xml.findChildren (ob, {uri = SOME dsNs, localName = "Manifest"}) else []
+          end) objs)
+      val refs = List.concat (List.map (fn mf => Xml.findChildren (mf, {uri = SOME dsNs, localName = "Reference"})) manifests)
+      fun scan [] = NONE
+        | scan (r :: rest) =
+            (case Option.mapPartial extractRefContentType (Xml.attrVal (r, "URI")) of
+               NONE => scan rest
+             | SOME (pn, signedCt) =>
+                 (case contentTypeOf (pkg, pn) of
+                    SOME actualCt =>
+                      if Ascii.toLower (Ascii.trim actualCt) = Ascii.toLower (Ascii.trim signedCt) then
+                        scan rest
+                      else
+                        SOME ("signed ContentType '" ^ signedCt ^ "' does not match package ContentType '" ^ actualCt ^ "' for " ^ OpcUri.toString pn)
+                  | NONE =>
+                      SOME ("signed part " ^ OpcUri.toString pn ^ " has no ContentType in [Content_Types].xml")))
+    in
+      scan refs
+    end
+
   fun verifySignatures (pkg : package) : OpcSig.verify_report list =
     let
       val originRels = findRelsByType (packageRelationships pkg, relSigOrigin)
       fun readOpt pn = if hasPart (pkg, pn) then SOME (readPartBytes (pkg, pn)) else NONE
+      fun malformedReport (pn, msg) : OpcSig.verify_report = {
+        info = {
+          partName = pn, signatureId = NONE, signingTime = NONE,
+          algorithm = defaultSigAlg, signedParts = [], certificates = []
+        },
+        status = OpcSig.MalformedSignature msg
+      }
       fun checkOrigin r =
         case resolveRelTarget (pkg, NONE, r) of
           NONE => []
@@ -725,9 +963,19 @@ struct
                     NONE => NONE
                   | SOME sigPn =>
                       if hasPart (pkg, sigPn) then
-                        let val sigDoc = readPartXml (pkg, sigPn)
-                        in SOME (OpcSig.verifySignatureDoc {partName = sigPn, sigDoc = sigDoc, readPart = readOpt}) end
-                      else NONE)
+                        (let
+                           val sigDoc = readPartXml (pkg, sigPn)
+                           val rep = OpcSig.verifySignatureDoc {partName = sigPn, sigDoc = sigDoc, readPart = readOpt}
+                           val rep' =
+                             case #status rep of
+                               OpcSig.Valid =>
+                                 (case checkSignedContentTypes (pkg, sigDoc) of
+                                    NONE => rep
+                                  | SOME ctErr => {info = #info rep, status = OpcSig.SignatureInvalid ctErr})
+                             | _ => rep
+                         in SOME rep' end
+                         handle OpcError {message, ...} => SOME (malformedReport (sigPn, message)))
+                      else SOME (malformedReport (sigPn, "referenced signature part is missing")))
                 sigRels
             end
     in
@@ -844,19 +1092,20 @@ struct
 
       (* 5. Verify any digital signatures *)
       val () =
-        List.app
-          (fn {info, status} =>
-            case status of
-              OpcSig.Valid => ()
-            | OpcSig.DigestMismatch {reference} =>
-                addErr (SOME (#partName info), "OPC-SIG-DIGEST", "signature digest mismatch on " ^ reference)
-            | OpcSig.SignatureInvalid m =>
-                addErr (SOME (#partName info), "OPC-SIG-INVALID", m)
-            | OpcSig.UnsupportedAlgorithm a =>
-                addWarn (SOME (#partName info), "OPC-SIG-ALG", "unsupported signature algorithm: " ^ a)
-            | OpcSig.MalformedSignature m =>
-                addErr (SOME (#partName info), "OPC-SIG-MALFORMED", m))
-          (verifySignatures pkg)
+        (List.app
+           (fn {info, status} =>
+             case status of
+               OpcSig.Valid => ()
+             | OpcSig.DigestMismatch {reference} =>
+                 addErr (SOME (#partName info), "OPC-SIG-DIGEST", "signature digest mismatch on " ^ reference)
+             | OpcSig.SignatureInvalid m =>
+                 addErr (SOME (#partName info), "OPC-SIG-INVALID", m)
+             | OpcSig.UnsupportedAlgorithm a =>
+                 addWarn (SOME (#partName info), "OPC-SIG-ALG", "unsupported signature algorithm: " ^ a)
+             | OpcSig.MalformedSignature m =>
+                 addErr (SOME (#partName info), "OPC-SIG-MALFORMED", m))
+           (verifySignatures pkg))
+        handle OpcError {message, ...} => addErr (NONE, "OPC-SIG-ERROR", message)
     in
       List.rev (!issuesRev)
     end
@@ -1101,14 +1350,15 @@ struct
 
   (* ---- Commit via ZipEditor (untouched entries copied raw!) or ZipStream (interleaved) ---- *)
 
-  fun buildFinalContentTypes (ed : editor) : content_type_rule list =
+  fun buildFinalContentTypes (defsMap : string StringMap.map, ovsMap : (OpcUri.part_name * string) StringMap.map)
+      : content_type_rule list =
     let
       val defs =
         List.map (fn (ext, ct) => CtDefault {extension = ext, contentType = ct})
-          (StringMap.toList (!(#defaults ed)))
+          (StringMap.toList defsMap)
       val ovs =
         List.map (fn (_, (pn, ct)) => CtOverride {partName = pn, contentType = ct})
-          (StringMap.toList (!(#overrides ed)))
+          (StringMap.toList ovsMap)
     in
       defs @ ovs
     end
@@ -1118,33 +1368,87 @@ struct
       val xmlCfg = #xmlWriteConfig wopts
       fun encodeXml doc = Byte.stringToBytes (Xml.write xmlCfg doc)
 
-      (* Materialize any edited .rels parts into partEdits snapshot (without mutating ed permanently if committed twice) *)
+      (* Work on local copies of defaults, overrides, and relsEdits so repeated commits are idempotent *)
+      val defsLocal = ref (!(#defaults ed))
+      val ovsLocal = ref (!(#overrides ed))
+      val relsLocal = ref (!(#relsEdits ed))
       val extraPartsRev = ref ([] : (OpcUri.part_name * string * Word8Vector.vector) list)
       val removedKeys = ref StringSet.empty
 
-      (* Strip stale digital signatures if package was edited and caller didn't supply a new signature *)
+      fun setDefLocal (ext, ct) =
+        defsLocal := StringMap.insert (!defsLocal, Ascii.toLower ext, ct)
+
+      fun reconcileCtLocal (pn, ct) =
+        let
+          val k = OpcUri.canonicalKey pn
+          val matchesDefault =
+            case OpcUri.extension pn of
+              SOME ext => StringMap.find (!defsLocal, ext) = SOME ct
+            | NONE => false
+        in
+          if matchesDefault then ovsLocal := StringMap.remove (!ovsLocal, k)
+          else ovsLocal := StringMap.insert (!ovsLocal, k, (pn, ct))
+        end
+
+      fun currentRelsLocal (relsPn : OpcUri.part_name) : relationship list =
+        let val rk = OpcUri.canonicalKey relsPn
+        in
+          case StringMap.find (!relsLocal, rk) of
+            SOME rs => rs
+          | NONE =>
+              (case #basePkg ed of
+                 NONE => []
+               | SOME pkg =>
+                   if hasPart (pkg, relsPn) then
+                     parseRelationships (#opts pkg, OpcUri.toString relsPn, readPartBytes (pkg, relsPn))
+                   else [])
+        end
+
+      fun stripExistingSignatures (pkg : package) =
+        let
+          val origRels = findRelsByType (packageRelationships pkg, relSigOrigin)
+          val curPkgRels = currentRelsLocal OpcUri.packageRelsPart
+          val strippedPkgRels =
+            List.filter (fn r => not (List.exists (fn orel => #id orel = #id r) origRels)) curPkgRels
+          val () =
+            if length strippedPkgRels <> length curPkgRels then
+              relsLocal := StringMap.insert (!relsLocal, OpcUri.canonicalKey OpcUri.packageRelsPart, strippedPkgRels)
+            else ()
+        in
+          List.app (fn r =>
+            case resolveRelTarget (pkg, NONE, r) of
+              NONE => ()
+            | SOME origPn =>
+                let
+                  val origK = OpcUri.canonicalKey origPn
+                  val origRelsK = OpcUri.canonicalKey (OpcUri.relsPartFor origPn)
+                in
+                  removedKeys := StringSet.add (!removedKeys, origK);
+                  removedKeys := StringSet.add (!removedKeys, origRelsK);
+                  ovsLocal := StringMap.remove (!ovsLocal, origK);
+                  ovsLocal := StringMap.remove (!ovsLocal, origRelsK);
+                  List.app (fn sr =>
+                    case resolveRelTarget (pkg, SOME origPn, sr) of
+                      SOME spn =>
+                        let val sk = OpcUri.canonicalKey spn
+                        in
+                          removedKeys := StringSet.add (!removedKeys, sk);
+                          ovsLocal := StringMap.remove (!ovsLocal, sk)
+                        end
+                    | NONE => ()) (partRelationships (pkg, origPn))
+                end) origRels
+        end
+
+      (* Strip stale digital signatures if package was edited and caller didn't supply a new signature,
+         or strip old signatures before re-signing *)
       val () =
         case (#basePkg ed, !(#dirty ed), !(#pendingSig ed), #stripSignaturesOnEdit wopts) of
-          (SOME pkg, true, NONE, true) =>
-            let
-              val origRels = findRelsByType (packageRelationships pkg, relSigOrigin)
-            in
-              List.app (fn r =>
-                (ignore (removePackageRel ed (#id r));
-                 case resolveRelTarget (pkg, NONE, r) of
-                   NONE => ()
-                 | SOME origPn =>
-                     (removedKeys := StringSet.add (!removedKeys, OpcUri.canonicalKey origPn);
-                      removedKeys := StringSet.add (!removedKeys, OpcUri.canonicalKey (OpcUri.relsPartFor origPn));
-                      List.app (fn sr =>
-                        case resolveRelTarget (pkg, SOME origPn, sr) of
-                          SOME spn => removedKeys := StringSet.add (!removedKeys, OpcUri.canonicalKey spn)
-                        | NONE => ()) (partRelationships (pkg, origPn))))) origRels
-            end
+          (SOME pkg, true, NONE, true) => stripExistingSignatures pkg
+        | (SOME pkg, _, SOME _, _) => stripExistingSignatures pkg
         | _ => ()
 
-      (* Apply relsEdits *)
-      val relsEditsList = StringMap.toList (!(#relsEdits ed))
+      (* Apply relsLocal *)
+      val relsEditsList = StringMap.toList (!relsLocal)
       val () =
         List.app
           (fn (rk, rels) =>
@@ -1153,7 +1457,7 @@ struct
             else
               let
                 val rp = OpcUri.parse rk
-                val () = setDefaultContentType ed {extension = "rels", contentType = ctRels}
+                val () = setDefLocal ("rels", ctRels)
               in
                 extraPartsRev := (rp, ctRels, encodeXml (serializeRelationships rels)) :: !extraPartsRev
               end)
@@ -1168,8 +1472,8 @@ struct
               val partsToSignRev = ref ([] : (OpcUri.part_name * string * Word8Vector.vector) list)
               val relsToSignRev = ref ([] : (OpcUri.part_name * Xml.document * string list) list)
               val seenK = ref StringSet.empty
-              val defsNow = !(#defaults ed)
-              val ovsNow = StringMap.map #2 (!(#overrides ed))
+              val defsNow = !defsLocal
+              val ovsNow = StringMap.map #2 (!ovsLocal)
 
               fun collectPart (pn : OpcUri.part_name, bytes : Word8Vector.vector) =
                 let val k = OpcUri.canonicalKey pn
@@ -1216,14 +1520,18 @@ struct
               val sigPn = OpcUri.parse "/_xmlsignatures/sig1.xml"
               val originRelsPn = OpcUri.relsPartFor originPn
               val originRels = [{id = "rId1", relType = relSigXml, target = "sig1.xml", targetMode = Internal}]
-              val () = setDefaultContentType ed {extension = "sigs", contentType = ctSigOrigin}
-              val () = setPartBytes ed {name = originPn, contentType = ctSigOrigin, data = Word8Vector.fromList []}
-              val () = setPartXml ed {name = sigPn, contentType = ctSigXml, doc = sigDoc}
+              val () = setDefLocal ("sigs", ctSigOrigin)
+              val () = setDefLocal ("rels", ctRels)
+              val () = reconcileCtLocal (originPn, ctSigOrigin)
+              val () = reconcileCtLocal (sigPn, ctSigXml)
+              val () = extraPartsRev := (originPn, ctSigOrigin, Word8Vector.fromList []) :: !extraPartsRev
+              val () = extraPartsRev := (sigPn, ctSigXml, encodeXml sigDoc) :: !extraPartsRev
               val () = extraPartsRev := (originRelsPn, ctRels, encodeXml (serializeRelationships originRels)) :: !extraPartsRev
-              val () = ensurePackageRel (ed, relSigOrigin, "_xmlsignatures/origin.sigs")
-              (* Re-encode package rels so it includes the new origin relationship *)
-              val pkgRels = currentRels (ed, OpcUri.packageRelsPart)
-              val () = extraPartsRev := (OpcUri.packageRelsPart, ctRels, encodeXml (serializeRelationships pkgRels)) :: !extraPartsRev
+              val curPkgRels = currentRelsLocal OpcUri.packageRelsPart
+              val pkgRelsWithOrigin =
+                if List.exists (fn r => #relType r = relSigOrigin) curPkgRels then curPkgRels
+                else curPkgRels @ [{id = nextRelId curPkgRels, relType = relSigOrigin, target = "_xmlsignatures/origin.sigs", targetMode = Internal}]
+              val () = extraPartsRev := (OpcUri.packageRelsPart, ctRels, encodeXml (serializeRelationships pkgRelsWithOrigin)) :: !extraPartsRev
             in () end
 
       (* Build ZipEditor over existing archive (zero-recompression raw copy of untouched entries!) *)
@@ -1281,6 +1589,7 @@ struct
         let
           val k = OpcUri.canonicalKey pn
           val () = removeExistingForKey k
+          val () = ignore (ZipEditor.remove zed (OpcUri.toZipEntry pn))
         in
           case #interleaveChunkBytes wopts of
             NONE => ZipEditor.addBytes zed (Zip.makeEntryHeader (OpcUri.toZipEntry pn), bytes)
@@ -1328,7 +1637,7 @@ struct
         List.app (fn (_, (pn, bv)) => putEntry (pn, bv)) (StringMap.toList extraMap)
 
       (* Always write reconciled /[Content_Types].xml *)
-      val ctXml = serializeContentTypes (buildFinalContentTypes ed)
+      val ctXml = serializeContentTypes (buildFinalContentTypes (!defsLocal, !ovsLocal))
       val () = putEntry (OpcUri.contentTypesPart, encodeXml ctXml)
 
       val result = commitFn zed handle ex => (ZipEditor.close zed; raise ex)

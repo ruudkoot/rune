@@ -179,7 +179,9 @@ val mul : t * t -> t
 val divide : t * t -> t
 ```
 
-`divide (z, w)` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.
+`divide (z, w)` computes the complex quotient `z / w` via power-of-two scaled Smith division.
+
+Operands near `1e200` or `1e~200` do not spuriously overflow or underflow.
 
 **Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`
 

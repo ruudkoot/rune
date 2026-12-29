@@ -470,17 +470,17 @@ struct
               val mixed = ref false
               fun hasBit (m, k) = Word.andb (Word.fromInt m, Word.<< (0w1, Word.fromInt k)) <> 0w0
               fun loop0 k0 =
-                if k0 >= 4 orelse !mixed then ()
+                if k0 >= 4 orelse (!mixed andalso not (!allStop) andalso not (!allStart)) then ()
                 else if not (hasBit (m0, k0)) then loop0 (k0 + 1)
                 else
                   let
                     fun loop1 k1 =
-                      if k1 >= 4 orelse !mixed then ()
+                      if k1 >= 4 orelse (!mixed andalso not (!allStop) andalso not (!allStart)) then ()
                       else if not (hasBit (m1, k1)) then loop1 (k1 + 1)
                       else
                         let
                           fun loop2 k2 =
-                            if k2 >= 4 orelse !mixed then ()
+                            if k2 >= 4 orelse (!mixed andalso not (!allStop) andalso not (!allStart)) then ()
                             else if not (hasBit (m2, k2)) then loop2 (k2 + 1)
                             else
                               let
@@ -942,7 +942,9 @@ struct
     Math.pow (10.0, ~(Real.fromInt q) / 10.0)
 
   fun errorProbToPhred (p : real) : int =
-    if p <= 0.0 then 93
+    if Real.isNan p then
+      argError ("NAN_ERROR_PROB", "errorProbToPhred received NaN")
+    else if p <= 0.0 then 93
     else if p >= 1.0 then 0
     else
       let val q = Real.round (~10.0 * Math.log10 p) in
@@ -1207,8 +1209,8 @@ struct
         let
           val dummy = Vector.sub (km, 0)
           val out = DynArray.new (Int.max (1, m div w + 1), dummy)
-          (* Circular buffer monotonic deque of size w *)
-          val dqCap = w + 1
+          (* Circular buffer monotonic deque holding at most w elements *)
+          val dqCap = w + 2
           val dq = Array.array (dqCap, dummy)
           val head = ref 0
           val tail = ref 0
@@ -1247,9 +1249,9 @@ struct
                     (head := 0; tail := 0; 1)
                   else runLen + 1
               in
+                popFrontExpired (curPos - w + 1);
                 popBackWhile (#hash cur);
                 pushBack cur;
-                popFrontExpired (curPos - w + 1);
                 if run' >= w then
                   let
                     val frontHit = Array.sub (dq, !head)
@@ -1289,7 +1291,7 @@ struct
           val w = k - s + 1
           val dummy = Vector.sub (km, 0)
           val out = DynArray.new (Int.max (1, nk div w + 1), dummy)
-          val dqCap = w + 1
+          val dqCap = w + 2
           val dq = Array.array (dqCap, Vector.sub (sm, 0))
           val head = ref 0
           val tail = ref 0
@@ -1317,6 +1319,19 @@ struct
                   (head := incIdx (!head); popFrontExpired minPos)
                 else ()
               end
+          fun rightmostMinPos (minHash : Word64.word) : int =
+            let
+              fun scan (idx : int, bestPos : int) : int =
+                if idx = !tail then bestPos
+                else
+                  let val h = Array.sub (dq, idx) in
+                    if #hash h = minHash then scan (incIdx idx, #pos h)
+                    else bestPos
+                  end
+              val h0 = Array.sub (dq, !head)
+            in
+              scan (incIdx (!head), #pos h0)
+            end
 
           fun advanceSmer (si : int, targetEnd : int, prevSPos : int, sRun : int) : int * int * int =
             if si >= ns then (si, prevSPos, sRun)
@@ -1333,9 +1348,9 @@ struct
                         (head := 0; tail := 0; 1)
                       else sRun + 1
                   in
+                    popFrontExpired (sp - w + 1);
                     popBackWhile (#hash sh);
                     pushBack sh;
-                    popFrontExpired (sp - w + 1);
                     advanceSmer (si + 1, targetEnd, sp, sRun')
                   end
               end
@@ -1352,11 +1367,12 @@ struct
                 if prevSPos' = targetEnd andalso sRun' >= w andalso not (dqEmpty ()) then
                   let
                     val minS = Array.sub (dq, !head)
-                    val wantPos =
-                      if canonical andalso #isReverse kh then kPos + (k - s - t)
-                      else kPos + t
+                    val (minPos, wantPos) =
+                      if canonical andalso #isReverse kh then
+                        (rightmostMinPos (#hash minS), kPos + (k - s - t))
+                      else (#pos minS, kPos + t)
                   in
-                    if #pos minS = wantPos then DynArray.push (out, kh) else ();
+                    if minPos = wantPos then DynArray.push (out, kh) else ();
                     loop (ki + 1, si', prevSPos', sRun')
                   end
                 else

@@ -306,12 +306,112 @@ struct
       check ("spatial_hash subnormal cellSize with origin box overflows safely", subHits = [42])
     end
 
+  fun extremeScaleAndRegressionTests () =
+    let
+      (* Extreme +-1e300 quadtree: overflow-safe midpoints & bounds. *)
+      val hugeBodies = Vector.fromList [
+        {id = 0, pos = G.pt (~1.0e300, ~1.0e300), mass = 1.0},
+        {id = 1, pos = G.pt (1.0e300, ~1.0e300), mass = 1.0},
+        {id = 2, pos = G.pt (1.0e300, 1.0e300), mass = 1.0},
+        {id = 3, pos = G.pt (~1.0e300, 1.0e300), mass = 1.0}
+      ]
+      val hugeQt = S.buildQuadtree {quadrupole = false} hugeBodies
+      val hugeInBox = S.queryQuadBox (hugeQt, {minX = ~2.0e300, minY = ~2.0e300, maxX = 2.0e300, maxY = 2.0e300})
+      val hugeCnt = S.foldForces {theta = 0.5, softening = 0.0} hugeQt (G.pt (0.0, 0.0)) (fn (_, c) => c + 1) 0
+
+      (* Mixed signed masses summing to 0 exercise computeMoments fallback in buildQNode. *)
+      val signedBodies = Vector.fromList [
+        {id = 0, pos = G.pt (~1.0, 0.0), mass = 1.0},
+        {id = 1, pos = G.pt (1.0, 0.0), mass = ~1.0},
+        {id = 2, pos = G.pt (0.0, 2.0), mass = 2.0},
+        {id = 3, pos = G.pt (0.0, ~2.0), mass = ~2.0}
+      ]
+      val signedQt = S.buildQuadtree {quadrupole = true} signedBodies
+      val signedSum = S.foldForces {theta = 0.0, softening = 0.1} signedQt (G.pt (5.0, 5.0)) (fn (n, a) => a + #mass n) 0.0
+
+      (* 1e160 and 1e-160 nearest-k and radius queries (previously overflowed/underflowed squared distances). *)
+      val bigScaleBodies = Vector.fromList [
+        {id = 10, pos = G.pt (1.0e160, 0.0), mass = 1.0},
+        {id = 11, pos = G.pt (3.0e160, 0.0), mass = 1.0},
+        {id = 12, pos = G.pt (2.0e160, 0.0), mass = 1.0}
+      ]
+      val bigScaleQt = S.buildQuadtree {quadrupole = false} bigScaleBodies
+      val bigQtNN = S.nearestKQuad (bigScaleQt, G.origin, 3)
+
+      val tinyScaleBodies = Vector.fromList [
+        {id = 20, pos = G.pt (3.0e~160, 0.0), mass = 1.0},
+        {id = 21, pos = G.pt (1.0e~160, 0.0), mass = 1.0},
+        {id = 22, pos = G.pt (2.0e~160, 0.0), mass = 1.0}
+      ]
+      val tinyScaleQt = S.buildQuadtree {quadrupole = false} tinyScaleBodies
+      val tinyQtNN = S.nearestKQuad (tinyScaleQt, G.origin, 3)
+
+      val bigRtree = S.bulkLoadRtree (Vector.fromList [
+        (10, G.boxFromRect {x = 1.0e160, y = 0.0, width = 1.0e159, height = 1.0e159}),
+        (11, G.boxFromRect {x = 3.0e160, y = 0.0, width = 1.0e159, height = 1.0e159}),
+        (12, G.boxFromRect {x = 2.0e160, y = 0.0, width = 1.0e159, height = 1.0e159})
+      ])
+      val bigRtreePt = sortInts (S.queryRtreePoint (bigRtree, G.origin, 2.5e160))
+      val bigRtreeNN = S.nearestKRtree (bigRtree, G.origin, 3)
+
+      val tinyRtree = S.bulkLoadRtree (Vector.fromList [
+        (20, G.boxFromRect {x = 3.0e~160, y = 0.0, width = 1.0e~161, height = 1.0e~161}),
+        (21, G.boxFromRect {x = 1.0e~160, y = 0.0, width = 1.0e~161, height = 1.0e~161}),
+        (22, G.boxFromRect {x = 2.0e~160, y = 0.0, width = 1.0e~161, height = 1.0e~161})
+      ])
+      val tinyRtreePt = sortInts (S.queryRtreePoint (tinyRtree, G.origin, 2.5e~160))
+      val tinyRtreeNN = S.nearestKRtree (tinyRtree, G.origin, 3)
+
+      (* 24 identical large boxes inserted dynamically into R-tree: every pair's waste is -10000 < -1. *)
+      val overlapTree =
+        let
+          val b = G.boxFromRect {x = 0.0, y = 0.0, width = 100.0, height = 100.0}
+          fun ins (i, t) = if i >= 24 then t else ins (i + 1, S.insertRtree (t, i, b))
+        in
+          ins (0, S.emptyRtree)
+        end
+      val overlapHits = sortInts (S.queryRtreeBox (overlapTree, G.boxFromRect {x = 10.0, y = 10.0, width = 5.0, height = 5.0}))
+
+      (* Repeated spatial_hash queries verify epoch-stamped seenStamp reuse across calls. *)
+      val hashBoxes = Vector.tabulate (30, fn i =>
+        (i, G.boxFromRect {x = Real.fromInt i * 2.0, y = 0.0, width = 3.5, height = 3.5}))
+      val hRep = S.buildHash 1.0 hashBoxes
+      val repOk =
+        List.all (fn qIdx =>
+          let
+            val q = G.boxFromRect {x = Real.fromInt qIdx * 1.3, y = ~1.0, width = 4.0, height = 5.0}
+            val got = sortInts (S.queryHashBox (hRep, q))
+            val refIds =
+              sortInts (Vector.foldl (fn ((id, b), acc) =>
+                if boxesOverlap (b, q) then id :: acc else acc) [] hashBoxes)
+          in
+            got = refIds
+          end) (List.tabulate (50, fn i => i))
+    in
+      check ("1e300 quadtree preserves all 4 bodies & finite force fold",
+             S.quadSize hugeQt = 4 andalso List.length hugeInBox = 4 andalso hugeCnt >= 1);
+      check ("signed zero-sum mass quadtree builds & sums to 0",
+             S.quadSize signedQt = 4 andalso approx 1.0e~12 (signedSum, 0.0));
+      check ("nearestKQuad at 1e160 returns exact distance order",
+             List.map (fn (b, _) => #id b) bigQtNN = [10, 12, 11]);
+      check ("nearestKQuad at 1e-160 returns exact distance order",
+             List.map (fn (b, _) => #id b) tinyQtNN = [21, 22, 20]);
+      check ("queryRtreePoint & nearestKRtree at 1e160 no overflow",
+             bigRtreePt = [10, 12] andalso List.map #1 bigRtreeNN = [10, 12, 11]);
+      check ("queryRtreePoint & nearestKRtree at 1e-160 no underflow",
+             tinyRtreePt = [21, 22] andalso List.map #1 tinyRtreeNN = [21, 22, 20]);
+      check ("dynamic R-tree split handles 24 heavily overlapping large boxes",
+             S.rtreeSize overlapTree = 24 andalso overlapHits = List.tabulate (24, fn i => i));
+      check ("spatial_hash epoch stamp reuse matches brute force across 50 queries", repOk)
+    end
+
   val tests =
     Test.describe "geom2d/spatial"
       [Test.it "quadtree-basic-and-coincident" quadtreeBasicAndCoincident,
        Test.it "quadtree-multipole-and-queries" quadtreeMultipoleAndQueries,
        Test.it "rtree-bulk-dynamic-and-queries" rtreeBulkDynamicAndQueries,
-       Test.it "spatial-hash-31bit-safe" spatialHashTests]
+       Test.it "spatial-hash-31bit-safe" spatialHashTests,
+       Test.it "extreme-scale-and-regressions" extremeScaleAndRegressionTests]
 end
 
 structure Geom2dSpatialTestsMain = Main (struct val name = "geom2d/spatial" val tests = Geom2dSpatialTests.tests end)

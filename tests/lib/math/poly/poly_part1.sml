@@ -245,7 +245,19 @@ struct
             IP.exactDiv (g2, IP.primitivePart gCommon) <> NONE andalso
             IP.exactDiv (IP.mul (gCommon, r15b), g2) <> NONE andalso
             IP.exactDiv (IP.mul (gCommon, r15c), g2) <> NONE
-          end)
+          end);
+        (* Regression: negative-coeff GCD triggers center-lifted CRT stabilization *)
+        Expect.that ("ip-gcd-neg-coeffs-crt",
+          let
+            val gNeg = IP.fromCoeffs (Vector.fromList [z ~7, z ~13, z ~5, z ~2, z 3])
+            val pa = IP.mul (gNeg, IP.add (IP.pow (IP.x, 10), IP.fromCoeffs (Vector.fromList [z 1, z ~3, z 2])))
+            val pb = IP.mul (gNeg, IP.add (IP.pow (IP.x, 10), IP.fromCoeffs (Vector.fromList [z 5, z 1, z ~4, z 1])))
+          in
+            IP.gcd (pa, pb) = gNeg
+          end);
+        (* Regression: IntPoly.pow enforces MathBudget.default.maxDegree before squaring *)
+        expectMathError ("ip-pow-budget", MathError.Budget,
+          fn () => IP.pow (IP.add (IP.x, IP.one), 1000000))
       )
 
       (* resultant, resultantExt, disc, discFactors, discReduced, sylvesterMatrix, newtonSym *)
@@ -529,7 +541,10 @@ struct
         let val s = RP.toString ("t", rp1)
         in String.size s > 0 andalso CharVector.all (fn c => Char.ord c < 128) s end);
       Expect.that ("rp-euclideanCtx-gcd",
-        #equal (#ring eCtx) (#gcd eCtx (rp1, rp2), RP.gcd (rp1, rp2)))
+        #equal (#ring eCtx) (#gcd eCtx (rp1, rp2), RP.gcd (rp1, rp2)));
+      (* Regression: RatPoly.pow enforces MathBudget.default.maxDegree before squaring *)
+      expectMathError ("rp-pow-budget", MathError.Budget,
+        fn () => RP.pow (RP.add (RP.x, RP.one), 1000000))
     end
 
   (* ---- 3. PolyFn & PolyCtx ---- *)
@@ -612,7 +627,23 @@ struct
           R.isZero (PC.eval rrCtx (pRootsC, q (1, 2))));
         Expect.that ("polyctx-polyRingCtx-polyEuclideanCtx",
           #equal prCtx (#mul prCtx (pczA, pczB), PC.mul ziCtx (pczA, pczB)) andalso
-          #equal (#ring peCtx) (#gcd peCtx (pcrA, pcrB), pcrG))
+          #equal (#ring peCtx) (#gcd peCtx (pcrA, pcrB), pcrG));
+        (* Regression: add/sub/neg normalize unnormalized input vectors in zero/unary fast paths *)
+        let
+          val unnorm = Vector.fromList [z 3, z ~2, z 0, z 0]
+          val zVec = Vector.fromList []
+          val expected = Vector.fromList [z 3, z ~2]
+          val expectedNeg = Vector.fromList [z ~3, z 2]
+        in
+          Expect.that ("polyctx-add-zero-normalizes",
+            PC.add ziCtx (unnorm, zVec) = expected andalso
+            PC.add ziCtx (zVec, unnorm) = expected);
+          Expect.that ("polyctx-sub-zero-normalizes",
+            PC.sub ziCtx (unnorm, zVec) = expected andalso
+            PC.sub ziCtx (zVec, unnorm) = expectedNeg);
+          Expect.that ("polyctx-neg-normalizes",
+            PC.neg ziCtx unnorm = expectedNeg)
+        end
       )
 
       (* 3c. Finite fields: F_2, F_4, F_5, F_9, F_25 *)
@@ -752,6 +783,14 @@ struct
             in
               polyEq rCtx (prod, cantorProd) andalso
               List.all (fn h => PC.degree h = 2 andalso PC.isIrreducibleFiniteField ffCtx h) cantorRes
+            end);
+          (* Regression: factorCantor early exit on single non-monic degree-d irreducible *)
+          Expect.that (label ^ "-cantor-single-irred",
+            let
+              val scaledIrred = polyScale rCtx (leadScalar, irred3)
+              val resSingle = PC.factorCantor ffCtx (scaledIrred, 3)
+            in
+              List.length resSingle = 1 andalso polyEq rCtx (hd resSingle, irred3)
             end);
 
           (* factorFiniteField *)

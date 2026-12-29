@@ -1014,6 +1014,179 @@ struct
         fn () => MlExplain.kernelShap {predictFn = idFn, background = x, nSamples = 0, seed = 0w1} x)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Deep TreeSHAP (depth 55, rLeft = 0.99) verifies meet-in-the-middle unwinding stability *)
+      val deepD = 55
+      val deepNodes = Vector.tabulate (2 * deepD + 1, fn u =>
+        if u < deepD then
+          {feature = u, threshold = 0.5, catLeft = NONE, defaultLeft = false,
+           leftChild = u + 1, rightChild = deepD + 1 + u,
+           gain = 0.1, cover = Math.pow (0.99, Real.fromInt u), value = 0.0}
+        else if u = deepD then
+          {feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+           leftChild = ~1, rightChild = ~1,
+           gain = 0.0, cover = Math.pow (0.99, Real.fromInt deepD), value = 10.0}
+        else
+          let val parent = u - (deepD + 1)
+          in
+            {feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+             leftChild = ~1, rightChild = ~1,
+             gain = 0.0, cover = Math.pow (0.99, Real.fromInt parent) * 0.01, value = 0.0}
+          end)
+      val mDeep = MlGbdt.fromRegressorSpec {
+        baseScore = 0.0, trees = Vector.fromList [{nodes = deepNodes}],
+        nFeatures = deepD, learningRate = 1.0, loss = MlGbdt.SquaredError
+      }
+      val xDeep = Tensor.zeros TensorDtype.f64 [1, deepD]
+      val explDeep = MlExplain.treeShapGbdtRegressor MlExplain.TreePathDependent mDeep xDeep
+      val baseDeep = Tensor.item (#baseValues explDeep)
+      val expectedBase = 10.0 * Math.pow (0.99, Real.fromInt deepD)
+      val expectedPhi = (10.0 - expectedBase) / Real.fromInt deepD
+      val deepPhiV = Tensor.toRealVector (Tensor.contiguous (#values explDeep))
+      val deepSymOk =
+        let
+          fun lp j =
+            if j >= deepD then true
+            else approx (1.0e~11, RealVector.sub (deepPhiV, j), expectedPhi) andalso lp (j + 1)
+        in lp 0 end
+
+      (* 2. Zero-cover child + repeated feature TreeSHAP & Interactions parity *)
+      val zcTree : MlGbdt.gbdt_tree = {nodes = Vector.fromList [
+        {feature = 0, threshold = 5.0, catLeft = NONE, defaultLeft = false,
+         leftChild = 1, rightChild = 2, gain = 1.0, cover = 10.0, value = 0.0},
+        {feature = 1, threshold = 3.0, catLeft = NONE, defaultLeft = false,
+         leftChild = 3, rightChild = 4, gain = 1.0, cover = 6.0, value = 0.0},
+        {feature = 0, threshold = 8.0, catLeft = NONE, defaultLeft = false,
+         leftChild = 5, rightChild = 6, gain = 1.0, cover = 4.0, value = 0.0},
+        {feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+         leftChild = ~1, rightChild = ~1, gain = 0.0, cover = 4.0, value = 10.0},
+        {feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+         leftChild = ~1, rightChild = ~1, gain = 0.0, cover = 2.0, value = 2.0},
+        {feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+         leftChild = ~1, rightChild = ~1, gain = 0.0, cover = 0.0, value = 100.0},
+        {feature = ~1, threshold = 0.0, catLeft = NONE, defaultLeft = false,
+         leftChild = ~1, rightChild = ~1, gain = 0.0, cover = 4.0, value = ~5.0}
+      ]}
+      val mZc = MlGbdt.fromRegressorSpec {
+        baseScore = 0.0, trees = Vector.fromList [zcTree],
+        nFeatures = 2, learningRate = 1.0, loss = MlGbdt.SquaredError
+      }
+      val xZc = Tensor.fromList TensorDtype.f64 ([3, 2], [1.0, 1.0, 6.0, 4.0, 9.0, 2.0])
+      val explZc = MlExplain.treeShapGbdtRegressor MlExplain.TreePathDependent mZc xZc
+      val interZc = MlExplain.treeShapInteractionsGbdt mZc xZc
+      val zcPhiV = Tensor.toRealVector (Tensor.contiguous (#values explZc))
+      val zcIntV = Tensor.toRealVector (Tensor.contiguous (#interactions interZc))
+      val xZcV = Tensor.toRealVector (Tensor.contiguous xZc)
+      fun chkZcBrute i =
+        if i >= 3 then true
+        else
+          let
+            val row = Vector.tabulate (2, fn j => RealVector.sub (xZcV, i * 2 + j))
+            val (_, bfPhi) = bruteForceGbdtRegPathShap (mZc, row)
+            val bfInt = bruteForceGbdtRegPathInteractions (mZc, row)
+          in
+            approx (1.0e~11, RealVector.sub (zcPhiV, i * 2), Vector.sub (bfPhi, 0))
+            andalso approx (1.0e~11, RealVector.sub (zcPhiV, i * 2 + 1), Vector.sub (bfPhi, 1))
+            andalso approx (1.0e~11, RealVector.sub (zcIntV, i * 4 + 1), Vector.sub (bfInt, 1))
+            andalso chkZcBrute (i + 1)
+          end
+
+      (* 3. KernelSHAP sampling mode (M=14, canEnum=false): unbiased importance weighting & single bg eval *)
+      val mK = 14
+      val bgK = Tensor.zeros TensorDtype.f64 [1, mK]
+      val xK = Tensor.ones TensorDtype.f64 [1, mK]
+      val bgCallCount = ref 0
+      fun interact14 mat =
+        let
+          val nRows = List.hd (Tensor.shape mat)
+          val () = if nRows = 1 then bgCallCount := !bgCallCount + 1 else ()
+          val mv = Tensor.toRealVector (Tensor.contiguous mat)
+        in
+          Tensor.fromRealVector ([nRows], RealVector.tabulate (nRows, fn r =>
+            let
+              val off = r * mK
+              fun lin (j, acc) =
+                if j >= mK then acc
+                else lin (j + 1, acc + Real.fromInt (j + 1) * 0.1 * RealVector.sub (mv, off + j))
+              val x0 = RealVector.sub (mv, off + 0)
+              val x1 = RealVector.sub (mv, off + 1)
+              val x2 = RealVector.sub (mv, off + 2)
+              val x3 = RealVector.sub (mv, off + 3)
+              val x4 = RealVector.sub (mv, off + 4)
+            in
+              lin (0, 0.0) + x0 * x1 + 2.0 * x2 * x3 + 3.0 * x0 * x2 * x4
+            end))
+        end
+      val kSamp = MlExplain.kernelShap {predictFn = interact14, background = bgK, nSamples = 600, seed = 0w42} xK
+      val callsInsideKernelShap = !bgCallCount
+      val kSampV = Tensor.toRealVector (Tensor.contiguous (#values kSamp))
+      val truePhi14 = Vector.tabulate (mK, fn j =>
+        let val base = Real.fromInt (j + 1) * 0.1
+        in
+          if j = 0 then base + 0.5 + 1.0
+          else if j = 1 then base + 0.5
+          else if j = 2 then base + 1.0 + 1.0
+          else if j = 3 then base + 1.0
+          else if j = 4 then base + 1.0
+          else base
+        end)
+      val maxKErr =
+        let
+          fun lp (j, mx) =
+            if j >= mK then mx
+            else lp (j + 1, Real.max (mx, Real.abs (RealVector.sub (kSampV, j) - Vector.sub (truePhi14, j))))
+        in lp (0, 0.0) end
+
+      (* 4. Small-scale correlated LinearSHAP preserves correlation structure *)
+      val (bgSmallL, _) =
+        let
+          fun lp (b, g, accRev) =
+            if b >= 40 then (List.rev accRev, g)
+            else
+              let
+                val (u0, g1) = Random.real g
+                val (u1, g2) = Random.real g1
+                val x0 = (u0 * 2.0 - 1.0) * 1.0e~7
+                val x1 = 0.95 * x0 + 0.05 * (u1 - 0.5) * 1.0e~7
+              in
+                lp (b + 1, g2, x1 :: x0 :: accRev)
+              end
+        in lp (0, Random.fromSeed 0w303, []) end
+      val bgSmall = Tensor.fromList TensorDtype.f64 ([40, 2], bgSmallL)
+      val xSmall = Tensor.fromList TensorDtype.f64 ([1, 2], [2.0e~7, 1.9e~7])
+      val coefSmall = Tensor.fromList TensorDtype.f64 ([2], [2.0, 0.0])
+      val linSmall = MlExplain.linearShap {
+        coef = coefSmall, intercept = 0.0, background = bgSmall, correlated = true
+      } xSmall
+      val linSmallV = Tensor.toRealVector (Tensor.contiguous (#values linSmall))
+
+      (* 5. Allocation limit guard on partialDependence2d *)
+      val xTiny2 = Tensor.fromList TensorDtype.f64 ([4, 2], [0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0])
+      fun idFn t = Tensor.sum {axes = SOME [1], keepdims = false} t
+    in
+      checkScalarConservation ("Deep depth-55 TreeSHAP conservation < 1e-11",
+        explDeep, MlGbdt.predictRegressor mDeep xDeep);
+      check ("Deep depth-55 TreeSHAP matches exact analytical symmetry without cancellation",
+        approx (1.0e~11, baseDeep, expectedBase) andalso deepSymOk);
+      checkScalarConservation ("Zero-cover branch TreeSHAP conservation < 1e-11",
+        explZc, MlGbdt.predictRegressor mZc xZc);
+      check ("Zero-cover branch + repeated feature TreeSHAP & Interactions match O(2^p) brute force",
+        chkZcBrute 0);
+      checkScalarConservation ("KernelSHAP sampling-mode (M=14) conservation < 1e-11",
+        kSamp, interact14 xK);
+      check ("KernelSHAP sampling-mode (M=14) is unbiased (< 0.25) and calls predictFn once for bg and once for x",
+        maxKErr < 0.25 andalso callsInsideKernelShap = 2);
+      check ("Small-scale (1e-7) correlated LinearSHAP preserves proxy attribution",
+        Real.abs (RealVector.sub (linSmallV, 1)) > 1.0e~7);
+      Expect.raises ("partialDependence2d huge grid raises LimitExceeded before allocating",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlExplain.partialDependence2d {
+          predictFn = idFn, x = xTiny2, features = (0, 1),
+          gridResolution = (100000, 100000), percentiles = (0.0, 1.0)
+        })
+    end
+
   val tests =
     Test.describe "ml/explain"
       [Test.it "treeshap-conservation-all-models" testTreeShapConservationAllModels,
@@ -1021,7 +1194,8 @@ struct
        Test.it "symmetry-dummy-and-interactions" testSymmetryDummyAndInteractions,
        Test.it "linear-and-kernel-shap" testLinearAndKernelShap,
        Test.it "permutation-and-partial-dependence" testPermutationAndPartialDependence,
-       Test.it "validation-and-errors" testValidationAndErrors]
+       Test.it "validation-and-errors" testValidationAndErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlExplainTestsMain =

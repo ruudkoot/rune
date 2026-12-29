@@ -149,14 +149,38 @@ struct
             find (#children root)
           end
 
+  fun collectTextInto (buf : CharBuf.t, initStack : node list list) : unit =
+    let
+      fun loop [] = ()
+        | loop ([] :: rest) = loop rest
+        | loop ((Text s :: siblings) :: rest) =
+            (CharBuf.pushString (buf, s); loop (siblings :: rest))
+        | loop ((Comment _ :: siblings) :: rest) = loop (siblings :: rest)
+        | loop ((ProcessingInstruction _ :: siblings) :: rest) = loop (siblings :: rest)
+        | loop ((Element {children, ...} :: siblings) :: rest) =
+            loop (children :: siblings :: rest)
+    in
+      loop initStack
+    end
+
   fun textContent (Text s) = s
     | textContent (Comment _) = ""
     | textContent (ProcessingInstruction _) = ""
     | textContent (Element {children, ...}) =
-        String.concat (List.map textContent children)
+        let
+          val buf = CharBuf.new 64
+        in
+          collectTextInto (buf, [children]);
+          CharBuf.toString buf
+        end
 
   fun elementText ({children, ...} : element) : string =
-    String.concat (List.map textContent children)
+    let
+      val buf = CharBuf.new 64
+    in
+      collectTextInto (buf, [children]);
+      CharBuf.toString buf
+    end
 
   fun titleText (doc : document) : string option =
     case headElement doc of
@@ -175,16 +199,14 @@ struct
                NONE => NONE
              | SOME root =>
                  let
-                   fun find [] = NONE
-                     | find (Element el :: rest) =
+                   fun loop [] = NONE
+                     | loop ([] :: rest) = loop rest
+                     | loop ((Element el :: sibs) :: rest) =
                          if #tag el = "title" andalso #ns el = HtmlNs then SOME (elementText el)
-                         else
-                           (case find (#children el) of
-                                SOME t => SOME t
-                              | NONE => find rest)
-                     | find (_ :: rest) = find rest
+                         else loop (#children el :: sibs :: rest)
+                     | loop ((_ :: sibs) :: rest) = loop (sibs :: rest)
                  in
-                   find (#children root)
+                   loop [#children root]
                  end)
 
   fun getAttr ({ns, attributes, ...} : element, name : string) : string option =

@@ -120,6 +120,11 @@ struct
               "column index " ^ Int.toString c ^ " out of [0, " ^ Int.toString p ^ ")")
           else ()) cols
       val k = List.length cols
+      val () =
+        if IntInf.> (IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt k), IntInf.fromInt 8),
+                     #maxBytes MlError.defaultLimits) then
+          MlError.fail (MlError.LimitExceeded, "selected column matrix exceeds maxBytes")
+        else ()
       val colVec = Vector.fromList cols
       val xv = Tensor.toRealVector (Tensor.contiguous x)
       val out = RealArray.array (n * k, 0.0)
@@ -204,6 +209,42 @@ struct
                end)
     end
 
+  fun concatBlocksHoriz (blocks : Tensor.f64 list) : Tensor.f64 =
+    case blocks of
+      [] => MlError.fail (MlError.EmptyData, "cannot concatenate zero feature blocks")
+    | b0 :: rest =>
+        let
+          val (n0, c0) =
+            case Tensor.shape b0 of
+              [r, c] => (r, c)
+            | s => MlError.fail (MlError.ShapeMismatch,
+                     "transformer output must be 2-D, got rank " ^ Int.toString (List.length s))
+          fun checkRest ([], totCols) = totCols
+            | checkRest (b :: bs, totCols) =
+                (case Tensor.shape b of
+                   [r, c] =>
+                     if r <> n0 then
+                       MlError.fail (MlError.ShapeMismatch,
+                         "transformer output row count " ^ Int.toString r ^
+                         " does not match " ^ Int.toString n0)
+                     else
+                       checkRest (bs, IntInf.+ (totCols, IntInf.fromInt c))
+                 | s =>
+                     MlError.fail (MlError.ShapeMismatch,
+                       "transformer output must be 2-D, got rank " ^ Int.toString (List.length s)))
+          val totColsInf = checkRest (rest, IntInf.fromInt c0)
+          val lim = MlError.defaultLimits
+          val () =
+            if IntInf.> (totColsInf, IntInf.fromInt (#maxFeatures lim)) then
+              MlError.fail (MlError.LimitExceeded, "concatenated feature count exceeds maxFeatures")
+            else if IntInf.> (IntInf.* (IntInf.* (IntInf.fromInt n0, totColsInf), IntInf.fromInt 8),
+                              #maxBytes lim) then
+              MlError.fail (MlError.LimitExceeded, "concatenated feature matrix exceeds maxBytes")
+            else ()
+        in
+          Tensor.concat {axis = 1} blocks
+        end
+
   fun normalizeWeights (nEst : int, wOpt : real list option) : real vector =
     case wOpt of
       NONE => Vector.tabulate (nEst, fn _ => 1.0)
@@ -213,16 +254,20 @@ struct
             "weights length does not match estimators length")
         else
           let
-            val sumW = List.foldl (fn (w, acc) =>
+            val maxW = List.foldl (fn (w, mx) =>
               if not (Real.isFinite w) orelse w < 0.0 then
                 MlError.fail (MlError.InvalidConfig, "weights must be finite and non-negative")
               else
-                acc + w) 0.0 ws
+                Real.max (mx, w)) 0.0 ws
           in
-            if sumW <= 0.0 then
+            if maxW <= 0.0 then
               MlError.fail (MlError.InvalidConfig, "weights must have positive sum")
             else
-              Vector.fromList ws
+              let
+                val scaled = List.map (fn w => w / maxW) ws
+              in
+                Vector.fromList scaled
+              end
           end
 
   (* ---- Pipelines, Unions, Column & Target Transforms ---- *)
@@ -264,7 +309,7 @@ struct
         name = nm,
         fit = fn (x, y, wOpt) =>
           let
-            val (fittedStages, xLast) = fitTransformList (stages, x, SOME y, wOpt)
+            val (fittedStages, xLast) = fitTransformList (stages, x, SOME y, NONE)
             val fc = #fit clf (xLast, y, wOpt)
             val tx = applyTransforms fittedStages
           in
@@ -287,7 +332,7 @@ struct
         name = nm,
         fit = fn (x, y, wOpt) =>
           let
-            val (fittedStages, xLast) = fitTransformList (stages, x, NONE, wOpt)
+            val (fittedStages, xLast) = fitTransformList (stages, x, NONE, SOME y)
             val fr = #fit reg (xLast, y, wOpt)
             val tx = applyTransforms fittedStages
           in
@@ -338,7 +383,7 @@ struct
             {
               name = nm,
               transform = fn xIn =>
-                Tensor.concat {axis = 1} (List.map (fn ft => #transform ft xIn) fitted),
+                concatBlocksHoriz (List.map (fn ft => #transform ft xIn) fitted),
               inverseTransform = NONE
             }
           end
@@ -355,11 +400,19 @@ struct
           MlError.fail (MlError.InvalidConfig,
             "columnTransformer has no transformers and remainder=\"drop\"")
         else
-          List.app (fn (tName, cols, _) =>
-            if List.null cols then
-              MlError.fail (MlError.InvalidConfig,
-                "columnTransformer \"" ^ tName ^ "\" has empty column list")
-            else ()) transformers
+          let
+            val _ = List.foldl (fn ((tName, cols, _), seen) =>
+              if StringSet.member (seen, tName) then
+                MlError.fail (MlError.InvalidConfig,
+                  "columnTransformer has duplicate transformer name \"" ^ tName ^ "\"")
+              else if List.null cols then
+                MlError.fail (MlError.InvalidConfig,
+                  "columnTransformer \"" ^ tName ^ "\" has empty column list")
+              else
+                StringSet.add (seen, tName)) StringSet.empty transformers
+          in
+            ()
+          end
       val nm = joinedName ("ColumnTransformer", List.map #1 transformers)
     in
       {
@@ -411,7 +464,7 @@ struct
                   if List.null remCols then blocks
                   else blocks @ [selectCols (xIn, remCols)]
               in
-                Tensor.concat {axis = 1} allBlocks
+                concatBlocksHoriz allBlocks
               end
           in
             {
@@ -583,7 +636,14 @@ struct
             val () =
               if k < 2 then
                 MlError.fail (MlError.InvalidLabel, "oneVsOneClassifier requires >= 2 classes")
-              else ()
+              else
+                let
+                  val nPairs = IntInf.div (IntInf.* (IntInf.fromInt k, IntInf.fromInt (k - 1)), IntInf.fromInt 2)
+                in
+                  if IntInf.> (nPairs, IntInf.fromInt (#maxTrees MlError.defaultLimits)) then
+                    MlError.fail (MlError.LimitExceeded, "oneVsOneClassifier pair count exceeds maxTrees")
+                  else ()
+                end
             val cv = Tensor.toVector classes
             val yv = Tensor.toVector y
             val pairsRev = ref ([] : (int * int * fitted_classifier) list)
@@ -730,7 +790,13 @@ struct
               else ()
             val cv = Tensor.toVector classes
             val yv = Tensor.toVector y
-            val nBits = Int.max (1, Real.round (codeSize * Real.fromInt k))
+            val maxBits = #maxFeatures MlError.defaultLimits
+            val rawBits = codeSize * Real.fromInt k
+            val () =
+              if not (Real.isFinite rawBits) orelse rawBits > Real.fromInt maxBits then
+                MlError.fail (MlError.LimitExceeded, "outputCodeClassifier code size exceeds maxFeatures")
+              else ()
+            val nBits = Int.max (1, Real.round rawBits)
             val g0 = Random.fromSeed seed
             val codeBook = RealArray.array (k * nBits, 1.0)
             val _ =
@@ -925,6 +991,8 @@ struct
           MlError.fail (MlError.EmptyData, "2-D target matrix is empty")
         else if m <> n then
           MlError.fail (MlError.ShapeMismatch, "y row count does not match x")
+        else if t > #maxFeatures MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "target column count exceeds maxFeatures")
         else
           (t, Tensor.toVector y)
     | s =>
@@ -1107,27 +1175,54 @@ struct
                           val w = Vector.sub (wVec, e)
                           val colMap = Vector.tabulate (estK, fn ec =>
                             valOf (bsearchI64 (cv, Vector.sub (estCv, ec))))
-                          fun lpR i =
-                            if i >= m then ()
-                            else
-                              let
-                                val pBase = i * estK
-                                val aBase = i * k
-                                fun lpC ec =
-                                  if ec >= estK then ()
-                                  else
-                                    let val gc = Vector.sub (colMap, ec)
-                                    in
-                                      RealArray.update (acc, aBase + gc,
-                                        RealArray.sub (acc, aBase + gc) + w * RealVector.sub (pv, pBase + ec));
-                                      lpC (ec + 1)
-                                    end
-                              in
-                                lpC 0;
-                                lpR (i + 1)
-                              end
+                          val () =
+                            case Tensor.shape pMat of
+                              [mr] =>
+                                if mr <> m orelse estK <> 2 then
+                                  MlError.fail (MlError.ShapeMismatch, "predictProba shape mismatch")
+                                else
+                                  let
+                                    val c0 = Vector.sub (colMap, 0)
+                                    val c1 = Vector.sub (colMap, 1)
+                                    fun lpR i =
+                                      if i >= m then ()
+                                      else
+                                        let
+                                          val p1 = RealVector.sub (pv, i)
+                                          val aBase = i * k
+                                        in
+                                          RealArray.update (acc, aBase + c0, RealArray.sub (acc, aBase + c0) + w * (1.0 - p1));
+                                          RealArray.update (acc, aBase + c1, RealArray.sub (acc, aBase + c1) + w * p1);
+                                          lpR (i + 1)
+                                        end
+                                  in lpR 0 end
+                            | [mr, mc] =>
+                                if mr <> m orelse mc <> estK then
+                                  MlError.fail (MlError.ShapeMismatch, "predictProba shape mismatch")
+                                else
+                                  let
+                                    fun lpR i =
+                                      if i >= m then ()
+                                      else
+                                        let
+                                          val pBase = i * estK
+                                          val aBase = i * k
+                                          fun lpC ec =
+                                            if ec >= estK then ()
+                                            else
+                                              let val gc = Vector.sub (colMap, ec)
+                                              in
+                                                RealArray.update (acc, aBase + gc,
+                                                  RealArray.sub (acc, aBase + gc) + w * RealVector.sub (pv, pBase + ec));
+                                                lpC (ec + 1)
+                                              end
+                                        in
+                                          lpC 0;
+                                          lpR (i + 1)
+                                        end
+                                  in lpR 0 end
+                            | _ => MlError.fail (MlError.ShapeMismatch, "invalid predictProba shape")
                         in
-                          lpR 0;
                           lpE (e + 1)
                         end
                   in
@@ -1291,26 +1386,47 @@ struct
             val colMap = Vector.tabulate (fcK, fn ec =>
               valOf (bsearchI64 (globalClasses, Vector.sub (fcCv, ec))))
             val () =
-              let
-                fun lpR i =
-                  if i >= m then ()
+              case Tensor.shape pMat of
+                [mr] =>
+                  if mr <> m orelse fcK <> 2 then
+                    MlError.fail (MlError.ShapeMismatch, "predictProba shape mismatch")
                   else
                     let
-                      val pBase = i * fcK
-                      val oBase = i * k
-                      fun lpC ec =
-                        if ec >= fcK then ()
+                      val c0 = Vector.sub (colMap, 0)
+                      val c1 = Vector.sub (colMap, 1)
+                      fun lpR i =
+                        if i >= m then ()
                         else
-                          (RealArray.update (out, oBase + Vector.sub (colMap, ec),
-                             RealVector.sub (pv, pBase + ec));
-                           lpC (ec + 1))
-                    in
-                      lpC 0;
-                      lpR (i + 1)
-                    end
-              in
-                lpR 0
-              end
+                          let val p1 = RealVector.sub (pv, i)
+                          in
+                            RealArray.update (out, i * k + c0, 1.0 - p1);
+                            RealArray.update (out, i * k + c1, p1);
+                            lpR (i + 1)
+                          end
+                    in lpR 0 end
+              | [mr, mc] =>
+                  if mr <> m orelse mc <> fcK then
+                    MlError.fail (MlError.ShapeMismatch, "predictProba shape mismatch")
+                  else
+                    let
+                      fun lpR i =
+                        if i >= m then ()
+                        else
+                          let
+                            val pBase = i * fcK
+                            val oBase = i * k
+                            fun lpC ec =
+                              if ec >= fcK then ()
+                              else
+                                (RealArray.update (out, oBase + Vector.sub (colMap, ec),
+                                   RealVector.sub (pv, pBase + ec));
+                                 lpC (ec + 1))
+                          in
+                            lpC 0;
+                            lpR (i + 1)
+                          end
+                    in lpR 0 end
+              | _ => MlError.fail (MlError.ShapeMismatch, "invalid predictProba shape")
           in
             Tensor.fromRealVector ([m, k], RealArray.vector out)
           end
@@ -1320,31 +1436,59 @@ struct
                let
                  val dMat = Tensor.contiguous (df x)
                  val dv = Tensor.toRealVector dMat
+                 val fcCv = Tensor.toVector (#classes fc)
+                 val fcK = Vector.length fcCv
+                 val colMap = Vector.tabulate (fcK, fn ec =>
+                   valOf (bsearchI64 (globalClasses, Vector.sub (fcCv, ec))))
                in
                  case Tensor.shape dMat of
-                   [_] =>
-                     let
-                       val () =
-                         let
-                           fun lpR i =
-                             if i >= m then ()
-                             else
-                               let val v = RealVector.sub (dv, i)
-                               in
-                                 if k >= 2 then
-                                   (RealArray.update (out, i * k, ~v);
-                                    RealArray.update (out, i * k + 1, v))
+                   [mr] =>
+                     if mr <> m then
+                       MlError.fail (MlError.ShapeMismatch, "decisionFunction length mismatch")
+                     else
+                       let
+                         fun lpR i =
+                           if i >= m then ()
+                           else
+                             let val v = RealVector.sub (dv, i)
+                             in
+                               if fcK >= 2 then
+                                 (RealArray.update (out, i * k + Vector.sub (colMap, 0), ~v);
+                                  RealArray.update (out, i * k + Vector.sub (colMap, 1), v))
+                               else if fcK = 1 then
+                                 RealArray.update (out, i * k + Vector.sub (colMap, 0), v)
+                               else ();
+                               lpR (i + 1)
+                             end
+                       in
+                         lpR 0;
+                         Tensor.fromRealVector ([m, k], RealArray.vector out)
+                       end
+                 | [mr, mc] =>
+                     if mr <> m orelse mc <> fcK then
+                       MlError.fail (MlError.ShapeMismatch, "decisionFunction shape mismatch")
+                     else
+                       let
+                         fun lpR i =
+                           if i >= m then ()
+                           else
+                             let
+                               val dBase = i * fcK
+                               val oBase = i * k
+                               fun lpC ec =
+                                 if ec >= fcK then ()
                                  else
-                                   RealArray.update (out, i * k, v);
-                                 lpR (i + 1)
-                               end
-                         in
-                           lpR 0
-                         end
-                     in
-                       Tensor.fromRealVector ([m, k], RealArray.vector out)
-                     end
-                 | [_, _] => dMat
+                                   (RealArray.update (out, oBase + Vector.sub (colMap, ec),
+                                      RealVector.sub (dv, dBase + ec));
+                                    lpC (ec + 1))
+                             in
+                               lpC 0;
+                               lpR (i + 1)
+                             end
+                       in
+                         lpR 0;
+                         Tensor.fromRealVector ([m, k], RealArray.vector out)
+                       end
                  | _ => MlError.fail (MlError.ShapeMismatch, "invalid decisionFunction shape")
                end
            | NONE =>
@@ -1532,6 +1676,8 @@ struct
   fun checkBaggingParams (nEst : int, maxSamples : real, maxFeatures : real) : unit =
     if nEst < 1 then
       MlError.fail (MlError.InvalidConfig, "nEstimators must be >= 1")
+    else if nEst > #maxTrees MlError.defaultLimits then
+      MlError.fail (MlError.LimitExceeded, "nEstimators exceeds maxTrees")
     else if not (Real.isFinite maxSamples) orelse maxSamples <= 0.0 orelse maxSamples > 1.0 then
       MlError.fail (MlError.InvalidConfig, "maxSamples must be finite in (0, 1]")
     else if not (Real.isFinite maxFeatures) orelse maxFeatures <= 0.0 orelse maxFeatures > 1.0 then
@@ -1588,14 +1734,34 @@ struct
                   Vector.app (fn (cols, fc) =>
                     let
                       val xSub = if mFeatures = p then xIn else selectCols (xIn, cols)
-                      val meta = Tensor.toRealVector (clfMetaFeatures (fc, xSub, cv))
-                      fun lp i =
-                        if i >= m * k then ()
-                        else
-                          (RealArray.update (acc, i, RealArray.sub (acc, i) + RealVector.sub (meta, i));
-                           lp (i + 1))
                     in
-                      lp 0
+                      case #predictProba fc of
+                        SOME _ =>
+                          let
+                            val meta = Tensor.toRealVector (clfMetaFeatures (fc, xSub, cv))
+                            fun lp i =
+                              if i >= m * k then ()
+                              else
+                                (RealArray.update (acc, i, RealArray.sub (acc, i) + RealVector.sub (meta, i));
+                                 lp (i + 1))
+                          in
+                            lp 0
+                          end
+                      | NONE =>
+                          let
+                            val preds = Tensor.toVector (#predict fc xSub)
+                            fun lp i =
+                              if i >= m then ()
+                              else
+                                (case bsearchI64 (cv, Vector.sub (preds, i)) of
+                                   SOME c =>
+                                     let val idx = i * k + c
+                                     in RealArray.update (acc, idx, RealArray.sub (acc, idx) + 1.0) end
+                                 | NONE => ();
+                                 lp (i + 1))
+                          in
+                            lp 0
+                          end
                     end) ensemble
                 val dn = Real.fromInt nEstimators
                 val () =

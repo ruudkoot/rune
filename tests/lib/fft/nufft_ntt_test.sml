@@ -479,9 +479,60 @@ struct
         fn () => Nu.configWithTol 0.5)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Low upsampFac (1.25 and 1.5) at tight tol = 1e-12 and 1e-13 *)
+      val m = 21
+      val n = 17
+      val x = deterministicReals (0w9301, ~Math.pi, Math.pi, m)
+      val c = deterministicC128 (0w9302, m)
+      val tx = T.fromList D.f64 ([m], x)
+      val tc = T.fromList D.c128 ([m], c)
+      val ref1 = directNudft1d1 (1.0, x, c, n)
+      val lowSigmaOk =
+        List.all (fn sigma =>
+          List.all (fn tol =>
+            let
+              val cfg : Nu.config = {tol = tol, sign = Nu.PosI, upsampFac = sigma, limits = E.defaultLimits}
+              val got = Nu.nufft1d1 cfg {x = tx, c = tc, n = n}
+            in
+              relL2ErrC128 (got, ref1) < 10.0 * tol
+            end) [1.0e~12, 1.0e~13]) [1.25, 1.5]
+
+      (* 2. Large-magnitude coordinate wrapping via Real.rem *)
+      val twoPi = 2.0 * Math.pi
+      val bigShift = 1000000.0 * twoPi
+      val xBig = List.map (fn v => v + bigShift) x
+      val txBig = T.fromList D.f64 ([m], xBig)
+      val gotBig = Nu.nufft1d1 (Nu.configWithTol 1.0e~11) {x = txBig, c = tc, n = n}
+      val wrapBigOk = relL2ErrC128 (gotBig, ref1) < 1.0e~8
+
+      (* 3. Type 3 extreme range: constant x with huge s, subnormal s, and huge x * s LimitExceeded *)
+      val c2 = [C.rect (1.25, ~0.5), C.rect (~0.75, 2.0)]
+      val tc2 = T.fromList D.c128 ([2], c2)
+      val xConst = T.fromList D.f64 ([2], [0.0, 0.0])
+      val sHuge = T.fromList D.f64 ([2], [~1.0e308, 1.0e308])
+      val outConstHuge = Nu.nufft1d3 Nu.defaultConfig {x = xConst, c = tc2, s = sHuge}
+      val cSum = C.add (List.nth (c2, 0), List.nth (c2, 1))
+      val constHugeOk = relL2ErrC128 (outConstHuge, [cSum, cSum]) < 1.0e~8
+
+      val xUnit = T.fromList D.f64 ([2], [~1.0, 1.0])
+      val sSub = T.fromList D.f64 ([2], [0.0, 1.0e~320])
+      val outSub = Nu.nufft1d3 Nu.defaultConfig {x = xUnit, c = tc2, s = sSub}
+      val subOk = relL2ErrC128 (outSub, [cSum, cSum]) < 1.0e~8
+    in
+      check ("NUFFT upsampFac=1.25,1.5 meets tol=1e-12,1e-13", lowSigmaOk);
+      check ("NUFFT large-angle Real.rem coordinate wrapping", wrapBigOk);
+      check ("NUFFT Type 3 constant x with huge s=+/-1e308 avoids NaN/Domain", constHugeOk);
+      check ("NUFFT Type 3 subnormal s avoids inf*0=NaN", subOk);
+      expectFftErr ("NUFFT Type 3 huge x and huge s raises LimitExceeded", E.LimitExceeded,
+        fn () => Nu.nufft1d3 Nu.defaultConfig {x = sHuge, c = tc2, s = sHuge})
+    end
+
   val tests =
     Test.describe "fft/nufft-ntt"
-      [Test.it "nufft-1d-2d-3d-types-1-2-3-and-plans" testNufft1d2d3d]
+      [Test.it "nufft-1d-2d-3d-types-1-2-3-and-plans" testNufft1d2d3d,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FftNufftNttTestsMain =

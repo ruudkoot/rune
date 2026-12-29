@@ -64,12 +64,40 @@ struct
       if Real.signBit x then "-.inf" else ".inf"
     else
       let
-        val raw = Real.toString x
-        val ascii = String.translate (fn #"~" => "-" | c => String.str c) raw
+        val {class, sign, digits, exp} = Real.toDecimal x
+        val signStr = if sign then "-" else ""
       in
-        if CharVector.exists (fn c => c = #"." orelse c = #"e" orelse c = #"E") ascii then
-          ascii
-        else
-          ascii ^ ".0"
+        case class of
+          IEEEReal.ZERO => signStr ^ "0.0"
+        | IEEEReal.INF => if sign then "-.inf" else ".inf"
+        | IEEEReal.NAN => ".nan"
+        | _ =>
+            let
+              val k = List.length digits
+              val digStr = String.implode (List.map (fn d => Char.chr (d + 48)) digits)
+              fun zeros m = if m <= 0 then "" else CharVector.tabulate (m, fn _ => #"0")
+            in
+              if k = 0 then signStr ^ "0.0"
+              else if exp >= 1 andalso exp <= 15 then
+                if exp >= k then
+                  signStr ^ digStr ^ zeros (exp - k) ^ ".0"
+                else
+                  signStr ^ String.substring (digStr, 0, exp) ^ "."
+                  ^ String.extract (digStr, exp, NONE)
+              else if exp <= 0 andalso exp >= ~4 then
+                signStr ^ "0." ^ zeros (~exp) ^ digStr
+              else
+                let
+                  val e = exp - 1
+                  val expStr =
+                    if e < 0 then "e-" ^ Int.toString (~e)
+                    else "e+" ^ Int.toString e
+                  val mant =
+                    if k = 1 then digStr ^ ".0"
+                    else String.substring (digStr, 0, 1) ^ "." ^ String.extract (digStr, 1, NONE)
+                in
+                  signStr ^ mant ^ expStr
+                end
+            end
       end
 end

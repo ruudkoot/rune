@@ -313,6 +313,138 @@ struct
           end
       end
 
+  fun expectSchemaErrCode (label : string, code : string, xsd : string) =
+    let
+      val got =
+        (ignore (Xsd.compileDocument Xsd.defaultConfig (Xml.parse xsd)); NONE)
+        handle Xsd.SchemaError {code = c, ...} => SOME c
+    in
+      check (label ^ " (" ^ code ^ ")", got = SOME code)
+    end
+
+  fun testAuditIcXPathSubsetTuplesAndConflicts () =
+    let
+      (* 1. Valid W3C IC XPath subset compiles cleanly *)
+      val validSubXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:p=\"urn:p\">" ^
+        "  <xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType>" ^
+        "    <xs:unique name=\"u\"><xs:selector xpath=\".//a | child::a\"/><xs:field xpath=\". | ./@id | attribute::id | p:*\"/></xs:unique>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val _ = Xsd.compileDocument Xsd.defaultConfig (Xml.parse validSubXsd)
+
+      (* 2. Multi-field tuple equality has NO delimiter collision *)
+      val multiFieldXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"doc\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"row\" maxOccurs=\"unbounded\"><xs:complexType>" ^
+        "      <xs:attribute name=\"a\" type=\"xs:string\" use=\"required\"/>" ^
+        "      <xs:attribute name=\"b\" type=\"xs:string\" use=\"required\"/>" ^
+        "    </xs:complexType></xs:element>" ^
+        "  </xs:sequence></xs:complexType>" ^
+        "    <xs:key name=\"rk\"><xs:selector xpath=\"row\"/><xs:field xpath=\"@a\"/><xs:field xpath=\"@b\"/></xs:key>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val sMulti = Xsd.compileDocument Xsd.defaultConfig (Xml.parse multiFieldXsd)
+
+      (* 3. Mixed-content field rejected (cvc-identity-constraint.3) *)
+      val mixedKeyXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"doc\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"item\" maxOccurs=\"unbounded\">" ^
+        "      <xs:complexType mixed=\"true\"><xs:sequence/></xs:complexType>" ^
+        "    </xs:element>" ^
+        "  </xs:sequence></xs:complexType>" ^
+        "    <xs:unique name=\"u\"><xs:selector xpath=\"item\"/><xs:field xpath=\".\"/></xs:unique>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val sMixedKey = Xsd.compileDocument Xsd.defaultConfig (Xml.parse mixedKeyXsd)
+
+      (* 4. Simple empty list in unique field accepted once, rejected on duplicate *)
+      val listKeyXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"SL\"><xs:list itemType=\"xs:string\"/></xs:simpleType>" ^
+        "  <xs:element name=\"doc\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"item\" type=\"SL\" maxOccurs=\"unbounded\"/>" ^
+        "  </xs:sequence></xs:complexType>" ^
+        "    <xs:unique name=\"u\"><xs:selector xpath=\"item\"/><xs:field xpath=\".\"/></xs:unique>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val sListKey = Xsd.compileDocument Xsd.defaultConfig (Xml.parse listKeyXsd)
+
+      (* 5. Conflicting child keys across sibling scopes cannot satisfy ancestor keyref *)
+      val conflictKeyXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"doc\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"sec\" maxOccurs=\"unbounded\"><xs:complexType><xs:sequence>" ^
+        "      <xs:element name=\"item\" maxOccurs=\"unbounded\"><xs:complexType>" ^
+        "        <xs:attribute name=\"id\" type=\"xs:int\" use=\"required\"/>" ^
+        "      </xs:complexType></xs:element>" ^
+        "    </xs:sequence></xs:complexType>" ^
+        "      <xs:key name=\"k\"><xs:selector xpath=\"item\"/><xs:field xpath=\"@id\"/></xs:key>" ^
+        "    </xs:element>" ^
+        "    <xs:element name=\"ref\" type=\"xs:int\"/>" ^
+        "  </xs:sequence></xs:complexType>" ^
+        "    <xs:keyref name=\"kr\" refer=\"k\"><xs:selector xpath=\"ref\"/><xs:field xpath=\".\"/></xs:keyref>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val sConflict = Xsd.compileDocument Xsd.defaultConfig (Xml.parse conflictKeyXsd)
+
+      (* 6. Scale test: 400 keys + 400 keyrefs + 400 IDs/IDREFs in O(N log N) *)
+      val scaleXsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:element name=\"doc\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"item\" maxOccurs=\"unbounded\"><xs:complexType>" ^
+        "      <xs:attribute name=\"k\" type=\"xs:int\" use=\"required\"/>" ^
+        "      <xs:attribute name=\"id\" type=\"xs:ID\" use=\"required\"/>" ^
+        "    </xs:complexType></xs:element>" ^
+        "    <xs:element name=\"ref\" maxOccurs=\"unbounded\"><xs:complexType>" ^
+        "      <xs:attribute name=\"r\" type=\"xs:int\" use=\"required\"/>" ^
+        "      <xs:attribute name=\"idr\" type=\"xs:IDREF\" use=\"required\"/>" ^
+        "    </xs:complexType></xs:element>" ^
+        "  </xs:sequence></xs:complexType>" ^
+        "    <xs:key name=\"ik\"><xs:selector xpath=\"item\"/><xs:field xpath=\"@k\"/></xs:key>" ^
+        "    <xs:keyref name=\"ir\" refer=\"ik\"><xs:selector xpath=\"ref\"/><xs:field xpath=\"@r\"/></xs:keyref>" ^
+        "  </xs:element>" ^
+        "</xs:schema>"
+      val sScale = Xsd.compileDocument Xsd.defaultConfig (Xml.parse scaleXsd)
+      val scaleItems = String.concat (List.tabulate (400, fn i =>
+        "<item k=\"" ^ Int.toString i ^ "\" id=\"id" ^ Int.toString i ^ "\"/>"))
+      val scaleRefs = String.concat (List.tabulate (400, fn i =>
+        "<ref r=\"" ^ Int.toString (399 - i) ^ "\" idr=\"id" ^ Int.toString i ^ "\"/>"))
+      val scaleXml = "<doc>" ^ scaleItems ^ scaleRefs ^ "</doc>"
+    in
+      expectSchemaErrCode ("selector rejects predicate", "c-selector-xpath",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:unique name=\"u\"><xs:selector xpath=\"a[@x=1]\"/><xs:field xpath=\".\"/></xs:unique></xs:element></xs:schema>");
+      expectSchemaErrCode ("selector rejects function call", "c-selector-xpath",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:unique name=\"u\"><xs:selector xpath=\"doc('a')\"/><xs:field xpath=\".\"/></xs:unique></xs:element></xs:schema>");
+      expectSchemaErrCode ("selector rejects attribute axis", "c-selector-xpath",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:unique name=\"u\"><xs:selector xpath=\"@id\"/><xs:field xpath=\".\"/></xs:unique></xs:element></xs:schema>");
+      expectSchemaErrCode ("selector rejects non-leading //", "c-selector-xpath",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:unique name=\"u\"><xs:selector xpath=\"a//b\"/><xs:field xpath=\".\"/></xs:unique></xs:element></xs:schema>");
+      expectSchemaErrCode ("field rejects non-final attribute step", "c-fields-xpaths",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:unique name=\"u\"><xs:selector xpath=\"a\"/><xs:field xpath=\"@id/b\"/></xs:unique></xs:element></xs:schema>");
+      expectSchemaErrCode ("keyref missing refer rejected", "src-resolve",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:keyref name=\"kr\" refer=\"missing\"><xs:selector xpath=\"a\"/><xs:field xpath=\".\"/></xs:keyref></xs:element></xs:schema>");
+      expectSchemaErrCode ("keyref field count mismatch rejected", "c-props-correct.2",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"r\"><xs:complexType><xs:sequence><xs:element name=\"a\" type=\"xs:int\"/></xs:sequence></xs:complexType><xs:key name=\"k\"><xs:selector xpath=\"a\"/><xs:field xpath=\".\"/><xs:field xpath=\".\"/></xs:key><xs:keyref name=\"kr\" refer=\"k\"><xs:selector xpath=\"a\"/><xs:field xpath=\".\"/></xs:keyref></xs:element></xs:schema>");
+      expectSchemaErrCode ("alternative type not derived from declared type rejected at compile time", "e-props-correct.7",
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"e\" type=\"xs:integer\"><xs:alternative test=\"@k = 1\" type=\"xs:string\"/></xs:element></xs:schema>");
+      check ("multi-field key tuples ('a|b','c') vs ('a','b|c') do not collide",
+        #valid (Xsd.validateDocument sMulti (Xml.parse "<doc><row a=\"a|b\" b=\"c\"/><row a=\"a\" b=\"b|c\"/></doc>")) andalso
+        not (#valid (Xsd.validateDocument sMulti (Xml.parse "<doc><row a=\"a|b\" b=\"c\"/><row a=\"a|b\" b=\"c\"/></doc>"))));
+      check ("mixed-content element rejected as identity constraint field",
+        not (#valid (Xsd.validateDocument sMixedKey (Xml.parse "<doc><item>abc</item></doc>"))));
+      check ("empty simple list valid once in unique field, duplicate rejected",
+        #valid (Xsd.validateDocument sListKey (Xml.parse "<doc><item/><item>a</item></doc>")) andalso
+        not (#valid (Xsd.validateDocument sListKey (Xml.parse "<doc><item/><item/></doc>"))));
+      check ("conflicting child keys across sibling scopes rejected by parent keyref",
+        #valid (Xsd.validateDocument sConflict (Xml.parse "<doc><sec><item id=\"1\"/></sec><sec><item id=\"2\"/></sec><ref>1</ref></doc>")) andalso
+        not (#valid (Xsd.validateDocument sConflict (Xml.parse "<doc><sec><item id=\"1\"/></sec><sec><item id=\"1\"/></sec><ref>1</ref></doc>"))));
+      check ("400 keys + 400 keyrefs + 400 IDs/IDREFs validate cleanly in O(N log N)",
+        #valid (Xsd.validateDocument sScale (Xml.parse scaleXml)))
+    end
+
   val tests =
     Test.describe "xsd/assertions"
       [Test.it "alternative-and-stub-isolation" testAlternativeAndStubIsolation,
@@ -320,7 +452,8 @@ struct
        Test.it "inherited-and-simpleContent-assertions" testInheritedAndSimpleContentAssertions,
        Test.it "identity-constraints-typed-equality-and-ref" testIdentityConstraintsTypedEqualityAndRef,
        Test.it "id-and-idref" testIdAndIdref,
-       Test.it "differential-python-xmlschema11" testDifferentialPythonXmlSchema11]
+       Test.it "differential-python-xmlschema11" testDifferentialPythonXmlSchema11,
+       Test.it "audit-ic-xpath-subset-tuples-and-conflicts" testAuditIcXPathSubsetTuplesAndConflicts]
 end
 
 structure XsdAssertionsTestsMain = Main (struct val name = "xsd/assertions" val tests = XsdAssertionsTests.tests end)

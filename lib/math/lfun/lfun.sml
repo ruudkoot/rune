@@ -158,6 +158,46 @@ struct
       Array.vector arr
     end
 
+  val maxAnTerms : int = 2000000
+  val primeCacheBuckets : int = 1024
+  val primeCacheBucketsInf : IntInf.int = IntInf.fromInt primeCacheBuckets
+
+  fun makePrimeCache () =
+    let
+      val tbl = Array.array (primeCacheBuckets, [])
+      fun bucketOf (p : IntInf.int) : int =
+        IntInf.toInt (IntInf.rem (IntInf.abs p, primeCacheBucketsInf))
+      fun get (p : IntInf.int) =
+        let val b = bucketOf p in
+          case List.find (fn (q, _) => q = p) (Array.sub (tbl, b)) of
+            SOME (_, v) => SOME v
+          | NONE => NONE
+        end
+      fun put (p : IntInf.int, v) =
+        let val b = bucketOf p in
+          Array.update (tbl, b, (p, v) :: Array.sub (tbl, b))
+        end
+    in
+      {get = get, put = put}
+    end
+
+  fun rootOfUnityRat (wp : int, twoPi : RealBall.t, r : Rational.t) : ComplexBall.t =
+    let
+      val d = Rational.den r
+      val n = modPos (Rational.num r, d)
+    in
+      if n = z0 then ComplexBall.one
+      else if d = z2 then ComplexBall.neg ComplexBall.one
+      else if d = z4 then
+        if n = z1 then ComplexBall.i else ComplexBall.neg ComplexBall.i
+      else
+        let
+          val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp (Rational.make (n, d)))
+        in
+          ComplexElem.exp wp (ComplexBall.rect (RealBall.zero, ang))
+        end
+    end
+
   (* Build Dirichlet coefficients from local prime-power inverse Euler factors *)
   fun sieveFromLocalComplex (wp : int, nMax : int,
                              localSeriesFn : IntInf.int * int -> ComplexBall.t vector) : ComplexBall.t vector =
@@ -182,29 +222,20 @@ struct
                 end
             val pPows = collect (1, p, [])
           in
-            if List.null pPows then ()
-            else
+            List.app (fn (peInt, ape) =>
               let
-                val maxM = nMax div pInt
+                val maxM = nMax div peInt
                 fun loopM m =
-                  if m < 1 then ()
+                  if m < 2 then ()
                   else
                     (if m mod pInt <> 0 andalso not (ComplexBall.isZero (Array.sub (arr, m))) then
-                       let val am = Array.sub (arr, m) in
-                         List.app (fn (peInt, ape) =>
-                           let val target = m * peInt in
-                             if target <= nMax then
-                               Array.update (arr, target, ComplexBall.mul wp (am, ape))
-                             else ()
-                           end) pPows
-                       end
+                       Array.update (arr, m * peInt, ComplexBall.mul wp (Array.sub (arr, m), ape))
                      else ();
                      loopM (m - 1))
               in
                 loopM maxM;
-                List.app (fn (peInt, ape) =>
-                  if peInt <= nMax then Array.update (arr, peInt, ape) else ()) pPows
-              end
+                if peInt <= nMax then Array.update (arr, peInt, ape) else ()
+              end) pPows
           end
         val () = Vector.app doPrime primes
       in
@@ -233,29 +264,20 @@ struct
                 end
             val pPows = collect (1, p, [])
           in
-            if List.null pPows then ()
-            else
+            List.app (fn (peInt, ape) =>
               let
-                val maxM = nMax div pInt
+                val maxM = nMax div peInt
                 fun loopM m =
-                  if m < 1 then ()
+                  if m < 2 then ()
                   else
                     (if m mod pInt <> 0 andalso Array.sub (arr, m) <> z0 then
-                       let val am = Array.sub (arr, m) in
-                         List.app (fn (peInt, ape) =>
-                           let val target = m * peInt in
-                             if target <= nMax then
-                               Array.update (arr, target, IntInf.* (am, ape))
-                             else ()
-                           end) pPows
-                       end
+                       Array.update (arr, m * peInt, IntInf.* (Array.sub (arr, m), ape))
                      else ();
                      loopM (m - 1))
               in
                 loopM maxM;
-                List.app (fn (peInt, ape) =>
-                  if peInt <= nMax then Array.update (arr, peInt, ape) else ()) pPows
-              end
+                if peInt <= nMax then Array.update (arr, peInt, ape) else ()
+              end) pPows
           end
         val () = Vector.app doPrime primes
       in
@@ -271,6 +293,13 @@ struct
       MathError.raiseError (MathError.Domain, "LFun.create", "gammaShifts must be finite")
     else if not (RealBall.isFinite (#conductor s)) orelse not (RealBall.isPositive (#conductor s)) then
       MathError.raiseError (MathError.Domain, "LFun.create", "conductor must be finite and positive")
+    else if not (List.all (fn p => ComplexBall.isFinite (#pole p) andalso
+                                   List.all ComplexBall.isFinite (#principalPart p)) (#poles s)) then
+      MathError.raiseError (MathError.Domain, "LFun.create", "poles must be finite")
+    else if (case #rootNumber s of
+               SOME e => not (ComplexBall.isFinite e) orelse ComplexBall.isZero e
+             | NONE => false) then
+      MathError.raiseError (MathError.Domain, "LFun.create", "rootNumber must be finite and nonzero")
     else
       {spec = s, meta = Generic}
 
@@ -282,6 +311,8 @@ struct
     in
       if n < 0 then
         MathError.raiseError (MathError.Domain, "LFun.an", "n must be >= 0")
+      else if n > maxAnTerms then
+        MathError.raiseError (MathError.Budget, "LFun.an", "n exceeds maximum term budget")
       else if n = 0 then Vector.fromList []
       else (#an (#spec l)) prec n
     end
@@ -316,8 +347,7 @@ struct
     let
       val f = ZnStar.modulus gPrim
       val ord = ZnStar.charOrder (gPrim, chiPrim)
-      val ordInt = IntInf.toInt ord
-      val fIntOpt = if IntInf.<= (f, IntInf.fromInt 1000000) then SOME (IntInf.toInt f) else NONE
+      val fSmallOpt = if IntInf.<= (f, IntInf.fromInt 10000) then SOME (IntInf.toInt f) else NONE
       val lastWp = ref 0
       val lastN = ref 0
       val lastVec : ComplexBall.t vector ref = ref (Vector.fromList [])
@@ -329,33 +359,42 @@ struct
         else
           let
             val twoPi = RealConst.tau wp
-            val rootsU = Vector.tabulate (ordInt, fn j =>
-              if j = 0 then ComplexBall.one
-              else
-                let
-                  val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp
-                    (Rational.make (IntInf.fromInt j, ord)))
-                in
-                  ComplexElem.exp wp (ComplexBall.rect (RealBall.zero, ang))
-                end)
+            val useTable = IntInf.<= (ord, IntInf.fromInt 4096) andalso IntInf.<= (ord, IntInf.fromInt nMax)
+            val rootsUOpt =
+              if useTable then
+                let val ordInt = IntInf.toInt ord in
+                  SOME (Vector.tabulate (ordInt, fn j =>
+                    rootOfUnityRat (wp, twoPi, Rational.make (IntInf.fromInt j, ord))))
+                end
+              else NONE
             fun evalAt (x : IntInf.int) : ComplexBall.t =
               if gcdInf (x, f) <> z1 then ComplexBall.zero
               else
-                let
-                  val r = ZnStar.charEvalRat (gPrim, chiPrim, x)
-                  val idx = Rational.num (Rational.* (r, Rational.fromIntInf ord))
-                in
-                  Vector.sub (rootsU, IntInf.toInt (modPos (idx, ord)))
+                let val r = ZnStar.charEvalRat (gPrim, chiPrim, x) in
+                  case rootsUOpt of
+                    SOME rootsU =>
+                      let val idx = Rational.num (Rational.* (r, Rational.fromIntInf ord)) in
+                        Vector.sub (rootsU, IntInf.toInt (modPos (idx, ord)))
+                      end
+                  | NONE => rootOfUnityRat (wp, twoPi, r)
                 end
             val vec =
-              case fIntOpt of
+              case fSmallOpt of
                 SOME fInt =>
-                  let
-                    val periodLen = Int.min (fInt, nMax)
-                    val base = Vector.tabulate (periodLen, fn i => evalAt (IntInf.fromInt (i + 1)))
-                  in
-                    Vector.tabulate (nMax, fn i => Vector.sub (base, i mod fInt))
-                  end
+                  if fInt <= nMax orelse nMax <= 256 then
+                    let
+                      val periodLen = Int.min (fInt, nMax)
+                      val base = Vector.tabulate (periodLen, fn i => evalAt (IntInf.fromInt (i + 1)))
+                    in
+                      Vector.tabulate (nMax, fn i => Vector.sub (base, i mod fInt))
+                    end
+                  else
+                    sieveFromLocalComplex (wp, nMax, fn (p, maxE) =>
+                      let val cp = evalAt p in
+                        Vector.tabulate (maxE + 1, fn e =>
+                          if e = 0 then ComplexBall.one
+                          else ComplexBall.powInt wp (cp, IntInf.fromInt e))
+                      end)
               | NONE =>
                   sieveFromLocalComplex (wp, nMax, fn (p, maxE) =>
                     let val cp = evalAt p in
@@ -526,10 +565,12 @@ struct
         if m0 = Bnr.modulus bnr then chi
         else projectRayChar (bnr, chi, rPrim)
       val (f0, arch0) = m0
+      val grpPrim = Bnr.group rPrim
+      val ordChi = AbelianGroup.charOrder (grpPrim, chiPrim)
       val isTriv =
         Ideal.norm (k, f0) = Rational.one andalso
         not (Vector.exists (fn b => b) arch0) andalso
-        List.all (fn c => c = z0) chiPrim
+        ordChi = z1
     in
       if isTriv then fromNf k
       else
@@ -544,33 +585,25 @@ struct
           val dKAbs = IntInf.abs (Nf.fieldDisc k)
           val nF0 = Rational.num (Ideal.norm (k, f0))
           val condL = IntInf.* (dKAbs, nF0)
-          val grpPrim = Bnr.group rPrim
-          val cycPrim = AbelianGroup.cyc grpPrim
-          val ordLcm = List.foldl lcmInf z1 cycPrim
-          val ordInt = IntInf.toInt ordLcm
-          val f0Facs = Ideal.factor (k, f0)
-          fun isDivF0 (pr : Nf.prime_ideal) : bool =
-            List.exists (fn (pr2, _) => pr2 = pr) f0Facs
-          val primeCache : (IntInf.int * (int * int) list) list ref = ref []
-          fun lookupPrimePairs (p : IntInf.int) : (int * int) list =
-            case List.find (fn (q, _) => q = p) (!primeCache) of
-              SOME (_, pairs) => pairs
+          val primeCache = makePrimeCache ()
+          fun lookupPrimePairs (p : IntInf.int) : (int * Rational.t) list =
+            case #get primeCache p of
+              SOME pairs => pairs
             | NONE =>
                 let
                   val prs = Ideal.primeDec (k, p, NONE)
                   val coprime = IntInf.rem (nF0, p) <> z0
                   val pairs = List.mapPartial (fn pr =>
-                    if not coprime andalso isDivF0 pr then NONE
+                    if not coprime andalso Ideal.valAt (k, f0, pr) > 0 then NONE
                     else
                       let
                         val coords = #coords (Bnr.isPrincipal (rPrim, Ideal.fromPrime (k, pr)))
                         val q = AbelianGroup.charEvalRational (grpPrim, chiPrim, coords)
-                        val idx = Rational.num (Rational.* (q, Rational.fromIntInf ordLcm))
                       in
-                        SOME (#f pr, IntInf.toInt (modPos (idx, ordLcm)))
+                        SOME (#f pr, q)
                       end) prs
                 in
-                  primeCache := (p, pairs) :: (!primeCache);
+                  #put primeCache (p, pairs);
                   pairs
                 end
           val lastWp = ref 0
@@ -583,23 +616,28 @@ struct
             else
               let
                 val twoPi = RealConst.tau wp
-                val rootsU = Vector.tabulate (ordInt, fn j =>
-                  if j = 0 then ComplexBall.one
-                  else
-                    let
-                      val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp
-                        (Rational.make (IntInf.fromInt j, ordLcm)))
-                    in
-                      ComplexElem.exp wp (ComplexBall.rect (RealBall.zero, ang))
-                    end)
+                val rootsUOpt =
+                  if IntInf.<= (ordChi, IntInf.fromInt 4096) andalso IntInf.<= (ordChi, IntInf.fromInt nMax) then
+                    let val ordInt = IntInf.toInt ordChi in
+                      SOME (Vector.tabulate (ordInt, fn j =>
+                        rootOfUnityRat (wp, twoPi, Rational.make (IntInf.fromInt j, ordChi))))
+                    end
+                  else NONE
+                fun evalRatVal (q : Rational.t) : ComplexBall.t =
+                  case rootsUOpt of
+                    SOME rootsU =>
+                      let val idx = Rational.num (Rational.* (q, Rational.fromIntInf ordChi)) in
+                        Vector.sub (rootsU, IntInf.toInt (modPos (idx, ordChi)))
+                      end
+                  | NONE => rootOfUnityRat (wp, twoPi, q)
                 val vec = sieveFromLocalComplex (wp, nMax, fn (p, maxE) =>
                   let
                     val pairs = List.filter (fn (fDeg, _) => fDeg <= maxE) (lookupPrimePairs p)
                     val loc = Array.array (maxE + 1, ComplexBall.zero)
                     val () = Array.update (loc, 0, ComplexBall.one)
-                    val () = List.app (fn (fDeg, cIdx) =>
+                    val () = List.app (fn (fDeg, cRat) =>
                       let
-                        val cVal = Vector.sub (rootsU, cIdx)
+                        val cVal = evalRatVal cRat
                         fun upd e =
                           if e > maxE then ()
                           else
@@ -744,6 +782,11 @@ struct
         if Rational.isInt twoS then ()
         else MathError.raiseError (MathError.Domain, "LFun.fromGChar",
                "Grossencharacter 2*normS must be an integer")
+      val () =
+        if IntInf.> (IntInf.abs (Rational.num twoS), IntInf.fromInt 1000000) then
+          MathError.raiseError (MathError.Budget, "LFun.fromGChar",
+            "Grossencharacter weight magnitude exceeds supported range")
+        else ()
       val shiftD = Rational.~ normSRat
       val wt = 1 + IntInf.toInt (Rational.num twoS)
       val nInfPlaces = r1 + r2
@@ -771,140 +814,238 @@ struct
           if RealBall.containsZero x andalso RealBall.provablyLe (RealBall.abs x, tol) then RealBall.zero
           else x
         end
-      fun mkExactOrBall (reBall : RealBall.t, imBall : RealBall.t) : ComplexBall.t =
-        let
-          val im0 = snapZero imBall
-        in
-          case (snapHalfRat reBall, RealBall.isZero im0) of
-            (SOME r, true) => ComplexBall.fromRational 256 r
-          | _ => ComplexBall.rect (reBall, im0)
-        end
-      val (qParity, realShifts) =
-        if r1 = 1 andalso r2 = 0 then
-          let
-            val eOdd =
-              if IntInf.<= (condNorm, z2) then 0
-              else
-                let
-                  val m = IntInf.- (condNorm, z1)
-                  val ev = GChar.eval 128 (gc, chi, Ideal.fromInt (k, m))
-                  val unNorm = RealElem.exp 128 (RealBall.mul 128 (normSBall, RealElem.ln 128 (RealBall.fromIntInf m)))
-                  val finVal = ComplexBall.scale 128 (unNorm, ev)
-                in
-                  if RealBall.isNegative (ComplexBall.re finVal) then 1 else 0
-                end
-            val reB = RealBall.sub 128 (RealBall.fromInt eOdd, RealBall.fromRational 128 shiftD)
-          in
-            (eOdd, [mkExactOrBall (reB, RealBall.zero)])
-          end
-        else
-          (0, List.tabulate (r1, fn j =>
-            let
-              val phi = Vector.sub (dl, startPhi + j)
-              val imShift = RealBall.mul 128 (RealConst.tau 128, phi)
-              val reBall = RealBall.neg (RealBall.fromRational 128 shiftD)
-            in
-              mkExactOrBall (reBall, imShift)
-            end))
-      val cpxShifts = List.concat (List.tabulate (r2, fn j =>
-        let
-          val phi = Vector.sub (dl, startPhi + r1 + j)
-          val kj = RealBall.abs (Vector.sub (dl, startK + j))
-          val halfK = RealBall.mul2Exp (kj, IntInf.fromInt ~1)
-          val reBall = RealBall.sub 128 (halfK, RealBall.fromRational 128 shiftD)
-          val imShift = RealBall.mul 128 (RealConst.tau 128, phi)
-          val v0 = mkExactOrBall (reBall, imShift)
-          val v1 =
-            case (snapHalfRat reBall, RealBall.isZero (snapZero imShift)) of
-              (SOME r, true) => ComplexBall.fromRational 256 (Rational.+ (r, Rational.one))
-            | _ => ComplexBall.add 128 (v0, ComplexBall.one)
-        in
-          [v0, v1]
-        end))
-      val gammaShifts = realShifts @ cpxShifts
+      val idVec = GChar.identify 128 (gc, chi)
+      val idLen = Vector.length idVec
       val isTrivialChar =
         condNorm = z1 andalso
-        (if r1 = 1 andalso r2 = 0 then qParity = 0
-         else
-           let
-             val kZero = r2 = 0 orelse RealBall.isZero (snapZero (Vector.sub (dl, startK)))
-             val pZero = RealBall.isZero (snapZero (Vector.sub (dl, startPhi)))
-           in
-             kZero andalso pZero
-           end)
-      val poleLoc = ComplexBall.fromRational 256 (Rational.- (Rational.one, normSRat))
-      val (polesSpec, rootOptSpec) =
-        if isTrivialChar then
-          let
-            val pp = if r1 = 1 andalso r2 = 0 then [ComplexBall.one] else []
-          in
-            ([{pole = poleLoc, principalPart = pp}], SOME ComplexBall.one)
-          end
-        else ([], NONE)
-      val gcRef = ref (gc, 128)
-      fun ensureGcPrec wp =
-        let val (curGc, curP) = !gcRef in
-          if wp <= curP then curGc
-          else
-            let val nextGc = GChar.newPrec (curGc, wp) in
-              gcRef := (nextGc, wp);
-              nextGc
-            end
+        let
+          fun allZero i =
+            if i >= idLen - 1 then true
+            else RealBall.isZero (snapZero (Vector.sub (idVec, i))) andalso allZero (i + 1)
+        in
+          allZero 0
         end
-      val lastWp = ref 0
-      val lastN = ref 0
-      val lastVec : ComplexBall.t vector ref = ref (Vector.fromList [])
-      fun anFn (wp : int) (nMax : int) : ComplexBall.t vector =
-        if nMax <= 0 then Vector.fromList []
-        else if wp <= !lastWp andalso nMax <= !lastN then
-          Vector.tabulate (nMax, fn i => Vector.sub (!lastVec, i))
-        else
-          let
-            val gcUse = ensureGcPrec (wp + 32)
-            val vec = sieveFromLocalComplex (wp, nMax, fn (p, maxE) =>
-              let
-                val prs = Ideal.primeDec (k, p, NONE)
-                val loc = Array.array (maxE + 1, ComplexBall.zero)
-                val () = Array.update (loc, 0, ComplexBall.one)
-                val () = List.app (fn pr =>
-                  let val fDeg = #f pr in
-                    if fDeg > maxE then ()
-                    else
-                      let
-                        val prIdl = Ideal.fromPrime (k, pr)
-                        val cVal =
-                          if Ideal.valAt (k, condIdl, pr) > 0 then ComplexBall.zero
-                          else GChar.eval wp (gcUse, chi, prIdl)
-                        fun upd e =
-                          if e > maxE then ()
-                          else
-                            (Array.update (loc, e, ComplexBall.add wp (Array.sub (loc, e),
-                               ComplexBall.mul wp (cVal, Array.sub (loc, e - fDeg))));
-                             upd (e + 1))
-                      in
-                        if ComplexBall.isZero cVal then () else upd fDeg
-                      end
-                  end) prs
-              in
-                Array.vector loc
-              end)
-          in
-            lastWp := wp;
-            lastN := nMax;
-            lastVec := vec;
-            vec
-          end
-      val spec : LSeries.spec = {
-        an = anFn,
-        dualAn = NONE,
-        gammaShifts = gammaShifts,
-        weight = wt,
-        conductor = RealBall.fromIntInf condN,
-        rootNumber = rootOptSpec,
-        poles = polesSpec
-      }
     in
-      {spec = spec, meta = Generic}
+      if isTrivialChar then
+        let val base = fromNf k in
+          if Rational.isZero shiftD then base
+          else {spec = LSeries.shift (#spec base, shiftD), meta = Generic}
+        end
+      else
+        let
+          fun mkExactOrBall (reBall : RealBall.t, imBall : RealBall.t) : ComplexBall.t =
+            let
+              val im0 = snapZero imBall
+            in
+              case (snapHalfRat reBall, RealBall.isZero im0) of
+                (SOME r, true) => ComplexBall.fromRational 256 r
+              | _ => ComplexBall.rect (reBall, im0)
+            end
+          val realShifts =
+            if r1 = 1 andalso r2 = 0 then
+              let
+                val eOdd =
+                  if IntInf.<= (condNorm, z2) then 0
+                  else
+                    let
+                      fun findM tStep =
+                        if tStep > 256 then 0
+                        else
+                          let
+                            val m = IntInf.- (IntInf.* (IntInf.fromInt tStep, condNorm), z1)
+                            val ev = GChar.eval 128 (gc, chi, Ideal.fromInt (k, m))
+                          in
+                            if ComplexBall.isZero ev then findM (tStep + 1)
+                            else if RealBall.isNegative (ComplexBall.re ev) then 1
+                            else 0
+                          end
+                    in
+                      findM 1
+                    end
+                val reB = RealBall.sub 128 (RealBall.fromInt eOdd, RealBall.fromRational 128 shiftD)
+              in
+                [mkExactOrBall (reB, RealBall.zero)]
+              end
+            else
+              List.tabulate (r1, fn j =>
+                let
+                  val phi = Vector.sub (dl, startPhi + j)
+                  val imShift = RealBall.mul 128 (RealConst.tau 128, phi)
+                  val reBall = RealBall.neg (RealBall.fromRational 128 shiftD)
+                in
+                  mkExactOrBall (reBall, imShift)
+                end)
+          val cpxShifts = List.concat (List.tabulate (r2, fn j =>
+            let
+              val phi = Vector.sub (dl, startPhi + r1 + j)
+              val kj = RealBall.abs (Vector.sub (dl, startK + j))
+              val halfK = RealBall.mul2Exp (kj, IntInf.fromInt ~1)
+              val reBall = RealBall.sub 128 (halfK, RealBall.fromRational 128 shiftD)
+              val imShift = RealBall.mul 128 (RealConst.tau 128, phi)
+              val v0 = mkExactOrBall (reBall, imShift)
+              val v1 =
+                case (snapHalfRat reBall, RealBall.isZero (snapZero imShift)) of
+                  (SOME r, true) => ComplexBall.fromRational 256 (Rational.+ (r, Rational.one))
+                | _ => ComplexBall.add 128 (v0, ComplexBall.one)
+            in
+              [v0, v1]
+            end))
+          val gammaShifts = realShifts @ cpxShifts
+          val gcRef = ref (gc, 128)
+          fun ensureGcPrec wp =
+            let val (curGc, curP) = !gcRef in
+              if wp <= curP then curGc
+              else
+                let val nextGc = GChar.newPrec (curGc, wp) in
+                  gcRef := (nextGc, wp);
+                  nextGc
+                end
+            end
+          val bnfKRef : (Bnf.t * Nf.elt) option ref = ref NONE
+          fun getBnfAndCondGen () : (Bnf.t * Nf.elt) option =
+            case !bnfKRef of
+              SOME pair => SOME pair
+            | NONE =>
+                let
+                  val bnfK = Bnf.init {poly = Nf.pol k, prec = 128, tech = NONE}
+                in
+                  case #generator (Bnf.isPrincipal (bnfK, condIdl)) of
+                    SOME cGen =>
+                      let val pair = (bnfK, cGen) in
+                        bnfKRef := SOME pair;
+                        SOME pair
+                      end
+                  | NONE => NONE
+                end
+          val lastWp = ref 0
+          val lastN = ref 0
+          val lastVec : ComplexBall.t vector ref = ref (Vector.fromList [])
+          fun anFn (wp : int) (nMax : int) : ComplexBall.t vector =
+            if nMax <= 0 then Vector.fromList []
+            else if wp <= !lastWp andalso nMax <= !lastN then
+              Vector.tabulate (nMax, fn i => Vector.sub (!lastVec, i))
+            else
+              let
+                val pWork = Int.min (BigFloat.maxPrecBits, wp + 48)
+                val gcUse = ensureGcPrec pWork
+                val dlP = GChar.dualLog pWork (gcUse, chi)
+                val normSP = Vector.sub (dlP, Vector.length dlP - 1)
+                fun evalImprimFallback (pr : Nf.prime_ideal, prIdl : Ideal.t) : ComplexBall.t =
+                  if r1 = 1 andalso r2 = 0 then
+                    let
+                      val p = #p pr
+                      val pBall = RealBall.fromIntInf p
+                      fun search tStep =
+                        if tStep > 512 then ComplexBall.zero
+                        else
+                          let
+                            val alpha = IntInf.+ (p, IntInf.* (IntInf.fromInt tStep, condNorm))
+                            val ev = GChar.eval pWork (gcUse, chi, Ideal.fromInt (k, alpha))
+                          in
+                            if ComplexBall.isZero ev then search (tStep + 1)
+                            else
+                              let
+                                val ratio = RealBall.divide pWork (RealBall.fromIntInf alpha, pBall)
+                                val scale = RealElem.pow pWork (ratio, normSP)
+                              in
+                                ComplexBall.scale wp (scale, ev)
+                              end
+                          end
+                    in
+                      search 1
+                    end
+                  else if r1 = 0 andalso r2 = 1 then
+                    (case getBnfAndCondGen () of
+                       NONE => ComplexBall.zero
+                     | SOME (bnfK, condGen) =>
+                         (case #generator (Bnf.isPrincipal (bnfK, prIdl)) of
+                            NONE => ComplexBall.zero
+                          | SOME piElt =>
+                              let
+                                val kP = Nf.newPrec (k, pWork)
+                                val zPi = Vector.sub (Nf.eltEmbed pWork (kP, piElt), 0)
+                                val argPi = ComplexBall.arg pWork zPi
+                                val dk = Vector.sub (dlP, Vector.length dlP - 2)
+                                val normPi = RealBall.fromIntInf (powInf (#p pr, #f pr))
+                                fun search (tStep, curAlpha) =
+                                  if tStep > 512 then ComplexBall.zero
+                                  else
+                                    let
+                                      val nextAlpha = Nf.eltAdd (k, curAlpha, condGen)
+                                    in
+                                      if Vector.all Rational.isZero (Nf.toCoords nextAlpha) then
+                                        search (tStep + 1, nextAlpha)
+                                      else
+                                        let
+                                          val aIdl = Ideal.hnf (k, [nextAlpha])
+                                          val ev = GChar.eval pWork (gcUse, chi, aIdl)
+                                        in
+                                          if ComplexBall.isZero ev then search (tStep + 1, nextAlpha)
+                                          else
+                                            let
+                                              val zAl = Vector.sub (Nf.eltEmbed pWork (kP, nextAlpha), 0)
+                                              val argDiff = RealBall.sub pWork (ComplexBall.arg pWork zAl, argPi)
+                                              val phaseCorr = ComplexElem.exp pWork (ComplexBall.rect (RealBall.zero, RealBall.mul pWork (dk, argDiff)))
+                                              val normAl = RealBall.abs (RealBall.fromRational pWork (Nf.eltNorm (k, nextAlpha)))
+                                              val normCorr = RealElem.pow pWork (RealBall.divide pWork (normAl, normPi), normSP)
+                                            in
+                                              ComplexBall.scale wp (normCorr, ComplexBall.mul pWork (ev, phaseCorr))
+                                            end
+                                        end
+                                    end
+                              in
+                                search (1, piElt)
+                              end))
+                  else ComplexBall.zero
+                val vec = sieveFromLocalComplex (wp, nMax, fn (p, maxE) =>
+                  let
+                    val prs = Ideal.primeDec (k, p, NONE)
+                    val loc = Array.array (maxE + 1, ComplexBall.zero)
+                    val () = Array.update (loc, 0, ComplexBall.one)
+                    val () = List.app (fn pr =>
+                      let val fDeg = #f pr in
+                        if fDeg > maxE then ()
+                        else
+                          let
+                            val prIdl = Ideal.fromPrime (k, pr)
+                            val cVal =
+                              if Ideal.valAt (k, condIdl, pr) > 0 then ComplexBall.zero
+                              else
+                                let val ev0 = GChar.eval wp (gcUse, chi, prIdl) in
+                                  if ComplexBall.isZero ev0 then evalImprimFallback (pr, prIdl)
+                                  else ev0
+                                end
+                            fun upd e =
+                              if e > maxE then ()
+                              else
+                                (Array.update (loc, e, ComplexBall.add wp (Array.sub (loc, e),
+                                   ComplexBall.mul wp (cVal, Array.sub (loc, e - fDeg))));
+                                 upd (e + 1))
+                          in
+                            if ComplexBall.isZero cVal then () else upd fDeg
+                          end
+                      end) prs
+                  in
+                    Array.vector loc
+                  end)
+              in
+                lastWp := wp;
+                lastN := nMax;
+                lastVec := vec;
+                vec
+              end
+          val spec : LSeries.spec = {
+            an = anFn,
+            dualAn = NONE,
+            gammaShifts = gammaShifts,
+            weight = wt,
+            conductor = RealBall.fromIntInf condN,
+            rootNumber = NONE,
+            poles = []
+          }
+        in
+          {spec = spec, meta = Generic}
+        end
     end
 
   (* ---- 6. fromEll ---- *)
@@ -1012,76 +1153,141 @@ struct
       val ff = FiniteField.init (p, 1)
       val degQ = Vector.length coeffs - 1
       fun mkElt c = FiniteField.ofInt (ff, c)
-      (* Count affine + infinity points over F_p *)
-      val pInt = IntInf.toInt p
-      fun evalAt x =
-        let
-          fun go (i, acc) =
-            if i < 0 then acc
-            else go (i - 1, modPos (IntInf.+ (IntInf.* (acc, x), Vector.sub (coeffs, i)), p))
-        in
-          go (degQ, z0)
-        end
-      val nPts =
-        let
-          fun loop (x, acc) =
-            if x >= pInt then acc
-            else
+      val ap =
+        if IntInf.<= (p, IntInf.fromInt 257) then
+          let
+            val pInt = IntInf.toInt p
+            fun evalAt x =
               let
-                val y2 = evalAt (IntInf.fromInt x)
-                val add =
-                  if y2 = z0 then 1
-                  else
-                    case FiniteField.sqrtOpt (ff, mkElt y2) of
-                      SOME _ => 2
-                    | NONE => 0
+                fun go (i, acc) =
+                  if i < 0 then acc
+                  else go (i - 1, modPos (IntInf.+ (IntInf.* (acc, x), Vector.sub (coeffs, i)), p))
               in
-                loop (x + 1, acc + add)
+                go (degQ, z0)
               end
-          val nAff = loop (0, 0)
-          val nInf =
-            if degQ = 3 then 1
-            else
-              let val lc = Vector.sub (coeffs, 4) in
-                case FiniteField.sqrtOpt (ff, mkElt lc) of
-                  SOME _ => 2
-                | NONE => 0
-              end
-        in
-          IntInf.fromInt (nAff + nInf)
-        end
-      val ap = IntInf.- (IntInf.+ (p, z1), nPts)
+            fun loop (x, acc) =
+              if x >= pInt then acc
+              else
+                let
+                  val y2 = evalAt (IntInf.fromInt x)
+                  val add =
+                    if y2 = z0 then 1
+                    else
+                      case FiniteField.sqrtOpt (ff, mkElt y2) of
+                        SOME _ => 2
+                      | NONE => 0
+                in
+                  loop (x + 1, acc + add)
+                end
+            val nAff = loop (0, 0)
+            val nInf =
+              if degQ = 3 then 1
+              else
+                let val lc = Vector.sub (coeffs, 4) in
+                  case FiniteField.sqrtOpt (ff, mkElt lc) of
+                    SOME _ => 2
+                  | NONE => 0
+                end
+          in
+            IntInf.- (IntInf.+ (p, z1), IntInf.fromInt (nAff + nInf))
+          end
+        else if degQ = 3 then
+          let
+            val a0 = Vector.sub (coeffs, 0)
+            val a1 = Vector.sub (coeffs, 1)
+            val a2 = Vector.sub (coeffs, 2)
+            val a3 = Vector.sub (coeffs, 3)
+            val zf = FiniteField.zero ff
+            val eFf = Ell.initFf (ff, {
+              a1 = zf,
+              a2 = mkElt a2,
+              a3 = zf,
+              a4 = mkElt (IntInf.* (a1, a3)),
+              a6 = mkElt (IntInf.* (a0, IntInf.* (a3, a3)))
+            })
+          in
+            Ell.traceFf (NONE, eFf)
+          end
+        else
+          (* degQ = 4, p > 257: Jacobian of y^2 = a x^4 + b x^3 + c x^2 + d x + e
+             is Y^2 = X^3 - 27*I*X - 27*J *)
+          let
+            val e = Vector.sub (coeffs, 0)
+            val d = Vector.sub (coeffs, 1)
+            val c = Vector.sub (coeffs, 2)
+            val b = Vector.sub (coeffs, 3)
+            val a = Vector.sub (coeffs, 4)
+            val invI =
+              IntInf.+ (IntInf.- (IntInf.* (IntInf.fromInt 12, IntInf.* (a, e)),
+                                  IntInf.* (z3, IntInf.* (b, d))),
+                        IntInf.* (c, c))
+            val invJ =
+              IntInf.- (
+                IntInf.- (
+                  IntInf.- (
+                    IntInf.+ (IntInf.* (IntInf.fromInt 72, IntInf.* (a, IntInf.* (c, e))),
+                              IntInf.* (IntInf.fromInt 9, IntInf.* (b, IntInf.* (c, d)))),
+                    IntInf.* (IntInf.fromInt 27, IntInf.* (a, IntInf.* (d, d)))),
+                  IntInf.* (IntInf.fromInt 27, IntInf.* (e, IntInf.* (b, b)))),
+                IntInf.* (z2, IntInf.* (c, IntInf.* (c, c))))
+            val zf = FiniteField.zero ff
+            val m27 = IntInf.fromInt (~27)
+            val eFf = Ell.initFf (ff, {
+              a1 = zf, a2 = zf, a3 = zf,
+              a4 = mkElt (IntInf.* (m27, invI)),
+              a6 = mkElt (IntInf.* (m27, invJ))
+            })
+          in
+            Ell.traceFf (NONE, eFf)
+          end
     in
       (* Euler factor 1 - ap*T + p*T^2 *)
       IntPoly.fromCoeffs (Vector.fromList [z1, IntInf.~ ap, p])
     end
 
   fun parseGenus2RankFromType (stStr : string, nuStr : string) : int * int =
-    (* Determine abelian rank ra and toric rank rt from Liu's local type *)
+    (* Determine abelian rank ra and toric rank rt from Liu's Namikawa-Ueno type *)
     if String.isPrefix "[I{0-0-0}]" nuStr then (2, 0)
-    else if String.isPrefix "[I{0}-I{0}-" nuStr then (2, 0)
-    else if String.isPrefix "[I{0}-II" nuStr orelse
-            String.isPrefix "[I{0}-III" nuStr orelse
-            String.isPrefix "[I{0}-IV" nuStr orelse
-            String.isPrefix "[I{0}-I*{0}" nuStr orelse
-            String.isPrefix "[II]" nuStr orelse
-            String.isPrefix "[2I{0}-" nuStr then (1, 0)
-    else if String.isPrefix "[I{0}-I{" nuStr then (1, 1)
     else if String.isPrefix "[I{" nuStr then
-      (* [I{n-0-0}] -> (1,1); [I{n-m-0}] / [I{n-m-k}] -> (0,2); [I{n}-...] -> (0,1) *)
-      if String.isSubstring "-0-0}]" nuStr then (1, 1)
-      else if String.isSubstring "}-" nuStr then
-        if String.isSubstring "I*{0}" nuStr then (1, 0) else (0, 1)
-      else (0, 2)
+      let
+        val len = String.size nuStr
+        fun findCloseBrace i =
+          if i >= len then NONE
+          else if String.sub (nuStr, i) = #"}" then SOME i
+          else findCloseBrace (i + 1)
+      in
+        case findCloseBrace 3 of
+          SOME idx =>
+            if idx + 1 < len andalso String.sub (nuStr, idx + 1) = #"-" then
+              (* Two-component Kodaira type [I{n}-X-m] *)
+              let
+                val (ra1, rt1) =
+                  if String.substring (nuStr, 0, idx + 1) = "[I{0}" then (1, 0) else (0, 1)
+                val rest = String.extract (nuStr, idx + 2, NONE)
+                val (ra2, rt2) =
+                  if String.isPrefix "I{0}-" rest then (1, 0)
+                  else if String.isPrefix "I{" rest then (0, 1)
+                  else (0, 0)
+              in
+                (ra1 + ra2, rt1 + rt2)
+              end
+            else
+              (* Single triple [I{n-m-k}] *)
+              if String.isSubstring "-0-0}]" nuStr then (1, 1)
+              else (0, 2)
+        | NONE => (0, 0)
+      end
+    else if String.isPrefix "[2I{0}-" nuStr then (1, 0)
     else if String.isPrefix "[2I{" nuStr then (0, 1)
+    else if String.isPrefix "[II]" nuStr then (1, 0)
+    else if String.isPrefix "[II*{" nuStr then
+      if String.isSubstring "}-" nuStr then (0, 0)
+      else if String.isSubstring "-0}]" nuStr then (1, 0)
+      else if String.isSubstring "-" nuStr then (0, 1)
+      else (0, 0)
     else if String.isPrefix "[II{" nuStr orelse
             String.isPrefix "[IV-II{" nuStr orelse
-            String.isPrefix "[IV*-II{" nuStr then
-      if String.isSubstring "}-II" nuStr orelse String.isSubstring "}-III" nuStr orelse
-         String.isSubstring "}-IV" nuStr then (0, 1)
-      else if String.isPrefix "[II{" nuStr andalso not (String.isSubstring "}-" nuStr) then (0, 1)
-      else if String.isPrefix "[IV-II{" nuStr orelse String.isPrefix "[IV*-II{" nuStr then (0, 1)
-      else (0, 0)
+            String.isPrefix "[IV*-II{" nuStr then (0, 1)
     else if String.isPrefix "[wild-2]" nuStr then
       if stStr = "2" then (1, 1) else (0, 1)
     else (0, 0)
@@ -1090,71 +1296,76 @@ struct
     (* Port of PARI genus2_eulerfact_semistable for odd prime p *)
     let
       val hRed = ratPolyToFp (hPoly, p)
-      val degH = Vector.length hRed - 1
-      val dMiss = 6 - degH
-      val vMiss = dMiss div 2
-      val wMiss = dMiss mod 2
-      val (lc, facs) = PolyCtx.factorModPrime (p, polyFromIntVec hRed)
-      val leadH = modPos (lc, p)
-      val (sqPartFactors, oddMultFactors) = List.foldr (fn ((fi, e), (sqAcc, oddAcc)) =>
-        let
-          val sqA = if e >= 2 then fi :: sqAcc else sqAcc
-          val odA = if e mod 2 = 1 then fi :: oddAcc else oddAcc
-        in
-          (sqA, odA)
-        end) ([], []) facs
-      val qPoly = List.foldl (fn (fi, acc) => IntPoly.mul (acc, fi)) (IntPoly.const leadH) oddMultFactors
-      val qVec = ratPolyToFp (qPoly, p)
-      val degQ = Vector.length qVec - 1
-      fun oneMinusXd d =
-        IntPoly.fromCoeffs (Vector.tabulate (d + 1, fn i => if i = 0 then z1 else if i = d then IntInf.~ z1 else z0))
-      val abe =
-        if degQ >= 5 then
-          let
-            val cp = Hyperell.charPoly ({p = Vector.map Rational.fromIntInf qVec, q = Vector.fromList []}, p)
-          in
-            IntPoly.recip cp
-          end
-        else if degQ >= 3 then ellCharPolyModP (qVec, p)
-        else IntPoly.one
-      val ki =
-        if degQ <> 0 then oneMinusXd 1
-        else if Option.isSome (FiniteField.sqrtOpt (FiniteField.init (p, 1), FiniteField.ofInt (FiniteField.init (p, 1), Vector.sub (qVec, 0)))) then
-          IntPoly.pow (oneMinusXd 1, 2)
-        else oneMinusXd 2
-      val (kp, kq) = List.foldl (fn (fi, (kpAcc, kqAcc)) =>
-        let
-          val d = IntPoly.degree fi
-          val fiVec = ratPolyToFp (fi, p)
-          val rem = fpPolyRem (qVec, fiVec, p)
-          val kqf =
-            if Vector.length rem = 0 then oneMinusXd d
-            else if fpPolyIsSquare (rem, fiVec, p) then IntPoly.pow (oneMinusXd d, 2)
-            else oneMinusXd (2 * d)
-        in
-          (IntPoly.mul (kpAcc, oneMinusXd d), IntPoly.mul (kqAcc, kqf))
-        end) (IntPoly.one, IntPoly.one) sqPartFactors
-      val (kpFin, kqFin) =
-        if vMiss > 0 then
-          let
-            val kqoo =
-              if wMiss = 1 then oneMinusXd 1
-              else
-                let val ff = FiniteField.init (p, 1) in
-                  if Option.isSome (FiniteField.sqrtOpt (ff, FiniteField.ofInt (ff, Vector.sub (qVec, degQ)))) then
-                    IntPoly.pow (oneMinusXd 1, 2)
-                  else oneMinusXd 2
-                end
-          in
-            (IntPoly.mul (kp, oneMinusXd 1), IntPoly.mul (kq, kqoo))
-          end
-        else (kp, kq)
-      val numTor = IntPoly.mul (oneMinusXd 1, kqFin)
-      val denTor = IntPoly.mul (ki, kpFin)
     in
-      case IntPoly.exactDiv (numTor, denTor) of
-        SOME tor => IntPoly.mul (abe, tor)
-      | NONE => abe
+      if Vector.length hRed = 0 then IntPoly.one
+      else
+        let
+          val degH = Vector.length hRed - 1
+          val dMiss = 6 - degH
+          val vMiss = dMiss div 2
+          val wMiss = dMiss mod 2
+          val (lc, facs) = PolyCtx.factorModPrime (p, polyFromIntVec hRed)
+          val leadH = modPos (lc, p)
+          val (sqPartFactors, oddMultFactors) = List.foldr (fn ((fi, e), (sqAcc, oddAcc)) =>
+            let
+              val sqA = if e >= 2 then fi :: sqAcc else sqAcc
+              val odA = if e mod 2 = 1 then fi :: oddAcc else oddAcc
+            in
+              (sqA, odA)
+            end) ([], []) facs
+          val qPoly = List.foldl (fn (fi, acc) => IntPoly.mul (acc, fi)) (IntPoly.const leadH) oddMultFactors
+          val qVec = ratPolyToFp (qPoly, p)
+          val degQ = Vector.length qVec - 1
+          fun oneMinusXd d =
+            IntPoly.fromCoeffs (Vector.tabulate (d + 1, fn i => if i = 0 then z1 else if i = d then IntInf.~ z1 else z0))
+          val abe =
+            if degQ >= 5 then
+              let
+                val cp = Hyperell.charPoly ({p = Vector.map Rational.fromIntInf qVec, q = Vector.fromList []}, p)
+              in
+                IntPoly.recip cp
+              end
+            else if degQ >= 3 then ellCharPolyModP (qVec, p)
+            else IntPoly.one
+          val ki =
+            if degQ <> 0 then oneMinusXd 1
+            else if Option.isSome (FiniteField.sqrtOpt (FiniteField.init (p, 1), FiniteField.ofInt (FiniteField.init (p, 1), Vector.sub (qVec, 0)))) then
+              IntPoly.pow (oneMinusXd 1, 2)
+            else oneMinusXd 2
+          val (kp, kq) = List.foldl (fn (fi, (kpAcc, kqAcc)) =>
+            let
+              val d = IntPoly.degree fi
+              val fiVec = ratPolyToFp (fi, p)
+              val rem = fpPolyRem (qVec, fiVec, p)
+              val kqf =
+                if Vector.length rem = 0 then oneMinusXd d
+                else if fpPolyIsSquare (rem, fiVec, p) then IntPoly.pow (oneMinusXd d, 2)
+                else oneMinusXd (2 * d)
+            in
+              (IntPoly.mul (kpAcc, oneMinusXd d), IntPoly.mul (kqAcc, kqf))
+            end) (IntPoly.one, IntPoly.one) sqPartFactors
+          val (kpFin, kqFin) =
+            if vMiss > 0 then
+              let
+                val kqoo =
+                  if wMiss = 1 then oneMinusXd 1
+                  else
+                    let val ff = FiniteField.init (p, 1) in
+                      if Option.isSome (FiniteField.sqrtOpt (ff, FiniteField.ofInt (ff, Vector.sub (qVec, degQ)))) then
+                        IntPoly.pow (oneMinusXd 1, 2)
+                      else oneMinusXd 2
+                    end
+              in
+                (IntPoly.mul (kp, oneMinusXd 1), IntPoly.mul (kq, kqoo))
+              end
+            else (kp, kq)
+          val numTor = IntPoly.mul (oneMinusXd 1, kqFin)
+          val denTor = IntPoly.mul (ki, kpFin)
+        in
+          case IntPoly.exactDiv (numTor, denTor) of
+            SOME tor => IntPoly.mul (abe, tor)
+          | NONE => abe
+        end
     end
 
   fun genus2BadEulerOdd (cMin : Rational.t Hyperell.curve, p : IntInf.int, ra : int, rt : int) : IntPoly.t =
@@ -1209,9 +1420,13 @@ struct
               val dP = Vector.length pF2 - 1
             in
               if dQ < 0 then IntPoly.one
-              else if (dQ = 3 orelse dP >= 5) andalso
-                      (Hyperell.charPoly (c, z2) handle MathError.Error _ => IntPoly.zero) <> IntPoly.zero then
-                IntPoly.recip (Hyperell.charPoly (c, z2))
+              else if dQ = 3 orelse dP >= 5 then
+                let
+                  val cp = (Hyperell.charPoly (c, z2) handle MathError.Error _ => IntPoly.zero)
+                in
+                  if cp <> IntPoly.zero then IntPoly.recip cp
+                  else oneMinusXd (Int.min (targetDeg, 1))
+                end
               else oneMinusXd (Int.min (targetDeg, 1))
             end
           val res = List.foldl (fn ((cm, _), acc) => IntPoly.mul (acc, eulerOne cm)) IntPoly.one extModels
@@ -1226,25 +1441,25 @@ struct
       val gr = Hyperell.genus2Red (c, NONE)
       val cMin = #minimalModel gr
       val cond = #conductor gr
-      val badMap = List.map (fn (p, stStr, nuStr) =>
+      val primeCache = makePrimeCache ()
+      val () = List.app (fn (p, stStr, nuStr) =>
         let
           val (ra, rt) = parseGenus2RankFromType (stStr, nuStr)
           val lp = if p = z2 then genus2BadEuler2 (cMin, ra, rt) else genus2BadEulerOdd (cMin, p, ra, rt)
         in
-          (p, lp)
+          #put primeCache (p, lp)
         end) (#localTypes gr)
       val minDisc = Rational.num (Hyperell.discQ cMin)
-      val primeCache : (IntInf.int * IntPoly.t) list ref = ref badMap
       fun eulerAt (p : IntInf.int) : IntPoly.t =
-        case List.find (fn (q, _) => q = p) (!primeCache) of
-          SOME (_, ep) => ep
+        case #get primeCache p of
+          SOME ep => ep
         | NONE =>
             let
               val ep =
                 if IntInf.rem (minDisc, p) = z0 then IntPoly.one
                 else IntPoly.recip (Hyperell.genus2CharPoly (cMin, p))
             in
-              primeCache := (p, ep) :: (!primeCache);
+              #put primeCache (p, ep);
               ep
             end
       val lastMax = ref 0
@@ -1294,6 +1509,10 @@ struct
       val () =
         if Rational.isInt w andalso Rational.>= (w, Rational.one) then ()
         else MathError.raiseError (MathError.Domain, "LFun.fromEtaQuo", "weight must be a positive integer")
+      val () =
+        if IntInf.> (Rational.num w, IntInf.fromInt 100000) then
+          MathError.raiseError (MathError.Budget, "LFun.fromEtaQuo", "eta quotient weight exceeds supported range")
+        else ()
       val k = IntInf.toInt (Rational.num w)
       (* Merge pairs and check cuspidality and self-duality *)
       fun insertP ((d, r), acc) =
@@ -1314,8 +1533,8 @@ struct
               let
                 val c = IntInf.toInt (Vector.sub (lvlDivs, idx))
                 val s = List.foldl (fn ((d, r), acc) =>
-                  let val g = gcdInt (c, d) in
-                    Rational.+ (acc, Rational.make (IntInf.fromInt (g * g * r), IntInf.fromInt d))
+                  let val gInf = IntInf.fromInt (gcdInt (c, d)) in
+                    Rational.+ (acc, Rational.make (IntInf.* (IntInf.* (gInf, gInf), IntInf.fromInt r), IntInf.fromInt d))
                   end) Rational.zero merged
               in
                 Rational.> (s, Rational.zero) andalso chk (idx + 1)
@@ -1330,20 +1549,23 @@ struct
       val () =
         if merged = invMerged then ()
         else MathError.raiseError (MathError.Domain, "LFun.fromEtaQuo", "eta quotient must be self-dual")
+      val lastWp = ref 0
       val lastMax = ref 0
       val lastVec : ComplexBall.t vector ref = ref (Vector.fromList [])
       fun anFn (prec : int) (nMax : int) : ComplexBall.t vector =
         if nMax <= 0 then Vector.fromList []
-        else if nMax <= !lastMax then
+        else if prec <= !lastWp andalso nMax <= !lastMax then
           Vector.tabulate (nMax, fn i => Vector.sub (!lastVec, i))
         else
           let
             val cs = ModForm.coefs (f, nMax, NONE)
             val v = Vector.tabulate (nMax, fn i =>
-              let val c = Vector.sub (cs, i + 1) in
-                ComplexBall.fromRational prec (RatPoly.coeff (c, 0))
+              let val q = RatPoly.coeff (Vector.sub (cs, i + 1), 0) in
+                if Rational.den q = z1 then ComplexBall.fromIntInf (Rational.num q)
+                else ComplexBall.fromRational prec q
               end)
           in
+            lastWp := prec;
             lastMax := nMax;
             lastVec := v;
             v
@@ -1516,7 +1738,6 @@ struct
           List.filter (fn (_, gp) => Perm.order gp = z1) indexed
         else
           let
-            fun collect (_, acc) = acc
             fun scan ([], acc) = List.rev acc
               | scan ((idx, gp) :: rest, acc) =
                   if List.length acc >= eRam then List.rev acc
@@ -1526,7 +1747,6 @@ struct
                         scan (rest, (idx, gp) :: acc)
                       else scan (rest, acc)
                     end
-            val _ = collect
           in
             scan (indexed, [])
           end
@@ -1760,17 +1980,24 @@ struct
         end
     end
 
+  fun fpSub (p : IntInf.int, a : IntInf.int vector, b : IntInf.int vector) : IntInf.int vector =
+    let
+      val la = Vector.length a
+      val lb = Vector.length b
+      val n = Int.max (la, lb)
+    in
+      fpTrim (p, Vector.tabulate (n, fn i =>
+        let
+          val ai = if i < la then Vector.sub (a, i) else z0
+          val bi = if i < lb then Vector.sub (b, i) else z0
+        in
+          IntInf.- (ai, bi)
+        end))
+    end
+
   fun fpPowXMod (p : IntInf.int, m : IntInf.int vector) : IntInf.int vector =
     let
       val xVec = Vector.fromList [z0, z1]
-      fun go (_, k, acc) =
-        if k = z0 then acc
-        else
-          let
-            val acc' = if IntInf.rem (k, z2) = z1 then fpMulMod (p, acc, xVec, m) else acc
-          in
-            go (xVec, IntInf.quot (k, z2), acc')
-          end
       fun sqLoop (b, k, acc) =
         if k = z0 then acc
         else
@@ -1781,7 +2008,6 @@ struct
             if k' = z0 then acc'
             else sqLoop (fpMulMod (p, b, b, m), k', acc')
           end
-      val _ = go
     in
       sqLoop (xVec, p, Vector.fromList [z1])
     end
@@ -1823,6 +2049,21 @@ struct
                 MathError.raiseError (MathError.DimensionMismatch, "LFun.fromArtin", "representation matrices must be non-empty square of equal dimension")
               else r
             end
+      val () =
+        let
+          fun matFinite m =
+            let
+              fun chk (i, j) =
+                if i >= d then true
+                else if j >= d then chk (i + 1, 0)
+                else ComplexBall.isFinite (BallLinAlg.complexSub (m, i, j)) andalso chk (i, j + 1)
+            in
+              chk (0, 0)
+            end
+        in
+          if List.all matFinite repMatrices then ()
+          else MathError.raiseError (MathError.Domain, "LFun.fromArtin", "representation matrices must have finite entries")
+        end
       val wpInit = 128
       val rawChi = ListPair.map (fn (g, m) => (g, BallLinAlg.complexTrace wpInit m)) (grp, repMatrices)
       fun rawChiOf (g : Perm.t) : ComplexBall.t =
@@ -1845,6 +2086,7 @@ struct
       val grpClassIdx = List.map (fn g => (g, classIndexOf g)) grp
       val rawChiByClass = Vector.tabulate (nClasses, fn c =>
         let val rep = List.hd (List.nth (classes, c)) in rawChiOf rep end)
+      val idClassIdx = classIndexOf (Perm.identity ordG)
       val multsOpt : int list option =
         let
           val ordGBall = ComplexBall.fromInt ordG
@@ -1875,7 +2117,20 @@ struct
               | _ => NONE
             end
           fun gather (r, acc) =
-            if r >= nClasses then SOME (List.rev acc)
+            if r >= nClasses then
+              let
+                val ms = List.rev acc
+                fun sumDeg (i, sAcc) =
+                  if i >= nClasses then SOME sAcc
+                  else
+                    case RealBall.roundInt (ComplexBall.re (Vector.sub (Vector.sub (tblInit, i), idClassIdx))) of
+                      SOME degI => sumDeg (i + 1, sAcc + List.nth (ms, i) * IntInf.toInt degI)
+                    | NONE => NONE
+              in
+                case sumDeg (0, 0) of
+                  SOME sDeg => if sDeg = d then SOME ms else NONE
+                | NONE => NONE
+              end
             else
               case computeMult r of
                 NONE => NONE
@@ -1916,6 +2171,10 @@ struct
         | (SOME ms, NONE) => (0, SOME ms)
         | (NONE, _) => (0, NONE)
       val dEff = d - trivMult
+      val () =
+        if dEff < 0 then
+          MathError.raiseError (MathError.Domain, "LFun.fromArtin", "invalid representation character decomposition")
+        else ()
     in
       if dEff = 0 then
         let
@@ -1969,6 +2228,10 @@ struct
                   case RealBall.roundInt trVal of
                     SOME ti => IntInf.toInt ti
                   | NONE => MathError.raiseError (MathError.Precision, "LFun.fromArtin", "non-integral trace on complex conjugation")
+                val () =
+                  if Int.abs t > dEff orelse (dEff + t) mod 2 <> 0 then
+                    MathError.raiseError (MathError.Domain, "LFun.fromArtin", "invalid trace on complex conjugation")
+                  else ()
                 val n0 = (dEff + t) div 2
                 val n1 = (dEff - t) div 2
               in
@@ -2085,11 +2348,21 @@ struct
                       (IntInf.* (condAcc, powInf (p, expP)), (p, (frob, g0, sDec)) :: badAcc)
                     end
               end) (z1, []) ramPrimes
-          val unramCache : (IntInf.int * int) list ref = ref []
+          val unramCache = makePrimeCache ()
           val grpVec = Vector.fromList grp
+          val classRepGrpIdx = Vector.tabulate (nClasses, fn c =>
+            let
+              val rep = List.hd (List.nth (classes, c))
+              fun findIdx i =
+                if i >= ordG then 0
+                else if Vector.sub (grpVec, i) = rep then i
+                else findIdx (i + 1)
+            in
+              findIdx 0
+            end)
           fun lookupUnramClass (p : IntInf.int) : int =
-            case List.find (fn (q, _) => q = p) (!unramCache) of
-              SOME (_, ci) => ci
+            case #get unramCache p of
+              SOME ci => ci
             | NONE =>
                 let
                   val polP = fpTrim (p, polK)
@@ -2099,18 +2372,25 @@ struct
                     else
                       let
                         val xp = fpPowXMod (p, polP)
-                        fun scan i =
-                          if i >= ordG then NONE
+                        (* In a Galois extension with p not dividing disc(polK),
+                           every element of the Frobenius conjugacy class is Frob_P
+                           for some prime P | p, characterized by deg gcd(polP, s_g - x^p) > 0. *)
+                        fun scanClass c =
+                          if c >= nClasses then NONE
                           else
-                            case ratPolyModOpt (p, Vector.sub (galAutoVec, i)) of
-                              NONE => NONE
-                            | SOME sP => if sP = xp then SOME (Vector.sub (grpVec, i)) else scan (i + 1)
+                            let val gi = Vector.sub (classRepGrpIdx, c) in
+                              case ratPolyModOpt (p, Vector.sub (galAutoVec, gi)) of
+                                NONE => NONE
+                              | SOME sP =>
+                                  if fpGcdDeg (p, polP, fpSub (p, sP, xp)) > 0 then SOME c
+                                  else scanClass (c + 1)
+                            end
                       in
-                        scan 0
+                        scanClass 0
                       end
                   val ci =
                     case fastOpt of
-                      SOME gp => classIndexOf gp
+                      SOME c => c
                     | NONE =>
                         let
                           val prs = Ideal.primeDec (k, p, NONE)
@@ -2142,7 +2422,7 @@ struct
                             end
                         end
                 in
-                  unramCache := (p, ci) :: (!unramCache);
+                  #put unramCache (p, ci);
                   ci
                 end
           val classPolyCache : (int * ComplexBall.t vector vector) list ref = ref []
@@ -2218,61 +2498,64 @@ struct
   fun shift (l : t, d : Rational.t) : t =
     {spec = LSeries.shift (#spec l, d), meta = Generic}
 
-  fun gammaImagChi (gam : ComplexBall.t list, wMinus1 : int) : ComplexBall.t list =
-    case gam of
-      [a] =>
-        if wMinus1 = 0 then
-          if ComplexBall.overlaps (a, ComplexBall.zero) then [ComplexBall.one]
-          else if ComplexBall.overlaps (a, ComplexBall.one) then [ComplexBall.zero]
-          else [ComplexBall.add 128 (a, ComplexBall.one)]
-        else
-          let
-            val nVal = ComplexBall.add 128 (ComplexBall.fromInt wMinus1, ComplexBall.mul2Exp (a, z1))
-          in
-            if ComplexBall.overlaps (nVal, ComplexBall.zero) then [ComplexBall.add 128 (a, ComplexBall.one)]
-            else if ComplexBall.overlaps (nVal, ComplexBall.one) then [ComplexBall.sub 128 (a, ComplexBall.one)]
-            else MathError.raiseError (MathError.Unsupported, "LFun.twist", "unsupported gammaShifts for odd twist")
-          end
-    | _ =>
+  fun sortComplexByRe (zs : ComplexBall.t list) : ComplexBall.t list =
+    let
+      fun le (a, b) =
         let
-          val arr = Array.fromList (List.map SOME gam)
-          val n = Array.length arr
-          val wBall = ComplexBall.fromInt wMinus1
-          val twoBall = ComplexBall.fromInt 2
-          fun process (i, acc) =
-            if i < 0 then acc
-            else
-              case Array.sub (arr, i) of
-                NONE => process (i - 1, acc)
-              | SOME al =>
-                  let
-                    val nVal = ComplexBall.add 128 (wBall, ComplexBall.mul2Exp (al, z1))
-                    val nRe = RealBall.toReal (ComplexBall.re nVal)
-                  in
-                    if nRe > 2.0001 then
-                      let
-                        val bl = ComplexBall.sub 128 (al, ComplexBall.one)
-                        fun findPartner j =
-                          if j < 0 then NONE
-                          else
-                            case Array.sub (arr, j) of
-                              SOME bj => if ComplexBall.overlaps (bj, bl) then SOME j else findPartner (j - 1)
-                            | NONE => findPartner (j - 1)
-                      in
-                        case findPartner (i - 1) of
-                          SOME pj => (Array.update (arr, pj, NONE); process (i - 1, bl :: al :: acc))
-                        | NONE => MathError.raiseError (MathError.Unsupported, "LFun.twist", "unpaired gammaShift for odd twist")
-                      end
-                    else if ComplexBall.overlaps (nVal, ComplexBall.zero) then
-                      process (i - 1, ComplexBall.add 128 (al, ComplexBall.one) :: acc)
-                    else if ComplexBall.overlaps (nVal, ComplexBall.one) then
-                      process (i - 1, ComplexBall.sub 128 (al, ComplexBall.one) :: acc)
-                    else
-                      MathError.raiseError (MathError.Unsupported, "LFun.twist", "unsupported gammaShift for odd twist")
-                  end
+          val ra = RealBall.toReal (ComplexBall.re a)
+          val rb = RealBall.toReal (ComplexBall.re b)
         in
-          process (n - 1, [])
+          if ra < rb then true
+          else if ra > rb then false
+          else RealBall.toReal (ComplexBall.im a) <= RealBall.toReal (ComplexBall.im b)
         end
+      fun insert (x, []) = [x]
+        | insert (x, y :: ys) = if le (x, y) then x :: y :: ys else y :: insert (x, ys)
+    in
+      List.foldl insert [] zs
+    end
+
+  fun gammaImagChi (gam : ComplexBall.t list, wMinus1 : int) : ComplexBall.t list =
+    let
+      val sorted = sortComplexByRe gam
+      val arr = Array.fromList (List.map SOME sorted)
+      val n = Array.length arr
+      val wReal = RealBall.fromInt wMinus1
+      val twoReal = RealBall.fromInt 2
+      fun process (i, acc) =
+        if i < 0 then sortComplexByRe acc
+        else
+          case Array.sub (arr, i) of
+            NONE => process (i - 1, acc)
+          | SOME al =>
+              let
+                val nReBall = RealBall.add 128 (wReal, RealBall.mul2Exp (ComplexBall.re al, z1))
+                val nRe = RealBall.toReal nReBall
+              in
+                if nRe > 2.0001 then
+                  let
+                    val bl = ComplexBall.sub 128 (al, ComplexBall.one)
+                    fun findPartner j =
+                      if j < 0 then NONE
+                      else
+                        case Array.sub (arr, j) of
+                          SOME bj => if ComplexBall.overlaps (bj, bl) then SOME j else findPartner (j - 1)
+                        | NONE => findPartner (j - 1)
+                  in
+                    case findPartner (i - 1) of
+                      SOME pj => (Array.update (arr, pj, NONE); process (i - 1, bl :: al :: acc))
+                    | NONE => MathError.raiseError (MathError.Unsupported, "LFun.twist", "unpaired gammaShift for odd twist")
+                  end
+                else if RealBall.overlaps (nReBall, RealBall.zero) then
+                  process (i - 1, ComplexBall.add 128 (al, ComplexBall.one) :: acc)
+                else if RealBall.overlaps (nReBall, twoReal) then
+                  process (i - 1, ComplexBall.sub 128 (al, ComplexBall.one) :: acc)
+                else
+                  MathError.raiseError (MathError.Unsupported, "LFun.twist", "unsupported gammaShift for odd twist")
+              end
+    in
+      process (n - 1, [])
+    end
 
   fun twist (l : t, g : ZnStar.group, chi : ZnStar.dchar) : t =
     let
@@ -2299,7 +2582,6 @@ struct
             if not chiOdd then #gammaShifts s
             else gammaImagChi (#gammaShifts s, #weight s - 1)
           val chiAn = dirichletAnFn (gPrim, chiPrim)
-          val isChiReal = IntInf.<= (ZnStar.charOrder (gPrim, chiPrim), z2)
           fun twAn (fAn : int -> int -> ComplexBall.t vector) : int -> int -> ComplexBall.t vector =
             fn wp => fn nMax =>
               let
@@ -2311,15 +2593,7 @@ struct
           fun conjChiAn wp nMax = Vector.map ComplexBall.conj (chiAn wp nMax)
           val newDual =
             case #dualAn s of
-              NONE =>
-                if isChiReal then NONE
-                else SOME (fn wp => fn nMax =>
-                  let
-                    val v1 = Vector.map ComplexBall.conj (#an s wp nMax)
-                    val v2 = conjChiAn wp nMax
-                  in
-                    Vector.tabulate (nMax, fn i => ComplexBall.mul wp (Vector.sub (v1, i), Vector.sub (v2, i)))
-                  end)
+              NONE => NONE
             | SOME dAn =>
                 SOME (fn wp => fn nMax =>
                   let
@@ -2346,13 +2620,15 @@ struct
 
   fun symPowGamma (m : int) : ComplexBall.t list =
     let
-      val start = if m mod 2 = 0 then [ComplexBall.fromInt (~2 * (m div 4))] else []
+      fun insertInt (x : int, []) = [x]
+        | insertInt (x, y :: ys) = if x <= y then x :: y :: ys else y :: insertInt (x, ys)
+      val start = if m mod 2 = 0 then [~2 * (m div 4)] else []
       val pairs = (m + 1) div 2
       fun go (j, acc) =
         if j <= 0 then acc
-        else go (j - 1, ComplexBall.fromInt (1 - j) :: ComplexBall.fromInt (2 - j) :: acc)
+        else go (j - 1, insertInt (2 - j, insertInt (1 - j, acc)))
     in
-      start @ List.rev (go (pairs, []))
+      List.map ComplexBall.fromInt (go (pairs, start))
     end
 
   fun symPowAbelian (p : IntInf.int, ap : IntInf.int, m : int, oOrder : int) : IntPoly.t =
@@ -2590,6 +2866,8 @@ struct
   fun symPow (l : t, m : int) : t =
     if m < 0 then
       MathError.raiseError (MathError.Domain, "LFun.symPow", "symmetric power m must be >= 0")
+    else if m > 256 then
+      MathError.raiseError (MathError.Budget, "LFun.symPow", "symmetric power m exceeds supported bound (256)")
     else
       case #meta l of
         EllCurve e =>
@@ -2605,23 +2883,40 @@ struct
               val gr = Ell.globalRed eMin
               val condN = #conductor gr
               val nFacs = #factors (FactorInt.factorInt condN)
-              val etOpt =
-                if gcdInf (condN, z6) = z1 then NONE
-                else
-                  let
-                    val dTw = Ell.minimalTwist eMin
-                    val (etMin, _) = Ell.minimalModel (Ell.twist (eMin, dTw))
-                  in
-                    SOME etMin
-                  end
+              (* Compute exact local conductor/discriminant minimal twists at p = 2, 3,
+                 matching PARI ellminimaltwist(E, 1) without relying on Ell.minimalTwist *)
+              fun localMinTwist (p : IntInf.int, ds : int list) : Ell.curve_q =
+                let
+                  fun score (ec : Ell.curve_q) : int * int =
+                    let
+                      val lr = Ell.localRed (ec, p)
+                      val inv = Ell.invariantsCtx RingCtx.ratFieldCtx (Ell.modelQ ec)
+                      val vD = case valRat (#disc inv, p) of SOME v => v | NONE => 0
+                    in
+                      (#condExp lr, vD)
+                    end
+                  fun pick ([], bestC, _) = bestC
+                    | pick (d :: rest, bestC, (bN, bD)) =
+                        let
+                          val (cand, _) = Ell.minimalModel (Ell.twist (eMin, IntInf.fromInt d))
+                          val (cN, cD) = score cand
+                        in
+                          if cN < bN orelse (cN = bN andalso cD < bD) then
+                            pick (rest, cand, (cN, cD))
+                          else
+                            pick (rest, bestC, (bN, bD))
+                        end
+                in
+                  pick (ds, eMin, score eMin)
+                end
               val wInit = if m mod 8 = 1 orelse m mod 8 = 3 then ~1 else 1
               val (condB, wTot, badList) =
                 List.foldl (fn ((p, vN), (bAcc, wAcc, badAcc)) =>
                   let
                     val (eul, cnd, wp) =
                       if IntInf.rem (jDen, p) = z0 then symPowMultRed (eMin, p, m, vN)
-                      else if p = z2 then symPowGoodRed2 (eMin, Option.valOf etOpt, m, vN)
-                      else if p = z3 then symPowGoodRed3 (eMin, Option.valOf etOpt, m, vN)
+                      else if p = z2 then symPowGoodRed2 (eMin, localMinTwist (z2, [~4, 8, ~8]), m, vN)
+                      else if p = z3 then symPowGoodRed3 (eMin, localMinTwist (z3, [~3]), m, vN)
                       else symPowGoodRed (eMin, p, m)
                   in
                     (IntInf.* (bAcc, powInf (p, cnd)), wAcc * wp, (p, eul) :: badAcc)
@@ -2670,6 +2965,37 @@ struct
 
   (* ---- 14. conductor (numerical recovery) ---- *)
 
+  fun evalThetaPolarContribLocal (wp : int, poles : LSeries.polar_part list, t : ComplexBall.t) : ComplexBall.t =
+    if List.null poles then ComplexBall.zero
+    else
+      let
+        val logT = ComplexElem.ln wp t
+        fun foldP ([], acc) = acc
+          | foldP ({pole, principalPart} :: rest, acc) =
+              let
+                val v = List.length principalPart
+                val cVec = Vector.fromList principalPart
+                fun horner (j, sAcc) =
+                  if j < 0 then sAcc
+                  else
+                    let
+                      val cj = Vector.sub (cVec, j)
+                      val next =
+                        if j = v - 1 then cj
+                        else ComplexBall.add wp (cj, ComplexBall.divide wp (ComplexBall.mul wp (sAcc, logT),
+                                                                            ComplexBall.fromInt (j + 1)))
+                    in
+                      horner (j - 1, next)
+                    end
+                val poly = if v = 0 then ComplexBall.zero else horner (v - 1, ComplexBall.zero)
+                val term = ComplexBall.mul wp (poly, ComplexElem.pow wp (t, pole))
+              in
+                foldP (rest, ComplexBall.add wp (acc, term))
+              end
+      in
+        foldP (poles, ComplexBall.zero)
+      end
+
   fun conductor (prec : int) (l : t, setOpt : (IntInf.int * IntInf.int) option) : IntInf.int option =
     let
       val () = checkPrec ("LFun.conductor", prec)
@@ -2681,9 +3007,28 @@ struct
               MathError.raiseError (MathError.Domain, "LFun.conductor", "invalid conductor search range [lo, hi]")
             else (lo, hi)
         | NONE => (z1, IntInf.fromInt 10000)
+      val isSmallRange = IntInf.<= (IntInf.- (nMax, nMin), IntInf.fromInt 250)
+      val () =
+        if not isSmallRange andalso IntInf.> (nMax, IntInf.fromInt 1000000) then
+          MathError.raiseError (MathError.Budget, "LFun.conductor",
+            "conductor search upper bound exceeds supported range (1000000)")
+        else ()
       val wp = Int.min (BigFloat.maxPrecBits, Int.+ (Int.max (prec, 48), 16))
-      val wpScan = Int.min (28, wp)
+      val vga = #gammaShifts s
+      val d = List.length vga
+      val pair2ShiftOpt : ComplexBall.t option =
+        case vga of
+          [a0, a1] =>
+            if ComplexBall.overlaps (ComplexBall.add 64 (a0, ComplexBall.one), a1) then SOME a0
+            else if ComplexBall.overlaps (ComplexBall.add 64 (a1, ComplexBall.one), a0) then SOME a1
+            else NONE
+        | _ => NONE
+      val isEasyMellin = (d = 1) orelse Option.isSome pair2ShiftOpt
+      val wpScan =
+        if isEasyMellin then Int.min (28, wp)
+        else Int.min (wp, 48)
       val k = #weight s
+      val kHalfRat = Rational.make (IntInf.fromInt k, z2)
       fun makeSpecN (nVal : RealBall.t) : LSeries.spec = {
         an = #an s,
         dualAn = #dualAn s,
@@ -2700,21 +3045,16 @@ struct
       val tMin = ComplexBall.abs wpScan t2Inv
       val maxSpec = makeSpecN (RealBall.fromIntInf nMax)
       val nTermsMax = LSeries.thetaCost wpScan (maxSpec, tMin, 0)
+      val () =
+        if nTermsMax > maxAnTerms then
+          MathError.raiseError (MathError.Budget, "LFun.conductor",
+            "conductor search requires too many Dirichlet coefficients")
+        else ()
       val anVec = #an s wpScan nTermsMax
       val bnVecOpt = Option.map (fn fDual => fDual wpScan nTermsMax) (#dualAn s)
-      val vga = #gammaShifts s
-      val d = List.length vga
-      val pair2ShiftOpt : ComplexBall.t option =
-        case vga of
-          [a0, a1] =>
-            if ComplexBall.overlaps (ComplexBall.add wpScan (a0, ComplexBall.one), a1) then SOME a0
-            else if ComplexBall.overlaps (ComplexBall.add wpScan (a1, ComplexBall.one), a0) then SOME a1
-            else NONE
-        | _ => NONE
-      val mellinData =
-        if d = 1 orelse Option.isSome pair2ShiftOpt then
-          SpecialBall.gammaMellinInvInit wpScan {gammaShifts = [ComplexBall.zero], derivOrder = 0}
-        else SpecialBall.gammaMellinInvInit wpScan {gammaShifts = #gammaShifts s, derivOrder = 0}
+      val mellinDataOpt =
+        if isEasyMellin then NONE
+        else SOME (SpecialBall.gammaMellinInvInit wpScan {gammaShifts = #gammaShifts s, derivOrder = 0})
       fun evalThetaAtN (nBall : RealBall.t, coefsVec : ComplexBall.t vector, t : ComplexBall.t) : ComplexBall.t =
         let
           val isqrtN = RealBall.rsqrt wpScan nBall
@@ -2768,7 +3108,23 @@ struct
                                 ComplexBall.mul2Exp (ComplexBall.mul wpScan (tPow,
                                   ComplexElem.exp wpScan (ComplexBall.neg (ComplexBall.mul wpScan (piC, ComplexBall.sqr wpScan nt)))), z1)
                               end
-                            else SpecialBall.gammaMellinInv wpScan (mellinData, nt)
+                            else
+                              let
+                                val ntRad = Mag.max (RealBall.rad (ComplexBall.re nt), RealBall.rad (ComplexBall.im nt))
+                                val ntMid = ComplexBall.rect (RealBall.fromBigFloat (RealBall.mid (ComplexBall.re nt)),
+                                                              RealBall.fromBigFloat (RealBall.mid (ComplexBall.im nt)))
+                                val kMid = SpecialBall.gammaMellinInv wpScan (Option.valOf mellinDataOpt, ntMid)
+                              in
+                                if Mag.isZero ntRad then kMid
+                                else
+                                  let
+                                    val ntAbs = Real.max (1e~30, RealBall.toReal (ComplexBall.abs 32 ntMid))
+                                    val invArg = Mag.fromReal (Real.max (1.0, 1.0 / ntAbs))
+                                    val lipScale = Mag.mul (Mag.max (Mag.fromInt 16, Mag.mul2Exp (complexMagUpper kMid, z4)), invArg)
+                                  in
+                                    ComplexBall.addError (kMid, Mag.mul (lipScale, ntRad))
+                                  end
+                              end
                         in
                           loop (n + 1, ComplexBall.add wpScan (acc, ComplexBall.mul wpScan (an, kv)))
                         end
@@ -2779,17 +3135,43 @@ struct
         end
       val t1PowK = ComplexBall.powInt wpScan (t1, IntInf.fromInt k)
       val t2PowK = ComplexBall.powInt wpScan (t2, IntInf.fromInt k)
+      val kCB = ComplexBall.fromInt k
       val hasPoles = not (List.null (#poles s))
+      fun hasReflectedPole (p : LSeries.polar_part) : bool =
+        let val dualP = ComplexBall.sub wpScan (kCB, ComplexBall.conj (#pole p)) in
+          List.exists (fn q => ComplexBall.overlaps (#pole q, dualP)) (#poles s)
+        end
+      val allPolesKnown =
+        hasPoles andalso
+        List.all (fn pp => not (List.null (#principalPart pp)) andalso hasReflectedPole pp) (#poles s)
+      val isWrap2Pole =
+        case #poles s of
+          [pp] => not (ComplexBall.overlaps (ComplexBall.mul2Exp (#pole pp, z1), kCB))
+        | _ => false
+      val knownPolarT1 =
+        if allPolesKnown then evalThetaPolarContribLocal (wpScan, #poles s, t1) else ComplexBall.zero
+      val rootScaleOpt =
+        case (#dualAn s, #rootNumber s) of
+          (SOME _, SOME eno) =>
+            if ComplexBall.containsZero eno then NONE else SOME (ComplexBall.abs wpScan eno)
+        | _ => NONE
+      val scanBox = {center = RealBall.fromRational wpScan kHalfRat,
+                     halfWidth = RealBall.zero, tMax = RealBall.zero, derivOrder = 0}
       (* Smooth scalar objective whose roots include the conductor: PARI wrap1 / wrap2 *)
       fun feqScalarAtN (nVal : RealBall.t) : RealBall.t =
-        if not hasPoles then
+        if not hasPoles orelse allPolesKnown then
           let
-            val s0i = evalThetaAtN (nVal, anVec, t1Inv)
+            val s0iRaw = evalThetaAtN (nVal, anVec, t1Inv)
+            val s0i = if allPolesKnown then ComplexBall.sub wpScan (s0iRaw, knownPolarT1) else s0iRaw
             val s0 =
               case bnVecOpt of
                 NONE => ComplexBall.conj (evalThetaAtN (nVal, anVec, ComplexBall.conj t1))
               | SOME bnVec => evalThetaAtN (nVal, bnVec, t1)
-            val denom = ComplexBall.mul wpScan (s0, t1PowK)
+            val denom0 = ComplexBall.mul wpScan (s0, t1PowK)
+            val denom =
+              case rootScaleOpt of
+                SOME sc => ComplexBall.scale wpScan (sc, denom0)
+              | NONE => denom0
           in
             if ComplexBall.containsZero denom orelse ComplexBall.containsZero s0i then
               RealBall.fromInt 100
@@ -2833,29 +3215,25 @@ struct
                   val den = ComplexBall.sub wpScan (ComplexBall.mul wpScan (p2Term, f11), ComplexBall.mul wpScan (p1Term, f12))
                 in
                   if ComplexBall.overlaps (twoBe, kCB) orelse ComplexBall.containsZero den orelse ComplexBall.containsZero num then
-                    RealBall.fromInt (LSeries.checkFeq wpScan (
-                      LSeries.init wpScan (makeSpecN nVal, {center = RealBall.fromRational wpScan (Rational.make (z1, z2)),
-                                                            halfWidth = RealBall.zero, tMax = RealBall.zero, derivOrder = 0}), NONE))
+                    RealBall.fromInt 100
                   else
                     RealElem.ln wpScan (ComplexBall.abs wpScan (ComplexBall.divide wpScan (num, den)))
                 end
             | _ =>
-                RealBall.fromInt (LSeries.checkFeq wpScan (
-                  LSeries.init wpScan (makeSpecN nVal, {center = RealBall.fromRational wpScan (Rational.make (z1, z2)),
-                                                        halfWidth = RealBall.zero, tMax = RealBall.zero, derivOrder = 0}), NONE))
+                RealBall.fromInt (LSeries.checkFeq wpScan (LSeries.init wpScan (makeSpecN nVal, scanBox), NONE))
           end
       fun verifyInteger (cand : IntInf.int) : int =
         let
           val specC = makeSpecN (RealBall.fromIntInf cand)
-          val box = {center = RealBall.fromRational prec (Rational.make (z1, z2)),
+          val box = {center = RealBall.fromRational prec kHalfRat,
                      halfWidth = RealBall.zero, tMax = RealBall.zero, derivOrder = 0}
           val h = LSeries.init prec (specC, box)
         in
           LSeries.checkFeq prec (h, NONE)
         end
     in
-      if IntInf.<= (IntInf.- (nMax, nMin), IntInf.fromInt 250) then
-        if not hasPoles then
+      if isSmallRange then
+        if not hasPoles orelse allPolesKnown orelse isWrap2Pole then
           let
             fun scan (nCur, best) =
               if IntInf.> (nCur, nMax) then best
@@ -2864,9 +3242,11 @@ struct
                   val res = RealBall.abs (feqScalarAtN (RealBall.fromIntInf nCur))
                   val resReal = RealBall.toReal res
                   val nextBest =
-                    case best of
-                      NONE => SOME (nCur, resReal)
-                    | SOME (_, bestVal) => if resReal < bestVal then SOME (nCur, resReal) else best
+                    if not (Real.isFinite resReal) then best
+                    else
+                      case best of
+                        NONE => SOME (nCur, resReal)
+                      | SOME (_, bestVal) => if resReal < bestVal then SOME (nCur, resReal) else best
                 in
                   scan (IntInf.+ (nCur, z1), nextBest)
                 end
@@ -2880,13 +3260,11 @@ struct
           end
         else
           let
-            val boxScan = {center = RealBall.fromRational wpScan (Rational.make (z1, z2)),
-                           halfWidth = RealBall.zero, tMax = RealBall.zero, derivOrder = 0}
             fun scanP (nCur, best) =
               if IntInf.> (nCur, nMax) then best
               else
                 let
-                  val hC = LSeries.init wpScan (makeSpecN (RealBall.fromIntInf nCur), boxScan)
+                  val hC = LSeries.init wpScan (makeSpecN (RealBall.fromIntInf nCur), scanBox)
                   val errB = LSeries.checkFeq wpScan (hC, NONE)
                   val nextBest =
                     case best of
@@ -2907,7 +3285,7 @@ struct
         (* Root-finding scan over [nMin, nMax] at wpScan *)
         let
           val nMinR = Real.fromInt (IntInf.toInt nMin)
-          val nMaxR = Real.fromInt (IntInf.toInt (IntInf.min (nMax, IntInf.fromInt 1000000)))
+          val nMaxR = Real.fromInt (IntInf.toInt nMax)
           fun stepNext cur =
             let val nx = Real.max (cur + 0.8, cur * 1.15)
             in if nx > nMaxR then nMaxR else nx end
@@ -2918,8 +3296,9 @@ struct
             else acc
           fun collectCands (x0, f0, acc) =
             let
+              val f0R = RealBall.toReal f0
               val acc0 =
-                if Real.abs (RealBall.toReal f0) < 0.05 then
+                if Real.isFinite f0R andalso Real.abs f0R < 0.05 then
                   addCand (IntInf.fromInt (Real.round x0), acc)
                 else acc
             in
@@ -2934,10 +3313,25 @@ struct
                        (RealBall.isNegative f0 andalso RealBall.isPositive f1) then
                       let
                         val x0B = RealBall.fromBigFloat (BigFloat.fromRealExact x0)
-                        val {value = r, ...} = BallAnalysis.solveReal wpScan (fBall, x0B, x1B)
+                        val rOpt =
+                          (SOME (#value (BallAnalysis.solveReal wpScan (fBall, x0B, x1B)))
+                           handle MathError.Error _ => NONE)
                       in
-                        case RealBall.roundInt r of
-                          SOME nCand => addCand (nCand, acc0)
+                        case rOpt of
+                          SOME r =>
+                            (case RealBall.roundInt r of
+                               SOME nCand => addCand (nCand, acc0)
+                             | NONE =>
+                                 let
+                                   val acc1 =
+                                     case RealBall.floor r of
+                                       SOME fl => addCand (fl, acc0)
+                                     | NONE => acc0
+                                 in
+                                   case RealBall.ceil r of
+                                     SOME cl => addCand (cl, acc1)
+                                   | NONE => acc1
+                                 end)
                         | NONE => acc0
                       end
                     else acc0
@@ -2980,8 +3374,10 @@ struct
           let
             val f = ZnStar.modulus gPrim
             val imAbs = RealBall.toReal (RealBall.abs (ComplexBall.im s))
+            val distFrom1 = RealBall.toReal (ComplexBall.abs 64 (ComplexBall.sub 64 (s, ComplexBall.one)))
+            val nearOne = ComplexBall.overlaps (s, ComplexBall.one) orelse distFrom1 < 0.25
           in
-            if IntInf.<= (f, IntInf.fromInt 120) andalso imAbs <= 200.0 then
+            if not nearOne andalso IntInf.<= (f, IntInf.fromInt 120) andalso imAbs <= 200.0 then
               let
                 val wp = Int.min (BigFloat.maxPrecBits, prec + 48)
                 val fInt = IntInf.toInt f
@@ -2990,10 +3386,7 @@ struct
                 val ord = ZnStar.charOrder (gPrim, chiPrim)
                 val ordInt = IntInf.toInt ord
                 val rootsU = Vector.tabulate (ordInt, fn j =>
-                  if j = 0 then ComplexBall.one
-                  else
-                    let val ang = RealBall.mul wp (twoPi, RealBall.fromRational wp (Rational.make (IntInf.fromInt j, ord)))
-                    in ComplexElem.exp wp (ComplexBall.rect (RealBall.zero, ang)) end)
+                  rootOfUnityRat (wp, twoPi, Rational.make (IntInf.fromInt j, ord)))
                 fun sumA (a, acc) =
                   if a >= fInt then acc
                   else if gcdInf (IntInf.fromInt a, f) <> z1 then sumA (a + 1, acc)
@@ -3117,34 +3510,19 @@ struct
           | f0 :: _ =>
               let
                 val (mp, _) = ModForm.params f0
-                val nTerms = Int.max (24, #level mp * 3 + 12)
-                val lAn = an 96 (l, nTerms)
-                val tol = Mag.from2Exp (IntInf.fromInt ~36)
-                fun approxZero z = Mag.compare (complexMagUpper z, tol) <> GREATER
-                fun matchesForm (f : ModForm.form) : bool =
+              in
+                if not (Rational.isZero (Rational.- (#weight mp, Rational.fromInt (#weight spec)))) then
+                  NONE
+                else
                   let
-                    val (_, fPoly) = ModForm.params f
-                    val degF = IntPoly.degree fPoly
-                    val cs = ModForm.coefs (f, nTerms, NONE)
-                  in
-                    if degF <= 1 then
+                    val sturmN = ModForm.sturm (mp, ModForm.FullSpace) + 4
+                    val nTerms = Int.max (24, Int.max (#level mp * 3 + 12, sturmN))
+                    val lAn = an 96 (l, nTerms)
+                    val tol = Mag.from2Exp (IntInf.fromInt ~36)
+                    fun approxZero z = Mag.compare (complexMagUpper z, tol) <> GREATER
+                    fun matchesForm (f : ModForm.form) : bool =
                       let
-                        val embs = ModForm.embed 96 (f, NONE)
-                        val r0 = Vector.sub (embs, 0)
-                        fun chk i =
-                          if i >= nTerms then true
-                          else
-                            let
-                              val fi = evalRatPolyAtC (96, Vector.sub (cs, i + 1), r0)
-                              val diff = ComplexBall.sub 96 (fi, Vector.sub (lAn, i))
-                            in
-                              approxZero diff andalso chk (i + 1)
-                            end
-                      in
-                        chk 0
-                      end
-                    else
-                      let
+                        val cs = ModForm.coefs (f, nTerms, NONE)
                         val embs = ModForm.embed 96 (f, NONE)
                         fun tryEmb idx =
                           if idx >= Vector.length embs then false
@@ -3166,60 +3544,94 @@ struct
                       in
                         tryEmb 0
                       end
-                  end
-              in
-                case List.find matchesForm eigs of
-                  SOME f => SOME f
-                | NONE =>
-                    (* Try general linear combination in basis bForms *)
-                    let
-                      val dimB = List.length bForms
-                    in
-                      if dimB = 0 then NONE
-                      else
+                  in
+                    case List.find matchesForm eigs of
+                      SOME f => SOME f
+                    | NONE =>
+                        (* Try general linear combination in basis bForms *)
                         let
-                          val checkN = Int.max (dimB + 12, nTerms)
-                          val lAn2 = an 96 (l, checkN)
-                          val csList = List.map (fn bf => ModForm.coefs (bf, checkN, NONE)) bForms
-                          val mat = BallLinAlg.complexFromLists (List.tabulate (dimB, fn r =>
-                            let val csr = List.nth (csList, r) in
-                              List.tabulate (dimB, fn c =>
-                                ComplexBall.fromRational 96 (RatPoly.coeff (Vector.sub (csr, c + 1), 0)))
-                            end))
-                          val rhs = BallLinAlg.complexFromLists (List.tabulate (dimB, fn r =>
-                            [Vector.sub (lAn2, r)]))
-                          val matT = BallLinAlg.complexTranspose mat
+                          val dimB = List.length bForms
                         in
-                          case BallLinAlg.complexSolve 96 (matT, rhs) of
-                            NONE => NONE
-                          | SOME sol =>
-                              let
-                                val cVec = Vector.tabulate (dimB, fn i => BallLinAlg.complexSub (sol, i, 0))
-                                val allReal = Vector.foldl (fn (z, ok) =>
-                                  ok andalso Mag.compare (realMagUpper (ComplexBall.im z), tol) <> GREATER) true cVec
-                              in
-                                if not allReal then NONE
+                          if dimB = 0 then NONE
+                          else
+                            let
+                              val checkN = Int.max (dimB + 12, nTerms)
+                              val lAn2 = an 96 (l, checkN)
+                              val csVec = Vector.fromList (List.map (fn bf => ModForm.coefs (bf, checkN, NONE)) bForms)
+                              (* Select dimB linearly independent Fourier coefficient rows via exact rational elimination *)
+                              fun selectPivotRows (rIdx : int, pivots : (int * Rational.t vector) list, chosen : int list) : int list option =
+                                if List.length chosen = dimB then SOME (List.rev chosen)
+                                else if rIdx >= checkN then NONE
                                 else
                                   let
-                                    val cRats = List.tabulate (dimB, fn i =>
-                                      BallAnalysis.bestAppr (RealBall.add 96 (ComplexBall.re (Vector.sub (cVec, i)), RealBall.zero),
-                                                           IntInf.fromInt 100000))
-                                    val candF = ModForm.linear (bForms, cRats)
-                                    val candCs = ModForm.coefs (candF, checkN, NONE)
-                                    fun chk i =
-                                      if i >= checkN then true
-                                      else
-                                        let
-                                          val fv = ComplexBall.fromRational 96 (RatPoly.coeff (Vector.sub (candCs, i + 1), 0))
-                                        in
-                                          approxZero (ComplexBall.sub 96 (fv, Vector.sub (lAn2, i))) andalso chk (i + 1)
-                                        end
+                                    val row0 = Vector.tabulate (dimB, fn c =>
+                                      RatPoly.coeff (Vector.sub (Vector.sub (csVec, c), rIdx + 1), 0))
+                                    val reduced = List.foldl (fn ((pCol, pRow), cur) =>
+                                      let val fac = Vector.sub (cur, pCol) in
+                                        if Rational.isZero fac then cur
+                                        else Vector.tabulate (dimB, fn j =>
+                                          Rational.- (Vector.sub (cur, j), Rational.* (fac, Vector.sub (pRow, j))))
+                                      end) row0 pivots
+                                    fun findNonZero j =
+                                      if j >= dimB then NONE
+                                      else if not (Rational.isZero (Vector.sub (reduced, j))) then SOME j
+                                      else findNonZero (j + 1)
                                   in
-                                    if chk 0 then SOME candF else NONE
+                                    case findNonZero 0 of
+                                      NONE => selectPivotRows (rIdx + 1, pivots, chosen)
+                                    | SOME pCol =>
+                                        let
+                                          val pivVal = Vector.sub (reduced, pCol)
+                                          val normRow = Vector.tabulate (dimB, fn j =>
+                                            Rational./ (Vector.sub (reduced, j), pivVal))
+                                        in
+                                          selectPivotRows (rIdx + 1, pivots @ [(pCol, normRow)], rIdx :: chosen)
+                                        end
                                   end
-                              end
+                            in
+                              case selectPivotRows (0, [], []) of
+                                NONE => NONE
+                              | SOME pivRows =>
+                                  let
+                                    val matT = BallLinAlg.complexFromLists (List.map (fn rIdx =>
+                                      List.tabulate (dimB, fn c =>
+                                        ComplexBall.fromRational 96 (RatPoly.coeff (Vector.sub (Vector.sub (csVec, c), rIdx + 1), 0))))
+                                      pivRows)
+                                    val rhs = BallLinAlg.complexFromLists (List.map (fn rIdx =>
+                                      [Vector.sub (lAn2, rIdx)]) pivRows)
+                                  in
+                                    case BallLinAlg.complexSolve 96 (matT, rhs) of
+                                      NONE => NONE
+                                    | SOME sol =>
+                                        let
+                                          val cVec = Vector.tabulate (dimB, fn i => BallLinAlg.complexSub (sol, i, 0))
+                                          val allReal = Vector.foldl (fn (z, ok) =>
+                                            ok andalso Mag.compare (realMagUpper (ComplexBall.im z), tol) <> GREATER) true cVec
+                                        in
+                                          if not allReal then NONE
+                                          else
+                                            let
+                                              val cRats = List.tabulate (dimB, fn i =>
+                                                BallAnalysis.bestAppr (RealBall.add 96 (ComplexBall.re (Vector.sub (cVec, i)), RealBall.zero),
+                                                                     IntInf.fromInt 100000))
+                                              val candF = ModForm.linear (bForms, cRats)
+                                              val candCs = ModForm.coefs (candF, checkN, NONE)
+                                              fun chk i =
+                                                if i >= checkN then true
+                                                else
+                                                  let
+                                                    val fv = ComplexBall.fromRational 96 (RatPoly.coeff (Vector.sub (candCs, i + 1), 0))
+                                                  in
+                                                    approxZero (ComplexBall.sub 96 (fv, Vector.sub (lAn2, i))) andalso chk (i + 1)
+                                                  end
+                                            in
+                                              if chk 0 then SOME candF else NONE
+                                            end
+                                        end
+                                  end
+                            end
                         end
-                    end
+                  end
               end
         end
     end

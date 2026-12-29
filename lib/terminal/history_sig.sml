@@ -31,9 +31,10 @@ sig
      that is set. *)
   val defaultFileFor : string -> string option
 
-  (* `load {file, limit}` is the history of `file`, its last `limit`
-     entries; an empty one when the file does not exist yet, and one that
-     is not kept when `file` is `NONE`. *)
+  (* `load {file, limit}` loads the last `limit` entries from `file`, or an
+     empty history when `file` is absent or `NONE`.
+
+     Non-positive `limit` values are clamped to `0`. *)
   val load : {file : string option, limit : int} -> history
 
   (* `entries h` is the entries of `h`, the oldest first. *)

@@ -32,7 +32,17 @@ struct
      expectSer ("NUL in text", fn () => XmlBuild.txt "a\000b");
      expectSer ("invalid xml:id", fn () => XmlBuild.xmlId "123bad");
      expectSer ("xmlns prefix", fn () => XmlBuild.xmlnsPrefix ("xmlns", "urn:x"));
-     expectSer ("dup attr", fn () => XmlBuild.el "a" [XmlBuild.attr ("x", "1"), XmlBuild.attr ("x", "2")] []))
+     expectSer ("dup attr", fn () => XmlBuild.el "a" [XmlBuild.attr ("x", "1"), XmlBuild.attr ("x", "2")] []);
+     expectSer ("dup default xmlns", fn () => XmlBuild.el "a" [XmlBuild.xmlns "urn:1", XmlBuild.xmlns "urn:2"] []);
+     expectSer ("dup prefixed xmlns", fn () => XmlBuild.el "a" [XmlBuild.xmlnsPrefix ("p", "urn:1"), XmlBuild.xmlnsPrefix ("p", "urn:2")] []);
+     expectSer ("dup raw prefixed attr", fn () =>
+       XmlBuild.el "a"
+         [XmlBuild.attrQ ({uri = SOME "urn:1", prefix = SOME "p", localName = "x"}, "1"),
+          XmlBuild.attrQ ({uri = SOME "urn:2", prefix = SOME "p", localName = "x"}, "2")] []);
+     expectSer ("attrQ xmlns prefix", fn () =>
+       XmlBuild.attrQ ({uri = SOME "urn:1", prefix = SOME "xmlns", localName = "p"}, "v"));
+     expectSer ("C0 control in comment", fn () => XmlBuild.comment "bad\001c");
+     expectSer ("C0 control in PI", fn () => XmlBuild.pi ("ok", "bad\001pi")))
 
   val tests =
     Test.describe "xml/combinators"

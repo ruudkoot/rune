@@ -74,6 +74,7 @@ struct
         contentType : string option,
         expandText : bool,
         encoding : string option,
+        excludeInlinePrefixes : string option,
         nodes : Xml.node list,
         nsCtx : (string * string) list,
         baseUri : string option

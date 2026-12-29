@@ -1194,52 +1194,67 @@ struct
                                     let
                                       val s2 = Real.max (0.0, vOld * #c1 hp + #c2 hp)
                                       val psi = s2 / (m * m)
-                                      val aM = #aMart hp
-                                      val (vn, k0Star) =
-                                        if psi <= 1.5 then
-                                          let
-                                            val invPsi2 = 2.0 / psi
-                                            val b2 = Real.max (0.0, invPsi2 - 1.0 + Math.sqrt (invPsi2 * Real.max (0.0, invPsi2 - 1.0)))
-                                            val bVal = Math.sqrt b2
-                                            val aQe = m / (1.0 + b2)
-                                            val vSample = aQe * (bVal + zV) * (bVal + zV)
-                                            val den = 1.0 - 2.0 * aM * aQe
-                                            val k0 =
-                                              if den > 0.01 then
-                                                ~(aM * aQe * b2 / den) + 0.5 * Math.ln den
-                                                - (#k1 hp + 0.5 * #k3 hp) * vOld
-                                              else #k0Raw hp
-                                          in
-                                            (vSample, k0)
-                                          end
-                                        else
-                                          let
-                                            val pQe = (psi - 1.0) / (psi + 1.0)
-                                            val oneMinusP = 2.0 / (psi + 1.0)
-                                            val betaQe = oneMinusP / m
-                                            val oneMinusU = Dist.sf stdNormal zV
-                                            val vSample =
-                                              if oneMinusU >= oneMinusP then 0.0
-                                              else ~(Math.ln (Real.max (1.0e~300, oneMinusU / oneMinusP))) / betaQe
-                                            val k0 =
-                                              if aM < 0.99 * betaQe then
-                                                let
-                                                  val mgf = pQe + betaQe * oneMinusP / (betaQe - aM)
-                                                in
-                                                  if mgf > 1.0e~15 then
-                                                    ~(Math.ln mgf) - (#k1 hp + 0.5 * #k3 hp) * vOld
-                                                  else #k0Raw hp
-                                                end
-                                              else #k0Raw hp
-                                          in
-                                            (vSample, k0)
-                                          end
-                                      val varPerp = Real.max (0.0, #k3 hp * vOld + #k4 hp * vn)
-                                      val qAdj =
-                                        if ccyIdx = 0 then 0.0
-                                        else ~(#rhoEqFx st * Math.sqrt (Real.max (0.0, 0.5 * (vOld + vn))) * #sigFx ed * dt)
                                     in
-                                      (vn, k0Star + #k1 hp * vOld + #k2 hp * vn + Math.sqrt varPerp * zEq + qAdj)
+                                      if psi <= 1.0e~12 then
+                                        let
+                                          val vn = m
+                                          val vBar = 0.5 * (vOld + vn)
+                                          val dw = Real.max (0.0, vBar * dt)
+                                          val qAdj =
+                                            if ccyIdx = 0 then 0.0
+                                            else ~(#rhoEqFx st * Math.sqrt (Real.max (0.0, vBar)) * #sigFx ed * dt)
+                                        in
+                                          (vn, qAdj - 0.5 * dw + Math.sqrt dw * zEq)
+                                        end
+                                      else
+                                        let
+                                          val aM = #aMart hp
+                                          val (vn, k0Star) =
+                                            if psi <= 1.5 then
+                                              let
+                                                val invPsi2 = 2.0 / psi
+                                                val b2 = Real.max (0.0, invPsi2 - 1.0 + Math.sqrt (invPsi2 * Real.max (0.0, invPsi2 - 1.0)))
+                                                val bVal = Math.sqrt b2
+                                                val aQe = m / (1.0 + b2)
+                                                val vSample = aQe * (bVal + zV) * (bVal + zV)
+                                                val den = 1.0 - 2.0 * aM * aQe
+                                                val k0 =
+                                                  if den > 0.01 then
+                                                    ~(aM * aQe * b2 / den) + 0.5 * Math.ln den
+                                                    - (#k1 hp + 0.5 * #k3 hp) * vOld
+                                                  else #k0Raw hp
+                                              in
+                                                (vSample, k0)
+                                              end
+                                            else
+                                              let
+                                                val pQe = (psi - 1.0) / (psi + 1.0)
+                                                val oneMinusP = 2.0 / (psi + 1.0)
+                                                val betaQe = oneMinusP / m
+                                                val oneMinusU = Dist.sf stdNormal zV
+                                                val vSample =
+                                                  if oneMinusU >= oneMinusP then 0.0
+                                                  else ~(Math.ln (Real.max (1.0e~300, oneMinusU / oneMinusP))) / betaQe
+                                                val k0 =
+                                                  if aM < 0.99 * betaQe then
+                                                    let
+                                                      val mgf = pQe + betaQe * oneMinusP / (betaQe - aM)
+                                                    in
+                                                      if mgf > 1.0e~15 then
+                                                        ~(Math.ln mgf) - (#k1 hp + 0.5 * #k3 hp) * vOld
+                                                      else #k0Raw hp
+                                                    end
+                                                  else #k0Raw hp
+                                              in
+                                                (vSample, k0)
+                                              end
+                                          val varPerp = Real.max (0.0, #k3 hp * vOld + #k4 hp * vn)
+                                          val qAdj =
+                                            if ccyIdx = 0 then 0.0
+                                            else ~(#rhoEqFx st * Math.sqrt (varPerp * dt) * #sigFx ed)
+                                        in
+                                          (vn, k0Star + #k1 hp * vOld + #k2 hp * vn + Math.sqrt varPerp * zEq + qAdj)
+                                        end
                                     end
                               in
                                 Array.update (vArr, p, vNew);
@@ -1605,7 +1620,7 @@ struct
 
   (* ---- Longstaff-Schwartz (LSM) Orthogonal Hermite Polynomial QR Regression ---- *)
 
-  (* Normalized probabilists' Hermite polynomials He_j(u) / sqrt(j!) for j = 1..6. *)
+  (* Normalized probabilists' Hermite polynomials He_j(u) / sqrt(j!) for arbitrary j >= 1. *)
   fun hermiteScaled (deg : int, u : real) : real =
     case deg of
       1 => u
@@ -1620,7 +1635,22 @@ struct
     | 6 =>
         let val u2 = u * u
         in (u2 * (u2 * (u2 - 15.0) + 45.0) - 15.0) * 0.03726779962499649 end
-    | _ => 1.0
+    | _ =>
+        if deg <= 0 then 1.0
+        else
+          let
+            fun step (k, hPrev2, hPrev1) =
+              if k > deg then hPrev1
+              else
+                let
+                  val rk = Real.fromInt k
+                  val hk = (u * hPrev1 - Math.sqrt (rk - 1.0) * hPrev2) / Math.sqrt rk
+                in
+                  step (k + 1, hPrev1, hk)
+                end
+          in
+            step (2, 1.0, u)
+          end
 
   (* Fit conditional expectation E[y | F_{t_k}] on subset `fitIdxs` (length mFit)
      and evaluate predictions for every path in `evalIdxs` (length mEval),
@@ -2166,7 +2196,23 @@ struct
         | Contract.EquitySpotObs ticker => Market.requireFixing (fixings, ticker, dPast)
         | Contract.FxRateObs (b, q) =>
             if b = q then 1.0
-            else Market.requireFixing (fixings, Money.currencyCode b ^ "/" ^ Money.currencyCode q, dPast)
+            else
+              let
+                val dirId = Money.currencyCode b ^ "/" ^ Money.currencyCode q
+              in
+                case Market.lookupFixing (fixings, dirId, dPast) of
+                  SOME v => v
+                | NONE =>
+                    let
+                      val invId = Money.currencyCode q ^ "/" ^ Money.currencyCode b
+                    in
+                      case Market.lookupFixing (fixings, invId, dPast) of
+                        SOME v =>
+                          if v > 0.0 then 1.0 / v
+                          else fail (whereName, "non-positive inverse FX fixing for " ^ invId)
+                      | NONE => Market.requireFixing (fixings, dirId, dPast)
+                    end
+              end
         | Contract.FixingObs {indexId, date} => Market.requireFixing (fixings, indexId, date)
         | Contract.NegObs a => ~(evalObsPast (a, dPast, p))
         | Contract.AbsObs a => Real.abs (evalObsPast (a, dPast, p))
@@ -2720,10 +2766,12 @@ struct
               go 0
             end
 
+      val startsAtAsOf = Vector.sub (#dates cube, 0) = #asOf cube
+
       (* Walk backward from numSteps - 1 down to 0 computing clean MtM in reportingCurrency. *)
       fun walkBack k =
         if k < 0 then ()
-        else if k = 0 then
+        else if k = 0 andalso startsAtAsOf then
           let
             val () = addStepIntoFut 0
             val fx0 = fxSpotAt cube {base = pivotCcy, quote = reportingCurrency, stepIdx = 0, pathIdx = 0}
@@ -2908,9 +2956,8 @@ struct
       val numPaths = #numPaths cube
       val sched = evaluateContractToSchedule (whereName, cube, market, fixings, #lsmPolynomialDegree (#model cfg), contract)
       val totalDefl = sumScheduleFrom (sched, 0, numSteps, numPaths)
-      val pivotNum = #numeraire (Vector.sub (#ccyVec cube, 0))
       val pivotCcy = #pivotCcy cube
-      val scale0 = Array.sub (pivotNum, 0) * fxSpotAt cube {base = pivotCcy, quote = reportingCurrency, stepIdx = 0, pathIdx = 0}
+      val scale0 = if pivotCcy = reportingCurrency then 1.0 else Market.fxSpot (market, pivotCcy, reportingCurrency)
       val vals : real Array.array = Array.tabulate (numPaths, fn p => Array.sub (totalDefl, p) * scale0)
 
       fun sumArr (i, acc) =

@@ -100,9 +100,36 @@ struct
       }
     end
 
-  (* Compute local terrain partial derivatives (dz/dx_east, dz/dy_north) at valid cell (c, r) *)
+  type grad_xform = {
+    m00 : real, m01 : real,
+    m10 : real, m11 : real
+  }
+
+  fun precomputeGradTransform (gt : GR.geotransform) : grad_xform =
+    let
+      val _ = ignore (GR.worldToPixel gt (0.0, 0.0))
+      val a = #pixelWidth gt
+      val b = #rotX gt
+      val c = #rotY gt
+      val d = #pixelHeight gt
+    in
+      if Real.== (b, 0.0) andalso Real.== (c, 0.0) then
+        if Real.== (a, 0.0) orelse Real.== (d, 0.0) then
+          E.fail (E.InvalidGeometry, "DEM pixel spacing must be positive")
+        else
+          {m00 = 1.0 / a, m01 = 0.0, m10 = 0.0, m11 = 1.0 / d}
+      else
+        let val det = a * d - b * c in
+          if not (isFiniteReal det) orelse Real.abs det <= 1.0e~30 then
+            E.fail (E.InvalidGeometry, "DEM geotransform is singular")
+          else
+            {m00 = d / det, m01 = ~c / det, m10 = ~b / det, m11 = a / det}
+        end
+    end
+
+  (* Compute local terrain partial derivatives (dz/dX_east, dz/dY_north) via J^{-T} *)
   fun cellGradient (w : int, h : int, vals : real array, valid : bool array,
-                    gt : GR.geotransform, method : slope_method, zScale : real,
+                    gxform : grad_xform, method : slope_method, zScale : real,
                     c : int, r : int) : real * real =
     let
       val zc = Array.sub (vals, r * w + c)
@@ -112,10 +139,7 @@ struct
           let val idx = rr * w + cc in
             if Array.sub (valid, idx) then Array.sub (vals, idx) else zc
           end
-      val dx = Math.sqrt (#pixelWidth gt * #pixelWidth gt + #rotY gt * #rotY gt)
-      val dy = Math.sqrt (#rotX gt * #rotX gt + #pixelHeight gt * #pixelHeight gt)
-      val yNorthSign = if #pixelHeight gt <= 0.0 then 1.0 else ~1.0
-      val (dzdx, dzdy) =
+      val (dzdCol, dzdRow) =
         case method of
           Horn =>
             let
@@ -127,10 +151,10 @@ struct
               val zSW = zAt (c - 1, r + 1)
               val zS  = zAt (c,     r + 1)
               val zSE = zAt (c + 1, r + 1)
-              val gx = ((zNE + 2.0 * zE + zSE) - (zNW + 2.0 * zW + zSW)) * zScale / (8.0 * dx)
-              val gy = ((zNW + 2.0 * zN + zNE) - (zSW + 2.0 * zS + zSE)) * zScale * yNorthSign / (8.0 * dy)
+              val s8 = 0.125 * zScale
             in
-              (gx, gy)
+              (((zNE + 2.0 * zE + zSE) - (zNW + 2.0 * zW + zSW)) * s8,
+               ((zSW + 2.0 * zS + zSE) - (zNW + 2.0 * zN + zNE)) * s8)
             end
         | ZevenbergenThorne =>
             let
@@ -138,13 +162,13 @@ struct
               val zS = zAt (c, r + 1)
               val zW = zAt (c - 1, r)
               val zE = zAt (c + 1, r)
-              val gx = (zE - zW) * zScale / (2.0 * dx)
-              val gy = (zN - zS) * zScale * yNorthSign / (2.0 * dy)
+              val s2 = 0.5 * zScale
             in
-              (gx, gy)
+              ((zE - zW) * s2, (zS - zN) * s2)
             end
     in
-      (dzdx, dzdy)
+      (#m00 gxform * dzdCol + #m01 gxform * dzdRow,
+       #m10 gxform * dzdCol + #m11 gxform * dzdRow)
     end
 
   fun checkSpacing (gt : GR.geotransform) : unit =
@@ -164,7 +188,7 @@ struct
     else
       let
         val gt = GR.geotransform dem
-        val _ = checkSpacing gt
+        val gxform = precomputeGradTransform gt
         val (w, h, vals, valid, outNd) = extractDem (dem, band)
         val out = Array.array (w * h, outNd)
         val radToDeg = 180.0 / Math.pi
@@ -172,13 +196,14 @@ struct
           if r >= h then ()
           else
             let
+              val rowOff = r * w
               fun cLoop c =
                 if c >= w then ()
                 else
-                  let val idx = r * w + c in
+                  let val idx = rowOff + c in
                     if Array.sub (valid, idx) then
                       let
-                        val (gx, gy) = cellGradient (w, h, vals, valid, gt, method, zFactor, c, r)
+                        val (gx, gy) = cellGradient (w, h, vals, valid, gxform, method, zFactor, c, r)
                         val mag = Math.sqrt (gx * gx + gy * gy)
                         val v =
                           case unit of
@@ -206,7 +231,7 @@ struct
     else
       let
         val gt = GR.geotransform dem
-        val _ = checkSpacing gt
+        val gxform = precomputeGradTransform gt
         val (w, h, vals, valid, outNd) = extractDem (dem, band)
         val out = Array.array (w * h, outNd)
         val radToDeg = 180.0 / Math.pi
@@ -214,13 +239,14 @@ struct
           if r >= h then ()
           else
             let
+              val rowOff = r * w
               fun cLoop c =
                 if c >= w then ()
                 else
-                  let val idx = r * w + c in
+                  let val idx = rowOff + c in
                     if Array.sub (valid, idx) then
                       let
-                        val (gx, gy) = cellGradient (w, h, vals, valid, gt, method, zFactor, c, r)
+                        val (gx, gy) = cellGradient (w, h, vals, valid, gxform, method, 1.0, c, r)
                         val magSq = gx * gx + gy * gy
                       in
                         if magSq < 1.0e~24 then
@@ -246,7 +272,7 @@ struct
       end
 
   fun hillshadeForDir (w : int, h : int, vals : real array, valid : bool array,
-                       gt : GR.geotransform, zScale : real,
+                       gxform : grad_xform, zScale : real,
                        azDeg : real, altDeg : real, outNd : real) : real array =
     let
       val degToRad = Math.pi / 180.0
@@ -261,13 +287,14 @@ struct
         if r >= h then ()
         else
           let
+            val rowOff = r * w
             fun cLoop c =
               if c >= w then ()
               else
-                let val idx = r * w + c in
+                let val idx = rowOff + c in
                   if Array.sub (valid, idx) then
                     let
-                      val (gx, gy) = cellGradient (w, h, vals, valid, gt, Horn, zScale, c, r)
+                      val (gx, gy) = cellGradient (w, h, vals, valid, gxform, Horn, zScale, c, r)
                       val norm = Math.sqrt (1.0 + gx * gx + gy * gy)
                       val dot = ((~gx) * sunE + (~gy) * sunN + sinAlt) / norm
                       val shade = 255.0 * Real.max (0.0, Real.min (1.0, dot))
@@ -295,9 +322,9 @@ struct
     else
       let
         val gt = GR.geotransform dem
-        val _ = checkSpacing gt
+        val gxform = precomputeGradTransform gt
         val (w, h, vals, valid, outNd) = extractDem (dem, band)
-        val out = hillshadeForDir (w, h, vals, valid, gt, zFactor / scale, azimuthDeg, altitudeDeg, outNd)
+        val out = hillshadeForDir (w, h, vals, valid, gxform, zFactor / scale, azimuthDeg, altitudeDeg, outNd)
       in
         makeFloatRaster (dem, outNd, out)
       end
@@ -310,33 +337,57 @@ struct
     else
       let
         val gt = GR.geotransform dem
-        val _ = checkSpacing gt
+        val gxform = precomputeGradTransform gt
         val (w, h, vals, valid, outNd) = extractDem (dem, band)
         val zScale = zFactor / scale
-        val h1 = hillshadeForDir (w, h, vals, valid, gt, zScale, 225.0, altitudeDeg, outNd)
-        val h2 = hillshadeForDir (w, h, vals, valid, gt, zScale, 270.0, altitudeDeg, outNd)
-        val h3 = hillshadeForDir (w, h, vals, valid, gt, zScale, 315.0, altitudeDeg, outNd)
-        val h4 = hillshadeForDir (w, h, vals, valid, gt, zScale, 360.0, altitudeDeg, outNd)
-        val npix = w * h
-        val out = Array.array (npix, outNd)
-        fun loop i =
-          if i >= npix then ()
+        val degToRad = Math.pi / 180.0
+        val altRad = altitudeDeg * degToRad
+        val cosAlt = Math.cos altRad
+        val sinAlt = Math.sin altRad
+        fun sunVec azDeg =
+          let val a = azDeg * degToRad in (Math.sin a * cosAlt, Math.cos a * cosAlt) end
+        val (s1E, s1N) = sunVec 225.0
+        val (s2E, s2N) = sunVec 270.0
+        val (s3E, s3N) = sunVec 315.0
+        val (s4E, s4N) = sunVec 360.0
+        val out = Array.array (w * h, outNd)
+        fun clamp01 x = if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
+        fun rLoop r =
+          if r >= h then ()
           else
-            (if Array.sub (valid, i) then
-               let
-                 val v = 0.25 * (Array.sub (h1, i) + Array.sub (h2, i)
-                                 + Array.sub (h3, i) + Array.sub (h4, i))
-               in
-                 Array.update (out, i, v)
-               end
-             else ();
-             loop (i + 1))
-        val _ = loop 0
+            let
+              val rowOff = r * w
+              fun cLoop c =
+                if c >= w then ()
+                else
+                  let val idx = rowOff + c in
+                    if Array.sub (valid, idx) then
+                      let
+                        val (gx, gy) = cellGradient (w, h, vals, valid, gxform, Horn, zScale, c, r)
+                        val invNorm = 1.0 / Math.sqrt (1.0 + gx * gx + gy * gy)
+                        val nx = ~gx
+                        val ny = ~gy
+                        val d1 = clamp01 ((nx * s1E + ny * s1N + sinAlt) * invNorm)
+                        val d2 = clamp01 ((nx * s2E + ny * s2N + sinAlt) * invNorm)
+                        val d3 = clamp01 ((nx * s3E + ny * s3N + sinAlt) * invNorm)
+                        val d4 = clamp01 ((nx * s4E + ny * s4N + sinAlt) * invNorm)
+                      in
+                        Array.update (out, idx, 63.75 * (d1 + d2 + d3 + d4))
+                      end
+                    else ();
+                    cLoop (c + 1)
+                  end
+            in
+              cLoop 0;
+              rLoop (r + 1)
+            end
+        val _ = rLoop 0
       in
         makeFloatRaster (dem, outNd, out)
       end
 
-  val nbrs8 = [(~1, ~1), (0, ~1), (1, ~1), (~1, 0), (1, 0), (~1, 1), (0, 1), (1, 1)]
+  val nbrs8Dc = Vector.fromList [~1, 0, 1, ~1, 1, ~1, 0, 1]
+  val nbrs8Dr = Vector.fromList [~1, ~1, ~1, 0, 0, 1, 1, 1]
 
   fun tri {dem, band} : GR.t =
     let
@@ -346,28 +397,33 @@ struct
         if r >= h then ()
         else
           let
+            val rowOff = r * w
             fun cLoop c =
               if c >= w then ()
               else
-                let val idx = r * w + c in
+                let val idx = rowOff + c in
                   if Array.sub (valid, idx) then
                     let
                       val zc = Array.sub (vals, idx)
-                      val sumSq = List.foldl (fn ((dc, dr), acc) =>
-                        let
-                          val nc = c + dc
-                          val nr = r + dr
-                        in
-                          if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
-                            let val ni = nr * w + nc in
-                              if Array.sub (valid, ni) then
-                                let val d = Array.sub (vals, ni) - zc in acc + d * d end
-                              else acc
-                            end
-                          else acc
-                        end) 0.0 nbrs8
+                      fun kLoop (k, acc) =
+                        if k >= 8 then acc
+                        else
+                          let
+                            val nc = c + Vector.sub (nbrs8Dc, k)
+                            val nr = r + Vector.sub (nbrs8Dr, k)
+                          in
+                            if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
+                              let val ni = nr * w + nc in
+                                if Array.sub (valid, ni) then
+                                  let val d = Array.sub (vals, ni) - zc in
+                                    kLoop (k + 1, acc + d * d)
+                                  end
+                                else kLoop (k + 1, acc)
+                              end
+                            else kLoop (k + 1, acc)
+                          end
                     in
-                      Array.update (out, idx, Math.sqrt sumSq)
+                      Array.update (out, idx, Math.sqrt (kLoop (0, 0.0)))
                     end
                   else ();
                   cLoop (c + 1)
@@ -389,25 +445,30 @@ struct
         if r >= h then ()
         else
           let
+            val rowOff = r * w
             fun cLoop c =
               if c >= w then ()
               else
-                let val idx = r * w + c in
+                let val idx = rowOff + c in
                   if Array.sub (valid, idx) then
                     let
                       val zc = Array.sub (vals, idx)
-                      val (sum, cnt) = List.foldl (fn ((dc, dr), (s, k)) =>
-                        let
-                          val nc = c + dc
-                          val nr = r + dr
-                        in
-                          if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
-                            let val ni = nr * w + nc in
-                              if Array.sub (valid, ni) then (s + Array.sub (vals, ni), k + 1)
-                              else (s, k)
-                            end
-                          else (s, k)
-                        end) (0.0, 0) nbrs8
+                      fun kLoop (k, s, cnt) =
+                        if k >= 8 then (s, cnt)
+                        else
+                          let
+                            val nc = c + Vector.sub (nbrs8Dc, k)
+                            val nr = r + Vector.sub (nbrs8Dr, k)
+                          in
+                            if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
+                              let val ni = nr * w + nc in
+                                if Array.sub (valid, ni) then
+                                  kLoop (k + 1, s + Array.sub (vals, ni), cnt + 1)
+                                else kLoop (k + 1, s, cnt)
+                              end
+                            else kLoop (k + 1, s, cnt)
+                          end
+                      val (sum, cnt) = kLoop (0, 0.0, 0)
                       val v = if cnt = 0 then 0.0 else zc - sum / Real.fromInt cnt
                     in
                       Array.update (out, idx, v)
@@ -432,28 +493,32 @@ struct
         if r >= h then ()
         else
           let
+            val rowOff = r * w
             fun cLoop c =
               if c >= w then ()
               else
-                let val idx = r * w + c in
+                let val idx = rowOff + c in
                   if Array.sub (valid, idx) then
                     let
                       val zc = Array.sub (vals, idx)
-                      val (mn, mx) = List.foldl (fn ((dc, dr), (lo, hi)) =>
-                        let
-                          val nc = c + dc
-                          val nr = r + dr
-                        in
-                          if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
-                            let val ni = nr * w + nc in
-                              if Array.sub (valid, ni) then
-                                let val z = Array.sub (vals, ni) in
-                                  (Real.min (lo, z), Real.max (hi, z))
-                                end
-                              else (lo, hi)
-                            end
-                          else (lo, hi)
-                        end) (zc, zc) nbrs8
+                      fun kLoop (k, lo, hi) =
+                        if k >= 8 then (lo, hi)
+                        else
+                          let
+                            val nc = c + Vector.sub (nbrs8Dc, k)
+                            val nr = r + Vector.sub (nbrs8Dr, k)
+                          in
+                            if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
+                              let val ni = nr * w + nc in
+                                if Array.sub (valid, ni) then
+                                  let val z = Array.sub (vals, ni) in
+                                    kLoop (k + 1, Real.min (lo, z), Real.max (hi, z))
+                                  end
+                                else kLoop (k + 1, lo, hi)
+                              end
+                            else kLoop (k + 1, lo, hi)
+                          end
+                      val (mn, mx) = kLoop (0, zc, zc)
                     in
                       Array.update (out, idx, mx - mn)
                     end
@@ -501,11 +566,31 @@ struct
             if w < 2 orelse h < 2 then []
             else
               let
-                val kMin = Real.ceil ((minZ - base) / interval)
-                val kMax = Real.floor ((maxZ - base) / interval)
+                val maxContourLevels = 65536
+                val loR = (minZ - base) / interval
+                val hiR = (maxZ - base) / interval
+                val () =
+                  if not (isFiniteReal loR andalso isFiniteReal hiR
+                          andalso isFiniteReal (hiR - loR))
+                     orelse hiR - loR > Real.fromInt maxContourLevels + 2.0
+                  then
+                    E.fail (E.LimitExceeded, "contours: elevation range / interval exceeds limit")
+                  else ()
+                val kMinInf = Real.toLargeInt IEEEReal.TO_POSINF loR
+                val kMaxInf = Real.toLargeInt IEEEReal.TO_NEGINF hiR
                 val levels =
-                  if kMin > kMax then []
-                  else List.tabulate (kMax - kMin + 1, fn i => base + Real.fromInt (kMin + i) * interval)
+                  if IntInf.> (kMinInf, kMaxInf) then []
+                  else
+                    let
+                      val countInf = IntInf.+ (IntInf.- (kMaxInf, kMinInf), IntInf.fromInt 1)
+                    in
+                      if IntInf.> (countInf, IntInf.fromInt maxContourLevels) then
+                        E.failDetail (E.LimitExceeded, "contours: level count exceeds limit",
+                          IntInf.toString countInf)
+                      else
+                        List.tabulate (IntInf.toInt countInf, fn i =>
+                          base + Real.fromLargeInt (IntInf.+ (kMinInf, IntInf.fromInt i)) * interval)
+                    end
                 (* Edge key encoding:
                    Horizontal edge between (c, r) and (c+1, r): 2 * (r * w + c)
                    Vertical   edge between (c, r) and (c, r+1): 2 * (r * w + c) + 1 *)
@@ -514,6 +599,7 @@ struct
                 val maxEdgeKey = 2 * w * h
                 val adj1 = Array.array (maxEdgeKey, ~1)
                 val adj2 = Array.array (maxEdgeKey, ~1)
+                val visited = Array.array (maxEdgeKey, false)
                 val edgeCoord = Array.array (maxEdgeKey, (0.0, 0.0))
                 val usedEdgeKeys = DA.new (128, 0)
 
@@ -537,7 +623,11 @@ struct
 
                 fun extractLevel (level : real) : (real * G.t) option =
                   let
-                    val _ = DA.app (fn ek => (Array.update (adj1, ek, ~1); Array.update (adj2, ek, ~1))) usedEdgeKeys
+                    val _ = DA.app (fn ek => (
+                      Array.update (adj1, ek, ~1);
+                      Array.update (adj2, ek, ~1);
+                      Array.update (visited, ek, false)
+                    )) usedEdgeKeys
                     val _ = DA.clear usedEdgeKeys
 
                     fun interp (c0, r0, z0, c1, r1, z1) : real * real =
@@ -642,16 +732,26 @@ struct
                     if numKeys = 0 then NONE
                     else
                       let
-                        val visited = Array.array (maxEdgeKey, false)
                         val lines = ref []
                         fun traceChain (startK : int, closeLoop : bool) =
                           let
                             val pts = DA.new (32, G.xy (0.0, 0.0))
+                            fun pushUnique (wx, wy) =
+                              let val c = G.xy (wx, wy) in
+                                if DA.length pts = 0 then DA.push (pts, c)
+                                else
+                                  let val prev = DA.sub (pts, DA.length pts - 1) in
+                                    if Real.abs (#x prev - wx) > 1.0e~12
+                                       orelse Real.abs (#y prev - wy) > 1.0e~12
+                                    then DA.push (pts, c)
+                                    else ()
+                                  end
+                              end
                             fun step (prevK, curK) =
                               let
                                 val _ = Array.update (visited, curK, true)
                                 val (wx, wy) = Array.sub (edgeCoord, curK)
-                                val _ = DA.push (pts, G.xy (wx, wy))
+                                val _ = pushUnique (wx, wy)
                                 val n1 = Array.sub (adj1, curK)
                                 val n2 = Array.sub (adj2, curK)
                                 val nextK =
@@ -663,11 +763,15 @@ struct
                               end
                           in
                             step (~1, startK);
-                            if closeLoop andalso DA.length pts >= 2 then
+                            if closeLoop andalso DA.length pts >= 3 then
                               let
-                                val (wx, wy) = Array.sub (edgeCoord, startK)
+                                val firstC = DA.sub (pts, 0)
+                                val lastC = DA.sub (pts, DA.length pts - 1)
                               in
-                                DA.push (pts, G.xy (wx, wy))
+                                if Real.abs (#x firstC - #x lastC) > 1.0e~12
+                                   orelse Real.abs (#y firstC - #y lastC) > 1.0e~12
+                                then DA.push (pts, firstC)
+                                else ()
                               end
                             else ();
                             if DA.length pts >= 2 then
@@ -789,18 +893,34 @@ struct
       if w < 2 orelse h < 2 then []
       else
         let
-          fun buildBand (low : real, high : real) : contour_band =
+          fun buildBand (low : real, high : real, isLastBand : bool) : contour_band =
             let
               val polys = DA.new (64, G.empty G.XY (G.Polygon NONE))
               fun worldPt (fc, fr) =
                 let val (wx, wy) = GR.pixelToWorld gt (fc + 0.5, fr + 0.5) in
                   G.xy (wx, wy)
                 end
+              fun ringTwiceArea (pts : (real * real) list) : real =
+                let
+                  val v = Vector.fromList pts
+                  val n = Vector.length v
+                  fun go (i, acc) =
+                    if i >= n then acc
+                    else
+                      let
+                        val (x0, y0) = Vector.sub (v, i)
+                        val (x1, y1) = Vector.sub (v, (i + 1) mod n)
+                      in
+                        go (i + 1, acc + (x0 * y1 - x1 * y0))
+                      end
+                in
+                  go (0, 0.0)
+                end
               fun addWorldPoly (pts : (real * real) list) =
                 let
                   val d = dedupRingPts pts
                 in
-                  if List.length d >= 3 then
+                  if List.length d >= 3 andalso Real.abs (ringTwiceArea d) > 1.0e~18 then
                     let
                       val coords = List.map worldPt d
                       val closed = coords @ [hd coords]
@@ -857,8 +977,12 @@ struct
                               val z01 = Array.sub (vals, i01)
                               val minQ = Real.min (Real.min (z00, z10), Real.min (z11, z01))
                               val maxQ = Real.max (Real.max (z00, z10), Real.max (z11, z01))
+                              val belowBand =
+                                maxQ < low orelse (Real.== (maxQ, low) andalso minQ < low)
+                              val aboveBand =
+                                minQ > high orelse (Real.== (minQ, high) andalso (not isLastBand orelse maxQ > high))
                             in
-                              if maxQ <= low orelse minQ >= high then (
+                              if belowBand orelse aboveBand then (
                                 flushRun (runStartOpt, c);
                                 cLoop (c + 1, NONE)
                               ) else if minQ >= low andalso maxQ <= high then
@@ -903,7 +1027,7 @@ struct
             end
         in
           List.tabulate (nLev - 1, fn i =>
-            buildBand (Vector.sub (levels, i), Vector.sub (levels, i + 1)))
+            buildBand (Vector.sub (levels, i), Vector.sub (levels, i + 1), i = nLev - 2))
         end
     end
 
@@ -921,6 +1045,13 @@ struct
         val gt = GR.geotransform dem
         val (w, h, vals, valid, _) = extractDem (dem, band)
         val (oxPix, oyPix) = GR.worldToPixel gt (observerX, observerY)
+        val wR = Real.fromInt w
+        val hR = Real.fromInt h
+        val _ =
+          if not (isFiniteReal oxPix andalso isFiniteReal oyPix)
+             orelse oxPix < 0.0 orelse oxPix >= wR orelse oyPix < 0.0 orelse oyPix >= hR
+          then E.fail (E.InvalidGeometry, "viewshed: observer lies outside DEM extent")
+          else ()
         val oc = Real.floor oxPix
         val or = Real.floor oyPix
         val _ =
@@ -937,6 +1068,26 @@ struct
                 E.fail (E.InvalidGeometry, "viewshed: maxRadius must be finite and positive")
               else r
         val (obsWx, obsWy) = GR.pixelCenterToWorld gt (oc, or)
+        val (tcMin, tcMax, trMin, trMax) =
+          case maxRadius of
+            NONE => (0, w - 1, 0, h - 1)
+          | SOME r =>
+              let
+                val (c0, r0) = GR.worldToPixel gt (obsWx - r, obsWy - r)
+                val (c1, r1) = GR.worldToPixel gt (obsWx + r, obsWy - r)
+                val (c2, r2) = GR.worldToPixel gt (obsWx - r, obsWy + r)
+                val (c3, r3) = GR.worldToPixel gt (obsWx + r, obsWy + r)
+                val lc = Real.min (Real.min (c0, c1), Real.min (c2, c3))
+                val hc = Real.max (Real.max (c0, c1), Real.max (c2, c3))
+                val lr = Real.min (Real.min (r0, r1), Real.min (r2, r3))
+                val hr = Real.max (Real.max (r0, r1), Real.max (r2, r3))
+                val x0 = if not (isFiniteReal lc) orelse lc <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (wR, lc)) - 1)
+                val x1 = if not (isFiniteReal hc) orelse hc >= wR - 1.0 then w - 1 else Int.min (w - 1, Real.ceil (Real.max (0.0, hc)) + 1)
+                val y0 = if not (isFiniteReal lr) orelse lr <= 1.0 then 0 else Int.max (0, Real.floor (Real.min (hR, lr)) - 1)
+                val y1 = if not (isFiniteReal hr) orelse hr >= hR - 1.0 then h - 1 else Int.min (h - 1, Real.ceil (Real.max (0.0, hr)) + 1)
+              in
+                (x0, x1, y0, y1)
+              end
         val zObs = Array.sub (vals, or * w + oc) + observerHeight
         val earthDiam = 2.0 * 6371000.0
         val curvScale = if earthCurvature then (1.0 - refractionCoeff) / earthDiam else 0.0
@@ -972,11 +1123,11 @@ struct
             end
 
         fun rLoop tr =
-          if tr >= h then ()
+          if tr > trMax then ()
           else
             let
               fun cLoop tc =
-                if tc >= w then ()
+                if tc > tcMax then ()
                 else
                   let val idx = tr * w + tc in
                     if Array.sub (valid, idx) then
@@ -1027,10 +1178,10 @@ struct
                     cLoop (tc + 1)
                   end
             in
-              cLoop 0;
+              cLoop tcMin;
               rLoop (tr + 1)
             end
-        val _ = rLoop 0
+        val _ = rLoop trMin
         val meta : GR.band_meta = {
           name = SOME "visibility",
           noData = SOME 255.0,
@@ -1086,24 +1237,39 @@ struct
     let
       val (w, h, vals, valid, outNd) = extractDem (dem, band)
       val npix = w * h
-      val out = Array.tabulate (npix, fn i => Array.sub (vals, i))
+      val out = Array.tabulate (npix, fn i =>
+        if Array.sub (valid, i) then Array.sub (vals, i) else outNd)
       val closed = Array.array (npix, false)
       fun cmp (e1 : real, i1 : int) (e2 : real, i2 : int) =
         case Real.compare (e1, e2) of
           EQUAL => Int.compare (i1, i2)
         | ord => ord
       val pq = PQ.new (fn (a, b) => cmp a b)
+      (* Barnes et al. (2014) Algorithm 2 FIFO pit queue avoids O(log N) heap ops on filled cells *)
+      val pitElev = Array.array (npix, 0.0)
+      val pitIdx = Array.array (npix, 0)
+      val pitHead = ref 0
+      val pitTail = ref 0
 
       fun isBoundaryOrNoDataAdj (c, r) =
-        c = 0 orelse c = w - 1 orelse r = 0 orelse r = h - 1
-        orelse List.exists (fn (dc, dr) =>
+        if c = 0 orelse c = w - 1 orelse r = 0 orelse r = h - 1 then true
+        else
           let
-            val nc = c + dc
-            val nr = r + dr
+            fun kLoop k =
+              if k >= 8 then false
+              else
+                let
+                  val nc = c + Vector.sub (nbrs8Dc, k)
+                  val nr = r + Vector.sub (nbrs8Dr, k)
+                in
+                  if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h
+                     andalso not (Array.sub (valid, nr * w + nc))
+                  then true
+                  else kLoop (k + 1)
+                end
           in
-            nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h
-            andalso not (Array.sub (valid, nr * w + nc))
-          end) nbrs8
+            kLoop 0
+          end
 
       val _ =
         let
@@ -1111,10 +1277,11 @@ struct
             if r >= h then ()
             else
               let
+                val rowOff = r * w
                 fun cLoop c =
                   if c >= w then ()
                   else
-                    let val idx = r * w + c in
+                    let val idx = rowOff + c in
                       if Array.sub (valid, idx) andalso isBoundaryOrNoDataAdj (c, r) then (
                         Array.update (closed, idx, true);
                         PQ.push (pq, (Array.sub (vals, idx), idx))
@@ -1129,35 +1296,56 @@ struct
           rLoop 0
         end
 
+      fun processNeighbors (e : real, idx : int) : unit =
+        let
+          val c = idx mod w
+          val r = idx div w
+          fun kLoop k =
+            if k >= 8 then ()
+            else
+              let
+                val nc = c + Vector.sub (nbrs8Dc, k)
+                val nr = r + Vector.sub (nbrs8Dr, k)
+              in
+                if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
+                  let val ni = nr * w + nc in
+                    if Array.sub (valid, ni) andalso not (Array.sub (closed, ni)) then
+                      let val zv = Array.sub (vals, ni) in
+                        Array.update (closed, ni, true);
+                        if zv <= e then (
+                          Array.update (out, ni, e);
+                          Array.update (pitElev, !pitTail, e);
+                          Array.update (pitIdx, !pitTail, ni);
+                          pitTail := !pitTail + 1
+                        ) else (
+                          Array.update (out, ni, zv);
+                          PQ.push (pq, (zv, ni))
+                        )
+                      end
+                    else ()
+                  end
+                else ();
+                kLoop (k + 1)
+              end
+        in
+          kLoop 0
+        end
+
       fun flood () =
-        case PQ.pop pq of
-          NONE => ()
-        | SOME (e, idx) =>
-            let
-              val c = idx mod w
-              val r = idx div w
-            in
-              List.app (fn (dc, dr) =>
-                let
-                  val nc = c + dc
-                  val nr = r + dr
-                in
-                  if nc >= 0 andalso nc < w andalso nr >= 0 andalso nr < h then
-                    let val ni = nr * w + nc in
-                      if Array.sub (valid, ni) andalso not (Array.sub (closed, ni)) then
-                        let
-                          val ne = Real.max (Array.sub (vals, ni), e)
-                        in
-                          Array.update (closed, ni, true);
-                          Array.update (out, ni, ne);
-                          PQ.push (pq, (ne, ni))
-                        end
-                      else ()
-                    end
-                  else ()
-                end) nbrs8;
-              flood ()
-            end
+        if !pitHead < !pitTail then
+          let
+            val hIdx = !pitHead
+            val e = Array.sub (pitElev, hIdx)
+            val idx = Array.sub (pitIdx, hIdx)
+          in
+            pitHead := hIdx + 1;
+            processNeighbors (e, idx);
+            flood ()
+          end
+        else
+          case PQ.pop pq of
+            NONE => ()
+          | SOME (e, idx) => (processNeighbors (e, idx); flood ())
       val _ = flood ()
     in
       makeFloatRaster (dem, outNd, out)
@@ -1199,6 +1387,7 @@ struct
                           val zc = Array.sub (vals, idx)
                           val bestSlope = ref 0.0
                           val bestCode = ref ~1
+                          val adjNoData = ref false
                           val _ = Vector.app (fn (dc, dr, code) =>
                             let
                               val nc = c + dc
@@ -1215,7 +1404,7 @@ struct
                                         bestCode := code
                                       ) else ()
                                     end
-                                  else ()
+                                  else adjNoData := true
                                 end
                               else ()
                             end) d8Offsets
@@ -1223,7 +1412,7 @@ struct
                           if !bestCode > 0 then (
                             Array.update (dirArr, idx, !bestCode);
                             qPush idx
-                          ) else if c = 0 orelse c = w - 1 orelse r = 0 orelse r = h - 1 then (
+                          ) else if c = 0 orelse c = w - 1 orelse r = 0 orelse r = h - 1 orelse !adjNoData then (
                             Array.update (dirArr, idx, 0);
                             qPush idx
                           ) else
@@ -1321,6 +1510,8 @@ struct
                   val v = readBandVal (bd, idx)
                 in
                   if not (isFiniteReal v) orelse GR.isNoDataValue (ndOpt, v) then ()
+                  else if v < 0.0 orelse v > 255.0 orelse not (Real.== (v, Real.realRound v)) then
+                    E.fail (E.InvalidGeometry, "invalid D8 flow direction code: " ^ Real.toString v)
                   else
                     let val code = Real.round v in
                       if code = 255 then ()
@@ -1494,15 +1685,18 @@ struct
                        let
                          val pts = DA.new (16, G.xy (0.0, 0.0))
                          val _ = DA.push (pts, pixCoord i)
-                         fun walk u =
-                           let val v = Array.sub (target, u) in
-                             if v >= 0 andalso Array.sub (isStream, v) then (
-                               DA.push (pts, pixCoord v);
-                               if Array.sub (streamInDeg, v) >= 2 then () else walk v
-                             ) else ()
-                           end
+                         fun walk (u, steps) =
+                           if steps > npix then
+                             E.fail (E.TopologyError, "extractStreams: cycle detected in flowDir graph")
+                           else
+                             let val v = Array.sub (target, u) in
+                               if v >= 0 andalso Array.sub (isStream, v) then (
+                                 DA.push (pts, pixCoord v);
+                                 if Array.sub (streamInDeg, v) >= 2 then () else walk (v, steps + 1)
+                               ) else ()
+                             end
                        in
-                         walk i;
+                         walk (i, 0);
                          if DA.length pts >= 2 then
                            reaches := DA.toVector pts :: !reaches
                          else ()
@@ -1528,17 +1722,24 @@ struct
       val npix = w * h
       val basin = Array.array (npix, ~1)
       val seeds = ref []
+      val wR = Real.fromInt w
+      val hR = Real.fromInt h
+      val maxBidInf = IntInf.fromLarge (Int32.toLarge (valOf Int32.maxInt))
       val _ = List.app (fn (bid, pt : G.coord) =>
-        if bid < 0 then
-          E.fail (E.InvalidGeometry, "watersheds: pour point basin ID must be non-negative")
+        if bid < 0 orelse IntInf.> (IntInf.fromInt bid, maxBidInf) then
+          E.fail (E.InvalidGeometry, "watersheds: pour point basin ID must be non-negative 32-bit integer")
         else if isFiniteReal (#x pt) andalso isFiniteReal (#y pt) then
           let
             val (px, py) = GR.worldToPixel gt (#x pt, #y pt)
-            val c = Real.floor px
-            val r = Real.floor py
           in
-            if c >= 0 andalso c < w andalso r >= 0 andalso r < h then
-              let val idx = r * w + c in
+            if isFiniteReal px andalso isFiniteReal py
+               andalso px >= 0.0 andalso px < wR andalso py >= 0.0 andalso py < hR
+            then
+              let
+                val c = Real.floor px
+                val r = Real.floor py
+                val idx = r * w + c
+              in
                 if Array.sub (codes, idx) <> 255 then (
                   Array.update (basin, idx, bid);
                   Array.update (target, idx, ~1);

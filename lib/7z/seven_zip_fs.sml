@@ -88,9 +88,34 @@ struct
       onError = mapFsError entryName
     }
 
+  fun walkExistingParentSafe (rootReal : string, parentSegs : string list, entryName : string) : string option =
+    let
+      fun step ([], cur) = SOME cur
+        | step (seg :: rest, cur) =
+            let val next = OS.Path.concat (cur, seg)
+            in
+              if not (ArchiveFs.pathExists next) then NONE
+              else if (OS.FileSys.isLink next handle OS.SysErr _ => false) then
+                fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+                      "refusing to traverse symlink during anti-item delete: " ^ next)
+              else if (OS.FileSys.isDir next handle OS.SysErr _ => false) then
+                let val canon = OS.FileSys.fullPath next handle OS.SysErr _ => ""
+                in
+                  if ArchiveFs.isContained {rootReal = rootReal, canonicalPath = canon} then
+                    step (rest, next)
+                  else
+                    fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+                          "anti-item path escaped destination root: " ^ next)
+                end
+              else NONE
+            end
+    in step (parentSegs, rootReal) end
+
   fun extractToDir (opts : extract_options) {archive : SevenZip.archive, destDir : string} : extract_report =
     let
-      val rootReal = ArchiveFs.ensureDestRoot destDir
+      val rootReal =
+        ArchiveFs.ensureDestRoot destDir
+        handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
       val lims = #limits (#readOptions opts)
       val filesExtracted = ref 0
       val dirsCreated = ref 0
@@ -161,14 +186,22 @@ struct
                | AntiDeleteSafe =>
                    let
                      val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                     val (parentDir, _) = mkdirsSafe (rootReal, parentSegs, nm)
-                     val tgt = OS.Path.concat (parentDir, leaf)
                      val () =
-                       if leaf <> "" andalso ArchiveFs.pathExists tgt then
-                         if OS.FileSys.isDir tgt andalso not (OS.FileSys.isLink tgt) then
-                           (OS.FileSys.rmDir tgt handle _ => ())
-                         else (OS.FileSys.remove tgt handle _ => ())
-                       else ()
+                       if leaf = "" then ()
+                       else
+                         case walkExistingParentSafe (rootReal, parentSegs, nm) of
+                           NONE => ()
+                         | SOME parentDir =>
+                             let val tgt = OS.Path.concat (parentDir, leaf)
+                             in
+                               if ArchiveFs.pathExists tgt then
+                                 if (OS.FileSys.isLink tgt handle OS.SysErr _ => false) then
+                                   (OS.FileSys.remove tgt handle _ => ())
+                                 else if (OS.FileSys.isDir tgt handle OS.SysErr _ => false) then
+                                   (OS.FileSys.rmDir tgt handle _ => ())
+                                 else (OS.FileSys.remove tgt handle _ => ())
+                               else ()
+                             end
                    in fn _ => () end)
           | SevenZipFormat.Symlink =>
               (case #symlinks opts of
@@ -178,11 +211,19 @@ struct
                | SymlinkIgnore => (entriesSkipped := !entriesSkipped + 1; fn _ => ())
                | SymlinkExtractSafe =>
                    let
+                     val () =
+                       if IntInf.> (#size e, IntInf.fromInt 4096) then
+                         fail (SevenZip.OutputLimitExceeded, SOME nm, "symlink target exceeds 4096 bytes")
+                       else ()
                      val buf = ByteBuf.new 128
                      val rem = ref (#size e)
                      fun finalizeLink () =
                        let
-                         val tgt = Byte.bytesToString (ByteBuf.toVector buf)
+                         val rawTgt = ByteBuf.toVector buf
+                         val tgt =
+                           Encoding.decodeBytesWith (Encoding.Utf8, Encoding.Strict, rawTgt)
+                           handle Encoding.EncodingError {message, ...} =>
+                             fail (SevenZip.CorruptHeader, SOME nm, "invalid UTF-8 symlink target: " ^ message)
                          val res = ArchiveFs.createSymlinkSafe {
                            rootReal = rootReal,
                            entrySegments = segs,
@@ -199,12 +240,23 @@ struct
                      if IntInf.<= (!rem, IntInf.fromInt 0) then (finalizeLink (); fn _ => ())
                      else
                        fn sl =>
-                         (ByteBuf.pushSlice (buf, sl);
+                         (checkTotalQuota (Word8VectorSlice.length sl, nm);
+                          if ByteBuf.length buf + Word8VectorSlice.length sl > 4096 then
+                            fail (SevenZip.OutputLimitExceeded, SOME nm, "symlink target exceeds 4096 bytes")
+                          else ();
+                          ByteBuf.pushSlice (buf, sl);
                           rem := IntInf.- (!rem, IntInf.fromInt (Word8VectorSlice.length sl));
                           if IntInf.<= (!rem, IntInf.fromInt 0) then finalizeLink () else ())
                    end)
           | SevenZipFormat.File =>
               let
+                val () =
+                  case #maxEntryUncompressed lims of
+                    SOME cap =>
+                      if IntInf.> (#size e, cap) then
+                        fail (SevenZip.OutputLimitExceeded, SOME nm, "7z entry exceeds maxEntryUncompressed")
+                      else ()
+                  | NONE => ()
                 val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
                 val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
                 val () = dirsCreated := !dirsCreated + created
@@ -214,7 +266,7 @@ struct
                 else if checkExisting (destPath, nm) then (entriesSkipped := !entriesSkipped + 1; fn _ => ())
                 else
                   let
-                    val out = ByteSink.toFile destPath
+                    val out = ByteSink.toFile destPath handle ex => fail (SevenZip.IoError, SOME nm, exnMessage ex)
                     val rem = ref (#size e)
                     val closed = ref false
                     fun finishFile () =
@@ -232,9 +284,12 @@ struct
                           ByteSink.writeSlice (out, sl);
                           rem := IntInf.- (!rem, IntInf.fromInt (Word8VectorSlice.length sl));
                           if IntInf.<= (!rem, IntInf.fromInt 0) then finishFile () else ())
-                         handle ex =>
+                         handle ex as SevenZip.SevenZipError _ =>
                            (if not (!closed) then (closed := true; ByteSink.close out handle _ => (); OS.FileSys.remove destPath handle _ => ()) else ();
-                            raise ex))
+                            raise ex)
+                              | ex =>
+                           (if not (!closed) then (closed := true; ByteSink.close out handle _ => (); OS.FileSys.remove destPath handle _ => ()) else ();
+                            fail (SevenZip.IoError, SOME nm, exnMessage ex)))
                   end
               end
         end)
@@ -307,8 +362,14 @@ struct
           val w = SevenZipStream.newWriter wopts sink
           val () =
             List.app (fn (archName, diskPath) =>
-              if OS.FileSys.isLink diskPath andalso #symlinks opts = PackStoreLink then
-                SevenZipStream.addSymlink w {name = archName, target = OS.FileSys.readLink diskPath, mtime = NONE}
+              if (OS.FileSys.isLink diskPath handle OS.SysErr _ => false) then
+                (case #symlinks opts of
+                   PackSkip => ()
+                 | PackStoreLink =>
+                     SevenZipStream.addSymlink w {name = archName, target = OS.FileSys.readLink diskPath, mtime = NONE}
+                 | PackFollow =>
+                     if OS.FileSys.isDir diskPath then SevenZipStream.addDirectory w archName
+                     else streamDiskFile (w, archName, diskPath))
               else if OS.FileSys.isDir diskPath then SevenZipStream.addDirectory w archName
               else streamDiskFile (w, archName, diskPath)) ordered
         in

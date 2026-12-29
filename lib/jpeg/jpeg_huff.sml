@@ -375,8 +375,8 @@ struct
 
           val () = mergeLoop ()
 
-          (* Fig. K.2: Count_BITS *)
-          val maxLenCap = 63
+          (* Fig. K.2: Count_BITS (257 symbols -> tree depth <= 256) *)
+          val maxLenCap = 256
           val bitsA = Array.array (maxLenCap + 1, 0)
           fun countLoop i =
             if i >= 257 then ()

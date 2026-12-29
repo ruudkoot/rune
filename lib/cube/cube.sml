@@ -583,11 +583,11 @@ struct
           val nBase = Rel.nrows baseMat
           val delCols = List.map (fn cd => Rel.colData (delMat, RelCol.dataName cd)) cols
           fun rowKeyAt (colList : RelCol.col_data list, r : int) : string =
-            String.concatWith "\000"
+            String.concat
               (List.map (fn cd =>
                 case RelCol.showOptAt (cd, r) of
-                  NONE => "\001NULL"
-                | SOME s => "\002" ^ s) colList)
+                  NONE => "N;"
+                | SOME s => "V" ^ Int.toString (String.size s) ^ ":" ^ s ^ ";") colList)
           val delCounts : int ref StringTable.table = StringTable.new (Int.max (8, nDel * 2))
           val () =
             let
@@ -665,7 +665,7 @@ struct
 
   fun applyDelta {measureGroup : string, insertions : Rel.t, deletions : Rel.t} (c : t) : t =
     let
-      val mg = findMeasureGroup (#schema c, measureGroup)
+      val mg = findMeasureGroup (#baseSchema c, measureGroup)
       val mgLow = lowerAscii (#name mg)
 
       (* 1. Update FactRel if applicable *)
@@ -840,7 +840,7 @@ struct
       }
       val newStore =
         List.foldl (fn (st : CubeStore.cuboid_stats, stAcc) =>
-          let val mg = findMeasureGroup (#schema c, #measureGroup st)
+          let val mg = findMeasureGroup (#baseSchema c, #measureGroup st)
           in
             materializeOneCuboid (cEmpty, mg, #id st, stAcc)
           end) emptySt existing
@@ -1074,7 +1074,11 @@ struct
                          | SOME dim =>
                              let
                                val h = Option.getOpt (CubeDim.findHierarchy (dim, #hierName mi), CubeDim.defaultHierarchy dim)
-                               val ch = CubeDim.children (h, #id mi)
+                               val rawCh = CubeDim.children (h, #id mi)
+                               val ch =
+                                 case #roleOpt c of
+                                   NONE => rawCh
+                                 | SOME r => CubeSecurity.visibleMembers (r, h, rawCh)
                                fun replaceAt (i, [], _) = []
                                  | replaceAt (0, _ :: xs, y) = y :: xs
                                  | replaceAt (i, x :: xs, y) = x :: replaceAt (i - 1, xs, y)
@@ -1150,6 +1154,15 @@ struct
                                MdxAst.SetExpr (Vector.foldr (fn (p, acc) => posToTupleExpr p :: acc) [] positions)
                            | SOME pid =>
                                let
+                                 val parentAllowed =
+                                   case #roleOpt c of
+                                     NONE => true
+                                   | SOME r => CubeSecurity.isMemberAllowed (r, h, pid)
+                               in
+                                 if not parentAllowed then
+                                   MdxAst.SetExpr (Vector.foldr (fn (p, acc) => posToTupleExpr p :: acc) [] positions)
+                                 else
+                               let
                                  val pInfo = CubeDim.memberById (h, pid)
                                  val sibSet =
                                    Vector.foldl (fn (sid, st) => IntSet.add (st, sid))
@@ -1166,7 +1179,10 @@ struct
                                          if mIdx < List.length ms then
                                            let val curM = List.nth (ms, mIdx)
                                            in
-                                             if IntSet.member (sibSet, #id curM) then
+                                             if lowerAscii (#dimName curM) = lowerAscii (#dimName mi)
+                                                andalso lowerAscii (#hierName curM) = lowerAscii (#hierName mi)
+                                                andalso IntSet.member (sibSet, #id curM)
+                                             then
                                                replaceAt (mIdx, ms, pInfo)
                                              else ms
                                            end
@@ -1187,6 +1203,7 @@ struct
                                      end) [] positions
                                in
                                  MdxAst.SetExpr (List.rev outExprsRev)
+                               end
                                end
                          end)
               end)
@@ -1222,7 +1239,16 @@ struct
           let val cName = findSourceCube q
           in
             case findCube (cat, cName) of
-              SOME c => executeSelect c q
+              SOME c =>
+                let
+                  val stmtChecked =
+                    MdxParse.parseWith (limits c) mdx
+                    handle MdxParse.SyntaxError {message, ...} => raise CubeError message
+                in
+                  case stmtChecked of
+                    MdxAst.SelectStmt qChecked => executeSelect c qChecked
+                  | _ => raise CubeError "executeInCatalog expects an MDX SELECT statement"
+                end
             | NONE => raise CubeError ("Cube '" ^ cName ^ "' not found in catalog '" ^ #name cat ^ "'")
           end
       | _ => raise CubeError "executeInCatalog expects an MDX SELECT statement"

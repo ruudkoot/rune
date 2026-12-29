@@ -76,9 +76,64 @@ struct
       check ("size of nothing", IpSet.size IpSet.empty = IntInf.fromInt 0)
     end
 
+  fun boundariesAndStress () =
+    let
+      val all6 = set ["::/0"]
+      val min6 = set ["::/128"]
+      val max6 = set ["ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128"]
+      val dMin6 = IpSet.difference (all6, min6)
+      val dMax6 = IpSet.difference (all6, max6)
+      val dBoth6 = IpSet.difference (all6, IpSet.union (min6, max6))
+      val dBoth4 = IpSet.difference (set ["0.0.0.0/0"], set ["0.0.0.0/32", "255.255.255.255/32"])
+      (* 256 scattered /128 holes inside 2001:db8::/112 *)
+      val holes =
+        IpSet.fromPrefixes
+          (List.tabulate (256, fn i =>
+             valOf (IpPrefix.make (IpAddr.v6 (0wx20010DB8, 0w0, 0w0, Word32.fromInt (i * 251 + 7)), 128))))
+      val base6 = set ["2001:db8::/112"]
+      val carved = IpSet.difference (base6, holes)
+      val psMin6 = IpSet.toPrefixes dMin6
+      val psMax6 = IpSet.toPrefixes dMax6
+      val psBoth6 = IpSet.toPrefixes dBoth6
+      val psBoth4 = IpSet.toPrefixes dBoth4
+    in
+      check ("::/0 minus ::/128 has 128 prefixes",
+             List.length psMin6 = 128 andalso IpPrefix.toString (hd psMin6) = "::1/128"
+             andalso IpPrefix.toString (List.last psMin6) = "8000::/1"
+             andalso not (IpSet.member (dMin6, addr "::"))
+             andalso IpSet.member (dMin6, addr "::1")
+             andalso IpSet.union (dMin6, min6) = all6);
+      check ("::/0 minus ffff..ffff/128 has 128 prefixes",
+             List.length psMax6 = 128 andalso IpPrefix.toString (hd psMax6) = "::/1"
+             andalso IpPrefix.toString (List.last psMax6) = "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/128"
+             andalso not (IpSet.member (dMax6, addr "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"))
+             andalso IpSet.member (dMax6, addr "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe")
+             andalso IpSet.union (dMax6, max6) = all6);
+      check ("::/0 minus both endpoints has 254 prefixes",
+             List.length psBoth6 = 254 andalso IpPrefix.toString (hd psBoth6) = "::1/128"
+             andalso IpPrefix.toString (List.last psBoth6) = "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/128"
+             andalso IpSet.union (dBoth6, IpSet.union (min6, max6)) = all6);
+      check ("0.0.0.0/0 minus both endpoints has 62 prefixes",
+             List.length psBoth4 = 62 andalso IpPrefix.toString (hd psBoth4) = "0.0.0.1/32"
+             andalso IpPrefix.toString (List.last psBoth4) = "255.255.255.254/32"
+             andalso IpSet.union (dBoth4, set ["0.0.0.0/32", "255.255.255.255/32"]) = set ["0.0.0.0/0"]);
+      check ("256 scattered /128 holes in /112",
+             IpSet.size carved = IntInf.fromInt (65536 - 256)
+             andalso IpSet.union (carved, holes) = base6
+             andalso IpSet.isEmpty (IpSet.intersection (carved, holes))
+             andalso IpSet.fromPrefixes (IpSet.toPrefixes carved) = carved);
+      check ("union cascading across halves of both versions",
+             IpSet.union (set ["0.0.0.0/1", "::/1"], set ["128.0.0.0/1", "8000::/1"]) = set ["0.0.0.0/0", "::/0"]);
+      check ("union and difference with empty",
+             IpSet.union (IpSet.empty, base6) = base6 andalso IpSet.union (base6, IpSet.empty) = base6
+             andalso IpSet.difference (IpSet.empty, base6) = IpSet.empty
+             andalso IpSet.difference (base6, IpSet.empty) = base6)
+    end
+
   val tests =
     Test.describe "ip_set"
-      [Test.it "one form" forms, Test.it "membership" membership, Test.it "operations" operations, Test.it "size" sizes]
+      [Test.it "one form" forms, Test.it "membership" membership, Test.it "operations" operations, Test.it "size" sizes,
+       Test.it "boundaries and stress" boundariesAndStress]
 end
 
 structure IpSetMain = Main (struct val name = "net/addr/ip_set" val tests = IpSetTest.tests end)

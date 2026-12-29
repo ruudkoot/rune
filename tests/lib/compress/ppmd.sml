@@ -54,9 +54,36 @@ struct
           maxOutput = SOME (IntInf.fromInt 512),
           maxMemBytes = SOME 1048576
         } c)
+      (* 5-byte zero stream claiming 100 MB with maxOutput=NONE: must NOT OOM and must reject TRUNCATED *)
+      val zeros5 = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0]
+      val preAllocBomb = expectErr ("TRUNCATED", fn () =>
+        Ppmd.decompress7zWith {
+          params = {order = 4, memSize = 16384},
+          expectedSize = IntInf.fromInt 100000000,
+          maxOutput = NONE,
+          maxMemBytes = SOME 65536
+        } zeros5)
+      val truncZeroPad = expectErr ("TRUNCATED", fn () =>
+        Ppmd.decompress7z ({order = 4, memSize = 16384}, IntInf.fromInt 1024) zeros5)
+      val negMemCap = expectErr ("INVALID-LIMIT", fn () =>
+        Ppmd.new7zInflater {
+          params = {order = 4, memSize = 16384},
+          expectedSize = IntInf.fromInt 16,
+          maxOutput = SOME (IntInf.fromInt 1024),
+          maxMemBytes = SOME ~1
+        })
+      val props4G = expectErr ("PPMD-HEADER", fn () =>
+        Ppmd.decodeProps5 (Word8Vector.fromList [0w6, 0wxFF, 0wxFF, 0wxFF, 0wxFF]))
+      val badOrder = expectErr ("PPMD-HEADER", fn () =>
+        Ppmd.encodeProps5 {order = 65, memSize = 65536})
     in
       check ("PPMd7 maxMemBytes cap rejects OOM before allocation", oomMem);
-      check ("PPMd7 maxOutput cap enforced", outCap)
+      check ("PPMd7 maxOutput cap enforced", outCap);
+      check ("PPMd7 100 MB expectedSize on 5B stream fails TRUNCATED without OOM", preAllocBomb);
+      check ("PPMd7 truncated 5-byte stream does not zero-pad infinitely", truncZeroPad);
+      check ("PPMd7 negative maxMemBytes raises INVALID-LIMIT", negMemCap);
+      check ("PPMd7 decodeProps5 rejects 4 GiB memSize (> 2147483647)", props4G);
+      check ("PPMd7 encodeProps5 rejects order > 64", badOrder)
     end
 
   fun testStreamingPpmd () =
@@ -73,9 +100,13 @@ struct
               val c = Ppmd.deflateChunk (def, Word8VectorSlice.slice (payload, i, SOME take))
           in if Word8Vector.length c > 0 then dChunks := c :: !dChunks else (); feedDef (i + take) end
       val () = feedDef 0
+      val emittedBeforeFinish = not (null (!dChunks))
       val dTail = Ppmd.finishDeflate def
       val enc = Word8Vector.concat (List.rev (dTail :: !dChunks))
       val stDef = Ppmd.deflaterStats def
+      val encOneShot = Ppmd.compress7z p payload
+      val emptyDef = Ppmd.new7zDeflater p
+      val emptyOut = Ppmd.finishDeflate emptyDef
 
       val opts = Ppmd.defaultDecodeOptions (p, IntInf.fromInt n)
       val decWhole = Ppmd.decompressWith opts enc
@@ -98,7 +129,11 @@ struct
       check ("PPMd.inflaterStats counts match",
         #finished stInf andalso #totalOut stInf = IntInf.fromInt n andalso #totalIn stInf = IntInf.fromInt m);
       check ("PPMd.deflaterStats counts match",
-        #finished stDef andalso #totalIn stDef = IntInf.fromInt n andalso #totalOut stDef = IntInf.fromInt m)
+        #finished stDef andalso #totalIn stDef = IntInf.fromInt n andalso #totalOut stDef = IntInf.fromInt m);
+      check ("PPMd.deflateChunk emits incrementally and matches compress7z",
+        emittedBeforeFinish andalso enc = encOneShot);
+      check ("PPMd empty streaming deflater emits empty vector",
+        Word8Vector.length emptyOut = 0)
     end
 
   val tests =

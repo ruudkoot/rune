@@ -49,22 +49,32 @@ struct
     | join (p, "") = p
     | join (p, n) = p ^ "/" ^ n
 
+  fun mapList f xs = rev (List.foldl (fn (x, acc) => f x :: acc) [] xs)
+
+  fun concatMapList f xs =
+    rev (List.foldl (fn (x, acc) => List.foldl (fn (y, a) => y :: a) acc (f x)) [] xs)
+
   fun leaves t =
     let
       fun go (prefix, outer, Leaf (n, m, x), acc) = {path = join (prefix, n), meta = inherit (outer, m), leaf = x} :: acc
         | go (prefix, outer, Group (n, m, ts), acc) =
-            List.foldl (fn (t, acc) => go (join (prefix, n), inherit (outer, m), t, acc)) acc ts
+            let
+              val nextPrefix = join (prefix, n)
+              val nextMeta = inherit (outer, m)
+            in
+              List.foldl (fn (t, acc) => go (nextPrefix, nextMeta, t, acc)) acc ts
+            end
     in
       rev (go ("", none, t, []))
     end
 
   fun map f (Leaf (n, m, x)) = Leaf (n, m, f x)
-    | map f (Group (n, m, ts)) = Group (n, m, List.map (map f) ts)
+    | map f (Group (n, m, ts)) = Group (n, m, mapList (map f) ts)
 
   fun ways ws t =
     let
-      fun expand (Leaf (n, m, f)) = List.map (fn (wn, w) => tag ("way:" ^ wn) (Leaf (n ^ "[" ^ wn ^ "]", m, f w))) ws
-        | expand (Group (n, m, ts)) = [Group (n, m, List.concat (List.map expand ts))]
+      fun expand (Leaf (n, m, f)) = mapList (fn (wn, w) => tag ("way:" ^ wn) (Leaf (n ^ "[" ^ wn ^ "]", m, f w))) ws
+        | expand (Group (n, m, ts)) = [Group (n, m, concatMapList expand ts)]
     in
       case expand t of [x] => x | xs => Group ("", none, xs)
     end

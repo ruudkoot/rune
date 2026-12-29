@@ -81,11 +81,78 @@ struct
         (rejects "element a { \"\\x{110000}\" }")
     end
 
+  fun testAnnexCAndRoundtripHardening () =
+    let
+      fun rejectsCode (rnc, want) =
+        (ignore (RngCompact.parseString {baseUri = NONE} rnc); false)
+        handle RelaxNg.SchemaError {code, ...} => code = want
+      (* 1. Annex C §1: \xx{61} -> literal \x{61}, \xxx{61} -> literal \xx{61} *)
+      val sEsc = RelaxNg.compileCompactString RngConfig.default
+        "element r { \"\\xx{61}\" | \"\\xxx{61}\" }"
+      val roundEscRnc = RngCompact.xmlToCompact (RngCompact.compactToXml {baseUri = NONE} "element r { \"\\xx{61}\" }")
+      val sEscRound = RelaxNg.compileCompactString RngConfig.default roundEscRnc
+      (* 2. Triple-quoted strings: escaped quotes, 4/5 trailing quotes, reject 6+ *)
+      val sQ = RelaxNg.compileCompactString RngConfig.default
+        ("element r { " ^
+         "  element a { \"\"\"\\x{22}\\x{22}\\x{22}\"\"\" }, " ^
+         "  element b { \"\"\"x\"\"\"\" }, " ^
+         "  element c { \"\"\"y\"\"\"\"\" }, " ^
+         "  element d { \"\\x{22}\\x{22}\" } " ^
+         "}")
+      (* 3. Deep nesting cap *)
+      fun nestParens (0, inner) = inner
+        | nestParens (k, inner) = "(" ^ nestParens (k - 1, inner) ^ ")"
+      val deepRnc = "element r { " ^ nestParens (560, "empty") ^ " }"
+      (* 4. xmlToCompact namespace round-trip for ns="", <nsName ns=""/>, and namespaced attr matching defaultNs *)
+      val rngNs =
+        "<grammar ns='urn:doc' xmlns='http://relaxng.org/ns/structure/1.0'>" ^
+        "  <start><element name='root'>" ^
+        "    <attribute name='ext' ns='urn:doc'/>" ^
+        "    <element name='local' ns=''><empty/></element>" ^
+        "    <element><nsName ns=''/><empty/></element>" ^
+        "  </element></start>" ^
+        "</grammar>"
+      val rncNs = RngCompact.xmlToCompact (Xml.parse rngNs)
+      val sNsRound = RelaxNg.compileCompactString RngConfig.default rncNs
+      val okNsXml = "<root xmlns='urn:doc' xmlns:d='urn:doc' d:ext='1'><local xmlns=''/><anyloc xmlns=''/></root>"
+      val badLocalNs = "<root xmlns='urn:doc' xmlns:d='urn:doc' d:ext='1'><local/><anyloc xmlns=''/></root>"
+      val badNsName = "<root xmlns='urn:doc' xmlns:d='urn:doc' d:ext='1'><local xmlns=''/><other xmlns='urn:other'/></root>"
+      val badAttrNs = "<root xmlns='urn:doc' ext='1'><local xmlns=''/><anyloc xmlns=''/></root>"
+    in
+      check "Annex C \\xx{61} yields literal \\x{61}"
+        (#valid (RelaxNg.validateString sEsc "<r>\\x{61}</r>")
+         andalso not (#valid (RelaxNg.validateString sEsc "<r>a</r>")));
+      check "Annex C \\xxx{61} yields literal \\xx{61}"
+        (#valid (RelaxNg.validateString sEsc "<r>\\xx{61}</r>"));
+      check "pretty-printer preserves literal \\x{61} across round-trip"
+        (#valid (RelaxNg.validateString sEscRound "<r>\\x{61}</r>")
+         andalso not (#valid (RelaxNg.validateString sEscRound "<r>a</r>")));
+      check "triple-quoted escaped quotes & 4/5 trailing quotes & escaped single-quoted"
+        (#valid (RelaxNg.validateString sQ "<r><a>\"\"\"</a><b>x\"</b><c>y\"\"</c><d>\"\"</d></r>"));
+      check "6 trailing unescaped quotes rejected"
+        (rejectsCode ("element r { \"\"\"a\"\"\"\"\"\" }", "RNG-RNC-LEX"));
+      check "raw NUL byte rejected"
+        (rejectsCode ("element r { \"a\000b\" }", "RNG-RNC-CHAR"));
+      check "raw U+FFFF rejected"
+        (rejectsCode ("element r { \"\239\191\191\" }", "RNG-RNC-CHAR"));
+      check "deep nesting (>512) rejected with RNG-LIMIT-DEPTH"
+        (rejectsCode (deepRnc, "RNG-LIMIT-DEPTH"));
+      check "xmlToCompact ns='' & nsName & attr-in-defNs valid round-trip"
+        (#valid (RelaxNg.validateString sNsRound okNsXml));
+      check "xmlToCompact preserves ns='' on local element"
+        (not (#valid (RelaxNg.validateString sNsRound badLocalNs)));
+      check "xmlToCompact preserves <nsName ns=''/> (not widened to *)"
+        (not (#valid (RelaxNg.validateString sNsRound badNsName)));
+      check "xmlToCompact preserves attribute ns matching defaultNs"
+        (not (#valid (RelaxNg.validateString sNsRound badAttrNs)))
+    end
+
   val tests =
     Test.describe "relaxng/compact"
       [Test.it "escapes-and-literals" testEscapesAndLiterals,
        Test.it "namespaces-combine-annotations-roundtrip" testNamespacesCombineAndAnnotations,
-       Test.it "syntax-rejections" testSyntaxRejections]
+       Test.it "syntax-rejections" testSyntaxRejections,
+       Test.it "annex-c-and-roundtrip-hardening" testAnnexCAndRoundtripHardening]
 end
 
 structure RelaxNgCompactTestsMain = Main (struct val name = "relaxng/compact" val tests = RelaxNgCompactTests.tests end)

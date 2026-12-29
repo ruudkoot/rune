@@ -79,11 +79,23 @@ struct
       val () = tick := SOME (NetLoop.every (l, Time.fromMilliseconds 5,
                                             fn () => (bump ticks; if !ticks = 3 then NetLoop.cancel (valOf (!tick)) else ())))
       val () = NetLoop.defer (l, note "deferred")
+      (* Regression: zero-interval every yields to stop/defer and huge duration does not raise Time.Time *)
+      val l2 = NetLoop.create ()
+      val zeroTicks = counter ()
+      val deferredRan = ref false
+      val zt = NetLoop.every (l2, Time.zeroTime, fn () => (bump zeroTicks; if !zeroTicks >= 2 then NetLoop.stop l2 else ()))
+      val () = NetLoop.defer (l2, fn () => deferredRan := true)
+      val hugeT = NetLoop.after (l2, Time.fromMicroseconds (IntInf.fromInt (valOf Int.maxInt)), fn () => ())
+      val () = NetLoop.run l2
+      val () = NetLoop.cancel zt
+      val () = NetLoop.cancel hugeT
     in
       runBounded l;
       check ("in the order they were due: " ^ String.concatWith "," (List.rev (!order)),
              List.rev (!order) = ["deferred", "10", "10 again", "30"]);
-      check ("every, until cancelled", !ticks = 3)
+      check ("every, until cancelled", !ticks = 3);
+      check ("zero-interval every respects stop and does not starve defer; huge duration safe",
+             !zeroTicks = 2 andalso !deferredRan andalso NetLoop.pending l2 = 0)
     end
 
   fun cancellation () =
@@ -104,12 +116,32 @@ struct
       val acceptCalls = ref []
       val a = NetLoop.accept (l, listener, fn r => acceptCalls := (case r of Done _ => NONE | Failed {kind, ...} => SOME kind) :: !acceptCalls)
       val () = NetLoop.cancel a
+      (* Regression: cancelling an immediately-completed loopback connect closes it and delivers Cancelled *)
+      val connCalls = ref []
+      val ct = NetLoop.connect (l, {remote = hd (NetConn.listenerAddresses listener), deadline = NetDeadline.after (Time.fromSeconds 5), settings = []},
+                                fn Done c2 => (NetConn.close c2; connCalls := NONE :: !connCalls)
+                                 | Failed {kind, ...} => connCalls := SOME kind :: !connCalls)
+      val () = NetLoop.cancel ct
+      (* Regression: past-deadline connect and connectHost deliver TimedOut asynchronously *)
+      val pastConn = ref []
+      val _ = NetLoop.connect (l, {remote = hd (NetConn.listenerAddresses listener), deadline = NetDeadline.now (), settings = []},
+                               fn Done c2 => (NetConn.close c2; pastConn := NONE :: !pastConn)
+                                | Failed {kind, ...} => pastConn := SOME kind :: !pastConn)
+      val pastHost = ref []
+      val _ = NetLoop.connectHost (l, {host = "localhost",
+                                       port = valOf (SockAddr.port (hd (NetConn.listenerAddresses listener))),
+                                       resolver = NetResolver.system, deadline = NetDeadline.now ()},
+                                   fn Done c2 => (NetConn.close c2; pastHost := NONE :: !pastHost)
+                                    | Failed {kind, ...} => pastHost := SOME kind :: !pastHost)
     in
       runBounded l;
       check ("a cancelled read is told once", !calls = [SOME NetError.Cancelled]);
       check ("and its buffer was not written", Word8Array.sub (b, 0) = 0w0);
       check ("a read whose socket closed is told once", !closedCalls = [SOME NetError.Closed]);
       check ("a cancelled accept is told once", !acceptCalls = [SOME NetError.Cancelled]);
+      check ("a cancelled connect delivers Cancelled once", !connCalls = [SOME NetError.Cancelled]);
+      check ("a past-deadline connect delivers TimedOut", !pastConn = [SOME NetError.TimedOut]);
+      check ("a past-deadline connectHost delivers TimedOut", !pastHost = [SOME NetError.TimedOut]);
       NetConn.close s;
       NetConn.closeListener listener
     end

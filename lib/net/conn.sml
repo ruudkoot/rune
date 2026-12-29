@@ -38,32 +38,51 @@ struct
       [] => closed "accept"
     | [h] => let val (c, peer) = #accept driver (h, d) in make (driver, c, SOME peer) end
     | hs =>
-        let
-          val p = case !poller of
-                    SOME p => p
-                  | NONE =>
-                      let val p = #poller driver ()
-                      in List.app (fn (i, h) => #update p (h, NetDriver.readable, i))
-                                  (ListPair.zip (List.tabulate (length hs, fn i => i), hs));
-                         poller := SOME p; p
-                      end
-          fun first [] = NONE
-            | first (h :: rest) = case #tryAccept driver h of SOME got => SOME got | NONE => first rest
-          fun loop () =
-            case first (!handles) of
-              SOME (c, peer) => make (driver, c, SOME peer)
-            | NONE =>
-                if NetDeadline.expired d then NetError.raiseKind (NetError.TimedOut, "accept", NONE)
-                else (ignore (#wait p (d, 8)); if null (!handles) then closed "accept" else loop ())
-        in loop () end
+        if NetDeadline.expired d then NetError.raiseKind (NetError.TimedOut, "accept", NONE)
+        else
+          let
+            val p = case !poller of
+                      SOME p => p
+                    | NONE =>
+                        let val p = #poller driver ()
+                        in
+                          (List.app (fn (i, h) => #update p (h, NetDriver.readable, i))
+                                    (ListPair.zip (List.tabulate (length hs, fn i => i), hs));
+                           poller := SOME p; p)
+                          handle e => (#close p () handle _ => (); raise e)
+                        end
+            val hArr = Array.fromList hs
+            fun first [] = NONE
+              | first (h :: rest) = case #tryAccept driver h of SOME got => SOME got | NONE => first rest
+            fun tryReady [] = NONE
+              | tryReady ((tok, _) :: rest) =
+                  if tok >= 0 andalso tok < Array.length hArr then
+                    (case #tryAccept driver (Array.sub (hArr, tok)) of
+                       SOME got => SOME got
+                     | NONE => tryReady rest)
+                  else tryReady rest
+            fun loop ready =
+              if null (!handles) then closed "accept"
+              else
+                case (case tryReady ready of SOME got => SOME got | NONE => first (!handles)) of
+                  SOME (c, peer) => make (driver, c, SOME peer)
+                | NONE =>
+                    if NetDeadline.expired d then NetError.raiseKind (NetError.TimedOut, "accept", NONE)
+                    else
+                      let val evs = #wait p (d, 8)
+                      in if null (!handles) then closed "accept" else loop evs end
+          in loop [] end
 
   fun accept l = accept' (l, NetDeadline.never)
   fun listenerAddresses (Listener {addrs, ...}) = addrs
   fun closeListener (Listener {driver, handles, poller, onClose, ...}) =
-    (runClosers onClose;
-     List.app (fn h => #close driver h handle NetError.Error _ => ()) (!handles);
-     handles := [];
-     case !poller of SOME p => (#close p (); poller := NONE) | NONE => ())
+    let val hs = !handles
+    in
+      handles := [];
+      (runClosers onClose handle _ => ());
+      (case !poller of SOME p => (poller := NONE; #close p () handle _ => ()) | NONE => ());
+      List.app (fn h => #close driver h handle NetError.Error _ => ()) hs
+    end
 
   fun read (c as Conn {driver, readDeadline, ...}, sl) =
     if Word8ArraySlice.length sl = 0 then (ignore (handleOf (c, "read")); 0)
@@ -88,14 +107,6 @@ struct
           | n => loop (k + n)
     in loop 0 end
 
-  fun writeSome (c as Conn {driver, writeDeadline, ...}, slices) =
-    #send driver (handleOf (c, "write"), slices, !writeDeadline)
-  fun write (c, slices) =
-    if List.all (fn sl => Word8VectorSlice.length sl = 0) slices then 0
-    else writeSome (c, slices)
-  fun writeArr (c as Conn {driver, writeDeadline, ...}, sl) =
-    if Word8ArraySlice.length sl = 0 then 0 else #sendArr driver (handleOf (c, "write"), sl, !writeDeadline)
-
   fun drop (slices, 0) = slices
     | drop ([], _) = []
     | drop (sl :: rest, n) =
@@ -103,41 +114,104 @@ struct
         in if n >= k then drop (rest, n - k) else Word8VectorSlice.subslice (sl, n, NONE) :: rest end
   (* at most 1024 slices a call, as the driver's send takes *)
   fun firstPieces (slices, k) = if k = 0 then [] else case slices of [] => [] | s :: r => s :: firstPieces (r, k - 1)
+
+  fun writeSome (c as Conn {driver, writeDeadline, ...}, slices) =
+    #send driver (handleOf (c, "write"), slices, !writeDeadline)
+  fun write (c, slices) =
+    let val nonEmpty = List.filter (fn sl => Word8VectorSlice.length sl > 0) slices
+    in
+      if null nonEmpty then (ignore (handleOf (c, "write")); 0)
+      else writeSome (c, firstPieces (nonEmpty, 1024))
+    end
+  fun writeArr (c as Conn {driver, writeDeadline, ...}, sl) =
+    if Word8ArraySlice.length sl = 0 then (ignore (handleOf (c, "write")); 0)
+    else #sendArr driver (handleOf (c, "write"), sl, !writeDeadline)
+
   fun writeAll (c, slices) =
     let
+      val nonEmpty = List.filter (fn sl => Word8VectorSlice.length sl > 0) slices
       fun loop ([], _) = ()
         | loop (left, moved) =
             let val n = writeSome (c, firstPieces (left, 1024))
                         handle NetError.Error {kind, operation, address, transferred} =>
                           raise NetError.Error {kind = kind, operation = operation, address = address,
                                                 transferred = moved + transferred}
-            in loop (drop (left, n), moved + n) end
-    in loop (List.filter (fn sl => Word8VectorSlice.length sl > 0) slices, 0) end
+            in
+              if n <= 0 then
+                raise NetError.Error {kind = NetError.UnexpectedEnd, operation = "write", address = NONE, transferred = moved}
+              else loop (drop (left, n), moved + n)
+            end
+    in
+      if null nonEmpty then ignore (handleOf (c, "write"))
+      else loop (nonEmpty, 0)
+    end
   fun writeString (c, text) = writeAll (c, [Word8VectorSlice.full (Byte.stringToBytes text)])
 
   fun sendFile (c as Conn {driver, writeDeadline, ...}, {file, offset, length}) =
     let
+      val () = ignore (handleOf (c, "sendFile"))
+      val () =
+        if Position.< (offset, Position.fromInt 0) then
+          NetError.raiseKind (NetError.Other NONE, "sendFile", NONE)
+        else ()
       val fd = SysWord.toInt (Posix.FileSys.fdToWord file)
+      fun writeArrAll (sl, baseSent) =
+        let
+          val total = Word8ArraySlice.length sl
+          fun go off =
+            if off >= total then ()
+            else
+              let
+                val k =
+                  #sendArr driver (handleOf (c, "sendFile"), Word8ArraySlice.subslice (sl, off, NONE), !writeDeadline)
+                  handle NetError.Error {kind, operation, address, transferred} =>
+                    raise NetError.Error {kind = kind, operation = operation, address = address,
+                                          transferred = baseSent + off + transferred}
+              in
+                if k <= 0 then
+                  raise NetError.Error {kind = NetError.UnexpectedEnd, operation = "sendFile", address = NONE,
+                                        transferred = baseSent + off}
+                else go (off + k)
+              end
+        in go 0 end
       (* by reading and writing, where the system has no copy of its own *)
       fun copy () =
         let
-          val _ = Posix.IO.lseek (file, offset, Posix.IO.SEEK_SET)
+          val _ =
+            Posix.IO.lseek (file, offset, Posix.IO.SEEK_SET)
+            handle OS.SysErr (_, SOME e) => NetError.raiseKind (NetError.fromSysError e, "sendFile", NONE)
+                 | OS.SysErr (_, NONE) => NetError.raiseKind (NetError.Other NONE, "sendFile", NONE)
           val buffer = Word8Array.array (65536, 0w0)
           fun loop sent =
             if sent >= length then sent
             else
-              case Posix.IO.readArr (file, Word8ArraySlice.slice (buffer, 0, SOME (Int.min (65536, length - sent)))) of
-                0 => sent
-              | n => (writeAll (c, [Word8VectorSlice.full (Word8ArraySlice.vector (Word8ArraySlice.slice (buffer, 0, SOME n)))]);
-                      loop (sent + n))
+              let
+                val n =
+                  Posix.IO.readArr (file, Word8ArraySlice.slice (buffer, 0, SOME (Int.min (65536, length - sent))))
+                  handle OS.SysErr (_, SOME e) =>
+                           raise NetError.Error {kind = NetError.fromSysError e, operation = "sendFile",
+                                                 address = NONE, transferred = sent}
+                       | OS.SysErr (_, NONE) =>
+                           raise NetError.Error {kind = NetError.Other NONE, operation = "sendFile",
+                                                 address = NONE, transferred = sent}
+              in
+                if n = 0 then sent
+                else (writeArrAll (Word8ArraySlice.slice (buffer, 0, SOME n), sent); loop (sent + n))
+              end
         in loop 0 end
       fun system sent =
         if sent >= length then sent
         else
-          case #sendFile driver (handleOf (c, "sendFile"), fd, Position.+ (offset, Position.fromInt sent),
-                                 length - sent, !writeDeadline) of
-            0 => sent
-          | n => system (sent + n)
+          let
+            val k =
+              #sendFile driver (handleOf (c, "sendFile"), fd, Position.+ (offset, Position.fromInt sent),
+                                length - sent, !writeDeadline)
+              handle NetError.Error {kind, operation, address, transferred} =>
+                raise NetError.Error {kind = kind, operation = operation, address = address,
+                                      transferred = sent + transferred}
+          in
+            if k = 0 then sent else system (sent + k)
+          end
     in
       if length <= 0 then 0
       else system 0 handle NetError.Error {kind = NetError.Unsupported, ...} => copy ()
@@ -147,14 +221,14 @@ struct
 
   fun close (Conn {driver, sock, onClose, ...}) =
     let val h = !sock
-    in if h < 0 then () else (runClosers onClose; sock := ~1; #close driver h) end
+    in if h < 0 then () else (sock := ~1; (runClosers onClose handle _ => ()); #close driver h) end
 
   fun isClosed (Conn {sock, ...}) = !sock < 0
 
   (* the handle given up to another owner: the connection closed without
      closing the socket *)
   fun release (c as Conn {sock, onClose, ...}) =
-    let val h = handleOf (c, "release") in runClosers onClose; sock := ~1; h end
+    let val h = handleOf (c, "release") in sock := ~1; (runClosers onClose handle _ => ()); h end
 
   fun abort (c as Conn {driver, sock, ...}) =
     if !sock < 0 then ()
@@ -188,8 +262,7 @@ struct
   fun toStream c =
     NetStream.make {name = (SockAddr.toString (peerAddr c) handle NetError.Error _ => "connection"),
                     read = fn sl => read (c, sl),
-                    write = fn slices => if List.all (fn sl => Word8VectorSlice.length sl = 0) slices then 0
-                                         else writeSome (c, List.filter (fn sl => Word8VectorSlice.length sl > 0) slices),
+                    write = fn slices => write (c, slices),
                     shutdownWrite = fn () => shutdownWrite c,
                     close = fn () => close c,
                     setReadDeadline = fn d => setReadDeadline (c, d),

@@ -143,19 +143,30 @@ struct
       }
     end
 
+  fun isPrivilegedCsrExt (e : X509Ext.extension) : bool =
+    case #parsed e of
+      X509Ext.ExtBasicConstraints {isCa = true, ...} => true
+    | X509Ext.ExtKeyUsage ku => #keyCertSign ku orelse #cRLSign ku
+    | X509Ext.ExtNameConstraints _ => true
+    | _ => false
+
   fun issueFromCsr rng {csr, issuerCert, issuerKey, sigAlg, notBefore, notAfter, extraExtensions} =
     if not (X509Csr.verifyPop csr) then
       raise PkiConfig.PkiError {kind = PkiConfig.BadSignature, code = "PKI-CSR-POP", message = "CSR Proof-of-Possession signature is invalid"}
     else
       let
-        val reqOids = List.map #oid (#requestedExtensions csr)
-        val extraFiltered = List.filter (fn e => not (List.exists (fn o' => o' = #oid e) reqOids)) extraExtensions
+        (* CA-supplied extraExtensions ALWAYS override CSR requestedExtensions,
+           and untrusted CSR requests may not escalate BasicConstraints/CA privileges. *)
+        val extraOids = List.map #oid extraExtensions
+        val safeReqExts = List.filter (fn e =>
+          not (isPrivilegedCsrExt e)
+          andalso not (List.exists (fn o' => o' = #oid e) extraOids)) (#requestedExtensions csr)
       in
         issue rng {
           serialNumber = NONE, issuer = #subject issuerCert, issuerKey = issuerKey, issuerCert = SOME issuerCert,
           subject = #subject csr, subjectPublicKey = #publicKey csr, sigAlg = sigAlg,
           notBefore = notBefore, notAfter = notAfter,
-          extensions = #requestedExtensions csr @ extraFiltered
+          extensions = extraExtensions @ safeReqExts
         }
       end
 end

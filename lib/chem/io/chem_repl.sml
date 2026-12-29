@@ -64,12 +64,18 @@ struct
   fun fmtFixed (dec : int) (x : real) : string =
     let
       val y = if not (Real.isFinite x) then 0.0
-              else if Real.abs x < 0.5e~12 then 0.0
+              else if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~dec)) then 0.0
               else x
       val s = Real.fmt (StringCvt.FIX (SOME dec)) y
     in
       String.map (fn c => if c = #"~" then #"-" else c) s
     end
+
+  fun sanitizeLine (s : string) : string =
+    String.map (fn c =>
+      let val k = Char.ord c
+      in if k < 32 orelse k = 127 then #" " else c
+      end) s
 
   fun joinLines ([] : unit Pretty.doc list) : unit Pretty.doc = Pretty.empty
     | joinLines [d] = d
@@ -84,7 +90,7 @@ struct
           if List.null kvPairs then []
           else
             let
-              val parts = List.map (fn (k, v) => k ^ "=" ^ v) kvPairs
+              val parts = List.map (fn (k, v) => sanitizeLine k ^ "=" ^ sanitizeLine v) kvPairs
             in
               [Pretty.text ("Props: " ^ String.concatWith ", " parts)]
             end
@@ -110,7 +116,7 @@ struct
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
       val sep = if #ascii opts then " | " else " \194\183 "
-      val t = ChemMol.title mol
+      val t = sanitizeLine (ChemMol.title mol)
       val titlePart = if t = "" then "" else " \"" ^ t ^ "\""
       val hdr =
         Pretty.text (

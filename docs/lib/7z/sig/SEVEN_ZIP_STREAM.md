@@ -21,9 +21,11 @@ structure SevenZipStream :> SEVEN_ZIP_STREAM
 | --- | --- | --- |
 | [`SevenZipStream`](../str/SevenZipStream.md) | Constant-memory 7z streaming writer and single-pass solid-block pull reader (docs/plans/lib/7zip.md, M8). | [lib/7z/seven\_zip\_stream.sml](../../../../lib/7z/seven_zip_stream.sml) |
 
-Constant-memory 7z streaming writer (with seek-backpatched SignatureHeader,
-solid &amp; non-solid folder streaming, zero-recompression raw folder copying,
-and multi-volume splitting) and single-pass solid-block pull reader.
+Constant-memory 7z streaming writer and single-pass solid-block pull reader.
+
+Supports seek-backpatched SignatureHeader, solid and non-solid folder
+streaming, zero-recompression raw folder copying, and lazy single-folder
+sequential reading.
 
 ## Contents
 

@@ -432,7 +432,14 @@ struct
             end
           else
             let
-              val ew = beginEntry w (eh, #size e)
+              val ehReg : Tar.entry_header =
+                if #entryType eh = TarFormat.TypeGnuSparse then
+                  {name = #name eh, entryType = TarFormat.TypeRegular, linkName = #linkName eh,
+                   mode = #mode eh, uid = #uid eh, gid = #gid eh, uname = #uname eh, gname = #gname eh,
+                   mtime = #mtime eh, atime = #atime eh, ctime = #ctime eh, devMajor = #devMajor eh,
+                   devMinor = #devMinor eh, xattrs = #xattrs eh, paxRecords = #paxRecords eh}
+                else eh
+              val ew = beginEntry w (ehReg, #size e)
               val () = Tar.streamEntry (arch, e, fn sl => writeChunk (ew, sl))
             in
               endEntry ew
@@ -486,7 +493,10 @@ struct
     opts : Tar.read_options,
     decPb : PullBuf.t,
     compDetected : TarCodec.compression option ref,
+    globalPaxMap : (int * string) StringMap.map ref,
+    globalPaxSeq : int ref,
     globalPax : (string * string) list ref,
+    globalBlockCount : int ref,
     seenNames : StringSet.set ref,
     entriesRead : int ref,
     totalLogical : IntInf.int ref,
@@ -568,7 +578,11 @@ struct
               end
           | SOME dec =>
               let
-                val raw = PullBuf.takeUpTo (rawPb, 65536)
+                val rawTake =
+                  case !compDetected of
+                    SOME TarCodec.Uncompressed => 65536
+                  | _ => 4096
+                val raw = PullBuf.takeUpTo (rawPb, rawTake)
               in
                 if Word8Vector.length raw = 0 then
                   let
@@ -604,7 +618,10 @@ struct
       {opts = opts,
        decPb = decPb,
        compDetected = compDetected,
+       globalPaxMap = ref StringMap.empty,
+       globalPaxSeq = ref 0,
        globalPax = ref [],
+       globalBlockCount = ref 0,
        seenNames = ref StringSet.empty,
        entriesRead = ref 0,
        totalLogical = ref (IntInf.fromInt 0),
@@ -811,6 +828,42 @@ struct
         | NONE => ()
       val lims = #limits (#opts r)
 
+      val maxGlobalBlocks = Int.max (64, Option.getOpt (#maxEntries lims, 65536))
+
+      fun preservesEmptyPaxKey k =
+        k = "GNU.sparse.map" orelse
+        String.isPrefix "SCHILY.xattr." k orelse
+        String.isPrefix "LIBARCHIVE.xattr." k
+
+      fun mergeGlobalPax (recs : (string * string) list) : unit =
+        let
+          val () = #globalBlockCount r := !(#globalBlockCount r) + 1
+          val () =
+            if !(#globalBlockCount r) > maxGlobalBlocks then
+              raiseErr (Tar.HeaderLimitExceeded, NONE, NONE, "too many PAX global header blocks")
+            else ()
+          fun applyOne (k, v) =
+            if v = "" andalso not (preservesEmptyPaxKey k) then
+              #globalPaxMap r := StringMap.remove (!(#globalPaxMap r), k)
+            else
+              let val seq = !(#globalPaxSeq r)
+              in
+                #globalPaxSeq r := seq + 1;
+                #globalPaxMap r := StringMap.insert (!(#globalPaxMap r), k, (seq, v));
+                if StringMap.size (!(#globalPaxMap r)) > #maxPaxRecords lims then
+                  raiseErr (Tar.HeaderLimitExceeded, NONE, NONE,
+                            "cumulative PAX global records exceed maxPaxRecords")
+                else ()
+              end
+          val () = List.app applyOne recs
+          val ordered =
+            List.map (fn (k, (_, v)) => (k, v))
+              (ListSort.sort (fn ((_, (s1, _)), (_, (s2, _))) => Int.compare (s1, s2))
+                (StringMap.toList (!(#globalPaxMap r))))
+        in
+          #globalPax r := ordered
+        end
+
       fun readMeta (sz : IntInf.int, what : string) : Word8Vector.vector =
         let
           val () =
@@ -826,34 +879,86 @@ struct
 
       fun readPaxSparse10Stream (physSize : IntInf.int, entryName : string) : TarFormat.sparse_entry list * int =
         let
-          val buf = ByteBuf.new 512
           val maxB =
             let val cap = IntInf.fromInt (#maxMetaBytes lims)
             in if IntInf.< (physSize, cap) then IntInf.toInt physSize else IntInf.toInt cap end
+          val blkBuf = ref (Word8Vector.fromList [])
+          val blkPos = ref 0
+          val totalRead = ref 0
           fun pullBlock () =
-            if ByteBuf.length buf + 512 > maxB then
-              raiseErr (Tar.CorruptSparse, SOME entryName, NONE, "PAX 1.0 sparse map exceeds maxMetaBytes")
+            if !totalRead + 512 > maxB then
+              raiseErr (Tar.CorruptSparse, SOME entryName, NONE,
+                        "PAX 1.0 sparse map exceeds maxMetaBytes or physical size")
+            else
+              let val b = readExact (r, 512, "PAX 1.0 sparse map block")
+              in
+                blkBuf := b;
+                blkPos := 0;
+                totalRead := !totalRead + 512
+              end
+          fun readLine () : string =
+            let
+              val lineBuf = ByteBuf.new 32
+              fun step () =
+                let
+                  val () = if !blkPos >= Word8Vector.length (!blkBuf) then pullBlock () else ()
+                  val p = !blkPos
+                  val b = Word8Vector.sub (!blkBuf, p)
+                  val () = blkPos := p + 1
+                in
+                  if b = 0wx0A then Byte.bytesToString (ByteBuf.toVector lineBuf)
+                  else if ByteBuf.length lineBuf >= 1024 then
+                    raiseErr (Tar.CorruptSparse, SOME entryName, NONE, "overlong line in PAX 1.0 sparse map")
+                  else (ByteBuf.pushByte (lineBuf, b); step ())
+                end
+            in
+              step ()
+            end
+          fun readNonComment () : string =
+            let val s = readLine ()
+            in if String.isPrefix "#" s then readNonComment () else s end
+          fun parseNonNegDec (s : string, what : string) : IntInf.int =
+            let
+              val n = String.size s
+              val () = if n = 0 then raiseErr (Tar.CorruptSparse, SOME entryName, NONE, "empty decimal in " ^ what) else ()
+              fun go (i, acc) =
+                if i >= n then acc
+                else
+                  let val c = Char.ord (String.sub (s, i))
+                  in
+                    if c >= 48 andalso c <= 57 then
+                      go (i + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), IntInf.fromInt (c - 48)))
+                    else raiseErr (Tar.CorruptSparse, SOME entryName, NONE, "invalid decimal in " ^ what)
+                  end
+            in
+              go (0, IntInf.fromInt 0)
+            end
+          val cntInf = parseNonNegDec (readNonComment (), "PAX 1.0 sparse count")
+          val () =
+            if IntInf.> (cntInf, IntInf.fromInt (#maxSparseEntries lims)) then
+              raiseErr (Tar.HeaderLimitExceeded, SOME entryName, NONE, "PAX 1.0 sparse count exceeds maxSparseEntries")
+            else ()
+          val cnt = IntInf.toInt cntInf
+          fun readPairs (k, acc) =
+            if k >= cnt then List.rev acc
             else
               let
-                val b = readExact (r, 512, "PAX 1.0 sparse map block")
-                val () = ByteBuf.pushBytes (buf, b)
-                val v = ByteBuf.toVector buf
+                val off = parseNonNegDec (readLine (), "PAX 1.0 sparse offset")
+                val len = parseNonNegDec (readLine (), "PAX 1.0 sparse length")
               in
-                TarFormat.parsePaxSparse10Prefix {data = v, maxEntries = #maxSparseEntries lims}
-                handle ex as TarFormat.FormatError {kind, message} =>
-                  if kind = "CorruptSparse" andalso String.isSubstring "truncated" message then pullBlock ()
-                  else mapEx (SOME entryName, NONE) ex
+                readPairs (k + 1, {offset = off, length = len} :: acc)
               end
+          val entries = readPairs (0, [])
         in
-          pullBlock ()
+          (entries, !totalRead)
         end
 
-      fun scan (localPax, longName, longLink) =
+      fun scan (localPaxRev, localPaxCount, metaRun, longName, longLink) =
         if !(#atEoa r) then NONE
         else
           case readExactOpt (r, 512, "TAR header block") of
             NONE =>
-              if not (null localPax) orelse Option.isSome longName orelse Option.isSome longLink then
+              if not (null localPaxRev) orelse Option.isSome longName orelse Option.isSome longLink then
                 raiseErr (Tar.Truncated, NONE, NONE, "dangling TAR metadata header at EOF")
               else if #requireTwoZeroBlocks lims then
                 raiseErr (Tar.Truncated, NONE, NONE, "TAR stream missing two zero EOA blocks")
@@ -866,7 +971,7 @@ struct
                   TarFormat.ZeroBlock =>
                     let
                       val () =
-                        if not (null localPax) orelse Option.isSome longName orelse Option.isSome longLink then
+                        if not (null localPaxRev) orelse Option.isSome longName orelse Option.isSome longLink then
                           raiseErr (Tar.Truncated, NONE, NONE, "dangling TAR metadata header before EOA")
                         else ()
                       val () =
@@ -888,25 +993,49 @@ struct
                       val recs =
                         TarFormat.parsePaxRecords {data = payload, maxRecords = #maxPaxRecords lims}
                         handle ex => mapEx (NONE, NONE) ex
-                      val () = #globalPax r := (!(#globalPax r)) @ recs
+                      val () = mergeGlobalPax recs
                     in
-                      scan (localPax, longName, longLink)
+                      scan (localPaxRev, localPaxCount, metaRun, longName, longLink)
                     end
                 | TarFormat.PaxLocalBlock {size} =>
                     let
+                      val () =
+                        if metaRun >= 64 then
+                          raiseErr (Tar.HeaderLimitExceeded, NONE, NONE, "too many consecutive TAR metadata blocks")
+                        else ()
                       val payload = readMeta (size, "PAX local header")
                       val recs =
                         TarFormat.parsePaxRecords {data = payload, maxRecords = #maxPaxRecords lims}
                         handle ex => mapEx (NONE, NONE) ex
+                      val newCnt = localPaxCount + List.length recs
+                      val () =
+                        if newCnt > #maxPaxRecords lims then
+                          raiseErr (Tar.HeaderLimitExceeded, NONE, NONE,
+                                    "cumulative local PAX records exceed maxPaxRecords")
+                        else ()
                     in
-                      scan (localPax @ recs, longName, longLink)
+                      scan (List.revAppend (recs, localPaxRev), newCnt, metaRun + 1, longName, longLink)
                     end
                 | TarFormat.GnuLongNameBlock {size} =>
-                    let val payload = readMeta (size, "GNU longname header")
-                    in scan (localPax, SOME (trimTrailingNuls payload), longLink) end
+                    let
+                      val () =
+                        if metaRun >= 64 then
+                          raiseErr (Tar.HeaderLimitExceeded, NONE, NONE, "too many consecutive TAR metadata blocks")
+                        else ()
+                      val payload = readMeta (size, "GNU longname header")
+                    in
+                      scan (localPaxRev, localPaxCount, metaRun + 1, SOME (trimTrailingNuls payload), longLink)
+                    end
                 | TarFormat.GnuLongLinkBlock {size} =>
-                    let val payload = readMeta (size, "GNU longlink header")
-                    in scan (localPax, longName, SOME (trimTrailingNuls payload)) end
+                    let
+                      val () =
+                        if metaRun >= 64 then
+                          raiseErr (Tar.HeaderLimitExceeded, NONE, NONE, "too many consecutive TAR metadata blocks")
+                        else ()
+                      val payload = readMeta (size, "GNU longlink header")
+                    in
+                      scan (localPaxRev, localPaxCount, metaRun + 1, longName, SOME (trimTrailingNuls payload))
+                    end
                 | TarFormat.EntryBlock {header = baseHdr, oldGnuSparse, oldGnuSparseExtended, oldGnuRealSize} =>
                     let
                       val cnt = !(#entriesRead r)
@@ -934,7 +1063,7 @@ struct
                         TarFormat.applyMetadata {
                           base = baseHdr,
                           globalPax = !(#globalPax r),
-                          localPax = localPax,
+                          localPax = List.rev localPaxRev,
                           longName = longName,
                           longLink = longLink,
                           oldGnuSparse = allOldSp,
@@ -1030,7 +1159,7 @@ struct
                     end
               end
     in
-      scan ([], NONE, NONE)
+      scan ([], 0, 0, NONE, NONE)
     end
 
   fun finishReader (r : reader) : stream_summary =

@@ -1,4 +1,4 @@
-(* libraries: test/unit html encoding *)
+(* libraries: test/unit html encoding uri *)
 (* Unit tests for Html tree builder, DOM ADT, and inspection helpers. *)
 
 structure HtmlTreeTests =
@@ -435,6 +435,55 @@ struct
              Html.elementText (Option.valOf (Html.bodyElement (Html.parse "<p>a<?x y?>b"))) = "ab")
     end
 
+  fun testAuditRegressions () =
+    let
+      fun t (name, src, tree) = check (name, dumpDoc (false, src) = lines tree)
+      val hdr = ["| <html>", "|   <head>", "|   <body>"]
+    in
+      t ("AAA bookmark order on <b><i><div></b></i>",
+         "<b><i><div></b></i>",
+         hdr @ ["|     <b>", "|       <i>", "|     <i>", "|     <div>", "|       <i>", "|         <b>"]);
+      t ("AAA bookmark order with text <b><i><div>x</b>y</i>z",
+         "<b><i><div>x</b>y</i>z",
+         hdr @ ["|     <b>", "|       <i>", "|     <i>", "|     <div>", "|       <i>", "|         <b>",
+                "|           \"x\"", "|         \"y\"", "|       \"z\""]);
+      t ("AAA bookmark order on <a><b><i><div></a></b></i>",
+         "<a><b><i><div></a></b></i>",
+         hdr @ ["|     <a>", "|       <b>", "|         <i>", "|     <b>", "|       <i>", "|     <i>",
+                "|     <div>", "|       <i>", "|         <b>", "|           <a>"]);
+      t ("AAA inner loop > 3 evicts formatting element without cloning",
+         "<a><b><i><u><s><div></a>",
+         hdr @ ["|     <a>", "|       <b>", "|         <i>", "|           <u>", "|             <s>",
+                "|     <i>", "|       <u>", "|         <s>", "|           <div>", "|             <a>"]);
+      t ("resetInsertionMode skips foreign <svg tr> after </template>",
+         "<svg><tr><title><template></template><p>x</p></title></tr></svg>",
+         hdr @ ["|     <svg svg>", "|       <svg tr>", "|         <svg title>", "|           <template>",
+                "|             content", "|           <p>", "|             \"x\""]);
+      t ("select huge size attribute does not raise Overflow",
+         "<select size=\"999999999999999999999999999\"><button><selectedcontent></selectedcontent></button><option>A</select>",
+         hdr @ ["|     <select>", "|       size=\"999999999999999999999999999\"", "|       <button>",
+                "|         <selectedcontent>", "|       <option>", "|         \"A\""]);
+      t ("select size=+2 parses leading plus as > 1",
+         "<select size=\"+2\"><button><selectedcontent></selectedcontent></button><option>A</select>",
+         hdr @ ["|     <select>", "|       size=\"+2\"", "|       <button>",
+                "|         <selectedcontent>", "|       <option>", "|         \"A\""]);
+      let
+        val u = "https://example.org/app/"
+        val cfgBase = HtmlConfig.withBaseUri (SOME u) HtmlConfig.default
+        val docBase = Html.parseWith cfgBase "<!DOCTYPE html><p>hi</p>"
+      in
+        check ("HtmlConfig.withBaseUri sets document baseUri", #baseUri docBase = SOME u)
+      end;
+      let
+        val cfgNoComments = HtmlConfig.withPreserveComments false HtmlConfig.default
+        val docNoComments = Html.parseWith cfgNoComments "<!--a--><html><body><!--b--><p>hi</p></body><!--c--></html><!--d-->"
+      in
+        check ("HtmlConfig.withPreserveComments false strips all comments",
+               Html.html5libTreeFormat docNoComments
+               = lines ["| <html>", "|   <head>", "|   <body>", "|     <p>", "|       \"hi\""])
+      end
+    end
+
   val tests =
     Test.describe "html/tree"
       [Test.it "simple-document" testSimpleDocument,
@@ -449,7 +498,8 @@ struct
        Test.it "foreign-content-rules" testForeignContentRules,
        Test.it "customizable-select" testCustomizableSelect,
        Test.it "doctypes-and-declarations" testDoctypesAndDeclarations,
-       Test.it "processing-instructions" testProcessingInstructions]
+       Test.it "processing-instructions" testProcessingInstructions,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure HtmlTreeTestsMain = Main (struct val name = "html/tree" val tests = HtmlTreeTests.tests end)

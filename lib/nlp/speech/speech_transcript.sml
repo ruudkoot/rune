@@ -158,7 +158,7 @@ struct
         else Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
     in
       if n < minLen orelse n > maxLen orelse not (allDigits 0) then NONE
-      else Int.fromString s
+      else (Int.fromString s handle Overflow => NONE)
     end
 
   fun parseMillisPart (s : string) : int option =
@@ -188,8 +188,10 @@ struct
         NONE => failDecode ("missing millisecond separator in timestamp: " ^ raw)
       | SOME (idx, sepChar) =>
           let
-            val _ =
-              if not allowShortVtt andalso sepChar <> #"," andalso sepChar <> #"." then
+            val () =
+              if allowShortVtt andalso sepChar <> #"." then
+                failDecode ("WebVTT timestamp must use '.' millisecond separator: " ^ raw)
+              else if not allowShortVtt andalso sepChar <> #"," andalso sepChar <> #"." then
                 failDecode ("invalid SRT timestamp separator: " ^ raw)
               else ()
             val hmsStr = String.substring (s, 0, idx)
@@ -207,7 +209,7 @@ struct
                     if mm >= 60 orelse ss >= 60 then
                       failDecode ("minutes/seconds out of range in timestamp: " ^ raw)
                     else
-                      Real.fromInt (hh * 3600 + mm * 60 + ss) + Real.fromInt ms / 1000.0
+                      Real.fromInt hh * 3600.0 + Real.fromInt (mm * 60 + ss) + Real.fromInt ms / 1000.0
                 | _ => failDecode ("invalid HH:MM:SS fields in timestamp: " ^ raw))
             | [mmStr, ssStr] =>
                 if not allowShortVtt then
@@ -235,15 +237,22 @@ struct
   fun formatTimestamp (sep : string, sec : real) : string =
     let
       val () = validateFiniteNonNeg ("timestamp", sec)
-      val totalMs = IntInf.fromInt (Real.round (sec * 1000.0))
+      val scaled = sec * 1000.0
+      val () =
+        if not (Real.isFinite scaled) then failDecode "timestamp overflow"
+        else ()
+      val totalMs = IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEAREST scaled)
       val ms = IntInf.toInt (IntInf.mod (totalMs, 1000))
       val totalSec = IntInf.div (totalMs, 1000)
       val ss = IntInf.toInt (IntInf.mod (totalSec, 60))
       val totalMin = IntInf.div (totalSec, 60)
       val mm = IntInf.toInt (IntInf.mod (totalMin, 60))
-      val hh = IntInf.toInt (IntInf.div (totalMin, 60))
+      val hhInf = IntInf.div (totalMin, 60)
+      val hhStr =
+        if IntInf.< (hhInf, IntInf.fromInt 10) then "0" ^ IntInf.toString hhInf
+        else IntInf.toString hhInf
     in
-      pad2 hh ^ ":" ^ pad2 mm ^ ":" ^ pad2 ss ^ sep ^ pad3 ms
+      hhStr ^ ":" ^ pad2 mm ^ ":" ^ pad2 ss ^ sep ^ pad3 ms
     end
 
   fun findArrow (line : string) : (string * string) option =
@@ -353,12 +362,20 @@ struct
   fun fromSrtFile path =
     fromSrtString (readBoundedText (SpeechLimits.default, "SRT", path))
 
+  fun sanitizeCueText (txt : string) : string =
+    let
+      val lines = String.fields (fn c => c = #"\n") (normalizeNewlines txt)
+      val nonBlank = List.filter (fn ln => trim ln <> "") lines
+    in
+      String.concatWith "\n" nonBlank
+    end
+
   fun toSrtString (tr : t) : string =
     let
       fun renderSeg (idx : int, s : segment) : string =
         Int.toString (idx + 1) ^ "\n"
         ^ formatTimestamp (",", #startSec s) ^ " --> " ^ formatTimestamp (",", #endSec s) ^ "\n"
-        ^ #text s ^ "\n"
+        ^ sanitizeCueText (#text s) ^ "\n"
       fun loop (_, [], acc) = String.concatWith "\n" (List.rev acc)
         | loop (i, s :: rest, acc) = loop (i + 1, rest, renderSeg (i, s) :: acc)
     in
@@ -546,18 +563,25 @@ struct
   fun fromVttFile path =
     fromVttString (readBoundedText (SpeechLimits.default, "WebVTT", path))
 
+  fun sanitizeInline (bad : char -> bool, s : string) : string =
+    String.translate (fn c => if bad c then " " else String.str c) s
+
   fun toVttString (tr : t) : string =
     let
       val hdr =
         case #language tr of
           NONE => "WEBVTT\n"
-        | SOME lang => "WEBVTT\nLanguage: " ^ lang ^ "\n"
+        | SOME lang =>
+            "WEBVTT\nLanguage: " ^ trim (sanitizeInline (fn c => c = #"\n" orelse c = #"\r", lang)) ^ "\n"
       fun renderSeg (s : segment) : string =
         let
+          val txt = sanitizeCueText (#text s)
           val body =
             case #speaker s of
-              NONE => #text s
-            | SOME spk => "<v " ^ spk ^ ">" ^ #text s ^ "</v>"
+              NONE => txt
+            | SOME spk =>
+                let val spkSafe = trim (sanitizeInline (fn c => c = #"\n" orelse c = #"\r" orelse c = #">", spk))
+                in if spkSafe = "" then txt else "<v " ^ spkSafe ^ ">" ^ txt ^ "</v>" end
         in
           formatTimestamp (".", #startSec s) ^ " --> " ^ formatTimestamp (".", #endSec s) ^ "\n"
           ^ body ^ "\n"
@@ -658,16 +682,45 @@ struct
 
       fun parseNum i =
         let
-          fun isNumChar c =
-            Char.isDigit c orelse c = #"-" orelse c = #"+" orelse c = #"." orelse c = #"e" orelse c = #"E"
-          fun scanEnd j =
-            if j < n andalso isNumChar (String.sub (s, j)) then scanEnd (j + 1) else j
-          val endIdx = scanEnd i
-          val tok = String.substring (s, i, endIdx - i)
+          fun scanDigits j =
+            if j < n andalso Char.isDigit (String.sub (s, j)) then scanDigits (j + 1) else j
+          val i1 = if i < n andalso String.sub (s, i) = #"-" then i + 1 else i
+          val i2 =
+            if i1 >= n then failDecode "invalid JSON number"
+            else if String.sub (s, i1) = #"0" then
+              if i1 + 1 < n andalso Char.isDigit (String.sub (s, i1 + 1)) then
+                failDecode "leading zero in JSON number"
+              else i1 + 1
+            else if Char.isDigit (String.sub (s, i1)) then scanDigits (i1 + 1)
+            else failDecode "invalid JSON number"
+          val i3 =
+            if i2 < n andalso String.sub (s, i2) = #"." then
+              let val j = scanDigits (i2 + 1)
+              in
+                if j = i2 + 1 then failDecode "missing fractional digits in JSON number"
+                else j
+              end
+            else i2
+          val i4 =
+            if i3 < n andalso (String.sub (s, i3) = #"e" orelse String.sub (s, i3) = #"E") then
+              let
+                val j0 =
+                  if i3 + 1 < n andalso (String.sub (s, i3 + 1) = #"+" orelse String.sub (s, i3 + 1) = #"-")
+                  then i3 + 2
+                  else i3 + 1
+                val j1 = scanDigits j0
+              in
+                if j1 = j0 then failDecode "missing exponent digits in JSON number"
+                else j1
+              end
+            else i3
+          val tok = String.substring (s, i, i4 - i)
+          val normTok =
+            String.translate (fn #"-" => "~" | c => String.str c) tok
         in
-          case Real.fromString tok of
+          case Real.fromString normTok of
             SOME v =>
-              if Real.isFinite v then (JNum v, endIdx)
+              if Real.isFinite v then (JNum v, i4)
               else failDecode ("non-finite JSON number: " ^ tok)
           | NONE => failDecode ("invalid JSON number: " ^ tok)
         end
@@ -847,7 +900,11 @@ struct
           val segId =
             case objField (fs, "id") of
               NONE => idx
-            | SOME (JNum v) => Real.round v
+            | SOME (JNum v) =>
+                if not (Real.isFinite v) orelse v < 0.0 orelse Real.abs (v - Real.realRound v) > 1.0e~9 then
+                  failDecode "segment id in JSON must be a non-negative integer"
+                else
+                  (Real.round v handle Overflow => failDecode "segment id overflow in JSON")
             | SOME _ => failDecode "expected numeric segment id in JSON"
           val ws =
             case objField (fs, "words") of
@@ -917,7 +974,10 @@ struct
   fun fromJsonString s = fromJsonStringWithLimits SpeechLimits.default s
 
   fun fmtReal3 (x : real) : string =
-    Real.fmt (StringCvt.FIX (SOME 3)) x
+    if not (Real.isFinite x) then "0.000"
+    else if Real.== (x, 0.0) then "0.000"
+    else if x < 0.0 then "-" ^ Real.fmt (StringCvt.FIX (SOME 3)) (~x)
+    else Real.fmt (StringCvt.FIX (SOME 3)) x
 
   fun wordToJson (w : word_timing) : string =
     let
@@ -979,6 +1039,9 @@ struct
     end
 
   fun alignSegmentWords (seg : segment) : word_timing list =
+    let
+      val () = validateSegment seg
+    in
     if not (null (#words seg)) then #words seg
     else
       let
@@ -1006,6 +1069,7 @@ struct
             build (ws, weights, s0, [])
           end
       end
+    end
 
   fun alignWords (tr : t) : t =
     let
@@ -1062,7 +1126,10 @@ struct
         let
           val s' = #startSec w + deltaSec
           val e' = #endSec w + deltaSec
-          val () = if s' < 0.0 orelse e' < 0.0 then failDecode "shiftTime produced negative word timestamp" else ()
+          val () =
+            if not (Real.isFinite s') orelse not (Real.isFinite e') orelse s' < 0.0 orelse e' < 0.0 then
+              failDecode "shiftTime produced invalid word timestamp"
+            else ()
         in
           {word = #word w, startSec = s', endSec = e', confidence = #confidence w}
         end
@@ -1070,7 +1137,10 @@ struct
         let
           val s' = #startSec s + deltaSec
           val e' = #endSec s + deltaSec
-          val () = if s' < 0.0 orelse e' < 0.0 then failDecode "shiftTime produced negative segment timestamp" else ()
+          val () =
+            if not (Real.isFinite s') orelse not (Real.isFinite e') orelse s' < 0.0 orelse e' < 0.0 then
+              failDecode "shiftTime produced invalid segment timestamp"
+            else ()
         in
           {
             id = #id s,
@@ -1083,7 +1153,9 @@ struct
           }
         end
       val segs' = List.map shiftSeg (#segments tr)
-      val dur' = Real.max (0.0, #durationSec tr + deltaSec)
+      val durRaw = #durationSec tr + deltaSec
+      val () = if not (Real.isFinite durRaw) then failDecode "shiftTime produced non-finite duration" else ()
+      val dur' = Real.max (0.0, durRaw)
     in
       {language = #language tr, durationSec = dur', segments = segs'}
     end
@@ -1091,52 +1163,60 @@ struct
   fun mergeAdjacent ({maxGapSec, sameSpeakerOnly} : {maxGapSec : real, sameSpeakerOnly : bool}) (tr : t) : t =
     let
       val () = validateFiniteNonNeg ("maxGapSec", maxGapSec)
-      fun joinText (a : string, b : string) : string =
-        let val ta = trim a val tb = trim b
-        in if ta = "" then tb else if tb = "" then ta else ta ^ " " ^ tb end
-      fun mergeConf (c1 : real option, c2 : real option) : real option =
-        case (c1, c2) of
-          (SOME x, SOME y) => SOME (0.5 * (x + y))
-        | (SOME x, NONE) => SOME x
-        | (NONE, SOME y) => SOME y
-        | (NONE, NONE) => NONE
-      fun canMerge (a : segment, b : segment) : bool =
-        #startSec b - #endSec a <= maxGapSec + 1.0e~9
-        andalso (not sameSpeakerOnly orelse #speaker a = #speaker b)
-      fun step (next : segment, acc : segment list) : segment list =
+      fun canMerge (endA : real, spkA : string option, b : segment) : bool =
+        #startSec b - endA <= maxGapSec + 1.0e~9
+        andalso (not sameSpeakerOnly orelse spkA = #speaker b)
+      fun startRun (s : segment) =
+        let
+          val t = trim (#text s)
+          val textsRev = if t = "" then [] else [t]
+          val (cSum, cCnt) =
+            case #confidence s of
+              SOME c => (c, 1)
+            | NONE => (0.0, 0)
+        in
+          (#startSec s, #endSec s, #speaker s, cSum, cCnt, List.rev (#words s), textsRev)
+        end
+      fun step (next : segment, acc) =
         case acc of
-          [] => [next]
-        | prev :: rest =>
-            if canMerge (prev, next) then
+          [] => [startRun next]
+        | (s0, e0, spk0, cSum, cCnt, wordsRev, textsRev) :: rest =>
+            if canMerge (e0, spk0, next) then
               let
-                val merged : segment = {
-                  id = #id prev,
-                  startSec = Real.min (#startSec prev, #startSec next),
-                  endSec = Real.max (#endSec prev, #endSec next),
-                  text = joinText (#text prev, #text next),
-                  speaker = #speaker prev,
-                  confidence = mergeConf (#confidence prev, #confidence next),
-                  words = #words prev @ #words next
-                }
+                val t = trim (#text next)
+                val textsRev' = if t = "" then textsRev else t :: textsRev
+                val (cSum', cCnt') =
+                  case #confidence next of
+                    SOME c => (cSum + c, cCnt + 1)
+                  | NONE => (cSum, cCnt)
               in
-                merged :: rest
+                (Real.min (s0, #startSec next),
+                 Real.max (e0, #endSec next),
+                 spk0,
+                 cSum',
+                 cCnt',
+                 List.revAppend (#words next, wordsRev),
+                 textsRev') :: rest
               end
             else
-              next :: acc
-      val mergedRev = List.foldl step [] (#segments tr)
-      fun renumber (_, [], acc) = List.rev acc
-        | renumber (i, s :: rest, acc) =
-            renumber (i + 1, rest,
-              {
+              startRun next :: acc
+      val mergedRuns = List.rev (List.foldl step [] (#segments tr))
+      fun finish (_, [], acc) = List.rev acc
+        | finish (i, (s0, e0, spk, cSum, cCnt, wordsRev, textsRev) :: rest, acc) =
+            let
+              val seg : segment = {
                 id = i,
-                startSec = #startSec s,
-                endSec = #endSec s,
-                text = #text s,
-                speaker = #speaker s,
-                confidence = #confidence s,
-                words = #words s
-              } :: acc)
-      val segs' = renumber (0, List.rev mergedRev, [])
+                startSec = s0,
+                endSec = e0,
+                text = String.concatWith " " (List.rev textsRev),
+                speaker = spk,
+                confidence = if cCnt > 0 then SOME (cSum / Real.fromInt cCnt) else NONE,
+                words = List.rev wordsRev
+              }
+            in
+              finish (i + 1, rest, seg :: acc)
+            end
+      val segs' = finish (0, mergedRuns, [])
     in
       fromSegmentsWithDuration {
         language = #language tr,

@@ -101,6 +101,11 @@ struct
         origin = G2.pt (0.0 / 0.0, 10.0), anchorX = 0.0, anchorY = 0.0,
         maxWidthPt = NONE, align = FontLayout.AlignLeft, tabularNums = true
       } "Bad"
+      val nOverflowPos = VizText.drawText {
+        book = book, theme = th, sizePt = 10.0, color = Color.black,
+        origin = G2.pt (1.0e308, 10.0), anchorX = ~1.0e308, anchorY = 0.0,
+        maxWidthPt = NONE, align = FontLayout.AlignLeft, tabularNums = true
+      } "Overflow"
 
       val shiftOk =
         case (Draw.bounds nTL, Draw.bounds nCtr, Draw.bounds nBR) of
@@ -118,9 +123,10 @@ struct
         #widthPt mathPara > 0.0 andalso #widthPt fallbackPara > 0.0);
       check ("drawText shifts bounds monotonically with anchorX and anchorY",
         shiftOk);
-      check ("drawText returns Draw.Empty on empty string or non-finite origin",
+      check ("drawText returns Draw.Empty on empty string, non-finite origin, or overflowed anchor",
         (case nEmpty of Draw.Empty => true | _ => false)
-        andalso (case nNan of Draw.Empty => true | _ => false))
+        andalso (case nNan of Draw.Empty => true | _ => false)
+        andalso (case nOverflowPos of Draw.Empty => true | _ => false))
     end
 
   fun testHaloNode () =
@@ -178,15 +184,23 @@ struct
       val noOpTrans = VizText.haloNode {
         haloColor = Color.transparent, haloWidthPt = 2.0, node = rawText
       }
+      val hugeHalo = VizText.haloNode {
+        haloColor = Color.white, haloWidthPt = 1.0e308, node = rawText
+      }
+      val hugeHaloFinite =
+        case Draw.bounds hugeHalo of
+          G2.Box b => Real.isFinite (#minX b) andalso Real.isFinite (#maxX b)
+        | G2.EmptyBox => false
     in
       check ("haloNode preserves Tagged hitTest ID and increases rendered pixel coverage",
         List.exists (fn id => id = 42) hits
         andalso countNonBg (imgHalo, bg) > countNonBg (imgPlain, bg));
       check ("haloNode wraps DrawTextPath Group output cleanly",
         case haloedPath of Draw.Group _ => true | _ => false);
-      check ("haloNode is a no-op for non-positive width or zero alpha",
+      check ("haloNode is a no-op for non-positive width or zero alpha, and clamps huge width cleanly",
         (case noOpZero of Draw.Paragraph _ => true | _ => false)
-        andalso (case noOpTrans of Draw.Paragraph _ => true | _ => false))
+        andalso (case noOpTrans of Draw.Paragraph _ => true | _ => false)
+        andalso hugeHaloFinite)
     end
 
   fun testFigureToImageSupersample () =

@@ -182,7 +182,8 @@ sig
 
   (* `comment text` constructs an HTML comment node.
 
-     Raises `HtmlPos.HtmlError` if `text` contains `-->` or `--!>`. *)
+     Raises `HtmlPos.HtmlError` if `text` starts with `>` or `->`, contains
+     `<!--`, `-->`, or `--!>`, or ends with `<!-`. *)
   val comment : string -> Html.node
 
   (* `processingInstruction target data` constructs a processing instruction

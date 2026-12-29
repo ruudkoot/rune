@@ -826,6 +826,123 @@ struct
         fn () => SqliteSql.parseExpr (chainAdd 1005))
     end
 
+  fun testAuditRegressions () =
+    let
+      fun repeatStr (s : string, n : int) : string =
+        let
+          fun go (0, acc) = String.concat acc
+            | go (k, acc) = go (k - 1, s :: acc)
+        in
+          go (n, [])
+        end
+      val explainBomb = repeatStr ("EXPLAIN ", 1005) ^ "SELECT 1"
+      val nestedCteBomb =
+        let
+          fun wrap (0, inner) = inner
+            | wrap (k, inner) = wrap (k - 1, "WITH a AS (" ^ inner ^ ") SELECT * FROM a")
+        in
+          wrap (1005, "SELECT 1")
+        end
+      val giantIntSql = "SELECT " ^ repeatStr ("9", 5000)
+      val giantIntOk =
+        case SqliteSql.parseOne giantIntSql of
+          SqliteSql.SSelect (SqliteSql.SelectStmt
+            {head = SqliteSql.SelectCore
+              {columns = [SqliteSql.ResExpr (SqliteSql.ELiteral (SqliteValue.Real _), NONE)], ...}, ...}) => true
+        | _ => false
+
+      (* IS NULL / IS NOT NULL binds at comparison precedence (lower than + and ||) *)
+      val isNullAdd = SqliteSql.parseExpr "1 IS NULL + 1"
+      val isNullAddOk =
+        case isNullAdd of
+          SqliteSql.EBinary (SqliteSql.OpIs,
+            SqliteSql.ELiteral (SqliteValue.Int 1),
+            SqliteSql.EBinary (SqliteSql.OpAdd,
+              SqliteSql.ELiteral SqliteValue.Null,
+              SqliteSql.ELiteral (SqliteValue.Int 1))) => true
+        | _ => false
+      val isNotNullAdd = SqliteSql.parseExpr "1 IS NOT NULL + 1"
+      val isNotNullAddOk =
+        case isNotNullAdd of
+          SqliteSql.EBinary (SqliteSql.OpIsNot,
+            SqliteSql.ELiteral (SqliteValue.Int 1),
+            SqliteSql.EBinary (SqliteSql.OpAdd,
+              SqliteSql.ELiteral SqliteValue.Null,
+              SqliteSql.ELiteral (SqliteValue.Int 1))) => true
+        | _ => false
+      val isNullConcat = SqliteSql.parseExpr "1 IS NULL || 'a'"
+      val isNullConcatOk =
+        case isNullConcat of
+          SqliteSql.EBinary (SqliteSql.OpIs,
+            SqliteSql.ELiteral (SqliteValue.Int 1),
+            SqliteSql.EBinary (SqliteSql.OpConcat,
+              SqliteSql.ELiteral SqliteValue.Null,
+              SqliteSql.ELiteral (SqliteValue.Text "a"))) => true
+        | _ => false
+
+      (* BETWEEN low bound permits comparison and NOT expressions *)
+      val betweenCmpOk =
+        case SqliteSql.parseExpr "1 BETWEEN 0 = 0 AND 2" of
+          SqliteSql.EBetween {low = SqliteSql.EBinary (SqliteSql.OpEq, _, _), ...} => true
+        | _ => false
+      val betweenNotOk =
+        case SqliteSql.parseExpr "1 BETWEEN NOT 0 AND 2" of
+          SqliteSql.EBetween {low = SqliteSql.EUnary (SqliteSql.OpNot, _), ...} => true
+        | _ => false
+
+      (* count(ALL x) accepted *)
+      val countAllOk =
+        case SqliteSql.parseExpr "count(ALL x)" of
+          SqliteSql.ECall {name, distinct = false, args = [_], ...} =>
+            String.map Char.toLower name = "count"
+        | _ => false
+
+      (* Pretty-printing negated -0.0 must not emit SQL line comment '--0.0' *)
+      val negNegZeroStr =
+        Pretty.render 80
+          (SqliteSql.prettyExpr
+            (SqliteSql.EUnary (SqliteSql.OpNeg, SqliteSql.ELiteral (SqliteValue.Real ~0.0))))
+      val negNegZeroOk =
+        not (String.isPrefix "--" negNegZeroStr) andalso
+        (ignore (SqliteSql.parseExpr negNegZeroStr); true)
+    in
+      Expect.raises ("huge bind param ?999... raises ParseError not Overflow",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "SELECT ?9999999999999999999999999");
+      Expect.raises ("anon ? past ?32766 raises ParseError",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "SELECT ?32766, ?");
+      Expect.raises ("chained EXPLAIN depth bomb rejected",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse explainBomb);
+      Expect.raises ("nested WITH CTE depth bomb rejected",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse nestedCteBomb);
+      check ("5000-digit integer literal parses to Real quickly", giantIntOk);
+      Expect.raises ("-0x8000000000000000 rejected in expr",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "SELECT -0x8000000000000000");
+      Expect.raises ("-0x8000000000000000 rejected in PRAGMA",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "PRAGMA user_version = -0x8000000000000000");
+      check ("1 IS NULL + 1 parses as 1 IS (NULL + 1)", isNullAddOk);
+      check ("1 IS NOT NULL + 1 parses as 1 IS NOT (NULL + 1)", isNotNullAddOk);
+      check ("1 IS NULL || 'a' parses as 1 IS (NULL || 'a')", isNullConcatOk);
+      check ("1 BETWEEN 0 = 0 AND 2 parses", betweenCmpOk);
+      check ("1 BETWEEN NOT 0 AND 2 parses", betweenNotOk);
+      check ("count(ALL x) parses", countAllOk);
+      Expect.raises ("CREATE TEMP INDEX rejected",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "CREATE TEMP INDEX idx ON t(a)");
+      Expect.raises ("table options missing comma rejected",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "CREATE TABLE t (a INT PRIMARY KEY) WITHOUT ROWID STRICT");
+      Expect.raises ("table options trailing comma rejected",
+        fn SqliteSql.ParseError _ => true | _ => false,
+        fn () => SqliteSql.parse "CREATE TABLE t (a INT PRIMARY KEY) WITHOUT ROWID,");
+      check ("formatExpr -(~0.0) avoids '--' comment and re-parses", negNegZeroOk)
+    end
+
   val tests =
     Test.describe "sqlite-sql"
       [Test.it "lexer-literals-and-comments" testLexerAndLiterals,
@@ -836,7 +953,8 @@ struct
        Test.it "transactions-pragmas-admin" testTxAdminAndPragmas,
        Test.it "more-corpus-statements" testMoreCorpusStatements,
        Test.it "ast-structure-and-params" testAstStructure,
-       Test.it "parse-errors-and-depth" testParseErrors]
+       Test.it "parse-errors-and-depth" testParseErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SqliteSqlMain = Main (struct val name = "sqlite-sql" val tests = SqliteSqlTest.tests end)

@@ -8,7 +8,8 @@ struct
   val twoI : IntInf.int = IntInf.fromInt 2
   val fourI : IntInf.int = IntInf.fromInt 4
   val segSize : IntInf.int = IntInf.fromInt 4096
-  val sieveCutoff : IntInf.int = IntInf.fromInt 100000000000000
+  val sieveCutoff : IntInf.int = IntInf.fromInt 1000000000000
+  val factoredSieveCutoff : IntInf.int = IntInf.fromInt 10000000000
 
   datatype 'a stream = Nil | Cons of 'a * (unit -> 'a stream)
 
@@ -221,10 +222,10 @@ struct
             if IntInf.> (cur, hi) then Nil
             else if IntInf.< (cur, twoI) then
               Cons ((cur, FactorInt.factorInt cur), fn () => step (IntInf.+ (cur, oneI)))
-            else if IntInf.<= (cur, sieveCutoff) then
+            else if IntInf.<= (cur, factoredSieveCutoff) then
               let
                 val segHi0 = IntInf.+ (cur, IntInf.- (segSize, oneI))
-                val segHi = IntInf.min (hi, IntInf.min (segHi0, sieveCutoff))
+                val segHi = IntInf.min (hi, IntInf.min (segHi0, factoredSieveCutoff))
                 val vec = sieveSegment (cur, segHi)
               in
                 fromVectorSlice (vec, 0, fn () => step (IntInf.+ (segHi, oneI)))
@@ -309,7 +310,7 @@ struct
                           Cons (Vector.fromList (List.rev revParts'), fn () => nextFrame stack1)
                         else nextFrame stack1
                       else if len' >= maxL orelse rem' < curP then nextFrame stack1
-                      else if len' + 1 + (rem' - curP) div maxP > maxL then nextFrame stack1
+                      else if len' + 1 + (rem' - 1) div maxP > maxL orelse len' + rem' div curP < minL then nextFrame stack1
                       else
                         nextFrame (Frame (rem', curP, len', revParts', Int.min (rem', maxP)) :: stack1)
                     end

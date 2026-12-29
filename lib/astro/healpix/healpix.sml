@@ -48,7 +48,19 @@ struct
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun outOfRange (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
-  fun formatErr (ctx, msg) = fail (AstroError.FormatError, ctx, msg)
+
+  val maxAllocElems : IntInf.int =
+    IntInf.min (IntInf.fromInt Vector.maxLen, #maxElements AstroLimits.default)
+  val maxAllocElemsInt : int = IntInf.toInt maxAllocElems
+
+  fun checkAllocElems (ctx : string, count : IntInf.int, msg : string) : int =
+    if IntInf.> (count, maxAllocElems) then
+      fail (AstroError.LimitExceeded, ctx, msg)
+    else
+      IntInf.toInt count
+
+  fun checkNpixAlloc (ctx : string, npixW : Word64.word, msg : string) : int =
+    checkAllocElems (ctx, Word64.toLargeInt npixW, msg)
 
   fun withFftError (ctx : string) (f : unit -> 'a) : 'a =
     f ()
@@ -309,19 +321,15 @@ struct
           in
             (ir, ip, 0, irs, f)
           end
-      val irt = Int64.- (ir_minus (iring, Vector.sub (jrll, face), nside), ~1)
-        handle _ => Int64.+ (Int64.- (iring, Int64.* (Vector.sub (jrll, face), nside)), 1)
-      val irt' = Int64.+ (Int64.- (iring, Int64.* (Vector.sub (jrll, face), nside)), 1)
-      val _ = ignore irt
+      val irt = Int64.+ (Int64.- (iring, Int64.* (Vector.sub (jrll, face), nside)), 1)
       val iptRaw = Int64.- (Int64.- (Int64.* (2, iphi), Int64.* (Vector.sub (jpll, face), nr)), kshift + 1)
       val ipt = if iptRaw >= nl2 then Int64.- (iptRaw, Int64.* (8, nside)) else iptRaw
-      (* Note: Int64.div in SML truncates toward -infinity (floor), exact for even (ipt - irt'). *)
-      val ix = Int64.div (Int64.- (ipt, irt'), 2)
-      val iy = Int64.div (Int64.~ (Int64.+ (ipt, irt')), 2)
+      (* Note: Int64.div in SML truncates toward -infinity (floor), exact for even (ipt - irt). *)
+      val ix = Int64.div (Int64.- (ipt, irt), 2)
+      val iy = Int64.div (Int64.~ (Int64.+ (ipt, irt)), 2)
     in
       (ix, iy, face)
     end
-  and ir_minus (ir, j, ns) = Int64.- (ir, Int64.* (j, ns))
 
   fun nest2ring (nside : Int64.int) (p : pix) : pix =
     let
@@ -541,9 +549,12 @@ struct
       val (order, ns) = validateNside (ctx, nside)
       val phi = AstroConst.toRad lon
       val latRaw = AstroConst.toRad lat
-      val _ = if latRaw < ~halfPi - 1.0e~12 orelse latRaw > halfPi + 1.0e~12 then
-                outOfRange (ctx, "latitude out of [-pi/2, pi/2]")
-              else ()
+      val () =
+        if not (Real.isFinite phi) orelse not (Real.isFinite latRaw) then
+          invalidArg (ctx, "lon and lat must be finite")
+        else if latRaw < ~halfPi - 1.0e~12 orelse latRaw > halfPi + 1.0e~12 then
+          outOfRange (ctx, "latitude out of [-pi/2, pi/2]")
+        else ()
       val latR = if latRaw < ~halfPi then ~halfPi else if latRaw > halfPi then halfPi else latRaw
       val z = Math.sin latR
       val sthOpt = if Real.abs latR > halfPi - 0.05 then SOME (Real.max (0.0, Math.cos latR)) else NONE
@@ -684,9 +695,16 @@ struct
 
   (* ---- Pixel Boundaries ---- *)
 
-  fun uvf2vec (u : real, v : real, face : int) : AstroConst.vec3 =
+  (* Precision-preserving pixel boundary point evaluation up to Nside = 2^29:
+     uses exact integer subtraction `jrll[face]*ns - ix - iy` and `ix - iy`
+     before converting to real to avoid 29-bit cancellation near poles. *)
+  fun xyfDelta2vec (ns : Int64.int, ix : Int64.int, iy : Int64.int,
+                    dx : real, dy : real, face : int) : AstroConst.vec3 =
     let
-      val jr = Real.fromLargeInt (Int64.toLarge (Vector.sub (jrll, face))) - u - v
+      val invNs = 1.0 / Real.fromLargeInt (Int64.toLarge ns)
+      val jrInt = Int64.- (Int64.- (Int64.* (Vector.sub (jrll, face), ns), ix), iy)
+      val jr = (Real.fromLargeInt (Int64.toLarge jrInt) - dx - dy) * invNs
+      val uvDiff = (Real.fromLargeInt (Int64.toLarge (Int64.- (ix, iy))) + dx - dy) * invNs
       val jpllR = Real.fromLargeInt (Int64.toLarge (Vector.sub (jpll, face)))
       val (z, phi, sth) =
         if jr < 1.0 then
@@ -696,7 +714,7 @@ struct
               val tmp = jr * jr / 3.0
               val z0 = 1.0 - tmp
               val s0 = Math.sqrt (Real.max (0.0, tmp * (2.0 - tmp)))
-              val phi0 = (jpllR * jr + u - v) * (0.25 * pi) / jr
+              val phi0 = (jpllR * jr + uvDiff) * (0.25 * pi) / jr
             in
               (z0, phi0, s0)
             end
@@ -710,7 +728,7 @@ struct
                 val tmp = nr * nr / 3.0
                 val z0 = tmp - 1.0
                 val s0 = Math.sqrt (Real.max (0.0, tmp * (2.0 - tmp)))
-                val phi0 = (jpllR * nr + u - v) * (0.25 * pi) / nr
+                val phi0 = (jpllR * nr + uvDiff) * (0.25 * pi) / nr
               in
                 (z0, phi0, s0)
               end
@@ -719,7 +737,7 @@ struct
           let
             val z0 = (2.0 - jr) * twoOverThree
             val s0 = Math.sqrt (Real.max (0.0, (1.0 - z0) * (1.0 + z0)))
-            val phi0 = (jpllR + u - v) * (0.25 * pi)
+            val phi0 = (jpllR + uvDiff) * (0.25 * pi)
           in
             (z0, phi0, s0)
           end
@@ -727,20 +745,9 @@ struct
       {x = sth * Math.cos phi, y = sth * Math.sin phi, z = z}
     end
 
-  fun boundaries (ord : ordering, nside : Int64.int) {pix = p : pix, step : int}
+  fun boundariesFromXyf (ns : Int64.int, ix : Int64.int, iy : Int64.int, face : int, step : int)
       : AstroConst.vec3 vector =
     let
-      val ctx = "Healpix.boundaries"
-      val (order, ns) = validateNside (ctx, nside)
-      val _ = validatePix (ctx, ns, p)
-      val () = if step < 1 then invalidArg (ctx, "step must be >= 1") else ()
-      val (ix, iy, face) =
-        case ord of
-          Nested => nest2xyf (order, p)
-        | Ring => ring2xyf (ns, p)
-      val invNs = 1.0 / Real.fromLargeInt (Int64.toLarge ns)
-      val x0 = Real.fromLargeInt (Int64.toLarge ix)
-      val y0 = Real.fromLargeInt (Int64.toLarge iy)
       val dStep = 1.0 / Real.fromInt step
       val total = 4 * step
     in
@@ -755,13 +762,34 @@ struct
             | 2 => (s, 0.0)        (* S -> E along y=0 *)
             | _ => (1.0, s)        (* E -> N along x=1 *)
         in
-          uvf2vec ((x0 + dx) * invNs, (y0 + dy) * invNs, face)
+          xyfDelta2vec (ns, ix, iy, dx, dy, face)
         end)
+    end
+
+  fun boundaries (ord : ordering, nside : Int64.int) {pix = p : pix, step : int}
+      : AstroConst.vec3 vector =
+    let
+      val ctx = "Healpix.boundaries"
+      val (order, ns) = validateNside (ctx, nside)
+      val _ = validatePix (ctx, ns, p)
+      val () = if step < 1 then invalidArg (ctx, "step must be >= 1") else ()
+      val _ = checkAllocElems (ctx, IntInf.* (IntInf.fromInt 4, IntInf.fromInt step),
+                "boundary sample count exceeds limit")
+      val (ix, iy, face) =
+        case ord of
+          Nested => nest2xyf (order, p)
+        | Ring => ring2xyf (ns, p)
+    in
+      boundariesFromXyf (ns, ix, iy, face, step)
     end
 
   (* ---- Bilinear Interpolation ---- *)
 
-  fun ringZ (nside : Int64.int, iring : Int64.int) : real =
+  fun clampUnit (x : real) : real =
+    if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+  (* Cancellation-free `(z, sth)` for ring `iring` in `0 .. 4*nside` (`0` = north pole, `4*nside` = south pole). *)
+  fun ringZAndSth (nside : Int64.int, iring : Int64.int) : real * real =
     let
       val nl2 = Int64.* (2, nside)
       val nl4 = Int64.* (4, nside)
@@ -769,30 +797,52 @@ struct
       val fact2 = 4.0 / npixR
       val fact1 = Real.fromLargeInt (Int64.toLarge nl2) * fact2
     in
-      if iring < nside then
-        let val r = Real.fromLargeInt (Int64.toLarge iring) in 1.0 - r * r * fact2 end
+      if iring <= 0 then (1.0, 0.0)
+      else if iring >= nl4 then (~1.0, 0.0)
+      else if iring < nside then
+        let
+          val r = Real.fromLargeInt (Int64.toLarge iring)
+          val ir2f = r * r * fact2
+        in
+          (1.0 - ir2f, Math.sqrt (Real.max (0.0, ir2f * (2.0 - ir2f))))
+        end
       else if iring <= Int64.* (3, nside) then
-        Real.fromLargeInt (Int64.toLarge (nl2 - iring)) * fact1
+        let
+          val z = Real.fromLargeInt (Int64.toLarge (nl2 - iring)) * fact1
+        in
+          (z, Math.sqrt (Real.max (0.0, (1.0 - z) * (1.0 + z))))
+        end
       else
-        let val r = Real.fromLargeInt (Int64.toLarge (nl4 - iring)) in r * r * fact2 - 1.0 end
+        let
+          val r = Real.fromLargeInt (Int64.toLarge (nl4 - iring))
+          val ir2f = r * r * fact2
+        in
+          (ir2f - 1.0, Math.sqrt (Real.max (0.0, ir2f * (2.0 - ir2f))))
+        end
+    end
+
+  fun ringTheta (nside : Int64.int, iring : Int64.int) : real =
+    let
+      val (z, sth) = ringZAndSth (nside, iring)
+    in
+      Math.atan2 (sth, z)
     end
 
   fun ringInfo (nside : Int64.int, iring : Int64.int)
-      : {startPix : Word64.word, ringPix : Int64.int, shifted : bool, z : real} =
+      : {startPix : Word64.word, ringPix : Int64.int, shifted : bool, z : real, sth : real} =
     let
-      val nl2 = Int64.* (2, nside)
       val nl4 = Int64.* (4, nside)
       val ncap = Int64.* (2, Int64.* (nside, nside - 1))
       val npixW = npixFast nside
       val npix = Int64.fromLarge (Word64.toLargeInt npixW)
-      val z = ringZ (nside, iring)
+      val (z, sth) = ringZAndSth (nside, iring)
     in
       if iring < nside then
         let
           val sp = Int64.* (2, Int64.* (iring, iring - 1))
         in
           {startPix = Word64.fromLargeInt (Int64.toLarge sp),
-           ringPix = Int64.* (4, iring), shifted = true, z = z}
+           ringPix = Int64.* (4, iring), shifted = true, z = z, sth = sth}
         end
       else if iring <= Int64.* (3, nside) then
         let
@@ -800,7 +850,7 @@ struct
           val sh = Int64.mod (iring - nside, 2) = 0
         in
           {startPix = Word64.fromLargeInt (Int64.toLarge sp),
-           ringPix = nl4, shifted = sh, z = z}
+           ringPix = nl4, shifted = sh, z = z, sth = sth}
         end
       else
         let
@@ -808,24 +858,28 @@ struct
           val sp = Int64.- (npix, Int64.* (2, Int64.* (nr + 1, nr)))
         in
           {startPix = Word64.fromLargeInt (Int64.toLarge sp),
-           ringPix = Int64.* (4, nr), shifted = true, z = z}
+           ringPix = Int64.* (4, nr), shifted = true, z = z, sth = sth}
         end
     end
 
-  fun ringAbove (nside : Int64.int, z : real) : Int64.int =
+  (* Cancellation-free ring index immediately above (north of) `(z, sth)`. *)
+  fun ringAboveLoc (nside : Int64.int, z : real, sth : real) : Int64.int =
     let
       val az = Real.abs z
       val nsR = Real.fromLargeInt (Int64.toLarge nside)
     in
       if az > twoOverThree then
         let
-          val ir = floor64 (nsR * Math.sqrt (3.0 * (1.0 - az)))
+          val ir = floor64 (nsR * sth * Math.sqrt (3.0 / (1.0 + az)))
         in
           if z > 0.0 then ir else Int64.* (4, nside) - ir - 1
         end
       else
         floor64 (nsR * (2.0 - 1.5 * z))
     end
+
+  fun ringAboveTheta (nside : Int64.int, theta : real) : Int64.int =
+    ringAboveLoc (nside, Math.cos theta, Math.sin theta)
 
   fun getInterpWeights (ord : ordering, nside : Int64.int) {theta : real, phi : real}
       : (pix * real) vector =
@@ -840,11 +894,25 @@ struct
         else ()
       val th = if theta < 0.0 then 0.0 else if theta > pi then pi else theta
       val z = Math.cos th
+      val sth = Math.sin th
       val ph = wrap2PiReal phi
       val nl4 = Int64.* (4, ns)
-      val ir10 = ringAbove (ns, z)
-      val ir1 = if ir10 < 0 then 0 else if ir10 >= nl4 then nl4 - 1 else ir10
+      val ir10 = ringAboveLoc (ns, z, sth)
+      val ir1Clamped = if ir10 < 0 then 0 else if ir10 >= nl4 then nl4 - 1 else ir10
+      (* Adjust by +/-1 if floating-point rounding placed `th` across a ring boundary. *)
+      val ir1 =
+        if ir1Clamped > 0 andalso th < ringTheta (ns, ir1Clamped) then ir1Clamped - 1
+        else if ir1Clamped + 1 < nl4 andalso th > ringTheta (ns, ir1Clamped + 1) then ir1Clamped + 1
+        else ir1Clamped
       val ir2 = ir1 + 1
+      val npixR = Real.fromLargeInt (Word64.toLargeInt (npixFast ns))
+      val fact2 = 4.0 / npixR
+      (* Cancellation-free `1 - z = 2*sin^2(th/2)` and `1 + z = 2*cos^2(th/2)`. *)
+      val halfTh = 0.5 * th
+      val sh = Math.sin halfTh
+      val ch = Math.cos halfTh
+      val oneMinusZ = 2.0 * sh * sh
+      val onePlusZ = 2.0 * ch * ch
       fun convPix rp =
         case ord of
           Ring => rp
@@ -861,7 +929,7 @@ struct
           val shift = if #shifted info then 0.5 else 0.0
           val i1f = ph / dphi - shift
           val i1 = floor64 i1f
-          val w2 = (i1f - Real.fromLargeInt (Int64.toLarge i1))
+          val w2 = clampUnit (i1f - Real.fromLargeInt (Int64.toLarge i1))
           val w1 = 1.0 - w2
           val idx1 = Int64.mod (i1, nr)
           val idx2 = Int64.mod (i1 + 1, nr)
@@ -869,7 +937,7 @@ struct
           val p1 = convPix (Word64.+ (sp, Word64.fromLargeInt (Int64.toLarge idx1)))
           val p2 = convPix (Word64.+ (sp, Word64.fromLargeInt (Int64.toLarge idx2)))
         in
-          ((p1, wVert * w1), (p2, wVert * w2), #z info)
+          ((p1, wVert * w1), (p2, wVert * w2))
         end
     in
       if ir1 = 0 then
@@ -880,11 +948,10 @@ struct
           val dphi = twoPi / 4.0
           val i1f = ph / dphi - 0.5
           val i1 = floor64 i1f
-          val w2 = i1f - Real.fromLargeInt (Int64.toLarge i1)
+          val w2 = clampUnit (i1f - Real.fromLargeInt (Int64.toLarge i1))
           val w1 = 1.0 - w2
-          val z1 = #z info
-          val wPole = if z1 < 1.0 then (z - z1) / (1.0 - z1) else 1.0
-          val wRing = 1.0 - wPole
+          val wRing = clampUnit (oneMinusZ / fact2)
+          val wPole = 1.0 - wRing
           val sp = #startPix info
           val j1 = Int64.mod (i1, nr)
           val j2 = Int64.mod (i1 + 1, nr)
@@ -910,11 +977,10 @@ struct
           val dphi = twoPi / 4.0
           val i1f = ph / dphi - 0.5
           val i1 = floor64 i1f
-          val w2 = i1f - Real.fromLargeInt (Int64.toLarge i1)
+          val w2 = clampUnit (i1f - Real.fromLargeInt (Int64.toLarge i1))
           val w1 = 1.0 - w2
-          val z1 = #z info
-          val wPole = if z1 > ~1.0 then (z1 - z) / (z1 + 1.0) else 1.0
-          val wRing = 1.0 - wPole
+          val wRing = clampUnit (onePlusZ / fact2)
+          val wPole = 1.0 - wRing
           val sp = #startPix info
           val j1 = Int64.mod (i1, nr)
           val j2 = Int64.mod (i1 + 1, nr)
@@ -934,12 +1000,35 @@ struct
         end
       else
         let
-          val z1 = ringZ (ns, ir1)
-          val z2 = ringZ (ns, ir2)
-          val w2 = if Real.== (z1, z2) then 0.5 else (z1 - z) / (z1 - z2)
+          val w2 =
+            if ir2 < ns then
+              let
+                val r1 = Real.fromLargeInt (Int64.toLarge ir1)
+                val r2 = Real.fromLargeInt (Int64.toLarge ir2)
+                val d1 = r1 * r1 * fact2
+                val d2 = r2 * r2 * fact2
+              in
+                clampUnit ((oneMinusZ - d1) / (d2 - d1))
+              end
+            else if ir1 > Int64.* (3, ns) then
+              let
+                val k1 = Real.fromLargeInt (Int64.toLarge (nl4 - ir1))
+                val k2 = Real.fromLargeInt (Int64.toLarge (nl4 - ir2))
+                val d1 = k1 * k1 * fact2
+                val d2 = k2 * k2 * fact2
+              in
+                clampUnit ((d1 - onePlusZ) / (d1 - d2))
+              end
+            else
+              let
+                val (z1, _) = ringZAndSth (ns, ir1)
+                val (z2, _) = ringZAndSth (ns, ir2)
+              in
+                if Real.== (z1, z2) then 0.5 else clampUnit ((z1 - z) / (z1 - z2))
+              end
           val w1 = 1.0 - w2
-          val (a1, a2, _) = interpRing (ir1, w1)
-          val (b1, b2, _) = interpRing (ir2, w2)
+          val (a1, a2) = interpRing (ir1, w1)
+          val (b1, b2) = interpRing (ir2, w2)
         in
           Vector.fromList [a1, a2, b1, b2]
         end
@@ -1006,22 +1095,25 @@ struct
         end
     end
 
-  fun pixOverlapsDisc (ord : ordering, nside : Int64.int, center : AstroConst.vec3, radiusRad : real, p : pix) : bool =
-    if angDistUnit (center, pix2vec (ord, nside) p) <= radiusRad then true
-    else if vec2pix (ord, nside) center = p then true
-    else
-      let
-        val corners = boundaries (ord, nside) {pix = p, step = 1}
-        val c0 = Vector.sub (corners, 0)
-        val c1 = Vector.sub (corners, 1)
-        val c2 = Vector.sub (corners, 2)
-        val c3 = Vector.sub (corners, 3)
-      in
-        distToArc (center, c0, c1) <= radiusRad
-        orelse distToArc (center, c1, c2) <= radiusRad
-        orelse distToArc (center, c2, c3) <= radiusRad
-        orelse distToArc (center, c3, c0) <= radiusRad
-      end
+  fun boundaryOverlapsDisc (ns : Int64.int, ix : Int64.int, iy : Int64.int, face : int,
+                            center : AstroConst.vec3, radiusRad : real) : bool =
+    let
+      val step = if ns <= 16 then 4 else 2
+      val pts = boundariesFromXyf (ns, ix, iy, face, step)
+      val n = Vector.length pts
+      fun loop i =
+        if i >= n then false
+        else
+          let
+            val a = Vector.sub (pts, i)
+            val b = Vector.sub (pts, (i + 1) mod n)
+          in
+            if distToArc (center, a, b) <= radiusRad then true
+            else loop (i + 1)
+          end
+    in
+      loop 0
+    end
 
   fun queryDisc (ord : ordering, nside : Int64.int)
       {center : AstroConst.vec3, radiusRad : real, inclusive : bool} : pix vector =
@@ -1034,58 +1126,71 @@ struct
         else ()
       val (u, _) = AstroConst.vecUnit center
       val maxPixRad = 1.65 * nsideToResolutionRad ns
-      val effRad = if inclusive then radiusRad + maxPixRad else radiusRad
+      val effRad = Real.min (pi, if inclusive then radiusRad + maxPixRad else radiusRad)
     in
       if radiusRad >= pi then
         let
-          val np = npixFast ns
-          val () =
-            if Word64.> (np, Word64.fromInt Vector.maxLen) then
-              fail (AstroError.LimitExceeded, ctx, "full-sky query exceeds Vector.maxLen")
-            else ()
+          val npix = checkNpixAlloc (ctx, npixFast ns, "full-sky query exceeds element limit")
         in
-          Vector.tabulate (Word64.toInt np, Word64.fromInt)
+          Vector.tabulate (npix, Word64.fromInt)
         end
       else
         let
-          val thetaC = Math.atan2 (Math.sqrt (#x u * #x u + #y u * #y u), #z u)
+          (* Exact equal-area lower bound to reject OOM-sized queries in O(1). *)
+          val () =
+            if radiusRad > maxPixRad then
+              let
+                val sInner = Math.sin (0.5 * (radiusRad - maxPixRad))
+                val minPix = Real.fromLargeInt (Word64.toLargeInt (npixFast ns)) * sInner * sInner
+              in
+                if minPix > Real.fromLargeInt maxAllocElems then
+                  fail (AstroError.LimitExceeded, ctx, "queryDisc result exceeds element limit")
+                else ()
+              end
+            else ()
+          val z0 = #z u
+          val sinTheta0 = Math.sqrt (#x u * #x u + #y u * #y u)
+          val thetaC = Math.atan2 (sinTheta0, z0)
           val phiC = wrap2PiReal (Math.atan2 (#y u, #x u))
           val thLo = Real.max (0.0, thetaC - effRad)
           val thHi = Real.min (pi, thetaC + effRad)
           val nl4 = Int64.* (4, ns)
-          val irMin = Int64.max (1, ringAbove (ns, Math.cos thLo))
-          val irMax = Int64.min (nl4 - 1, ringAbove (ns, Math.cos thHi) + 1)
-          val z0 = #z u
-          val sinTheta0 = Math.sqrt (#x u * #x u + #y u * #y u)
-          val cosEff = Math.cos effRad
+          val irMin = Int64.max (1, ringAboveTheta (ns, thLo) - 1)
+          val irMax = Int64.min (nl4 - 1, ringAboveTheta (ns, thHi) + 1)
+          val centerPix =
+            if inclusive then vec2pix (ord, ns) u else 0w0
 
-          fun scanRing (ir, acc) =
+          fun scanRing (ir, acc, count) =
             if ir > irMax then acc
             else
               let
                 val info = ringInfo (ns, ir)
                 val zr = #z info
-                val sthr = Math.sqrt (Real.max (0.0, (1.0 - zr) * (1.0 + zr)))
+                val sthr = #sth info
+                val thr = Math.atan2 (sthr, zr)
                 val nr = #ringPix info
                 val nrR = Real.fromLargeInt (Int64.toLarge nr)
                 val sp = #startPix info
                 val shift = if #shifted info then 0.5 else 0.0
+                val dtheta = Real.abs (thetaC - thr)
                 val dphiOpt =
-                  if sthr <= 1.0e~15 orelse sinTheta0 <= 1.0e~15 then
-                    if z0 * zr + sinTheta0 * sthr >= cosEff then SOME pi else NONE
+                  if effRad >= pi - 1.0e~15 then SOME pi
+                  else if dtheta > effRad + 1.0e~15 then NONE
+                  else if sthr <= 1.0e~15 orelse sinTheta0 <= 1.0e~15 then SOME pi
+                  else if dtheta >= effRad then SOME 0.0
                   else
                     let
-                      val cosDphi = (cosEff - z0 * zr) / (sinTheta0 * sthr)
+                      val s1 = Math.sin (0.5 * (effRad + dtheta))
+                      val s2 = Math.sin (0.5 * (effRad - dtheta))
+                      val sin2Half = (s1 * s2) / (sinTheta0 * sthr)
                     in
-                      if cosDphi <= ~1.0 then SOME pi
-                      else if cosDphi >= 1.0 then
-                        (* Check if exact distance at phiC is <= effRad *)
-                        if z0 * zr + sinTheta0 * sthr >= cosEff then SOME 0.0 else NONE
-                      else SOME (Math.acos cosDphi)
+                      if sin2Half >= 1.0 then SOME pi
+                      else if sin2Half <= 0.0 then SOME 0.0
+                      else SOME (2.0 * Math.asin (Math.sqrt sin2Half))
                     end
               in
                 case dphiOpt of
-                  NONE => scanRing (ir + 1, acc)
+                  NONE => scanRing (ir + 1, acc, count)
                 | SOME dphi =>
                     let
                       val (jLo, jHi) =
@@ -1099,29 +1204,58 @@ struct
                           in
                             if b - a + 1 >= nr then (0, nr - 1) else (a, b)
                           end
-                      fun collect (j, lst) =
-                        if j > jHi then lst
+                      val dphiStep = twoPi / nrR
+                      fun collect (j, lst, cnt) =
+                        if j > jHi then (lst, cnt)
                         else
                           let
                             val idx = Int64.mod (j, nr)
                             val rp = Word64.+ (sp, Word64.fromLargeInt (Int64.toLarge idx))
-                            val p =
-                              case ord of
-                                Ring => rp
-                              | Nested =>
-                                  let val (ix, iy, f) = ring2xyf (ns, rp)
-                                  in xyf2nest (order, ix, iy, f) end
-                            val keep =
-                              if inclusive then pixOverlapsDisc (ord, ns, u, radiusRad, p)
-                              else angDistUnit (u, pix2vec (ord, ns) p) <= radiusRad
+                            val phiJ = (Real.fromLargeInt (Int64.toLarge idx) + shift) * dphiStep
+                            val pv : AstroConst.vec3 = {x = sthr * Math.cos phiJ, y = sthr * Math.sin phiJ, z = zr}
+                            val dist = angDistUnit (u, pv)
+                            val (keep, p) =
+                              if dist <= radiusRad then
+                                let
+                                  val pOut =
+                                    case ord of
+                                      Ring => rp
+                                    | Nested =>
+                                        let val (ix, iy, f) = ring2xyf (ns, rp)
+                                        in xyf2nest (order, ix, iy, f) end
+                                in
+                                  (true, pOut)
+                                end
+                              else if not inclusive then
+                                (false, 0w0)
+                              else
+                                let
+                                  val (ix, iy, f) = ring2xyf (ns, rp)
+                                  val pOut =
+                                    case ord of
+                                      Ring => rp
+                                    | Nested => xyf2nest (order, ix, iy, f)
+                                  val ok =
+                                    pOut = centerPix
+                                    orelse boundaryOverlapsDisc (ns, ix, iy, f, u, radiusRad)
+                                in
+                                  (ok, pOut)
+                                end
                           in
-                            collect (j + 1, if keep then p :: lst else lst)
+                            if keep then
+                              if cnt >= maxAllocElemsInt then
+                                fail (AstroError.LimitExceeded, ctx, "queryDisc result exceeds element limit")
+                              else
+                                collect (j + 1, p :: lst, cnt + 1)
+                            else
+                              collect (j + 1, lst, cnt)
                           end
+                      val (acc', count') = collect (jLo, acc, count)
                     in
-                      scanRing (ir + 1, collect (jLo, acc))
+                      scanRing (ir + 1, acc', count')
                     end
               end
-          val raw = Vector.fromList (List.rev (scanRing (irMin, [])))
+          val raw = Vector.fromList (List.rev (scanRing (irMin, [], 0)))
         in
           VectorSort.sortUnique Word64.compare raw
         end
@@ -1138,69 +1272,88 @@ struct
         else if theta1 < 0.0 orelse theta2 > pi orelse theta1 > theta2 then
           invalidArg (ctx, "require 0 <= theta1 <= theta2 <= pi")
         else ()
-      val maxPixRad = if inclusive then 1.5 * nsideToResolutionRad ns else 0.0
+      val maxPixRad = if inclusive then 1.65 * nsideToResolutionRad ns else 0.0
       val th1 = Real.max (0.0, theta1 - maxPixRad)
       val th2 = Real.min (pi, theta2 + maxPixRad)
       val nl4 = Int64.* (4, ns)
-      val irMin = Int64.max (1, ringAbove (ns, Math.cos th1))
-      val irMax = Int64.min (nl4 - 1, ringAbove (ns, Math.cos th2) + 1)
-      fun scanRing (ir, acc) =
-        if ir > irMax then acc
+      val irMin = Int64.max (1, ringAboveTheta (ns, th1) - 1)
+      val irMax = Int64.min (nl4 - 1, ringAboveTheta (ns, th2) + 1)
+      fun ringInBand (ir : Int64.int) : bool =
+        if not inclusive then
+          let val thr = ringTheta (ns, ir)
+          in thr >= theta1 andalso thr <= theta2 end
         else
           let
-            val info = ringInfo (ns, ir)
-            val zr = #z info
-            val thr = Math.atan2 (Math.sqrt (Real.max (0.0, (1.0 - zr) * (1.0 + zr))), zr)
-            val nr = #ringPix info
-            val sp = #startPix info
-            val inBand =
-              if not inclusive then thr >= theta1 andalso thr <= theta2
-              else
-                let
-                  val p0 =
-                    case ord of
-                      Ring => sp
-                    | Nested =>
-                        let val (ix, iy, f) = ring2xyf (ns, sp)
-                        in xyf2nest (order, ix, iy, f) end
-                  val corners = boundaries (ord, ns) {pix = p0, step = 1}
-                  val (minTh, maxTh) =
-                    Vector.foldl (fn (c, (mn, mx)) =>
-                      let
-                        val tc = Math.atan2 (Math.sqrt (#x c * #x c + #y c * #y c), #z c)
-                      in
-                        (Real.min (mn, tc), Real.max (mx, tc))
-                      end) (thr, thr) corners
-                in
-                  maxTh >= theta1 andalso minTh <= theta2
-                end
+            val minTh = if ir <= 1 then 0.0 else ringTheta (ns, ir - 1)
+            val maxTh = if ir >= nl4 - 1 then pi else ringTheta (ns, ir + 1)
           in
-            if not inBand then scanRing (ir + 1, acc)
-            else
-              let
-                fun addAll (j, lst) =
-                  if j >= nr then lst
-                  else
-                    let
-                      val rp = Word64.+ (sp, Word64.fromLargeInt (Int64.toLarge j))
-                      val p =
-                        case ord of
-                          Ring => rp
-                        | Nested =>
-                            let val (ix, iy, f) = ring2xyf (ns, rp)
-                            in xyf2nest (order, ix, iy, f) end
-                    in
-                      addAll (j + 1, p :: lst)
-                    end
-              in
-                scanRing (ir + 1, addAll (0, acc))
-              end
+            maxTh >= theta1 andalso minTh <= theta2
           end
-      val res = Vector.fromList (List.rev (scanRing (irMin, [])))
+      fun countRingPix (ir : Int64.int) : IntInf.int =
+        let
+          val nr =
+            if ir < ns then Int64.* (4, ir)
+            else if ir <= Int64.* (3, ns) then nl4
+            else Int64.* (4, Int64.- (nl4, ir))
+        in
+          Int64.toLarge nr
+        end
+      fun countRange (ir, acc) =
+        if ir > irMax then acc
+        else if ringInBand ir then
+          let
+            val nextAcc = IntInf.+ (acc, countRingPix ir)
+          in
+            if IntInf.> (nextAcc, maxAllocElems) then
+              fail (AstroError.LimitExceeded, ctx, "queryStrip result exceeds element limit")
+            else
+              countRange (ir + 1, nextAcc)
+          end
+        else
+          countRange (ir + 1, acc)
+      val total = IntInf.toInt (countRange (irMin, IntInf.fromInt 0))
     in
-      case ord of
-        Ring => res
-      | Nested => VectorSort.sortUnique Word64.compare res
+      if total = 0 then Vector.fromList []
+      else
+        let
+          val arr = Array.array (total, 0w0 : pix)
+          val pos = ref 0
+          fun fillRings ir =
+            if ir > irMax then ()
+            else
+              (if ringInBand ir then
+                 let
+                   val info = ringInfo (ns, ir)
+                   val nr = #ringPix info
+                   val sp = #startPix info
+                   fun fillPix j =
+                     if j >= nr then ()
+                     else
+                       let
+                         val rp = Word64.+ (sp, Word64.fromLargeInt (Int64.toLarge j))
+                         val p =
+                           case ord of
+                             Ring => rp
+                           | Nested =>
+                               let val (ix, iy, f) = ring2xyf (ns, rp)
+                               in xyf2nest (order, ix, iy, f) end
+                       in
+                         Array.update (arr, !pos, p);
+                         pos := !pos + 1;
+                         fillPix (j + 1)
+                       end
+                 in
+                   fillPix 0
+                 end
+               else ();
+               fillRings (ir + 1))
+          val () = fillRings irMin
+          val res = Array.vector arr
+        in
+          case ord of
+            Ring => res
+          | Nested => VectorSort.sortUnique Word64.compare res
+        end
     end
 
   fun segmentsIntersectSph (a : AstroConst.vec3, b : AstroConst.vec3,
@@ -1233,7 +1386,7 @@ struct
       {vertices : AstroConst.vec3 vector, inclusive : bool} : pix vector =
     let
       val ctx = "Healpix.queryPolygon"
-      val (_, ns) = validateNside (ctx, nside)
+      val (order, ns) = validateNside (ctx, nside)
       val nv = Vector.length vertices
       val () =
         if nv < 3 then invalidArg (ctx, "polygon must have at least 3 vertices")
@@ -1252,12 +1405,41 @@ struct
         in
           (a, b, AstroConst.vecScale (1.0 / nn, n))
         end)
-      val sign =
-        if AstroConst.vecDot (#3 (Vector.sub (edges, 0)), centroid) >= 0.0 then 1.0 else ~1.0
+      val d0 = AstroConst.vecDot (#3 (Vector.sub (edges, 0)), centroid)
+      val () =
+        if Real.abs d0 <= 1.0e~15 then
+          invalidArg (ctx, "degenerate or collinear polygon vertices")
+        else ()
+      val sign = if d0 >= 0.0 then 1.0 else ~1.0
       val inwardEdges = Vector.map (fn (a, b, n) => (a, b, AstroConst.vecScale (sign, n))) edges
+      val () =
+        if not (Vector.all (fn (_, _, n) =>
+                  AstroConst.vecDot (n, centroid) > 1.0e~15
+                  andalso Vector.all (fn v => AstroConst.vecDot (n, v) >= ~1.0e~12) verts) inwardEdges)
+        then
+          invalidArg (ctx, "polygon must be strictly convex and non-degenerate")
+        else ()
       fun pointInPoly (pt : AstroConst.vec3) : bool =
         Vector.all (fn (_, _, n) => AstroConst.vecDot (pt, n) >= ~1.0e~13) inwardEdges
-      val boundRad = Vector.foldl (fn (v, mx) => Real.max (mx, angDistUnit (centroid, v))) 0.0 verts
+      val maxVertRad = Vector.foldl (fn (v, mx) => Real.max (mx, angDistUnit (centroid, v))) 0.0 verts
+      (* When vertices span > pi/2 from centroid, great-circle edge midpoints can lie
+         farther from centroid than any vertex; compute exact max distance via antipode. *)
+      val boundRad =
+        if maxVertRad <= halfPi then maxVertRad
+        else
+          let
+            val negCentroid = AstroConst.vecScale (~1.0, centroid)
+          in
+            if pointInPoly negCentroid then pi
+            else
+              let
+                val minAntipodeDist =
+                  Vector.foldl (fn ((a, b, _), mn) => Real.min (mn, distToArc (negCentroid, a, b)))
+                    pi inwardEdges
+              in
+                Real.min (pi, Real.max (maxVertRad, pi - minAntipodeDist))
+              end
+          end
       val candidates = queryDisc (ord, nside) {center = centroid, radiusRad = boundRad, inclusive = inclusive}
       val vertPixs =
         if inclusive then Vector.map (fn v => vec2pix (ord, ns) v) verts
@@ -1267,21 +1449,29 @@ struct
         else if Vector.exists (fn vp => vp = p) vertPixs then true
         else
           let
-            val corners = boundaries (ord, ns) {pix = p, step = 1}
+            val (ix, iy, f) =
+              case ord of
+                Nested => nest2xyf (order, p)
+              | Ring => ring2xyf (ns, p)
+            val bStep = if ns <= 16 then 2 else 1
+            val bpts = boundariesFromXyf (ns, ix, iy, f, bStep)
           in
-            if Vector.exists pointInPoly corners then true
+            if Vector.exists pointInPoly bpts then true
             else
               let
-                val c0 = Vector.sub (corners, 0)
-                val c1 = Vector.sub (corners, 1)
-                val c2 = Vector.sub (corners, 2)
-                val c3 = Vector.sub (corners, 3)
+                val nb = Vector.length bpts
+                fun anyEdgeCross (va, vb) =
+                  let
+                    fun lp i =
+                      if i >= nb then false
+                      else if segmentsIntersectSph (va, vb, Vector.sub (bpts, i), Vector.sub (bpts, (i + 1) mod nb))
+                      then true
+                      else lp (i + 1)
+                  in
+                    lp 0
+                  end
               in
-                Vector.exists (fn (va, vb, _) =>
-                  segmentsIntersectSph (va, vb, c0, c1)
-                  orelse segmentsIntersectSph (va, vb, c1, c2)
-                  orelse segmentsIntersectSph (va, vb, c2, c3)
-                  orelse segmentsIntersectSph (va, vb, c3, c0)) inwardEdges
+                Vector.exists (fn (va, vb, _) => anyEdgeCross (va, vb)) inwardEdges
               end
           end
       val acc = ref []
@@ -1307,11 +1497,9 @@ struct
       val () =
         if Word64.fromInt (Vector.length map) <> npFromW then
           invalidArg (ctx, "input map length does not match 12 * fromNside^2")
-        else if Word64.> (npToW, Word64.fromInt Vector.maxLen) then
-          fail (AstroError.LimitExceeded, ctx, "output map exceeds Vector.maxLen")
         else ()
       val npFrom = Word64.toInt npFromW
-      val npTo = Word64.toInt npToW
+      val npTo = checkNpixAlloc (ctx, npToW, "output map exceeds element limit")
       fun getInNest nestIdx =
         case fromOrd of
           Nested => Vector.sub (map, nestIdx)
@@ -1372,11 +1560,15 @@ struct
         let
           val shift = Word.fromInt (2 * (ordTo - ordFrom))
           val scaleFactor = Real.fromLargeInt (Word64.toLargeInt (Word64.<< (0w1, shift)))
-          val _ = npFrom
+          (* Pre-convert smaller Ring map to Nested once in O(npFrom) to avoid repeated index transforms. *)
+          val srcNest =
+            case fromOrd of
+              Nested => map
+            | Ring => Vector.tabulate (npFrom, fn ni => getInNest ni)
           fun nestVal pOut =
             let
               val parent = Word64.toInt (Word64.>> (Word64.fromInt pOut, shift))
-              val v = getInNest parent
+              val v = Vector.sub (srcNest, parent)
             in
               if not (isValidMapVal v) then unseen
               else case mode of GradeMean => v | GradeSum => v / scaleFactor
@@ -1392,6 +1584,16 @@ struct
 
   (* ---- FITS HEALPix Map I/O ---- *)
 
+  fun isBadFitsReal (badData : real, v : real) : bool =
+    not (Real.isFinite v)
+    orelse Real.abs (v - unseen) <= 1.0e~6 * Real.abs unseen
+    orelse (Real.isFinite badData andalso Real.abs (v - badData) <= 1.0e~6 * Real.abs badData)
+
+  fun cellRepeatCount (sp : FitsTable.column_spec) : int =
+    case #repeat sp of
+      FitsTable.Fixed r => if r > 0 then r else 1
+    | _ => 1
+
   fun extractFlatNumericColumn (ctx : string, tbl : FitsTable.t, sp : FitsTable.column_spec,
                                 npix : int, badData : real) : real vector =
     let
@@ -1400,6 +1602,7 @@ struct
       val scale = getOpt (#tscale sp, 1.0)
       val zero = getOpt (#tzero sp, 0.0)
       val tnullOpt = #tnull sp
+      val nullRep = cellRepeatCount sp
       val arr = Array.array (npix, unseen)
       val pos = ref 0
       fun emit v =
@@ -1408,14 +1611,23 @@ struct
           Array.update (arr, !pos, v);
           pos := !pos + 1
         )
+      fun emitUnseens k =
+        if k <= 0 then () else (emit unseen; emitUnseens (k - 1))
       fun scaleReal v =
-        if not (Real.isFinite v) orelse Real.abs (v - badData) <= 1.0e24 orelse Real.abs (v - unseen) <= 1.0e24 then
-          unseen
-        else zero + scale * v
+        if isBadFitsReal (badData, v) then unseen
+        else
+          let val phys = zero + scale * v
+          in if not (Real.isFinite phys) then unseen else phys end
       fun scaleInt (raw : Int64.int) =
         case tnullOpt of
-          SOME tn => if tn = raw then unseen else zero + scale * Real.fromLargeInt (Int64.toLarge raw)
-        | NONE => zero + scale * Real.fromLargeInt (Int64.toLarge raw)
+          SOME tn =>
+            if tn = raw then unseen
+            else
+              let val phys = zero + scale * Real.fromLargeInt (Int64.toLarge raw)
+              in if not (Real.isFinite phys) then unseen else phys end
+        | NONE =>
+            let val phys = zero + scale * Real.fromLargeInt (Int64.toLarge raw)
+            in if not (Real.isFinite phys) then unseen else phys end
       val () = Vector.app (fn cell =>
         case cell of
           FitsTable.Float32Cell v => Vector.app (fn x => emit (scaleReal x)) v
@@ -1424,11 +1636,106 @@ struct
         | FitsTable.Int32Cell v => Vector.app (fn x => emit (scaleInt (Int64.fromLarge (Int32.toLarge x)))) v
         | FitsTable.Int64Cell v => Vector.app (fn x => emit (scaleInt x)) v
         | FitsTable.ByteCell v => Word8Vector.app (fn x => emit (scaleInt (Int64.fromInt (Word8.toInt x)))) v
-        | FitsTable.NullCell => emit unseen
+        | FitsTable.NullCell => emitUnseens nullRep
         | _ => fail (AstroError.FormatError, ctx, "non-numeric column '" ^ colName ^ "' in HEALPix FITS table")) cells
       val () =
         if !pos <> npix then
           fail (AstroError.FormatError, ctx, "column '" ^ colName ^ "' element count (" ^ Int.toString (!pos) ^ ") <> npix (" ^ Int.toString npix ^ ")")
+        else ()
+    in
+      Array.vector arr
+    end
+
+  fun flattenExplicitPixels (ctx : string, tbl : FitsTable.t, sp : FitsTable.column_spec)
+      : Int64.int option vector =
+    let
+      val colName = #name sp
+      val cells = FitsTable.getColumn (tbl, colName)
+      val tnullOpt = #tnull sp
+      val nullRep = cellRepeatCount sp
+      fun wrap (raw : Int64.int) : Int64.int option =
+        case tnullOpt of
+          SOME tn => if tn = raw then NONE else SOME raw
+        | NONE => SOME raw
+      val acc = ref ([] : Int64.int option list)
+      val cnt = ref 0
+      fun push opt =
+        if !cnt >= maxAllocElemsInt then
+          fail (AstroError.LimitExceeded, ctx, "EXPLICIT PIXEL column exceeds element limit")
+        else (
+          acc := opt :: (!acc);
+          cnt := !cnt + 1
+        )
+      fun pushNones k = if k <= 0 then () else (push NONE; pushNones (k - 1))
+      val () = Vector.app (fn cell =>
+        case cell of
+          FitsTable.ByteCell v => Word8Vector.app (fn x => push (wrap (Int64.fromInt (Word8.toInt x)))) v
+        | FitsTable.Int16Cell v => Vector.app (fn x => push (wrap (Int64.fromInt x))) v
+        | FitsTable.Int32Cell v => Vector.app (fn x => push (wrap (Int64.fromLarge (Int32.toLarge x)))) v
+        | FitsTable.Int64Cell v => Vector.app (fn x => push (wrap x)) v
+        | FitsTable.NullCell => pushNones nullRep
+        | _ => fail (AstroError.FormatError, ctx, "EXPLICIT PIXEL column must be integer")) cells
+    in
+      Vector.fromList (List.rev (!acc))
+    end
+
+  fun fillExplicitColumn (ctx : string, tbl : FitsTable.t, sp : FitsTable.column_spec,
+                          pixFlat : Int64.int option vector, npix : int, badData : real) : real vector =
+    let
+      val colName = #name sp
+      val cells = FitsTable.getColumn (tbl, colName)
+      val scale = getOpt (#tscale sp, 1.0)
+      val zero = getOpt (#tzero sp, 0.0)
+      val tnullOpt = #tnull sp
+      val nullRep = cellRepeatCount sp
+      val nFlat = Vector.length pixFlat
+      val arr = Array.array (npix, unseen)
+      val pos = ref 0
+      fun putVal (vOpt : real option) =
+        let val idx = !pos
+        in
+          if idx >= nFlat then
+            fail (AstroError.FormatError, ctx, "EXPLICIT column '" ^ colName ^ "' exceeds PIXEL element count")
+          else (
+            (case (Vector.sub (pixFlat, idx), vOpt) of
+               (SOME p64, SOME v) =>
+                 if p64 < 0 orelse p64 >= Int64.fromInt npix then
+                   outOfRange (ctx, "EXPLICIT PIXEL index out of bounds")
+                 else
+                   Array.update (arr, Int64.toInt p64, v)
+             | _ => ());
+            pos := idx + 1
+          )
+        end
+      fun putNones k = if k <= 0 then () else (putVal NONE; putNones (k - 1))
+      fun scaleReal v =
+        if isBadFitsReal (badData, v) then SOME unseen
+        else
+          let val phys = zero + scale * v
+          in if not (Real.isFinite phys) then SOME unseen else SOME phys end
+      fun scaleInt (raw : Int64.int) =
+        case tnullOpt of
+          SOME tn =>
+            if tn = raw then SOME unseen
+            else
+              let val phys = zero + scale * Real.fromLargeInt (Int64.toLarge raw)
+              in if not (Real.isFinite phys) then SOME unseen else SOME phys end
+        | NONE =>
+            let val phys = zero + scale * Real.fromLargeInt (Int64.toLarge raw)
+            in if not (Real.isFinite phys) then SOME unseen else SOME phys end
+      val () = Vector.app (fn cell =>
+        case cell of
+          FitsTable.Float32Cell v => Vector.app (fn x => putVal (scaleReal x)) v
+        | FitsTable.Float64Cell v => Vector.app (fn x => putVal (scaleReal x)) v
+        | FitsTable.Int16Cell v => Vector.app (fn x => putVal (scaleInt (Int64.fromInt x))) v
+        | FitsTable.Int32Cell v => Vector.app (fn x => putVal (scaleInt (Int64.fromLarge (Int32.toLarge x)))) v
+        | FitsTable.Int64Cell v => Vector.app (fn x => putVal (scaleInt x)) v
+        | FitsTable.ByteCell v => Word8Vector.app (fn x => putVal (scaleInt (Int64.fromInt (Word8.toInt x)))) v
+        | FitsTable.NullCell => putNones nullRep
+        | _ => fail (AstroError.FormatError, ctx, "non-numeric column '" ^ colName ^ "' in HEALPix FITS table")) cells
+      val () =
+        if !pos <> nFlat then
+          fail (AstroError.FormatError, ctx, "EXPLICIT column '" ^ colName ^ "' element count does not match PIXEL column")
         else ()
     in
       Array.vector arr
@@ -1461,11 +1768,7 @@ struct
           SOME ns => #2 (validateNside (ctx, ns))
         | NONE => fail (AstroError.MissingData, ctx, "missing NSIDE keyword in HEALPix FITS HDU")
       val npixW = npixFast nside
-      val () =
-        if Word64.> (npixW, Word64.fromInt Vector.maxLen) then
-          fail (AstroError.LimitExceeded, ctx, "HEALPix map exceeds Vector.maxLen")
-        else ()
-      val npix = Word64.toInt npixW
+      val npix = checkNpixAlloc (ctx, npixW, "HEALPix map exceeds element limit")
       val coordsys = Fits.getString (hdr, "COORDSYS")
       val indxschm =
         case Fits.getString (hdr, "INDXSCHM") of
@@ -1476,6 +1779,9 @@ struct
     in
       if indxschm = "IMPLICIT" then
         let
+          val _ = checkAllocElems (ctx,
+                    IntInf.* (IntInf.fromInt (List.length specs), Word64.toLargeInt npixW),
+                    "total HEALPix map elements exceed limit")
           val cols = List.map (fn (sp : FitsTable.column_spec) =>
             (#name sp, extractFlatNumericColumn (ctx, tbl, sp, npix, badData))) specs
         in
@@ -1483,33 +1789,19 @@ struct
         end
       else if indxschm = "EXPLICIT" then
         let
-          val pixCol = FitsTable.getInt64s (tbl, "PIXEL")
-          val nrows = Vector.length pixCol
+          val pixSpec =
+            case List.find (fn (sp : FitsTable.column_spec) =>
+                   Ascii.toUpper (Ascii.trim (#name sp)) = "PIXEL") specs of
+              SOME sp => sp
+            | NONE => fail (AstroError.MissingData, ctx, "missing PIXEL column in EXPLICIT HEALPix FITS table")
           val valSpecs = List.filter (fn (sp : FitsTable.column_spec) =>
             Ascii.toUpper (Ascii.trim (#name sp)) <> "PIXEL") specs
+          val _ = checkAllocElems (ctx,
+                    IntInf.* (IntInf.fromInt (List.length valSpecs), Word64.toLargeInt npixW),
+                    "total EXPLICIT HEALPix map elements exceed limit")
+          val pixFlat = flattenExplicitPixels (ctx, tbl, pixSpec)
           val cols = List.map (fn (sp : FitsTable.column_spec) =>
-            let
-              val arr = Array.array (npix, unseen)
-              val rawOpt = FitsTable.getReals (tbl, #name sp)
-              fun fill r =
-                if r >= nrows then ()
-                else
-                  (case (Vector.sub (pixCol, r), Vector.sub (rawOpt, r)) of
-                     (SOME p64, SOME v) =>
-                       if p64 < 0 orelse p64 >= Int64.fromInt npix then
-                         outOfRange (ctx, "EXPLICIT PIXEL index out of bounds")
-                       else
-                         let
-                           val fv = if not (Real.isFinite v) orelse Real.abs (v - badData) <= 1.0e24 then unseen else v
-                         in
-                           Array.update (arr, Int64.toInt p64, fv)
-                         end
-                   | _ => ();
-                   fill (r + 1))
-            in
-              fill 0;
-              (#name sp, Array.vector arr)
-            end) valSpecs
+            (#name sp, fillExplicitColumn (ctx, tbl, sp, pixFlat, npix, badData))) valSpecs
         in
           {ordering = ord, nside = nside, coordsys = coordsys, columns = cols}
         end
@@ -1524,10 +1816,8 @@ struct
       val npixW = npixFast ns
       val () =
         if List.null columns then invalidArg (ctx, "columns must be non-empty")
-        else if Word64.> (npixW, Word64.fromInt Vector.maxLen) then
-          fail (AstroError.LimitExceeded, ctx, "HEALPix map exceeds Vector.maxLen")
         else ()
-      val npix = Word64.toInt npixW
+      val npix = checkNpixAlloc (ctx, npixW, "HEALPix map exceeds element limit")
       val () = List.app (fn (nm, v) =>
         if Vector.length v <> npix then
           invalidArg (ctx, "column '" ^ nm ^ "' length does not match 12*nside^2")
@@ -1581,8 +1871,15 @@ struct
   fun almIndex (lmax : int, l : int, m : int) : int =
     (m * (2 * lmax + 3 - m)) div 2 + (l - m)
 
-  fun almNumCoeffs (lmax : int) : int =
-    ((lmax + 1) * (lmax + 2)) div 2
+  fun validateLmax (ctx : string, lmax : int) : int =
+    if lmax < 0 then invalidArg (ctx, "lmax must be >= 0")
+    else
+      let
+        val lm = IntInf.fromInt lmax
+        val totalInf = IntInf.div (IntInf.* (IntInf.+ (lm, IntInf.fromInt 1), IntInf.+ (lm, IntInf.fromInt 2)), IntInf.fromInt 2)
+      in
+        checkAllocElems (ctx, totalInf, "alm coefficient count exceeds element limit")
+      end
 
   fun almLmax (a : alm) : int = #lmax a
 
@@ -1599,8 +1896,7 @@ struct
   fun almFromFn {lmax : int} (f : int * int -> Complex.t) : alm =
     let
       val ctx = "Healpix.almFromFn"
-      val () = if lmax < 0 then invalidArg (ctx, "lmax must be >= 0") else ()
-      val total = almNumCoeffs lmax
+      val total = validateLmax (ctx, lmax)
       val arr = Array.array (total, Complex.zero)
       fun loopM m =
         if m > lmax then ()
@@ -1628,14 +1924,24 @@ struct
   (* Underflow-safe scaled associated Legendre generator (HEALPix ylmgen style).
      Computes normalized Y_{l,m}(theta, 0) = lambda_{l,m}(cos theta) for l = m .. lmax
      at fixed m, storing into outY[m .. lmax].
-     Scale factor: 2^300 per step so sin^m(theta) never underflows IEEE-754 double. *)
-  val ylmScaleUp : real = 2.037035976334486e90    (* 2^300 *)
-  val ylmScaleDn : real = 4.9090934652977266e~91  (* 2^-300 *)
+     Exact power-of-two scale factor `2^256` avoids mantissa rounding error. *)
+  val ylmScaleUp : real =
+    let
+      val p2 = 4.0
+      val p4 = p2 * p2
+      val p8 = p4 * p4
+      val p16 = p8 * p8
+      val p32 = p16 * p16
+      val p64 = p32 * p32
+      val p128 = p64 * p64
+    in
+      p128 * p128
+    end
+  val ylmScaleDn : real = 1.0 / ylmScaleUp
   val invSqrt4Pi : real = 1.0 / Math.sqrt (4.0 * pi)
 
-  fun precomputeYlmRec (lmax : int) : real vector * real vector =
+  fun precomputeYlmRec (lmax : int, total : int) : real vector * real vector =
     let
-      val total = almNumCoeffs lmax
       val invD = Array.array (total, 0.0)
       val cOverD = Array.array (total, 0.0)
       fun loopM m =
@@ -1666,6 +1972,11 @@ struct
       (Array.vector invD, Array.vector cOverD)
     end
 
+  fun unscaleYlm (v : real, sc : int) : real =
+    if sc <= 0 orelse Real.== (v, 0.0) then v
+    else if sc > 5 then 0.0
+    else unscaleYlm (v * ylmScaleDn, sc - 1)
+
   fun evalYlmColumn (lmax : int, invD : real vector, cOverD : real vector,
                      cth : real, sth : real, m : int,
                      diagVal : real, diagScale : int,
@@ -1682,60 +1993,92 @@ struct
           in
             if Real.!= (v0, 0.0) andalso Real.abs v0 < 1.0e~100 then
               (v0 * ylmScaleUp, diagScale + 1)
+            else if diagScale > 0 andalso Real.abs v0 > 1.0e40 then
+              (v0 * ylmScaleDn, diagScale - 1)
             else
               (v0, diagScale)
           end
-      fun emit (l, v, sc) =
-        if sc = 0 then Array.update (outY, l, v)
-        else if sc = 1 then Array.update (outY, l, v * ylmScaleDn)
-        else Array.update (outY, l, 0.0)
-      val () = emit (m, curVal0, curScale0)
+      val () = Array.update (outY, m, unscaleYlm (curVal0, curScale0))
       val () =
         if m + 1 <= lmax then
           let
             val y1 = Math.sqrt (Real.fromInt (2 * m + 3)) * cth * curVal0
-            val () = emit (m + 1, y1, curScale0)
+            fun normInit (yp, yc, sc) =
+              if sc > 0 andalso Real.max (Real.abs yp, Real.abs yc) > 1.0e40 then
+                normInit (yp * ylmScaleDn, yc * ylmScaleDn, sc - 1)
+              else (yp, yc, sc)
+            val (yp0, yc0, sc0) = normInit (curVal0, y1, curScale0)
+            val () = Array.update (outY, m + 1, unscaleYlm (yc0, sc0))
             fun loopL (l, yPrev, yCurr, sc) =
               if l >= lmax then ()
               else
                 let
                   val idx = almIndex (lmax, l, m)
                   val yNext0 = cth * yCurr * Vector.sub (invD, idx) - yPrev * Vector.sub (cOverD, idx)
+                  val mx = Real.max (Real.abs yCurr, Real.abs yNext0)
                   val (yCurr', yNext', sc') =
-                    if sc > 0 andalso Real.abs yNext0 > 1.0e100 then
+                    if sc > 0 andalso mx > 1.0e40 then
                       (yCurr * ylmScaleDn, yNext0 * ylmScaleDn, sc - 1)
-                    else if Real.!= (yNext0, 0.0) andalso Real.abs yNext0 < 1.0e~100 then
+                    else if mx > 0.0 andalso mx < 1.0e~100 then
                       (yCurr * ylmScaleUp, yNext0 * ylmScaleUp, sc + 1)
                     else
                       (yCurr, yNext0, sc)
                 in
-                  emit (l + 1, yNext', sc');
+                  Array.update (outY, l + 1, unscaleYlm (yNext', sc'));
                   loopL (l + 1, yCurr', yNext', sc')
                 end
           in
-            loopL (m + 1, curVal0, y1, curScale0)
+            loopL (m + 1, yp0, yc0, sc0)
           end
         else ()
     in
       (curVal0, curScale0)
     end
 
-  fun map2almPass (ctx : string, nside : Int64.int, lmax : int, ringMap : real vector) : alm =
+  type sht_workspace = {
+    invD : real vector,
+    cOverD : real vector,
+    eqPlan : FftPlan.c128_plan,
+    eqScratch : FftPlan.c128_scratch,
+    polarPlans : (FftPlan.c128_plan * FftPlan.c128_scratch) vector
+  }
+
+  fun buildShtWorkspace (ctx : string, nside : Int64.int, lmax : int, total : int) : sht_workspace =
     let
-      val (invD, cOverD) = precomputeYlmRec lmax
-      val total = almNumCoeffs lmax
+      val (invD, cOverD) = precomputeYlmRec (lmax, total)
+      val nsInt = Int64.toInt nside
+      val nl4 = 4 * nsInt
+      val eqPlan = withFftError ctx (fn () => FftPlan.planC128 nl4)
+      val eqScratch = withFftError ctx (fn () => FftPlan.allocScratch eqPlan)
+      val polarPlans = Vector.tabulate (nsInt - 1, fn i =>
+        withFftError ctx (fn () =>
+          let
+            val p = FftPlan.planC128 (4 * (i + 1))
+          in
+            (p, FftPlan.allocScratch p)
+          end))
+    in
+      {invD = invD, cOverD = cOverD, eqPlan = eqPlan, eqScratch = eqScratch, polarPlans = polarPlans}
+    end
+
+  fun map2almPassWith (ctx : string, nside : Int64.int, lmax : int, total : int,
+                       ws : sht_workspace, ringMap : real vector) : alm =
+    let
+      val invD = #invD ws
+      val cOverD = #cOverD ws
+      val eqPlan = #eqPlan ws
+      val eqScratch = #eqScratch ws
+      val polarPlans = #polarPlans ws
       val almRe = Array.array (total, 0.0)
       val almIm = Array.array (total, 0.0)
       val omegaPix = nsideToPixAreaSr nside
-      val nl2 = Int64.toInt (Int64.* (2, nside))
-      val nl4 = 2 * nl2
-      val eqPlan = withFftError ctx (fn () => FftPlan.planC128 nl4)
-      val eqScratch = withFftError ctx (fn () => FftPlan.allocScratch eqPlan)
-      val maxRingLen = nl4
-      val reN = RealArray.array (maxRingLen, 0.0)
-      val imN = RealArray.array (maxRingLen, 0.0)
-      val reS = RealArray.array (maxRingLen, 0.0)
-      val imS = RealArray.array (maxRingLen, 0.0)
+      val nsInt = Int64.toInt nside
+      val nl2 = 2 * nsInt
+      val nl4 = 4 * nsInt
+      val reN = RealArray.array (nl4, 0.0)
+      val imN = RealArray.array (nl4, 0.0)
+      val reS = RealArray.array (nl4, 0.0)
+      val imS = RealArray.array (nl4, 0.0)
       val fPlusRe = Array.array (lmax + 1, 0.0)
       val fPlusIm = Array.array (lmax + 1, 0.0)
       val fMinusRe = Array.array (lmax + 1, 0.0)
@@ -1762,7 +2105,8 @@ struct
           lp 0
         end
 
-      fun phaseShiftRing (nr : int, phi0 : real, reA : RealArray.array, imA : RealArray.array,
+      fun phaseShiftRing (nr : int, shifted : bool, phi0 : real,
+                          reA : RealArray.array, imA : RealArray.array,
                           outRe : real array, outIm : real array) =
         let
           fun lp m =
@@ -1772,12 +2116,19 @@ struct
                 val k = m mod nr
                 val fr = RealArray.sub (reA, k)
                 val fi = RealArray.sub (imA, k)
-                val ang = ~(Real.fromInt m) * phi0
-                val c = Math.cos ang
-                val s = Math.sin ang
               in
-                Array.update (outRe, m, fr * c - fi * s);
-                Array.update (outIm, m, fr * s + fi * c);
+                if not shifted then (
+                  Array.update (outRe, m, fr);
+                  Array.update (outIm, m, fi)
+                ) else
+                  let
+                    val ang = ~(Real.fromInt m) * phi0
+                    val c = Math.cos ang
+                    val s = Math.sin ang
+                  in
+                    Array.update (outRe, m, fr * c - fi * s);
+                    Array.update (outIm, m, fr * s + fi * c)
+                  end;
                 lp (m + 1)
               end
         in
@@ -1792,13 +2143,11 @@ struct
             val infoN = ringInfo (nside, irInt64)
             val nr = Int64.toInt (#ringPix infoN)
             val spN = Word64.toInt (#startPix infoN)
-            val phi0 = if #shifted infoN then pi / Real.fromInt nr else 0.0
+            val shifted = #shifted infoN
+            val phi0 = if shifted then pi / Real.fromInt nr else 0.0
             val (pl, sc) =
-              if nr = nl4 then (eqPlan, eqScratch)
-              else
-                withFftError ctx (fn () =>
-                  let val p = FftPlan.planC128 nr
-                  in (p, FftPlan.allocScratch p) end)
+              if ir < nsInt then Vector.sub (polarPlans, ir - 1)
+              else (eqPlan, eqScratch)
             val () = loadRing (spN, nr, reN, imN)
             val () =
               withFftError ctx (fn () =>
@@ -1807,7 +2156,7 @@ struct
             val isEq = (ir = nl2)
             val () =
               if isEq then
-                phaseShiftRing (nr, phi0, reN, imN, fPlusRe, fPlusIm)
+                phaseShiftRing (nr, shifted, phi0, reN, imN, fPlusRe, fPlusIm)
               else
                 let
                   val infoS = ringInfo (nside, Int64.fromInt (nl4 - ir))
@@ -1822,17 +2171,21 @@ struct
                     else
                       let
                         val k = m mod nr
-                        val ang = ~(Real.fromInt m) * phi0
-                        val c = Math.cos ang
-                        val s = Math.sin ang
                         val nrR = RealArray.sub (reN, k)
                         val nrI = RealArray.sub (imN, k)
                         val srR = RealArray.sub (reS, k)
                         val srI = RealArray.sub (imS, k)
-                        val nPr = nrR * c - nrI * s
-                        val nPi = nrR * s + nrI * c
-                        val sPr = srR * c - srI * s
-                        val sPi = srR * s + srI * c
+                        val (nPr, nPi, sPr, sPi) =
+                          if not shifted then (nrR, nrI, srR, srI)
+                          else
+                            let
+                              val ang = ~(Real.fromInt m) * phi0
+                              val c = Math.cos ang
+                              val s = Math.sin ang
+                            in
+                              (nrR * c - nrI * s, nrR * s + nrI * c,
+                               srR * c - srI * s, srR * s + srI * c)
+                            end
                       in
                         Array.update (fPlusRe, m, nPr + sPr);
                         Array.update (fPlusIm, m, nPi + sPi);
@@ -1844,7 +2197,7 @@ struct
                   combine 0
                 end
             val cth = #z infoN
-            val sth = Math.sqrt (Real.max (0.0, (1.0 - cth) * (1.0 + cth)))
+            val sth = #sth infoN
             val () = if isEq then clearArr (fMinusRe, lmax + 1) else ()
             val () = if isEq then clearArr (fMinusIm, lmax + 1) else ()
             fun loopM (m, dv, ds) =
@@ -1886,24 +2239,19 @@ struct
       }
     end
 
-  fun alm2map ({nside : Int64.int}) (a : alm) : real vector =
+  fun alm2mapWith (ctx : string, ns : Int64.int, npix : int, ws : sht_workspace, a : alm) : real vector =
     let
-      val ctx = "Healpix.alm2map"
-      val (_, ns) = validateNside (ctx, nside)
-      val npixW = npixFast ns
-      val () =
-        if Word64.> (npixW, Word64.fromInt Vector.maxLen) then
-          fail (AstroError.LimitExceeded, ctx, "map exceeds Vector.maxLen")
-        else ()
-      val npix = Word64.toInt npixW
       val outMap = Array.array (npix, 0.0)
       val lmax = #lmax a
       val data = #data a
-      val (invD, cOverD) = precomputeYlmRec lmax
-      val nl2 = Int64.toInt (Int64.* (2, ns))
-      val nl4 = 2 * nl2
-      val eqPlan = withFftError ctx (fn () => FftPlan.planC128 nl4)
-      val eqScratch = withFftError ctx (fn () => FftPlan.allocScratch eqPlan)
+      val invD = #invD ws
+      val cOverD = #cOverD ws
+      val eqPlan = #eqPlan ws
+      val eqScratch = #eqScratch ws
+      val polarPlans = #polarPlans ws
+      val nsInt = Int64.toInt ns
+      val nl2 = 2 * nsInt
+      val nl4 = 4 * nsInt
       val reN = RealArray.array (nl4, 0.0)
       val imN = RealArray.array (nl4, 0.0)
       val reS = RealArray.array (nl4, 0.0)
@@ -1922,16 +2270,14 @@ struct
             val infoN = ringInfo (ns, irInt64)
             val nr = Int64.toInt (#ringPix infoN)
             val spN = Word64.toInt (#startPix infoN)
-            val phi0 = if #shifted infoN then pi / Real.fromInt nr else 0.0
+            val shifted = #shifted infoN
+            val phi0 = if shifted then pi / Real.fromInt nr else 0.0
             val (pl, sc) =
-              if nr = nl4 then (eqPlan, eqScratch)
-              else
-                withFftError ctx (fn () =>
-                  let val p = FftPlan.planC128 nr
-                  in (p, FftPlan.allocScratch p) end)
+              if ir < nsInt then Vector.sub (polarPlans, ir - 1)
+              else (eqPlan, eqScratch)
             val isEq = (ir = nl2)
             val cth = #z infoN
-            val sth = Math.sqrt (Real.max (0.0, (1.0 - cth) * (1.0 + cth)))
+            val sth = #sth infoN
             val () = clearArr (reN, nr)
             val () = clearArr (imN, nr)
             val () = if not isEq then (clearArr (reS, nr); clearArr (imS, nr)) else ()
@@ -1959,24 +2305,35 @@ struct
                   val nIm0 = weight * (eIm + oIm)
                   val sRe0 = weight * (eRe - oRe)
                   val sIm0 = weight * (eIm - oIm)
-                  val ang = Real.fromInt m * phi0
-                  val cs = Math.cos ang
-                  val sn = Math.sin ang
-                  val nRe = nRe0 * cs - nIm0 * sn
-                  val nIm = nRe0 * sn + nIm0 * cs
                   val k = m mod nr
                 in
-                  RealArray.update (reN, k, RealArray.sub (reN, k) + nRe);
-                  RealArray.update (imN, k, RealArray.sub (imN, k) + nIm);
-                  if not isEq then
+                  if not shifted then (
+                    RealArray.update (reN, k, RealArray.sub (reN, k) + nRe0);
+                    RealArray.update (imN, k, RealArray.sub (imN, k) + nIm0);
+                    if not isEq then (
+                      RealArray.update (reS, k, RealArray.sub (reS, k) + sRe0);
+                      RealArray.update (imS, k, RealArray.sub (imS, k) + sIm0)
+                    ) else ()
+                  ) else
                     let
-                      val sRe = sRe0 * cs - sIm0 * sn
-                      val sIm = sRe0 * sn + sIm0 * cs
+                      val ang = Real.fromInt m * phi0
+                      val cs = Math.cos ang
+                      val sn = Math.sin ang
+                      val nRe = nRe0 * cs - nIm0 * sn
+                      val nIm = nRe0 * sn + nIm0 * cs
                     in
-                      RealArray.update (reS, k, RealArray.sub (reS, k) + sRe);
-                      RealArray.update (imS, k, RealArray.sub (imS, k) + sIm)
-                    end
-                  else ();
+                      RealArray.update (reN, k, RealArray.sub (reN, k) + nRe);
+                      RealArray.update (imN, k, RealArray.sub (imN, k) + nIm);
+                      if not isEq then
+                        let
+                          val sRe = sRe0 * cs - sIm0 * sn
+                          val sIm = sRe0 * sn + sIm0 * cs
+                        in
+                          RealArray.update (reS, k, RealArray.sub (reS, k) + sRe);
+                          RealArray.update (imS, k, RealArray.sub (imS, k) + sIm)
+                        end
+                      else ()
+                    end;
                   loopM (m + 1, dv', ds')
                 end
             val () = loopM (0, 0.0, 0)
@@ -2012,6 +2369,18 @@ struct
       Array.vector outMap
     end
 
+  fun alm2map ({nside : Int64.int}) (a : alm) : real vector =
+    let
+      val ctx = "Healpix.alm2map"
+      val (_, ns) = validateNside (ctx, nside)
+      val npix = checkNpixAlloc (ctx, npixFast ns, "map exceeds element limit")
+      val lmax = #lmax a
+      val total = Vector.length (#data a)
+      val ws = buildShtWorkspace (ctx, ns, lmax, total)
+    in
+      alm2mapWith (ctx, ns, npix, ws, a)
+    end
+
   fun map2alm {nside : Int64.int, lmax : int, iter : int} (ringMap : real vector) : alm =
     let
       val ctx = "Healpix.map2alm"
@@ -2020,21 +2389,22 @@ struct
       val () =
         if Word64.fromInt (Vector.length ringMap) <> np then
           invalidArg (ctx, "ringMap length does not match 12 * nside^2")
-        else if lmax < 0 then
-          invalidArg (ctx, "lmax must be >= 0")
         else if iter < 0 then
           invalidArg (ctx, "iter must be >= 0")
         else ()
-      val a0 = map2almPass (ctx, ns, lmax, ringMap)
+      val total = validateLmax (ctx, lmax)
+      val npix = Word64.toInt np
+      val ws = buildShtWorkspace (ctx, ns, lmax, total)
+      val a0 = map2almPassWith (ctx, ns, lmax, total, ws, ringMap)
       fun refine (k, curAlm : alm) =
         if k >= iter then curAlm
         else
           let
-            val synth = alm2map {nside = ns} curAlm
-            val resMap = Vector.tabulate (Vector.length ringMap, fn i =>
+            val synth = alm2mapWith (ctx, ns, npix, ws, curAlm)
+            val resMap = Vector.tabulate (npix, fn i =>
               let val v = Vector.sub (ringMap, i)
               in if isValidMapVal v then v - Vector.sub (synth, i) else 0.0 end)
-            val delta = map2almPass (ctx, ns, lmax, resMap)
+            val delta = map2almPassWith (ctx, ns, lmax, total, ws, resMap)
             val dCur = #data curAlm
             val dDel = #data delta
             val nextData = Vector.tabulate (Vector.length dCur, fn i =>
@@ -2146,6 +2516,11 @@ struct
 
   fun smoothMap {nside : Int64.int, lmax : int, fwhmRad : real, iter : int} (ringMap : real vector) : real vector =
     let
+      val ctx = "Healpix.smoothMap"
+      val () =
+        if not (Real.isFinite fwhmRad) orelse fwhmRad < 0.0 then
+          invalidArg (ctx, "fwhmRad must be finite and >= 0")
+        else ()
       val a = map2alm {nside = nside, lmax = lmax, iter = iter} ringMap
       val sm = smoothAlm {fwhmRad = fwhmRad} a
     in
@@ -2162,7 +2537,7 @@ struct
         end
       val (u1, rng1) = drawU1 rng
       val (u2, rng2) = Random.real rng1
-      val mag = Math.sqrt (~2.0 * Math.ln u1)
+      val mag = Math.sqrt (Real.max (0.0, ~2.0 * Math.ln u1))
       val theta = twoPi * u2
     in
       (mag * Math.cos theta, mag * Math.sin theta, rng2)
@@ -2173,13 +2548,21 @@ struct
     let
       val ctx = "Healpix.synfast"
       val (_, ns) = validateNside (ctx, nside)
+      val npix = checkNpixAlloc (ctx, npixFast ns, "map exceeds element limit")
       val lmax = Vector.length cl - 1
       val () = if lmax < 0 then invalidArg (ctx, "cl must be non-empty") else ()
+      val () =
+        case fwhmRadOpt of
+          NONE => ()
+        | SOME fwhm =>
+            if not (Real.isFinite fwhm) orelse fwhm < 0.0 then
+              invalidArg (ctx, "fwhmRad must be finite and >= 0")
+            else ()
+      val total = validateLmax (ctx, lmax)
       val () = Vector.app (fn c =>
         if not (Real.isFinite c) orelse c < 0.0 then
           invalidArg (ctx, "C_l values must be finite and >= 0")
         else ()) cl
-      val total = almNumCoeffs lmax
       val arr = Array.array (total, Complex.zero)
       val rngRef = ref rng
       fun nextGauss () =
@@ -2213,7 +2596,8 @@ struct
         case fwhmRadOpt of
           NONE => a0
         | SOME fwhm => smoothAlm {fwhmRad = fwhm} a0
+      val ws = buildShtWorkspace (ctx, ns, lmax, total)
     in
-      (alm2map {nside = ns} a, !rngRef)
+      (alm2mapWith (ctx, ns, npix, ws, a), !rngRef)
     end
 end

@@ -972,6 +972,358 @@ struct
            end)]
     end
 
+  (* ---- Audit regression tests (Wave 14 Slice A) ---- *)
+
+  fun testAuditPariGenRegressions () =
+    let
+      val c = PG.withBitPrec (ctx0, 128)
+      val c53 = PG.withBitPrec (ctx0, 53)
+      val sinPi = PP.sin c53 [PP.Pi c53 []]
+      val sinPiTxt = PG.formatGen (c53, sinPi)
+      val m1 = PG.GMap [(gi 1, gi 2)]
+      val m1Txt = PG.formatGen (ctx0, m1)
+      val m2a = PG.GMap [(gi 1, gi 10), (gi 2, gi 20)]
+      val m2b = PG.GMap [(gi 2, gi 20), (gi 1, gi 10)]
+      val zeroColMat = PG.GMat (Vector.fromList [Vector.fromList [], Vector.fromList []])
+      val deepParens = String.concat (List.tabulate (520, fn _ => "(")) ^ "1" ^
+                       String.concat (List.tabulate (520, fn _ => ")"))
+      fun containsSub (hay : string, needle : string) : bool =
+        let
+          val nh = String.size hay
+          val nn = String.size needle
+          fun loop i =
+            if i + nn > nh then false
+            else if String.substring (hay, i, nn) = needle then true
+            else loop (i + 1)
+        in
+          loop 0
+        end
+    in
+      runAllChecks
+        [("gen-sinpi-no-bracket", fn () =>
+           (Expect.that ("sin(Pi) format has no '[': " ^ sinPiTxt, not (containsSub (sinPiTxt, "[")));
+            Expect.that ("sin(Pi) format has no '~': " ^ sinPiTxt, not (containsSub (sinPiTxt, "~")));
+            ignore (PG.parseGen (c53, sinPiTxt)))),
+         ("gen-lowacc-complex-fmt", fn () =>
+           let
+             val tinyNeg = RealBall.fromMidRad (BigFloat.neg (BigFloat.from2Exp (z ~60)), Mag.from2Exp (z ~55))
+             val zVal = PG.GComplex (ComplexBall.rect (RealBall.fromInt 1, tinyNeg))
+             val txt = PG.formatGen (c53, zVal)
+           in
+             Expect.that ("complex format has no '+ -': " ^ txt, not (containsSub (txt, "+ -")));
+             Expect.that ("complex format has no '~': " ^ txt, not (containsSub (txt, "~")))
+           end),
+         ("gen-zerocol-mat-fmt", fn () =>
+           (Expect.eq (fn s => s) ("zero-col-mat-fmt", "[;]", fn () => PG.formatGen (ctx0, zeroColMat));
+            ignore (PG.parseGen (ctx0, PG.formatGen (ctx0, zeroColMat))))),
+         ("gen-1entry-map-rt", fn () =>
+           (Expect.eq (fn s => s) ("map1-fmt", "Map(Mat([1, 2]))", fn () => m1Txt);
+            expectGen ("map1-rt", m1, PG.parseGen (ctx0, m1Txt)))),
+         ("gen-map-eq-order", fn () =>
+           Expect.that ("map-order-insensitive-eq", PG.equal (m2a, m2b))),
+         ("gen-equal-cross-num", fn () =>
+           (Expect.that ("equal-int-real-zero", PG.equal (gi 0, PG.GReal RealBall.zero));
+            Expect.that ("equal-int-real-5", PG.equal (gi 5, PG.GReal (RealBall.fromInt 5))))),
+         ("gen-mat-transpose-lit", fn () =>
+           expectParsed ("mat-transpose-lit", "[1, 3; 2, 4]", gp "[1, 2; 3, 4]~")),
+         ("gen-mat-ragged-err", fn () =>
+           expectMathError ("mat-ragged", MathError.Domain, fn () => gp "[1, 2; 3]")),
+         ("gen-padic-mul-div-pow", fn () =>
+           (expectParsed ("padic-mul-2", "2 + O(5^4)", gp "(1 + O(5^4)) * 2");
+            expectGen ("padic-mul-0", gi 0, gp "(1 + O(5^4)) * 0");
+            expectParsed ("padic-div-2", "3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4)", gp "(1 + O(5^4)) / 2");
+            expectParsed ("padic-pow-2", "4 + O(5^3)", gp "(2 + O(5^3))^2"))),
+         ("gen-padic-factor-rt", fn () =>
+           let
+             val fac = PP.factorpadic ctx0 [gp "x^2 - 1", gi 5, gi 4]
+             val txt = PG.formatGen (ctx0, fac)
+             val rt = PG.parseGen (ctx0, txt)
+           in
+             expectGen ("padic-factor-rt", fac, rt)
+           end),
+         ("gen-ser-arith-norm", fn () =>
+           (expectParsed ("ser-add", "1 + 2*x + O(x^3)", gp "(1 + x + O(x^3)) + (x + O(x^4))");
+            expectParsed ("ser-cancel", "x + O(x^3)", gp "(1 + x + O(x^3)) - 1");
+            expectParsed ("ser-mul", "1 + 2*x + x^2 + O(x^3)", gp "(1 + x + O(x^3)) * (1 + x + O(x^3))"))),
+         ("gen-intmod-gcd-neg", fn () =>
+           (expectParsed ("intmod-gcd", "Mod(0, 2)", gp "Mod(3, 6) + Mod(1, 4)");
+            expectParsed ("intmod-neg-mod", "Mod(2, 3)", gp "Mod(5, -3)"))),
+         ("gen-inf-arith-cmp", fn () =>
+           (expectGen ("inf-lt", gi 1, gp "-oo < 0");
+            expectGen ("inf-gt", gi 1, gp "oo > 100");
+            expectGen ("inf-add", PG.GInf 1, gp "oo + 1");
+            expectMathError ("inf-sub-undef", MathError.Domain, fn () => gp "oo - oo"))),
+         ("gen-dos-and-divzero", fn () =>
+           (expectMathError ("pow-int-budget", MathError.Budget, fn () => gp "2^10000000");
+            expectMathError ("pow-frac-budget", MathError.Budget, fn () => gp "(1/2)^10000000");
+            expectMathError ("pow-pol-budget", MathError.Budget, fn () => gp "(x + 1)^10000");
+            expectMathError ("pow-zero-neg", MathError.DivByZero, fn () => gp "(0/1)^(-1)");
+            expectMathError ("intmod-nonunit-div", MathError.DivByZero, fn () => gp "Mod(1, 6) / Mod(2, 6)");
+            expectMathError ("pol-zero-div", MathError.DivByZero, fn () => gp "1 / (x - x)");
+            expectMathError ("deep-nesting", MathError.Domain, fn () => PG.parseGen (c, deepParens));
+            expectMathError ("huge-index", MathError.Domain, fn () => gp "[1, 2][9999999999999999999999]")))]
+    end
+
+  fun testAuditConversionsAndOperators () =
+    let
+      val c53 = PG.withBitPrec (ctx0, 53)
+    in
+      runAllChecks
+        [("conv-round-half-up", fn () =>
+           (expectGen ("round-neg-half", gi 0, PP.round ctx0 [gq (~1, 2)]);
+            expectGen ("round-neg-3half", gi ~1, PP.round ctx0 [gq (~3, 2)]);
+            expectGen ("round-pos-half", gi 1, PP.round ctx0 [gq (1, 2)]);
+            expectGen ("round-pos-3half", gi 2, PP.round ctx0 [gq (3, 2)]);
+            expectGen ("round-real-neg-half", gi 0, PP.round c53 [PG.parseGen (c53, "-0.5")]);
+            expectGen ("round-real-neg-3half", gi ~1, PP.round c53 [PG.parseGen (c53, "-1.5")]);
+            expectParsed ("round-vec", "[1, 0]", PP.round ctx0 [gv [gq (1, 2), gq (~1, 2)]]))),
+         ("conv-floor-ceil-trunc", fn () =>
+           (expectParsed ("floor-vec", "[1, -2]", PP.floor ctx0 [gv [gq (3, 2), gq (~3, 2)]]);
+            expectParsed ("ceil-vec", "[2, -1]", PP.ceil ctx0 [gv [gq (3, 2), gq (~3, 2)]]);
+            expectParsed ("trunc-rfrac", "x + 1", PP.truncate ctx0 [gp "(x^2 + 1)/(x - 1)"]))),
+         ("conv-exponent-edges", fn () =>
+           (expectGen ("exp-0", PG.GInf ~1, PP.exponent ctx0 [gi 0]);
+            expectGen ("exp-quarter", gi ~2, PP.exponent ctx0 [gq (1, 4)]);
+            expectGen ("exp-8", gi 3, PP.exponent ctx0 [gi 8]);
+            expectGen ("exp-complex", gi 2, PP.exponent ctx0 [gp "3 + 4*I"]))),
+         ("conv-mmod-padic", fn () =>
+           expectGen ("mmod-padic", gi 625, PP.m_mod ctx0 (gp "5 + O(5^5)"))),
+         ("conv-padicprec-serprec", fn () =>
+           (expectMathError ("padicprec-mismatch", MathError.RingMismatch,
+              fn () => PP.padicprec ctx0 [gp "5 + O(5^5)", gi 7]);
+            expectGen ("serprec-other-var", PG.GInf 1, PP.serprec ctx0 [gp "1 + O(x^3)", gs "y"]);
+            expectGen ("serprec-same-var", gi 3, PP.serprec ctx0 [gp "1 + O(x^3)", gs "x"]))),
+         ("conv-valuation-poly", fn () =>
+           expectGen ("val-poly", gi 2, PP.valuation ctx0 [gp "x^3 + x^2", gp "x"])),
+         ("conv-denom-vec", fn () =>
+           expectGen ("denom-vec", gi 6, PP.denominator ctx0 [gv [gq (1, 2), gq (1, 3)]])),
+         ("conv-mod-intmod", fn () =>
+           (expectParsed ("mod-intmod-div", "Mod(5, 6)", PP.Mod ctx0 [gp "Mod(5, 12)", gi 6]);
+            expectParsed ("mod-intmod-gcd", "Mod(1, 4)", PP.Mod ctx0 [gp "Mod(5, 12)", gi 8]))),
+         ("conv-hamming-vecsmall", fn () =>
+           expectGen ("hamming-vecsmall", gi 2, PP.hammingweight ctx0 [gvs [0, 3, 0, ~5]])),
+         ("conv-binomial-rat", fn () =>
+           (expectGen ("binom-half-3", gq (1, 16), PP.binomial ctx0 [gq (1, 2), gi 3]);
+            expectGen ("binom-neg3-2", gi 6, PP.binomial ctx0 [gi ~3, gi 2]))),
+         ("op-gcd-lcm-extended", fn () =>
+           (expectGen ("gcd-1arg", gi 1, PP.gcd ctx0 [gv [gi 6, gi 10, gi 15]]);
+            expectGen ("gcd-empty", gi 0, PP.gcd ctx0 [gv []]);
+            expectGen ("gcd-int-pol", gi 2, PP.gcd ctx0 [gi 6, gp "2*x + 4"]);
+            expectGen ("gcd-diff-vars", gi 1, PP.gcd ctx0 [gp "x^2 - 1", gp "y - 1"]);
+            expectParsed ("gcd-modpol", "Mod(1, 5)*x + Mod(4, 5)",
+              PP.gcd ctx0 [gp "Mod(1, 5)*x^2 - 1", gp "Mod(1, 5)*x - 1"]);
+            expectGen ("lcm-1arg", gi 60, PP.lcm ctx0 [gv [gi 4, gi 6, gi 10]]);
+            expectGen ("lcm-empty", gi 1, PP.lcm ctx0 [gv []]);
+            expectGen ("lcm-frac", gi 4, PP.lcm ctx0 [gq (2, 3), gq (4, 5)]);
+            expectParsed ("lcm-int-pol", "6*x + 12", PP.lcm ctx0 [gi 6, gp "2*x + 4"]))),
+         ("op-chinese-polmod", fn () =>
+           expectParsed ("chinese-polmod", "Mod(x, x^2 - 3*x + 2)",
+             PP.chinese ctx0 [gp "Mod(1, x - 1)", gp "Mod(2, x - 2)"])),
+         ("op-cmp-vs-lex", fn () =>
+           (expectGen ("cmp-len-first", gi 1, PP.cmp ctx0 [gv [gi 1, gi 2, gi 3], gv [gi 2]]);
+            expectGen ("lex-elem-first", gi ~1, PP.lex ctx0 [gv [gi 1, gi 2, gi 3], gv [gi 2]]))),
+         ("op-content-containers", fn () =>
+           (expectGen ("content-empty", gi 0, PP.content ctx0 [gv []]);
+            expectGen ("content-col", gi 2, PP.content ctx0 [gc [gi 2, gi 4]]);
+            expectGen ("content-mat", gi 2, PP.content ctx0 [gp "[2, 4; 6, 8]"]))),
+         ("op-contfracpnqn-gp", fn () =>
+           (expectParsed ("pnqn-default", "[17, 7; 12, 5]", PP.contfracpnqn ctx0 [gv [gi 1, gi 2, gi 2, gi 2]]);
+            expectParsed ("pnqn-n0", "[1; 1]", PP.contfracpnqn ctx0 [gv [gi 1, gi 2, gi 2, gi 2], gi 0]);
+            expectParsed ("pnqn-n2", "[1, 3, 7; 1, 2, 5]", PP.contfracpnqn ctx0 [gv [gi 1, gi 2, gi 2, gi 2], gi 2]);
+            expectParsed ("pnqn-empty", "[1, 0; 0, 1]", PP.contfracpnqn ctx0 [gv []]);
+            expectMathError ("contfrac-neg-nmax", MathError.Domain, fn () => PP.contfrac ctx0 [gq (7, 5), gi ~1]))),
+         ("op-shift-shiftmul-gp", fn () =>
+           (expectParsed ("shift-pol-pos", "4*x + 4", PP.shift ctx0 [gp "x + 1", gi 2]);
+            expectParsed ("shift-pol-neg", "3/2*x + 5/2", PP.shift ctx0 [gp "3*x + 5", gi ~1]);
+            expectGen ("shift-neg-int", gi ~2, PP.shift ctx0 [gi ~5, gi ~1]);
+            expectGen ("shiftmul-neg", gq (5, 4), PP.shiftmul ctx0 [gi 5, gi ~2]);
+            expectMathError ("shift-budget", MathError.Budget, fn () => PP.shift ctx0 [gi 1, gi 10000000]))),
+         ("op-vecmax-vecmin-mat", fn () =>
+           (expectGen ("vecmax-mat", gi 9, PP.vecmax ctx0 [gp "[1, 9; 3, 2]"]);
+            expectGen ("vecmin-mat", gi 1, PP.vecmin ctx0 [gp "[1, 9; 3, 2]"])))]
+    end
+
+  fun testAuditNTPolyAndLinearAlgebra () =
+    let
+      val c53 = PG.withBitPrec (ctx0, 53)
+      val f9Gen = PP.ffgen ctx0 [gp "Mod(1, 3)*x^2 + Mod(1, 3)"]
+      val f9Frob = PP.fffrobenius ctx0 [f9Gen, gi 1]
+      val frobMap = gv [f9Gen, f9Frob]
+      val invFrob = PP.ffinvmap ctx0 [frobMap]
+      val iterCnt = ref 0
+    in
+      runAllChecks
+        [("nt-factorint-flag", fn () =>
+           expectParsed ("factorint-flag-1", "[2, 2; 3, 1; 5, 1]", PP.factorint ctx0 [gi 60, gi 1])),
+         ("nt-factor-pol-gp", fn () =>
+           (expectParsed ("factor-neg6", "[x - 1, 1; x + 1, 1]", PP.factor ctx0 [gp "-6*x^2 + 6"]);
+            expectParsed ("factor-rat-clear", "[2*x - 1, 1; 2*x + 1, 1]", PP.factor ctx0 [gp "3*x^2 - 3/4"]);
+            expectGen ("factor-pol-zero", gm [[gpol ("x", []), gi 1]], PP.factor ctx0 [PP.Pol ctx0 [gi 0]]))),
+         ("nt-factorback-neg", fn () =>
+           (expectGen ("factorback-frac", gq (9, 2), PP.factorback ctx0 [gv [gi 2, gi 3], gv [gi ~1, gi 2]]);
+            expectParsed ("factorback-rfrac", "1/x", PP.factorback ctx0 [gm [[gp "x", gi ~1]]]))),
+         ("nt-factormod-flag1", fn () =>
+           expectParsed ("factormod-flag1", "[1, 1; 1, 1; 1, 1; 1, 1]", PP.factormod ctx0 [gp "x^4 - 1", gi 5, gi 1])),
+         ("nt-factormod-intmod-coeffs", fn () =>
+           expectParsed ("polrootsmod-intmod", "[Mod(2, 5), Mod(3, 5)]~",
+             PP.polrootsmod ctx0 [gp "Mod(1, 5)*x^2 + Mod(1, 5)", gi 5])),
+         ("nt-ffnbirred-fl1", fn () =>
+           expectGen ("ffnbirred-fl1", gi 5, PP.ffnbirred ctx0 [gi 2, gi 3, gi 1])),
+         ("nt-ffinvmap-ffmaprel", fn () =>
+           (expectGen ("ffinvmap-frob-a", f9Gen, PP.ffmap ctx0 [invFrob, f9Frob]);
+            expectGen ("ffinvmap-frob-inv", f9Frob, PP.ffmap ctx0 [invFrob, f9Gen]);
+            expectGen ("ffmaprel-frob", gpol ("t", [f9Frob, PP.ffmap ctx0 [frobMap, PP.sqr ctx0 [f9Gen]]]),
+              PP.ffmaprel ctx0 [frobMap, gpol ("t", [f9Gen, PP.sqr ctx0 [f9Gen]])]))),
+         ("nt-ispower-gp", fn () =>
+           (expectGen ("ispower-8-3", gi 1, PP.ispower ctx0 [gi 8, gi 3]);
+            expectGen ("ispower-8-2", gi 0, PP.ispower ctx0 [gi 8, gi 2]);
+            expectGen ("ispower-4-9", gi 2, PP.ispower ctx0 [gq (4, 9)]);
+            expectGen ("ispower-neg1-8", gi 3, PP.ispower ctx0 [gq (~1, 8)]);
+            expectGen ("ispower-neg1-4", gi 0, PP.ispower ctx0 [gq (~1, 4)]);
+            expectGen ("ispower-1-8-3", gi 1, PP.ispower ctx0 [gq (1, 8), gi 3]);
+            expectMathError ("ispower-k0", MathError.Domain, fn () => PP.ispower ctx0 [gi 5, gi 0]))),
+         ("iter-neginf-empty", fn () =>
+           (iterCnt := 0;
+            PP.forprime ctx0 [gi 2, PG.GInf ~1] (fn _ => iterCnt := !iterCnt + 1);
+            PP.forcomposite ctx0 [gi 4, PG.GInf ~1] (fn _ => iterCnt := !iterCnt + 1);
+            Expect.eq Int.toString ("neginf-iters", 0, fn () => !iterCnt))),
+         ("zn-znchar-kronecker", fn () =>
+           let
+             fun checkDisc d =
+               let val ch = PP.znchar ctx0 [gi d]
+               in expectGen ("znchar-kron-" ^ Int.toString d, gi d, PP.znchartokronecker ctx0 [ch]) end
+           in
+             checkDisc ~4; checkDisc 5; checkDisc ~3; checkDisc 8;
+             expectMathError ("znchar-bad-disc", MathError.Domain, fn () => PP.znchar ctx0 [gi 2]);
+             expectGen ("chareval-noncoprime-zvec", gi 0,
+               PP.chareval ctx0 [PP.znstar ctx0 [gi 15], gv [gi 1, gi 0], gi 3, gv [gi 1, gi ~1]])
+           end),
+         ("poly-var-ops", fn () =>
+           (expectGen ("O-x3-val", gi 3, PP.valuation ctx0 [PP.O ctx0 [gp "x^3"]]);
+            expectGen ("deriv-other-var", gi 0, PP.deriv ctx0 [gp "x^2 + 3*x", gs "y"]);
+            expectGen ("subst-other-var", gp "x^2 + 1", PP.subst ctx0 [gp "x^2 + 1", gs "y", gi 5]);
+            expectParsed ("substpol-int", "y^2 + y + 1", PP.substpol ctx0 [gp "x^4 + x^2 + 1", gp "x^2", gp "y"]);
+            expectParsed ("substpol-rat", "1/2*y^2 + 1/3*y + 1", PP.substpol ctx0 [gp "1/2*x^4 + 1/3*x^2 + 1", gp "x^2", gp "y"]);
+            expectGen ("poldeg-rfrac", gi 1, PP.poldegree ctx0 [gp "(x^2 + 1)/(x - 1)"]);
+            expectGen ("polcoef-other-0", gp "x^2 + 3*x", PP.polcoef ctx0 [gp "x^2 + 3*x", gi 0, gs "y"]);
+            expectGen ("polcoef-other-1", gi 0, PP.polcoef ctx0 [gp "x^2 + 3*x", gi 1, gs "y"]))),
+         ("poly-rat-ops", fn () =>
+           (expectParsed ("polrecip-rat", "5*x^2 + 3*x + 1/2", PP.polrecip ctx0 [gp "1/2*x^2 + 3*x + 5"]);
+            expectParsed ("poltomonic-rat", "x^2 + 3*x + 2", PP.poltomonic ctx0 [gp "1/2*x^2 + 3/4*x + 1/4"]);
+            expectParsed ("polgraeffe-rat", "1/4*x^2 - 8*x + 1", PP.polgraeffe ctx0 [gp "1/2*x^2 + 3*x + 1"]);
+            expectParsed ("polsym-nonmonic", "[2, 3/2, 5/4, 9/8]~", PP.polsym ctx0 [gp "2*x^2 - 3*x + 1", gi 3]))),
+         ("poly-roots-inf-and-ff", fn () =>
+           (expectGen ("polrootsreal-neginf-len", gi 1,
+              PP.length c53 [PP.polrootsreal c53 [gp "x^2 - 2", gv [PG.GInf ~1, gi 1]]]);
+            expectGen ("polsturm-neginf", gi 1, PP.polsturm ctx0 [gp "x^2 - 2", gv [PG.GInf ~1, gi 1]]);
+            expectGen ("polsturm-posinf", gi 1, PP.polsturm ctx0 [gp "x^2 - 2", gi 0, PG.GInf 1]);
+            Expect.eq (fn s => s) ("polrootspadic-type", "t_COL",
+              fn () => PG.typeName (PP.polrootspadic ctx0 [gp "x^2 + 1", gi 5, gi 4]));
+            expectGen ("polrootsff-3arg-len", gi 2,
+              PP.length ctx0 [PP.polrootsff ctx0 [gp "x^2 + 1", gi 3, gp "y^2 + 1"]]))),
+         ("la-companion-adjoint-multodiag", fn () =>
+           (expectParsed ("matcompanion-nonmonic", "[0, -1/2; 1, -3/2]", PP.matcompanion ctx0 [gp "2*x^2 + 3*x + 1"]);
+            expectParsed ("matmultodiag-mat", "[7, 0; 0, 22]",
+              PP.matmultodiagonal ctx0 [gp "[1, 2; 3, 4]", gp "[1, 2; 3, 4]"]);
+            expectParsed ("matadjoint-rat", "[2, -1; 0, 1/2]", PP.matadjoint ctx0 [gp "[1/2, 1; 0, 2]"]);
+            expectParsed ("matadjoint-fl1", "[4, -2; -3, 1]", PP.matadjoint ctx0 [gp "[1, 2; 3, 4]", gi 1]))),
+         ("la-snf-frobenius-invimg", fn () =>
+           let
+             val rectM = gp "[2, 0, 0; 0, 6, 0]"
+             val snf1 = PP.matsnf ctx0 [rectM, gi 1]
+             val dMat = case snf1 of PG.GVec v => Vector.sub (v, 2) | _ => gi 0
+           in
+             expectParsed ("matsnf-fl4", "[6]", PP.matsnf ctx0 [gp "[1, 0; 0, 6]", gi 4]);
+             expectParsed ("matsnf-rect-d-size", "[2, 3]", PP.matsize ctx0 [dMat]);
+             expectParsed ("matfrobenius-fl1", "[x^2 - 3*x - 2]", PP.matfrobenius ctx0 [gp "[0, 1; 2, 3]", gi 1]);
+             expectGen ("matfrobenius-fl2-len", gi 2, PP.length ctx0 [PP.matfrobenius ctx0 [gp "[0, 1; 2, 3]", gi 2]]);
+             Expect.eq (fn s => s) ("matinvimg-mat-empty-type", "t_MAT",
+               fn () => PG.typeName (PP.matinverseimage ctx0 [gp "[1, 0; 0, 0]", gp "[0, 1; 1, 0]"]))
+           end),
+         ("la-powers-qfnorm-bounds", fn () =>
+           (expectParsed ("powers-mat-0", "[1, 0; 0, 1]",
+              case PP.powers ctx0 [gp "[1, 1; 0, 1]", gi 3] of PG.GVec v => Vector.sub (v, 0) | _ => gi 0);
+            expectParsed ("powers-3arg", "[5, 10, 20, 40]", PP.powers ctx0 [gi 2, gi 3, gi 5]);
+            expectGen ("qfnorm-2arg", gi 14, PP.qfnorm ctx0 [gc [gi 1, gi 2], gp "[2, 0; 0, 3]"]);
+            expectGen ("qfnorm-1arg", gi 5, PP.qfnorm ctx0 [gc [gi 1, gi 2]]);
+            expectMathError ("trace-nonsquare", MathError.DimensionMismatch, fn () => PP.trace ctx0 [gp "[1, 2, 3; 4, 5, 6]"]);
+            expectMathError ("matrix-neg", MathError.Budget, fn () => PP.matrix ctx0 [gi ~1, gi 2]))),
+         ("vec-sort-search-extract-concat", fn () =>
+           (expectGen ("vecsort-fl1", gvs [2, 4, 3, 1], PP.vecsort ctx0 [gv [gi 3, gi 1, gi 2, gi 1], gi 0, gi 1]);
+            expectParsed ("vecsort-fl4", "[3, 2, 1, 1]", PP.vecsort ctx0 [gv [gi 3, gi 1, gi 2, gi 1], gi 0, gi 4]);
+            expectParsed ("vecsort-fl8", "[1, 2, 3]", PP.vecsort ctx0 [gv [gi 3, gi 1, gi 2, gi 1], gi 0, gi 8]);
+            expectParsed ("vecsort-fl12", "[3, 2, 1]", PP.vecsort ctx0 [gv [gi 3, gi 1, gi 2, gi 1], gi 0, gi 12]);
+            expectGen ("vecsearch-key", gi 2, PP.vecsearch ctx0 [gp "[[1, 9], [2, 5], [3, 1]]", gp "[2, 99]", gi 1]);
+            expectParsed ("vecextract-range", "[20, 30]", PP.vecextract ctx0 [gv [gi 10, gi 20, gi 30, gi 40], gs "2..3"]);
+            expectParsed ("vecextract-rev", "[30, 20, 10]", PP.vecextract ctx0 [gv [gi 10, gi 20, gi 30, gi 40], gs "3..1"]);
+            expectParsed ("vecextract-neg", "[10, 20, 30]", PP.vecextract ctx0 [gv [gi 10, gi 20, gi 30, gi 40], gs "..-2"]);
+            expectGen ("vecextract-vs", gvs [20, 40], PP.vecextract ctx0 [gvs [10, 20, 30, 40], gv [gi 2, gi 4]]);
+            expectParsed ("vecextract-mat-2arg", "[2, 3; 5, 6]", PP.vecextract ctx0 [gp "[1, 2, 3; 4, 5, 6]", gs "2..3"]);
+            expectMathError ("vecextract-neg-mask", MathError.Domain, fn () => PP.vecextract ctx0 [gv [gi 1, gi 2], gi ~1]);
+            expectMathError ("vecextract-oob", MathError.Domain, fn () => PP.vecextract ctx0 [gv [gi 1, gi 2], gv [gi 5]]);
+            expectParsed ("concat-mat-col", "[1, 2, 5; 3, 4, 6]", PP.concat ctx0 [gp "[1, 2; 3, 4]", gc [gi 5, gi 6]]);
+            expectGen ("concat-str-list", gs "abc", PP.concat ctx0 [gv [gs "a", gs "b", gs "c"]])))]
+    end
+
+  fun testAuditTranscendentalsAndSums () =
+    let
+      val c = PG.withBitPrec (ctx0, 53)
+      val half = gq (1, 2)
+    in
+      runAllChecks
+        [("tr-ellK-modulus", fn () =>
+           expectRealNear (c, "ellK(0.5)", PG.parseGen (c, "1.68575035481259604"), PP.ellK c [half], "1e-10")),
+         ("tr-ellE-modulus", fn () =>
+           expectRealNear (c, "ellE(0.5)", PG.parseGen (c, "1.46746220933942716"), PP.ellE c [half], "1e-10")),
+         ("tr-theta-z-not-piz", fn () =>
+           (expectRealNear (c, "theta(0.1,0.5)", PG.parseGen (c, "0.52798360545644741"),
+              PP.theta c [gq (1, 10), half], "1e-10");
+            expectGen ("theta-q0", PG.GReal RealBall.zero, PP.theta c [gi 0, half]))),
+         ("tr-eta-flags", fn () =>
+           (expectRealNear (c, "eta(I,0)", PG.parseGen (c, "0.99812906992595851"), PP.eta c [PG.GComplex ComplexBall.i], "1e-10");
+            expectRealNear (c, "eta(I,1)", PG.parseGen (c, "0.76822542232605666"), PP.eta c [PG.GComplex ComplexBall.i, gi 1], "1e-10"))),
+         ("tr-lerchzeta-arg-order", fn () =>
+           (expectRealNear (c, "lerchzeta(2,0.5,1)", PG.parseGen (c, "4.93480220054467931"),
+              PP.lerchzeta c [gi 2, half, gi 1], "1e-10");
+            expectRealNear (c, "lerchzeta(2,1,0.5)", PG.parseGen (c, "0.82246703342411322"),
+              PP.lerchzeta c [gi 2, gi 1, half], "1e-10"))),
+         ("tr-sumeulerrat-prodeulerrat", fn () =>
+           (expectRealNear (c, "sumeulerrat(1/x,2)", PG.parseGen (c, "0.4522474200410655"),
+              PP.sumeulerrat c [gp "1/x", gi 2], "1e-8");
+            expectRealNear (c, "sumeulerrat(1/x,2,3)", PG.parseGen (c, "0.2022474200410655"),
+              PP.sumeulerrat c [gp "1/x", gi 2, gi 3], "1e-8");
+            expectRealNear (c, "prodeulerrat(1-1/x,2)", PG.parseGen (c, "0.6079271018540266"),
+              PP.prodeulerrat c [gp "1 - 1/x", gi 2], "1e-8");
+            expectRealNear (c, "prodeulerrat(1-1/x,2,3)", PG.parseGen (c, "0.8105694691387022"),
+              PP.prodeulerrat c [gp "1 - 1/x", gi 2, gi 3], "1e-8"))),
+         ("tr-zetahurwitz-der1", fn () =>
+           expectRealNear (c, "zetahurwitz(2,1,1)", PG.parseGen (c, "-0.93754825431584376"),
+              PP.zetahurwitz c [gi 2, gi 1, gi 1], "1e-7")),
+         ("tr-polylogmult-1arg", fn () =>
+           expectRealNear (c, "polylogmult([2,1])", PG.parseGen (c, "1.20205690315959429"),
+              PP.polylogmult c [gv [gi 2, gi 1]], "1e-9")),
+         ("tr-rootsof1-col", fn () =>
+           let val r4 = PP.rootsof1 c [gi 4]
+           in
+             Expect.eq (fn s => s) ("rootsof1-type", "t_COL", fn () => PG.typeName r4);
+             expectGen ("rootsof1-len", gi 4, PP.length c [r4]);
+             expectMathError ("rootsof1-zero", MathError.Domain, fn () => PP.rootsof1 c [gi 0])
+           end),
+         ("sum-sumdivmult-1arg", fn () =>
+           expectGen ("sumdivmult-12", gi 28, PP.sumdivmult ctx0 [gi 12, mkClosure1 ("id", fn (_, d) => d)])),
+         ("tr-sqr-sqrt-sqrtn-abs", fn () =>
+           (expectParsed ("sqr-pol", "x^2 + 2*x + 1", PP.sqr ctx0 [gp "x + 1"]);
+            expectParsed ("sqr-intmod", "Mod(4, 5)", PP.sqr ctx0 [gp "Mod(3, 5)"]);
+            expectGen ("sqrt-ser-c1", gq (1, 2), PP.polcoef ctx0 [PP.sqrt ctx0 [gp "1 + x + O(x^4)"], gi 1]);
+            expectGen ("sqrt-ser-c2", gq (~1, 8), PP.polcoef ctx0 [PP.sqrt ctx0 [gp "1 + x + O(x^4)"], gi 2]);
+            expectMathError ("sqrtn-0", MathError.Domain, fn () => PP.sqrtn ctx0 [gi 8, gi 0]);
+            expectGen ("abs-neginf", PG.GInf 1, PP.abs ctx0 [PG.GInf ~1]))),
+         ("sum-budget-and-lfun-disc", fn () =>
+           (expectMathError ("sum-budget", MathError.Budget,
+              fn () => PP.sum ctx0 [gi 1, PG.GInt (IntInf.* (z 100000, z 100000)), mkClosure1 ("id", fn (_, k) => k)]);
+            expectMathError ("lfun-bad-disc", MathError.Domain, fn () => PP.lfuncreate c [gi 2])))]
+    end
+
   val tests =
     Test.describe "compat/pari/pari_core"
       [Test.it "pari-gen-context" testPariGenContext,
@@ -990,7 +1342,11 @@ struct
        Test.it "pari-part1-sums" testSums,
        Test.it "pari-part1-sumnum" testSumNum,
        Test.it "pari-part1-lseries" testLSeries,
-       Test.it "pari-part1-prodinf" testProdInf]
+       Test.it "pari-part1-prodinf" testProdInf,
+       Test.it "audit-pari-gen-regressions" testAuditPariGenRegressions,
+       Test.it "audit-conversions-operators" testAuditConversionsAndOperators,
+       Test.it "audit-nt-poly-linalg" testAuditNTPolyAndLinearAlgebra,
+       Test.it "audit-transcendentals-sums" testAuditTranscendentalsAndSums]
 end
 
 structure PariCoreTestMain =

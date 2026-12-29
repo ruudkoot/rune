@@ -572,6 +572,119 @@ struct
         r2Voter > 0.95)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Zero-weight samples must not cause 0/0 = NaN or +Inf splits *)
+      val xZeroW = Tensor.fromList TensorDtype.f64 ([6, 1], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+      val yZeroWReg = Tensor.fromList TensorDtype.f64 ([6], [100.0, 1.0, 1.0, 10.0, 10.0, 200.0])
+      val yZeroWCls = Tensor.fromList TensorDtype.i64 ([6], List.map Int64.fromInt [1, 0, 0, 1, 1, 0])
+      val wZero = Tensor.fromList TensorDtype.f64 ([6], [0.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+      val dtMseZW = MlTree.fitDtRegressor
+        {criterion = MlTree.SquaredError, config = MlTree.defaultTreeConfig}
+        {x = xZeroW, y = yZeroWReg, sampleWeight = SOME wZero}
+      val dtMaeZW = MlTree.fitDtRegressor
+        {criterion = MlTree.AbsoluteError, config = MlTree.defaultTreeConfig}
+        {x = xZeroW, y = yZeroWReg, sampleWeight = SOME wZero}
+      val dtPoisZW = MlTree.fitDtRegressor
+        {criterion = MlTree.PoissonCrit, config = MlTree.defaultTreeConfig}
+        {x = xZeroW, y = yZeroWReg, sampleWeight = SOME wZero}
+      val dtClsZW = MlTree.fitDtClassifier
+        {criterion = MlTree.Gini, config = MlTree.defaultTreeConfig}
+        {x = xZeroW, y = yZeroWCls, sampleWeight = SOME wZero}
+      val xProbeZW = Tensor.fromList TensorDtype.f64 ([2, 1], [2.5, 4.5])
+      val pMseZW = MlTree.predictDtRegressor dtMseZW xProbeZW
+      val pMaeZW = MlTree.predictDtRegressor dtMaeZW xProbeZW
+      val pPoisZW = MlTree.predictDtRegressor dtPoisZW xProbeZW
+      val pClsZW = MlTree.predictDtClassifier dtClsZW xProbeZW
+
+      (* 2. Small-scale features (1e-13) and small-scale targets (1e-7) + CCP path *)
+      val xTiny = Tensor.fromList TensorDtype.f64 ([6, 1], [
+        1.0e~13, 2.0e~13, 3.0e~13, 7.0e~13, 8.0e~13, 9.0e~13
+      ])
+      val yTiny = Tensor.fromList TensorDtype.f64 ([6], [
+        1.0e~7, 1.0e~7, 1.0e~7, 5.0e~7, 5.0e~7, 5.0e~7
+      ])
+      val dtTiny = MlTree.fitDtRegressor
+        {criterion = MlTree.SquaredError, config = MlTree.defaultTreeConfig}
+        {x = xTiny, y = yTiny, sampleWeight = NONE}
+      val pTiny = MlTree.predictDtRegressor dtTiny xTiny
+      val pathTiny = MlTree.ccpPruningPathRegressor
+        {criterion = MlTree.SquaredError, config = MlTree.defaultTreeConfig} (xTiny, yTiny)
+
+      (* 3. Extreme large negative/positive features: overflow-free midpoint & ExtraTrees *)
+      val xHuge = Tensor.fromList TensorDtype.f64 ([4, 1], [
+        ~1.5e308, ~1.2e308, 1.2e308, 1.5e308
+      ])
+      val yHuge = Tensor.fromList TensorDtype.f64 ([4], [0.0, 0.0, 10.0, 10.0])
+      val dtHuge = MlTree.fitDtRegressor
+        {criterion = MlTree.SquaredError, config = MlTree.defaultTreeConfig}
+        {x = xHuge, y = yHuge, sampleWeight = NONE}
+      val etHuge = MlTree.fitEtRegressor {
+        criterion = MlTree.SquaredError,
+        config = {
+          nEstimators = 5, tree = MlTree.defaultTreeConfig,
+          bootstrap = false, oobScore = false, maxSamples = NONE
+        }
+      } (xHuge, yHuge)
+      val pDtHuge = MlTree.predictDtRegressor dtHuge xHuge
+      val pEtHuge = MlTree.predictEtRegressor etHuge xHuge
+
+      (* 4. Tied feature values never split; single-sample OOB returns NONE; stump importances = 0 *)
+      val xTied = Tensor.fromList TensorDtype.f64 ([4, 1], [3.0, 3.0, 3.0, 3.0])
+      val yTied = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 1, 0, 1])
+      val dtTied = MlTree.fitDtClassifier
+        {criterion = MlTree.Gini, config = MlTree.defaultTreeConfig}
+        {x = xTied, y = yTied, sampleWeight = NONE}
+      val impTied = MlTree.dtClassifierImportances dtTied
+      val rfOne = MlTree.fitRfRegressor {
+        criterion = MlTree.SquaredError,
+        config = {
+          nEstimators = 5, tree = MlTree.defaultTreeConfig,
+          bootstrap = true, oobScore = true, maxSamples = NONE
+        }
+      } (Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]),
+         Tensor.fromList TensorDtype.f64 ([1], [4.2]))
+
+      (* 5. Weighted MlPipe adapters respect sampleWeight on conflicting points *)
+      val xConf = Tensor.fromList TensorDtype.f64 ([4, 1], [0.0, 0.0, 1.0, 1.0])
+      val yConf = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 1, 0, 1])
+      val wConf = Tensor.fromList TensorDtype.f64 ([4], [20.0, 1.0, 1.0, 20.0])
+      val rfSpecW = MlTree.asRfClassifier {
+        criterion = MlTree.Gini,
+        config = {
+          nEstimators = 10, tree = MlTree.defaultTreeConfig,
+          bootstrap = false, oobScore = false, maxSamples = NONE
+        }
+      }
+      val fittedRfW = #fit rfSpecW (xConf, yConf, SOME wConf)
+      val predRfW = #predict fittedRfW (Tensor.fromList TensorDtype.f64 ([2, 1], [0.0, 1.0]))
+    in
+      check ("Zero-weight samples do not corrupt MSE/MAE/Poisson/Gini splits",
+        approx (1.0e~12, Tensor.get (pMseZW, [0]), 1.0)
+        andalso approx (1.0e~12, Tensor.get (pMseZW, [1]), 10.0)
+        andalso approx (1.0e~12, Tensor.get (pMaeZW, [0]), 1.0)
+        andalso approx (1.0e~12, Tensor.get (pMaeZW, [1]), 10.0)
+        andalso approx (1.0e~12, Tensor.get (pPoisZW, [0]), 1.0)
+        andalso approx (1.0e~12, Tensor.get (pPoisZW, [1]), 10.0)
+        andalso Tensor.toList pClsZW = [Int64.fromInt 0, Int64.fromInt 1]);
+      check ("Small-scale features (1e-13) and targets (1e-7) split accurately with valid CCP path",
+        approx (1.0e~12, Tensor.get (pTiny, [0]), 1.0e~7)
+        andalso approx (1.0e~12, Tensor.get (pTiny, [5]), 5.0e~7)
+        andalso Tensor.size (#ccpAlphas pathTiny) >= 2
+        andalso isNonDecreasing (#ccpAlphas pathTiny));
+      check ("Extreme +/-1.5e308 features avoid midpoint/interpolation overflow",
+        approx (1.0e~12, Tensor.get (pDtHuge, [0]), 0.0)
+        andalso approx (1.0e~12, Tensor.get (pDtHuge, [3]), 10.0)
+        andalso Real.isFinite (Tensor.get (pEtHuge, [0]))
+        andalso Real.isFinite (Tensor.get (pEtHuge, [3])));
+      check ("Tied features do not split, stump importances = 0, single-sample OOB = NONE",
+        Vector.length (#feature (#tree (MlTree.dtClassifierTree dtTied))) = 1
+        andalso approx (1.0e~12, Tensor.get (impTied, [0]), 0.0)
+        andalso not (Option.isSome (MlTree.rfRegressorOobScore rfOne)));
+      check ("MlPipe asRfClassifier honors sampleWeight",
+        Tensor.toList predRfW = [Int64.fromInt 0, Int64.fromInt 1])
+    end
+
   val tests =
     Test.describe "ml/tree"
       [Test.it "config-and-validation" testConfigAndValidationErrors,
@@ -579,7 +692,8 @@ struct
        Test.it "decision-tree-regressor" testDecisionTreeRegressor,
        Test.it "random-forest-and-extra-trees" testRandomForestAndExtraTrees,
        Test.it "adaboost-and-spec-validation" testAdaBoostAndSpecValidation,
-       Test.it "mlpipe-adapters" testMlPipeAdapters]
+       Test.it "mlpipe-adapters" testMlPipeAdapters,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlTreeTestsMain =

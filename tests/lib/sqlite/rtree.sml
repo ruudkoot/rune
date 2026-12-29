@@ -285,12 +285,95 @@ struct
       ()
     end
 
+  fun testAuditSliceCRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        (* 1. Forced reinsert %_rowid consistency: every inserted id is findable and deletable by id *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE r_ins USING rtree(id, x0, x1, y0, y1, +a, +b)")
+        val () = Sqlite.withTransaction db SqliteSql.TxImmediate (fn _ =>
+          let
+            fun ins i =
+              if i > 120 then ()
+              else
+                let val f = Real.fromInt i
+                in
+                  Sqlite.execParams (db, "INSERT INTO r_ins VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [SqliteValue.Int (Int64.fromInt i),
+                     SqliteValue.Real f, SqliteValue.Real (f + 1.0),
+                     SqliteValue.Real (f * 0.5), SqliteValue.Real (f * 0.5 + 1.0),
+                     SqliteValue.Text ("a" ^ Int.toString i),
+                     SqliteValue.Text ("b" ^ Int.toString i)]);
+                  ins (i + 1)
+                end
+          in
+            ins 1
+          end)
+        val allFound =
+          let
+            fun chk i =
+              if i > 120 then true
+              else
+                case Sqlite.queryOne (db, "SELECT id, a, b FROM r_ins WHERE id = ?", [SqliteValue.Int (Int64.fromInt i)]) of
+                  SOME r =>
+                    Sqlite.colInt (r, 0) = i
+                    andalso Sqlite.colText (r, 1) = "a" ^ Int.toString i
+                    andalso Sqlite.colText (r, 2) = "b" ^ Int.toString i
+                    andalso chk (i + 1)
+                | NONE => false
+          in
+            chk 1
+          end
+        val () = check ("all 120 boxes findable by id with multi-aux cols after forced reinserts", allFound)
+        val () = Sqlite.withTransaction db SqliteSql.TxImmediate (fn _ =>
+          let
+            fun del i =
+              if i > 120 then ()
+              else (Sqlite.execParams (db, "DELETE FROM r_ins WHERE id = ?", [SqliteValue.Int (Int64.fromInt i)]); del (i + 1))
+          in
+            del 1
+          end)
+        val () = check ("deleting all 120 boxes by id empties tree cleanly",
+          Sqlite.colInt (Option.valOf (Sqlite.queryOne (db, "SELECT COUNT(*) FROM r_ins", [])), 0) = 0)
+
+        (* 2. NaN, NULL, Inf/overflow coordinates, and min > max constraint *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE r_edge USING rtree(id, x0, x1)")
+        val nanVal = 0.0 / 0.0
+        val () = Sqlite.execParams (db, "INSERT INTO r_edge VALUES (1, ?, ?)",
+          [SqliteValue.Real nanVal, SqliteValue.Null])
+        val () = Sqlite.exec (db, "INSERT INTO r_edge VALUES (2, -1e40, 1e40), (3, 0.0, 10.0)")
+        val row1 = Option.valOf (Sqlite.queryOne (db, "SELECT x0, x1 FROM r_edge WHERE id = 1", []))
+        val () = check ("NaN and NULL coordinates normalize to 0.0",
+          Real.== (Sqlite.colReal (row1, 0), 0.0) andalso Real.== (Sqlite.colReal (row1, 1), 0.0))
+        val minGtMaxFailed =
+          (Sqlite.exec (db, "INSERT INTO r_edge VALUES (4, 10.0, 5.0)"); false)
+          handle Sqlite.SqliteError _ => true
+               | Fail _ => true
+        val () = check ("min > max raises error", minGtMaxFailed)
+
+        (* 3. NULL, non-integer id, and text predicates *)
+        val () = check ("WHERE id = NULL returns empty",
+          idsOf (db, "SELECT id FROM r_edge WHERE id = NULL") = [])
+        val () = check ("WHERE id = 1.5 returns empty",
+          idsOf (db, "SELECT id FROM r_edge WHERE id = 1.5") = [])
+        val () = check ("WHERE x0 > NULL returns empty",
+          idsOf (db, "SELECT id FROM r_edge WHERE x0 > NULL") = [])
+        val () = check ("WHERE x1 = 'abc' returns empty",
+          idsOf (db, "SELECT id FROM r_edge WHERE x1 = 'abc'") = [])
+        val () = check ("WHERE x1 < 'abc' returns all rows",
+          idsOf (db, "SELECT id FROM r_edge WHERE x1 < 'abc' ORDER BY id") = [1, 2, 3])
+        val () = check ("WHERE x1 = '10' applies REAL affinity and matches row 3",
+          idsOf (db, "SELECT id FROM r_edge WHERE x1 = '10'") = [3])
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-rtree"
       [Test.it "dimensions-1d-to-5d-and-i32" testDimensionsAndRtreeI32,
        Test.it "bulk-550-splits-and-deletes" testBulk550SplitsAndDeletes,
        Test.it "custom-geom-callback-match" testCustomGeomCallbackMatch,
-       Test.it "bidirectional-python-rtreecheck" testBidirectionalPythonRtreeCheck]
+       Test.it "bidirectional-python-rtreecheck" testBidirectionalPythonRtreeCheck,
+       Test.it "audit-slice-c-regressions" testAuditSliceCRegressions]
 end
 
 structure SqliteRtreeMain = Main (struct val name = "sqlite-rtree" val tests = SqliteRtreeTest.tests end)

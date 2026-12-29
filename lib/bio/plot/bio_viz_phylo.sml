@@ -61,33 +61,52 @@ struct
       offset = NONE
     }
 
+  fun failLimit (code : string, msg : string) : 'a =
+    BioError.fail {
+      kind = BioError.LimitExceeded,
+      code = code,
+      message = msg,
+      source = NONE,
+      line = NONE,
+      offset = NONE
+    }
+
+  val maxTreeNodes : int = 250000
+
   fun fmtNum (r : real) : string =
-    let
-      val rounded = Real.round r
-      val raw =
-        if Real.abs (r - Real.fromInt rounded) < 1.0e~6 andalso Real.abs r < 1.0e6 then
-          Int.toString rounded
-        else
-          Real.fmt (StringCvt.FIX (SOME 3)) r
-      val n = String.size raw
-      val s = CharVector.tabulate (n, fn i =>
-        let val c = String.sub (raw, i) in if c = #"~" then #"-" else c end)
-    in
-      if CharVector.exists (fn c => c = #".") s then
-        let
-          fun trimZeroes idx =
-            if idx <= 0 then s
-            else
-              let val c = String.sub (s, idx) in
-                if c = #"0" then trimZeroes (idx - 1)
-                else if c = #"." then String.substring (s, 0, idx)
-                else String.substring (s, 0, idx + 1)
-              end
-        in
-          trimZeroes (String.size s - 1)
-        end
-      else s
-    end
+    if not (Real.isFinite r) then ""
+    else
+      let
+        val raw =
+          if Real.abs r < 1.0e6 then
+            let val rounded = Real.round r in
+              if Real.abs (r - Real.fromInt rounded) < 1.0e~6 then
+                Int.toString rounded
+              else
+                Real.fmt (StringCvt.FIX (SOME 3)) r
+            end
+          else
+            Real.fmt (StringCvt.GEN (SOME 4)) r
+        val n = String.size raw
+        val s = CharVector.tabulate (n, fn i =>
+          let val c = String.sub (raw, i) in if c = #"~" then #"-" else c end)
+      in
+        if CharVector.exists (fn c => c = #".") s
+           andalso not (CharVector.exists (fn c => c = #"E" orelse c = #"e") s) then
+          let
+            fun trimZeroes idx =
+              if idx <= 0 then s
+              else
+                let val c = String.sub (s, idx) in
+                  if c = #"0" then trimZeroes (idx - 1)
+                  else if c = #"." then String.substring (s, 0, idx)
+                  else String.substring (s, 0, idx + 1)
+                end
+          in
+            trimZeroes (String.size s - 1)
+          end
+        else s
+      end
 
   fun degToRad (d : real) : real = d * (Math.pi / 180.0)
 
@@ -97,14 +116,20 @@ struct
       let
         val exp10 = Real.fromInt (Real.floor (Math.ln target / Math.ln 10.0))
         val pow10 = Math.pow (10.0, exp10)
-        val frac = target / pow10
-        val nice =
-          if frac < 1.5 then 1.0
-          else if frac < 3.5 then 2.0
-          else if frac < 7.5 then 5.0
-          else 10.0
       in
-        nice * pow10
+        if not (Real.isFinite pow10) orelse pow10 <= 0.0 then target
+        else
+          let
+            val frac = target / pow10
+            val nice =
+              if frac < 1.5 then 1.0
+              else if frac < 3.5 then 2.0
+              else if frac < 7.5 then 5.0
+              else 10.0
+            val res = nice * pow10
+          in
+            if Real.isFinite res andalso res > 0.0 then res else target
+          end
       end
 
   (* ---- Layout Computation ---- *)
@@ -123,61 +148,91 @@ struct
     childrenIds : int list
   }
 
+  datatype visit_frame =
+      Enter of BioPhylo.node * int option * real
+    | Exit of {
+        id : int,
+        name : string option,
+        collapsedLabel : string option,
+        support : real option,
+        parentId : int option,
+        depthX : real,
+        numChildren : int
+      }
+
   fun computeTreeLayout (cfg : config, t : BioPhylo.tree)
       : {nodes : laid_node list, byId : laid_node IntMap.map, numLeaves : int, maxDepth : real} =
     let
       val collapsedMap =
         List.foldl (fn ((nid, lbl), m) => IntMap.insert (m, nid, lbl))
           IntMap.empty (#collapsedNodes cfg)
+      val useBL = #useBranchLengths cfg
 
-      fun cladogramHeight (BioPhylo.Node {id, children, ...}) : int =
-        case IntMap.find (collapsedMap, id) of
-          SOME _ => 0
-        | NONE =>
-            (case children of
-               [] => 0
-             | _ =>
-                 1 + List.foldl (fn (ch, mx) => Int.max (mx, cladogramHeight ch)) 0 children)
-
-      val maxCladH = cladogramHeight (#root t)
       val leafIdx = ref 0
-      val allNodes : laid_node list ref = ref []
+      val visitedCount = ref 0
+      val allNodesWithH : (laid_node * int) list ref = ref []
 
-      fun walk (BioPhylo.Node {id, name, branchLength, support, children, ...},
-                parentId : int option,
-                cumX : real) : laid_node =
-        let
-          val collapsedOpt = IntMap.find (collapsedMap, id)
-          val effectiveChildren =
-            case collapsedOpt of
-              SOME _ => []
-            | NONE => children
-          val myDepthX =
-            if #useBranchLengths cfg then
-              case parentId of
-                NONE => 0.0
-              | SOME _ =>
-                  let val bl = Option.getOpt (branchLength, 1.0)
-                  in cumX + (if bl > 0.0 then bl else 0.0) end
-            else
-              let val h = cladogramHeight (BioPhylo.Node {
-                    id = id, name = name, branchLength = branchLength,
-                    support = support, meta = [], children = effectiveChildren
-                  })
-              in Real.fromInt (maxCladH - h) end
-        in
-          case effectiveChildren of
-            [] =>
+      fun popKids (0, st, acc) = (acc, st)
+        | popKids (_, [], acc) = (acc, [])
+        | popKids (k, x :: xs, acc) = popKids (k - 1, xs, x :: acc)
+
+      fun run ([], resStack) = resStack
+        | run (Enter (BioPhylo.Node {id, name, branchLength, support, children, ...},
+                      parentId, cumX) :: workRest, resStack) =
+            let
+              val cnt = !visitedCount + 1
+              val () =
+                if cnt > maxTreeNodes then
+                  failLimit ("TREE_TOO_LARGE", "BioVizPhylo tree node count exceeds limit (250000)")
+                else visitedCount := cnt
+              val collapsedOpt = IntMap.find (collapsedMap, id)
+              val effectiveChildren =
+                case collapsedOpt of
+                  SOME _ => []
+                | NONE => children
+              val myDepthX =
+                if useBL then
+                  case parentId of
+                    NONE => 0.0
+                  | SOME _ =>
+                      let
+                        val bl =
+                          case branchLength of
+                            NONE => 1.0
+                          | SOME b => if Real.isFinite b andalso b > 0.0 then b else 0.0
+                        val nextX = cumX + bl
+                      in
+                        if Real.isFinite nextX then nextX else cumX
+                      end
+                else 0.0
+              val exitFrame = Exit {
+                id = id,
+                name = name,
+                collapsedLabel = collapsedOpt,
+                support = support,
+                parentId = parentId,
+                depthX = myDepthX,
+                numChildren = List.length effectiveChildren
+              }
+              val nextWork =
+                List.foldr (fn (ch, st) => Enter (ch, SOME id, myDepthX) :: st)
+                  (exitFrame :: workRest) effectiveChildren
+            in
+              run (nextWork, resStack)
+            end
+        | run (Exit {id, name, collapsedLabel, support, parentId, depthX, numChildren} :: workRest,
+               resStack) =
+            if numChildren = 0 then
               let
                 val idx = !leafIdx
                 val () = leafIdx := idx + 1
                 val ln : laid_node = {
                   id = id,
                   name = name,
-                  collapsedLabel = collapsedOpt,
+                  collapsedLabel = collapsedLabel,
                   support = support,
                   isLeaf = true,
-                  depthX = myDepthX,
+                  depthX = depthX,
                   posY = Real.fromInt idx,
                   minLeaf = idx,
                   maxLeaf = idx,
@@ -185,41 +240,69 @@ struct
                   childrenIds = []
                 }
               in
-                allNodes := ln :: (!allNodes);
-                ln
+                allNodesWithH := (ln, 0) :: (!allNodesWithH);
+                run (workRest, (ln, 0) :: resStack)
               end
-          | _ =>
+            else
               let
-                val kids = List.map (fn ch => walk (ch, SOME id, myDepthX)) effectiveChildren
-                val firstKid = List.hd kids
-                val lastKid = List.last kids
-                val minL = List.foldl (fn (k, m) => Int.min (m, #minLeaf k)) (#minLeaf firstKid) kids
-                val maxL = List.foldl (fn (k, m) => Int.max (m, #maxLeaf k)) (#maxLeaf firstKid) kids
-                val midY = 0.5 * (#posY firstKid + #posY lastKid)
+                val (kids, resRest) = popKids (numChildren, resStack, [])
+                val (firstKid, firstH) = List.hd kids
+                val (maxChildH, minL, maxL, lastPosY, childIdsRev) =
+                  List.foldl (fn ((k : laid_node, kh : int), (mh, mn, mx, _, ids)) =>
+                    (Int.max (mh, kh), Int.min (mn, #minLeaf k), Int.max (mx, #maxLeaf k),
+                     #posY k, #id k :: ids))
+                    (firstH, #minLeaf firstKid, #maxLeaf firstKid, #posY firstKid, []) kids
+                val cladH = 1 + maxChildH
+                val midY = 0.5 * (#posY firstKid + lastPosY)
                 val nd : laid_node = {
                   id = id,
                   name = name,
                   collapsedLabel = NONE,
                   support = support,
                   isLeaf = false,
-                  depthX = myDepthX,
+                  depthX = depthX,
                   posY = midY,
                   minLeaf = minL,
                   maxLeaf = maxL,
                   parentId = parentId,
-                  childrenIds = List.map #id kids
+                  childrenIds = List.rev childIdsRev
                 }
               in
-                allNodes := nd :: (!allNodes);
-                nd
+                allNodesWithH := (nd, cladH) :: (!allNodesWithH);
+                run (workRest, (nd, cladH) :: resRest)
               end
-        end
 
-      val _ = walk (#root t, NONE, 0.0)
-      val nodeList = List.rev (!allNodes)
+      val finalRes = run ([Enter (#root t, NONE, 0.0)], [])
+      val maxCladH =
+        case finalRes of
+          (_, rh) :: _ => rh
+        | [] => 0
+      val nodeList =
+        if useBL then
+          List.foldl (fn ((nd, _), acc) => nd :: acc) [] (!allNodesWithH)
+        else
+          List.foldl (fn ((nd, ch), acc) =>
+            let
+              val nd' : laid_node = {
+                id = #id nd,
+                name = #name nd,
+                collapsedLabel = #collapsedLabel nd,
+                support = #support nd,
+                isLeaf = #isLeaf nd,
+                depthX = Real.fromInt (maxCladH - ch),
+                posY = #posY nd,
+                minLeaf = #minLeaf nd,
+                maxLeaf = #maxLeaf nd,
+                parentId = #parentId nd,
+                childrenIds = #childrenIds nd
+              }
+            in
+              nd' :: acc
+            end) [] (!allNodesWithH)
       val maxD =
-        List.foldl (fn (nd, mx) => Real.max (mx, #depthX nd)) 0.0 nodeList
-      val maxDepth = if maxD <= 0.0 then 1.0 else maxD
+        List.foldl (fn (nd, mx) =>
+          if Real.isFinite (#depthX nd) then Real.max (mx, #depthX nd) else mx) 0.0 nodeList
+      val maxDepth = if not (Real.isFinite maxD) orelse maxD <= 0.0 then 1.0 else maxD
       val byId =
         List.foldl (fn (nd, m) => IntMap.insert (m, #id nd, nd)) IntMap.empty nodeList
     in
@@ -257,6 +340,14 @@ struct
         if not (Real.isFinite w) orelse not (Real.isFinite h) orelse w <= 0.0 orelse h <= 0.0 then
           failInvalid ("INVALID_DIMENSIONS", "BioVizPhylo widthPt and heightPt must be positive finite reals")
         else ()
+      val () =
+        case #layout cfg of
+          Fan {startDeg, sweepDeg} =>
+            if not (Real.isFinite startDeg) orelse not (Real.isFinite sweepDeg)
+               orelse Real.abs sweepDeg > 360.0 then
+              failInvalid ("INVALID_FAN_ANGLES", "BioVizPhylo Fan startDeg and sweepDeg must be finite with |sweepDeg| <= 360")
+            else ()
+        | _ => ()
 
       val btheme = #theme cfg
       val base = #base btheme
@@ -464,7 +555,9 @@ struct
                       Geom2d.pt (wedgeEndX, ny - halfH),
                       Geom2d.pt (wedgeEndX, ny + halfH)
                     ]
-                    val fc = Vector.sub (#cladePalette btheme, 0)
+                    val fc =
+                      if Vector.length (#cladePalette btheme) > 0 then Vector.sub (#cladePalette btheme, 0)
+                      else branchCol
                   in
                     drawPoly (tri, SOME (Color.withAlpha 0.35 fc), SOME (branchCol, 1.0), true);
                     if #showTipLabels cfg then
@@ -497,7 +590,7 @@ struct
                     if #showSupport cfg then
                       case #support nd of
                         SOME sup =>
-                          if sup >= #minSupportToShow cfg then
+                          if Real.isFinite sup andalso sup >= #minSupportToShow cfg then
                             drawText (nx - 3.0, ny - 6.0, #smallSizePt base * 0.85,
                                       mutedCol, FontLayout.AlignRight, fmtNum sup)
                           else ()
@@ -549,12 +642,17 @@ struct
           fun arcPoints (r : real, th1 : real, th2 : real) : Geom2d.point list =
             let
               val diff = th2 - th1
-              val nSegs = Int.max (2, Real.ceil (Real.abs diff / (Math.pi / 24.0)))
             in
-              List.tabulate (nSegs + 1, fn i =>
-                let val f = Real.fromInt i / Real.fromInt nSegs in
-                  polarPt (r, th1 + f * diff)
-                end)
+              if not (Real.isFinite r) orelse not (Real.isFinite diff) then []
+              else
+                let
+                  val nSegs = Int.min (360, Int.max (2, Real.ceil (Real.abs diff / (Math.pi / 24.0))))
+                in
+                  List.tabulate (nSegs + 1, fn i =>
+                    let val f = Real.fromInt i / Real.fromInt nSegs in
+                      polarPt (r, th1 + f * diff)
+                    end)
+                end
             end
 
           (* 1. Clade highlights *)
@@ -611,7 +709,9 @@ struct
                     val rEnd = Real.min (maxR, rn + 22.0)
                     val dAng = 0.08
                     val tri = [pt, polarPt (rEnd, an - dAng), polarPt (rEnd, an + dAng)]
-                    val fc = Vector.sub (#cladePalette btheme, 0)
+                    val fc =
+                      if Vector.length (#cladePalette btheme) > 0 then Vector.sub (#cladePalette btheme, 0)
+                      else branchCol
                   in
                     drawPoly (tri, SOME (Color.withAlpha 0.35 fc), SOME (branchCol, 1.0), true);
                     if #showTipLabels cfg then
@@ -661,7 +761,7 @@ struct
                     if #showSupport cfg then
                       case #support nd of
                         SOME sup =>
-                          if sup >= #minSupportToShow cfg then
+                          if Real.isFinite sup andalso sup >= #minSupportToShow cfg then
                             let val sp = polarPt (Real.max (0.0, rn - 8.0), an) in
                               drawText (#x sp, #y sp, #smallSizePt base * 0.8,
                                         mutedCol, FontLayout.AlignCenter, fmtNum sup)

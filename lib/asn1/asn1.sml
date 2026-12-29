@@ -33,65 +33,54 @@ struct
         in
           loop [firstChunk]
         end
-      fun readNode () =
+      (* Iterative explicit-stack tree builder: O(depth) heap, zero call-stack recursion. *)
+      fun build stack =
         case Asn1Stream.next r of
-            NONE => NONE
-          | SOME (Asn1Stream.Primitive {tag, bytes = b}, _) =>
-              SOME (TlvPrimitive {tag = tag, bytes = b})
-          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = true, ...}, _) =>
-              SOME (TlvPrimitive {tag = tag, bytes = b})
-          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = false, ...}, _) =>
-              SOME (collectPrim (tag, b))
+            NONE =>
+              (case stack of
+                   [] => fail (Asn1Pos.Content, "E_EMPTY_INPUT", "empty ASN.1 input", Asn1Pos.emptySpan)
+                 | _ => fail (Asn1Pos.Content, "E_UNCLOSED", "unexpected EOF inside constructed TLV", Asn1Pos.emptySpan))
           | SOME (Asn1Stream.StartConstructed {tag, ...}, _) =>
-              let
-                fun readChildren acc =
-                  case Asn1Stream.next r of
-                      SOME (Asn1Stream.EndConstructed _, _) =>
-                        SOME (TlvConstructed {tag = tag, children = List.rev acc})
-                    | SOME (Asn1Stream.Primitive {tag = ct, bytes = cb}, _) =>
-                        readChildren (TlvPrimitive {tag = ct, bytes = cb} :: acc)
-                    | SOME (Asn1Stream.PrimitiveChunk {tag = ct, bytes = cb, final = true, ...}, _) =>
-                        readChildren (TlvPrimitive {tag = ct, bytes = cb} :: acc)
-                    | SOME (Asn1Stream.PrimitiveChunk {tag = ct, bytes = cb, final = false, ...}, _) =>
-                        readChildren (collectPrim (ct, cb) :: acc)
-                    | SOME (Asn1Stream.StartConstructed {tag = ct, ...}, _) =>
-                        let val sub = readConstructed ct
-                        in readChildren (sub :: acc) end
-                    | _ => fail (Asn1Pos.Content, "E_UNCLOSED", "unexpected EOF inside constructed TLV", Asn1Pos.emptySpan)
-                and readConstructed ct =
-                  let
-                    fun inner acc =
-                      case Asn1Stream.next r of
-                          SOME (Asn1Stream.EndConstructed _, _) =>
-                            TlvConstructed {tag = ct, children = List.rev acc}
-                        | SOME (Asn1Stream.Primitive {tag = pt, bytes = pb}, _) =>
-                            inner (TlvPrimitive {tag = pt, bytes = pb} :: acc)
-                        | SOME (Asn1Stream.PrimitiveChunk {tag = pt, bytes = pb, final = true, ...}, _) =>
-                            inner (TlvPrimitive {tag = pt, bytes = pb} :: acc)
-                        | SOME (Asn1Stream.PrimitiveChunk {tag = pt, bytes = pb, final = false, ...}, _) =>
-                            inner (collectPrim (pt, pb) :: acc)
-                        | SOME (Asn1Stream.StartConstructed {tag = st, ...}, _) =>
-                            inner (readConstructed st :: acc)
-                        | _ => fail (Asn1Pos.Content, "E_UNCLOSED", "unexpected EOF inside constructed TLV", Asn1Pos.emptySpan)
-                  in inner [] end
-              in
-                readChildren []
-              end
+              build ((tag, []) :: stack)
           | SOME (Asn1Stream.EndConstructed _, span) =>
-              fail (Asn1Pos.Content, "E_UNEXPECTED_END", "unexpected EndConstructed", span)
-          | SOME _ => readNode ()
+              (case stack of
+                   [] => fail (Asn1Pos.Content, "E_UNEXPECTED_END", "unexpected EndConstructed", span)
+                 | (tag, kidsRev) :: [] =>
+                     TlvConstructed {tag = tag, children = List.rev kidsRev}
+                 | (tag, kidsRev) :: (ptag, pkids) :: rest =>
+                     let val done = TlvConstructed {tag = tag, children = List.rev kidsRev}
+                     in build ((ptag, done :: pkids) :: rest) end)
+          | SOME (Asn1Stream.Primitive {tag, bytes = b}, _) =>
+              let val nd = TlvPrimitive {tag = tag, bytes = b}
+              in
+                case stack of
+                    [] => nd
+                  | (ptag, pkids) :: rest => build ((ptag, nd :: pkids) :: rest)
+              end
+          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = true, ...}, _) =>
+              let val nd = TlvPrimitive {tag = tag, bytes = b}
+              in
+                case stack of
+                    [] => nd
+                  | (ptag, pkids) :: rest => build ((ptag, nd :: pkids) :: rest)
+              end
+          | SOME (Asn1Stream.PrimitiveChunk {tag, bytes = b, final = false, ...}, _) =>
+              let val nd = collectPrim (tag, b)
+              in
+                case stack of
+                    [] => nd
+                  | (ptag, pkids) :: rest => build ((ptag, nd :: pkids) :: rest)
+              end
+          | SOME _ => build stack
+      val node = build []
+      val () =
+        if Asn1Config.trailingOf cfg = Asn1Config.RejectTrailing then
+          case Asn1Stream.next r of
+              NONE => ()
+            | SOME _ => fail (Asn1Pos.Content, "E_TRAILING_BYTES", "trailing bytes after ASN.1 value", Asn1Pos.emptySpan)
+        else ()
     in
-      case readNode () of
-          NONE => fail (Asn1Pos.Content, "E_EMPTY_INPUT", "empty ASN.1 input", Asn1Pos.emptySpan)
-        | SOME node =>
-            let
-              val () =
-                if Asn1Config.trailingOf cfg = Asn1Config.RejectTrailing then
-                  case Asn1Stream.next r of
-                      NONE => ()
-                    | SOME _ => fail (Asn1Pos.Content, "E_TRAILING_BYTES", "trailing bytes after ASN.1 value", Asn1Pos.emptySpan)
-                else ()
-            in node end
+      node
     end
 
   fun parseTlvDer bytes = parseTlvWith Asn1Config.der bytes
@@ -130,20 +119,32 @@ struct
           fail (Asn1Pos.Canonical, "E_DER_CONSTRUCTED_STR",
                 "DER forbids constructed encoding for " ^ Asn1Tag.toString expectedTag, Asn1Pos.emptySpan)
         else ()
-      fun gather [] = []
-        | gather (TlvPrimitive {tag, bytes} :: rest) =
-            if Asn1Tag.sameIdentity (tag, expectedTag) then bytes :: gather rest
+      val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
+      fun checkFrags cnt =
+        case maxFrags of
+            SOME lim =>
+              if cnt > lim then
+                fail (Asn1Pos.Limit, "E_MAX_FRAGMENTS", "constructed string segments exceed maxFragments", Asn1Pos.emptySpan)
+              else ()
+          | NONE => ()
+      fun gather ([], accRev, cnt) = (accRev, cnt)
+        | gather (TlvPrimitive {tag, bytes} :: rest, accRev, cnt) =
+            if Asn1Tag.sameIdentity (tag, expectedTag) then
+              let val c' = cnt + 1
+              in checkFrags c'; gather (rest, bytes :: accRev, c') end
             else fail (Asn1Pos.Tag, "E_CONSTR_STR_TAG",
                        "mismatched segment tag inside constructed string", Asn1Pos.emptySpan)
-        | gather (TlvConstructed {tag, children = cs} :: rest) =
+        | gather (TlvConstructed {tag, children = cs} :: rest, accRev, cnt) =
             if isCer cfg then
               fail (Asn1Pos.Canonical, "E_CER_NESTED_STR",
                     "CER forbids nested constructed string segments", Asn1Pos.emptySpan)
             else if Asn1Tag.sameIdentity (tag, expectedTag) then
-              gather cs @ gather rest
+              let val (acc1, c1) = gather (cs, accRev, cnt)
+              in gather (rest, acc1, c1) end
             else fail (Asn1Pos.Tag, "E_CONSTR_STR_TAG",
                        "mismatched nested segment tag inside constructed string", Asn1Pos.emptySpan)
-      val segs = gather children
+      val (segsRev, _) = gather (children, [], 0)
+      val segs = List.rev segsRev
       val () =
         if isCer cfg then
           let
@@ -207,17 +208,32 @@ struct
         if isDer cfg then
           fail (Asn1Pos.Canonical, "E_DER_CONSTR_BITSTR", "DER forbids constructed BIT STRING", Asn1Pos.emptySpan)
         else ()
-      fun gather [] = []
-        | gather (TlvPrimitive {tag, bytes} :: rest) =
+      val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
+      fun checkFrags cnt =
+        case maxFrags of
+            SOME lim =>
+              if cnt > lim then
+                fail (Asn1Pos.Limit, "E_MAX_FRAGMENTS", "constructed BIT STRING segments exceed maxFragments", Asn1Pos.emptySpan)
+              else ()
+          | NONE => ()
+      fun gather ([], accRev, cnt) = (accRev, cnt)
+        | gather (TlvPrimitive {tag, bytes} :: rest, accRev, cnt) =
             if Asn1Tag.sameIdentity (tag, Asn1Tag.bitStringTag) then
-              (validateBitStringPrim (cfg, bytes, Asn1Pos.emptySpan), Word8Vector.length bytes) :: gather rest
+              let val c' = cnt + 1
+              in
+                checkFrags c';
+                gather (rest, (validateBitStringPrim (cfg, bytes, Asn1Pos.emptySpan), Word8Vector.length bytes) :: accRev, c')
+              end
             else fail (Asn1Pos.Tag, "E_BITSTR_SEG_TAG", "unexpected segment tag inside constructed BIT STRING", Asn1Pos.emptySpan)
-        | gather (TlvConstructed {tag, children = cs} :: rest) =
+        | gather (TlvConstructed {tag, children = cs} :: rest, accRev, cnt) =
             if isCer cfg then
               fail (Asn1Pos.Canonical, "E_CER_NESTED_BITSTR", "CER forbids nested constructed BIT STRING", Asn1Pos.emptySpan)
-            else if Asn1Tag.sameIdentity (tag, Asn1Tag.bitStringTag) then gather cs @ gather rest
+            else if Asn1Tag.sameIdentity (tag, Asn1Tag.bitStringTag) then
+              let val (acc1, c1) = gather (cs, accRev, cnt)
+              in gather (rest, acc1, c1) end
             else fail (Asn1Pos.Tag, "E_BITSTR_SEG_TAG", "unexpected nested tag inside constructed BIT STRING", Asn1Pos.emptySpan)
-      val segs = gather children
+      val (segsRev, _) = gather (children, [], 0)
+      val segs = List.rev segsRev
       val () =
         if isCer cfg then
           let
@@ -238,48 +254,62 @@ struct
                   else chk rest
           in chk segs end
         else ()
-      fun checkAndConcat [] = {bytes = Word8Vector.fromList [], unusedBits = 0}
-        | checkAndConcat [(bs, _)] = bs
-        | checkAndConcat ((bs, _) :: rest) =
+      fun validateMid [] = (0, [])
+        | validateMid [(bs, _)] = (#unusedBits bs, [#bytes bs])
+        | validateMid ((bs, _) :: rest) =
             if #unusedBits bs <> 0 then
               fail (Asn1Pos.Content, "E_BITSTR_MID_UNUSED",
                     "non-final segment of constructed BIT STRING has non-zero unused bits", Asn1Pos.emptySpan)
             else
-              let val tail = checkAndConcat rest
-              in {bytes = Word8Vector.concat [#bytes bs, #bytes tail], unusedBits = #unusedBits tail} end
+              let
+                fun collect ([(lastBs, _)], acc) = (#unusedBits lastBs, List.rev (#bytes lastBs :: acc))
+                  | collect ((curBs, _) :: more, acc) =
+                      if #unusedBits curBs <> 0 then
+                        fail (Asn1Pos.Content, "E_BITSTR_MID_UNUSED",
+                              "non-final segment of constructed BIT STRING has non-zero unused bits", Asn1Pos.emptySpan)
+                      else collect (more, #bytes curBs :: acc)
+                  | collect ([], acc) = (0, List.rev acc)
+              in collect (rest, [#bytes bs]) end
+      val (finalUnused, chunks) = validateMid segs
     in
-      checkAndConcat segs
+      {bytes = Word8Vector.concat chunks, unusedBits = finalUnused}
     end
 
   fun tagOfTlv (TlvPrimitive {tag, ...}) = tag
     | tagOfTlv (TlvConstructed {tag, ...}) = tag
 
   fun verifyDerSetOrder (cfg, children) =
-    if not (isDer cfg) then ()
+    if not (isDer cfg orelse isCer cfg) then ()
     else
       let
-        fun loop [] = ()
-          | loop [_] = ()
-          | loop (a :: (rest as b :: _)) =
+        fun loop ([], _) = ()
+          | loop ([_], _) = ()
+          | loop (a :: (rest as b :: _), prevEncOpt) =
               let
                 val ta = tagOfTlv a
                 val tb = tagOfTlv b
               in
                 case Asn1Tag.compareCanonical (ta, tb) of
-                    LESS => loop rest
+                    LESS => loop (rest, NONE)
                   | GREATER =>
                       fail (Asn1Pos.Canonical, "E_DER_SET_ORDER",
-                            "DER SET elements are not in canonical tag order", Asn1Pos.emptySpan)
+                            "DER/CER SET elements are not in canonical tag order", Asn1Pos.emptySpan)
                   | EQUAL =>
-                      (* Equal tags => SET OF: must be sorted by complete DER encoding. *)
-                      (case Asn1Util.compareBytes (encodeTlvDer a, encodeTlvDer b) of
-                           GREATER =>
-                             fail (Asn1Pos.Canonical, "E_DER_SETOF_ORDER",
-                                   "DER SET OF elements are not in canonical byte order", Asn1Pos.emptySpan)
-                         | _ => loop rest)
+                      if isDer cfg then
+                        let
+                          val ea = case prevEncOpt of SOME enc => enc | NONE => encodeTlvDer a
+                          val eb = encodeTlvDer b
+                        in
+                          case Asn1Util.compareBytes (ea, eb) of
+                              GREATER =>
+                                fail (Asn1Pos.Canonical, "E_DER_SETOF_ORDER",
+                                      "DER SET OF elements are not in canonical byte order", Asn1Pos.emptySpan)
+                            | _ => loop (rest, SOME eb)
+                        end
+                      else loop (rest, NONE)
               end
       in
-        loop children
+        loop (children, NONE)
       end
 
   fun decodeStringBytes (cfg, tagNum, bytes, span) =
@@ -318,7 +348,7 @@ struct
                 val num = IntInf.toInt (#number tag)
                 val () =
                   if isCer cfg andalso Word8Vector.length bytes > 1000
-                     andalso (num = 3 orelse num = 4 orelse num = 12 orelse num = 18
+                     andalso (num = 3 orelse num = 4 orelse num = 7 orelse num = 12 orelse num = 18
                               orelse num = 19 orelse num = 20 orelse num = 21 orelse num = 22
                               orelse num = 25 orelse num = 26 orelse num = 27 orelse num = 28 orelse num = 30)
                   then fail (Asn1Pos.Canonical, "E_CER_LONG_PRIM",
@@ -326,7 +356,8 @@ struct
                   else ()
               in
                 case num of
-                    1 =>
+                    0 => fail (Asn1Pos.Tag, "E_TAG_ZERO", "UNIVERSAL 0 is reserved for EOC", sp)
+                  | 1 =>
                       if Word8Vector.length bytes <> 1 then
                         fail (Asn1Pos.Content, "E_BOOL_LEN", "BOOLEAN must have length 1", sp)
                       else
@@ -347,8 +378,10 @@ struct
                       else Null
                   | 6 => Oid (Asn1Oid.decodeContentWith cfg bytes)
                   | 7 => decodeStringBytes (cfg, 7, bytes, sp)
+                  | 8 => fail (Asn1Pos.Tag, "E_CONSTR_ONLY", "EXTERNAL must be constructed", sp)
                   | 9 => Real (Asn1Real.decode (cfg, bytes, sp))
                   | 10 => Enumerated (Asn1Util.decodeIntInfTwos (bytes, sp))
+                  | 11 => fail (Asn1Pos.Tag, "E_CONSTR_ONLY", "EMBEDDED PDV must be constructed", sp)
                   | 12 => decodeStringBytes (cfg, 12, bytes, sp)
                   | 13 => RelOid (Asn1Oid.decodeRelContentWith cfg bytes)
                   | 14 => Time (Byte.bytesToString bytes)
@@ -365,6 +398,7 @@ struct
                   | 26 => decodeStringBytes (cfg, 26, bytes, sp)
                   | 27 => decodeStringBytes (cfg, 27, bytes, sp)
                   | 28 => decodeStringBytes (cfg, 28, bytes, sp)
+                  | 29 => fail (Asn1Pos.Tag, "E_CONSTR_ONLY", "CHARACTER STRING must be constructed", sp)
                   | 30 => decodeStringBytes (cfg, 30, bytes, sp)
                   | 31 => Date (Asn1Time.parseDate (Byte.bytesToString bytes))
                   | 32 => TimeOfDay (Asn1Time.parseTimeOfDay (Byte.bytesToString bytes))
@@ -383,22 +417,31 @@ struct
               let val num = IntInf.toInt (#number tag)
               in
                 case num of
-                    3 => BitString (collectBitStringSegments (cfg, children))
+                    0 => fail (Asn1Pos.Tag, "E_TAG_ZERO", "UNIVERSAL 0 is reserved for EOC", sp)
+                  | 3 => BitString (collectBitStringSegments (cfg, children))
                   | 4 => OctetString (collectOctetSegments (cfg, Asn1Tag.octetStringTag, children))
-                  | 12 => decodeStringBytes (cfg, 12, collectOctetSegments (cfg, tag, children), sp)
+                  | 12 => decodeStringBytes (cfg, 12, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
                   | 16 => Sequence (List.map (fromTlv cfg) children)
                   | 17 => (verifyDerSetOrder (cfg, children); Set (List.map (fromTlv cfg) children))
-                  | 18 => decodeStringBytes (cfg, 18, collectOctetSegments (cfg, tag, children), sp)
-                  | 19 => decodeStringBytes (cfg, 19, collectOctetSegments (cfg, tag, children), sp)
-                  | 20 => decodeStringBytes (cfg, 20, collectOctetSegments (cfg, tag, children), sp)
-                  | 21 => decodeStringBytes (cfg, 21, collectOctetSegments (cfg, tag, children), sp)
-                  | 22 => decodeStringBytes (cfg, 22, collectOctetSegments (cfg, tag, children), sp)
-                  | 25 => decodeStringBytes (cfg, 25, collectOctetSegments (cfg, tag, children), sp)
-                  | 26 => decodeStringBytes (cfg, 26, collectOctetSegments (cfg, tag, children), sp)
-                  | 27 => decodeStringBytes (cfg, 27, collectOctetSegments (cfg, tag, children), sp)
-                  | 28 => decodeStringBytes (cfg, 28, collectOctetSegments (cfg, tag, children), sp)
-                  | 30 => decodeStringBytes (cfg, 30, collectOctetSegments (cfg, tag, children), sp)
-                  | 7 => decodeStringBytes (cfg, 7, collectOctetSegments (cfg, tag, children), sp)
+                  | 18 => decodeStringBytes (cfg, 18, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 19 => decodeStringBytes (cfg, 19, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 20 => decodeStringBytes (cfg, 20, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 21 => decodeStringBytes (cfg, 21, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 22 => decodeStringBytes (cfg, 22, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 23 =>
+                      if isDer cfg orelse isCer cfg then
+                        fail (Asn1Pos.Canonical, "E_DER_CONSTRUCTED_STR", "DER/CER UTCTime must be primitive", sp)
+                      else UtcTime (Asn1Time.parseUtcTime cfg (Byte.bytesToString (collectOctetSegments (cfg, Asn1Tag.octetStringTag, children))))
+                  | 24 =>
+                      if isDer cfg orelse isCer cfg then
+                        fail (Asn1Pos.Canonical, "E_DER_CONSTRUCTED_STR", "DER/CER GeneralizedTime must be primitive", sp)
+                      else GeneralizedTime (Asn1Time.parseGeneralizedTime cfg (Byte.bytesToString (collectOctetSegments (cfg, Asn1Tag.octetStringTag, children))))
+                  | 25 => decodeStringBytes (cfg, 25, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 26 => decodeStringBytes (cfg, 26, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 27 => decodeStringBytes (cfg, 27, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 28 => decodeStringBytes (cfg, 28, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 30 => decodeStringBytes (cfg, 30, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
+                  | 7 => decodeStringBytes (cfg, 7, collectOctetSegments (cfg, Asn1Tag.octetStringTag, children), sp)
                   | 1 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "BOOLEAN must be primitive", sp)
                   | 2 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "INTEGER must be primitive", sp)
                   | 5 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "NULL must be primitive", sp)
@@ -406,6 +449,11 @@ struct
                   | 9 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "REAL must be primitive", sp)
                   | 10 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "ENUMERATED must be primitive", sp)
                   | 13 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "RELATIVE-OID must be primitive", sp)
+                  | 14 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "TIME must be primitive", sp)
+                  | 31 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "DATE must be primitive", sp)
+                  | 32 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "TIME-OF-DAY must be primitive", sp)
+                  | 33 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "DATE-TIME must be primitive", sp)
+                  | 34 => fail (Asn1Pos.Tag, "E_PRIM_CONSTR", "DURATION must be primitive", sp)
                   | _ => RawTlv t
               end
     end
@@ -471,7 +519,9 @@ struct
         | GeneralString bv => TlvPrimitive {tag = Asn1Tag.generalStringTag, bytes = bv}
         | UniversalString s => TlvPrimitive {tag = Asn1Tag.universalStringTag, bytes = Asn1Strings.encodeUniversal (s, sp)}
         | BmpString s => TlvPrimitive {tag = Asn1Tag.bmpStringTag, bytes = Asn1Strings.encodeBmp (s, sp)}
-        | ObjectDescriptor s => TlvPrimitive {tag = Asn1Tag.objectDescriptorTag, bytes = Byte.stringToBytes s}
+        | ObjectDescriptor s =>
+            let val s' = if strict then Asn1Strings.validateVisible (s, sp) else s
+            in TlvPrimitive {tag = Asn1Tag.objectDescriptorTag, bytes = Byte.stringToBytes s'} end
         | UtcTime u =>
             let val s = if isDer cfg orelse isCer cfg then Asn1Time.formatUtcTimeDer u else Asn1Time.formatUtcTimeBer u
             in TlvPrimitive {tag = Asn1Tag.utcTimeTag, bytes = Byte.stringToBytes s} end
@@ -642,8 +692,11 @@ struct
       | (Tagged x, Tagged y) =>
           (case Asn1Tag.compareCanonical (#tag x, #tag y) of
                EQUAL =>
-                 (case compareBool (#explicit x, #explicit y) of
-                      EQUAL => compare (#inner x, #inner y)
+                 (case compareBool (#constructed (#tag x), #constructed (#tag y)) of
+                      EQUAL =>
+                        (case compareBool (#explicit x, #explicit y) of
+                             EQUAL => compare (#inner x, #inner y)
+                           | ord => ord)
                     | ord => ord)
              | ord => ord)
       | (RawTlv x, RawTlv y) => compareTlv (x, y)

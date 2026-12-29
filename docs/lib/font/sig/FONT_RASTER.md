@@ -21,9 +21,11 @@ structure FontRaster :> FONT_RASTER
 | --- | --- | --- |
 | [`FontRaster`](../str/FontRaster.md) |  | [lib/font/font\_raster.sml](../../../../lib/font/font_raster.sml) |
 
-FreeType-style stem and blue-zone auto-hinter, exact analytical
-signed-trapezoid glyph rasterizer (linear-light GrayscaleAA, 5-tap FIR
-SubpixelLcdRgb, and Sdf), and bounded LRU glyph cache.
+FreeType-style auto-hinter, analytical signed-trapezoid glyph rasterizer,
+and bounded LRU glyph cache.
+
+Supports linear-light [`GrayscaleAA`](#con-grayscaleaa), 5-tap FIR [`SubpixelLcdRgb`](#con-subpixellcdrgb), and
+exact Euclidean [`Sdf`](#con-sdf) masks.
 
 ## Contents
 

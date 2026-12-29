@@ -60,18 +60,19 @@ struct
 
   fun isMember (x : string, xs : string list) = List.exists (fn y => y = x) xs
 
+  fun isMathWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
+
   (* MathML 3.0 section 2.1.7 whitespace trimming & internal ASCII whitespace collapse *)
   fun collapseMathWs (s : string) : string =
     let
       val n = String.size s
       val buf = CharBuf.new n
-      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
       fun lp (i, prevWs, started) =
         if i >= n then CharBuf.toString buf
         else
           let val c = String.sub (s, i)
           in
-            if isWs c then lp (i + 1, started, started)
+            if isMathWs c then lp (i + 1, started, started)
             else
               (if prevWs then CharBuf.pushChar (buf, #" ") else ();
                CharBuf.pushChar (buf, c);
@@ -79,20 +80,75 @@ struct
           end
     in lp (0, false, false) end
 
+  (* Collapse internal ASCII whitespace runs to a single space, optionally keeping leading/trailing space *)
+  fun collapseWsKeep (keepLead : bool, keepTrail : bool, s : string) : string =
+    let
+      val n = String.size s
+      val buf = CharBuf.new n
+      fun lp (i, prevWs, started) =
+        if i >= n then
+          (if prevWs andalso keepTrail andalso (started orelse keepLead) then CharBuf.pushChar (buf, #" ") else ();
+           CharBuf.toString buf)
+        else
+          let val c = String.sub (s, i)
+          in
+            if isMathWs c then lp (i + 1, started orelse keepLead, started)
+            else
+              (if prevWs then CharBuf.pushChar (buf, #" ") else ();
+               CharBuf.pushChar (buf, c);
+               lp (i + 1, false, true))
+          end
+    in lp (0, false, false) end
+
+  (* Strict, overflow-safe ASCII decimal integer parser returning IntInf.int option. *)
+  fun parseAsciiIntInf (raw : string) : IntInf.int option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, start) =
+            case String.sub (s, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          fun lp (i, acc) =
+            if i >= n then SOME (if neg then IntInf.~ acc else acc)
+            else
+              let val c = String.sub (s, i)
+              in
+                if Char.isDigit c then
+                  lp (i + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
+                else NONE
+              end
+        in
+          if start >= n then NONE else lp (start, IntInf.fromInt 0)
+        end
+    end
+
+  fun parseAsciiIntBounded (lo : int, hi : int) (raw : string) : int option =
+    case parseAsciiIntInf raw of
+      NONE => NONE
+    | SOME v =>
+        if IntInf.< (v, IntInf.fromInt lo) orelse IntInf.> (v, IntInf.fromInt hi) then NONE
+        else SOME (IntInf.toInt v)
+
   fun getAttr (el : Xml.element, name : string) : string option =
     Option.map #value (List.find (fn a => #localName (#name a) = name andalso #uri (#name a) = NONE) (#attributes el))
 
   fun getXmlAttr (el : Xml.element, localN : string) : string option =
-    Option.map #value (List.find (fn a => #localName (#name a) = localN) (#attributes el))
+    Option.map #value (List.find (fn a => #localName (#name a) = localN andalso #uri (#name a) = SOME XmlName.xmlNamespace) (#attributes el))
 
   fun parseBoolOpt sOpt =
-    case Option.map Ascii.toLower sOpt of
+    case Option.map (fn s => Ascii.toLower (Ascii.trim s)) sOpt of
       SOME "true" => SOME true
     | SOME "false" => SOME false
     | _ => NONE
 
   fun parseDirOpt sOpt =
-    case Option.map Ascii.toLower sOpt of
+    case Option.map (fn s => Ascii.toLower (Ascii.trim s)) sOpt of
       SOME "ltr" => SOME MathmlTypes.Ltr
     | SOME "rtl" => SOME MathmlTypes.Rtl
     | _ => NONE
@@ -125,10 +181,15 @@ struct
   fun parseCommonAttrs (el : Xml.element, handledExtra : string list) : MathmlTypes.common_attrs =
     let
       val extras = List.mapPartial (fn a =>
-        let val ln = #localName (#name a)
+        let
+          val qn = #name a
+          val ln = #localName qn
+          val isUnqualified = (#uri qn = NONE)
+          val isXmlId = (#uri qn = SOME XmlName.xmlNamespace andalso ln = "id")
         in
-          if isMember (ln, knownCommonNames) orelse isMember (ln, handledExtra) then NONE
-          else SOME (XmlName.qualifiedName (#name a), #value a)
+          if isXmlId orelse (isUnqualified andalso (isMember (ln, knownCommonNames) orelse isMember (ln, handledExtra))) then
+            NONE
+          else SOME (XmlName.qualifiedName qn, #value a)
         end) (#attributes el)
     in
       {
@@ -153,20 +214,26 @@ struct
   fun elemChildren (el : Xml.element) : Xml.element list =
     List.mapPartial (fn Xml.Element e => SOME e | _ => NONE) (#children el)
 
-  fun textContent (el : Xml.element, normWs : bool) : string =
+  fun checkTokenLen (lim : MathmlLimits.limits, len : int) : unit =
+    if len > #maxTokenChars lim then
+      MathmlError.fail (MathmlError.LimitExceeded, "MML-TOK-LIMIT", "MathML token text exceeds maxTokenChars")
+    else ()
+
+  fun textContent (lim : MathmlLimits.limits, el : Xml.element, normWs : bool) : string =
     let
-      val raw = String.concat (List.mapPartial (fn Xml.Text s => SOME s | _ => NONE) (#children el))
+      val chunks = List.mapPartial (fn Xml.Text s => SOME s | _ => NONE) (#children el)
+      val rawLen = List.foldl (fn (s, a) => a + String.size s) 0 chunks
+      val () = checkTokenLen (lim, rawLen)
+      val raw = String.concat chunks
       val preserve = getXmlAttr (el, "space") = SOME "preserve"
     in if normWs andalso not preserve then collapseMathWs raw else raw end
 
   fun parseTokenParts (lim : MathmlLimits.limits, el : Xml.element, normWs : bool) : MathmlTypes.token_part list =
     let
       val preserve = getXmlAttr (el, "space") = SOME "preserve"
-      val parts = List.mapPartial (fn nd =>
+      val rawParts = List.mapPartial (fn nd =>
         case nd of
-          Xml.Text s =>
-            let val t = if normWs andalso not preserve then collapseMathWs s else s
-            in if t = "" then NONE else SOME (MathmlTypes.TokText t) end
+          Xml.Text s => SOME (MathmlTypes.TokText s)
         | Xml.Element sub =>
             let val ln = #localName (#name sub)
             in
@@ -183,19 +250,35 @@ struct
               else NONE
             end
         | _ => NONE) (#children el)
-      val totalChars = List.foldl (fn (p, a) => a + (case p of MathmlTypes.TokText s => String.size s | _ => 1)) 0 parts
-      val () =
-        if totalChars > #maxTokenChars lim then
-          MathmlError.fail (MathmlError.LimitExceeded, "MML-TOK-LIMIT", "MathML token text exceeds maxTokenChars")
-        else ()
-    in parts end
+      val rawChars = List.foldl (fn (p, a) => a + (case p of MathmlTypes.TokText s => String.size s | _ => 1)) 0 rawParts
+      val () = checkTokenLen (lim, rawChars)
+      val total = List.length rawParts
+      fun normParts (_, [], acc) = List.rev acc
+        | normParts (idx, p :: ps, acc) =
+            case p of
+              MathmlTypes.TokText s =>
+                let
+                  val t =
+                    if normWs andalso not preserve then
+                      collapseWsKeep (idx > 0, idx + 1 < total, s)
+                    else s
+                in
+                  if t = "" then normParts (idx + 1, ps, acc)
+                  else normParts (idx + 1, ps, MathmlTypes.TokText t :: acc)
+                end
+            | other => normParts (idx + 1, ps, other :: acc)
+    in normParts (0, rawParts, []) end
 
   fun emptyMrow () = MathmlTypes.Mrow {attrs = MathmlTypes.emptyAttrs, children = []}
 
-  fun parseElementWith (lim : MathmlLimits.limits, normWs : bool) (rootEl : Xml.element) : MathmlTypes.node =
+  fun parseElementShared (lim : MathmlLimits.limits, normWs : bool,
+                          nodeCount : int ref, cellCount : int ref, mstackCount : int ref) (rootEl : Xml.element) : MathmlTypes.node =
     let
-      val nodeCount = ref 0
-      val cellCount = ref 0
+      val maxTableCells = Int.max (#maxTableCells lim, 0)
+      val maxMstackCells = Int.max (#maxMstackCells lim, 0)
+      val maxTableCellsInf = IntInf.fromInt maxTableCells
+      val maxMstackCellsInf = IntInf.fromInt maxMstackCells
+
       fun tickNode depth =
         (nodeCount := !nodeCount + 1;
          if depth > #maxDepth lim then
@@ -203,6 +286,26 @@ struct
          else if !nodeCount > #maxNodes lim then
            MathmlError.fail (MathmlError.LimitExceeded, "MML-NODES", "MathML node count exceeds maxNodes")
          else ())
+
+      fun tickMstack delta =
+        let val next = IntInf.+ (IntInf.fromInt (!mstackCount), delta)
+        in
+          if IntInf.> (next, maxMstackCellsInf) then
+            MathmlError.fail (MathmlError.LimitExceeded, "MML-MSTACK", "mstack cells exceed maxMstackCells")
+          else mstackCount := IntInf.toInt next
+        end
+
+      fun parseSpanAttr (rawOpt : string option) : int =
+        case rawOpt of
+          NONE => 1
+        | SOME raw =>
+            (case parseAsciiIntInf raw of
+               NONE => 1
+             | SOME n =>
+                 if IntInf.< (n, IntInf.fromInt 1) then 1
+                 else if IntInf.> (n, maxTableCellsInf) then
+                   MathmlError.fail (MathmlError.LimitExceeded, "MML-TABLE-SPAN", "mtable rowspan/columnspan exceeds maxTableCells")
+                 else IntInf.toInt n)
 
       fun parseMoAttrs el : MathmlTypes.mo_attrs = {
         form = (case Option.map Ascii.toLower (getAttr (el, "form")) of
@@ -247,16 +350,15 @@ struct
 
       fun parseCell (d, el) : MathmlTypes.mtable_cell =
         let
-          val rs = Int.max (1, Option.getOpt (Option.mapPartial Int.fromString (getAttr (el, "rowspan")), 1))
-          val cs = Int.max (1, Option.getOpt (Option.mapPartial Int.fromString (getAttr (el, "columnspan")), 1))
+          val () = tickNode d
+          val rs = parseSpanAttr (getAttr (el, "rowspan"))
+          val cs = parseSpanAttr (getAttr (el, "columnspan"))
+          val area = IntInf.* (IntInf.fromInt rs, IntInf.fromInt cs)
+          val nextCells = IntInf.+ (IntInf.fromInt (!cellCount), area)
           val () =
-            if rs > #maxTableCells lim orelse cs > #maxTableCells lim then
-              MathmlError.fail (MathmlError.LimitExceeded, "MML-TABLE-SPAN", "mtable rowspan/columnspan exceeds maxTableCells")
-            else
-              (cellCount := !cellCount + rs * cs;
-               if !cellCount > #maxTableCells lim then
-                 MathmlError.fail (MathmlError.LimitExceeded, "MML-TABLE-CELLS", "mtable total cell area exceeds maxTableCells")
-               else ())
+            if IntInf.> (nextCells, maxTableCellsInf) then
+              MathmlError.fail (MathmlError.LimitExceeded, "MML-TABLE-CELLS", "mtable total cell area exceeds maxTableCells")
+            else cellCount := IntInf.toInt nextCells
           val kids =
             if #localName (#name el) = "mtd" then List.map (fn c => parseNode (d + 1, c)) (elemChildren el)
             else [parseNode (d + 1, el)]
@@ -271,7 +373,8 @@ struct
         end
 
       and parseRow (d, el) : MathmlTypes.mtable_row =
-        let val ln = #localName (#name el)
+        let val () = tickNode d
+            val ln = #localName (#name el)
             val kids = elemChildren el
         in
           if ln = "mlabeledtr" then
@@ -291,6 +394,7 @@ struct
 
       and parseBvar (d, el) : MathmlTypes.bvar =
         let
+          val () = tickNode d
           val kids = elemChildren el
           val degOpt = ref (NONE : MathmlTypes.node option)
           val varOpt = ref (NONE : MathmlTypes.node option)
@@ -475,58 +579,89 @@ struct
           | "maligngroup" => MathmlTypes.Maligngroup {attrs = parseCommonAttrs (el, ["groupalign"]), groupalign = getAttr (el, "groupalign")}
           | "malignmark" => MathmlTypes.Malignmark {attrs = parseCommonAttrs (el, ["edge"]), edge = getAttr (el, "edge")}
           | "mstack" =>
-              let val ks = kids ()
+              let
+                val ks = kids ()
+                val () = tickMstack (IntInf.fromInt (length ks))
               in
-                if length ks > #maxMstackCells lim then
-                  MathmlError.fail (MathmlError.LimitExceeded, "MML-MSTACK", "mstack rows exceed maxMstackCells")
-                else
-                  MathmlTypes.Mstack {
-                    attrs = parseCommonAttrs (el, ["stackalign","charalign","position"]),
-                    stackalign = getAttr (el, "stackalign"), charalign = getAttr (el, "charalign"),
-                    position = Option.mapPartial Int.fromString (getAttr (el, "position")),
-                    children = ks
-                  }
+                MathmlTypes.Mstack {
+                  attrs = parseCommonAttrs (el, ["stackalign","charalign","position"]),
+                  stackalign = getAttr (el, "stackalign"), charalign = getAttr (el, "charalign"),
+                  position = Option.mapPartial (parseAsciiIntBounded (~1000000, 1000000)) (getAttr (el, "position")),
+                  children = ks
+                }
               end
           | "mlongdiv" =>
-              let val ks = kids ()
+              let
+                val ks = kids ()
+                val () = tickMstack (IntInf.fromInt (length ks))
               in MathmlTypes.Mlongdiv {
                 attrs = parseCommonAttrs (el, ["longdivstyle"]),
                 longdivstyle = Option.getOpt (Option.map MathmlTypes.parseLongdivStyle (getAttr (el, "longdivstyle")), MathmlTypes.LdLeftTop),
                 divisor = kidAt (ks, 0), result = kidAt (ks, 1),
                 stackRows = if length ks >= 2 then List.drop (ks, 2) else []
               } end
-          | "msgroup" => MathmlTypes.Msgroup {
-              attrs = parseCommonAttrs (el, ["position","shift"]),
-              position = Option.mapPartial Int.fromString (getAttr (el, "position")),
-              shift = Option.mapPartial Int.fromString (getAttr (el, "shift")),
-              children = kids ()
-            }
-          | "msrow" => MathmlTypes.Msrow {
-              attrs = parseCommonAttrs (el, ["position"]),
-              position = Option.mapPartial Int.fromString (getAttr (el, "position")),
-              children = kids ()
-            }
-          | "mscarries" => MathmlTypes.Mscarries {
-              attrs = parseCommonAttrs (el, ["position","location","crossout"]),
-              position = Option.mapPartial Int.fromString (getAttr (el, "position")),
-              location = getAttr (el, "location"), crossout = getAttr (el, "crossout"),
-              children = kids ()
-            }
+          | "msgroup" =>
+              let
+                val ks = kids ()
+                val () = tickMstack (IntInf.fromInt (length ks))
+              in
+                MathmlTypes.Msgroup {
+                  attrs = parseCommonAttrs (el, ["position","shift"]),
+                  position = Option.mapPartial (parseAsciiIntBounded (~1000000, 1000000)) (getAttr (el, "position")),
+                  shift = Option.mapPartial (parseAsciiIntBounded (~1000000, 1000000)) (getAttr (el, "shift")),
+                  children = ks
+                }
+              end
+          | "msrow" =>
+              let
+                val ks = kids ()
+                val () = tickMstack (IntInf.fromInt (length ks))
+              in
+                MathmlTypes.Msrow {
+                  attrs = parseCommonAttrs (el, ["position"]),
+                  position = Option.mapPartial (parseAsciiIntBounded (~1000000, 1000000)) (getAttr (el, "position")),
+                  children = ks
+                }
+              end
+          | "mscarries" =>
+              let
+                val ks = kids ()
+                val () = tickMstack (IntInf.fromInt (length ks))
+              in
+                MathmlTypes.Mscarries {
+                  attrs = parseCommonAttrs (el, ["position","location","crossout"]),
+                  position = Option.mapPartial (parseAsciiIntBounded (~1000000, 1000000)) (getAttr (el, "position")),
+                  location = getAttr (el, "location"), crossout = getAttr (el, "crossout"),
+                  children = ks
+                }
+              end
           | "mscarry" => MathmlTypes.Mscarry {
               attrs = parseCommonAttrs (el, ["location","crossout"]),
               location = getAttr (el, "location"), crossout = getAttr (el, "crossout"),
               children = kids ()
             }
-          | "msline" => MathmlTypes.Msline {
-              attrs = parseCommonAttrs (el, ["position","length","mslinethickness"]),
-              position = Option.mapPartial Int.fromString (getAttr (el, "position")),
-              length = Option.mapPartial Int.fromString (getAttr (el, "length")),
-              mslineThickness = Option.mapPartial MathmlTypes.parseLength (getAttr (el, "mslinethickness"))
-            }
+          | "msline" =>
+              let
+                val lenOpt =
+                  case Option.mapPartial parseAsciiIntInf (getAttr (el, "length")) of
+                    NONE => NONE
+                  | SOME v =>
+                      if IntInf.< (v, IntInf.fromInt 0) then SOME 0
+                      else if IntInf.> (v, maxMstackCellsInf) then
+                        MathmlError.fail (MathmlError.LimitExceeded, "MML-MSTACK", "msline length exceeds maxMstackCells")
+                      else (tickMstack v; SOME (IntInf.toInt v))
+              in
+                MathmlTypes.Msline {
+                  attrs = parseCommonAttrs (el, ["position","length","mslinethickness"]),
+                  position = Option.mapPartial (parseAsciiIntBounded (~1000000, 1000000)) (getAttr (el, "position")),
+                  length = lenOpt,
+                  mslineThickness = Option.mapPartial MathmlTypes.parseLength (getAttr (el, "mslinethickness"))
+                }
+              end
           | "maction" => MathmlTypes.Maction {
               attrs = parseCommonAttrs (el, ["actiontype","selection"]),
               actiontype = Option.getOpt (getAttr (el, "actiontype"), "toggle"),
-              selection = Option.getOpt (Option.mapPartial Int.fromString (getAttr (el, "selection")), 1),
+              selection = Option.getOpt (Option.mapPartial (parseAsciiIntBounded (1, 1000000)) (getAttr (el, "selection")), 1),
               children = kids ()
             }
           (* ---- Content MathML ---- *)
@@ -545,11 +680,15 @@ struct
                   | SOME "e-notation" => MathmlTypes.CnENotation
                   | SOME "constant" => MathmlTypes.CnConstant
                   | SOME other => MathmlTypes.CnCustom other
-                (* Split children on <sep/> into parts! *)
+                (* Split children on <sep/> into parts while enforcing maxTokenChars! *)
+                val cnChars = ref 0
                 fun splitSep ([], cur, acc) =
                       let val p = collapseMathWs (String.concat (List.rev cur))
                       in List.rev (p :: acc) end
-                  | splitSep (Xml.Text s :: rest, cur, acc) = splitSep (rest, s :: cur, acc)
+                  | splitSep (Xml.Text s :: rest, cur, acc) =
+                      (cnChars := !cnChars + String.size s;
+                       checkTokenLen (lim, !cnChars);
+                       splitSep (rest, s :: cur, acc))
                   | splitSep (Xml.Element sub :: rest, cur, acc) =
                       if #localName (#name sub) = "sep" then
                         splitSep (rest, [], collapseMathWs (String.concat (List.rev cur)) :: acc)
@@ -559,20 +698,20 @@ struct
               in
                 MathmlTypes.Cn {
                   attrs = parseCommonAttrs (el, ["type","base"]),
-                  cnType = ct, base = Option.mapPartial Int.fromString (getAttr (el, "base")),
+                  cnType = ct, base = Option.mapPartial (parseAsciiIntBounded (2, 36)) (getAttr (el, "base")),
                   parts = parts
                 }
               end
           | "ci" => MathmlTypes.Ci {
               attrs = parseCommonAttrs (el, ["type"]),
               ciType = getAttr (el, "type"),
-              name = textContent (el, normWs)
+              name = textContent (lim, el, normWs)
             }
-          | "cs" => MathmlTypes.Cs {attrs = parseCommonAttrs (el, []), value = textContent (el, false)}
+          | "cs" => MathmlTypes.Cs {attrs = parseCommonAttrs (el, []), value = textContent (lim, el, false)}
           | "csymbol" => MathmlTypes.Csymbol {
               attrs = parseCommonAttrs (el, ["cd"]),
               cd = getAttr (el, "cd"),
-              name = textContent (el, normWs)
+              name = textContent (lim, el, normWs)
             }
           | "apply" =>
               (case elemChildren el of
@@ -596,7 +735,7 @@ struct
                  opN :: args => MathmlTypes.Cerror {attrs = parseCommonAttrs (el, []), operator = opN, args = args}
                | [] => MathmlTypes.Cerror {attrs = parseCommonAttrs (el, []), operator = emptyMrow (), args = []})
           | "cbytes" =>
-              let val raw = Base64.decode (collapseMathWs (textContent (el, true)))
+              let val raw = Base64.decode (textContent (lim, el, false))
               in MathmlTypes.Cbytes {attrs = parseCommonAttrs (el, []), data = Option.getOpt (raw, Word8Vector.fromList [])} end
           | "semantics" =>
               let
@@ -612,7 +751,7 @@ struct
                       SOME (MathmlTypes.AnnotationText {
                         encoding = getAttr (ae, "encoding"), cd = getAttr (ae, "cd"),
                         name = getAttr (ae, "name"), src = getAttr (ae, "src"),
-                        body = textContent (ae, false)
+                        body = textContent (lim, ae, false)
                       })
                     else if aln = "annotation-xml" then
                       SOME (MathmlTypes.AnnotationXml {
@@ -633,9 +772,9 @@ struct
         end
     in parseNode (0, rootEl) end
 
-  fun parseElement lim el = parseElementWith (lim, true) el
+  fun parseElement lim el = parseElementShared (lim, true, ref 0, ref 0, ref 0) el
 
-  fun parseXml (lim : MathmlLimits.limits) (doc : Xml.document) : MathmlTypes.document =
+  fun parseXmlWith (lim : MathmlLimits.limits, normWs : bool) (doc : Xml.document) : MathmlTypes.document =
     let
       val root = #root doc
       val ln = #localName (#name root)
@@ -657,7 +796,10 @@ struct
         | SOME "truncate" => SOME MathmlTypes.Truncate
         | SOME "scale" => SOME MathmlTypes.Scale
         | _ => NONE
-      val body = List.map (parseElementWith (lim, true)) (elemChildren root)
+      val nodeCount = ref 0
+      val cellCount = ref 0
+      val mstackCount = ref 0
+      val body = List.map (parseElementShared (lim, normWs, nodeCount, cellCount, mstackCount)) (elemChildren root)
     in
       {
         display = disp,
@@ -673,6 +815,9 @@ struct
       }
     end
 
+  fun parseXml (lim : MathmlLimits.limits) (doc : Xml.document) : MathmlTypes.document =
+    parseXmlWith (lim, true) doc
+
   val htmlEntityList : (string * string) list =
     Vector.foldr (op ::) [] Entities.entries
 
@@ -680,24 +825,33 @@ struct
     let
       val xmlLim = XmlConfig.limitsOf XmlConfig.default
       val xCfg0 = XmlConfig.withResolver XmlConfig.W3cCatalog XmlConfig.default
+      val tokBytesInf = IntInf.max (IntInf.* (IntInf.fromInt (Int.max (#maxTokenChars limits, 0)), IntInf.fromInt 4), IntInf.fromInt 65536)
+      val tokBytesCap = IntInf.min (tokBytesInf, IntInf.fromInt (16 * 1024 * 1024))
+      val expBytesInf = IntInf.max (IntInf.* (IntInf.fromInt (Int.max (#maxNodes limits, 1)), IntInf.fromInt 256), IntInf.fromInt 65536)
+      val expBytesCap = IntInf.min (expBytesInf, IntInf.fromInt (16 * 1024 * 1024))
       val xCfg1 =
         XmlConfig.withLimits {
-          maxElementDepth = SOME (Int.max (#maxDepth limits + 4, 16)),
+          maxElementDepth = SOME (Int.max (Int.min (#maxDepth limits, 1000000) + 4, 16)),
           maxEntityDepth = #maxEntityDepth xmlLim,
           maxEntityExpansions = #maxEntityExpansions xmlLim,
-          maxExpandedBytes = #maxExpandedBytes xmlLim,
+          maxExpandedBytes = SOME (IntInf.toInt expBytesCap),
           maxAttributes = #maxAttributes xmlLim,
-          maxTokenBytes = SOME (Int.max (#maxTokenChars limits * 4, 65536)),
+          maxTokenBytes = SOME (IntInf.toInt tokBytesCap),
           maxInputBytes = #maxInputBytes xmlLim,
           maxDtdStates = #maxDtdStates xmlLim
         } xCfg0
       val xCfg = if htmlEntities then XmlConfig.withPredefinedEntities htmlEntityList xCfg1 else xCfg1
       val xdoc =
         Xml.parseWith xCfg src
-        handle XmlPos.XmlError {message, span, ...} =>
-          MathmlError.failAt (MathmlError.XmlError, "MML-XML", SOME span, message)
-      val _ = normalizeWhitespace
-    in parseXml limits xdoc end
+        handle XmlPos.XmlError {category, message, span, ...} =>
+          let
+            val (kind, code) =
+              case category of
+                XmlPos.Limit => (MathmlError.LimitExceeded, "MML-XML-LIMIT")
+              | XmlPos.ExternalEntity => (MathmlError.EntityError, "MML-XML-ENTITY")
+              | _ => (MathmlError.XmlError, "MML-XML")
+          in MathmlError.failAt (kind, code, SOME span, message) end
+    in parseXmlWith (limits, normalizeWhitespace) xdoc end
 
   fun parse src = parseWith defaultParseOptions src
   fun parseHtmlFragment src = parseWith htmlParseOptions src
@@ -714,6 +868,15 @@ struct
     | valignStr MathmlTypes.VAlignAxis = "axis"
   fun lineStr MathmlTypes.LineNone = "none" | lineStr MathmlTypes.LineSolid = "solid" | lineStr MathmlTypes.LineDashed = "dashed"
 
+  fun emitExtraAttr (k : string, v : string) : XmlBuild.attr_item option =
+    if k = "xml:space" then SOME (XmlBuild.xmlSpace (Ascii.toLower (Ascii.trim v) = "preserve"))
+    else if k = "xml:lang" then SOME (XmlBuild.xmlLang v)
+    else if k = "xml:base" then SOME (XmlBuild.xmlBase v)
+    else if k = "xml:id" then
+      if XmlName.isNCName v then SOME (XmlBuild.xmlId v) else NONE
+    else if XmlName.isNCName k then SOME (XmlBuild.attr (k, v))
+    else NONE
+
   fun emitCommonAttrs (a : MathmlTypes.common_attrs) : XmlBuild.attr_item list =
     optAttr ("id", #id a)
     @ optAttr ("xref", #xref a)
@@ -729,7 +892,7 @@ struct
     @ optAttr ("scriptlevel", #scriptlevel a)
     @ optAttr ("intent", #intent a)
     @ optAttr ("arg", #arg a)
-    @ List.map (fn (k, v) => XmlBuild.attr (k, v)) (#extraAttrs a)
+    @ List.mapPartial emitExtraAttr (#extraAttrs a)
 
   fun toXml {namespaceMode} (doc : MathmlTypes.document) : Xml.document =
     let
@@ -879,11 +1042,20 @@ struct
                 optAttr ("align", #align tableAttrs)
                 @ (if null (#rowalign tableAttrs) then [] else [XmlBuild.attr ("rowalign", String.concatWith " " (List.map valignStr (#rowalign tableAttrs)))])
                 @ (if null (#columnalign tableAttrs) then [] else [XmlBuild.attr ("columnalign", String.concatWith " " (List.map halignStr (#columnalign tableAttrs)))])
+                @ (if null (#rowspacing tableAttrs) then [] else [XmlBuild.attr ("rowspacing", String.concatWith " " (List.map MathmlTypes.formatLength (#rowspacing tableAttrs)))])
+                @ (if null (#columnspacing tableAttrs) then [] else [XmlBuild.attr ("columnspacing", String.concatWith " " (List.map MathmlTypes.formatLength (#columnspacing tableAttrs)))])
                 @ (if null (#rowlines tableAttrs) then [] else [XmlBuild.attr ("rowlines", String.concatWith " " (List.map lineStr (#rowlines tableAttrs)))])
                 @ (if null (#columnlines tableAttrs) then [] else [XmlBuild.attr ("columnlines", String.concatWith " " (List.map lineStr (#columnlines tableAttrs)))])
                 @ (if #frame tableAttrs = MathmlTypes.LineNone then [] else [XmlBuild.attr ("frame", lineStr (#frame tableAttrs))])
+                @ (case #framespacing tableAttrs of
+                     SOME (a, b) => [XmlBuild.attr ("framespacing", MathmlTypes.formatLength a ^ " " ^ MathmlTypes.formatLength b)]
+                   | NONE => [])
                 @ (if #equalrows tableAttrs then [XmlBuild.attr ("equalrows", "true")] else [])
                 @ (if #equalcolumns tableAttrs then [XmlBuild.attr ("equalcolumns", "true")] else [])
+                @ (case #displaystyle attrs of
+                     SOME _ => []
+                   | NONE => optAttr ("displaystyle", Option.map boolStr (#displaystyle tableAttrs)))
+                @ optAttr ("side", #side tableAttrs)
             in Xml.Element (mkEl "mtable" (emitCommonAttrs attrs @ ta) (List.map emitRow rows)) end
         | MathmlTypes.Maligngroup {attrs, groupalign} => Xml.Element (mkEl "maligngroup" (emitCommonAttrs attrs @ optAttr ("groupalign", groupalign)) [])
         | MathmlTypes.Malignmark {attrs, edge} => Xml.Element (mkEl "malignmark" (emitCommonAttrs attrs @ optAttr ("edge", edge)) [])
@@ -961,11 +1133,22 @@ struct
             in Xml.Element (mkEl "semantics" (emitCommonAttrs attrs) (emitNode body :: annNodes)) end
         | MathmlTypes.RawElem e => Xml.Element e
 
+      fun overflowStr ov =
+        case ov of
+          MathmlTypes.Linebreak => "linebreak"
+        | MathmlTypes.Scroll => "scroll"
+        | MathmlTypes.Elide => "elide"
+        | MathmlTypes.Truncate => "truncate"
+        | MathmlTypes.Scale => "scale"
+
       val rootAttrs =
         rootDecl
         @ (case #display doc of MathmlTypes.Block => [XmlBuild.attr ("display", "block")] | MathmlTypes.Inline => [])
-        @ optAttr ("dir", Option.map (fn MathmlTypes.Ltr => "ltr" | MathmlTypes.Rtl => "rtl") (#dir doc))
+        @ (case #dir (#attrs doc) of
+             SOME _ => []
+           | NONE => optAttr ("dir", Option.map (fn MathmlTypes.Ltr => "ltr" | MathmlTypes.Rtl => "rtl") (#dir doc)))
         @ optAttr ("maxwidth", Option.map MathmlTypes.formatLength (#maxwidth doc))
+        @ optAttr ("overflow", Option.map overflowStr (#overflow doc))
         @ optAttr ("alttext", #alttext doc)
         @ optAttr ("altimg", #altimg doc)
         @ optAttr ("cdgroup", #cdgroup doc)
@@ -1016,81 +1199,182 @@ struct
       parts = [MathmlTypes.TokText s]
     }
 
-  fun expandMfenced (node : MathmlTypes.node) : MathmlTypes.node =
-    case node of
-      MathmlTypes.Mfenced {attrs, openDelim, closeDelim, separators, children} =>
-        let
-          val expKids = List.map expandMfenced children
-          val seps = splitUtf8Chars separators
-          fun sepFor i =
-            if null seps then NONE
-            else if i < length seps then SOME (List.nth (seps, i))
-            else SOME (List.last seps)
-          fun interleave (_, []) = []
-            | interleave (_, [x]) = [x]
-            | interleave (i, x :: xs) =
-                case sepFor i of
-                  SOME s => x :: mkMoSep s :: interleave (i + 1, xs)
-                | NONE => x :: interleave (i + 1, xs)
-          val inner =
-            case expKids of
-              [] => []
-            | [single] => [single]
-            | _ => [MathmlTypes.Mrow {attrs = MathmlTypes.emptyAttrs, children = interleave (0, expKids)}]
-          val openPart = if openDelim = "" then [] else [mkMoFence (openDelim, MathmlOpDict.Prefix)]
-          val closePart = if closeDelim = "" then [] else [mkMoFence (closeDelim, MathmlOpDict.Postfix)]
-        in MathmlTypes.Mrow {attrs = attrs, children = openPart @ inner @ closePart} end
-    | MathmlTypes.Mrow {attrs, children} => MathmlTypes.Mrow {attrs = attrs, children = List.map expandMfenced children}
-    | MathmlTypes.Mfrac {attrs, num, den, linethickness, numalign, denomalign, bevelled} =>
-        MathmlTypes.Mfrac {attrs = attrs, num = expandMfenced num, den = expandMfenced den, linethickness = linethickness, numalign = numalign, denomalign = denomalign, bevelled = bevelled}
-    | MathmlTypes.Msqrt {attrs, children} => MathmlTypes.Msqrt {attrs = attrs, children = List.map expandMfenced children}
-    | MathmlTypes.Mroot {attrs, base, index} => MathmlTypes.Mroot {attrs = attrs, base = expandMfenced base, index = expandMfenced index}
-    | MathmlTypes.Mstyle {attrs, children} => MathmlTypes.Mstyle {attrs = attrs, children = List.map expandMfenced children}
-    | MathmlTypes.Msub {attrs, base, sub, subscriptshift} => MathmlTypes.Msub {attrs = attrs, base = expandMfenced base, sub = expandMfenced sub, subscriptshift = subscriptshift}
-    | MathmlTypes.Msup {attrs, base, sup, superscriptshift} => MathmlTypes.Msup {attrs = attrs, base = expandMfenced base, sup = expandMfenced sup, superscriptshift = superscriptshift}
-    | MathmlTypes.Msubsup {attrs, base, sub, sup, subscriptshift, superscriptshift} =>
-        MathmlTypes.Msubsup {attrs = attrs, base = expandMfenced base, sub = expandMfenced sub, sup = expandMfenced sup, subscriptshift = subscriptshift, superscriptshift = superscriptshift}
-    | MathmlTypes.Munder {attrs, base, under, accentunder} => MathmlTypes.Munder {attrs = attrs, base = expandMfenced base, under = expandMfenced under, accentunder = accentunder}
-    | MathmlTypes.Mover {attrs, base, over, accent} => MathmlTypes.Mover {attrs = attrs, base = expandMfenced base, over = expandMfenced over, accent = accent}
-    | MathmlTypes.Munderover {attrs, base, under, over, accent, accentunder} =>
-        MathmlTypes.Munderover {attrs = attrs, base = expandMfenced base, under = expandMfenced under, over = expandMfenced over, accent = accent, accentunder = accentunder}
-    | MathmlTypes.Menclose {attrs, notations, children} => MathmlTypes.Menclose {attrs = attrs, notations = notations, children = List.map expandMfenced children}
-    | MathmlTypes.Mpadded {attrs, width, height, depth, lspace, voffset, children} =>
-        MathmlTypes.Mpadded {attrs = attrs, width = width, height = height, depth = depth, lspace = lspace, voffset = voffset, children = List.map expandMfenced children}
-    | MathmlTypes.Semantics {attrs, body, annotations} => MathmlTypes.Semantics {attrs = attrs, body = expandMfenced body, annotations = annotations}
-    | other => other
+  fun expandMfenced (root : MathmlTypes.node) : MathmlTypes.node =
+    let
+      val maxD = #maxDepth MathmlLimits.defaults
+      fun expCell d (MathmlTypes.Mtd {attrs, rowspan, columnspan, rowalign, columnalign, children}) =
+        MathmlTypes.Mtd {attrs = attrs, rowspan = rowspan, columnspan = columnspan,
+                         rowalign = rowalign, columnalign = columnalign,
+                         children = List.map (exp (d + 1)) children}
+      and expRow d r =
+        case r of
+          MathmlTypes.Mtr {attrs, cells} =>
+            MathmlTypes.Mtr {attrs = attrs, cells = List.map (expCell d) cells}
+        | MathmlTypes.Mlabeledtr {attrs, label, cells} =>
+            MathmlTypes.Mlabeledtr {attrs = attrs, label = expCell d label, cells = List.map (expCell d) cells}
+      and expBvar d (MathmlTypes.Bvar {attrs, var, degree}) =
+        MathmlTypes.Bvar {attrs = attrs, var = exp (d + 1) var, degree = Option.map (exp (d + 1)) degree}
+      and expQual d q =
+        case q of
+          MathmlTypes.QualBvar bv => MathmlTypes.QualBvar (expBvar d bv)
+        | MathmlTypes.QualLowlimit x => MathmlTypes.QualLowlimit (exp (d + 1) x)
+        | MathmlTypes.QualUplimit x => MathmlTypes.QualUplimit (exp (d + 1) x)
+        | MathmlTypes.QualDegree x => MathmlTypes.QualDegree (exp (d + 1) x)
+        | MathmlTypes.QualLogbase x => MathmlTypes.QualLogbase (exp (d + 1) x)
+        | MathmlTypes.QualCondition x => MathmlTypes.QualCondition (exp (d + 1) x)
+        | MathmlTypes.QualDomainOfApp x => MathmlTypes.QualDomainOfApp (exp (d + 1) x)
+        | MathmlTypes.QualMomentAbout x => MathmlTypes.QualMomentAbout (exp (d + 1) x)
+        | MathmlTypes.QualInterval (a, b) => MathmlTypes.QualInterval (exp (d + 1) a, exp (d + 1) b)
+      and exp (d : int) (node : MathmlTypes.node) : MathmlTypes.node =
+        if d > maxD then node
+        else
+          let val sub = exp (d + 1)
+          in
+            case node of
+              MathmlTypes.Mfenced {attrs, openDelim, closeDelim, separators, children} =>
+                let
+                  val expKids = List.map sub children
+                  val seps = splitUtf8Chars separators
+                  fun interleave (_, []) = []
+                    | interleave (_, [x]) = [x]
+                    | interleave ([], x :: xs) = x :: interleave ([], xs)
+                    | interleave ([lastSep], x :: xs) = x :: mkMoSep lastSep :: interleave ([lastSep], xs)
+                    | interleave (s :: restSeps, x :: xs) = x :: mkMoSep s :: interleave (restSeps, xs)
+                  val inner =
+                    case expKids of
+                      [] => []
+                    | [single] => [single]
+                    | _ => [MathmlTypes.Mrow {attrs = MathmlTypes.emptyAttrs, children = interleave (seps, expKids)}]
+                  val openTrim = Ascii.trim openDelim
+                  val closeTrim = Ascii.trim closeDelim
+                  val openPart = if openTrim = "" then [] else [mkMoFence (openTrim, MathmlOpDict.Prefix)]
+                  val closePart = if closeTrim = "" then [] else [mkMoFence (closeTrim, MathmlOpDict.Postfix)]
+                in MathmlTypes.Mrow {attrs = attrs, children = openPart @ inner @ closePart} end
+            | MathmlTypes.Mrow {attrs, children} => MathmlTypes.Mrow {attrs = attrs, children = List.map sub children}
+            | MathmlTypes.Mfrac {attrs, num, den, linethickness, numalign, denomalign, bevelled} =>
+                MathmlTypes.Mfrac {attrs = attrs, num = sub num, den = sub den, linethickness = linethickness, numalign = numalign, denomalign = denomalign, bevelled = bevelled}
+            | MathmlTypes.Msqrt {attrs, children} => MathmlTypes.Msqrt {attrs = attrs, children = List.map sub children}
+            | MathmlTypes.Mroot {attrs, base, index} => MathmlTypes.Mroot {attrs = attrs, base = sub base, index = sub index}
+            | MathmlTypes.Mstyle {attrs, children} => MathmlTypes.Mstyle {attrs = attrs, children = List.map sub children}
+            | MathmlTypes.Merror {attrs, children} => MathmlTypes.Merror {attrs = attrs, children = List.map sub children}
+            | MathmlTypes.Mpadded {attrs, width, height, depth, lspace, voffset, children} =>
+                MathmlTypes.Mpadded {attrs = attrs, width = width, height = height, depth = depth, lspace = lspace, voffset = voffset, children = List.map sub children}
+            | MathmlTypes.Mphantom {attrs, children} => MathmlTypes.Mphantom {attrs = attrs, children = List.map sub children}
+            | MathmlTypes.Menclose {attrs, notations, children} => MathmlTypes.Menclose {attrs = attrs, notations = notations, children = List.map sub children}
+            | MathmlTypes.Msub {attrs, base, sub = sb, subscriptshift} => MathmlTypes.Msub {attrs = attrs, base = sub base, sub = sub sb, subscriptshift = subscriptshift}
+            | MathmlTypes.Msup {attrs, base, sup, superscriptshift} => MathmlTypes.Msup {attrs = attrs, base = sub base, sup = sub sup, superscriptshift = superscriptshift}
+            | MathmlTypes.Msubsup {attrs, base, sub = sb, sup, subscriptshift, superscriptshift} =>
+                MathmlTypes.Msubsup {attrs = attrs, base = sub base, sub = sub sb, sup = sub sup, subscriptshift = subscriptshift, superscriptshift = superscriptshift}
+            | MathmlTypes.Munder {attrs, base, under, accentunder} => MathmlTypes.Munder {attrs = attrs, base = sub base, under = sub under, accentunder = accentunder}
+            | MathmlTypes.Mover {attrs, base, over, accent} => MathmlTypes.Mover {attrs = attrs, base = sub base, over = sub over, accent = accent}
+            | MathmlTypes.Munderover {attrs, base, under, over, accent, accentunder} =>
+                MathmlTypes.Munderover {attrs = attrs, base = sub base, under = sub under, over = sub over, accent = accent, accentunder = accentunder}
+            | MathmlTypes.Mmultiscripts {attrs, base, postScripts, preScripts} =>
+                let fun mapPairs ps = List.map (fn (a, b) => (Option.map sub a, Option.map sub b)) ps
+                in MathmlTypes.Mmultiscripts {attrs = attrs, base = sub base, postScripts = mapPairs postScripts, preScripts = mapPairs preScripts} end
+            | MathmlTypes.Mtable {attrs, tableAttrs, rows} =>
+                MathmlTypes.Mtable {attrs = attrs, tableAttrs = tableAttrs, rows = List.map (expRow (d + 1)) rows}
+            | MathmlTypes.Mstack {attrs, stackalign, charalign, position, children} =>
+                MathmlTypes.Mstack {attrs = attrs, stackalign = stackalign, charalign = charalign, position = position, children = List.map sub children}
+            | MathmlTypes.Mlongdiv {attrs, longdivstyle, divisor, result, stackRows} =>
+                MathmlTypes.Mlongdiv {attrs = attrs, longdivstyle = longdivstyle, divisor = sub divisor, result = sub result, stackRows = List.map sub stackRows}
+            | MathmlTypes.Msgroup {attrs, position, shift, children} =>
+                MathmlTypes.Msgroup {attrs = attrs, position = position, shift = shift, children = List.map sub children}
+            | MathmlTypes.Msrow {attrs, position, children} =>
+                MathmlTypes.Msrow {attrs = attrs, position = position, children = List.map sub children}
+            | MathmlTypes.Mscarries {attrs, position, location, crossout, children} =>
+                MathmlTypes.Mscarries {attrs = attrs, position = position, location = location, crossout = crossout, children = List.map sub children}
+            | MathmlTypes.Mscarry {attrs, location, crossout, children} =>
+                MathmlTypes.Mscarry {attrs = attrs, location = location, crossout = crossout, children = List.map sub children}
+            | MathmlTypes.Maction {attrs, actiontype, selection, children} =>
+                MathmlTypes.Maction {attrs = attrs, actiontype = actiontype, selection = selection, children = List.map sub children}
+            | MathmlTypes.Capply {attrs, operator = f, qualifiers, args} =>
+                MathmlTypes.Capply {attrs = attrs, operator = sub f, qualifiers = List.map (expQual (d + 1)) qualifiers, args = List.map sub args}
+            | MathmlTypes.Cbind {attrs, operator = f, bvars, qualifiers, body} =>
+                MathmlTypes.Cbind {attrs = attrs, operator = sub f, bvars = List.map (expBvar (d + 1)) bvars, qualifiers = List.map (expQual (d + 1)) qualifiers, body = sub body}
+            | MathmlTypes.Cerror {attrs, operator = f, args} =>
+                MathmlTypes.Cerror {attrs = attrs, operator = sub f, args = List.map sub args}
+            | MathmlTypes.Ccontainer {attrs, kind, qualifiers, items} =>
+                MathmlTypes.Ccontainer {attrs = attrs, kind = kind, qualifiers = List.map (expQual (d + 1)) qualifiers, items = List.map sub items}
+            | MathmlTypes.Semantics {attrs, body, annotations} =>
+                MathmlTypes.Semantics {attrs = attrs, body = sub body, annotations = annotations}
+            | other => other
+          end
+    in exp 0 root end
 
   (* ---- Parallel Markup id / xref Search ---- *)
 
-  fun searchNode (targetId : string) (n : MathmlTypes.node) : MathmlTypes.node option =
-    if #id (MathmlTypes.attrsOf n) = SOME targetId then SOME n
-    else
-      let
-        fun firstOf [] = NONE
-          | firstOf (x :: xs) = case searchNode targetId x of SOME r => SOME r | NONE => firstOf xs
-        val sub =
-          case n of
-            MathmlTypes.Mrow {children, ...} => children
-          | MathmlTypes.Mfrac {num, den, ...} => [num, den]
-          | MathmlTypes.Msqrt {children, ...} => children
-          | MathmlTypes.Mroot {base, index, ...} => [base, index]
-          | MathmlTypes.Mstyle {children, ...} => children
-          | MathmlTypes.Mpadded {children, ...} => children
-          | MathmlTypes.Mphantom {children, ...} => children
-          | MathmlTypes.Mfenced {children, ...} => children
-          | MathmlTypes.Menclose {children, ...} => children
-          | MathmlTypes.Msub {base, sub, ...} => [base, sub]
-          | MathmlTypes.Msup {base, sup, ...} => [base, sup]
-          | MathmlTypes.Msubsup {base, sub, sup, ...} => [base, sub, sup]
-          | MathmlTypes.Munder {base, under, ...} => [base, under]
-          | MathmlTypes.Mover {base, over, ...} => [base, over]
-          | MathmlTypes.Munderover {base, under, over, ...} => [base, under, over]
-          | MathmlTypes.Capply {operator = f, args, ...} => f :: args
-          | MathmlTypes.Cbind {operator = f, body, ...} => [f, body]
-          | MathmlTypes.Ccontainer {items, ...} => items
-          | MathmlTypes.Semantics {body, ...} => [body]
-          | _ => []
-      in firstOf sub end
+  fun bvarKids (MathmlTypes.Bvar {var, degree, ...}) : MathmlTypes.node list =
+    case degree of SOME dg => [var, dg] | NONE => [var]
+
+  fun qualKids (q : MathmlTypes.content_qualifier) : MathmlTypes.node list =
+    case q of
+      MathmlTypes.QualBvar bv => bvarKids bv
+    | MathmlTypes.QualLowlimit x => [x]
+    | MathmlTypes.QualUplimit x => [x]
+    | MathmlTypes.QualDegree x => [x]
+    | MathmlTypes.QualLogbase x => [x]
+    | MathmlTypes.QualCondition x => [x]
+    | MathmlTypes.QualDomainOfApp x => [x]
+    | MathmlTypes.QualMomentAbout x => [x]
+    | MathmlTypes.QualInterval (a, b) => [a, b]
+
+  fun searchNode (targetId : string) (root : MathmlTypes.node) : MathmlTypes.node option =
+    let
+      val maxD = #maxDepth MathmlLimits.defaults
+      fun go (d : int) (n : MathmlTypes.node) : MathmlTypes.node option =
+        if d > maxD then NONE
+        else if #id (MathmlTypes.attrsOf n) = SOME targetId then SOME n
+        else
+          let
+            fun firstOf [] = NONE
+              | firstOf (x :: xs) = case go (d + 1) x of SOME r => SOME r | NONE => firstOf xs
+            val sub =
+              case n of
+                MathmlTypes.Mrow {children, ...} => children
+              | MathmlTypes.Mfrac {num, den, ...} => [num, den]
+              | MathmlTypes.Msqrt {children, ...} => children
+              | MathmlTypes.Mroot {base, index, ...} => [base, index]
+              | MathmlTypes.Mstyle {children, ...} => children
+              | MathmlTypes.Merror {children, ...} => children
+              | MathmlTypes.Mpadded {children, ...} => children
+              | MathmlTypes.Mphantom {children, ...} => children
+              | MathmlTypes.Mfenced {children, ...} => children
+              | MathmlTypes.Menclose {children, ...} => children
+              | MathmlTypes.Msub {base, sub, ...} => [base, sub]
+              | MathmlTypes.Msup {base, sup, ...} => [base, sup]
+              | MathmlTypes.Msubsup {base, sub, sup, ...} => [base, sub, sup]
+              | MathmlTypes.Munder {base, under, ...} => [base, under]
+              | MathmlTypes.Mover {base, over, ...} => [base, over]
+              | MathmlTypes.Munderover {base, under, over, ...} => [base, under, over]
+              | MathmlTypes.Mmultiscripts {base, postScripts, preScripts, ...} =>
+                  let
+                    fun optL NONE = [] | optL (SOME x) = [x]
+                    fun flat ps = List.concat (List.map (fn (a, b) => optL a @ optL b) ps)
+                  in base :: flat postScripts @ flat preScripts end
+              | MathmlTypes.Mtable {rows, ...} =>
+                  List.concat (List.map (fn MathmlTypes.Mtr {cells, ...} =>
+                                            List.concat (List.map (fn MathmlTypes.Mtd {children, ...} => children) cells)
+                                          | MathmlTypes.Mlabeledtr {label = MathmlTypes.Mtd {children = lc, ...}, cells, ...} =>
+                                            lc @ List.concat (List.map (fn MathmlTypes.Mtd {children, ...} => children) cells)) rows)
+              | MathmlTypes.Mstack {children, ...} => children
+              | MathmlTypes.Mlongdiv {divisor, result, stackRows, ...} => divisor :: result :: stackRows
+              | MathmlTypes.Msgroup {children, ...} => children
+              | MathmlTypes.Msrow {children, ...} => children
+              | MathmlTypes.Mscarries {children, ...} => children
+              | MathmlTypes.Mscarry {children, ...} => children
+              | MathmlTypes.Maction {children, ...} => children
+              | MathmlTypes.Capply {operator = f, qualifiers, args, ...} =>
+                  f :: List.concat (List.map qualKids qualifiers) @ args
+              | MathmlTypes.Cbind {operator = f, bvars, qualifiers, body, ...} =>
+                  f :: List.concat (List.map bvarKids bvars) @ List.concat (List.map qualKids qualifiers) @ [body]
+              | MathmlTypes.Cerror {operator = f, args, ...} => f :: args
+              | MathmlTypes.Ccontainer {qualifiers, items, ...} =>
+                  List.concat (List.map qualKids qualifiers) @ items
+              | MathmlTypes.Semantics {body, ...} => [body]
+              | _ => []
+          in firstOf sub end
+    in go 0 root end
 
   fun findById (doc : MathmlTypes.document, id : string) : MathmlTypes.node option =
     let

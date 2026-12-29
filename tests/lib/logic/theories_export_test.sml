@@ -510,6 +510,8 @@ struct
       val () = check ("zModN 1 raises LogicError", raisesLogicError (fn () => Theories.zModN 1))
       val () = check ("zModN 0 raises LogicError", raisesLogicError (fn () => Theories.zModN 0))
       val () = check ("zModN ~4 raises LogicError", raisesLogicError (fn () => Theories.zModN ~4))
+      val () = check ("zModN 100000000 raises LogicError (OOM cap)",
+                      raisesLogicError (fn () => Theories.zModN 100000000))
     in
       ()
     end
@@ -856,6 +858,128 @@ struct
                           lhs = Mixfix.parseHoTermExn stOpts (stHs, "\\x : a. x"),
                           rhs = Mixfix.parseHoTermExn stOpts (stHs, "\\x : b. x")
                         }))
+
+      (* 4f. Audit regressions: Rocq identifier collisions, encodeIdent injectivity,
+             parseULabel overflow safety, linear satRupToRocq emission *)
+      fun parensBalanced (s : string) : bool =
+        let
+          val n = String.size s
+          fun go (i, d) =
+            if d < 0 then false
+            else if i >= n then d = 0
+            else
+              case String.sub (s, i) of
+                #"(" => go (i + 1, d + 1)
+              | #")" => go (i + 1, d - 1)
+              | _ => go (i + 1, d)
+        in
+          go (0, 0)
+        end
+
+      val vUnderscore =
+        ProofExport.birkhoffToRocq {
+          theoremName = "_", sign = s0, axioms = [], proof = UniversalAlgebra.BRefl x0
+        }
+      val () = check ("birkhoffToRocq mangles '_' theoremName",
+                      String.isSubstring "Theorem thm___ :" vUnderscore
+                      andalso not (String.isSubstring "Theorem _ :" vUnderscore))
+
+      val vSortCollide =
+        ProofExport.birkhoffToRocq {
+          theoremName = "sort_i", sign = s0, axioms = [], proof = UniversalAlgebra.BRefl x0
+        }
+      val () = check ("birkhoffToRocq mangles internal prefix 'sort_i'",
+                      String.isSubstring "Theorem thm_sort__i :" vSortCollide)
+
+      val vGoalKw =
+        ProofExport.birkhoffToRocq {
+          theoremName = "Goal", sign = s0, axioms = [], proof = UniversalAlgebra.BRefl x0
+        }
+      val () = check ("birkhoffToRocq mangles reserved keyword 'Goal'",
+                      String.isSubstring "Theorem thm_Goal :" vGoalKw)
+
+      val vSatCollide =
+        ProofExport.satRupToRocq {
+          theoremName = "x_1", cnf = smallUnsat, proof = smallRup
+        }
+      val () = check ("satRupToRocq mangles internal prefix 'x_1'",
+                      String.isSubstring "Theorem thm_x__1 :" vSatCollide
+                      andalso parensBalanced vSatCollide)
+
+      (* encodeIdent injectivity: "" vs "empty" variable names must remain distinct *)
+      val (sInj, fInj) = Signature.addSymbol (s0, {
+        name = "pair", argSorts = [i0, i0], resultSort = i0, props = [], syntax = NONE
+      })
+      val vEmptyName = Term.Var (Term.mkVar ("", i0))
+      val vNamedEmpty = Term.Var (Term.mkVar ("empty", i0))
+      val vInjScript =
+        ProofExport.birkhoffToRocq {
+          theoremName = "encode_inj",
+          sign = sInj,
+          axioms = [],
+          proof = UniversalAlgebra.BRefl (Term.App (fInj, [vEmptyName, vNamedEmpty]))
+        }
+      val () = check ("encodeIdent keeps '' and 'empty' distinct",
+                      String.isSubstring "v__e_s" vInjScript
+                      andalso String.isSubstring "v_empty_s" vInjScript)
+
+      (* parseULabel overflow safety on huge U-label *)
+      val hugeULabelPf =
+        Completion.OrderedChain {
+          lhs = Term.App (cMul, [cx, cy]),
+          rhs = Term.App (cMul, [cy, cx]),
+          steps = [
+            (Term.App (cMul, [cx, cy]),
+             "U99999999999999999999999999999", true, [],
+             Term.substFromList [(Term.mkVar ("x", cSort), cx), (Term.mkVar ("y", cSort), cy)],
+             Term.App (cMul, [cy, cx]))
+          ]
+        }
+      val () = check ("eqProofToRocq rejects huge U-label without Overflow",
+                      raisesLogicError (fn () =>
+                        ProofExport.eqProofToRocq {
+                          theoremName = "huge_u",
+                          sign = cs1,
+                          rules = [],
+                          unorientable = [cComm],
+                          proof = hugeULabelPf
+                        }))
+
+      (* satRupToRocq linear emission on 41-literal duplicate clause (both UnitClause and ConflictClause) + tautological lemma *)
+      val longSatCnf : Sat.cnf = {
+        numVars = 41,
+        clauses = Vector.fromList
+          (Vector.fromList (1 :: 2 :: 1 :: List.tabulate (38, fn i => i + 3))
+           :: (List.tabulate (39, fn i => Vector.fromList [~(i + 2)])
+               @ [Vector.fromList [~1, 41], Vector.fromList [~1, ~41]]))
+      }
+      val longSatRup =
+        case Sat.solveCdcl Sat.defaultBudget longSatCnf of
+          Sat.CdclUnsat pf => pf
+        | _ => raise Signature.LogicError "expected longSatCnf UNSAT"
+      val vSatLong =
+        ProofExport.satRupToRocq {
+          theoremName = "sat_long_clause_unsat",
+          cnf = longSatCnf,
+          proof = longSatRup
+        }
+      val () = check ("satRupToRocq handles 41-literal duplicate clause linearly",
+                      String.isSubstring "Theorem sat_long_clause_unsat" vSatLong
+                      andalso String.isSubstring "rune_or_elim_l" vSatLong
+                      andalso String.isSubstring "ru_l0" vSatLong
+                      andalso String.isSubstring "Qed." vSatLong
+                      andalso parensBalanced vSatLong)
+
+      val vSatTaut =
+        ProofExport.satRupToRocq {
+          theoremName = "sat_taut_lemma",
+          cnf = smallUnsat,
+          proof = {lemmas = [Vector.fromList [1, ~1], Vector.fromList [1], Vector.fromList []]}
+        }
+      val () = check ("satRupToRocq handles tautological lemma cleanly",
+                      String.isSubstring "Theorem sat_taut_lemma" vSatTaut
+                      andalso String.isSubstring "Qed." vSatTaut
+                      andalso parensBalanced vSatTaut)
     in
       ()
     end
@@ -958,6 +1082,26 @@ struct
                       String.isSubstring "digraph rewrite_proof" rewDot
                       andalso String.isSubstring "t0 -> t1" rewDot
                       andalso String.isSubstring "S @" rewDot)
+
+      (* 5e. Audit regressions: kripkeModelToDot duplicate valuations & folProofToDot negative ID *)
+      val dupValModel : Modal.kripke_model = {
+        worlds = [0],
+        relations = [],
+        valuation = [(0, ["p"]), (0, ["q", "p"])],
+        rootWorld = 0
+      }
+      val dupValDot = ProofExport.kripkeModelToDot dupValModel
+      val () = check ("kripkeModelToDot merges duplicate world valuation entries",
+                      String.isSubstring "{p, q}" dupValDot)
+
+      val negIdPf : Fol.refutation_proof = {
+        sign = fSign,
+        steps = Vector.fromList [{clause = {id = ~1, literals = []}, why = Fol.JInput "neg"}]
+      }
+      val negIdDot = ProofExport.folProofToDot (fSign, negIdPf)
+      val () = check ("folProofToDot renders negative clause ID with ASCII minus",
+                      String.isSubstring "cn1" negIdDot
+                      andalso String.isSubstring "C-1:" negIdDot)
     in
       ()
     end

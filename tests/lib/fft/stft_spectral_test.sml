@@ -435,12 +435,149 @@ struct
         andalso T.get (entSpike, []) < 1.0e~6)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. StftStream.synthesizer with center = true and hop > nFft div 2 *)
+      val sOptsHighHop : St.stft_opts = {
+        nFft = 8, hopLength = 6, winLength = NONE,
+        window = W.Hamming, windowSym = W.Periodic,
+        center = true, padMode = St.Reflect, onesided = true,
+        limits = E.defaultLimits
+      }
+      val iOptsHighHop : St.istft_opts = {
+        nFft = 8, hopLength = 6, winLength = NONE,
+        window = W.Hamming, windowSym = W.Periodic,
+        center = true, onesided = true,
+        length = NONE, nolaTol = 1.0e~12,
+        limits = E.defaultLimits
+      }
+      val sig40 = T.fromList D.f64 ([40], deterministicF64 (0w9401, 40))
+      val stHigh = St.stft sOptsHighHop sig40
+      val refIstft = St.istft iOptsHighHop stHigh
+      val nFramesHigh = List.nth (T.shape stHigh, 1)
+      val synHigh = St.StftStream.initSynthesizer iOptsHighHop
+      fun runSynChunks () =
+        let
+          fun lp (pos, acc) =
+            if pos >= nFramesHigh then List.rev acc
+            else
+              let
+                val take = Int.min (2, nFramesHigh - pos)
+                val blk = T.slice (stHigh, [T.All, T.Range {start = SOME pos, stop = SOME (pos + take), step = NONE}])
+                val out = St.StftStream.pushSynthesize synHigh blk
+              in
+                lp (pos + take, out :: acc)
+              end
+          val parts = lp (0, [])
+          val tail = St.StftStream.flushSynthesize synHigh
+        in
+          T.concat {axis = 0} (parts @ [tail])
+        end
+      val streamHigh1 = runSynChunks ()
+      val streamHigh2 = runSynChunks ()
+
+      (* 2. Limits checks on StftStream, cqtFrequencies, delta, and groupDelay *)
+      val tightLim : E.limits = {
+        maxElements = IntInf.fromInt 128,
+        maxPlanBytes = IntInf.fromInt 1024,
+        maxRank = 4,
+        maxNufftGrid = IntInf.fromInt 128,
+        maxSegments = 16,
+        maxWaveletLevel = 4
+      }
+
+      (* 3. Griffin-Lim scale-invariance & convergence on tiny-amplitude (1e-25) tone *)
+      val sOptsGl : St.stft_opts = {
+        nFft = 64, hopLength = 16, winLength = NONE,
+        window = W.Hann, windowSym = W.Periodic,
+        center = true, padMode = St.Reflect, onesided = true,
+        limits = E.defaultLimits
+      }
+      val unitTone = T.tabulate D.f64 ([512], fn [i] =>
+        Math.sin (twoPi * 32.0 * Real.fromInt i / 256.0) | _ => 0.0)
+      val tinyTone = T.mul (T.scalar D.f64 1.0e~25, unitTone)
+      val unitMag = St.spectrogram {stft = sOptsGl, mode = St.Magnitude} unitTone
+      val tinyMag = St.spectrogram {stft = sOptsGl, mode = St.Magnitude} tinyTone
+      val glOpts : St.griffin_lim_opts = {
+        stft = sOptsGl, nIter = 80, momentum = 0.99,
+        seed = SOME 0w42, length = SOME 512, nolaTol = 1.0e~12
+      }
+      val unitGl = St.griffinLim glOpts unitMag
+      val tinyGl = St.griffinLim glOpts tinyMag
+      val tinyGlMag = St.spectrogram {stft = sOptsGl, mode = St.Magnitude} tinyGl
+      fun frobNorm t = T.get (T.norm {kind = T.NormFrobenius, axes = NONE, keepdims = false} t, [])
+      val tinyGlRelErr = frobNorm (T.sub (tinyGlMag, tinyMag)) / frobNorm tinyMag
+      val tinyGlHomogOk =
+        T.allClose {rtol = 1.0e~10, atol = 1.0e~36, equalNan = false}
+          (tinyGl, T.mul (T.scalar D.f64 1.0e~25, unitGl))
+
+      (* 4. Spectral.groupDelay scale invariance at 1e-200 and 1e200 *)
+      val bTiny = T.fromList D.f64 ([5], [1.0e~200, 2.0e~200, 4.0e~200, 2.0e~200, 1.0e~200])
+      val aTiny = T.fromList D.f64 ([1], [1.0e~200])
+      val gdTiny = Sp.groupDelay {b = bTiny, a = aTiny, freqs = NONE, nFreqs = 8, whole = false, fs = twoPi}
+      val bHuge = T.fromList D.f64 ([5], [1.0e200, 2.0e200, 4.0e200, 2.0e200, 1.0e200])
+      val aHuge = T.fromList D.f64 ([1], [1.0e200])
+      val gdHuge = Sp.groupDelay {b = bHuge, a = aHuge, freqs = NONE, nFreqs = 8, whole = false, fs = twoPi}
+
+      (* 5. Spectral.unwrap large-angle Real.rem stability *)
+      val bigWrap = T.fromList D.f64 ([3], [0.0, 1000000.0 * twoPi + 0.25, 1000000.0 * twoPi + 0.5])
+      val bigUnwrap = Sp.unwrap {discont = NONE, period = twoPi, axis = ~1} bigWrap
+
+      (* 6. Spectral.multitaperPsd F-test scale invariance on tiny-amplitude (1e-200) tone *)
+      val fs = 256.0
+      val tinyMtSig = T.tabulate D.f64 ([256], fn [i] =>
+        1.0e~200 * (Math.cos (twoPi * 32.0 * Real.fromInt i / fs)
+                    + 0.02 * Math.sin (twoPi * 7.0 * Real.fromInt i / fs)) | _ => 0.0)
+      val mtTiny = Sp.multitaperPsd {
+        fs = fs, nw = 3.5, kmax = SOME 5, nfft = SOME 256,
+        detrend = Sp.DetrendConstant, onesided = true,
+        scaling = Sp.Density, weighting = Sp.MtAdaptive,
+        computeFTest = true, axis = ~1, limits = E.defaultLimits
+      } tinyMtSig
+      val mtTinyPeakF =
+        case #fTest mtTiny of
+          SOME ft => T.get (ft, [32]) > 20.0
+        | NONE => false
+    in
+      check ("StftStream synthesizer center=true hop>nFft/2 exact parity with istft & reset",
+        T.shape streamHigh1 = T.shape refIstft
+        andalso T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (streamHigh1, refIstft)
+        andalso T.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (streamHigh2, refIstft));
+      expectFftErr ("StftStream.initAnalyzer enforces limits on ringCap", E.LimitExceeded,
+        fn () => St.StftStream.initAnalyzer {
+          nFft = 8, hopLength = 10000, winLength = NONE,
+          window = W.Hann, windowSym = W.Periodic,
+          center = true, padMode = St.Zero, onesided = true,
+          limits = tightLim
+        });
+      expectFftErr ("cqtFrequencies enforces limits on nBins", E.LimitExceeded,
+        fn () => St.cqtFrequencies {
+          fs = 4096.0, hopLength = 64, fmin = 32.0, nBins = 500,
+          binsPerOctave = 12, filterScale = 1.0, gamma = 0.0,
+          window = W.Hann, norm = true, limits = tightLim
+        });
+      expectFftErr ("delta rejects order whose factorial overflows", E.InvalidArgument,
+        fn () => St.delta {width = 401, order = 200, axis = ~1} (T.ones D.f64 [10]));
+      check ("Griffin-Lim scale-invariant & reconstructs tiny-amplitude (1e-25) tone",
+        tinyGlHomogOk andalso tinyGlRelErr < 0.08);
+      check ("groupDelay scale-invariant at 1e-200 and 1e200",
+        T.allClose {rtol = 1.0e~9, atol = 1.0e~9, equalNan = false} (#delay gdTiny, T.full D.f64 ([8], 2.0))
+        andalso T.allClose {rtol = 1.0e~9, atol = 1.0e~9, equalNan = false} (#delay gdHuge, T.full D.f64 ([8], 2.0)));
+      expectFftErr ("groupDelay enforces defaultLimits on huge nFreqs", E.LimitExceeded,
+        fn () => Sp.groupDelay {b = bTiny, a = aTiny, freqs = NONE, nFreqs = 200000000, whole = false, fs = twoPi});
+      check ("unwrap handles large phase shifts accurately",
+        approx (1.0e~8, T.get (bigUnwrap, [1]), 0.25)
+        andalso approx (1.0e~8, T.get (bigUnwrap, [2]), 0.5));
+      check ("multitaperPsd F-test scale-invariant on 1e-200 tone", mtTinyPeakF)
+    end
+
   val tests =
     Test.describe "fft/stft-spectral"
       [Test.it "stft-istft-stream-griffinlim-reassigned" (wrapDiag testStftAndStream),
        Test.it "cqt-vqt-icqt-mel-mfcc-delta" (wrapDiag testCqtAndMelMfcc),
        Test.it "periodogram-welch-csd-coherence-multitaper-ls" (wrapDiag testSpectralEstimation),
-       Test.it "hilbert-cepstrum-unwrap-resample-descriptors" (wrapDiag testAnalyticCepstrumResampleDescriptors)]
+       Test.it "hilbert-cepstrum-unwrap-resample-descriptors" (wrapDiag testAnalyticCepstrumResampleDescriptors),
+       Test.it "audit-regressions" (wrapDiag testAuditRegressions)]
 end
 
 structure FftStftSpectralTestsMain =

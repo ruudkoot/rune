@@ -42,7 +42,22 @@ struct
       check ("suffix empty line not duplicated",M.lineCount (M.editBounded
         {document=M.make "a\nb\n",start=1,stop=1,text="\n",maxLines=4})=4);
       check ("edit may reduce an existing index to its bound",M.lineCount (M.editBounded
-        {document=M.make "a\nb\n",start=1,stop=4,text="",maxLines=1})=1)
+        {document=M.make "a\nb\n",start=1,stop=4,text="",maxLines=1})=1);
+      let
+        val crlfSplit=M.edit (M.make "\r\n",1,1,"x")
+        val emoji=M.make "hi \240\159\152\128!\r\nnext"
+        val emojiEdited=M.edit (emoji,3,7,"ok")
+      in
+        check ("insert inside CRLF splits into 3 lines",M.text crlfSplit="\rx\n" andalso M.lineCount crlfSplit=3);
+        check ("U+1F600 emoji UTF-8=4, UTF-16=2, UTF-32=1",
+          M.offset (emoji,P.Utf8,pos (0,7))=SOME 7
+          andalso M.offset (emoji,P.Utf16,pos (0,5))=SOME 7
+          andalso M.offset (emoji,P.Utf32,pos (0,4))=SOME 7
+          andalso M.offset (emoji,P.Utf16,pos (0,4))=NONE);
+        check ("editing emoji updates UTF-16 positions cleanly",
+          M.position (emojiEdited,P.Utf16,5)=SOME (pos (0,5))
+          andalso M.offset (emojiEdited,P.Utf16,pos (1,4))=SOME 12)
+      end
     end
   fun sparse () =
     let val text=String.concat (List.tabulate (500,fn _ => "a\240\144\144\128"))

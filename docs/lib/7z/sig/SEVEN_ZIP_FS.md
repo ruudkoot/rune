@@ -198,7 +198,7 @@ val extractToDir : extract_options -> {archive : SevenZip.archive, destDir : str
 val extractFileToDir : extract_options -> {path : string, destDir : string} -> extract_report
 ```
 
-`extractFileToDir opts {path, destDir}` opens `path` (or `.7z.001`), extracts safely to `destDir`, and closes cleanly.
+`extractFileToDir opts {path, destDir}` opens `path` (or split .7z.001 volumes), extracts safely to `destDir`, and closes cleanly.
 
 | Field | Type | Description |
 | --- | --- | --- |

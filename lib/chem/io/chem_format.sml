@@ -33,26 +33,36 @@ struct
 
   fun lower (s : string) : string = Ascii.toLower s
 
-  fun stripTrailingCr (s : string) : string =
-    let val n = String.size s
-    in
-      if n > 0 andalso String.sub (s, n - 1) = #"\r" then
-        String.substring (s, 0, n - 1)
-      else s
-    end
+  fun stripUtf8Bom (s : string) : string =
+    if String.size s >= 3
+       andalso Char.ord (String.sub (s, 0)) = 239
+       andalso Char.ord (String.sub (s, 1)) = 187
+       andalso Char.ord (String.sub (s, 2)) = 191
+    then String.substring (s, 3, String.size s - 3)
+    else s
 
-  fun splitLines (s : string) : string list =
+  fun splitLines (s0 : string) : string list =
     let
+      val s = stripUtf8Bom s0
       val n = String.size s
       fun go (i, start, acc) =
         if i >= n then
           if start >= n then List.rev acc
-          else List.rev (stripTrailingCr (String.substring (s, start, n - start)) :: acc)
-        else if String.sub (s, i) = #"\n" then
-          let val line = stripTrailingCr (String.substring (s, start, i - start))
-          in go (i + 1, i + 1, line :: acc)
+          else List.rev (String.substring (s, start, n - start) :: acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            if c = #"\n" then
+              go (i + 1, i + 1, String.substring (s, start, i - start) :: acc)
+            else if c = #"\r" then
+              let
+                val line = String.substring (s, start, i - start)
+                val nextI = if i + 1 < n andalso String.sub (s, i + 1) = #"\n" then i + 2 else i + 1
+              in
+                go (nextI, nextI, line :: acc)
+              end
+            else go (i + 1, start, acc)
           end
-        else go (i + 1, start, acc)
     in
       go (0, 0, [])
     end
@@ -81,7 +91,7 @@ struct
   fun fmtFixed (dec : int) (x : real) : string =
     let
       val y = if not (Real.isFinite x) then 0.0
-              else if Real.abs x < 0.5e~12 then 0.0
+              else if Real.abs x < 0.5 * Math.pow (10.0, Real.fromInt (~dec)) then 0.0
               else x
     in
       smlMinusToAscii (Real.fmt (StringCvt.FIX (SOME dec)) y)
@@ -240,23 +250,98 @@ struct
   fun parseAsciiInt (s : string) : int option =
     let
       val t = trim s
-      val clean =
-        if String.size t > 0 andalso String.sub (t, 0) = #"-" then
-          "~" ^ String.extract (t, 1, NONE)
-        else t
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun allDigs i =
+        if i >= n then true
+        else isDig (String.sub (t, i)) andalso allDigs (i + 1)
     in
-      Int.fromString clean
+      if n = 0 then NONE
+      else
+        let
+          val c0 = String.sub (t, 0)
+          val (isNeg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+        in
+          if start >= n orelse not (allDigs start) then NONE
+          else
+            let
+              val digits = if start = 0 then t else String.substring (t, start, n - start)
+              val clean = if isNeg then "~" ^ digits else digits
+            in
+              (Int.fromString clean) handle Overflow => NONE
+            end
+        end
     end
 
   fun parseAsciiReal (s : string) : real option =
     let
       val t = trim s
-      val clean =
-        String.map (fn c => if c = #"-" then #"~" else c) t
+      val n = String.size t
+      fun isDig c = c >= #"0" andalso c <= #"9"
+      fun scanDigs i = if i < n andalso isDig (String.sub (t, i)) then scanDigs (i + 1) else i
+      val i0 =
+        if n > 0 andalso (String.sub (t, 0) = #"+" orelse String.sub (t, 0) = #"-") then 1
+        else 0
+      val i1 = scanDigs i0
+      val hasInt = i1 > i0
+      val (hasDot, dotPos, i2, hasFrac) =
+        if i1 < n andalso String.sub (t, i1) = #"." then
+          let val j = scanDigs (i1 + 1)
+          in (true, i1, j, j > i1 + 1)
+          end
+        else (false, ~1, i1, false)
+      val (valid, expPos) =
+        if not (hasInt orelse hasFrac) then (false, ~1)
+        else if i2 = n then (true, ~1)
+        else
+          let val ec = String.sub (t, i2)
+          in
+            if ec <> #"e" andalso ec <> #"E" andalso ec <> #"d" andalso ec <> #"D" then (false, ~1)
+            else
+              let
+                val e0 = i2 + 1
+                val e1 =
+                  if e0 < n andalso (String.sub (t, e0) = #"+" orelse String.sub (t, e0) = #"-") then
+                    e0 + 1
+                  else e0
+                val e2 = scanDigs e1
+              in
+                (e2 > e1 andalso e2 = n, i2)
+              end
+          end
     in
-      case Real.fromString clean of
-        SOME r => if Real.isFinite r then SOME r else NONE
-      | NONE => NONE
+      if not valid then NONE
+      else
+        let
+          val buf = CharBuf.new (n + 2)
+          fun emit i =
+            if i >= n then ()
+            else
+              let val c = String.sub (t, i)
+              in
+                if i = 0 andalso c = #"+" then emit (i + 1)
+                else if i = 0 andalso c = #"-" then (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else if hasDot andalso not hasFrac andalso i = dotPos then
+                  (CharBuf.pushChar (buf, #"."); CharBuf.pushChar (buf, #"0"); emit (i + 1))
+                else if i = expPos then
+                  (CharBuf.pushChar (buf, #"e"); emit (i + 1))
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"+" then
+                  emit (i + 1)
+                else if expPos >= 0 andalso i = expPos + 1 andalso c = #"-" then
+                  (CharBuf.pushChar (buf, #"~"); emit (i + 1))
+                else
+                  (CharBuf.pushChar (buf, c); emit (i + 1))
+              end
+          val () = emit 0
+        in
+          (case Real.fromString (CharBuf.toString buf) of
+             SOME r => if Real.isFinite r then SOME r else NONE
+           | NONE => NONE)
+          handle Overflow => NONE
+        end
     end
 
   fun looksLikeCube (ls : string list) : bool =
@@ -345,8 +430,10 @@ struct
 
   fun looksLikeSdf (content : string) : bool =
     String.isSubstring "\n$$$$" content orelse
+    String.isSubstring "\r$$$$" content orelse
     String.isPrefix "$$$$" (trim content) orelse
-    (String.isSubstring "M  END" content andalso String.isSubstring "> <" content)
+    (String.isSubstring "M  END" content
+     andalso (String.isSubstring "> <" content orelse String.isSubstring ">  <" content))
 
   fun looksLikeSelfies (s : string) : bool =
     let
@@ -384,7 +471,8 @@ struct
 
   fun detectFormat {filename : string option, content : string} : format option =
     let
-      val t = trim content
+      val contentNoBom = stripUtf8Bom content
+      val t = trim contentNoBom
       val fileFmt =
         case filename of
           SOME p => formatFromFilename p
@@ -393,7 +481,7 @@ struct
       if t = "" then fileFmt
       else
         let
-          val ls = splitLines content
+          val ls = splitLines contentNoBom
           val lt = lower t
           val hasCifTags =
             String.isSubstring "_cell_length_" lt orelse
@@ -401,11 +489,12 @@ struct
             String.isSubstring "_symmetry_" lt orelse
             String.isSubstring "_space_group_" lt orelse
             String.isPrefix "data_" lt orelse
-            String.isSubstring "\ndata_" lt
+            String.isSubstring "\ndata_" lt orelse
+            String.isSubstring "\rdata_" lt
         in
           if String.isPrefix "InChI=1S/" t orelse String.isPrefix "InChI=1/" t then
             SOME Inchi
-          else if String.isSubstring "@<TRIPOS>MOLECULE" content then
+          else if String.isSubstring "@<TRIPOS>MOLECULE" contentNoBom then
             SOME Mol2
           else if String.isPrefix "<" t andalso
                   (String.isSubstring "<molecule" lt orelse String.isSubstring "<cml" lt) then
@@ -414,28 +503,28 @@ struct
                   (String.isSubstring "\"commonchem\"" lt orelse
                    (String.isSubstring "\"molecules\"" lt andalso String.isSubstring "\"atoms\"" lt)) then
             SOME CommonChemJson
-          else if String.isSubstring "[Molden Format]" content orelse
+          else if String.isSubstring "[Molden Format]" contentNoBom orelse
                   String.isSubstring "[molden format]" lt then
             SOME Molden
-          else if String.isSubstring "O   R   C   A" content orelse
-                  String.isSubstring "ORCA TERMINATED NORMALLY" content then
+          else if String.isSubstring "O   R   C   A" contentNoBom orelse
+                  String.isSubstring "ORCA TERMINATED NORMALLY" contentNoBom then
             SOME OrcaLog
-          else if String.isSubstring "Entering Gaussian System" content orelse
-                  String.isSubstring "Normal termination of Gaussian" content orelse
-                  String.isSubstring "SCF Done:" content then
+          else if String.isSubstring "Entering Gaussian System" contentNoBom orelse
+                  String.isSubstring "Normal termination of Gaussian" contentNoBom orelse
+                  String.isSubstring "SCF Done:" contentNoBom then
             SOME GaussianLog
-          else if String.isSubstring "Psi4:" content orelse
-                  String.isSubstring "Psi4 exiting successfully" content orelse
-                  String.isSubstring "@DF-RHF Final Energy:" content orelse
-                  String.isSubstring "@RHF Final Energy:" content then
+          else if String.isSubstring "Psi4:" contentNoBom orelse
+                  String.isSubstring "Psi4 exiting successfully" contentNoBom orelse
+                  String.isSubstring "@DF-RHF Final Energy:" contentNoBom orelse
+                  String.isSubstring "@RHF Final Energy:" contentNoBom then
             SOME Psi4Log
-          else if looksLikeSdf content then
+          else if looksLikeSdf contentNoBom then
             SOME Sdf
-          else if String.isSubstring "M  V30 BEGIN CTAB" content orelse
-                  (String.isSubstring "V3000" content andalso String.isSubstring "M  END" content) then
+          else if String.isSubstring "M  V30 BEGIN CTAB" contentNoBom orelse
+                  (String.isSubstring "V3000" contentNoBom andalso String.isSubstring "M  END" contentNoBom) then
             SOME MolV3000
-          else if String.isSubstring "V2000" content orelse
-                  (String.isSubstring "M  END" content andalso List.length ls >= 4) then
+          else if String.isSubstring "V2000" contentNoBom orelse
+                  (String.isSubstring "M  END" contentNoBom andalso List.length ls >= 4) then
             SOME MolV2000
           else if hasCifTags then
             if String.isSubstring "_atom_site." lt orelse
@@ -489,6 +578,7 @@ struct
 
   fun decompressBytes (lim : ChemLimits.limits) (bytes : Word8Vector.vector) : Word8Vector.vector =
     let
+      val () = ChemLimits.validate lim
       val rawLen = IntInf.fromInt (Word8Vector.length bytes)
       val () =
         if IntInf.> (rawLen, #maxInputBytes lim) then
@@ -538,47 +628,93 @@ struct
 
   (* ---- Molecule Conversion Helpers ---- *)
 
+  fun parseBioCharge (s : string) : int =
+    let val t = trim s
+    in
+      if t = "" then 0
+      else if t = "+" then 1
+      else if t = "-" then ~1
+      else
+        let val n = String.size t
+        in
+          if n >= 2 andalso (String.sub (t, n - 1) = #"+" orelse String.sub (t, n - 1) = #"-") then
+            (case parseAsciiInt (String.substring (t, 0, n - 1)) of
+               SOME mag =>
+                 if mag >= 0 then (if String.sub (t, n - 1) = #"-" then ~mag else mag)
+                 else 0
+             | NONE => 0)
+          else Option.getOpt (parseAsciiInt t, 0)
+        end
+    end
+
   fun bioToChemMol (lim : ChemLimits.limits) (st : ChemBio.structure_bio) : ChemMol.t =
     if Vector.length (#models st) = 0 then
       ChemMol.withTitle (ChemMol.empty, #title st)
     else
       let
         val m0 = Vector.sub (#models st, 0)
-        val seen = ref ([] : (string * int * string * string) list)
-        val chosenAtomsRev = ref ([] : ChemBio.bio_atom list)
-        val totalCnt = ref 0
-
-        (* Keep unique (chain, seqId, iCode, atomName) selecting blank or "A" altLoc first *)
+        val chosenByKey : ChemBio.bio_atom StringMap.map ref = ref StringMap.empty
         val () =
           Vector.app (fn ch =>
             Vector.app (fn res =>
               Vector.app (fn at =>
                 let
+                  val nm = trim (#name at)
                   val al = trim (#altLoc at)
                 in
-                  if al = "" orelse al = "A" orelse
-                     not (List.exists (fn (cid, sid, ic, anm) =>
-                       cid = #id ch andalso sid = #seqId res andalso ic = #iCode res andalso anm = trim (#name at))
-                       (!seen))
-                  then
+                  if nm = "" then ()
+                  else
+                    let
+                      val key = #id ch ^ "\000" ^ Int.toString (#seqId res) ^ "\000" ^ #iCode res ^ "\000" ^ nm
+                    in
+                      case StringMap.find (!chosenByKey, key) of
+                        NONE => chosenByKey := StringMap.insert (!chosenByKey, key, at)
+                      | SOME prev =>
+                          let val prevAl = trim (#altLoc prev)
+                          in
+                            if (prevAl <> "" andalso prevAl <> "A") andalso (al = "" orelse al = "A") then
+                              chosenByKey := StringMap.insert (!chosenByKey, key, at)
+                            else ()
+                          end
+                    end
+                end) (#atoms res)) (#residues ch)) (#chains m0)
+
+        val emittedKeys : unit StringMap.map ref = ref StringMap.empty
+        val chosenAtomsRev = ref ([] : ChemBio.bio_atom list)
+        val totalCnt = ref 0
+        val () =
+          Vector.app (fn ch =>
+            Vector.app (fn res =>
+              Vector.app (fn at =>
+                let
+                  val nm = trim (#name at)
+                  fun pushChosen atom =
                     (totalCnt := !totalCnt + 1;
                      if !totalCnt > #maxAtoms lim then
                        ChemError.fail (ChemError.LimitExceeded, "FMT-BIO-ATOMS",
                          "macromolecular atom count exceeds maxAtoms")
                      else ();
-                     seen := (#id ch, #seqId res, #iCode res, trim (#name at)) :: !seen;
-                     chosenAtomsRev := at :: !chosenAtomsRev)
-                  else ()
+                     chosenAtomsRev := atom :: !chosenAtomsRev)
+                in
+                  if nm = "" then pushChosen at
+                  else
+                    let
+                      val key = #id ch ^ "\000" ^ Int.toString (#seqId res) ^ "\000" ^ #iCode res ^ "\000" ^ nm
+                    in
+                      if StringMap.member (!emittedKeys, key) then ()
+                      else
+                        case StringMap.find (!chosenByKey, key) of
+                          SOME chosen =>
+                            (emittedKeys := StringMap.insert (!emittedKeys, key, ());
+                             pushChosen chosen)
+                        | NONE => ()
+                    end
                 end) (#atoms res)) (#residues ch)) (#chains m0)
 
         val chosenAtoms = List.rev (!chosenAtomsRev)
         val bld = ChemMol.Builder.new ()
         val () = ChemMol.Builder.setTitle (bld, if #title st <> "" then #title st else #id st)
-        val serialMap = ref ([] : (int * int) list)
-        fun lookupSerial s =
-          case List.find (fn (k, _) => k = s) (!serialMap) of
-            SOME (_, v) => SOME v
-          | NONE => NONE
+        val serialMap : int IntMap.map ref = ref IntMap.empty
         val coordsRev = ref ([] : Geom3d.point3 list)
         val () =
           List.app (fn at =>
@@ -592,7 +728,7 @@ struct
                   | NONE => 0
               val did = ChemMol.Builder.addAtom (bld, {
                 atomicNum = zNum,
-                formalCharge = 0,
+                formalCharge = parseBioCharge (#charge at),
                 isotope = NONE,
                 explicitH = 0,
                 implicitH = 0,
@@ -605,7 +741,7 @@ struct
                 props = [("pdb_atom_name", #name at)]
               })
             in
-              serialMap := (#serial at, did) :: !serialMap;
+              serialMap := IntMap.insert (!serialMap, #serial at, did);
               coordsRev := #pos at :: !coordsRev
             end) chosenAtoms
         val () =
@@ -617,19 +753,23 @@ struct
             })
           else ()
         val conectAdded = ref 0
-        val bondPairs = ref ([] : (int * int) list)
+        val bondPairs : unit StringMap.map ref = ref StringMap.empty
         val () =
           List.app (fn (s1, s2) =>
-            case (lookupSerial s1, lookupSerial s2) of
+            case (IntMap.find (!serialMap, s1), IntMap.find (!serialMap, s2)) of
               (SOME d1, SOME d2) =>
                 if d1 <> d2 then
                   let
                     val u = Int.min (d1, d2)
                     val v = Int.max (d1, d2)
+                    val bKey = Int.toString u ^ ":" ^ Int.toString v
                   in
-                    if List.exists (fn (a, b) => a = u andalso b = v) (!bondPairs) then ()
+                    if StringMap.member (!bondPairs, bKey) then ()
+                    else if !conectAdded >= #maxBonds lim then
+                      ChemError.fail (ChemError.LimitExceeded, "FMT-BIO-BONDS",
+                        "macromolecular CONECT count exceeds maxBonds")
                     else
-                      (bondPairs := (u, v) :: !bondPairs;
+                      (bondPairs := StringMap.insert (!bondPairs, bKey, ());
                        conectAdded := !conectAdded + 1;
                        ignore (ChemMol.Builder.addBond (bld, {
                          src = u,
@@ -716,13 +856,14 @@ struct
 
   (* ---- Molecule Read & Write Dispatch ---- *)
 
-  fun readMol (lim : ChemLimits.limits) {filename : string option, content : string} : ChemMol.t =
+  fun readMolText (lim : ChemLimits.limits, filename : string option, text : string) : ChemMol.t =
     let
-      val text = decompressIfNeeded lim content
+      val () = ChemLimits.validate lim
+      val maxTextBytes = IntInf.max (#maxInputBytes lim, #maxDecompressedBytes lim)
       val () =
-        if IntInf.> (IntInf.fromInt (String.size text), #maxInputBytes lim) then
+        if IntInf.> (IntInf.fromInt (String.size text), maxTextBytes) then
           ChemError.fail (ChemError.LimitExceeded, "FMT-INPUT-LIMIT",
-            "input byte length exceeds maxInputBytes")
+            "input byte length exceeds limit")
         else ()
       val bohrToAng = ChemQuantum.bohrToAng
     in
@@ -730,10 +871,10 @@ struct
         NONE =>
           ChemError.fail (ChemError.Format, "FMT-DETECT",
             "unable to detect chemical file format")
-      | SOME Smiles => ChemSmiles.parseWith lim (trim text)
-      | SOME CxSmiles => checkMolLimits (lim, ChemSmiles.parseCxSmiles (trim text))
-      | SOME Selfies => checkMolLimits (lim, ChemSmiles.fromSelfies (trim text))
-      | SOME Inchi => checkMolLimits (lim, ChemInchi.parse (trim text))
+      | SOME Smiles => ChemSmiles.parseWith lim (trim (stripUtf8Bom text))
+      | SOME CxSmiles => checkMolLimits (lim, ChemSmiles.parseCxSmiles (trim (stripUtf8Bom text)))
+      | SOME Selfies => checkMolLimits (lim, ChemSmiles.fromSelfies (trim (stripUtf8Bom text)))
+      | SOME Inchi => checkMolLimits (lim, ChemInchi.parse (trim (stripUtf8Bom text)))
       | SOME MolV2000 => ChemMolFile.parseMolWith lim text
       | SOME MolV3000 => ChemMolFile.parseMolWith lim text
       | SOME Sdf =>
@@ -776,14 +917,22 @@ struct
           end
     end
 
+  fun readMol (lim : ChemLimits.limits) {filename : string option, content : string} : ChemMol.t =
+    let
+      val text = decompressIfNeeded lim content
+    in
+      readMolText (lim, filename, text)
+    end
+
   fun readMolFile (lim : ChemLimits.limits) (path : string) : ChemMol.t =
     let
+      val () = ChemLimits.validate lim
       val raw = FileIo.readBytesBounded (#maxInputBytes lim, path)
         handle ex => mapCompressError ex
       val decomp = decompressBytes lim raw
       val text = Byte.bytesToString decomp
     in
-      readMol lim {filename = SOME path, content = text}
+      readMolText (lim, SOME path, text)
     end
 
   fun molToBio (mol : ChemMol.t) : ChemBio.structure_bio =
@@ -958,14 +1107,17 @@ struct
       val text = writeMol fmt mol
       val raw = Byte.stringToBytes text
       val lp = lower path
-      val payload =
-        if String.isSuffix ".gz" lp then Gzip.compress Deflate.Default raw
-        else if String.isSuffix ".bz2" lp then Bzip2.compress Bzip2.defaultBlockSize raw
-        else if String.isSuffix ".xz" lp then Xz.compress Xz.defaultEncodeOptions raw
-        else if String.isSuffix ".zst" lp then Zstd.compress Deflate.Default raw
-        else raw
     in
-      FileIo.writeBytesAtomic (path, payload)
+      (let
+         val payload =
+           if String.isSuffix ".gz" lp then Gzip.compress Deflate.Default raw
+           else if String.isSuffix ".bz2" lp then Bzip2.compress Bzip2.defaultBlockSize raw
+           else if String.isSuffix ".xz" lp then Xz.compress Xz.defaultEncodeOptions raw
+           else if String.isSuffix ".zst" lp then Zstd.compress Deflate.Default raw
+           else raw
+       in
+         FileIo.writeBytesAtomic (path, payload)
+       end)
       handle ex => mapCompressError ex
     end
 

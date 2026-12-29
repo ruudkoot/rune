@@ -65,6 +65,16 @@ struct
       val segStart = G.segmentStart
       val segEnd = G.segmentEnd
 
+      fun isFiniteOp (opv : PdfContent.op_code) : bool =
+        case opv of
+          PdfContent.MoveTo (x, y) => Real.isFinite x andalso Real.isFinite y
+        | PdfContent.LineTo (x, y) => Real.isFinite x andalso Real.isFinite y
+        | PdfContent.CurveTo (x1, y1, x2, y2, x3, y3) =>
+            Real.isFinite x1 andalso Real.isFinite y1
+            andalso Real.isFinite x2 andalso Real.isFinite y2
+            andalso Real.isFinite x3 andalso Real.isFinite y3
+        | _ => true
+
       fun oneContour (segs : G.segment list) : PdfContent.op_code list =
         let
           val valid = List.filter isFiniteSeg segs
@@ -74,12 +84,17 @@ struct
           | first :: _ =>
               let
                 val baseOps = PdfContent.fromGeom2dSegments valid
-                val startPt = segStart first
-                val endPt = segEnd (List.last valid)
               in
-                if closeClosed andalso G.dist (startPt, endPt) <= 1.0e~6 then
-                  baseOps @ [PdfContent.ClosePath]
-                else baseOps
+                if not (List.all isFiniteOp baseOps) then []
+                else
+                  let
+                    val startPt = segStart first
+                    val endPt = segEnd (List.last valid)
+                  in
+                    if closeClosed andalso G.dist (startPt, endPt) <= 1.0e~6 then
+                      baseOps @ [PdfContent.ClosePath]
+                    else baseOps
+                  end
               end
         end
     in
@@ -88,18 +103,27 @@ struct
 
   val sortGradientStops = Draw.sortGradientStops
 
-  (* Ensure sorted stops cover [0.0, 1.0] *)
+  (* Ensure sorted stops cover [0.0, 1.0] and snap near-boundary offsets *)
   fun normalizeStops (pairs : (real * Color.t) list) : (real * Color.t) list =
-    case pairs of
-      [] => []
-    | (o0, c0) :: _ =>
-        let
-          val withStart = if o0 > 1.0e~9 then (0.0, c0) :: pairs else pairs
-          val (oLast, cLast) = List.last withStart
-          val withEnd = if oLast < 1.0 - 1.0e~9 then withStart @ [(1.0, cLast)] else withStart
-        in
-          withEnd
-        end
+    let
+      val eps = 1.0e~5
+      val snapped =
+        List.map (fn (o', c) =>
+          if o' <= eps then (0.0, c)
+          else if o' >= 1.0 - eps then (1.0, c)
+          else (o', c)) pairs
+    in
+      case snapped of
+        [] => []
+      | (o0, c0) :: _ =>
+          let
+            val withStart = if o0 > eps then (0.0, c0) :: snapped else snapped
+            val (oLast, cLast) = List.last withStart
+            val withEnd = if oLast < 1.0 - eps then withStart @ [(1.0, cLast)] else withStart
+          in
+            withEnd
+          end
+    end
 
   fun blendModePdfName (bm : Draw.blend_mode) : string =
     case bm of
@@ -124,7 +148,9 @@ struct
           end) (String.explode raw)
       val s = String.implode chars
     in
-      if String.size s = 0 then "RuneFont" else s
+      if String.size s = 0 then "RuneFont"
+      else if String.size s > 120 then String.substring (s, 0, 120)
+      else s
     end
 
   fun fontFingerprint (font : OpenType.font) : string =
@@ -156,7 +182,14 @@ struct
     end
 
   fun scale1000 (upem : int, v : int) : int =
-    Real.round (Real.fromInt v * 1000.0 / Real.fromInt (Int.max (1, upem)))
+    let
+      val scaled = Real.fromInt v * 1000.0 / Real.fromInt (Int.max (1, upem))
+    in
+      if not (Real.isFinite scaled) then 0
+      else if scaled >= 1000000.0 then 1000000
+      else if scaled <= ~1000000.0 then ~1000000
+      else Real.round scaled
+    end
 
   fun subsetTag (psName : string, retainedGids : int vector) : string =
     let
@@ -280,9 +313,10 @@ struct
         rawData = toUnicodeComp
       }
 
+      val italicAngle = if Real.isFinite (#italicAngle m) then #italicAngle m else 0.0
       val flags =
         let val f0 = 4 (* Symbolic *)
-        in if Real.abs (#italicAngle m) > 1.0e~4 then f0 + 64 else f0 end
+        in if Real.abs italicAngle > 1.0e~4 then f0 + 64 else f0 end
       val capH =
         case #capHeight m of
           SOME c => scale1000 (upem, c)
@@ -298,10 +332,14 @@ struct
         scale1000 (upem, #yMax m)
       ]
 
-      val dw = scale1000 (upem, #advanceWidth (OpenType.horizontalMetric (font, 0)))
+      fun safeAdvance (gid : int) : int =
+        #advanceWidth (OpenType.horizontalMetric (font, gid))
+        handle OpenType.OpenTypeError _ => 0
+
+      val dw = scale1000 (upem, safeAdvance 0)
       val gidWidths =
         Vector.foldr (fn (gid, acc) =>
-          (gid, scale1000 (upem, #advanceWidth (OpenType.horizontalMetric (font, gid)))) :: acc)
+          (gid, scale1000 (upem, safeAdvance gid)) :: acc)
           [] retainedGids
       val wArr = buildWArray gidWidths
 
@@ -314,7 +352,7 @@ struct
         ("FontName", PdfCos.Name taggedName),
         ("Flags", PdfCos.Int flags),
         ("FontBBox", bbox),
-        ("ItalicAngle", PdfCos.Real (#italicAngle m)),
+        ("ItalicAngle", PdfCos.Real italicAngle),
         ("Ascent", PdfCos.Int (scale1000 (upem, #ascender m))),
         ("Descent", PdfCos.Int (scale1000 (upem, #descender m))),
         ("CapHeight", PdfCos.Int capH),
@@ -380,14 +418,20 @@ struct
       | (ColorPalette.InterpSrgb, [(_, c0), (_, c1)]) =>
           PdfCos.alloc (st0, mkType2 (c0, c1))
       | (ColorPalette.InterpSrgb, _) =>
-          (* Build Type 3 Stitching Function across non-degenerate stop intervals *)
+          (* Build Type 3 Stitching Function with strictly separated intervals >= 1e-5 *)
           let
-            fun collectSegs ([], acc) = List.rev acc
-              | collectSegs ([_], acc) = List.rev acc
-              | collectSegs ((o0, c0) :: (rest as ((o1, c1) :: _)), acc) =
-                  if o1 - o0 > 1.0e~9 then collectSegs (rest, (o0, o1, c0, c1) :: acc)
-                  else collectSegs (rest, acc)
-            val segs = collectSegs (norm, [])
+            val minStep = 1.0e~5
+            fun collectSegs ([], _, acc) = List.rev acc
+              | collectSegs ((o1, c1) :: rest, (anchorO, anchorC), acc) =
+                  if o1 - anchorO >= minStep then
+                    collectSegs (rest, (o1, c1), (anchorO, o1, anchorC, c1) :: acc)
+                  else
+                    (* Preserve sharp-stop right-hand color while keeping anchorO strictly separated *)
+                    collectSegs (rest, (anchorO, c1), acc)
+            val segs =
+              case norm of
+                [] => []
+              | hd :: tl => collectSegs (tl, hd, [])
           in
             case segs of
               [] => PdfCos.alloc (st0, mkType2 (#2 (List.hd norm), #2 (List.last norm)))
@@ -539,12 +583,13 @@ struct
 
       (* Page resource registries *)
       val fontsRef : font_entry list ref = ref []
+      val fontMapRef : font_entry StringMap.map ref = ref StringMap.empty
       val fontSeqRef = ref 0
       val xobjsRef : (string * PdfCos.obj_ref) list ref = ref []
       val imgSeqRef = ref 0
       val formSeqRef = ref 0
       val gstatesRef : (string * PdfCos.obj_ref) list ref = ref []
-      val gsCacheRef : (string * string) list ref = ref []
+      val gsCacheRef : string StringMap.map ref = ref StringMap.empty
       val gsSeqRef = ref 0
       val shadingsRef : (string * PdfCos.obj_ref) list ref = ref []
       val shSeqRef = ref 0
@@ -552,25 +597,27 @@ struct
       val patSeqRef = ref 0
       val usesTransparencyRef = ref false
 
+      fun safeBox (llx : real, lly : real, urx : real, ury : real) : real * real * real * real =
+        if Real.isFinite llx andalso Real.isFinite lly
+           andalso Real.isFinite urx andalso Real.isFinite ury
+           andalso urx >= llx andalso ury >= lly
+        then (llx, lly, urx, ury)
+        else (0.0, 0.0, w, h)
+
       fun registerExtGState (cacheKey : string, dictEntries : (string * PdfCos.obj) list) : string =
-        let
-          fun find [] = NONE
-            | find ((k, nm) :: rest) = if k = cacheKey then SOME nm else find rest
-        in
-          case find (!gsCacheRef) of
-            SOME nm => nm
-          | NONE =>
-              let
-                val () = gsSeqRef := !gsSeqRef + 1
-                val nm = "GS" ^ Int.toString (!gsSeqRef)
-                val gsRef = allocObj (PdfCos.Dict (("Type", PdfCos.Name "ExtGState") :: dictEntries))
-                val () = gstatesRef := (nm, gsRef) :: !gstatesRef
-                val () = gsCacheRef := (cacheKey, nm) :: !gsCacheRef
-                val () = usesTransparencyRef := true
-              in
-                nm
-              end
-        end
+        case StringMap.find (!gsCacheRef, cacheKey) of
+          SOME nm => nm
+        | NONE =>
+            let
+              val () = gsSeqRef := !gsSeqRef + 1
+              val nm = "GS" ^ Int.toString (!gsSeqRef)
+              val gsRef = allocObj (PdfCos.Dict (("Type", PdfCos.Name "ExtGState") :: dictEntries))
+              val () = gstatesRef := (nm, gsRef) :: !gstatesRef
+              val () = gsCacheRef := StringMap.insert (!gsCacheRef, cacheKey, nm)
+              val () = usesTransparencyRef := true
+            in
+              nm
+            end
 
       fun registerAlphaGs (isFill : bool, alpha : real) : string =
         let
@@ -672,10 +719,8 @@ struct
       fun getOrRegisterFont (font : OpenType.font) : font_entry =
         let
           val key = fontFingerprint font
-          fun find [] = NONE
-            | find ((e : font_entry) :: rest) = if #key e = key then SOME e else find rest
         in
-          case find (!fontsRef) of
+          case StringMap.find (!fontMapRef, key) of
             SOME e => e
           | NONE =>
               let
@@ -691,6 +736,7 @@ struct
                   revCmap = buildRevCmap font
                 }
                 val () = fontsRef := e :: !fontsRef
+                val () = fontMapRef := StringMap.insert (!fontMapRef, key, e)
               in
                 e
               end
@@ -741,7 +787,7 @@ struct
                         val aShName = registerShading (mkShadingDict ("DeviceGray", aFnRef))
                         val bb =
                           case contoursBBox contours of
-                            G.Box b => (#minX b - 2.0, #minY b - 2.0, #maxX b + 2.0, #maxY b + 2.0)
+                            G.Box b => safeBox (#minX b - 2.0, #minY b - 2.0, #maxX b + 2.0, #maxY b + 2.0)
                           | G.EmptyBox => (0.0, 0.0, w, h)
                         val (_, maskFormRef) = registerFormXObject (bb, SOME "DeviceGray", true, [
                           PdfContent.PaintShading aShName
@@ -802,7 +848,8 @@ struct
                     val dx = #x p1 - #x p0
                     val dy = #y p1 - #y p0
                   in
-                    if dx * dx + dy * dy <= 1.0e~18 then
+                    if not (Real.isFinite dx andalso Real.isFinite dy) then []
+                    else if Real.max (Real.abs dx, Real.abs dy) <= 1.0e~9 then
                       (case sortGradientStops stops of
                          [] => []
                        | (_, c0) :: _ => emitFillOps (curCtm, contours, rule, Draw.Solid c0))
@@ -828,12 +875,31 @@ struct
                     val cy = #y center
                     val rawDx = #x focal - cx
                     val rawDy = #y focal - cy
-                    val fDist = Math.sqrt (rawDx * rawDx + rawDy * rawDy)
                     val (fx, fy) =
-                      if fDist >= radius * 0.999 andalso fDist > 1.0e~12 then
-                        let val s = (radius * 0.999) / fDist
-                        in (cx + rawDx * s, cy + rawDy * s) end
-                      else (#x focal, #y focal)
+                      if not (Real.isFinite rawDx andalso Real.isFinite rawDy) then (cx, cy)
+                      else
+                        let
+                          val adx = Real.abs rawDx
+                          val ady = Real.abs rawDy
+                          val m = Real.max (adx, ady)
+                          val fDist =
+                            if m <= 0.0 then 0.0
+                            else
+                              let val rx = rawDx / m; val ry = rawDy / m
+                              in m * Math.sqrt (rx * rx + ry * ry) end
+                        in
+                          if not (Real.isFinite fDist) then (cx, cy)
+                          else if fDist >= radius * 0.999 andalso fDist > 1.0e~12 then
+                            let
+                              val s = (radius * 0.999) / fDist
+                              val candX = cx + rawDx * s
+                              val candY = cy + rawDy * s
+                            in
+                              if Real.isFinite candX andalso Real.isFinite candY then (candX, candY)
+                              else (cx, cy)
+                            end
+                          else (#x focal, #y focal)
+                        end
                   in
                     emitGradientFill (contours, rule, space, stops, fn (csName, fnRef) => [
                       ("ShadingType", PdfCos.Int 3),
@@ -845,69 +911,87 @@ struct
                     ])
                   end
             | Draw.ImagePattern {image, transform, ...} =>
-                if not (isFiniteMat transform) then []
+                if not (isFiniteMat transform)
+                   orelse Image.width image <= 0 orelse Image.height image <= 0 then []
                 else
                   let
-                    val iw = Real.fromInt (Image.width image)
-                    val ih = Real.fromInt (Image.height image)
-                    val (imName, imRef) = registerImageXObject image
-                    val cellOps = [
-                      PdfContent.Save,
-                      PdfContent.ConcatMatrix {a = iw, b = 0.0, c = 0.0, d = ~ih, e = 0.0, f = ih},
-                      PdfContent.PaintXObject imName,
-                      PdfContent.Restore
-                    ]
-                    val cellRaw = PdfContent.serialize cellOps
-                    val cellComp = PdfFilter.flateEncode {level = Deflate.Default, predictor = NONE} cellRaw
                     val patMat = G.mul (curCtm, transform)
-                    val patStm = PdfCos.Stream {
-                      dict = [
-                        ("Type", PdfCos.Name "Pattern"),
-                        ("PatternType", PdfCos.Int 1),
-                        ("PaintType", PdfCos.Int 1),
-                        ("TilingType", PdfCos.Int 1),
-                        ("BBox", boxToArray (0.0, 0.0, iw, ih)),
-                        ("XStep", PdfCos.Real iw),
-                        ("YStep", PdfCos.Real ih),
-                        ("Matrix", matrixToObj patMat),
-                        ("Resources", PdfCos.Dict [("XObject", PdfCos.Dict [(imName, PdfCos.Ref imRef)])]),
-                        ("Filter", PdfCos.Name "FlateDecode"),
-                        ("Length", PdfCos.Int (Word8Vector.length cellComp))
-                      ],
-                      rawData = cellComp
-                    }
-                    val patName = registerPattern patStm
                   in
-                    [PdfContent.Save,
-                     PdfContent.SetFillColorSpace "Pattern",
-                     PdfContent.SetFillColorN ([], SOME patName)]
-                    @ pathOps @ [fillOp, PdfContent.Restore]
+                    if not (isFiniteMat patMat) then []
+                    else
+                      let
+                        val iw = Real.fromInt (Image.width image)
+                        val ih = Real.fromInt (Image.height image)
+                        val (imName, imRef) = registerImageXObject image
+                        val cellOps = [
+                          PdfContent.Save,
+                          PdfContent.ConcatMatrix {a = iw, b = 0.0, c = 0.0, d = ~ih, e = 0.0, f = ih},
+                          PdfContent.PaintXObject imName,
+                          PdfContent.Restore
+                        ]
+                        val cellRaw = PdfContent.serialize cellOps
+                        val cellComp = PdfFilter.flateEncode {level = Deflate.Default, predictor = NONE} cellRaw
+                        val patStm = PdfCos.Stream {
+                          dict = [
+                            ("Type", PdfCos.Name "Pattern"),
+                            ("PatternType", PdfCos.Int 1),
+                            ("PaintType", PdfCos.Int 1),
+                            ("TilingType", PdfCos.Int 1),
+                            ("BBox", boxToArray (0.0, 0.0, iw, ih)),
+                            ("XStep", PdfCos.Real iw),
+                            ("YStep", PdfCos.Real ih),
+                            ("Matrix", matrixToObj patMat),
+                            ("Resources", PdfCos.Dict [("XObject", PdfCos.Dict [(imName, PdfCos.Ref imRef)])]),
+                            ("Filter", PdfCos.Name "FlateDecode"),
+                            ("Length", PdfCos.Int (Word8Vector.length cellComp))
+                          ],
+                          rawData = cellComp
+                        }
+                        val patName = registerPattern patStm
+                      in
+                        [PdfContent.Save,
+                         PdfContent.SetFillColorSpace "Pattern",
+                         PdfContent.SetFillColorN ([], SOME patName)]
+                        @ pathOps @ [fillOp, PdfContent.Restore]
+                      end
                   end
+        end
+
+      fun sanitizeStrokeStyle (style : P.stroke_style) : P.stroke_style =
+        let
+          val validDashes = List.filter (fn d => Real.isFinite d andalso d >= 0.0) (#dash style)
+          val hasPosDash = List.exists (fn d => d > 1.0e~9) validDashes
+          val join' =
+            case #join style of
+              P.JoinMiter lim =>
+                P.JoinMiter (if Real.isFinite lim andalso lim >= 1.0 then lim else 4.0)
+            | other => other
+        in
+          {
+            widthPt = #widthPt style,
+            cap = #cap style,
+            join = join',
+            dash = if hasPosDash then validDashes else [],
+            dashOffset = if hasPosDash andalso Real.isFinite (#dashOffset style) then #dashOffset style else 0.0
+          }
         end
 
       fun strokeStyleOps (style : P.stroke_style) : PdfContent.op_code list =
         let
+          val s = sanitizeStrokeStyle style
           val capCode =
-            case #cap style of
+            case #cap s of
               P.CapButt => 0
             | P.CapRound => 1
             | P.CapSquare => 2
           val joinOps =
-            case #join style of
-              P.JoinMiter lim =>
-                [PdfContent.SetLineJoin 0,
-                 PdfContent.SetMiterLimit (if Real.isFinite lim andalso lim >= 1.0 then lim else 4.0)]
+            case #join s of
+              P.JoinMiter lim => [PdfContent.SetLineJoin 0, PdfContent.SetMiterLimit lim]
             | P.JoinRound => [PdfContent.SetLineJoin 1]
             | P.JoinBevel => [PdfContent.SetLineJoin 2]
-          val validDashes = List.filter (fn d => Real.isFinite d andalso d >= 0.0) (#dash style)
-          val dashSum = List.foldl op+ 0.0 validDashes
-          val dashOp =
-            if not (List.null validDashes) andalso dashSum > 1.0e~9 then
-              let val off = if Real.isFinite (#dashOffset style) then #dashOffset style else 0.0
-              in PdfContent.SetDash (validDashes, off) end
-            else PdfContent.SetDash ([], 0.0)
+          val dashOp = PdfContent.SetDash (#dash s, #dashOffset s)
         in
-          [PdfContent.SetLineWidth (#widthPt style), PdfContent.SetLineCap capCode]
+          [PdfContent.SetLineWidth (#widthPt s), PdfContent.SetLineCap capCode]
           @ joinOps @ [dashOp]
         end
 
@@ -938,7 +1022,7 @@ struct
               end
           | _ =>
               (* Non-solid stroke: expand via Kurbo strokeToFill and fill with gradient/pattern *)
-              emitFillOps (curCtm, P.strokeToFill style contours, Draw.NonZero, paint)
+              emitFillOps (curCtm, P.strokeToFill (sanitizeStrokeStyle style) contours, Draw.NonZero, paint)
 
       (* ---- Glyph / Paragraph / Math Rendering ---- *)
 
@@ -950,6 +1034,21 @@ struct
         xPt : real,
         yPt : real
       }
+
+      fun isValidPlacedGlyph (gl : placed_glyph) : bool =
+        let
+          val nGlyphs = OpenType.glyphCount (#font gl)
+        in
+          Real.isFinite (#sizePt gl) andalso #sizePt gl > 1.0e~6
+          andalso Real.isFinite (#xPt gl) andalso Real.isFinite (#yPt gl)
+          andalso #gid gl >= 0 andalso #gid gl < nGlyphs andalso #gid gl <= 65535
+        end
+
+      fun isValidRule ((x0, y0, x1, y1) : real * real * real * real) : bool =
+        Real.isFinite x0 andalso Real.isFinite y0
+        andalso Real.isFinite x1 andalso Real.isFinite y1
+        andalso x1 > x0 andalso y1 > y0
+        andalso Real.isFinite (x1 - x0) andalso Real.isFinite (y1 - y0)
 
       fun glyphOutlineContours (g : placed_glyph) : G.segment list list =
         let
@@ -966,10 +1065,12 @@ struct
                                 rules : (real * real * real * real) list,
                                 paint : Draw.paint) : PdfContent.op_code list =
         let
-          val gCs = List.concat (List.map glyphOutlineContours glyphs)
+          val validGs = List.filter isValidPlacedGlyph glyphs
+          val validRs = List.filter isValidRule rules
+          val gCs = List.concat (List.map glyphOutlineContours validGs)
           val rCs =
             List.concat (List.map (fn (x0, y0, x1, y1) =>
-              P.rect {minX = x0, minY = y0, maxX = x1, maxY = y1}) rules)
+              P.rect {minX = x0, minY = y0, maxX = x1, maxY = y1}) validRs)
         in
           emitFillOps (curCtm, gCs @ rCs, Draw.NonZero, paint)
         end
@@ -977,162 +1078,163 @@ struct
       fun emitPlacedGlyphs (curCtm : G.matrix, glyphs : placed_glyph list,
                             rules : (real * real * real * real) list,
                             paint : Draw.paint) : PdfContent.op_code list =
-        if List.null glyphs andalso List.null rules then []
-        else if #embedOutlineFallback opts then
-          emitGlyphsAsOutlines (curCtm, glyphs, rules, paint)
-        else
-          case paint of
-            Draw.Solid col =>
-              let val (r, g, b, a) = colorRgb col
-              in
-                if a <= 1.0e~9 then []
-                else
-                  let
-                    val gsOps =
-                      if a < 1.0 - 1.0e~6 then [PdfContent.SetExtGState (registerAlphaGs (true, a))]
-                      else []
-                    (* Partition glyphs into embeddable text glyphs vs non-embeddable outline fallback *)
-                    val (embedGs, fallbackGs) =
-                      List.partition (fn gl =>
-                        Real.isFinite (#sizePt gl) andalso #sizePt gl > 1.0e~6
-                        andalso Real.isFinite (#xPt gl) andalso Real.isFinite (#yPt gl)
-                        andalso canEmbedFont (#font gl)) glyphs
+        let
+          val validGs = List.filter isValidPlacedGlyph glyphs
+          val validRs = List.filter isValidRule rules
+        in
+          if List.null validGs andalso List.null validRs then []
+          else if #embedOutlineFallback opts then
+            emitGlyphsAsOutlines (curCtm, validGs, validRs, paint)
+          else
+            case paint of
+              Draw.Solid col =>
+                let val (r, g, b, a) = colorRgb col
+                in
+                  if a <= 1.0e~9 then []
+                  else
+                    let
+                      val gsOps =
+                        if a < 1.0 - 1.0e~6 then [PdfContent.SetExtGState (registerAlphaGs (true, a))]
+                        else []
+                      (* Partition valid glyphs into embeddable text glyphs vs non-embeddable outline fallback *)
+                      val (embedGs, fallbackGs) =
+                        List.partition (fn gl => canEmbedFont (#font gl)) validGs
 
-                    (* Build BT ... ET ops packing same-font, same-size, same-baseline glyphs into TJ *)
-                    fun buildTextOps [] = []
-                      | buildTextOps gs =
-                          let
-                            fun gidBytes (gid : int) : Word8.word list =
-                              [Word8.fromInt ((gid div 256) mod 256),
-                               Word8.fromInt (gid mod 256)]
+                      (* Build BT ... ET ops packing same-font, same-size, same-baseline glyphs into TJ *)
+                      fun buildTextOps [] = []
+                        | buildTextOps gs =
+                            let
+                              fun gidBytes (gid : int) : Word8.word list =
+                                [Word8.fromInt ((gid div 256) mod 256),
+                                 Word8.fromInt (gid mod 256)]
 
-                            fun flushTj (curBytesRev : Word8.word list, tjRev : PdfContent.tj_item list)
-                                : PdfContent.op_code list =
-                              let
-                                val items =
-                                  if List.null curBytesRev then List.rev tjRev
-                                  else List.rev (PdfContent.TjText (Word8Vector.fromList (List.rev curBytesRev)) :: tjRev)
-                              in
-                                case items of
-                                  [] => []
-                                | [PdfContent.TjText bs] => [PdfContent.ShowText bs]
-                                | many => [PdfContent.ShowTextAdjusted many]
-                              end
+                              fun flushTj (curBytesRev : Word8.word list, tjRev : PdfContent.tj_item list)
+                                  : PdfContent.op_code list =
+                                let
+                                  val items =
+                                    if List.null curBytesRev then List.rev tjRev
+                                    else List.rev (PdfContent.TjText (Word8Vector.fromList (List.rev curBytesRev)) :: tjRev)
+                                in
+                                  case items of
+                                    [] => []
+                                  | [PdfContent.TjText bs] => [PdfContent.ShowText bs]
+                                  | many => [PdfContent.ShowTextAdjusted many]
+                                end
 
-                            fun step ([], curRunOpt, opsAcc) =
-                                  let
-                                    val finalOps =
-                                      case curRunOpt of
-                                        NONE => opsAcc
-                                      | SOME (_, _, _, _, bytesRev, tjRev) =>
-                                          List.revAppend (flushTj (bytesRev, tjRev), opsAcc)
-                                  in
-                                    PdfContent.BeginText :: List.rev (PdfContent.EndText :: finalOps)
-                                  end
-                              | step ((gl : placed_glyph) :: rest, curRunOpt, opsAcc) =
-                                  let
-                                    val fe = getOrRegisterFont (#font gl)
-                                    val () = #usedGids fe := (#gid gl, #cpOpt gl) :: !(#usedGids fe)
-                                    val upem = Real.fromInt (Int.max (1, #unitsPerEm (OpenType.metrics (#font gl))))
-                                    val advUnits =
-                                      (#advanceWidth (OpenType.horizontalMetric (#font gl, #gid gl)))
-                                      handle OpenType.OpenTypeError _ => 0
-                                    val advPt = Real.fromInt advUnits * #sizePt gl / upem
-                                    val gBytesRev = List.rev (gidBytes (#gid gl))
-                                  in
-                                    case curRunOpt of
-                                      SOME (fName, fSize, baseY, expectedX, bytesRev, tjRev) =>
-                                        if fName = #resName fe
-                                           andalso Real.abs (fSize - #sizePt gl) <= 1.0e~6
-                                           andalso Real.abs (baseY - #yPt gl) <= 1.0e~4
-                                           andalso Real.abs (#xPt gl - expectedX) <= 20.0 * fSize
-                                        then
-                                          let
-                                            val delta = #xPt gl - expectedX
-                                          in
-                                            if Real.abs delta <= 1.0e~3 then
-                                              step (rest,
-                                                    SOME (fName, fSize, baseY, #xPt gl + advPt,
-                                                          gBytesRev @ bytesRev, tjRev),
-                                                    opsAcc)
-                                            else
-                                              let
-                                                val tj1 =
-                                                  if List.null bytesRev then tjRev
-                                                  else PdfContent.TjText (Word8Vector.fromList (List.rev bytesRev)) :: tjRev
-                                                val adj = ~ (delta * 1000.0 / fSize)
-                                                val tj2 = PdfContent.TjAdjust adj :: tj1
-                                              in
-                                                step (rest,
-                                                      SOME (fName, fSize, baseY, #xPt gl + advPt,
-                                                            gBytesRev, tj2),
-                                                      opsAcc)
-                                              end
-                                          end
-                                        else
-                                          let
-                                            val flushed = flushTj (bytesRev, tjRev)
-                                            val ops1 = List.revAppend (flushed, opsAcc)
-                                            val fontOps =
-                                              if fName = #resName fe andalso Real.abs (fSize - #sizePt gl) <= 1.0e~6 then []
-                                              else [PdfContent.SetFont (#resName fe, #sizePt gl)]
-                                            val tmOp = PdfContent.SetTextMatrix {
-                                              a = 1.0, b = 0.0, c = 0.0, d = ~1.0,
-                                              e = #xPt gl, f = #yPt gl
-                                            }
-                                          in
-                                            step (rest,
-                                                  SOME (#resName fe, #sizePt gl, #yPt gl, #xPt gl + advPt,
-                                                        gBytesRev, []),
-                                                  tmOp :: List.revAppend (fontOps, ops1))
-                                          end
-                                    | NONE =>
+                              fun step ([], curRunOpt, opsAcc) =
+                                    let
+                                      val finalOps =
+                                        case curRunOpt of
+                                          NONE => opsAcc
+                                        | SOME (_, _, _, _, bytesRev, tjRev) =>
+                                            List.revAppend (flushTj (bytesRev, tjRev), opsAcc)
+                                    in
+                                      PdfContent.BeginText :: List.rev (PdfContent.EndText :: finalOps)
+                                    end
+                                | step ((gl : placed_glyph) :: rest, curRunOpt, opsAcc) =
+                                    let
+                                      val fe = getOrRegisterFont (#font gl)
+                                      val () = #usedGids fe := (#gid gl, #cpOpt gl) :: !(#usedGids fe)
+                                      val upemInt = Int.max (1, #unitsPerEm (OpenType.metrics (#font gl)))
+                                      val advUnits =
+                                        (#advanceWidth (OpenType.horizontalMetric (#font gl, #gid gl)))
+                                        handle OpenType.OpenTypeError _ => 0
+                                      (* Match the integer width written into PDF /W *)
+                                      val advPt = Real.fromInt (scale1000 (upemInt, advUnits)) * #sizePt gl / 1000.0
+                                      val nextX = #xPt gl + advPt
+                                      val gBytesRev = List.rev (gidBytes (#gid gl))
+                                      fun startNewRun (opsBefore : PdfContent.op_code list, needFont : bool) =
                                         let
-                                          val fOp = PdfContent.SetFont (#resName fe, #sizePt gl)
+                                          val fontOps =
+                                            if needFont then [PdfContent.SetFont (#resName fe, #sizePt gl)]
+                                            else []
                                           val tmOp = PdfContent.SetTextMatrix {
                                             a = 1.0, b = 0.0, c = 0.0, d = ~1.0,
                                             e = #xPt gl, f = #yPt gl
                                           }
                                         in
                                           step (rest,
-                                                SOME (#resName fe, #sizePt gl, #yPt gl, #xPt gl + advPt,
+                                                SOME (#resName fe, #sizePt gl, #yPt gl, nextX,
                                                       gBytesRev, []),
-                                                tmOp :: fOp :: opsAcc)
+                                                tmOp :: List.revAppend (fontOps, opsBefore))
                                         end
-                                  end
-                          in
-                            step (gs, NONE, [])
-                          end
+                                    in
+                                      case curRunOpt of
+                                        SOME (fName, fSize, baseY, expectedX, bytesRev, tjRev) =>
+                                          let
+                                            val delta = #xPt gl - expectedX
+                                            val adj = ~(delta * 1000.0 / fSize)
+                                            val sameRun =
+                                              fName = #resName fe
+                                              andalso Real.abs (fSize - #sizePt gl) <= 1.0e~6
+                                              andalso Real.abs (baseY - #yPt gl) <= 1.0e~4
+                                              andalso Real.isFinite expectedX
+                                              andalso Real.isFinite delta
+                                              andalso Real.isFinite adj
+                                              andalso Real.abs delta <= 20.0 * fSize
+                                          in
+                                            if sameRun then
+                                              if Real.abs delta <= 1.0e~3 then
+                                                step (rest,
+                                                      SOME (fName, fSize, baseY, nextX,
+                                                            gBytesRev @ bytesRev, tjRev),
+                                                      opsAcc)
+                                              else
+                                                let
+                                                  val tj1 =
+                                                    if List.null bytesRev then tjRev
+                                                    else PdfContent.TjText (Word8Vector.fromList (List.rev bytesRev)) :: tjRev
+                                                  val tj2 = PdfContent.TjAdjust adj :: tj1
+                                                in
+                                                  step (rest,
+                                                        SOME (fName, fSize, baseY, nextX,
+                                                              gBytesRev, tj2),
+                                                        opsAcc)
+                                                end
+                                            else
+                                              let
+                                                val flushed = flushTj (bytesRev, tjRev)
+                                                val ops1 = List.revAppend (flushed, opsAcc)
+                                                val needFont =
+                                                  not (fName = #resName fe andalso Real.abs (fSize - #sizePt gl) <= 1.0e~6)
+                                              in
+                                                startNewRun (ops1, needFont)
+                                              end
+                                          end
+                                      | NONE => startNewRun (opsAcc, true)
+                                    end
+                            in
+                              step (gs, NONE, [])
+                            end
 
-                    val textOps = buildTextOps embedGs
-                    val ruleOps =
-                      List.concat (List.map (fn (x0, y0, x1, y1) =>
-                        if x1 > x0 andalso y1 > y0 then
-                          [PdfContent.Rect (x0, y0, x1 - x0, y1 - y0), PdfContent.Fill]
-                        else []) rules)
-                    val fbOps =
-                      if List.null fallbackGs then []
-                      else emitGlyphsAsOutlines (curCtm, fallbackGs, [], paint)
-                    val mainOps =
-                      if List.null textOps andalso List.null ruleOps then []
-                      else
-                        [PdfContent.Save]
-                        @ gsOps
-                        @ [PdfContent.SetFillRgb (r, g, b)]
-                        @ textOps
-                        @ ruleOps
-                        @ [PdfContent.Restore]
-                  in
-                    mainOps @ fbOps
-                  end
-              end
-          | _ => emitGlyphsAsOutlines (curCtm, glyphs, rules, paint)
+                      val textOps = buildTextOps embedGs
+                      val ruleOps =
+                        List.concat (List.map (fn (x0, y0, x1, y1) =>
+                          [PdfContent.Rect (x0, y0, x1 - x0, y1 - y0), PdfContent.Fill]) validRs)
+                      val fbOps =
+                        if List.null fallbackGs then []
+                        else emitGlyphsAsOutlines (curCtm, fallbackGs, [], paint)
+                      val mainOps =
+                        if List.null textOps andalso List.null ruleOps then []
+                        else
+                          [PdfContent.Save]
+                          @ gsOps
+                          @ [PdfContent.SetFillRgb (r, g, b)]
+                          @ textOps
+                          @ ruleOps
+                          @ [PdfContent.Restore]
+                    in
+                      mainOps @ fbOps
+                    end
+                end
+            | _ => emitGlyphsAsOutlines (curCtm, validGs, validRs, paint)
+        end
 
       (* ---- Recursive Scene Node Emission ---- *)
 
       fun paddedNodeBBox (n : Draw.node) : real * real * real * real =
         case Draw.bounds n of
-          G.Box b => (#minX b - 2.0, #minY b - 2.0, #maxX b + 2.0, #maxY b + 2.0)
+          G.Box b => safeBox (#minX b - 2.0, #minY b - 2.0, #maxX b + 2.0, #maxY b + 2.0)
         | G.EmptyBox => (0.0, 0.0, w, h)
 
       fun emitNode (depth : int, curCtm : G.matrix, n : Draw.node) : PdfContent.op_code list =
@@ -1226,7 +1328,9 @@ struct
                   val dw = x1 - x0
                   val dh = y1 - y0
                 in
-                  if dw <= 1.0e~9 orelse dh <= 1.0e~9 then []
+                  if not (Real.isFinite dw andalso Real.isFinite dh)
+                     orelse dw <= 1.0e~9 orelse dh <= 1.0e~9
+                     orelse Image.width image <= 0 orelse Image.height image <= 0 then []
                   else
                     let
                       val (imName, _) = registerImageXObject image
@@ -1270,7 +1374,8 @@ struct
               end
           | Draw.Mask {mode, mask, child} =>
               let
-                val maskOps = emitNode (depth + 1, curCtm, mask)
+                (* Mask Form XObject starts with identity CTM in the form's own space *)
+                val maskOps = emitNode (depth + 1, G.identity, mask)
                 val childOps = emitNode (depth + 1, curCtm, child)
               in
                 if List.null maskOps orelse List.null childOps then []
@@ -1278,7 +1383,7 @@ struct
                   let
                     val bb =
                       case G.unionBBox (Draw.bounds mask, Draw.bounds child) of
-                        G.Box b => (#minX b - 2.0, #minY b - 2.0, #maxX b + 2.0, #maxY b + 2.0)
+                        G.Box b => safeBox (#minX b - 2.0, #minY b - 2.0, #maxX b + 2.0, #maxY b + 2.0)
                       | G.EmptyBox => (0.0, 0.0, w, h)
                     val (_, maskFormRef) = registerFormXObject (bb, SOME "DeviceRGB", true, maskOps)
                     val sName =
@@ -1306,7 +1411,8 @@ struct
               else if alpha >= 1.0 - 1.0e~6 then emitNode (depth + 1, curCtm, child)
               else
                 let
-                  val childOps = emitNode (depth + 1, curCtm, child)
+                  (* Opacity Form XObject starts with identity CTM in the form's own space *)
+                  val childOps = emitNode (depth + 1, G.identity, child)
                 in
                   if List.null childOps then []
                   else
@@ -1384,7 +1490,7 @@ struct
                             | Draw.Blend (_, c) => recolor (d + 1, c)
                             | Draw.DropShadow {child = c, ...} => recolor (d + 1, c)
                         val shadowNode = recolor (depth + 1, child)
-                        val shadowOps = emitNode (depth + 1, curCtm, shadowNode)
+                        val shadowOps = emitNode (depth + 1, G.identity, shadowNode)
                       in
                         if List.null shadowOps then childOps
                         else
@@ -1392,14 +1498,16 @@ struct
                             val bb = paddedNodeBBox shadowNode
                             val (fmName, _) = registerFormXObject (bb, SOME "DeviceRGB", true, shadowOps)
                             fun paintAt (ox, oy, alphaLayer) =
-                              let val gs = registerBothAlphaGs alphaLayer
-                              in
-                                [PdfContent.Save,
-                                 PdfContent.ConcatMatrix (G.translate (ox, oy)),
-                                 PdfContent.SetExtGState gs,
-                                 PdfContent.PaintXObject fmName,
-                                 PdfContent.Restore]
-                              end
+                              if not (Real.isFinite ox andalso Real.isFinite oy) then []
+                              else
+                                let val gs = registerBothAlphaGs alphaLayer
+                                in
+                                  [PdfContent.Save,
+                                   PdfContent.ConcatMatrix (G.translate (ox, oy)),
+                                   PdfContent.SetExtGState gs,
+                                   PdfContent.PaintXObject fmName,
+                                   PdfContent.Restore]
+                                end
                             val layers =
                               if blur <= 0.5 then
                                 paintAt (dx, dy, a)

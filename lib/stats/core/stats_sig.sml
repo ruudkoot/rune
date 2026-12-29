@@ -1,6 +1,9 @@
-(* Zero-tensor, zero-`LinAlg` descriptive statistics in `lib/stats/core`:
-   Hyndman-Fan R1..R9 quantiles, Tukey notched boxplots, histograms, 1D/2D KDE,
-   ECDF with DKW bands, Q-Q plots, correlation/covariance matrices over
+(* Descriptive statistics, quantiles, KDE, ECDF, Q-Q plots, OLS/polynomial fits,
+   Cleveland LOESS, and correlation/covariance matrices in `lib/stats/core`.
+
+   Zero-tensor and zero-`LinAlg` implementation providing Hyndman-Fan `R1`..`R9`
+   quantiles, Tukey notched boxplots, histograms, 1D/2D KDE, ECDF with DKW
+   bands, Q-Q plots, correlation and covariance matrices over
    `RealVector.vector vector`, simple OLS/polynomial fits, and Cleveland LOESS.
 
    Area: Numerical computing and statistics
@@ -242,8 +245,9 @@ sig
      Raises: `StatsError.Error` on shape mismatch, fewer than 2 points, non-finite values, or zero rank variance. *)
   val corSpearman : real vector * real vector -> real
 
-  (* `covMatrix series` computes the `p`-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `p` equal-length variable vectors `series`, each of length `n >= 2`.
+  (* `covMatrix series` computes the `p`-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `series`.
 
+     Requires `p >= 1` equal-length variable vectors, each of length `n >= 2`.
      Returns a `p`-element vector of `p`-element row `RealVector.vector`s without requiring `Tensor` or `LinAlg`.
 
      Raises: `StatsError.Error` with `StatsError.EmptyData`, `StatsError.ShapeMismatch`, `StatsError.InsufficientData`, or `StatsError.NonFiniteInput`. *)

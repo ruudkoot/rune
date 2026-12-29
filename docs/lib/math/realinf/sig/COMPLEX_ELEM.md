@@ -22,8 +22,7 @@ structure ComplexElem :> COMPLEX_ELEM
 | [`ComplexElem`](../str/ComplexElem.md) |  | [lib/math/realinf/complex\_elem.sml](../../../../../lib/math/realinf/complex_elem.sml) |
 
 Rigorous complex elementary functions on [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t) following NIST DLMF
-and Kahan (1987) principal branch cuts, with certified branch-cut crossing
-detection.
+and Kahan (1987) principal branch cuts, with branch-cut crossing detection.
 
 ## Contents
 

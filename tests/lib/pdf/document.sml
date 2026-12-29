@@ -301,6 +301,58 @@ struct
              String.isSubstring "<?xpacket begin=" pkt andalso String.isSubstring "<?xpacket end=\"w\"?>" pkt)
     end
 
+  fun testGStateTextMatrixAndInheritedResName () =
+    let
+      (* 1. q/Q font save/restore and scaled Tm + Td math in extractPageText *)
+      val d0 = Pdf.empty ()
+      val (d1, fHelv) = Pdf.addFont (d0, "FH", PdfFont.standard14Font PdfFont.Helvetica)
+      val (d2, fSym) = Pdf.addFont (d1, "FS", PdfFont.standard14Font PdfFont.Symbol)
+      val (d3, p0) = Pdf.addBlankPage (d2, PdfPage.a4)
+      val d4 = Pdf.updatePage (d3, p0, PdfPage.withContents [
+        PdfContent.BeginText,
+        PdfContent.SetFont (fHelv, 10.0),
+        PdfContent.SetTextMatrix {a = 2.0, b = 0.0, c = 0.0, d = 2.0, e = 72.0, f = 720.0},
+        PdfContent.ShowText (Byte.stringToBytes "Outer"),
+        PdfContent.Save,
+        PdfContent.SetFont (fSym, 10.0),
+        PdfContent.MoveText (0.0, ~14.0),
+        PdfContent.ShowText (Byte.stringToBytes "A"), (* Symbol 'A' -> Greek Alpha U+0391 *)
+        PdfContent.Restore,
+        PdfContent.MoveText (0.0, ~14.0),
+        PdfContent.ShowText (Byte.stringToBytes "A"), (* Restored Helvetica 'A' *)
+        PdfContent.EndText
+      ])
+      val extracted = Pdf.extractPageText (d4, p0)
+      val expected = "Outer\n" ^ Utf8.encode 0x0391 ^ "\nA"
+      val () = check ("q/Q font state & scaled Tm+Td extracted accurately",
+                      extracted = expected)
+
+      (* 2. addFont avoids colliding with inherited /Resources /F1 *)
+      val st0 = PdfCos.emptyStore
+      val (st1, catRef) = PdfCos.alloc (st0, PdfCos.Null)
+      val (st2, pagesRef) = PdfCos.alloc (st1, PdfCos.Null)
+      val (st3, fRef) = PdfFont.embedIntoStore (st2, PdfFont.standard14Font PdfFont.Helvetica)
+      val (st4, pgRef) = PdfCos.alloc (st3, PdfCos.Dict [
+        ("Type", PdfCos.Name "Page"),
+        ("Parent", PdfCos.Ref pagesRef)
+      ])
+      val st5 = PdfCos.update (st4, pagesRef, PdfCos.Dict [
+        ("Type", PdfCos.Name "Pages"),
+        ("Kids", PdfCos.Array (Vector.fromList [PdfCos.Ref pgRef])),
+        ("Count", PdfCos.Int 1),
+        ("MediaBox", PdfCos.Array (Vector.fromList [PdfCos.Int 0, PdfCos.Int 0, PdfCos.Int 612, PdfCos.Int 792])),
+        ("Resources", PdfCos.Dict [("Font", PdfCos.Dict [("F1", PdfCos.Ref fRef)])])
+      ])
+      val st6 = PdfCos.update (st5, catRef, PdfCos.Dict [
+        ("Type", PdfCos.Name "Catalog"),
+        ("Pages", PdfCos.Ref pagesRef)
+      ])
+      val parsedInh = Pdf.parse (Pdf.write (Pdf.withStore st6 (Pdf.empty ())))
+      val (_, pickedName) = Pdf.addFont (parsedInh, "F1", PdfFont.standard14Font PdfFont.Courier)
+      val () = check ("addFont avoids colliding with inherited /F1 resource name",
+                      pickedName <> "F1")
+    in () end
+
   val tests =
     Test.describe "pdf/document"
       [Test.it "page-boxes-and-rotation" testPageBoxesAndRotation,
@@ -308,7 +360,8 @@ struct
        Test.it "xmp-uncompressed-and-attr-form" testXmpMetadataUncompressedAndAttrForm,
        Test.it "output-intents-outlines-links-structtree" testOutputIntentsOutlinesLinksAndStructTree,
        Test.it "text-extraction-features" testTextExtractionFeatures,
-       Test.it "file-io-pretty-and-xmp-wrapper" testFileIoToPrettyAndWrapXmp]
+       Test.it "file-io-pretty-and-xmp-wrapper" testFileIoToPrettyAndWrapXmp,
+       Test.it "gstate-textmatrix-and-inherited-res-name" testGStateTextMatrixAndInheritedResName]
 end
 
 structure PdfDocumentTestsMain =

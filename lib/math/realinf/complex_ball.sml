@@ -217,13 +217,22 @@ struct
       else
         let
           fun maxExp (x : RealBall.t) : IntInf.int =
-            case BigFloat.toManExp (RealBall.mid x) of
-              NONE =>
-                (case Mag.toManExp (RealBall.rad x) of
-                   NONE => z0
-                 | SOME {exp, ...} => exp)
-            | SOME {man, exp} =>
-                IntInf.+ (exp, IntInf.fromInt (IntInf.log2 (IntInf.abs man)))
+            let
+              val midExp =
+                case BigFloat.toManExp (RealBall.mid x) of
+                  NONE => NONE
+                | SOME {man, exp} => SOME (IntInf.+ (exp, IntInf.fromInt (IntInf.log2 (IntInf.abs man))))
+              val radExp =
+                case Mag.toManExp (RealBall.rad x) of
+                  NONE => NONE
+                | SOME {exp, ...} => SOME exp
+            in
+              case (midExp, radExp) of
+                (SOME me, SOME re) => IntInf.max (me, re)
+              | (SOME me, NONE) => me
+              | (NONE, SOME re) => re
+              | (NONE, NONE) => z0
+            end
           val s = IntInf.max (maxExp c, maxExp d)
           val z' = mul2Exp (z, IntInf.~ s)
           val w' = mul2Exp (w, IntInf.~ s)
@@ -608,36 +617,39 @@ struct
   fun findSplitOp (s : string) : (int * bool) option =
     let
       val n = String.size s
-      fun scan (idx, pDepth, bDepth, lastMatch) =
+      fun scan (idx, pDepth, bDepth, prevNonSpace, lastMatch) =
         if Int.>= (idx, n) then lastMatch
         else
-          let val c = String.sub (s, idx)
+          let
+            val c = String.sub (s, idx)
+            val nextPrev = if Char.isSpace c then prevNonSpace else c
           in
-            if c = #"(" then scan (Int.+ (idx, 1), Int.+ (pDepth, 1), bDepth, lastMatch)
-            else if c = #")" then scan (Int.+ (idx, 1), Int.max (0, Int.- (pDepth, 1)), bDepth, lastMatch)
-            else if c = #"[" then scan (Int.+ (idx, 1), pDepth, Int.+ (bDepth, 1), lastMatch)
-            else if c = #"]" then scan (Int.+ (idx, 1), pDepth, Int.max (0, Int.- (bDepth, 1)), lastMatch)
+            if c = #"(" then scan (Int.+ (idx, 1), Int.+ (pDepth, 1), bDepth, nextPrev, lastMatch)
+            else if c = #")" then scan (Int.+ (idx, 1), Int.max (0, Int.- (pDepth, 1)), bDepth, nextPrev, lastMatch)
+            else if c = #"[" then scan (Int.+ (idx, 1), pDepth, Int.+ (bDepth, 1), nextPrev, lastMatch)
+            else if c = #"]" then scan (Int.+ (idx, 1), pDepth, Int.max (0, Int.- (bDepth, 1)), nextPrev, lastMatch)
             else if pDepth = 0 andalso bDepth = 0 andalso Int.> (idx, 0) andalso (c = #"+" orelse c = #"-") then
               let
                 val prev = String.sub (s, Int.- (idx, 1))
                 val isExp = prev = #"e" orelse prev = #"E" orelse prev = #"p" orelse prev = #"P"
                 val isPlusMinus =
                   c = #"+" andalso Int.<= (Int.+ (idx, 3), n) andalso String.substring (s, idx, 3) = "+/-"
-                val isAfterSlash =
-                  c = #"-" andalso Int.>= (idx, 2) andalso String.substring (s, Int.- (idx, 2), 3) = "+/-"
+                val isUnaryAfterOp =
+                  prevNonSpace = #"+" orelse prevNonSpace = #"-" orelse
+                  prevNonSpace = #"/" orelse prevNonSpace = #"\000"
               in
                 if isPlusMinus then
-                  scan (Int.+ (idx, 3), pDepth, bDepth, lastMatch)
-                else if isExp orelse isAfterSlash then
-                  scan (Int.+ (idx, 1), pDepth, bDepth, lastMatch)
+                  scan (Int.+ (idx, 3), pDepth, bDepth, #"-", lastMatch)
+                else if isExp orelse isUnaryAfterOp then
+                  scan (Int.+ (idx, 1), pDepth, bDepth, nextPrev, lastMatch)
                 else
-                  scan (Int.+ (idx, 1), pDepth, bDepth, SOME (idx, c = #"-"))
+                  scan (Int.+ (idx, 1), pDepth, bDepth, nextPrev, SOME (idx, c = #"-"))
               end
             else
-              scan (Int.+ (idx, 1), pDepth, bDepth, lastMatch)
+              scan (Int.+ (idx, 1), pDepth, bDepth, nextPrev, lastMatch)
           end
     in
-      scan (0, 0, 0, NONE)
+      scan (0, 0, 0, #"\000", NONE)
     end
 
   fun fromString (prec : int) (raw : string) : t option =

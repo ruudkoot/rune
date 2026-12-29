@@ -118,6 +118,8 @@ val readTextBounded : IntInf.int * string -> string
 
 **Raises** [`FileTooLarge`](#exn-filetoolarge) if `path` exceeds `maxBytes`.
 
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `maxBytes < 0`.
+
 ### <a name="val-writebytes"></a>`writeBytes`
 
 ```sml

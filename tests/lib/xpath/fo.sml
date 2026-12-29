@@ -28,18 +28,43 @@ struct
         evalS "string(abs(-7))" = "7" andalso
         evalS "string(ceiling(-2.1))" = "-2" andalso
         evalS "string(floor(-2.1))" = "-3");
-      check ("round half toward +inf vs round-half-to-even",
+      check ("round half toward +inf vs round-half-to-even (incl. -0.0 and huge precision)",
         evalS "string(round(2.5))" = "3" andalso
         evalS "string(round(-2.5))" = "-2" andalso
+        evalS "string(round(-0.5e0))" = "-0" andalso
+        evalS "string(round-half-to-even(-0.5e0))" = "-0" andalso
+        evalS "string(ceiling(-0.5e0))" = "-0" andalso
+        evalS "string(floor(-0.0e0))" = "-0" andalso
+        evalS "string(abs(-0.0e0))" = "0" andalso
         evalS "string(round-half-to-even(2.5))" = "2" andalso
         evalS "string(round-half-to-even(3.5))" = "4" andalso
         evalS "string(round(1234.567, 2))" = "1234.57" andalso
-        evalS "string(round(1234, -2))" = "1200");
-      check ("format-number & format-integer",
+        evalS "string(round(1234, -2))" = "1200" andalso
+        evalB "round(1.5, 100000000000000000000) eq 1.5 and round(1.5, -100000000000000000000) eq 0");
+      check ("IEEE 754 arithmetic, exact float mod, idiv truncation, NaN & -0.0 semantics",
+        evalB "((-7) idiv 2 eq -3) and ((-7) mod 2 eq -1) and (7 idiv (-2) eq -3) and (7 mod (-2) eq 1)" andalso
+        evalB "(1e0 idiv xs:double('INF') eq 0) and (1.0e0 div 0.0e0 eq xs:double('INF')) and (string(0.0e0 div 0.0e0) eq 'NaN')" andalso
+        evalB "(1e100 mod 3.0e0 eq 1.0e0) and (0.7e0 mod 0.1e0 gt 0.0e0) and ((-7.0e0) mod 2.0e0 eq -1.0e0)" andalso
+        evalB "(1e308 mod 1e-10 lt 1e-10) and (1e308 mod 1e-10 ge 0.0e0)" andalso
+        evalB "(xs:double('NaN') != xs:double('NaN')) and (xs:double('NaN') ne xs:double('NaN')) and not(xs:double('NaN') = xs:double('NaN')) and not(xs:double('NaN') eq xs:double('NaN'))" andalso
+        evalB "(xs:double('-0.0') eq xs:double('0.0')) and not(boolean(xs:double('-0.0'))) and not(boolean(xs:double('NaN')))");
+      expectError ("integer div by 0 raises FOAR0001", "FOAR0001",
+        fn () => XPath.eval emptyDoc "1 div 0");
+      check ("format-number & format-integer (incl. Infinity prefix/suffix)",
         evalS "format-number(1234567.89, '#,##0.00')" = "1,234,567.89" andalso
         evalS "format-number(-0.45, '0%;(0%)')" = "(45%)" andalso
+        evalS "format-number(xs:double('INF'), '$#,##0')" = "$Infinity" andalso
+        evalS "format-number(xs:double('-INF'), '$#,##0;($#,##0)')" = "($Infinity)" andalso
         evalS "format-integer(42, 'I')" = "XLII" andalso
         evalS "format-integer(7, '000')" = "007");
+      expectError ("format-number validates picture even on NaN (FODF1310)", "FODF1310",
+        fn () => evalS "format-number(xs:double('NaN'), '0;0;0')");
+      expectError ("format-number rejects '#' after '0' in int part (FODF1310)", "FODF1310",
+        fn () => evalS "format-number((), '0#')");
+      expectError ("format-number rejects '0' after '#' in frac part (FODF1310)", "FODF1310",
+        fn () => evalS "format-number(1, '0.#0')");
+      expectError ("format-number rejects multiple '.' (FODF1310)", "FODF1310",
+        fn () => evalS "format-number(1, '0.0.0')");
       check ("random-number-generator deterministic with seed + next + permute",
         evalB ("let $g1 := random-number-generator('seed-1'), " ^
                "    $g2 := random-number-generator('seed-1'), " ^
@@ -52,7 +77,7 @@ struct
         evalB "abs(math:sin(math:pi() div 2) - 1.0) < 1e-12" andalso
         evalB "abs(math:cos(0) - 1.0) < 1e-12" andalso
         evalB "abs(math:exp(0) - 1.0) < 1e-12 and abs(math:exp10(3) - 1000.0) < 1e-9" andalso
-        evalB "abs(math:log(math:exp(2)) - 2.0) < 1e-12 and abs(math:log10(1000) - 3.0) < 1e-12" andalso
+        evalB "abs(math:log(math:exp(2)) - 2.0) < 1e-12 and (math:log10(1000) eq 3.0e0)" andalso
         evalB "math:sqrt(9) eq 3.0e0 and math:pow(2, 10) eq 1024.0e0" andalso
         evalB "math:pow(xs:double('NaN'), 0) eq 1.0e0 and math:pow(1.0e0, xs:double('NaN')) eq 1.0e0" andalso
         evalB "abs(math:atan2(1, 1) - (math:pi() div 4)) < 1e-12" andalso
@@ -63,14 +88,25 @@ struct
 
   fun testStringsRegexAndCollations () =
     (
-      check ("codepoints-to-string & string-to-codepoints",
+      check ("codepoints-to-string & string-to-codepoints (incl. untypedAtomic)",
         evalS "codepoints-to-string((72, 105, 8364))" = "Hi\226\130\172" andalso
+        evalS "codepoints-to-string(xs:untypedAtomic('65'))" = "A" andalso
         evalS "string-join(string-to-codepoints('Hi') ! string(.), ',')" = "72,105");
-      check ("string-length & substring on UTF-8 codepoints",
+      check ("string-length & substring on UTF-8 codepoints and IEEE 754 NaN/INF edge cases",
         evalS "string(string-length('caf\195\169'))" = "4" andalso
         evalS "substring('caf\195\169', 2, 3)" = "af\195\169" andalso
         evalS "substring('12345', 1.5, 2.6)" = "234" andalso
-        evalS "substring('12345', -2, 5)" = "12");
+        evalS "substring('12345', -2, 5)" = "12" andalso
+        evalS "substring('abc', 1e0 div 0e0, -1e0 div 0e0)" = "" andalso
+        evalS "substring('abc', -1e0 div 0e0, 1e0 div 0e0)" = "" andalso
+        evalS "substring('abc', -1e0 div 0e0, 5)" = "" andalso
+        evalS "substring('abc', -1e0 div 0e0)" = "abc" andalso
+        evalS "substring('abc', 1, 1e0 div 0e0)" = "abc" andalso
+        evalS "substring('abc', -0.5, 2)" = "a");
+      expectError ("substring validates 3rd arg type even when start is +INF", "XPTY0004",
+        fn () => evalS "substring('abc', 1e0 div 0e0, 'bad')");
+      expectError ("string-join 2nd arg requires xs:string (not empty seq)", "XPTY0004",
+        fn () => evalS "string-join(('a', 'b'), ())");
       check ("concat, string-join, normalize-space, upper/lower, translate",
         evalS "concat('a', 1, 'b', 2)" = "a1b2" andalso
         evalS "string-join(('a', 'b', 'c'))" = "abc" andalso
@@ -80,9 +116,11 @@ struct
         evalS "lower-case('AbC')" = "abc" andalso
         evalS "translate('bar', 'abc', 'ABC')" = "BAr" andalso
         evalS "translate('--aaa--', 'abc-', 'ABC')" = "AAA");
-      check ("normalize-unicode NFC/NFD",
+      check ("normalize-unicode NFC/NFD/NFKC/NFKD",
         evalS "normalize-unicode('e\204\129', 'NFC')" = "\195\169" andalso
-        evalS "normalize-unicode('\195\169', 'NFD')" = "e\204\129");
+        evalS "normalize-unicode('\195\169', 'NFD')" = "e\204\129" andalso
+        evalS "normalize-unicode('\239\172\129', 'NFKC')" = "fi" andalso
+        evalS "normalize-unicode('\195\169', 'NFKD')" = "e\204\129");
       check ("contains, starts-with, ends-with, substring-before/after, contains-token",
         evalB "contains('tattoo', 'tat') and starts-with('tattoo', 'tat') and ends-with('tattoo', 'too')" andalso
         evalS "substring-before('2026-12-07', '-')" = "2026" andalso
@@ -92,19 +130,27 @@ struct
         evalS "encode-for-uri('a/b c?d=1')" = "a%2Fb%20c%3Fd%3D1" andalso
         evalS "iri-to-uri('http://example.org/caf\195\169')" = "http://example.org/caf%C3%A9" andalso
         evalS "escape-html-uri('http://example.org/a b/\195\169')" = "http://example.org/a b/%C3%A9");
-      check ("regex matches, replace, tokenize (1-arg & 2-arg), analyze-string",
+      check ("regex matches, replace, tokenize (1-arg & 2-arg), analyze-string (incl. nested groups & offsets)",
         evalB "matches('Hello', 'hello', 'i')" andalso
         evalS "replace('a=1 b=22', '(\\w+)=(\\d+)', '$2:$1')" = "1:a 22:b" andalso
         evalS "string-join(tokenize('  one  two\tthree '), '|')" = "one|two|three" andalso
         evalS "string-join(tokenize('a, b,c', ',\\s*'), '|')" = "a|b|c" andalso
         evalS "string(count(analyze-string('x12y34z', '(\\d+)')/*:match))" = "2" andalso
-        evalS "string(analyze-string('x12y', '(\\d+)')/*:match/*:group[@nr='1'])" = "12");
+        evalS "string(analyze-string('x12y', '(\\d+)')/*:match/*:group[@nr='1'])" = "12" andalso
+        evalS "string(analyze-string('12-34', '((\\d+)-(\\d+))')/*:match/*:group[@nr='1']/*:group[@nr='2'])" = "12" andalso
+        evalS "string(analyze-string('12-34', '((\\d+)-(\\d+))')/*:match/*:group[@nr='1']/*:group[@nr='3'])" = "34" andalso
+        evalS "string(count(analyze-string('ac', '(a)(b?)(c)')/*:match/*:group))" = "3" andalso
+        evalS "serialize(analyze-string('aa', 'a(a)')/*:match, map{'omit-xml-declaration':true()})" =
+          "<match xmlns=\"http://www.w3.org/2005/xpath-functions\">a<group nr=\"1\">a</group></match>");
       expectError ("replace zero-length pattern raises FORX0003", "FORX0003",
         fn () => evalS "replace('abc', 'a*', 'X')");
-      check ("HTML ASCII CI & UCA primary/secondary collations",
+      check ("HTML ASCII CI & UCA primary/secondary/tertiary collations & collation-key consistency",
         evalB ("compare('Hello', 'hello', 'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive') eq 0") andalso
         evalB ("compare('caf\195\169', 'CAFE', 'http://www.w3.org/2013/collation/UCA?strength=primary') eq 0") andalso
         evalB ("compare('caf\195\169', 'cafe', 'http://www.w3.org/2013/collation/UCA?strength=secondary') ne 0") andalso
+        evalB ("collation-key('caf\195\169', 'http://www.w3.org/2013/collation/UCA?strength=primary') eq collation-key('CAFE', 'http://www.w3.org/2013/collation/UCA?strength=primary')") andalso
+        evalB ("collation-key('caf\195\169', 'http://www.w3.org/2013/collation/UCA') ne collation-key('cafe', 'http://www.w3.org/2013/collation/UCA')") andalso
+        evalB ("(compare('a', 'A', 'http://www.w3.org/2013/collation/UCA') lt 0) eq (collation-key('a', 'http://www.w3.org/2013/collation/UCA') lt collation-key('A', 'http://www.w3.org/2013/collation/UCA'))") andalso
         evalB ("contains('Hello World', 'world', 'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive')"))
     )
 
@@ -125,9 +171,23 @@ struct
       check ("adjust-dateTime-to-timezone",
         evalS "string(adjust-dateTime-to-timezone(xs:dateTime('2026-12-07T10:00:00Z'), xs:dayTimeDuration('-PT5H')))" = "2026-12-07T05:00:00-05:00" andalso
         evalS "string(adjust-dateTime-to-timezone(xs:dateTime('2026-12-07T10:00:00Z'), ()))" = "2026-12-07T10:00:00");
-      check ("format-dateTime / format-date / parse-ietf-date",
+      check ("format-dateTime / format-date / parse-ietf-date (incl. 4-digit 0050, 2-digit year, tz comment)",
         evalS "format-date(xs:date('2026-12-07'), '[Y0001]-[M01]-[D01] ([MNn], [FNn])')" = "2026-12-07 (December, Monday)" andalso
-        evalS "string(parse-ietf-date('Mon, 07 Dec 2026 10:30:00 GMT'))" = "2026-12-07T10:30:00Z");
+        evalS "string(parse-ietf-date('Mon, 07 Dec 2026 10:30:00 GMT'))" = "2026-12-07T10:30:00Z" andalso
+        evalS "string(parse-ietf-date('Mon, 07 Dec 0050 10:30:00 GMT'))" = "0050-12-07T10:30:00Z" andalso
+        evalS "string(parse-ietf-date('Mon, 07 Dec 95 10:30:00 -0500 (EST)'))" = "1995-12-07T10:30:00-05:00");
+      expectError ("parse-ietf-date rejects trailing junk in day", "FORG0010",
+        fn () => evalS "string(parse-ietf-date('Mon, 07x Dec 2026 10:30:00 GMT'))");
+      expectError ("parse-ietf-date rejects invalid tz minutes +0599", "FORG0010",
+        fn () => evalS "string(parse-ietf-date('Mon, 07 Dec 2026 10:30:00 +0599'))");
+      expectError ("parse-ietf-date rejects overflowing day without uncaught Overflow", "FORG0010",
+        fn () => evalS "string(parse-ietf-date('Mon, 9999999999999999999999 Dec 2026 10:30:00 GMT'))");
+      check ("untypedAtomic coercion in date/time/duration functions",
+        evalB "year-from-date(xs:untypedAtomic('2026-12-07')) eq 2026 and days-from-duration(xs:untypedAtomic('P3D')) eq 3");
+      expectError ("adjust-dateTime-to-timezone rejects xs:yearMonthDuration", "XPTY0004",
+        fn () => XPath.eval emptyDoc "adjust-dateTime-to-timezone(xs:dateTime('2026-12-07T10:00:00Z'), xs:yearMonthDuration('P0M'))");
+      expectError ("date + general xs:duration raises XPTY0004", "XPTY0004",
+        fn () => XPath.eval emptyDoc "xs:date('2026-12-07') + xs:duration('P1D')");
       check ("QName & node functions (lang, path, has-children, innermost, outermost)",
         XPath.evalBool doc "lang('en', /r/*:child) and not(lang('fr', /r/*:child))" andalso
         XPath.evalString doc "path(/r/*:child)" = "/Q{}r[1]/Q{urn:ex}child[1]" andalso
@@ -142,10 +202,12 @@ struct
     let
       val doc = parseDoc "<r><n>10</n><n>20</n><n>30</n></r>"
     in
-      check ("sequence manipulation functions",
+      check ("sequence manipulation functions (incl. arbitrary IntInf positions)",
         evalS "string-join(reverse((1, 2, 3)) ! string(.), ',')" = "3,2,1" andalso
         evalS "string-join(insert-before((1, 3), 2, 2) ! string(.), ',')" = "1,2,3" andalso
+        evalS "string-join(insert-before((1, 2), 99999999999999999999999, 3) ! string(.), ',')" = "1,2,3" andalso
         evalS "string-join(remove((1, 2, 3), 2) ! string(.), ',')" = "1,3" andalso
+        evalS "string-join(remove((1, 2), 99999999999999999999999) ! string(.), ',')" = "1,2" andalso
         evalS "string-join(subsequence((10, 20, 30, 40), 2, 2) ! string(.), ',')" = "20,30" andalso
         evalS "string(head((9, 8, 7)))" = "9" andalso
         evalS "string-join(tail((9, 8, 7)) ! string(.), ',')" = "8,7");
@@ -154,14 +216,23 @@ struct
         evalB "empty(zero-or-one(())) and count(one-or-more((1, 2))) eq 2");
       expectError ("exactly-one on 2 items raises FORG0005", "FORG0005",
         fn () => evalS "string(exactly-one((1, 2)))");
-      check ("distinct-values, index-of, deep-equal, count, sum, avg, min, max",
+      check ("distinct-values, index-of, deep-equal, count, sum, avg, min, max (incl. NaN & O(n))",
         evalS "string-join(distinct-values(('a', 'b', 'a', 'c')), ',')" = "a,b,c" andalso
+        evalB "count(distinct-values((xs:double('NaN'), xs:float('NaN'), 1, 1.0, 'a', xs:untypedAtomic('a')))) eq 3" andalso
+        evalB "count(distinct-values(1 to 5000)) eq 5000" andalso
         evalS "string-join(index-of((10, 20, 10, 30), 10) ! string(.), ',')" = "1,3" andalso
-        evalB "deep-equal((1, 'a', true()), (1.0, 'a', true())) and not(deep-equal((1, 2), (1, 3)))" andalso
+        evalB "deep-equal((1, 'a', true()), (1.0, 'a', true())) and deep-equal(xs:double('NaN'), xs:double('NaN')) and not(deep-equal((1, 2), (1, 3)))" andalso
+        evalS "string(min((xs:double('NaN'), 5)))" = "NaN" andalso
         XPath.evalString doc "string(sum(/r/n))" = "60" andalso
         XPath.evalString doc "string(avg(/r/n))" = "20" andalso
         XPath.evalString doc "string(min(/r/n))" = "10" andalso
         XPath.evalString doc "string(max(/r/n))" = "30");
+      expectError ("sum on singleton string raises FORG0006", "FORG0006",
+        fn () => XPath.eval emptyDoc "sum('hello')");
+      expectError ("min mixing NaN and string raises FORG0006", "FORG0006",
+        fn () => XPath.eval emptyDoc "min((xs:double('NaN'), 'hello'))");
+      expectError ("min on unordered singleton xs:QName raises XPTY0004", "XPTY0004",
+        fn () => XPath.eval emptyDoc "min(xs:QName('fn:a'))");
       check ("parse-xml, parse-xml-fragment, serialize",
         evalS "string(parse-xml('<a><b>hi</b></a>')/a/b)" = "hi" andalso
         evalS "string(count(parse-xml-fragment('<a/><b/>')/*))" = "2" andalso
@@ -224,7 +295,29 @@ struct
       expectError ("maxSteps limit stops runaway range/loop", "FOER0000",
         fn () =>
           let val dcLim = XPath.withLimits {maxSteps = SOME 50, maxCallDepth = SOME 64, maxRegexSteps = SOME 1000} XPath.defaultDynamic
-          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "count(1 to 1000)") end)
+          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "count(1 to 1000)") end);
+      expectError ("huge range 1 to 1000000000 rejected in O(1) without OOM", "FOER0000",
+        fn () => XPath.eval emptyDoc "1 to 1000000000");
+      expectError ("string-doubling OOM bomb stopped by maxSteps work budget", "FOER0000",
+        fn () =>
+          let val dcLim = XPath.withLimits {maxSteps = SOME 50000, maxCallDepth = SOME 64, maxRegexSteps = SOME 1000} XPath.defaultDynamic
+          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "fold-left(1 to 25, 'a', function($a, $b) { $a || $a })") end);
+      expectError ("fn:replace expansion bomb stopped by maxSteps work budget", "FOER0000",
+        fn () =>
+          let val dcLim = XPath.withLimits {maxSteps = SOME 50000, maxCallDepth = SOME 64, maxRegexSteps = SOME 10000} XPath.defaultDynamic
+          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "let $s := string-join((1 to 500) ! 'x', '') return replace($s, 'x', $s)") end);
+      expectError ("cartesian general comparison stopped by maxSteps", "FOER0000",
+        fn () =>
+          let val dcLim = XPath.withLimits {maxSteps = SOME 5000, maxCallDepth = SOME 64, maxRegexSteps = SOME 1000} XPath.defaultDynamic
+          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "(1 to 500) = (501 to 1000)") end);
+      expectError ("cartesian for-expression stopped by maxSteps", "FOER0000",
+        fn () =>
+          let val dcLim = XPath.withLimits {maxSteps = SOME 2000, maxCallDepth = SOME 64, maxRegexSteps = SOME 1000} XPath.defaultDynamic
+          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "for $a in 1 to 100, $b in 1 to 100 return 1") end);
+      expectError ("cartesian simple-map stopped by maxSteps", "FOER0000",
+        fn () =>
+          let val dcLim = XPath.withLimits {maxSteps = SOME 2000, maxCallDepth = SOME 64, maxRegexSteps = SOME 1000} XPath.defaultDynamic
+          in XPath.evaluate dcLim (XPath.compile XPath.defaultStatic "(1 to 100) ! (1 to 100)") end)
     end
 
   fun testSharedXPathEvalExports () =

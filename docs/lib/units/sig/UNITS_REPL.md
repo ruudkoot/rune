@@ -19,10 +19,12 @@ structure UnitsRepl :> UNITS_REPL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`UnitsRepl`](../str/UnitsRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`Dimension.t`](../sig/DIMENSION.md#type-t), [`Unit.t`](../sig/UNIT.md#type-t), [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t), [`Quantity.point`](../sig/QUANTITY_POLY.md#val-point), [`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and [`QuantityVec.t`](../sig/QUANTITY_VEC.md#type-t), activated upon `rune-repl --library units` or `:load units`. | [lib/units/units\_repl.sml](../../../../lib/units/units_repl.sml) |
+| [`UnitsRepl`](../str/UnitsRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for core `lib/units` types. | [lib/units/units\_repl.sml](../../../../lib/units/units_repl.sml) |
 
 Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter)
-hooks for [`Dimension.t`](../sig/DIMENSION.md#type-t), [`Unit.t`](../sig/UNIT.md#type-t), [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t), [`Quantity.point`](../sig/QUANTITY_POLY.md#val-point),
+hooks for core `lib/units` types.
+
+Covers [`Dimension.t`](../sig/DIMENSION.md#type-t), [`Unit.t`](../sig/UNIT.md#type-t), [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t), [`Quantity.point`](../sig/QUANTITY_POLY.md#val-point),
 [`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and [`QuantityVec.t`](../sig/QUANTITY_VEC.md#type-t), activated
 upon `rune-repl --library units` or `:load units`.
 

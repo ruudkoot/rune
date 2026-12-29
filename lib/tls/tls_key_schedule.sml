@@ -223,7 +223,10 @@ struct
           NONE => Word8Vector.concat [clientRandom, serverRandom]
         | SOME ctx =>
             let val n = Word8Vector.length ctx
-            in Word8Vector.concat [clientRandom, serverRandom, Word8Vector.fromList [Word8.fromInt (n div 256), Word8.fromInt (n mod 256)], ctx] end
+            in
+              if n > 65535 then raise Size
+              else Word8Vector.concat [clientRandom, serverRandom, Word8Vector.fromList [Word8.fromInt (n div 256), Word8.fromInt (n mod 256)], ctx]
+            end
     in
       tls12Prf {hash = hash, secret = masterSecret, label = label, seed = seed, length = length}
     end

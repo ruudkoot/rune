@@ -45,29 +45,22 @@ struct
 
   (* ---- Internal helpers ---- *)
 
-  fun isAsciiPrintableOrSpace (b : Word8.word) : bool =
-    let val c = Word8.toInt b
-    in c = 9 orelse c = 10 orelse c = 13 orelse (c >= 32 andalso c <= 126) end
-
-  fun allAsciiBytes (v : Word8Vector.vector, startIdx : int, endIdx : int) : bool =
-    let
-      fun loop i =
-        if i >= endIdx then true
-        else if isAsciiPrintableOrSpace (Word8Vector.sub (v, i)) then loop (i + 1)
-        else false
-    in
-      loop startIdx
-    end
-
   fun startsWithSolid (v : Word8Vector.vector) : bool =
     let
       val n = Word8Vector.length v
+      val start0 =
+        if n >= 3
+           andalso Word8Vector.sub (v, 0) = 0wxEF
+           andalso Word8Vector.sub (v, 1) = 0wxBB
+           andalso Word8Vector.sub (v, 2) = 0wxBF
+        then 3
+        else 0
       fun skipWs i =
         if i >= n then i
         else
           let val c = Word8.toInt (Word8Vector.sub (v, i))
           in if c = 32 orelse c = 9 orelse c = 10 orelse c = 13 then skipWs (i + 1) else i end
-      val i0 = skipWs 0
+      val i0 = skipWs start0
     in
       if i0 + 5 > n then false
       else
@@ -80,17 +73,20 @@ struct
         end
     end
 
-  fun containsSubstringCI (hay : string, needle : string) : bool =
+  fun looksLikeAsciiStlPrefix (v : Word8Vector.vector) : bool =
     let
-      val lh = Ascii.toLower hay
-      val ln = Ascii.toLower needle
+      val n = Int.min (Word8Vector.length v, 512)
+      val s = Ascii.toLower (Byte.bytesToString
+        (Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME n))))
     in
-      String.isSubstring ln lh
+      String.isSubstring "facet" s orelse String.isSubstring "endsolid" s
     end
 
   fun detectFormatWithTotalSize (prefix : Word8Vector.vector, totalSize : IntInf.int) : stl_format =
     let
       val plen = Word8Vector.length prefix
+      val scanEnd = Int.min (plen, 512)
+      val hasCtrl = MeshIoUtil.hasControlByte (prefix, 0, scanEnd)
     in
       if plen >= 84 then
         let
@@ -98,15 +94,15 @@ struct
           val expected = IntInf.+ (IntInf.fromInt 84, IntInf.* (IntInf.fromInt 50, triCountInf))
         in
           if expected = totalSize then
-            if triCountInf = IntInf.fromInt 0 andalso startsWithSolid prefix
-               andalso allAsciiBytes (prefix, 0, plen)
-               andalso containsSubstringCI (Byte.bytesToString prefix, "endsolid")
+            if startsWithSolid prefix
+               andalso not hasCtrl
+               andalso looksLikeAsciiStlPrefix prefix
             then StlAscii
             else StlBinary
-          else if startsWithSolid prefix then StlAscii
+          else if startsWithSolid prefix andalso not hasCtrl then StlAscii
           else StlBinary
         end
-      else if startsWithSolid prefix then StlAscii
+      else if startsWithSolid prefix andalso not hasCtrl then StlAscii
       else StlBinary
     end
 
@@ -234,11 +230,18 @@ struct
                 "binary STL buffer truncated: expected at least " ^ IntInf.toString expectedInf
                 ^ " bytes, got " ^ Int.toString len)
             else ()
+          val vCountInf = IntInf.* (IntInf.fromInt 3, triCountInf)
+          val maxArrInf = IntInf.fromInt Array.maxLen
+          val () =
+            if IntInf.> (IntInf.* (IntInf.fromInt 12, triCountInf), maxArrInf) then
+              MeshError.fail (MeshError.LimitExceeded, "LIMIT_VERTICES",
+                "STL triangle count (" ^ Int.toString triCount ^ ") exceeds array capacity")
+            else ()
+          val vCount = IntInf.toInt vCountInf
           val () =
             case #weldTolerance opts of
-              NONE => MeshIoLimits.checkVertices (lim, 3 * triCount)
+              NONE => MeshIoLimits.checkVertices (lim, vCount)
             | SOME _ => ()
-          val vCount = 3 * triCount
           val posArr = RealArray.array (3 * vCount, 0.0)
           val idxArr = Array.array (3 * triCount, 0)
           val matColorOpt =
@@ -318,12 +321,12 @@ struct
   val lineSpan = MeshIoError.lineSpan
 
   fun parseRealToken (lineNo : int, s : string) : real =
-    case Real.fromString s of
-      SOME r =>
-        if Real.isFinite r then r
-        else MeshIoError.failAt (MeshError.Degenerate, "STL_NONFINITE_FLOAT", lineSpan lineNo,
+    case MeshIoUtil.parseStrictReal s of
+      MeshIoUtil.RealOk r => r
+    | MeshIoUtil.RealNonFinite =>
+        MeshIoError.failAt (MeshError.Degenerate, "STL_NONFINITE_FLOAT", lineSpan lineNo,
           "non-finite floating-point value '" ^ s ^ "'")
-    | NONE =>
+    | MeshIoUtil.RealInvalid =>
         MeshIoError.failAt (MeshError.Syntax, "STL_BAD_FLOAT", lineSpan lineNo,
           "invalid floating-point literal '" ^ s ^ "'")
 
@@ -337,7 +340,8 @@ struct
   fun splitTokens (line : string) : string list =
     String.tokens Ascii.isSpace line
 
-  fun stepAsciiLine (lim : MeshIoLimits.limits, triCountRef : int ref, lineNo : int, line : string,
+  fun stepAsciiLine (lim : MeshIoLimits.limits, triCountRef : int ref, sawSolidRef : bool ref,
+                     lineNo : int, line : string,
                      st : ascii_state, emit : facet * 'a -> 'a, acc : 'a) : ascii_state * 'a =
     let
       val toks = splitTokens line
@@ -349,7 +353,7 @@ struct
           in
             case st of
               StOutside =>
-                if kwl = "solid" then (StInSolid, acc)
+                if kwl = "solid" then (sawSolidRef := true; (StInSolid, acc))
                 else
                   MeshIoError.failAt (MeshError.Syntax, "STL_EXPECT_SOLID", lineSpan lineNo,
                     "expected 'solid', found '" ^ kw ^ "'")
@@ -433,9 +437,13 @@ struct
           end
     end
 
-  fun finishAsciiState (lineNo : int, st : ascii_state) : unit =
+  fun finishAsciiState (lineNo : int, sawSolid : bool, st : ascii_state) : unit =
     case st of
-      StOutside => ()
+      StOutside =>
+        if sawSolid then ()
+        else
+          MeshIoError.failAt (MeshError.Syntax, "STL_NO_SOLID", lineSpan lineNo,
+            "empty ASCII STL without 'solid' section")
     | _ =>
         MeshIoError.failAt (MeshError.Syntax, "STL_UNTERMINATED_SOLID", lineSpan lineNo,
           "unexpected end of ASCII STL before 'endsolid'")
@@ -448,11 +456,15 @@ struct
       val chunkSize = 65536
       val maxLineBytes = 65536
       val triCountRef = ref 0
+      val sawSolidRef = ref false
       val lineNoRef = ref 1
 
-      fun processLines (buf : string, st : ascii_state, acc : 'a) : string * ascii_state * 'a =
+      fun processLines (buf : string, skipFirstLf : bool, st : ascii_state, acc : 'a)
+          : string * bool * ascii_state * 'a =
         let
           val sz = String.size buf
+          val initPos =
+            if skipFirstLf andalso sz > 0 andalso String.sub (buf, 0) = #"\n" then 1 else 0
           fun scan (lineStart : int, i : int, curSt : ascii_state, curAcc : 'a) =
             if i >= sz then
               let val rem = String.substring (buf, lineStart, sz - lineStart)
@@ -460,31 +472,43 @@ struct
                 if String.size rem > maxLineBytes then
                   MeshError.fail (MeshError.LimitExceeded, "STL_LINE_TOO_LONG",
                     "ASCII STL line exceeds 65536 bytes")
-                else (rem, curSt, curAcc)
-              end
-            else if String.sub (buf, i) = #"\n" then
-              let
-                val line = String.substring (buf, lineStart, i - lineStart)
-                val lno = !lineNoRef
-                val () = lineNoRef := lno + 1
-                val (nextSt, nextAcc) = stepAsciiLine (lim, triCountRef, lno, line, curSt, emit, curAcc)
-              in
-                scan (i + 1, i + 1, nextSt, nextAcc)
+                else (rem, false, curSt, curAcc)
               end
             else
-              scan (lineStart, i + 1, curSt, curAcc)
+              let val c = String.sub (buf, i)
+              in
+                if c = #"\n" orelse c = #"\r" then
+                  let
+                    val line = String.substring (buf, lineStart, i - lineStart)
+                    val lno = !lineNoRef
+                    val () = lineNoRef := lno + 1
+                    val (nextSt, nextAcc) =
+                      stepAsciiLine (lim, triCountRef, sawSolidRef, lno, line, curSt, emit, curAcc)
+                  in
+                    if c = #"\r" then
+                      if i + 1 < sz then
+                        let val nextStart = if String.sub (buf, i + 1) = #"\n" then i + 2 else i + 1
+                        in scan (nextStart, nextStart, nextSt, nextAcc) end
+                      else
+                        ("", true, nextSt, nextAcc)
+                    else
+                      scan (i + 1, i + 1, nextSt, nextAcc)
+                  end
+                else
+                  scan (lineStart, i + 1, curSt, curAcc)
+              end
         in
-          scan (0, 0, st, acc)
+          scan (initPos, initPos, st, acc)
         end
 
-      fun loop (off : IntInf.int, carry : string, st : ascii_state, acc : 'a) : 'a =
+      fun loop (off : IntInf.int, carry : string, skipLf : bool, st : ascii_state, acc : 'a) : 'a =
         if IntInf.>= (off, total) then
           let
             val (finalSt, finalAcc) =
               if carry = "" then (st, acc)
-              else stepAsciiLine (lim, triCountRef, !lineNoRef, carry, st, emit, acc)
+              else stepAsciiLine (lim, triCountRef, sawSolidRef, !lineNoRef, carry, st, emit, acc)
           in
-            finishAsciiState (!lineNoRef, finalSt);
+            finishAsciiState (!lineNoRef, !sawSolidRef, finalSt);
             finalAcc
           end
         else
@@ -492,13 +516,16 @@ struct
             val remInf = IntInf.- (total, off)
             val take = if IntInf.< (remInf, IntInf.fromInt chunkSize) then IntInf.toInt remInf else chunkSize
             val chunk = ByteSource.readExact (src, off, take)
-            val combined = carry ^ Byte.bytesToString chunk
-            val (nextCarry, nextSt, nextAcc) = processLines (combined, st, acc)
+            val chunkStr =
+              if off = IntInf.fromInt 0 then MeshIoUtil.stripUtf8Bom (Byte.bytesToString chunk)
+              else Byte.bytesToString chunk
+            val combined = carry ^ chunkStr
+            val (nextCarry, nextSkipLf, nextSt, nextAcc) = processLines (combined, skipLf, st, acc)
           in
-            loop (IntInf.+ (off, IntInf.fromInt take), nextCarry, nextSt, nextAcc)
+            loop (IntInf.+ (off, IntInf.fromInt take), nextCarry, nextSkipLf, nextSt, nextAcc)
           end
     in
-      loop (IntInf.fromInt 0, "", StOutside, init)
+      loop (IntInf.fromInt 0, "", false, StOutside, init)
     end
 
   fun streamReadBinary (opts : read_options, src : ByteSource.source,
@@ -565,7 +592,7 @@ struct
       val () = MeshIoLimits.validate (#limits opts)
       val total = ByteSource.size src
       val prefixLen =
-        if IntInf.< (total, IntInf.fromInt 84) then IntInf.toInt total else 84
+        if IntInf.< (total, IntInf.fromInt 512) then IntInf.toInt total else 512
       val prefix = ByteSource.readExact (src, IntInf.fromInt 0, prefixLen)
     in
       case detectFormatWithTotalSize (prefix, total) of
@@ -573,19 +600,25 @@ struct
       | StlAscii => streamReadAscii (opts, src, f, init)
     end
 
-  fun decodeString (opts : read_options) (text : string) : Mesh.t =
+  fun decodeString (opts : read_options) (rawText : string) : Mesh.t =
     let
       val lim = #limits opts
       val () = MeshIoLimits.validate lim
-      val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (String.size text))
+      val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (String.size rawText))
+      val text = MeshIoUtil.stripUtf8Bom rawText
       val posBuf = DynArray.new (256, 0.0)
       val triCountRef = ref 0
+      val sawSolidRef = ref false
       val lineNoRef = ref 1
       val stRef = ref StOutside
       val sz = String.size text
+      val unwelded = not (Option.isSome (#weldTolerance opts))
 
       fun emitFacet (fac : facet, ()) =
         let
+          val () =
+            if unwelded then MeshIoLimits.checkVertices (lim, 3 * (!triCountRef))
+            else ()
           fun pushP (p : Geom3d.point3) =
             (DynArray.push (posBuf, #x p);
              DynArray.push (posBuf, #y p);
@@ -601,25 +634,34 @@ struct
           if lineStart < sz then
             let
               val line = String.substring (text, lineStart, sz - lineStart)
-              val (nextSt, _) = stepAsciiLine (lim, triCountRef, !lineNoRef, line, !stRef, emitFacet, ())
+              val (nextSt, _) =
+                stepAsciiLine (lim, triCountRef, sawSolidRef, !lineNoRef, line, !stRef, emitFacet, ())
             in
               stRef := nextSt
             end
           else ()
-        else if String.sub (text, i) = #"\n" then
-          let
-            val line = String.substring (text, lineStart, i - lineStart)
-            val lno = !lineNoRef
-            val () = lineNoRef := lno + 1
-            val (nextSt, _) = stepAsciiLine (lim, triCountRef, lno, line, !stRef, emitFacet, ())
+        else
+          let val c = String.sub (text, i)
           in
-            stRef := nextSt;
-            scanLines (i + 1, i + 1)
+            if c = #"\n" orelse c = #"\r" then
+              let
+                val line = String.substring (text, lineStart, i - lineStart)
+                val lno = !lineNoRef
+                val () = lineNoRef := lno + 1
+                val (nextSt, _) =
+                  stepAsciiLine (lim, triCountRef, sawSolidRef, lno, line, !stRef, emitFacet, ())
+                val nextStart =
+                  if c = #"\r" andalso i + 1 < sz andalso String.sub (text, i + 1) = #"\n" then i + 2
+                  else i + 1
+              in
+                stRef := nextSt;
+                scanLines (nextStart, nextStart)
+              end
+            else scanLines (lineStart, i + 1)
           end
-        else scanLines (lineStart, i + 1)
 
       val () = scanLines (0, 0)
-      val () = finishAsciiState (!lineNoRef, !stRef)
+      val () = finishAsciiState (!lineNoRef, !sawSolidRef, !stRef)
       val tc = !triCountRef
       val vc = 3 * tc
       val () =
@@ -733,6 +775,8 @@ struct
       Word8Array.vector arr
     end
 
+  val maxStlU32 : IntInf.int = IntInf.fromLarge 4294967295
+
   fun streamWrite (opts : write_options)
                   {triangleCount : int option, writeFacets : (facet -> unit) -> unit}
                   (sink : ByteSink.sink) : unit =
@@ -749,6 +793,9 @@ struct
                 if n < 0 then
                   MeshError.fail (MeshError.InvalidAttribute, "STL_NEG_COUNT",
                     "negative triangleCount")
+                else if IntInf.> (IntInf.fromInt n, maxStlU32) then
+                  MeshError.fail (MeshError.LimitExceeded, "STL_U32_COUNT_OVERFLOW",
+                    "binary STL triangleCount exceeds uint32 maximum")
                 else ()
           val hdrBytes = makeBinaryHeader (#header opts)
           val countArr = Word8Array.array (4, 0w0)
@@ -760,7 +807,7 @@ struct
           val writtenRef = ref 0
           fun emit (fac : facet) : unit =
             let
-              val n = #normal fac
+              val n = sanitizeVec (#normal fac)
               val v0 = #v0 fac
               val v1 = #v1 fac
               val v2 = #v2 fac
@@ -789,8 +836,12 @@ struct
         in
           case triangleCount of
             NONE =>
-              (Binary.setU32LE (countArr, 0, Word32.fromInt actual);
-               ByteSink.patchAt (sink, IntInf.fromInt 80, Word8VectorSlice.full (Word8Array.vector countArr)))
+              if IntInf.> (IntInf.fromInt actual, maxStlU32) then
+                MeshError.fail (MeshError.LimitExceeded, "STL_U32_COUNT_OVERFLOW",
+                  "binary STL emitted facet count exceeds uint32 maximum")
+              else
+                (Binary.setU32LE (countArr, 0, Word32.fromInt actual);
+                 ByteSink.patchAt (sink, IntInf.fromInt 80, Word8VectorSlice.full (Word8Array.vector countArr)))
           | SOME n =>
               if actual <> n then
                 MeshError.fail (MeshError.Format, "STL_COUNT_MISMATCH",
@@ -804,7 +855,7 @@ struct
           val writtenRef = ref 0
           fun emit (fac : facet) : unit =
             let
-              val n = #normal fac
+              val n = sanitizeVec (#normal fac)
               val v0 = #v0 fac
               val v1 = #v1 fac
               val v2 = #v2 fac
@@ -867,6 +918,7 @@ struct
 
   fun readFile (opts : read_options) (path : string) : Mesh.t =
     let
+      val () = MeshIoLimits.validate (#limits opts)
       val src = ByteSource.fromFile path
         handle IO.Io {name, function, ...} =>
           MeshError.fail (MeshError.IoError, "STL_OPEN_FAILED",
@@ -875,6 +927,11 @@ struct
     in
       (let
          val () = MeshIoLimits.checkBufferBytes (#limits opts, total)
+         val () =
+           if IntInf.> (total, MeshIoUtil.maxIntInf) then
+             MeshError.fail (MeshError.LimitExceeded, "LIMIT_BUFFER_BYTES",
+               "STL file exceeds host buffer capacity")
+           else ()
          val len = IntInf.toInt total
          val bytes = ByteSource.readExact (src, IntInf.fromInt 0, len)
        in

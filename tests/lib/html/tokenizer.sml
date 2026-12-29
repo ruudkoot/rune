@@ -273,7 +273,48 @@ struct
              = chars "<!--test\239\191\189--><!--test-\239\191\189--><!--test--\239\191\189-->");
       check ("NULL in double-escaped script data is U+FFFD",
              rawTokens (HtmlStream.ScriptDataState, SOME "script", "<!--<script>\000--><!--<script>-\000--><!--<script>--\000-->")
-             = chars "<!--<script>\239\191\189--><!--<script>-\239\191\189--><!--<script>--\239\191\189-->")
+             = chars "<!--<script>\239\191\189--><!--<script>-\239\191\189--><!--<script>--\239\191\189-->");
+      check ("whitespace before = preserves attribute value",
+             attrOf ("<a href = \"foo\">", "href") = SOME "foo");
+      check ("whitespace before = with missing value keeps empty attr",
+             attrOf ("<a href = >", "href") = SOME "");
+      check ("solidus before = commits prior attribute and starts =c",
+             rawTokens (data, NONE, "<a b /=c>")
+             = [HtmlStream.StartTag {name = "a",
+                                     attributes = [{name = "b", value = ""}, {name = "=c", value = ""}],
+                                     selfClosing = false},
+                HtmlStream.Eof]);
+      check ("solidus between attributes commits first attribute",
+             rawTokens (data, NONE, "<a foo/bar=1>")
+             = [HtmlStream.StartTag {name = "a",
+                                     attributes = [{name = "foo", value = ""}, {name = "bar", value = "1"}],
+                                     selfClosing = false},
+                HtmlStream.Eof]);
+      check ("truncated keyword after DOCTYPE name forces quirks",
+             rawTokens (data, NONE, "<!DOCTYPE html p>") = [dt (SOME "html", NONE, NONE, true), HtmlStream.Eof]);
+      check ("split PUBLIC keyword across whitespace forces quirks",
+             rawTokens (data, NONE, "<!DOCTYPE html pub lic \"x\">") = [dt (SOME "html", NONE, NONE, true), HtmlStream.Eof]);
+      check ("failed DOCTYPE keyword does not leak tempBuffer into following comment",
+             rawTokens (data, NONE, "<!DOCTYPE html px><!--hello-->")
+             = [dt (SOME "html", NONE, NONE, true), HtmlStream.Comment "hello", HtmlStream.Eof]);
+      let
+        val lim = HtmlConfig.defaultLimits
+        val smallLim : HtmlConfig.limits = {
+          maxInputBytes = #maxInputBytes lim,
+          maxElementDepth = #maxElementDepth lim,
+          maxNodes = #maxNodes lim,
+          maxAttributes = #maxAttributes lim,
+          maxTokenBytes = SOME 16,
+          maxErrors = #maxErrors lim
+        }
+        val cfgSmall = HtmlConfig.withLimits smallLim HtmlConfig.default
+        val raised =
+          (ignore (HtmlStream.fold (fn (_, _, a) => a) () (HtmlStream.fromString cfgSmall "<!DOCTYPE aaaaaaaaaaaaaaaaaaaaaaaa>"));
+           false)
+          handle HtmlPos.HtmlError e => #code e = "max-token-bytes-exceeded"
+      in
+        check ("maxTokenBytes applies to DOCTYPE names", raised)
+      end
     end
 
   (* Processing instructions (WHATWG 13.2.5.72 to 13.2.5.76). *)

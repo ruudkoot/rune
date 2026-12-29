@@ -111,13 +111,46 @@ struct
       check ("MeshPly streamWriteMesh binary rejects face arity > 255 via MeshError", rejected)
     end
 
+  fun testPreAllocationCountBombs () =
+    let
+      (* 1. Binary PLY list count bomb: 4-byte list count = 65536 with 0 remaining bytes *)
+      val plyHdr = Byte.stringToBytes
+        "ply\nformat binary_little_endian 1.0\nelement face 1\nproperty list int int vertex_indices\nend_header\n"
+      val cntArr = Word8Array.array (4, 0w0)
+      val () = Binary.setI32LE (cntArr, 0, Int32.fromInt 65536)
+      val plyListBomb = Word8Vector.concat [plyHdr, Word8Array.vector cntArr]
+      val plyListRej = expectMeshError (fn () =>
+        MeshPly.decodeDocument MeshIoLimits.default plyListBomb)
+
+      (* 2. Binary OFF with face count k = 0x40000000 (4*k would overflow 32-bit int) *)
+      val offHdr = Byte.stringToBytes "OFF BINARY\n"
+      val offBody = Word8Array.array (44, 0w0)
+      val () = Binary.setI32BE (offBody, 0, Int32.fromInt 1)  (* 1 vert = 12 bytes *)
+      val () = Binary.setI32BE (offBody, 4, Int32.fromInt 1)  (* 1 face >= 20 bytes *)
+      val () = Binary.setI32BE (offBody, 8, Int32.fromInt 0)
+      (* 12 bytes of vertex (0,0,0) at 12..23, then face k at 24..27 *)
+      val () = Binary.setI32BE (offBody, 24, Int32.fromInt 1073741824)
+      val offBinBomb = Word8Vector.concat [offHdr, Word8Array.vector offBody]
+      val offBinRej = expectMeshError (fn () =>
+        MeshOff.decodeMesh MeshOff.defaultReadOptions offBinBomb)
+
+      (* 3. glTF JSON duplicate key & huge int count string *)
+      val dupKeyRej = expectMeshError (fn () =>
+        MeshGltf.decodeString MeshGltf.defaultReadOptions
+          "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":999999999999999999999999}]}")
+    in
+      check ("Binary PLY list bomb, binary OFF huge face arity, and glTF huge int count raise MeshError",
+        plyListRej andalso offBinRej andalso dupKeyRej)
+    end
+
   val tests =
     Test.describe "mesh/io/adversarial-regressions"
       [Test.it "MeshObj-CR-line-endings" testObjCrLineEndingsAndContinuations,
        Test.it "MeshOptCodec-Int32-delta-overflow" testMeshOptCorruptDeltaOverflow,
        Test.it "MeshDraco-corrupt-AttrPosition-comps" testDracoCorruptAttrPosComponents,
        Test.it "MeshGltf-instancing-comp-mismatch" testGltfInstancingComponentMismatch,
-       Test.it "MeshPly-streamWriteMesh-arity256" testPlyStreamWriteLargePolygon]
+       Test.it "MeshPly-streamWriteMesh-arity256" testPlyStreamWriteLargePolygon,
+       Test.it "PreAllocation-count-bombs" testPreAllocationCountBombs]
 end
 
 structure MeshIoAdversarialRegressionsTestsMain =

@@ -28,13 +28,23 @@ sig
 
   (* `skip (r, n)` advances `r` by `n` bytes.
 
-     Raises: `Truncated` if `n > remaining r`; `Domain` if `n < 0`. *)
+     Raises: `Truncated` if `n > remaining r`.
+
+     Raises: `Domain` if `n < 0`. *)
   val skip : t * int -> t
 
-  (* `readSlice (r, n)` returns the next `n` bytes as a zero-copy slice and advanced cursor. *)
+  (* `readSlice (r, n)` returns the next `n` bytes as a zero-copy slice and advanced cursor.
+
+     Raises: `Truncated` if `n > remaining r`.
+
+     Raises: `Domain` if `n < 0`. *)
   val readSlice : t * int -> Word8VectorSlice.slice * t
 
-  (* `readBytes (r, n)` returns the next `n` bytes as a vector and advanced cursor. *)
+  (* `readBytes (r, n)` returns the next `n` bytes as a vector and advanced cursor.
+
+     Raises: `Truncated` if `n > remaining r`.
+
+     Raises: `Domain` if `n < 0`. *)
   val readBytes : t * int -> Word8Vector.vector * t
 
   (* `readU8 r` reads an unsigned 8-bit integer (`0..255`). *)

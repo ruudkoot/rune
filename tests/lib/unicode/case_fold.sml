@@ -151,6 +151,18 @@ struct
          ("space breaks sigma", "\206\159\206\163 \206\163", "\206\191\207\130 \207\131"),
          ("ypogegrammeni before sigma", "\206\177\205\133\206\163", "\206\177\205\133\207\130"),
          ("ypogegrammeni after sigma", "\206\163\205\133", "\207\131\205\133"),
+         (* Cased + Case_Ignorable overlap (U+0345 ypogegrammeni, U+02B0 modifier h):
+            Case_Ignorable must be skipped possessively per Unicode 3.13 Table 3-17 *)
+         ("alpha + sigma + ypogegrammeni is final sigma",
+          "\206\145\206\163\205\133", "\206\177\207\130\205\133"),
+         ("ypogegrammeni + sigma alone is regular sigma",
+          "\205\133\206\163", "\205\133\207\131"),
+         ("alpha + sigma + modifier h is final sigma",
+          "\206\145\206\163\202\176", "\206\177\207\130\202\176"),
+         ("modifier h + sigma alone is regular sigma",
+          "\202\176\206\163", "\202\176\207\131"),
+         ("alpha + sigma + ypogegrammeni + alpha is medial sigma",
+          "\206\145\206\163\205\133\206\145", "\206\177\207\131\205\133\206\177"),
          ("I dot above", "\196\176", "i\204\135")]
     in
       List.app
@@ -220,7 +232,9 @@ struct
          ("greek final sigma", "\206\159\206\163", "\206\159\207\130"),
          ("greek medial sigma", "\206\159\206\163\206\145", "\206\159\207\131\206\177"),
          ("greek apostrophe final sigma", "\206\159'\206\163", "\206\159'\207\130"),
-         ("greek apostrophe medial sigma", "\206\159'\206\163'\206\145", "\206\159'\207\131'\206\177")]
+         ("greek apostrophe medial sigma", "\206\159'\206\163'\206\145", "\206\159'\207\131'\206\177"),
+         ("greek alpha sigma ypogegrammeni title", "\206\145\206\163\205\133", "\206\145\207\130\205\133"),
+         ("modifier h + sigma title is regular sigma", "\202\176\206\163", "\202\176\207\131")]
     in
       List.app
         (fn (label, inp, want) =>
@@ -303,7 +317,15 @@ struct
      Expect.that ("expandCaseRanges A",
        CF.expandCaseRanges [(0x41, 0x41)] = [(0x41, 0x41), (0x61, 0x61)]);
      Expect.that ("expandCaseRanges K",
-       CF.expandCaseRanges [(0x4B, 0x4B)] = [(0x4B, 0x4B), (0x6B, 0x6B), (0x212A, 0x212A)]))
+       CF.expandCaseRanges [(0x4B, 0x4B)] = [(0x4B, 0x4B), (0x6B, 0x6B), (0x212A, 0x212A)]);
+     Expect.that ("expandCaseRanges drops inverted ranges",
+       CF.expandCaseRanges [(0x5A, 0x41)] = []);
+     Expect.that ("expandCaseRanges full Unicode range stays compact",
+       CF.expandCaseRanges [(0, 0x10FFFF)] = [(0, 0x10FFFF)]);
+     (case Int.maxInt of
+        SOME m => Expect.that ("expandCaseRanges handles Int.maxInt without overflow",
+                               CF.expandCaseRanges [(m, m)] = [(m, m)])
+      | NONE => ()))
 
   val tests =
     Test.describe "unicode/case-fold"

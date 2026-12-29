@@ -1143,6 +1143,141 @@ struct
         } {market = market, fixings = fixings} pf))
     end
 
+  fun testAuditRegressions () =
+    let
+      val asOf = ymd (2026, 6, 15)
+      val dPast = ymd (2026, 5, 15)
+      val d1y = ymd (2027, 6, 15)
+      val std = SyntheticMarket.standardMultiCurrency asOf (Random.fromSeed 0w20261299)
+      val market = #market std
+      val fixings = #fixings std
+      val lb = baseLegalBook asOf
+
+      (* 1. Risk.pricePortfolioCached invalidates when MonteCarlo equityModels changes (GBM -> HestonQe) *)
+      val eqCall = Instrument.EquityOption {
+        ticker = "AAPL", optionKind = Instrument.Call,
+        exercise = Instrument.EuropeanExercise, barrier = NONE, asian = NONE,
+        contracts = 10.0, strike = 240.0, expiryDate = d1y, settlementDate = d1y
+      }
+      val pfEq : Instrument.portfolio = {
+        id = "PF-EQ-CACHE",
+        ourParty = "US",
+        reportingCurrency = Money.usd,
+        trades = Vector.fromList [{
+          id = "T-AAPL",
+          instrument = eqCall,
+          ourParty = "US",
+          counterparty = "ACME",
+          tradeDate = asOf,
+          masterAgreementId = NONE,
+          csaId = NONE,
+          book = NONE
+        }]
+      }
+      val cache1 = Risk.newCache ()
+      val mcGbm = Pricing.MonteCarloMethod {
+        numPaths = 512, antithetic = true, seed = 0w42,
+        timeGrid = NONE, maxStepsPerYear = 8, model = MonteCarlo.defaultModelSpec
+      }
+      val mcHest = Pricing.MonteCarloMethod {
+        numPaths = 512, antithetic = true, seed = 0w42,
+        timeGrid = NONE, maxStepsPerYear = 8,
+        model = {
+          defaultHw1f = #defaultHw1f MonteCarlo.defaultModelSpec,
+          currencyHw1f = [],
+          equityModels = [("AAPL", MonteCarlo.HestonQe {
+            v0 = 0.36, kappa = 1.5, theta = 0.36, xi = 0.30, rhoSpotVar = ~0.50
+          })],
+          lsmPolynomialDegree = 3
+        }
+      }
+      val pvGbm = Risk.pricePortfolioCached cache1 mcGbm {market = market, fixings = fixings} pfEq
+      val pvHest = Risk.pricePortfolioCached cache1 mcHest {market = market, fixings = fixings} pfEq
+      val st1 = Risk.cacheStats cache1
+
+      (* 2. Risk.pricePortfolioCached invalidates when CustomContract historical fixing changes *)
+      val custFix = Instrument.CustomContract {
+        label = "FIXING-PAYOUT",
+        productClass = Legal.RatesProduct,
+        reportingCcy = Money.usd,
+        contract = Contract.When (Contract.AtDate d1y,
+          Contract.Scale (Contract.FixingObs {indexId = "USD-SOFR", date = dPast},
+            Contract.Scale (Contract.Const 10000.0, Contract.One Money.usd)))
+      }
+      val pfCust : Instrument.portfolio = {
+        id = "PF-CUST-FIX",
+        ourParty = "US",
+        reportingCurrency = Money.usd,
+        trades = Vector.fromList [{
+          id = "T-CUST",
+          instrument = custFix,
+          ourParty = "US",
+          counterparty = "ACME",
+          tradeDate = asOf,
+          masterAgreementId = NONE,
+          csaId = NONE,
+          book = NONE
+        }]
+      }
+      val cache2 = Risk.newCache ()
+      val fixA = Market.addFixing (Market.emptyFixings, "USD-SOFR", dPast, 0.04)
+      val fixB = Market.addFixing (Market.emptyFixings, "USD-SOFR", dPast, 0.08)
+      val mcFast = Pricing.MonteCarloMethod {
+        numPaths = 64, antithetic = true, seed = 0w7,
+        timeGrid = NONE, maxStepsPerYear = 2, model = MonteCarlo.defaultModelSpec
+      }
+      val pvFixA = Risk.pricePortfolioCached cache2 mcFast {market = market, fixings = fixA} pfCust
+      val pvFixB = Risk.pricePortfolioCached cache2 mcFast {market = market, fixings = fixB} pfCust
+      val st2 = Risk.cacheStats cache2
+
+      (* 3. dv01Ladder and vegaMatrix handle non-finite label strings ("NaN", "INF") without Unordered *)
+      fun mkRateSens (ten : string, v : real) : Risk.sensitivity = {
+        tradeId = NONE, nettingSetId = NONE, riskClass = Money.Girr,
+        factor = Money.RatePillar {curveId = "USD-SOFR", tenor = ten},
+        bucket = "USD", tenor = SOME ten, qualifier = SOME "USD-SOFR",
+        measure = Risk.DeltaMeasure, currency = Money.usd, value = v
+      }
+      fun mkVolSens (exp : string, str : string, v : real) : Risk.sensitivity = {
+        tradeId = NONE, nettingSetId = NONE, riskClass = Money.EquityRisk,
+        factor = Money.VolFactor {surfaceId = "SPX-VOL", expiry = exp, strikeOrDelta = str},
+        bucket = "SPX", tenor = SOME exp, qualifier = SOME ("SPX-VOL:" ^ str),
+        measure = Risk.VegaMeasure, currency = Money.usd, value = v
+      }
+      val weirdRisks = Vector.fromList [
+        mkRateSens ("NaN", 1.0), mkRateSens ("INF", 2.0), mkRateSens ("1Y", 3.0), mkRateSens ("5Y", 4.0),
+        mkVolSens ("NaN", "NaN", 5.0), mkVolSens ("1Y", "ATM", 6.0), mkVolSens ("6M", "INF", 7.0)
+      ]
+      val dv01Weird = Risk.dv01Ladder (weirdRisks, "USD-SOFR")
+      val vegaWeird = Risk.vegaMatrix (weirdRisks, "SPX-VOL")
+
+      (* 4. Xva rejects custom mc timeGrid starting after asOf *)
+      val badXvaCfg : Xva.config = {
+        mode = Xva.UnilateralCva,
+        mc = {
+          numPaths = 64, antithetic = true, seed = 0w1,
+          timeGrid = SOME (Vector.fromList [CivilDate.addDays (asOf, 30), d1y]),
+          maxStepsPerYear = 4, model = MonteCarlo.defaultModelSpec
+        },
+        pfeQuantile1 = 0.95, pfeQuantile2 = 0.99,
+        mvaInitialMarginQuantile = 0.99, wrongWayCorrelation = false
+      }
+    in
+      check ("Risk.pricePortfolioCached invalidates cache when MC equityModels switches GBM -> HestonQe",
+        #tradeMisses st1 = 2 andalso #tradeHits st1 = 0
+        andalso #amount (#totalNpv pvHest) > #amount (#totalNpv pvGbm) + 50.0);
+      check ("Risk.pricePortfolioCached invalidates cache when CustomContract FixingObs changes",
+        #tradeMisses st2 = 2 andalso #tradeHits st2 = 0
+        andalso approx (#amount (#totalNpv pvFixB), 2.0 * #amount (#totalNpv pvFixA), 1.0e~6));
+      check ("Risk.dv01Ladder and vegaMatrix sort safely on NaN/INF tenor and strike labels",
+        Vector.length dv01Weird = 4
+        andalso Vector.length (#expiries vegaWeird) = 3
+        andalso Vector.length (#strikes vegaWeird) = 3);
+      check ("Xva.valuePortfolioXva rejects custom mc timeGrid starting strictly after asOf",
+        raisesFinanceError (fn () => Xva.valuePortfolioXva badXvaCfg {
+          market = market, fixings = fixings, legalBook = lb
+        } pfEq))
+    end
+
   val tests =
     Test.describe "finance/mc_xva_risk"
       [Test.it "xva-fair-value-and-validation" testFairValueAndValidation,
@@ -1154,7 +1289,8 @@ struct
        Test.it "xva-incremental" testIncrementalXva,
        Test.it "risk-cache-telemetry" testRiskCacheTelemetry,
        Test.it "risk-fair-value-sensitivities-and-ladders" testFairValueSensitivitiesAndLadders,
-       Test.it "risk-xva-sensitivities-and-guards" testXvaSensitivitiesAndGuards]
+       Test.it "risk-xva-sensitivities-and-guards" testXvaSensitivitiesAndGuards,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FinanceXvaRiskTestsMain =

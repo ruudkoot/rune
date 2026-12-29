@@ -4,11 +4,16 @@
 (* Files in a scratch directory, for the arbitraries that are files. *)
 structure PropertyScratch =
 struct
+  fun remove (name : string) : unit = OS.FileSys.remove name handle OS.SysErr _ => ()
+
   (* a new file holding s, and its name *)
   fun scratch (s : string) : string =
-    let val name = OS.FileSys.tmpName () val out = TextIO.openOut name
-    in TextIO.output (out, s); TextIO.closeOut out; name end
-  fun remove (name : string) : unit = OS.FileSys.remove name handle OS.SysErr _ => ()
+    let
+      val name = OS.FileSys.tmpName ()
+      val out = TextIO.openOut name handle e => (remove name; raise e)
+      val () = TextIO.output (out, s) handle e => (TextIO.closeOut out handle _ => (); remove name; raise e)
+      val () = TextIO.closeOut out handle e => (remove name; raise e)
+    in name end
 end
 
 (* Implements: SYSTEM_ARB *)
@@ -96,8 +101,12 @@ struct
      co = fn _ => 0w0, eq = NONE}
 
   val textOutstream : TextIO.StreamIO.outstream Arb.arb =
-    {gen = Gen.map (fn m => TextIO.StreamIO.mkOutstream (keepingText (), m)) (Gen.elements (Vector.fromList [IO.NO_BUF, IO.LINE_BUF, IO.BLOCK_BUF])),
-     show = comment "an output stream to a text writer that keeps what it is given", co = fn _ => 0w0, eq = NONE}
+    {gen = Gen.map (fn m => TextIO.StreamIO.mkOutstream (keepingText (), m)) (Gen.elements modes),
+     show = fn s => "(* an output stream to a text writer that keeps what it is given, "
+                    ^ (case TextIO.StreamIO.getBufferMode s of IO.NO_BUF => "IO.NO_BUF" | IO.LINE_BUF => "IO.LINE_BUF"
+                                                             | IO.BLOCK_BUF => "IO.BLOCK_BUF") ^ " *)",
+     co = fn s => case TextIO.StreamIO.getBufferMode s of IO.NO_BUF => 0w0 | IO.LINE_BUF => 0w1 | IO.BLOCK_BUF => 0w2,
+     eq = NONE}
 
   (* the position of a reader over s after k of its characters *)
   fun positionIn (s : string, k : int) : TextPrimIO.pos =
@@ -116,7 +125,11 @@ struct
 
 
   val fileId : OS.FileSys.file_id Arb.arb =
-    {gen = Gen.map #1 (Gen.shared (Gen.primitive (fn _ => let val name = scratch "" in (OS.FileSys.fileId name, name) end),
+    {gen = Gen.map #1 (Gen.shared (Gen.primitive (fn _ =>
+                                                    let
+                                                      val name = scratch ""
+                                                      val id = OS.FileSys.fileId name handle e => (remove name; raise e)
+                                                    in (id, name) end),
                                      fn (_, name) => remove name)),
      show = comment "the id of a file", co = fn _ => 0w0, eq = SOME (fn (a, b) => OS.FileSys.compare (a, b) = EQUAL)}
 

@@ -499,9 +499,10 @@ struct
   }
 
   fun normalizeHost s =
-    case PkiHost.parseHostId s of
-      PkiHost.DnsName d => d
-    | _ => Ascii.toLower (Ascii.trim s)
+    (case PkiHost.parseHostId s of
+       PkiHost.DnsName d => d
+     | _ => Ascii.toLower (Ascii.trim s))
+    handle PkiConfig.PkiError _ => Ascii.toLower (Ascii.trim s)
 
   fun sniMap {default : server_identity option, hosts : (string * server_identity) list} (chi : client_hello_info) : server_identity option =
     case #serverName chi of

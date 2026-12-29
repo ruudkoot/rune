@@ -127,6 +127,29 @@ struct
         span = SourcePos.atByte (SOME "der.bin", IntInf.fromInt 3),
         context = NONE
       }
+
+      (* Unicode display-width caret alignment: CJK (2 cols), combining (0 cols), tab, and huge column clamp *)
+      val maxCol = case Int.maxInt of SOME m => m | NONE => 1073741823
+      fun mkDiag (ln, sc, ec) = {
+        category = "Syntax",
+        code = "U1",
+        message = "m",
+        span = {
+          source = NONE,
+          startPos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = ln, column = sc},
+          endPos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = ln, column = ec}
+        },
+        context = NONE
+      }
+      val cjkSrc = "a\228\184\173z"
+      val cjkAfter = SourcePos.formatDiagnosticWithSource (fn s => s) (cjkSrc, mkDiag (1, 3, 4))
+      val cjkWide = SourcePos.formatDiagnosticWithSource (fn s => s) (cjkSrc, mkDiag (1, 2, 3))
+      val combSrc = "e\204\129x"
+      val combAfter = SourcePos.formatDiagnosticWithSource (fn s => s) (combSrc, mkDiag (1, 3, 4))
+      val tabSrc = "\tfoo"
+      val tabSpan = SourcePos.formatDiagnosticWithSource (fn s => s) (tabSrc, mkDiag (1, 2, 5))
+      val hugeStart = SourcePos.formatDiagnosticWithSource (fn s => s) ("abc", mkDiag (1, maxCol, maxCol))
+      val hugeEnd = SourcePos.formatDiagnosticWithSource (fn s => s) ("abc", mkDiag (1, 2, maxCol))
     in
       check ("formatDiagnostic without context",
         SourcePos.formatDiagnostic (fn s => s) dNoCtx = "a.json:1:1: [Syntax/E001] bad");
@@ -134,7 +157,14 @@ struct
         SourcePos.formatDiagnostic (fn s => s) d = "cfg.toml:2:5: [Syntax/E042] bad value (in table [pkg])");
       check ("formatDiagnosticWithSource caret span", rendered = want);
       check ("formatDiagnosticWithSource binary fallback (line 0)",
-        SourcePos.formatDiagnosticWithSource (fn s => s) (src, binDiag) = "der.bin:byte 3: [Decode/B001] truncated TLV")
+        SourcePos.formatDiagnosticWithSource (fn s => s) (src, binDiag) = "der.bin:byte 3: [Decode/B001] truncated TLV");
+      check ("formatDiagnosticWithSource Unicode display width, tabs, and huge column clamp",
+        cjkAfter = "1:3: [Syntax/U1] m\n1 | " ^ cjkSrc ^ "\n  |    ^"
+        andalso cjkWide = "1:2: [Syntax/U1] m\n1 | " ^ cjkSrc ^ "\n  |  ^^"
+        andalso combAfter = "1:3: [Syntax/U1] m\n1 | " ^ combSrc ^ "\n  |  ^"
+        andalso tabSpan = "1:2: [Syntax/U1] m\n1 | \tfoo\n  | \t^^^"
+        andalso hugeStart = "1:" ^ Int.toString maxCol ^ ": [Syntax/U1] m\n1 | abc\n  |    ^"
+        andalso hugeEnd = "1:2: [Syntax/U1] m\n1 | abc\n  |  ^^")
     end
 
   fun testHexDump () =
@@ -143,6 +173,11 @@ struct
       val dump = SourcePos.formatHexDump (v, IntInf.fromInt 6, 12)
       val emptyDump = SourcePos.formatHexDump (Byte.stringToBytes "", IntInf.fromInt 0, 16)
       val negDump = SourcePos.formatHexDump (v, IntInf.fromInt (~5), 4)
+      val maxWin = case Int.maxInt of SOME m => m | NONE => 1073741823
+      val minWin = case Int.minInt of SOME m => m | NONE => ~1073741824
+      val maxWinDump = SourcePos.formatHexDump (v, IntInf.fromInt 10, maxWin)
+      val minWinDump = SourcePos.formatHexDump (v, IntInf.fromInt 10, minWin)
+      val pastEndDump = SourcePos.formatHexDump (v, mkInf "8589934592", 16)
       val hasRow0 = String.isSubstring "00000000: 48 65 6C 6C 6F 00 57 6F 72 6C 64 21 01 02 03 04 |Hello.World!....|" dump
       val hasRow16 = String.isSubstring "00000010: 58 59 5A" dump
       val hasCaret = String.isSubstring "^^" dump
@@ -152,7 +187,14 @@ struct
       check ("formatHexDump empty",
         String.isSubstring "00000000:" emptyDump andalso String.isSubstring "^^" emptyDump);
       check ("formatHexDump negative offset clamped to 0",
-        String.isSubstring "00000000:" negDump andalso String.isSubstring "          ^^" negDump)
+        String.isSubstring "00000000:" negDump andalso String.isSubstring "          ^^" negDump);
+      check ("formatHexDump extreme window (maxInt/minInt) and >32-bit offset clamp without Overflow",
+        String.isSubstring "00000000:" maxWinDump
+        andalso String.isSubstring "00000010:" maxWinDump
+        andalso String.isSubstring "^^" maxWinDump
+        andalso String.isSubstring "^^" minWinDump
+        andalso String.isSubstring "00000010:" pastEndDump
+        andalso String.isSubstring "^^" pastEndDump)
     end
 
   fun testLineTable () =
@@ -170,7 +212,12 @@ struct
       val pZ = LineTable.posAt (utf8Tbl, 10)
       val pB = LineTable.posAt (utf8Tbl, 12)
       val sp = LineTable.spanOf (utf8Tbl, SOME "u.sml", 1, 10)
+      val spRev = LineTable.spanOf (utf8Tbl, NONE, 10, 2)
+      val badUtf8Tbl = LineTable.build "a\240\159\nb"
+      val maxOff = case Int.maxInt of SOME m => m | NONE => 1073741823
+      val minOff = case Int.minInt of SOME m => m | NONE => ~1073741824
       val escaped = LineTable.escapeFileName "dir/file\n\r\t\000\027name.sml"
+      val escapedC1 = LineTable.escapeFileName "x\194\155[31my"
       fun noControls s =
         List.all (fn c => Char.ord c >= 32 andalso Char.ord c <> 127) (String.explode s)
     in
@@ -180,29 +227,47 @@ struct
         andalso LineTable.lineCount multiTbl = 3
         andalso LineTable.lineCount crlfTbl = 4
         andalso LineTable.lineCount crTbl = 2);
-      check ("LineTable.lineCol 1-based byte columns & clamping",
+      check ("LineTable.lineCol 1-based byte columns, CRLF mid-terminator & extreme clamping",
         LineTable.lineCol (multiTbl, 0) = (1, 1)
         andalso LineTable.lineCol (multiTbl, 2) = (2, 1)
         andalso LineTable.lineCol (multiTbl, 4) = (3, 1)
         andalso LineTable.lineCol (multiTbl, ~5) = (1, 1)
+        andalso LineTable.lineCol (emptyTbl, 0) = (1, 1)
+        andalso LineTable.lineCol (emptyTbl, maxOff) = (1, 1)
+        andalso LineTable.lineCol (emptyTbl, minOff) = (1, 1)
+        andalso LineTable.lineCol (crlfTbl, 3) = (1, 4)
+        andalso LineTable.lineCol (crlfTbl, 4) = (1, 5)
         andalso LineTable.lineCol (crlfTbl, 5) = (2, 1)
         andalso LineTable.lineCol (crlfTbl, 10) = (3, 1)
         andalso LineTable.lineCol (crlfTbl, 12) = (4, 1)
         andalso LineTable.lineCol (crTbl, 6) = (2, 1));
-      check ("LineTable.utf8Col scalar vs byte columns",
+      check ("LineTable.utf8Col scalar vs byte columns including mid-scalar & ill-formed UTF-8",
         LineTable.lineCol (utf8Tbl, 0) = (1, 1)
         andalso LineTable.utf8Col (utf8Tbl, 0) = (1, 1)
         andalso LineTable.lineCol (utf8Tbl, 1) = (1, 2)
         andalso LineTable.utf8Col (utf8Tbl, 1) = (1, 2)
+        andalso LineTable.utf8Col (utf8Tbl, 2) = (1, 2)
         andalso LineTable.lineCol (utf8Tbl, 3) = (1, 4)
         andalso LineTable.utf8Col (utf8Tbl, 3) = (1, 3)
+        andalso LineTable.utf8Col (utf8Tbl, 4) = (1, 3)
+        andalso LineTable.utf8Col (utf8Tbl, 5) = (1, 3)
         andalso LineTable.lineCol (utf8Tbl, 6) = (1, 7)
         andalso LineTable.utf8Col (utf8Tbl, 6) = (1, 4)
+        andalso LineTable.utf8Col (utf8Tbl, 7) = (1, 4)
+        andalso LineTable.utf8Col (utf8Tbl, 8) = (1, 4)
+        andalso LineTable.utf8Col (utf8Tbl, 9) = (1, 4)
         andalso LineTable.lineCol (utf8Tbl, 10) = (1, 11)
         andalso LineTable.utf8Col (utf8Tbl, 10) = (1, 5)
         andalso LineTable.lineCol (utf8Tbl, 12) = (2, 1)
-        andalso LineTable.utf8Col (utf8Tbl, 12) = (2, 1));
-      check ("LineTable.posAt and spanOf",
+        andalso LineTable.utf8Col (utf8Tbl, 12) = (2, 1)
+        andalso LineTable.utf8Col (utf8Tbl, 13) = (2, 2)
+        andalso LineTable.utf8Col (utf8Tbl, maxOff) = (2, 2)
+        andalso LineTable.utf8Col (utf8Tbl, minOff) = (1, 1)
+        andalso LineTable.utf8Col (badUtf8Tbl, 1) = (1, 2)
+        andalso LineTable.utf8Col (badUtf8Tbl, 2) = (1, 2)
+        andalso LineTable.utf8Col (badUtf8Tbl, 3) = (1, 3)
+        andalso LineTable.utf8Col (badUtf8Tbl, 4) = (2, 1));
+      check ("LineTable.posAt and spanOf (normal and reversed)",
         #byteOffset p0 = IntInf.fromInt 0
         andalso #bitOffset p0 = 0
         andalso #line p0 = 1
@@ -219,9 +284,14 @@ struct
         andalso #column (#startPos sp) = 2
         andalso #byteOffset (#endPos sp) = IntInf.fromInt 10
         andalso #line (#endPos sp) = 1
-        andalso #column (#endPos sp) = 5);
-      check ("LineTable.escapeFileName preserves safe paths & escapes controls",
+        andalso #column (#endPos sp) = 5
+        andalso #startPos spRev = pZ
+        andalso #endPos spRev = pZ);
+      check ("LineTable.escapeFileName preserves safe/UTF-8 paths & escapes C0/DEL/C1 controls",
         LineTable.escapeFileName "src/foo/bar.sml" = "src/foo/bar.sml"
+        andalso LineTable.escapeFileName "caf\195\169.sml" = "caf\195\169.sml"
+        andalso LineTable.escapeFileName "x\194\160y" = "x\194\160y"
+        andalso escapedC1 = "x\\x9b;[31my"
         andalso noControls escaped
         andalso String.isSubstring "dir/file" escaped
         andalso String.isSubstring "name.sml" escaped)

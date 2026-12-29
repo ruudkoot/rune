@@ -1,6 +1,7 @@
 (* Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15,
-   122 base cells, 12 pentagons, grid traversal, compaction, polyfill, directed
-   edges, and vertices) for `lib/gis`.
+   122 base cells, 12 pentagons) for `lib/gis`.
+
+   Provides grid traversal, compaction, polyfill, directed edges, and cell vertices.
 
    Area: Geospatial and GIS
 

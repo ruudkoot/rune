@@ -195,12 +195,11 @@ struct
         let
           val fmt = Option.getOpt (fmtOpt, "1")
           val (prefix, pairs, suffix) = parseFormatString fmt
+          val pairVec = Vector.fromList pairs
+          val pairLen = Vector.length pairVec
           fun getTokSep idx =
-            let val len = List.length pairs
-            in
-              if idx < len then List.nth (pairs, idx)
-              else List.nth (pairs, len - 1)
-            end
+            if idx < pairLen then Vector.sub (pairVec, idx)
+            else Vector.sub (pairVec, pairLen - 1)
           fun render ([], _, acc) = String.concat (List.rev acc)
             | render ([x], idx, acc) =
                 let val (tok, _) = getTokSep idx
@@ -250,10 +249,11 @@ struct
       case level of
         "single" =>
           let
+            (* XSLT 3.0 section 12.2: counted node must be a strict descendant of nearest matching 'from' *)
             fun findTarget [] = NONE
               | findTarget (n :: rest) =
-                  if matchesCount n then SOME n
-                  else if matchesFrom n then NONE
+                  if matchesFrom n then NONE
+                  else if matchesCount n then SOME n
                   else findTarget rest
           in
             case findTarget ancOrSelfRev of
@@ -263,14 +263,13 @@ struct
 
       | "multiple" =>
           let
+            (* XSLT 3.0 section 12.2: collect matching ancestors strictly below nearest matching 'from' *)
             fun collect ([], acc) = acc
               | collect (n :: rest, acc) =
-                  let
-                    val acc1 = if matchesCount n then n :: acc else acc
-                  in
-                    if matchesFrom n then acc1
-                    else collect (rest, acc1)
-                  end
+                  if matchesFrom n then acc
+                  else
+                    let val acc1 = if matchesCount n then n :: acc else acc
+                    in collect (rest, acc1) end
             val matchedAncs = collect (ancOrSelfRev, [])
           in
             List.map siblingPos matchedAncs
@@ -279,19 +278,37 @@ struct
       | "any" =>
           let
             val r = Xdm.root target
-            val allNodes = r :: Xdm.descendants r
-            fun walk ([], cnt) = cnt
-              | walk (n :: ns, cnt) =
-                  if Xdm.sameNode (n, target) then
-                    if matchesCount n then cnt + 1 else cnt
-                  else
-                    let
-                      val cnt1 = if matchesFrom n then 0 else cnt
-                      val cnt2 = if matchesCount n then cnt1 + 1 else cnt1
-                    in
-                      walk (ns, cnt2)
-                    end
-            val total = walk (allNodes, 0)
+            val targetIsAttr = Xdm.nodeKind target = Xdm.AttributeNode
+            (* Walk document order up to target, resetting on 'from' (strictly after 'from') *)
+            fun walkNode (n : Xdm.node, cnt : int) : int * bool =
+              if Xdm.sameNode (n, target) then
+                if matchesFrom n then (0, true)
+                else (if matchesCount n then cnt + 1 else cnt, true)
+              else
+                let
+                  val cnt1 =
+                    if matchesFrom n then 0
+                    else if matchesCount n then cnt + 1
+                    else cnt
+                in
+                  case Xdm.nodeKind n of
+                    Xdm.ElementNode =>
+                      let
+                        val (cnt2, done2) =
+                          if targetIsAttr then walkList (Xdm.attributes n, cnt1)
+                          else (cnt1, false)
+                      in
+                        if done2 then (cnt2, true)
+                        else walkList (Xdm.children n, cnt2)
+                      end
+                  | Xdm.DocumentNode => walkList (Xdm.children n, cnt1)
+                  | _ => (cnt1, false)
+                end
+            and walkList ([], cnt) = (cnt, false)
+              | walkList (x :: xs, cnt) =
+                  let val (cnt1, done1) = walkNode (x, cnt)
+                  in if done1 then (cnt1, true) else walkList (xs, cnt1) end
+            val (total, _) = walkNode (r, 0)
           in
             if total = 0 then [] else [IntInf.fromInt total]
           end

@@ -424,6 +424,16 @@ struct
               YamlSchema.Flow => kLo
             | YamlSchema.Block =>
                 (case hdrOpt of SOME (_, hdrLo) => hdrLo | NONE => startLine)
+          val bodyEnd =
+            case style of
+              YamlSchema.Flow => vHi
+            | YamlSchema.Block =>
+                (case vn of
+                   CstNode {kind = CstMap {style = YamlSchema.Block, entries = _ :: _, ...}, ...} =>
+                     Int.min (String.size src, Int.max (vLo, lastChildEnd (vn, Int.max (kHi, vHi))))
+                 | CstNode {kind = CstSeq {style = YamlSchema.Block, items = _ :: _, ...}, ...} =>
+                     Int.min (String.size src, Int.max (vLo, lastChildEnd (vn, Int.max (kHi, vHi))))
+                 | _ => vHi)
           val entryEnd =
             case style of
               YamlSchema.Flow => vHi
@@ -447,7 +457,7 @@ struct
             valNode = vn,
             entrySpan = SOME (entryStart, Int.max (entryStart, entryEnd)),
             keySpan = SOME (kLo, kHi),
-            valSpan = SOME (vLo, vHi),
+            valSpan = SOME (vLo, Int.min (Int.max (entryStart, entryEnd), bodyEnd)),
             headerComment = Option.map #1 hdrOpt,
             inlineComment = inlineOpt,
             footerComment = NONE,
@@ -467,20 +477,26 @@ struct
 
   fun detectDefaultIndent (n : cst_node) : int =
     let
+      fun isBlockCollection (CstNode {kind, ...}) =
+        case kind of
+          CstMap {style = YamlSchema.Block, entries = _ :: _, ...} => true
+        | CstSeq {style = YamlSchema.Block, items = _ :: _, ...} => true
+        | _ => false
+
       fun find (CstNode {kind, indent, ...}) =
         case kind of
-          CstMap {entries, ...} =>
+          CstMap {style = YamlSchema.Block, entries, ...} =>
             let
               fun scan [] = NONE
                 | scan (CstEntry {valNode = vn as CstNode {indent = vInd, ...}, ...} :: rest) =
-                    if vInd > indent then SOME (vInd - indent)
+                    if isBlockCollection vn andalso vInd > indent then SOME (vInd - indent)
                     else (case find vn of SOME d => SOME d | NONE => scan rest)
             in scan entries end
-        | CstSeq {items, ...} =>
+        | CstSeq {style = YamlSchema.Block, items, ...} =>
             let
               fun scan [] = NONE
                 | scan (CstItem {node = it as CstNode {indent = iInd, ...}, ...} :: rest) =
-                    if iInd > indent then SOME (iInd - indent)
+                    if isBlockCollection it andalso iInd > indent then SOME (iInd - indent)
                     else (case find it of SOME d => SOME d | NONE => scan rest)
             in scan items end
         | _ => NONE
@@ -732,11 +748,28 @@ struct
       NONE => ""
     | SOME c => if String.size c = 0 then "  #" else "  # " ^ c
 
-  fun isSimpleScalarNode (CstNode {kind, ...}) : bool =
+  fun isBlockScalarNode (CstNode {kind, ...}) : bool =
     case kind of
       CstScalar {value, style, ...} =>
-        style <> YamlSchema.Literal andalso style <> YamlSchema.Folded
-        andalso not (CharVector.exists (fn c => c = #"\n") value)
+        (case style of
+           YamlSchema.Literal => YamlEmitter.canLiteralBlock value
+         | YamlSchema.Folded => YamlEmitter.canLiteralBlock value
+         | YamlSchema.Plain =>
+             CharVector.exists (fn c => c = #"\n") value
+             andalso YamlEmitter.canLiteralBlock value
+         | YamlSchema.DoubleQuoted => false
+         | YamlSchema.SingleQuoted => false)
+    | _ => false
+
+  fun isSimpleScalarNode (n as CstNode {kind, ...}) : bool =
+    case kind of
+      CstScalar _ => not (isBlockScalarNode n)
+    | CstAlias _ => true
+    | _ => false
+
+  fun isSimpleKeyNode (n as CstNode {kind, ...}) : bool =
+    case kind of
+      CstScalar {value, ...} => not (isBlockScalarNode n) andalso String.size value <= 900
     | CstAlias _ => true
     | _ => false
 
@@ -745,6 +778,35 @@ struct
       CstSeq {items = [], ...} => true
     | CstMap {entries = [], ...} => true
     | _ => false
+
+  fun isFlowCollection (CstNode {kind, ...}) : bool =
+    case kind of
+      CstSeq {style = YamlSchema.Flow, ...} => true
+    | CstMap {style = YamlSchema.Flow, ...} => true
+    | _ => false
+
+  fun isInlineValue (n : cst_node) : bool =
+    isSimpleScalarNode n orelse isEmptyCollection n orelse isFlowCollection n
+
+  fun attachHeaderInlineComment (rendered : string, eol : string, cOpt : string option) : string =
+    case cOpt of
+      NONE => rendered
+    | SOME _ =>
+        let
+          val suffix = formatInlineSuffix cOpt
+          val n = String.size rendered
+          fun findNl i =
+            if i >= n then NONE
+            else if String.sub (rendered, i) = #"\n" then SOME i
+            else if String.sub (rendered, i) = #"\r" then SOME i
+            else findNl (i + 1)
+          val _ = eol
+        in
+          case findNl 0 of
+            SOME nlIdx =>
+              String.substring (rendered, 0, nlIdx) ^ suffix ^ String.extract (rendered, nlIdx, NONE)
+          | NONE => rendered ^ suffix
+        end
 
   fun renderFreshNode (opts : YamlConfig.emit_config, indent : int, inFlow : bool,
                        CstNode {kind, ...}) : string =
@@ -757,7 +819,7 @@ struct
       | CstScalar {anchor, tag, value, style, plainImplicit, ...} =>
           let
             val props = YamlEmitter.formatProps (anchor, tag)
-            val body = YamlEmitter.formatScalar (opts, inFlow, indent + step, style, value, plainImplicit, tag)
+            val body = YamlEmitter.formatScalar (opts, inFlow, indent, style, value, plainImplicit, tag)
           in
             if String.size props > 0 then props ^ " " ^ body else body
           end
@@ -784,10 +846,13 @@ struct
                       SOME hc => CharBuf.pushString (cb, formatCommentBlock (indent, eol, hc))
                     | NONE => ());
                    CharBuf.pushString (cb, spaces indent ^ "-");
-                   if isSimpleScalarNode itemN orelse isEmptyCollection itemN then
+                   if isInlineValue itemN then
                      (CharBuf.pushString (cb, " ");
-                      CharBuf.pushString (cb, renderFreshNode (opts, indent + step, false, itemN));
+                      CharBuf.pushString (cb, renderFreshNode (opts, indent, false, itemN));
                       CharBuf.pushString (cb, formatInlineSuffix inlineComment))
+                   else if isBlockScalarNode itemN then
+                     (CharBuf.pushString (cb, " ");
+                      CharBuf.pushString (cb, attachHeaderInlineComment (renderFreshNode (opts, indent, false, itemN), eol, inlineComment)))
                    else
                      (CharBuf.pushString (cb, eol);
                       CharBuf.pushString (cb, renderFreshNode (opts, indent + step, false, itemN))))
@@ -822,17 +887,20 @@ struct
                    (case headerComment of
                       SOME hc => CharBuf.pushString (cb, formatCommentBlock (indent, eol, hc))
                     | NONE => ());
-                   if isSimpleScalarNode keyNode then
+                   if isSimpleKeyNode keyNode then
                      (CharBuf.pushString (cb, spaces indent);
-                      CharBuf.pushString (cb, renderFreshNode (opts, indent, false, keyNode));
+                      CharBuf.pushString (cb, renderFreshNode (opts, indent, true, keyNode));
                       CharBuf.pushString (cb, ":"))
                    else
                      (CharBuf.pushString (cb, spaces indent ^ "? " ^ renderFreshNode (opts, indent + step, true, keyNode) ^ eol);
                       CharBuf.pushString (cb, spaces indent ^ ":"));
-                   if isSimpleScalarNode valNode orelse isEmptyCollection valNode then
+                   if isInlineValue valNode then
                      (CharBuf.pushString (cb, " ");
-                      CharBuf.pushString (cb, renderFreshNode (opts, indent + step, false, valNode));
+                      CharBuf.pushString (cb, renderFreshNode (opts, indent, false, valNode));
                       CharBuf.pushString (cb, formatInlineSuffix inlineComment))
+                   else if isBlockScalarNode valNode then
+                     (CharBuf.pushString (cb, " ");
+                      CharBuf.pushString (cb, attachHeaderInlineComment (renderFreshNode (opts, indent, false, valNode), eol, inlineComment)))
                    else
                      (CharBuf.pushString (cb, formatInlineSuffix inlineComment);
                       CharBuf.pushString (cb, eol);
@@ -863,7 +931,7 @@ struct
           s
         end
 
-      fun propsOf (n as CstNode {kind, ...}) : string =
+      fun propsOf (CstNode {kind, ...}) : string =
         case kind of
           CstMap {anchor, tag, ...} => YamlEmitter.formatProps (anchor, tag)
         | CstSeq {anchor, tag, ...} => YamlEmitter.formatProps (anchor, tag)
@@ -889,61 +957,120 @@ struct
       and itemsOf (CstSeq {items, ...}) = items
         | itemsOf _ = []
 
+      and willPreserveEntryPrefix (CstEntry {
+            keyNode, valNode, entrySpan, keySpan, valSpan, dirty, ...
+          }) : int option =
+        let
+          val CstNode {dirty = kDirty, triviaDirty = kTDirty, ...} = keyNode
+          val CstNode {rawSpan = vRawSpan, dirty = vDirty, triviaDirty = vTDirty, ...} = valNode
+        in
+          if not dirty andalso not kDirty andalso not vDirty andalso not kTDirty andalso not vTDirty then
+            Option.map #1 entrySpan
+          else
+            case (entrySpan, keySpan, valSpan, dirty, kDirty, vDirty, kTDirty, vTDirty) of
+              (SOME (eLo, eHi), SOME (kLo, _), SOME (vLo, vHi), false, false, true, false, false) =>
+                let val keyLineEnd = lineEndWithBreak (src, lineStartOf (src, kLo)) in
+                  if vLo >= eLo andalso vHi <= eHi andalso vLo < keyLineEnd andalso isInlineValue valNode then
+                    SOME eLo
+                  else if vLo >= eLo andalso vHi <= eHi andalso isSome vRawSpan andalso not (isBlockScalarNode valNode) then
+                    let
+                      val firstChildStart =
+                        case valNode of
+                          CstNode {kind = CstMap {style = YamlSchema.Block, entries = CstEntry {entrySpan = SOME (cLo, _), ...} :: _, ...}, ...} => cLo
+                        | CstNode {kind = CstSeq {style = YamlSchema.Block, items = CstItem {itemSpan = SOME (cLo, _), ...} :: _, ...}, ...} => cLo
+                        | _ => lineStartOf (src, vLo)
+                    in
+                      if firstChildStart >= keyLineEnd andalso firstChildStart >= eLo then SOME eLo
+                      else NONE
+                    end
+                  else NONE
+                end
+            | (SOME (eLo, eHi), SOME (kLo, kHi), SOME _, true, true, false, false, false) =>
+                if kLo >= eLo andalso kHi <= eHi andalso isSimpleKeyNode keyNode then SOME eLo
+                else NONE
+            | _ => NONE
+        end
+
+      and patchInlineSpan (eLo : int, eHi : int, vLo : int, vHi : int, newVal : string) : string =
+        let
+          val prefix = emitPreserved (eLo, vLo)
+          val suffix = emitPreserved (vHi, eHi)
+          val needSpace =
+            vLo = vHi
+            andalso String.size prefix > 0
+            andalso let val lastC = String.sub (prefix, String.size prefix - 1) in
+                      lastC <> #" " andalso lastC <> #"\t"
+                    end
+          val valEndedWithBreak =
+            vHi > vLo andalso vHi <= String.size src
+            andalso (String.sub (src, vHi - 1) = #"\n" orelse String.sub (src, vHi - 1) = #"\r")
+          val entryEndedWithBreak =
+            eHi > eLo andalso eHi <= String.size src
+            andalso (String.sub (src, eHi - 1) = #"\n" orelse String.sub (src, eHi - 1) = #"\r")
+          val sepAfterVal =
+            if valEndedWithBreak orelse (String.size suffix = 0 andalso entryEndedWithBreak) then eol
+            else ""
+        in
+          if needSpace then prefix ^ " " ^ newVal ^ sepAfterVal ^ suffix
+          else prefix ^ newVal ^ sepAfterVal ^ suffix
+        end
+
       and renderBlockEntry (indent : int, e as CstEntry {
-            keyNode, valNode, entrySpan, keySpan, valSpan,
-            headerComment, inlineComment, footerComment, dirty
+            keyNode, valNode, entrySpan, keySpan, valSpan, dirty, ...
           }) : string =
         let
           val CstNode {dirty = kDirty, triviaDirty = kTDirty, ...} = keyNode
-          val CstNode {dirty = vDirty, triviaDirty = vTDirty, ...} = valNode
+          val CstNode {rawSpan = vRawSpan, dirty = vDirty, triviaDirty = vTDirty, ...} = valNode
         in
           if not dirty andalso not kDirty andalso not vDirty andalso not kTDirty andalso not vTDirty then
             case entrySpan of
               SOME (lo, hi) => emitPreserved (lo, hi)
             | NONE => renderFreshEntry (indent, e)
           else
-            (* Surgical single-token patch when only scalar value OR only key changed on a clean entry! *)
+            (* Surgical single-token patch when only inline value OR only key changed on a clean entry! *)
             case (entrySpan, keySpan, valSpan, dirty, kDirty, vDirty, kTDirty, vTDirty) of
-              (SOME (eLo, eHi), SOME _, SOME (vLo, vHi), false, false, true, false, false) =>
-                if vLo >= eLo andalso vHi <= eHi andalso isSimpleScalarNode valNode then
-                  let
-                    val prefix = emitPreserved (eLo, vLo)
-                    val newVal = (rewritten := !rewritten + 1; renderFreshNode (opts, indent + #indent opts, false, valNode))
-                    val suffix = emitPreserved (vHi, eHi)
-                  in
-                    prefix ^ newVal ^ suffix
-                  end
-                else if vLo >= eLo andalso vHi <= eHi then
-                  (* Recursive surgical patch into nested block collection! *)
-                  let
-                    val firstChildStart =
-                      case valNode of
-                        CstNode {kind = CstMap {style = YamlSchema.Block, entries = CstEntry {entrySpan = SOME (cLo, _), ...} :: _, ...}, ...} => cLo
-                      | CstNode {kind = CstSeq {style = YamlSchema.Block, items = CstItem {itemSpan = SOME (cLo, _), ...} :: _, ...}, ...} => cLo
-                      | _ => lineStartOf (src, vLo)
-                    val keyLineEnd = lineEndWithBreak (src, lineStartOf (src, #1 (valOf keySpan)))
-                    val CstNode {indent = vInd, ...} = valNode
-                  in
-                    if firstChildStart >= keyLineEnd andalso firstChildStart >= eLo then
-                      let
-                        val prefix = emitPreserved (eLo, firstChildStart)
-                        val body = renderNode (vInd, false, valNode)
-                        val bodyWithNl =
-                          if String.size body > 0 andalso String.sub (body, String.size body - 1) = #"\n" then body
-                          else body ^ eol
-                      in
-                        prefix ^ bodyWithNl
-                      end
-                    else
-                      renderFreshEntry (indent, e)
-                  end
-                else renderFreshEntry (indent, e)
+              (SOME (eLo, eHi), SOME (kLo, _), SOME (vLo, vHi), false, false, true, false, false) =>
+                let val keyLineEnd = lineEndWithBreak (src, lineStartOf (src, kLo)) in
+                  if vLo >= eLo andalso vHi <= eHi andalso vLo < keyLineEnd andalso isInlineValue valNode then
+                    let
+                      val newVal = (rewritten := !rewritten + 1; renderFreshNode (opts, indent, false, valNode))
+                    in
+                      patchInlineSpan (eLo, eHi, vLo, vHi, newVal)
+                    end
+                  else if vLo >= eLo andalso vHi <= eHi andalso isSome vRawSpan andalso not (isBlockScalarNode valNode) then
+                    (* Recursive surgical patch into nested block collection! *)
+                    let
+                      val firstChildStart =
+                        case valNode of
+                          CstNode {kind = CstMap {style = YamlSchema.Block, entries = CstEntry {entrySpan = SOME (cLo, _), ...} :: _, ...}, ...} => cLo
+                        | CstNode {kind = CstSeq {style = YamlSchema.Block, items = CstItem {itemSpan = SOME (cLo, _), ...} :: _, ...}, ...} => cLo
+                        | _ => lineStartOf (src, vLo)
+                      val CstNode {indent = vInd, ...} = valNode
+                    in
+                      if firstChildStart >= keyLineEnd andalso firstChildStart >= eLo then
+                        let
+                          val prefix = emitPreserved (eLo, firstChildStart)
+                          val body = renderNode (vInd, false, valNode)
+                          val bodyWithNl =
+                            if String.size body > 0 andalso String.sub (body, String.size body - 1) = #"\n" then body
+                            else body ^ eol
+                          val trailing =
+                            if vHi > firstChildStart andalso vHi < eHi then emitPreserved (vHi, eHi)
+                            else ""
+                        in
+                          prefix ^ bodyWithNl ^ trailing
+                        end
+                      else
+                        renderFreshEntry (indent, e)
+                    end
+                  else renderFreshEntry (indent, e)
+                end
             | (SOME (eLo, eHi), SOME (kLo, kHi), SOME _, true, true, false, false, false) =>
                 (* Surgical renameKey on an otherwise clean entry! *)
-                if kLo >= eLo andalso kHi <= eHi andalso isSimpleScalarNode keyNode then
+                if kLo >= eLo andalso kHi <= eHi andalso isSimpleKeyNode keyNode then
                   let
                     val prefix = emitPreserved (eLo, kLo)
-                    val newKey = (rewritten := !rewritten + 1; renderFreshNode (opts, indent, false, keyNode))
+                    val newKey = (rewritten := !rewritten + 1; renderFreshNode (opts, indent, true, keyNode))
                     val suffix = emitPreserved (kHi, eHi)
                   in
                     prefix ^ newKey ^ suffix
@@ -953,7 +1080,7 @@ struct
         end
 
       and renderFreshEntry (indent : int, CstEntry {
-            keyNode, valNode, headerComment, inlineComment, footerComment, ...
+            keyNode, valNode, entrySpan, valSpan, headerComment, inlineComment, footerComment, ...
           }) : string =
         let
           val () = rewritten := !rewritten + 1
@@ -964,18 +1091,22 @@ struct
               SOME hc => CharBuf.pushString (cb, formatCommentBlock (indent, eol, hc))
             | NONE => ()
           val () =
-            if isSimpleScalarNode keyNode then
+            if isSimpleKeyNode keyNode then
               (CharBuf.pushString (cb, spaces indent);
-               CharBuf.pushString (cb, renderFreshNode (opts, indent, false, keyNode));
+               CharBuf.pushString (cb, renderFreshNode (opts, indent, true, keyNode));
                CharBuf.pushString (cb, ":"))
             else
               (CharBuf.pushString (cb, spaces indent ^ "? " ^ renderFreshNode (opts, indent + step, true, keyNode) ^ eol);
                CharBuf.pushString (cb, spaces indent ^ ":"))
           val () =
-            if isSimpleScalarNode valNode orelse isEmptyCollection valNode then
+            if isInlineValue valNode then
               (CharBuf.pushString (cb, " ");
-               CharBuf.pushString (cb, renderFreshNode (opts, indent + step, false, valNode));
+               CharBuf.pushString (cb, renderFreshNode (opts, indent, false, valNode));
                CharBuf.pushString (cb, formatInlineSuffix inlineComment);
+               CharBuf.pushString (cb, eol))
+            else if isBlockScalarNode valNode then
+              (CharBuf.pushString (cb, " ");
+               CharBuf.pushString (cb, attachHeaderInlineComment (renderFreshNode (opts, indent, false, valNode), eol, inlineComment));
                CharBuf.pushString (cb, eol))
             else
               let
@@ -983,7 +1114,16 @@ struct
                 val () = if String.size props > 0 then CharBuf.pushString (cb, " " ^ props) else ()
                 val () = CharBuf.pushString (cb, formatInlineSuffix inlineComment)
                 val () = CharBuf.pushString (cb, eol)
-                val body = renderNode (indent + step, false, valNode)
+                val childInd =
+                  case valNode of
+                    CstNode {indent = vInd, kind = CstMap {style = YamlSchema.Block, entries, ...}, ...} =>
+                      if vInd > indent andalso List.exists (fn CstEntry {entrySpan, ...} => isSome entrySpan) entries then vInd
+                      else indent + step
+                  | CstNode {indent = vInd, kind = CstSeq {style = YamlSchema.Block, items, ...}, ...} =>
+                      if vInd > indent andalso List.exists (fn CstItem {itemSpan, ...} => isSome itemSpan) items then vInd
+                      else indent + step
+                  | _ => indent + step
+                val body = renderNode (childInd, false, valNode)
               in
                 CharBuf.pushString (cb, body);
                 if String.size body = 0 orelse String.sub (body, String.size body - 1) <> #"\n" then
@@ -994,6 +1134,21 @@ struct
             case footerComment of
               SOME fc => CharBuf.pushString (cb, formatCommentBlock (indent, eol, fc))
             | NONE => ()
+          (* Preserve trailing blank lines / inter-entry comments if entry had clean span *)
+          val () =
+            case (entrySpan, valSpan) of
+              (SOME (_, eHi), SOME (_, vHi)) =>
+                let
+                  val tailLo =
+                    if vHi > 0 andalso vHi <= String.size src
+                       andalso (String.sub (src, vHi - 1) = #"\n" orelse String.sub (src, vHi - 1) = #"\r") then
+                      vHi
+                    else
+                      lineEndWithBreak (src, vHi)
+                in
+                  if tailLo < eHi then CharBuf.pushString (cb, emitPreserved (tailLo, eHi)) else ()
+                end
+            | _ => ()
         in
           CharBuf.toString cb
         end
@@ -1003,60 +1158,69 @@ struct
 
       and renderBlockItem (indent : int, CstItem {node = itemN, itemSpan, valSpan, dirty}) : string =
         let
-          val CstNode {dirty = nDirty, triviaDirty = nTDirty, headerComment, inlineComment, ...} = itemN
+          val CstNode {rawSpan = nRawSpan, indent = nInd, dirty = nDirty, triviaDirty = nTDirty,
+                       headerComment, inlineComment, ...} = itemN
           val step = Int.max (1, #indent opts)
+          val hasPreservedChild =
+            case itemN of
+              CstNode {kind = CstMap {style = YamlSchema.Block, entries, ...}, ...} =>
+                List.exists (fn CstEntry {entrySpan, ...} => isSome entrySpan) entries
+            | CstNode {kind = CstSeq {style = YamlSchema.Block, items, ...}, ...} =>
+                List.exists (fn CstItem {itemSpan, ...} => isSome itemSpan) items
+            | _ => false
+          val childIndent =
+            if (isSome nRawSpan orelse hasPreservedChild) andalso nInd > indent then nInd
+            else indent + step
+          fun renderFreshOrNestedItem (iLoOpt : int option) : string =
+            let
+              val () = rewritten := !rewritten + 1
+              val hdr = case headerComment of SOME hc => formatCommentBlock (indent, eol, hc) | NONE => ""
+              val inlineCompactMap =
+                case (iLoOpt, itemN) of
+                  (SOME iLo, CstNode {kind = CstMap {style = YamlSchema.Block, entries = firstE :: _, ...}, ...}) =>
+                    (case willPreserveEntryPrefix firstE of
+                       SOME eLo => eLo = iLo
+                     | NONE => false)
+                | _ => false
+            in
+              if isInlineValue itemN then
+                hdr ^ spaces indent ^ "- " ^ renderFreshNode (opts, indent, false, itemN) ^ formatInlineSuffix inlineComment ^ eol
+              else if isBlockScalarNode itemN then
+                hdr ^ spaces indent ^ "- " ^ attachHeaderInlineComment (renderFreshNode (opts, indent, false, itemN), eol, inlineComment) ^ eol
+              else
+                let
+                  val props = propsOf itemN
+                  val body = renderNode (childIndent, false, itemN)
+                  val bodyNl = if String.size body > 0 andalso String.sub (body, String.size body - 1) = #"\n" then body else body ^ eol
+                in
+                  if inlineCompactMap then hdr ^ bodyNl
+                  else if String.size props > 0 then hdr ^ spaces indent ^ "- " ^ props ^ eol ^ bodyNl
+                  else hdr ^ spaces indent ^ "-" ^ eol ^ bodyNl
+                end
+            end
         in
           if not dirty andalso not nDirty andalso not nTDirty then
             case itemSpan of
               SOME (lo, hi) => emitPreserved (lo, hi)
             | NONE =>
                 (rewritten := !rewritten + 1;
-                 spaces indent ^ "- " ^ renderFreshNode (opts, indent + step, false, itemN) ^ eol)
+                 if isInlineValue itemN then
+                   spaces indent ^ "- " ^ renderFreshNode (opts, indent, false, itemN) ^ eol
+                 else if isBlockScalarNode itemN then
+                   spaces indent ^ "- " ^ renderFreshNode (opts, indent, false, itemN) ^ eol
+                 else
+                   spaces indent ^ "-" ^ eol ^ renderFreshNode (opts, indent + step, false, itemN) ^ eol)
           else
             case (itemSpan, valSpan, dirty, nDirty, nTDirty) of
               (SOME (iLo, iHi), SOME (vLo, vHi), false, true, false) =>
-                if vLo >= iLo andalso vHi <= iHi andalso isSimpleScalarNode itemN then
+                if vLo >= iLo andalso vHi <= iHi andalso vLo < lineEndWithBreak (src, iLo) andalso isInlineValue itemN then
                   let
-                    val prefix = emitPreserved (iLo, vLo)
-                    val newVal = (rewritten := !rewritten + 1; renderFreshNode (opts, indent + step, false, itemN))
-                    val suffix = emitPreserved (vHi, iHi)
+                    val newVal = (rewritten := !rewritten + 1; renderFreshNode (opts, indent, false, itemN))
                   in
-                    prefix ^ newVal ^ suffix
+                    patchInlineSpan (iLo, iHi, vLo, vHi, newVal)
                   end
-                else
-                  let
-                    val () = rewritten := !rewritten + 1
-                    val hdr = case headerComment of SOME hc => formatCommentBlock (indent, eol, hc) | NONE => ""
-                    val inlineCompactMap =
-                      case itemN of
-                        CstNode {kind = CstMap {style = YamlSchema.Block, entries = CstEntry {entrySpan = SOME (eLo, _), dirty = false, ...} :: _, ...}, ...} =>
-                          eLo = iLo
-                      | _ => false
-                    val body = renderNode (indent + step, false, itemN)
-                    val bodyNl = if String.size body > 0 andalso String.sub (body, String.size body - 1) = #"\n" then body else body ^ eol
-                  in
-                    if isSimpleScalarNode itemN orelse isEmptyCollection itemN then
-                      hdr ^ spaces indent ^ "- " ^ renderFreshNode (opts, indent + step, false, itemN) ^ formatInlineSuffix inlineComment ^ eol
-                    else if inlineCompactMap then
-                      hdr ^ bodyNl
-                    else
-                      hdr ^ spaces indent ^ "-" ^ eol ^ bodyNl
-                  end
-            | _ =>
-                let
-                  val () = rewritten := !rewritten + 1
-                  val hdr = case headerComment of SOME hc => formatCommentBlock (indent, eol, hc) | NONE => ""
-                in
-                  if isSimpleScalarNode itemN orelse isEmptyCollection itemN then
-                    hdr ^ spaces indent ^ "- " ^ renderFreshNode (opts, indent + step, false, itemN) ^ formatInlineSuffix inlineComment ^ eol
-                  else
-                    let
-                      val body = renderNode (indent + step, false, itemN)
-                      val bodyNl = if String.size body > 0 andalso String.sub (body, String.size body - 1) = #"\n" then body else body ^ eol
-                    in
-                      hdr ^ spaces indent ^ "-" ^ eol ^ bodyNl
-                    end
-                end
+                else renderFreshOrNestedItem (SOME iLo)
+            | _ => renderFreshOrNestedItem (Option.map #1 itemSpan)
         end
 
       and renderBlockSeq (indent : int, items : cst_item list) : string =
@@ -1078,18 +1242,47 @@ struct
               SOME (lo, hi) => emitPreserved (lo, hi)
             | NONE =>
                 (if #explicitStart d then "---" ^ eol else "")
-          val CstNode {indent = rInd, ...} = #root d
-          val body = renderNode (rInd, false, #root d)
+          val CstNode {kind = rKind, rawSpan = rRawSpan, indent = rInd, headerComment = rHdr, inlineComment = rInl,
+                       footerComment = rFtr, triviaDirty = rTDirty, ...} = #root d
+          val rootHdrStr =
+            if rTDirty then
+              (case rHdr of SOME hc => formatCommentBlock (rInd, eol, hc) | NONE => "")
+            else ""
+          val rootPropsStr =
+            case (rRawSpan, rKind) of
+              (NONE, CstMap {style = YamlSchema.Block, entries = _ :: _, ...}) =>
+                let val p = propsOf (#root d) in
+                  if String.size p > 0 then spaces rInd ^ p ^ eol else ""
+                end
+            | (NONE, CstSeq {style = YamlSchema.Block, items = _ :: _, ...}) =>
+                let val p = propsOf (#root d) in
+                  if String.size p > 0 then spaces rInd ^ p ^ eol else ""
+                end
+            | _ => ""
+          val rawBody = rootPropsStr ^ renderNode (rInd, false, #root d)
+          val body =
+            if rTDirty andalso isSome rInl then
+              attachHeaderInlineComment (rawBody, eol, rInl)
+            else rawBody
+          val rootFtrStr =
+            if rTDirty then
+              (case rFtr of SOME fc => formatCommentBlock (rInd, eol, fc) | NONE => "")
+            else ""
           val ftr =
             case #footerSpan d of
               SOME (lo, hi) => emitPreserved (lo, hi)
             | NONE =>
                 (if #explicitEnd d then "..." ^ eol else "")
+          val ftrStartsSameLine =
+            String.size ftr > 0
+            andalso let val c0 = String.sub (ftr, 0) in
+                      c0 = #"\n" orelse c0 = #"\r" orelse c0 = #" " orelse c0 = #"\t"
+                    end
           val needNl =
             String.size body > 0
             andalso String.sub (body, String.size body - 1) <> #"\n"
-            andalso (String.size ftr = 0 orelse String.sub (ftr, 0) <> #"\n")
-          val full = hdr ^ body ^ (if needNl then eol else "") ^ ftr
+            andalso (String.size rootFtrStr > 0 orelse not ftrStartsSameLine)
+          val full = hdr ^ rootHdrStr ^ body ^ (if needNl then eol else "") ^ rootFtrStr ^ ftr
         in
           (full, !preserved, !rewritten)
         end

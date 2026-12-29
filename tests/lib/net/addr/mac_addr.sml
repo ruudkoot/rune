@@ -19,7 +19,11 @@ struct
         ("00:1a:2b:3c:4d:5e:6f", "NONE"), ("00:1a-2b:3c:4d:5e", "NONE"), ("00:1a:2b:3c:4d:5g", "NONE"),
         ("001a2b3c4d5e", "NONE"), ("001a.2b3c", "NONE"), ("001a.2b3c.4d5e.6f70", "NONE"), ("01a.2b3c.4d5e", "NONE"),
         ("001a:2b3c:4d5e", "NONE"), ("00.1a.2b.3c.4d.5e", "NONE"), ("", "NONE"), (" 00:1a:2b:3c:4d:5e", "NONE"),
-        ("00:1a:2b:3c:4d:5e ", "NONE"), ("+0:1a:2b:3c:4d:5e", "NONE"), ("00::1a:2b:3c:4d", "NONE")];
+        ("00:1a:2b:3c:4d:5e ", "NONE"), ("+0:1a:2b:3c:4d:5e", "NONE"), ("00::1a:2b:3c:4d", "NONE"),
+        ("00-1a:2b-3c-4d-5e", "NONE"), ("001a.2b3c-4d5e", "NONE"), ("aA:bB:cC:dD:eE:fF", "aa:bb:cc:dd:ee:ff")];
+     check ("oversized inputs rejected",
+            MacAddr.fromString (CharVector.tabulate (20000, fn i => if i mod 3 = 2 then #":" else #"a")) = NONE
+            andalso MacAddr.fromString (CharVector.tabulate (20000, fn _ => #".")) = NONE);
      check ("the forms are one address", MacAddr.fromString "00-1A-2B-3C-4D-5E" = MacAddr.fromString "001a.2b3c.4d5e"))
 
   fun bytes () =

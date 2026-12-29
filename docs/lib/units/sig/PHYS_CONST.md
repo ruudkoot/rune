@@ -19,12 +19,14 @@ structure PhysConst :> PHYS_CONST
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`PhysConst`](../str/PhysConst.md) | Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015 nominal astronomical constants, projected into [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and (when rational) [`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t). | [lib/units/phys\_const.sml](../../../../lib/units/phys_const.sml) |
+| [`PhysConst`](../str/PhysConst.md) | Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015 nominal astronomical constants. | [lib/units/phys\_const.sml](../../../../lib/units/phys_const.sml) |
 
-Complete NIST CODATA 2022 fundamental physical constants (\~354 entries with
-exact 2019 SI defining values and measured standard uncertainties) plus
-IAU 2015 nominal astronomical constants, exposed as typed [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t),
-[`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and (where exact) [`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t).
+Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015
+nominal astronomical constants.
+
+Exposes \~397 entries with exact 2019 SI defining values and measured
+standard uncertainties as [`Quantity.t`](../sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and
+(where exact) [`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t).
 
 ## Contents
 

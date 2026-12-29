@@ -24,24 +24,54 @@ struct
     premultiplyAlpha = true
   }
 
-  fun clamp01 (x : real) : real =
-    if not (Real.isFinite x) then 0.0
-    else if x < 0.0 then 0.0
-    else if x > 1.0 then 1.0
-    else x
+  val clamp01 = ImagePack.clamp01
 
-  val srgbToLinear = ColorSpace.srgbToLinear
-  val linearToSrgb = ColorSpace.linearToSrgb
-
-  fun isAlreadyLinear (cs : Image.color_space) : bool =
-    case cs of
-      Image.LinearSRgb => true
-    | Image.LinearGray => true
-    | Image.LinearDisplayP3 => true
-    | Image.CieXyzD50 => true
-    | Image.CieXyzD65 => true
-    | Image.CieLabD50 => true
+  fun isFloatLayout (lay : Image.pixel_layout) : bool =
+    case lay of
+      Image.Float32x4 => true
+    | Image.Float64x4 => true
     | _ => false
+
+  fun isCmykSpace (cs : Image.color_space) : bool =
+    case cs of
+      Image.DeviceCmyk => true
+    | Image.IccProfile {profile, ...} => Icc.dataSpace profile = Icc.Cmyk
+    | _ => false
+
+  (* Per-color-space (EOTF, OETF) pair for linear-light resampling.
+     Returns NONE for already-linear, perceptual (Lab/Oklab), YCbCr, CMYK,
+     and arbitrary ICC spaces so non-sRGB spaces are never warped by sRGB gamma. *)
+  fun transferForSpace (cs : Image.color_space) : ((real -> real) * (real -> real)) option =
+    case cs of
+      Image.SRgb => SOME (ImageSpaces.srgbToLinear, ImageSpaces.linearToSrgb)
+    | Image.DisplayP3 => SOME (ImageSpaces.srgbToLinear, ImageSpaces.linearToSrgb)
+    | Image.SGray => SOME (ImageSpaces.srgbToLinear, ImageSpaces.linearToSrgb)
+    | Image.AdobeRgb1998 => SOME (ImageSpaces.adobeToLinear, ImageSpaces.linearToAdobe)
+    | Image.ProPhotoRgb => SOME (ImageSpaces.proPhotoToLinear, ImageSpaces.linearToProPhoto)
+    | Image.Rec709 => SOME (ImageSpaces.rec709ToLinear, ImageSpaces.linearToRec709)
+    | Image.Rec2020 => SOME (ImageSpaces.rec709ToLinear, ImageSpaces.linearToRec709)
+    | Image.Rec2100Pq => SOME (ImageSpaces.pqToLinear, ImageSpaces.linearToPq)
+    | Image.Rec2100Hlg => SOME (ImageSpaces.hlgToLinear, ImageSpaces.linearToHlg)
+    | Image.GrayGamma g => SOME (ImageSpaces.gammaToLinear g, ImageSpaces.linearToGamma g)
+    | Image.CustomRgbChromaticities {gamma, ...} =>
+        SOME (ImageSpaces.gammaToLinear gamma, ImageSpaces.linearToGamma gamma)
+    | _ => NONE
+
+  fun checkPixelArrayCapacity (w : int, h : int, ctx : string) : int =
+    case ImagePack.safeRowBytes (w, h, 4) of
+      NONE =>
+        raise Image.ImageError {
+          code = Image.InvalidDimensions,
+          message = ctx ^ ": intermediate buffer width overflows integer range"
+        }
+    | SOME rowFloats =>
+        (case ImagePack.safeCompactBytes (h, rowFloats) of
+           NONE =>
+             raise Image.ImageError {
+               code = Image.InvalidDimensions,
+               message = ctx ^ ": intermediate buffer size overflows integer range"
+             }
+         | SOME total => total)
 
   fun sincPi (x : real) : real =
     let val ax = Real.abs x
@@ -96,14 +126,21 @@ struct
       val fScale = Real.max (1.0, scale)
       val support = filterSupport f * fScale
       val invFScale = 1.0 / fScale
+      val srcLenR = Real.fromInt srcLen
     in
       Vector.tabulate (dstLen, fn i =>
         let
           val center = (Real.fromInt i + 0.5) * scale - 0.5
-          val firstRaw = Real.ceil (center - support)
-          val lastRaw = Real.floor (center + support)
-          val firstIdx = Int.max (0, firstRaw)
-          val lastIdx = Int.min (srcLen - 1, lastRaw)
+          val loR = center - support
+          val hiR = center + support
+          val firstIdx =
+            if loR <= 0.0 then 0
+            else if loR >= srcLenR then srcLen
+            else Real.ceil loR
+          val lastIdx =
+            if hiR < 0.0 then ~1
+            else if hiR >= srcLenR then srcLen - 1
+            else Real.floor hiR
         in
           if firstIdx > lastIdx then
             let val clamped = Int.max (0, Int.min (srcLen - 1, Real.round center))
@@ -127,6 +164,14 @@ struct
         end)
     end
 
+  fun mapNearestIdx (i : int, srcLen : int, dstLen : int) : int =
+    let
+      val num = IntInf.* (IntInf.fromInt i, IntInf.fromInt srcLen)
+      val q = IntInf.toInt (IntInf.div (num, IntInf.fromInt dstLen))
+    in
+      Int.max (0, Int.min (srcLen - 1, q))
+    end
+
   fun resizeWith ({filter, linearLight, premultiplyAlpha} : options)
                  ({width = dstW, height = dstH} : {width : int, height : int})
                  (img : Image.t) : Image.t =
@@ -143,42 +188,114 @@ struct
       val lay = Image.layout img
       val cs = Image.colorSpace img
       val alphaMode = Image.alphaMode img
+      val bpp = Image.bytesPerPixel lay
+      val () =
+        case ImagePack.safeRowBytes (dstW, dstH, bpp) of
+          NONE =>
+            raise Image.ImageError {
+              code = Image.InvalidDimensions,
+              message = "ImageResample.resize: target row byte width overflows integer range"
+            }
+        | SOME rb =>
+            (case ImagePack.safeCompactBytes (dstH, rb) of
+               NONE =>
+                 raise Image.ImageError {
+                   code = Image.InvalidDimensions,
+                   message = "ImageResample.resize: target image byte size overflows integer range"
+                 }
+             | SOME _ => ())
     in
       if dstW = srcW andalso dstH = srcH then img
       else if filter = Nearest then
-        Image.Buffer.withBuffer {
-          width = dstW, height = dstH, layout = lay, colorSpace = cs, alpha = alphaMode
-        } (fn buf =>
-          let
-            fun loopY y =
-              if y >= dstH then ()
-              else
-                let
-                  val sy = Int.max (0, Int.min (srcH - 1, (y * srcH) div dstH))
-                  fun loopX x =
-                    if x >= dstW then ()
-                    else
-                      let
-                        val sx = Int.max (0, Int.min (srcW - 1, (x * srcW) div dstW))
-                        val chs = Image.getChannelsF64 (img, sx, sy)
-                      in
-                        Image.Buffer.setChannelsF64 (buf, x, y, chs);
-                        loopX (x + 1)
-                      end
-                in loopX 0; loopY (y + 1) end
-          in loopY 0 end)
+        (* Exact raw-byte nearest-neighbor copy: preserves Indexed8 indices, CMYK, and HDR/NaN floats losslessly. *)
+        let
+          val {bytes = srcVec, offset = srcOff, pitch = srcPitch} = Image.rawBytes img
+          val dstRowBytes = dstW * bpp
+          val dstArr = Word8Array.array (dstH * dstRowBytes, 0w0)
+          val xMap = Vector.tabulate (dstW, fn x => mapNearestIdx (x, srcW, dstW) * bpp)
+          fun loopY y =
+            if y >= dstH then ()
+            else
+              let
+                val sy = mapNearestIdx (y, srcH, dstH)
+                val sRow = srcOff + sy * srcPitch
+                val dRow = y * dstRowBytes
+                fun loopX x =
+                  if x >= dstW then ()
+                  else (ImagePack.copyPixelBytes (srcVec, sRow + Vector.sub (xMap, x),
+                                                  dstArr, dRow + x * bpp, bpp);
+                        loopX (x + 1))
+              in loopX 0; loopY (y + 1) end
+          val () = loopY 0
+        in
+          Image.fromBytes {
+            width = dstW, height = dstH, layout = lay,
+            colorSpace = cs, alpha = alphaMode,
+            bytes = Word8Array.vector dstArr
+          }
+        end
       else
         let
-          val useLinear = linearLight andalso not (isAlreadyLinear cs)
-          val hasAlpha = Image.hasAlpha lay andalso alphaMode <> Image.Opaque
-          val doPremult = premultiplyAlpha andalso hasAlpha andalso alphaMode = Image.Unassociated
-          val doUnpremult = premultiplyAlpha andalso hasAlpha andalso alphaMode = Image.Unassociated
+          val isFlt = isFloatLayout lay
+          val xferOpt = if linearLight then transferForSpace cs else NONE
+          val useLinear = Option.isSome xferOpt
+          val (toLin, fromLin) =
+            case xferOpt of
+              SOME pair => pair
+            | NONE => (fn x => x, fn x => x)
+          val hasAlpha = Image.hasAlpha lay andalso not (isCmykSpace cs) andalso alphaMode <> Image.Opaque
+          val srcPremul = hasAlpha andalso alphaMode = Image.Premultiplied
+          (* When source is Premultiplied AND we transform into linear light, we must unpremultiply
+             before EOTF, premultiply in linear light, filter, then unpremultiply -> OETF -> premultiply! *)
+          val needPremulWork =
+            hasAlpha andalso ((premultiplyAlpha andalso alphaMode = Image.Unassociated)
+                              orelse (srcPremul andalso useLinear))
+
+          val srcTotal = checkPixelArrayCapacity (srcW, srcH, "ImageResample.resize")
+          val horizCost = IntInf.* (IntInf.fromInt dstW, IntInf.fromInt srcH)
+          val vertCost = IntInf.* (IntInf.fromInt srcW, IntInf.fromInt dstH)
+          val horizFirst = IntInf.<= (horizCost, vertCost)
+          val midTotal =
+            if horizFirst then checkPixelArrayCapacity (dstW, srcH, "ImageResample.resize")
+            else checkPixelArrayCapacity (srcW, dstH, "ImageResample.resize")
 
           val hTaps = buildTaps (filter, srcW, dstW)
           val vTaps = buildTaps (filter, srcH, dstH)
 
-          (* Extract source image into linear-light (premultiplied) F64 RGBA array: srcW * srcH * 4 *)
-          val srcF = Array.array (srcW * srcH * 4, 0.0)
+          fun encodeOut (r0 : real, g0 : real, b0 : real, a0 : real) : real * real * real * real =
+            let
+              val a1 = if hasAlpha then clamp01 a0 else a0
+            in
+              if needPremulWork then
+                if a1 <= 1.0e~12 then (0.0, 0.0, 0.0, 0.0)
+                else
+                  let
+                    val invA = 1.0 / a1
+                    val ur = r0 * invA
+                    val ug = g0 * invA
+                    val ub = b0 * invA
+                    val (cr, cg, cb) =
+                      if useLinear then
+                        if isFlt then (fromLin ur, fromLin ug, fromLin ub)
+                        else (clamp01 (fromLin (clamp01 ur)),
+                              clamp01 (fromLin (clamp01 ug)),
+                              clamp01 (fromLin (clamp01 ub)))
+                      else (ur, ug, ub)
+                  in
+                    if srcPremul then (cr * a1, cg * a1, cb * a1, a1)
+                    else (cr, cg, cb, a1)
+                  end
+              else if useLinear then
+                if isFlt then (fromLin r0, fromLin g0, fromLin b0, a1)
+                else (clamp01 (fromLin (clamp01 r0)),
+                      clamp01 (fromLin (clamp01 g0)),
+                      clamp01 (fromLin (clamp01 b0)),
+                      a1)
+              else (r0, g0, b0, a1)
+            end
+
+          (* Extract source image into working (linear-light, premultiplied) F64 array: srcW * srcH * 4 *)
+          val srcF = Array.array (srcTotal, 0.0)
           fun loadY y =
             if y >= srcH then ()
             else
@@ -188,13 +305,28 @@ struct
                   else
                     let
                       val (c0, c1, c2, c3) = Image.getChannelsF64 (img, x, y)
-                      val r0 = if useLinear then srgbToLinear (clamp01 c0) else c0
-                      val g0 = if useLinear then srgbToLinear (clamp01 c1) else c1
-                      val b0 = if useLinear then srgbToLinear (clamp01 c2) else c2
                       val a0 = if hasAlpha then clamp01 c3 else c3
                       val (r1, g1, b1) =
-                        if doPremult then (r0 * a0, g0 * a0, b0 * a0)
-                        else (r0, g0, b0)
+                        if srcPremul andalso useLinear then
+                          if a0 <= 1.0e~12 then (0.0, 0.0, 0.0)
+                          else
+                            let
+                              val invA = 1.0 / a0
+                              val u0 = if isFlt then c0 * invA else clamp01 (c0 * invA)
+                              val u1 = if isFlt then c1 * invA else clamp01 (c1 * invA)
+                              val u2 = if isFlt then c2 * invA else clamp01 (c2 * invA)
+                            in (toLin u0 * a0, toLin u1 * a0, toLin u2 * a0) end
+                        else
+                          let
+                            val l0 = if useLinear then toLin (if isFlt then c0 else clamp01 c0) else c0
+                            val l1 = if useLinear then toLin (if isFlt then c1 else clamp01 c1) else c1
+                            val l2 = if useLinear then toLin (if isFlt then c2 else clamp01 c2) else c2
+                          in
+                            if needPremulWork then
+                              if a0 <= 1.0e~12 then (0.0, 0.0, 0.0)
+                              else (l0 * a0, l1 * a0, l2 * a0)
+                            else (l0, l1, l2)
+                          end
                       val base = (y * srcW + x) * 4
                     in
                       Array.update (srcF, base, r1);
@@ -205,59 +337,96 @@ struct
                     end
               in loadX 0; loadY (y + 1) end
           val () = loadY 0
-
-          (* Pass 1: horizontal resample srcW x srcH -> dstW x srcH *)
-          val midF = Array.array (dstW * srcH * 4, 0.0)
-          fun hLoopY y =
-            if y >= srcH then ()
-            else
-              let
-                val sRow = y * srcW * 4
-                val dRow = y * dstW * 4
-                fun hLoopX x =
-                  if x >= dstW then ()
-                  else
-                    let
-                      val {startIdx, weights} = Vector.sub (hTaps, x)
-                      val nT = Vector.length weights
-                      fun sumT (k, rA, gA, bA, aA) =
-                        if k >= nT then (rA, gA, bA, aA)
-                        else
-                          let
-                            val w = Vector.sub (weights, k)
-                            val sb = sRow + (startIdx + k) * 4
-                          in
-                            sumT (k + 1,
-                                  rA + w * Array.sub (srcF, sb),
-                                  gA + w * Array.sub (srcF, sb + 1),
-                                  bA + w * Array.sub (srcF, sb + 2),
-                                  aA + w * Array.sub (srcF, sb + 3))
-                          end
-                      val (r, g, b, a) = sumT (0, 0.0, 0.0, 0.0, 0.0)
-                      val db = dRow + x * 4
-                    in
-                      Array.update (midF, db, r);
-                      Array.update (midF, db + 1, g);
-                      Array.update (midF, db + 2, b);
-                      Array.update (midF, db + 3, a);
-                      hLoopX (x + 1)
-                    end
-              in hLoopX 0; hLoopY (y + 1) end
-          val () = hLoopY 0
+          val midF = Array.array (midTotal, 0.0)
         in
-          (* Pass 2: vertical resample dstW x srcH -> dstW x dstH into target Image.t *)
-          Image.Buffer.withBuffer {
-            width = dstW, height = dstH, layout = lay, colorSpace = cs, alpha = alphaMode
-          } (fn buf =>
+          if horizFirst then
             let
+              (* Pass 1: horizontal resample srcW x srcH -> dstW x srcH *)
+              fun hLoopY y =
+                if y >= srcH then ()
+                else
+                  let
+                    val sRow = y * srcW * 4
+                    val dRow = y * dstW * 4
+                    fun hLoopX x =
+                      if x >= dstW then ()
+                      else
+                        let
+                          val {startIdx, weights} = Vector.sub (hTaps, x)
+                          val nT = Vector.length weights
+                          fun sumT (k, rA, gA, bA, aA) =
+                            if k >= nT then (rA, gA, bA, aA)
+                            else
+                              let
+                                val w = Vector.sub (weights, k)
+                                val sb = sRow + (startIdx + k) * 4
+                              in
+                                sumT (k + 1,
+                                      rA + w * Array.sub (srcF, sb),
+                                      gA + w * Array.sub (srcF, sb + 1),
+                                      bA + w * Array.sub (srcF, sb + 2),
+                                      aA + w * Array.sub (srcF, sb + 3))
+                              end
+                          val (r, g, b, a) = sumT (0, 0.0, 0.0, 0.0, 0.0)
+                          val db = dRow + x * 4
+                        in
+                          Array.update (midF, db, r);
+                          Array.update (midF, db + 1, g);
+                          Array.update (midF, db + 2, b);
+                          Array.update (midF, db + 3, a);
+                          hLoopX (x + 1)
+                        end
+                  in hLoopX 0; hLoopY (y + 1) end
+              val () = hLoopY 0
+            in
+              (* Pass 2: vertical resample dstW x srcH -> dstW x dstH *)
+              Image.Buffer.withBuffer {
+                width = dstW, height = dstH, layout = lay, colorSpace = cs, alpha = alphaMode
+              } (fn buf =>
+                let
+                  fun vLoopY y =
+                    if y >= dstH then ()
+                    else
+                      let
+                        val {startIdx, weights} = Vector.sub (vTaps, y)
+                        val nT = Vector.length weights
+                        fun vLoopX x =
+                          if x >= dstW then ()
+                          else
+                            let
+                              fun sumT (k, rA, gA, bA, aA) =
+                                if k >= nT then (rA, gA, bA, aA)
+                                else
+                                  let
+                                    val w = Vector.sub (weights, k)
+                                    val mb = ((startIdx + k) * dstW + x) * 4
+                                  in
+                                    sumT (k + 1,
+                                          rA + w * Array.sub (midF, mb),
+                                          gA + w * Array.sub (midF, mb + 1),
+                                          bA + w * Array.sub (midF, mb + 2),
+                                          aA + w * Array.sub (midF, mb + 3))
+                                  end
+                              val (r0, g0, b0, a0) = sumT (0, 0.0, 0.0, 0.0, 0.0)
+                            in
+                              Image.Buffer.setChannelsF64 (buf, x, y, encodeOut (r0, g0, b0, a0));
+                              vLoopX (x + 1)
+                            end
+                      in vLoopX 0; vLoopY (y + 1) end
+                in vLoopY 0 end)
+            end
+          else
+            let
+              (* Pass 1: vertical resample srcW x srcH -> srcW x dstH *)
               fun vLoopY y =
                 if y >= dstH then ()
                 else
                   let
                     val {startIdx, weights} = Vector.sub (vTaps, y)
                     val nT = Vector.length weights
+                    val dRow = y * srcW * 4
                     fun vLoopX x =
-                      if x >= dstW then ()
+                      if x >= srcW then ()
                       else
                         let
                           fun sumT (k, rA, gA, bA, aA) =
@@ -265,30 +434,63 @@ struct
                             else
                               let
                                 val w = Vector.sub (weights, k)
-                                val mb = ((startIdx + k) * dstW + x) * 4
+                                val sb = ((startIdx + k) * srcW + x) * 4
                               in
                                 sumT (k + 1,
-                                      rA + w * Array.sub (midF, mb),
-                                      gA + w * Array.sub (midF, mb + 1),
-                                      bA + w * Array.sub (midF, mb + 2),
-                                      aA + w * Array.sub (midF, mb + 3))
+                                      rA + w * Array.sub (srcF, sb),
+                                      gA + w * Array.sub (srcF, sb + 1),
+                                      bA + w * Array.sub (srcF, sb + 2),
+                                      aA + w * Array.sub (srcF, sb + 3))
                               end
-                          val (r0, g0, b0, a0) = sumT (0, 0.0, 0.0, 0.0, 0.0)
-                          val a1 = if hasAlpha then clamp01 a0 else a0
-                          val (r1, g1, b1) =
-                            if doUnpremult then
-                              if a1 > 1.0e~12 then (r0 / a1, g0 / a1, b0 / a1)
-                              else (0.0, 0.0, 0.0)
-                            else (r0, g0, b0)
-                          val r2 = if useLinear then clamp01 (linearToSrgb (clamp01 r1)) else r1
-                          val g2 = if useLinear then clamp01 (linearToSrgb (clamp01 g1)) else g1
-                          val b2 = if useLinear then clamp01 (linearToSrgb (clamp01 b1)) else b1
+                          val (r, g, b, a) = sumT (0, 0.0, 0.0, 0.0, 0.0)
+                          val db = dRow + x * 4
                         in
-                          Image.Buffer.setChannelsF64 (buf, x, y, (r2, g2, b2, a1));
+                          Array.update (midF, db, r);
+                          Array.update (midF, db + 1, g);
+                          Array.update (midF, db + 2, b);
+                          Array.update (midF, db + 3, a);
                           vLoopX (x + 1)
                         end
                   in vLoopX 0; vLoopY (y + 1) end
-            in vLoopY 0 end)
+              val () = vLoopY 0
+            in
+              (* Pass 2: horizontal resample srcW x dstH -> dstW x dstH *)
+              Image.Buffer.withBuffer {
+                width = dstW, height = dstH, layout = lay, colorSpace = cs, alpha = alphaMode
+              } (fn buf =>
+                let
+                  fun hLoopY y =
+                    if y >= dstH then ()
+                    else
+                      let
+                        val mRow = y * srcW * 4
+                        fun hLoopX x =
+                          if x >= dstW then ()
+                          else
+                            let
+                              val {startIdx, weights} = Vector.sub (hTaps, x)
+                              val nT = Vector.length weights
+                              fun sumT (k, rA, gA, bA, aA) =
+                                if k >= nT then (rA, gA, bA, aA)
+                                else
+                                  let
+                                    val w = Vector.sub (weights, k)
+                                    val mb = mRow + (startIdx + k) * 4
+                                  in
+                                    sumT (k + 1,
+                                          rA + w * Array.sub (midF, mb),
+                                          gA + w * Array.sub (midF, mb + 1),
+                                          bA + w * Array.sub (midF, mb + 2),
+                                          aA + w * Array.sub (midF, mb + 3))
+                                  end
+                              val (r0, g0, b0, a0) = sumT (0, 0.0, 0.0, 0.0, 0.0)
+                            in
+                              Image.Buffer.setChannelsF64 (buf, x, y, encodeOut (r0, g0, b0, a0));
+                              hLoopX (x + 1)
+                            end
+                      in hLoopX 0; hLoopY (y + 1) end
+                in hLoopY 0 end)
+            end
         end
     end
 

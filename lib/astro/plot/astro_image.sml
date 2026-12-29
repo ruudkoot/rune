@@ -56,6 +56,10 @@ struct
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun missingErr (ctx, msg) = fail (AstroError.MissingData, ctx, msg)
+  fun limitErr (ctx, msg) = fail (AstroError.LimitExceeded, ctx, msg)
+
+  val maxHistEqBins : int = 1048576
+  val ln2 : real = 0.69314718055994530942
 
   fun ensureFinite (ctx, name, x) =
     if Real.isFinite x then x
@@ -68,13 +72,94 @@ struct
     else x
 
   fun asinhReal (x : real) : real =
-    if x >= 0.0 then
-      Math.ln (x + Math.sqrt (x * x + 1.0))
+    if not (Real.isFinite x) then x
     else
-      ~(Math.ln (~x + Math.sqrt (x * x + 1.0)))
+      let val ax = Real.abs x in
+        if ax >= 1.0e8 then
+          let val r = Math.ln ax + ln2
+          in if x < 0.0 then ~r else r end
+        else if ax < 1.0e~4 then
+          let
+            val x2 = ax * ax
+            val r = ax * (1.0 - x2 * (1.0 / 6.0 - x2 * (3.0 / 40.0)))
+          in
+            if x < 0.0 then ~r else r
+          end
+        else
+          let val r = Math.ln (ax + Math.sqrt (ax * ax + 1.0))
+          in if x < 0.0 then ~r else r end
+      end
 
   fun sinhReal (x : real) : real =
-    0.5 * (Math.exp x - Math.exp (~x))
+    if not (Real.isFinite x) then x
+    else
+      let val ax = Real.abs x in
+        if ax < 1.0e~4 then
+          let
+            val x2 = ax * ax
+            val r = ax * (1.0 + x2 * (1.0 / 6.0 + x2 / 120.0))
+          in
+            if x < 0.0 then ~r else r
+          end
+        else
+          0.5 * (Math.exp x - Math.exp (~x))
+      end
+
+  fun log1pReal (x : real) : real =
+    if Real.abs x < 1.0e~4 then
+      x * (1.0 - x * (0.5 - x * (1.0 / 3.0 - 0.25 * x)))
+    else
+      Math.ln (x + 1.0)
+
+  fun makeNormFn (vmin : real, vmax : real) : real -> real =
+    let
+      val span = vmax - vmin
+    in
+      if not (Real.isFinite span) then
+        let
+          val halfMin = 0.5 * vmin
+          val halfSpan = 0.5 * vmax - halfMin
+        in
+          if not (Real.isFinite halfSpan) orelse halfSpan <= 0.0 then (fn _ => 0.5)
+          else (fn v => clamp01 ((0.5 * v - halfMin) / halfSpan))
+        end
+      else if span <= 0.0 then
+        (fn _ => 0.5)
+      else
+        (fn v => clamp01 ((v - vmin) / span))
+    end
+
+  fun scanMinMax (vals : real vector) : (real * real) option =
+    let
+      val n = Vector.length vals
+      fun loop (i, mn, mx, any) =
+        if i >= n then (if any then SOME (mn, mx) else NONE)
+        else
+          let val v = Vector.sub (vals, i) in
+            if Real.isFinite v then
+              if any then loop (i + 1, Real.min (mn, v), Real.max (mx, v), true)
+              else loop (i + 1, v, v, true)
+            else
+              loop (i + 1, mn, mx, any)
+          end
+    in
+      loop (0, 0.0, 0.0, false)
+    end
+
+  fun allocRgbBytes (ctx : string, w : int, h : int) : Word8Array.array =
+    let
+      val elemsBig = IntInf.* (IntInf.fromInt w, IntInf.fromInt h)
+      val bytesBig = IntInf.* (elemsBig, IntInf.fromInt 3)
+      val maxBytesBig = IntInf.min (
+        IntInf.fromInt Word8Array.maxLen,
+        IntInf.* (#maxElements AstroLimits.default, IntInf.fromInt 3))
+    in
+      if IntInf.> (bytesBig, maxBytesBig) then
+        limitErr (ctx, "RGB output buffer size exceeds limit")
+      else
+        Word8Array.array (IntInf.toInt bytesBig, 0w0)
+        handle Size => limitErr (ctx, "RGB output buffer allocation exceeded maximum array size")
+    end
 
   fun require2d (ctx : string, arr : FitsArray.t) : int * int =
     case FitsArray.shape arr of
@@ -86,7 +171,7 @@ struct
 
   fun sampleUniformGrid (w : int, h : int, nSamples : int, vals : real vector) : real list =
     let
-      val total = w * h
+      val total = Vector.length vals
     in
       if total <= nSamples then
         let
@@ -100,26 +185,40 @@ struct
         end
       else
         let
-          val ratio = Math.sqrt (Real.fromInt total / Real.fromInt nSamples)
-          val stepX = Int.max (1, Real.floor ratio)
-          val stepY = Int.max (1, Real.floor ratio)
-          fun loopY (y, cnt, acc) =
-            if y >= h orelse cnt >= nSamples then (cnt, acc)
+          val fw = Real.fromInt w
+          val fh = Real.fromInt h
+          val fnS = Real.fromInt nSamples
+          val nRows = Int.min (h, Int.max (1, Real.round (Math.sqrt (fnS * (fh / fw)))))
+          val nCols = Int.min (w, Int.max (1, nSamples div nRows))
+          val maxY = Real.fromInt (h - 1)
+          val maxX = Real.fromInt (w - 1)
+          val denomY = Real.fromInt (Int.max (1, nRows - 1))
+          val denomX = Real.fromInt (Int.max (1, nCols - 1))
+          fun loopR (r, cnt, acc) =
+            if r >= nRows orelse cnt >= nSamples then (cnt, acc)
             else
               let
-                fun loopX (x, c, a) =
-                  if x >= w orelse c >= nSamples then (c, a)
+                val y =
+                  if nRows = 1 then h div 2
+                  else Int.min (h - 1, Int.max (0, Real.floor (Real.fromInt r * maxY / denomY)))
+                val rowOff = y * w
+                fun loopC (c, cntC, accC) =
+                  if c >= nCols orelse cntC >= nSamples then (cntC, accC)
                   else
-                    let val v = Vector.sub (vals, y * w + x)
+                    let
+                      val x =
+                        if nCols = 1 then w div 2
+                        else Int.min (w - 1, Int.max (0, Real.floor (Real.fromInt c * maxX / denomX)))
+                      val v = Vector.sub (vals, rowOff + x)
                     in
-                      if Real.isFinite v then loopX (x + stepX, c + 1, v :: a)
-                      else loopX (x + stepX, c, a)
+                      if Real.isFinite v then loopC (c + 1, cntC + 1, v :: accC)
+                      else loopC (c + 1, cntC, accC)
                     end
-                val (cnt', acc') = loopX (0, cnt, acc)
+                val (cnt', acc') = loopC (0, cnt, acc)
               in
-                loopY (y + stepY, cnt', acc')
+                loopR (r + 1, cnt', acc')
               end
-          val (cnt, acc) = loopY (0, 0, [])
+          val (cnt, acc) = loopR (0, 0, [])
         in
           if cnt > 0 then acc
           else
@@ -162,10 +261,20 @@ struct
             {vmin = zmin, vmax = zmax}
           else
             let
+              val span = zmax - zmin
+              val spanFinite = Real.isFinite span andalso span > 0.0
+              val halfMin = 0.5 * zmin
+              val halfSpan = 0.5 * zmax - halfMin
+              (* Affine-normalize sorted samples to [0, 1] so OLS fit never overflows or cancels *)
+              val yNorm = Vector.tabulate (m, fn i =>
+                let val y = Vector.sub (samples, i) in
+                  if spanFinite then (y - zmin) / span
+                  else (0.5 * y - halfMin) / halfSpan
+                end)
               val center = 0.5 * Real.fromInt (m - 1)
               val midpoint =
                 if m mod 2 = 1 then Vector.sub (samples, m div 2)
-                else 0.5 * (Vector.sub (samples, m div 2 - 1) + Vector.sub (samples, m div 2))
+                else 0.5 * Vector.sub (samples, m div 2 - 1) + 0.5 * Vector.sub (samples, m div 2)
               val minPixels = Int.max (5, m div 2)
               val good = Array.array (m, true)
               val kRej = 2.5
@@ -173,36 +282,43 @@ struct
 
               fun fitActive () =
                 let
-                  fun accLoop (i, n, sx, sy, sxx, sxy) =
-                    if i >= m then (n, sx, sy, sxx, sxy)
-                    else if not (Array.sub (good, i)) then accLoop (i + 1, n, sx, sy, sxx, sxy)
+                  fun meanLoop (i, n, sx, sy) =
+                    if i >= m then (n, sx, sy)
+                    else if not (Array.sub (good, i)) then meanLoop (i + 1, n, sx, sy)
                     else
-                      let
-                        val x = Real.fromInt i - center
-                        val y = Vector.sub (samples, i)
-                      in
-                        accLoop (i + 1, n + 1, sx + x, sy + y, sxx + x * x, sxy + x * y)
-                      end
-                  val (n, sx, sy, sxx, sxy) = accLoop (0, 0, 0.0, 0.0, 0.0, 0.0)
+                      meanLoop (i + 1, n + 1, sx + (Real.fromInt i - center), sy + Vector.sub (yNorm, i))
+                  val (n, sx, sy) = meanLoop (0, 0, 0.0, 0.0)
                 in
                   if n < minPixels then NONE
                   else
                     let
                       val nf = Real.fromInt n
-                      val denom = nf * sxx - sx * sx
+                      val mx = sx / nf
+                      val my = sy / nf
+                      fun covLoop (i, sxx, sxy) =
+                        if i >= m then (sxx, sxy)
+                        else if not (Array.sub (good, i)) then covLoop (i + 1, sxx, sxy)
+                        else
+                          let
+                            val dx = (Real.fromInt i - center) - mx
+                            val dy = Vector.sub (yNorm, i) - my
+                          in
+                            covLoop (i + 1, sxx + dx * dx, sxy + dx * dy)
+                          end
+                      val (sxx, sxy) = covLoop (0, 0.0, 0.0)
                     in
-                      if denom <= 1.0e~18 then NONE
+                      if not (Real.isFinite sxx) orelse sxx <= 1.0e~18 then NONE
                       else
                         let
-                          val slope = (nf * sxy - sx * sy) / denom
-                          val intercept = (sy - slope * sx) / nf
+                          val slope = sxy / sxx
+                          val intercept = my - slope * mx
                           fun sumSq (i, s2) =
                             if i >= m then s2
                             else if not (Array.sub (good, i)) then sumSq (i + 1, s2)
                             else
                               let
                                 val x = Real.fromInt i - center
-                                val r = Vector.sub (samples, i) - (intercept + slope * x)
+                                val r = Vector.sub (yNorm, i) - (intercept + slope * x)
                               in
                                 sumSq (i + 1, s2 + r * r)
                               end
@@ -219,7 +335,7 @@ struct
                   case fitActive () of
                     NONE => lastSlopeOpt
                   | SOME (slope, intercept, rms) =>
-                      if rms <= 0.0 then SOME slope
+                      if not (Real.isFinite rms) orelse rms <= 0.0 then SOME slope
                       else
                         let
                           val thresh = kRej * rms
@@ -229,7 +345,7 @@ struct
                             else
                               let
                                 val x = Real.fromInt i - center
-                                val r = Real.abs (Vector.sub (samples, i) - (intercept + slope * x))
+                                val r = Real.abs (Vector.sub (yNorm, i) - (intercept + slope * x))
                               in
                                 if r > thresh then (Array.update (good, i, false); reject (i + 1, true))
                                 else reject (i + 1, changed)
@@ -242,16 +358,29 @@ struct
             in
               case iterate (0, NONE) of
                 NONE => {vmin = zmin, vmax = zmax}
-              | SOME slope =>
-                  if not (Real.isFinite slope) orelse slope <= 0.0 then
+              | SOME slopeNorm =>
+                  if not (Real.isFinite slopeNorm) orelse slopeNorm <= 0.0 then
                     {vmin = zmin, vmax = zmax}
                   else
                     let
-                      val scaledSlope = slope / contrast
-                      val z1 = Real.max (zmin, midpoint + scaledSlope * (0.0 - center))
-                      val z2 = Real.min (zmax, midpoint + scaledSlope * (Real.fromInt (m - 1) - center))
+                      val (z1, z2) =
+                        if spanFinite then
+                          let
+                            val scaledSlope = (slopeNorm * span) / contrast
+                            val a = Real.max (zmin, midpoint + scaledSlope * (0.0 - center))
+                            val b = Real.min (zmax, midpoint + scaledSlope * (Real.fromInt (m - 1) - center))
+                          in (a, b) end
+                        else
+                          let
+                            val sn = slopeNorm / contrast
+                            val d1 = sn * (0.0 - center)
+                            val d2 = sn * (Real.fromInt (m - 1) - center)
+                            val a = Real.max (zmin, midpoint + 2.0 * (d1 * halfSpan))
+                            val b = Real.min (zmax, midpoint + 2.0 * (d2 * halfSpan))
+                          in (a, b) end
                     in
-                      if z1 <= z2 then {vmin = z1, vmax = z2}
+                      if Real.isFinite z1 andalso Real.isFinite z2 andalso z1 <= z2 then
+                        {vmin = z1, vmax = z2}
                       else {vmin = zmin, vmax = zmax}
                     end
             end
@@ -273,14 +402,9 @@ struct
             else {vmin = lo, vmax = hi}
           end
       | MinMax =>
-          let
-            val st = FitsArray.computeStats arr
-          in
-            if #validCount st = 0 then
-              missingErr (ctx, "array has no finite pixels")
-            else
-              {vmin = #minVal st, vmax = #maxVal st}
-          end
+          (case scanMinMax (FitsArray.toPhysicalReals arr) of
+             NONE => missingErr (ctx, "array has no finite pixels")
+           | SOME (lo, hi) => {vmin = lo, vmax = hi})
       | Percentile pct =>
           let
             val p = ensureFinite (ctx, "percentile", pct)
@@ -288,8 +412,8 @@ struct
               if p <= 0.0 orelse p > 100.0 then
                 invalidArg (ctx, "Percentile must be in (0.0, 100.0]")
               else ()
-            val loP = 50.0 - 0.5 * p
-            val hiP = 50.0 + 0.5 * p
+            val loP = Real.max (0.0, 50.0 - 0.5 * p)
+            val hiP = Real.min (100.0, 50.0 + 0.5 * p)
           in
             case FitsArray.percentiles ([loP, hiP], arr) of
               [lo, hi] =>
@@ -345,26 +469,43 @@ struct
         let val v = ensureFinite (ctx, "Power exponent", exponent)
         in if v <= 0.0 then invalidArg (ctx, "Power exponent must be > 0") else () end
     | HistEq {bins} =>
-        if bins < 2 then invalidArg (ctx, "HistEq bins must be >= 2") else ()
+        if bins < 2 then invalidArg (ctx, "HistEq bins must be >= 2")
+        else if bins > maxHistEqBins then limitErr (ctx, "HistEq bins exceeds limit (1048576)")
+        else ()
 
   fun makeStretchFn (st : stretch, vmin : real, vmax : real, vals : real vector) : real -> real =
     let
-      val span = vmax - vmin
-      val invSpan = if span > 0.0 then 1.0 / span else 0.0
-      fun norm v = if span <= 0.0 then 0.5 else clamp01 ((v - vmin) * invSpan)
+      val norm = makeNormFn (vmin, vmax)
     in
       case st of
         Linear => norm
       | Sqrt => (fn v => Math.sqrt (norm v))
       | Squared => (fn v => let val x = norm v in x * x end)
       | Log {a} =>
-          let val denom = Math.ln (a + 1.0)
-          in fn v => clamp01 (Math.ln (a * norm v + 1.0) / denom) end
+          if a < 1.0e~12 then norm
+          else
+            let val denom = log1pReal a
+            in fn v => clamp01 (log1pReal (a * norm v) / denom) end
       | Asinh {a} =>
-          let val denom = asinhReal (1.0 / a)
-          in fn v => clamp01 (asinhReal (norm v / a) / denom) end
+          if a >= 1.0e8 then norm
+          else if a <= 1.0e~150 then
+            let
+              val lnA = Math.ln a
+              val denom = ~lnA + ln2
+            in
+              fn v =>
+                let val x = norm v in
+                  if x <= 0.0 then 0.0
+                  else if x >= a * 1.0e8 then clamp01 ((Math.ln x - lnA + ln2) / denom)
+                  else clamp01 (asinhReal (x / a) / denom)
+                end
+            end
+          else
+            let val denom = asinhReal (1.0 / a)
+            in fn v => clamp01 (asinhReal (norm v / a) / denom) end
       | Sinh {a} =>
-          if 1.0 / a > 700.0 then
+          if a >= 1.0e8 then norm
+          else if a <= 1.0 / 700.0 then
             (* Asymptotic form when sinh(1/a) overflows binary64 *)
             fn v => clamp01 (Math.exp ((norm v - 1.0) / a))
           else
@@ -432,24 +573,22 @@ struct
   fun buildPaletteLut (palette : (real * Color.t) list, invert : bool) : Word8Vector.vector =
     let
       val stops = if List.null palette then grayscalePalette else palette
+      val sampled0 = ColorPalette.sample ColorPalette.InterpOklab stops (lutSize + 1)
+      val sampled = if invert then List.rev sampled0 else sampled0
       val arr = Word8Array.array ((lutSize + 1) * 3, 0w0)
-      fun fill i =
-        if i > lutSize then ()
-        else
-          let
-            val t0 = Real.fromInt i / Real.fromInt lutSize
-            val t = if invert then 1.0 - t0 else t0
-            val col = ColorPalette.ramp ColorPalette.InterpOklab stops t
-            val {r, g, b, ...} = Color.toSrgb8 col
-            val off = i * 3
-          in
-            Word8Array.update (arr, off, r);
-            Word8Array.update (arr, off + 1, g);
-            Word8Array.update (arr, off + 2, b);
-            fill (i + 1)
-          end
+      fun fill (_, []) = ()
+        | fill (i, col :: rest) =
+            let
+              val {r, g, b, ...} = Color.toSrgb8 col
+              val off = i * 3
+            in
+              Word8Array.update (arr, off, r);
+              Word8Array.update (arr, off + 1, g);
+              Word8Array.update (arr, off + 2, b);
+              fill (i + 1, rest)
+            end
     in
-      fill 0;
+      fill (0, sampled);
       Word8Array.vector arr
     end
 
@@ -472,9 +611,7 @@ struct
                if lo > hi then invalidArg (ctx, "Manual vmin must be <= vmax")
                else SOME (lo, hi)
              end
-         | MinMax =>
-             let val st = FitsArray.computeStats arr
-             in if #validCount st = 0 then NONE else SOME (#minVal st, #maxVal st) end
+         | MinMax => scanMinMax vals
          | Percentile pct =>
              let
                val p = ensureFinite (ctx, "percentile", pct)
@@ -482,8 +619,8 @@ struct
                  if p <= 0.0 orelse p > 100.0 then
                    invalidArg (ctx, "Percentile must be in (0.0, 100.0]")
                  else ()
-               val loP = 50.0 - 0.5 * p
-               val hiP = 50.0 + 0.5 * p
+               val loP = Real.max (0.0, 50.0 - 0.5 * p)
+               val hiP = Real.min (100.0, 50.0 + 0.5 * p)
              in
                case FitsArray.percentiles ([loP, hiP], arr) of
                  [lo, hi] =>
@@ -516,7 +653,7 @@ struct
                 in SOME (vmin, vmax) end)
                handle AstroError.Error {code = AstroError.MissingData, ...} => NONE
              end)
-      val outBytes = Word8Array.array (w * h * 3, 0w0)
+      val outBytes = allocRgbBytes (ctx, w, h)
       val () =
         case intervalOpt of
           NONE =>
@@ -616,7 +753,7 @@ struct
       val gs = FitsArray.toPhysicalReals green
       val bs = FitsArray.toPhysicalReals blue
       val flip = #flipY cfg
-      val outBytes = Word8Array.array (wr * hr * 3, 0w0)
+      val outBytes = allocRgbBytes (ctx, wr, hr)
       fun loopY y =
         if y >= hr then ()
         else
@@ -641,22 +778,50 @@ struct
                       val b = Real.max (0.0, bv - minB)
                       val intensity = (r + g + b) / 3.0
                     in
-                      if intensity <= 0.0 then (
+                      if not (Real.isFinite intensity) then
+                        (* Overflow in (rv - minR) or (r + g + b): hue-preserving saturation via half-scaled channels *)
+                        let
+                          val rH = Real.max (0.0, 0.5 * rv - 0.5 * minR)
+                          val gH = Real.max (0.0, 0.5 * gv - 0.5 * minG)
+                          val bH = Real.max (0.0, 0.5 * bv - 0.5 * minB)
+                          val mxH = Real.max (rH, Real.max (gH, bH))
+                        in
+                          if mxH <= 0.0 then (
+                            Word8Array.update (outBytes, dstOff, 0w0);
+                            Word8Array.update (outBytes, dstOff + 1, 0w0);
+                            Word8Array.update (outBytes, dstOff + 2, 0w0)
+                          ) else (
+                            Word8Array.update (outBytes, dstOff, clampByte (rH / mxH));
+                            Word8Array.update (outBytes, dstOff + 1, clampByte (gH / mxH));
+                            Word8Array.update (outBytes, dstOff + 2, clampByte (bH / mxH))
+                          )
+                        end
+                      else if intensity <= 0.0 then (
                         Word8Array.update (outBytes, dstOff, 0w0);
                         Word8Array.update (outBytes, dstOff + 1, 0w0);
                         Word8Array.update (outBytes, dstOff + 2, 0w0)
                       ) else
                         let
-                          val mult =
-                            if qVal <= 1.0e~12 then 1.0 / stretchVal
-                            else asinhReal (qVal * intensity / stretchVal) / (qVal * intensity)
-                          val r1 = r * mult
-                          val g1 = g * mult
-                          val b1 = b * mult
-                          val mx = Real.max (r1, Real.max (g1, b1))
+                          val u = (intensity / stretchVal) * qVal
+                          val (r1, g1, b1) =
+                            if qVal <= 0.0 orelse (Real.isFinite u andalso u < 1.0e~8) then
+                              (r / stretchVal, g / stretchVal, b / stretchVal)
+                            else if Real.isFinite u then
+                              let val ratio = asinhReal u / u
+                              in ((r / stretchVal) * ratio, (g / stretchVal) * ratio, (b / stretchVal) * ratio) end
+                            else
+                              let val mxRaw = Real.max (r, Real.max (g, b))
+                              in (r / mxRaw, g / mxRaw, b / mxRaw) end
                           val (rf, gf, bf) =
-                            if mx > 1.0 then (r1 / mx, g1 / mx, b1 / mx)
-                            else (r1, g1, b1)
+                            if not (Real.isFinite r1 andalso Real.isFinite g1 andalso Real.isFinite b1) then
+                              let val mxRaw = Real.max (r, Real.max (g, b))
+                              in (r / mxRaw, g / mxRaw, b / mxRaw) end
+                            else
+                              let val mx = Real.max (r1, Real.max (g1, b1))
+                              in
+                                if mx > 1.0 then (r1 / mx, g1 / mx, b1 / mx)
+                                else (r1, g1, b1)
+                              end
                         in
                           Word8Array.update (outBytes, dstOff, clampByte rf);
                           Word8Array.update (outBytes, dstOff + 1, clampByte gf);

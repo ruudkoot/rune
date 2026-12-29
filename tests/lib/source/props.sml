@@ -90,15 +90,18 @@ struct
           val (l1, c1) = LineTable.lineCol (tbl, o1)
           val (l2, c2) = LineTable.lineCol (tbl, o2)
           val (ul1, uc1) = LineTable.utf8Col (tbl, o1)
+          val (ul2, uc2) = LineTable.utf8Col (tbl, o2)
           val p = LineTable.posAt (tbl, o1)
           val sp = LineTable.spanOf (tbl, SOME "p.sml", o1, o2)
           val mono = l1 < l2 orelse (l1 = l2 andalso c1 <= c2)
+          val uMono = ul1 < ul2 orelse (ul1 = ul2 andalso uc1 <= uc2)
         in
           Prop.holds (
             LineTable.lineCount tbl >= 1
             andalso l1 >= 1 andalso l1 <= LineTable.lineCount tbl
             andalso c1 >= 1 andalso ul1 = l1 andalso uc1 >= 1 andalso uc1 <= c1
-            andalso mono
+            andalso ul2 = l2 andalso uc2 >= 1 andalso uc2 <= c2
+            andalso mono andalso uMono
             andalso #bitOffset p = 0
             andalso #line p = ul1 andalso #column p = uc1
             andalso #source sp = SOME "p.sml"

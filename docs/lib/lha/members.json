@@ -1,7 +1,7 @@
 {
  "signatures": {
   "LHA": {
-   "doc": "Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader,\nvalidator, inspector, and one-shot creator (Levels 0-3, all standard and\nclassic codecs, Shift\\_JIS-safe filenames, SFX stubs, 64-bit sizes).\n\n",
+   "doc": "Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader,\nvalidator, inspector, and creator.\n\nSupports Header Levels 0-3, standard and classic compression codecs,\nShift\\_JIS-safe filenames, SFX stubs, and 64-bit sizes.\n\n",
    "page": "sig/LHA.md",
    "members": [
     {
@@ -559,7 +559,7 @@
    ]
   },
   "LHA_FORMAT": {
-   "doc": "LHA / LHarc / LArc / PMarc wire-format types, Header Levels 0-3 codecs,\nextended header sub-blocks (0x00..0xCC + ExtUnknown), Shift\\_JIS-safe path\ndecoding, Unix symlinks, and `ArchiveTime` / `ArchivePath` bridges.\n\n",
+   "doc": "LHA / LHarc / LArc / PMarc wire-format types and Header Levels 0-3 codecs.\n\nSupports extended header sub-blocks (0x00..0xCC plus `ExtUnknown`),\nShift\\_JIS-safe path decoding, Unix symlinks, and `ArchiveTime` /\n`ArchivePath` bridges.\n\n",
    "page": "sig/LHA_FORMAT.md",
    "members": [
     {
@@ -781,7 +781,7 @@
    ]
   },
   "LHA_STREAM": {
-   "doc": "Constant-memory sequential LHA streaming writer (with seek-backpatching,\nbounded pipe buffering, and zero-recompression raw entry copying) and\n1-byte-chunk-invariant pull-based reader.\n\n",
+   "doc": "Constant-memory sequential LHA streaming writer and pull-based reader.\n\nSupports seek-backpatching, bounded pipe buffering, zero-recompression raw\nentry copying, and 1-byte-chunk-invariant streaming reads across Levels 0-3.\n\n",
    "page": "sig/LHA_STREAM.md",
    "members": [
     {

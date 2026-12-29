@@ -63,30 +63,41 @@ struct
         let
           val maxDepth = #maxDepth opts
           val maxBytes = #maxExpandedBytes opts
+          val maxExpansions =
+            if maxBytes >= 0 then Int.max (1024, Int.min (maxBytes, 65536))
+            else 1000000
           val fb = #fallback opts
           val totalOut = ref 0
+          val totalExpansions = ref 0
+
+          fun chargeExpansion (curSec : string, curKey : string) : unit =
+            let
+              val next = !totalExpansions + 1
+            in
+              if next > maxExpansions then
+                interpErr (IniPos.Limit, "I006",
+                           "interpolation expansion count exceeds limit (" ^ Int.toString maxExpansions ^ ")",
+                           SOME (curSec ^ "." ^ curKey))
+              else totalExpansions := next
+            end
 
           fun addChecked (buf : CharBuf.t, s : string) : unit =
             let
-              val next = !totalOut + String.size s
+              val slen = String.size s
             in
-              if maxBytes >= 0 andalso next > maxBytes then
+              if maxBytes >= 0 andalso slen > maxBytes - !totalOut then
                 interpErr (IniPos.Limit, "I005",
                            "expanded value exceeds maxExpandedBytes (" ^ Int.toString maxBytes ^ ")",
                            SOME (section ^ "." ^ key))
-              else (totalOut := next; CharBuf.pushString (buf, s))
+              else (totalOut := !totalOut + slen; CharBuf.pushString (buf, s))
             end
 
           fun addCharChecked (buf : CharBuf.t, c : char) : unit =
-            let
-              val next = !totalOut + 1
-            in
-              if maxBytes >= 0 andalso next > maxBytes then
-                interpErr (IniPos.Limit, "I005",
-                           "expanded value exceeds maxExpandedBytes (" ^ Int.toString maxBytes ^ ")",
-                           SOME (section ^ "." ^ key))
-              else (totalOut := next; CharBuf.pushChar (buf, c))
-            end
+            if maxBytes >= 0 andalso 1 > maxBytes - !totalOut then
+              interpErr (IniPos.Limit, "I005",
+                         "expanded value exceeds maxExpandedBytes (" ^ Int.toString maxBytes ^ ")",
+                         SOME (section ^ "." ^ key))
+            else (totalOut := !totalOut + 1; CharBuf.pushChar (buf, c))
 
           fun normPair (s : string, k : string) = (s, Ascii.toLower k)
 
@@ -150,6 +161,7 @@ struct
                                                    "missing interpolation key '" ^ refKey ^ "'",
                                                    SOME (curSec ^ "." ^ curKey))
                                 in
+                                  chargeExpansion (curSec, curKey);
                                   expandInto (buf, curSec, refKey, targetRaw, depth + 1, tag :: active);
                                   loopBasic (closeIdx + 2)
                                 end
@@ -205,6 +217,10 @@ struct
                                           interpErr (IniPos.InterpolationSyntax, "I001",
                                                      "empty section or key in '${" ^ body ^ "}'",
                                                      SOME (curSec ^ "." ^ curKey))
+                                        else if CharVector.exists (fn ch => ch = #":") kName then
+                                          interpErr (IniPos.InterpolationSyntax, "I001",
+                                                     "more than one ':' in '${" ^ body ^ "}'",
+                                                     SOME (curSec ^ "." ^ curKey))
                                         else (SOME sName, sName, kName)
                                       end
                                 val tag = normPair (effSec, refKey)
@@ -222,6 +238,7 @@ struct
                                                  "missing interpolation key '" ^ body ^ "'",
                                                  SOME (curSec ^ "." ^ curKey))
                               in
+                                chargeExpansion (curSec, curKey);
                                 expandInto (buf, effSec, refKey, targetRaw, depth + 1, tag :: active);
                                 loopExtended (closeIdx + 1)
                               end

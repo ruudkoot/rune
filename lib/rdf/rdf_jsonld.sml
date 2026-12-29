@@ -33,6 +33,7 @@ struct
   }
 
   structure StrMap = StringMap
+  structure StrSet = StringSet
 
   type term_def = {
     iri : string option,
@@ -98,15 +99,15 @@ struct
                else
                  (case StrMap.find (#terms ctx, pfx) of
                     SOME {iri = SOME pIri, prefix = true, ...} => SOME (pIri ^ suffix)
-                  | _ => if T.isValidIri value then SOME value else SOME value)
+                  | _ => if T.isValidIri value then SOME value else NONE)
            | NONE =>
                if vocab andalso Option.isSome (#vocab ctx) then
                  SOME (Option.valOf (#vocab ctx) ^ value)
                else if docRel then
                  (case #base ctx of
                     SOME b => SOME (T.resolveIri {base = b, refIri = value} handle _ => value)
-                  | NONE => SOME value)
-               else SOME value)
+                  | NONE => if T.isValidIri value then SOME value else NONE)
+               else NONE)
 
   fun processContext (opts : options, depth : int, ctx0 : active_ctx, localCtx : J.value, remoteSeen : string list) : active_ctx =
     if depth > #maxJsonLdContextDepth (#limits opts) then
@@ -143,20 +144,12 @@ struct
               end
           | J.Object fields0 =>
               let
-                (* Handle @import first *)
-                val fields =
-                  case objFind (fields0, "@import") of
-                    SOME (J.String impUrl) =>
-                      let
-                        val impCtx = processContext (opts, depth + 1, ctx, J.String impUrl, remoteSeen)
-                        (* Merge imported terms as base; fields0 overrides *)
-                        val _ = impCtx
-                      in fields0 end
-                  | _ => fields0
+                (* Handle @import once (W3C JSON-LD 1.1 section 4.1.2) *)
                 val ctxAfterImport =
                   case objFind (fields0, "@import") of
                     SOME (J.String impUrl) => processContext (opts, depth + 1, ctx, J.String impUrl, remoteSeen)
                   | _ => ctx
+                val fields = fields0
                 val globalProtected = case objFind (fields, "@protected") of SOME (J.Bool b) => b | _ => false
                 val newBase =
                   case objFind (fields, "@base") of
@@ -189,81 +182,106 @@ struct
                   terms = #terms ctxAfterImport
                 }
 
-                fun defineTerm (k, v, cur : active_ctx) : active_ctx =
-                  if isKeyword k then cur
-                  else
-                    let
-                      val prevOpt = StrMap.find (#terms cur, k)
-                      val checkProt =
-                        case prevOpt of
-                          SOME {protected = true, ...} => fail "RDF-JLD-PROT" ("cannot redefine @protected term: " ^ k)
-                        | _ => ()
-                      val () = checkProt
-                      val tdOpt : term_def option =
-                        case v of
-                          J.Null => SOME {iri = NONE, prefix = false, protected = globalProtected, reverse = false,
-                                          typeMapping = NONE, langMapping = NONE, dirMapping = NONE, container = [], nest = NONE, localCtx = NONE}
-                        | J.String s =>
-                            let
-                              val exp = expandIri (cur, true, false, s)
-                              val isPfx =
-                                case exp of
-                                  SOME u =>
-                                    let val un = String.size u
-                                    in un > 0 andalso (let val lc = String.sub (u, un - 1) in lc = #"/" orelse lc = #"#" orelse lc = #":" orelse lc = #"?" end) end
-                                | NONE => false
-                            in
-                              SOME {iri = exp, prefix = isPfx, protected = globalProtected, reverse = false,
-                                    typeMapping = NONE, langMapping = NONE, dirMapping = NONE, container = [], nest = NONE, localCtx = NONE}
-                            end
-                        | J.Object tfs =>
-                            let
-                              val prot = case objFind (tfs, "@protected") of SOME (J.Bool b) => b | _ => globalProtected
-                              val (isRev, idVal) =
-                                case objFind (tfs, "@reverse") of
-                                  SOME (J.String r) => (true, expandIri (cur, true, false, r))
-                                | _ =>
-                                    (case objFind (tfs, "@id") of
-                                       SOME J.Null => (false, NONE)
-                                     | SOME (J.String s) => (false, expandIri (cur, true, false, s))
-                                     | _ => (false, expandIri (cur, true, false, k)))
-                              val pfxFlag = case objFind (tfs, "@prefix") of SOME (J.Bool b) => b | _ => false
-                              val tyMap = case objFind (tfs, "@type") of SOME (J.String s) => expandIri (cur, true, false, s) | _ => NONE
-                              val langMap =
-                                case objFind (tfs, "@language") of
-                                  SOME J.Null => SOME NONE
-                                | SOME (J.String l) => SOME (SOME l)
-                                | _ => NONE
-                              val dirMap =
-                                case objFind (tfs, "@direction") of
-                                  SOME J.Null => SOME NONE
-                                | SOME (J.String d) => SOME (T.parseDirection d)
-                                | _ => NONE
-                              val cont =
-                                case objFind (tfs, "@container") of
-                                  SOME (J.String c) => [c]
-                                | SOME (J.Array cs) => List.mapPartial (fn J.String s => SOME s | _ => NONE) cs
-                                | _ => []
-                              val nestOpt = case objFind (tfs, "@nest") of SOME (J.String s) => SOME s | _ => NONE
-                              val lctx = objFind (tfs, "@context")
-                            in
-                              SOME {iri = idVal, prefix = pfxFlag, protected = prot, reverse = isRev,
-                                    typeMapping = tyMap, langMapping = langMap, dirMapping = dirMap,
-                                    container = cont, nest = nestOpt, localCtx = lctx}
-                            end
-                        | _ => fail "RDF-JLD-TDEF" ("invalid term definition for: " ^ k)
-                    in
-                      case tdOpt of
-                        NONE => cur
-                      | SOME td => {base = #base cur, vocab = #vocab cur, defaultLang = #defaultLang cur, defaultDir = #defaultDir cur, terms = StrMap.insert (#terms cur, k, td)}
-                    end
+                val fieldMap : J.value StrMap.map =
+                  List.foldl (fn ((k, v), m) => StrMap.insert (m, k, v)) StrMap.empty fields
+                val curCtxRef = ref baseCtx
+                val definedRef = ref (StrMap.empty : bool StrMap.map)
 
-                (* Two passes so forward prefix references in the same @context resolve *)
-                val ctx1 = List.foldl (fn ((k, v), c) =>
-                  case v of J.String _ => defineTerm (k, v, c) | _ => c) baseCtx fields
-                val ctx2 = List.foldl (fn ((k, v), c) =>
-                  case v of J.String _ => c | _ => defineTerm (k, v, c)) ctx1 fields
-              in ctx2 end
+                fun isGenDelim c =
+                  c = #":" orelse c = #"/" orelse c = #"?" orelse c = #"#"
+                  orelse c = #"[" orelse c = #"]" orelse c = #"@"
+
+                fun defineTerm (k : string) : unit =
+                  if isKeyword k then ()
+                  else
+                    case StrMap.find (!definedRef, k) of
+                      SOME true => ()
+                    | SOME false => fail "RDF-JLD-CYCLE" ("cyclic term definition in @context: " ^ k)
+                    | NONE =>
+                        (case StrMap.find (fieldMap, k) of
+                           NONE => ()
+                         | SOME v =>
+                             let
+                               val () = definedRef := StrMap.insert (!definedRef, k, false)
+                               fun expandDep (vocab : bool, docRel : bool, s : string) : string option =
+                                 let
+                                   val () =
+                                     if Option.isSome (StrMap.find (fieldMap, s)) then defineTerm s
+                                     else
+                                       case splitColon s of
+                                         SOME (pfx, suffix) =>
+                                           if pfx <> "_" andalso not (String.isPrefix "//" suffix)
+                                              andalso Option.isSome (StrMap.find (fieldMap, pfx)) then
+                                             defineTerm pfx
+                                           else ()
+                                       | NONE => ()
+                                 in expandIri (!curCtxRef, vocab, docRel, s) end
+                               val prevOpt = StrMap.find (#terms ctxAfterImport, k)
+                               val () =
+                                 case prevOpt of
+                                   SOME {protected = true, ...} => fail "RDF-JLD-PROT" ("cannot redefine @protected term: " ^ k)
+                                 | _ => ()
+                               val td : term_def =
+                                 case v of
+                                   J.Null => {iri = NONE, prefix = false, protected = globalProtected, reverse = false,
+                                              typeMapping = NONE, langMapping = NONE, dirMapping = NONE, container = [], nest = NONE, localCtx = NONE}
+                                 | J.String s =>
+                                     let
+                                       val exp = expandDep (true, false, s)
+                                       val isPfx =
+                                         case exp of
+                                           SOME u =>
+                                             let val un = String.size u
+                                             in un > 0 andalso isGenDelim (String.sub (u, un - 1)) end
+                                         | NONE => false
+                                     in
+                                       {iri = exp, prefix = isPfx, protected = globalProtected, reverse = false,
+                                        typeMapping = NONE, langMapping = NONE, dirMapping = NONE, container = [], nest = NONE, localCtx = NONE}
+                                     end
+                                 | J.Object tfs =>
+                                     let
+                                       val prot = case objFind (tfs, "@protected") of SOME (J.Bool b) => b | _ => globalProtected
+                                       val (isRev, idVal) =
+                                         case objFind (tfs, "@reverse") of
+                                           SOME (J.String r) => (true, expandDep (true, false, r))
+                                         | _ =>
+                                             (case objFind (tfs, "@id") of
+                                                SOME J.Null => (false, NONE)
+                                              | SOME (J.String s) => (false, expandDep (true, false, s))
+                                              | _ => (false, expandIri (!curCtxRef, true, false, k)))
+                                       val pfxFlag = case objFind (tfs, "@prefix") of SOME (J.Bool b) => b | _ => false
+                                       val tyMap = case objFind (tfs, "@type") of SOME (J.String s) => expandDep (true, false, s) | _ => NONE
+                                       val langMap =
+                                         case objFind (tfs, "@language") of
+                                           SOME J.Null => SOME NONE
+                                         | SOME (J.String l) => SOME (SOME l)
+                                         | _ => NONE
+                                       val dirMap =
+                                         case objFind (tfs, "@direction") of
+                                           SOME J.Null => SOME NONE
+                                         | SOME (J.String d) => SOME (T.parseDirection d)
+                                         | _ => NONE
+                                       val cont =
+                                         case objFind (tfs, "@container") of
+                                           SOME (J.String c) => [c]
+                                         | SOME (J.Array cs) => List.mapPartial (fn J.String s => SOME s | _ => NONE) cs
+                                         | _ => []
+                                       val nestOpt = case objFind (tfs, "@nest") of SOME (J.String s) => SOME s | _ => NONE
+                                       val lctx = objFind (tfs, "@context")
+                                     in
+                                       {iri = idVal, prefix = pfxFlag, protected = prot, reverse = isRev,
+                                        typeMapping = tyMap, langMapping = langMap, dirMapping = dirMap,
+                                        container = cont, nest = nestOpt, localCtx = lctx}
+                                     end
+                                 | _ => fail "RDF-JLD-TDEF" ("invalid term definition for: " ^ k)
+                               val cur = !curCtxRef
+                             in
+                               curCtxRef := {base = #base cur, vocab = #vocab cur, defaultLang = #defaultLang cur, defaultDir = #defaultDir cur, terms = StrMap.insert (#terms cur, k, td)};
+                               definedRef := StrMap.insert (!definedRef, k, true)
+                             end)
+
+                val () = List.app (fn (k, _) => defineTerm k) fields
+              in !curCtxRef end
           | _ => fail "RDF-JLD-CTX" "@context entry must be object, string, array, or null"
       in List.foldl applyOne ctx0 items end
 
@@ -355,8 +373,11 @@ struct
               resultRef := (k, v) :: List.filter (fn (ek, _) => ek <> k) (!resultRef)
 
             val isValObj = Option.isSome (objFind (fields, "@value"))
-            fun handleField (k, v) =
-              if k = "@context" then ()
+            val maxD = #maxNestingDepth (#limits opts)
+            fun handleField (nestDepth : int) (k, v) =
+              if depth + nestDepth > maxD then
+                RdfError.fail (RdfError.LimitExceeded, "RDF-JLD-DEPTH", "JSON-LD @nest nesting depth exceeded")
+              else if k = "@context" then ()
               else if k = "@id" then
                 (case v of
                    J.String s => setSingle ("@id", J.String (Option.getOpt (expandIri (ctxScoped, false, true, s), s)))
@@ -375,29 +396,29 @@ struct
                       orelse k = "@explicit" orelse k = "@embed" orelse k = "@omitDefault"
                       orelse k = "@requireAll" orelse k = "@default" then setSingle (k, v)
               else if k = "@list" then
-                let val items = expandNode (opts, depth + 1, ctxScoped, activeProp, v)
+                let val items = expandNode (opts, depth + nestDepth + 1, ctxScoped, activeProp, v)
                 in setSingle ("@list", J.Array items) end
               else if k = "@set" then
-                let val items = expandNode (opts, depth + 1, ctxScoped, activeProp, v)
+                let val items = expandNode (opts, depth + nestDepth + 1, ctxScoped, activeProp, v)
                 in setSingle ("@set", J.Array items) end
               else if k = "@graph" then
-                let val items = expandNode (opts, depth + 1, ctxScoped, NONE, v)
+                let val items = expandNode (opts, depth + nestDepth + 1, ctxScoped, NONE, v)
                 in setSingle ("@graph", J.Array items) end
               else if k = "@included" then
-                let val items = expandNode (opts, depth + 1, ctxScoped, NONE, v)
+                let val items = expandNode (opts, depth + nestDepth + 1, ctxScoped, NONE, v)
                 in addProp ("@included", items) end
               else if k = "@reverse" then
                 (case v of
                    J.Object rfs =>
                      List.app (fn (rk, rv) =>
                        case expandIri (ctxScoped, true, false, rk) of
-                         SOME expP => addRev (expP, expandNode (opts, depth + 1, ctxScoped, SOME rk, rv))
+                         SOME expP => addRev (expP, expandNode (opts, depth + nestDepth + 1, ctxScoped, SOME rk, rv))
                        | NONE => ()) rfs
                  | _ => fail "RDF-JLD-REV" "@reverse must be an object")
               else if k = "@nest" then
                 (case v of
-                   J.Object nfs => List.app handleField nfs
-                 | J.Array nvs => List.app (fn J.Object nfs => List.app handleField nfs | _ => ()) nvs
+                   J.Object nfs => List.app (handleField (nestDepth + 1)) nfs
+                 | J.Array nvs => List.app (fn J.Object nfs => List.app (handleField (nestDepth + 1)) nfs | _ => ()) nvs
                  | _ => ())
               else
                 let
@@ -410,9 +431,13 @@ struct
                   case expP of
                     NONE => ()
                   | SOME "@nest" =>
-                      (case v of J.Object nfs => List.app handleField nfs | _ => ())
+                      (case v of
+                         J.Object nfs => List.app (handleField (nestDepth + 1)) nfs
+                       | J.Array nvs => List.app (fn J.Object nfs => List.app (handleField (nestDepth + 1)) nfs | _ => ()) nvs
+                       | _ => ())
                   | SOME pIri =>
                       let
+                        val nextD = depth + nestDepth + 1
                         val expVals =
                           if isJsonType then [J.Object [("@value", v), ("@type", J.String "@json")]]
                           else if List.exists (fn c => c = "@language") cont then
@@ -421,33 +446,33 @@ struct
                                  List.concat (List.map (fn (lg, lv) =>
                                    let val ss = case lv of J.String s => [s] | J.Array xs => List.mapPartial (fn J.String s => SOME s | _ => NONE) xs | _ => []
                                    in List.map (fn s => J.Object (("@value", J.String s) :: (if lg = "@none" then [] else [("@language", J.String lg)]))) ss end) lmap)
-                             | _ => expandNode (opts, depth + 1, ctxScoped, SOME k, v))
+                             | _ => expandNode (opts, nextD, ctxScoped, SOME k, v))
                           else if List.exists (fn c => c = "@index") cont then
                             (case v of
                                J.Object imap =>
-                                 List.concat (List.map (fn (_, iv) => expandNode (opts, depth + 1, ctxScoped, SOME k, iv)) imap)
-                             | _ => expandNode (opts, depth + 1, ctxScoped, SOME k, v))
+                                 List.concat (List.map (fn (_, iv) => expandNode (opts, nextD, ctxScoped, SOME k, iv)) imap)
+                             | _ => expandNode (opts, nextD, ctxScoped, SOME k, v))
                           else if List.exists (fn c => c = "@id") cont then
                             (case v of
                                J.Object idmap =>
                                  List.concat (List.map (fn (idK, iv) =>
                                    let val expId = Option.getOpt (expandIri (ctxScoped, false, true, idK), idK)
-                                       val inner = expandNode (opts, depth + 1, ctxScoped, SOME k, iv)
+                                       val inner = expandNode (opts, nextD, ctxScoped, SOME k, iv)
                                    in List.map (fn J.Object fs => J.Object (("@id", J.String expId) :: fs) | other => other) inner end) idmap)
-                             | _ => expandNode (opts, depth + 1, ctxScoped, SOME k, v))
+                             | _ => expandNode (opts, nextD, ctxScoped, SOME k, v))
                           else if List.exists (fn c => c = "@list") cont then
                             (case v of
                                J.Array xs =>
-                                 let val items = List.concat (List.map (fn x => expandNode (opts, depth + 1, ctxScoped, SOME k, x)) xs)
+                                 let val items = List.concat (List.map (fn x => expandNode (opts, nextD, ctxScoped, SOME k, x)) xs)
                                  in [J.Object [("@list", J.Array items)]] end
-                             | _ => [J.Object [("@list", J.Array (expandNode (opts, depth + 1, ctxScoped, SOME k, v)))]])
-                          else expandNode (opts, depth + 1, ctxScoped, SOME k, v)
+                             | _ => [J.Object [("@list", J.Array (expandNode (opts, nextD, ctxScoped, SOME k, v)))]])
+                          else expandNode (opts, nextD, ctxScoped, SOME k, v)
                       in
                         if isRev then addRev (pIri, expVals) else addProp (pIri, expVals)
                       end
                 end
 
-            val () = List.app handleField fields
+            val () = List.app (handleField 0) fields
             val () =
               if not (null (!revRef)) then
                 setSingle ("@reverse", J.Object (List.map (fn (k, vs) => (k, J.Array vs)) (!revRef)))
@@ -506,53 +531,57 @@ struct
             end
     end
 
-  fun compactValue (ctx : active_ctx, elem : J.value) : J.value =
-    case elem of
-      J.Array [single] => compactValue (ctx, single)
-    | J.Array xs => J.Array (List.map (fn x => compactValue (ctx, x)) xs)
-    | J.Object fs =>
-        (case objFind (fs, "@value") of
-           SOME v =>
-             if length fs = 1 then v
-             else if length fs = 2 andalso Option.isSome (objFind (fs, "@language")) then
-               (case (objFind (fs, "@language"), #defaultLang ctx) of
-                  (SOME (J.String l), SOME dl) => if Bcp47.toLower l = Bcp47.toLower dl then v else J.Object fs
-                | _ => J.Object fs)
-             else
-               J.Object (List.map (fn (k, fv) =>
-                 if k = "@type" then
-                   (case fv of J.String dt => (k, J.String (compactIri (ctx, true, dt))) | _ => (k, fv))
-                 else (k, fv)) fs)
-         | NONE =>
-             (case objFind (fs, "@list") of
-                SOME (J.Array xs) => J.Object [("@list", J.Array (List.map (fn x => compactValue (ctx, x)) xs))]
-              | _ =>
-                  let
-                    val newFs = List.map (fn (k, fv) =>
-                      if k = "@id" then
-                        (case fv of J.String u => ("@id", J.String (compactIri (ctx, false, u))) | _ => (k, fv))
-                      else if k = "@type" then
-                        let
-                          val tys = case fv of J.Array xs => List.map (fn J.String s => J.String (compactIri (ctx, true, s)) | x => x) xs
-                                             | J.String s => [J.String (compactIri (ctx, true, s))]
-                                             | x => [x]
-                        in ("@type", case tys of [one] => one | many => J.Array many) end
-                      else if isKeyword k then (k, compactValue (ctx, fv))
-                      else (compactIri (ctx, true, k), compactValue (ctx, fv))) fs
-                  in J.Object newFs end))
-    | scalar => scalar
+  fun compactValue (maxD : int, depth : int, ctx : active_ctx, elem : J.value) : J.value =
+    if depth > maxD then
+      RdfError.fail (RdfError.LimitExceeded, "RDF-JLD-DEPTH", "JSON-LD compaction nesting depth exceeded")
+    else
+      case elem of
+        J.Array [single] => compactValue (maxD, depth + 1, ctx, single)
+      | J.Array xs => J.Array (List.map (fn x => compactValue (maxD, depth + 1, ctx, x)) xs)
+      | J.Object fs =>
+          (case objFind (fs, "@value") of
+             SOME v =>
+               if length fs = 1 then v
+               else if length fs = 2 andalso Option.isSome (objFind (fs, "@language")) then
+                 (case (objFind (fs, "@language"), #defaultLang ctx) of
+                    (SOME (J.String l), SOME dl) => if Bcp47.toLower l = Bcp47.toLower dl then v else J.Object fs
+                  | _ => J.Object fs)
+               else
+                 J.Object (List.map (fn (k, fv) =>
+                   if k = "@type" then
+                     (case fv of J.String dt => (k, J.String (compactIri (ctx, true, dt))) | _ => (k, fv))
+                   else (k, fv)) fs)
+           | NONE =>
+               (case objFind (fs, "@list") of
+                  SOME (J.Array xs) => J.Object [("@list", J.Array (List.map (fn x => compactValue (maxD, depth + 1, ctx, x)) xs))]
+                | _ =>
+                    let
+                      val newFs = List.map (fn (k, fv) =>
+                        if k = "@id" then
+                          (case fv of J.String u => ("@id", J.String (compactIri (ctx, false, u))) | _ => (k, fv))
+                        else if k = "@type" then
+                          let
+                            val tys = case fv of J.Array xs => List.map (fn J.String s => J.String (compactIri (ctx, true, s)) | x => x) xs
+                                               | J.String s => [J.String (compactIri (ctx, true, s))]
+                                               | x => [x]
+                          in ("@type", case tys of [one] => one | many => J.Array many) end
+                        else if isKeyword k then (k, compactValue (maxD, depth + 1, ctx, fv))
+                        else (compactIri (ctx, true, k), compactValue (maxD, depth + 1, ctx, fv))) fs
+                    in J.Object newFs end))
+      | scalar => scalar
 
   fun compact (opts : options) {document : J.value, context : J.value} : J.value =
     let
+      val maxD = #maxNestingDepth (#limits opts)
       val exp = expand opts document
       val ctx = processContext (opts, 0, {base = #baseIri opts, vocab = NONE, defaultLang = NONE, defaultDir = NONE, terms = StrMap.empty}, context, [])
       val innerCtx = case context of J.Object fs => Option.getOpt (objFind (fs, "@context"), context) | other => other
       val comp =
         case exp of
           J.Array [] => J.Object []
-        | J.Array [single] => compactValue (ctx, single)
-        | J.Array many => J.Object [("@graph", J.Array (List.map (fn x => compactValue (ctx, x)) many))]
-        | other => compactValue (ctx, other)
+        | J.Array [single] => compactValue (maxD, 0, ctx, single)
+        | J.Array many => J.Object [("@graph", J.Array (List.map (fn x => compactValue (maxD, 0, ctx, x)) many))]
+        | other => compactValue (maxD, 0, ctx, other)
     in
       case comp of
         J.Object fs => J.Object (("@context", innerCtx) :: fs)
@@ -564,12 +593,49 @@ struct
   fun toRdf (opts : options) (doc : J.value) : G.dataset =
     let
       val expanded = expand opts doc
+      val lim = #limits opts
+      val maxT = #maxTriples lim
+      val maxD = #maxNestingDepth lim
+      val maxB = #maxBlankNodes lim
       val bCtr = ref 0
+      val usedBlanks = ref StrSet.empty
+      val genBlanks = ref StrSet.empty
+      val userBlankMap = ref (StrMap.empty : string StrMap.map)
       val qCount = ref 0
-      val maxT = #maxTriples (#limits opts)
       val quadsRev = ref ([] : T.quad list)
 
-      fun freshBlank () = let val k = !bCtr in bCtr := k + 1; T.Blank ("b" ^ Int.toString k) end
+      fun allocFreshBlankId (pfx : string) : string =
+        let
+          fun next () =
+            let val k = !bCtr
+                val () = bCtr := k + 1
+                val cand = pfx ^ Int.toString k
+            in if StrSet.member (!usedBlanks, cand) then next () else cand end
+        in
+          if StrSet.size (!usedBlanks) >= maxB then
+            RdfError.fail (RdfError.LimitExceeded, "RDF-JLD-MAXB", "JSON-LD blank node limit exceeded")
+          else
+            let val id = next ()
+            in usedBlanks := StrSet.add (!usedBlanks, id); id end
+        end
+
+      fun freshBlank () =
+        let val id = allocFreshBlankId "b"
+        in genBlanks := StrSet.add (!genBlanks, id); T.Blank id end
+
+      fun internExplicitBlank (raw : string) : T.term =
+        case StrMap.find (!userBlankMap, raw) of
+          SOME mapped => T.Blank mapped
+        | NONE =>
+            if StrSet.member (!genBlanks, raw) then
+              let val fresh = allocFreshBlankId "u"
+              in userBlankMap := StrMap.insert (!userBlankMap, raw, fresh); T.Blank fresh end
+            else if StrSet.size (!usedBlanks) >= maxB then
+              RdfError.fail (RdfError.LimitExceeded, "RDF-JLD-MAXB", "JSON-LD blank node limit exceeded")
+            else
+              (usedBlanks := StrSet.add (!usedBlanks, raw);
+               userBlankMap := StrMap.insert (!userBlankMap, raw, raw);
+               T.Blank raw)
 
       fun emit q =
         let val c = !qCount + 1
@@ -582,7 +648,7 @@ struct
         end
 
       fun termOfId (s : string) : T.term =
-        if String.isPrefix "_:" s then T.Blank (String.extract (s, 2, NONE))
+        if String.isPrefix "_:" s andalso String.size s > 2 then internExplicitBlank (String.extract (s, 2, NONE))
         else T.Iri s
 
       fun valueObjToTerm (fs : (string * J.value) list, curG : T.graph_name) : T.term option =
@@ -628,113 +694,170 @@ struct
                      | _ => NONE)
             end
 
-      fun emitExpandedNode (curG : T.graph_name, nodeVal : J.value) : T.term option =
-        case nodeVal of
-          J.Object fs =>
-            (case objFind (fs, "@value") of
-               SOME _ => valueObjToTerm (fs, curG)
-             | NONE =>
-                 (case objFind (fs, "@list") of
-                    SOME (J.Array items) =>
-                      let
-                        val terms = List.mapPartial (fn it => emitExpandedNode (curG, it)) items
-                        val (head, lts) = G.buildList {freshBlank = fn () => case freshBlank () of T.Blank id => id | _ => "l"} terms
-                        val () = List.app (fn {s, p, obj} => emit {s = s, p = p, obj = obj, g = curG}) lts
-                      in SOME head end
-                  | _ =>
-                      let
-                        val subj =
-                          case objFind (fs, "@id") of
-                            SOME (J.String s) => termOfId s
-                          | _ => freshBlank ()
-                        val () =
-                          case objFind (fs, "@graph") of
-                            SOME (J.Array gNodes) =>
-                              let val subG = case objFind (fs, "@id") of SOME _ => T.NamedGraph subj | NONE => T.DefaultGraph
-                              in List.app (fn gn => ignore (emitExpandedNode (subG, gn))) gNodes end
-                          | _ => ()
-                        val () =
-                          case objFind (fs, "@included") of
-                            SOME (J.Array incNodes) => List.app (fn n => ignore (emitExpandedNode (curG, n))) incNodes
-                          | _ => ()
-                        val () =
-                          case objFind (fs, "@type") of
-                            SOME (J.Array tys) =>
-                              List.app (fn J.String ty => emit {s = subj, p = T.Iri RdfVocab.rdfType, obj = termOfId ty, g = curG} | _ => ()) tys
-                          | _ => ()
-                        val () =
-                          case objFind (fs, "@reverse") of
-                            SOME (J.Object rfs) =>
-                              List.app (fn (pIri, rVal) =>
-                                let val vs = case rVal of J.Array xs => xs | x => [x]
-                                in List.app (fn rv =>
-                                  case emitExpandedNode (curG, rv) of
-                                    SOME rSubj => emit {s = rSubj, p = termOfId pIri, obj = subj, g = curG}
-                                  | NONE => ()) vs end) rfs
-                          | _ => ()
-                        val () =
-                          List.app (fn (k, v) =>
-                            if isKeyword k then ()
-                            else
-                              let val vs = case v of J.Array xs => xs | x => [x]
-                              in List.app (fn vv =>
-                                case emitExpandedNode (curG, vv) of
-                                  SOME obj => emit {s = subj, p = termOfId k, obj = obj, g = curG}
-                                | NONE => ()) vs end) fs
-                      in SOME subj end))
-        | _ => NONE
+      fun emitExpandedNode (depth : int, curG : T.graph_name, nodeVal : J.value) : T.term option =
+        if depth > maxD then
+          RdfError.fail (RdfError.LimitExceeded, "RDF-JLD-DEPTH", "JSON-LD toRdf nesting depth exceeded")
+        else
+          case nodeVal of
+            J.Object fs =>
+              (case objFind (fs, "@value") of
+                 SOME _ => valueObjToTerm (fs, curG)
+               | NONE =>
+                   (case objFind (fs, "@list") of
+                      SOME (J.Array items) =>
+                        let
+                          val terms = List.mapPartial (fn it => emitExpandedNode (depth + 1, curG, it)) items
+                          val (head, lts) = G.buildList {freshBlank = fn () => case freshBlank () of T.Blank id => id | _ => "l"} terms
+                          val () = List.app (fn {s, p, obj} => emit {s = s, p = p, obj = obj, g = curG}) lts
+                        in SOME head end
+                    | _ =>
+                        let
+                          val subj =
+                            case objFind (fs, "@id") of
+                              SOME (J.String s) => termOfId s
+                            | _ => freshBlank ()
+                          val () =
+                            case objFind (fs, "@graph") of
+                              SOME (J.Array gNodes) =>
+                                let val subG = case objFind (fs, "@id") of SOME _ => T.NamedGraph subj | NONE => T.DefaultGraph
+                                in List.app (fn gn => ignore (emitExpandedNode (depth + 1, subG, gn))) gNodes end
+                            | _ => ()
+                          val () =
+                            case objFind (fs, "@included") of
+                              SOME (J.Array incNodes) => List.app (fn n => ignore (emitExpandedNode (depth + 1, curG, n))) incNodes
+                            | _ => ()
+                          val () =
+                            case objFind (fs, "@type") of
+                              SOME (J.Array tys) =>
+                                List.app (fn J.String ty => emit {s = subj, p = T.Iri RdfVocab.rdfType, obj = termOfId ty, g = curG} | _ => ()) tys
+                            | _ => ()
+                          val () =
+                            case objFind (fs, "@reverse") of
+                              SOME (J.Object rfs) =>
+                                List.app (fn (pIri, rVal) =>
+                                  let val vs = case rVal of J.Array xs => xs | x => [x]
+                                  in List.app (fn rv =>
+                                    case emitExpandedNode (depth + 1, curG, rv) of
+                                      SOME rSubj => emit {s = rSubj, p = termOfId pIri, obj = subj, g = curG}
+                                    | NONE => ()) vs end) rfs
+                            | _ => ()
+                          val () =
+                            List.app (fn (k, v) =>
+                              if isKeyword k then ()
+                              else
+                                let val vs = case v of J.Array xs => xs | x => [x]
+                                in List.app (fn vv =>
+                                  case emitExpandedNode (depth + 1, curG, vv) of
+                                    SOME obj => emit {s = subj, p = termOfId k, obj = obj, g = curG}
+                                  | NONE => ()) vs end) fs
+                        in SOME subj end))
+          | _ => NONE
 
       val () =
         case expanded of
-          J.Array nodes => List.app (fn n => ignore (emitExpandedNode (T.DefaultGraph, n))) nodes
-        | other => ignore (emitExpandedNode (T.DefaultGraph, other))
+          J.Array nodes => List.app (fn n => ignore (emitExpandedNode (0, T.DefaultGraph, n))) nodes
+        | other => ignore (emitExpandedNode (0, T.DefaultGraph, other))
     in G.fromQuads (List.rev (!quadsRev)) end
 
   (* ---- RDF Dataset -> Expanded JSON-LD 1.1 (fromRdf) ---- *)
 
   fun fromRdf (opts : options) (ds : G.dataset) : J.value =
     let
+      val maxD = #maxNestingDepth (#limits opts)
+      val tFirst = T.Iri RdfVocab.rdfFirst
+      val tRest = T.Iri RdfVocab.rdfRest
+      val tNil = T.Iri RdfVocab.rdfNil
+
       fun idOf (t : T.term) : string =
         case t of T.Iri u => u | T.Blank id => "_:" ^ id | _ => ""
 
-      fun termToJsonVal (g : G.graph, t : T.term) : J.value =
-        case t of
-          T.Iri u => J.Object [("@id", J.String u)]
-        | T.Blank id =>
-            (case G.readList (g, t) of
-               SOME items => J.Object [("@list", J.Array (List.map (fn it => termToJsonVal (g, it)) items))]
-             | NONE => J.Object [("@id", J.String ("_:" ^ id))])
-        | T.Literal {lex, datatypeIri, lang, dir} =>
-            if datatypeIri = RdfVocab.rdfJson then
-              (J.Object [("@value", J.decode lex), ("@type", J.String "@json")]
-               handle _ => J.Object [("@value", J.String lex), ("@type", J.String datatypeIri)])
-            else if Option.isSome lang then
-              J.Object (
-                [("@value", J.String lex), ("@language", J.String (Option.valOf lang))]
-                @ (case dir of SOME d => [("@direction", J.String (T.directionToString d))] | NONE => [])
-              )
-            else if #useNativeTypes opts andalso datatypeIri = RdfVocab.xsdBoolean andalso (lex = "true" orelse lex = "false") then
-              J.Object [("@value", J.Bool (lex = "true"))]
-            else if #useNativeTypes opts andalso (datatypeIri = RdfVocab.xsdInteger orelse datatypeIri = RdfVocab.xsdDouble) then
-              J.Object [("@value", J.Number lex)]
-            else if datatypeIri = RdfVocab.xsdString then
-              J.Object [("@value", J.String lex)]
-            else J.Object [("@value", J.String lex), ("@type", J.String datatypeIri)]
-        | T.TripleTerm _ => J.Object [("@value", J.String (RdfCanon.formatCanonicalTerm t))]
-
       fun graphToNodes (g : G.graph) : J.value list =
         let
-          (* Identify internal blank list nodes so we don't emit them as standalone subjects *)
-          val listBnodes =
-            List.foldl (fn ({s, p, ...}, acc) =>
-              if T.sameTerm (p, T.Iri RdfVocab.rdfFirst) orelse T.sameTerm (p, T.Iri RdfVocab.rdfRest) then
-                case s of T.Blank id => id :: acc | _ => acc
-              else acc) [] (G.triples g)
-          fun isListBnode (T.Blank id) = List.exists (fn b => b = id) listBnodes
-            | isListBnode _ = false
+          (* Identify well-formed, unshared RDF list chains referenced from a non-rest predicate *)
+          fun isPureListCell (b : T.term) : (T.term * T.term) option =
+            let val outTs = G.match g {s = SOME b, p = NONE, obj = NONE}
+            in
+              if length outTs <> 2 then NONE
+              else
+                case (G.objectsOf (g, b, tFirst), G.objectsOf (g, b, tRest)) of
+                  ([f], [r]) => SOME (f, r)
+                | _ => NONE
+            end
+
+          fun collectPureChain (head : T.term) : (T.term list * string list) option =
+            let
+              fun walk (cur, isHead, visIds, itemsRev, cellsRev) =
+                if T.sameTerm (cur, tNil) then SOME (List.rev itemsRev, List.rev cellsRev)
+                else
+                  case cur of
+                    T.Blank id =>
+                      if StrSet.member (visIds, id) then NONE
+                      else
+                        let
+                          val inTs = G.match g {s = NONE, p = NONE, obj = SOME cur}
+                          val inOk =
+                            if isHead then length inTs = 1
+                            else length inTs = 1 andalso T.sameTerm (#p (hd inTs), tRest)
+                        in
+                          if not inOk then NONE
+                          else
+                            case isPureListCell cur of
+                              NONE => NONE
+                            | SOME (f, r) =>
+                                walk (r, false, StrSet.add (visIds, id), f :: itemsRev, id :: cellsRev)
+                        end
+                  | _ => NONE
+            in walk (head, true, StrSet.empty, [], []) end
+
+          val (validListsMap, consumedCells) =
+            List.foldl (fn ({p, obj, ...}, (lMap, cSet)) =>
+              if T.sameTerm (p, tRest) then (lMap, cSet)
+              else
+                case obj of
+                  T.Blank id =>
+                    if Option.isSome (StrMap.find (lMap, id)) then (lMap, cSet)
+                    else
+                      (case collectPureChain obj of
+                         SOME (items, cells) =>
+                           (StrMap.insert (lMap, id, items),
+                            List.foldl (fn (cid, s) => StrSet.add (s, cid)) cSet cells)
+                       | NONE => (lMap, cSet))
+                | _ => (lMap, cSet)) (StrMap.empty, StrSet.empty) (G.triples g)
+
+          fun termToJsonVal (depth : int, visLists : StrSet.set, t : T.term) : J.value =
+            case t of
+              T.Iri u => J.Object [("@id", J.String u)]
+            | T.Blank id =>
+                if depth < maxD andalso not (StrSet.member (visLists, id)) then
+                  (case StrMap.find (validListsMap, id) of
+                     SOME items =>
+                       let val vis' = StrSet.add (visLists, id)
+                       in J.Object [("@list", J.Array (List.map (fn it => termToJsonVal (depth + 1, vis', it)) items))] end
+                   | NONE => J.Object [("@id", J.String ("_:" ^ id))])
+                else J.Object [("@id", J.String ("_:" ^ id))]
+            | T.Literal {lex, datatypeIri, lang, dir} =>
+                if datatypeIri = RdfVocab.rdfJson then
+                  (J.Object [("@value", J.decode lex), ("@type", J.String "@json")]
+                   handle _ => J.Object [("@value", J.String lex), ("@type", J.String datatypeIri)])
+                else if Option.isSome lang then
+                  J.Object (
+                    [("@value", J.String lex), ("@language", J.String (Option.valOf lang))]
+                    @ (case dir of SOME d => [("@direction", J.String (T.directionToString d))] | NONE => [])
+                  )
+                else if #useNativeTypes opts andalso datatypeIri = RdfVocab.xsdBoolean andalso (lex = "true" orelse lex = "false") then
+                  J.Object [("@value", J.Bool (lex = "true"))]
+                else if #useNativeTypes opts andalso (datatypeIri = RdfVocab.xsdInteger orelse datatypeIri = RdfVocab.xsdDouble) then
+                  J.Object [("@value", J.Number lex)]
+                else if datatypeIri = RdfVocab.xsdString then
+                  J.Object [("@value", J.String lex)]
+                else J.Object [("@value", J.String lex), ("@type", J.String datatypeIri)]
+            | T.TripleTerm _ => J.Object [("@value", J.String (RdfCanon.formatCanonicalTerm t))]
+
+          fun isConsumedCell (T.Blank id) = StrSet.member (consumedCells, id)
+            | isConsumedCell _ = false
         in
           List.mapPartial (fn s =>
-            if isListBnode s then NONE
+            if isConsumedCell s then NONE
             else
               let
                 val ts = G.match g {s = SOME s, p = NONE, obj = NONE}
@@ -744,11 +867,18 @@ struct
                 val typeField =
                   if null typeTs then []
                   else [("@type", J.Array (List.map (fn {obj, ...} => J.String (idOf obj)) typeTs))]
-                fun groupP [] = []
-                  | groupP (x :: xs) =
-                      let val (same, rest) = List.partition (fn y => T.sameTerm (#p y, #p x)) xs
-                      in (idOf (#p x), J.Array (List.map (fn y => termToJsonVal (g, #obj y)) (x :: same))) :: groupP rest end
-              in SOME (J.Object (("@id", J.String (idOf s)) :: typeField @ groupP otherTs)) end) (G.subjects g)
+                fun groupP ([], curOpt, acc) =
+                      (case curOpt of
+                         NONE => List.rev acc
+                       | SOME (p, valsRev) => List.rev ((idOf p, J.Array (List.rev valsRev)) :: acc))
+                  | groupP (x :: xs, NONE, acc) =
+                      groupP (xs, SOME (#p x, [termToJsonVal (0, StrSet.empty, #obj x)]), acc)
+                  | groupP (x :: xs, SOME (p, valsRev), acc) =
+                      if T.sameTerm (#p x, p) then
+                        groupP (xs, SOME (p, termToJsonVal (0, StrSet.empty, #obj x) :: valsRev), acc)
+                      else
+                        groupP (xs, SOME (#p x, [termToJsonVal (0, StrSet.empty, #obj x)]), (idOf p, J.Array (List.rev valsRev)) :: acc)
+              in SOME (J.Object (("@id", J.String (idOf s)) :: typeField @ groupP (otherTs, NONE, []))) end) (G.subjects g)
         end
 
       val defNodes = graphToNodes (G.defaultGraph ds)
@@ -786,20 +916,57 @@ struct
         | _ => []
       val wantId = case objFind (frameObj, "@id") of SOME (J.String s) => SOME s | _ => NONE
       val explicit = case objFind (frameObj, "@explicit") of SOME (J.Bool b) => b | _ => false
-      val frameProps = List.mapPartial (fn (k, _) => if isKeyword k then NONE else SOME k) frameObj
+      val requireAll = case objFind (frameObj, "@requireAll") of SOME (J.Bool b) => b | _ => false
+      val omitDefault = case objFind (frameObj, "@omitDefault") of SOME (J.Bool b) => b | _ => false
+      val framePropDefs = List.filter (fn (k, _) => not (isKeyword k)) frameObj
+      val frameProps = List.map #1 framePropDefs
 
-      val nodes = case expDoc of J.Array xs => xs | x => [x]
+      fun unwrapGraphNodes (J.Array xs) = List.concat (List.map unwrapGraphNodes xs)
+        | unwrapGraphNodes (obj as J.Object fs) =
+            (case (objFind (fs, "@id"), objFind (fs, "@graph")) of
+               (NONE, SOME (J.Array gs)) => List.concat (List.map unwrapGraphNodes gs)
+             | _ => [obj])
+        | unwrapGraphNodes x = [x]
+      val nodes = unwrapGraphNodes expDoc
       fun matchesNode (J.Object nfs) =
             let
               val idOk = case wantId of NONE => true | SOME w => objFind (nfs, "@id") = SOME (J.String w)
               val nodeTys = case objFind (nfs, "@type") of SOME (J.Array xs) => List.mapPartial (fn J.String s => SOME s | _ => NONE) xs | _ => []
               val tyOk = null wantTypes orelse List.exists (fn wt => List.exists (fn nt => nt = wt) nodeTys) wantTypes
-            in idOk andalso tyOk end
+              val reqOk =
+                if not requireAll then true
+                else List.all (fn p => Option.isSome (objFind (nfs, p))) frameProps
+            in idOk andalso tyOk andalso reqOk end
         | matchesNode _ = false
 
+      fun defaultForFrameProp (fpVal : J.value) : J.value =
+        let
+          val subFs =
+            case fpVal of
+              J.Array (J.Object fs :: _) => fs
+            | J.Object fs => fs
+            | _ => []
+        in
+          case objFind (subFs, "@default") of
+            SOME dv => dv
+          | NONE => J.Null
+        end
+
       fun projectNode (J.Object nfs) =
-            if not explicit then J.Object nfs
-            else J.Object (List.filter (fn (k, _) => k = "@id" orelse k = "@type" orelse List.exists (fn p => p = k) frameProps) nfs)
+            let
+              val kept =
+                if not explicit then nfs
+                else List.filter (fn (k, _) => k = "@id" orelse k = "@type" orelse List.exists (fn p => p = k) frameProps) nfs
+              val withDefaults =
+                if omitDefault then kept
+                else
+                  List.foldl (fn ((fp, fpVal), acc) =>
+                    if Option.isSome (objFind (acc, fp)) then acc
+                    else
+                      case defaultForFrameProp fpVal of
+                        J.Null => acc
+                      | dv => acc @ [(fp, dv)]) kept framePropDefs
+            in J.Object withDefaults end
         | projectNode other = other
 
       val matched = List.map projectNode (List.filter matchesNode nodes)
@@ -811,8 +978,11 @@ struct
     end
 
   fun parseDataset opts s =
-    let val j = J.decode s handle JsonPos.JsonError e => fail "RDF-JLD-JSON" ("JSON parse error: " ^ #message e)
-    in toRdf opts j end
+    if String.size s > #maxInputBytes (#limits opts) then
+      RdfError.fail (RdfError.LimitExceeded, "RDF-JLD-SIZE", "JSON-LD input exceeds maxInputBytes")
+    else
+      let val j = J.decode s handle JsonPos.JsonError e => fail "RDF-JLD-JSON" ("JSON parse error: " ^ #message e)
+      in toRdf opts j end
 
   fun toString opts ds = J.encode (fromRdf opts ds)
 end

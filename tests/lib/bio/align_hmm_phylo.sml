@@ -54,6 +54,21 @@ struct
       val idMat = BioMsa.pairwiseIdentityMatrix m
       val stripped = BioMsa.stripGapColumns {maxGapFraction = 0.5} m
       val sliced = BioMsa.sliceColumns (m, 0, 4)
+
+      (* Relaxed multi-block interleaved PHYLIP with >10-char taxon IDs *)
+      val relaxedPhy =
+        " 2 10\n" ^
+        "long_taxon_id_alpha ACGTA\n" ^
+        "long_taxon_id_beta  ACGTT\n" ^
+        "\n" ^
+        "CGTAC\n" ^
+        "CGTTT\n"
+      val mRelaxed = BioMsa.parse {
+        format = BioMsa.PhylipInterleaved,
+        alphabet = BioSeq.Dna,
+        limits = BioLimits.defaultLimits
+      } relaxedPhy
+      val relaxedRows = BioMsa.rows mRelaxed
     in
       check ("BioMsa all 5 format roundtrips",
              List.all (fn (rc, cc, _) => rc = 3 andalso cc = 10) roundAll
@@ -70,7 +85,21 @@ struct
              andalso approx (Tensor.get (idMat, [0, 0]), 1.0)
              andalso approx (Tensor.get (idMat, [0, 2]), 7.0 / 8.0)
              andalso BioMsa.columnCount stripped = 8
-             andalso BioMsa.columnCount sliced = 4)
+             andalso BioMsa.columnCount sliced = 4
+             andalso BioMsa.rowCount mRelaxed = 2
+             andalso BioMsa.columnCount mRelaxed = 10
+             andalso #id (Vector.sub (relaxedRows, 0)) = "long_taxon_id_alpha"
+             andalso BioSeq.toString (#aligned (Vector.sub (relaxedRows, 1))) = "ACGTTCGTTT");
+      Expect.raises ("BioMsa PHYLIP rejects header OOM bomb before allocation",
+        isBioErrorKind BioError.Format,
+        fn () => BioMsa.parse {
+          format = BioMsa.PhylipSequential,
+          alphabet = BioSeq.Dna,
+          limits = BioLimits.unlimited
+        } " 1000 50000000\na A\n");
+      Expect.raises ("BioMsa.sliceColumns rejects out-of-bounds length",
+        isBioErrorKind BioError.Coordinate,
+        fn () => BioMsa.sliceColumns (m, 5, 1000000))
     end
 
   (* ---- 2. BioAlign ---- *)
@@ -214,6 +243,38 @@ struct
         queryLen = IntInf.fromInt 200,
         dbLen = IntInf.fromInt 1000000
       }
+
+      (* Audit regressions: Wavefront on non-uniform HOXD70 & BLOSUM62, Karlin-Altschul lattice span, hoxd70 U alias *)
+      val hoxQ = BioSeq.fromString BioSeq.Dna "GAGATGCTACTGA"
+      val hoxT = BioSeq.fromString BioSeq.Dna "ATCGGGA"
+      val hoxGap = BioAlign.AffineGap {openCost = 400, extendCost = 30}
+      val hoxDp = BioAlign.align {
+        mode = BioAlign.SemiGlobal, matrix = BioAlign.hoxd70, gaps = hoxGap,
+        strategy = BioAlign.ExactDp, limits = BioLimits.defaultLimits
+      } (hoxQ, hoxT)
+      val hoxWfa = BioAlign.align {
+        mode = BioAlign.SemiGlobal, matrix = BioAlign.hoxd70, gaps = hoxGap,
+        strategy = BioAlign.Wavefront, limits = BioLimits.defaultLimits
+      } (hoxQ, hoxT)
+      val pQ = BioSeq.fromString BioSeq.Protein "ACDEFGHIK"
+      val pT = BioSeq.fromString BioSeq.Protein "ADEYGHK"
+      val pGap = BioAlign.AffineGap {openCost = 11, extendCost = 1}
+      val pDp = BioAlign.align {
+        mode = BioAlign.Global, matrix = BioAlign.blosum62, gaps = pGap,
+        strategy = BioAlign.ExactDp, limits = BioLimits.defaultLimits
+      } (pQ, pT)
+      val pWfa = BioAlign.align {
+        mode = BioAlign.Global, matrix = BioAlign.blosum62, gaps = pGap,
+        strategy = BioAlign.Wavefront, limits = BioLimits.defaultLimits
+      } (pQ, pT)
+      val kaUnit = BioAlign.karlinAltschul {
+        matrix = BioAlign.dnaSimple {match = 1, mismatch = ~3},
+        rawScore = 20, queryLen = IntInf.fromInt 100, dbLen = IntInf.fromInt 10000
+      }
+      val kaScaled = BioAlign.karlinAltschul {
+        matrix = BioAlign.dnaSimple {match = 2, mismatch = ~6},
+        rawScore = 40, queryLen = IntInf.fromInt 100, dbLen = IntInf.fromInt 10000
+      }
       val progMsa = BioAlign.progressiveMsa {
         matrix = BioAlign.dnaSimple {match = 2, mismatch = ~1},
         gaps = BioAlign.AffineGap {openCost = 2, extendCost = 1},
@@ -269,6 +330,24 @@ struct
              andalso String.size (#alignedQuery rendered) = String.size (#alignedTarget rendered)
              andalso #lambda ka > 0.0 andalso #eValue ka > 0.0
              andalso BioMsa.rowCount progMsa = 3);
+      check ("BioAlign non-uniform Wavefront (HOXD70/BLOSUM62), Karlin-Altschul lattice span, hoxd70 U alias",
+             #score hoxDp = ~409
+             andalso #score hoxWfa = #score hoxDp
+             andalso #score pWfa = #score pDp
+             andalso evalCigarScore {matrix = BioAlign.blosum62, gaps = pGap, query = pQ, target = pT, cigar = #cigar pWfa} = SOME (#score pWfa)
+             andalso approxTol 1.0E~4 (#k kaUnit, #k kaScaled)
+             andalso approxTol 1.0E~4 (#lambda kaUnit, 2.0 * #lambda kaScaled)
+             andalso approxTol 1.0E~4 (#bitScore kaUnit, #bitScore kaScaled)
+             andalso BioAlign.substScore (BioAlign.hoxd70, #"U", #"U") = BioAlign.substScore (BioAlign.hoxd70, #"T", #"T"));
+      Expect.raises ("BioAlign Banded SemiGlobal rejects bandwidth < m - n",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => BioAlign.align {
+          mode = BioAlign.SemiGlobal,
+          matrix = editMat,
+          gaps = BioAlign.LinearGap 1,
+          strategy = BioAlign.Banded {bandwidth = 2},
+          limits = BioLimits.defaultLimits
+        } (BioSeq.fromString BioSeq.Dna "ACGTACGT", BioSeq.fromString BioSeq.Dna "AC"));
       Expect.raises ("BioAlign.align enforces maxAlignmentCells before allocation",
         isBioErrorKind BioError.LimitExceeded,
         fn () => BioAlign.align {
@@ -337,6 +416,17 @@ struct
       val thresh = BioFmIndex.pwmThresholdForPValue (pwm, 0.01)
       val thresh10 = BioFmIndex.pwmThresholdForPValue (pwm, 0.10)
       val motifHits = BioFmIndex.scanPwm {pValueThreshold = 0.01, bothStrands = true} (pwm, refSeq)
+
+      (* Audit regression: discretized PWM DP p-value must never underflow to 0.0 on attainable hits *)
+      val colA = [(#"A", 6.0), (#"C", 1.0), (#"G", 1.0), (#"T", 1.0)]
+      val pwm8 = BioFmIndex.pwmFromCounts {
+        alphabet = BioSeq.Dna,
+        counts = Vector.tabulate (8, fn _ => colA),
+        background = bg,
+        pseudocount = 0.2
+      }
+      val hits8 = BioFmIndex.scanPwm {pValueThreshold = 0.001, bothStrands = false}
+        (pwm8, BioSeq.fromString BioSeq.Dna "AAAAAAAA")
     in
       check ("BioFmIndex SA-IS & Kasai LCP match naive",
              sa = naiveSa
@@ -351,10 +441,21 @@ struct
              andalso List.exists (fn p => p = 12) locs
              andalso List.length approxHits >= 4
              andalso List.length mhits >= 1);
-      check ("BioFmIndex PWM threshold & scanPwm",
+      check ("BioFmIndex PWM threshold & scanPwm exact discretized p-value",
              BioFmIndex.pwmLength pwm = 4
              andalso thresh >= thresh10
-             andalso List.length motifHits >= 4)
+             andalso List.length motifHits >= 4
+             andalso List.length hits8 = 1
+             andalso #pValue (hd hits8) > 0.0
+             andalso approxTol 1.0E~3 (#pValue (hd hits8), 1.0 / 65536.0));
+      Expect.raises ("BioFmIndex.pwmFromCounts rejects non-finite pseudocount",
+        isBioErrorKind BioError.InvalidArgument,
+        fn () => BioFmIndex.pwmFromCounts {
+          alphabet = BioSeq.Dna,
+          counts = Vector.fromList [colA],
+          background = bg,
+          pseudocount = Real.posInf
+        })
     end
 
   (* ---- 4. BioHmm ---- *)
@@ -380,16 +481,45 @@ struct
       val fb = BioHmm.forwardBackward BioHmm.LocalUniHit (hmm2, testSeq)
       val bwRes = BioHmm.baumWelch {mode = BioHmm.GlocalUniHit, maxIters = 3, tol = 1.0E~4}
         (hmm2, [BioSeq.fromString BioSeq.Protein "ACDEFGHIK", BioSeq.fromString BioSeq.Protein "ACDEYGHIK"])
+
+      (* Audit regressions: baumWelch must re-encode emissions across iterations, parseHmmer3 LENG OOM bomb *)
+      val dnaMsaInit = BioMsa.fromRows {
+        alphabet = BioSeq.Dna,
+        rows = [{id = "a1", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "AAAA"}],
+        meta = NONE
+      }
+      val dnaHmmInit = BioHmm.buildFromMsa {name = "dna_init", maxGapFrac = 0.5, pseudocount = 0.5} dnaMsaInit
+      val trainSeq = BioSeq.fromString BioSeq.Dna "GGCCCCGG"
+      val fwdBefore = BioHmm.forward BioHmm.LocalUniHit (dnaHmmInit, trainSeq)
+      val bwDna = BioHmm.baumWelch {mode = BioHmm.LocalUniHit, maxIters = 6, tol = 1.0E~6}
+        (dnaHmmInit, [trainSeq, trainSeq, trainSeq])
+      val fwdAfter = BioHmm.forward BioHmm.LocalUniHit (#profile bwDna, trainSeq)
+      val hmmBomb =
+        "HMMER3/f [test]\n" ^
+        "NAME  bomb\n" ^
+        "LENG  50000000\n" ^
+        "ALPH  dna\n" ^
+        "HMM          A        C        G        T\n" ^
+        "            m->m     m->i     m->d     i->m     i->i     d->m     d->d\n" ^
+        "  COMPO  1.38629  1.38629  1.38629  1.38629\n" ^
+        "         1.38629  1.38629  1.38629  1.38629\n" ^
+        "         0.05129  *        2.99573  0.69315  0.69315  *        *\n" ^
+        "//\n"
     in
       check ("BioHmm buildFromMsa & HMMER3 .hmm roundtrip",
              BioHmm.nameOf hmm2 = "demo_prot"
              andalso BioHmm.alphabetOf hmm2 = BioSeq.Protein
              andalso BioHmm.modelLength hmm2 = 9);
-      check ("BioHmm Viterbi <= Forward, ForwardBackward, Baum-Welch",
+      check ("BioHmm Viterbi <= Forward, ForwardBackward, Baum-Welch updates emissions across iterations",
              #logOddsBits vit <= fwd + 1.0E~6
              andalso approx (#forwardLogOddsBits fb, fwd)
              andalso Vector.length (#posteriorMatchProbs fb) = BioSeq.length testSeq
-             andalso #iterations bwRes >= 1)
+             andalso #iterations bwRes >= 1
+             andalso #iterations bwDna >= 2
+             andalso fwdAfter > fwdBefore + 1.0);
+      Expect.raises ("BioHmm.parseHmmer3 rejects huge LENG OOM bomb before allocation",
+        isBioErrorKind BioError.Format,
+        fn () => BioHmm.parseHmmer3 BioLimits.unlimited hmmBomb)
     end
 
   (* ---- 5. BioPhylo & BioPhyloXml ---- *)
@@ -428,6 +558,17 @@ struct
       val pxText = BioPhyloXml.format [pxRec]
       val pxBack = BioPhyloXml.parse BioLimits.defaultLimits pxText
       val pxFromXml = BioPhyloXml.fromXml BioLimits.defaultLimits pxXml
+
+      (* Audit regressions: parseNewickMany [&U]/[&R], comment before internal label, BEAST comma meta roundtrip, NEXUS DISTANCES OOM bomb *)
+      val manyTrees = BioPhylo.parseNewickMany BioLimits.defaultLimits "[&U] (A:0.1,B:0.2); [&R] (C:0.3,D:0.4);"
+      val tCommentBeforeLbl = BioPhylo.parseNewick BioLimits.defaultLimits "(A:0.1,B:0.2)[&x=1]95:0.3;"
+      val BioPhylo.Node {support = cblSup, meta = cblMeta, ...} = #root tCommentBeforeLbl
+      val tMetaComma = BioPhylo.parseNewick BioLimits.defaultLimits "(A:0.1,B:0.2)[&tag=\"a,b\",k=2]:0.3;"
+      val tMetaRound = BioPhylo.parseNewick BioLimits.defaultLimits
+        (BioPhylo.formatNewick {includeMeta = true, precision = 4} tMetaComma)
+      val BioPhylo.Node {meta = roundMeta, ...} = #root tMetaRound
+      val nexDistBomb =
+        "#NEXUS\nBEGIN DISTANCES;\nDIMENSIONS NTAX=100000;\nMATRIX\nA 0.0\n;\nEND;\n"
     in
       check ("BioPhylo Newick/NHX/BEAST, Euler LCA, patristic, reroot, RF, prune, ladderize, consensus",
              BioPhylo.leafNames t1b = ["A", "B", "C", "D"]
@@ -442,7 +583,13 @@ struct
              andalso List.length (BioPhylo.leafNames pruned) = 3
              andalso List.length (BioPhylo.leafNames ladd) = 4
              andalso List.length (BioPhylo.splits t1) >= 4
-             andalso List.length (BioPhylo.leafNames cons) = 4);
+             andalso List.length (BioPhylo.leafNames cons) = 4
+             andalso List.length manyTrees = 2
+             andalso not (#rooted (List.nth (manyTrees, 0)))
+             andalso #rooted (List.nth (manyTrees, 1))
+             andalso (case cblSup of SOME s => approx (s, 95.0) | NONE => false)
+             andalso cblMeta = [("x", "1")]
+             andalso roundMeta = [("tag", "a,b"), ("k", "2")]);
       check ("BioPhylo NEXUS roundtrip",
              Vector.length (#taxa nexDoc2) = 4
              andalso List.length (#trees nexDoc2) = 1
@@ -450,7 +597,10 @@ struct
       check ("BioPhyloXml 1.10 roundtrip",
              List.length pxBack = 1
              andalso List.length pxFromXml = 1
-             andalso BioPhylo.leafNames (#tree (hd pxBack)) = ["A", "B", "C", "D"])
+             andalso BioPhylo.leafNames (#tree (hd pxBack)) = ["A", "B", "C", "D"]);
+      Expect.raises ("BioPhylo.parseNexus rejects DISTANCES NTAX OOM bomb before allocation",
+        isBioErrorKind BioError.Format,
+        fn () => BioPhylo.parseNexus BioLimits.unlimited nexDistBomb)
     end
 
   (* ---- 6. BioPhyloInfer ---- *)
@@ -512,15 +662,60 @@ struct
       }
       val dmJtt = BioPhyloInfer.distanceMatrix BioPhyloInfer.Jtt protMsa
       val dmWag = BioPhyloInfer.distanceMatrix BioPhyloInfer.Wag protMsa
+
+      (* Audit regressions: Sankoff IUPAC ambiguity, LogDet identical homopolymer, NJ/BioNJ swap symmetry *)
+      val ambigMsa = BioMsa.fromRows {
+        alphabet = BioSeq.Dna,
+        rows = [
+          {id = "t1", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "AAAA"},
+          {id = "t2", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "RRRR"},
+          {id = "t3", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "AAAA"},
+          {id = "t4", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "AAAA"}
+        ],
+        meta = NONE
+      }
+      val ambigFitch = BioPhyloInfer.parsimonyScoreFitch (tNj, ambigMsa)
+      val ambigSankoff = BioPhyloInfer.parsimonyScoreSankoff {
+        stepCost = fn (a, b) => if a = b then 0 else 1
+      } (tNj, ambigMsa)
+      val dmLogDetIdent = BioPhyloInfer.distanceMatrix BioPhyloInfer.LogDet ambigMsa
+
+      val raw5 = Vector.fromList [
+        Vector.fromList [0.0, 0.8, 10.0, 10.0, 10.0],
+        Vector.fromList [0.8, 0.0,  2.0,  2.0,  2.0],
+        Vector.fromList [10.0, 2.0, 0.0,  4.0,  5.0],
+        Vector.fromList [10.0, 2.0, 4.0,  0.0,  6.0],
+        Vector.fromList [10.0, 2.0, 5.0,  6.0,  0.0]
+      ]
+      fun mkDm5 (perm : int vector, labs : string list) : BioPhyloInfer.dist_matrix = {
+        labels = Vector.fromList labs,
+        matrix = Tensor.tabulate TensorDtype.f64 ([5, 5], fn [i, j] =>
+          Vector.sub (Vector.sub (raw5, Vector.sub (perm, i)), Vector.sub (perm, j)) | _ => 0.0)
+      }
+      val dm5A = mkDm5 (Vector.fromList [0, 1, 2, 3, 4], ["A", "B", "C", "D", "E"])
+      val dm5B = mkDm5 (Vector.fromList [1, 0, 2, 3, 4], ["B", "A", "C", "D", "E"])
+      val nj5A = BioPhyloInfer.neighborJoining dm5A
+      val nj5B = BioPhyloInfer.neighborJoining dm5B
+      val bionj5A = BioPhyloInfer.bioNj dm5A
+      val bionj5B = BioPhyloInfer.bioNj dm5B
     in
-      check ("BioPhyloInfer distances (JC69/K80/TN93/JTT/WAG) & UPGMA/NJ/BioNJ",
+      check ("BioPhyloInfer distances (JC69/K80/TN93/LogDet/JTT/WAG) & UPGMA/NJ/BioNJ symmetry",
              List.length (BioPhylo.leafNames tUpgma) = 4
              andalso List.length (BioPhylo.leafNames tNj) = 4
              andalso List.length (BioPhylo.leafNames tBioNj) = 4
              andalso Tensor.get (#matrix dmJtt, [0, 1]) > 0.0
-             andalso Tensor.get (#matrix dmWag, [0, 1]) > 0.0);
-      check ("BioPhyloInfer Fitch = Sankoff (0/1 stepCost) & inferParsimony",
+             andalso Tensor.get (#matrix dmWag, [0, 1]) > 0.0
+             andalso approx (Tensor.get (#matrix dmLogDetIdent, [0, 2]), 0.0)
+             andalso approx (BioPhylo.patristicDistance (nj5A, "A", "B"),
+                             BioPhylo.patristicDistance (nj5B, "A", "B"))
+             andalso approx (BioPhylo.totalBranchLength nj5A, BioPhylo.totalBranchLength nj5B)
+             andalso approx (BioPhylo.patristicDistance (bionj5A, "A", "B"),
+                             BioPhylo.patristicDistance (bionj5B, "A", "B"))
+             andalso approx (BioPhylo.totalBranchLength bionj5A, BioPhylo.totalBranchLength bionj5B));
+      check ("BioPhyloInfer Fitch = Sankoff (0/1 stepCost + IUPAC ambiguity) & inferParsimony",
              fitchScore = sankoffScore
+             andalso ambigFitch = 0
+             andalso ambigSankoff = 0
              andalso #score parsRes <= fitchScore);
       check ("BioPhyloInfer Felsenstein ML (JC69, GTR+G+I, inferMl, bootstrap)",
              llJc < 0.0

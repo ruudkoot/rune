@@ -94,6 +94,31 @@ struct
                              SOME srcMod => resolveTypeTarget (mods, srcMod, SOME srcMod, typeName)
                            | NONE => NONE)))
 
+  fun resolveClassTarget (mods, curModName, className, fuel) =
+    if fuel <= 0 then NONE
+    else
+      case rawLookupMod (mods, curModName) of
+          NONE => NONE
+        | SOME cm =>
+            (case StringMap.find (#classes cm, className) of
+                 SOME flds => SOME (curModName, flds)
+               | NONE =>
+                   (case StringMap.find (#imports cm, className) of
+                        SOME srcMod => resolveClassTarget (mods, srcMod, className, fuel - 1)
+                      | NONE => NONE))
+
+  fun findFixedClassField (mods, curModName, className, fieldName) =
+    let
+      fun findF [] = NONE
+        | findF (P.FixedTypeValueField {name, typ, ...} :: rest) =
+            if name = fieldName then SOME typ else findF rest
+        | findF (_ :: rest) = findF rest
+    in
+      case resolveClassTarget (mods, curModName, className, 16) of
+          SOME (m2, flds) => Option.map (fn t => (m2, t)) (findF flds)
+        | NONE => NONE
+    end
+
   (* Determine whether the underlying resolved type is untagged CHOICE or open type
      (ITU-T X.680 section 31.2.7: tags on these MUST ALWAYS be EXPLICIT). *)
   fun isAlwaysExplicitInner (mods, curModName, ty, fuel) =
@@ -102,7 +127,10 @@ struct
       case ty of
           P.TChoice _ => true
         | P.TAny _ => true
-        | P.TOpenType _ => true
+        | P.TOpenType {className, fieldName} =>
+            (case findFixedClassField (mods, curModName, className, fieldName) of
+                 SOME (m2, fty) => isAlwaysExplicitInner (mods, m2, fty, fuel - 1)
+               | NONE => true)
         | P.TConstrained {base, ...} => isAlwaysExplicitInner (mods, curModName, base, fuel - 1)
         | P.TRef {moduleName, typeName, ...} =>
             (case resolveTypeTarget (mods, curModName, moduleName, typeName) of
@@ -307,23 +335,10 @@ struct
             end
         | P.TOpenType {className, fieldName} =>
             (* ITU-T X.681: fixed-type value fields like `MY-ATTR.&id` resolve to their fixed type! *)
-            let
-              fun findClassField [] = NONE
-                | findClassField (P.FixedTypeValueField {name, typ, ...} :: rest) =
-                    if name = fieldName then SOME typ else findClassField rest
-                | findClassField (_ :: rest) = findClassField rest
-              val fixedOpt =
-                case rawLookupMod (mods, curModName) of
-                    SOME cm =>
-                      (case StringMap.find (#classes cm, className) of
-                           SOME flds => findClassField flds
-                         | NONE => NONE)
-                  | NONE => NONE
-            in
-              case fixedOpt of
-                  SOME fty => resolveType (cfg, mods, curModName, defTags, extImplied, budget, visiting, fty)
-                | NONE => ty
-            end
+            (case findFixedClassField (mods, curModName, className, fieldName) of
+                 SOME (targetMod, fty) =>
+                   resolveType (cfg, mods, targetMod, defTags, extImplied, budget, visiting, fty)
+               | NONE => ty)
         | _ => ty
     end
 
@@ -357,8 +372,16 @@ struct
                   | deref (P.TConstrained {base, ...}, seen, f) = deref (base, seen, f - 1)
                   | deref _ = schemaFail ("E_COMP_NOT_SEQ", "COMPONENTS OF must reference a SEQUENCE or SET type")
                 val (seen', sub) = deref (#typ c, seenTypes, 32)
+                val inherited =
+                  case #extensionGroup c of
+                      NONE => sub
+                    | grp =>
+                        List.map (fn x => {
+                          name = #name x, typ = #typ x, optional = #optional x,
+                          defaultVal = #defaultVal x, extensionGroup = grp
+                        }) sub
               in
-                expandList (seen', sub)
+                expandList (seen', inherited)
               end
         in
           List.concat (List.map one xs)
@@ -367,10 +390,20 @@ struct
       expandList (visiting, comps)
     end
 
-  (* Detect direct type alias cycles (`A ::= B; B ::= A`) without flagging valid recursive SEQUENCE/CHOICE. *)
+  (* Detect direct type alias cycles (`A ::= B; B ::= A`, including through tags/constraints)
+     without flagging valid recursive SEQUENCE/CHOICE. *)
   fun checkAliasCycle (mods, modName, typeName) =
     let
-      fun walk (m, tn, seen) =
+      fun unwrap (m, ty, seen) =
+        case ty of
+            P.TRef {moduleName, typeName = t2, actualParams = []} =>
+              (case resolveTypeTarget (mods, m, moduleName, t2) of
+                   SOME (m2, _) => walk (m2, t2, seen)
+                 | NONE => ())
+          | P.TTagged {inner, ...} => unwrap (m, inner, seen)
+          | P.TConstrained {base, ...} => unwrap (m, base, seen)
+          | _ => ()
+      and walk (m, tn, seen) =
         let val key = m ^ "." ^ tn
         in
           if List.exists (fn k => k = key) seen then
@@ -380,11 +413,8 @@ struct
                 NONE => ()
               | SOME cm =>
                   (case StringMap.find (#types cm, tn) of
-                       SOME (P.TRef {moduleName, typeName = t2, actualParams = []}) =>
-                         (case resolveTypeTarget (mods, m, moduleName, t2) of
-                              SOME (m2, _) => walk (m2, t2, key :: seen)
-                            | NONE => ())
-                     | _ => ())
+                       SOME ty => unwrap (m, ty, key :: seen)
+                     | NONE => ())
         end
     in
       walk (modName, typeName, [])
@@ -522,6 +552,34 @@ struct
 
   fun resolveOpenTypeByKey (s : schema, objSetName, keyVal) =
     let
+      fun resolveObjVal v =
+        case v of
+            Asn1.Utf8String refStr =>
+              if Ascii.startsWith {prefix = "$REF:", text = refStr} then
+                let val nm = String.substring (refStr, 5, size refStr - 5)
+                in getOpt (lookupValue (s, nm), v) end
+              else v
+          | _ => v
+      fun lookupObject (cm : compiled_module, onm) =
+        case StringMap.find (#objects cm, onm) of
+            SOME x => SOME x
+          | NONE =>
+              (case StringMap.find (#imports cm, onm) of
+                   SOME srcMod =>
+                     (case StringMap.find (#modules s, srcMod) of
+                          SOME cm2 => StringMap.find (#objects cm2, onm)
+                        | NONE => NONE)
+                 | NONE =>
+                     let
+                       fun scan [] = NONE
+                         | scan (m :: ms) =
+                             (case StringMap.find (#modules s, m) of
+                                  SOME cm2 =>
+                                    (case StringMap.find (#objects cm2, onm) of
+                                         SOME x => SOME x
+                                       | NONE => scan ms)
+                                | NONE => scan ms)
+                     in scan (#moduleOrder s) end)
       fun searchMods [] = NONE
         | searchMods (m :: ms) =
             (case StringMap.find (#modules s, m) of
@@ -533,11 +591,11 @@ struct
                           let
                             fun findObj [] = NONE
                               | findObj (onm :: rest) =
-                                  (case StringMap.find (#objects cm, onm) of
+                                  (case lookupObject (cm, onm) of
                                        SOME (_, bindings) =>
                                          let
                                            val matched =
-                                             List.exists (fn (_, P.ObjValue v) => Asn1.equal (v, keyVal)
+                                             List.exists (fn (_, P.ObjValue v) => Asn1.equal (resolveObjVal v, keyVal)
                                                            | _ => false) bindings
                                          in
                                            if matched then
@@ -698,32 +756,66 @@ struct
     end
 
   (* Extract permitted alphabet code points from FROM constraints (for PER known-multiplier strings). *)
+  fun charsOfAlphabetC c : int list option =
+    case c of
+        P.CSingleValue (Asn1.Utf8String strVal) => SOME (ListSort.sortUnique Int.compare (Utf8.explode strVal))
+      | P.CValueRange {low = P.EpValue (Asn1.Utf8String a), lowOpen, high = P.EpValue (Asn1.Utf8String b), highOpen} =>
+          (case (Utf8.explode a, Utf8.explode b) of
+               ([c1], [c2]) =>
+                 let
+                   val lo = if lowOpen then c1 + 1 else c1
+                   val hi = if highOpen then c2 - 1 else c2
+                   fun rng k acc = if k > hi then List.rev acc else rng (k + 1) (k :: acc)
+                 in if lo <= hi then SOME (rng lo []) else SOME [] end
+             | _ => NONE)
+      | P.CUnion cs =>
+          let
+            fun go [] acc = SOME (ListSort.sortUnique Int.compare acc)
+              | go (x :: xs) acc =
+                  (case charsOfAlphabetC x of
+                       SOME ys => go xs (ys @ acc)
+                     | NONE => NONE)
+          in go cs [] end
+      | P.CIntersection cs =>
+          (case List.mapPartial charsOfAlphabetC cs of
+               [] => NONE
+             | first :: rest =>
+                 SOME (List.foldl (fn (ys, acc) =>
+                   List.filter (fn x => List.exists (fn y => x = y) ys) acc) first rest))
+      | P.CExcept (a, b) =>
+          (case (charsOfAlphabetC a, charsOfAlphabetC b) of
+               (SOME xs, SOME ys) =>
+                 SOME (List.filter (fn x => not (List.exists (fn y => x = y) ys)) xs)
+             | _ => NONE)
+      | P.CExtensible _ => NONE (* X.691 s10.3.21: extensible FROM is not PER-visible *)
+      | _ => NONE
+
   fun effectivePermittedAlphabet (s, ty) : int list option =
     let
-      fun charsOfC c =
+      fun findFromInC c =
         case c of
-            P.CSingleValue (Asn1.Utf8String strVal) => Utf8.explode strVal
-          | P.CValueRange {low = P.EpValue (Asn1.Utf8String a), high = P.EpValue (Asn1.Utf8String b), ...} =>
-              (case (Utf8.explode a, Utf8.explode b) of
-                   ([c1], [c2]) =>
-                     let
-                       fun rng k acc = if k > c2 then List.rev acc else rng (k + 1) (k :: acc)
-                     in if c1 <= c2 then rng c1 [] else [] end
-                 | _ => [])
-          | P.CUnion cs => List.concat (List.map charsOfC cs)
-          | P.CExtensible {root, ...} => charsOfC root
-          | _ => []
+            P.CFrom inner => charsOfAlphabetC inner
+          | P.CIntersection cs =>
+              (case List.mapPartial findFromInC cs of
+                   [] => NONE
+                 | first :: rest =>
+                     SOME (List.foldl (fn (ys, acc) =>
+                       List.filter (fn x => List.exists (fn y => x = y) ys) acc) first rest))
+          | P.CExtensible _ => NONE
+          | _ => NONE
       fun findFrom (P.TConstrained {base, constraints}, fuel) =
             if fuel <= 0 then NONE
             else
               let
-                val found =
-                  List.mapPartial (fn P.CFrom inner => SOME (ListSort.sortUnique Int.compare (charsOfC inner))
-                                    | _ => NONE) constraints
+                val found = List.mapPartial findFromInC constraints
+                val baseAlph = findFrom (base, fuel - 1)
+                val all = case baseAlph of SOME b => b :: found | NONE => found
               in
-                case found of
-                    alph :: _ => SOME alph
-                  | [] => findFrom (base, fuel - 1)
+                case all of
+                    [] => NONE
+                  | first :: rest =>
+                      SOME (List.foldl (fn (ys, acc) =>
+                        List.filter (fn x => List.exists (fn y => x = y) ys) acc) first rest)
               end
         | findFrom (P.TTagged {inner, ...}, fuel) =
             if fuel <= 0 then NONE else findFrom (inner, fuel - 1)
@@ -743,11 +835,102 @@ struct
     category = cat, code = code, message = msg, span = Asn1Pos.emptySpan, context = NONE
   }
 
+  fun unwrapTaggedVal (Asn1.Tagged {inner, ...}) = unwrapTaggedVal inner
+    | unwrapTaggedVal v = v
+
+  fun stringTagMatches (expectedTag : Asn1Tag.tag, v : Asn1.value) : bool =
+    let val num = IntInf.toInt (#number expectedTag) handle Overflow => ~1
+    in
+      case (num, v) of
+          (12, Asn1.Utf8String _) => true
+        | (18, Asn1.NumericString _) => true
+        | (19, Asn1.PrintableString _) => true
+        | (20, Asn1.TeletexString _) => true
+        | (21, Asn1.VideotexString _) => true
+        | (22, Asn1.IA5String _) => true
+        | (25, Asn1.GraphicString _) => true
+        | (26, Asn1.VisibleString _) => true
+        | (27, Asn1.GeneralString _) => true
+        | (28, Asn1.UniversalString _) => true
+        | (30, Asn1.BmpString _) => true
+        | (7, Asn1.ObjectDescriptor _) => true
+        | (8, Asn1.RawTlv _) => true
+        | _ => false
+    end
+
   fun validate {schema, typeName, value} =
     case lookupType (schema, typeName) of
         NONE => [mkErr (Asn1Pos.Schema, "E_UNKNOWN_TYPE", "unknown schema type '" ^ typeName ^ "'")]
       | SOME rootTy =>
           let
+            fun resolveRefVal v =
+              case v of
+                  Asn1.Utf8String refStr =>
+                    if Ascii.startsWith {prefix = "$REF:", text = refStr} then
+                      let val nm = String.substring (refStr, 5, size refStr - 5)
+                      in getOpt (lookupValue (schema, nm), v) end
+                    else v
+                | _ => v
+
+            fun valueSizeOpt v =
+              case v of
+                  Asn1.OctetString bv => SOME (IntInf.fromInt (Word8Vector.length bv))
+                | Asn1.BitString bs => SOME (IntInf.fromInt (Asn1.bitLength bs))
+                | Asn1.Sequence xs => SOME (IntInf.fromInt (length xs))
+                | Asn1.Set xs => SOME (IntInf.fromInt (length xs))
+                | _ =>
+                    (case Asn1.toStringVal v of
+                         SOME s => SOME (IntInf.fromInt (Utf8.size s))
+                       | NONE => NONE)
+
+            fun evalConstraint (c, v0) : bool =
+              let val v = unwrapTaggedVal v0
+              in
+                case c of
+                    P.CExtensible _ => true
+                  | P.CTable _ => true
+                  | P.CContainedSubtype _ => true
+                  | P.CPattern _ => true
+                  | P.CInnerType _ => true
+                  | P.CSingleValue sv =>
+                      let val sv' = resolveRefVal sv
+                      in
+                        case (v, sv') of
+                            (Asn1.Integer a, Asn1.Integer b) => a = b
+                          | (Asn1.Bool a, Asn1.Bool b) => a = b
+                          | _ =>
+                              (case (Asn1.toStringVal v, Asn1.toStringVal sv') of
+                                   (SOME sa, SOME sb) => sa = sb
+                                 | _ => Asn1.equal (v, sv'))
+                      end
+                  | P.CValueRange {low, lowOpen, high, highOpen} =>
+                      (case v of
+                           Asn1.Integer k =>
+                             let
+                               val loOk =
+                                 case resolveEndpointInt (schema, low) of
+                                     NONE => true
+                                   | SOME lo => if lowOpen then IntInf.> (k, lo) else IntInf.>= (k, lo)
+                               val hiOk =
+                                 case resolveEndpointInt (schema, high) of
+                                     NONE => true
+                                   | SOME hi => if highOpen then IntInf.< (k, hi) else IntInf.<= (k, hi)
+                             in loOk andalso hiOk end
+                         | _ => true)
+                  | P.CSize inner =>
+                      (case valueSizeOpt v of
+                           SOME sz => evalConstraint (inner, Asn1.Integer sz)
+                         | NONE => true)
+                  | P.CFrom inner =>
+                      (case (Asn1.toStringVal v, charsOfAlphabetC inner) of
+                           (SOME strVal, SOME alph) =>
+                             List.all (fn cp => List.exists (fn a => a = cp) alph) (Utf8.explode strVal)
+                         | _ => true)
+                  | P.CUnion cs => List.exists (fn c' => evalConstraint (c', v)) cs
+                  | P.CIntersection cs => List.all (fn c' => evalConstraint (c', v)) cs
+                  | P.CExcept (a, b) => evalConstraint (a, v) andalso not (evalConstraint (b, v))
+              end
+
             fun check (ty, v, fuel) =
               if fuel <= 0 then [mkErr (Asn1Pos.Limit, "E_VAL_DEPTH", "validation depth exceeded")]
               else
@@ -759,7 +942,7 @@ struct
                             SOME t2 => check (t2, v, fuel - 1)
                           | NONE => [mkErr (Asn1Pos.Schema, "E_UNKNOWN_TYPE", "unresolved type '" ^ q ^ "'")]
                       end
-                  | P.TTagged {tagClass, number, mode, inner} =>
+                  | P.TTagged {tagClass, number, mode = _, inner} =>
                       (case v of
                            Asn1.Tagged {tag, inner = iv, ...} =>
                              if #tagClass tag = tagClass andalso #number tag = number then
@@ -771,7 +954,7 @@ struct
                   | P.TConstrained {base, constraints} =>
                       let
                         val baseErrs = check (base, v, fuel - 1)
-                        val cErrs = checkConstraints (base, constraints, v)
+                        val cErrs = checkConstraints (constraints, v)
                       in baseErrs @ cErrs end
                   | P.TBoolean =>
                       (case v of Asn1.Bool _ => [] | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected BOOLEAN")])
@@ -795,12 +978,9 @@ struct
                       (case v of Asn1.RelOid _ => [] | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected RELATIVE-OID")])
                   | P.TReal =>
                       (case v of Asn1.Real _ => [] | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected REAL")])
-                  | P.TString _ =>
-                      (case Asn1.toStringVal v of SOME _ => [] | NONE =>
-                        (case v of
-                             Asn1.TeletexString _ => [] | Asn1.VideotexString _ => []
-                           | Asn1.GraphicString _ => [] | Asn1.GeneralString _ => []
-                           | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected ASN.1 string")]))
+                  | P.TString expectedTag =>
+                      if stringTagMatches (expectedTag, v) then []
+                      else [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected " ^ Asn1Tag.toString expectedTag)]
                   | P.TUtcTime =>
                       (case v of Asn1.UtcTime _ => [] | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected UTCTime")])
                   | P.TGeneralizedTime =>
@@ -829,60 +1009,99 @@ struct
                       (case v of
                            Asn1.Sequence xs =>
                              let
-                               val minReq = length (List.filter (fn c => not (#optional c) andalso not (isSome (#extensionGroup c))) components)
-                               val maxAll = length components
-                             in
-                               if length xs < minReq then
-                                 [mkErr (Asn1Pos.Constraint, "E_SEQ_SHORT", "SEQUENCE has too few components")]
-                               else if not extensible andalso length xs > maxAll then
-                                 [mkErr (Asn1Pos.Constraint, "E_SEQ_LONG", "SEQUENCE has too many components")]
-                               else []
-                             end
+                               fun isOpt (c : P.component) =
+                                 #optional c orelse isSome (#defaultVal c) orelse isSome (#extensionGroup c)
+                               fun headMatches (tyH, x, f) =
+                                 if f <= 0 then true
+                                 else
+                                   case tyH of
+                                       P.TRef {moduleName, typeName = tn, ...} =>
+                                         let val q = case moduleName of SOME m => m ^ "." ^ tn | NONE => tn
+                                         in case lookupType (schema, q) of SOME t2 => headMatches (t2, x, f - 1) | NONE => false end
+                                     | P.TConstrained {base, ...} => headMatches (base, x, f - 1)
+                                     | P.TTagged {tagClass, number, inner, ...} =>
+                                         (case x of
+                                              Asn1.Tagged {tag, ...} =>
+                                                #tagClass tag = tagClass andalso #number tag = number
+                                            | _ => headMatches (inner, x, f - 1))
+                                     | P.TBoolean => (case x of Asn1.Bool _ => true | _ => false)
+                                     | P.TInteger _ => (case x of Asn1.Integer _ => true | _ => false)
+                                     | P.TEnumerated _ => (case x of Asn1.Enumerated _ => true | _ => false)
+                                     | P.TBitString _ => (case x of Asn1.BitString _ => true | _ => false)
+                                     | P.TOctetString => (case x of Asn1.OctetString _ => true | _ => false)
+                                     | P.TNull => (case x of Asn1.Null => true | _ => false)
+                                     | P.TOid => (case x of Asn1.Oid _ => true | _ => false)
+                                     | P.TRelOid => (case x of Asn1.RelOid _ => true | _ => false)
+                                     | P.TReal => (case x of Asn1.Real _ => true | _ => false)
+                                     | P.TString tg => stringTagMatches (tg, x)
+                                     | P.TUtcTime => (case x of Asn1.UtcTime _ => true | _ => false)
+                                     | P.TGeneralizedTime => (case x of Asn1.GeneralizedTime _ => true | _ => false)
+                                     | P.TDate => (case x of Asn1.Date _ => true | _ => false)
+                                     | P.TTimeOfDay => (case x of Asn1.TimeOfDay _ => true | _ => false)
+                                     | P.TDateTime => (case x of Asn1.DateTime _ => true | _ => false)
+                                     | P.TDuration => (case x of Asn1.Duration _ => true | _ => false)
+                                     | P.TTime => (case x of Asn1.Time _ => true | _ => false)
+                                     | P.TSequence _ => (case x of Asn1.Sequence _ => true | _ => false)
+                                     | P.TSequenceOf _ => (case x of Asn1.Sequence _ => true | _ => false)
+                                     | P.TSet _ => (case x of Asn1.Set _ => true | _ => false)
+                                     | P.TSetOf _ => (case x of Asn1.Set _ => true | _ => false)
+                                     | P.TChoice {alternatives, ...} =>
+                                         List.exists (fn a => headMatches (#typ a, x, f - 1)) alternatives
+                                     | _ => true
+                               fun matchSeq ([], []) = []
+                                 | matchSeq ([], _ :: _) =
+                                     if extensible then []
+                                     else [mkErr (Asn1Pos.Constraint, "E_SEQ_LONG", "SEQUENCE has too many components")]
+                                 | matchSeq (c :: cs, []) =
+                                     if isOpt c then matchSeq (cs, [])
+                                     else mkErr (Asn1Pos.Constraint, "E_SEQ_SHORT",
+                                                 "missing required SEQUENCE component '" ^ #name c ^ "'")
+                                          :: matchSeq (cs, [])
+                                 | matchSeq (c :: cs, x :: xrest) =
+                                     if isOpt c andalso not (headMatches (#typ c, x, 32)) then
+                                       matchSeq (cs, x :: xrest)
+                                     else
+                                       check (#typ c, x, fuel - 1) @ matchSeq (cs, xrest)
+                             in matchSeq (components, xs) end
                          | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected SEQUENCE")])
-                  | P.TSet _ =>
-                      (case v of Asn1.Set _ => [] | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected SET")])
+                  | P.TSet {components, extensible} =>
+                      (case v of
+                           Asn1.Set xs =>
+                             let
+                               fun isOpt (c : P.component) =
+                                 #optional c orelse isSome (#defaultVal c) orelse isSome (#extensionGroup c)
+                               fun matchSet (remComps, []) =
+                                     List.mapPartial (fn c =>
+                                       if isOpt c then NONE
+                                       else SOME (mkErr (Asn1Pos.Constraint, "E_SET_SHORT",
+                                                         "missing required SET component '" ^ #name c ^ "'"))) remComps
+                                 | matchSet (remComps, x :: xrest) =
+                                     let
+                                       fun pick ([], _) = NONE
+                                         | pick (c :: cs, seenRev) =
+                                             if null (check (#typ c, x, fuel - 1)) then
+                                               SOME (List.revAppend (seenRev, cs))
+                                             else pick (cs, c :: seenRev)
+                                     in
+                                       case pick (remComps, []) of
+                                           SOME restComps => matchSet (restComps, xrest)
+                                         | NONE =>
+                                             if extensible then matchSet (remComps, xrest)
+                                             else mkErr (Asn1Pos.Constraint, "E_SET_ELEM",
+                                                         "SET element matches no remaining schema component")
+                                                  :: matchSet (remComps, xrest)
+                                     end
+                             in matchSet (components, xs) end
+                         | _ => [mkErr (Asn1Pos.Constraint, "E_TYPE", "expected SET")])
                   | P.TChoice {alternatives, extensible} =>
                       if List.exists (fn a => null (check (#typ a, v, fuel - 1))) alternatives orelse extensible then []
                       else [mkErr (Asn1Pos.Constraint, "E_CHOICE", "value matches no CHOICE alternative")]
                   | P.TSelection _ => []
 
-            and checkConstraints (baseTy, cs, v) =
-              let
-                val bInt = effectiveBounds (schema, P.TConstrained {base = baseTy, constraints = cs})
-                fun chkRange (k, b : effective_bounds) =
-                  if #extensible b then []
-                  else
-                    let
-                      val e1 =
-                        case #lower b of
-                            SOME lo => if IntInf.< (k, lo) then [mkErr (Asn1Pos.Constraint, "E_RANGE_LOW", "value below lower bound")] else []
-                          | NONE => []
-                      val e2 =
-                        case #upper b of
-                            SOME hi => if IntInf.> (k, hi) then [mkErr (Asn1Pos.Constraint, "E_RANGE_HIGH", "value above upper bound")] else []
-                          | NONE => []
-                    in e1 @ e2 end
-              in
-                case v of
-                    Asn1.Integer k => chkRange (k, bInt)
-                  | Asn1.OctetString bv => chkRange (IntInf.fromInt (Word8Vector.length bv), bInt)
-                  | Asn1.BitString bs => chkRange (IntInf.fromInt (Asn1.bitLength bs), bInt)
-                  | Asn1.Sequence xs => chkRange (IntInf.fromInt (length xs), bInt)
-                  | Asn1.Set xs => chkRange (IntInf.fromInt (length xs), bInt)
-                  | _ =>
-                      (case Asn1.toStringVal v of
-                           SOME strVal =>
-                             let
-                               val szErrs = chkRange (IntInf.fromInt (Utf8.size strVal), bInt)
-                               val alphErrs =
-                                 case effectivePermittedAlphabet (schema, P.TConstrained {base = baseTy, constraints = cs}) of
-                                     NONE => []
-                                   | SOME alph =>
-                                       if List.all (fn cp => List.exists (fn a => a = cp) alph) (Utf8.explode strVal) then []
-                                       else [mkErr (Asn1Pos.Constraint, "E_FROM_ALPHABET", "character outside FROM permitted alphabet")]
-                             in szErrs @ alphErrs end
-                         | NONE => [])
-              end
+            and checkConstraints (cs, v) =
+              List.concat (List.map (fn c =>
+                if evalConstraint (c, v) then []
+                else [mkErr (Asn1Pos.Constraint, "E_CONSTRAINT", "value violates ASN.1 subtype constraint")]) cs)
           in
             check (rootTy, value, 128)
           end

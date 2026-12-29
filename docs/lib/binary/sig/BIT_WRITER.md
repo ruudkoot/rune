@@ -82,6 +82,8 @@ val writeBits : t * int * Word32.word -> unit
 
 `writeBits (w, n, v)` appends the low `n` bits (`0 <= n <= 32`) of `v`.
 
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0 orelse n > 32`.
+
 ### <a name="val-writebits64"></a>`writeBits64`
 
 ```sml
@@ -89,6 +91,8 @@ val writeBits64 : t * int * Word64.word -> unit
 ```
 
 `writeBits64 (w, n, v)` appends the low `n` bits (`0 <= n <= 64`) of `v`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0 orelse n > 64`.
 
 ### <a name="val-aligntobyte"></a>`alignToByte`
 

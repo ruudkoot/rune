@@ -647,11 +647,8 @@ struct
               else Real.abs v
             end
           fun dbFromMag m =
-            let val p = m * m
-            in
-              if p <= 1.0e~300 then ~3000.0
-              else 10.0 * (Math.ln p / ln10)
-            end
+            if m <= 1.0e~300 then ~6000.0
+            else 20.0 * (Math.ln m / ln10)
           fun isPeak i =
             if n = 1 then true
             else if i = 0 then Real.> (magAt 0, magAt 1)

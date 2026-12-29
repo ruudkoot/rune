@@ -821,6 +821,96 @@ struct
         r2 >= 0.85)
     end
 
+  fun testAuditRegressions () =
+    let
+      val d0 = MlGbdt.defaultConfig
+      val nan = 0.0 / 0.0
+
+      (* 1. Small-scale targets (y ~ 1e-7) must still split cleanly *)
+      val xTiny = Tensor.fromList TensorDtype.f64 ([6, 1], [1.0, 2.0, 3.0, 7.0, 8.0, 9.0])
+      val yTiny = Tensor.fromList TensorDtype.f64 ([6], [1.0e~7, 1.0e~7, 1.0e~7, 5.0e~7, 5.0e~7, 5.0e~7])
+      val cfgTiny = withCfg d0 {nEst = 15, lr = 0.3, depth = 2, growth = MlGbdt.DepthWise,
+        split = MlGbdt.Exact, mono = NONE, inter = NONE, cats = [],
+        sub = 1.0, cTree = 1.0, cLvl = 1.0, early = NONE, seed = 0w1}
+      val mTiny = MlGbdt.fitRegressor {config = cfgTiny, loss = MlGbdt.SquaredError} (xTiny, yTiny)
+      val pTiny = MlGbdt.predictRegressor mTiny xTiny
+
+      (* 2. Early stopping truncates to bestRound + 1 even when nEst reached before patience *)
+      val xTr = Tensor.fromList TensorDtype.f64 ([10, 1], List.tabulate (10, Real.fromInt))
+      val yTr = Tensor.fromList TensorDtype.f64 ([10], List.tabulate (10, Real.fromInt))
+      val xVa = Tensor.fromList TensorDtype.f64 ([6, 1], List.tabulate (6, Real.fromInt))
+      val yVa = Tensor.fromList TensorDtype.f64 ([6], List.tabulate (6, fn i => 5.0 - Real.fromInt i))
+      val cfgEsTrunc = withCfg d0 {nEst = 4, lr = 0.4, depth = 2, growth = MlGbdt.DepthWise,
+        split = MlGbdt.Exact, mono = NONE, inter = NONE, cats = [],
+        sub = 1.0, cTree = 1.0, cLvl = 1.0, early = SOME 10, seed = 0w1}
+      val mEsTrunc = MlGbdt.fitRegressorWeighted {config = cfgEsTrunc, loss = MlGbdt.SquaredError}
+        {x = xTr, y = yTr, sampleWeight = NONE, evalSet = SOME (xVa, yVa)}
+      val nTreesTrunc = Vector.length (#trees (MlGbdt.regressorTrees mEsTrunc))
+
+      (* 3. AbsoluteError + monotonicConstraints on large-scale targets [0..100] (depth 3) *)
+      val xMono = Tensor.fromList TensorDtype.f64 ([12, 1],
+        List.tabulate (12, fn i => Real.fromInt i))
+      val yMono = Tensor.fromList TensorDtype.f64 ([12],
+        List.tabulate (12, fn i => 10.0 * Real.fromInt i))
+      val cfgMonoL1 = withCfg d0 {nEst = 15, lr = 0.5, depth = 3, growth = MlGbdt.DepthWise,
+        split = MlGbdt.Exact, mono = SOME (Vector.fromList [1]), inter = NONE, cats = [],
+        sub = 1.0, cTree = 1.0, cLvl = 1.0, early = NONE, seed = 0w2}
+      val mMonoL1 = MlGbdt.fitRegressor {config = cfgMonoL1, loss = MlGbdt.AbsoluteError} (xMono, yMono)
+      val pMonoL1 = MlGbdt.predictRegressor mMonoL1 xMono
+      val monoL1NonDec =
+        let
+          fun lp i =
+            if i >= 12 then true
+            else Tensor.get (pMonoL1, [i]) >= Tensor.get (pMonoL1, [i - 1]) - 1.0e~12 andalso lp (i + 1)
+        in lp 1 end
+
+      (* 4. Multi-category (kCats = 2) categorical split separating {0, 1} from NaN in 1 stump *)
+      val xCatNan = Tensor.fromList TensorDtype.f64 ([9, 1], [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, nan, nan, nan])
+      val yCatNan = Tensor.fromList TensorDtype.f64 ([9], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0])
+      val cfgCatStump = withCfg d0 {nEst = 1, lr = 1.0, depth = 1, growth = MlGbdt.DepthWise,
+        split = MlGbdt.Hist {maxBins = 16}, mono = NONE, inter = NONE, cats = [0],
+        sub = 1.0, cTree = 1.0, cLvl = 1.0, early = NONE, seed = 0w3}
+      val mCatNan = MlGbdt.fitRegressor {config = cfgCatStump, loss = MlGbdt.SquaredError} (xCatNan, yCatNan)
+      val pCatNan = MlGbdt.predictRegressor mCatNan (Tensor.fromList TensorDtype.f64 ([3, 1], [0.0, 1.0, nan]))
+
+      (* 5. Tiny sample weights (1e-15) yield unbiased baseScore; extreme features avoid overflow *)
+      val wTiny = Tensor.full TensorDtype.f64 ([4], 1.0e~15)
+      val xExt = Tensor.fromList TensorDtype.f64 ([4, 1], [~1.0e308, ~0.5e308, 0.5e308, 1.0e308])
+      val yExt = Tensor.fromList TensorDtype.f64 ([4], [10.0, 10.0, 30.0, 30.0])
+      val cfgExt = withCfg d0 {nEst = 2, lr = 0.2, depth = 1, growth = MlGbdt.DepthWise,
+        split = MlGbdt.Exact, mono = NONE, inter = NONE, cats = [],
+        sub = 1.0, cTree = 1.0, cLvl = 1.0, early = NONE, seed = 0w4}
+      val mTinyW = MlGbdt.fitRegressorWeighted {config = cfgExt, loss = MlGbdt.SquaredError}
+        {x = xExt, y = yExt, sampleWeight = SOME wTiny, evalSet = NONE}
+      val bsTinyW = #baseScore (MlGbdt.regressorTrees mTinyW)
+
+      (* 6. LeafWise maxLeaves exceeding (maxNodes + 1) div 2 raises LimitExceeded *)
+      val cfgTooManyLeaves = withCfg d0 {nEst = 1, lr = 0.1, depth = 4,
+        growth = MlGbdt.LeafWise {maxLeaves = (#maxNodes MlError.defaultLimits div 2) + 2},
+        split = MlGbdt.Exact, mono = NONE, inter = NONE, cats = [],
+        sub = 1.0, cTree = 1.0, cLvl = 1.0, early = NONE, seed = 0w1}
+    in
+      check ("Small-scale targets (1e-7) split and predict accurately",
+        approx (1.0e~8, Tensor.get (pTiny, [0]), 1.0e~7)
+        andalso approx (1.0e~8, Tensor.get (pTiny, [5]), 5.0e~7));
+      check ("Early stopping truncates to bestRound + 1 even when nEst finishes before patience",
+        nTreesTrunc = 1);
+      check ("AbsoluteError with monotonic constraint reaches full [0..110] scale monotonically",
+        monoL1NonDec
+        andalso Tensor.get (pMonoL1, [0]) < 15.0
+        andalso Tensor.get (pMonoL1, [11]) > 95.0);
+      check ("Categorical depth-1 stump splits multi-category {0,1} vs NaN cleanly",
+        Tensor.get (pCatNan, [0]) < 2.0
+        andalso Tensor.get (pCatNan, [1]) < 2.0
+        andalso Tensor.get (pCatNan, [2]) > 7.0);
+      check ("Tiny sample weights (1e-15) keep exact baseScore and extreme features stay finite",
+        approx (1.0e~10, bsTinyW, 20.0)
+        andalso Real.isFinite (Tensor.get (MlGbdt.predictRegressor mTinyW xExt, [0])));
+      Expect.raises ("LeafWise maxLeaves > (maxNodes + 1) div 2 raises LimitExceeded",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlGbdt.fitRegressor {config = cfgTooManyLeaves, loss = MlGbdt.SquaredError} (xExt, yExt))
+    end
+
   val tests =
     Test.describe "ml/gbdt"
       [Test.it "validation-and-errors" testValidationAndErrors,
@@ -833,7 +923,8 @@ struct
        Test.it "subsample-and-early-stopping" testSubsampleAndEarlyStopping,
        Test.it "lambdarank" testLambdaRank,
        Test.it "from-spec-and-bombs" testFromSpecAndBombs,
-       Test.it "mlpipe-adapters" testPipeAdapters]
+       Test.it "mlpipe-adapters" testPipeAdapters,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlGbdtTestsMain =

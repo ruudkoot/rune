@@ -522,56 +522,34 @@ struct
             in
               go 0
             end
+          fun checkRtl () =
+            let
+              val e2 =
+                case findBad rtlAllowed of
+                  NONE => []
+                | SOME cp => [mkErr (BidiRtlChar, labelIndex, SOME cp, "disallowed character in rtl label")]
+              val e3 =
+                case lastNonNsm (m - 1) of
+                  SOME (_, IdnaTable.BidiR) => []
+                | SOME (_, IdnaTable.BidiAL) => []
+                | SOME (_, IdnaTable.BidiEN) => []
+                | SOME (_, IdnaTable.BidiAN) => []
+                | SOME (j, _) => [mkErr (BidiRtlEnd, labelIndex, SOME (Vector.sub (v, j)),
+                                         "invalid final character in rtl label")]
+                | NONE => [mkErr (BidiRtlEnd, labelIndex, SOME firstCp, "invalid final character in rtl label")]
+              val hasEN = Vector.exists (fn c => c = IdnaTable.BidiEN) cls
+              val hasAN = Vector.exists (fn c => c = IdnaTable.BidiAN) cls
+              val e4 =
+                if hasEN andalso hasAN then
+                  [mkErr (BidiMixedDigits, labelIndex, NONE, "rtl label mixes european and arabic numbers")]
+                else []
+            in
+              e2 @ e3 @ e4
+            end
         in
           case first of
-            IdnaTable.BidiR =>
-              let
-                val e2 =
-                  case findBad rtlAllowed of
-                    NONE => []
-                  | SOME cp => [mkErr (BidiRtlChar, labelIndex, SOME cp, "disallowed character in rtl label")]
-                val e3 =
-                  case lastNonNsm (m - 1) of
-                    SOME (_, IdnaTable.BidiR) => []
-                  | SOME (_, IdnaTable.BidiAL) => []
-                  | SOME (_, IdnaTable.BidiEN) => []
-                  | SOME (_, IdnaTable.BidiAN) => []
-                  | SOME (j, _) => [mkErr (BidiRtlEnd, labelIndex, SOME (Vector.sub (v, j)),
-                                           "invalid final character in rtl label")]
-                  | NONE => [mkErr (BidiRtlEnd, labelIndex, SOME firstCp, "invalid final character in rtl label")]
-                val hasEN = Vector.exists (fn c => c = IdnaTable.BidiEN) cls
-                val hasAN = Vector.exists (fn c => c = IdnaTable.BidiAN) cls
-                val e4 =
-                  if hasEN andalso hasAN then
-                    [mkErr (BidiMixedDigits, labelIndex, NONE, "rtl label mixes european and arabic numbers")]
-                  else []
-              in
-                e2 @ e3 @ e4
-              end
-          | IdnaTable.BidiAL =>
-              let
-                val e2 =
-                  case findBad rtlAllowed of
-                    NONE => []
-                  | SOME cp => [mkErr (BidiRtlChar, labelIndex, SOME cp, "disallowed character in rtl label")]
-                val e3 =
-                  case lastNonNsm (m - 1) of
-                    SOME (_, IdnaTable.BidiR) => []
-                  | SOME (_, IdnaTable.BidiAL) => []
-                  | SOME (_, IdnaTable.BidiEN) => []
-                  | SOME (_, IdnaTable.BidiAN) => []
-                  | SOME (j, _) => [mkErr (BidiRtlEnd, labelIndex, SOME (Vector.sub (v, j)),
-                                           "invalid final character in rtl label")]
-                  | NONE => [mkErr (BidiRtlEnd, labelIndex, SOME firstCp, "invalid final character in rtl label")]
-                val hasEN = Vector.exists (fn c => c = IdnaTable.BidiEN) cls
-                val hasAN = Vector.exists (fn c => c = IdnaTable.BidiAN) cls
-                val e4 =
-                  if hasEN andalso hasAN then
-                    [mkErr (BidiMixedDigits, labelIndex, NONE, "rtl label mixes european and arabic numbers")]
-                  else []
-              in
-                e2 @ e3 @ e4
-              end
+            IdnaTable.BidiR => checkRtl ()
+          | IdnaTable.BidiAL => checkRtl ()
           | IdnaTable.BidiL =>
               let
                 val e5 =
@@ -669,9 +647,11 @@ struct
             val len = Vector.length v
             val effTrans = if #fromPunycode lbl then false else #transitional cfg
 
-            (* V1: label must be in NFC *)
+            (* V1: label must be in NFC (non-Punycode labels under UTS #46 mapping
+               were already normalized with Normalize.nfcList before splitting on '.') *)
             val () =
-              if not (Normalize.isNFCList cps) then
+              if (#fromPunycode lbl orelse #standard cfg = Idna2008)
+                 andalso not (Normalize.isNFCList cps) then
                 add (mkErr (NotNfc, idx, NONE, "label is not in normalization form c"))
               else ()
 
@@ -687,11 +667,13 @@ struct
                  if Vector.sub (v, len - 1) = 0x2D then
                    add (mkErr (TrailingHyphen, idx, SOME 0x2D, "label ends with hyphen"))
                  else ())
-              else
-                (* V4: when CheckHyphens=false, label must not start with "xn--" *)
-                if startsWithXnDashDash cps then
-                  add (mkErr (AcePrefixDisallowed, idx, NONE, "label begins with reserved xn-- prefix"))
-                else ()
+              else ()
+
+            (* V4: label must not begin with "xn--" (unconditional in UTS #46 Rev 33+/36) *)
+            val () =
+              if startsWithXnDashDash cps then
+                add (mkErr (AcePrefixDisallowed, idx, NONE, "label begins with reserved xn-- prefix"))
+              else ()
 
             (* V5: must not contain U+002E '.' *)
             val () =
@@ -1013,7 +995,8 @@ struct
         if #ascii r = "" then NONE
         else if not beStrict andalso hasForbiddenDomainByte (#ascii r) then NONE
         else SOME (#ascii r)
-      else if not beStrict andalso domain <> "" andalso isAllAscii domain
+      else if not beStrict andalso domain <> "" andalso String.size domain <= #maxInputBytes cfg
+              andalso isAllAscii domain
               andalso not (hasForbiddenDomainByte domain) then
         (* WHATWG URL section 3.3 web-compat fallback for non-strict ASCII domains *)
         SOME (Ascii.toLower domain)
@@ -1053,18 +1036,18 @@ struct
   fun splitLabels (domain : string) : string list =
     let
       val n = String.size domain
-      fun loop (i, curRev, acc) =
-        if i >= n then List.rev (String.concat (List.rev curRev) :: acc)
+      fun loop (i, lblStart, acc) =
+        if i >= n then List.rev (String.substring (domain, lblStart, n - lblStart) :: acc)
         else
           let val (cp, len) = Utf8.next (domain, i)
           in
             if cp = 0x002E orelse cp = 0x3002 orelse cp = 0xFF0E orelse cp = 0xFF61 then
-              loop (i + len, [], String.concat (List.rev curRev) :: acc)
+              loop (i + len, i + len, String.substring (domain, lblStart, i - lblStart) :: acc)
             else
-              loop (i + len, String.substring (domain, i, len) :: curRev, acc)
+              loop (i + len, lblStart, acc)
           end
     in
-      loop (0, [], [])
+      loop (0, 0, [])
     end
 
   fun classifyLabel (label : string) : label_kind =
@@ -1073,24 +1056,26 @@ struct
     in
       if n = 0 orelse CharVector.exists (fn c => c = #".") label then InvalidLabel
       else if isAllAscii label then
-        let
-          val lower = Ascii.toLower label
-          val isLdh = CharVector.all (fn c => isLowerLdhByte (Char.ord c)) lower
-          val badHyphen =
-            String.sub (lower, 0) = #"-"
-            orelse String.sub (lower, n - 1) = #"-"
-            orelse (n >= 4 andalso String.sub (lower, 2) = #"-" andalso String.sub (lower, 3) = #"-")
-        in
-          if String.isPrefix "xn--" lower then
-            if isValidWith idna2008Lookup label then ALabel
-            else InvalidLabel
-          else if not isLdh then
-            NonLdhAscii
-          else if n > 63 orelse badHyphen then
-            InvalidLabel
-          else
-            AsciiLdh
-        end
+        if n > 63 then InvalidLabel
+        else
+          let
+            val lower = Ascii.toLower label
+            val isLdh = CharVector.all (fn c => isLowerLdhByte (Char.ord c)) lower
+            val badHyphen =
+              String.sub (lower, 0) = #"-"
+              orelse String.sub (lower, n - 1) = #"-"
+              orelse (n >= 4 andalso String.sub (lower, 2) = #"-" andalso String.sub (lower, 3) = #"-")
+          in
+            if String.isPrefix "xn--" lower then
+              if isValidWith idna2008Lookup label then ALabel
+              else InvalidLabel
+            else if not isLdh then
+              NonLdhAscii
+            else if badHyphen then
+              InvalidLabel
+            else
+              AsciiLdh
+          end
       else
         if isValidWith idna2008Lookup label then ULabel
         else InvalidLabel

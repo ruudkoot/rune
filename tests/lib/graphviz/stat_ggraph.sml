@@ -112,11 +112,69 @@ struct
         andalso Vector.length (#edges (#layout p0)) + Vector.length (#edges (#layout p1)) = 7)
     end
 
+  fun testExtremeScalesAndFacetEdgeGeom () =
+    let
+      val nan : real = 0.0 / 0.0
+      val book = FontBook.default ()
+      val gExtreme = Graph.fromEdges Graph.Undirected {
+        nodes = [
+          ("A", 1.0e20), ("A", 1.0e20), ("B", ~1.0e308), ("B", 1.0e308), ("B", nan)
+        ],
+        edges = [
+          (0, 1, ("e1", 1.0e20)),
+          (1, 2, ("e1", ~1.0e308)),
+          (2, 3, ("e2", 1.0e308)),
+          (3, 4, ("e2", nan))
+        ]
+      }
+      val stExtreme =
+        GVS.edgeColorContinuous {colormap = ColorPalette.plasma, value = #2} (
+          GVS.edgeWidthBy #2 (
+            GVS.nodeColorContinuous {colormap = ColorPalette.viridis, label = SOME "Val", value = #2} (
+              GVS.nodeSizeBy #2 (GVS.fromGraph gExtreme))))
+      val cgExtreme = GV.compile book (GVS.toDiagram stExtreme)
+      val allNodesFinite = Vector.all (fn ng : GraphGeom.node_geom =>
+        Geom2d.isFinitePoint (#center ng)
+        andalso Real.isFinite (#minX (#box ng))
+        andalso Real.isFinite (#maxY (#box ng))) (#nodes (#layout cgExtreme))
+
+      val gConst = Graph.fromEdges Graph.Undirected {
+        nodes = [1.0e20, 1.0e20],
+        edges = [(0, 1, 1.0e20)]
+      }
+      val scConst = GVS.toDraw book (
+        GVS.edgeWidthBy (fn x => x) (
+          GVS.nodeSizeBy (fn x => x) (
+            GVS.nodeColorContinuous {colormap = ColorPalette.viridis, label = NONE, value = fn x => x} (
+              GVS.fromGraph gConst))))
+
+      val gBar = mkBarbell ()
+      val stArc = GVS.edgeGeom GVS.EdgeArc (GVS.fromGraph gBar)
+      val compFnFree = VizFigure.compile book (GVS.facetNodes {by = #1, cols = 2, sharedLayout = false} stArc)
+      val compFeFree = VizFigure.compile book (GVS.facetEdges {by = #1, cols = 2, sharedLayout = false} stArc)
+      fun hasCubicEdge (cg : GV.compiled_graph) : bool =
+        Vector.exists (fn eg : GraphGeom.edge_geom =>
+          List.exists (fn Geom2d.SegCubic _ => true | _ => false) (#segments eg)) (#edges (#layout cg))
+      val fnPanels = GV.extractPanels compFnFree
+      val fePanels = GV.extractPanels compFeFree
+    in
+      check ("extreme ~1e308..1e308, constant 1e20, and NaN aesthetic scales compile with finite geometry",
+        allNodesFinite
+        andalso Vector.length (#nodes (#layout cgExtreme)) = 5
+        andalso Real.isFinite (#widthPt scConst) andalso #widthPt scConst > 0.0);
+      check ("facetNodes and facetEdges with sharedLayout = false preserve edgeGeom EdgeArc",
+        List.length fnPanels = 2
+        andalso List.length fePanels = 2
+        andalso List.all hasCubicEdge fnPanels
+        andalso List.all hasCubicEdge fePanels)
+    end
+
   val tests =
     Test.describe "graphviz/stat_ggraph"
       [Test.it "aesthetics-and-edge-geoms" testAestheticsAndEdgeGeoms,
        Test.it "community-and-centrality" testCommunityAndCentralityBindings,
-       Test.it "facet-nodes-and-edges" testFacetNodesAndFacetEdges]
+       Test.it "facet-nodes-and-edges" testFacetNodesAndFacetEdges,
+       Test.it "extreme-scales-and-facet-edge-geom" testExtremeScalesAndFacetEdgeGeom]
 end
 
 structure GraphVizStatTestsMain =

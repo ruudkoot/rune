@@ -18,8 +18,7 @@ struct
   fun detectKind (bv : Word8Vector.vector) : OdfNs.doc_kind option =
     let
       val p = OdfPackage.openBytes bv
-      val k = OdfPackage.kindOf p
-      val () = OdfPackage.close p
+      val k = (OdfPackage.kindOf p before OdfPackage.close p) handle ex => (OdfPackage.close p; raise ex)
     in SOME k end
     handle _ => NONE
 
@@ -39,6 +38,17 @@ struct
       }
     end
 
+  fun extractChartText (ch : OdfChart.chart) : string =
+    let
+      val parts =
+        (case #title ch of SOME t => [t] | NONE => [])
+        @ (case #subtitle ch of SOME s => [s] | NONE => [])
+        @ List.mapPartial #label (#series ch)
+        @ (#categories ch)
+    in
+      String.concatWith "\n" (List.filter (fn s => s <> "") parts)
+    end
+
   fun extractText (pkg : OdfPackage.package) : string =
     case OdfPackage.kindOf pkg of
       OdfNs.Text => OdfOdt.extractText (OdfOdt.fromPackage pkg)
@@ -51,6 +61,7 @@ struct
     | OdfNs.Graphics => OdfOdp.extractText (OdfOdp.fromPackage pkg)
     | OdfNs.GraphicsTemplate => OdfOdp.extractText (OdfOdp.fromPackage pkg)
     | OdfNs.Formula => OdfMath.toPlainText (OdfMath.parseDocument (OdfPackage.readEntryXml (pkg, "content.xml")))
+    | OdfNs.Chart => extractChartText (OdfChart.parse (OdfPackage.readEntryXml (pkg, "content.xml")))
     | _ =>
         if OdfPackage.hasEntry (pkg, "content.xml") then
           Xml.textContent (#root (OdfPackage.readEntryXml (pkg, "content.xml")))

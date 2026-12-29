@@ -1,8 +1,9 @@
-(* What a run cost, and which of its tests are slow
-   (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a
-   run cost): from the events a run writes, its CPU and wall per suite,
-   per component and per tag, its critical path, and the tests whose CPU
-   breaks a limit.
+(* Cost breakdown, critical path, and CPU-limit checks over test run events
+   (docs/plans/testing/testing-time.md, M2 and D10; docs/testing.md, What a run cost).
+
+   Reads a run's events.jsonl to sum CPU and wall time per suite, per
+   component, and per tag, compute the critical path, and report tests that
+   exceed CPU limits.
 
    A run's events, the file events.jsonl in its directory, are a line of
    JSON for each test that ended: its path, its verdict, its times, and

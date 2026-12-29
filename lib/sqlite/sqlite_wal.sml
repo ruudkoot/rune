@@ -239,6 +239,9 @@ struct
       probe (h0, 0)
     end
 
+  fun busyBudgetUs (st : state) : int =
+    Int.min (Int.max (0, !(#busyTimeoutRef st)), 2147483) * 1000
+
   fun findFrameInWal (st : state, pgno : Word32.word, mxFrame : Word32.word) : int option =
     if mxFrame = 0w0 then NONE
     else
@@ -252,6 +255,7 @@ struct
             let
               val reg = ensureRegion (st, rIdx, false)
               val baseF = regionBaseFrame rIdx
+              val maxLocal = if rIdx = 0 then hashTableNPageOne else hashTableNPage
               fun probe (h : int, steps : int, bestLocal : int) : int =
                 if steps >= hashTableNSlot then bestLocal
                 else
@@ -263,7 +267,9 @@ struct
                       let
                         val globalF = baseF + slotVal
                         val nextBest =
-                          if globalF <= mxInt
+                          if slotVal >= 1
+                             andalso slotVal <= maxLocal
+                             andalso globalF <= mxInt
                              andalso slotVal > bestLocal
                              andalso SqliteVfs.shmLoad32 (reg, pgnoByteOff (rIdx, slotVal)) = pgno
                           then slotVal
@@ -307,39 +313,7 @@ struct
         case SqliteFormat.decodeWalIndexHeader (h1, 0) of
           SOME hdr =>
             if #isInit hdr then HdrOk hdr else HdrUninit
-        | NONE =>
-            (* Accept C SQLite's initialized empty WAL header where szPage = 0 and mxFrame = 0 *)
-            let
-              val c1 = Binary.getU32LE (h1, 40)
-              val c2 = Binary.getU32LE (h1, 44)
-              val (ec1, ec2) = SqliteFormat.walChecksum (false, h1, 0, 40, (0w0, 0w0))
-              val ver = Binary.getU32LE (h1, 0)
-              val isInitB = Binary.getU8 (h1, 12)
-              val bigEndB = Binary.getU8 (h1, 13)
-              val rawPs = Binary.getU16LE (h1, 14)
-              val mxF = Binary.getU32LE (h1, 16)
-            in
-              if c1 = ec1 andalso c2 = ec2
-                 andalso ver = walIndexVersion
-                 andalso isInitB <> 0
-                 andalso rawPs = 0
-                 andalso mxF = 0w0
-              then
-                HdrOk
-                  {version = ver,
-                   isInit = true,
-                   bigEndCksum = bigEndB <> 0,
-                   pageSize = 0,
-                   mxFrame = 0w0,
-                   nPage = Binary.getU32LE (h1, 20),
-                   frameCksum1 = Binary.getU32LE (h1, 24),
-                   frameCksum2 = Binary.getU32LE (h1, 28),
-                   salt1 = Binary.getU32BE (h1, 32),
-                   salt2 = Binary.getU32BE (h1, 36),
-                   cksum1 = c1,
-                   cksum2 = c2}
-              else HdrUninit
-            end
+        | NONE => HdrUninit
     end
 
   fun tryReadHdr (st : state, reg0 : SqliteVfs.shm_region) : SqliteFormat.wal_index_header option =
@@ -359,7 +333,7 @@ struct
 
   fun lockSlotWithBusy (st : state, slot : int, count : int, lockOp : SqliteVfs.shm_lock_op, useBusy : bool) : bool =
     let
-      val budgetUs = if useBusy then !(#busyTimeoutRef st) * 1000 else 0
+      val budgetUs = if useBusy then busyBudgetUs st else 0
       fun attempt (elapsedUs : int, delayUs : int) : bool =
         if SqliteVfs.shmLock (#dbFile st, slot, count, lockOp) then true
         else if budgetUs <= 0 orelse elapsedUs >= budgetUs then false
@@ -478,49 +452,47 @@ struct
                                             off : Position.int,
                                             curCk : Word32.word * Word32.word,
                                             pending : (int * Word32.word) list,
-                                            committed : (int * Word32.word) list,
                                             mxF : Word32.word,
                                             nPg : Word32.word,
                                             mxCk : Word32.word * Word32.word) =
                                        if Position.> (Position.+ (off, stridePos), fsz) then
-                                         (committed, mxF, nPg, mxCk)
+                                         (mxF, nPg, mxCk)
                                        else
                                          let
                                            val fBuf = SqliteVfs.readAt (wf, off, stride)
                                            val fh = SqliteFormat.decodeWalFrameHeader (fBuf, 0)
                                          in
-                                           if #salt1 fh <> s1 orelse #salt2 fh <> s2 then
-                                             (committed, mxF, nPg, mxCk)
+                                           if #pageNo fh = 0w0 orelse #salt1 fh <> s1 orelse #salt2 fh <> s2 then
+                                             (mxF, nPg, mxCk)
                                            else
                                              let
                                                val c1 = SqliteFormat.walChecksum (bigEnd, fBuf, 0, 8, curCk)
                                                val (nc1, nc2) = SqliteFormat.walChecksum (bigEnd, fBuf, 24, ps, c1)
                                              in
                                                if nc1 <> #checksum1 fh orelse nc2 <> #checksum2 fh then
-                                                 (committed, mxF, nPg, mxCk)
+                                                 (mxF, nPg, mxCk)
                                                else
                                                  let
                                                    val nextPending = (fNo, #pageNo fh) :: pending
                                                    val nextOff = Position.+ (off, stridePos)
                                                  in
                                                    if Word32.> (#dbSizeAfterCommit fh, 0w0) then
-                                                     scanFrames
-                                                       (fNo + 1, nextOff, (nc1, nc2), [],
-                                                        nextPending @ committed,
-                                                        Word32.fromInt fNo, #dbSizeAfterCommit fh, (nc1, nc2))
+                                                     (List.app (fn (fn', pg') => insertHashEntry (st, fn', pg'))
+                                                        (List.rev nextPending);
+                                                      scanFrames
+                                                        (fNo + 1, nextOff, (nc1, nc2), [],
+                                                         Word32.fromInt fNo, #dbSizeAfterCommit fh, (nc1, nc2)))
                                                    else
                                                      scanFrames
                                                        (fNo + 1, nextOff, (nc1, nc2), nextPending,
-                                                        committed, mxF, nPg, mxCk)
+                                                        mxF, nPg, mxCk)
                                                  end
                                              end
                                          end
-                                     val (allRev, mxF, nPg, mxCk) =
+                                     val (mxF, nPg, mxCk) =
                                        scanFrames
                                          (1, Position.fromInt SqliteFormat.walHeaderSize,
-                                          hdrCk, [], [], 0w0, 0w0, hdrCk)
-                                     val allFrames = List.rev allRev
-                                     val () = List.app (fn (fNo, pgno) => insertHashEntry (st, fNo, pgno)) allFrames
+                                          hdrCk, [], 0w0, 0w0, hdrCk)
                                      val idxHdr : SqliteFormat.wal_index_header =
                                        {version = walIndexVersion,
                                         isInit = true,
@@ -598,8 +570,8 @@ struct
            end)
       | SOME reg0 =>
           let
-            val budgetUs = !(#busyTimeoutRef st) * 1000
-            fun tryAcquire (elapsedUs : int, delayUs : int) : bool =
+            val budgetUs = busyBudgetUs st
+            fun tryAcquire (elapsedUs : int, delayUs : int, spins : int) : bool =
               let
                 val hdr =
                   case tryReadHdr (st, reg0) of
@@ -689,7 +661,11 @@ struct
                     then finishSnapshot 0
                     else
                       (ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 1, SqliteVfs.ShmUnlockShared));
-                       tryAcquire (elapsedUs, delayUs))
+                       if spins >= 200 then
+                         raise SqliteVfs.VfsError (SqliteVfs.IoBusy, "database is locked (WAL header contention)")
+                       else
+                         (if spins >= 20 then SqliteVfs.sleepMicros (#vfs st, 100) else ();
+                          tryAcquire (elapsedUs, delayUs, spins + 1)))
                   else if budgetUs <= 0 orelse elapsedUs >= budgetUs then
                     raise SqliteVfs.VfsError (SqliteVfs.IoBusy, "database is locked (WAL read slot 0)")
                   else
@@ -697,7 +673,7 @@ struct
                       val stepUs = Int.min (delayUs, budgetUs - elapsedUs)
                       val () = SqliteVfs.sleepMicros (#vfs st, stepUs)
                     in
-                      tryAcquire (elapsedUs + stepUs, Int.min (delayUs * 2, 50000))
+                      tryAcquire (elapsedUs + stepUs, Int.min (delayUs * 2, 50000), spins)
                     end
                 else
                   case tryExistingSlot 1 of
@@ -713,12 +689,12 @@ struct
                                val stepUs = Int.min (delayUs, budgetUs - elapsedUs)
                                val () = SqliteVfs.sleepMicros (#vfs st, stepUs)
                              in
-                               tryAcquire (elapsedUs + stepUs, Int.min (delayUs * 2, 50000))
+                               tryAcquire (elapsedUs + stepUs, Int.min (delayUs * 2, 50000), spins)
                              end)
               end
           in
             releaseReadLock st;
-            tryAcquire (0, 1000)
+            tryAcquire (0, 1000, 0)
           end
     end
 
@@ -785,9 +761,12 @@ struct
             end
         val pageMap = collect (startF, PageMap.empty)
         val lockPg = SqliteJournal.lockBytePage ps
+        val truncFull = mxSafe = #mxFrame hdr andalso Word32.> (#nPage hdr, 0w0)
         val () =
           PageMap.appi (fn (pgno, f) =>
-            if pgno <> 0w0 andalso pgno <> lockPg then
+            if pgno <> 0w0 andalso pgno <> lockPg
+               andalso (not truncFull orelse Word32.<= (pgno, #nPage hdr))
+            then
               let
                 val wOff = Position.+ (frameFileOff (f, ps), Position.fromInt SqliteFormat.walFrameHeaderSize)
                 val pageBytes = SqliteVfs.readAt (wf, wOff, ps)
@@ -796,12 +775,12 @@ struct
               end
             else ()) pageMap
         val () =
-          if mxSafe = #mxFrame hdr andalso Word32.> (#nPage hdr, 0w0) then
+          if truncFull then
             let
               val targetSz = SqliteJournal.dbByteSize (#nPage hdr, ps)
               val curSz = SqliteVfs.fileSize (#dbFile st)
             in
-              if curSz <> targetSz then SqliteVfs.truncate (#dbFile st, targetSz) else ()
+              if Position.> (curSz, targetSz) then SqliteVfs.truncate (#dbFile st, targetSz) else ()
             end
           else ()
         val () =
@@ -818,10 +797,26 @@ struct
     let
       val reg0 = ensureRegion (st, 0, not (#readOnly st))
       val useBusy = (mode <> CheckpointPassive)
+      val needWriteLock = (mode <> CheckpointPassive) andalso not (#readOnly st)
     in
       if not (lockSlotWithBusy (st, walCkptLock, 1, SqliteVfs.ShmLockExclusive, useBusy)) then
         {busy = true, logFrames = 0, checkpointedFrames = 0}
       else
+        let
+          val gotWriteLock =
+            if needWriteLock then
+              lockSlotWithBusy (st, walWriteLock, 1, SqliteVfs.ShmLockExclusive, true)
+            else true
+          fun releaseCkptLocks () =
+            (if needWriteLock andalso gotWriteLock then
+               ignore (SqliteVfs.shmLock (#dbFile st, walWriteLock, 1, SqliteVfs.ShmUnlockExclusive))
+             else ();
+             ignore (SqliteVfs.shmLock (#dbFile st, walCkptLock, 1, SqliteVfs.ShmUnlockExclusive)))
+        in
+          if not gotWriteLock then
+            (ignore (SqliteVfs.shmLock (#dbFile st, walCkptLock, 1, SqliteVfs.ShmUnlockExclusive));
+             {busy = true, logFrames = 0, checkpointedFrames = 0})
+          else
         let
           fun doCkpt () : checkpoint_result =
             let
@@ -845,24 +840,23 @@ struct
                      NONE => {busy = false, logFrames = 0, checkpointedFrames = 0}
                    | SOME wf =>
                        if Position.> (SqliteVfs.fileSize wf, Position.fromInt 0) then
-                         if lockSlotWithBusy (st, walWriteLock, 1, SqliteVfs.ShmLockExclusive, true) then
-                           let
-                             val gotAllReads =
-                               lockSlotWithBusy (st, walReadLock 0, 5, SqliteVfs.ShmLockExclusive, true)
-                           in
-                             if gotAllReads then
-                               (SqliteVfs.truncate (wf, Position.fromInt 0);
-                                if !(#syncRef st) <> SyncOff then
-                                  SqliteVfs.sync (wf, toVfsSync (!(#syncRef st)))
-                                else ();
-                                ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 5, SqliteVfs.ShmUnlockExclusive));
-                                ignore (SqliteVfs.shmLock (#dbFile st, walWriteLock, 1, SqliteVfs.ShmUnlockExclusive));
-                                {busy = false, logFrames = 0, checkpointedFrames = 0})
-                             else
-                               (ignore (SqliteVfs.shmLock (#dbFile st, walWriteLock, 1, SqliteVfs.ShmUnlockExclusive));
-                                {busy = true, logFrames = 0, checkpointedFrames = 0})
-                           end
-                         else {busy = true, logFrames = 0, checkpointedFrames = 0}
+                         let
+                           val gotAllReads =
+                             lockSlotWithBusy (st, walReadLock 0, 5, SqliteVfs.ShmLockExclusive, true)
+                         in
+                           if gotAllReads then
+                             ((SqliteVfs.truncate (wf, Position.fromInt 0);
+                               if !(#syncRef st) <> SyncOff then
+                                 SqliteVfs.sync (wf, toVfsSync (!(#syncRef st)))
+                               else ())
+                              handle ex =>
+                                (ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 5, SqliteVfs.ShmUnlockExclusive));
+                                 raise ex);
+                              ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 5, SqliteVfs.ShmUnlockExclusive));
+                              {busy = false, logFrames = 0, checkpointedFrames = 0})
+                           else
+                             {busy = true, logFrames = 0, checkpointedFrames = 0}
+                         end
                        else {busy = false, logFrames = 0, checkpointedFrames = 0})
                 else
                   {busy = false, logFrames = 0, checkpointedFrames = 0}
@@ -923,10 +917,6 @@ struct
                         {busy = true,
                          logFrames = Word32.toInt mxF,
                          checkpointedFrames = Word32.toInt nBfNow}
-                      else if not (lockSlotWithBusy (st, walWriteLock, 1, SqliteVfs.ShmLockExclusive, true)) then
-                        {busy = true,
-                         logFrames = Word32.toInt mxF,
-                         checkpointedFrames = Word32.toInt nBfNow}
                       else
                         let
                           val gotReads =
@@ -936,7 +926,6 @@ struct
                               (SqliteVfs.shmStore32 (reg0, nBackfillOff, mxF);
                                ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 5, SqliteVfs.ShmUnlockExclusive)))
                             else ()
-                          val () = ignore (SqliteVfs.shmLock (#dbFile st, walWriteLock, 1, SqliteVfs.ShmUnlockExclusive))
                         in
                           {busy = not gotReads,
                            logFrames = Word32.toInt mxF,
@@ -947,47 +936,51 @@ struct
                         {busy = true,
                          logFrames = Word32.toInt mxF,
                          checkpointedFrames = Word32.toInt nBfNow}
-                      else if not (lockSlotWithBusy (st, walWriteLock, 1, SqliteVfs.ShmLockExclusive, true)) then
-                        {busy = true,
-                         logFrames = Word32.toInt mxF,
-                         checkpointedFrames = Word32.toInt nBfNow}
                       else
                         let
                           val gotReads =
                             lockSlotWithBusy (st, walReadLock 0, 5, SqliteVfs.ShmLockExclusive, true)
                         in
                           if not gotReads then
-                            (ignore (SqliteVfs.shmLock (#dbFile st, walWriteLock, 1, SqliteVfs.ShmUnlockExclusive));
-                             {busy = true,
-                              logFrames = Word32.toInt mxF,
-                              checkpointedFrames = Word32.toInt nBfNow})
+                            {busy = true,
+                             logFrames = Word32.toInt mxF,
+                             checkpointedFrames = Word32.toInt nBfNow}
                           else
                             let
-                              val () = SqliteVfs.truncate (wf, Position.fromInt 0)
+                              fun doTrunc () =
+                                let
+                                  val () = SqliteVfs.truncate (wf, Position.fromInt 0)
+                                  val () =
+                                    if !(#syncRef st) <> SyncOff then
+                                      SqliteVfs.sync (wf, toVfsSync (!(#syncRef st)))
+                                    else ()
+                                  val () = zeroRegionTables (st, 0)
+                                  val () = initReadMarksZero reg0
+                                  val resetHdr : SqliteFormat.wal_index_header =
+                                    {version = walIndexVersion,
+                                     isInit = true,
+                                     bigEndCksum = #bigEndCksum hdr,
+                                     pageSize = !(#pageSizeRef st),
+                                     mxFrame = 0w0,
+                                     nPage = 0w0,
+                                     frameCksum1 = 0w0,
+                                     frameCksum2 = 0w0,
+                                     salt1 = 0w0,
+                                     salt2 = 0w0,
+                                     cksum1 = 0w0,
+                                     cksum2 = 0w0}
+                                  val () = writeDualIndexHdr (st, resetHdr)
+                                  val () = #lastHdr st := SOME resetHdr
+                                  val () = #lastBackfill st := 0w0
+                                in
+                                  ()
+                                end
                               val () =
-                                if !(#syncRef st) <> SyncOff then
-                                  SqliteVfs.sync (wf, toVfsSync (!(#syncRef st)))
-                                else ()
-                              val () = zeroRegionTables (st, 0)
-                              val () = initReadMarksZero reg0
-                              val resetHdr : SqliteFormat.wal_index_header =
-                                {version = walIndexVersion,
-                                 isInit = true,
-                                 bigEndCksum = #bigEndCksum hdr,
-                                 pageSize = !(#pageSizeRef st),
-                                 mxFrame = 0w0,
-                                 nPage = 0w0,
-                                 frameCksum1 = 0w0,
-                                 frameCksum2 = 0w0,
-                                 salt1 = 0w0,
-                                 salt2 = 0w0,
-                                 cksum1 = 0w0,
-                                 cksum2 = 0w0}
-                              val () = writeDualIndexHdr (st, resetHdr)
-                              val () = #lastHdr st := SOME resetHdr
-                              val () = #lastBackfill st := 0w0
+                                doTrunc ()
+                                handle ex =>
+                                  (ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 5, SqliteVfs.ShmUnlockExclusive));
+                                   raise ex)
                               val () = ignore (SqliteVfs.shmLock (#dbFile st, walReadLock 0, 5, SqliteVfs.ShmUnlockExclusive))
-                              val () = ignore (SqliteVfs.shmLock (#dbFile st, walWriteLock, 1, SqliteVfs.ShmUnlockExclusive))
                             in
                               {busy = false, logFrames = 0, checkpointedFrames = 0}
                             end
@@ -996,12 +989,11 @@ struct
             end
           val res =
             doCkpt ()
-            handle ex =>
-              (ignore (SqliteVfs.shmLock (#dbFile st, walCkptLock, 1, SqliteVfs.ShmUnlockExclusive));
-               raise ex)
-          val () = ignore (SqliteVfs.shmLock (#dbFile st, walCkptLock, 1, SqliteVfs.ShmUnlockExclusive))
+            handle ex => (releaseCkptLocks (); raise ex)
+          val () = releaseCkptLocks ()
         in
           res
+        end
         end
     end
 
@@ -1046,9 +1038,24 @@ struct
               if canTryReset then
                 let
                   val rnd = SqliteVfs.randomBytes (#vfs st, 8)
-                  val ns1 = Binary.getU32BE (rnd, 0)
-                  val ns2 = Binary.getU32BE (rnd, 4)
-                  val nextCkpt = Word32.+ (!(#ckptSeq st), 0w1)
+                  val r1 = Binary.getU32BE (rnd, 0)
+                  val r2 = Binary.getU32BE (rnd, 4)
+                  val ns1 =
+                    if #salt1 hdr <> 0w0 then Word32.+ (#salt1 hdr, 0w1)
+                    else if r1 = 0w0 then 0w1 else r1
+                  val ns2 =
+                    if ns1 = #salt1 hdr andalso r2 = #salt2 hdr then Word32.+ (r2, 0w1)
+                    else r2
+                  val diskCkpt =
+                    if Position.>= (SqliteVfs.fileSize wf, Position.fromInt SqliteFormat.walHeaderSize) then
+                      case SqliteFormat.decodeWalHeader
+                             (SqliteVfs.readAt (wf, Position.fromInt 0, SqliteFormat.walHeaderSize)) of
+                        SOME oldWh => #checkpointSeq oldWh
+                      | NONE => 0w0
+                    else 0w0
+                  val baseCkpt =
+                    if Word32.> (diskCkpt, !(#ckptSeq st)) then diskCkpt else !(#ckptSeq st)
+                  val nextCkpt = Word32.+ (baseCkpt, 0w1)
                   val () = #ckptSeq st := nextCkpt
                   val wh : SqliteFormat.wal_header =
                     {magic = SqliteFormat.walMagicLe,
@@ -1073,10 +1080,10 @@ struct
                      salt2 = ns2,
                      cksum1 = 0w0,
                      cksum2 = 0w0}
-                  val () = writeDualIndexHdr (st, preResetHdr)
-                  val () = SqliteVfs.writeAt (wf, Position.fromInt 0, whBytes)
                   val () = zeroRegionTables (st, 0)
                   val () = initReadMarksZero reg0
+                  val () = writeDualIndexHdr (st, preResetHdr)
+                  val () = SqliteVfs.writeAt (wf, Position.fromInt 0, whBytes)
                   val c1 = Binary.getU32BE (whBytes, 24)
                   val c2 = Binary.getU32BE (whBytes, 28)
                 in
@@ -1214,31 +1221,47 @@ struct
           if requireExclusive andalso not isLast then
             raise SqliteVfs.VfsError (SqliteVfs.IoBusy, "cannot close WAL exclusively while other connections exist")
           else ()
-        val () =
+        val backfillOk =
           if isLast andalso not (#readOnly st) then
             (let
                val reg0Opt = IntMap.find (!(#regions st), 0)
-               val () =
-                 case reg0Opt of
-                   NONE => ()
-                 | SOME reg0 =>
-                     (case tryReadHdr (st, reg0) of
-                        NONE => ()
-                      | SOME hdr =>
-                          let
-                            val mxF = #mxFrame hdr
-                            val nBf = SqliteVfs.shmLoad32 (reg0, nBackfillOff)
-                          in
-                            if Word32.< (nBf, mxF) then
-                              (case ensureWalFile (st, false) of
-                                 NONE => ()
-                               | SOME wf => backfillFrames (st, reg0, wf, hdr, nBf, mxF))
-                            else ()
-                          end)
              in
-               ()
-             end handle SqliteVfs.VfsError _ => ())
-          else ()
+               case reg0Opt of
+                 NONE => not (walExists (#vfs st, #dbPath st))
+               | SOME reg0 =>
+                   let
+                     val hdrOpt =
+                       case tryReadHdr (st, reg0) of
+                         SOME h => SOME h
+                       | NONE =>
+                           (case ensureWalFile (st, false) of
+                              NONE => NONE
+                            | SOME wf =>
+                                if Position.>= (SqliteVfs.fileSize wf, Position.fromInt SqliteFormat.walHeaderSize) then
+                                  (recoverWalIndex (st, reg0); tryReadHdr (st, reg0))
+                                else NONE)
+                   in
+                     case hdrOpt of
+                       NONE =>
+                         (case ensureWalFile (st, false) of
+                            NONE => true
+                          | SOME wf =>
+                              Position.< (SqliteVfs.fileSize wf, Position.fromInt SqliteFormat.walHeaderSize))
+                     | SOME hdr =>
+                         let
+                           val mxF = #mxFrame hdr
+                           val nBf = SqliteVfs.shmLoad32 (reg0, nBackfillOff)
+                         in
+                           if Word32.< (nBf, mxF) then
+                             (case ensureWalFile (st, false) of
+                                NONE => false
+                              | SOME wf => (backfillFrames (st, reg0, wf, hdr, nBf, mxF); true))
+                           else true
+                         end
+                   end
+             end handle SqliteVfs.VfsError _ => false)
+          else false
+        val canDeleteWal = isLast andalso not (#readOnly st) andalso backfillOk
         val () =
           case !(#walFile st) of
             NONE => ()
@@ -1247,10 +1270,10 @@ struct
                #walFile st := NONE)
         val () = #regions st := IntMap.empty
         val () =
-          (SqliteVfs.shmUnmap (#dbFile st, isLast andalso not (#readOnly st)))
+          (SqliteVfs.shmUnmap (#dbFile st, canDeleteWal))
           handle SqliteVfs.VfsError _ => ()
         val () =
-          if isLast andalso not (#readOnly st) andalso SqliteVfs.fileExists (#vfs st, #walPath st) then
+          if canDeleteWal andalso SqliteVfs.fileExists (#vfs st, #walPath st) then
             (SqliteVfs.deleteFile (#vfs st, #walPath st, !(#syncRef st) = SyncFull orelse !(#syncRef st) = SyncExtra))
             handle SqliteVfs.VfsError _ => ()
           else ()
@@ -1292,7 +1315,7 @@ struct
          closed = ref false}
       fun init () : unit =
         let
-          val budgetUs = !(#busyTimeoutRef st) * 1000
+          val budgetUs = busyBudgetUs st
           fun acquireShared (elapsedUs : int, delayUs : int) : unit =
             if SqliteVfs.lock (#dbFile st, SqliteVfs.LockShared) then
               #hasDbShared st := true

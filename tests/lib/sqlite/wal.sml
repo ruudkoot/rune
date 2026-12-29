@@ -822,6 +822,122 @@ struct
       ()
     end
 
+  fun testWalSafetyRegressions () =
+    let
+      (* 1. Last WAL close with failing backfill must NOT delete -wal/-shm *)
+      val (env, v) = SqliteVfs.simVfs (SqliteVfs.defaultSimConfig 0w919)
+      val path = "/sim/wal_close_safe.db"
+      val p1 = SqlitePager.openPager (walCfg (v, path, 512, 0, 0))
+      val () = SqlitePager.beginWrite p1
+      val _ = SqlitePager.allocatePage p1
+      val _ = SqlitePager.allocatePage p1
+      val d1 = makeHeaderPage (512, 2, 2, 1234, 0w2)
+      val d2 = mkPage (512, 2, 44)
+      val () = SqlitePager.writePage (p1, 0w1, d1)
+      val () = SqlitePager.writePage (p1, 0w2, d2)
+      val () = SqlitePager.commit p1
+      val stNow = SqliteVfs.simStats env
+      val () = SqliteVfs.simSetConfig (env,
+        {seed = 0w919, sectorSize = 512, failAfterWrites = NONE,
+         failAfterSyncs = SOME (#syncs stNow), ioErrorRatePpm = 0,
+         shortReadRatePpm = 0, enospcLimitBytes = NONE,
+         tearSectorOnCrash = false, reorderUnflushed = false})
+      val () = SqlitePager.closePager p1
+      val () = SqliteVfs.simSetConfig (env, SqliteVfs.defaultSimConfig 0w919)
+      val () = check ("failed backfill on close preserved -wal",
+        SqliteVfs.fileExists (v, path ^ "-wal"))
+      val pRec = SqlitePager.openPager (walCfg (v, path, 512, 0, 0))
+      val () = SqlitePager.beginRead pRec
+      val () = check ("reopen after failed close backfill recovered page 2",
+        SqlitePager.getPage (pRec, 0w2) = d2)
+      val () = SqlitePager.endRead pRec
+
+      (* 2. Read-only WAL connection on SimVfs reads uncheckpointed frames *)
+      val roCfg : SqlitePager.pager_config =
+        {vfs = v, path = path, readOnly = true, create = false,
+         pageSize = 512, cachePages = 8, journalMode = SqlitePager.JournalWal,
+         synchronous = SqlitePager.SyncFull, lockingMode = SqlitePager.LockingNormal,
+         walAutoCheckpoint = 0, busyTimeoutMs = 0}
+      val pRo = SqlitePager.openPager roCfg
+      val () = SqlitePager.beginRead pRo
+      val () = check ("SimVfs readOnly WAL reads uncheckpointed page 2",
+        SqlitePager.getPage (pRo, 0w2) = d2)
+      val () = SqlitePager.endRead pRo
+      val () = SqlitePager.closePager pRo
+
+      (* 3. CheckpointFull/Restart/Truncate return busy when writer holds WAL_WRITE_LOCK *)
+      val pCk = SqlitePager.openPager (walCfg (v, path, 512, 0, 0))
+      val () = SqlitePager.beginWrite pRec
+      val () = check ("CheckpointFull busy while writer active",
+        #busy (SqlitePager.checkpoint (pCk, SqlitePager.CheckpointFull)))
+      val () = check ("CheckpointRestart busy while writer active",
+        #busy (SqlitePager.checkpoint (pCk, SqlitePager.CheckpointRestart)))
+      val () = check ("CheckpointTruncate busy while writer active",
+        #busy (SqlitePager.checkpoint (pCk, SqlitePager.CheckpointTruncate)))
+      val () = SqlitePager.rollback pRec
+      val resOk = SqlitePager.checkpoint (pCk, SqlitePager.CheckpointTruncate)
+      val () = check ("CheckpointTruncate succeeds once writer releases", not (#busy resOk))
+
+      (* 4. Corrupt -shm hash slot (> 4062) does NOT cause OOB shmLoad32 *)
+      val () = SqlitePager.beginWrite pRec
+      val d2b = mkPage (512, 2, 55)
+      val () = SqlitePager.writePage (pRec, 0w2, d2b)
+      val () = SqlitePager.commit pRec
+      val rawF = SqliteVfs.openFile (v, path, [SqliteVfs.ReadWrite, SqliteVfs.MainDb])
+      val reg0 = SqliteVfs.shmMap (rawF, 0, 32768, false)
+      val h99 = (99 * 383) mod 8192
+      val badSlot = Word8Vector.fromList [0wx10, 0wx27] (* 10000 LE > 4062 *)
+      val () = SqliteVfs.shmWrite (reg0, 16384 + h99 * 2, badSlot)
+      val () = SqliteVfs.closeFile rawF
+      val () = SqlitePager.beginRead pCk
+      val pg99 = SqlitePager.getPage (pCk, 0w99)
+      val () = check ("corrupt shm hash slot ignored safely without OOB",
+        Word8Vector.length pg99 = 512)
+      val () = SqlitePager.endRead pCk
+
+      (* 5. WAL recovery stops cleanly at invalid pageNo = 0 frame *)
+      val () = SqlitePager.closePager pCk
+      val () = SqlitePager.beginWrite pRec
+      val () = SqlitePager.writePage (pRec, 0w2, mkPage (512, 2, 66))
+      val () = SqlitePager.commit pRec
+      val () = SqliteVfs.simPowerCut env
+      val wf = SqliteVfs.openFile (v, path ^ "-wal", [SqliteVfs.ReadWrite, SqliteVfs.Wal])
+      val wsz = SqliteVfs.fileSize wf
+      val whBytes = SqliteVfs.readAt (wf, Position.fromInt 0, 32)
+      val whOpt = SqliteFormat.decodeWalHeader whBytes
+      val () =
+        case whOpt of
+          NONE => check ("wal header valid before pgno=0 test", false)
+        | SOME wh =>
+            let
+              val bigEnd = (#magic wh = SqliteFormat.walMagicBe)
+              val stride = 24 + 512
+              val nFrames = Position.toInt (Position.quot (Position.- (wsz, Position.fromInt 32), Position.fromInt stride))
+              val lastOff = Position.fromInt (32 + (nFrames - 1) * stride)
+              val lastBuf = SqliteVfs.readAt (wf, lastOff, stride)
+              val lastFh = SqliteFormat.decodeWalFrameHeader (lastBuf, 0)
+              val zeroPg = Word8Vector.tabulate (512, fn _ => 0w0)
+              val pre = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0w0, 0wx63]
+              val c1 = SqliteFormat.walChecksum (bigEnd, pre, 0, 8, (#checksum1 lastFh, #checksum2 lastFh))
+              val (nc1, nc2) = SqliteFormat.walChecksum (bigEnd, zeroPg, 0, 512, c1)
+              val badFh = SqliteFormat.encodeWalFrameHeader
+                {pageNo = 0w0, dbSizeAfterCommit = 0w99,
+                 salt1 = #salt1 wh, salt2 = #salt2 wh, checksum1 = nc1, checksum2 = nc2}
+            in
+              SqliteVfs.writeAt (wf, wsz, Word8Vector.concat [badFh, zeroPg]);
+              SqliteVfs.sync (wf, SqliteVfs.SyncFull)
+            end
+      val () = SqliteVfs.closeFile wf
+      val pAfter = SqlitePager.openPager (walCfg (v, path, 512, 0, 0))
+      val () = SqlitePager.beginRead pAfter
+      val () = check ("WAL recovery stops at pageNo=0 frame (pageCount stays 2)",
+        SqlitePager.pageCount pAfter = 0w2)
+      val () = SqlitePager.endRead pAfter
+      val () = SqlitePager.closePager pAfter
+    in
+      ()
+    end
+
   val tests =
     Test.describe "sqlite-wal"
       [Test.it "basic-commit-rollback-and-multi-region" testBasicCommitRollbackAndMultiRegion,
@@ -830,7 +946,8 @@ struct
        Test.it "journal-mode-switching" testJournalModeSwitching,
        Test.it "sim-wal-crash-recovery" testSimWalCrashRecovery,
        Test.it "live-cross-process-python-sqlite" testLiveCrossProcessPythonSqlite,
-       Test.it "read-only-uncheckpointed-wal" testReadOnlyUncheckpointedWal]
+       Test.it "read-only-uncheckpointed-wal" testReadOnlyUncheckpointedWal,
+       Test.it "wal-safety-regressions" testWalSafetyRegressions]
 end
 
 structure SqliteWalMain = Main (struct val name = "sqlite-wal" val tests = SqliteWalTest.tests end)

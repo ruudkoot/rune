@@ -268,7 +268,155 @@ struct
         fn () => ignore (UnitBall.evalFactor {prec = 0} Unit.factorOne));
       Expect.raises ("negative k raises InvalidArgument", isUnitErr UnitError.InvalidArgument,
         fn () => ignore (UnitBall.fromUncertain {prec = 64, k = ~1.0}
-          (UncertainQuantity.exact (1.0, SiUnits.meter))))
+          (UncertainQuantity.exact (1.0, SiUnits.meter))));
+      Expect.raises ("evalFactor rejects negative stdUnc in raw MeasuredFactor",
+        isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitBall.evalFactor {prec = 64}
+          (Unit.MeasuredFactor {value = 1.0, stdUnc = ~0.5})));
+      Expect.raises ("evalFactor rejects non-positive rat in raw ExactFactor",
+        isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitBall.evalFactor {prec = 64}
+          (Unit.ExactFactor {rat = Rational.zero, piExp = Rational.zero})));
+      Expect.raises ("formatBall rejects digits > 400000 with LimitExceeded",
+        isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (UnitBall.formatBall {mode = RealBall.FmtBall, digits = 500000} m1))
+    end
+
+  fun testCertifiedSoundnessRegressions () =
+    let
+      val prec = 256
+
+      (* 1. MeasuredFactor interval soundness in to / lt / mul / divOp / pow *)
+      val wideM = Unit.derived {
+        name = "wide_m", symbol = "wm",
+        factor = Unit.factorMeasured (1.0, 0.5),
+        dim = Dimension.length
+      }
+      val q1Wm = UnitBall.make (RealBall.one, wideM)
+      val q06M = UnitBall.fromExact {prec = prec}
+        (ExactQuantity.make (Rational.make (3, 5), SiUnits.meter))
+      val q06InWm = UnitBall.to {prec = prec} (q06M, wideM)
+
+      val m20a = Unit.derived {
+        name = "m20a", symbol = "m20a",
+        factor = Unit.factorMeasured (1.0, 0.2),
+        dim = Dimension.length
+      }
+      val m20b = Unit.derived {
+        name = "m20b", symbol = "m20b",
+        factor = Unit.factorMeasured (1.0, 0.2),
+        dim = Dimension.length
+      }
+      val prodM = UnitBall.mul {prec = prec}
+        (UnitBall.make (RealBall.one, m20a), UnitBall.make (RealBall.one, m20b))
+      val quotM = UnitBall.divOp {prec = prec}
+        (UnitBall.make (RealBall.one, m20a), UnitBall.make (RealBall.one, m20b))
+
+      val mPowU = Unit.derived {
+        name = "mpow", symbol = "mpow",
+        factor = Unit.factorMeasured (2.0, 0.5),
+        dim = Dimension.length
+      }
+      val pow2 = UnitBall.pow {prec = prec} (UnitBall.make (RealBall.one, mPowU), 2)
+      val powNeg1 = UnitBall.pow {prec = prec} (UnitBall.make (RealBall.one, mPowU), ~1)
+
+      (* 2. Exact pi-factor mixed with MeasuredFactor (stdUnc = 0) at 256 bits *)
+      val measTwoRad = Unit.derived {
+        name = "two_rad_m", symbol = "tworadm",
+        factor = Unit.factorMeasured (2.0, 0.0),
+        dim = Dimension.angle
+      }
+      val deg180 = UnitBall.fromExact {prec = prec}
+        (ExactQuantity.make (Rational.fromInt 180, SiUnits.degree))
+      val deg180InMeas2 = UnitBall.to {prec = prec} (deg180, measTwoRad)
+      val halfPi256 = RealBall.divide prec (RealConst.pi prec, RealBall.fromInt 2)
+      val riDeg180 = UnitBall.makeRealInf (RealInf.fromInt 180, SiUnits.degree)
+      val riInMeas2 = UnitBall.realInfToBall {prec = prec}
+        (UnitBall.realInfTo (riDeg180, measTwoRad))
+
+      (* 3. sqrt on non-square exact compound unit (1000 km*m = 10^6 m^2 -> 1000 m) *)
+      val kmM = Unit.mul (SiUnits.kilometer, SiUnits.meter)
+      val areaNonSq = UnitBall.fromExact {prec = prec}
+        (ExactQuantity.make (Rational.fromInt 1000, kmM))
+      val rootNonSq = UnitBall.sqrt {prec = prec} areaNonSq
+      val rootInM = UnitBall.to {prec = prec} (rootNonSq, SiUnits.meter)
+
+      (* 4. Huge BigFloat exponent (2^3000000) without MathError.Budget or OOM *)
+      val hugeExp : IntInf.int = IntInf.fromInt 3000000
+      val hugeM = UnitBall.make (RealBall.fromBigFloat (BigFloat.from2Exp hugeExp), SiUnits.meter)
+      val hugeKm = UnitBall.to {prec = 64} (hugeM, SiUnits.kilometer)
+      val hugePtC = UnitBall.point (RealBall.fromBigFloat (BigFloat.from2Exp hugeExp), SiUnits.degC)
+      val hugePtK = UnitBall.pointTo {prec = 64} (hugePtC, SiUnits.kelvin)
+
+      (* 5. Exact trig on degree multiples and huge angles *)
+      val sin180 = UnitBall.sin {prec = prec} deg180
+      val cos90 = UnitBall.cos {prec = prec}
+        (UnitBall.fromExact {prec = prec} (ExactQuantity.make (Rational.fromInt 90, SiUnits.degree)))
+      val bigDeg = UnitBall.make (RealBall.fromBigFloat (BigFloat.from2Exp (IntInf.fromInt 1000)), SiUnits.degree)
+      val sinBigDeg = UnitBall.sin {prec = prec} bigDeg
+      val expectedSinBig = RealElem.sinPi prec (RealBall.fromRational prec (Rational.make (4, 45)))
+
+      (* 6. affine_neg with huge negative offset (K - 1e17) avoids cancellation *)
+      val hugeNegReg = UnitRegistry.loadDefinitions {
+        sourceName = NONE,
+        text = "huge_neg_k = K - 1e17"
+      } UnitRegistry.default
+      val hugeNegU = Option.valOf (UnitRegistry.lookup (hugeNegReg, "huge_neg_k"))
+      val offVal = BigFloat.fromIntInf (Option.valOf (IntInf.fromString "100000000000000000"))
+      val pHugeNeg = UnitBall.point (
+        RealBall.fromBigFloat (BigFloat.add (128, BigFloat.ToNearestEven, offVal, BigFloat.fromInt 5)),
+        hugeNegU)
+      val pHugeInK = UnitBall.pointTo {prec = 128} (pHugeNeg, SiUnits.kelvin)
+      val pHugeAdded = UnitBall.pointAdd {prec = 128}
+        (pHugeNeg, UnitBall.make (RealBall.fromInt 7, SiUnits.kelvin))
+      val pHugeDiff = UnitBall.pointSub {prec = 128} (pHugeAdded, pHugeNeg)
+
+      (* 7. Indeterminate on non-positive ln / negative sqrt *)
+      val lnNeg = UnitBall.ln {prec = 64} (UnitBall.make (RealBall.negOne, Unit.dimensionless))
+      val lnZeroCross = UnitBall.ln {prec = 64} (UnitBall.fromMidRad {
+        mid = BigFloat.fromRealExact 0.5, rad = Mag.fromReal 1.0, unit = Unit.dimensionless
+      })
+      val sqrtNeg = UnitBall.sqrt {prec = 64} (UnitBall.make (RealBall.negOne, Unit.dimensionless))
+    in
+      check ("to(0.6 m, [1 +/- 0.5] m) contains extreme ratio 0.6/0.5 = 1.2 and 0.6/1.5 = 0.4",
+        RealBall.contains (UnitBall.ball q06InWm, RealBall.fromRational prec (Rational.make (6, 5)))
+        andalso RealBall.contains (UnitBall.ball q06InWm, RealBall.fromRational prec (Rational.make (2, 5))));
+      check ("lt(1 [1 +/- 0.5]m, 0.6 m) is Unknown (not false SurelyFalse)",
+        UnitBall.lt {prec = prec} (q1Wm, q06M) = RealBall.Unknown);
+      check ("mul of [1 +/- 0.2] units encloses [0.64, 1.44] m^2",
+        RealBall.contains (UnitBall.ball prodM, RealBall.fromRational prec (Rational.make (16, 25)))
+        andalso RealBall.contains (UnitBall.ball prodM, RealBall.fromRational prec (Rational.make (36, 25))));
+      check ("divOp of distinct [1 +/- 0.2] units encloses [2/3, 3/2]",
+        RealBall.contains (UnitBall.ball quotM, RealBall.fromRational prec (Rational.make (2, 3)))
+        andalso RealBall.contains (UnitBall.ball quotM, RealBall.fromRational prec (Rational.make (3, 2))));
+      check ("pow(1 [2 +/- 0.5]m, 2) encloses [2.25, 6.25] m^2 and pow(-1) encloses [0.4, 2/3]",
+        RealBall.contains (UnitBall.ball pow2, RealBall.fromRational prec (Rational.make (9, 4)))
+        andalso RealBall.contains (UnitBall.ball pow2, RealBall.fromRational prec (Rational.make (25, 4)))
+        andalso RealBall.contains (UnitBall.ball powNeg1, RealBall.fromRational prec (Rational.make (2, 5)))
+        andalso RealBall.contains (UnitBall.ball powNeg1, RealBall.fromRational prec (Rational.make (2, 3))));
+      check ("180 deg -> MeasuredFactor(2.0, 0.0) retains full 256-bit pi/2 enclosure",
+        RealBall.overlaps (UnitBall.ball deg180InMeas2, halfPi256)
+        andalso RealBall.relAccuracyBits (UnitBall.ball deg180InMeas2) >= 245);
+      check ("realInfTo(180 deg, MeasuredFactor(2.0, 0.0)) retains full 256-bit pi/2",
+        RealBall.overlaps (UnitBall.ball riInMeas2, halfPi256)
+        andalso RealBall.relAccuracyBits (UnitBall.ball riInMeas2) >= 245);
+      check ("sqrt(1000 km*m) -> m contains exact 1000 at 256 bits",
+        RealBall.containsInt (UnitBall.ball rootInM, 1000));
+      check ("huge exponent 2^3000000 m -> km and degC -> K succeed cleanly",
+        RealBall.isFinite (UnitBall.ball hugeKm) andalso RealBall.isPositive (UnitBall.ball hugeKm)
+        andalso RealBall.isFinite (UnitBall.pointBall hugePtK));
+      check ("sin(180 deg) = 0 exact, cos(90 deg) = 0 exact, sin(2^1000 deg) accurate at 256 bits",
+        RealBall.isZero (UnitBall.ball sin180)
+        andalso RealBall.isZero (UnitBall.ball cos90)
+        andalso RealBall.overlaps (UnitBall.ball sinBigDeg, expectedSinBig)
+        andalso RealBall.relAccuracyBits (UnitBall.ball sinBigDeg) >= 245);
+      check ("affine_neg K - 1e17 pointTo/pointAdd/pointSub avoid cancellation",
+        RealBall.containsInt (UnitBall.pointBall pHugeInK, 5)
+        andalso RealBall.containsInt (UnitBall.ball pHugeDiff, 7));
+      check ("ln(-1), ln([0.5 +/- 1.0]), sqrt(-1) return non-finite indeterminate balls",
+        not (RealBall.isFinite (UnitBall.ball lnNeg))
+        andalso not (RealBall.isFinite (UnitBall.ball lnZeroCross))
+        andalso not (RealBall.isFinite (UnitBall.ball sqrtNeg)))
     end
 
   val suite = Test.describe "units/realinf" [
@@ -277,7 +425,8 @@ struct
     Test.it "arithmetic & three-valued comparisons" testArithmeticAndTriComparisons,
     Test.it "RealInf symbolic conversions" testRealInfSymbolic,
     Test.it "affine points & formatBall" testAffinePointsAndFormatting,
-    Test.it "error cases" testErrorCases
+    Test.it "error cases" testErrorCases,
+    Test.it "certified soundness & edge-case regressions" testCertifiedSoundnessRegressions
   ]
 end
 

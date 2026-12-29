@@ -148,29 +148,38 @@ struct
   fun dedupClauseCodes (cl : clause) : (int list * bool) option =
     let
       val len = Vector.length cl
-      fun insertSorted (x : int, xs : int list) : (int list * bool) option =
-        case xs of
-          [] => SOME ([x], false)
-        | y :: ys =>
-            if x = y then SOME (xs, true)
-            else if x = negCode y then NONE
-            else if x < y then SOME (x :: xs, false)
-            else
-              (case insertSorted (x, ys) of
-                 NONE => NONE
-               | SOME (rest, dup) => SOME (y :: rest, dup))
-      fun loop (i : int, acc : int list, hadDup : bool) : (int list * bool) option =
-        if i >= len then SOME (acc, hadDup)
-        else
-          let
-            val code = litToCode (Vector.sub (cl, i))
-          in
-            case insertSorted (code, acc) of
-              NONE => NONE
-            | SOME (acc', dup) => loop (i + 1, acc', hadDup orelse dup)
-          end
     in
-      loop (0, [], false)
+      if len = 0 then
+        SOME ([], false)
+      else if len = 1 then
+        SOME ([litToCode (Vector.sub (cl, 0))], false)
+      else if len = 2 then
+        let
+          val c0 = litToCode (Vector.sub (cl, 0))
+          val c1 = litToCode (Vector.sub (cl, 1))
+        in
+          if c0 = c1 then SOME ([c0], true)
+          else if c0 = negCode c1 then NONE
+          else if c0 < c1 then SOME ([c0, c1], false)
+          else SOME ([c1, c0], false)
+        end
+      else
+        let
+          val sorted =
+            ListSort.sort Int.compare
+              (Vector.foldr (fn (l, acc) => litToCode l :: acc) [] cl)
+          fun scan ([], revAcc, hadDup) = SOME (List.rev revAcc, hadDup)
+            | scan (c :: rest, [], hadDup) = scan (rest, [c], hadDup)
+            | scan (c :: rest, prev :: prevRest, hadDup) =
+                if c = prev then
+                  scan (rest, prev :: prevRest, true)
+                else if c = negCode prev then
+                  NONE
+                else
+                  scan (rest, c :: prev :: prevRest, hadDup)
+        in
+          scan (sorted, [], false)
+        end
     end
 
   (* ---- DIMACS Codec ---- *)
@@ -227,7 +236,7 @@ struct
                 let
                   val d = Char.ord (String.sub (text, k)) - Char.ord #"0"
                 in
-                  if acc > limit orelse (acc * 10 + d) > limit then
+                  if d > limit orelse acc > (limit - d) div 10 then
                     raise Signature.LogicError ("Sat.parseDimacs: " ^ label ^ " exceeds limit")
                   else
                     loop (k + 1, acc * 10 + d)
@@ -290,7 +299,7 @@ struct
               let
                 val d = Char.ord (String.sub (text, k)) - Char.ord #"0"
               in
-                if acc > numVars orelse (acc * 10 + d) > numVars then
+                if d > numVars orelse acc > (numVars - d) div 10 then
                   raise Signature.LogicError "Sat.parseDimacs: literal variable exceeds numVars"
                 else
                   digits (k + 1, acc * 10 + d)
@@ -1666,9 +1675,13 @@ struct
             else
               (Array.update (activity, i, Array.sub (activity, i) * scale);
                loop (i + 1))
+          fun heapify i =
+            if i < 0 then ()
+            else (siftDown i; heapify (i - 1))
         in
           loop 0;
-          varInc := !varInc * scale
+          varInc := !varInc * scale;
+          heapify ((!heapSize div 2) - 1)
         end
 
       fun bumpVar (v : int) : unit =
@@ -1713,8 +1726,9 @@ struct
             decisionLevel := targetLvl
           end
 
-      (* 1-UIP conflict analysis + recursive learned-clause minimization. *)
-      val seen : bool array = Array.array (numVars, false)
+      (* 1-UIP conflict analysis + recursive learned-clause minimization.
+         seen states: 0 = unseen, 1 = in learnt / proven redundant, 2 = proven non-redundant (poison). *)
+      val seen : int array = Array.array (numVars, 0)
 
       fun analyze (conflictCid : int) : int list * int =
         let
@@ -1743,9 +1757,9 @@ struct
                         val v = codeVar q
                         val lv = Array.sub (level, v)
                       in
-                        if not (Array.sub (seen, v)) andalso lv > 0 then
+                        if Array.sub (seen, v) = 0 andalso lv > 0 then
                           (bumpVar v;
-                           Array.update (seen, v, true);
+                           Array.update (seen, v, 1);
                            seenVars := v :: !seenVars;
                            if lv >= curLvl then
                              pathC := !pathC + 1
@@ -1766,7 +1780,7 @@ struct
                 let
                   val tLit = Array.sub (trail, !trailIdx)
                 in
-                  if Array.sub (seen, codeVar tLit) then tLit
+                  if Array.sub (seen, codeVar tLit) <> 0 then tLit
                   else (trailIdx := !trailIdx - 1; findNextSeen ())
                 end
               val p = findNextSeen ()
@@ -1774,7 +1788,7 @@ struct
             in
               curP := p;
               curConfl := Array.sub (reason, v);
-              Array.update (seen, v, false);
+              Array.update (seen, v, 0);
               pathC := !pathC - 1;
               trailIdx := !trailIdx - 1;
               if !pathC > 0 then uipLoop () else ()
@@ -1783,8 +1797,8 @@ struct
           val () = uipLoop ()
           val uipLit = negCode (!curP)
 
-          (* Recursive clause minimization preserving RUP. *)
-          val extraSeen : int list ref = ref ([] : int list)
+          (* Recursive clause minimization preserving RUP with 3-state (seen/poison) memoization. *)
+          val toClear : int list ref = ref ([] : int list)
 
           fun litRedundant (q : int) : bool =
             let
@@ -1794,41 +1808,43 @@ struct
               if r0 = ~1 then false
               else
                 let
-                  val localMarked : int list ref = ref ([] : int list)
-                  fun clearLocal [] = ()
-                    | clearLocal (v :: vs) =
-                        (Array.update (seen, v, false); clearLocal vs)
+                  fun markPoison [] = ()
+                    | markPoison ((u, _) :: rest) =
+                        (if u <> v0 andalso Array.sub (seen, u) = 0 then
+                           (Array.update (seen, u, 2);
+                            toClear := u :: !toClear)
+                         else ();
+                         markPoison rest)
+
                   fun dfs [] = true
-                    | dfs (v :: stack) =
+                    | dfs ((v, j) :: stack) =
                         let
                           val r = Array.sub (reason, v)
                           val arr = DynArray.sub (clauseDb, r)
                           val m = Array.length arr
-                          fun scan (j : int, st : int list) : (bool * int list) =
-                            if j >= m then (true, st)
-                            else
-                              let
-                                val l = Array.sub (arr, j)
-                                val lv = codeVar l
-                              in
-                                if lv = v orelse Array.sub (level, lv) = 0 orelse Array.sub (seen, lv) then
-                                  scan (j + 1, st)
-                                else if Array.sub (reason, lv) = ~1 then
-                                  (false, st)
-                                else
-                                  (Array.update (seen, lv, true);
-                                   localMarked := lv :: !localMarked;
-                                   scan (j + 1, lv :: st))
-                              end
-                          val (ok, st') = scan (0, stack)
                         in
-                          if ok then dfs st' else false
+                          if j >= m then
+                            (if v <> v0 andalso Array.sub (seen, v) = 0 then
+                               (Array.update (seen, v, 1);
+                                toClear := v :: !toClear)
+                             else ();
+                             dfs stack)
+                          else
+                            let
+                              val l = Array.sub (arr, j)
+                              val lv = codeVar l
+                              val stLv = Array.sub (seen, lv)
+                            in
+                              if lv = v orelse Array.sub (level, lv) = 0 orelse stLv = 1 then
+                                dfs ((v, j + 1) :: stack)
+                              else if stLv = 2 orelse Array.sub (reason, lv) = ~1 then
+                                (markPoison ((v, j) :: stack); false)
+                              else
+                                dfs ((lv, 0) :: (v, j + 1) :: stack)
+                            end
                         end
                 in
-                  if dfs [v0] then
-                    (extraSeen := (!localMarked) @ !extraSeen; true)
-                  else
-                    (clearLocal (!localMarked); false)
+                  dfs [(v0, 0)]
                 end
             end
 
@@ -1840,9 +1856,9 @@ struct
           val keptTail = minimize (!learntRev, [])
 
           fun clearList [] = ()
-            | clearList (v :: vs) = (Array.update (seen, v, false); clearList vs)
+            | clearList (v :: vs) = (Array.update (seen, v, 0); clearList vs)
           val () = clearList (!seenVars)
-          val () = clearList (!extraSeen)
+          val () = clearList (!toClear)
         in
           case keptTail of
             [] => ([uipLit], 0)

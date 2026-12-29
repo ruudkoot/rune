@@ -26,6 +26,7 @@ struct
     lineBuf : string ref,
     curEvent : string option ref,
     curData : string list ref,
+    curDataBytes : int ref,
     curId : string option ref,
     curRetry : int option ref
   }
@@ -36,7 +37,8 @@ struct
     | PreconditionFailed412
 
   val toLower = Ascii.toLower
-  val trim = Ascii.trim
+  fun isOws (c : char) : bool = c = #" " orelse c = #"\t"
+  val trim = Ascii.trimWith isOws
 
   (* ---- Content-Encoding ---- *)
 
@@ -85,9 +87,20 @@ struct
           HttpError.fail (HttpError.LimitExceeded, "HTTP-DECOMPRESS-LIMIT", message)
         else
           HttpError.fail (HttpError.DecompressionError, "HTTP-DECOMPRESS-" ^ code, message)
+    | mapCompressErr (ex as HttpError.Error _) = raise ex
     | mapCompressErr ex = raise ex
 
+  fun safeWindowBytes (maxBytes : int, capMax : int) : int =
+    let
+      val doubled = IntInf.* (IntInf.fromInt maxBytes, IntInf.fromInt 2)
+      val lo = IntInf.fromInt 65536
+      val hi = IntInf.fromInt capMax
+    in IntInf.toInt (IntInf.min (hi, IntInf.max (lo, doubled))) end
+
   fun decompressBytes {encoding, maxBytes} data =
+    if maxBytes < 0 then
+      HttpError.fail (HttpError.LimitExceeded, "HTTP-DECOMPRESS-LIMIT", "negative maxBytes")
+    else
     (case encoding of
        Identity =>
          if Word8Vector.length data > maxBytes then
@@ -105,17 +118,32 @@ struct
      | Br =>
          Brotli.decompressWith {
            maxOutput = SOME (IntInf.fromInt maxBytes),
-           maxWindowBytes = SOME (Int.min (Brotli.defaultMaxWindowBytes, Int.max (65536, maxBytes * 2)))
+           maxWindowBytes = SOME (safeWindowBytes (maxBytes, Brotli.defaultMaxWindowBytes))
          } data
      | Zstd =>
          Zstd.decompressWith {
            maxOutput = SOME (IntInf.fromInt maxBytes),
-           maxWindowBytes = SOME (IntInf.fromInt (Int.max (65536, maxBytes * 2))),
+           maxWindowBytes = SOME (IntInf.fromInt (safeWindowBytes (maxBytes, 8388608))),
            multiFrame = true
          } data)
     handle ex => mapCompressErr ex
 
+  fun looksLikeZlibHeader (v : Word8Vector.vector) : bool =
+    if Word8Vector.length v < 2 then false
+    else
+      let
+        val cmf = Word8.toInt (Word8Vector.sub (v, 0))
+        val flg = Word8.toInt (Word8Vector.sub (v, 1))
+      in
+        cmf mod 16 = 8
+        andalso cmf div 16 <= 7
+        andalso (cmf * 256 + flg) mod 31 = 0
+      end
+
   fun decodeBodyStream {encoding, maxBytes} body =
+    if maxBytes < 0 then
+      (HttpTypes.closeBody body; HttpError.fail (HttpError.LimitExceeded, "HTTP-DECOMPRESS-LIMIT", "negative maxBytes"))
+    else
     case encoding of
       Identity => body
     | _ =>
@@ -136,22 +164,46 @@ struct
                val finished = ref false
                datatype dec_state =
                    DGzip of Gzip.inflater
+                 | DDeflatePending of Word8Vector.vector
                  | DZlib of Zlib.inflater
+                 | DRawDeflate of DeflateStream.inflater
                  | DBr of Brotli.inflater
                  | DZstd of Zstd.inflater
-               val st =
+               val stRef = ref (
                  case encoding of
                    Gzip => DGzip (Gzip.newInflater {maxOutput = capInf})
-                 | Deflate => DZlib (Zlib.newInflater {maxOutput = capInf})
+                 | Deflate => DDeflatePending emptyVec
                  | Br => DBr (Brotli.newInflater {
                      maxOutput = capInf,
-                     maxWindowBytes = SOME (Int.min (Brotli.defaultMaxWindowBytes, Int.max (65536, maxBytes * 2)))
+                     maxWindowBytes = SOME (safeWindowBytes (maxBytes, Brotli.defaultMaxWindowBytes))
                    })
                  | _ => DZstd (Zstd.newInflater {
                      maxOutput = capInf,
-                     maxWindowBytes = SOME (IntInf.fromInt (Int.max (65536, maxBytes * 2))),
+                     maxWindowBytes = SOME (IntInf.fromInt (safeWindowBytes (maxBytes, 8388608))),
                      multiFrame = true
-                   })
+                   }))
+               fun feedSlice (sl : Word8VectorSlice.slice) =
+                 let
+                   val out =
+                     (case !stRef of
+                        DGzip g => #out (Gzip.inflateChunk (g, sl))
+                      | DZlib z => #out (Zlib.inflateChunk (z, sl))
+                      | DRawDeflate d => #out (DeflateStream.inflateChunk (d, sl))
+                      | DBr b => #out (Brotli.inflateChunk (b, sl))
+                      | DZstd zs => #out (Zstd.inflateChunk (zs, sl))
+                      | DDeflatePending prev =>
+                          let val comb = Word8Vector.concat [prev, Word8VectorSlice.vector sl]
+                          in
+                            if Word8Vector.length comb < 2 then (stRef := DDeflatePending comb; emptyVec)
+                            else if looksLikeZlibHeader comb then
+                              let val z = Zlib.newInflater {maxOutput = capInf}
+                              in stRef := DZlib z; #out (Zlib.inflateChunk (z, Word8VectorSlice.full comb)) end
+                            else
+                              let val d = DeflateStream.newInflater {maxOutput = capInf, deflate64 = false}
+                              in stRef := DRawDeflate d; #out (DeflateStream.inflateChunk (d, Word8VectorSlice.full comb)) end
+                          end)
+                     handle ex => mapCompressErr ex
+                 in pushOut out end
                fun pullMore () =
                  if !finished then ()
                  else
@@ -159,23 +211,21 @@ struct
                    in
                      if Word8Vector.length raw = 0 then
                        (finished := true;
-                        (case st of
+                        (case !stRef of
                            DGzip g => Gzip.finishInflate g
                          | DZlib z => Zlib.finishInflate z
+                         | DRawDeflate d => DeflateStream.finishInflate d
+                         | DDeflatePending prev =>
+                             if Word8Vector.length prev = 0 then ()
+                             else
+                               let
+                                 val d = DeflateStream.newInflater {maxOutput = capInf, deflate64 = false}
+                                 val {out, ...} = DeflateStream.inflateChunk (d, Word8VectorSlice.full prev)
+                               in pushOut out; DeflateStream.finishInflate d end
                          | DBr b => pushOut (Brotli.finishInflate b)
                          | DZstd zs => Zstd.finishInflate zs)
                         handle ex => mapCompressErr ex)
-                     else
-                       let
-                         val sl = Word8VectorSlice.full raw
-                         val out =
-                           (case st of
-                              DGzip g => #out (Gzip.inflateChunk (g, sl))
-                            | DZlib z => #out (Zlib.inflateChunk (z, sl))
-                            | DBr b => #out (Brotli.inflateChunk (b, sl))
-                            | DZstd zs => #out (Zstd.inflateChunk (zs, sl)))
-                           handle ex => mapCompressErr ex
-                       in pushOut out end
+                     else feedSlice (Word8VectorSlice.full raw)
                    end
                fun advanceQueue () =
                  if !outPos < Word8Vector.length (!outCur) then true
@@ -251,39 +301,82 @@ struct
   fun encodeQuery pairs =
     String.concatWith "&" (List.map (fn (k, v) => pctEncode k ^ "=" ^ pctEncode v) pairs)
 
-  (* ---- Multipart/form-data (RFC 7578) ---- *)
+  (* ---- Multipart/form-data (RFC 7578 / RFC 2046) ---- *)
+
+  fun isBcharNoSpace (c : char) : bool =
+    Ascii.isAlphaNum c
+    orelse c = #"'" orelse c = #"(" orelse c = #")" orelse c = #"+" orelse c = #"_"
+    orelse c = #"," orelse c = #"-" orelse c = #"." orelse c = #"/" orelse c = #":"
+    orelse c = #"=" orelse c = #"?"
+
+  fun isValidBoundary (b : string) : bool =
+    let val n = String.size b
+    in
+      n >= 1 andalso n <= 70
+      andalso String.sub (b, n - 1) <> #" "
+      andalso CharVector.all (fn c => isBcharNoSpace c orelse c = #" ") b
+    end
+
+  fun isValidDispositionToken (s : string) : bool =
+    not (CharVector.exists (fn c =>
+      let val o0 = Char.ord c
+      in o0 < 32 orelse o0 = 127 orelse c = #"\"" orelse c = #"\\" end) s)
 
   fun extractBoundary (ct : string) : string option =
     case MediaType.parse ct of
       SOME mt =>
-        (case MediaType.param (mt, "boundary") of
-           SOME b => if b = "" then NONE else SOME b
-         | NONE => NONE)
+        if #type_ mt <> "multipart" then NONE
+        else
+          (case MediaType.param (mt, "boundary") of
+             SOME b => if isValidBoundary b then SOME b else NONE
+           | NONE => NONE)
     | NONE => NONE
 
   fun encodeMultipart {boundary, parts} : Word8Vector.vector =
     let
+      val () =
+        if not (isValidBoundary boundary) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-MP-BOUNDARY", "invalid multipart boundary")
+        else ()
       val buf = ByteBuf.new 512
       val () = List.app (fn p : multipart_part =>
-        (ByteBuf.pushString (buf, "--" ^ boundary ^ "\r\n");
-         let
-           val fnAttr = case #filename p of SOME f => "; filename=\"" ^ f ^ "\"" | NONE => ""
-           val cd = "form-data; name=\"" ^ #name p ^ "\"" ^ fnAttr
-         in
-           ByteBuf.pushString (buf, "Content-Disposition: " ^ cd ^ "\r\n");
-           (case #contentType p of
-              SOME ct => ByteBuf.pushString (buf, "Content-Type: " ^ ct ^ "\r\n")
-            | NONE => ());
-           List.app (fn (k, v) =>
-             let val lk = toLower k
-             in
-               if lk = "content-disposition" orelse lk = "content-type" then ()
-               else ByteBuf.pushString (buf, k ^ ": " ^ v ^ "\r\n")
-             end) (HttpTypes.headersToList (#headers p));
-           ByteBuf.pushString (buf, "\r\n");
-           ByteBuf.pushBytes (buf, #data p);
-           ByteBuf.pushString (buf, "\r\n")
-         end)) parts
+        let
+          val () =
+            if not (isValidDispositionToken (#name p)) then
+              HttpError.fail (HttpError.InvalidHeader, "HTTP-MP-NAME", "invalid multipart part name")
+            else ()
+          val () =
+            case #filename p of
+              SOME f =>
+                if not (isValidDispositionToken f) then
+                  HttpError.fail (HttpError.InvalidHeader, "HTTP-MP-FILENAME", "invalid multipart filename")
+                else ()
+            | NONE => ()
+          val () =
+            case #contentType p of
+              SOME ct =>
+                if not (HttpTypes.isValidFieldValue ct) then
+                  HttpError.fail (HttpError.InvalidHeader, "HTTP-MP-CT", "invalid multipart Content-Type")
+                else ()
+            | NONE => ()
+          val fnAttr = case #filename p of SOME f => "; filename=\"" ^ f ^ "\"" | NONE => ""
+          val cd = "form-data; name=\"" ^ #name p ^ "\"" ^ fnAttr
+        in
+          ByteBuf.pushString (buf, "--" ^ boundary ^ "\r\n");
+          ByteBuf.pushString (buf, "Content-Disposition: " ^ cd ^ "\r\n");
+          (case #contentType p of
+             SOME ct => ByteBuf.pushString (buf, "Content-Type: " ^ ct ^ "\r\n")
+           | NONE => ());
+          List.app (fn (k, v) =>
+            let val lk = toLower k
+            in
+              if lk = "content-disposition" orelse lk = "content-type" then ()
+              else ByteBuf.pushString (buf, k ^ ": " ^ v ^ "\r\n")
+            end) (HttpTypes.headersToList (#headers p));
+          ByteBuf.pushString (buf, "\r\n");
+          ByteBuf.pushBytes (buf, #data p);
+          ByteBuf.pushString (buf, "\r\n")
+        end) parts
       val () = ByteBuf.pushString (buf, "--" ^ boundary ^ "--\r\n")
     in ByteBuf.toVector buf end
 
@@ -301,6 +394,14 @@ struct
         else scan (i + 1)
     in if nLen = 0 then SOME start else scan start end
 
+  fun unquoteParam (v : string) : string =
+    let val n = String.size v
+    in
+      if n >= 2 andalso String.sub (v, 0) = #"\"" andalso String.sub (v, n - 1) = #"\"" then
+        String.substring (v, 1, n - 2)
+      else v
+    end
+
   fun parseContentDisposition (cd : string) : string * string option =
     let
       val name = ref ""
@@ -309,98 +410,207 @@ struct
         let val tp = trim part
         in
           if String.isPrefix "name=" (toLower tp) then
-            let val v = trim (String.extract (tp, 5, NONE))
-            in name := (if String.size v >= 2 andalso String.sub (v, 0) = #"\"" then String.substring (v, 1, String.size v - 2) else v) end
+            name := unquoteParam (trim (String.extract (tp, 5, NONE)))
           else if String.isPrefix "filename=" (toLower tp) then
-            let val v = trim (String.extract (tp, 9, NONE))
-            in fname := SOME (if String.size v >= 2 andalso String.sub (v, 0) = #"\"" then String.substring (v, 1, String.size v - 2) else v) end
+            fname := SOME (unquoteParam (trim (String.extract (tp, 9, NONE))))
           else ()
         end) (String.fields (fn c => c = #";") cd)
     in (!name, !fname) end
 
+  val maxMultipartPartHeaders = 64
+  val maxMultipartPartHeaderBytes = 16384
+  val maxMultipartTotalHeaderBytes = 65536
+
   fun parseMultipart {boundary, body, maxParts} : multipart_part list =
     let
+      val () =
+        if not (isValidBoundary boundary) then
+          HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-BOUNDARY", "invalid multipart boundary")
+        else ()
       val delim = Byte.stringToBytes ("--" ^ boundary)
+      val crlfDelim = Byte.stringToBytes ("\r\n--" ^ boundary)
       val crlf2 = Byte.stringToBytes "\r\n\r\n"
       val dLen = Word8Vector.length delim
       val bLen = Word8Vector.length body
-      fun sliceStr (a, b) = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (body, a, SOME (b - a))))
-      fun parseHeadersBlock s =
-        let
-          val lines = String.fields (fn c => c = #"\n") s
-          val hdrs = ref HttpTypes.emptyHeaders
-          val () = List.app (fn lRaw =>
-            let
-              val l = if String.size lRaw > 0 andalso String.sub (lRaw, String.size lRaw - 1) = #"\r"
-                      then String.substring (lRaw, 0, String.size lRaw - 1) else lRaw
-              val ln = String.size l
-              fun findColon i = if i >= ln then NONE else if String.sub (l, i) = #":" then SOME i else findColon (i + 1)
-            in
-              if l = "" then ()
-              else
-                case findColon 0 of
-                  NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-HDR", "malformed multipart header")
-                | SOME cp =>
-                    hdrs := HttpTypes.addHeader (!hdrs, String.substring (l, 0, cp), trim (String.extract (l, cp + 1, NONE)))
-            end) lines
-        in !hdrs end
+      val totalHdrBytes = ref 0
 
-      fun loop (pos, count, acc) =
-        case findBytes (body, delim, pos) of
-          NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-EOF", "missing closing multipart boundary")
-        | SOME idx =>
-            let val after = idx + dLen
+      fun sliceStr (a, b) = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (body, a, SOME (b - a))))
+
+      (* Verify delimiter at idx is followed by "--" (returns SOME (~1)) or OWS + CRLF (returns SOME nextPos) *)
+      fun boundarySuffix (idx : int) : int option =
+        let val after = idx + dLen
+        in
+          if after + 2 <= bLen andalso Word8Vector.sub (body, after) = 0wx2D andalso Word8Vector.sub (body, after + 1) = 0wx2D then
+            SOME (~1)
+          else
+            let
+              fun skipOws j =
+                if j < bLen andalso (Word8Vector.sub (body, j) = 0wx20 orelse Word8Vector.sub (body, j) = 0wx09) then
+                  skipOws (j + 1)
+                else j
+              val j = skipOws after
             in
-              if after + 2 <= bLen andalso Word8Vector.sub (body, after) = 0wx2D andalso Word8Vector.sub (body, after + 1) = 0wx2D then
-                List.rev acc
-              else if after + 2 > bLen orelse Word8Vector.sub (body, after) <> 0wx0D orelse Word8Vector.sub (body, after + 1) <> 0wx0A then
-                HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-CRLF", "expected CRLF after multipart boundary")
-              else if count >= maxParts then
-                HttpError.fail (HttpError.LimitExceeded, "HTTP-MP-LIMIT", "multipart part count exceeds maxParts")
-              else
-                let val hdrStart = after + 2
-                in
-                  case findBytes (body, crlf2, hdrStart) of
-                    NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-HDREND", "missing CRLFCRLF in multipart part")
-                  | SOME hdrEnd =>
-                      let
-                        val hdrs = parseHeadersBlock (sliceStr (hdrStart, hdrEnd))
-                        val dataStart = hdrEnd + 4
-                      in
-                        case findBytes (body, delim, dataStart) of
-                          NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-NEXT", "unterminated multipart part")
-                        | SOME nextDelim =>
-                            let
-                              val dataEnd =
-                                if nextDelim >= dataStart + 2
-                                   andalso Word8Vector.sub (body, nextDelim - 2) = 0wx0D
-                                   andalso Word8Vector.sub (body, nextDelim - 1) = 0wx0A then nextDelim - 2
-                                else nextDelim
-                              val payload = Word8VectorSlice.vector (Word8VectorSlice.slice (body, dataStart, SOME (dataEnd - dataStart)))
-                              val (nm, fnOpt) =
-                                case HttpTypes.getHeader (hdrs, "content-disposition") of
-                                  SOME cd => parseContentDisposition cd
-                                | NONE => ("", NONE)
-                              val ct = HttpTypes.getHeader (hdrs, "content-type")
-                              val part : multipart_part = {
-                                name = nm, filename = fnOpt, contentType = ct,
-                                headers = hdrs, data = payload
-                              }
-                            in loop (nextDelim, count + 1, part :: acc) end
-                      end
-                end
+              if j + 2 <= bLen andalso Word8Vector.sub (body, j) = 0wx0D andalso Word8Vector.sub (body, j + 1) = 0wx0A then
+                SOME (j + 2)
+              else NONE
             end
-    in loop (0, 0, []) end
+        end
+
+      fun eqAt0 () =
+        if dLen > bLen then false
+        else
+          let fun chk i = if i = dLen then true else Word8Vector.sub (body, i) = Word8Vector.sub (delim, i) andalso chk (i + 1)
+          in chk 0 end
+
+      fun findNextBoundary (startPos : int) : (int * int) option =
+        case findBytes (body, crlfDelim, startPos) of
+          NONE => NONE
+        | SOME h =>
+            case boundarySuffix (h + 2) of
+              SOME suf => SOME (h, suf)
+            | NONE => findNextBoundary (h + 1)
+
+      fun parseHeadersBlock (a : int, b : int) : HttpTypes.headers =
+        let
+          val blockLen = b - a
+          val () = totalHdrBytes := !totalHdrBytes + blockLen
+          val () =
+            if blockLen > maxMultipartPartHeaderBytes orelse !totalHdrBytes > maxMultipartTotalHeaderBytes then
+              HttpError.fail (HttpError.LimitExceeded, "HTTP-MP-HDR-LIMIT", "multipart headers exceed limit")
+            else ()
+          fun parseLines (pos, cnt, acc) =
+            if pos >= b then HttpTypes.headersFromList (List.rev acc)
+            else
+              let
+                fun scanCr i =
+                  if i >= b then b
+                  else
+                    let val w = Word8Vector.sub (body, i)
+                    in
+                      if w = 0wx0A then
+                        HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-BARELF", "bare LF in multipart header")
+                      else if w = 0wx0D then
+                        if i + 1 < b andalso Word8Vector.sub (body, i + 1) = 0wx0A then i
+                        else HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-BARECR", "bare CR in multipart header")
+                      else scanCr (i + 1)
+                    end
+                val lineEnd = scanCr pos
+                val line = sliceStr (pos, lineEnd)
+                val nextPos = if lineEnd < b then lineEnd + 2 else b
+                val ln = String.size line
+                val () =
+                  if ln > 0 andalso (String.sub (line, 0) = #" " orelse String.sub (line, 0) = #"\t") then
+                    HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-OBSFOLD", "obs-fold in multipart header")
+                  else ()
+                fun findColon i =
+                  if i >= ln then HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-HDR", "malformed multipart header")
+                  else if String.sub (line, i) = #":" then i
+                  else findColon (i + 1)
+              in
+                if ln = 0 then parseLines (nextPos, cnt, acc)
+                else if cnt >= maxMultipartPartHeaders then
+                  HttpError.fail (HttpError.LimitExceeded, "HTTP-MP-HDR-LIMIT", "multipart part header count exceeded")
+                else
+                  let
+                    val cp = findColon 0
+                    val k = String.substring (line, 0, cp)
+                    val v = trim (String.extract (line, cp + 1, NONE))
+                  in parseLines (nextPos, cnt + 1, (k, v) :: acc) end
+              end
+        in parseLines (a, 0, []) end
+
+      val initSuf =
+        if eqAt0 () then
+          case boundarySuffix 0 of
+            SOME s => s
+          | NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-CRLF", "expected CRLF after initial multipart boundary")
+        else
+          case findNextBoundary 0 of
+            SOME (_, s) => s
+          | NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-EOF", "missing initial multipart boundary")
+
+      fun loop (hdrStart : int, count : int, acc : multipart_part list) =
+        if hdrStart < 0 then List.rev acc
+        else if maxParts < 0 orelse count >= maxParts then
+          HttpError.fail (HttpError.LimitExceeded, "HTTP-MP-LIMIT", "multipart part count exceeds maxParts")
+        else
+          let
+            val (hdrs, dataStart) =
+              if hdrStart + 2 <= bLen andalso Word8Vector.sub (body, hdrStart) = 0wx0D andalso Word8Vector.sub (body, hdrStart + 1) = 0wx0A then
+                (HttpTypes.emptyHeaders, hdrStart + 2)
+              else
+                case findBytes (body, crlf2, hdrStart) of
+                  NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-HDREND", "missing CRLFCRLF in multipart part")
+                | SOME hdrEnd => (parseHeadersBlock (hdrStart, hdrEnd), hdrEnd + 4)
+          in
+            case findNextBoundary dataStart of
+              NONE => HttpError.fail (HttpError.InvalidFraming, "HTTP-MP-NEXT", "unterminated multipart part")
+            | SOME (dataEnd, nextSuf) =>
+                let
+                  val payload = Word8VectorSlice.vector (Word8VectorSlice.slice (body, dataStart, SOME (dataEnd - dataStart)))
+                  val (nm, fnOpt) =
+                    case HttpTypes.getHeader (hdrs, "content-disposition") of
+                      SOME cd => parseContentDisposition cd
+                    | NONE => ("", NONE)
+                  val ct = HttpTypes.getHeader (hdrs, "content-type")
+                  val part : multipart_part = {
+                    name = nm, filename = fnOpt, contentType = ct,
+                    headers = hdrs, data = payload
+                  }
+                in loop (nextSuf, count + 1, part :: acc) end
+          end
+    in loop (initSuf, 0, []) end
 
   (* ---- Server-Sent Events (text/event-stream) ---- *)
 
+  fun hasSseLineBreakOrNul (s : string) : bool =
+    CharVector.exists (fn c => c = #"\r" orelse c = #"\n" orelse c = #"\000") s
+
+  fun normalizeSseLines (data : string) : string list =
+    let
+      val n = String.size data
+      fun lp (start, i, acc) =
+        if i >= n then List.rev (String.extract (data, start, NONE) :: acc)
+        else
+          let val c = String.sub (data, i)
+          in
+            if c = #"\r" then
+              let val nextI = if i + 1 < n andalso String.sub (data, i + 1) = #"\n" then i + 2 else i + 1
+              in lp (nextI, nextI, String.substring (data, start, i - start) :: acc) end
+            else if c = #"\n" then
+              lp (i + 1, i + 1, String.substring (data, start, i - start) :: acc)
+            else lp (start, i + 1, acc)
+          end
+    in lp (0, 0, []) end
+
   fun formatSseEvent ({eventType, data, id, retryMs} : sse_event) : string =
     let
+      val () =
+        case eventType of
+          SOME e =>
+            if hasSseLineBreakOrNul e then
+              HttpError.fail (HttpError.InvalidHeader, "HTTP-SSE-EVENT", "SSE event type contains CR, LF, or NUL")
+            else ()
+        | NONE => ()
+      val () =
+        case id of
+          SOME i =>
+            if hasSseLineBreakOrNul i then
+              HttpError.fail (HttpError.InvalidHeader, "HTTP-SSE-ID", "SSE id contains CR, LF, or NUL")
+            else ()
+        | NONE => ()
+      val () =
+        case retryMs of
+          SOME r =>
+            if r < 0 then
+              HttpError.fail (HttpError.InvalidHeader, "HTTP-SSE-RETRY", "negative SSE retryMs")
+            else ()
+        | NONE => ()
       val parts = ref ([] : string list)
       val () = case eventType of SOME e => parts := ("event: " ^ e ^ "\n") :: !parts | NONE => ()
       val () = case id of SOME i => parts := ("id: " ^ i ^ "\n") :: !parts | NONE => ()
       val () = case retryMs of SOME r => parts := ("retry: " ^ Int.toString r ^ "\n") :: !parts | NONE => ()
-      val () = List.app (fn line => parts := ("data: " ^ line ^ "\n") :: !parts) (String.fields (fn c => c = #"\n") data)
+      val () = List.app (fn line => parts := ("data: " ^ line ^ "\n") :: !parts) (normalizeSseLines data)
       val () = parts := "\n" :: !parts
     in String.concat (List.rev (!parts)) end
 
@@ -408,11 +618,24 @@ struct
     lineBuf = ref "",
     curEvent = ref NONE,
     curData = ref [],
+    curDataBytes = ref 0,
     curId = ref NONE,
     curRetry = ref NONE
   }
 
   val maxSseLineBytes = 1048576
+
+  fun parseStrictNonNegInt (s : string) : int option =
+    let val n = String.size s
+    in
+      if n = 0 orelse n > 10 orelse not (CharVector.all Char.isDigit s) then NONE
+      else
+        case IntInf.fromString s of
+          NONE => NONE
+        | SOME v =>
+            if IntInf.> (v, IntInf.fromInt 1073741823) then NONE
+            else SOME (IntInf.toInt v)
+    end
 
   fun feedSse (r : sse_reader, chunk : string) : sse_event list =
     let
@@ -423,7 +646,6 @@ struct
       val s = !(#lineBuf r) ^ chunk
       val n = String.size s
       val evsRev = ref ([] : sse_event list)
-      fun curDataLen () = List.foldl (fn (d, a) => a + String.size d + 1) 0 (!(#curData r))
       fun processLine (line : string) =
         if line = "" then
           if null (!(#curData r)) then
@@ -440,6 +662,7 @@ struct
               evsRev := ev :: !evsRev;
               #curEvent r := NONE;
               #curData r := [];
+              #curDataBytes r := 0;
               #curRetry r := NONE
             end
         else if String.sub (line, 0) = #":" then () (* comment *)
@@ -457,13 +680,18 @@ struct
                   in (String.substring (line, 0, cp), v1) end
           in
             if field = "data" then
-              (if curDataLen () + String.size value > maxSseLineBytes then
-                 HttpError.fail (HttpError.LimitExceeded, "HTTP-SSE-LIMIT", "SSE event data exceeded limit")
-               else #curData r := value :: !(#curData r))
+              let val nextLen = !(#curDataBytes r) + String.size value + 1
+              in
+                if nextLen > maxSseLineBytes then
+                  HttpError.fail (HttpError.LimitExceeded, "HTTP-SSE-LIMIT", "SSE event data exceeded limit")
+                else (#curDataBytes r := nextLen; #curData r := value :: !(#curData r))
+              end
             else if field = "event" then #curEvent r := SOME value
-            else if field = "id" then #curId r := SOME value
+            else if field = "id" then
+              if CharVector.exists (fn c => c = #"\000") value then ()
+              else #curId r := SOME value
             else if field = "retry" then
-              (case Int.fromString value of SOME ms => if ms >= 0 then #curRetry r := SOME ms else () | NONE => ())
+              (case parseStrictNonNegInt value of SOME ms => #curRetry r := SOME ms | NONE => ())
             else ()
           end
 
@@ -490,7 +718,10 @@ struct
   (* ---- Auth Helpers ---- *)
 
   fun basicAuthHeader {user, password} =
-    "Basic " ^ Base64.encode (Byte.stringToBytes (user ^ ":" ^ password))
+    if CharVector.exists (fn c => c = #":" orelse c = #"\r" orelse c = #"\n" orelse c = #"\000") user then
+      HttpError.fail (HttpError.InvalidHeader, "HTTP-AUTH-USER", "Basic auth user contains ':' or CR/LF/NUL")
+    else
+      "Basic " ^ Base64.encode (Byte.stringToBytes (user ^ ":" ^ password))
 
   fun parseBasicAuth hdr =
     let val t = trim hdr
@@ -511,18 +742,42 @@ struct
             end
     end
 
-  fun bearerAuthHeader tok = "Bearer " ^ tok
+  fun isValidBearerToken (tok : string) : bool =
+    String.size tok > 0
+    andalso CharVector.all (fn c => let val o0 = Char.ord c in o0 > 0x20 andalso o0 < 0x7F end) tok
+
+  fun bearerAuthHeader tok =
+    if not (isValidBearerToken tok) then
+      HttpError.fail (HttpError.InvalidHeader, "HTTP-AUTH-BEARER", "invalid Bearer token")
+    else "Bearer " ^ tok
 
   fun parseBearerAuth hdr =
     let val t = trim hdr
     in
       if String.isPrefix "bearer " (toLower t) then
         let val tok = trim (String.extract (t, 7, NONE))
-        in if tok = "" then NONE else SOME tok end
+        in if isValidBearerToken tok then SOME tok else NONE end
       else NONE
     end
 
   (* ---- RFC 9110 Preconditions & Byte-Range Slicing ---- *)
+
+  fun splitCommaRespectingQuotes (s : string) : string list =
+    let
+      val n = String.size s
+      fun lp (start, i, inQ, esc, acc) =
+        if i >= n then List.rev (String.extract (s, start, NONE) :: acc)
+        else
+          let val c = String.sub (s, i)
+          in
+            if esc then lp (start, i + 1, inQ, false, acc)
+            else if c = #"\\" andalso inQ then lp (start, i + 1, inQ, true, acc)
+            else if c = #"\"" then lp (start, i + 1, not inQ, false, acc)
+            else if c = #"," andalso not inQ then
+              lp (i + 1, i + 1, false, false, String.substring (s, start, i - start) :: acc)
+            else lp (start, i + 1, inQ, false, acc)
+          end
+    in lp (0, 0, false, false, []) end
 
   fun etagListMatches {strong, listHdr, etag} =
     let val t = trim listHdr
@@ -533,7 +788,7 @@ struct
           NONE => false
         | SOME cur =>
             List.exists (fn item => HttpTypes.etagMatches {strong = strong, a = item, b = cur})
-              (String.fields (fn c => c = #",") t)
+              (splitCommaRespectingQuotes t)
     end
 
   fun checkPreconditions {method, headers, etag, lastModified} : precondition_result =
@@ -551,7 +806,11 @@ struct
           case (HttpTypes.getHeader (headers, "if-unmodified-since"), lastModified) of
             (SOME ius, SOME lm) =>
               (case CalendarFormat.fromHttpDate ius of
-                 SOME t => DateTime.compareInstant (lm, t) = GREATER
+                 SOME t =>
+                   let
+                     val (lmSec, _) = DateTime.instantToEpochSeconds lm
+                     val (tSec, _) = DateTime.instantToEpochSeconds t
+                   in IntInf.> (lmSec, tSec) end
                | NONE => false)
           | _ => false
       (* Step 3: If-None-Match *)

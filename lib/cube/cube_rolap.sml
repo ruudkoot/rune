@@ -79,7 +79,7 @@ struct
           EQUAL => compareDimList (xs, ys)
         | ord => ord
 
-  structure CacheKey : ORD_KEY =
+  structure CacheKey =
   struct
     type ord_key = cache_key
     fun compare ((m1, d1), (m2, d2)) =
@@ -173,7 +173,7 @@ struct
         | _ => EQUAL
     end
 
-  structure MemberKeyOrd : ORD_KEY =
+  structure MemberKeyOrd =
   struct
     type ord_key = CubeDim.member_key
     val compare = compareMemberKey
@@ -567,10 +567,15 @@ struct
              | [v] => SOME (RelExpr.eq (RelExpr.col (RelCol.int64 colName), RelExpr.litInt64 v))
              | vs => SOME (RelExpr.isIn (RelExpr.col (RelCol.int64 colName), vs)))
         | RelCol.KReal =>
-            (case convertRealKeys () of
-               [] => NONE
-             | [v] => SOME (RelExpr.eq (RelExpr.col (RelCol.real colName), RelExpr.litReal v))
-             | vs => SOME (RelExpr.isIn (RelExpr.col (RelCol.real colName), vs)))
+            (let val rs = convertRealKeys ()
+             in
+               if forSqlite andalso List.exists (fn r => not (Real.isFinite r)) rs then NONE
+               else
+                 case rs of
+                   [] => NONE
+                 | [v] => SOME (RelExpr.eq (RelExpr.col (RelCol.real colName), RelExpr.litReal v))
+                 | vs => SOME (RelExpr.isIn (RelExpr.col (RelCol.real colName), vs))
+             end)
         | RelCol.KString =>
             (case convertStrKeys () of
                [] => NONE
@@ -656,13 +661,46 @@ struct
         SOME q => q
       | NONE => Rational.zero
 
+  fun realToInt64Safe (r : real) : Int64.int =
+    if not (Real.isFinite r) then
+      raise RolapError "Non-finite real encountered during PrecInt64 conversion"
+    else
+      (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
+       handle General.Overflow => raise RolapError "Real value overflows Int64"
+            | General.Domain => raise RolapError "Non-finite real encountered during PrecInt64 conversion")
+
+  fun ratToInt64Safe (q : Rational.t) : Int64.int =
+    Int64.fromLarge (Rational.trunc q)
+    handle General.Overflow => raise RolapError "Rational value overflows Int64"
+
+  fun realTotalLess (a : real, b : real) : bool =
+    (#compare OrdHash.realTotal) (a, b) = LESS
+
+  fun realTotalGreater (a : real, b : real) : bool =
+    (#compare OrdHash.realTotal) (a, b) = GREATER
+
   fun parseRatStr (s : string) : Rational.t =
-    case Rational.fromString (trimAscii s) of
-      SOME q => q
-    | NONE =>
-        (case Real.fromString (trimAscii s) of
-           SOME r => realToRatSafe r
-         | NONE => raise RolapError ("Cannot parse rational value '" ^ s ^ "'"))
+    let val t = trimAscii s
+    in
+      case Rational.fromString t of
+        SOME q => q
+      | NONE =>
+          (case CubeUtil.parseDecimalParts true t of
+             SOME {neg, digits, exp10} =>
+               (case IntInf.fromString digits of
+                  NONE => raise RolapError ("Cannot parse rational value '" ^ s ^ "'")
+                | SOME mag =>
+                    let
+                      val signed = if neg then IntInf.~ mag else mag
+                      val ten = IntInf.fromInt 10
+                    in
+                      if exp10 >= 0 then
+                        Rational.fromIntInf (IntInf.* (signed, IntInf.pow (ten, exp10)))
+                      else
+                        Rational.make (signed, IntInf.pow (ten, ~exp10))
+                    end)
+           | NONE => raise RolapError ("Cannot parse rational value '" ^ s ^ "'"))
+    end
 
   val ratOptOrdHash : Rational.t option OrdHash.t =
     OrdHash.option OrdHash.rational
@@ -722,13 +760,13 @@ struct
     | (VASumInt64 (r, s), RMVInt64 x) => (r := Int64.+ (!r, x); s := true)
     | (VASumRat (r, s), RMVRat x) => (r := Rational.+ (!r, x); s := true)
     | (VAMinReal (r, s), RMVReal x) =>
-        if not (!s) orelse x < !r then (r := x; s := true) else ()
+        if not (!s) orelse realTotalLess (x, !r) then (r := x; s := true) else ()
     | (VAMinInt64 (r, s), RMVInt64 x) =>
         if not (!s) orelse Int64.< (x, !r) then (r := x; s := true) else ()
     | (VAMinRat (r, s), RMVRat x) =>
         if not (!s) orelse Rational.< (x, !r) then (r := x; s := true) else ()
     | (VAMaxReal (r, s), RMVReal x) =>
-        if not (!s) orelse x > !r then (r := x; s := true) else ()
+        if not (!s) orelse realTotalGreater (x, !r) then (r := x; s := true) else ()
     | (VAMaxInt64 (r, s), RMVInt64 x) =>
         if not (!s) orelse Int64.> (x, !r) then (r := x; s := true) else ()
     | (VAMaxRat (r, s), RMVRat x) =>
@@ -869,7 +907,7 @@ struct
                        val ag = RelExpr.Agg.sum (outC, RelCol.real sc)
                        fun rd rel =
                          let val d = Rel.colData (rel, pfx ^ "sum_r")
-                         in fn row => case RelCol.getOpt outC (d, row) of NONE => RMVEmpty | SOME r => RMVInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)) end
+                         in fn row => case RelCol.getOpt outC (d, row) of NONE => RMVEmpty | SOME r => RMVInt64 (realToInt64Safe r) end
                      in
                        MAggSingle {outColName = pfx ^ "sum_r", agg = ag, readRow = rd}
                      end
@@ -879,7 +917,7 @@ struct
                        val ag = RelExpr.Agg.sumExpr outC (RelExpr.map Rational.toReal (RelExpr.col (RelCol.rational sc)))
                        fun rd rel =
                          let val d = Rel.colData (rel, pfx ^ "sum_qr")
-                         in fn row => case RelCol.getOpt outC (d, row) of NONE => RMVEmpty | SOME r => RMVInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)) end
+                         in fn row => case RelCol.getOpt outC (d, row) of NONE => RMVEmpty | SOME r => RMVInt64 (realToInt64Safe r) end
                      in
                        MAggSingle {outColName = pfx ^ "sum_qr", agg = ag, readRow = rd}
                      end
@@ -971,7 +1009,7 @@ struct
                           | SOME r =>
                               (case prec of
                                  CubeSchema.PrecReal => RMVReal r
-                               | CubeSchema.PrecInt64 => RMVInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
+                               | CubeSchema.PrecInt64 => RMVInt64 (realToInt64Safe r)
                                | CubeSchema.PrecRational => RMVRat (realToRatSafe r))
                       end
                   in MAggSingle {outColName = pfx ^ "min_r", agg = ag, readRow = rd} end
@@ -1022,7 +1060,7 @@ struct
                           | SOME q =>
                               (case prec of
                                  CubeSchema.PrecReal => RMVReal (Rational.toReal q)
-                               | CubeSchema.PrecInt64 => RMVInt64 (Int64.fromLarge (Rational.trunc q))
+                               | CubeSchema.PrecInt64 => RMVInt64 (ratToInt64Safe q)
                                | CubeSchema.PrecRational => RMVRat q)
                       end
                   in MAggSingle {outColName = pfx ^ "min_q", agg = ag, readRow = rd} end
@@ -1053,7 +1091,7 @@ struct
                         | SOME r =>
                             (case prec of
                                CubeSchema.PrecReal => RMVReal r
-                             | CubeSchema.PrecInt64 => RMVInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
+                             | CubeSchema.PrecInt64 => RMVInt64 (realToInt64Safe r)
                              | CubeSchema.PrecRational => RMVRat (realToRatSafe r))
                     end
                 in MAggSingle {outColName = pfx ^ "max_r", agg = ag, readRow = rd} end
@@ -1104,7 +1142,7 @@ struct
                         | SOME q =>
                             (case prec of
                                CubeSchema.PrecReal => RMVReal (Rational.toReal q)
-                             | CubeSchema.PrecInt64 => RMVInt64 (Int64.fromLarge (Rational.trunc q))
+                             | CubeSchema.PrecInt64 => RMVInt64 (ratToInt64Safe q)
                              | CubeSchema.PrecRational => RMVRat q)
                     end
                 in MAggSingle {outColName = pfx ^ "max_q", agg = ag, readRow = rd} end
@@ -1199,7 +1237,7 @@ struct
                              case (RelCol.getOpt sumCol (sd, row), RelCol.getOpt cntCol (cd, row)) of
                                (SOME s, SOME c) =>
                                  if c <= 0 then RMVEmpty
-                                 else RMVAvgInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO s), Int64.fromInt c)
+                                 else RMVAvgInt64 (realToInt64Safe s, Int64.fromInt c)
                              | _ => RMVEmpty
                          end
                      in
@@ -1312,12 +1350,12 @@ struct
       fun wrapRat (q : Rational.t) : row_meas_val =
         case prec of
           CubeSchema.PrecReal => RMVReal (Rational.toReal q)
-        | CubeSchema.PrecInt64 => RMVInt64 (Int64.fromLarge (Rational.trunc q))
+        | CubeSchema.PrecInt64 => RMVInt64 (ratToInt64Safe q)
         | CubeSchema.PrecRational => RMVRat q
       fun wrapAvgRat (q : Rational.t) : row_meas_val =
         case prec of
           CubeSchema.PrecReal => RMVAvgReal (Rational.toReal q, (1 : Int64.int))
-        | CubeSchema.PrecInt64 => RMVAvgInt64 (Int64.fromLarge (Rational.trunc q), (1 : Int64.int))
+        | CubeSchema.PrecInt64 => RMVAvgInt64 (ratToInt64Safe q, (1 : Int64.int))
         | CubeSchema.PrecRational => RMVAvgRat (q, (1 : Int64.int))
     in
       case effAgg of
@@ -1340,7 +1378,7 @@ struct
                     | SOME r =>
                         (case prec of
                            CubeSchema.PrecReal => RMVAvgReal (r, (1 : Int64.int))
-                         | CubeSchema.PrecInt64 => RMVAvgInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r), (1 : Int64.int))
+                         | CubeSchema.PrecInt64 => RMVAvgInt64 (realToInt64Safe r, (1 : Int64.int))
                          | CubeSchema.PrecRational => RMVAvgRat (realToRatSafe r, (1 : Int64.int)))
                 end
             | RelCol.KInt =>
@@ -1398,7 +1436,7 @@ struct
                     | SOME r =>
                         (case prec of
                            CubeSchema.PrecReal => RMVReal r
-                         | CubeSchema.PrecInt64 => RMVInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
+                         | CubeSchema.PrecInt64 => RMVInt64 (realToInt64Safe r)
                          | CubeSchema.PrecRational => RMVRat (realToRatSafe r))
                 end
             | RelCol.KInt =>
@@ -1515,8 +1553,12 @@ struct
                                | CubeDim.OpWeight q =>
                                    if CubeVal.isEmpty cv then acc
                                    else CubeVal.add (acc, CubeVal.mul (CubeVal.VRational q, cv))
-                               | CubeDim.OpMul => CubeVal.mul (acc, cv)
-                               | CubeDim.OpDiv => CubeVal.divide (acc, cv)
+                               | CubeDim.OpMul =>
+                                   if CubeVal.isEmpty cv then acc
+                                   else CubeVal.mul (acc, cv)
+                               | CubeDim.OpDiv =>
+                                   if CubeVal.isEmpty cv then acc
+                                   else CubeVal.divide (acc, cv)
                            in
                              foldCh (i + 1, acc')
                            end
@@ -1605,7 +1647,7 @@ struct
       search (#properties mi)
     end
 
-  (* ---- Semi-Additive Evaluation Over Time ---- *)
+  (* ---- Semi-Additive Evaluation Over Time (Iterative, O(1) Call Stack) ---- *)
 
   fun evalSemiAdditiveTime (timeH : CubeDim.hierarchy,
                             aggKind : CubeSchema.agg_kind,
@@ -1614,67 +1656,90 @@ struct
                             leafVals : CubeVal.cell_val IntMap.map,
                             tId : CubeDim.member_id) : CubeVal.cell_val =
     let
+      val _ = prec
       val n = CubeDim.memberCount timeH
-      val memo = Array.array (n, NONE : CubeVal.cell_val option)
-      val emptyAcc =
-        case prec of
-          CubeSchema.PrecReal => CubeVal.VReal 0.0
-        | CubeSchema.PrecInt64 => CubeVal.VInt64 (0 : Int64.int)
-        | CubeSchema.PrecRational => CubeVal.VRational Rational.zero
 
-      fun evalNode (id : CubeDim.member_id) : CubeVal.cell_val =
-        case Array.sub (memo, id) of
-          SOME v => v
-        | NONE =>
+      fun allowedChildren (id : CubeDim.member_id) : CubeDim.member_id vector =
+        let
+          val chAll = CubeDim.children (timeH, id)
+          val dyn = DynArray.new (Vector.length chAll, 0)
+          val () = Vector.app (fn c => if isTimeAllowed c then DynArray.push (dyn, c) else ()) chAll
+        in
+          DynArray.toVector dyn
+        end
+
+      fun leafValOf (id : CubeDim.member_id) : CubeVal.cell_val =
+        if not (isTimeAllowed id) then CubeVal.Empty
+        else Option.getOpt (IntMap.find (leafVals, id), CubeVal.Empty)
+
+      fun walkBoundary (id : CubeDim.member_id, pickFirst : bool) : CubeVal.cell_val =
+        let val mi = CubeDim.memberById (timeH, id)
+        in
+          if #isLeaf mi then leafValOf id
+          else
+            let
+              val ch = allowedChildren id
+              val len = Vector.length ch
+            in
+              if len = 0 then CubeVal.Empty
+              else walkBoundary (Vector.sub (ch, if pickFirst then 0 else len - 1), pickFirst)
+            end
+        end
+
+      fun walkFirstOrLastNonEmpty (pickFirst : bool) : CubeVal.cell_val =
+        let
+          fun loop [] = CubeVal.Empty
+            | loop (id :: rest) =
+                let val mi = CubeDim.memberById (timeH, id)
+                in
+                  if #isLeaf mi then
+                    let val v = leafValOf id
+                    in if CubeVal.isEmpty v then loop rest else v end
+                  else
+                    let
+                      val ch = allowedChildren id
+                      val len = Vector.length ch
+                      fun pushFwd (i, st) =
+                        if i >= len then st
+                        else pushFwd (i + 1, Vector.sub (ch, i) :: st)
+                      fun pushRev (i, st) =
+                        if i < 0 then st
+                        else pushRev (i - 1, Vector.sub (ch, i) :: st)
+                      val nextSt =
+                        if pickFirst then pushRev (len - 1, rest)
+                        else pushFwd (0, rest)
+                    in
+                      loop nextSt
+                    end
+                end
+        in
+          loop [tId]
+        end
+
+      fun evalBottomUp () : CubeVal.cell_val =
+        let
+          val valMapRef = ref (IntMap.empty : CubeVal.cell_val IntMap.map)
+          fun evalNode (id : CubeDim.member_id) : CubeVal.cell_val =
             let
               val mi = CubeDim.memberById (timeH, id)
               val res =
-                if #isLeaf mi then
-                  if not (isTimeAllowed id) then CubeVal.Empty
-                  else (case IntMap.find (leafVals, id) of SOME v => v | NONE => CubeVal.Empty)
+                if #isLeaf mi then leafValOf id
                 else
                   let
-                    val chAll = CubeDim.children (timeH, id)
-                    val ch =
-                      let
-                        val dyn = DynArray.new (Vector.length chAll, 0)
-                        val () = Vector.app (fn c => if isTimeAllowed c then DynArray.push (dyn, c) else ()) chAll
-                      in
-                        DynArray.toVector dyn
-                      end
+                    val ch = allowedChildren id
                     val len = Vector.length ch
+                    fun childVal i =
+                      Option.getOpt (IntMap.find (!valMapRef, Vector.sub (ch, i)), CubeVal.Empty)
                   in
                     if len = 0 then CubeVal.Empty
                     else
                       case aggKind of
-                        CubeSchema.AggFirstChild => evalNode (Vector.sub (ch, 0))
-                      | CubeSchema.AggLastChild => evalNode (Vector.sub (ch, len - 1))
-                      | CubeSchema.AggFirstNonEmpty =>
-                          let
-                            fun scan i =
-                              if i >= len then CubeVal.Empty
-                              else
-                                let val v = evalNode (Vector.sub (ch, i))
-                                in if CubeVal.isEmpty v then scan (i + 1) else v end
-                          in
-                            scan 0
-                          end
-                      | CubeSchema.AggLastNonEmpty =>
-                          let
-                            fun scan i =
-                              if i < 0 then CubeVal.Empty
-                              else
-                                let val v = evalNode (Vector.sub (ch, i))
-                                in if CubeVal.isEmpty v then scan (i - 1) else v end
-                          in
-                            scan (len - 1)
-                          end
-                      | CubeSchema.AggAvgOfChildren =>
+                        CubeSchema.AggAvgOfChildren =>
                           let
                             fun sumLoop (i, sumAcc, cnt) =
                               if i >= len then (sumAcc, cnt)
                               else
-                                let val v = evalNode (Vector.sub (ch, i))
+                                let val v = childVal i
                                 in
                                   if CubeVal.isEmpty v then sumLoop (i + 1, sumAcc, cnt)
                                   else sumLoop (i + 1, CubeVal.add (sumAcc, v), cnt + 1)
@@ -1684,30 +1749,16 @@ struct
                             if cnt = 0 then CubeVal.Empty
                             else CubeVal.divide (sumV, CubeVal.VInt64 (Int64.fromInt cnt))
                           end
-                      | CubeSchema.AggSum =>
-                          let
-                            fun sumLoop (i, acc) =
-                              if i >= len then acc
-                              else sumLoop (i + 1, CubeVal.add (acc, evalNode (Vector.sub (ch, i))))
-                          in
-                            sumLoop (0, CubeVal.Empty)
-                          end
-                      | CubeSchema.AggCount =>
-                          let
-                            fun sumLoop (i, acc) =
-                              if i >= len then acc
-                              else sumLoop (i + 1, CubeVal.add (acc, evalNode (Vector.sub (ch, i))))
-                          in
-                            sumLoop (0, CubeVal.Empty)
-                          end
                       | CubeSchema.AggMin =>
                           let
                             fun minLoop (i, best) =
                               if i >= len then best
                               else
-                                let val v = evalNode (Vector.sub (ch, i))
+                                let val v = childVal i
                                 in
                                   if CubeVal.isEmpty v then minLoop (i + 1, best)
+                                  else if CubeVal.isError best then best
+                                  else if CubeVal.isError v then v
                                   else if CubeVal.isEmpty best then minLoop (i + 1, v)
                                   else if CubeVal.compare (v, best) = LESS then minLoop (i + 1, v)
                                   else minLoop (i + 1, best)
@@ -1720,9 +1771,11 @@ struct
                             fun maxLoop (i, best) =
                               if i >= len then best
                               else
-                                let val v = evalNode (Vector.sub (ch, i))
+                                let val v = childVal i
                                 in
                                   if CubeVal.isEmpty v then maxLoop (i + 1, best)
+                                  else if CubeVal.isError best then best
+                                  else if CubeVal.isError v then v
                                   else if CubeVal.isEmpty best then maxLoop (i + 1, v)
                                   else if CubeVal.compare (v, best) = GREATER then maxLoop (i + 1, v)
                                   else maxLoop (i + 1, best)
@@ -1734,24 +1787,39 @@ struct
                           let
                             fun sumLoop (i, acc) =
                               if i >= len then acc
-                              else sumLoop (i + 1, CubeVal.add (acc, evalNode (Vector.sub (ch, i))))
+                              else sumLoop (i + 1, CubeVal.add (acc, childVal i))
                           in
                             sumLoop (0, CubeVal.Empty)
                           end
                   end
-              val _ = emptyAcc
-              val () = Array.update (memo, id, SOME res)
             in
+              if not (CubeVal.isEmpty res) then
+                valMapRef := IntMap.insert (!valMapRef, id, res)
+              else ();
               res
             end
+          val desc = CubeDim.descendants (timeH, tId, NONE)
+          fun evalDesc i =
+            if i < 0 then ()
+            else (ignore (evalNode (Vector.sub (desc, i))); evalDesc (i - 1))
+        in
+          evalDesc (Vector.length desc - 1);
+          evalNode tId
+        end
     in
-      if tId < 0 orelse tId >= n then CubeVal.Empty
-      else evalNode tId
+      if tId < 0 orelse tId >= n orelse IntMap.isEmpty leafVals then CubeVal.Empty
+      else
+        case aggKind of
+          CubeSchema.AggFirstChild => walkBoundary (tId, true)
+        | CubeSchema.AggLastChild => walkBoundary (tId, false)
+        | CubeSchema.AggFirstNonEmpty => walkFirstOrLastNonEmpty true
+        | CubeSchema.AggLastNonEmpty => walkFirstOrLastNonEmpty false
+        | _ => evalBottomUp ()
     end
 
   (* ---- Coordinate Map Key for SML Rollup ---- *)
 
-  structure IntListOrd : ORD_KEY =
+  structure IntListOrd =
   struct
     type ord_key = int list
     fun compare ([], []) = EQUAL
@@ -2208,23 +2276,37 @@ struct
 
                                 (* Pre-decode slice coordinates -> sorted (lowerRole, memberId) list *)
                                 val nonPcTargetVecs =
-                                  List.map (fn (rd, _) =>
-                                    (lowerAscii (#roleName (#du rd)), Vector.fromList (#targets rd))) nonPcBuilt
+                                  Vector.fromList (List.map (fn (rd, _) =>
+                                    (lowerAscii (#roleName (#du rd)), Vector.fromList (#targets rd))) nonPcBuilt)
+                                val nNonPcDims = Vector.length nonPcTargetVecs
+                                val nonPcStrides =
+                                  let
+                                    val arr = Array.array (nNonPcDims, 1)
+                                    fun fill (i, prod) =
+                                      if i < 0 then ()
+                                      else
+                                        (Array.update (arr, i, prod);
+                                         fill (i - 1, prod * Vector.length (#2 (Vector.sub (nonPcTargetVecs, i)))))
+                                  in
+                                    fill (nNonPcDims - 1, 1);
+                                    Array.vector arr
+                                  end
 
                                 fun decodeSlice (sl : int) : (string * int) list =
                                   let
-                                    fun go ([], _) = []
-                                      | go ((rLow, vec) :: rest, rem) =
-                                          let
-                                            val restLen =
-                                              List.foldl (fn ((_, v), a) => a * Vector.length v) 1 rest
-                                            val idx = rem div restLen
-                                            val rem' = rem mod restLen
-                                          in
-                                            (rLow, Vector.sub (vec, idx)) :: go (rest, rem')
-                                          end
+                                    fun go (i, rem, acc) =
+                                      if i >= nNonPcDims then acc
+                                      else
+                                        let
+                                          val (rLow, vec) = Vector.sub (nonPcTargetVecs, i)
+                                          val st = Vector.sub (nonPcStrides, i)
+                                          val idx = rem div st
+                                          val rem' = rem mod st
+                                        in
+                                          go (i + 1, rem', (rLow, Vector.sub (vec, idx)) :: acc)
+                                        end
                                   in
-                                    ListSort.sort compareDimPair (go (nonPcTargetVecs, sl))
+                                    ListSort.sort compareDimPair (go (0, sl, []))
                                   end
 
                                 val pcRoleLow = lowerAscii (#roleName (#du pcRd))
@@ -3584,8 +3666,12 @@ struct
                                                     | CubeDim.OpWeight q =>
                                                         if CubeVal.isEmpty cv then acc
                                                         else CubeVal.add (acc, CubeVal.mul (CubeVal.VRational q, cv))
-                                                    | CubeDim.OpMul => CubeVal.mul (acc, cv)
-                                                    | CubeDim.OpDiv => CubeVal.divide (acc, cv)
+                                                    | CubeDim.OpMul =>
+                                                        if CubeVal.isEmpty cv then acc
+                                                        else CubeVal.mul (acc, cv)
+                                                    | CubeDim.OpDiv =>
+                                                        if CubeVal.isEmpty cv then acc
+                                                        else CubeVal.divide (acc, cv)
                                                 in
                                                   foldCh (i + 1, acc')
                                                 end
@@ -3914,7 +4000,9 @@ struct
       #isPcNonPlus rd
       orelse #hasExtraFilter rd
       orelse CubeDim.hierKind (#hier rd) = CubeDim.Ragged
-      orelse #hasVisRestriction rd) rDims)
+      orelse #hasVisRestriction rd
+      orelse lowerAscii (CubeDim.hierName (#hier rd))
+             <> lowerAscii (CubeDim.hierName (CubeDim.defaultHierarchy (#dim rd)))) rDims)
 
   fun isAvg (CubeSchema.AggAvg) = true
     | isAvg _ = false

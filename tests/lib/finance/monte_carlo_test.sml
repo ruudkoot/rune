@@ -1171,6 +1171,152 @@ struct
         andalso Real.abs (#amount (#mean estFra) - exactFra) <= 4.0 * #stdError estFra + 5.0e~4)
     end
 
+  fun testAuditRegressions () =
+    let
+      val d0 = ymd (2026, 1, 5)
+      val dPast = ymd (2025, 12, 15)
+      val d6m = ymd (2026, 7, 5)
+      val d1y = ymd (2027, 1, 5)
+      val dc = BusinessCalendar.Act365Fixed
+
+      val ycUsd = YieldCurve.flat {
+        id = "USD-SOFR", currency = Money.usd, asOf = d0, continuousRate = 0.05, dayCount = dc
+      }
+      val ycEur = YieldCurve.flat {
+        id = "EUR-ESTR", currency = Money.eur, asOf = d0, continuousRate = 0.02, dayCount = dc
+      }
+      val vEq = VolSurface.flatBlack {id = "SX5E-VOL", asOf = d0, dayCount = dc, vol = 0.20}
+      val vFx = VolSurface.flatBlack {id = "EURUSD-VOL", asOf = d0, dayCount = dc, vol = 0.12}
+      val cm = Market.correlationFromMatrix (
+        Vector.fromList ["EQ:SX5E", "FX:EUR/USD"],
+        Tensor.fromList TensorDtype.f64 ([2, 2], [
+          1.0, 0.60,
+          0.60, 1.0
+        ]))
+      val m =
+        Market.withCorrelations (
+          Market.withEquity (
+            Market.withVolSurface (
+              Market.withVolSurface (
+                Market.withFxSpot (
+                  Market.withCurrencyDiscountCurve (
+                    Market.withCurrencyDiscountCurve (
+                      Market.withYieldCurve (
+                        Market.withYieldCurve (Market.empty d0, ycUsd),
+                        ycEur),
+                      Money.usd, "USD-SOFR"),
+                    Money.eur, "EUR-ESTR"),
+                  Money.eur, Money.usd, 1.10),
+                vEq),
+              vFx),
+            {ticker = "SX5E", currency = Money.eur, spot = 100.0, dividendYield = 0.0,
+             discreteDividends = [], discountCurveId = "EUR-ESTR", volSurfaceId = "SX5E-VOL"}),
+          cm)
+
+      (* 1. HestonQe tiny psi <= 1e-12 guard (xi > 1e-14, near-zero variance of variance) *)
+      val tinyPsiModel : MonteCarlo.model_spec = {
+        defaultHw1f = {meanReversion = 0.05, sigma = 0.0},
+        currencyHw1f = [],
+        equityModels = [("SX5E", MonteCarlo.HestonQe {
+          v0 = 0.04, kappa = 1.0, theta = 0.04, xi = 1.0e~10, rhoSpotVar = ~0.5
+        })],
+        lsmPolynomialDegree = 3
+      }
+      val eurCall = Contract.europeanCall {
+        expiry = d1y, settlement = d1y, currency = Money.eur,
+        notional = 1.0, underlying = Contract.EquitySpotObs "SX5E", strike = 100.0
+      }
+      val estTinyPsi = MonteCarlo.priceContract {
+        numPaths = 2048, antithetic = true, seed = 0w77,
+        timeGrid = NONE, maxStepsPerYear = 12, model = tinyPsiModel
+      } {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.eur, contract = eurCall}
+      val bsRefEur = bsPrice (true, 100.0, 100.0, 0.02, 0.0, 0.20, 1.0)
+
+      (* 2. Foreign-currency HestonQe exact quanto martingale invariance (sqrt(1 - rho^2) drift) *)
+      val foreignHestModel : MonteCarlo.model_spec = {
+        defaultHw1f = {meanReversion = 0.05, sigma = 0.0},
+        currencyHw1f = [],
+        equityModels = [("SX5E", MonteCarlo.HestonQe {
+          v0 = 0.04, kappa = 1.5, theta = 0.04, xi = 0.30, rhoSpotVar = ~0.70
+        })],
+        lsmPolynomialDegree = 3
+      }
+      val eqFwdEur = Contract.When (Contract.AtDate d1y,
+        Contract.Scale (Contract.EquitySpotObs "SX5E", Contract.One Money.eur))
+      val estForeignHest = MonteCarlo.priceContract {
+        numPaths = 4096, antithetic = true, seed = 0w88,
+        timeGrid = NONE, maxStepsPerYear = 24, model = foreignHestModel
+      } {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.usd, contract = eqFwdEur}
+
+      (* 3. LSM degree > 6 via hermiteScaled recurrence under FinanceLimits.unlimited *)
+      val bermPut = Contract.Anytime {
+        window = DateRange.closed (d0, d1y),
+        exerciseDates = Vector.fromList [d6m, d1y],
+        inner = Contract.Scale (
+          Contract.MaxObs (Contract.SubObs (Contract.Const 105.0, Contract.EquitySpotObs "SX5E"), Contract.Const 0.0),
+          Contract.One Money.eur)
+      }
+      val deg8Model : MonteCarlo.model_spec = {
+        defaultHw1f = {meanReversion = 0.05, sigma = 0.0},
+        currencyHw1f = [],
+        equityModels = [],
+        lsmPolynomialDegree = 8
+      }
+      val estDeg8 = MonteCarlo.priceContractWithLimits FinanceLimits.unlimited {
+        numPaths = 2048, antithetic = true, seed = 0w99,
+        timeGrid = NONE, maxStepsPerYear = 4, model = deg8Model
+      } {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.eur, contract = bermPut}
+
+      (* 4. Custom timeGrid starting strictly after asOf (dates[0] > asOf) *)
+      val cash1y = Contract.cashflow (d1y, Money.usd, 100.0)
+      val detHwModel : MonteCarlo.model_spec = {
+        defaultHw1f = {meanReversion = 0.05, sigma = 0.0},
+        currencyHw1f = [],
+        equityModels = [],
+        lsmPolynomialDegree = 3
+      }
+      val estPostAsOfDet = MonteCarlo.priceContract {
+        numPaths = 64, antithetic = true, seed = 0w101,
+        timeGrid = SOME (Vector.fromList [d6m, d1y]),
+        maxStepsPerYear = 4, model = detHwModel
+      } {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.usd, contract = cash1y}
+      val estPostAsOfStoch = MonteCarlo.priceContract {
+        numPaths = 256, antithetic = true, seed = 0w101,
+        timeGrid = SOME (Vector.fromList [d6m, d1y]),
+        maxStepsPerYear = 4, model = MonteCarlo.defaultModelSpec
+      } {market = m, fixings = Market.emptyFixings, reportingCurrency = Money.usd, contract = cash1y}
+      val expectedCashPv = 100.0 * Math.exp (~0.05)
+
+      (* 5. evalObsPast inverse FX fixing fallback (only EUR/USD fixed, contract asks USD/EUR) *)
+      val fixInv = Market.addFixing (Market.emptyFixings, "EUR/USD", dPast, 1.25)
+      val invFxAvg = Contract.When (Contract.AtDate d1y,
+        Contract.Scale (
+          Contract.RunningAvgObs {
+            underlying = Contract.FxRateObs (Money.usd, Money.eur),
+            dates = Vector.fromList [dPast, d1y]
+          },
+          Contract.One Money.usd))
+      val estInvFx = MonteCarlo.priceContract {
+        numPaths = 256, antithetic = true, seed = 0w102,
+        timeGrid = NONE, maxStepsPerYear = 4, model = MonteCarlo.defaultModelSpec
+      } {market = m, fixings = fixInv, reportingCurrency = Money.usd, contract = invFxAvg}
+    in
+      check ("HestonQe guards near-zero psi <= 1e-12 without NaN and matches Black-Scholes",
+        Real.isFinite (#amount (#mean estTinyPsi))
+        andalso Real.isFinite (#stdError estTinyPsi)
+        andalso Real.abs (#amount (#mean estTinyPsi) - bsRefEur) <= 4.0 * #stdError estTinyPsi + 0.15);
+      check ("Foreign-currency HestonQe preserves exact martingale PV S0*FX0=110 with rhoSpotVar<>0 and rhoEqFx<>0",
+        Real.abs (#amount (#mean estForeignHest) - 110.0) <= 4.0 * #stdError estForeignHest + 0.25);
+      check ("LSM degree > 6 (degree=8) works cleanly via Hermite recurrence under FinanceLimits.unlimited",
+        Real.isFinite (#amount (#mean estDeg8))
+        andalso #amount (#mean estDeg8) > 8.0 andalso #amount (#mean estDeg8) < 15.0);
+      check ("priceContract with custom timeGrid starting after asOf discounts to asOf (not dates[0])",
+        approx (#amount (#mean estPostAsOfDet), expectedCashPv, 1.0e~12)
+        andalso Real.abs (#amount (#mean estPostAsOfStoch) - expectedCashPv) <= 4.0 * #stdError estPostAsOfStoch + 1.0e~3);
+      check ("evalObsPast resolves inverse FX fixing Q/B when direct B/Q fixing is absent",
+        Real.isFinite (#amount (#mean estInvFx)) andalso #amount (#mean estInvFx) > 0.5)
+    end
+
   val tests =
     Test.describe "finance/monte_carlo"
       [Test.it "time-grid-validation-and-bomb-guard" testGridValidationAndBombGuard,
@@ -1183,7 +1329,8 @@ struct
        Test.it "cox-credit-and-correlation" testCoxCredit,
        Test.it "crn-invariance" testCrnInvariance,
        Test.it "lsm-bermudan-and-exotics" testLsmBermudanAndExotics,
-       Test.it "exposure-paths-contract" testExposurePathsContract]
+       Test.it "exposure-paths-contract" testExposurePathsContract,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure FinanceMonteCarloTestsMain =

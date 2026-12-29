@@ -88,12 +88,36 @@ struct
     let
       val a = #a ell
       val f = D.flattening ell
+      val _ =
+        if not (Real.isFinite a) orelse a <= 0.0
+           orelse not (Real.isFinite f) orelse 1.0 - f <= 0.0
+        then failDomain "degenerate ellipsoid"
+        else ()
       val e2 = D.eccentricitySq ell
       val e = Math.sqrt e2
       val b = D.semiMinor ell
       val ep2 = D.secondEccentricitySq ell
     in
       {a = a, b = b, f = f, e = e, e2 = e2, ep2 = ep2}
+    end
+
+  fun checkParams (params : C.proj_params) =
+    let
+      val okFinite =
+        Real.isFinite (#lat0Deg params) andalso Real.isFinite (#lon0Deg params)
+        andalso Real.isFinite (#lat1Deg params) andalso Real.isFinite (#lat2Deg params)
+        andalso Real.isFinite (#k0 params) andalso Real.isFinite (#x0 params)
+        andalso Real.isFinite (#y0 params) andalso Real.isFinite (#aziDeg params)
+        andalso Real.isFinite (#rectifiedGridAngleDeg params)
+        andalso Real.isFinite (#heightMeters params)
+    in
+      if not okFinite then failDomain "non-finite projection parameter"
+      else if #k0 params <= 0.0 then failDomain "projection scale factor k0 must be positive"
+      else if Real.abs (#lat0Deg params) > 90.0
+              orelse Real.abs (#lat1Deg params) > 90.0
+              orelse Real.abs (#lat2Deg params) > 90.0
+      then failDomain "projection latitude parameter out of [-90, 90]"
+      else ()
     end
 
   (* Meridional distance M(phi) from equator *)
@@ -192,6 +216,17 @@ struct
     if t <= 0.0 then halfPi
     else invIsometricLat (e, ~(Math.ln t))
 
+  (* Conformal latitude chi(phi) and inverse phi(chi), safe at poles *)
+  fun conformalLat (e, phi) =
+    if phi >= halfPi - 1.0e~14 then halfPi
+    else if phi <= ~halfPi + 1.0e~14 then ~halfPi
+    else 2.0 * Math.atan (Math.exp (isometricLat (e, phi))) - halfPi
+
+  fun invConformalLat (e, chi) =
+    if chi >= halfPi - 1.0e~14 then halfPi
+    else if chi <= ~halfPi + 1.0e~14 then ~halfPi
+    else invIsometricLat (e, atanh (Math.sin chi))
+
   (* Authalic q(phi) = (1 - e^2) * (sin/(1 - e^2 sin^2) - (1/(2e)) ln((1-e sin)/(1+e sin))) *)
   fun qfn (e, e2, phi) =
     let
@@ -280,6 +315,10 @@ struct
         if Vector.length dLonArcSec <> expected orelse Vector.length dLatArcSec <> expected
         then failDatum "shift grid vector length does not match cols * rows"
         else ()
+      val _ =
+        if not (Vector.all Real.isFinite dLonArcSec andalso Vector.all Real.isFinite dLatArcSec)
+        then failDatum "non-finite shift value in shift grid"
+        else ()
     in
       ShiftGrid {
         name = name,
@@ -317,6 +356,8 @@ struct
   }
 
   fun evalSingleGrid (ShiftGrid g) (lonDeg, latDeg) =
+    if not (Real.isFinite lonDeg andalso Real.isFinite latDeg) then NONE
+    else
     let
       val cols = #cols g
       val rows = #rows g
@@ -399,13 +440,21 @@ struct
         else if gsType = "DEGREES" then 3600.0
         else failDatum ("unsupported NTv2 GS_TYPE: " ^ gsType)
 
-      fun readSubgrid (off, idx, acc) =
+      val maxCellsInf = IntInf.fromInt (#maxGridCells L.defaults)
+
+      fun readSubgrid (off, idx, totalCells, seenNames, acc) =
         if idx >= numFile then List.rev acc
         else
           let
             val _ = if off + 176 > n then failFormat "NTv2 subgrid header truncated" else ()
             val subName = trimAscii8 (off + 8)
             val parentName = trimAscii8 (off + 24)
+            val _ =
+              if subName = "" orelse subName = "NONE" then
+                failFormat "invalid NTv2 SUB_NAME"
+              else if StringSet.member (seenNames, subName) then
+                failFormat "duplicate subgrid name in NTv2 .gsb"
+              else ()
             val sLat = readF64 (off + 64) * unitToArcSec
             val nLat = readF64 (off + 80) * unitToArcSec
             val eLongWest = readF64 (off + 96) * unitToArcSec
@@ -416,6 +465,11 @@ struct
             val _ =
               if gsCount < 0 orelse gsCount > #maxGridCells L.defaults
               then E.fail (E.LimitExceeded, "NTv2 subgrid GS_COUNT exceeds maxGridCells")
+              else ()
+            val totalCells' = IntInf.+ (totalCells, IntInf.fromInt gsCount)
+            val _ =
+              if IntInf.> (totalCells', maxCellsInf)
+              then E.fail (E.LimitExceeded, "NTv2 total cell count exceeds maxGridCells")
               else ()
             val _ =
               if not (Real.isFinite sLat andalso Real.isFinite nLat
@@ -435,7 +489,8 @@ struct
             val rows = (Real.round rowsF handle Overflow => failFormat "NTv2 rows overflow") + 1
             val cols = (Real.round colsF handle Overflow => failFormat "NTv2 cols overflow") + 1
             val _ =
-              if rows < 2 orelse cols < 2 orelse gsCount <> rows * cols
+              if rows < 2 orelse cols < 2
+                 orelse IntInf.* (IntInf.fromInt rows, IntInf.fromInt cols) <> IntInf.fromInt gsCount
               then failFormat "NTv2 GS_COUNT disagrees with rows * cols"
               else ()
             val dataOff = off + 176
@@ -452,6 +507,10 @@ struct
                   val noff = dataOff + i * 16
                   val latSh = readF32At noff * unitToArcSec
                   val lonWestSh = readF32At (noff + 4) * unitToArcSec
+                  val _ =
+                    if not (Real.isFinite latSh andalso Real.isFinite lonWestSh)
+                    then failFormat "non-finite shift value in NTv2 .gsb"
+                    else ()
                   val r = i div cols
                   val cWest = i mod cols
                   val cEast = cols - 1 - cWest
@@ -475,22 +534,21 @@ struct
               subGrids = []
             }
           in
-            readSubgrid (dataOff + gsCount * 16, idx + 1, (subName, parentName, grid) :: acc)
+            readSubgrid (dataOff + gsCount * 16, idx + 1, totalCells',
+                         StringSet.add (seenNames, subName),
+                         (subName, parentName, grid) :: acc)
           end
 
-      val flat = readSubgrid (176, 0, [])
-      fun attachChildren (visited, pname, ShiftGrid pg) =
+      val flat = readSubgrid (176, 0, IntInf.fromInt 0, StringSet.empty, [])
+      fun attachChildren (depth, visited, pname, ShiftGrid pg) =
         let
-          val _ =
-            if List.length visited > numFile
-            then failFormat "cyclic subgrid parent chain in NTv2 .gsb"
-            else ()
+          val _ = L.checkDepth (L.defaults, depth)
           fun buildChild (sn, pn, cg) =
             if pn = pname then
-              if List.exists (fn v => v = sn) visited then
+              if StringSet.member (visited, sn) then
                 failFormat "cyclic subgrid parent chain in NTv2 .gsb"
               else
-                SOME (attachChildren (sn :: visited, sn, cg))
+                SOME (attachChildren (depth + 1, StringSet.add (visited, sn), sn, cg))
             else NONE
           val childPairs = List.mapPartial buildChild flat
           val directChildren = List.map #1 childPairs
@@ -512,7 +570,9 @@ struct
         end
       val rootPairs =
         List.mapPartial (fn (sn, pn, g) =>
-          if pn = "" orelse pn = "NONE" then SOME (attachChildren ([sn], sn, g)) else NONE) flat
+          if pn = "" orelse pn = "NONE" then
+            SOME (attachChildren (1, StringSet.singleton sn, sn, g))
+          else NONE) flat
       val totalAttached = List.foldl (fn ((_, cnt), acc) => acc + cnt) 0 rootPairs
       val _ =
         if List.null rootPairs orelse totalAttached <> numFile then
@@ -564,7 +624,7 @@ struct
                 val y1 = Vector.sub (ys, i)
                 val y2 = Vector.sub (ys, i + 1)
               in
-                3.0 * ((y2 - y1) - (y1 - y0)) / (h * h)
+                1.5 * ((y2 - y1) - (y1 - y0)) / (h * h)
               end) d
         val () =
           let
@@ -701,10 +761,10 @@ struct
       val f = D.flattening ell
       val n = f / (2.0 - f)
       val e = Math.sqrt (D.eccentricitySq ell)
-      val A = krugerRectRadius (#a ell, n)
       val alpha = krugerAlpha n
     in
       if Real.abs phi0 < 1.0e~15 then 0.0
+      else if Real.abs (Real.abs phi0 - halfPi) < 1.0e~12 then Real.copySign (halfPi, phi0)
       else
         let
           val tau = Math.tan phi0
@@ -713,7 +773,6 @@ struct
           val taup = tau * Math.sqrt (1.0 + sigVal * sigVal) - sigVal * Math.sqrt (1.0 + tau * tau)
           val xip = Math.atan taup
           val (dxi, _) = sumKruger (alpha, xip, 0.0, 1.0)
-          val _ = A
         in
           xip + dxi
         end
@@ -723,6 +782,8 @@ struct
     let
       val _ = checkFinite2 (lonDeg, latDeg, "non-finite coords")
       val _ = checkLatDeg latDeg
+      val _ = checkParams params
+      val {a, f, e, ...} = ellipConsts ell
       val phi0 = #lat0Deg params * degToRad
       val lam0 = #lon0Deg params * degToRad
       val phi = latDeg * degToRad
@@ -731,10 +792,8 @@ struct
         if Real.abs dlam > 85.0 * degToRad andalso Real.abs phi < 89.0 * degToRad
         then failDomain "Transverse Mercator longitude > 85 deg from central meridian"
         else ()
-      val f = D.flattening ell
       val n = f / (2.0 - f)
-      val e = Math.sqrt (D.eccentricitySq ell)
-      val A = krugerRectRadius (#a ell, n)
+      val A = krugerRectRadius (a, n)
       val alpha = krugerAlpha n
       val xi0 = tmercXi0 (ell, phi0)
       val cdl = Math.cos dlam
@@ -762,48 +821,55 @@ struct
   fun tmercInverse (ell, params : C.proj_params) (x, y) =
     let
       val _ = checkFinite2 (x, y, "non-finite projected coords")
-      val f = D.flattening ell
+      val _ = checkParams params
+      val {a, f, e, e2, ...} = ellipConsts ell
       val n = f / (2.0 - f)
-      val e2 = D.eccentricitySq ell
-      val e = Math.sqrt e2
-      val A = krugerRectRadius (#a ell, n)
+      val A = krugerRectRadius (a, n)
       val beta = krugerBeta n
       val phi0 = #lat0Deg params * degToRad
       val xi0 = tmercXi0 (ell, phi0)
       val xi = (y - #y0 params) / (#k0 params * A) + xi0
       val eta = (x - #x0 params) / (#k0 params * A)
-      val _ = if Real.abs eta > 3.0 orelse Real.abs xi > 2.5 then failDomain "tmerc inverse out of domain" else ()
+      val etaLim = if Real.== (e, 0.0) then 3.5 else 3.0
+      val _ = if Real.abs eta > etaLim orelse Real.abs xi > 2.5 then failDomain "tmerc inverse out of domain" else ()
       val (dxi, deta) = sumKruger (beta, xi, eta, ~1.0)
       val xip = xi + dxi
       val etap = eta + deta
       val sh = sinh etap
       val cx = Math.cos xip
       val sx = Math.sin xip
-      val taup = sx / Sp.hypot (sh, cx)
-      val dlam = Math.atan2 (sh, cx)
-      fun solveTau (0, tau) = tau
-        | solveTau (k, tau) =
-            let
-              val sigVal = sinh (e * atanh (e * tau / Math.sqrt (1.0 + tau * tau)))
-              val tau1 = tau * Math.sqrt (1.0 + sigVal * sigVal) - sigVal * Math.sqrt (1.0 + tau * tau)
-              val num = (tau1 - taup) * (1.0 + (1.0 - e2) * tau * tau)
-              val den = (1.0 - e2) * Math.sqrt (1.0 + tau * tau) * Math.sqrt (1.0 + tau1 * tau1)
-              val tau' = tau - num / den
-            in
-              if Real.abs (tau' - tau) < 1.0e~14 then tau'
-              else solveTau (k - 1, tau')
-            end
-      val tau = if Real.== (e, 0.0) then taup else solveTau (8, taup)
-      val phi = Math.atan tau
-      val lamDeg = wrapLonDeg (#lon0Deg params + dlam * radToDeg)
-      val latDeg = clamp (~90.0, 90.0, phi * radToDeg)
+      val h = Sp.hypot (sh, cx)
     in
-      (lamDeg, latDeg)
+      if h < 1.0e~14 then
+        (wrapLonDeg (#lon0Deg params), Real.copySign (90.0, sx))
+      else
+        let
+          val taup = sx / h
+          val dlam = Math.atan2 (sh, cx)
+          fun solveTau (0, tau) = tau
+            | solveTau (k, tau) =
+                let
+                  val sigVal = sinh (e * atanh (e * tau / Math.sqrt (1.0 + tau * tau)))
+                  val tau1 = tau * Math.sqrt (1.0 + sigVal * sigVal) - sigVal * Math.sqrt (1.0 + tau * tau)
+                  val num = (tau1 - taup) * (1.0 + (1.0 - e2) * tau * tau)
+                  val den = (1.0 - e2) * Math.sqrt (1.0 + tau * tau) * Math.sqrt (1.0 + tau1 * tau1)
+                  val tau' = tau - num / den
+                in
+                  if Real.abs (tau' - tau) < 1.0e~14 then tau'
+                  else solveTau (k - 1, tau')
+                end
+          val tau = if Real.== (e, 0.0) then taup else solveTau (8, taup)
+          val phi = Math.atan tau
+          val lamDeg = wrapLonDeg (#lon0Deg params + dlam * radToDeg)
+          val latDeg = clamp (~90.0, 90.0, phi * radToDeg)
+        in
+          (lamDeg, latDeg)
+        end
     end
 
   (* Goode Homolosine 12-zone constants *)
-  val ighPhiJoin = 0.7109879899927105  (* 40 deg 44 min 11.8 sec *)
-  val ighYOffset = 0.0528035274542     (* Mollweide y(phi_join)/R - phi_join *)
+  val ighPhiJoin = 0.7109888814838439  (* exact seam where cos(phi) = 2*sqrt(2)/pi * cos(theta) *)
+  val ighYOffset = 0.0528035273685410  (* Mollweide y(phi_join)/R - phi_join *)
 
   fun mollweideTheta phi =
     if Real.abs (Real.abs phi - halfPi) < 1.0e~13 then Real.copySign (halfPi, phi)
@@ -924,6 +990,7 @@ struct
     let
       val _ = checkFinite2 (lonDeg, latDeg, "non-finite input coordinate")
       val _ = checkLatDeg latDeg
+      val _ = checkParams params
       val {a, b, f, e, e2, ep2} = ellipConsts ell
       val _ = (b, f, ep2)
       val phi0 = #lat0Deg params * degToRad
@@ -952,6 +1019,7 @@ struct
               val k =
                 if Real.abs (#lat1Deg params) > 1.0e~12 then mfn (e2, phi1)
                 else k0
+              val _ = if Real.abs k < 1.0e~12 then failDomain "Mercator singular at polar standard parallel" else ()
             in
               (x0 + a * k * dlam, y0 + a * k * isometricLat (e, phi))
             end
@@ -961,13 +1029,12 @@ struct
             val p1 = if Real.== (phi1, 0.0) andalso Real.== (phi2, 0.0) then phi0 else phi1
             val p2 = if Real.== (phi2, 0.0) then p1 else phi2
             val _ =
-              if Real.abs (Real.abs phi - halfPi) < 1.0e~12 then
-                (* Check if pole corresponds to apex *)
-                ()
+              if Real.abs (Real.abs p1 - halfPi) < 1.0e~10
+                 orelse Real.abs (Real.abs p2 - halfPi) < 1.0e~10
+              then failDomain "LCC singular at polar standard parallel"
               else ()
             val m1 = mfn (e2, p1)
             val t1 = tsfn (e, p1)
-            val t0 = tsfn (e, phi0)
             val n =
               if Real.abs (p1 - p2) < 1.0e~11 then Math.sin p1
               else
@@ -976,17 +1043,26 @@ struct
                 end
           in
             if Real.abs n < 1.0e~10 then
-              (* Degenerate cylinder -> Mercator *)
-              forward (ell, C.Mercator, params) (lonDeg, latDeg)
+              if Real.abs latDeg > 89.999999 orelse Real.abs (#lat0Deg params) > 89.999999 then
+                failDomain "LCC cylindrical limit singular near poles"
+              else
+                let
+                  val k = m1 * k0
+                  val psi0 = if Real.abs phi0 < 1.0e~15 then 0.0 else isometricLat (e, phi0)
+                in
+                  (x0 + a * k * dlam, y0 + a * k * (isometricLat (e, phi) - psi0))
+                end
             else
               let
                 val _ =
-                  if (n > 0.0 andalso phi < ~halfPi + 1.0e~10)
-                     orelse (n < 0.0 andalso phi > halfPi - 1.0e~10)
+                  if (n > 0.0 andalso (phi < ~halfPi + 1.0e~10 orelse phi0 < ~halfPi + 1.0e~10))
+                     orelse (n < 0.0 andalso (phi > halfPi - 1.0e~10 orelse phi0 > halfPi - 1.0e~10))
                   then failDomain "LCC singular at opposite pole"
                   else ()
                 val fFac = (m1 * k0) / (n * Math.pow (t1, n))
-                val rho0 = if Real.abs (Real.abs phi0 - halfPi) < 1.0e~12 then 0.0
+                val t0 = if Real.abs (Real.abs phi0 - halfPi) < 1.0e~12 then 0.0
+                         else tsfn (e, phi0)
+                val rho0 = if Real.== (t0, 0.0) then 0.0
                            else a * fFac * Math.pow (t0, n)
                 val t = if Real.abs (Real.abs phi - halfPi) < 1.0e~12 then 0.0
                         else tsfn (e, phi)
@@ -1013,7 +1089,8 @@ struct
                 end
           in
             if Real.abs n < 1.0e~10 then
-              forward (ell, C.CylindricalEqualArea, params) (lonDeg, latDeg)
+              if Real.abs m1 < 1.0e~12 then failDomain "AlbersEqualArea singular standard parallels"
+              else (x0 + a * m1 * dlam, y0 + 0.5 * a * (q - q0) / m1)
             else
               let
                 val cCap = m1 * m1 + n * q1
@@ -1057,8 +1134,8 @@ struct
 
       | C.Stereographic =>
           let
-            val chi0 = 2.0 * Math.atan (tsfn (e, ~phi0)) - halfPi
-            val chi = 2.0 * Math.atan (tsfn (e, ~phi)) - halfPi
+            val chi0 = conformalLat (e, phi0)
+            val chi = conformalLat (e, phi)
             val cosChi0 = Math.cos chi0
             val sinChi0 = Math.sin chi0
             val cosChi = Math.cos chi
@@ -1068,13 +1145,35 @@ struct
             val denom = 1.0 + sinChi0 * sinChi + cosChi0 * cosChi * cdl
             val _ = if denom < 1.0e~12 then failDomain "Stereographic antipodal singularity" else ()
             val m0 = mfn (e2, phi0)
-            val g = if Real.abs cosChi0 < 1.0e~12 then 2.0 * a * k0 / Math.sqrt (Math.pow (1.0 + e, 1.0 + e) * Math.pow (1.0 - e, 1.0 - e))
-                    else 2.0 * a * k0 * m0 / (cosChi0 * denom)
+            val bigA =
+              if Real.abs cosChi0 < 1.0e~12 then
+                2.0 * a * k0 / Math.sqrt (Math.pow (1.0 + e, 1.0 + e) * Math.pow (1.0 - e, 1.0 - e))
+              else
+                2.0 * a * k0 * m0 / cosChi0
+            val g = bigA / denom
           in
             (x0 + g * cosChi * sdl, y0 + g * (cosChi0 * sinChi - sinChi0 * cosChi * cdl))
           end
 
       | C.ObliqueStereographic =>
+          if Real.abs (Real.abs phi0 - halfPi) < 1.0e~10 then
+            forward (ell, C.PolarStereographic, {
+              lat0Deg = #lat0Deg params,
+              lon0Deg = #lon0Deg params,
+              lat1Deg = 0.0,
+              lat2Deg = 0.0,
+              k0 = #k0 params,
+              x0 = #x0 params,
+              y0 = #y0 params,
+              aziDeg = #aziDeg params,
+              rectifiedGridAngleDeg = #rectifiedGridAngleDeg params,
+              heightMeters = #heightMeters params,
+              south = phi0 < 0.0,
+              zone = #zone params,
+              noUoff = #noUoff params,
+              sweep = #sweep params
+            }) (lonDeg, latDeg)
+          else
           let
             val n = Math.sqrt (1.0 + e2 * Math.pow (Math.cos phi0, 4.0) / (1.0 - e2))
             val rSph = a * Math.sqrt (1.0 - e2) / (1.0 - e2 * Math.sin phi0 * Math.sin phi0)
@@ -1129,6 +1228,7 @@ struct
       | C.CylindricalEqualArea =>
           let
             val k = mfn (e2, phi1)
+            val _ = if Real.abs k < 1.0e~12 then failDomain "CylindricalEqualArea singular at polar standard parallel" else ()
             val q = qfn (e, e2, phi)
           in
             (x0 + a * k * dlam, y0 + 0.5 * a * q / k)
@@ -1152,6 +1252,10 @@ struct
 
       | C.ObliqueMercator =>
           let
+            val _ =
+              if Real.abs (Real.abs phi0 - halfPi) < 1.0e~10
+              then failDomain "ObliqueMercator singular at polar origin"
+              else ()
             val azi = #aziDeg params * degToRad
             val gamma = (if Real.== (#rectifiedGridAngleDeg params, 0.0) andalso not (Real.== (#aziDeg params, 0.0))
                          then #aziDeg params else #rectifiedGridAngleDeg params) * degToRad
@@ -1166,20 +1270,33 @@ struct
             val eCap = fCap * Math.pow (t0, bCap)
             val gCap = 0.5 * (fCap - 1.0 / fCap)
             val gamma0 = safeAsin (Math.sin azi / dCap)
-            val lamC = lam0 - safeAsin (gCap * Math.tan gamma0) / bCap
+            val lamC = lam0 - (if Real.abs gCap < 1.0e~15 then 0.0 else safeAsin (gCap * Math.tan gamma0) / bCap)
             val uC =
               if #noUoff params then 0.0
               else (aCap / bCap) * Math.atan2 (Math.sqrt (d2 - 1.0), Math.cos azi) * (if phi0 < 0.0 then ~1.0 else 1.0)
-            val t = tsfn (e, phi)
-            val q = eCap / Math.pow (t, bCap)
-            val s = 0.5 * (q - 1.0 / q)
-            val tU = 0.5 * (q + 1.0 / q)
-            val v = Math.sin (bCap * wrapLonRad (lonDeg * degToRad - lamC))
-            val uVal = (~v * Math.cos gamma0 + s * Math.sin gamma0) / tU
+            val (uVal, uProj) =
+              if Real.abs (Real.abs phi - halfPi) < 1.0e~12 then
+                let
+                  val sgnP = if phi > 0.0 then 1.0 else ~1.0
+                in
+                  (sgnP * Math.sin gamma0, (aCap / bCap) * (sgnP * halfPi) - uC)
+                end
+              else
+                let
+                  val t = tsfn (e, phi)
+                  val q = eCap / Math.pow (t, bCap)
+                  val s = 0.5 * (q - 1.0 / q)
+                  val tU = 0.5 * (q + 1.0 / q)
+                  val dlC = bCap * wrapLonRad (lonDeg * degToRad - lamC)
+                  val v = Math.sin dlC
+                  val uv = (~v * Math.cos gamma0 + s * Math.sin gamma0) / tU
+                  val up = (aCap / bCap) * Math.atan2 (s * Math.cos gamma0 + v * Math.sin gamma0,
+                                                       Math.cos dlC) - uC
+                in
+                  (uv, up)
+                end
             val _ = if Real.abs uVal >= 1.0 - 1.0e~12 then failDomain "ObliqueMercator singular" else ()
             val vProj = (aCap / (2.0 * bCap)) * Math.ln ((1.0 - uVal) / (1.0 + uVal))
-            val uProj = (aCap / bCap) * Math.atan2 (s * Math.cos gamma0 + v * Math.sin gamma0,
-                                                    Math.cos (bCap * wrapLonRad (lonDeg * degToRad - lamC))) - uC
             val cg = Math.cos gamma
             val sg = Math.sin gamma
           in
@@ -1188,6 +1305,10 @@ struct
 
       | C.SwissObliqueMercator =>
           let
+            val _ =
+              if Real.abs (Real.abs phi0 - halfPi) < 1.0e~10
+              then failDomain "SwissObliqueMercator singular at polar origin"
+              else ()
             val sinPhi0 = Math.sin phi0
             val cosPhi0 = Math.cos phi0
             val c = Math.sqrt (1.0 + e2 * Math.pow (cosPhi0, 4.0) / (1.0 - e2))
@@ -1195,11 +1316,22 @@ struct
             val phiC = safeAsin (sinPhi0 / c)
             val alpha = Math.ln (Math.tan (0.25 * pi + 0.5 * phiC)) -
                         c * (Math.ln (Math.tan (0.25 * pi + 0.5 * phi0)) - 0.5 * e * Math.ln ((1.0 + e * sinPhi0) / (1.0 - e * sinPhi0)))
-            val sinP = Math.sin phi
-            val sVal = c * (Math.ln (Math.tan (0.25 * pi + 0.5 * phi)) - 0.5 * e * Math.ln ((1.0 + e * sinP) / (1.0 - e * sinP))) + alpha
-            val bAngle = 2.0 * Math.atan (Math.exp sVal) - halfPi
+            val bAngle =
+              if Real.abs (Real.abs phi - halfPi) < 1.0e~12 then
+                Real.copySign (halfPi, phi)
+              else
+                let
+                  val sinP = Math.sin phi
+                  val sVal = c * (Math.ln (Math.tan (0.25 * pi + 0.5 * phi)) - 0.5 * e * Math.ln ((1.0 + e * sinP) / (1.0 - e * sinP))) + alpha
+                in
+                  2.0 * Math.atan (Math.exp sVal) - halfPi
+                end
             val lAngle = c * dlam
             val bBar = safeAsin (Math.cos phiC * Math.sin bAngle - Math.sin phiC * Math.cos bAngle * Math.cos lAngle)
+            val _ =
+              if Real.abs (Real.abs bBar - halfPi) < 1.0e~12
+              then failDomain "SwissObliqueMercator singular"
+              else ()
             val lBar = Math.atan2 (Math.cos bAngle * Math.sin lAngle,
                                    Math.sin phiC * Math.sin bAngle + Math.cos phiC * Math.cos bAngle * Math.cos lAngle)
           in
@@ -1274,6 +1406,10 @@ struct
       | C.Krovak =>
           let
             val p0 = if Real.== (phi0, 0.0) then 49.5 * degToRad else phi0
+            val _ =
+              if Real.abs (Real.abs p0 - halfPi) < 1.0e~10
+              then failDomain "Krovak singular at polar origin"
+              else ()
             val l0 = if Real.== (lam0, 0.0) then 24.83333333333333 * degToRad else lam0
             val dlK = wrapLonRad (l0 - lonDeg * degToRad)
             val sinP0 = Math.sin p0
@@ -1287,11 +1423,19 @@ struct
             val nCone = Math.sin s0
             val rho0 = k0 * rSph / Math.tan s0
             val alphaQ = (if Real.== (#aziDeg params, 0.0) then 30.28813975277778 else #aziDeg params) * degToRad
-            val sinP = Math.sin phi
-            val tP = Math.tan (0.25 * pi + 0.5 * phi) * Math.pow ((1.0 + e * sinP) / (1.0 - e * sinP), ~0.5 * e)
-            val uSph = 2.0 * Math.atan (kFac * Math.pow (tP, bigB)) - halfPi
+            val uSph =
+              if Real.abs (Real.abs phi - halfPi) < 1.0e~12 then
+                Real.copySign (halfPi, phi)
+              else
+                let
+                  val sinP = Math.sin phi
+                  val tP = Math.tan (0.25 * pi + 0.5 * phi) * Math.pow ((1.0 + e * sinP) / (1.0 - e * sinP), ~0.5 * e)
+                in
+                  2.0 * Math.atan (kFac * Math.pow (tP, bigB)) - halfPi
+                end
             val vSph = bigB * dlK
             val s = safeAsin (Math.cos alphaQ * Math.sin uSph + Math.sin alphaQ * Math.cos uSph * Math.cos vSph)
+            val _ = if s <= ~halfPi + 1.0e~12 then failDomain "Krovak singular at antipode" else ()
             val d = Math.atan2 (Math.cos uSph * Math.sin vSph,
                                 Math.cos alphaQ * Math.cos uSph * Math.cos vSph - Math.sin alphaQ * Math.sin uSph)
             val theta = nCone * d
@@ -1312,7 +1456,12 @@ struct
           end
 
       | C.Equirectangular =>
-          (x0 + a * dlam * Math.cos phi1, y0 + a * (phi - phi0))
+          let
+            val c1 = Math.cos phi1
+            val _ = if Real.abs c1 < 1.0e~12 then failDomain "Equirectangular singular at polar standard parallel" else ()
+          in
+            (x0 + a * dlam * c1, y0 + a * (phi - phi0))
+          end
 
       | C.EqualEarth =>
           let
@@ -1389,7 +1538,9 @@ struct
                   in
                     if Real.abs d < 1.0e~13 then th' else iter (k - 1, th')
                   end
-            val th = iter (20, 0.5 * phi)
+            val th =
+              if Real.abs (Real.abs phi - halfPi) < 1.0e~13 then Real.copySign (halfPi, phi)
+              else iter (20, 0.5 * phi)
           in
             (x0 + a * (2.0 / Math.sqrt (pi * (4.0 + pi))) * dlam * (1.0 + Math.cos th),
              y0 + a * 2.0 * Math.sqrt (pi / (4.0 + pi)) * Math.sin th)
@@ -1492,13 +1643,36 @@ struct
               val cTh = Math.cos th
               val gCap = cTh / (sTh + cTh - 1.0)
               val pCap = gCap * (2.0 / sTh - 1.0)
-              val qCap = aCap * aCap + gCap
               val p2 = pCap * pCap
-              val a2 = aCap * aCap
-              val gMinusP2 = gCap - p2
-              val p2PlusA2 = p2 + a2
-              val xAbs = pi * a * (aCap * gMinusP2 + Math.sqrt (Real.max (0.0, a2 * gMinusP2 * gMinusP2 - p2PlusA2 * (gCap * gCap - p2)))) / p2PlusA2
-              val yAbs = pi * a * (pCap * qCap - aCap * Math.sqrt (Real.max (0.0, (a2 + 1.0) * p2PlusA2 - qCap * qCap))) / p2PlusA2
+              val u = p2 + 1.0 - 2.0 * gCap
+              val v = p2 - gCap * gCap
+              val (xAbs, yAbs) =
+                if aCap > 1.0 then
+                  let
+                    val invA = 1.0 / aCap
+                    val invA2 = invA * invA
+                    val rad = Math.sqrt (Real.max (0.0, u + v * invA2))
+                    val denom = 1.0 + p2 * invA2
+                    val pMinusRad = (2.0 * gCap - 1.0 - v * invA2) / (pCap + rad)
+                    val xa =
+                      if p2 >= gCap then pi * a * v * invA / (pCap * rad + (p2 - gCap))
+                      else pi * a * invA * ((gCap - p2) + pCap * rad) / denom
+                    val ya = pi * a * (pMinusRad + pCap * gCap * invA2) / denom
+                  in
+                    (xa, ya)
+                  end
+                else
+                  let
+                    val a2 = aCap * aCap
+                    val rad = Math.sqrt (Real.max (0.0, a2 * u + v))
+                    val denom = p2 + a2
+                    val xa =
+                      if p2 >= gCap then pi * a * v / (pCap * rad + aCap * (p2 - gCap))
+                      else pi * a * (aCap * (gCap - p2) + pCap * rad) / denom
+                    val ya = pi * a * (pCap * (a2 + gCap) - aCap * rad) / denom
+                  in
+                    (xa, ya)
+                  end
               val sx = if dlam < 0.0 then ~1.0 else 1.0
               val sy = if phi < 0.0 then ~1.0 else 1.0
             in
@@ -1572,8 +1746,8 @@ struct
             val vx = rG - rC * cosPc * Math.cos dlam
             val vy = ~rC * cosPc * Math.sin dlam
             val vz = rC * sinPc
-            (* Visibility check *)
-            val vis = rG * (rG - vx) - (vy * vy + (rEq * rEq / (rPol * rPol)) * vz * vz)
+            (* Exact ellipsoidal horizon visibility check: rG * sx - rEq^2 >= 0 *)
+            val vis = rG * (rG - vx) - rEq * rEq
             val _ = if vis < ~1.0e~9 then failDomain "Geostationary point outside Earth disk" else ()
             val sweepX = (#sweep params = SOME "x")
             val (ax, ay) =
@@ -1618,6 +1792,7 @@ struct
   and inverseProj (ell, method, params : C.proj_params) (x, y) =
     let
       val _ = checkFinite2 (x, y, "non-finite projected coordinates")
+      val _ = checkParams params
       val {a, b, f, e, e2, ep2} = ellipConsts ell
       val _ = (b, f, ep2)
       val phi0 = #lat0Deg params * degToRad
@@ -1652,6 +1827,7 @@ struct
       | C.Mercator =>
           let
             val k = if Real.abs (#lat1Deg params) > 1.0e~12 then mfn (e2, phi1) else k0
+            val _ = if Real.abs k < 1.0e~12 then failDomain "Mercator singular at polar standard parallel" else ()
             val lam = lam0 + dx / (a * k)
             val phi = invIsometricLat (e, dy / (a * k))
           in
@@ -1662,9 +1838,13 @@ struct
           let
             val p1 = if Real.== (phi1, 0.0) andalso Real.== (phi2, 0.0) then phi0 else phi1
             val p2 = if Real.== (phi2, 0.0) then p1 else phi2
+            val _ =
+              if Real.abs (Real.abs p1 - halfPi) < 1.0e~10
+                 orelse Real.abs (Real.abs p2 - halfPi) < 1.0e~10
+              then failDomain "LCC singular at polar standard parallel"
+              else ()
             val m1 = mfn (e2, p1)
             val t1 = tsfn (e, p1)
-            val t0 = tsfn (e, phi0)
             val n =
               if Real.abs (p1 - p2) < 1.0e~11 then Math.sin p1
               else
@@ -1673,11 +1853,28 @@ struct
                 end
           in
             if Real.abs n < 1.0e~10 then
-              inverseProj (ell, C.Mercator, params) (x, y)
+              if Real.abs (#lat0Deg params) > 89.999999 then
+                failDomain "LCC cylindrical limit singular near poles"
+              else
+                let
+                  val k = m1 * k0
+                  val psi0 = if Real.abs phi0 < 1.0e~15 then 0.0 else isometricLat (e, phi0)
+                  val lam = lam0 + dx / (a * k)
+                  val phi = invIsometricLat (e, dy / (a * k) + psi0)
+                in
+                  outDeg (lam, phi)
+                end
             else
               let
+                val _ =
+                  if (n > 0.0 andalso phi0 < ~halfPi + 1.0e~10)
+                     orelse (n < 0.0 andalso phi0 > halfPi - 1.0e~10)
+                  then failDomain "LCC origin at opposite pole"
+                  else ()
                 val fFac = (m1 * k0) / (n * Math.pow (t1, n))
-                val rho0 = if Real.abs (Real.abs phi0 - halfPi) < 1.0e~12 then 0.0
+                val t0 = if Real.abs (Real.abs phi0 - halfPi) < 1.0e~12 then 0.0
+                         else tsfn (e, phi0)
+                val rho0 = if Real.== (t0, 0.0) then 0.0
                            else a * fFac * Math.pow (t0, n)
                 val yd = rho0 - dy
                 val sgn = if n < 0.0 then ~1.0 else 1.0
@@ -1712,7 +1909,14 @@ struct
                 end
           in
             if Real.abs n < 1.0e~10 then
-              inverseProj (ell, C.CylindricalEqualArea, params) (x, y)
+              if Real.abs m1 < 1.0e~12 then failDomain "AlbersEqualArea singular standard parallels"
+              else
+                let
+                  val q = q0 + 2.0 * dy * m1 / a
+                  val _ = if Real.abs q > Real.abs qp + 1.0e~9 then failDomain "Albers inverse out of domain" else ()
+                in
+                  outDeg (lam0 + dx / (a * m1), invQfn (e, e2, clamp (~qp, qp, q)))
+                end
             else
               let
                 val cCap = m1 * m1 + n * q1
@@ -1766,7 +1970,7 @@ struct
             if Real.abs rho < 1.0e~12 then outDeg (lam0, phi0)
             else
               let
-                val chi0 = 2.0 * Math.atan (tsfn (e, ~phi0)) - halfPi
+                val chi0 = conformalLat (e, phi0)
                 val cosChi0 = Math.cos chi0
                 val sinChi0 = Math.sin chi0
                 val m0 = mfn (e2, phi0)
@@ -1778,13 +1982,31 @@ struct
                 val sinChi = cosCe * sinChi0 + (dy * sinCe * cosChi0 / rho)
                 val chi = safeAsin sinChi
                 val lam = lam0 + Math.atan2 (dx * sinCe, rho * cosChi0 * cosCe - dy * sinChi0 * sinCe)
-                val phi = invTsfn (e, Math.tan (0.25 * pi - 0.5 * chi))
+                val phi = invConformalLat (e, chi)
               in
                 outDeg (lam, phi)
               end
           end
 
       | C.ObliqueStereographic =>
+          if Real.abs (Real.abs phi0 - halfPi) < 1.0e~10 then
+            inverseProj (ell, C.PolarStereographic, {
+              lat0Deg = #lat0Deg params,
+              lon0Deg = #lon0Deg params,
+              lat1Deg = 0.0,
+              lat2Deg = 0.0,
+              k0 = #k0 params,
+              x0 = #x0 params,
+              y0 = #y0 params,
+              aziDeg = #aziDeg params,
+              rectifiedGridAngleDeg = #rectifiedGridAngleDeg params,
+              heightMeters = #heightMeters params,
+              south = phi0 < 0.0,
+              zone = #zone params,
+              noUoff = #noUoff params,
+              sweep = #sweep params
+            }) (x, y)
+          else
           let
             val rho = Sp.hypot (dx, dy)
           in
@@ -1804,11 +2026,17 @@ struct
                 val sinI = Math.sin i
                 val cosI = Math.cos i
                 val sinChi = cosI * sinChi0 + (dy * sinI * cosChi0 / rho)
-                val chi = safeAsin sinChi
                 val bigLam = Math.atan2 (dx * sinI, rho * cosChi0 * cosI - dy * sinChi0 * sinI)
                 val lam = lam0 + bigLam / n
-                val psiTarget = (Math.ln ((1.0 + sinChi) / (1.0 - sinChi)) - Math.ln cFac) / (2.0 * n)
-                val phi = invIsometricLat (e, psiTarget)
+                val phi =
+                  if Real.abs sinChi >= 1.0 - 1.0e~14 then
+                    Real.copySign (halfPi, sinChi)
+                  else
+                    let
+                      val psiTarget = (Math.ln ((1.0 + sinChi) / (1.0 - sinChi)) - Math.ln cFac) / (2.0 * n)
+                    in
+                      invIsometricLat (e, psiTarget)
+                    end
               in
                 outDeg (lam, phi)
               end
@@ -1844,6 +2072,7 @@ struct
       | C.CylindricalEqualArea =>
           let
             val k = mfn (e2, phi1)
+            val _ = if Real.abs k < 1.0e~12 then failDomain "CylindricalEqualArea singular at polar standard parallel" else ()
             val q = 2.0 * dy * k / a
             val _ = if Real.abs q > Real.abs qp + 1.0e~9 then failDomain "CEA inverse |y| out of bounds" else ()
           in
@@ -1870,6 +2099,10 @@ struct
 
       | C.ObliqueMercator =>
           let
+            val _ =
+              if Real.abs (Real.abs phi0 - halfPi) < 1.0e~10
+              then failDomain "ObliqueMercator singular at polar origin"
+              else ()
             val azi = #aziDeg params * degToRad
             val gamma = (if Real.== (#rectifiedGridAngleDeg params, 0.0) andalso not (Real.== (#aziDeg params, 0.0))
                          then #aziDeg params else #rectifiedGridAngleDeg params) * degToRad
@@ -1884,7 +2117,7 @@ struct
             val eCap = fCap * Math.pow (t0, bCap)
             val gCap = 0.5 * (fCap - 1.0 / fCap)
             val gamma0 = safeAsin (Math.sin azi / dCap)
-            val lamC = lam0 - safeAsin (gCap * Math.tan gamma0) / bCap
+            val lamC = lam0 - (if Real.abs gCap < 1.0e~15 then 0.0 else safeAsin (gCap * Math.tan gamma0) / bCap)
             val uC =
               if #noUoff params then 0.0
               else (aCap / bCap) * Math.atan2 (Math.sqrt (d2 - 1.0), Math.cos azi) * (if phi0 < 0.0 then ~1.0 else 1.0)
@@ -1909,6 +2142,10 @@ struct
 
       | C.SwissObliqueMercator =>
           let
+            val _ =
+              if Real.abs (Real.abs phi0 - halfPi) < 1.0e~10
+              then failDomain "SwissObliqueMercator singular at polar origin"
+              else ()
             val sinPhi0 = Math.sin phi0
             val cosPhi0 = Math.cos phi0
             val c = Math.sqrt (1.0 + e2 * Math.pow (cosPhi0, 4.0) / (1.0 - e2))
@@ -1922,9 +2159,16 @@ struct
             val lAngle = Math.atan2 (Math.cos bBar * Math.sin lBar,
                                      Math.cos phiC * Math.cos bBar * Math.cos lBar - Math.sin phiC * Math.sin bBar)
             val lam = lam0 + lAngle / c
-            val sVal = Math.ln (Math.tan (0.25 * pi + 0.5 * bAngle))
-            val psi = (sVal - alpha) / c
-            val phi = invIsometricLat (e, psi)
+            val phi =
+              if Real.abs (Real.abs bAngle - halfPi) < 1.0e~12 then
+                Real.copySign (halfPi, bAngle)
+              else
+                let
+                  val sVal = Math.ln (Math.tan (0.25 * pi + 0.5 * bAngle))
+                  val psi = (sVal - alpha) / c
+                in
+                  invIsometricLat (e, psi)
+                end
           in
             outDeg (lam, phi)
           end
@@ -1943,7 +2187,9 @@ struct
             val d2 = d1 * d1
             val t1 = tanP1 * tanP1
             val phi = phi1p - (nu1 * tanP1 / rho1) * (0.5 * d2 - (1.0 + 3.0 * t1) * d2 * d2 / 24.0)
-            val lam = lam0 + (d1 - t1 * d2 * d1 / 3.0 + (1.0 + 3.0 * t1) * t1 * d2 * d2 * d1 / 15.0) / cosP1
+            val lam =
+              if Real.abs cosP1 < 1.0e~12 then lam0
+              else lam0 + (d1 - t1 * d2 * d1 / 3.0 + (1.0 + 3.0 * t1) * t1 * d2 * d2 * d1 / 15.0) / cosP1
           in
             outDeg (lam, phi)
           end
@@ -1952,8 +2198,11 @@ struct
           let
             val m0 = meridionalArc (ell, phi0)
             val mTarget = m0 + dy
+            val mMax = meridionalArc (ell, halfPi)
           in
             if Real.abs mTarget < 1.0e~10 then outDeg (lam0 + dx / a, 0.0)
+            else if Real.abs dx < 1.0e~10 andalso Real.abs (Real.abs mTarget - mMax) < 1.0e~8 then
+              outDeg (lam0, Real.copySign (halfPi, mTarget))
             else
               let
                 val bSq = (dx * dx + mTarget * mTarget) / (a * a)
@@ -1973,14 +2222,30 @@ struct
                         val qTerm = ma2 - 2.0 * bVal * ma + bSq
                         val num = (ma - bVal) + 0.5 * cVal * qTerm
                         val den = mp * (1.0 + cVal * (ma - bVal)) + 0.5 * dCdPhi * qTerm
-                        val dphi = num / den
-                        val phi' = clamp (~halfPi + 1.0e~9, halfPi - 1.0e~9, phi - dphi)
                       in
-                        if Real.abs dphi < 1.0e~13 then phi' else iter (k - 1, phi')
+                        if Real.abs den < 1.0e~15 then phi
+                        else
+                          let
+                            val dphi = num / den
+                            val phi' = clamp (~halfPi + 1.0e~9, halfPi - 1.0e~9, phi - dphi)
+                          in
+                            if Real.abs dphi < 1.0e~13 then phi' else iter (k - 1, phi')
+                          end
                       end
                 val phi = iter (20, clamp (~1.4, 1.4, bVal))
-                val sp = Math.sin phi
-                val dlam = safeAsin (dx * Math.sqrt (1.0 - e2 * sp * sp) * Math.tan phi / a) / sp
+                val dlam =
+                  if Real.abs phi < 1.0e~10 then dx / a
+                  else
+                    let
+                      val sp = Math.sin phi
+                      val nu = a / Math.sqrt (1.0 - e2 * sp * sp)
+                      val cotP = Math.cos phi / sp
+                      val mPhi = meridionalArc (ell, phi)
+                      val sgn = if phi < 0.0 then ~1.0 else 1.0
+                      val eAng = Math.atan2 (sgn * dx, sgn * (nu * cotP - (mTarget - mPhi)))
+                    in
+                      eAng / sp
+                    end
               in
                 outDeg (lam0 + dlam, phi)
               end
@@ -2021,6 +2286,10 @@ struct
       | C.Krovak =>
           let
             val p0 = if Real.== (phi0, 0.0) then 49.5 * degToRad else phi0
+            val _ =
+              if Real.abs (Real.abs p0 - halfPi) < 1.0e~10
+              then failDomain "Krovak singular at polar origin"
+              else ()
             val l0 = if Real.== (lam0, 0.0) then 24.83333333333333 * degToRad else lam0
             val sinP0 = Math.sin p0
             val cosP0 = Math.cos p0
@@ -2046,8 +2315,15 @@ struct
                 val vSph = Math.atan2 (Math.cos s * Math.sin d,
                                        Math.cos alphaQ * Math.cos s * Math.cos d + Math.sin alphaQ * Math.sin s)
                 val lam = l0 - vSph / bigB
-                val tTarget = Math.pow (Math.tan (0.25 * pi + 0.5 * uSph) / kFac, 1.0 / bigB)
-                val phi = invTsfn (e, 1.0 / tTarget)
+                val phi =
+                  if Real.abs (Real.abs uSph - halfPi) < 1.0e~12 then
+                    Real.copySign (halfPi, uSph)
+                  else
+                    let
+                      val tTarget = Math.pow (Math.tan (0.25 * pi + 0.5 * uSph) / kFac, 1.0 / bigB)
+                    in
+                      invTsfn (e, 1.0 / tTarget)
+                    end
               in
                 outDeg (lam, phi)
               end
@@ -2067,7 +2343,14 @@ struct
           end
 
       | C.Equirectangular =>
-          outDeg (lam0 + dx / (a * Math.cos phi1), phi0 + dy / a)
+          let
+            val c1 = Math.cos phi1
+            val _ = if Real.abs c1 < 1.0e~12 then failDomain "Equirectangular singular at polar standard parallel" else ()
+            val phi = phi0 + dy / a
+            val _ = if Real.abs phi > halfPi + 1.0e~9 then failDomain "Equirectangular inverse |y| out of bounds" else ()
+          in
+            outDeg (lam0 + dx / (a * c1), clamp (~halfPi, halfPi, phi))
+          end
 
       | C.EqualEarth =>
           let
@@ -2076,7 +2359,7 @@ struct
             val a3 = 0.000893
             val a4 = 0.003796
             val yNorm = dy / rq
-            val _ = if Real.abs yNorm > 1.32 then failDomain "EqualEarth inverse |y| out of bounds" else ()
+            val _ = if Real.abs yNorm > 1.3173627591574131 + 1.0e~9 then failDomain "EqualEarth inverse |y| out of bounds" else ()
             fun iter (0, th) = th
               | iter (k, th) =
                   let
@@ -2107,7 +2390,7 @@ struct
       | C.NaturalEarth =>
           let
             val yNorm = dy / a
-            val _ = if Real.abs yNorm > 1.43 then failDomain "NaturalEarth inverse |y| out of bounds" else ()
+            val _ = if Real.abs yNorm > 1.4223905067305960 + 1.0e~9 then failDomain "NaturalEarth inverse |y| out of bounds" else ()
             fun iter (0, phi) = phi
               | iter (k, phi) =
                   let
@@ -2144,10 +2427,15 @@ struct
               | iter (k, deg) =
                   let
                     val (yv, dyv) = robYAndDeriv deg
-                    val d = (yv - yTarget) / dyv
-                    val deg' = clamp (0.0, 90.0, deg - d)
                   in
-                    if Real.abs d < 1.0e~12 then deg' else iter (k - 1, deg')
+                    if Real.abs dyv < 1.0e~14 then deg
+                    else
+                      let
+                        val d = (yv - yTarget) / dyv
+                        val deg' = clamp (0.0, 90.0, deg - d)
+                      in
+                        if Real.abs d < 1.0e~12 then deg' else iter (k - 1, deg')
+                      end
                   end
             val degAbs = iter (15, clamp (0.0, 90.0, yTarget * 90.0))
             val rx = robXOf degAbs
@@ -2165,6 +2453,7 @@ struct
             val yt = dy / a
             val (dlam, phi) = newton2dInverse (fn (l, p) => wintriFwdSphere (p1, l, p),
               xt, yt, clamp (~pi, pi, xt / (0.5 * (Math.cos p1 + 1.0))), clamp (~halfPi, halfPi, yt))
+            val _ = if Real.abs dlam > pi + 1.0e~6 then failDomain "WinkelTripel inverse outside map" else ()
           in
             outDeg (lam0 + dlam, phi)
           end
@@ -2234,6 +2523,7 @@ struct
             val _ = if Real.abs sinP > 1.0 + 1.0e~9 then failDomain "WagnerVII inverse latitude out of bounds" else ()
             val phi = safeAsin (clamp (~1.0, 1.0, sinP))
             val dlam = 3.0 * Math.atan2 (u / dFac, c)
+            val _ = if Real.abs dlam > pi + 1.0e~7 then failDomain "WagnerVII inverse |x| out of bounds" else ()
           in
             outDeg (lam0 + dlam, phi)
           end
@@ -2243,7 +2533,7 @@ struct
             val xx = dx / (4.0 * a)
             val yy = dy / (2.0 * a)
             val z2 = 1.0 - xx * xx - yy * yy
-            val _ = if z2 < ~1.0e~12 then failDomain "Hammer inverse outside ellipse" else ()
+            val _ = if z2 < 0.5 - 1.0e~9 then failDomain "Hammer inverse outside ellipse" else ()
             val z = Math.sqrt (Real.max (0.0, z2))
             val lam = lam0 + 2.0 * Math.atan2 (z * dx, 2.0 * a * (2.0 * z2 - 1.0))
             val phi = safeAsin (z * dy / a)
@@ -2259,6 +2549,7 @@ struct
                     then failDomain "Aitoff inverse outside ellipse" else ()
             val (dlam, phi) = newton2dInverse (aitoffFwdSphere, xt, yt,
               clamp (~pi, pi, xt), clamp (~halfPi, halfPi, yt))
+            val _ = if Real.abs dlam > pi + 1.0e~6 then failDomain "Aitoff inverse outside map" else ()
           in
             outDeg (lam0 + dlam, phi)
           end
@@ -2321,10 +2612,14 @@ struct
                 val c3 = ~2.0 * c1 + 1.0 + 2.0 * y2 + r2 * r2
                 val d = y2 / c3 + (2.0 * c2 * c2 * c2 / (c3 * c3 * c3) - 9.0 * c1 * c2 / (c3 * c3)) / 27.0
                 val a1 = (c1 - c2 * c2 / (3.0 * c3)) / c3
-                val m1 = 2.0 * Math.sqrt (~a1 / 3.0)
+                val m1 = 2.0 * Math.sqrt (Real.max (0.0, ~a1 / 3.0))
                 val th1 = (1.0 / 3.0) * safeAcos (3.0 * d / (a1 * m1))
                 val phi = Real.copySign (pi * (~m1 * Math.cos (th1 + pi / 3.0) - c2 / (3.0 * c3)), yN)
-                val dlam = pi * (r2 - 1.0 + Math.sqrt (Real.max (0.0, 1.0 + 2.0 * (x2 - y2) + r2 * r2))) / (2.0 * xN)
+                val oneMinusR2 = 1.0 - r2
+                val root = Sp.hypot (oneMinusR2, 2.0 * xN)
+                val dlam =
+                  if oneMinusR2 >= 0.0 then pi * (2.0 * xN) / (oneMinusR2 + root)
+                  else pi * (r2 - 1.0 + root) / (2.0 * xN)
               in
                 outDeg (lam0 + dlam, phi)
               end
@@ -2396,15 +2691,12 @@ struct
               let
                 val rMax = a * Math.sqrt ((pVal - 1.0) / (pVal + 1.0))
                 val _ = if rho > rMax + 1.0e~5 then failDomain "VerticalPerspective outside disk" else ()
-                val sinOmega = (rho / (a * (pVal - 1.0))) *
-                               Math.sqrt (Real.max (0.0, 1.0 - (rho * rho * (pVal + 1.0)) / (a * a * (pVal - 1.0))))
                 (* Exact spherical ray intersection *)
                 val u = pVal - 1.0
                 val r2 = (rho / a) * (rho / a)
                 val disc = u * u - r2 * (pVal * pVal - 1.0)
                 val _ = if disc < ~1.0e~9 then failDomain "VerticalPerspective outside horizon" else ()
                 val k = (pVal * r2 + u * Math.sqrt (Real.max (0.0, disc))) / (u * u + r2)
-                val _ = ignore sinOmega
                 val cosC = clamp (~1.0, 1.0, k)
                 val sinC = Math.sqrt (Real.max (0.0, 1.0 - cosC * cosC))
                 val s0 = Math.sin phi0
@@ -2424,21 +2716,17 @@ struct
             val rG = rEq + h
             val ax = ~(dx / h)
             val ay = ~(dy / h)
+            val _ =
+              if Real.abs ax >= halfPi orelse Real.abs ay >= halfPi
+              then failDomain "Geostationary ray outside forward hemisphere"
+              else ()
             val sweepX = (#sweep params = SOME "x")
-            val (vx0, vy0, vz0) =
-              if sweepX then
-                (1.0, Math.tan ax, ~(Math.tan ay * Math.sqrt (1.0 + Math.tan ax * Math.tan ax)))
-              else
-                let val sy = Math.sin ay val cy = Math.cos ay in
-                  (cy * Math.cos ax, Math.tan ax, ~(sy * Math.cos ax))
-                end
             (* Ray: (rG - t*vx, t*vy, t*vz) intersecting (x/a)^2 + (y/a)^2 + (z/b)^2 = 1 *)
             val (vx, vy, vz) =
               if sweepX then
                 (Math.cos ay * Math.cos ax, Math.cos ay * Math.sin ax, ~(Math.sin ay))
               else
                 (Math.cos ax * Math.cos ay, Math.sin ax, ~(Math.cos ax * Math.sin ay))
-            val _ = ignore (vx0, vy0, vz0)
             val ratio2 = (rEq * rEq) / (rPol * rPol)
             val qa = vx * vx + vy * vy + ratio2 * vz * vz
             val qb = ~2.0 * rG * vx
@@ -2446,6 +2734,7 @@ struct
             val det = qb * qb - 4.0 * qa * qc
             val _ = if det < 0.0 then failDomain "Geostationary ray misses Earth" else ()
             val sn = (~qb - Math.sqrt det) / (2.0 * qa)
+            val _ = if sn <= 0.0 then failDomain "Geostationary ray misses Earth" else ()
             val s1 = rG - sn * vx
             val s2 = ~(sn * vy)
             val s3 = sn * vz
@@ -2628,6 +2917,7 @@ struct
       val ry = ryArcSec * arcsecToRad
       val rz = rzArcSec * arcsecToRad
       val sc = 1.0 + dsPpm * 1.0e~6
+      val _ = if Real.abs sc < 1.0e~12 then failDatum "degenerate Helmert scale factor" else ()
       val ux = (xp - dx) / sc
       val uy = (yp - dy) / sc
       val uz = (zp - dz) / sc
@@ -2665,7 +2955,9 @@ struct
           (~dx * sinP * cosL - dy * sinP * sinL + dz * cosP +
            da * (rn * e2 * sinP * cosP) / a +
            df * (rm / (1.0 - f) + rn * (1.0 - f)) * sinP * cosP) / (rm + h)
-      val dLam = (~dx * sinL + dy * cosL) / ((if abridged then rn else rn + h) * cosP)
+      val dLam =
+        if Real.abs cosP < 1.0e~12 then 0.0
+        else (~dx * sinL + dy * cosL) / ((if abridged then rn else rn + h) * cosP)
       val dH =
         if abridged then
           dx * cosP * cosL + dy * cosP * sinL + dz * sinP + (a * df + f * da) * sinP * sinP - da
@@ -2746,7 +3038,7 @@ struct
                     NONE => failDatum ("coordinate outside shift grid bounds during inverse: " ^ #name (shiftGridInfo grid))
                   | SOME (dLonSec, dLatSec) =>
                       let
-                        val errLon = (lon + dLonSec / 3600.0) - lonTarget
+                        val errLon = wrapLonDeg ((lon + dLonSec / 3600.0) - lonTarget)
                         val errLat = (lat + dLatSec / 3600.0) - latTarget
                         val lon' = wrapLonDeg (lon - errLon)
                         val lat' = clamp (~90.0, 90.0, lat - errLat)
@@ -2793,6 +3085,15 @@ struct
         andalso Real.abs (#dz a - #dz b) < 1.0e~9 andalso Real.abs (#rx a - #rx b) < 1.0e~9
         andalso Real.abs (#ry a - #ry b) < 1.0e~9 andalso Real.abs (#rz a - #rz b) < 1.0e~9
         andalso Real.abs (#ds a - #ds b) < 1.0e~9
+    | (C.Helmert14 a, C.Helmert14 b) =>
+        Real.abs (#dx a - #dx b) < 1.0e~9 andalso Real.abs (#dy a - #dy b) < 1.0e~9
+        andalso Real.abs (#dz a - #dz b) < 1.0e~9 andalso Real.abs (#rx a - #rx b) < 1.0e~9
+        andalso Real.abs (#ry a - #ry b) < 1.0e~9 andalso Real.abs (#rz a - #rz b) < 1.0e~9
+        andalso Real.abs (#ds a - #ds b) < 1.0e~9 andalso Real.abs (#ddx a - #ddx b) < 1.0e~9
+        andalso Real.abs (#ddy a - #ddy b) < 1.0e~9 andalso Real.abs (#ddz a - #ddz b) < 1.0e~9
+        andalso Real.abs (#drx a - #drx b) < 1.0e~9 andalso Real.abs (#dry a - #dry b) < 1.0e~9
+        andalso Real.abs (#drz a - #drz b) < 1.0e~9 andalso Real.abs (#dds a - #dds b) < 1.0e~9
+        andalso Real.abs (#epochYear a - #epochYear b) < 1.0e~9
     | (C.GridShift g1, C.GridShift g2) => g1 = g2
     | _ => false
 
@@ -2981,8 +3282,8 @@ struct
 
   (* ---- Geometry transformation with optional adaptive segment densification ---- *)
 
-  fun densifySeg (tr, tol, maxSub, a : G.coord, b : G.coord, pa : G.coord, pb : G.coord, depth, acc) =
-    if depth >= maxSub then pb :: acc
+  fun densifySeg (tr, tol, maxSub, bumpCoord, a : G.coord, b : G.coord, pa : G.coord, pb : G.coord, depth, acc) =
+    if depth >= maxSub then (bumpCoord (); pb :: acc)
     else
       let
         fun midOpt (NONE, _) = NONE
@@ -2999,36 +3300,36 @@ struct
         val chordY = 0.5 * (#y pa + #y pb)
         val err = Sp.hypot (#x midProj - chordX, #y midProj - chordY)
       in
-        if err <= tol then pb :: acc
+        if err <= tol then (bumpCoord (); pb :: acc)
         else
           let
-            val acc1 = densifySeg (tr, tol, maxSub, a, midSrc, pa, midProj, depth + 1, acc)
+            val acc1 = densifySeg (tr, tol, maxSub, bumpCoord, a, midSrc, pa, midProj, depth + 1, acc)
           in
-            densifySeg (tr, tol, maxSub, midSrc, b, midProj, pb, depth + 1, acc1)
+            densifySeg (tr, tol, maxSub, bumpCoord, midSrc, b, midProj, pb, depth + 1, acc1)
           end
       end
 
-  fun transformSeq (tr, tolOpt, maxSub, cs : G.coord vector) =
+  fun transformSeq (tr, tolOpt, maxSub, bumpCoord, cs : G.coord vector) =
     let
       val n = Vector.length cs
     in
       case tolOpt of
         NONE => Vector.map (transformCoord tr) cs
       | SOME tol =>
-          if n <= 1 then Vector.map (transformCoord tr) cs
+          if n = 0 then cs
+          else if n = 1 then
+            (bumpCoord (); Vector.map (transformCoord tr) cs)
           else
             let
               val p0 = transformCoord tr (Vector.sub (cs, 0))
+              val () = bumpCoord ()
               fun loop (i, prevSrc, prevDst, acc) =
                 if i >= n then Vector.fromList (List.rev acc)
                 else
                   let
                     val curSrc = Vector.sub (cs, i)
                     val curDst = transformCoord tr curSrc
-                    val acc' = densifySeg (tr, tol, maxSub, prevSrc, curSrc, prevDst, curDst, 0, acc)
-                    val _ = if List.length acc' > #maxCoords L.defaults
-                            then E.fail (E.LimitExceeded, "densified geometry exceeds maxCoords")
-                            else ()
+                    val acc' = densifySeg (tr, tol, maxSub, bumpCoord, prevSrc, curSrc, prevDst, curDst, 0, acc)
                   in
                     loop (i + 1, curSrc, curDst, acc')
                   end
@@ -3039,24 +3340,38 @@ struct
 
   fun transformGeomWith {densifyMaxErrorMeters, maxSubdivisions} tr (g : G.t) : G.t =
     let
+      val () =
+        case densifyMaxErrorMeters of
+          NONE => ()
+        | SOME tol =>
+            if not (Real.isFinite tol) orelse tol <= 0.0 then
+              E.failDetail (E.InvalidInput, "densifyMaxErrorMeters must be finite and positive", Real.toString tol)
+            else ()
       val maxSub = Int.max (0, Int.min (12, maxSubdivisions))
+      val coordCount = ref 0
+      val coordCap = #maxCoords L.defaults
+      fun bumpCoord () =
+        let val cur = !coordCount in
+          if cur >= coordCap then E.fail (E.LimitExceeded, "densified geometry exceeds maxCoords")
+          else coordCount := cur + 1
+        end
       val targetSrid =
         case targetCrs tr of
           SOME tc => C.epsgCode tc
         | NONE => #srid g
       fun xfPoly {exterior, holes} = {
-        exterior = transformSeq (tr, densifyMaxErrorMeters, maxSub, exterior),
-        holes = Vector.map (fn r => transformSeq (tr, densifyMaxErrorMeters, maxSub, r)) holes
+        exterior = transformSeq (tr, densifyMaxErrorMeters, maxSub, bumpCoord, exterior),
+        holes = Vector.map (fn r => transformSeq (tr, densifyMaxErrorMeters, maxSub, bumpCoord, r)) holes
       }
       fun xfPayload gm =
         case gm of
           G.Point NONE => G.Point NONE
         | G.Point (SOME c) => G.Point (SOME (transformCoord tr c))
-        | G.LineString cs => G.LineString (transformSeq (tr, densifyMaxErrorMeters, maxSub, cs))
+        | G.LineString cs => G.LineString (transformSeq (tr, densifyMaxErrorMeters, maxSub, bumpCoord, cs))
         | G.Polygon NONE => G.Polygon NONE
         | G.Polygon (SOME p) => G.Polygon (SOME (xfPoly p))
         | G.MultiPoint cs => G.MultiPoint (Vector.map (transformCoord tr) cs)
-        | G.MultiLineString ls => G.MultiLineString (Vector.map (fn l => transformSeq (tr, densifyMaxErrorMeters, maxSub, l)) ls)
+        | G.MultiLineString ls => G.MultiLineString (Vector.map (fn l => transformSeq (tr, densifyMaxErrorMeters, maxSub, bumpCoord, l)) ls)
         | G.MultiPolygon ps => G.MultiPolygon (Vector.map xfPoly ps)
         | G.GeometryCollection gs => G.GeometryCollection (Vector.map xfPayload gs)
     in
@@ -3067,6 +3382,39 @@ struct
     transformGeomWith {densifyMaxErrorMeters = NONE, maxSubdivisions = 0} tr g
 
   (* ---- Differential distortion metrics (Snyder Ch. 4) ---- *)
+
+  fun partialDerivs (ell, method, params : C.proj_params, lonBase, latClamped, dDeg) =
+    let
+      val dRad = dDeg * degToRad
+      val (x0, y0) = forward (ell, method, params) (lonBase, latClamped)
+      fun tryFwd pt =
+        SOME (forward (ell, method, params) pt)
+        handle E.GisError {code = E.ProjectionDomain, ...} => NONE
+      val dLonRel = wrapLonDeg (lonBase - #lon0Deg params)
+      val (dxDl, dyDl) =
+        if dLonRel > 180.0 - 2.0 * dDeg then
+          let val (xL1, yL1) = forward (ell, method, params) (lonBase - dDeg, latClamped) in
+            ((x0 - xL1) / dRad, (y0 - yL1) / dRad)
+          end
+        else if dLonRel < ~180.0 + 2.0 * dDeg then
+          let val (xL2, yL2) = forward (ell, method, params) (lonBase + dDeg, latClamped) in
+            ((xL2 - x0) / dRad, (yL2 - y0) / dRad)
+          end
+        else
+          case (tryFwd (lonBase - dDeg, latClamped), tryFwd (lonBase + dDeg, latClamped)) of
+            (SOME (xL1, yL1), SOME (xL2, yL2)) => ((xL2 - xL1) / (2.0 * dRad), (yL2 - yL1) / (2.0 * dRad))
+          | (SOME (xL1, yL1), NONE) => ((x0 - xL1) / dRad, (y0 - yL1) / dRad)
+          | (NONE, SOME (xL2, yL2)) => ((xL2 - x0) / dRad, (yL2 - y0) / dRad)
+          | (NONE, NONE) => failDomain "scaleFactors cannot differentiate longitude at domain boundary"
+      val (dxDp, dyDp) =
+        case (tryFwd (lonBase, latClamped - dDeg), tryFwd (lonBase, latClamped + dDeg)) of
+          (SOME (xP1, yP1), SOME (xP2, yP2)) => ((xP2 - xP1) / (2.0 * dRad), (yP2 - yP1) / (2.0 * dRad))
+        | (SOME (xP1, yP1), NONE) => ((x0 - xP1) / dRad, (y0 - yP1) / dRad)
+        | (NONE, SOME (xP2, yP2)) => ((xP2 - x0) / dRad, (yP2 - y0) / dRad)
+        | (NONE, NONE) => failDomain "scaleFactors cannot differentiate latitude at domain boundary"
+    in
+      (dxDl, dyDl, dxDp, dyDp)
+    end
 
   fun scaleFactors crs (lonDeg, latDeg) =
     let
@@ -3092,16 +3440,8 @@ struct
             val mRad = a * (1.0 - e2) / (w2 * Math.sqrt w2)
             val rPar = a * cosP / Math.sqrt w2
             val dDeg = 1.0e~5
-            val dRad = dDeg * degToRad
             val lon0Shift = #lonDeg (#primeMeridian baseCrs)
-            val (xL1, yL1) = forward (ell, method, params) (lonDeg - lon0Shift - dDeg, latClamped)
-            val (xL2, yL2) = forward (ell, method, params) (lonDeg - lon0Shift + dDeg, latClamped)
-            val (xP1, yP1) = forward (ell, method, params) (lonDeg - lon0Shift, latClamped - dDeg)
-            val (xP2, yP2) = forward (ell, method, params) (lonDeg - lon0Shift, latClamped + dDeg)
-            val dxDl = (xL2 - xL1) / (2.0 * dRad)
-            val dyDl = (yL2 - yL1) / (2.0 * dRad)
-            val dxDp = (xP2 - xP1) / (2.0 * dRad)
-            val dyDp = (yP2 - yP1) / (2.0 * dRad)
+            val (dxDl, dyDl, dxDp, dyDp) = partialDerivs (ell, method, params, lonDeg - lon0Shift, latClamped, dDeg)
             val h = Sp.hypot (dxDp, dyDp) / mRad
             val k = Sp.hypot (dxDl, dyDl) / rPar
             val s = Real.abs (dxDl * dyDp - dxDp * dyDl) / (mRad * rPar)
@@ -3143,17 +3483,13 @@ struct
             val mRad = a * (1.0 - e2) / (w2 * Math.sqrt w2)
             val rPar = a * cosP / Math.sqrt w2
             val dDeg = 1.0e~5
-            val dRad = dDeg * degToRad
             val lon0Shift = #lonDeg (#primeMeridian baseCrs)
-            val (xL1, yL1) = forward (ell, method, params) (lonDeg - lon0Shift - dDeg, latClamped)
-            val (xL2, yL2) = forward (ell, method, params) (lonDeg - lon0Shift + dDeg, latClamped)
-            val (xP1, yP1) = forward (ell, method, params) (lonDeg - lon0Shift, latClamped - dDeg)
-            val (xP2, yP2) = forward (ell, method, params) (lonDeg - lon0Shift, latClamped + dDeg)
+            val (dxDl, dyDl, dxDp, dyDp) = partialDerivs (ell, method, params, lonDeg - lon0Shift, latClamped, dDeg)
             (* Normalized Jacobian J in local tangent-plane metres *)
-            val j11 = (xL2 - xL1) / (2.0 * dRad * rPar)
-            val j21 = (yL2 - yL1) / (2.0 * dRad * rPar)
-            val j12 = (xP2 - xP1) / (2.0 * dRad * mRad)
-            val j22 = (yP2 - yP1) / (2.0 * dRad * mRad)
+            val j11 = dxDl / rPar
+            val j21 = dyDl / rPar
+            val j12 = dxDp / mRad
+            val j22 = dyDp / mRad
             (* B = J J^T = [[b11, b12], [b12, b22]] *)
             val b11 = j11 * j11 + j12 * j12
             val b22 = j21 * j21 + j22 * j22

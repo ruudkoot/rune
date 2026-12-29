@@ -32,6 +32,9 @@ struct
     f ()
     handle AstroError.Error e => Expect.fail (AstroError.format e)
 
+  fun isAstroErr expectedCode (AstroError.Error {code, ...}) = (code = expectedCode)
+    | isAstroErr _ _ = false
+
   fun colSpec (name, ct, rep, tnull) : FitsTable.column_spec = {
     name = name,
     colType = ct,
@@ -376,7 +379,64 @@ struct
       check ("buildEpsf, evalEpsf, fitEpsfGroup, and sourcesToFitsTable",
         eVal0 > 0.0 andalso Vector.length grpFits = 2
         andalso Vector.all #converged grpFits
-        andalso FitsTable.nrows photTbl = Vector.length segSrcs)
+        andalso FitsTable.nrows photTbl = Vector.length segSrcs);
+
+      (* Audit regressions: estimateBackground huge box/filter clamping, daoStarFind huge fwhm limit,
+         aperturePhotometry huge coords/radius/Subpixel guard, multi-pair deblend stamp advance *)
+      let
+        val smallImg = AstroIo.fitsArrayToImage2d (
+          FitsArray.fromReals2d {width = 16, height = 16, bitpix = FitsArray.F64} (fn _ => 42.0))
+        val bgHugeBox = AstroPhot.estimateBackground {
+          boxWidth = 1000000, boxHeight = 1000000,
+          filterWidth = 1000000, filterHeight = 1000000,
+          sigmaClip = 3.0, maxIters = 3
+        } {image = smallImg, maskOpt = NONE}
+        val apExtreme = AstroPhot.aperturePhotometry {mode = AstroPhot.Exact, annulusOpt = NONE} {
+          image = AstroIo.fitsArrayToImage2d ones,
+          errorOpt = NONE,
+          maskOpt = NONE,
+          apertures = Vector.fromList [
+            AstroPhot.CircleAp {x = 1.0e100, y = 1.0e100, r = 3.0},
+            AstroPhot.CircleAp {x = 0.0, y = 0.0, r = 1.0e9}
+          ]
+        }
+        val twoPairs = [
+          (20.0, 20.0, 4000.0, 2.0), (25.5, 20.0, 3500.0, 2.0),
+          (60.0, 60.0, 4000.0, 2.0), (65.5, 60.0, 3500.0, 2.0)
+        ]
+        val twoPairImg = AstroIo.fitsArrayToImage2d (
+          FitsArray.fromReals2d {width = 88, height = 88, bitpix = FitsArray.F64} (fn (x, y) =>
+            let val fx = Real.fromInt x val fy = Real.fromInt y in
+              List.foldl (fn ((sx, sy, fl, sigma), acc) =>
+                let val d2 = (fx - sx) * (fx - sx) + (fy - sy) * (fy - sy)
+                in acc + (fl / (2.0 * Math.pi * sigma * sigma)) * Math.exp (~0.5 * d2 / (sigma * sigma)) end)
+                0.0 twoPairs
+            end))
+        val {sources = twoPairSrcs, ...} = AstroPhot.detectSources {
+          threshold = 8.0, minArea = 5, connectivity = 8,
+          deblendLevels = 32, deblendContrast = 0.005, limits = AstroLimits.default
+        } {image = twoPairImg, rmsOpt = NONE, maskOpt = NONE}
+      in
+        check ("estimateBackground clamps huge box/filter dimensions without Overflow/OOM",
+          approx (1.0e~9, #globalBack bgHugeBox, 42.0));
+        check ("aperturePhotometry handles extreme off-image and huge-radius apertures without Overflow",
+          approx (1.0e~12, #flux (Vector.sub (apExtreme, 0)), 0.0)
+          andalso approx (1.0e~6, #area (Vector.sub (apExtreme, 1)), 1600.0));
+        check ("detectSources deblends two distinct blended pairs without stamp collision",
+          Vector.length twoPairSrcs = 4);
+        Expect.raises ("daoStarFind rejects huge fwhm=1e10 with LimitExceeded",
+          isAstroErr AstroError.LimitExceeded,
+          fn () => AstroPhot.daoStarFind {
+            fwhm = 1.0e10, threshold = 10.0, sharpLo = 0.1, sharpHi = 1.5,
+            roundLo = ~1.0, roundHi = 1.0, excludeBorder = true, limits = AstroLimits.default
+          } {image = smallImg, maskOpt = NONE});
+        Expect.raises ("aperturePhotometry rejects Subpixel 1000 with InvalidArgument",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => AstroPhot.aperturePhotometry {mode = AstroPhot.Subpixel 1000, annulusOpt = NONE} {
+            image = smallImg, errorOpt = NONE, maskOpt = NONE,
+            apertures = Vector.fromList [AstroPhot.CircleAp {x = 8.0, y = 8.0, r = 2.0}]
+          })
+      end
     end
 
   (* ---- AstroSolve ---- *)
@@ -673,12 +733,260 @@ struct
       check ("readAstrometryNetIndex parses synthetic astrometry.net FITS index",
         #format anetInfo = "astrometry.net"
         andalso #starCount anetInfo = 6
-        andalso #quadCount anetInfo = 2)
+        andalso #quadCount anetInfo = 2);
+
+      (* Audit regressions: polar plate solve near Dec=89.5 (fitFastTan tangent basis rotation),
+         fromRawIndex / makeSkyQuadCode / centerHintOpt validation *)
+      let
+        val poleWcs = Wcs.makeCelestialTan {
+          frame = AstroFrame.ICRS,
+          crpix = (100.0, 100.0),
+          crvalDeg = (90.0, 89.5),
+          cdMatrix = ((~0.2, 0.0), (0.0, 0.2)),
+          distortion = Wcs.NoDistortion
+        }
+        val poleStars =
+          let
+            fun collect (i, acc) =
+              if i >= Vector.length bright then Vector.fromList (List.rev acc)
+              else
+                let
+                  val st = Vector.sub (bright, i)
+                  val coord = AstroFrame.icrsDeg (#raDeg st, #decDeg st)
+                in
+                  if AstroConst.toDeg (AstroFrame.separation (AstroFrame.icrsDeg (90.0, 89.5), coord)) < 18.0 then
+                    let val (px, py) = Wcs.skyToPix Wcs.ZeroBased ctx poleWcs coord in
+                      if px >= 5.0 andalso px <= 195.0 andalso py >= 5.0 andalso py <= 195.0 then
+                        collect (i + 1, {x = px, y = py, flux = Math.pow (10.0, ~0.4 * (#mag st - 5.0))} :: acc)
+                      else collect (i + 1, acc)
+                    end
+                  else collect (i + 1, acc)
+                end
+          in
+            collect (0, [])
+          end
+        val (poleResOpt, _) = AstroSolve.solve {
+          imageWidth = 200, imageHeight = 200,
+          scaleLoArcsecPix = SOME 500.0, scaleHiArcsecPix = SOME 900.0,
+          centerHintOpt = NONE, sipOrder = NONE,
+          matchTolPix = 3.0, logOddsThreshold = 12.0,
+          maxImageStars = 80, enableTriangleFallback = true,
+          limits = AstroLimits.default
+        } {indexes = [idxBack], stars = poleStars, rng = Random.fromSeed 0w77}
+        val unit3 = Vector.fromList [1.0, 0.0, 0.0, 0.0]
+        val dupQuad = AstroSolve.makeSkyQuadCode {
+          ux = unit3, uy = unit3, uz = unit3,
+          s0 = 0, s1 = 0, s2 = 1, s3 = 2,
+          scaleLoRad = 0.0, scaleHiRad = 1.0
+        }
+        val badQuad : AstroSolve.raw_quad = {
+          iA = 0, iB = 1, iC = 2, iD = 99,
+          c0 = 0.2, c1 = 0.3, c2 = 0.4, c3 = 0.5,
+          scaleRad = 0.1, mx = 1.0, my = 0.0, mz = 0.0
+        }
+        val badInfo : AstroSolve.index_info = {
+          name = "bad", format = "rune-quad-v1", healpixNside = 1,
+          scaleLoArcmin = 1.0, scaleHiArcmin = 10.0,
+          starCount = 1, quadCount = 1
+        }
+      in
+        check ("blind plate solve succeeds directly at North Celestial Pole Dec=89.5",
+          case poleResOpt of
+            SOME res =>
+              #logOdds res >= 12.0
+              andalso AstroConst.toDeg (AstroFrame.separation (
+                Wcs.pixToSky Wcs.ZeroBased (#wcs res) (100.0, 100.0),
+                AstroFrame.icrsDeg (90.0, 89.5))) < 0.5
+          | NONE => false);
+        check ("makeSkyQuadCode returns NONE for duplicate star indices",
+          not (Option.isSome dupQuad));
+        Expect.raises ("makeSkyQuadCode rejects out-of-bounds star index",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => AstroSolve.makeSkyQuadCode {
+            ux = unit3, uy = unit3, uz = unit3,
+            s0 = 0, s1 = 1, s2 = 2, s3 = 9,
+            scaleLoRad = 0.0, scaleHiRad = 1.0
+          });
+        Expect.raises ("fromRawIndex rejects out-of-bounds quad star index",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => AstroSolve.fromRawIndex {
+            info = badInfo,
+            stars = Vector.fromList [{id = Int64.fromInt 1, raDeg = 0.0, decDeg = 0.0, mag = 5.0}],
+            quads = Vector.fromList [badQuad]
+          });
+        Expect.raises ("solve rejects negative centerHintOpt radius",
+          isAstroErr AstroError.InvalidArgument,
+          fn () => AstroSolve.solve {
+            imageWidth = 200, imageHeight = 200,
+            scaleLoArcsecPix = NONE, scaleHiArcsecPix = NONE,
+            centerHintOpt = SOME {center = AstroFrame.icrsDeg (0.0, 0.0), radius = AstroConst.deg ~5.0},
+            sipOrder = NONE, matchTolPix = 2.5, logOddsThreshold = 15.0,
+            maxImageStars = 40, enableTriangleFallback = false,
+            limits = AstroLimits.default
+          } {indexes = [idxBack], stars = poleStars, rng = Random.fromSeed 0w1})
+      end
+    end
+
+  fun testVoIoAuditRegressions () =
+    let
+      (* 1. VOTable TABLEDATA parses 1.e5 / 1.5D-3 / .25e+2 and rejects trailing junk *)
+      val sciVoXml = String.concatWith "\n" [
+        "<VOTABLE version=\"1.4\" xmlns=\"http://www.ivoa.net/xml/VOTable/v1.4\">",
+        "  <RESOURCE><TABLE name=\"SCI\">",
+        "    <FIELD name=\"A\" datatype=\"double\"/>",
+        "    <FIELD name=\"B\" datatype=\"double\"/>",
+        "    <FIELD name=\"C\" datatype=\"double\"/>",
+        "    <DATA><TABLEDATA>",
+        "      <TR><TD>1.e5</TD><TD>1.5D-3</TD><TD>.25e+2</TD></TR>",
+        "    </TABLEDATA></DATA>",
+        "  </TABLE></RESOURCE>",
+        "</VOTABLE>"
+      ]
+      val sciVo = AstroVo.parseVotableString AstroLimits.default sciVoXml
+      val sciTbl = #data (List.hd (#tables sciVo))
+      val sciA = FitsTable.getReals (sciTbl, "A")
+      val sciB = FitsTable.getReals (sciTbl, "B")
+      val sciC = FitsTable.getReals (sciTbl, "C")
+
+      val badVoJunkXml = String.concatWith "\n" [
+        "<VOTABLE version=\"1.4\"><RESOURCE><TABLE>",
+        "  <FIELD name=\"X\" datatype=\"double\"/>",
+        "  <DATA><TABLEDATA><TR><TD>12.3abc</TD></TR></TABLEDATA></DATA>",
+        "</TABLE></RESOURCE></VOTABLE>"
+      ]
+
+      (* 2. VOTable maxElements enforcement on TABLEDATA and BINARY bit expansion *)
+      val tinyElemLim : AstroLimits.t = {
+        maxFileBytes = #maxFileBytes AstroLimits.default,
+        maxHeaderCards = #maxHeaderCards AstroLimits.default,
+        maxHdus = #maxHdus AstroLimits.default,
+        maxAxes = #maxAxes AstroLimits.default,
+        maxElements = 64,
+        maxHeapBytes = #maxHeapBytes AstroLimits.default,
+        maxTileBytes = #maxTileBytes AstroLimits.default,
+        maxTableRows = #maxTableRows AstroLimits.default,
+        maxTableCols = #maxTableCols AstroLimits.default,
+        maxSpkSegments = #maxSpkSegments AstroLimits.default,
+        maxMocRanges = #maxMocRanges AstroLimits.default,
+        maxSources = #maxSources AstroLimits.default,
+        maxXmlDepth = #maxXmlDepth AstroLimits.default
+      }
+      val bitBombVoXml = String.concatWith "\n" [
+        "<VOTABLE version=\"1.4\"><RESOURCE><TABLE>",
+        "  <FIELD name=\"BITS\" datatype=\"bit\" arraysize=\"128\"/>",
+        "  <DATA><BINARY><STREAM encoding=\"base64\">AAAAAAAAAAAAAAAAAAAAAA==</STREAM></BINARY></DATA>",
+        "</TABLE></RESOURCE></VOTABLE>"
+      ]
+
+      (* 3. toVotableXml rejects mismatched field datatype vs FitsTable schema *)
+      val mismatchTbl = FitsTable.fromColumns [
+        {spec = colSpec ("X", FitsTable.ColInt32, FitsTable.Fixed 1, NONE),
+         cells = Vector.fromList [FitsTable.Int32Cell (Vector.fromList [Int32.fromInt 1])]}
+      ]
+      val mismatchDoc : AstroVo.votable_doc = {
+        version = "1.4",
+        description = NONE,
+        tables = [{
+          id = NONE, name = SOME "MISMATCH", description = NONE,
+          fields = [{
+            id = NONE, name = "X", datatypeName = "double",
+            arraysize = NONE, unit = NONE, ucd = NONE, utype = NONE, xtype = NONE, description = NONE
+          }],
+          coosys = [],
+          data = mismatchTbl
+        }]
+      }
+
+      (* 4. fromFitsTable VarArray32 0 with TDIM=[3,4] emits "3x4x*" *)
+      val varTdimTbl = FitsTable.empty [{
+        name = "ARR",
+        colType = FitsTable.ColFloat32,
+        repeat = FitsTable.VarArray32 0,
+        tdim = SOME [3, 4],
+        unit = NONE, tscale = NONE, tzero = NONE, tnull = NONE, tdisp = NONE, comment = NONE
+      }]
+      val varTdimVo = AstroVo.fromFitsTable {name = SOME "VT", coosys = [], table = varTdimTbl}
+
+      (* 5. DS9 multi-statement global + coordSys preservation + quoted paren text + bad unit/NaN rejection *)
+      val ds9Multi = AstroVo.parseDs9Regions (String.concatWith "\n" [
+        "global color=green; circle(180.0, 30.0, 1.e-1d)",
+        "image",
+        "global color=red",
+        "text(10, 20, \"NGC 1234 (core)\")"
+      ])
+      val rMulti0 = List.nth (ds9Multi, 0)
+      val rMulti1 = List.nth (ds9Multi, 1)
+
+      (* 6. CRTF deeply nested brackets (>64) rejected cleanly *)
+      val deepCrtf = "circle" ^ CharVector.tabulate (80, fn _ => #"[") ^ "0,0" ^ CharVector.tabulate (80, fn _ => #"]")
+
+      (* 7. Spherical KD-tree & region boundary guards *)
+      val nanVal = 0.0 / 0.0
+      val validPt = AstroFrame.icrsDeg (10.0, 20.0)
+      val smallIdx = AstroVo.buildSkyIndex (Vector.fromList [(validPt, 0)])
+
+      (* 8. AstroIo.segMapToFitsArray bounds check & readAstrometryNetIndex under AstroLimits.unlimited *)
+      val badSeg : AstroPhot.seg_map = {width = 4, height = 4, data = Vector.fromList [0, 1, 2]}
+      val bright = loadBrightStarsTsv "tests/lib/astro/fixtures/bright_stars.tsv"
+      val synStars = Vector.tabulate (6, fn i => Vector.sub (bright, i))
+      val anetBytes = makeSyntheticAstrometryNetFits (
+        synStars, [(0, 1, 2, 3), (0, 2, 4, 5)], [(0.3, 0.4, 0.6, 0.7), (0.2, 0.5, 0.4, 0.8)])
+      val anetUnlim = AstroIo.readAstrometryNetIndex AstroLimits.unlimited (ByteSource.fromBytes anetBytes)
+    in
+      check ("VOTable TABLEDATA parses 1.e5, 1.5D-3, .25e+2 accurately",
+        (case Vector.sub (sciA, 0) of SOME v => approx (1.0e~6, v, 1.0e5) | NONE => false)
+        andalso (case Vector.sub (sciB, 0) of SOME v => approx (1.0e~12, v, 1.5e~3) | NONE => false)
+        andalso (case Vector.sub (sciC, 0) of SOME v => approx (1.0e~9, v, 25.0) | NONE => false));
+      Expect.raises ("VOTable TABLEDATA rejects trailing junk 12.3abc",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseVotableString AstroLimits.default badVoJunkXml);
+      Expect.raises ("VOTable BINARY bit expansion bomb rejected by maxElements",
+        isAstroErr AstroError.LimitExceeded,
+        fn () => AstroVo.parseVotableString tinyElemLim bitBombVoXml);
+      Expect.raises ("toVotableXml rejects mismatched field datatype vs FitsTable column",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.toVotableXml AstroVo.VoBinary mismatchDoc);
+      check ("fromFitsTable VarArray32 0 with TDIM=[3,4] emits 3x4x*",
+        #arraysize (List.hd (#fields varTdimVo)) = SOME "3x4x*");
+      check ("DS9 multi-stmt global, coordSys preservation, 1.e-1d, and quoted paren text",
+        List.length ds9Multi = 2
+        andalso #color rMulti0 = SOME "green"
+        andalso (case #shape rMulti0 of AstroVo.RegCircle {radius, ...} => approx (1.0e~12, radius, 0.1) | _ => false)
+        andalso (case #coordSys rMulti1 of AstroVo.RegionPixel => true | _ => false)
+        andalso #color rMulti1 = SOME "red"
+        andalso (case #shape rMulti1 of AstroVo.RegText {label, ...} => label = "NGC 1234 (core)" | _ => false));
+      Expect.raises ("DS9 rejects unknown unit suffix 10mas with FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseDs9Regions "icrs\ncircle(10, 20, 10mas)\n");
+      Expect.raises ("DS9 rejects NaN radius with FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseDs9Regions "image\ncircle(10, 20, NaN)\n");
+      Expect.raises ("CRTF rejects deep bracket nesting (>64) with FormatError",
+        isAstroErr AstroError.FormatError,
+        fn () => AstroVo.parseCrtfRegions deepCrtf);
+      Expect.raises ("coneSearch rejects negative radius with InvalidArgument",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.coneSearch smallIdx {center = validPt, radius = AstroConst.deg ~1.0});
+      Expect.raises ("crossMatch rejects negative maxSep with InvalidArgument",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.crossMatch {
+          catA = Vector.fromList [validPt], catB = Vector.fromList [validPt],
+          maxSep = AstroConst.deg ~0.1
+        });
+      Expect.raises ("regionContainsPixel rejects NaN coordinates with InvalidArgument",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroVo.regionContainsPixel (NONE, rMulti1) (nanVal, 10.0));
+      Expect.raises ("AstroIo.segMapToFitsArray rejects mismatched width*height vs data length",
+        isAstroErr AstroError.InvalidArgument,
+        fn () => AstroIo.segMapToFitsArray badSeg);
+      check ("AstroIo.readAstrometryNetIndex works under AstroLimits.unlimited without Int overflow",
+        #quadCount (AstroSolve.indexInfo anetUnlim) = 2)
     end
 
   val tests =
     Test.describe "astro/vo_phot_solve"
       [Test.it "votable-and-regions" (fn () => wrapDiag testVotableAndRegions),
+       Test.it "vo-io-audit-regressions" (fn () => wrapDiag testVoIoAuditRegressions),
        Test.it "prop-kdtree-vs-vincenty" propSkyKdTreeVsBruteForce,
        Test.it "phot-bg-dao-seg-ap-psf-epsf" (fn () => wrapDiag testAstroPhot),
        Test.it "solve-bright-stars-sip-flip-phot-anet" (fn () => wrapDiag testAstroSolve)]

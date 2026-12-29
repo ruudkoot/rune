@@ -1023,6 +1023,108 @@ struct
       ()
     end
 
+  (* ---- 10. Audit Regressions: Rename Capture, Overflow Label, Partial Order & 6-Summand AC ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* 10A. verifyEqProof rejects huge U-index label cleanly without Overflow *)
+      val (s0, i0) = Signature.addSort (Signature.empty, "i")
+      val (s0, a0) = addSym (s0, "a", [], i0, [])
+      val (s0, b0) = addSym (s0, "b", [], i0, [])
+      val (s0, f0) = addSym (s0, "f", [i0], i0, [])
+      val (s0, g0) = addSym (s0, "g", [i0, i0], i0, [])
+      val ta0 = Term.mkConst a0
+      val tb0 = Term.mkConst b0
+      val hugeLabelPf =
+        Completion.OrderedChain {
+          lhs = ta0,
+          rhs = tb0,
+          steps = [(ta0, "U999999999999999999999999999999", true, [], Term.emptySubst, tb0)]
+        }
+      val () =
+        check ("verifyEqProof rejects huge overflowing U-label without raising Overflow",
+               not (Completion.verifyEqProof (s0, [], [(ta0, tb0)], hugeLabelPf)))
+
+      (* 10B. renamePairApart must rename extra RHS variables in unorientable equations *)
+      val vx0 : Term.var = {name = "x", index = 0, sort = i0}
+      val vx1 : Term.var = {name = "x", index = 1, sort = i0}
+      val ordFG = TermOrder.Lpo [f0, g0, a0, b0]
+      val extraVarAxioms = [
+        (Term.App (f0, [Term.Var vx0]), Term.App (g0, [Term.Var vx0, Term.Var vx1])),
+        (Term.App (f0, [ta0]), tb0)
+      ]
+      val () =
+        case Completion.proveEquational Completion.defaultBudget {
+               sign = s0,
+               order = ordFG,
+               axioms = extraVarAxioms,
+               goal = (Term.App (g0, [ta0, tb0]), tb0),
+               useOrdered = true,
+               moduloAc = false
+             } of
+          SOME _ => check ("ordered completion derives g(a, b) = b without extra-var collapse", true)
+        | NONE => check ("ordered completion derives g(a, b) = b without extra-var collapse", false)
+
+      (* 10C. Partial-precedence ordered completion must not falsely drop equations via ground-joinability *)
+      val (sP, iP) = Signature.addSort (Signature.empty, "i")
+      val (sP, aP) = addSym (sP, "a", [], iP, [])
+      val (sP, bP) = addSym (sP, "b", [], iP, [])
+      val (sP, mP) = addSym (sP, "m", [iP, iP], iP, [])
+      val xp = Term.Var (Term.mkVar ("x", iP))
+      val yp = Term.Var (Term.mkVar ("y", iP))
+      val zp = Term.Var (Term.mkVar ("z", iP))
+      fun mp (u, v) = Term.App (mP, [u, v])
+      val partialOrd = TermOrder.Lpo [mP] (* aP, bP omitted -> incomparable ground terms *)
+      val _ = (aP, bP)
+      val partAxioms = [
+        (mp (xp, yp), mp (yp, xp)),
+        (mp (mp (xp, yp), zp), mp (xp, mp (yp, zp)))
+      ]
+      val () =
+        case Completion.orderedCompletion
+               {maxIterations = 40, maxRules = 32, maxEquations = 128,
+                maxTermNodes = 5000, rewriteSteps = 200}
+               (sP, partialOrd, partAxioms) of
+          Completion.Convergent {unorientable, ...} =>
+            check ("partial-precedence orderedCompletion preserves unorientable commutativity",
+                   not (List.null unorientable))
+        | Completion.BudgetExhausted {pendingEquations, ...} =>
+            check ("partial-precedence orderedCompletion retains pending equations",
+                   not (List.null pendingEquations))
+        | Completion.FailedUnorientable _ =>
+            check ("orderedCompletion must not return FailedUnorientable", false)
+
+      (* 10D. 6-summand AC extended overlap (multiset-deduplicated splits) *)
+      val (sAc, gAc) = Signature.addSort (Signature.empty, "g")
+      val (sAc, aAc) = addSym (sAc, "a", [], gAc, [])
+      val (sAc, bAc) = addSym (sAc, "b", [], gAc, [])
+      val (sAc, cAc) = addSym (sAc, "c", [], gAc, [])
+      val (sAc, dAc) = addSym (sAc, "d", [], gAc, [])
+      val (sAc, pAc) = addSym (sAc, "+", [gAc, gAc], gAc,
+                               [Signature.Associative, Signature.Commutative])
+      fun addAc (u, v) = Term.App (pAc, [u, v])
+      val ka = Term.mkConst aAc
+      val kb = Term.mkConst bAc
+      val kc = Term.mkConst cAc
+      val kd = Term.mkConst dAc
+      val a4 = addAc (addAc (ka, ka), addAc (ka, ka))
+      val a6 = addAc (a4, addAc (ka, ka))
+      val a4c2 = addAc (a4, addAc (kc, kc))
+      val trs6 : Rewrite.trs = {
+        sign = sAc,
+        rules = [
+          {name = "r6a", lhs = a6, rhs = kb},
+          {name = "r4a2c", lhs = a4c2, rhs = kd}
+        ]
+      }
+      val cps6 = Rewrite.acCriticalPairs Unify.defaultBudget trs6
+      val () =
+        check ("6-summand AC extended rules find nontrivial overlap critical pair",
+               not (List.null cps6))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "logic/rewrite_completion"
       [Test.it "rewrite-validate-trs" testValidateTrs,
@@ -1033,7 +1135,8 @@ struct
        Test.it "completion-group-classic-and-huet" testGroupCompletionClassicAndHuet,
        Test.it "completion-ordered-comm-monoid-and-abelian-group" testOrderedCompletion,
        Test.it "completion-peterson-stickel-ac-abelian-group" testPetersonStickelAcCompletion,
-       Test.it "completion-bombs-and-budget-exhaustion" testBudgetExhaustionAndBombs]
+       Test.it "completion-bombs-and-budget-exhaustion" testBudgetExhaustionAndBombs,
+       Test.it "audit-regressions-rename-overflow-partial-ac6" testAuditRegressions]
 end
 
 structure LogicRewriteCompletionTestsMain =

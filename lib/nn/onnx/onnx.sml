@@ -1029,10 +1029,17 @@ struct
         if rk > #maxRank lim then
           E.limitError ("Onnx", "tensor rank " ^ Int.toString rk ^ " exceeds maxRank")
         else ()
-      fun prod ([], acc) = acc
-        | prod (d :: ds, acc) =
+      fun scan ([], hasZero, acc) =
+            if hasZero then IntInf.fromInt 0 else acc
+        | scan (d :: ds, hasZero, acc) =
             if IntInf.< (d, IntInf.fromInt 0) then
               E.formatError ("Onnx", "negative tensor dimension " ^ IntInf.toString d)
+            else if IntInf.> (d, W.maxPlatformInt) then
+              E.limitError ("Onnx", "tensor dimension " ^ IntInf.toString d ^ " exceeds platform int")
+            else if d = IntInf.fromInt 0 then
+              scan (ds, true, IntInf.fromInt 0)
+            else if hasZero then
+              scan (ds, true, IntInf.fromInt 0)
             else
               let
                 val next = IntInf.* (acc, d)
@@ -1040,9 +1047,9 @@ struct
                 if IntInf.> (next, #maxElements lim) then
                   E.limitError ("Onnx", "tensor element count exceeds maxElements")
                 else
-                  prod (ds, next)
+                  scan (ds, false, next)
               end
-      val elems = prod (dims, IntInf.fromInt 1)
+      val elems = scan (dims, false, IntInf.fromInt 1)
       val () =
         case dataTypeByteSize dt of
           NONE => ()
@@ -1200,6 +1207,13 @@ struct
           else elemCount := next
         end
 
+      fun remTensorBytes () =
+        IntInf.max (IntInf.fromInt 0, IntInf.- (#maxTensorBytes lim, !(#tensorBytes ctx)))
+      fun remPackedElems itemSize =
+        IntInf.min (
+          IntInf.max (IntInf.fromInt 0, IntInf.- (#maxElements lim, !elemCount)),
+          IntInf.div (remTensorBytes (), IntInf.fromInt itemSize))
+
       fun loop cur =
         case W.streamReadTag cur of
           NONE => ()
@@ -1239,11 +1253,11 @@ struct
               in floatsRev := v :: !floatsRev; loop cur'' end
             else if wt = W.wireBytes then
               let
-                val (vs, cur'') = streamReadPackedFloat32 (lim, cur', IntInf.- (#maxElements lim, !elemCount))
+                val (vs, cur'') = streamReadPackedFloat32 (lim, cur', remPackedElems 4)
                 val n = List.length vs
               in
                 addElemCount n;
-                addTensorBytes (ctx, IntInf.fromInt (n * 4));
+                addTensorBytes (ctx, IntInf.* (IntInf.fromInt n, IntInf.fromInt 4));
                 floatsRev := List.revAppend (vs, !floatsRev);
                 loop cur''
               end
@@ -1257,11 +1271,11 @@ struct
               in i32Rev := v :: !i32Rev; loop cur'' end
             else if wt = W.wireBytes then
               let
-                val (vs, cur'') = streamReadPackedSigned32 (lim, cur', IntInf.- (#maxElements lim, !elemCount))
+                val (vs, cur'') = streamReadPackedSigned32 (lim, cur', remPackedElems 4)
                 val n = List.length vs
               in
                 addElemCount n;
-                addTensorBytes (ctx, IntInf.fromInt (n * 4));
+                addTensorBytes (ctx, IntInf.* (IntInf.fromInt n, IntInf.fromInt 4));
                 i32Rev := List.revAppend (vs, !i32Rev);
                 loop cur''
               end
@@ -1271,7 +1285,7 @@ struct
             else
               let
                 val () = addElemCount 1
-                val (bs, cur'') = W.streamReadBytesBounded (#maxTensorBytes lim) cur'
+                val (bs, cur'') = W.streamReadBytesBounded (remTensorBytes ()) cur'
                 val () = addTensorBytes (ctx, IntInf.fromInt (Word8Vector.length bs))
               in strRev := bs :: !strRev; loop cur'' end
         | SOME (7, wt, cur') =>
@@ -1283,11 +1297,11 @@ struct
               in i64Rev := v :: !i64Rev; loop cur'' end
             else if wt = W.wireBytes then
               let
-                val (vs, cur'') = streamReadPackedSigned64 (lim, cur', IntInf.- (#maxElements lim, !elemCount))
+                val (vs, cur'') = streamReadPackedSigned64 (lim, cur', remPackedElems 8)
                 val n = List.length vs
               in
                 addElemCount n;
-                addTensorBytes (ctx, IntInf.fromInt (n * 8));
+                addTensorBytes (ctx, IntInf.* (IntInf.fromInt n, IntInf.fromInt 8));
                 i64Rev := List.revAppend (vs, !i64Rev);
                 loop cur''
               end
@@ -1299,7 +1313,7 @@ struct
             if wt <> W.wireBytes then E.formatError ("Onnx.TensorProto", "expected bytes for raw_data")
             else
               let
-                val (bs, cur'') = W.streamReadBytesBounded (#maxTensorBytes lim) cur'
+                val (bs, cur'') = W.streamReadBytesBounded (remTensorBytes ()) cur'
                 val () = addTensorBytes (ctx, IntInf.fromInt (Word8Vector.length bs))
               in rawRef := SOME bs; loop cur'' end
         | SOME (10, wt, cur') =>
@@ -1311,11 +1325,11 @@ struct
               in doublesRev := v :: !doublesRev; loop cur'' end
             else if wt = W.wireBytes then
               let
-                val (vs, cur'') = streamReadPackedFloat64 (lim, cur', IntInf.- (#maxElements lim, !elemCount))
+                val (vs, cur'') = streamReadPackedFloat64 (lim, cur', remPackedElems 8)
                 val n = List.length vs
               in
                 addElemCount n;
-                addTensorBytes (ctx, IntInf.fromInt (n * 8));
+                addTensorBytes (ctx, IntInf.* (IntInf.fromInt n, IntInf.fromInt 8));
                 doublesRev := List.revAppend (vs, !doublesRev);
                 loop cur''
               end
@@ -1329,11 +1343,11 @@ struct
               in u64Rev := v :: !u64Rev; loop cur'' end
             else if wt = W.wireBytes then
               let
-                val (vs, cur'') = streamReadPackedUnsigned64 (lim, cur', IntInf.- (#maxElements lim, !elemCount))
+                val (vs, cur'') = streamReadPackedUnsigned64 (lim, cur', remPackedElems 8)
                 val n = List.length vs
               in
                 addElemCount n;
-                addTensorBytes (ctx, IntInf.fromInt (n * 8));
+                addTensorBytes (ctx, IntInf.* (IntInf.fromInt n, IntInf.fromInt 8));
                 u64Rev := List.revAppend (vs, !u64Rev);
                 loop cur''
               end
@@ -1462,8 +1476,8 @@ struct
                   in fsRev := v :: !fsRev; aloop c'' end
                 else if wt = W.wireBytes then
                   let
-                    val (vs, c'') = streamReadPackedFloat32 (lim, c', IntInf.fromInt (#maxEntries lim))
-                    val () = checkEntryCount (ctx, List.length (!fsRev) + List.length vs - 1, "floats")
+                    val remEntries = Int.max (0, #maxEntries lim - List.length (!fsRev))
+                    val (vs, c'') = streamReadPackedFloat32 (lim, c', IntInf.fromInt remEntries)
                   in fsRev := List.revAppend (vs, !fsRev); aloop c'' end
                 else E.formatError ("Onnx.AttributeProto", "invalid wire type for floats")
             | SOME (8, wt, c') =>
@@ -1474,8 +1488,8 @@ struct
                   in isRev := v :: !isRev; aloop c'' end
                 else if wt = W.wireBytes then
                   let
-                    val (vs, c'') = streamReadPackedSigned64 (lim, c', IntInf.fromInt (#maxEntries lim))
-                    val () = checkEntryCount (ctx, List.length (!isRev) + List.length vs - 1, "ints")
+                    val remEntries = Int.max (0, #maxEntries lim - List.length (!isRev))
+                    val (vs, c'') = streamReadPackedSigned64 (lim, c', IntInf.fromInt remEntries)
                   in isRev := List.revAppend (vs, !isRev); aloop c'' end
                 else E.formatError ("Onnx.AttributeProto", "invalid wire type for ints")
             | SOME (9, wt, c') =>
@@ -2339,12 +2353,12 @@ struct
     CharVector.exists (fn c => c = #"\\") s
 
   fun parseNonNegIntInf (field : string, s : string) : IntInf.int =
-    case IntInf.fromString s of
-      SOME n =>
-        if IntInf.< (n, IntInf.fromInt 0) then
-          E.formatError ("Onnx.resolveExternalData", field ^ " must be non-negative")
-        else n
-    | NONE => E.formatError ("Onnx.resolveExternalData", "invalid integer for external_data " ^ field)
+    if s = "" orelse not (CharVector.all Char.isDigit s) then
+      E.formatError ("Onnx.resolveExternalData", "invalid non-negative integer for external_data " ^ field)
+    else
+      case IntInf.fromString s of
+        SOME n => n
+      | NONE => E.formatError ("Onnx.resolveExternalData", "invalid integer for external_data " ^ field)
 
   fun stripTrailingSlash (p : string) : string =
     if String.size p > 1 andalso String.sub (p, String.size p - 1) = #"/" then
@@ -2442,8 +2456,11 @@ struct
             let
               val intDims =
                 List.map (fn d =>
-                  IntInf.toInt d
-                  handle Overflow => E.limitError (opName, "external tensor dimension overflow")) (#dims tp)
+                  if IntInf.< (d, IntInf.fromInt 0) then
+                    E.formatError (opName, "negative external tensor dimension " ^ IntInf.toString d)
+                  else
+                    IntInf.toInt d
+                    handle Overflow => E.limitError (opName, "external tensor dimension overflow")) (#dims tp)
             in
               L.validateTensorSize limits intDims bsz
             end
@@ -2524,6 +2541,8 @@ struct
           val () =
             if hasRaw andalso typedCount > 0 then
               E.formatError (opName, "tensor '" ^ #name tp ^ "' specifies both raw_data and typed data")
+            else if #dataLocation tp = LOC_EXTERNAL andalso (hasRaw orelse typedCount > 0) then
+              E.formatError (opName, "external tensor '" ^ #name tp ^ "' must not also carry inline data")
             else ()
           val byteSz =
             case #rawData tp of
@@ -2641,19 +2660,59 @@ struct
                   buildProducers (rest, idx + 1, pmap')
                 end
           val prodMap = buildProducers (nodes, 0, StringMap.empty)
+          fun collectGraphRefs (sg : graph) : StringSet.set =
+            let
+              fun walkN (n0 : node, acc : StringSet.set) : StringSet.set =
+                let
+                  val acc1 = List.foldl (fn (s, a) => if s = "" then a else StringSet.add (a, s)) acc (#input n0)
+                in
+                  List.foldl (fn ({value, ...}, a) =>
+                    case value of
+                      AttrGraph g1 => StringSet.union (a, collectGraphRefs g1)
+                    | AttrGraphs gs => List.foldl (fn (g1, sa) => StringSet.union (sa, collectGraphRefs g1)) a gs
+                    | _ => a) acc1 (#attribute n0)
+                end
+            in
+              List.foldl walkN
+                (List.foldl (fn (vi, a) => if #name vi = "" then a else StringSet.add (a, #name vi))
+                  StringSet.empty (#output sg))
+                (#node sg)
+            end
+          fun collectFreeRefs (sg : graph) : StringSet.set =
+            let
+              val refs = collectGraphRefs sg
+              val loc0 = List.foldl (fn (vi, a) => if #name vi = "" then a else StringSet.add (a, #name vi))
+                StringSet.empty (#input sg)
+              val loc1 = List.foldl (fn (tp, a) => if #name tp = "" then a else StringSet.add (a, #name tp))
+                loc0 (#initializer sg)
+              val loc = List.foldl (fn (n0, a) =>
+                List.foldl (fn (oName, s) => if oName = "" then s else StringSet.add (s, oName)) a (#output n0))
+                loc1 (#node sg)
+            in
+              StringSet.difference (refs, loc)
+            end
           val adj = Array.array (nCount, ([] : int list))
           val () =
             let
               fun walkEdges (_, []) = ()
                 | walkEdges (dstIdx, nd :: rest) =
-                    (List.app (fn inName =>
-                       if inName = "" then ()
-                       else
-                         case StringMap.find (prodMap, inName) of
-                           NONE => ()
-                         | SOME srcIdx => Array.update (adj, srcIdx, dstIdx :: Array.sub (adj, srcIdx)))
-                       (#input nd);
-                     walkEdges (dstIdx + 1, rest))
+                    let
+                      fun addEdge inName =
+                        if inName = "" then ()
+                        else
+                          case StringMap.find (prodMap, inName) of
+                            NONE => ()
+                          | SOME srcIdx => Array.update (adj, srcIdx, dstIdx :: Array.sub (adj, srcIdx))
+                      val () = List.app addEdge (#input nd)
+                      val () =
+                        List.app (fn {value, ...} =>
+                          case value of
+                            AttrGraph sg => StringSet.app addEdge (collectFreeRefs sg)
+                          | AttrGraphs sgs => List.app (fn sg => StringSet.app addEdge (collectFreeRefs sg)) sgs
+                          | _ => ()) (#attribute nd)
+                    in
+                      walkEdges (dstIdx + 1, rest)
+                    end
             in
               walkEdges (0, nodes)
             end
@@ -2704,6 +2763,9 @@ struct
     Word8Vector.tabulate (Word8Vector.length v, fn i =>
       if Word8Vector.sub (v, i) = 0w0 then 0w0 else 0w1)
 
+  val maxU32Inf : IntInf.int = IntInf.- (IntInf.pow (IntInf.fromInt 2, 32), IntInf.fromInt 1)
+  val maxU64Inf : IntInf.int = IntInf.- (IntInf.pow (IntInf.fromInt 2, 64), IntInf.fromInt 1)
+
   fun toDynTensor (tp : tensor_proto) : DynTensor.t =
     let
       val opName = "Onnx.toDynTensor"
@@ -2712,6 +2774,7 @@ struct
           E.formatError (opName, "cannot convert unresolved LOC_EXTERNAL tensor '" ^ #name tp ^ "'")
         else ()
       val (shape, elems) = dimsToInts (opName, #dims tp)
+      val elemsInf = IntInf.fromInt elems
       val dt = #dataType tp
     in
       case #rawData tp of
@@ -2721,12 +2784,13 @@ struct
               case dataTypeByteSize dt of
                 SOME b => b
               | NONE => E.unsupportedError (opName, "unsupported raw_data dtype " ^ dataTypeToString dt)
-            val expected = elems * bsz
+            val expectedInf = IntInf.* (elemsInf, IntInf.fromInt bsz)
+            val actualInf = IntInf.fromInt (Word8Vector.length bytes)
             val () =
-              if Word8Vector.length bytes <> expected then
+              if actualInf <> expectedInf then
                 E.formatError (opName,
-                  "raw_data byte length " ^ Int.toString (Word8Vector.length bytes)
-                  ^ " does not match expected " ^ Int.toString expected)
+                  "raw_data byte length " ^ IntInf.toString actualInf
+                  ^ " does not match expected " ^ IntInf.toString expectedInf)
               else ()
           in
             case dt of
@@ -2749,59 +2813,94 @@ struct
           end
       | NONE =>
           let
-            fun checkLen (xs : 'a list, expected : int, field : string) =
-              if List.length xs <> expected then
-                E.formatError (opName,
-                  field ^ " length " ^ Int.toString (List.length xs)
-                  ^ " does not match expected " ^ Int.toString expected)
-              else ()
+            fun checkLen (xs : 'a list, expected : IntInf.int, field : string) =
+              let val got = IntInf.fromInt (List.length xs)
+              in
+                if got <> expected then
+                  E.formatError (opName,
+                    field ^ " length " ^ IntInf.toString got
+                    ^ " does not match expected " ^ IntInf.toString expected)
+                else ()
+              end
+            fun toHalfWord (n : int) : Word16.word =
+              if n < ~32768 orelse n > 65535 then
+                E.formatError (opName, "int32_data element out of 16-bit float range: " ^ Int.toString n)
+              else Word16.fromInt n
+            fun toI8 (n : int) : Int8.int =
+              Int8.fromInt n
+              handle Overflow => E.formatError (opName, "int32_data element out of INT8 range: " ^ Int.toString n)
+            fun toU8 (n : int) : Word8.word =
+              if n < 0 orelse n > 255 then
+                E.formatError (opName, "int32_data element out of UINT8 range: " ^ Int.toString n)
+              else Word8.fromInt n
+            fun toI16 (n : int) : Int16.int =
+              Int16.fromInt n
+              handle Overflow => E.formatError (opName, "int32_data element out of INT16 range: " ^ Int.toString n)
+            fun toU16 (n : int) : Word16.word =
+              if n < 0 orelse n > 65535 then
+                E.formatError (opName, "int32_data element out of UINT16 range: " ^ Int.toString n)
+              else Word16.fromInt n
+            fun toI32 (n : int) : Int32.int =
+              Int32.fromInt n
+              handle Overflow => E.formatError (opName, "int32_data element out of INT32 range: " ^ Int.toString n)
+            fun toU32 (n : IntInf.int) : Word32.word =
+              if IntInf.< (n, IntInf.fromInt 0) orelse IntInf.> (n, maxU32Inf) then
+                E.formatError (opName, "uint64_data element out of UINT32 range: " ^ IntInf.toString n)
+              else Word32.fromLargeInt n
+            fun toI64 (n : IntInf.int) : Int64.int =
+              Int64.fromLarge n
+              handle Overflow => E.formatError (opName, "int64_data element out of INT64 range: " ^ IntInf.toString n)
+            fun toU64 (n : IntInf.int) : Word64.word =
+              if IntInf.< (n, IntInf.fromInt 0) orelse IntInf.> (n, maxU64Inf) then
+                E.formatError (opName, "uint64_data element out of UINT64 range: " ^ IntInf.toString n)
+              else Word64.fromLargeInt n
           in
             case dt of
               DT_FLOAT =>
-                (checkLen (#floatData tp, elems, "float_data");
+                (checkLen (#floatData tp, elemsInf, "float_data");
                  DynTensor.F32 (Tensor.fromList TensorDtype.f32
                    (shape, List.map (fn r => Real32.fromLarge IEEEReal.TO_NEAREST r) (#floatData tp))))
             | DT_DOUBLE =>
-                (checkLen (#doubleData tp, elems, "double_data");
+                (checkLen (#doubleData tp, elemsInf, "double_data");
                  DynTensor.F64 (Tensor.fromList TensorDtype.f64 (shape, #doubleData tp)))
             | DT_FLOAT16 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
                  DynTensor.F16 (Tensor.fromList TensorDtype.f16
-                   (shape, List.map (fn n => TensorDtype.Float16.fromBits (Word16.fromInt n)) (#int32Data tp))))
+                   (shape, List.map (fn n => TensorDtype.Float16.fromBits (toHalfWord n)) (#int32Data tp))))
             | DT_BFLOAT16 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
                  DynTensor.BF16 (Tensor.fromList TensorDtype.bf16
-                   (shape, List.map (fn n => TensorDtype.BFloat16.fromBits (Word16.fromInt n)) (#int32Data tp))))
+                   (shape, List.map (fn n => TensorDtype.BFloat16.fromBits (toHalfWord n)) (#int32Data tp))))
             | DT_INT8 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
-                 DynTensor.I8 (Tensor.fromList TensorDtype.i8 (shape, List.map Int8.fromInt (#int32Data tp))))
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
+                 DynTensor.I8 (Tensor.fromList TensorDtype.i8 (shape, List.map toI8 (#int32Data tp))))
             | DT_UINT8 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
-                 DynTensor.U8 (Tensor.fromList TensorDtype.u8 (shape, List.map Word8.fromInt (#int32Data tp))))
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
+                 DynTensor.U8 (Tensor.fromList TensorDtype.u8 (shape, List.map toU8 (#int32Data tp))))
             | DT_INT16 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
-                 DynTensor.I16 (Tensor.fromList TensorDtype.i16 (shape, List.map Int16.fromInt (#int32Data tp))))
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
+                 DynTensor.I16 (Tensor.fromList TensorDtype.i16 (shape, List.map toI16 (#int32Data tp))))
             | DT_UINT16 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
-                 DynTensor.U16 (Tensor.fromList TensorDtype.u16 (shape, List.map Word16.fromInt (#int32Data tp))))
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
+                 DynTensor.U16 (Tensor.fromList TensorDtype.u16 (shape, List.map toU16 (#int32Data tp))))
             | DT_INT32 =>
-                (checkLen (#int32Data tp, elems, "int32_data");
-                 DynTensor.I32 (Tensor.fromList TensorDtype.i32 (shape, List.map Int32.fromInt (#int32Data tp))))
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
+                 DynTensor.I32 (Tensor.fromList TensorDtype.i32 (shape, List.map toI32 (#int32Data tp))))
             | DT_UINT32 =>
-                (checkLen (#uint64Data tp, elems, "uint64_data");
-                 DynTensor.U32 (Tensor.fromList TensorDtype.u32 (shape, List.map Word32.fromLargeInt (#uint64Data tp))))
+                (checkLen (#uint64Data tp, elemsInf, "uint64_data");
+                 DynTensor.U32 (Tensor.fromList TensorDtype.u32 (shape, List.map toU32 (#uint64Data tp))))
             | DT_INT64 =>
-                (checkLen (#int64Data tp, elems, "int64_data");
-                 DynTensor.I64 (Tensor.fromList TensorDtype.i64 (shape, List.map Int64.fromLarge (#int64Data tp))))
+                (checkLen (#int64Data tp, elemsInf, "int64_data");
+                 DynTensor.I64 (Tensor.fromList TensorDtype.i64 (shape, List.map toI64 (#int64Data tp))))
             | DT_UINT64 =>
-                (checkLen (#uint64Data tp, elems, "uint64_data");
-                 DynTensor.U64 (Tensor.fromList TensorDtype.u64 (shape, List.map Word64.fromLargeInt (#uint64Data tp))))
+                (checkLen (#uint64Data tp, elemsInf, "uint64_data");
+                 DynTensor.U64 (Tensor.fromList TensorDtype.u64 (shape, List.map toU64 (#uint64Data tp))))
             | DT_BOOL =>
-                (checkLen (#int32Data tp, elems, "int32_data");
+                (checkLen (#int32Data tp, elemsInf, "int32_data");
                  DynTensor.Bool (Tensor.fromList TensorDtype.bool (shape, List.map (fn n => n <> 0) (#int32Data tp))))
             | DT_COMPLEX64 =>
                 let
-                  val () = checkLen (#floatData tp, elems * 2, "float_data")
+                  val () = checkLen (#floatData tp, IntInf.* (elemsInf, IntInf.fromInt 2), "float_data")
                   fun pairs [] = []
                     | pairs (r :: i :: rest) =
                         {re = Real32.fromLarge IEEEReal.TO_NEAREST r,
@@ -2812,7 +2911,7 @@ struct
                 end
             | DT_COMPLEX128 =>
                 let
-                  val () = checkLen (#doubleData tp, elems * 2, "double_data")
+                  val () = checkLen (#doubleData tp, IntInf.* (elemsInf, IntInf.fromInt 2), "double_data")
                   fun pairs [] = []
                     | pairs (r :: i :: rest) = {re = r, im = i} :: pairs rest
                     | pairs _ = E.formatError (opName, "odd double_data length for COMPLEX128")

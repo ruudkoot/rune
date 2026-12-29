@@ -159,7 +159,7 @@ struct
     let
       val w = #width m
     in
-      if start < 0 orelse len < 0 orelse start + len > w then
+      if start < 0 orelse len < 0 orelse start > w orelse len > w - start then
         failBio (BioError.Coordinate, "SLICE_OUT_OF_BOUNDS",
                  "sliceColumns (" ^ Int.toString start ^ ", " ^ Int.toString len ^ ") out of bounds for width " ^ Int.toString w,
                  NONE)
@@ -363,34 +363,49 @@ struct
       val n = Vector.length (#rows m)
       val w = #width m
       val rowsVec = #rows m
-      fun identity (i : int, j : int) : real =
-        if i = j then 1.0
-        else if i > j then identity (j, i)
+      val mat = Array2.array (n, n, 1.0)
+      fun pairIdentity (i : int, j : int) : real =
+        let
+          val si = #aligned (Vector.sub (rowsVec, i))
+          val sj = #aligned (Vector.sub (rowsVec, j))
+          fun scan (col : int, matches : int, total : int) : real =
+            if col >= w then
+              if total = 0 then 0.0 else Real.fromInt matches / Real.fromInt total
+            else
+              let
+                val ci = BioSeq.sub (si, col)
+                val cj = BioSeq.sub (sj, col)
+                val gi = isGapChar ci
+                val gj = isGapChar cj
+              in
+                if gi andalso gj then scan (col + 1, matches, total)
+                else if (not gi) andalso (not gj) andalso ci = cj then
+                  scan (col + 1, matches + 1, total + 1)
+                else
+                  scan (col + 1, matches, total + 1)
+              end
+        in
+          scan (0, 0, 0)
+        end
+      fun fillI i =
+        if i >= n then ()
         else
           let
-            val si = #aligned (Vector.sub (rowsVec, i))
-            val sj = #aligned (Vector.sub (rowsVec, j))
-            fun scan (col : int, matches : int, total : int) : real =
-              if col >= w then
-                if total = 0 then 0.0 else Real.fromInt matches / Real.fromInt total
+            fun fillJ j =
+              if j >= n then ()
               else
-                let
-                  val ci = BioSeq.sub (si, col)
-                  val cj = BioSeq.sub (sj, col)
-                  val gi = isGapChar ci
-                  val gj = isGapChar cj
-                in
-                  if gi andalso gj then scan (col + 1, matches, total)
-                  else if (not gi) andalso (not gj) andalso ci = cj then
-                    scan (col + 1, matches + 1, total + 1)
-                  else
-                    scan (col + 1, matches, total + 1)
+                let val v = pairIdentity (i, j) in
+                  Array2.update (mat, i, j, v);
+                  Array2.update (mat, j, i, v);
+                  fillJ (j + 1)
                 end
           in
-            scan (0, 0, 0)
+            fillJ (i + 1);
+            fillI (i + 1)
           end
+      val () = fillI 0
     in
-      Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => identity (i, j) | _ => 0.0)
+      Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => Array2.sub (mat, i, j) | _ => 0.0)
     end
 
   (* ---- Parsing Helpers ---- *)
@@ -519,9 +534,10 @@ struct
         else failBio (BioError.Format, "INVALID_INTEGER", "invalid integer for " ^ field ^ ": " ^ s, SOME lineNo)
       val () = check 0
     in
-      case Int.fromString s of
-        SOME v => v
-      | NONE => failBio (BioError.Format, "INT_OVERFLOW", "integer overflow for " ^ field, SOME lineNo)
+      (case Int.fromString s of
+         SOME v => v
+       | NONE => failBio (BioError.Format, "INT_OVERFLOW", "integer overflow for " ^ field, SOME lineNo))
+      handle Overflow => failBio (BioError.Format, "INT_OVERFLOW", "integer overflow for " ^ field, SOME lineNo)
     end
 
   fun isAllDigits (s : string) : bool =
@@ -617,7 +633,7 @@ struct
                       "expected '<ntax> <nchar>' PHYLIP header", SOME hdrLineNo)
     end
 
-  fun splitPhylipTaxonLine (line : string, nchar : int, lineNo : int) : string * string =
+  fun splitPhylipTaxonLine (line : string, nchar : int, allowFullLine10 : bool, lineNo : int) : string * string =
     let
       val n = String.size line
       fun firstWs i =
@@ -642,7 +658,7 @@ struct
         in
           if w < n andalso String.size tailFromW = nchar then
             (String.substring (line, 0, w), tailFromW)
-          else if String.size tailFrom10 = nchar orelse w = n then
+          else if w = n orelse (allowFullLine10 andalso String.size tailFrom10 = nchar) then
             (Ascii.trim (String.substring (line, 0, 10)), tailFrom10)
           else
             (String.substring (line, 0, w), tailFromW)
@@ -651,13 +667,23 @@ struct
         (line, "")
     end
 
-  fun parsePhylipSequential (alpha : BioSeq.alphabet, limits : BioLimits.limits, lines : (int * string) list) : msa =
+  fun checkPhylipHeaderBounds (ntax : int, nchar : int, textLen : int) : unit =
+    let
+      val totalNeeded = IntInf.* (IntInf.fromInt ntax, IntInf.fromInt nchar)
+    in
+      if IntInf.> (totalNeeded, IntInf.fromInt textLen) then
+        failBio (BioError.Format, "TRUNCATED_PHYLIP",
+                 "PHYLIP header declares " ^ Int.toString ntax ^ " x " ^ Int.toString nchar ^
+                 " characters, exceeding input length " ^ Int.toString textLen, NONE)
+      else ()
+    end
+
+  fun parsePhylipSequential (alpha : BioSeq.alphabet, limits : BioLimits.limits,
+                             textLen : int, lines : (int * string) list) : msa =
     let
       val (ntax, nchar, afterHdr) = parsePhylipHeader lines
       val () = checkSeqLimit (limits, nchar, NONE)
-      fun skipBlanks [] = []
-        | skipBlanks ((_, s) :: rest) =
-            if Ascii.trim s = "" then skipBlanks rest else (0, s) :: rest
+      val () = checkPhylipHeaderBounds (ntax, nchar, textLen)
       fun nextNonBlank [] = NONE
         | nextNonBlank ((lno, s) :: rest) =
             if Ascii.trim s = "" then nextNonBlank rest else SOME ((lno, s), rest)
@@ -671,8 +697,8 @@ struct
                        "expected " ^ Int.toString ntax ^ " taxa in PHYLIP sequential alignment", NONE)
           | SOME ((lno, line), rest0) =>
               let
-                val (id, chunk0) = splitPhylipTaxonLine (line, nchar, lno)
-                val buf = CharBuf.new nchar
+                val (id, chunk0) = splitPhylipTaxonLine (line, nchar, true, lno)
+                val buf = CharBuf.new (Int.min (nchar, 256))
                 val () = CharBuf.pushString (buf, chunk0)
                 fun gatherSeq (r : (int * string) list, lastLno : int) =
                   if CharBuf.length buf >= nchar then r
@@ -711,10 +737,12 @@ struct
       fromRows {alphabet = alpha, rows = parsedRows, meta = NONE}
     end
 
-  fun parsePhylipInterleaved (alpha : BioSeq.alphabet, limits : BioLimits.limits, lines : (int * string) list) : msa =
+  fun parsePhylipInterleaved (alpha : BioSeq.alphabet, limits : BioLimits.limits,
+                              textLen : int, lines : (int * string) list) : msa =
     let
       val (ntax, nchar, afterHdr) = parsePhylipHeader lines
       val () = checkSeqLimit (limits, nchar, NONE)
+      val () = checkPhylipHeaderBounds (ntax, nchar, textLen)
       val nonBlank =
         List.filter (fn (_, s) => Ascii.trim s <> "") afterHdr
       val nLines = List.length nonBlank
@@ -723,9 +751,11 @@ struct
           failBio (BioError.Format, "TRUNCATED_PHYLIP",
                    "PHYLIP interleaved has fewer lines than ntax", NONE)
         else ()
+      val singleBlock = (nLines = ntax)
       val lineVec = Vector.fromList nonBlank
       val ids = Array.array (ntax, "")
-      val bufs = Array.tabulate (ntax, fn _ => CharBuf.new nchar)
+      val initCap = Int.min (nchar, 256)
+      val bufs = Array.tabulate (ntax, fn _ => CharBuf.new initCap)
       val () =
         let
           fun readFirst i =
@@ -733,7 +763,7 @@ struct
             else
               let
                 val (lno, line) = Vector.sub (lineVec, i)
-                val (id, chunk) = splitPhylipTaxonLine (line, nchar, lno)
+                val (id, chunk) = splitPhylipTaxonLine (line, nchar, singleBlock, lno)
                 val () = Array.update (ids, i, id)
                 val () = CharBuf.pushString (Array.sub (bufs, i), chunk)
               in
@@ -824,14 +854,17 @@ struct
               orderRef := key :: !orderRef
             end
 
-      fun appendGr (seqId : string, feat : string, chunk : string) : unit =
+      fun appendGr (seqId : string, feat : string, chunk : string, lno : int) : unit =
         let
           val mapKey = seqId ^ "\000" ^ feat
         in
           case StringMap.find (!grMapRef, mapKey) of
-            SOME buf => CharBuf.pushString (buf, chunk)
+            SOME buf =>
+              (CharBuf.pushString (buf, chunk);
+               checkSeqLimit (limits, CharBuf.length buf, SOME lno))
           | NONE =>
               let val buf = CharBuf.new (String.size chunk) in
+                checkSeqLimit (limits, String.size chunk, SOME lno);
                 CharBuf.pushString (buf, chunk);
                 grMapRef := StringMap.insert (!grMapRef, mapKey, buf);
                 grOrderRef := (seqId, feat) :: !grOrderRef
@@ -883,7 +916,7 @@ struct
                   if seqId = "" orelse feat = "" then
                     failBio (BioError.Format, "INVALID_STOCKHOLM_GR", "malformed #=GR line", SOME lno)
                   else
-                    (appendGr (seqId, feat, stripAllSpaces txt); process rest)
+                    (appendGr (seqId, feat, stripAllSpaces txt, lno); process rest)
                 end
               else if String.sub (t, 0) = #"#" then
                 process rest
@@ -1009,13 +1042,14 @@ struct
   fun parse {format : format, alphabet : BioSeq.alphabet, limits : BioLimits.limits} (text : string) : msa =
     let
       val () = BioLimits.validate limits
-      val () = checkRecordLimit (limits, String.size text)
+      val textLen = String.size text
+      val () = checkRecordLimit (limits, textLen)
       val lines = splitLinesChecked (limits, text)
     in
       case format of
         AlignedFasta => parseAlignedFasta (alphabet, limits, lines)
-      | PhylipSequential => parsePhylipSequential (alphabet, limits, lines)
-      | PhylipInterleaved => parsePhylipInterleaved (alphabet, limits, lines)
+      | PhylipSequential => parsePhylipSequential (alphabet, limits, textLen, lines)
+      | PhylipInterleaved => parsePhylipInterleaved (alphabet, limits, textLen, lines)
       | Stockholm => parseStockholm (alphabet, limits, lines)
       | Clustal => parseClustal (alphabet, limits, lines)
     end

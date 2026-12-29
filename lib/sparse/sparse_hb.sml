@@ -13,6 +13,7 @@ struct
   structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
+  structure S = SparseStorage
 
   val maxIntInf : IntInf.int =
     case Int.maxInt of
@@ -235,78 +236,10 @@ struct
     end
 
   fun parseSignedIntInf (label : string) (tok : string) : IntInf.int =
-    let
-      val t = trimBoth tok
-      val n = String.size t
-      val () = if n = 0 then E.fail (E.InvalidFormat, ("empty HB " ^ label ^ " integer")) else ()
-      val (neg, start) =
-        if String.sub (t, 0) = #"-" then (true, 1)
-        else if String.sub (t, 0) = #"+" then (false, 1)
-        else (false, 0)
-      val () = if start >= n then E.fail (E.InvalidFormat, ("invalid HB " ^ label ^ ": '" ^ t ^ "'")) else ()
-      fun chk i =
-        if i >= n then ()
-        else if Char.isDigit (String.sub (t, i)) then chk (i + 1)
-        else E.fail (E.InvalidFormat, ("invalid HB " ^ label ^ ": '" ^ t ^ "'"))
-      val () = chk start
-    in
-      case IntInf.fromString (String.extract (t, start, NONE)) of
-        SOME v => if neg then IntInf.~ v else v
-      | NONE => E.fail (E.InvalidFormat, ("invalid HB " ^ label ^ ": '" ^ t ^ "'"))
-    end
-
-  fun isNonFiniteToken (raw : string) : bool =
-    let val lower = String.map Char.toLower (trimBoth raw)
-    in
-      lower = "nan" orelse lower = "+nan" orelse lower = "-nan"
-      orelse lower = "inf" orelse lower = "+inf" orelse lower = "-inf"
-      orelse lower = "infinity" orelse lower = "+infinity" orelse lower = "-infinity"
-    end
-
-  fun normalizeFortranReal (tok : string) : string =
-    let
-      val t0 = trimBoth tok
-      val n = String.size t0
-      val s0 = if n > 0 andalso String.sub (t0, 0) = #"+" then String.extract (t0, 1, NONE) else t0
-      val m = String.size s0
-      (* Replace D/d exponent with e, and handle Fortran missing 'E' like 1.23-04 *)
-      fun build (i, acc) =
-        if i >= m then String.implode (List.rev acc)
-        else
-          let val c = String.sub (s0, i)
-          in
-            if c = #"D" orelse c = #"d" then build (i + 1, #"e" :: acc)
-            else if (c = #"+" orelse c = #"-") andalso i > 0 then
-              let val prev = Char.toLower (String.sub (s0, i - 1))
-              in
-                if prev = #"e" orelse prev = #"d" then
-                  build (i + 1, c :: acc)
-                else
-                  build (i + 1, c :: #"e" :: acc)
-              end
-            else build (i + 1, c :: acc)
-          end
-    in
-      build (0, [])
-    end
+    S.parseStrictSignedIntInf ("HB " ^ label) (trimBoth tok)
 
   fun parseRealField (tok : string) : real =
-    let
-      val t = trimBoth tok
-      val () = if String.size t = 0 then E.fail (E.InvalidFormat, "empty HB floating-point field") else ()
-      val () =
-        if isNonFiniteToken t then
-          E.fail (E.NonFiniteInput, ("non-finite value in HB input: '" ^ t ^ "'"))
-        else ()
-      val sNorm = normalizeFortranReal t
-    in
-      case Real.fromString sNorm of
-        SOME r =>
-          if Real.isFinite r then r
-          else E.fail (E.NonFiniteInput, ("non-finite value in HB input: '" ^ t ^ "'"))
-      | NONE =>
-          E.fail (E.InvalidFormat, ("invalid floating-point field in HB input: '" ^ t ^ "'"))
-    end
+    S.parseStrictReal "HB" true true (trimBoth tok)
 
   fun parseInt64Field (tok : string) : Int64.int =
     let
@@ -316,6 +249,11 @@ struct
       handle Overflow =>
         E.fail (E.InvalidFormat, ("HB integer entry overflows 64-bit signed range: '" ^ trimBoth tok ^ "'"))
     end
+
+  fun safeNegI64 (v : Int64.int) : Int64.int =
+    Int64.~ v
+    handle Overflow =>
+      E.fail (E.LimitExceeded, "HB skew-symmetric negation overflows 64-bit signed integer")
 
   fun parseFortranFormat (raw : string) : fortran_fmt =
     let
@@ -401,9 +339,20 @@ struct
             let
               val (dStr, p3) = scanDigits (p2 + 1, [])
             in
-              if String.size dStr = 0 orelse p3 <> m then
+              if String.size dStr = 0 then
                 E.fail (E.InvalidFormat, ("invalid precision suffix in Fortran format: '" ^ raw ^ "'"))
-              else ()
+              else if p3 = m then ()
+              else if (descChar = #"E" orelse descChar = #"D" orelse descChar = #"G")
+                      andalso Char.toUpper (String.sub (body, p3)) = #"E" then
+                let
+                  val (eStr, p4) = scanDigits (p3 + 1, [])
+                in
+                  if String.size eStr = 0 orelse p4 <> m then
+                    E.fail (E.InvalidFormat, ("invalid exponent width suffix in Fortran format: '" ^ raw ^ "'"))
+                  else ()
+                end
+              else
+                E.fail (E.InvalidFormat, ("invalid precision suffix in Fortran format: '" ^ raw ^ "'"))
             end
           else
             E.fail (E.InvalidFormat, ("unexpected trailing characters in Fortran format: '" ^ raw ^ "'"))
@@ -541,6 +490,12 @@ struct
           #"A" => ()
         | #"E" => E.fail (E.UnsupportedOperation, "HB elemental unassembled matrices ('E') are not supported")
         | _ => E.fail (E.InvalidFormat, ("invalid HB MXTYPE assembly type '" ^ String.str c2 ^ "'"))
+      val () =
+        if symmetry = HbHermitian andalso valueType <> HbComplex then
+          E.fail (E.InvalidFormat, "HB Hermitian symmetry ('H') requires complex value type ('C')")
+        else if symmetry = HbSkew andalso valueType = HbPattern then
+          E.fail (E.InvalidFormat, "HB skew-symmetric ('Z') is invalid with pattern value type ('P')")
+        else ()
 
       val () =
         if IntInf.> (nrowInf, IntInf.fromInt (#maxDim lim)) orelse IntInf.> (nrowInf, maxIntInf) then
@@ -587,6 +542,21 @@ struct
         if valueType <> HbPattern andalso not (Option.isSome valFmtOpt) then
           E.fail (E.InvalidFormat, "HB numeric/integer matrix missing VALFMT on line 4")
         else ()
+      val () =
+        case (valueType, valFmtOpt) of
+          (HbInteger, SOME vf) =>
+            if #kind vf <> FInt then
+              E.fail (E.InvalidFormat, "HB integer matrix requires integer ('I') VALFMT")
+            else ()
+        | (HbReal, SOME vf) =>
+            if #kind vf <> FFloat then
+              E.fail (E.InvalidFormat, "HB real matrix requires floating-point VALFMT")
+            else ()
+        | (HbComplex, SOME vf) =>
+            if #kind vf <> FFloat then
+              E.fail (E.InvalidFormat, "HB complex matrix requires floating-point VALFMT")
+            else ()
+        | _ => ()
 
       val (nrhs, rhsFmtFinal) =
         if rhsCrdInf > IntInf.fromInt 0 then
@@ -622,7 +592,20 @@ struct
               else ()
             val rFmt =
               case rhsFmtOpt of
-                SOME f => SOME f
+                SOME f =>
+                  let
+                    val nrhsInt = IntInf.toInt nrhsInf
+                    val () =
+                      if nrhsInt > 0 then
+                        if valueType = HbInteger andalso #kind f <> FInt then
+                          E.fail (E.InvalidFormat, "HB integer RHS requires integer ('I') RHSFMT")
+                        else if valueType <> HbInteger andalso #kind f <> FFloat then
+                          E.fail (E.InvalidFormat, "HB real/complex/pattern RHS requires floating-point RHSFMT")
+                        else ()
+                      else ()
+                  in
+                    SOME f
+                  end
               | NONE =>
                   if IntInf.toInt nrhsInf = 0 then NONE
                   else E.fail (E.InvalidFormat, "HB line 5 specifies NRHS > 0 without RHSFMT on line 4")
@@ -657,6 +640,7 @@ struct
 
   fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
+      val () = L.validate lim
       val lr = makeLineReader lim src
       val fh = parseHeader lim lr
     in
@@ -712,6 +696,7 @@ struct
   fun readSource (lim : L.t) {expandSymmetry : bool} (src : ByteSource.source)
       : {header : header, mat : DS.t, rhs : DT.t option} =
     let
+      val () = L.validate lim
       val lr = makeLineReader lim src
       val fh = parseHeader lim lr
       val h = #header fh
@@ -843,7 +828,11 @@ struct
                             val r = Vector.sub (rowIdxVec, k)
                             val v = RealVector.sub (vals, k)
                             val () =
-                              if sym = HbSkew andalso r = c andalso not (Real.== (v, 0.0)) then
+                              if r < c then
+                                E.fail (E.InvalidFormat,
+                                  ("HB upper-triangle entry (" ^ Int.toString (r + 1) ^ ", "
+                                   ^ Int.toString (c + 1) ^ ") disallowed for symmetric/skew/hermitian matrix"))
+                              else if sym = HbSkew andalso r = c andalso not (Real.== (v, 0.0)) then
                                 E.fail (E.InvalidFormat, "HB skew-symmetric matrix must have zero diagonal")
                               else ()
                           in
@@ -882,7 +871,11 @@ struct
                             val r = Vector.sub (rowIdxVec, k)
                             val v as {re, im} = Vector.sub (vals, k)
                             val () =
-                              if sym = HbSkew andalso r = c
+                              if r < c then
+                                E.fail (E.InvalidFormat,
+                                  ("HB upper-triangle entry (" ^ Int.toString (r + 1) ^ ", "
+                                   ^ Int.toString (c + 1) ^ ") disallowed for symmetric/skew/hermitian matrix"))
+                              else if sym = HbSkew andalso r = c
                                  andalso (not (Real.== (re, 0.0)) orelse not (Real.== (im, 0.0))) then
                                 E.fail (E.InvalidFormat, "HB skew-symmetric matrix must have zero diagonal")
                               else if sym = HbHermitian andalso r = c andalso not (Real.== (im, 0.0)) then
@@ -932,14 +925,18 @@ struct
                             val r = Vector.sub (rowIdxVec, k)
                             val v = Vector.sub (vals, k)
                             val () =
-                              if sym = HbSkew andalso r = c andalso v <> Int64.fromInt 0 then
+                              if r < c then
+                                E.fail (E.InvalidFormat,
+                                  ("HB upper-triangle entry (" ^ Int.toString (r + 1) ^ ", "
+                                   ^ Int.toString (c + 1) ^ ") disallowed for symmetric/skew/hermitian matrix"))
+                              else if sym = HbSkew andalso r = c andalso v <> Int64.fromInt 0 then
                                 E.fail (E.InvalidFormat, "HB skew-symmetric matrix must have zero diagonal")
                               else ()
                           in
                             if expandSymmetry then
                               (acc := (r, c, v) :: !acc;
                                if r <> c then
-                                 acc := (c, r, if sym = HbSkew then Int64.~ v else v) :: !acc
+                                 acc := (c, r, if sym = HbSkew then safeNegI64 v else v) :: !acc
                                else ())
                             else ();
                             step (k + 1)
@@ -955,33 +952,40 @@ struct
               end
 
             fun expandBool (a : M.bool_t) : M.bool_t =
-              if not expandSymmetry then a
-              else
-                let
-                  val acc = ref ([] : (int * int * bool) list)
-                  fun colLoop c =
-                    if c >= ncols then ()
-                    else
-                      let
-                        val s = Vector.sub (colPtrVec, c)
-                        val e = Vector.sub (colPtrVec, c + 1)
-                        fun step k =
-                          if k >= e then ()
-                          else
-                            let val r = Vector.sub (rowIdxVec, k)
-                            in
-                              acc := (r, c, true) :: !acc;
-                              if r <> c then acc := (c, r, true) :: !acc else ();
-                              step (k + 1)
-                            end
-                      in
-                        step s;
-                        colLoop (c + 1)
-                      end
-                  val () = colLoop 0
-                in
+              let
+                val acc = ref ([] : (int * int * bool) list)
+                fun colLoop c =
+                  if c >= ncols then ()
+                  else
+                    let
+                      val s = Vector.sub (colPtrVec, c)
+                      val e = Vector.sub (colPtrVec, c + 1)
+                      fun step k =
+                        if k >= e then ()
+                        else
+                          let val r = Vector.sub (rowIdxVec, k)
+                          in
+                            if r < c then
+                              E.fail (E.InvalidFormat,
+                                ("HB upper-triangle entry (" ^ Int.toString (r + 1) ^ ", "
+                                 ^ Int.toString (c + 1) ^ ") disallowed for symmetric/skew/hermitian matrix"))
+                            else ();
+                            if expandSymmetry then
+                              (acc := (r, c, true) :: !acc;
+                               if r <> c then acc := (c, r, true) :: !acc else ())
+                            else ();
+                            step (k + 1)
+                          end
+                    in
+                      step s;
+                      colLoop (c + 1)
+                    end
+                val () = colLoop 0
+              in
+                if expandSymmetry then
                   M.fromTripletsWithLimits lim D.bool {rows = nrows, cols = ncols, entries = List.rev (!acc)}
-                end
+                else a
+              end
           in
             case cscDyn of
               DS.F64 a => DS.pack (expandOrCheckF64 a)
@@ -1237,6 +1241,29 @@ struct
           end
         else if isInt then
           let
+            val () =
+              case dyn of
+                DS.IntInf mz =>
+                  let
+                    val cscZ = M.toCsc mz
+                    val vs = M.values cscZ
+                  in
+                    Vector.app (fn z =>
+                      if IntInf.< (z, S.minI64Inf) orelse IntInf.> (z, S.maxI64Inf) then
+                        E.fail (E.LimitExceeded, "HB integer entry overflows 64-bit signed range")
+                      else ()) vs
+                  end
+              | DS.U64 mu =>
+                  let
+                    val cscU = M.toCsc mu
+                    val vs = M.values cscU
+                  in
+                    Vector.app (fn w =>
+                      if Word64.> (w, S.maxI64W64) then
+                        E.fail (E.LimitExceeded, "HB integer entry overflows 64-bit signed range")
+                      else ()) vs
+                  end
+              | _ => ()
             val a0 =
               M.toCsc (DS.unpackExn D.i64 (DS.cast D.I64 dyn))
               handle Overflow =>
@@ -1263,7 +1290,7 @@ struct
                                 if r = c then
                                   if v = Int64.fromInt 0 then ()
                                   else E.fail (E.NotSymmetric, "skew-symmetric matrix has non-zero diagonal")
-                                else if Int64.+ (v, M.sub (a0, c, r)) = Int64.fromInt 0 then ()
+                                else if IntInf.+ (Int64.toLarge v, Int64.toLarge (M.sub (a0, c, r))) = IntInf.fromInt 0 then ()
                                 else E.fail (E.NotSymmetric, "matrix is not skew-symmetric");
                                 chkK (k + 1)
                               end
@@ -1340,7 +1367,8 @@ struct
                 | _ => E.fail (E.DimensionMismatch, "HB RHS tensor must be 1-D [rows] or 2-D [rows, nrhs]")
               val totalRhs = nrows * ncRhs
             in
-              if isComplex then
+              if ncRhs = 0 then (0, 3, "", fn () => ())
+              else if isComplex then
                 let
                   val rt = DT.unpackExn D.c128 (DT.cast D.C128 rhsDyn)
                            handle TensorError.TensorError {message, ...} => E.fail (E.InvalidDtype, message)
@@ -1361,6 +1389,19 @@ struct
                 end
               else if isInt then
                 let
+                  val () =
+                    case rhsDyn of
+                      DT.IntInf tz =>
+                        Vector.app (fn z =>
+                          if IntInf.< (z, S.minI64Inf) orelse IntInf.> (z, S.maxI64Inf) then
+                            E.fail (E.LimitExceeded, "HB RHS integer entry overflows 64-bit signed range")
+                          else ()) (T.toVector (T.contiguous tz))
+                    | DT.U64 tu =>
+                        Vector.app (fn w =>
+                          if Word64.> (w, S.maxI64W64) then
+                            E.fail (E.LimitExceeded, "HB RHS integer entry overflows 64-bit signed range")
+                          else ()) (T.toVector (T.contiguous tu))
+                    | _ => ()
                   val rt =
                     (DT.unpackExn D.i64 (DT.cast D.I64 rhsDyn)
                      handle Overflow =>
@@ -1417,8 +1458,10 @@ struct
           end
       val totCrd = ptrCrd + indCrd + valCrd + rhsCrd
 
-      (* Line 1: Title (72) + Key (8) *)
-      val () = ByteSink.writeString (sink, padRight (72, title) ^ padRight (8, key) ^ "\n")
+      (* Line 1: Title (72) + Key (8) - sanitize newlines to prevent header corruption *)
+      val cleanTitle = String.map (fn #"\n" => #" " | #"\r" => #" " | c => c) title
+      val cleanKey = String.map (fn #"\n" => #" " | #"\r" => #" " | c => c) key
+      val () = ByteSink.writeString (sink, padRight (72, cleanTitle) ^ padRight (8, cleanKey) ^ "\n")
       (* Line 2: 5I14 *)
       val () = ByteSink.writeString (sink,
         fmtInt 14 totCrd ^ fmtInt 14 ptrCrd ^ fmtInt 14 indCrd ^ fmtInt 14 valCrd ^ fmtInt 14 rhsCrd ^ "\n")

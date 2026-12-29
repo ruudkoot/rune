@@ -41,33 +41,42 @@ sig
   (* `updateYamlFrontmatter (d, f)` applies lossless `YamlDoc` edit `f` to `d`'s
      `---` YAML frontmatter, preserving frontmatter comments and 100% of body bytes.
 
-     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter or
-     cannot be parsed as YAML. *)
+     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks YAML frontmatter,
+     cannot be parsed as YAML, or if the result contains a `---`/`...` delimiter line. *)
   val updateYamlFrontmatter : MdDoc.doc * (YamlDoc.doc -> YamlDoc.doc) -> MdDoc.doc
 
   (* `updateTomlFrontmatter (d, f)` applies lossless `TomlDoc` edit `f` to `d`'s
      `+++` TOML frontmatter, preserving frontmatter comments and 100% of body bytes.
 
-     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter or
-     cannot be parsed as TOML. *)
+     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks TOML frontmatter,
+     cannot be parsed as TOML, or if the result contains a `+++` delimiter line. *)
   val updateTomlFrontmatter : MdDoc.doc * (TomlDoc.doc -> TomlDoc.doc) -> MdDoc.doc
 
   (* `updateJsonFrontmatter (d, f)` applies lossless `JsonDoc` edit `f` to `d`'s
      `{ ... }` JSON frontmatter, preserving formatting and 100% of body bytes.
 
-     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks JSON frontmatter or
-     cannot be parsed as JSON. *)
+     Raises: `MdPos.MdError` (`Frontmatter`) if `d` lacks JSON frontmatter,
+     cannot be parsed as JSON, or if the edited root is not a JSON object. *)
   val updateJsonFrontmatter : MdDoc.doc * (JsonDoc.doc -> JsonDoc.doc) -> MdDoc.doc
 
   (* ---- Frontmatter constructors & JSON AST export ---- *)
 
-  (* `makeYamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`. *)
+  (* `makeYamlFrontmatter v` constructs a YAML frontmatter block from `Yaml.value`.
+
+     Raises: `MdPos.MdError` (`Frontmatter`) if `v` cannot be safely encoded
+     without an embedded `---` or `...` delimiter line. *)
   val makeYamlFrontmatter : Yaml.value -> MdAst.frontmatter
 
-  (* `makeTomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`. *)
+  (* `makeTomlFrontmatter v` constructs a TOML frontmatter block from `Toml.value`.
+
+     Raises: `MdPos.MdError` (`Frontmatter`) if `v` is not a `Toml.Table`, fails
+     TOML encoding, or would emit an embedded `+++` delimiter line. *)
   val makeTomlFrontmatter : Toml.value -> MdAst.frontmatter
 
-  (* `makeJsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`. *)
+  (* `makeJsonFrontmatter v` constructs a JSON frontmatter block from `Json.value`.
+
+     Raises: `MdPos.MdError` (`Frontmatter`) if `v` is not a `Json.Object` or
+     fails RFC 8259 encoding. *)
   val makeJsonFrontmatter : Json.value -> MdAst.frontmatter
 
   (* `toJson doc` exports `doc` as a structured `Json.value` AST.

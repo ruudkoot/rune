@@ -116,7 +116,9 @@ val remainingBits : t -> int
 val readBit : t -> int
 ```
 
-`readBit r` reads 1 bit (`0` or `1`). Raises: [`BitEof`](#exn-biteof).
+`readBit r` reads 1 bit (`0` or `1`).
+
+**Raises** [`BitEof`](#exn-biteof) on truncation.
 
 ### <a name="val-readbits"></a>`readBits`
 
@@ -126,7 +128,9 @@ val readBits : t * int -> Word32.word
 
 `readBits (r, n)` reads `n` bits (`0 <= n <= 32`) as an unsigned [`Word32.word`](../../basis/sig/WORD.md#type-word).
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0 orelse n > 32`; [`BitEof`](#exn-biteof) on truncation.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0 orelse n > 32`.
+
+**Raises** [`BitEof`](#exn-biteof) on truncation (leaving `r` unchanged).
 
 ### <a name="val-readbits64"></a>`readBits64`
 
@@ -136,6 +140,10 @@ val readBits64 : t * int -> Word64.word
 
 `readBits64 (r, n)` reads `n` bits (`0 <= n <= 64`) as [`Word64.word`](../../basis/sig/WORD.md#type-word).
 
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0 orelse n > 64`.
+
+**Raises** [`BitEof`](#exn-biteof) on truncation (leaving `r` unchanged).
+
 ### <a name="val-readsigned"></a>`readSigned`
 
 ```sml
@@ -143,6 +151,10 @@ val readSigned : t * int -> IntInf.int
 ```
 
 `readSigned (r, n)` reads an `n`\-bit two's-complement signed integer (`1 <= n <= 64`) as [`IntInf.int`](../../basis/sig/INTEGER.md#type-int).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 1 orelse n > 64`.
+
+**Raises** [`BitEof`](#exn-biteof) on truncation (leaving `r` unchanged).
 
 ### <a name="val-aligntobyte"></a>`alignToByte`
 

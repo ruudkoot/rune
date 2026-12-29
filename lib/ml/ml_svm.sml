@@ -192,6 +192,45 @@ struct
       lp 0
     end
 
+  fun checkMatrixBytes (rows : int, cols : int, whereName : string) : unit =
+    let
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt rows, IntInf.fromInt cols), IntInf.fromInt 8)
+    in
+      if IntInf.> (bytes, #maxBytes MlError.defaultLimits) then
+        MlError.fail (MlError.LimitExceeded,
+          whereName ^ " matrix [" ^ Int.toString rows ^ ", " ^ Int.toString cols ^
+          "] exceeds defaultLimits.maxBytes")
+      else ()
+    end
+
+  fun checkPrecomputedSymmetry (xv : RealVector.vector, n : int) : unit =
+    let
+      fun lpI i =
+        if i >= n then ()
+        else
+          let
+            fun lpJ j =
+              if j >= n then ()
+              else
+                let
+                  val kij = RealVector.sub (xv, i * n + j)
+                  val kji = RealVector.sub (xv, j * n + i)
+                  val scale = 1.0 + Real.max (Real.abs kij, Real.abs kji)
+                in
+                  if Real.abs (kij - kji) > 1.0e~8 * scale then
+                    MlError.fail (MlError.InvalidInput,
+                      "PrecomputedKernel matrix must be symmetric")
+                  else
+                    lpJ (j + 1)
+                end
+          in
+            lpJ (i + 1);
+            lpI (i + 1)
+          end
+    in
+      lpI 0
+    end
+
   fun populationVariance (rv : RealVector.vector) : real =
     let
       val total = RealVector.length rv
@@ -347,6 +386,7 @@ struct
               | NONE => MlError.fail (MlError.InvalidInput, "missing supportIdx for PrecomputedKernel")
             val x1v = Tensor.toRealVector (Tensor.contiguous x1)
             val ns = Vector.length svIdxs
+            val () = checkMatrixBytes (m, ns, "computeKernelMatrix")
             val out = RealArray.array (m * ns, 0.0)
             fun fillR r =
               if r >= m then ()
@@ -379,6 +419,7 @@ struct
       | LinearKernel =>
           let
             val () = if p1 <> p2 then MlError.fail (MlError.ShapeMismatch, "feature count mismatch") else ()
+            val () = checkMatrixBytes (m, n, "computeKernelMatrix")
           in
             Blas.gemm {
               transA = Blas.NoTrans, transB = Blas.Trans,
@@ -389,6 +430,7 @@ struct
       | RbfKernel (SOME g) =>
           let
             val () = if p1 <> p2 then MlError.fail (MlError.ShapeMismatch, "feature count mismatch") else ()
+            val () = checkMatrixBytes (m, n, "computeKernelMatrix")
             val sqD = Tensor.cdist Tensor.DistSqEuclidean (x1, x2)
             val dv = Tensor.toRealVector (Tensor.contiguous sqD)
             val total = m * n
@@ -399,6 +441,7 @@ struct
       | PolyKernel {degree, gamma = SOME g, coef0} =>
           let
             val () = if p1 <> p2 then MlError.fail (MlError.ShapeMismatch, "feature count mismatch") else ()
+            val () = checkMatrixBytes (m, n, "computeKernelMatrix")
             val gram = Blas.gemm {
               transA = Blas.NoTrans, transB = Blas.Trans,
               alpha = g, a = Tensor.contiguous x1, b = Tensor.contiguous x2,
@@ -413,6 +456,7 @@ struct
       | SigmoidKernel {gamma = SOME g, coef0} =>
           let
             val () = if p1 <> p2 then MlError.fail (MlError.ShapeMismatch, "feature count mismatch") else ()
+            val () = checkMatrixBytes (m, n, "computeKernelMatrix")
             val gram = Blas.gemm {
               transA = Blas.NoTrans, transB = Blas.Trans,
               alpha = g, a = Tensor.contiguous x1, b = Tensor.contiguous x2,
@@ -446,10 +490,13 @@ struct
                      xv : RealVector.vector, preSubOpt : int vector option) : kernel_cache =
     let
       val bytesPerRow = Real.fromInt (Int.max (1, n)) * 8.0
-      val budgetBytes = cacheSizeMb * 1024.0 * 1024.0
+      val maxBudget = Real.fromLargeInt (#maxBytes MlError.defaultLimits)
+      val budgetBytes = Real.min (maxBudget, cacheSizeMb * 1024.0 * 1024.0)
       val capRaw =
         if budgetBytes <= 0.0 then 0
-        else Real.floor (budgetBytes / bytesPerRow)
+        else
+          let val rowsFit = budgetBytes / bytesPerRow
+          in if rowsFit >= Real.fromInt n then n else Real.floor rowsFit end
       val maxRows = Int.min (n, Int.max (0, capRaw))
       val xNormSq =
         case k of
@@ -1168,8 +1215,8 @@ struct
           val () = updateStatus j
           val newUi = Array.sub (status, i) = ST_UPPER
           val newUj = Array.sub (status, j) = ST_UPPER
-          val dAi = newAi - oldAi
-          val dAj = newAj - oldAj
+          val dAi = RealArray.sub (alpha, i) - oldAi
+          val dAj = RealArray.sub (alpha, j) - oldAj
           val dyi = dAi * yi
           val dyj = dAj * yj
           val act = !activeSize
@@ -1376,7 +1423,8 @@ struct
           count (0, 0, 0)
         end
     in
-      if nPos = 0 orelse nNeg = 0 then (0.0, 0.0)
+      if nPos = 0 then (0.0, 20.0)
+      else if nNeg = 0 then (0.0, ~20.0)
       else
         let
           val hiTarget = Real.fromInt (nPos + 1) / Real.fromInt (nPos + 2)
@@ -1436,32 +1484,54 @@ struct
                              g1 + fi * d1,
                              g2 + d1)
                     end
-                val (h11, h22, h21, g1, g2) = accum (0, sigma, sigma, 0.0, 0.0, 0.0)
+                val (h11Base, h22Base, h21, g1, g2) = accum (0, sigma, sigma, 0.0, 0.0, 0.0)
               in
                 if Real.abs g1 < eps andalso Real.abs g2 < eps then (a, b)
                 else
                   let
-                    val det = h11 * h22 - h21 * h21
-                    val dA = ~(h22 * g1 - h21 * g2) / det
-                    val dB = ~(~h21 * g1 + h11 * g2) / det
-                    val gd = g1 * dA + g2 * dB
-                    fun ls stepSize =
-                      if stepSize < minStep then (a, b, fval, false)
+                    fun findDampedDir (damp : real) : (real * real * real) option =
+                      if damp > 1.0e6 then NONE
                       else
                         let
-                          val newA = a + stepSize * dA
-                          val newB = b + stepSize * dB
-                          val newf = evalObj (newA, newB)
+                          val h11 = h11Base + damp
+                          val h22 = h22Base + damp
+                          val det = h11 * h22 - h21 * h21
                         in
-                          if newf < fval + 0.0001 * stepSize * gd then
-                            (newA, newB, newf, true)
+                          if not (Real.isFinite det) orelse det <= 1.0e~30 then
+                            findDampedDir (if damp <= 0.0 then 1.0e~12 else damp * 10.0)
                           else
-                            ls (stepSize / 2.0)
+                            let
+                              val dA = ~(h22 * g1 - h21 * g2) / det
+                              val dB = ~(~h21 * g1 + h11 * g2) / det
+                              val gd = g1 * dA + g2 * dB
+                            in
+                              if Real.isFinite gd andalso gd < 0.0 then SOME (dA, dB, gd)
+                              else findDampedDir (if damp <= 0.0 then 1.0e~12 else damp * 10.0)
+                            end
                         end
-                    val (na, nb, nf, ok) = ls 1.0
                   in
-                    if ok then loop (iter + 1, na, nb, nf)
-                    else (a, b)
+                    case findDampedDir 0.0 of
+                      NONE => (a, b)
+                    | SOME (dA, dB, gd) =>
+                        let
+                          fun ls stepSize =
+                            if stepSize < minStep then (a, b, fval, false)
+                            else
+                              let
+                                val newA = a + stepSize * dA
+                                val newB = b + stepSize * dB
+                                val newf = evalObj (newA, newB)
+                              in
+                                if Real.isFinite newf andalso newf <= fval + 0.0001 * stepSize * gd then
+                                  (newA, newB, newf, true)
+                                else
+                                  ls (stepSize / 2.0)
+                              end
+                          val (na, nb, nf, ok) = ls 1.0
+                        in
+                          if ok then loop (iter + 1, na, nb, nf)
+                          else (a, b)
+                        end
                   end
               end
         in
@@ -1531,16 +1601,16 @@ struct
             if maxDiff (0, 0.0) < eps then ()
             else
               let
-                fun updateT t =
+                fun updateT (t, curPQp) =
                   if t >= k then ()
                   else
                     let
                       val qtt = RealArray.sub (q, t * k + t)
-                      val diff = (~(RealArray.sub (qp, t)) + pQp) / qtt
+                      val diff = (~(RealArray.sub (qp, t)) + curPQp) / qtt
                       val pt = RealArray.sub (p, t)
                       val () = RealArray.update (p, t, pt + diff)
-                      val pQp' = (pQp + diff * (diff * qtt + 2.0 * RealArray.sub (qp, t)))
-                                 / ((1.0 + diff) * (1.0 + diff))
+                      val nextPQp = (curPQp + diff * (diff * qtt + 2.0 * RealArray.sub (qp, t)))
+                                    / ((1.0 + diff) * (1.0 + diff))
                       fun renorm j =
                         if j >= k then ()
                         else
@@ -1550,21 +1620,31 @@ struct
                            renorm (j + 1))
                     in
                       renorm 0;
-                      updateT (t + 1)
+                      updateT (t + 1, nextPQp)
                     end
               in
-                updateT 0;
+                updateT (0, pQp);
                 iterLoop (iter + 1)
               end
           end
       val () = iterLoop 0
+      val () =
+        let
+          fun clampNonNeg t =
+            if t >= k then ()
+            else
+              (if RealArray.sub (p, t) < 0.0 then RealArray.update (p, t, 0.0) else ();
+               clampNonNeg (t + 1))
+        in clampNonNeg 0 end
       val s =
         let
           fun lp (t, acc) = if t >= k then acc else lp (t + 1, acc + RealArray.sub (p, t))
         in lp (0, 0.0) end
     in
-      if s <= 0.0 then RealVector.tabulate (k, fn _ => 1.0 / Real.fromInt k)
-      else RealVector.tabulate (k, fn t => Real.max (0.0, RealArray.sub (p, t) / s))
+      if not (Real.isFinite s) orelse s <= 0.0 then
+        RealVector.tabulate (k, fn _ => 1.0 / Real.fromInt k)
+      else
+        RealVector.tabulate (k, fn t => RealArray.sub (p, t) / s)
     end
 
   (* ---- Core Svc / NuSvc Fitting & Evaluation ---- *)
@@ -1606,6 +1686,10 @@ struct
         | _ => ()
       val xCont = Tensor.contiguous x
       val xv = Tensor.toRealVector xCont
+      val () =
+        case kernel of
+          PrecomputedKernel => checkPrecomputedSymmetry (xv, n)
+        | _ => ()
       val rKernel = resolveKernel (kernel, p, xv)
 
       val {classes, ...} = MlMatrix.validateLabels (n, y)
@@ -1709,7 +1793,7 @@ struct
                     shrinking = shrinking, isNu = true
                   }
                 in
-                  if #r raw > 0.0 then
+                  if #r raw > 1.0e~15 then
                     {
                       alpha = RealVector.map (fn a => a / #r raw) (#alpha raw),
                       rho = #rho raw / #r raw,
@@ -2573,6 +2657,10 @@ struct
 
       val xCont = Tensor.contiguous x
       val xv = Tensor.toRealVector xCont
+      val () =
+        case kernel of
+          PrecomputedKernel => checkPrecomputedSymmetry (xv, n)
+        | _ => ()
       val yv = Tensor.toRealVector (Tensor.contiguous y)
       val rKernel = resolveKernel (kernel, p, xv)
 
@@ -2794,6 +2882,10 @@ struct
         | _ => ()
       val xCont = Tensor.contiguous x
       val xv = Tensor.toRealVector xCont
+      val () =
+        case kernel of
+          PrecomputedKernel => checkPrecomputedSymmetry (xv, n)
+        | _ => ()
       val rKernel = resolveKernel (kernel, p, xv)
       val cache =
         mkKernelCache (n, p, cacheSizeMb, rKernel, xv,
@@ -3270,7 +3362,7 @@ struct
                          val lo = Vector.sub (colPtr, j)
                          val hi = Vector.sub (colPtr, j + 1)
                          fun linesearch (step, trials) =
-                           if trials >= 20 then 0.0
+                           if trials >= 40 then 0.0
                            else
                              let
                                val d = step * d0
@@ -3291,7 +3383,7 @@ struct
                                val objDiff = regDiff + evalB (lo, 0.0)
                                val cond = 0.01 * (regDiff + gp * d)
                              in
-                               if objDiff <= cond orelse objDiff <= 1.0e~12 then d
+                               if objDiff <= cond orelse (objDiff <= 0.0 andalso Real.abs cond <= 1.0e~12) then d
                                else linesearch (step * 0.5, trials + 1)
                              end
                          val d = linesearch (1.0, 0)
@@ -3490,7 +3582,6 @@ struct
         else ()
       val k = Tensor.size (#classes m)
       val nModels = if k = 2 then 1 else k
-      val intV = Tensor.toRealVector (Tensor.contiguous (#intercept m))
       val scores2d =
         case rep of
           DENSE_MAT (_, _, _) =>

@@ -356,13 +356,115 @@ struct
              andalso Image.toCompactBytes (#image docA) = Image.toCompactBytes fullImg)
     end
 
+  fun testAuditChunkValidationEdgeCases () =
+    let
+      val tiny = Image.fromBytes {
+        width = 1, height = 1, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w10, 0w20, 0w30]
+      }
+      fun optsWithMeta m : Png.encode_options = {
+        compression = Deflate.Fast, filter = Png.FilterNone,
+        interlace = false, metadata = m
+      }
+
+      (* 1. mDCV finite huge chromaticity raises PngError InvalidChunk (not Overflow!) *)
+      val hugeMdcv : Png.metadata = {
+        cicp = NONE, iccp = NONE, srgbIntent = NONE, chrm = NONE, gamma = NONE,
+        mdcv = SOME {rx = 1.0e30, ry = 0.3, gx = 0.3, gy = 0.6,
+                     bx = 0.15, by = 0.06, wx = 0.3127, wy = 0.329,
+                     maxLuminance = 1000.0, minLuminance = 0.01},
+        clli = NONE, exif = NONE, phys = NONE, time = NONE, sbit = NONE,
+        background = NONE, trnsKey = NONE, texts = [], rawChunks = []
+      }
+      val () = expectError ("mDCV huge chromaticity raises InvalidChunk (no Overflow)",
+                            Png.InvalidChunk, fn () => Png.encodeWith (optsWithMeta hugeMdcv) tiny)
+
+      (* 2. Tiny gAMA underflowing to 0 raises InvalidChunk *)
+      val tinyGama : Png.metadata = {
+        cicp = NONE, iccp = NONE, srgbIntent = NONE, chrm = NONE, gamma = SOME 1.0e~20,
+        mdcv = NONE, clli = NONE, exif = NONE, phys = NONE, time = NONE, sbit = NONE,
+        background = NONE, trnsKey = NONE, texts = [], rawChunks = []
+      }
+      val () = expectError ("gAMA underflowing to zero raises InvalidChunk",
+                            Png.InvalidChunk, fn () => Png.encodeWith (optsWithMeta tinyGama) tiny)
+
+      (* 3. iTXt NUL byte in languageTag or translatedKeyword rejected on encode *)
+      val badItxtLang : Png.metadata = {
+        cicp = NONE, iccp = NONE, srgbIntent = NONE, chrm = NONE, gamma = NONE,
+        mdcv = NONE, clli = NONE, exif = NONE, phys = NONE, time = NONE, sbit = NONE,
+        background = NONE, trnsKey = NONE,
+        texts = [{keyword = "Comment", text = "ok", compressed = false,
+                  languageTag = SOME "en\000bad", translatedKeyword = SOME "C"}],
+        rawChunks = []
+      }
+      val () = expectError ("iTXt NUL in languageTag raises InvalidChunk",
+                            Png.InvalidChunk, fn () => Png.encodeWith (optsWithMeta badItxtLang) tiny)
+
+      (* 4. Uncompressed iTXt ignores non-zero compression method byte per PNG-3 11.3.4.5 *)
+      val itxtUncompNonZeroMethod = Word8Vector.concat [
+        pngSig,
+        mkIhdr (1, 1, 8, 0, false),
+        mkChunk ("iTXt", Byte.stringToBytes "Note\000\000\099en\000Note\000hello"),
+        mkChunk ("IDAT", Zlib.compress Deflate.Default (Word8Vector.fromList [0w0, 0w55])),
+        mkIend ()
+      ]
+      val docItxt = Png.decodeDocument itxtUncompNonZeroMethod
+      val () = check ("uncompressed iTXt ignores non-zero compression method byte",
+                      case #texts (#metadata docItxt) of
+                        [tc] => #keyword tc = "Note" andalso #text tc = "hello" andalso not (#compressed tc)
+                      | _ => false)
+
+      (* 5. Non-contiguous APNG fdAT chunks rejected with InvalidApng *)
+      val z1 = Zlib.compress Deflate.Default (Word8Vector.fromList [0w0, 0w1, 0w2, 0w3, 0w255])
+      val z1a = Word8VectorSlice.vector (Word8VectorSlice.slice (z1, 0, SOME 3))
+      val z1b = Word8VectorSlice.vector (Word8VectorSlice.slice (z1, 3, SOME (Word8Vector.length z1 - 3)))
+      fun mkFctl (seq, w, h) =
+        mkChunk ("fcTL", Word8Vector.concat [
+          be32 seq, be32 w, be32 h, be32 0, be32 0, be16 1, be16 10,
+          Word8Vector.fromList [0w0, 0w0]
+        ])
+      fun mkFdat (seq, d) = mkChunk ("fdAT", Word8Vector.concat [be32 seq, d])
+      val nonContigFdat = Word8Vector.concat [
+        pngSig, mkIhdr (1, 1, 8, 6, false),
+        mkChunk ("acTL", Word8Vector.concat [be32 2, be32 0]),
+        mkFctl (0, 1, 1),
+        mkChunk ("IDAT", z1),
+        mkFctl (1, 1, 1),
+        mkFdat (2, z1a),
+        mkChunk ("tEXt", Byte.stringToBytes "Sep\000x"),
+        mkFdat (3, z1b),
+        mkIend ()
+      ]
+      val () = expectError ("non-contiguous APNG fdAT rejected with InvalidApng",
+                            Png.InvalidApng, fn () => Png.decodeDocument nonContigFdat)
+
+      (* Ancillary chunk between fcTL and its first fdAT IS permitted *)
+      val textBeforeFdat = Word8Vector.concat [
+        pngSig, mkIhdr (1, 1, 8, 6, false),
+        mkChunk ("acTL", Word8Vector.concat [be32 2, be32 0]),
+        mkFctl (0, 1, 1),
+        mkChunk ("IDAT", z1),
+        mkFctl (1, 1, 1),
+        mkChunk ("tEXt", Byte.stringToBytes "Sep\000x"),
+        mkFdat (2, z1),
+        mkIend ()
+      ]
+      val docOk = Png.decodeDocument textBeforeFdat
+      val () = check ("ancillary chunk between fcTL and first fdAT accepted",
+                      Option.isSome (#animation docOk))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "png/chunks"
       [Test.it "inspectHeader-O1" testInspectHeaderO1,
        Test.it "split-and-empty-IDAT" testSplitAndEmptyIdat,
        Test.it "ancillary-metadata-roundtrip" testAncillaryMetadataRoundTrip,
        Test.it "ordering-and-validation-errors" testOrderingAndValidationErrors,
-       Test.it "png-stream-and-update-metadata-files" testPngStreamAndUpdateMetadataFiles]
+       Test.it "png-stream-and-update-metadata-files" testPngStreamAndUpdateMetadataFiles,
+       Test.it "audit-chunk-validation-edge-cases" testAuditChunkValidationEdgeCases]
 end
 
 structure PngChunksTestsMain =

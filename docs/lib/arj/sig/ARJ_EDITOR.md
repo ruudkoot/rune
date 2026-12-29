@@ -383,7 +383,9 @@ val setEncryption : editor -> {
 } -> unit
 ```
 
-`setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name`'s raw compressed bytes without decompressing (mirroring `arj g`).
+`setEncryption ed {name, oldPassword, newEncryption}` encrypts, decrypts, or re-encrypts `name` raw without decompressing.
+
+Mirrors `arj g` semantics.
 
 | Field | Type | Description |
 | --- | --- | --- |

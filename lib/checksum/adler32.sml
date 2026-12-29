@@ -1,4 +1,4 @@
-(* RFC 1950 Adler-32 checksum with 5552-byte NMAX deferred modulo chunking. *)
+(* RFC 1950 Adler-32 checksum with 31-bit-safe deferred modulo chunking. *)
 
 (* Implements: CHECKSUM where type value = Word32.word *)
 structure Adler32 :> CHECKSUM where type value = Word32.word =
@@ -6,7 +6,10 @@ struct
   type value = Word32.word
 
   val modAdler = 65521
-  val nmax = 5552
+  (* Largest multiple of 4 <= 2655: even starting from unreduced 16-bit
+     s1 = s2 = 65535 and 2652 bytes of 0xFF, s2 <= 1,070,923,419 < 2^30 - 1,
+     guaranteeing zero Int overflow on 31-bit, 32-bit (MLton), and 63-bit hosts. *)
+  val nmax = 2652
   val init : value = 0w1
 
   fun updateByte (adler : value, b : Word8.word) : value =
@@ -28,16 +31,32 @@ struct
             Word32.orb (Word32.<< (Word32.fromInt s2, 0w16), Word32.fromInt s1)
           else
             let
-              val chunkEnd = Int.min (stop, i + nmax)
-              fun inner (j, a, b) =
+              val rem = stop - i
+              val chunkEnd = i + (if rem > nmax then nmax else rem)
+              fun tail (j, a, b) =
                 if j >= chunkEnd then (a mod modAdler, b mod modAdler)
                 else
                   let
                     val a' = a + Word8.toInt (Word8Vector.sub (v, j))
                     val b' = b + a'
                   in
-                    inner (j + 1, a', b')
+                    tail (j + 1, a', b')
                   end
+              fun inner (j, a, b) =
+                if chunkEnd - j >= 4 then
+                  let
+                    val a1 = a + Word8.toInt (Word8Vector.sub (v, j))
+                    val b1 = b + a1
+                    val a2 = a1 + Word8.toInt (Word8Vector.sub (v, j + 1))
+                    val b2 = b1 + a2
+                    val a3 = a2 + Word8.toInt (Word8Vector.sub (v, j + 2))
+                    val b3 = b2 + a3
+                    val a4 = a3 + Word8.toInt (Word8Vector.sub (v, j + 3))
+                    val b4 = b3 + a4
+                  in
+                    inner (j + 4, a4, b4)
+                  end
+                else tail (j, a, b)
               val (s1', s2') = inner (i, s1, s2)
             in
               chunk (chunkEnd, s1', s2')
@@ -71,16 +90,32 @@ struct
               Word32.orb (Word32.<< (Word32.fromInt s2, 0w16), Word32.fromInt s1)
             else
               let
-                val chunkEnd = Int.min (stop, i + nmax)
-                fun inner (j, a, b) =
+                val rem = stop - i
+                val chunkEnd = i + (if rem > nmax then nmax else rem)
+                fun tail (j, a, b) =
                   if j >= chunkEnd then (a mod modAdler, b mod modAdler)
                   else
                     let
                       val a' = a + Word8.toInt (Word8Array.sub (arr, j))
                       val b' = b + a'
                     in
-                      inner (j + 1, a', b')
+                      tail (j + 1, a', b')
                     end
+                fun inner (j, a, b) =
+                  if chunkEnd - j >= 4 then
+                    let
+                      val a1 = a + Word8.toInt (Word8Array.sub (arr, j))
+                      val b1 = b + a1
+                      val a2 = a1 + Word8.toInt (Word8Array.sub (arr, j + 1))
+                      val b2 = b1 + a2
+                      val a3 = a2 + Word8.toInt (Word8Array.sub (arr, j + 2))
+                      val b3 = b2 + a3
+                      val a4 = a3 + Word8.toInt (Word8Array.sub (arr, j + 3))
+                      val b4 = b3 + a4
+                    in
+                      inner (j + 4, a4, b4)
+                    end
+                  else tail (j, a, b)
                 val (s1', s2') = inner (i, s1, s2)
               in
                 chunk (chunkEnd, s1', s2')

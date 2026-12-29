@@ -145,25 +145,45 @@ struct
       len := cur + 3
     end
 
-  val vlqZero = IntInf.fromInt 0
-  val vlqBase = IntInf.fromInt 128
-
-  fun pushVlqBE (b : t, n : IntInf.int) : unit =
-    if IntInf.< (n, vlqZero) then raise Domain
+  fun writeVlqRange (arr : Word8Array.array, dst : int, count : int, k : IntInf.int, isLast : bool) : unit =
+    if count <= 4 then
+      let
+        fun go (j, w) =
+          if j < 0 then ()
+          else
+            let
+              val low = Word.toInt (Word.andb (w, 0wx7F))
+              val byte =
+                if isLast andalso j = count - 1 then Word8.fromInt low
+                else Word8.fromInt (128 + low)
+            in
+              Word8Array.update (arr, dst + j, byte);
+              go (j - 1, Word.>> (w, 0w7))
+            end
+      in
+        go (count - 1, Word.fromInt (IntInf.toInt k))
+      end
     else
       let
-        fun split (k, acc) =
-          let
-            val (q, r) = IntInf.quotRem (k, vlqBase)
-            val w = Word8.fromInt (IntInf.toInt r)
-            val acc' = if null acc then [w] else Word8.orb (0wx80, w) :: acc
-          in
-            if q = vlqZero then acc' else split (q, acc')
-          end
-        val bytes = split (n, [])
+        val right = count div 2
+        val left = count - right
+        val shift = Word.fromInt (7 * right)
+        val hi = IntInf.~>> (k, shift)
+        val lo = IntInf.- (k, IntInf.<< (hi, shift))
       in
-        List.app (fn w => pushByte (b, w)) bytes
+        writeVlqRange (arr, dst, left, hi, false);
+        writeVlqRange (arr, dst + left, right, lo, isLast)
       end
+
+  fun pushVlqBE (b as {buf, len, ...} : t, n : IntInf.int) : unit =
+    let
+      val count = Binary.vlqBELength n
+      val cur = !len
+      val () = ensure (b, count)
+    in
+      writeVlqRange (!buf, cur, count, n, true);
+      len := cur + count
+    end
 
   fun pushU32BE (b as {buf, len, ...} : t, w : Word32.word) : unit =
     let

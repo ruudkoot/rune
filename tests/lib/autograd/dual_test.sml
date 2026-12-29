@@ -346,12 +346,86 @@ struct
       ()
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 0 * Inf / 0 / 0 boundary guards in Dual *)
+      val sq0 = D.sqrt (D.const 0.0)
+      val pr0 = D.powReal (D.const 0.0, 0.5)
+      val pw0 = D.pow (D.const 0.0, D.make (0.5, 1.0))
+      val pwNegY = D.pow (D.const (~2.0), D.make (2.0, 1.0))
+      val at2Zero = D.atan2 (D.const 0.0, D.const 0.0)
+      val at2Big = D.atan2 (D.make (1.0e200, 1.0), D.make (1.0e200, 0.0))
+      val at2Tiny = D.atan2 (D.make (1.0e~200, 1.0), D.make (1.0e~200, 0.0))
+      val hAt2Big = D.hyperAtan2 (D.hyperMake {primal = 1.0e100, d1 = 1.0, d2 = 0.0, d12 = 0.0},
+                                  D.hyperMake {primal = 1.0e100, d1 = 0.0, d2 = 1.0, d12 = 0.0})
+      val hDivTiny = D.hyperDiv (D.hyperMake {primal = 2.0e~120, d1 = 1.0, d2 = 1.0, d12 = 0.0},
+                                 D.hyperMake {primal = 1.0e~120, d1 = 0.0, d2 = 0.0, d12 = 0.0})
+      val (_, _, _, mpPowZero) = D.mixedPartial (fn (x, y) => D.hyperAdd (D.hyperPowReal (x, 1.5), y)) (0.0, 1.0)
+      val hPowZeroBase = D.hyperPow (D.hyperConst 0.0, D.hyperMake {primal = 2.0, d1 = 1.0, d2 = 1.0, d12 = 0.0})
+      (* Cancellation-free derivatives at large |x| *)
+      val dTanh25 = D.deriv D.tanh 25.0
+      val expTanh25 = 4.0 * Math.exp (~50.0)
+      val dSig35 = D.deriv D.sigmoid 35.0
+      val expSig35 = Math.exp (~35.0)
+      val (gNeg12, dgNeg12) = D.valueAndDeriv D.gelu (~12.0)
+
+      (* TensorDual NaN propagation & 0 * Inf boundary guards *)
+      val nanVal = Real.posInf - Real.posInf
+      val xNan = T.fromList TDt.f64 ([2], [nanVal, 1.5])
+      val vOne = T.fromList TDt.f64 ([2], [1.0, 1.0])
+      val (_, tReluNan) = TD.jvp TD.relu (xNan, vOne)
+      val (_, tClipNan) = TD.jvp (TD.clip {min = SOME 0.0, max = SOME 2.0}) (xNan, vOne)
+      val (_, tMaxNan) = TD.jvp (fn z => TD.maximum (z, TD.const (T.fromList TDt.f64 ([2], [1.0, 1.0])))) (xNan, vOne)
+      val (_, tMinNan) = TD.jvp (fn z => TD.minimum (z, TD.const (T.fromList TDt.f64 ([2], [1.0, 1.0])))) (xNan, vOne)
+      val xZero = T.fromList TDt.f64 ([2], [0.0, 4.0])
+      val vMask = T.fromList TDt.f64 ([2], [0.0, 1.0])
+      val (_, tSqrt0) = TD.jvp TD.sqrt (xZero, vMask)
+      val (_, tPow0) = TD.jvp (fn z => TD.pow (z, TD.const (T.full TDt.f64 ([2], 0.5)))) (xZero, vMask)
+      val (_, tPowNegBase) = TD.jvp (fn z => TD.pow (z, TD.const (T.full TDt.f64 ([2], 2.0))))
+                               (T.fromList TDt.f64 ([2], [~2.0, 3.0]), vOne)
+      val (_, tTanh25) = TD.jvp TD.tanh (T.scalar TDt.f64 25.0, T.scalar TDt.f64 1.0)
+      val (_, tSig35) = TD.jvp TD.sigmoid (T.scalar TDt.f64 35.0, T.scalar TDt.f64 1.0)
+    in
+      check ("Dual boundary 0*Inf / 0/0 / negative pow",
+        approx (1.0e~15, D.primal sq0, 0.0) andalso approx (1.0e~15, D.tangent sq0, 0.0)
+        andalso approx (1.0e~15, D.primal pr0, 0.0) andalso approx (1.0e~15, D.tangent pr0, 0.0)
+        andalso approx (1.0e~15, D.primal pw0, 0.0) andalso approx (1.0e~15, D.tangent pw0, 0.0)
+        andalso Real.isNan (D.tangent pwNegY)
+        andalso approx (1.0e~15, D.tangent at2Zero, 0.0));
+      check ("Dual atan2 / hyperAtan2 / hyperDiv extreme scaling & hyperLift zero-tangent",
+        approx (1.0e~210, D.tangent at2Big, 0.5e~200)
+        andalso approx (1.0e190, D.tangent at2Tiny, 0.5e200)
+        andalso Real.isFinite (D.hyperD1 hAt2Big) andalso Real.isFinite (D.hyperD12 hAt2Big)
+        andalso approx (1.0e~12, D.hyperPrimal hDivTiny, 2.0)
+        andalso Real.isFinite (D.hyperD1 hDivTiny) andalso approx (1.0e~15, D.hyperD12 hDivTiny, 0.0)
+        andalso approx (1.0e~15, mpPowZero, 0.0)
+        andalso approx (1.0e~15, D.hyperPrimal hPowZeroBase, 0.0)
+        andalso approx (1.0e~15, D.hyperD12 hPowZeroBase, 0.0));
+      check ("Dual cancellation-free tanh / sigmoid / gelu at large |x|",
+        dTanh25 > 0.0 andalso Real.abs (dTanh25 - expTanh25) / expTanh25 < 1.0e~12
+        andalso dSig35 > 0.0 andalso Real.abs (dSig35 - expSig35) / expSig35 < 1.0e~12
+        andalso Real.isFinite gNeg12 andalso gNeg12 < 0.0 andalso Real.isFinite dgNeg12);
+      check ("TensorDual NaN propagation in relu/clip/maximum/minimum",
+        Real.isNan (T.get (tReluNan, [0])) andalso approx (1.0e~12, T.get (tReluNan, [1]), 1.0)
+        andalso Real.isNan (T.get (tClipNan, [0])) andalso approx (1.0e~12, T.get (tClipNan, [1]), 1.0)
+        andalso Real.isNan (T.get (tMaxNan, [0])) andalso approx (1.0e~12, T.get (tMaxNan, [1]), 1.0)
+        andalso Real.isNan (T.get (tMinNan, [0])) andalso approx (1.0e~12, T.get (tMinNan, [1]), 0.0));
+      check ("TensorDual 0*Inf guards & large-|x| stability",
+        approx (1.0e~15, T.get (tSqrt0, [0]), 0.0) andalso approx (1.0e~12, T.get (tSqrt0, [1]), 0.25)
+        andalso approx (1.0e~15, T.get (tPow0, [0]), 0.0) andalso approx (1.0e~12, T.get (tPow0, [1]), 0.25)
+        andalso approx (1.0e~12, T.get (tPowNegBase, [0]), ~4.0)
+        andalso approx (1.0e~12, T.get (tPowNegBase, [1]), 6.0)
+        andalso T.item tTanh25 > 0.0 andalso Real.abs (T.item tTanh25 - expTanh25) / expTanh25 < 1.0e~12
+        andalso T.item tSig35 > 0.0 andalso Real.abs (T.item tSig35 - expSig35) / expSig35 < 1.0e~12)
+    end
+
   val tests =
     Test.describe "autograd/dual"
       [Test.it "scalar-dual-transcendentals" testScalarDualTranscendentals,
        Test.it "hyper-dual-second-order" testHyperDuals,
        Test.it "tensor-dual-jvp-and-jacfwd" testTensorDualJvpAndJacfwd,
-       Test.it "quickcheck-dual-and-jvp-laws" testQuickCheckLaws]
+       Test.it "quickcheck-dual-and-jvp-laws" testQuickCheckLaws,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure AutogradDualTestsMain =

@@ -10,7 +10,7 @@ them.
 
 | Signature |  |
 | --- | --- |
-| [`DAP`](sig/DAP.md) | The Debug Adapter Protocol's messages: requests, responses and events as values, read from JSON and written to it, framed as the protocol frames them (`Content-Length`, `Framing`), and the events an adapter sends most. |
+| [`DAP`](sig/DAP.md) | Debug Adapter Protocol messages and wire framing (`Content-Length`). |
 
 ---
 

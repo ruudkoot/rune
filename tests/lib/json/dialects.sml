@@ -175,6 +175,102 @@ struct
                 andalso Json.encodeWith JsonConfig.defaultEmit v = Json.encode v end)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* Lexer: strict RFC 8259 rejects $, _, \, true1; NDJSON rejects true1 *)
+      val dollarErrSpanOk =
+        (ignore (Json.parse "$"); false)
+        handle JsonPos.JsonError e =>
+          #category e = JsonPos.Lexical
+          andalso #code e = "E_UNEXPECTED_CHAR"
+          andalso IntInf.toInt (#byteOffset (#startPos (#span e))) = 0
+          andalso IntInf.toInt (#byteOffset (#endPos (#span e))) = 1
+      (* JSON5: \u0074rue valid as key, invalid as value; maxStringBytes enforced on unquoted ident *)
+      val smallCfg =
+        JsonConfig.withLimits
+          {maxDepth = SOME 64, maxStringBytes = SOME 16, maxNumberBytes = SOME 64,
+           maxArrayItems = SOME 64, maxObjectMembers = SOME 64, maxInputBytes = SOME 4096,
+           maxPatchCopyNodes = SOME 64}
+          JsonConfig.json5
+      val negInputCfg =
+        JsonConfig.withLimits
+          {maxDepth = SOME 64, maxStringBytes = SOME 64, maxNumberBytes = SOME 64,
+           maxArrayItems = SOME 64, maxObjectMembers = SOME 64, maxInputBytes = SOME ~1,
+           maxPatchCopyNodes = SOME 64}
+          JsonConfig.rfc8259
+      val bigIdentJson5 = "{" ^ CharVector.tabulate (40, fn _ => #"a") ^ ": 1}"
+      (* Large-object duplicate policies O(N log N) *)
+      val nKeys = 1200
+      val bigObjUnique =
+        "{" ^ String.concatWith "," (List.tabulate (nKeys, fn i => "\"k" ^ Int.toString i ^ "\":" ^ Int.toString i)) ^ "}"
+      val bigObjDup =
+        "{" ^ String.concatWith "," (List.tabulate (nKeys, fn i => "\"k" ^ Int.toString i ^ "\":" ^ Int.toString i))
+        ^ ",\"k0\":9999}"
+      val vUnique = Json.parseWith (JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate JsonConfig.rfc8259) bigObjUnique
+      val vKeepFirst = Json.parseWith (JsonConfig.withDuplicateKeys JsonConfig.KeepFirst JsonConfig.rfc8259) bigObjDup
+      val vKeepLast = Json.parseWith (JsonConfig.withDuplicateKeys JsonConfig.KeepLast JsonConfig.rfc8259) bigObjDup
+      (* Negative indent safety *)
+      val negEmit : JsonConfig.emit_config = {
+        indent = SOME ~3, width = 80, sortKeys = false, asciiOnly = false,
+        canonical = false, trailingComma = false, lineEnding = "\n"
+      }
+      val sampleVal = Json.Object [("a", Json.Array [Json.int 1, Json.Bool true])]
+      (* Numbers: leading-zero rejection, compareNumber transitivity, -0.0 sign bit, 768+ digit mantissa *)
+      val sMid = "1.00000000000000011102230246251565404236316680908203125"
+      val sAbove = sMid ^ CharVector.tabulate (1500, fn _ => #"0") ^ "1"
+    in
+      check ("strict rejects $ with exact 1-byte E_UNEXPECTED_CHAR span", dollarErrSpanOk);
+      check ("strict rejects _ and \\ as Lexical",
+             raisesCat (JsonPos.Lexical, fn () => Json.parse "_")
+             andalso raisesCat (JsonPos.Lexical, fn () => Json.parse "\\"));
+      check ("strict and NDJSON reject true1 / null0",
+             raisesCat (JsonPos.Lexical, fn () => Json.parse "true1")
+             andalso raisesCat (JsonPos.Lexical, fn () => Json.parseLines JsonConfig.rfc8259 "true1")
+             andalso raisesCat (JsonPos.Lexical, fn () => Json.parseLines JsonConfig.rfc8259 "null0"));
+      check ("JSON5 accepts escaped keyword as key and rejects as value",
+             Json.getField ("true", Json.parseWith JsonConfig.json5 "{\\u0074rue: 1}") = SOME (Json.Number "1")
+             andalso raisesCat (JsonPos.Syntax, fn () => Json.parseWith JsonConfig.json5 "[\\u0074rue]")
+             andalso raisesCat (JsonPos.Syntax, fn () => Json.parseWith JsonConfig.json5 "[\\u006eull]")
+             andalso raisesCat (JsonPos.Syntax, fn () => Json.parseWith JsonConfig.json5 "[\\u0049nfinity]"));
+      check ("JSON5 unquoted identifier enforces maxStringBytes",
+             raisesCat (JsonPos.Limit, fn () => Json.parseWith smallCfg bigIdentJson5));
+      check ("negative maxInputBytes raises Limit cleanly",
+             raisesCat (JsonPos.Limit, fn () => Json.parseWith negInputCfg "1"));
+      check ("O(N log N) duplicate-key policies on 1200-key object",
+             List.length (Json.keys vUnique) = nKeys
+             andalso raisesCat (JsonPos.DuplicateKey, fn () =>
+               Json.parseWith (JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate JsonConfig.rfc8259) bigObjDup)
+             andalso Json.getField ("k0", vKeepFirst) = SOME (Json.Number "0")
+             andalso Json.getField ("k0", vKeepLast) = SOME (Json.Number "9999")
+             andalso List.last (Json.keys vKeepLast) = "k0");
+      check ("negative indent does not loop or crash",
+             Json.equal (Json.parse (Json.encodeIndented ~2 sampleVal), sampleVal)
+             andalso Json.equal (Json.parse (Json.encodeWith negEmit sampleVal), sampleVal)
+             andalso Json.equal (Json.parse (Json.prettyWith negEmit 20 sampleVal), sampleVal));
+      check ("leading-zero decimals rejected by equalNumber/toReal/encodeCanonical",
+             not (Json.equalNumber ("01", "1"))
+             andalso not (Json.equalNumber ("-01", "-1"))
+             andalso not (Option.isSome (Json.toReal (Json.Number "01")))
+             andalso raisesCat (JsonPos.Canonical, fn () => Json.encodeCanonical (Json.Number "01")));
+      check ("compareNumber is strictly transitive across valid and invalid lexemes",
+             Json.compareNumber ("2", "10") = LESS
+             andalso Json.compareNumber ("10", "15x") = LESS
+             andalso Json.compareNumber ("2", "15x") = LESS
+             andalso Json.compareNumber ("15x", "2") = GREATER);
+      check ("toReal preserves -0.0 sign bit while JCS emits 0",
+             (case (Json.toReal (Json.Number "-0.0"), Json.toReal (Json.Number "-1e-400"), Json.toReal (Json.Number "0.0")) of
+                (SOME negZ, SOME negU, SOME posZ) =>
+                  Real.== (negZ, 0.0) andalso Real.signBit negZ
+                  andalso Real.== (negU, 0.0) andalso Real.signBit negU
+                  andalso Real.== (posZ, 0.0) andalso not (Real.signBit posZ)
+              | _ => false)
+             andalso Json.encodeCanonical (Json.Number "-0.0") = "0"
+             andalso Json.encodeCanonical (Json.Number "-1e-400") = "0");
+      check ("768-digit sticky truncation matches exact binary64 rounding",
+             Json.encodeCanonical (Json.Number sMid) = "1"
+             andalso Json.encodeCanonical (Json.Number sAbove) = "1.0000000000000002")
+    end
+
   val tests =
     Test.describe "json/dialects"
       [Test.it "strict-rejections" testStrictRejections,
@@ -182,7 +278,8 @@ struct
        Test.it "json5" testJson5,
        Test.it "duplicate-key-policies" testDuplicateKeyPolicies,
        Test.it "ndjson-and-rfc7464" testNdjsonAndRfc7464,
-       Test.it "caret-diagnostics" testDiagnostics]
+       Test.it "caret-diagnostics" testDiagnostics,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure JsonDialectsTestMain = Main (struct val name = "json/dialects" val tests = JsonDialectsTest.tests end)

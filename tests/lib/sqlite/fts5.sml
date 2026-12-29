@@ -337,6 +337,115 @@ struct
         ()
       end)
 
+  fun testAuditSliceCRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        (* 1. Malformed queries raise cleanly without infinite loop or crash *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE mq USING fts5(title, body)")
+        val () = Sqlite.exec (db,
+          "INSERT INTO mq(rowid, title, body) VALUES " ^
+          "(1, 'alpha beta', 'one two three'), " ^
+          "(2, 'gamma', 'beta one x two')")
+        val () = expectQueryErr ("empty query fails", db, "SELECT rowid FROM mq WHERE mq MATCH ''")
+        val () = expectQueryErr ("bare * fails", db, "SELECT rowid FROM mq WHERE mq MATCH '*'")
+        val () = expectQueryErr ("NEAR(one, *) fails", db, "SELECT rowid FROM mq WHERE mq MATCH 'NEAR(one, *)'")
+        val () = expectQueryErr ("empty parens () fails", db, "SELECT rowid FROM mq WHERE mq MATCH '()'")
+        val () = expectQueryErr ("dangling col: fails", db, "SELECT rowid FROM mq WHERE mq MATCH 'title:'")
+        val () = expectQueryErr ("unclosed {title fails", db, "SELECT rowid FROM mq WHERE mq MATCH '{title'")
+        val () = expectQueryErr ("stray ) fails", db, "SELECT rowid FROM mq WHERE mq MATCH 'one )'")
+        val () = expectQueryErr ("leading AND fails", db, "SELECT rowid FROM mq WHERE mq MATCH 'AND one'")
+        val deepParens =
+          String.concat (List.tabulate (160, fn _ => "(")) ^ "one" ^
+          String.concat (List.tabulate (160, fn _ => ")"))
+        val () = expectQueryErr ("deeply nested parens hit recursion depth limit", db,
+          "SELECT rowid FROM mq WHERE mq MATCH '" ^ deepParens ^ "'")
+
+        (* 2. + phrase concatenation and column-specific WHERE col MATCH *)
+        val () = check ("one + two matches adjacent phrase only",
+          rowidsOf (db, "SELECT rowid FROM mq WHERE mq MATCH 'one + two'") = [1])
+        val () = check ("column-specific WHERE title MATCH 'beta'",
+          rowidsOf (db, "SELECT rowid FROM mq WHERE title MATCH 'beta'") = [1])
+
+        (* 3. NEAR DoS resistance (O(k*N) sweep on repeated tokens) *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE nb USING fts5(x)")
+        val repA = String.concatWith " " (List.tabulate (25, fn _ => "a"))
+        val () = Sqlite.execParams (db, "INSERT INTO nb(rowid, x) VALUES (1, ?)", [SqliteValue.Text repA])
+        val () = check ("NEAR(a a a a a, 5) completes quickly and matches",
+          rowidsOf (db, "SELECT rowid FROM nb WHERE nb MATCH 'NEAR(a a a a a, 5)'") = [1])
+
+        (* 4. Comma-separated prefix='2,3' *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE pfx_c USING fts5(x, prefix='2,3')")
+        val () = Sqlite.exec (db, "INSERT INTO pfx_c(rowid, x) VALUES (1, 'database engine')")
+        val () = check ("prefix='2,3' supports 2- and 3-char prefix searches",
+          rowidsOf (db, "SELECT rowid FROM pfx_c WHERE pfx_c MATCH 'da*'") = [1]
+          andalso rowidsOf (db, "SELECT rowid FROM pfx_c WHERE pfx_c MATCH 'eng*'") = [1])
+
+        (* 5. Savepoint ROLLBACK TO + integrity-check *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE fsp USING fts5(x)")
+        val () = Sqlite.exec (db, "BEGIN")
+        val () = Sqlite.exec (db, "INSERT INTO fsp(rowid, x) VALUES (1, 'kept')")
+        val () = Sqlite.exec (db, "SAVEPOINT sp1")
+        val () = Sqlite.exec (db, "INSERT INTO fsp(rowid, x) VALUES (2, 'rolledback')")
+        val () = Sqlite.exec (db, "ROLLBACK TO sp1")
+        val () = Sqlite.exec (db, "RELEASE sp1")
+        val () = Sqlite.exec (db, "COMMIT")
+        val () = check ("savepoint rollback kept row 1 and removed row 2",
+          rowidsOf (db, "SELECT rowid FROM fsp WHERE fsp MATCH 'kept'") = [1]
+          andalso rowidsOf (db, "SELECT rowid FROM fsp WHERE fsp MATCH 'rolledback'") = [])
+        val () = Sqlite.exec (db, "INSERT INTO fsp(fsp) VALUES ('integrity-check')")
+
+        (* 6. trigram case_sensitive 1: GLOB honors case, LIKE stays case-insensitive *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE tcs USING fts5(x, tokenize='trigram case_sensitive 1')")
+        val () = Sqlite.exec (db, "INSERT INTO tcs(rowid, x) VALUES (1, 'HelloWorld'), (2, 'helloworld')")
+        val () = check ("trigram case_sensitive=1 GLOB distinguishes case",
+          rowidsOf (db, "SELECT rowid FROM tcs WHERE x GLOB '*Hello*'") = [1])
+        val () = check ("trigram case_sensitive=1 LIKE remains case-insensitive",
+          rowidsOf (db, "SELECT rowid FROM tcs WHERE x LIKE '%hello%' ORDER BY rowid") = [1, 2])
+
+        (* 7. highlight / snippet / bm25 with ORDER BY rowid DESC and NOT (...) *)
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE ho USING fts5(body)")
+        val () = Sqlite.exec (db,
+          "INSERT INTO ho(rowid, body) VALUES (1, 'first hello item'), (2, 'second hello item')")
+        val hlDesc = List.map (fn r => (Sqlite.colInt (r, 0), Sqlite.colText (r, 1)))
+          (Sqlite.query (db,
+            "SELECT rowid, highlight(ho, 0, '[', ']') FROM ho WHERE ho MATCH 'hello' ORDER BY rowid DESC", []))
+        val () = check ("highlight under ORDER BY rowid DESC returns each row's own text",
+          hlDesc = [(2, "second [hello] item"), (1, "first [hello] item")])
+        val hlNot = Sqlite.colText (Option.valOf (Sqlite.queryOne (db,
+          "SELECT highlight(ho, 0, '[', ']') FROM ho WHERE ho MATCH 'hello NOT (second OR missing)'", [])), 0)
+        val () = check ("highlight skips parenthesized NOT (...) terms",
+          hlNot = "first [hello] item")
+
+        (* 8. highlight respects tokenize='unicode61 remove_diacritics 0' *)
+        val cafe = "Caf\195\169"
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE hrd USING fts5(x, tokenize='unicode61 remove_diacritics 0')")
+        val () = Sqlite.execParams (db, "INSERT INTO hrd(rowid, x) VALUES (1, ?)", [SqliteValue.Text (cafe ^ " cafe")])
+        val hlRd0 = Sqlite.colText (Option.valOf (Sqlite.queryOne (db,
+          "SELECT highlight(hrd, 0, '<', '>') FROM hrd WHERE hrd MATCH 'cafe'", [])), 0)
+        val () = check ("highlight preserves remove_diacritics 0 tokenizer option",
+          hlRd0 = cafe ^ " <cafe>")
+
+        (* 9. External-content 'delete' cleans %_docsize, and 64-bit rowid bm25 *)
+        val () = Sqlite.exec (db, "CREATE TABLE ext2(id INTEGER PRIMARY KEY, x TEXT)")
+        val () = Sqlite.exec (db, "CREATE VIRTUAL TABLE fext2 USING fts5(x, content='ext2', content_rowid='id')")
+        val bigRid : Int64.int = 5000000000
+        val () = Sqlite.execParams (db, "INSERT INTO ext2 VALUES (?, 'bigrow token')", [SqliteValue.Int bigRid])
+        val () = Sqlite.execParams (db, "INSERT INTO fext2(rowid, x) VALUES (?, 'bigrow token')", [SqliteValue.Int bigRid])
+        val bmRows = Sqlite.query (db,
+          "SELECT rowid, bm25(fext2, 1.0) FROM fext2 WHERE fext2 MATCH 'bigrow'", [])
+        val () = check ("64-bit rowid bm25 succeeds without Overflow",
+          case bmRows of
+            [r] => Sqlite.colInt64 (r, 0) = bigRid andalso Real.<= (Sqlite.colReal (r, 1), 0.0)
+          | _ => false)
+        val () = Sqlite.execParams (db,
+          "INSERT INTO fext2(fext2, rowid, x) VALUES ('delete', ?, 'bigrow token')", [SqliteValue.Int bigRid])
+        val docSzCnt = Sqlite.colInt (Option.valOf (Sqlite.queryOne (db,
+          "SELECT COUNT(*) FROM fext2_docsize WHERE id = ?", [SqliteValue.Int bigRid])), 0)
+        val () = check ("external-content 'delete' cleaned %_docsize", docSzCnt = 0)
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-fts5"
       [Test.it "queries-and-operators" testQueriesAndOperators,
@@ -344,7 +453,8 @@ struct
        Test.it "tokenizers-and-custom" testTokenizersAndCustomTokenizer,
        Test.it "commands-and-content-modes" testCommandsAndContentModes,
        Test.it "bidirectional-python-sqlite3-interop" testBidirectionalPythonInterop,
-       Test.it "detail-modes-contentless-delete-and-rank-config" testDetailModesContentlessDeleteAndRankConfig]
+       Test.it "detail-modes-contentless-delete-and-rank-config" testDetailModesContentlessDeleteAndRankConfig,
+       Test.it "audit-slice-c-regressions" testAuditSliceCRegressions]
 end
 
 structure SqliteFts5Main = Main (struct val name = "sqlite-fts5" val tests = SqliteFts5Test.tests end)

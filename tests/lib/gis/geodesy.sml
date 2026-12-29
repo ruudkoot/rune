@@ -199,6 +199,18 @@ struct
         {exterior = outer, holes = Vector.fromList [hole]},
         {exterior = hole, holes = Vector.fromList []}
       ]))
+      (* Pole-crossing triangles: edge (180, 89)->(0, 89) crosses North Pole,
+         and (0, -89)->(180, -89) crosses South Pole. Verifies Karney S12 meridian fix! *)
+      val nPoleTri = Vector.fromList [G.xy (0.0, 89.0), G.xy (90.0, 89.0), G.xy (180.0, 89.0), G.xy (0.0, 89.0)]
+      val sPoleTri = Vector.fromList [G.xy (0.0, ~89.0), G.xy (180.0, ~89.0), G.xy (90.0, ~89.0), G.xy (0.0, ~89.0)]
+      val nPole45Tri = Vector.fromList [G.xy (0.0, 45.0), G.xy (90.0, 45.0), G.xy (180.0, 45.0), G.xy (0.0, 45.0)]
+      val nPoleStats = D.polygonArea D.sphere nPoleTri
+      val sPoleStats = D.polygonArea D.sphere sPoleTri
+      val nPole45Stats = D.polygonArea D.sphere nPole45Tri
+      val nPoleWgsStats = D.polygonArea D.wgs84 nPoleTri
+      (* Also check inverse S12 directly on pole-crossing meridian *)
+      val rOverPole = D.inverse D.sphere {lat1Deg = 80.0, lon1Deg = 0.0, lat2Deg = 80.0, lon2Deg = 180.0}
+      val dOverPole = D.direct D.sphere {latDeg = 80.0, lonDeg = 0.0, aziDeg = #azi1Deg rOverPole, sMeters = #sMeters rOverPole}
       val wp = D.geodesicWaypoints D.wgs84 {latDeg = 0.0, lonDeg = 0.0, aziDeg = 90.0, sMeters = 1000.0, nSegments = 4}
     in
       check ("geodesicLine count and midpoint bisects distance",
@@ -215,6 +227,13 @@ struct
         #areaSqMeters capStats > 0.0
         andalso collarArea > 0.0
         andalso relApprox (2.0 * northReconstructed, 510065621724088.5, 1.0e~12, 1.0));
+      check ("pole-crossing triangles have exact spherical/ellipsoidal area (no quarter-Earth S12 bug)",
+        relApprox (#areaSqMeters nPoleStats, 12364973492.834129, 1.0e~9, 1.0)
+        andalso relApprox (#areaSqMeters sPoleStats, 12364973492.834129, 1.0e~9, 1.0)
+        andalso relApprox (#areaSqMeters nPole45Stats, 27587792270502.816406, 1.0e~9, 1.0)
+        andalso #areaSqMeters nPoleWgsStats > 1.2e10 andalso #areaSqMeters nPoleWgsStats < 1.3e10);
+      check ("pole-crossing meridian inverse and direct S12 agree",
+        relApprox (#S12 rOverPole, #S12 dOverPole, 1.0e~10, 1.0));
       check ("geomPolygonArea subtracts hole and sums MultiPolygon",
         relApprox (#areaSqMeters geomStats, #areaSqMeters outerOnly - Real.abs (#areaSqMeters holeOnly), 1.0e~12, 1.0)
         andalso relApprox (#areaSqMeters multiStats, #areaSqMeters outerOnly, 1.0e~12, 1.0));
@@ -246,6 +265,9 @@ struct
       val kInv = D.inverse D.wgs84 {lat1Deg = 37.7749, lon1Deg = ~122.4194, lat2Deg = 48.8566, lon2Deg = 2.3522}
       val vDir = D.vincentyDirect D.wgs84 {latDeg = 37.7749, lonDeg = ~122.4194, aziDeg = #azi1Deg kInv, sMeters = #sMeters kInv}
       val vAnti = D.vincentyInverse D.wgs84 {lat1Deg = 0.0, lon1Deg = 0.0, lat2Deg = 0.0, lon2Deg = 179.99}
+      val vSamePole = D.vincentyInverse D.wgs84 {lat1Deg = 90.0, lon1Deg = 0.0, lat2Deg = 90.0, lon2Deg = 90.0}
+      val rTiny = D.rhumbInverse D.wgs84 {lat1Deg = 45.0, lon1Deg = 10.0, lat2Deg = 45.0 + 1.0e~8, lon2Deg = 10.0 + 1.0e~8}
+      val rTinyDir = D.rhumbDirect D.wgs84 {latDeg = 45.0, lonDeg = 10.0, aziDeg = #aziDeg rTiny, sMeters = #sMeters rTiny}
     in
       check ("rhumb direct/inverse round-trip",
         approx (#latDeg rDir, 51.5, 1.0e~10)
@@ -254,6 +276,9 @@ struct
       check ("rhumb small dphi round-trip",
         approx (#latDeg rSmallDir, 35.00001, 1.0e~11)
         andalso angClose (#lonDeg rSmallDir, 10.00002, 1.0e~11));
+      check ("rhumb tiny 1e-8 deg dphi avoids psi2-psi1 cancellation",
+        approx (#latDeg rTinyDir, 45.0 + 1.0e~8, 1.0e~12)
+        andalso angClose (#lonDeg rTinyDir, 10.0 + 1.0e~8, 1.0e~12));
       check ("rhumb parallel round-trip",
         approx (#latDeg rParDir, 45.0, 1.0e~12)
         andalso angClose (#lonDeg rParDir, 10.0, 1.0e~12)
@@ -272,7 +297,11 @@ struct
         approx (#latDeg vDir, 48.8566, 1.0e~8)
         andalso angClose (#lonDeg vDir, 2.3522, 1.0e~8));
       check ("vincentyInverse returns NONE on nearly antipodal equatorial pair",
-        not (isSome vAnti))
+        not (isSome vAnti));
+      check ("vincentyInverse returns 0 distance for coincident poles with different longitudes",
+        case vSamePole of
+          SOME v => approx (#sMeters v, 0.0, 1.0e~12)
+        | NONE => false)
     end
 
   fun testReferenceFrames () =
@@ -330,19 +359,34 @@ struct
         andalso approx (#y ecefFromNed, #y ecefFromEnu, 1.0e~9)
         andalso approx (#z ecefFromNed, #z ecefFromEnu, 1.0e~9)
         andalso approx (Math.sqrt normSqEcef, Math.sqrt normSqEnu, 1.0e~9));
-      check ("ECEF origin (0, 0, 0) handled cleanly",
-        approx (#altMeters (D.ecefToGeodetic D.wgs84 {x = 0.0, y = 0.0, z = 0.0}), ~(D.semiMinor D.wgs84), 1.0e~9))
+      let
+        val gOrigin = D.ecefToGeodetic D.wgs84 {x = 0.0, y = 0.0, z = 0.0}
+        val eOriginBack = D.geodeticToEcef D.wgs84 gOrigin
+      in
+        check ("ECEF origin (0, 0, 0) round-trips back to (0, 0, 0) via pole",
+          approx (#altMeters gOrigin, ~(D.semiMinor D.wgs84), 1.0e~9)
+          andalso approx (#latDeg gOrigin, 90.0, 1.0e~9)
+          andalso approx (#x eOriginBack, 0.0, 1.0e~8)
+          andalso approx (#y eOriginBack, 0.0, 1.0e~8)
+          andalso approx (#z eOriginBack, 0.0, 1.0e~8))
+      end
     end
 
   fun testErrors () =
-    (raises ("direct rejects lat > 90", isGisErr E.ProjectionDomain, fn () =>
-       D.direct D.wgs84 {latDeg = 90.1, lonDeg = 0.0, aziDeg = 0.0, sMeters = 100.0});
-     raises ("inverse rejects NaN", isGisErr E.ProjectionDomain, fn () =>
-       D.inverse D.wgs84 {lat1Deg = Real.posInf - Real.posInf, lon1Deg = 0.0, lat2Deg = 0.0, lon2Deg = 0.0});
-     raises ("geodesicLine rejects nSegments = 0", isGisErr E.InvalidGeometry, fn () =>
-       D.geodesicLine D.wgs84 {lat1Deg = 0.0, lon1Deg = 0.0, lat2Deg = 1.0, lon2Deg = 1.0, nSegments = 0});
-     raises ("rhumbDirect rejects path past pole", isGisErr E.ProjectionDomain, fn () =>
-       D.rhumbDirect D.wgs84 {latDeg = 89.0, lonDeg = 0.0, aziDeg = 0.0, sMeters = 500000.0}))
+    let
+      val degenEll = D.customEllipsoid {name = "FlatDisk", a = 6378137.0, invF = 1.0}
+    in
+      raises ("direct rejects lat > 90", isGisErr E.ProjectionDomain, fn () =>
+        D.direct D.wgs84 {latDeg = 90.1, lonDeg = 0.0, aziDeg = 0.0, sMeters = 100.0});
+      raises ("inverse rejects NaN", isGisErr E.ProjectionDomain, fn () =>
+        D.inverse D.wgs84 {lat1Deg = Real.posInf - Real.posInf, lon1Deg = 0.0, lat2Deg = 0.0, lon2Deg = 0.0});
+      raises ("geodesicLine rejects nSegments = 0", isGisErr E.InvalidGeometry, fn () =>
+        D.geodesicLine D.wgs84 {lat1Deg = 0.0, lon1Deg = 0.0, lat2Deg = 1.0, lon2Deg = 1.0, nSegments = 0});
+      raises ("rhumbDirect rejects path past pole", isGisErr E.ProjectionDomain, fn () =>
+        D.rhumbDirect D.wgs84 {latDeg = 89.0, lonDeg = 0.0, aziDeg = 0.0, sMeters = 500000.0});
+      raises ("geodeticToEcef rejects degenerate invF = 1.0 ellipsoid", isGisErr E.ProjectionDomain, fn () =>
+        D.geodeticToEcef degenEll {latDeg = 90.0, lonDeg = 0.0, altMeters = 0.0})
+    end
 
   val tests =
     Test.describe "gis/geodesy"

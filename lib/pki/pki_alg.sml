@@ -82,17 +82,24 @@ struct
       Asn1.TlvConstructed {tag, children = [Asn1.TlvPrimitive {tag = ot, bytes = ob}]} =>
         if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16
            andalso #tagClass ot = Asn1Tag.Universal andalso #number ot = IntInf.fromInt 6 then
-          (Asn1Oid.decodeContent ob, NONE)
+          (PkiAsn1.decodeOid ("PKI-ALGID", ob), NONE)
         else fail (PkiConfig.MalformedDer, "PKI-ALGID", "malformed AlgorithmIdentifier")
     | Asn1.TlvConstructed {tag, children = [Asn1.TlvPrimitive {tag = ot, bytes = ob}, param]} =>
         if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16
            andalso #tagClass ot = Asn1Tag.Universal andalso #number ot = IntInf.fromInt 6 then
-          (Asn1Oid.decodeContent ob, SOME param)
+          (PkiAsn1.decodeOid ("PKI-ALGID", ob), SOME param)
         else fail (PkiConfig.MalformedDer, "PKI-ALGID", "malformed AlgorithmIdentifier")
     | _ => fail (PkiConfig.MalformedDer, "PKI-ALGID", "AlgorithmIdentifier must be SEQUENCE of 1 or 2 items")
 
   fun parseHashAlgId tlv =
-    let val (oid, _) = unwrapAlgId tlv
+    let
+      val (oid, paramOpt) = unwrapAlgId tlv
+      val () =
+        case paramOpt of
+          NONE => ()
+        | SOME p =>
+            if isNullTlv p then ()
+            else fail (PkiConfig.MalformedDer, "PKI-HASH-PARAM", "digest AlgorithmIdentifier parameter must be NULL or absent")
     in
       case hashFromOid oid of
         SOME h => h
@@ -104,35 +111,53 @@ struct
       val hashRef = ref Sha1
       val mgfRef = ref Sha1
       val saltRef = ref 20
+      val lastField = ref ~1
+      fun parseIntTlv (code, msg, inner) =
+        case (Asn1.fromTlv Asn1Config.der inner
+              handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, code, message)) of
+          Asn1.Integer n => n
+        | _ => fail (PkiConfig.MalformedDer, code, msg)
       fun parseField (Asn1.TlvConstructed {tag, children = [inner]}) =
             if #tagClass tag = Asn1Tag.Context then
-              case IntInf.toInt (#number tag) of
-                0 => hashRef := parseHashAlgId inner
-              | 1 =>
-                  let val (mOid, mParam) = unwrapAlgId inner
-                  in
-                    if mOid <> PkiOid.idMgf1 then fail (PkiConfig.UnsupportedAlgorithm, "PKI-PSS-MGF", "only MGF1 is supported in RSASSA-PSS")
-                    else
-                      case mParam of
-                        SOME hTlv => mgfRef := parseHashAlgId hTlv
-                      | NONE => fail (PkiConfig.MalformedDer, "PKI-PSS-MGF", "missing MGF1 hash parameter")
-                  end
-              | 2 =>
-                  (case Asn1.fromTlv Asn1Config.der inner of
-                     Asn1.Integer n =>
-                       let val k = IntInf.toInt n
-                       in if k < 0 then fail (PkiConfig.MalformedDer, "PKI-PSS-SALT", "negative PSS saltLength") else saltRef := k end
-                   | _ => fail (PkiConfig.MalformedDer, "PKI-PSS-SALT", "expected INTEGER saltLength"))
-              | 3 =>
-                  (case Asn1.fromTlv Asn1Config.der inner of
-                     Asn1.Integer n => if n <> IntInf.fromInt 1 then fail (PkiConfig.UnsupportedAlgorithm, "PKI-PSS-TRAILER", "unsupported PSS trailerField") else ()
-                   | _ => fail (PkiConfig.MalformedDer, "PKI-PSS-TRAILER", "expected INTEGER trailerField"))
-              | _ => fail (PkiConfig.MalformedDer, "PKI-PSS-FIELD", "unexpected RSASSA-PSS-params field")
+              case PkiAsn1.tagNumber tag of
+                SOME fIdx =>
+                  if fIdx < 0 orelse fIdx > 3 then
+                    fail (PkiConfig.MalformedDer, "PKI-PSS-FIELD", "unexpected RSASSA-PSS-params field")
+                  else if fIdx <= !lastField then
+                    fail (PkiConfig.MalformedDer, "PKI-PSS-ORDER", "duplicate or out-of-order RSASSA-PSS-params field")
+                  else
+                    (lastField := fIdx;
+                     case fIdx of
+                       0 => hashRef := parseHashAlgId inner
+                     | 1 =>
+                         let val (mOid, mParam) = unwrapAlgId inner
+                         in
+                           if mOid <> PkiOid.idMgf1 then
+                             fail (PkiConfig.UnsupportedAlgorithm, "PKI-PSS-MGF", "only MGF1 is supported in RSASSA-PSS")
+                           else
+                             case mParam of
+                               SOME hTlv => mgfRef := parseHashAlgId hTlv
+                             | NONE => fail (PkiConfig.MalformedDer, "PKI-PSS-MGF", "missing MGF1 hash parameter")
+                         end
+                     | 2 =>
+                         let
+                           val n = parseIntTlv ("PKI-PSS-SALT", "expected INTEGER saltLength", inner)
+                           val k = PkiAsn1.intInfToIntBounded (PkiConfig.MalformedDer, "PKI-PSS-SALT", "invalid PSS saltLength", 0, 16384, n)
+                         in saltRef := k end
+                     | 3 =>
+                         let val n = parseIntTlv ("PKI-PSS-TRAILER", "expected INTEGER trailerField", inner)
+                         in
+                           if n <> IntInf.fromInt 1 then
+                             fail (PkiConfig.UnsupportedAlgorithm, "PKI-PSS-TRAILER", "unsupported PSS trailerField")
+                           else ()
+                         end
+                     | _ => fail (PkiConfig.MalformedDer, "PKI-PSS-FIELD", "unexpected RSASSA-PSS-params field"))
+              | NONE => fail (PkiConfig.MalformedDer, "PKI-PSS-FIELD", "unexpected RSASSA-PSS-params field")
             else fail (PkiConfig.MalformedDer, "PKI-PSS-FIELD", "expected context-tagged RSASSA-PSS-params field")
         | parseField _ = fail (PkiConfig.MalformedDer, "PKI-PSS-FIELD", "malformed RSASSA-PSS-params field")
     in
       case paramOpt of
-        NONE => RsaPss {hash = Sha1, mgfHash = Sha1, saltLen = 20}
+        NONE => fail (PkiConfig.MalformedDer, "PKI-PSS-PARAMS", "missing RSASSA-PSS-params SEQUENCE")
       | SOME (Asn1.TlvConstructed {tag, children}) =>
           if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16 then
             (List.app parseField children;
@@ -187,6 +212,7 @@ struct
         in PkiAsn1.seqTlv [oidTlv oid, nullTlv] end
     | RsaPss {hash, mgfHash, saltLen} =>
         let
+          val () = if saltLen < 0 then fail (PkiConfig.MalformedDer, "PKI-PSS-SALT", "negative PSS saltLen") else ()
           val f0 = if hash = Sha1 then [] else [PkiAsn1.ctxTlv (0, [encodeHashAlgId hash])]
           val f1 = if mgfHash = Sha1 then [] else [PkiAsn1.ctxTlv (1, [PkiAsn1.seqTlv [oidTlv PkiOid.idMgf1, encodeHashAlgId mgfHash]])]
           val f2 = if saltLen = 20 then [] else [PkiAsn1.ctxTlv (2, [PkiAsn1.intTlv saltLen])]
@@ -203,15 +229,17 @@ struct
     | Ed25519 => PkiAsn1.seqTlv [oidTlv PkiOid.idEd25519]
     | Ed448 => PkiAsn1.seqTlv [oidTlv PkiOid.idEd448]
 
+  fun isWeakHash Md5 = true
+    | isWeakHash Sha1 = true
+    | isWeakHash _ = false
+
   fun isWeakSigAlg alg =
     case alg of
-      RsaPkcs1 Md5 => true
-    | RsaPkcs1 Sha1 => true
-    | RsaPss {hash = Md5, ...} => true
-    | RsaPss {hash = Sha1, ...} => true
-    | Ecdsa Md5 => true
-    | Ecdsa Sha1 => true
-    | _ => false
+      RsaPkcs1 h => isWeakHash h
+    | RsaPss {hash, mgfHash, ...} => isWeakHash hash orelse isWeakHash mgfHash
+    | Ecdsa h => isWeakHash h
+    | Ed25519 => false
+    | Ed448 => false
 
   fun hashName Md5 = "MD5" | hashName Sha1 = "SHA1" | hashName Sha224 = "SHA224"
     | hashName Sha256 = "SHA256" | hashName Sha384 = "SHA384" | hashName Sha512 = "SHA512"

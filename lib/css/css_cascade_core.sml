@@ -129,7 +129,8 @@ struct
 
   type computed_style = {
     props : string smap,
-    customs : string smap
+    customs : string smap,
+    customCvs : CssSyntax.component_value list smap
   }
 
   fun get (st : computed_style, name : string) : string option =
@@ -218,6 +219,7 @@ struct
 
   val maxVarDepth = 64
   val maxVarTokens = 4096
+  val maxVarSteps = 8192
 
   fun resolveCvsWithGraph
       (rawMap : CssSyntax.component_value list smap,
@@ -225,74 +227,86 @@ struct
        cvs : CssSyntax.component_value list)
       : CssSyntax.component_value list option =
     let
-      val budget = ref maxVarTokens
+      val tokenBudget = ref maxVarTokens
+      val stepBudget = ref maxVarSteps
+      val aborted = ref false
+
+      fun tick () =
+        if !aborted orelse !stepBudget <= 0 then (aborted := true; false)
+        else (stepBudget := !stepBudget - 1; true)
+
       fun spend n =
-        if !budget < n then false
-        else (budget := !budget - n; true)
+        if !aborted orelse !tokenBudget < n then (aborted := true; false)
+        else (tokenBudget := !tokenBudget - n; true)
 
       fun substList (depth : int, xs : CssSyntax.component_value list)
           : CssSyntax.component_value list option =
-        if depth > maxVarDepth then NONE
+        if !aborted orelse depth > maxVarDepth then (aborted := true; NONE)
+        else if not (tick ()) then NONE
         else
           let
             fun loop ([], accRev) = SOME (List.rev accRev)
               | loop (cv :: rest, accRev) =
-                  (case cv of
-                       CssSyntax.FunctionBlock {name, args} =>
-                         if asciiLower name = "var" then
-                           (case parseVarArgs args of
-                                NONE => NONE
-                              | SOME (propName, fbOpt) =>
-                                  let
-                                    fun tryFallback () =
-                                      case fbOpt of
+                  if not (tick ()) then NONE
+                  else
+                    (case cv of
+                         CssSyntax.FunctionBlock {name, args} =>
+                           if asciiLower name = "var" then
+                             (case parseVarArgs args of
+                                  NONE => NONE
+                                | SOME (propName, fbOpt) =>
+                                    let
+                                      fun tryFallback () =
+                                        if !aborted then NONE
+                                        else
+                                          case fbOpt of
+                                              NONE => NONE
+                                            | SOME fb => substList (depth + 1, fb)
+                                      val replacedOpt =
+                                        if Option.isSome (mapFind (cyclicSet, propName)) then
+                                          tryFallback ()
+                                        else
+                                          (case mapFind (rawMap, propName) of
+                                               NONE => tryFallback ()
+                                             | SOME targetCvs =>
+                                                 (case substList (depth + 1, targetCvs) of
+                                                      SOME r => SOME r
+                                                    | NONE => tryFallback ()))
+                                    in
+                                      case replacedOpt of
                                           NONE => NONE
-                                        | SOME fb => substList (depth + 1, fb)
-                                    val replacedOpt =
-                                      if Option.isSome (mapFind (cyclicSet, propName)) then
-                                        tryFallback ()
-                                      else
-                                        (case mapFind (rawMap, propName) of
-                                             NONE => tryFallback ()
-                                           | SOME targetCvs =>
-                                               (case substList (depth + 1, targetCvs) of
-                                                    SOME r => SOME r
-                                                  | NONE => tryFallback ()))
-                                  in
-                                    case replacedOpt of
-                                        NONE => NONE
-                                      | SOME r =>
-                                          if spend (List.length r + 1) then
-                                            loop (rest, List.revAppend (r, accRev))
-                                          else NONE
-                                  end)
-                         else
-                           (case substList (depth + 1, args) of
+                                        | SOME r =>
+                                            if spend (List.length r + 1) then
+                                              loop (rest, List.revAppend (r, accRev))
+                                            else NONE
+                                    end)
+                           else
+                             (case substList (depth + 1, args) of
+                                  NONE => NONE
+                                | SOME args' =>
+                                    if spend 1 then
+                                      loop (rest, CssSyntax.FunctionBlock {name = name, args = args'} :: accRev)
+                                    else NONE)
+                       | CssSyntax.ParenBlock inner =>
+                           (case substList (depth + 1, inner) of
                                 NONE => NONE
-                              | SOME args' =>
-                                  if spend 1 then
-                                    loop (rest, CssSyntax.FunctionBlock {name = name, args = args'} :: accRev)
+                              | SOME inner' =>
+                                  if spend 1 then loop (rest, CssSyntax.ParenBlock inner' :: accRev)
                                   else NONE)
-                     | CssSyntax.ParenBlock inner =>
-                         (case substList (depth + 1, inner) of
-                              NONE => NONE
-                            | SOME inner' =>
-                                if spend 1 then loop (rest, CssSyntax.ParenBlock inner' :: accRev)
-                                else NONE)
-                     | CssSyntax.BracketBlock inner =>
-                         (case substList (depth + 1, inner) of
-                              NONE => NONE
-                            | SOME inner' =>
-                                if spend 1 then loop (rest, CssSyntax.BracketBlock inner' :: accRev)
-                                else NONE)
-                     | CssSyntax.CurlyBlock inner =>
-                         (case substList (depth + 1, inner) of
-                              NONE => NONE
-                            | SOME inner' =>
-                                if spend 1 then loop (rest, CssSyntax.CurlyBlock inner' :: accRev)
-                                else NONE)
-                     | CssSyntax.Token _ =>
-                         if spend 1 then loop (rest, cv :: accRev) else NONE)
+                       | CssSyntax.BracketBlock inner =>
+                           (case substList (depth + 1, inner) of
+                                NONE => NONE
+                              | SOME inner' =>
+                                  if spend 1 then loop (rest, CssSyntax.BracketBlock inner' :: accRev)
+                                  else NONE)
+                       | CssSyntax.CurlyBlock inner =>
+                           (case substList (depth + 1, inner) of
+                                NONE => NONE
+                              | SOME inner' =>
+                                  if spend 1 then loop (rest, CssSyntax.CurlyBlock inner' :: accRev)
+                                  else NONE)
+                       | CssSyntax.Token _ =>
+                           if spend 1 then loop (rest, cv :: accRev) else NONE)
           in
             loop (xs, [])
           end
@@ -338,52 +352,58 @@ struct
              | _ => false)
       | _ => false
 
-  fun evalSupportsInParens (reg : registry) (cv : CssSyntax.component_value) : bool option =
-    case cv of
-        CssSyntax.ParenBlock inner =>
-          let val trimmed = trimWs inner
-          in
-            case evalSupportsCond reg trimmed of
-                SOME b => SOME b
-              | NONE => SOME (evalSupportsDecl (reg, trimmed))
-          end
-      | CssSyntax.FunctionBlock {name, args} =>
-          if asciiLower name = "selector" then
-            SOME ((ignore (CssSelect.parseFromValues args); true)
-                  handle CssSelect.SelectorError _ => false)
-          else SOME false
-      | _ => NONE
+  val maxSupportsDepth = 128
 
-  and evalSupportsCond (reg : registry) (cvs : CssSyntax.component_value list) : bool option =
-    case dropWs cvs of
-        [] => NONE
-      | CssSyntax.Token (CssSyntax.Ident kw) :: rest =>
-          if asciiLower kw = "not" then
-            (case dropWs rest of
-                 [p] => Option.map Bool.not (evalSupportsInParens reg p)
-               | _ => NONE)
-          else NONE
-      | first :: rest =>
-          (case evalSupportsInParens reg first of
-               NONE => NONE
-             | SOME b0 =>
-                 (case dropWs rest of
-                      [] => SOME b0
-                    | CssSyntax.Token (CssSyntax.Ident kw) :: afterKw =>
-                        let val lo = asciiLower kw
-                        in
-                          if lo = "and" then evalSupportsChain (reg, "and", afterKw, b0)
-                          else if lo = "or" then evalSupportsChain (reg, "or", afterKw, b0)
-                          else NONE
-                        end
-                    | _ => NONE))
+  fun evalSupportsInParens (depth : int, reg : registry) (cv : CssSyntax.component_value) : bool option =
+    if depth > maxSupportsDepth then SOME false
+    else
+      case cv of
+          CssSyntax.ParenBlock inner =>
+            let val trimmed = trimWs inner
+            in
+              case evalSupportsCond (depth + 1, reg) trimmed of
+                  SOME b => SOME b
+                | NONE => SOME (evalSupportsDecl (reg, trimmed))
+            end
+        | CssSyntax.FunctionBlock {name, args} =>
+            if asciiLower name = "selector" then
+              SOME ((ignore (CssSelect.parseFromValues args); true)
+                    handle CssSelect.SelectorError _ => false)
+            else SOME false
+        | _ => NONE
 
-  and evalSupportsChain (reg : registry, opWord : string, cvs : CssSyntax.component_value list, acc : bool)
+  and evalSupportsCond (depth : int, reg : registry) (cvs : CssSyntax.component_value list) : bool option =
+    if depth > maxSupportsDepth then SOME false
+    else
+      case dropWs cvs of
+          [] => NONE
+        | CssSyntax.Token (CssSyntax.Ident kw) :: rest =>
+            if asciiLower kw = "not" then
+              (case dropWs rest of
+                   [p] => Option.map Bool.not (evalSupportsInParens (depth + 1, reg) p)
+                 | _ => NONE)
+            else NONE
+        | first :: rest =>
+            (case evalSupportsInParens (depth + 1, reg) first of
+                 NONE => NONE
+               | SOME b0 =>
+                   (case dropWs rest of
+                        [] => SOME b0
+                      | CssSyntax.Token (CssSyntax.Ident kw) :: afterKw =>
+                          let val lo = asciiLower kw
+                          in
+                            if lo = "and" then evalSupportsChain (depth, reg, "and", afterKw, b0)
+                            else if lo = "or" then evalSupportsChain (depth, reg, "or", afterKw, b0)
+                            else NONE
+                          end
+                      | _ => NONE))
+
+  and evalSupportsChain (depth : int, reg : registry, opWord : string, cvs : CssSyntax.component_value list, acc : bool)
       : bool option =
     case dropWs cvs of
         [] => NONE
       | item :: rest =>
-          (case evalSupportsInParens reg item of
+          (case evalSupportsInParens (depth + 1, reg) item of
                NONE => NONE
              | SOME b =>
                  let val acc' = if opWord = "and" then acc andalso b else acc orelse b
@@ -391,17 +411,17 @@ struct
                    case dropWs rest of
                        [] => SOME acc'
                      | CssSyntax.Token (CssSyntax.Ident kw) :: afterKw =>
-                         if asciiLower kw = opWord then evalSupportsChain (reg, opWord, afterKw, acc')
+                         if asciiLower kw = opWord then evalSupportsChain (depth, reg, opWord, afterKw, acc')
                          else NONE
                      | _ => NONE
                  end)
 
   fun evalSupports (reg : registry, condition : CssSyntax.component_value list) : bool =
-    case evalSupportsCond reg (trimWs condition) of
+    case evalSupportsCond (0, reg) (trimWs condition) of
         SOME b => b
       | NONE => false
 
-  (* ---- Stylesheet flattening: @media, @supports, @namespace, @import ---- *)
+  (* ---- Stylesheet flattening: @media, @supports, @layer, @namespace, @import ---- *)
 
   datatype origin =
       OriginUA
@@ -410,23 +430,109 @@ struct
     | OriginAuthorSheet
     | OriginAuthorInline
 
+  type layer_state = {
+    ids : int smap ref,
+    nextChild : int smap ref,
+    anonSeq : int ref
+  }
+
+  fun newLayerState () : layer_state = {
+    ids = ref StringMap.empty,
+    nextChild = ref StringMap.empty,
+    anonSeq = ref 0
+  }
+
+  fun registerLayerSegs (st : layer_state, prefix : string list, segs : string list) : string list * int list =
+    let
+      fun step ([], fullRev, pathRev) = (List.rev fullRev, List.rev pathRev)
+        | step (seg :: rest, fullRev, pathRev) =
+            let
+              val parentKey = String.concatWith "." (List.rev fullRev)
+              val fullKey = if parentKey = "" then seg else parentKey ^ "." ^ seg
+              val segId =
+                case mapFind (!(#ids st), fullKey) of
+                    SOME id => id
+                  | NONE =>
+                      let
+                        val next = case mapFind (!(#nextChild st), parentKey) of SOME k => k | NONE => 0
+                        val () = #nextChild st := mapInsert (!(#nextChild st), parentKey, next + 1)
+                        val () = #ids st := mapInsert (!(#ids st), fullKey, next)
+                      in
+                        next
+                      end
+            in
+              step (rest, seg :: fullRev, segId :: pathRev)
+            end
+    in
+      step (prefix @ segs, [], [])
+    end
+
+  fun registerAnonLayer (st : layer_state, prefix : string list) : string list * int list =
+    let
+      val seq = !(#anonSeq st)
+      val () = #anonSeq st := seq + 1
+      val name = "__anon#" ^ Int.toString seq
+    in
+      registerLayerSegs (st, prefix, [name])
+    end
+
+  fun parseLayerName (cvs : CssSyntax.component_value list) : string list option =
+    case trimWs cvs of
+        CssSyntax.Token (CssSyntax.Ident first) :: rest =>
+          let
+            fun lp ([], accRev) = SOME (List.rev accRev)
+              | lp (CssSyntax.Token (CssSyntax.Delim #".") :: CssSyntax.Token (CssSyntax.Ident seg) :: more, accRev) =
+                  lp (more, seg :: accRev)
+              | lp _ = NONE
+          in
+            lp (rest, [first])
+          end
+      | _ => NONE
+
+  fun splitTopCommas (cvs : CssSyntax.component_value list) : CssSyntax.component_value list list =
+    let
+      fun loop ([], curRev, accRev) = List.rev (List.rev curRev :: accRev)
+        | loop (CssSyntax.Token CssSyntax.Comma :: rest, curRev, accRev) =
+            loop (rest, [], List.rev curRev :: accRev)
+        | loop (cv :: rest, curRev, accRev) = loop (rest, cv :: curRev, accRev)
+    in
+      loop (cvs, [], [])
+    end
+
   type flat_rule = {
     origin : origin,
+    layerPath : int list,
     matchEnv : CssSelect.match_env,
-    selectors : CssSelect.selector_list,
+    selectors : (CssSelect.complex_selector * CssSelect.specificity) list,
     declarations : CssSyntax.declaration list,
     ruleOrder : int
   }
 
   val maxImportDepth = 16
+  val maxLayerNestDepth = 64
+
+  datatype sheet_phase = PhaseStart | PhaseNamespace | PhaseRules
 
   fun updateNsList (nsList : (string option * string) list, pfx : string option, uri : string)
       : (string option * string) list =
     (pfx, uri) :: List.filter (fn (k, _) => k <> pfx) nsList
 
+  fun pairSelectorsDesc (sels : CssSelect.selector_list)
+      : (CssSelect.complex_selector * CssSelect.specificity) list =
+    let
+      val specs = CssSelect.specificityOf sels
+      fun zip ([], _, accRev) = List.rev accRev
+        | zip (_, [], accRev) = List.rev accRev
+        | zip (s :: ss, sp :: sps, accRev) = zip (ss, sps, (s, sp) :: accRev)
+      val paired = zip (sels, specs, [])
+    in
+      ListSort.sort (fn ((_, sp1), (_, sp2)) => CssSelect.compareSpecificity (sp2, sp1)) paired
+    end
+
   fun flattenSheet
       (cfg : config,
        orig : origin,
+       layerSt : layer_state,
        baseMatchEnv : CssSelect.match_env,
        visitedImports : string list,
        depth : int,
@@ -438,85 +544,143 @@ struct
         let val n = !orderRef
         in orderRef := n + 1; n end
 
-      fun walk (env : CssSelect.match_env, items : CssSheet.sheet_item list, accRev : flat_rule list)
+      fun walk
+          (phase : sheet_phase,
+           layerNest : int,
+           curLayerNames : string list,
+           curLayerPath : int list,
+           env : CssSelect.match_env,
+           items : CssSheet.sheet_item list,
+           accRev : flat_rule list)
           : flat_rule list =
         case items of
             [] => accRev
+          | CssSheet.OtherAtRule {name, prelude, block = NONE} :: rest =>
+              let val lo = asciiLower name in
+                if lo = "charset" then
+                  walk (phase, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
+                else if lo = "layer" then
+                  let
+                    val parts = splitTopCommas prelude
+                    val () =
+                      List.app (fn segCvs =>
+                        case parseLayerName segCvs of
+                            SOME segs => ignore (registerLayerSegs (layerSt, curLayerNames, segs))
+                          | NONE => ()) parts
+                  in
+                    walk (phase, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
+                  end
+                else
+                  walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
+              end
+          | CssSheet.OtherAtRule {name, prelude, block = SOME blk} :: rest =>
+              if asciiLower name = "layer" andalso layerNest < maxLayerNestDepth then
+                let
+                  val trimmed = trimWs prelude
+                  val layerInfoOpt =
+                    if List.null trimmed then SOME (registerAnonLayer (layerSt, curLayerNames))
+                    else
+                      case parseLayerName trimmed of
+                          SOME segs => SOME (registerLayerSegs (layerSt, curLayerNames, segs))
+                        | NONE => NONE
+                  val acc1 =
+                    case layerInfoOpt of
+                        NONE => accRev
+                      | SOME (subNames, subPath) =>
+                          let val subItems = CssSheet.parse (CssSyntax.formatValues blk)
+                          in walk (PhaseRules, layerNest + 1, subNames, subPath, env, subItems, accRev) end
+                in
+                  walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, acc1)
+                end
+              else
+                walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
           | CssSheet.NamespaceRule {prefix, uri} :: rest =>
-              let
-                val env' : CssSelect.match_env = {
-                  namespaces = updateNsList (#namespaces env, prefix, uri),
-                  targetId = #targetId env,
-                  activeStates = #activeStates env
-                }
-              in
-                walk (env', rest, accRev)
-              end
+              (case phase of
+                   PhaseRules =>
+                     walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
+                 | _ =>
+                     let
+                       val env' : CssSelect.match_env = {
+                         namespaces = updateNsList (#namespaces env, prefix, uri),
+                         targetId = #targetId env,
+                         activeStates = #activeStates env
+                       }
+                     in
+                       walk (PhaseNamespace, layerNest, curLayerNames, curLayerPath, env', rest, accRev)
+                     end)
           | CssSheet.ImportRule {uri, query} :: rest =>
-              let
-                val mediaOk =
-                  case query of
-                      NONE => true
-                    | SOME q => CssMedia.eval (#media cfg) q
-                val acc1 =
-                  if not mediaOk orelse depth >= maxImportDepth
-                     orelse List.exists (fn u => u = uri) visitedImports
-                  then accRev
-                  else
-                    (case #importResolver cfg of
-                         NONE => accRev
-                       | SOME resolver =>
-                           (case resolver uri of
-                                NONE => accRev
-                              | SOME cssText =>
-                                  let
-                                    val imported = CssSheet.parse cssText
-                                    val flatImp =
-                                      flattenSheet (cfg, orig, baseMatchEnv, uri :: visitedImports,
-                                                    depth + 1, orderRef, imported)
-                                  in
-                                    List.revAppend (flatImp, accRev)
-                                  end))
-              in
-                walk (env, rest, acc1)
-              end
+              if phase <> PhaseStart then
+                walk (phase, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
+              else
+                let
+                  val mediaOk =
+                    case query of
+                        NONE => true
+                      | SOME q => CssMedia.eval (#media cfg) q
+                  val acc1 =
+                    if not mediaOk orelse depth >= maxImportDepth
+                       orelse List.exists (fn u => u = uri) visitedImports
+                    then accRev
+                    else
+                      (case #importResolver cfg of
+                           NONE => accRev
+                         | SOME resolver =>
+                             (case resolver uri of
+                                  NONE => accRev
+                                | SOME cssText =>
+                                    let
+                                      val imported = CssSheet.parse cssText
+                                      val flatImp =
+                                        flattenSheet (cfg, orig, layerSt, baseMatchEnv, uri :: visitedImports,
+                                                      depth + 1, orderRef, imported)
+                                    in
+                                      List.revAppend (flatImp, accRev)
+                                    end))
+                in
+                  walk (PhaseStart, layerNest, curLayerNames, curLayerPath, env, rest, acc1)
+                end
           | CssSheet.MediaRule {query, items = sub} :: rest =>
               let
                 val acc1 =
-                  if CssMedia.eval (#media cfg) query then walk (env, sub, accRev)
+                  if CssMedia.eval (#media cfg) query then
+                    walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, sub, accRev)
                   else accRev
               in
-                walk (env, rest, acc1)
+                walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, acc1)
               end
           | CssSheet.SupportsRule {condition, items = sub} :: rest =>
               let
                 val acc1 =
-                  if evalSupports (#registry cfg, condition) then walk (env, sub, accRev)
+                  if evalSupports (#registry cfg, condition) then
+                    walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, sub, accRev)
                   else accRev
               in
-                walk (env, rest, acc1)
+                walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, acc1)
               end
           | CssSheet.StyleRule {selectors, declarations} :: rest =>
               let
                 val fr : flat_rule = {
                   origin = orig,
+                  layerPath = curLayerPath,
                   matchEnv = env,
-                  selectors = selectors,
+                  selectors = pairSelectorsDesc selectors,
                   declarations = declarations,
                   ruleOrder = nextOrder ()
                 }
               in
-                walk (env, rest, fr :: accRev)
+                walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, fr :: accRev)
               end
-          | _ :: rest => walk (env, rest, accRev)
+          | _ :: rest =>
+              walk (PhaseRules, layerNest, curLayerNames, curLayerPath, env, rest, accRev)
     in
-      List.rev (walk (baseMatchEnv, sheet, []))
+      List.rev (walk (PhaseStart, 0, [], [], baseMatchEnv, sheet, []))
     end
 
-  (* ---- Cascade sorting (CSS Cascading and Inheritance Level 4 section 6.1) ---- *)
+  (* ---- Cascade sorting (CSS Cascading and Inheritance Level 4/5 section 6.1) ---- *)
 
   type candidate = {
     origin : origin,
+    layerPath : int list,
     important : bool,
     specificity : CssSelect.specificity,
     order : int,
@@ -541,14 +705,31 @@ struct
         | OriginUser => 8
         | OriginUA => 9
 
+  (* Lexicographic CSS Cascade Level 5 layer path comparison for normal rules:
+     earlier layer < later layer, sublayer < parent layer, layered < unlayered ([]). *)
+  fun compareLayerPathNormal ([], []) = EQUAL
+    | compareLayerPathNormal ([], _ :: _) = GREATER
+    | compareLayerPathNormal (_ :: _, []) = LESS
+    | compareLayerPathNormal (x :: xs, y :: ys) =
+        case Int.compare (x, y) of
+            EQUAL => compareLayerPathNormal (xs, ys)
+          | ord => ord
+
+  fun compareLayer (important : bool, p1 : int list, p2 : int list) : order =
+    if important then compareLayerPathNormal (p2, p1)
+    else compareLayerPathNormal (p1, p2)
+
   fun compareCandidate (c1 : candidate, c2 : candidate) : order =
     case Int.compare (originImportanceRank (#origin c1, #important c1),
                       originImportanceRank (#origin c2, #important c2)) of
         EQUAL =>
-          (case CssSelect.compareSpecificity (#specificity c1, #specificity c2) of
+          (case compareLayer (#important c1, #layerPath c1, #layerPath c2) of
                EQUAL =>
-                 (case Int.compare (#order c1, #order c2) of
-                      EQUAL => Int.compare (#declOrder c1, #declOrder c2)
+                 (case CssSelect.compareSpecificity (#specificity c1, #specificity c2) of
+                      EQUAL =>
+                        (case Int.compare (#order c1, #order c2) of
+                             EQUAL => Int.compare (#declOrder c1, #declOrder c2)
+                           | ord => ord)
                     | ord => ord)
              | ord => ord)
       | ord => ord
@@ -558,8 +739,25 @@ struct
 
   val zeroSpec : CssSelect.specificity = {a = 0, b = 0, c = 0}
 
+  fun longhandsOfShorthand (shName : string) : string list =
+    case shName of
+        "marker" => ["marker-start", "marker-mid", "marker-end"]
+      | "overflow" => ["overflow-x", "overflow-y"]
+      | "margin" => ["margin-top", "margin-right", "margin-bottom", "margin-left"]
+      | "padding" => ["padding-top", "padding-right", "padding-bottom", "padding-left"]
+      | "border-width" => ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
+      | "border-style" => ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"]
+      | "border-color" => ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"]
+      | "border" =>
+          ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+           "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+           "border-top-color", "border-right-color", "border-bottom-color", "border-left-color"]
+      | "font" => ["font-style", "font-variant", "font-weight", "font-size", "line-height", "font-family"]
+      | _ => [shName]
+
   fun addDeclCandidates
       (orig : origin,
+       layerPath : int list,
        spec : CssSelect.specificity,
        ruleOrder : int,
        decls : CssSyntax.declaration list,
@@ -581,6 +779,7 @@ struct
           let
             val c : candidate = {
               origin = orig,
+              layerPath = layerPath,
               important = #important decl,
               specificity = spec,
               order = ruleOrder,
@@ -604,6 +803,7 @@ struct
                 val key = asciiLower (#name d)
                 val c : candidate = {
                   origin = orig,
+                  layerPath = layerPath,
                   important = #important d,
                   specificity = spec,
                   order = ruleOrder,
@@ -650,20 +850,25 @@ struct
       | OriginAuthorInline => true
       | _ => false
 
-  fun pickRevertFallback (winOrig : origin, restCands : candidate list) : candidate option =
+  fun pickRevertFallback (winOrig : origin, restCands : candidate list) : (candidate * candidate list) option =
     let
       fun lowerOrigin orig =
         if isAuthorOrigin winOrig then orig = OriginUser orelse orig = OriginUA
         else if winOrig = OriginUser then orig = OriginUA
         else false
+      fun scan [] = NONE
+        | scan (c :: cs) =
+            if lowerOrigin (#origin c) then SOME (c, cs)
+            else scan cs
     in
-      List.find (fn c => lowerOrigin (#origin c)) restCands
+      scan restCands
     end
 
   fun computeElementStyle
       (cfg : config,
        flatRules : flat_rule list,
-       matchRule : CssSelect.match_env * CssSelect.selector_list -> CssSelect.specificity option,
+       matchRule : CssSelect.match_env * (CssSelect.complex_selector * CssSelect.specificity) list
+                   -> CssSelect.specificity option,
        attrs : (string option * string * string) list,
        inlineStyleOpt : string option,
        parentOpt : computed_style option)
@@ -674,14 +879,14 @@ struct
 
       val presDecls = extractPresAttrDecls (cfg, attrs)
       val (std0, cust0) =
-        addDeclCandidates (OriginPresHint, zeroSpec, 0, presDecls, declIdxRef, StringMap.empty, StringMap.empty)
+        addDeclCandidates (OriginPresHint, [], zeroSpec, 0, presDecls, declIdxRef, StringMap.empty, StringMap.empty)
 
       val (std1, cust1) =
         List.foldl (fn (fr : flat_rule, (sm, cm)) =>
           case matchRule (#matchEnv fr, #selectors fr) of
               NONE => (sm, cm)
             | SOME sp =>
-                addDeclCandidates (#origin fr, sp, #ruleOrder fr, #declarations fr,
+                addDeclCandidates (#origin fr, #layerPath fr, sp, #ruleOrder fr, #declarations fr,
                                    declIdxRef, sm, cm))
           (std0, cust0) flatRules
 
@@ -691,73 +896,85 @@ struct
           | SOME rawStyle =>
               let val inlineDecls = CssSyntax.parseDeclarations rawStyle
               in
-                addDeclCandidates (OriginAuthorInline, zeroSpec, 0, inlineDecls,
+                addDeclCandidates (OriginAuthorInline, [], zeroSpec, 0, inlineDecls,
                                    declIdxRef, std1, cust1)
               end
 
-      val parentCustoms : string smap =
+      val (parentCustoms, parentCustomCvs) =
         case parentOpt of
-            NONE => StringMap.empty
-          | SOME p => #customs p
+            NONE => (StringMap.empty, StringMap.empty)
+          | SOME p => (#customs p, #customCvs p)
 
-      val parentCustomCvs : CssSyntax.component_value list smap =
-        mapFoldl (fn (k, v, acc) =>
-          mapInsert (acc, k, trimWs (CssSyntax.parseComponentValues v)))
-          StringMap.empty parentCustoms
+      val (resolvedCustoms, resolvedCustomCvs) =
+        if StringMap.isEmpty cust2 then
+          (* O(1) fast path: inherit parent's already-resolved custom properties directly. *)
+          (parentCustoms, parentCustomCvs)
+        else
+          let
+            fun resolveCascadedCustom (k : string, cands : candidate list, acc : CssSyntax.component_value list smap) =
+              let
+                val sorted = sortCandidatesDesc cands
+                fun pickFrom [] = acc
+                  | pickFrom (c :: rest) =
+                      (case CssValue.parseCssWide (#value c) of
+                           SOME CssValue.Initial => acc
+                         | SOME CssValue.Inherit =>
+                             (case mapFind (parentCustomCvs, k) of
+                                  SOME pv => mapInsert (acc, k, pv)
+                                | NONE => acc)
+                         | SOME CssValue.Unset =>
+                             (case mapFind (parentCustomCvs, k) of
+                                  SOME pv => mapInsert (acc, k, pv)
+                                | NONE => acc)
+                         | SOME CssValue.Revert =>
+                             (case pickRevertFallback (#origin c, rest) of
+                                  SOME (fb, fbRest) => pickFrom (fb :: fbRest)
+                                | NONE =>
+                                    (case mapFind (parentCustomCvs, k) of
+                                         SOME pv => mapInsert (acc, k, pv)
+                                       | NONE => acc))
+                         | NONE => mapInsert (acc, k, #value c))
+              in
+                pickFrom sorted
+              end
 
-      fun resolveCascadedCustom (k : string, cands : candidate list, acc : CssSyntax.component_value list smap) =
-        let
-          val sorted = sortCandidatesDesc cands
-          fun pickFrom [] = acc
-            | pickFrom (c :: rest) =
-                (case CssValue.parseCssWide (#value c) of
-                     SOME CssValue.Initial => acc
-                   | SOME CssValue.Inherit =>
-                       (case mapFind (parentCustomCvs, k) of
-                            SOME pv => mapInsert (acc, k, pv)
-                          | NONE => acc)
-                   | SOME CssValue.Unset =>
-                       (case mapFind (parentCustomCvs, k) of
-                            SOME pv => mapInsert (acc, k, pv)
-                          | NONE => acc)
-                   | SOME CssValue.Revert =>
-                       (case pickRevertFallback (#origin c, rest) of
-                            SOME fb => pickFrom [fb]
-                          | NONE =>
-                              (case mapFind (parentCustomCvs, k) of
-                                   SOME pv => mapInsert (acc, k, pv)
-                                 | NONE => acc))
-                   | NONE => mapInsert (acc, k, #value c))
-        in
-          pickFrom sorted
-        end
+            val rawCustomMap : CssSyntax.component_value list smap =
+              let
+                val baseWithoutOverridden =
+                  mapFoldl (fn (k, v, acc) =>
+                    if Option.isSome (mapFind (cust2, k)) then acc
+                    else mapInsert (acc, k, v))
+                    StringMap.empty parentCustomCvs
+              in
+                mapFoldl resolveCascadedCustom baseWithoutOverridden cust2
+              end
 
-      val rawCustomMap : CssSyntax.component_value list smap =
-        let
-          val baseWithoutOverridden =
-            mapFoldl (fn (k, v, acc) =>
-              if Option.isSome (mapFind (cust2, k)) then acc
-              else mapInsert (acc, k, v))
-              StringMap.empty parentCustomCvs
-        in
-          mapFoldl resolveCascadedCustom baseWithoutOverridden cust2
-        end
+            val cyclicVars = findCyclicVars rawCustomMap
 
-      val cyclicVars = findCyclicVars rawCustomMap
+            val resCvs : CssSyntax.component_value list smap =
+              mapFoldl (fn (k, cvs, acc) =>
+                if Option.isSome (mapFind (cyclicVars, k)) then acc
+                else if not (containsVarCall cvs) then
+                  mapInsert (acc, k, trimWs cvs)
+                else
+                  (case resolveCvsWithGraph (rawCustomMap, cyclicVars, cvs) of
+                       SOME r => mapInsert (acc, k, r)
+                     | NONE => acc))
+                StringMap.empty rawCustomMap
 
-      val resolvedCustoms : string smap =
-        mapFoldl (fn (k, cvs, acc) =>
-          if Option.isSome (mapFind (cyclicVars, k)) then acc
-          else
-            (case resolveCvsWithGraph (rawCustomMap, cyclicVars, cvs) of
-                 SOME r => mapInsert (acc, k, CssSyntax.formatValues r)
-               | NONE => acc))
-          StringMap.empty rawCustomMap
+            val resStrs : string smap =
+              mapFoldl (fn (k, cvs, acc) =>
+                if not (Option.isSome (mapFind (cust2, k))) then
+                  (case mapFind (parentCustoms, k) of
+                       SOME ps => mapInsert (acc, k, ps)
+                     | NONE => mapInsert (acc, k, CssSyntax.formatValues cvs))
+                else mapInsert (acc, k, CssSyntax.formatValues cvs))
+                StringMap.empty resCvs
+          in
+            (resStrs, resCvs)
+          end
 
-      val resolvedCustomCvs : CssSyntax.component_value list smap =
-        mapFoldl (fn (k, s, acc) =>
-          mapInsert (acc, k, trimWs (CssSyntax.parseComponentValues s)))
-          StringMap.empty resolvedCustoms
+      val unsetToken = [CssSyntax.Token (CssSyntax.Ident "unset")]
 
       fun expandPendingShorthands (sm : candidate list smap) : candidate list smap =
         mapFoldl (fn (k, cands, acc) =>
@@ -774,34 +991,61 @@ struct
                       let val prev = case mapFind (accM, k) of SOME ls => ls | NONE => []
                       in mapInsert (accM, k, c :: prev) end
                   | SOME shName =>
-                      (case resolveCvsWithGraph (resolvedCustomCvs, StringMap.empty, #value c) of
-                           NONE => accM
-                         | SOME resolvedVals =>
-                             let
-                               val synthDecl : CssSyntax.declaration = {
-                                 name = shName,
-                                 value = resolvedVals,
-                                 important = #important c
-                               }
-                               val expanded = CssValue.expandShorthand synthDecl
-                             in
-                               List.foldl (fn (d : CssSyntax.declaration, m) =>
-                                 let
-                                   val dk = asciiLower (#name d)
-                                   val nc : candidate = {
-                                     origin = #origin c,
-                                     important = #important d,
-                                     specificity = #specificity c,
-                                     order = #order c,
-                                     declOrder = #declOrder c,
-                                     value = #value d,
-                                     fromShorthand = NONE
-                                   }
-                                   val prev = case mapFind (m, dk) of SOME ls => ls | NONE => []
-                                 in
-                                   mapInsert (m, dk, nc :: prev)
-                                 end) accM expanded
-                             end))
+                      let
+                        fun emitInvalidLonghands m =
+                          List.foldl (fn (lh, mAcc) =>
+                            let
+                              val nc : candidate = {
+                                origin = #origin c,
+                                layerPath = #layerPath c,
+                                important = #important c,
+                                specificity = #specificity c,
+                                order = #order c,
+                                declOrder = #declOrder c,
+                                value = unsetToken,
+                                fromShorthand = NONE
+                              }
+                              val prev = case mapFind (mAcc, lh) of SOME ls => ls | NONE => []
+                            in
+                              mapInsert (mAcc, lh, nc :: prev)
+                            end) m (longhandsOfShorthand shName)
+                      in
+                        case resolveCvsWithGraph (resolvedCustomCvs, StringMap.empty, #value c) of
+                            NONE => emitInvalidLonghands accM
+                          | SOME resolvedVals =>
+                              let
+                                val synthDecl : CssSyntax.declaration = {
+                                  name = shName,
+                                  value = resolvedVals,
+                                  important = #important c
+                                }
+                                val expanded = CssValue.expandShorthand synthDecl
+                                val failedExpansion =
+                                  case expanded of
+                                      [d] => asciiLower (#name d) = shName
+                                    | _ => false
+                              in
+                                if failedExpansion then emitInvalidLonghands accM
+                                else
+                                  List.foldl (fn (d : CssSyntax.declaration, m) =>
+                                    let
+                                      val dk = asciiLower (#name d)
+                                      val nc : candidate = {
+                                        origin = #origin c,
+                                        layerPath = #layerPath c,
+                                        important = #important d,
+                                        specificity = #specificity c,
+                                        order = #order c,
+                                        declOrder = #declOrder c,
+                                        value = #value d,
+                                        fromShorthand = NONE
+                                      }
+                                      val prev = case mapFind (m, dk) of SOME ls => ls | NONE => []
+                                    in
+                                      mapInsert (m, dk, nc :: prev)
+                                    end) accM expanded
+                              end
+                      end)
                 acc cands
           end) StringMap.empty sm
 
@@ -844,7 +1088,7 @@ struct
                     | SOME CssValue.Unset => fallbackValue (propName, false, false)
                     | SOME CssValue.Revert =>
                         (case pickRevertFallback (#origin c, rest) of
-                             SOME fb => applyCandidate (fb, [])
+                             SOME (fb, fbRest) => applyCandidate (fb, fbRest)
                            | NONE => fallbackValue (propName, false, false))
                     | NONE =>
                         if containsVarCall (#value c) then
@@ -855,7 +1099,10 @@ struct
                                       SOME CssValue.Initial => fallbackValue (propName, false, true)
                                     | SOME CssValue.Inherit => fallbackValue (propName, true, false)
                                     | SOME CssValue.Unset => fallbackValue (propName, false, false)
-                                    | SOME CssValue.Revert => fallbackValue (propName, false, false)
+                                    | SOME CssValue.Revert =>
+                                        (case pickRevertFallback (#origin c, rest) of
+                                             SOME (fb, fbRest) => applyCandidate (fb, fbRest)
+                                           | NONE => fallbackValue (propName, false, false))
                                     | NONE => SOME (CssSyntax.formatValues substVals)))
                         else
                           SOME (CssSyntax.formatValues (trimWs (#value c)))
@@ -901,6 +1148,6 @@ struct
           m2
         end
     in
-      {props = props2, customs = resolvedCustoms}
+      {props = props2, customs = resolvedCustoms, customCvs = resolvedCustomCvs}
     end
 end

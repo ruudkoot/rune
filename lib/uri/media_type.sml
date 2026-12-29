@@ -42,6 +42,15 @@ struct
       if r <= l then "" else String.substring (s, l, r - l)
     end
 
+  fun trimTrailingOws s =
+    let
+      val n = String.size s
+      fun right i = if i > 0 andalso isOws (String.sub (s, i - 1)) then right (i - 1) else i
+      val r = right n
+    in
+      if r = n then s else String.substring (s, 0, r)
+    end
+
   fun parseQuoted (s : string, start : int) : (string * int) option =
     let
       val n = String.size s
@@ -77,56 +86,58 @@ struct
       if i < n andalso isOws (String.sub (s, i)) then skipOws (s, i + 1) else i
     end
 
-  fun parseParams (s : string, start : int) : (string * string) list option =
+  (* Tail-recursive RFC 9110 section 5.6.6 parameter parser (forbids OWS around
+     '='). When `allowAcceptExt` is true, also accepts RFC 9110 section 12.5.1
+     valueless accept-ext tokens after `q`. *)
+  fun parseParamsRaw (allowAcceptExt : bool, s : string, start : int)
+      : (string * string * bool) list option =
     let
       val n = String.size s
-      fun scanSemi i =
+      fun scanToken k =
+        if k < n andalso isTchar (String.sub (s, k)) then scanToken (k + 1) else k
+      fun scanSemi (i, seenQ, acc) =
         let val j = skipOws (s, i) in
-          if j >= n then SOME []
-          else if String.sub (s, j) = #";" then scanParam (skipOws (s, j + 1))
+          if j >= n then SOME (List.rev acc)
+          else if String.sub (s, j) = #";" then scanParam (skipOws (s, j + 1), seenQ, acc)
           else NONE
         end
-      and scanParam i =
-        if i >= n then SOME []
-        else if String.sub (s, i) = #";" then scanParam (skipOws (s, i + 1))
+      and scanParam (i, seenQ, acc) =
+        if i >= n then SOME (List.rev acc)
+        else if String.sub (s, i) = #";" then scanParam (skipOws (s, i + 1), seenQ, acc)
         else
           let
-            fun scanName k =
-              if k < n andalso isTchar (String.sub (s, k)) then scanName (k + 1) else k
-            val eq0 = scanName i
+            val eq0 = scanToken i
             val name = lowerAscii (String.substring (s, i, eq0 - i))
-            val eq1 = skipOws (s, eq0)
           in
-            if name = "" orelse eq1 >= n orelse String.sub (s, eq1) <> #"=" then NONE
-            else
-              let val vStart = skipOws (s, eq1 + 1) in
+            if name = "" then NONE
+            else if eq0 < n andalso String.sub (s, eq0) = #"=" then
+              let val vStart = eq0 + 1 in
                 if vStart >= n then NONE
                 else if String.sub (s, vStart) = #"\"" then
                   (case parseQuoted (s, vStart) of
                      NONE => NONE
                    | SOME (v, after) =>
-                       (case scanSemi after of
-                          NONE => NONE
-                        | SOME rest => SOME ((name, v) :: rest)))
+                       scanSemi (after, seenQ orelse name = "q", (name, v, true) :: acc))
                 else
-                  let
-                    fun scanVal k =
-                      if k < n andalso isTchar (String.sub (s, k)) then scanVal (k + 1) else k
-                    val vEnd = scanVal vStart
-                  in
+                  let val vEnd = scanToken vStart in
                     if vEnd = vStart then NONE
                     else
-                      case scanSemi vEnd of
-                        NONE => NONE
-                      | SOME rest => SOME ((name, String.substring (s, vStart, vEnd - vStart)) :: rest)
+                      let val v = String.substring (s, vStart, vEnd - vStart) in
+                        scanSemi (vEnd, seenQ orelse name = "q", (name, v, false) :: acc)
+                      end
                   end
               end
+            else if allowAcceptExt andalso seenQ then
+              scanSemi (eq0, true, acc)
+            else
+              NONE
           end
     in
-      scanSemi start
+      scanSemi (start, false, [])
     end
 
-  fun parse (s : string) : t option =
+  fun parseInternal (allowAcceptExt : bool, s : string)
+      : (string * string * (string * string * bool) list) option =
     let
       val trimmed = trimOws s
       val n = String.size trimmed
@@ -145,15 +156,21 @@ struct
           let
             val semi = findSemi (sl + 1)
             val typ = lowerAscii (String.substring (trimmed, 0, sl))
-            val sub = lowerAscii (trimOws (String.substring (trimmed, sl + 1, semi - sl - 1)))
+            val sub = lowerAscii (trimTrailingOws (String.substring (trimmed, sl + 1, semi - sl - 1)))
           in
             if not (isToken typ) orelse not (isToken sub) then NONE
             else
-              case parseParams (trimmed, semi) of
+              case parseParamsRaw (allowAcceptExt, trimmed, semi) of
                 NONE => NONE
-              | SOME ps => SOME {type_ = typ, subtype = sub, params = ps}
+              | SOME ps => SOME (typ, sub, ps)
           end
     end
+
+  fun parse (s : string) : t option =
+    case parseInternal (false, s) of
+      NONE => NONE
+    | SOME (typ, sub, ps) =>
+        SOME {type_ = typ, subtype = sub, params = List.map (fn (k, v, _) => (k, v)) ps}
 
   fun quoteParamValue v =
     if isToken v then v
@@ -216,52 +233,72 @@ struct
       loop (0, 0, false, false, [])
     end
 
-  fun specificity (mt : t) : int =
+  fun specificity (mt : t) : int * int =
     let
       val typeScore =
         if #type_ mt = "*" andalso #subtype mt = "*" then 0
         else if #subtype mt = "*" then 1
         else 2
     in
-      typeScore * 1000 + List.length (#params mt)
+      (typeScore, List.length (#params mt))
     end
 
-  fun insertSorted (x : accept_range, [] : accept_range list) = [x]
-    | insertSorted (x, y :: ys) =
-        if #q x > #q y then x :: y :: ys
-        else if Real.== (#q x, #q y) andalso specificity (#mediaType x) > specificity (#mediaType y) then x :: y :: ys
-        else y :: insertSorted (x, ys)
+  fun specGt ((a1, a2) : int * int, (b1, b2) : int * int) : bool =
+    a1 > b1 orelse (a1 = b1 andalso a2 > b2)
+
+  fun rangeBetter (x : accept_range, y : accept_range) : bool =
+    #q x > #q y
+    orelse (Real.== (#q x, #q y) andalso specGt (specificity (#mediaType x), specificity (#mediaType y)))
+
+  fun mergeRanges (xs, ys, acc) =
+    case (xs, ys) of
+      ([], rest) => List.revAppend (acc, rest)
+    | (rest, []) => List.revAppend (acc, rest)
+    | (x :: xr, y :: yr) =>
+        if rangeBetter (y, x) then mergeRanges (xs, yr, y :: acc)
+        else mergeRanges (xr, ys, x :: acc)
+
+  fun mergeSortRanges (rs : accept_range list) : accept_range list =
+    let
+      fun pairUp ([], acc) = List.rev acc
+        | pairUp ([a], acc) = List.rev (a :: acc)
+        | pairUp (a :: b :: rest, acc) = pairUp (rest, mergeRanges (a, b, []) :: acc)
+      fun pass [] = []
+        | pass [sorted] = sorted
+        | pass runs = pass (pairUp (runs, []))
+    in
+      pass (List.map (fn r => [r]) rs)
+    end
 
   fun parseAccept (header : string) : accept_range list =
     let
       val parts = splitCommaOutsideQuotes header
       fun extractRange raw =
-        case parse raw of
+        case parseInternal (true, raw) of
           NONE => NONE
-        | SOME mt =>
+        | SOME (typ, sub, ps) =>
             let
               fun takeBeforeQ ([], acc) = (List.rev acc, SOME 1.0)
-                | takeBeforeQ ((k, v) :: rest, acc) =
+                | takeBeforeQ ((k, v, isQuoted) :: rest, acc) =
                     if k = "q" then
-                      (case parseQ v of
-                         SOME q => (List.rev acc, SOME q)
-                       | NONE => ([], NONE))
+                      if isQuoted then ([], NONE)
+                      else
+                        (case parseQ v of
+                           SOME q => (List.rev acc, SOME q)
+                         | NONE => ([], NONE))
                     else takeBeforeQ (rest, (k, v) :: acc)
             in
-              if #type_ mt = "*" andalso #subtype mt <> "*" then NONE
+              if typ = "*" andalso sub <> "*" then NONE
               else
-                case takeBeforeQ (#params mt, []) of
+                case takeBeforeQ (ps, []) of
                   (_, NONE) => NONE
-                | (ps, SOME q) =>
-                    SOME {mediaType = {type_ = #type_ mt, subtype = #subtype mt, params = ps}, q = q}
+                | (mParams, SOME q) =>
+                    SOME {mediaType = {type_ = typ, subtype = sub, params = mParams}, q = q}
             end
+      val unsorted =
+        List.mapPartial (fn part => if trimOws part = "" then NONE else extractRange part) parts
     in
-      List.foldl (fn (part, acc) =>
-        if trimOws part = "" then acc
-        else
-          case extractRange part of
-            SOME r => insertSorted (r, acc)
-          | NONE => acc) [] parts
+      mergeSortRanges unsorted
     end
 
   fun matches (range : t, cand : t) : bool =
@@ -283,14 +320,14 @@ struct
     else
       let
         val ranges = parseAccept accept
-        fun bestRangeFor (cand : t) : (real * int) option =
+        fun bestRangeFor (cand : t) : (real * (int * int)) option =
           List.foldl (fn (r : accept_range, best) =>
             if not (matches (#mediaType r, cand)) then best
             else
               let val sp = specificity (#mediaType r) in
                 case best of
                   NONE => SOME (#q r, sp)
-                | SOME (_, bsp) => if sp > bsp then SOME (#q r, sp) else best
+                | SOME (_, bsp) => if specGt (sp, bsp) then SOME (#q r, sp) else best
               end) NONE ranges
         fun pick ([], bestOpt) = Option.map #1 bestOpt
           | pick (cand :: rest, bestOpt) =
@@ -302,7 +339,7 @@ struct
                     case bestOpt of
                       NONE => pick (rest, SOME (cand, q, sp))
                     | SOME (_, bq, bsp) =>
-                        if q > bq orelse (Real.== (q, bq) andalso sp > bsp) then
+                        if q > bq orelse (Real.== (q, bq) andalso specGt (sp, bsp)) then
                           pick (rest, SOME (cand, q, sp))
                         else pick (rest, bestOpt)
       in

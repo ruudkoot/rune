@@ -303,13 +303,75 @@ struct
         fn () => E.fail (E.InvalidArgument, "test"))
     end
 
+  fun testAuditHigherOrderRegressions () =
+    let
+      (* 1. vjpWithGraph returning an outer-tape variable unchanged alongside inner output *)
+      val x0 = T.fromList D.f64 ([2], [0.6, ~0.4])
+      val w0 = T.fromList D.f64 ([2], [1.2, 0.8])
+      val vjpOuterRes = GC.check GC.defaultOpts (fn [vx, vw] =>
+        let
+          val (ys, pb) = A.vjpWithGraph (fn [z] => [A.mul (z, z), vw] | _ => raise Fail "arity") [vx]
+          val gVars = pb [A.const (T.onesLike x0), A.const (T.onesLike w0)]
+          val gx = hd gVars
+        in
+          A.sum {axes = NONE, keepdims = false} (A.add (List.nth (ys, 1), A.mul (gx, gx)))
+        end | _ => raise Fail "arity") [x0, w0]
+
+      (* 2. 2nd-order pow(x, 0.0) at x = 0.0 must be 0.0 (no 0 * Inf = NaN) *)
+      val d2Pow0 = A.grad (fn vx =>
+        A.gradWithGraph (fn z => A.pow (z, A.const (T.scalar D.f64 0.0))) vx) (T.scalar D.f64 0.0)
+
+      (* 3. 2nd-order repeated-label einsum ("ii->" and "ii->i") *)
+      val mSq = T.fromList D.f64 ([2, 2], [0.5, ~0.3, 0.7, 1.2])
+      fun trSqLoss (va : A.f64) : A.f64 =
+        let val tr = A.einsum ("ii->", [va])
+        in A.mul (tr, tr) end
+      val hTrSq = A.hessian trSqLoss mSq
+      val trSecRes = GC.checkSecondOrder GC.defaultSecondOrderOpts trSqLoss mSq
+      fun diagCubeLoss (va : A.f64) : A.f64 =
+        let val d = A.einsum ("ii->i", [va])
+        in A.sum {axes = NONE, keepdims = false} (A.mul (d, A.mul (d, d))) end
+      val diagSecRes = GC.checkSecondOrder GC.defaultSecondOrderOpts diagCubeLoss mSq
+
+      (* 4. 3rd-order differentiation through Autograd.cast *)
+      fun cubeCast (x : A.f64) : A.f64 =
+        let val y = A.cast D.f64 x
+        in A.mul (y, A.mul (y, y)) end
+      val d3Cast = A.grad (fn z => A.gradWithGraph (fn w => A.gradWithGraph cubeCast w) z) (T.scalar D.f64 1.5)
+
+      (* 5. Deep negative tail logNdtr at x = -50.0 (1st and 2nd order) *)
+      val xDeep = T.scalar D.f64 (~50.0)
+      val d1Ndtr = T.item (A.grad A.logNdtr xDeep)
+      val d2Ndtr = T.item (A.grad (fn z => A.gradWithGraph A.logNdtr z) xDeep)
+      val r50 = Math.sqrt (2.0 / Math.pi) / Special.erfcx (50.0 / Math.sqrt 2.0)
+      val expD2Ndtr = ~(r50 * (~50.0 + r50))
+    in
+      check ("vjpWithGraph with outer-tape passthrough output GradCheck",
+        #ok vjpOuterRes andalso #maxAbsErr vjpOuterRes < 1.0e~6);
+      check ("2nd-order pow(x, 0) at x = 0 is finite 0.0",
+        approx (1.0e~15, T.item d2Pow0, 0.0));
+      check ("2nd-order repeated-label einsum ('ii->' and 'ii->i')",
+        T.shape hTrSq = [2, 2, 2, 2]
+        andalso approx (1.0e~12, T.get (hTrSq, [0, 0, 0, 0]), 2.0)
+        andalso approx (1.0e~12, T.get (hTrSq, [0, 0, 1, 1]), 2.0)
+        andalso approx (1.0e~12, T.get (hTrSq, [0, 1, 0, 1]), 0.0)
+        andalso #ok trSecRes andalso #maxAbsErr trSecRes < 1.0e~4
+        andalso #ok diagSecRes andalso #maxAbsErr diagSecRes < 1.0e~4);
+      check ("3rd-order differentiation through Autograd.cast",
+        approx (1.0e~11, T.item d3Cast, 6.0));
+      check ("logNdtr deep tail x=-50 1st & 2nd order",
+        approx (1.0e~10, d1Ndtr, r50)
+        andalso approx (1.0e~10, d2Ndtr, expD2Ndtr))
+    end
+
   val tests =
     Test.describe "autograd/higher-order"
       [Test.it "gradWithGraph-wgan-gp-and-pinn" testGradWithGraphAndPhysics,
        Test.it "vjpWithGraph-customVjpHO-and-jacrev-eq-jacfwd" testVjpWithGraphCustomAndJacrevEqJacfwd,
        Test.it "hvp-hessian-and-second-order-check" testHvpHessianAndSecondOrderCheck,
        Test.it "checkpoint-and-prng-replay" testCheckpointAndPrngReplay,
-       Test.it "autograd-repl-formatting" testAutogradReplFormatting]
+       Test.it "autograd-repl-formatting" testAutogradReplFormatting,
+       Test.it "audit-higher-order-regressions" testAuditHigherOrderRegressions]
 end
 
 structure AutogradHigherOrderTestsMain =

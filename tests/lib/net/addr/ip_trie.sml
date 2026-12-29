@@ -98,10 +98,39 @@ struct
              List.all (fn a => Option.map #1 (IpTrie.longestMatch (m, a)) = scan a) probes)
     end
 
+  fun boundaries () =
+    let
+      (* Internal NONE branch node at 0.0.0.0/0 created by inserting both /1 halves. *)
+      val halves = build [("128.0.0.0/1", "hi"), ("0.0.0.0/1", "lo")]
+      val afterRemNone = IpTrie.remove (halves, pre "0.0.0.0/0")
+      val collapsed = IpTrie.remove (halves, pre "128.0.0.0/1")
+      (* Reverse nesting order: /32 host inserted before /0 default. *)
+      val revNest = build [("10.1.2.3/32", "host"), ("0.0.0.0/0", "def")]
+      (* Extreme IPv6 bit 0 and bit 127 endpoints with ::/0 default. *)
+      val v6Ends = build [("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128", "max"),
+                          ("::/128", "min"), ("::/0", "def6")]
+    in
+      check ("internal NONE node not found", IpTrie.find (halves, pre "0.0.0.0/0") = NONE);
+      check ("removing absent internal node keeps size", IpTrie.size afterRemNone = 2);
+      same ("longestMatch skips internal node (lo)", showMatch (IpTrie.longestMatch (halves, addr "1.2.3.4")), "0.0.0.0/1=lo");
+      same ("longestMatch skips internal node (hi)", showMatch (IpTrie.longestMatch (halves, addr "200.0.0.1")), "128.0.0.0/1=hi");
+      check ("removing sibling collapses internal node",
+             IpTrie.size collapsed = 1 andalso IpTrie.longestMatch (collapsed, addr "200.0.0.1") = NONE
+             andalso showMatch (IpTrie.longestMatch (collapsed, addr "1.2.3.4")) = "0.0.0.0/1=lo");
+      same ("host before default: host", showMatch (IpTrie.longestMatch (revNest, addr "10.1.2.3")), "10.1.2.3/32=host");
+      same ("host before default: other", showMatch (IpTrie.longestMatch (revNest, addr "10.1.2.4")), "0.0.0.0/0=def");
+      same ("IPv6 min /128", showMatch (IpTrie.longestMatch (v6Ends, addr "::")), "::/128=min");
+      same ("IPv6 max /128", showMatch (IpTrie.longestMatch (v6Ends, addr "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")),
+            "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128=max");
+      same ("IPv6 mid hits ::/0", showMatch (IpTrie.longestMatch (v6Ends, addr "8000::")), "::/0=def6");
+      check ("IPv6 matches order at max",
+             List.map #2 (IpTrie.matches (v6Ends, addr "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")) = ["max", "def6"])
+    end
+
   val tests =
     Test.describe "ip_trie"
       [Test.it "longest match" matching, Test.it "find and size" finding, Test.it "insert and remove" changing,
-       Test.it "foldl" folding, Test.it "against a scan" scanned]
+       Test.it "foldl" folding, Test.it "against a scan" scanned, Test.it "boundaries" boundaries]
 end
 
 structure IpTrieMain = Main (struct val name = "net/addr/ip_trie" val tests = IpTrieTest.tests end)

@@ -556,12 +556,103 @@ struct
           }))
     end
 
+  fun testMatchAuditRegressions () =
+    let
+      (* 1. 7-blossom contraction & larger sparse general graphs: blossomCardinality = unit blossomMaxWeight *)
+      val sevenBlossom = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 10,
+        edges = [
+          (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 1),
+          (4, 8), (8, 9)
+        ]
+      }
+      val r7c = GraphMatch.blossomCardinality (GraphCsr.fullView sevenBlossom)
+      val r7w = GraphMatch.blossomMaxWeight (GraphCsr.fullView sevenBlossom)
+
+      fun checkLargerCardVsUnitWeight (0, _) = true
+        | checkLargerCardVsUnitWeight (k, g0) =
+            let
+              val (n, g1) = Random.int (16, 26) g0
+              val (m, g2) = Random.int (n, 2 * n) g1
+              fun mk (0, g, acc) = (acc, g)
+                | mk (r, g, acc) =
+                    let
+                      val (u, ga) = Random.int (0, n - 1) g
+                      val (v, gb) = Random.int (0, n - 1) ga
+                    in
+                      if u = v then mk (r - 1, gb, acc)
+                      else mk (r - 1, gb, (u, v) :: acc)
+                    end
+              val (es, g3) = mk (m, g2, [])
+              val csr = GraphCsr.fromEdgesUnweighted {
+                direction = GraphCsr.Undirected, nodeCount = n, edges = es
+              }
+              val vw = GraphCsr.fullView csr
+              val rc = GraphMatch.blossomCardinality vw
+              val rw = GraphMatch.blossomMaxWeight vw
+            in
+              verifyMatchingValid (vw, rc)
+              andalso verifyBlossomDualCertificate (vw, rw)
+              andalso #size rc = #size (#matching rw)
+              andalso checkLargerCardVsUnitWeight (k - 1, g3)
+            end
+
+      (* 2. Jonker-Volgenant 1x1 finite duals and tiny 1e-14 matrix *)
+      val m1x1 = Vector.fromList [Vector.fromList [42.5]]
+      val jv1 = GraphMatch.jonkerVolgenant GraphMatch.MinimizeCost m1x1
+      val u0 = Vector.sub (#uDual jv1, 0)
+      val v0 = Vector.sub (#vDual jv1, 0)
+
+      val mTiny = Vector.fromList [
+        Vector.fromList [9.0e~14, 2.0e~14, 7.0e~14],
+        Vector.fromList [6.0e~14, 4.0e~14, 3.0e~14],
+        Vector.fromList [5.0e~14, 8.0e~14, 1.0e~14]
+      ]
+      val jvTiny = GraphMatch.jonkerVolgenant GraphMatch.MinimizeCost mTiny
+      val huTiny = GraphMatch.hungarian GraphMatch.MinimizeCost mTiny
+
+      (* 3. blossomMaxWeight filtered-view strong duality *)
+      val filtBase = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 6,
+        edges = [
+          {src = 0, dst = 1, weight = 100.0, directed = false},
+          {src = 0, dst = 2, weight = 7.0, directed = false},
+          {src = 2, dst = 3, weight = 8.0, directed = false},
+          {src = 3, dst = 5, weight = 9.0, directed = false},
+          {src = 0, dst = 5, weight = 6.0, directed = false},
+          {src = 4, dst = 5, weight = 50.0, directed = false}
+        ]
+      }
+      val filtVw = GraphCsr.filterNodes (fn u => u <> 1 andalso u <> 4) (GraphCsr.fullView filtBase)
+      val rFilt = GraphMatch.blossomMaxWeight filtVw
+    in
+      check ("blossomCardinality handles 7-blossom contraction optimally",
+        #size r7c = 5 andalso #size r7c = #size (#matching r7w)
+        andalso verifyMatchingValid (GraphCsr.fullView sevenBlossom, r7c));
+      check ("blossomCardinality matches unit-weight blossomMaxWeight on 40 larger sparse graphs",
+        checkLargerCardVsUnitWeight (40, Random.fromSeed 0w4242));
+      check ("jonkerVolgenant 1x1 produces finite duals summing to entry",
+        Real.isFinite u0 andalso Real.isFinite v0
+        andalso approx (1.0e~12, u0 + v0, 42.5)
+        andalso approx (1.0e~12, #totalCost jv1, 42.5));
+      check ("jonkerVolgenant matches hungarian on tiny 1e-14 matrix",
+        approx (1.0e~24, #totalCost jvTiny, #totalCost huTiny)
+        andalso approx (1.0e~24, #totalCost jvTiny, 9.0e~14));
+      check ("blossomMaxWeight satisfies LP strong duality on filtered node view",
+        verifyBlossomDualCertificate (filtVw, rFilt)
+        andalso approx (1.0e~12, Vector.sub (#nodeDuals rFilt, 1), 0.0)
+        andalso approx (1.0e~12, Vector.sub (#nodeDuals rFilt, 4), 0.0))
+    end
+
   val tests =
     Test.describe "graph/matching"
       [Test.it "hopcroft-karp" testHopcroftKarp,
        Test.it "hungarian-and-jonker-volgenant" testHungarianAndJv,
        Test.it "blossom-cardinality-and-max-weight" testBlossomCardinalityAndMaxWeight,
-       Test.it "gale-shapley" testGaleShapley]
+       Test.it "gale-shapley" testGaleShapley,
+       Test.it "audit-regressions" testMatchAuditRegressions]
 end
 
 structure GraphMatchTestsMain =

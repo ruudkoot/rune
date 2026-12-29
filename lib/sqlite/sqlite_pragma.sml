@@ -49,21 +49,57 @@ struct
         end
     | _ => raise PragmaError "invalid boolean pragma argument"
 
+  fun parseSignedInt64 (raw : string) : Int64.int =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+    in
+      if n = 0 then raise PragmaError ("invalid integer pragma argument: " ^ raw)
+      else
+        let
+          val c0 = String.sub (s, 0)
+          val (neg, start) =
+            if c0 = #"-" then (true, 1)
+            else if c0 = #"+" then (false, 1)
+            else (false, 0)
+          fun allDigits i =
+            if i >= n then true
+            else Char.isDigit (String.sub (s, i)) andalso allDigits (i + 1)
+        in
+          if start >= n orelse not (allDigits start) then
+            raise PragmaError ("invalid integer pragma argument: " ^ raw)
+          else
+            let
+              val body = String.extract (s, start, NONE)
+              val smlStr = if neg then "~" ^ body else body
+            in
+              case (Int64.fromString smlStr
+                    handle Overflow =>
+                      raise PragmaError "pragma integer argument out of range") of
+                SOME v => v
+              | NONE => raise PragmaError ("invalid integer pragma argument: " ^ raw)
+            end
+        end
+    end
+
   fun parseIntArg (pv : Q.pragma_value) : Int64.int =
     case pv of
       Q.PragmaLiteral (SqliteValue.Int n) => n
     | Q.PragmaLiteral (SqliteValue.Real r) =>
         (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
-         handle Overflow => raise PragmaError "pragma integer argument out of range")
-    | Q.PragmaLiteral (SqliteValue.Text s) =>
-        (case Int64.fromString (Ascii.trim s) of
-           SOME n => n
-         | NONE => raise PragmaError ("invalid integer pragma argument: " ^ s))
-    | Q.PragmaIdent s =>
-        (case Int64.fromString (Ascii.trim s) of
-           SOME n => n
-         | NONE => raise PragmaError ("invalid integer pragma argument: " ^ s))
+         handle Overflow => raise PragmaError "pragma integer argument out of range"
+              | Domain => raise PragmaError "invalid integer pragma argument")
+    | Q.PragmaLiteral (SqliteValue.Text s) => parseSignedInt64 s
+    | Q.PragmaIdent s => parseSignedInt64 s
     | _ => raise PragmaError "invalid integer pragma argument"
+
+  fun toPragmaInt32 (n : Int64.int) : Int32.int =
+    if n < ~2147483648 orelse n > 2147483647 then 0
+    else Int32.fromLarge (Int64.toLarge n)
+
+  fun toPragmaWord32 (n : Int64.int) : Word32.word =
+    if n < ~2147483648 orelse n > 2147483647 then 0w0
+    else Word32.fromLargeInt (Int64.toLarge n)
 
   fun int64ToInt (n : Int64.int) : int =
     Int64.toInt n
@@ -523,7 +559,8 @@ struct
                    else raise PragmaError ("unsupported encoding: " ^ s)
                in
                  if isFreshEmptyDb p then
-                   (updateDbHeader (st, d, fn hdr =>
+                   (checkNotQueryOnly ();
+                    updateDbHeader (st, d, fn hdr =>
                       {pageSize = #pageSize hdr,
                        writeVersion = #writeVersion hdr,
                        readVersion = #readVersion hdr,
@@ -559,7 +596,7 @@ struct
            | SOME pv =>
                let
                  val () = checkNotQueryOnly ()
-                 val v = Int32.fromLarge (Int64.toLarge (parseIntArg pv))
+                 val v = toPragmaInt32 (parseIntArg pv)
                in
                  updateDbHeader (st, d, fn hdr =>
                    {pageSize = #pageSize hdr,
@@ -595,7 +632,7 @@ struct
            | SOME pv =>
                let
                  val () = checkNotQueryOnly ()
-                 val v = Int32.fromLarge (Int64.toLarge (parseIntArg pv))
+                 val v = toPragmaInt32 (parseIntArg pv)
                in
                  updateDbHeader (st, d, fn hdr =>
                    {pageSize = #pageSize hdr,
@@ -631,7 +668,7 @@ struct
            | SOME pv =>
                let
                  val () = checkNotQueryOnly ()
-                 val v = Word32.fromLargeInt (Int64.toLarge (parseIntArg pv))
+                 val v = toPragmaWord32 (parseIntArg pv)
                in
                  updateDbHeader (st, d, fn hdr =>
                    {pageSize = #pageSize hdr,
@@ -948,7 +985,10 @@ struct
             val maxErr =
               case value of
                 NONE => 100
-              | SOME (Q.PragmaLiteral (SqliteValue.Int n)) => int64ToInt n
+              | SOME (Q.PragmaLiteral (SqliteValue.Int n)) =>
+                  if n <= 0 then 100
+                  else if n > 1000000 then 1000000
+                  else Int64.toInt n
               | SOME _ => 100
             val msgs = SqliteBtree.integrityCheck (bt, maxErr)
           in
@@ -961,7 +1001,10 @@ struct
             val maxErr =
               case value of
                 NONE => 100
-              | SOME (Q.PragmaLiteral (SqliteValue.Int n)) => int64ToInt n
+              | SOME (Q.PragmaLiteral (SqliteValue.Int n)) =>
+                  if n <= 0 then 100
+                  else if n > 1000000 then 1000000
+                  else Int64.toInt n
               | SOME _ => 100
             val msgs = SqliteBtree.quickCheck (bt, maxErr)
           in

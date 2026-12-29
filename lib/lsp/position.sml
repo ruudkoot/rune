@@ -107,6 +107,7 @@ struct
                     | loop (kept,candidate,p::rest,acc) =
                         if #byte p<= #byte candidate then loop (kept,candidate,rest,acc)
                         else if #utf32 p- #utf32 kept<=64 then loop (kept,p,rest,acc)
+                        else if #byte candidate= #byte kept then loop (p,p,rest,p :: acc)
                         else loop (candidate,candidate,p::rest,candidate :: acc)
               in loop (first,first,rest,[first]) end
         val changed:line={start=start,stop=stop+db,points=Vector.fromList (thin (prefix @ middle @ suffix))}

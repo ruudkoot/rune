@@ -626,6 +626,106 @@ struct
       ()
     end
 
+  fun auditRegressions () =
+    let
+      fun verifyDag (mgr, root) =
+        let
+          fun go u =
+            case Bdd.inspect (mgr, u) of
+              NONE => Bdd.isZero (mgr, u) orelse Bdd.isOne (mgr, u)
+            | SOME (v, lo, hi) =>
+                lo <> hi
+                andalso Bdd.same (Bdd.ite (mgr, Bdd.var (mgr, v), hi, lo), u)
+                andalso go lo andalso go hi
+        in
+          go root
+        end
+
+      (* 1. Tightly-capped reorderSift (exercises moveTo under tight maxNodes) *)
+      fun testTightCap cap =
+        let
+          val m = Bdd.createWithLimit {maxNodes = cap}
+          val k = 4
+          val pairs = List.tabulate (k, fn i => Bdd.iff (m, Bdd.var (m, i), Bdd.var (m, i + k)))
+          val full = List.foldl (fn (p, acc) => Bdd.conj (m, acc, p)) (Bdd.one m) pairs
+          val vs = List.tabulate (2 * k, fn i => i)
+          val cntBefore = Bdd.satCount (m, vs, full)
+          val () = Bdd.reorderSift (m, [full, full])
+          val cntAfter = Bdd.satCount (m, vs, full)
+        in
+          Bdd.nodeCount m <= cap
+          andalso cntAfter = cntBefore
+          andalso cntAfter = IntInf.fromInt 16
+          andalso verifyDag (m, full)
+        end
+      val () = check ("tight-cap reorderSift across caps 87..130",
+                      List.all testTightCap [87, 88, 90, 95, 100, 110, 130])
+
+      (* 2. var hitting NodeLimit does not leak variables *)
+      val mLim = Bdd.createWithLimit {maxNodes = 4}
+      val v0 = Bdd.var (mLim, 0)
+      val v1 = Bdd.var (mLim, 1)
+      val () = check ("mLim at capacity 4", Bdd.nodeCount mLim = 4)
+      val () = check ("repeated var NodeLimit raises cleanly",
+                      List.all (fn i => nodeLimitRaised (fn () => Bdd.var (mLim, i + 10)))
+                               [0, 1, 2, 3, 4, 5])
+      val () = check ("existing vars still canonical after failed var",
+                      Bdd.nodeCount mLim = 4
+                      andalso Bdd.same (Bdd.var (mLim, 0), v0)
+                      andalso Bdd.same (Bdd.var (mLim, 1), v1))
+
+      (* 3. foldModels reentrant when step calls reorderSift and allocates nodes *)
+      val mFold = Bdd.create ()
+      val fx0 = Bdd.var (mFold, 0)
+      val fx1 = Bdd.var (mFold, 1)
+      val fx2 = Bdd.var (mFold, 2)
+      val fx3 = Bdd.var (mFold, 3)
+      (* Include extra support var 3 projected out during foldModels over [0,1,2] *)
+      val fFold = Bdd.conj (mFold, Bdd.disj (mFold, fx0, fx1), Bdd.iff (mFold, fx2, fx3))
+      val wantCount = Bdd.satCount (mFold, [0, 1, 2], fFold)
+      val collected =
+        Bdd.foldModels (mFold, [0, 1, 2], fFold)
+          (fn (mdl, acc) =>
+             let
+               val _ = Bdd.conj (mFold, Bdd.var (mFold, 4), fx0)
+               val () = Bdd.reorderSift (mFold, [fFold])
+             in
+               mdl :: acc
+             end)
+          []
+      val () = check ("reentrant foldModels with reorderSift yields exact count",
+                      IntInf.fromInt (List.length collected) = wantCount
+                      andalso wantCount = IntInf.fromInt 6)
+
+      (* 4. Terminal-only reorderSift preserves ascending variable order for new vars *)
+      val mOrd = Bdd.create ()
+      val u5 = Bdd.var (mOrd, 5)
+      val u10 = Bdd.var (mOrd, 10)
+      val () = Bdd.reorderSift (mOrd, [Bdd.zero mOrd, Bdd.one mOrd])
+      val u2 = Bdd.var (mOrd, 2)
+      val fOrd = Bdd.conj (mOrd, u2, Bdd.disj (mOrd, u5, u10))
+      val () = check ("terminal sift preserves ascending var order",
+                      case Bdd.inspect (mOrd, fOrd) of
+                        SOME (v, _, _) => v = 2
+                      | NONE => false)
+
+      (* 5. Sifting after internal neg/ite operations keeps double-neg and iff canonical *)
+      val mNeg = Bdd.create ()
+      val a = Bdd.var (mNeg, 0)
+      val b = Bdd.var (mNeg, 1)
+      val c = Bdd.var (mNeg, 2)
+      val g = Bdd.xor (mNeg, Bdd.conj (mNeg, a, c), b)
+      val ng = Bdd.neg (mNeg, g)
+      val () = Bdd.reorderSift (mNeg, [g])
+      val () = check ("neg cache valid after sift + dead sweep",
+                      Bdd.same (Bdd.neg (mNeg, g), ng)
+                      andalso Bdd.same (Bdd.neg (mNeg, ng), g)
+                      andalso Bdd.isZero (mNeg, Bdd.conj (mNeg, g, ng))
+                      andalso Bdd.isOne (mNeg, Bdd.disj (mNeg, g, ng)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "bdd"
       [Test.it "basics-and-truth-tables" basicsAndTruthTables,
@@ -637,7 +737,8 @@ struct
        Test.it "implied-units" impliedUnitsTests,
        Test.it "counting-and-weighted-max" countingAndWeightedMax,
        Test.it "reorder-sift" reorderSiftTests,
-       Test.it "eq-limit-inspect" eqLimitInspectTests]
+       Test.it "eq-limit-inspect" eqLimitInspectTests,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure BddTestMain = Main (struct val name = "bdd" val tests = BddTest.tests end)

@@ -1156,13 +1156,149 @@ struct
         fn () => EllDb.convertName "0a1")
     end
 
+  (* ======================================================================== *)
+  (* Audit Regression Tests: Analytic, Heegner 4|N, 2-Descent, RatPoints, p-adic, EllDb *)
+  (* ======================================================================== *)
+  fun testAuditRegressionsArithDb () =
+    let
+      fun zi (s : string) : IntInf.int = Option.valOf (IntInf.fromString s)
+
+      val e37 = Ell.initQ {model = modelQInts (0, 0, 1, ~1, 0), prec = 64}
+      val e37C = Ell.initC 64 (modelCInts (0, 0, 1, ~1, 0))
+      val e11 = Ell.initQ {model = modelQInts (0, ~1, 1, ~10, ~20), prec = 64}
+
+      (* 1. eisNum high weight (k = 8, 10) & budget/precision guards *)
+      val e8_37 = Ell.eisNum 64 (e37C, 8, false)
+      val e10_37 = Ell.eisNum 64 (e37C, 10, false)
+
+      (* 2. Heegner points when 4 | N (sqrtModPrimePow p = 2 fix) *)
+      val e88 = Ell.initQ {model = modelQInts (0, 0, 0, ~4, 4), prec = 64}
+      val e92 = Ell.initQ {model = modelQInts (0, 0, 0, ~1, 1), prec = 64}
+      val hPt88 = Ell.heegner 64 e88
+      val hPt92 = Ell.heegner 64 e92
+      val h88Val = Ell.height 64 (e88, hPt88)
+      val h92Val = Ell.height 64 (e92, hPt92)
+
+      (* 3. 2-descent rank with rational 2-torsion (swapped isDual fix) *)
+      val e65 = Ell.initQ {model = modelQInts (1, 0, 0, ~1, 0), prec = 64}
+      val e96_2t = Ell.initQ {model = modelQInts (0, 1, 0, ~2, 0), prec = 64}
+      val e256_2t = Ell.initQ {model = modelQInts (0, 0, 0, ~2, 0), prec = 64}
+      val r65 = Ell.rank (Ell.rankInit e65, 2, [])
+      val r96 = Ell.rank (Ell.rankInit e96_2t, 2, [])
+      val r256 = Ell.rank (Ell.rankInit e256_2t, 2, [])
+
+      (* 4. ratPoints on non-integral Weierstrass curve (non-square denominator x = +-1/2) *)
+      val wRat : R.t Ell.weierstrass = {
+        a1 = R.zero, a2 = R.zero, a3 = R.zero, a4 = q (1, 2), a6 = q (5, 8)
+      }
+      val eRat = Ell.initQ {model = wRat, prec = 64}
+      val ptsRat = Ell.ratPoints (eRat, z 10)
+
+      (* 5. padicLog at bad multiplicative primes (65a1 @ 5, 37a1 @ 37) *)
+      val f5 = Padic.makeField (z 5)
+      val f37 = Padic.makeField (z 37)
+      val plog65_5 = Ell.padicLog (e65, z 5, 6, ptQ (~1, 1))
+      val plog37_37 = Ell.padicLog (e37, z 37, 5, ptQ (0, 0))
+      val emptyHMat = Ell.padicHeightMatrix (e37, z 5, 6, [])
+      val emptyReg = Ell.padicRegulator (e37, z 5, 6, [])
+
+      (* 6. EllDb overflow-safe parsing, forEll Int.maxInt, identify huge conductor *)
+      val bigSmoothD = List.foldl IntInf.* (z ~1) (List.map z [3, 5, 7, 13, 17, 19, 23, 29, 31, 37])
+      val eHugeCond = Ell.twist (e11, bigSmoothD)
+    in
+      (* eisNum high weight & error guards *)
+      expectComplexClose ("37a1 eisNum k=8 ~ 2304", 64, ~40, e8_37, CB.fromInt 2304);
+      expectComplexClose ("37a1 eisNum k=10 ~ 10368", 64, ~38, e10_37, CB.fromInt 10368);
+      expectMathError ("err-eisNum-prec0", MathError.Precision,
+        fn () => Ell.eisNum 0 (e37C, 4, false));
+      expectMathError ("err-eisNum-budget", MathError.Budget,
+        fn () => Ell.eisNum 64 (e37C, 502, false));
+      expectMathError ("err-formalW-budget", MathError.Budget,
+        fn () => Ell.formalW (e37, 2001));
+
+      (* Heegner with 4 | N *)
+      Expect.that ("88a1 heegner point on curve", Ell.isOnCurveCtx ratCtx (Ell.modelQ e88, hPt88));
+      Expect.that ("88a1 heegner point non-torsion (h > 0.01)",
+        RB.provablyGt (h88Val, RB.fromRational 64 (q (1, 100))));
+      Expect.that ("92b1 heegner point on curve", Ell.isOnCurveCtx ratCtx (Ell.modelQ e92, hPt92));
+      Expect.that ("92b1 heegner point non-torsion (h > 0.01)",
+        RB.provablyGt (h92Val, RB.fromRational 64 (q (1, 100))));
+
+      (* 2-descent with rational 2-torsion *)
+      Expect.eq Int.toString ("65a1 rank lower = 1", 1, fn () => #lower r65);
+      Expect.eq Int.toString ("65a1 rank upper = 1", 1, fn () => #upper r65);
+      Expect.eq Int.toString ("y^2=x^3+x^2-2x rank lower = 0", 0, fn () => #lower r96);
+      Expect.eq Int.toString ("y^2=x^3+x^2-2x rank upper = 0", 0, fn () => #upper r96);
+      Expect.eq Int.toString ("y^2=x^3-2x rank lower = 1", 1, fn () => #lower r256);
+      Expect.eq Int.toString ("y^2=x^3-2x rank upper = 1", 1, fn () => #upper r256);
+
+      (* ratPoints on non-integral curve & twoCover degree check *)
+      Expect.that ("non-integral ratPoints all on curve",
+        List.all (fn pt => Ell.isOnCurveCtx ratCtx (wRat, pt)) ptsRat);
+      Expect.that ("non-integral ratPoints finds (1/2, 1)",
+        List.exists (fn pt => ptEqRat (pt, ptQRat (q (1, 2), R.one))) ptsRat);
+      Expect.that ("non-integral ratPoints finds (-1/2, 1/2)",
+        List.exists (fn pt => ptEqRat (pt, ptQRat (q (~1, 2), q (1, 2)))) ptsRat);
+      Expect.that ("non-integral ratPoints finds (1/4, 7/8)",
+        List.exists (fn pt => ptEqRat (pt, ptQRat (q (1, 4), q (7, 8)))) ptsRat);
+      expectMathError ("err-ratPoints-budget", MathError.Budget,
+        fn () => Ell.ratPoints (e37, z 1000001));
+      expectMathError ("err-twoCover-deg2", MathError.Domain,
+        fn () => Ell.twoCover (e37, intPoly [1, 1, 1]));
+      expectMathError ("err-twoCover-deg5", MathError.Domain,
+        fn () => Ell.twoCover (e37, intPoly [1, 0, 0, 0, 0, 1]));
+
+      (* p-adic log at bad primes & empty/invalid argument guards *)
+      Expect.that ("65a1 padicLog@5 at (-1,1) matches PARI mod 5^7",
+        padicMatchesRatMod (f5, plog65_5, R.fromInt 31240, 7));
+      Expect.that ("37a1 padicLog@37 at (0,0) matches PARI mod 37^6",
+        padicMatchesRatMod (f37, plog37_37, R.fromIntInf (zi "2101052844"), 6));
+      Expect.eq Int.toString ("padicHeightMatrix [] empty", 0, fn () => Vector.length emptyHMat);
+      Expect.that ("padicRegulator [] = 1",
+        padicMatchesRatMod (f5, emptyReg, R.one, 6));
+      expectMathError ("err-padicLog-prec-budget", MathError.Budget,
+        fn () => Ell.padicLog (e37, z 5, 201, ptQ (0, 0)));
+      expectMathError ("err-padicLog-p-budget", MathError.Budget,
+        fn () => Ell.padicLog (e37, z 2503, 4, ptQ (0, 0)));
+      expectMathError ("err-padicHeight-badprime", MathError.Domain,
+        fn () => Ell.padicHeight (e37, z 37, 4, ptQ (0, 0)));
+      expectMathError ("err-padicHeightMatrix-empty-badprime", MathError.Domain,
+        fn () => Ell.padicHeightMatrix (e37, z 4, 4, []));
+      expectMathError ("err-padicRegulator-empty-badprime", MathError.Domain,
+        fn () => Ell.padicRegulator (e37, z 4, 4, []));
+      expectMathError ("err-l1-prec0", MathError.Precision,
+        fn () => Ell.l1 0 (e37, 0));
+      expectMathError ("err-analyticRank-prec0", MathError.Precision,
+        fn () => Ell.analyticRank 0 (e37, NONE));
+      expectMathError ("err-bil-prec0", MathError.Precision,
+        fn () => Ell.bil 0 (e37, ptQ (0, 0), ptQ (0, 0)));
+
+      (* EllDb overflow & boundary safety *)
+      expectMathError ("err-convertName-iso-overflow", MathError.Domain,
+        fn () => EllDb.convertName "11zzzzzzzzzzzzzz1");
+      expectMathError ("err-convertName-cond-overflow", MathError.Domain,
+        fn () => EllDb.convertName "99999999999999999999999a1");
+      Expect.eq Int.toString ("searchByName cond-overflow = []", 0,
+        fn () => List.length (EllDb.searchByName (NONE, "99999999999999999999999a1")));
+      Expect.eq Int.toString ("searchByName iso-overflow = []", 0,
+        fn () => List.length (EllDb.searchByName (NONE, "11zzzzzzzzzzzzzz")));
+      (case Int.maxInt of
+         SOME m =>
+           Expect.eq Int.toString ("forEll maxInt..maxInt empty without overflow", 0,
+             fn () => List.length (MathIter.take (5, EllDb.forEll (NONE, m, m, false))))
+       | NONE => ());
+      Expect.that ("identify huge conductor returns NONE without overflow",
+        case EllDb.identify (NONE, eHugeCond) of NONE => true | SOME _ => false)
+    end
+
   val tests =
     Test.describe "math/curve/ell_arith_db"
       [Test.it "complex-analytic-and-formal" testComplexAnalyticAndFormal,
        Test.it "heights-lseries-bsd-moddegree" testHeightsLSeriesBsdModDegree,
        Test.it "heegner-and-2descent" testHeegnerAndTwoDescent,
        Test.it "padic-curves-and-heights" testPadicCurves,
-       Test.it "ell-db-and-errors" testEllDbAndErrors]
+       Test.it "ell-db-and-errors" testEllDbAndErrors,
+       Test.it "audit-regressions-arith-db" testAuditRegressionsArithDb]
 end
 
 structure EllArithDbTestMain =

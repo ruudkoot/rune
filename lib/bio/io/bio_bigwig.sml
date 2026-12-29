@@ -375,6 +375,7 @@ struct
         val maxDepthOpt = #maxTreeDepth lim
         val maxItemsOpt = #maxIndexBins lim
         val visited = ref IntInfSet.empty
+        val nodesSeen = ref 0
         val collectedRev = ref ([] : chrom_info list)
         val collectedCount = ref zeroInf
 
@@ -394,13 +395,23 @@ struct
                 failFormatAt ("CYCLIC_BTREE", "cyclic node pointer detected in B+-tree", nodeOff)
               else
                 visited := IntInfSet.add (!visited, nodeOff)
+            val () = nodesSeen := !nodesSeen + 1
+            val () =
+              case maxItemsOpt of
+                SOME mi =>
+                  if !nodesSeen > mi then
+                    failLimit ("BTREE_NODE_LIMIT", "B+-tree visited nodes exceed maxIndexBins")
+                  else ()
+              | NONE => ()
             val nodeHdr = readChecked (src, fileSize, nodeOff, 4, "B+-tree node header")
             val isLeaf = Binary.getU8 (nodeHdr, 0) <> 0
             val count = Binary.getU16 ord (nodeHdr, 2)
             val () =
               case maxItemsOpt of
                 SOME mi =>
-                  if IntInf.> (IntInf.+ (!collectedCount, IntInf.fromInt count), IntInf.fromInt mi) andalso isLeaf then
+                  if count > mi then
+                    failLimit ("BTREE_COUNT_LIMIT", "B+-tree node entry count exceeds maxIndexBins")
+                  else if IntInf.> (IntInf.+ (!collectedCount, IntInf.fromInt count), IntInf.fromInt mi) andalso isLeaf then
                     failLimit ("CHROM_COUNT_LIMIT", "B+-tree leaf items exceed maxIndexBins")
                   else ()
               | NONE => ()
@@ -684,6 +695,10 @@ struct
       val autoSqlOffset = Binary.getU64 ord (hdr, 36)
       val totalSummaryOffset = Binary.getU64 ord (hdr, 44)
       val uncompressBufSize = u32ToInf (Binary.getU32 ord (hdr, 52))
+      val () =
+        if IntInf.> (uncompressBufSize, zeroInf) then
+          checkRecordCap (lim, uncompressBufSize, "BBI uncompressBufSize")
+        else ()
 
       val zoomBytes = zoomCount * 24
       val zoomBuf =
@@ -1301,14 +1316,24 @@ struct
                 "BigWig/BigBed writer requires a seekable ByteSink", NONE)
     else ()
 
+  fun containsNul (s : string) : bool =
+    let
+      val n = String.size s
+      fun go i =
+        if i >= n then false
+        else String.sub (s, i) = #"\000" orelse go (i + 1)
+    in
+      go 0
+    end
+
   fun validateConfigAndChroms (cfg : write_config)
       : chrom_info vector * chrom_info StringMap.map * Int64.int =
     let
       val () =
-        if #blockSize cfg < 2 then
-          failArg ("INVALID_BLOCK_SIZE", "BigWig/BigBed blockSize must be >= 2")
-        else if #itemsPerSlot cfg <= 0 then
-          failArg ("INVALID_ITEMS_PER_SLOT", "BigWig/BigBed itemsPerSlot must be > 0")
+        if #blockSize cfg < 2 orelse #blockSize cfg > 65535 then
+          failArg ("INVALID_BLOCK_SIZE", "BigWig/BigBed blockSize must be in 2..65535")
+        else if #itemsPerSlot cfg <= 0 orelse #itemsPerSlot cfg > 65535 then
+          failArg ("INVALID_ITEMS_PER_SLOT", "BigWig/BigBed itemsPerSlot must be in 1..65535")
         else ()
       val () =
         List.app (fn z =>
@@ -1319,8 +1344,8 @@ struct
       val seenRef = ref StringSet.empty
       val pairs =
         List.map (fn (name, sz) =>
-          if name = "" then
-            failArg ("EMPTY_CHROM_NAME", "chromSizes contains empty chromosome name")
+          if name = "" orelse containsNul name then
+            failArg ("EMPTY_CHROM_NAME", "chromSizes contains empty or NUL-bearing chromosome name")
           else if Int64.<= (sz, zero64) then
             failArg ("INVALID_CHROM_SIZE",
                      "chromosome '" ^ name ^ "' size must be > 0, got " ^ Int64.toString sz)
@@ -1664,6 +1689,10 @@ struct
       NONE => zeroInf
     | SOME s =>
         let
+          val () =
+            if containsNul s then
+              failArg ("INVALID_AUTOSQL", "autoSql schema must not contain NUL bytes")
+            else ()
           val off = ByteSink.position sink
           val buf = ByteBuf.new (String.size s + 1)
         in
@@ -2091,7 +2120,9 @@ struct
               | NONE => failArg ("UNKNOWN_CHROM", "BigBed record on unknown chromosome '" ^ chrom ^ "'")
             val {start, stop} = BioCoord.toZeroHalfOpen (BioCoord.regionSpan region)
             val () =
-              if Int64.> (stop, #size ci) then
+              if containsNul rest then
+                failArg ("INVALID_BIGBED_REST", "BigBed rest field must not contain NUL bytes")
+              else if Int64.> (stop, #size ci) then
                 failCoord ("RECORD_OUT_OF_BOUNDS",
                            "BigBed record [" ^ Int64.toString start ^ ", " ^ Int64.toString stop ^
                            ") exceeds chromosome '" ^ chrom ^ "' size " ^ Int64.toString (#size ci))

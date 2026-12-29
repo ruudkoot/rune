@@ -22,11 +22,21 @@ struct
     case StringCvt.scanString (IntInf.scan StringCvt.HEX) s of
       SOME v => v | NONE => fail ("EC-CONST", "bad hex constant")
 
+  (* Constant-time conditional swap on non-negative field elements via two's-complement mask. *)
+  fun cswapInt (swap : int, (a : IntInf.int, b : IntInf.int)) : IntInf.int * IntInf.int =
+    let
+      val mask = IntInf.~ (IntInf.fromInt swap)
+      val d = IntInf.andb (mask, IntInf.xorb (a, b))
+    in
+      (IntInf.xorb (a, d), IntInf.xorb (b, d))
+    end
+
   (* ---- Weierstrass Prime Curves (Jacobian Projective Coordinates!) ---- *)
 
   type curve_params = {
     p : IntInf.int,
     a : IntInf.int,
+    aIsNeg3 : bool,
     b : IntInf.int,
     n : IntInf.int,
     gx : IntInf.int,
@@ -38,6 +48,7 @@ struct
   val paramsP256 : curve_params = {
     p  = hexInt "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
     a  = hexInt "ffffffff00000001000000000000000000000000fffffffffffffffffffffffc",
+    aIsNeg3 = true,
     b  = hexInt "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
     n  = hexInt "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
     gx = hexInt "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
@@ -48,6 +59,7 @@ struct
   val paramsP384 : curve_params = {
     p  = hexInt "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
     a  = hexInt "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000fffffffc",
+    aIsNeg3 = true,
     b  = hexInt "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef",
     n  = hexInt "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
     gx = hexInt "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7",
@@ -58,6 +70,7 @@ struct
   val paramsP521 : curve_params = {
     p  = hexInt "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     a  = hexInt "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc",
+    aIsNeg3 = true,
     b  = hexInt "0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00",
     n  = hexInt "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409",
     gx = hexInt "00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66",
@@ -68,6 +81,7 @@ struct
   val paramsSecp256k1 : curve_params = {
     p  = hexInt "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
     a  = i0,
+    aIsNeg3 = false,
     b  = IntInf.fromInt 7,
     n  = hexInt "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
     gx = hexInt "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
@@ -130,10 +144,15 @@ struct
                   | SOME y0 =>
                       let
                         val wantOdd = (hdr = 0wx03)
-                        val isOdd = IntInf.andb (y0, i1) = i1
-                        val y = if isOdd = wantOdd then y0 else IntInf.mod (IntInf.- (p, y0), p)
-                        val pt = {x = x, y = y}
-                      in if isOnCurve c pt then SOME pt else NONE end
+                      in
+                        if y0 = i0 andalso wantOdd then NONE
+                        else
+                          let
+                            val isOdd = IntInf.andb (y0, i1) = i1
+                            val y = if isOdd = wantOdd then y0 else IntInf.mod (IntInf.- (p, y0), p)
+                            val pt = {x = x, y = y}
+                          in if isOnCurve c pt then SOME pt else NONE end
+                      end
                 end
             end
           else NONE
@@ -162,9 +181,16 @@ struct
         fun m x = IntInf.mod (x, p)
         val y1sq = m (IntInf.* (y1, y1))
         val s = m (IntInf.* (i4, IntInf.* (x1, y1sq)))
-        val z1sq = m (IntInf.* (z1, z1))
-        val z1p4 = m (IntInf.* (z1sq, z1sq))
-        val M = m (IntInf.+ (IntInf.* (i3, m (IntInf.* (x1, x1))), IntInf.* (#a cp, z1p4)))
+        val M =
+          if #aIsNeg3 cp then
+            let val z1sq = m (IntInf.* (z1, z1))
+            in m (IntInf.* (i3, m (IntInf.* (IntInf.- (x1, z1sq), IntInf.+ (x1, z1sq))))) end
+          else if #a cp = i0 then
+            m (IntInf.* (i3, m (IntInf.* (x1, x1))))
+          else
+            let val z1sq = m (IntInf.* (z1, z1))
+                val z1p4 = m (IntInf.* (z1sq, z1sq))
+            in m (IntInf.+ (IntInf.* (i3, m (IntInf.* (x1, x1))), IntInf.* (#a cp, z1p4))) end
         val x3 = m (IntInf.- (IntInf.* (M, M), IntInf.* (i2, s)))
         val y3 = m (IntInf.- (IntInf.* (M, IntInf.- (s, x3)), IntInf.* (i8, m (IntInf.* (y1sq, y1sq)))))
         val z3 = m (IntInf.* (i2, IntInf.* (y1, z1)))
@@ -199,15 +225,61 @@ struct
           in (x3, y3, z3) end
       end
 
-  fun jacMul (cp : curve_params) (k : IntInf.int, pt : jac) : jac =
+  fun cswapJac (sw : int, (x0, y0, z0) : jac, (x1, y1, z1) : jac) : jac * jac =
     let
-      fun lp (n, addend, acc) =
-        if n = i0 then acc
+      val (x0', x1') = cswapInt (sw, (x0, x1))
+      val (y0', y1') = cswapInt (sw, (y0, y1))
+      val (z0', z1') = cswapInt (sw, (z0, z1))
+    in ((x0', y0', z0'), (x1', y1', z1')) end
+
+  (* Fixed-iteration regularized Montgomery ladder for secret scalars (ECDH, ECDSA signing, keygen). *)
+  fun jacMulSecret (cp : curve_params) (k : IntInf.int, pt : jac) : jac =
+    let
+      val n = #n cp
+      val k0 = IntInf.mod (k, n)
+    in
+      if k0 = i0 then jacInf
+      else
+        let
+          val L = #bitSize cp
+          val k1 = IntInf.+ (k0, n)
+          val k2 = IntInf.+ (k1, n)
+          val bitL = IntInf.toInt (IntInf.andb (IntInf.~>> (k1, Word.fromInt L), i1))
+          val (kReg, _) = cswapInt (1 - bitL, (k1, k2))
+          fun lp (t, r0, r1, swap) =
+            if t < 0 then
+              let val (r0f, _) = cswapJac (swap, r0, r1) in r0f end
+            else
+              let
+                val kt = IntInf.toInt (IntInf.andb (IntInf.~>> (kReg, Word.fromInt t), i1))
+                val sw = Word.toInt (Word.xorb (Word.fromInt swap, Word.fromInt kt))
+                val (a0, a1) = cswapJac (sw, r0, r1)
+                val a1' = jacAdd cp (a0, a1)
+                val a0' = jacDouble cp a0
+              in lp (t - 1, a0', a1', kt) end
+        in lp (L - 1, pt, jacDouble cp pt, 0) end
+    end
+
+  (* Simultaneous double-scalar multiplication (Shamir's trick) for public ECDSA verification. *)
+  fun jacMulShamir (cp : curve_params) (u1 : IntInf.int, p1 : jac, u2 : IntInf.int, p2 : jac) : jac =
+    let
+      val p12 = jacAdd cp (p1, p2)
+      val top = Int.max (BigIntCrypto.bitLength u1, BigIntCrypto.bitLength u2)
+      fun lp (t, acc) =
+        if t < 0 then acc
         else
           let
-            val acc' = if IntInf.andb (n, i1) <> i0 then jacAdd cp (acc, addend) else acc
-          in lp (IntInf.~>> (n, 0w1), jacDouble cp addend, acc') end
-    in lp (IntInf.mod (k, #n cp), pt, jacInf) end
+            val accD = jacDouble cp acc
+            val b1 = IntInf.andb (IntInf.~>> (u1, Word.fromInt t), i1) <> i0
+            val b2 = IntInf.andb (IntInf.~>> (u2, Word.fromInt t), i1) <> i0
+            val acc' =
+              case (b1, b2) of
+                (true, true)   => jacAdd cp (accD, p12)
+              | (true, false)  => jacAdd cp (accD, p1)
+              | (false, true)  => jacAdd cp (accD, p2)
+              | (false, false) => accD
+          in lp (t - 1, acc') end
+    in lp (top - 1, jacInf) end
 
   fun jacToAffine (cp : curve_params) ((x, y, z) : jac) : point option =
     if z = i0 then NONE
@@ -226,7 +298,7 @@ struct
       val cp = paramsOf c
       val () = if IntInf.< (d, i1) orelse IntInf.>= (d, #n cp) then fail ("EC-SCALAR", "EC private scalar out of range [1, n-1]") else ()
     in
-      case jacToAffine cp (jacMul cp (d, (#gx cp, #gy cp, i1))) of
+      case jacToAffine cp (jacMulSecret cp (d, (#gx cp, #gy cp, i1))) of
         SOME pt => pt | NONE => fail ("EC-INF", "scalar multiplication produced infinity")
     end
 
@@ -244,7 +316,7 @@ struct
         case decodePoint c peerPublicBytes of
           NONE => NONE
         | SOME {x, y} =>
-            (case jacToAffine cp (jacMul cp (privateScalar, (x, y, i1))) of
+            (case jacToAffine cp (jacMulSecret cp (privateScalar, (x, y, i1))) of
                NONE => NONE
              | SOME shared => SOME (BigIntCrypto.i2osp (#x shared, #coordBytes cp)))
     end
@@ -266,39 +338,6 @@ struct
       else v
     end
 
-  fun rfc6979Nonce (cp : curve_params, h : CryptoHash.alg, d : IntInf.int, hBytes : Word8Vector.vector) : IntInf.int =
-    let
-      val q = #n cp
-      val qLen = #coordBytes cp
-      val hLen = Word8Vector.length hBytes
-      val xOct = BigIntCrypto.i2osp (d, qLen)
-      val h1 = IntInf.mod (bits2int (cp, hBytes), q)
-      val hOct = BigIntCrypto.i2osp (h1, qLen)
-      val v0 = Word8Vector.tabulate (hLen, fn _ => 0wx01)
-      val k0 = Word8Vector.tabulate (hLen, fn _ => 0wx00)
-      val k1 = hmacMsg (h, k0, Word8Vector.concat [v0, Word8Vector.fromList [0w0], xOct, hOct])
-      val v1 = hmacMsg (h, k1, v0)
-      val k2 = hmacMsg (h, k1, Word8Vector.concat [v1, Word8Vector.fromList [0w1], xOct, hOct])
-      val v2 = hmacMsg (h, k2, v1)
-      fun gen (kk, vv) =
-        let
-          fun fill (curV, accRev, got) =
-            if got >= qLen then (curV, Word8VectorSlice.vector (Word8VectorSlice.slice (Word8Vector.concat (List.rev accRev), 0, SOME qLen)))
-            else
-              let val nextV = hmacMsg (h, kk, curV)
-              in fill (nextV, nextV :: accRev, got + Word8Vector.length nextV) end
-          val (vv', tBytes) = fill (vv, [], 0)
-          val cand = bits2int (cp, tBytes)
-        in
-          if IntInf.>= (cand, i1) andalso IntInf.< (cand, q) then cand
-          else
-            let
-              val kk' = hmacMsg (h, kk, Word8Vector.concat [vv', Word8Vector.fromList [0w0]])
-              val vv'' = hmacMsg (h, kk', vv')
-            in gen (kk', vv'') end
-        end
-    in gen (k2, v2) end
-
   fun ecdsaSign {curve, hash, privateScalar, message} =
     let
       val cp = paramsOf curve
@@ -306,15 +345,50 @@ struct
       val () = if IntInf.< (privateScalar, i1) orelse IntInf.>= (privateScalar, q) then fail ("EC-SCALAR", "ECDSA private key out of range") else ()
       val hBytes = hashMsg (hash, message)
       val z = bits2int (cp, hBytes)
-      val k = rfc6979Nonce (cp, hash, privateScalar, hBytes)
-      val rPt = case jacToAffine cp (jacMul cp (k, (#gx cp, #gy cp, i1))) of SOME p => p | NONE => fail ("EC-INF", "kG = infinity")
-      val r = IntInf.mod (#x rPt, q)
-      val kInv = case BigIntCrypto.modInv (k, q) of SOME x => x | NONE => fail ("EC-INV", "k not invertible")
-      val s = IntInf.mod (IntInf.* (kInv, IntInf.+ (z, IntInf.* (r, privateScalar))), q)
-    in
-      if r = i0 orelse s = i0 then fail ("EC-SIG", "degenerate ECDSA r/s")
-      else {r = r, s = s}
-    end
+      val qLen = #coordBytes cp
+      val hLen = Word8Vector.length hBytes
+      val xOct = BigIntCrypto.i2osp (privateScalar, qLen)
+      val h1 = IntInf.mod (z, q)
+      val hOct = BigIntCrypto.i2osp (h1, qLen)
+      val v0 = Word8Vector.tabulate (hLen, fn _ => 0wx01)
+      val k0 = Word8Vector.tabulate (hLen, fn _ => 0wx00)
+      val k1 = hmacMsg (hash, k0, Word8Vector.concat [v0, Word8Vector.fromList [0w0], xOct, hOct])
+      val v1 = hmacMsg (hash, k1, v0)
+      val k2 = hmacMsg (hash, k1, Word8Vector.concat [v1, Word8Vector.fromList [0w1], xOct, hOct])
+      val v2 = hmacMsg (hash, k2, v1)
+      val gPt = (#gx cp, #gy cp, i1)
+      fun gen (kk, vv) =
+        let
+          fun fill (curV, accRev, got) =
+            if got >= qLen then (curV, Word8VectorSlice.vector (Word8VectorSlice.slice (Word8Vector.concat (List.rev accRev), 0, SOME qLen)))
+            else
+              let val nextV = hmacMsg (hash, kk, curV)
+              in fill (nextV, nextV :: accRev, got + Word8Vector.length nextV) end
+          val (vv', tBytes) = fill (vv, [], 0)
+          val cand = bits2int (cp, tBytes)
+          fun retry () =
+            let
+              val kk' = hmacMsg (hash, kk, Word8Vector.concat [vv', Word8Vector.fromList [0w0]])
+              val vv'' = hmacMsg (hash, kk', vv')
+            in gen (kk', vv'') end
+        in
+          if IntInf.< (cand, i1) orelse IntInf.>= (cand, q) then retry ()
+          else
+            case jacToAffine cp (jacMulSecret cp (cand, gPt)) of
+              NONE => retry ()
+            | SOME rPt =>
+                let val r = IntInf.mod (#x rPt, q)
+                in
+                  if r = i0 then retry ()
+                  else
+                    case BigIntCrypto.modInv (cand, q) of
+                      NONE => retry ()
+                    | SOME kInv =>
+                        let val s = IntInf.mod (IntInf.* (kInv, IntInf.+ (z, IntInf.* (r, privateScalar))), q)
+                        in if s = i0 then retry () else {r = r, s = s} end
+                end
+        end
+    in gen (k2, v2) end
 
   fun ecdsaVerify {curve, hash, publicPoint, message, sigVal = {r, s}} =
     let
@@ -333,8 +407,7 @@ struct
               val z = bits2int (cp, hashMsg (hash, message))
               val u1 = IntInf.mod (IntInf.* (z, w), q)
               val u2 = IntInf.mod (IntInf.* (r, w), q)
-              val sum = jacAdd cp (jacMul cp (u1, (#gx cp, #gy cp, i1)),
-                                   jacMul cp (u2, (#x publicPoint, #y publicPoint, i1)))
+              val sum = jacMulShamir cp (u1, (#gx cp, #gy cp, i1), u2, (#x publicPoint, #y publicPoint, i1))
             in
               case jacToAffine cp sum of
                 NONE => false
@@ -344,7 +417,13 @@ struct
 
   fun ecdsaSigToRaw c {r, s} =
     let val clen = coordByteLen c
-    in Word8Vector.concat [BigIntCrypto.i2osp (r, clen), BigIntCrypto.i2osp (s, clen)] end
+    in
+      if IntInf.< (r, i0) orelse IntInf.< (s, i0)
+         orelse BigIntCrypto.bitLength r > clen * 8 orelse BigIntCrypto.bitLength s > clen * 8 then
+        fail ("EC-SIG", "ECDSA signature component out of range for curve")
+      else
+        Word8Vector.concat [BigIntCrypto.i2osp (r, clen), BigIntCrypto.i2osp (s, clen)]
+    end
 
   fun ecdsaSigFromRaw c raw =
     let val clen = coordByteLen c
@@ -358,13 +437,19 @@ struct
     end
 
   fun encodeDerPosInt (x : IntInf.int) : Word8Vector.vector =
-    let
-      val bl = BigIntCrypto.byteLength x
-      val raw = if bl = 0 then Word8Vector.fromList [0w0] else BigIntCrypto.i2osp (x, bl)
-      val body = if Word8.andb (Word8Vector.sub (raw, 0), 0wx80) <> 0w0 then Word8Vector.concat [Word8Vector.fromList [0w0], raw] else raw
-      val len = Word8Vector.length body
-      val lenBytes = if len < 128 then Word8Vector.fromList [Word8.fromInt len] else Word8Vector.fromList [0wx81, Word8.fromInt len]
-    in Word8Vector.concat [Word8Vector.fromList [0wx02], lenBytes, body] end
+    if IntInf.< (x, i0) then fail ("EC-DER", "DER ECDSA integer must be non-negative")
+    else
+      let
+        val bl = BigIntCrypto.byteLength x
+        val raw = if bl = 0 then Word8Vector.fromList [0w0] else BigIntCrypto.i2osp (x, bl)
+        val body = if Word8.andb (Word8Vector.sub (raw, 0), 0wx80) <> 0w0 then Word8Vector.concat [Word8Vector.fromList [0w0], raw] else raw
+        val len = Word8Vector.length body
+        val lenBytes =
+          if len < 128 then Word8Vector.fromList [Word8.fromInt len]
+          else if len < 256 then Word8Vector.fromList [0wx81, Word8.fromInt len]
+          else if len < 65536 then Word8Vector.fromList [0wx82, Word8.fromInt (len div 256), Word8.fromInt (len mod 256)]
+          else fail ("EC-DER", "DER ECDSA integer too large")
+      in Word8Vector.concat [Word8Vector.fromList [0wx02], lenBytes, body] end
 
   fun ecdsaSigToDer {r, s} =
     let
@@ -437,27 +522,19 @@ struct
   fun montgomeryLadder (p : IntInf.int, a24 : IntInf.int, bits : int, k : IntInf.int, u : IntInf.int) : IntInf.int =
     let
       fun m x = IntInf.mod (x, p)
-      (* Constant-time conditional swap via two's-complement mask (no branch on secret bit). *)
-      fun cswap (swap : int, (a : IntInf.int, b : IntInf.int)) : IntInf.int * IntInf.int =
-        let
-          val mask = IntInf.~ (IntInf.fromInt swap)
-          val d = IntInf.andb (mask, IntInf.xorb (a, b))
-        in
-          (IntInf.xorb (a, d), IntInf.xorb (b, d))
-        end
       fun lp (t, x2, z2, x3, z3, swap) =
         if t < 0 then
           let
-            val (x2f, _) = cswap (swap, (x2, x3))
-            val (z2f, _) = cswap (swap, (z2, z3))
+            val (x2f, _) = cswapInt (swap, (x2, x3))
+            val (z2f, _) = cswapInt (swap, (z2, z3))
             val zInv = BigIntCrypto.modPow (z2f, IntInf.- (p, i2), p)
           in m (IntInf.* (x2f, zInv)) end
         else
           let
             val kt = IntInf.toInt (IntInf.andb (IntInf.~>> (k, Word.fromInt t), i1))
             val sw = Word.toInt (Word.xorb (Word.fromInt swap, Word.fromInt kt))
-            val (x2a, x3a) = cswap (sw, (x2, x3))
-            val (z2a, z3a) = cswap (sw, (z2, z3))
+            val (x2a, x3a) = cswapInt (sw, (x2, x3))
+            val (z2a, z3a) = cswapInt (sw, (z2, z3))
             val A = m (IntInf.+ (x2a, z2a))
             val AA = m (IntInf.* (A, A))
             val B = m (IntInf.- (x2a, z2a))
@@ -564,14 +641,75 @@ struct
       val H = m (IntInf.+ (B, A))
     in (m (IntInf.* (E, F)), m (IntInf.* (G, H)), m (IntInf.* (F, G)), m (IntInf.* (E, H))) end
 
-  fun ed25519Mul (k : IntInf.int, pt : ed25519_pt) : ed25519_pt =
+  fun ed25519Double ((x1, y1, z1, _) : ed25519_pt) : ed25519_pt =
     let
-      fun lp (e, addend, acc) =
-        if e = i0 then acc
+      fun m x = IntInf.mod (x, p25519)
+      val A = m (IntInf.* (x1, x1))
+      val B = m (IntInf.* (y1, y1))
+      val C = m (IntInf.* (i2, m (IntInf.* (z1, z1))))
+      val H = m (IntInf.+ (A, B))
+      val xy = m (IntInf.+ (x1, y1))
+      val E = m (IntInf.- (H, m (IntInf.* (xy, xy))))
+      val G = m (IntInf.- (A, B))
+      val F = m (IntInf.+ (C, G))
+    in (m (IntInf.* (E, F)), m (IntInf.* (G, H)), m (IntInf.* (F, G)), m (IntInf.* (E, H))) end
+
+  fun ed25519Neg ((x, y, z, t) : ed25519_pt) : ed25519_pt =
+    (IntInf.mod (IntInf.~ x, p25519), y, z, IntInf.mod (IntInf.~ t, p25519))
+
+  fun ed25519IsId ((x, y, z, _) : ed25519_pt) : bool =
+    z <> i0 andalso IntInf.mod (x, p25519) = i0 andalso IntInf.mod (IntInf.- (y, z), p25519) = i0
+
+  fun ed25519IsSmallOrder (pt : ed25519_pt) : bool =
+    ed25519IsId (ed25519Double (ed25519Double (ed25519Double pt)))
+
+  fun ed25519Eq ((x1, y1, z1, _) : ed25519_pt, (x2, y2, z2, _) : ed25519_pt) : bool =
+    z1 <> i0 andalso z2 <> i0
+    andalso IntInf.mod (IntInf.- (IntInf.* (x1, z2), IntInf.* (x2, z1)), p25519) = i0
+    andalso IntInf.mod (IntInf.- (IntInf.* (y1, z2), IntInf.* (y2, z1)), p25519) = i0
+
+  fun cswapEd25519 (sw : int, (x0, y0, z0, t0) : ed25519_pt, (x1, y1, z1, t1) : ed25519_pt) : ed25519_pt * ed25519_pt =
+    let
+      val (x0', x1') = cswapInt (sw, (x0, x1))
+      val (y0', y1') = cswapInt (sw, (y0, y1))
+      val (z0', z1') = cswapInt (sw, (z0, z1))
+      val (t0', t1') = cswapInt (sw, (t0, t1))
+    in ((x0', y0', z0', t0'), (x1', y1', z1', t1')) end
+
+  (* Constant-time 256-bit complete twisted Edwards Montgomery ladder for secret Ed25519 scalars. *)
+  fun ed25519MulSecret (k : IntInf.int, pt : ed25519_pt) : ed25519_pt =
+    let
+      fun lp (t, r0, r1, swap) =
+        if t < 0 then
+          let val (r0f, _) = cswapEd25519 (swap, r0, r1) in r0f end
         else
-          let val acc' = if IntInf.andb (e, i1) <> i0 then ed25519Add (acc, addend) else acc
-          in lp (IntInf.~>> (e, 0w1), ed25519Add (addend, addend), acc') end
-    in lp (k, pt, ed25519Id) end
+          let
+            val kt = IntInf.toInt (IntInf.andb (IntInf.~>> (k, Word.fromInt t), i1))
+            val sw = Word.toInt (Word.xorb (Word.fromInt swap, Word.fromInt kt))
+            val (a0, a1) = cswapEd25519 (sw, r0, r1)
+          in lp (t - 1, ed25519Double a0, ed25519Add (a0, a1), kt) end
+    in lp (255, ed25519Id, pt, 0) end
+
+  (* Simultaneous double-scalar multiplication (Shamir's trick) for public Ed25519 verification. *)
+  fun ed25519MulShamir (u1 : IntInf.int, p1 : ed25519_pt, u2 : IntInf.int, p2 : ed25519_pt) : ed25519_pt =
+    let
+      val p12 = ed25519Add (p1, p2)
+      val top = Int.max (BigIntCrypto.bitLength u1, BigIntCrypto.bitLength u2)
+      fun lp (t, acc) =
+        if t < 0 then acc
+        else
+          let
+            val accD = ed25519Double acc
+            val b1 = IntInf.andb (IntInf.~>> (u1, Word.fromInt t), i1) <> i0
+            val b2 = IntInf.andb (IntInf.~>> (u2, Word.fromInt t), i1) <> i0
+            val acc' =
+              case (b1, b2) of
+                (true, true)   => ed25519Add (accD, p12)
+              | (true, false)  => ed25519Add (accD, p1)
+              | (false, true)  => ed25519Add (accD, p2)
+              | (false, false) => accD
+          in lp (t - 1, acc') end
+    in lp (top - 1, ed25519Id) end
 
   fun ed25519Encode ((X, Y, Z, _) : ed25519_pt) : Word8Vector.vector =
     let
@@ -633,7 +771,7 @@ struct
 
   fun ed25519PublicFromSeed seed32 =
     let val (a, _) = ed25519ExpandSeed seed32
-    in ed25519Encode (ed25519Mul (a, ed25519BasePt)) end
+    in ed25519Encode (ed25519MulSecret (a, ed25519BasePt)) end
 
   fun ed25519GenerateKey rng =
     let val seed = CryptoRandom.bytes rng 32
@@ -648,9 +786,9 @@ struct
   fun ed25519SignCore (domPrefix : Word8Vector.vector, seed32 : Word8Vector.vector, msg : Word8Vector.vector) : Word8Vector.vector =
     let
       val (a, prefix) = ed25519ExpandSeed seed32
-      val pub = ed25519Encode (ed25519Mul (a, ed25519BasePt))
+      val pub = ed25519Encode (ed25519MulSecret (a, ed25519BasePt))
       val r = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, prefix, msg])), ed25519L)
-      val rEnc = ed25519Encode (ed25519Mul (r, ed25519BasePt))
+      val rEnc = ed25519Encode (ed25519MulSecret (r, ed25519BasePt))
       val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, rEnc, pub, msg])), ed25519L)
       val s = IntInf.mod (IntInf.+ (r, IntInf.* (k, a)), ed25519L)
     in Word8Vector.concat [rEnc, BigIntCrypto.i2ospLE (s, 32)] end
@@ -667,11 +805,12 @@ struct
         else
           case (ed25519Decode pub32, ed25519Decode rEnc) of
             (SOME ptA, SOME ptR) =>
-              let
-                val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, rEnc, pub32, msg])), ed25519L)
-                val lhs = ed25519Mul (s, ed25519BasePt)
-                val rhs = ed25519Add (ptR, ed25519Mul (k, ptA))
-              in ConstantTime.equalBytes (ed25519Encode lhs, ed25519Encode rhs) end
+              if ed25519IsSmallOrder ptA orelse ed25519IsSmallOrder ptR then false
+              else
+                let
+                  val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, rEnc, pub32, msg])), ed25519L)
+                  val diff = ed25519MulShamir (s, ed25519BasePt, k, ed25519Neg ptA)
+                in ed25519Eq (diff, ptR) end
           | _ => false
       end
 
@@ -680,12 +819,20 @@ struct
   fun ed25519Verify {publicKey32, message, signature64} = ed25519VerifyCore (emptyVec, publicKey32, message, signature64)
 
   fun ed25519CtxSign {seed32, context, prehash, message} =
-    let val m = if prehash then Sha512.digest message else message
-    in ed25519SignCore (dom2 (if prehash then 1 else 0, context), seed32, m) end
+    if not prehash andalso Word8Vector.length context = 0 then
+      fail ("ED25519-CTX", "Ed25519ctx requires a non-empty context")
+    else
+      let val m = if prehash then Sha512.digest message else message
+      in ed25519SignCore (dom2 (if prehash then 1 else 0, context), seed32, m) end
 
   fun ed25519CtxVerify {publicKey32, context, prehash, message, signature64} =
-    let val m = if prehash then Sha512.digest message else message
-    in ed25519VerifyCore (dom2 (if prehash then 1 else 0, context), publicKey32, m, signature64) end
+    let val cLen = Word8Vector.length context
+    in
+      if cLen > 255 orelse (not prehash andalso cLen = 0) then false
+      else
+        let val m = if prehash then Sha512.digest message else message
+        in ed25519VerifyCore (dom2 (if prehash then 1 else 0, context), publicKey32, m, signature64) end
+    end
 
   (* ---- RFC 8032 Ed448 (Edwards448 over Shake256) ---- *)
 
@@ -714,14 +861,73 @@ struct
       val z3 = m (IntInf.* (F, G))
     in (x3, y3, z3) end
 
-  fun ed448Mul (k : IntInf.int, pt : ed448_pt) : ed448_pt =
+  fun ed448Double ((x1, y1, z1) : ed448_pt) : ed448_pt =
     let
-      fun lp (e, addend, acc) =
-        if e = i0 then acc
+      fun m x = IntInf.mod (x, p448)
+      val xy = m (IntInf.+ (x1, y1))
+      val B = m (IntInf.* (xy, xy))
+      val C = m (IntInf.* (x1, x1))
+      val D = m (IntInf.* (y1, y1))
+      val E = m (IntInf.+ (C, D))
+      val H = m (IntInf.* (z1, z1))
+      val J = m (IntInf.- (E, IntInf.* (i2, H)))
+    in (m (IntInf.* (IntInf.- (B, E), J)), m (IntInf.* (E, IntInf.- (C, D))), m (IntInf.* (E, J))) end
+
+  fun ed448Neg ((x, y, z) : ed448_pt) : ed448_pt =
+    (IntInf.mod (IntInf.~ x, p448), y, z)
+
+  fun ed448IsId ((x, y, z) : ed448_pt) : bool =
+    z <> i0 andalso IntInf.mod (x, p448) = i0 andalso IntInf.mod (IntInf.- (y, z), p448) = i0
+
+  fun ed448IsSmallOrder (pt : ed448_pt) : bool =
+    ed448IsId (ed448Double (ed448Double pt))
+
+  fun ed448Eq ((x1, y1, z1) : ed448_pt, (x2, y2, z2) : ed448_pt) : bool =
+    z1 <> i0 andalso z2 <> i0
+    andalso IntInf.mod (IntInf.- (IntInf.* (x1, z2), IntInf.* (x2, z1)), p448) = i0
+    andalso IntInf.mod (IntInf.- (IntInf.* (y1, z2), IntInf.* (y2, z1)), p448) = i0
+
+  fun cswapEd448 (sw : int, (x0, y0, z0) : ed448_pt, (x1, y1, z1) : ed448_pt) : ed448_pt * ed448_pt =
+    let
+      val (x0', x1') = cswapInt (sw, (x0, x1))
+      val (y0', y1') = cswapInt (sw, (y0, y1))
+      val (z0', z1') = cswapInt (sw, (z0, z1))
+    in ((x0', y0', z0'), (x1', y1', z1')) end
+
+  (* Constant-time 448-bit complete Edwards Montgomery ladder for secret Ed448 scalars. *)
+  fun ed448MulSecret (k : IntInf.int, pt : ed448_pt) : ed448_pt =
+    let
+      fun lp (t, r0, r1, swap) =
+        if t < 0 then
+          let val (r0f, _) = cswapEd448 (swap, r0, r1) in r0f end
         else
-          let val acc' = if IntInf.andb (e, i1) <> i0 then ed448Add (acc, addend) else acc
-          in lp (IntInf.~>> (e, 0w1), ed448Add (addend, addend), acc') end
-    in lp (k, pt, ed448Id) end
+          let
+            val kt = IntInf.toInt (IntInf.andb (IntInf.~>> (k, Word.fromInt t), i1))
+            val sw = Word.toInt (Word.xorb (Word.fromInt swap, Word.fromInt kt))
+            val (a0, a1) = cswapEd448 (sw, r0, r1)
+          in lp (t - 1, ed448Double a0, ed448Add (a0, a1), kt) end
+    in lp (447, ed448Id, pt, 0) end
+
+  (* Simultaneous double-scalar multiplication (Shamir's trick) for public Ed448 verification. *)
+  fun ed448MulShamir (u1 : IntInf.int, p1 : ed448_pt, u2 : IntInf.int, p2 : ed448_pt) : ed448_pt =
+    let
+      val p12 = ed448Add (p1, p2)
+      val top = Int.max (BigIntCrypto.bitLength u1, BigIntCrypto.bitLength u2)
+      fun lp (t, acc) =
+        if t < 0 then acc
+        else
+          let
+            val accD = ed448Double acc
+            val b1 = IntInf.andb (IntInf.~>> (u1, Word.fromInt t), i1) <> i0
+            val b2 = IntInf.andb (IntInf.~>> (u2, Word.fromInt t), i1) <> i0
+            val acc' =
+              case (b1, b2) of
+                (true, true)   => ed448Add (accD, p12)
+              | (true, false)  => ed448Add (accD, p1)
+              | (false, true)  => ed448Add (accD, p2)
+              | (false, false) => accD
+          in lp (t - 1, acc') end
+    in lp (top - 1, ed448Id) end
 
   fun ed448Encode ((X, Y, Z) : ed448_pt) : Word8Vector.vector =
     let
@@ -789,7 +995,7 @@ struct
 
   fun ed448PublicFromSeed seed57 =
     let val (a, _) = ed448ExpandSeed seed57
-    in ed448Encode (ed448Mul (a, ed448BasePt)) end
+    in ed448Encode (ed448MulSecret (a, ed448BasePt)) end
 
   fun ed448GenerateKey rng =
     let val seed = CryptoRandom.bytes rng 57
@@ -798,16 +1004,16 @@ struct
   fun ed448Sign {seed57, context, message} =
     let
       val (a, prefix) = ed448ExpandSeed seed57
-      val pub = ed448Encode (ed448Mul (a, ed448BasePt))
+      val pub = ed448Encode (ed448MulSecret (a, ed448BasePt))
       val d4 = dom4 (0, context)
       val r = IntInf.mod (BigIntCrypto.os2ipLE (Shake256.hashBytes (Word8Vector.concat [d4, prefix, message], 114)), ed448L)
-      val rEnc = ed448Encode (ed448Mul (r, ed448BasePt))
+      val rEnc = ed448Encode (ed448MulSecret (r, ed448BasePt))
       val k = IntInf.mod (BigIntCrypto.os2ipLE (Shake256.hashBytes (Word8Vector.concat [d4, rEnc, pub, message], 114)), ed448L)
       val s = IntInf.mod (IntInf.+ (r, IntInf.* (k, a)), ed448L)
     in Word8Vector.concat [rEnc, BigIntCrypto.i2ospLE (s, 57)] end
 
   fun ed448Verify {publicKey57, context, message, signature114} =
-    if Word8Vector.length publicKey57 <> 57 orelse Word8Vector.length signature114 <> 114 then false
+    if Word8Vector.length publicKey57 <> 57 orelse Word8Vector.length signature114 <> 114 orelse Word8Vector.length context > 255 then false
     else
       let
         val rEnc = Word8VectorSlice.vector (Word8VectorSlice.slice (signature114, 0, SOME 57))
@@ -818,28 +1024,18 @@ struct
         else
           case (ed448Decode publicKey57, ed448Decode rEnc) of
             (SOME ptA, SOME ptR) =>
-              let
-                val d4 = dom4 (0, context)
-                val k = IntInf.mod (BigIntCrypto.os2ipLE (Shake256.hashBytes (Word8Vector.concat [d4, rEnc, publicKey57, message], 114)), ed448L)
-                val lhs = ed448Mul (s, ed448BasePt)
-                val rhs = ed448Add (ptR, ed448Mul (k, ptA))
-              in ConstantTime.equalBytes (ed448Encode lhs, ed448Encode rhs) end
+              if ed448IsSmallOrder ptA orelse ed448IsSmallOrder ptR then false
+              else
+                let
+                  val d4 = dom4 (0, context)
+                  val k = IntInf.mod (BigIntCrypto.os2ipLE (Shake256.hashBytes (Word8Vector.concat [d4, rEnc, publicKey57, message], 114)), ed448L)
+                  val diff = ed448MulShamir (s, ed448BasePt, k, ed448Neg ptA)
+                in ed448Eq (diff, ptR) end
           | _ => false
       end
 
-  (* ---- RFC 7919 FFDHE 2048 / 3072 / 4096 ---- *)
+  (* ---- RFC 7919 FFDHE 2048 / 3072 / 4096 (exact Appendix A.1/A.2/A.3 safe primes) ---- *)
 
-  val ffdhe2048P : IntInf.int = hexInt (
-    "FFFFFFFFFFFFFFFFADF85458A2BB4A9AAFDC5620273D3CF1D8B9C583CE2D3695" ^
-    "A9E13641146433FBCC939DCE249B3EF97D2FE363630C75D8F681B202AEC4617A" ^
-    "D3DF1ED5D5FD65612433F51F5F066ED0856365553DED1AF3B557135E7F57C935" ^
-    "984F0C70E0E68B77E2A689DAF3EFE8721DF158A136ADE73530ACCA4F483A797A" ^
-    "BC0AB182B324FB61D108A94BB2C8E3FBB96ADAB760D7F4681D4F42A3DE394DF4" ^
-    "AE56EDE76372BB190B07A7C8EE0A6D709E0C218C4A9B022B83EFD37A5B9A93B2" ^
-    "1E07A83A8A889A58D4567C09E8E49E0F71D46D0D259930147B322C7418B0E9A3" ^
-    "243C29F5A7B4F5596D43B8778C323B891868055E6F67F3C2FFFFFFFFFFFFFFFF")
-
-  (* Exact RFC 7919 Appendix A.1/A.2/A.3 safe primes constructed via floor(pi * 2^k) *)
   val ffdheCache : (IntInf.int * IntInf.int * IntInf.int) option ref = ref NONE
 
   fun getFfdhePrimes () : IntInf.int * IntInf.int * IntInf.int =
@@ -847,35 +1043,45 @@ struct
       SOME t => t
     | NONE =>
         let
-          (* RFC 7919 Appendix A.1/A.2/A.3 exact hex strings *)
-          val p2048 = hexInt (
+          val r2048 = hexInt (
             "FFFFFFFFFFFFFFFFADF85458A2BB4A9AAFDC5620273D3CF1D8B9C583CE2D3695" ^
             "A9E13641146433FBCC939DCE249B3EF97D2FE363630C75D8F681B202AEC4617A" ^
             "D3DF1ED5D5FD65612433F51F5F066ED0856365553DED1AF3B557135E7F57C935" ^
             "984F0C70E0E68B77E2A689DAF3EFE8721DF158A136ADE73530ACCA4F483A797A" ^
             "BC0AB182B324FB61D108A94BB2C8E3FBB96ADAB760D7F4681D4F42A3DE394DF4" ^
-            "AE56EDE76372BB190B07A7C8EE0A6D709E0C218C4A9B022B83EFD37A5B9A93B2" ^
-            "1E07A83A8A889A58D4567C09E8E49E0F71D46D0D259930147B322C7418B0E9A3" ^
-            "243C29F5A7B4F5596D43B8778C323B891868055E6F67F3C2FFFFFFFFFFFFFFFF")
-          (* RFC 7919 Appendix A.1 p_2048 = 2^2048 - 2^1984 + floor(2^1918 * e) * 2^64 + 560316 * 2^64 - 1;
-             Use exact RFC 7919 published hex for 2048, 3072, 4096 via exact formula! *)
-          fun exactE (bits : int) : IntInf.int =
-            let
-              val scale = IntInf.<< (i1, Word.fromInt (bits + 64))
-              fun lp (k, term, acc) =
-                if term = i0 then IntInf.~>> (acc, 0w64)
-                else lp (k + 1, IntInf.div (term, IntInf.fromInt k), IntInf.+ (acc, term))
-            in lp (1, scale, i0) end
-          (* RFC 7919 Appendix A exact construction: p = 2^N - 2^(N-64) + (floor(2^(N-130) * e) + X) * 2^64 - 1 *)
-          fun makeFfdhe (bits : int, xOff : int) : IntInf.int =
-            let
-              val top = IntInf.- (IntInf.<< (i1, Word.fromInt bits), IntInf.<< (i1, Word.fromInt (bits - 64)))
-              val eTerm = IntInf.<< (IntInf.+ (exactE (bits - 130), IntInf.fromInt xOff), 0w64)
-            in IntInf.- (IntInf.+ (top, eTerm), i1) end
-          val _ = p2048
-          val r2048 = makeFfdhe (2048, 560316)
-          val r3072 = makeFfdhe (3072, 1690314)
-          val r4096 = makeFfdhe (4096, 240904)
+            "AE56EDE76372BB190B07A7C8EE0A6D709E02FCE1CDF7E2ECC03404CD28342F61" ^
+            "9172FE9CE98583FF8E4F1232EEF28183C3FE3B1B4C6FAD733BB5FCBC2EC22005" ^
+            "C58EF1837D1683B2C6F34A26C1B2EFFA886B423861285C97FFFFFFFFFFFFFFFF")
+          val r3072 = hexInt (
+            "FFFFFFFFFFFFFFFFADF85458A2BB4A9AAFDC5620273D3CF1D8B9C583CE2D3695" ^
+            "A9E13641146433FBCC939DCE249B3EF97D2FE363630C75D8F681B202AEC4617A" ^
+            "D3DF1ED5D5FD65612433F51F5F066ED0856365553DED1AF3B557135E7F57C935" ^
+            "984F0C70E0E68B77E2A689DAF3EFE8721DF158A136ADE73530ACCA4F483A797A" ^
+            "BC0AB182B324FB61D108A94BB2C8E3FBB96ADAB760D7F4681D4F42A3DE394DF4" ^
+            "AE56EDE76372BB190B07A7C8EE0A6D709E02FCE1CDF7E2ECC03404CD28342F61" ^
+            "9172FE9CE98583FF8E4F1232EEF28183C3FE3B1B4C6FAD733BB5FCBC2EC22005" ^
+            "C58EF1837D1683B2C6F34A26C1B2EFFA886B4238611FCFDCDE355B3B6519035B" ^
+            "BC34F4DEF99C023861B46FC9D6E6C9077AD91D2691F7F7EE598CB0FAC186D91C" ^
+            "AEFE130985139270B4130C93BC437944F4FD4452E2D74DD364F2E21E71F54BFF" ^
+            "5CAE82AB9C9DF69EE86D2BC522363A0DABC521979B0DEADA1DBF9A42D5C4484E" ^
+            "0ABCD06BFA53DDEF3C1B20EE3FD59D7C25E41D2B66C62E37FFFFFFFFFFFFFFFF")
+          val r4096 = hexInt (
+            "FFFFFFFFFFFFFFFFADF85458A2BB4A9AAFDC5620273D3CF1D8B9C583CE2D3695" ^
+            "A9E13641146433FBCC939DCE249B3EF97D2FE363630C75D8F681B202AEC4617A" ^
+            "D3DF1ED5D5FD65612433F51F5F066ED0856365553DED1AF3B557135E7F57C935" ^
+            "984F0C70E0E68B77E2A689DAF3EFE8721DF158A136ADE73530ACCA4F483A797A" ^
+            "BC0AB182B324FB61D108A94BB2C8E3FBB96ADAB760D7F4681D4F42A3DE394DF4" ^
+            "AE56EDE76372BB190B07A7C8EE0A6D709E02FCE1CDF7E2ECC03404CD28342F61" ^
+            "9172FE9CE98583FF8E4F1232EEF28183C3FE3B1B4C6FAD733BB5FCBC2EC22005" ^
+            "C58EF1837D1683B2C6F34A26C1B2EFFA886B4238611FCFDCDE355B3B6519035B" ^
+            "BC34F4DEF99C023861B46FC9D6E6C9077AD91D2691F7F7EE598CB0FAC186D91C" ^
+            "AEFE130985139270B4130C93BC437944F4FD4452E2D74DD364F2E21E71F54BFF" ^
+            "5CAE82AB9C9DF69EE86D2BC522363A0DABC521979B0DEADA1DBF9A42D5C4484E" ^
+            "0ABCD06BFA53DDEF3C1B20EE3FD59D7C25E41D2B669E1EF16E6F52C3164DF4FB" ^
+            "7930E9E4E58857B6AC7D5F42D69F6D187763CF1D5503400487F55BA57E31CC7A" ^
+            "7135C886EFB4318AED6A1E012D9E6832A907600A918130C46DC778F971AD0038" ^
+            "092999A333CB8B7A1A1DB93D7140003C2A4ECEA9F98D0ACC0A8291CDCEC97DCF" ^
+            "8EC9B55A7F88A46B4DB5A851F44182E1C68A007E5E655F6AFFFFFFFFFFFFFFFF")
           val t = (r2048, r3072, r4096)
           val () = ffdheCache := SOME t
         in t end
@@ -890,7 +1096,7 @@ struct
     let
       val p = ffdhePrime g
       val privBits = case g of Ffdhe2048 => 225 | Ffdhe3072 => 275 | Ffdhe4096 => 325
-      val priv = CryptoRandom.intInfRange rng (i2, IntInf.<< (i1, Word.fromInt privBits))
+      val priv = CryptoRandom.intInfRange rng (i2, IntInf.- (IntInf.<< (i1, Word.fromInt privBits), i1))
       val pub = BigIntCrypto.modPow (i2, priv, p)
     in {privateKey = priv, publicKeyBytes = BigIntCrypto.i2osp (pub, ffdheByteLen g)} end
 
@@ -899,12 +1105,16 @@ struct
       val p = ffdhePrime g
       val bl = ffdheByteLen g
     in
-      if Word8Vector.length peerPublicBytes <> bl then NONE
+      if Word8Vector.length peerPublicBytes <> bl
+         orelse IntInf.< (privateKey, i1) orelse IntInf.>= (privateKey, IntInf.- (p, i1))
+      then NONE
       else
         let val y = BigIntCrypto.os2ip peerPublicBytes
         in
           if IntInf.< (y, i2) orelse IntInf.> (y, IntInf.- (p, i2)) then NONE
-          else SOME (BigIntCrypto.i2osp (BigIntCrypto.modPow (y, privateKey, p), bl))
+          else
+            let val ss = BigIntCrypto.modPow (y, privateKey, p)
+            in if IntInf.<= (ss, i1) then NONE else SOME (BigIntCrypto.i2osp (ss, bl)) end
         end
     end
 end

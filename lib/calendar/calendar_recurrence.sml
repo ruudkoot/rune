@@ -59,8 +59,13 @@ struct
   val maxRdBig = IntInf.fromInt maxRd
   val minYearBig = IntInf.fromInt ~1000000000
   val maxYearBig = IntInf.fromInt 1000000000
+  val zeroBig = IntInf.fromInt 0
+  val oneBig = IntInf.fromInt 1
+  val sixBig = IntInf.fromInt 6
   val twelveBig = IntInf.fromInt 12
   val sevenBig = IntInf.fromInt 7
+  val maxRruleChars = 4096
+  val maxRruleListItems = 1024
 
   fun recErr msg = raise CivilDate.CalendarError ("CalendarRecurrence: " ^ msg)
 
@@ -284,7 +289,7 @@ struct
       recErr "limits.maxSteps must be >= 1"
     else ()
 
-  fun validateRrule ({freq, interval, count, until = _, wkst = _, byMonth, byMonthDay, byDay, bySetPos} : rrule) : unit =
+  fun validateRrule ({freq, interval, count, until, wkst = _, byMonth, byMonthDay, byDay, bySetPos} : rrule) : unit =
     let
       val () =
         if interval < 1 then recErr ("INTERVAL must be >= 1, got " ^ intToAscii interval)
@@ -293,6 +298,10 @@ struct
         case count of
           NONE => ()
         | SOME c => if c < 0 then recErr ("COUNT must be >= 0, got " ^ intToAscii c) else ()
+      val () =
+        if Option.isSome count andalso Option.isSome until then
+          recErr "COUNT and UNTIL cannot both be specified"
+        else ()
       val () =
         List.app (fn m =>
           if m < 1 orelse m > 12 then recErr ("BYMONTH out of range: " ^ intToAscii m) else ()
@@ -328,6 +337,10 @@ struct
 
   fun parseRrule (rawText : string) : rrule =
     let
+      val () =
+        if String.size rawText > maxRruleChars then
+          recErr ("RRULE string exceeds maximum length (" ^ intToAscii maxRruleChars ^ ")")
+        else ()
       val trimmed = trim rawText
       val upper = toUpperAscii trimmed
       val body =
@@ -341,6 +354,10 @@ struct
         let
           val toks = splitOn #"," vStr
           val () = if List.null toks then recErr (keyName ^ ": empty list") else ()
+          val () =
+            if List.length toks > maxRruleListItems then
+              recErr (keyName ^ ": too many list elements")
+            else ()
         in
           List.map (fn tok =>
             case parseSignedInt tok of
@@ -461,6 +478,10 @@ struct
                       let
                         val toks = splitOn #"," v
                         val () = if List.null toks then recErr "BYDAY: empty list" else ()
+                        val () =
+                          if List.length toks > maxRruleListItems then
+                            recErr "BYDAY: too many list elements"
+                          else ()
                         val days = List.map parseWeekdayNth toks
                       in
                         {
@@ -666,10 +687,29 @@ struct
         pick (bySetPos, [])
       end
 
+  fun compareWeekdayNth ({nth = n1, weekday = w1} : weekday_nth, {nth = n2, weekday = w2} : weekday_nth) =
+    let
+      val cW = Int.compare (CivilDate.weekdayToIso w1, CivilDate.weekdayToIso w2)
+    in
+      if cW <> EQUAL then cW
+      else
+        case (n1, n2) of
+          (NONE, NONE) => EQUAL
+        | (NONE, SOME _) => LESS
+        | (SOME _, NONE) => GREATER
+        | (SOME a, SOME b) => Int.compare (a, b)
+    end
+
+  fun dedupWeekdayNth xs = ListSort.sortUnique compareWeekdayNth xs
+
   (* Expand period `k` (0-based) for `sched`, returning `NONE` if period `k`
      lies beyond `CivilDate.maxDate`, or `SOME (periodMinRd, periodCandidates)`. *)
-  fun periodCandidates (dtStart : CivilDate.t, {freq, interval, wkst, byMonth, byMonthDay, byDay, bySetPos, ...} : rrule) =
+  fun periodCandidates (dtStart : CivilDate.t, {freq, interval, wkst, byMonth = rawByMonth, byMonthDay = rawByMonthDay, byDay = rawByDay, bySetPos = rawBySetPos, ...} : rrule) =
     let
+      val byMonth = sortDedupInts rawByMonth
+      val byMonthDay = sortDedupInts rawByMonthDay
+      val byDay = dedupWeekdayNth rawByDay
+      val bySetPos = sortDedupInts rawBySetPos
       val dtStartRd = CivilDate.toRataDie dtStart
       val {year = sy, month = sm, day = sd} = CivilDate.toYmd dtStart
       val sw = CivilDate.weekday dtStart
@@ -815,20 +855,22 @@ struct
                       | (true, false, true) =>
                           expandByMonthDayInMonth (byMonthDay, y, sm)
                       | (false, false, true) =>
-                          List.foldl (fn (m, acc) => expandByMonthDayInMonth (byMonthDay, y, m) @ acc) [] byMonth
+                          List.foldl (fn (m, acc) => List.revAppend (expandByMonthDayInMonth (byMonthDay, y, m), acc)) [] byMonth
                       | (true, true, false) =>
                           expandByDayInYear (byDay, y)
                       | (false, true, false) =>
-                          List.foldl (fn (m, acc) => expandByDayInMonth (byDay, y, m) @ acc) [] byMonth
+                          List.foldl (fn (m, acc) => List.revAppend (expandByDayInMonth (byDay, y, m), acc)) [] byMonth
                       | (true, false, false) =>
                           intersectSortedInts (
                             sortDedupInts (expandByMonthDayInMonth (byMonthDay, y, sm)),
                             sortDedupInts (expandByDayInYear (byDay, y)))
                       | (false, false, false) =>
                           List.foldl (fn (m, acc) =>
-                            intersectSortedInts (
-                              sortDedupInts (expandByMonthDayInMonth (byMonthDay, y, m)),
-                              sortDedupInts (expandByDayInMonth (byDay, y, m))) @ acc) [] byMonth
+                            List.revAppend (
+                              intersectSortedInts (
+                                sortDedupInts (expandByMonthDayInMonth (byMonthDay, y, m)),
+                                sortDedupInts (expandByDayInMonth (byDay, y, m))),
+                              acc)) [] byMonth
                     val sorted = sortDedupInts rawRds
                   in
                     SOME (pMin, applyBySetPos (bySetPos, sorted))
@@ -892,6 +934,54 @@ struct
         in
           go (cands, emitted, [])
         end
+      fun fastForwardK (targetRd : int) : int option =
+        if Option.isSome countOpt orelse targetRd <= dtStartRd then
+          SOME 0
+        else
+          let
+            val ivBig = IntInf.fromInt (#interval rrule)
+            val kBig =
+              case #freq rrule of
+                Daily =>
+                  let
+                    val diff = IntInf.- (IntInf.fromInt targetRd, IntInf.fromInt dtStartRd)
+                  in
+                    IntInf.div (IntInf.+ (diff, IntInf.- (ivBig, oneBig)), ivBig)
+                  end
+              | Weekly =>
+                  let
+                    val sw = CivilDate.weekday dtStart
+                    val weekOffset = (CivilDate.weekdayToIso sw - CivilDate.weekdayToIso (#wkst rrule)) mod 7
+                    val week0StartBig = IntInf.- (IntInf.fromInt dtStartRd, IntInf.fromInt weekOffset)
+                    val step = IntInf.* (ivBig, sevenBig)
+                    val num = IntInf.- (IntInf.- (IntInf.fromInt targetRd, sixBig), week0StartBig)
+                  in
+                    if IntInf.<= (num, zeroBig) then zeroBig
+                    else IntInf.div (IntInf.+ (num, IntInf.- (step, oneBig)), step)
+                  end
+              | Monthly =>
+                  let
+                    val {year = sy, month = sm, ...} = CivilDate.toYmd dtStart
+                    val {year = ty, month = tm, ...} = CivilDate.toYmd (CivilDate.fromRataDie targetRd)
+                    val baseM = IntInf.+ (IntInf.* (IntInf.fromInt sy, twelveBig), IntInf.fromInt (sm - 1))
+                    val targetM = IntInf.+ (IntInf.* (IntInf.fromInt ty, twelveBig), IntInf.fromInt (tm - 1))
+                    val num = IntInf.- (targetM, baseM)
+                  in
+                    if IntInf.<= (num, zeroBig) then zeroBig
+                    else IntInf.div (IntInf.+ (num, IntInf.- (ivBig, oneBig)), ivBig)
+                  end
+              | Yearly =>
+                  let
+                    val {year = sy, ...} = CivilDate.toYmd dtStart
+                    val {year = ty, ...} = CivilDate.toYmd (CivilDate.fromRataDie targetRd)
+                    val num = IntInf.- (IntInf.fromInt ty, IntInf.fromInt sy)
+                  in
+                    if IntInf.<= (num, zeroBig) then zeroBig
+                    else IntInf.div (IntInf.+ (num, IntInf.- (ivBig, oneBig)), ivBig)
+                  end
+          in
+            SOME (IntInf.toInt kBig) handle Overflow => NONE
+          end
     in
       {
         dtStartRd = dtStartRd,
@@ -899,7 +989,8 @@ struct
         untilRdOpt = untilRdOpt,
         rruleEmpty = rruleEmpty,
         genPeriod = genPeriod,
-        filterPeriodBatch = filterPeriodBatch
+        filterPeriodBatch = filterPeriodBatch,
+        fastForwardK = fastForwardK
       }
     end
 
@@ -919,39 +1010,42 @@ struct
             val rruleHits =
               if #rruleEmpty prep orelse lRd < #dtStartRd prep then []
               else
-                let
-                  fun loop (k, steps, emitted, hitCount, acc) =
-                    case (#genPeriod prep) k of
-                      NONE => List.rev acc
-                    | SOME (pMin, rawCands) =>
-                        let
-                          val pastUntil =
-                            case #untilRdOpt prep of
-                              SOME uRd => pMin > uRd
-                            | NONE => false
-                        in
-                          if pMin > lRd orelse pastUntil then List.rev acc
-                          else if steps + 1 > maxSteps then
-                            recErr ("occurrencesBetween: exceeded maxSteps (" ^ intToAscii maxSteps ^ ")")
-                          else
+                case (#fastForwardK prep) fRd of
+                  NONE => []
+                | SOME k0 =>
+                    let
+                      fun loop (k, steps, emitted, hitCount, acc) =
+                        case (#genPeriod prep) k of
+                          NONE => List.rev acc
+                        | SOME (pMin, rawCands) =>
                             let
-                              val (batch, emitted', done) = (#filterPeriodBatch prep) (rawCands, emitted)
-                              fun takeInRange ([], hc, a) = (hc, a)
-                                | takeInRange (rd :: rest, hc, a) =
-                                    if rd < fRd then takeInRange (rest, hc, a)
-                                    else if rd > lRd then (hc, a)
-                                    else if hc + 1 > maxResults then
-                                      recErr ("occurrencesBetween: exceeded maxResults (" ^ intToAscii maxResults ^ ")")
-                                    else takeInRange (rest, hc + 1, rd :: a)
-                              val (hitCount', acc') = takeInRange (batch, hitCount, acc)
+                              val pastUntil =
+                                case #untilRdOpt prep of
+                                  SOME uRd => pMin > uRd
+                                | NONE => false
                             in
-                              if done then List.rev acc'
-                              else loop (k + 1, steps + 1, emitted', hitCount', acc')
+                              if pMin > lRd orelse pastUntil then List.rev acc
+                              else if steps + 1 > maxSteps then
+                                recErr ("occurrencesBetween: exceeded maxSteps (" ^ intToAscii maxSteps ^ ")")
+                              else
+                                let
+                                  val (batch, emitted', done) = (#filterPeriodBatch prep) (rawCands, emitted)
+                                  fun takeInRange ([], hc, a) = (hc, a)
+                                    | takeInRange (rd :: rest, hc, a) =
+                                        if rd < fRd then takeInRange (rest, hc, a)
+                                        else if rd > lRd then (hc, a)
+                                        else if hc + 1 > maxResults then
+                                          recErr ("occurrencesBetween: exceeded maxResults (" ^ intToAscii maxResults ^ ")")
+                                        else takeInRange (rest, hc + 1, rd :: a)
+                                  val (hitCount', acc') = takeInRange (batch, hitCount, acc)
+                                in
+                                  if done then List.rev acc'
+                                  else loop (k + 1, steps + 1, emitted', hitCount', acc')
+                                end
                             end
-                        end
-                in
-                  loop (0, 0, 0, 0, [])
-                end
+                    in
+                      loop (k0, 0, 0, 0, [])
+                    end
             val merged = mergeSortedDedupInts (rruleHits, rInRange)
           in
             if List.length merged > maxResults then
@@ -1121,6 +1215,10 @@ struct
                         end
               end
     in
-      loop (0, 0, 0)
+      if afterRd >= maxRd then NONE
+      else
+        case (#fastForwardK prep) (afterRd + 1) of
+          NONE => finishWithR ()
+        | SOME k0 => loop (k0, 0, 0)
     end
 end

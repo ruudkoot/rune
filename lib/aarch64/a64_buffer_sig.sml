@@ -34,10 +34,14 @@ sig
 
   (* `emit (b, i)` appends the instruction `i`.
 
-     A label it names is resolved by `finish`. Where the label is out of
-     its reach, `finish` puts a longer form in its place: for a conditional
-     branch (1 MB either way; 32 KB for one on a bit) the opposite one over
-     a `b`, and for an `adr` (1 MB) the distance made in `x16` and added,
+     A label it names is resolved by `finish` when the relocation is purely
+     relative to the buffer (`b`, `bl`, conditional branches, literal loads,
+     and `adr`); page-relative `adrp` references to labels are left as fixups
+     for a linker. Where a label is out of its reach, `finish` puts another
+     form in its place: for a conditional branch (1 MB either way; 32 KB for
+     one on a bit) the opposite one over a `b` (or `b` directly for
+     `A64.Bcond` with `A64.AL`), and for an `adr` (1 MB) the distance made in
+     `x16` and added (or shifted additions for `x16`, and `nop` for `xzr`),
      so a function's code that names a label by an `adr` keeps nothing in
      `x16` there. A `b` or a `bl` reaches 128 MB.
 

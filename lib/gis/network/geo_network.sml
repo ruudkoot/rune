@@ -216,7 +216,8 @@ struct
                   else v
             end
     in
-      Real.max (1.0, Real.min (#maxSpeedClampKmh opts, parsed))
+      Real.min (#maxSpeedClampKmh opts,
+        Real.max (Real.min (1.0, #maxSpeedClampKmh opts), parsed))
     end
 
   fun resolveSpeedKmh (opts : build_options, tags : (string * string) list, clsOpt : string option) : real =
@@ -301,7 +302,8 @@ struct
       val () = List.app (fn seg =>
         let
           val cs = #coords seg
-          val lenM = Real.max (0.001, polylineLength cs)
+          val chordM = haversinePair (Vector.sub (nodeCoords, #src seg), Vector.sub (nodeCoords, #dst seg))
+          val lenM = Real.max (0.001, Real.max (polylineLength cs, chordM))
           val spdMps = #speedKmh seg / 3.6
           val () = if spdMps > !maxSpdMpsRef then maxSpdMpsRef := spdMps else ()
           val timeS = lenM / spdMps
@@ -413,14 +415,14 @@ struct
       assembleNetwork (nodes, rawSegs, rawRests)
     end
 
-  (* 31-bit-safe 1e-9 degree coordinate quantization using IntInf. *)
+  (* Arbitrary-range 1e-9 degree coordinate quantization using IntInf. *)
   fun quantize1e9 (x : real) : IntInf.int =
     let
-      val whole = Real.floor x
-      val rem = x - Real.fromInt whole
-      val frac = Real.floor (rem * 1.0e9 + 0.5)
+      val whole = IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEGINF x)
+      val rem = x - Real.fromLargeInt (IntInf.toLarge whole)
+      val frac = IntInf.fromLarge (Real.toLargeInt IEEEReal.TO_NEGINF (rem * 1.0e9 + 0.5))
     in
-      IntInf.fromInt whole * IntInf.fromInt 1000000000 + IntInf.fromInt frac
+      IntInf.+ (IntInf.* (whole, IntInf.fromInt 1000000000), frac)
     end
 
   fun coordKey (c : G.coord) : IntInf.int * IntInf.int =
@@ -542,9 +544,17 @@ struct
                     val () = segCursor := sid + 1
                     val splits = ListSort.sort (fn ((t1, _), (t2, _)) => Real.compare (t1, t2))
                                    (Array.sub (segSplits, sid))
+                    fun dedupSplits ([], _, acc) = List.rev acc
+                      | dedupSplits ((t, c) :: rest, prevOpt, acc) =
+                          (case prevOpt of
+                             SOME pt =>
+                               if Real.abs (t - pt) <= 1.0e~9 then dedupSplits (rest, prevOpt, acc)
+                               else dedupSplits (rest, SOME t, c :: acc)
+                           | NONE => dedupSplits (rest, SOME t, c :: acc))
+                    val uniqueSplitCoords = dedupSplits (splits, NONE, [])
                   in
                     DynArray.push (outPts, Vector.sub (cs, vi));
-                    List.app (fn (_, c) => DynArray.push (outPts, c)) splits;
+                    List.app (fn c => DynArray.push (outPts, c)) uniqueSplitCoords;
                     walkVert (vi + 1)
                   end
             in
@@ -640,14 +650,19 @@ struct
             let
               val srcId = ensurePtNode (Vector.sub (cs, sIdx))
               val dstId = ensurePtNode (Vector.sub (cs, eIdx))
-              val subCs = Vector.tabulate (eIdx - sIdx + 1, fn k => Vector.sub (cs, sIdx + k))
             in
-              segsRef := {
-                src = srcId, dst = dstId, coords = subCs,
-                fwd = true, rev = not (#oneway attrs),
-                speedKmh = spd, roadClass = #roadClass attrs,
-                name = #name attrs, tags = #tags attrs, osmWayId = NONE
-              } :: !segsRef
+              if srcId = dstId andalso eIdx = sIdx + 1 then ()
+              else
+                let
+                  val subCs = Vector.tabulate (eIdx - sIdx + 1, fn k => Vector.sub (cs, sIdx + k))
+                in
+                  segsRef := {
+                    src = srcId, dst = dstId, coords = subCs,
+                    fwd = true, rev = not (#oneway attrs),
+                    speedKmh = spd, roadClass = #roadClass attrs,
+                    name = #name attrs, tags = #tags attrs, osmWayId = NONE
+                  } :: !segsRef
+                end
             end
           fun walk (sIdx, i) =
             if i >= n - 1 then emitSub (sIdx, n - 1)
@@ -806,9 +821,11 @@ struct
     else if edgeCount net = 0 then []
     else
       let
-        val cosLat = Real.max (0.01, Math.cos (#y q * Math.pi / 180.0))
+        val cosLat = Math.cos (#y q * Math.pi / 180.0)
         val dLat = maxDistMeters / 110574.0 + 1.0e~5
-        val dLon = maxDistMeters / (111320.0 * cosLat) + 1.0e~5
+        val dLon =
+          if cosLat < 1.0e~4 then 360.0
+          else maxDistMeters / (111320.0 * cosLat) + 1.0e~5
         val box : G.bbox = {
           minX = #x q - dLon,
           minY = #y q - dLat,
@@ -886,9 +903,11 @@ struct
           NONE => NONE
         | SOME b =>
             let
-              val cosLat = Real.max (0.01, Math.cos (#y q * Math.pi / 180.0))
+              val cosLat = Math.cos (#y q * Math.pi / 180.0)
               val dLat = #distMeters b / 110574.0 + 1.0e~5
-              val dLon = #distMeters b / (111320.0 * cosLat) + 1.0e~5
+              val dLon =
+                if cosLat < 1.0e~4 then 360.0
+                else #distMeters b / (111320.0 * cosLat) + 1.0e~5
               val box : G.bbox = {minX = #x q - dLon, minY = #y q - dLat, maxX = #x q + dLon, maxY = #y q + dLat}
               val boxCands = GI.queryBox (#nodeIdx net, box)
             in

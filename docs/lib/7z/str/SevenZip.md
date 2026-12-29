@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SEVEN_ZIP`](../sig/SEVEN_ZIP.md) |
 | Status | required |
-| Members | 55 |
+| Members | 56 |
 | Tests | not listed |
 | Source | [lib/7z/seven\_zip.sml](../../../../lib/7z/seven_zip.sml) |
 
@@ -54,6 +54,7 @@ What each means is on [`SEVEN_ZIP`](../sig/SEVEN_ZIP.md); the types are this str
 | val | [`entryCount`](../sig/SEVEN_ZIP.md#val-entrycount) | `archive -> int` |
 | val | [`find`](../sig/SEVEN_ZIP.md#val-find) | `archive * string -> entry option` |
 | val | [`findAll`](../sig/SEVEN_ZIP.md#val-findall) | `archive * string -> entry list` |
+| val | [`folderAt`](../sig/SEVEN_ZIP.md#val-folderat) | `archive * int -> folder_info` |
 | val | [`folderCount`](../sig/SEVEN_ZIP.md#val-foldercount) | `archive -> int` |
 | val | [`folders`](../sig/SEVEN_ZIP.md#val-folders) | `archive -> folder_info list` |
 | val | [`formatListing`](../sig/SEVEN_ZIP.md#val-formatlisting) | `archive -> string` |

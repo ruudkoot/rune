@@ -388,13 +388,107 @@ struct
         badVoices
     end
 
+  fun testSecurityAndEdgeRegressions () =
+    let
+      (* CMUdict with UTF-8 BOM prefix *)
+      val bomCmu = SG.loadCmudictString "\239\187\191CAT  K AE1 T\n"
+      val bomHit = Option.map SP.toArpaList (SG.lookupLexicon bomCmu "cat")
+
+      (* Pathological long vowel string against NRL #:^## rule must complete fast *)
+      val longVowels = String.implode (List.tabulate (160, fn _ => #"A")) ^ "S"
+      val longPs = SG.wordToPhonemes SG.emptyLexicon longVowels
+
+      (* Malformed commas not mangled as valid numbers *)
+      val badComma = SG.normalizeSpoken ",5 and 1,,000"
+
+      (* SSML toXml negative pitch/volume must emit ASCII '-' (not '~') and round-trip cleanly *)
+      val negDoc = SS.parse "<speak><prosody pitch=\"-3st\" volume=\"-6dB\">hello</prosody></speak>"
+      val negXml = SS.toXml negDoc
+      val negRt = SS.parse negXml
+
+      (* SSML toPlainText must separate text before <p>/<s> with space *)
+      val sepPlain = SS.toPlainText (SS.parse "<speak>Hello<p>World</p><s>Again</s></speak>")
+
+      (* SSML <say-as interpret-as="characters"> preserves multi-byte UTF-8 scalars *)
+      val utf8SayAs = SS.toPlainText (SS.parse "<speak><say-as interpret-as=\"characters\">caf\195\169</say-as></speak>")
+
+      (* SSML <break time="1.e2ms"/> must parse as 100ms, not 1ms *)
+      val expBreakSegs = SS.flatten (SS.parse "<speak><break time=\"1.e2ms\"/></speak>")
+      val expBreakMs =
+        case expBreakSegs of
+          [SS.PauseSegment {durationMs}] => durationMs
+        | _ => ~1
+
+      (* PSOLA diphone bank with short custom units < fadeN must not raise Subscript *)
+      val shortUnit1 : ST.diphone_unit = {
+        leftIpa = "_", rightIpa = "a",
+        audio = Audio.silence {frames = 40, sampleRate = 48000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved},
+        epochFrames = Vector.fromList [],
+        boundaryFrame = 20
+      }
+      val shortUnit2 : ST.diphone_unit = {
+        leftIpa = "a", rightIpa = "_",
+        audio = Audio.silence {frames = 90, sampleRate = 48000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved},
+        epochFrames = Vector.fromList [],
+        boundaryFrame = 45
+      }
+      val shortBank = ST.makeDiphoneBank [shortUnit1, shortUnit2]
+      val v48k : ST.voice_params = {
+        sampleRate = 48000, basePitchHz = 125.0, speakingRate = 1.0,
+        pitchRange = 0.0, breathiness = 0.0, roughness = 0.0
+      }
+      val shortOut = ST.synthesizePsolaDiphones shortBank v48k (SP.parseIpa "a")
+
+      (* Empty custom diphone at different sample rate must not crash resampler *)
+      val emptyUnit : ST.diphone_unit = {
+        leftIpa = "_", rightIpa = "i",
+        audio = Audio.silence {frames = 0, sampleRate = 22050, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved},
+        epochFrames = Vector.fromList [],
+        boundaryFrame = 0
+      }
+      val emptyOut = ST.synthesizePsolaDiphones (ST.makeDiphoneBank [emptyUnit]) ST.defaultVoice (SP.parseIpa "i")
+
+      (* Programmatic SSML huge pause rejected with LimitExceeded *)
+      val hugePauseDoc : SS.document = {
+        version = "1.1", lang = NONE,
+        nodes = [SS.Break {timeMs = SOME 2000000000, strength = NONE}]
+      }
+    in
+      check ("cmudict strips UTF-8 BOM", bomHit = SOME ["K", "AE1", "T"]);
+      check ("memoized NRL handles long repeated vowels without DoS", not (null longPs));
+      check ("normalizeSpoken leaves malformed commas intact", badComma = ",5 and 1,,000");
+      check ("ssml toXml uses ASCII '-' not '~' for negative pitch/volume",
+        not (String.isSubstring "~" negXml)
+        andalso String.isSubstring "-3.00st" negXml
+        andalso String.isSubstring "-6.00dB" negXml
+        andalso SS.toPlainText negRt = "hello");
+      check ("ssml toPlainText inserts space before <p> and <s>", sepPlain = "Hello World Again");
+      check ("ssml say-as characters preserves UTF-8 codepoints", utf8SayAs = "c a f \195\169");
+      check ("ssml break 1.e2ms parses as 100ms", expBreakMs = 100);
+      raises ("ssml rejects trailing junk in break time", isCat SE.SsmlSyntax, fn () =>
+        SS.parse "<speak><break time=\"500abcms\"/></speak>");
+      raises ("ssml rejects NaN pitch", isCat SE.SsmlSyntax, fn () =>
+        SS.parse "<speak><prosody pitch=\"nanst\">hi</prosody></speak>");
+      raises ("ssml rejects inf volume", isCat SE.SsmlSyntax, fn () =>
+        SS.parse "<speak><prosody volume=\"infdB\">hi</prosody></speak>");
+      raises ("ssml rejects voice age overflow as SsmlSyntax", isCat SE.SsmlSyntax, fn () =>
+        SS.parse "<speak><voice age=\"999999999999999999999999999999\">hi</voice></speak>");
+      raises ("ssml rejects voice age trailing junk", isCat SE.SsmlSyntax, fn () =>
+        SS.parse "<speak><voice age=\"25abc\">hi</voice></speak>");
+      check ("psola short custom units < fadeN succeed without Subscript", Audio.frameCount shortOut >= 90);
+      check ("psola empty custom unit at different sr succeeds", Audio.frameCount emptyOut > 0);
+      raises ("synthesizeSsml rejects huge pause bomb", isCat SE.LimitExceeded, fn () =>
+        ST.synthesizeSsml ST.defaultVoice hugePauseDoc)
+    end
+
   val tests =
     Test.describe "nlp/speech/g2p_ssml_tts"
       [Test.it "phoneme-inventory-roundtrips" testPhonemeInventoryAndRoundTrips,
        Test.it "g2p-and-normalization" testG2pAndNormalization,
        Test.it "ssml-parsing-and-bombs" testSsmlParsingAndBombs,
        Test.it "klatt-formant-peaks" testKlattFormantPeaks,
-       Test.it "psola-and-backends" testPsolaAndBackends]
+       Test.it "psola-and-backends" testPsolaAndBackends,
+       Test.it "security-and-edge-regressions" testSecurityAndEdgeRegressions]
 end
 
 structure SpeechG2pSsmlTtsMain = Main (struct val name = "nlp/speech/g2p_ssml_tts" val tests = SpeechG2pSsmlTtsTests.tests end)

@@ -441,13 +441,14 @@ struct
                   let
                     val ms = mVal * s
                     val s2 = 2 * s
+                    val wStep = powMod64Domain (mul, oneD) (wBase, Word64.fromInt mVal)
                     fun loopQ q =
                       if q >= mVal then ()
                       else
                         let
                           val inBase = q * s
                           val outBase = q * s2
-                          fun loopC (c, wStep, wCur) =
+                          fun loopC (c, wCur) =
                             if c >= s then ()
                             else
                               let
@@ -459,11 +460,10 @@ struct
                               in
                                 Array.update (dst, o0, addM (z0, z1));
                                 Array.update (dst, o0 + s, subM (z0, z1));
-                                loopC (c + 1, wStep, mul (wCur, wStep))
+                                loopC (c + 1, mul (wCur, wStep))
                               end
-                          val wStep = powMod64Domain (mul, oneD) (wBase, Word64.fromInt mVal)
                         in
-                          loopC (0, wStep, oneD);
+                          loopC (0, oneD);
                           loopQ (q + 1)
                         end
                   in
@@ -832,79 +832,83 @@ struct
     else
       let
         val phi = IntInf.- (pInf, oneI)
-        val p2 = nextPow2 outLen
         val maxEl = maxNttElements
       in
         if IntInf.> (IntInf.fromInt outLen, maxEl) then
           MathError.raiseError (MathError.Budget, ctx, "convolution output length exceeds maxNttElements")
-        else if IntInf.<= (IntInf.fromInt p2, maxEl) andalso IntInf.rem (phi, IntInf.fromInt p2) = zeroI then
-          p2
-        else if IntInf.> (IntInf.fromInt outLen, phi) then
-          MathError.raiseError (MathError.Domain, ctx,
-            "convolution length " ^ Int.toString outLen ^ " exceeds p - 1")
         else
           let
-            val (e2, oddPhi) = tzCountInf phi
-            val cap =
-              let
-                val c1 = IntInf.fromInt (Int.max (64, outLen * 16))
-                val c2 = if IntInf.< (c1, maxEl) then c1 else maxEl
-              in
-                if IntInf.< (c2, phi) then c2 else phi
-              end
-            val outInf = IntInf.fromInt outLen
-            fun bestDivFromFactors (qs : IntInf.int list) : int option =
-              let
-                fun genOdd (remList, cur, acc) =
-                  if IntInf.> (cur, cap) then acc
-                  else
-                    case remList of
-                      [] =>
-                        let
-                          val minK = IntInf.div (IntInf.+ (outInf, IntInf.- (cur, oneI)), cur)
-                          fun findTwoPow (tp, k) =
-                            if k > e2 then NONE
-                            else if IntInf.>= (tp, minK) then SOME (IntInf.* (cur, tp))
-                            else findTwoPow (IntInf.* (tp, twoI), k + 1)
-                        in
-                          case findTwoPow (oneI, 0) of
-                            NONE => acc
-                          | SOME cand =>
-                              if IntInf.> (cand, cap) then acc
-                              else
-                                case acc of
-                                  NONE => SOME cand
-                                | SOME best => SOME (if IntInf.< (cand, best) then cand else best)
-                        end
-                    | q :: rest =>
-                        let
-                          fun powLoop (pPow, accCur) =
-                            let
-                              val prod = IntInf.* (cur, pPow)
-                            in
-                              if IntInf.> (prod, cap) then accCur
-                              else if IntInf.rem (oddPhi, pPow) = zeroI then
-                                let
-                                  val accNext = genOdd (rest, prod, accCur)
-                                in
-                                  powLoop (IntInf.* (pPow, q), accNext)
-                                end
-                              else accCur
-                            end
-                        in
-                          powLoop (oneI, acc)
-                        end
-              in
-                Option.map IntInf.toInt (genOdd (qs, oneI, NONE))
-              end
-            val qOdd = List.filter (fn q => q <> twoI) (factorDistinctInf phi)
+            val p2 = nextPow2 outLen
           in
-            case bestDivFromFactors qOdd of
-              SOME mLen => mLen
-            | NONE =>
-                MathError.raiseError (MathError.Domain, ctx,
-                  "no NTT-friendly transform length >= " ^ Int.toString outLen
-                  ^ " divides p - 1; use Ntt.convolveArbitraryMod")
+            if IntInf.<= (IntInf.fromInt p2, maxEl) andalso IntInf.rem (phi, IntInf.fromInt p2) = zeroI then
+              p2
+            else if IntInf.> (IntInf.fromInt outLen, phi) then
+              MathError.raiseError (MathError.Domain, ctx,
+                "convolution length " ^ Int.toString outLen ^ " exceeds p - 1")
+            else
+              let
+                val (e2, oddPhi) = tzCountInf phi
+                val cap =
+                  let
+                    val c1 = IntInf.fromInt (Int.max (64, outLen * 16))
+                    val c2 = if IntInf.< (c1, maxEl) then c1 else maxEl
+                  in
+                    if IntInf.< (c2, phi) then c2 else phi
+                  end
+                val outInf = IntInf.fromInt outLen
+                fun bestDivFromFactors (qs : IntInf.int list) : int option =
+                  let
+                    fun genOdd (remList, cur, acc) =
+                      if IntInf.> (cur, cap) then acc
+                      else
+                        case remList of
+                          [] =>
+                            let
+                              val minK = IntInf.div (IntInf.+ (outInf, IntInf.- (cur, oneI)), cur)
+                              fun findTwoPow (tp, k) =
+                                if k > e2 then NONE
+                                else if IntInf.>= (tp, minK) then SOME (IntInf.* (cur, tp))
+                                else findTwoPow (IntInf.* (tp, twoI), k + 1)
+                            in
+                              case findTwoPow (oneI, 0) of
+                                NONE => acc
+                              | SOME cand =>
+                                  if IntInf.> (cand, cap) then acc
+                                  else
+                                    case acc of
+                                      NONE => SOME cand
+                                    | SOME best => SOME (if IntInf.< (cand, best) then cand else best)
+                            end
+                        | q :: rest =>
+                            let
+                              fun powLoop (pPow, accCur) =
+                                let
+                                  val prod = IntInf.* (cur, pPow)
+                                in
+                                  if IntInf.> (prod, cap) then accCur
+                                  else if IntInf.rem (oddPhi, pPow) = zeroI then
+                                    let
+                                      val accNext = genOdd (rest, prod, accCur)
+                                    in
+                                      powLoop (IntInf.* (pPow, q), accNext)
+                                    end
+                                  else accCur
+                                end
+                            in
+                              powLoop (oneI, acc)
+                            end
+                  in
+                    Option.map IntInf.toInt (genOdd (qs, oneI, NONE))
+                  end
+                val qOdd = List.filter (fn q => q <> twoI) (factorDistinctInf phi)
+              in
+                case bestDivFromFactors qOdd of
+                  SOME mLen => mLen
+                | NONE =>
+                    MathError.raiseError (MathError.Domain, ctx,
+                      "no NTT-friendly transform length >= " ^ Int.toString outLen
+                      ^ " divides p - 1; use Ntt.convolveArbitraryMod")
+              end
           end
       end
 

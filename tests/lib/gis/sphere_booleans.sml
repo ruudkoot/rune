@@ -177,11 +177,29 @@ struct
         ignore (S.areaSqMeters (~1.0) small))
     end
 
+  fun testLargeBufferAndDensifyLimits () =
+    let
+      fun isLimit (E.GisError {code = E.LimitExceeded, ...}) = true
+        | isLimit _ = false
+      val small = polyFromLonLats [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]
+      val bufBig = S.bufferRad 2.0 small
+    in
+      check ("bufferRad r=2.0 > pi/2 expands past hemisphere without inverting to antipode",
+        S.areaSteradians bufBig > 2.0 * Math.pi
+        andalso S.areaSteradians bufBig < 4.0 * Math.pi
+        andalso S.containsPoint (bufBig, S.fromLonLatDeg (2.0, 2.0))
+        andalso S.containsPoint (bufBig, S.fromLonLatDeg (100.0, 0.0))
+        andalso not (S.containsPoint (bufBig, S.fromLonLatDeg (~178.0, ~2.0))));
+      raises ("densify tiny maxEdgeRad raises LimitExceeded without Overflow",
+        isLimit, fn () => ignore (S.densify 1.0e~300 small))
+    end
+
   val tests =
     Test.describe "gis/sphere-booleans"
       [Test.it "basic-booleans-and-holes" testBasicBooleansAndHoles,
        Test.it "antimeridian-fiji-and-polar-antarctica" testAntimeridianFijiAndPolarAntarctica,
-       Test.it "geogeom-roundtrip-buffer-centroid-metrics" testGeoGeomRoundtripBufferCentroidMetrics]
+       Test.it "geogeom-roundtrip-buffer-centroid-metrics" testGeoGeomRoundtripBufferCentroidMetrics,
+       Test.it "large-buffer-and-densify-limits" testLargeBufferAndDensifyLimits]
 end
 
 structure GisSphereBooleansMain =

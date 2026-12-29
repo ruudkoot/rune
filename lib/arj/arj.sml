@@ -290,6 +290,15 @@ struct
     data : Word8Vector.vector
   }
 
+  type frag_meta = {
+    method : ArjFormat.method,
+    garbled : bool,
+    encryption : ArjFormat.encryption,
+    passwordModifier : Word8.word,
+    rawMtime : Word32.word,
+    archiverVer : int
+  }
+
   type archive = {
     sources : ByteSource.source vector,
     opts : read_options,
@@ -298,6 +307,7 @@ struct
     eoaOffset : IntInf.int,
     trailingBytes : IntInf.int,
     entriesVec : entry vector,
+    fragMetaVec : frag_meta vector vector,
     chaptersList : chapter_info list,
     protInfo : ArjProtect.info option
   }
@@ -309,7 +319,7 @@ struct
     let
       val fSize = ByteSource.size src
       val maxCnt = #maxExtendedHeaders lims
-      val maxBytes = #maxExtendedHeaderBytes lims
+      val maxBytes = IntInf.fromInt (#maxExtendedHeaderBytes lims)
 
       fun finishPending (pendingOpt, acc) =
         case pendingOpt of
@@ -331,9 +341,9 @@ struct
             else
               let
                 val cnt' = cnt + 1
-                val bytes' = bytesAcc + extLen
+                val bytes' = IntInf.+ (bytesAcc, IntInf.fromInt extLen)
                 val () =
-                  if cnt' > maxCnt orelse bytes' > maxBytes then
+                  if cnt' > maxCnt orelse IntInf.> (bytes', maxBytes) then
                     fail (HeaderLimitExceeded, NONE, SOME off, "extended header count/size exceeds limit")
                   else ()
                 val () =
@@ -379,7 +389,7 @@ struct
               end
           end
     in
-      loop (startOff, 0, 0, NONE, [])
+      loop (startOff, 0, IntInf.fromInt 0, NONE, [])
     end
 
   (* Official ARJTECH.DOC 7-step Main Header scan (supports SFX stubs, skips decoy 0x60 0xEA) *)
@@ -387,7 +397,7 @@ struct
       : IntInf.int * Word8Vector.vector * Word32.word * IntInf.int =
     let
       val fSize = ByteSource.size src
-      val maxH = #maxHeaderBytes lims
+      val maxH = Int.min (#maxHeaderBytes lims, ArjFormat.maxBasicHeaderSize)
       val scanCap =
         if #allowPrefixBytes lims then IntInf.min (fSize, IntInf.+ (#maxScanBytes lims, IntInf.fromInt 4))
         else IntInf.min (fSize, IntInf.fromInt 4)
@@ -524,26 +534,36 @@ struct
   fun parseChapterLabelNum (name : string, headerChap : int) : int =
     if headerChap > 0 then headerChap
     else if String.size name = 9 andalso String.isPrefix "<<<" name andalso String.isSuffix ">>>" name then
-      Option.getOpt (Int.fromString (String.substring (name, 3, 3)), 0)
+      let
+        val c0 = String.sub (name, 3)
+        val c1 = String.sub (name, 4)
+        val c2 = String.sub (name, 5)
+      in
+        if Char.isDigit c0 andalso Char.isDigit c1 andalso Char.isDigit c2 then
+          (Char.ord c0 - Char.ord #"0") * 100 +
+          (Char.ord c1 - Char.ord #"0") * 10 +
+          (Char.ord c2 - Char.ord #"0")
+        else 0
+      end
     else 0
 
   fun openVolumes (opts : read_options) (srcs : ByteSource.source list) : archive =
     let
       val () = if null srcs then fail (NotAnArj, NONE, NONE, "no ARJ volume sources supplied") else ()
       val lims = #limits opts
-      val maxH = #maxHeaderBytes lims
+      val maxH = Int.min (#maxHeaderBytes lims, ArjFormat.maxBasicHeaderSize)
       val srcVec = Vector.fromList srcs
 
       val mainHeadersAcc = ref ([] : ArjFormat.main_header list)
       val prefixLen0 = ref (IntInf.fromInt 0)
       val eoaOff0 = ref (IntInf.fromInt 0)
       val trailing0 = ref (IntInf.fromInt 0)
-      val entriesRev = ref ([] : entry list)
+      val entriesRev = ref ([] : (entry * frag_meta list) list)
       val entryIdx = ref 0
       val seenNames = ref (StringSet.empty)
       val chaptersRev = ref ([] : (int * string * DateTime.instant option) list)
-      (* Pending split entry across volumes *)
-      val pendingSplit = ref (NONE : entry option)
+      (* Pending split entry across volumes (with per-fragment decode metadata) *)
+      val pendingSplit = ref (NONE : (entry * frag_meta list) option)
 
       fun checkEntryCap cnt =
         case #maxEntries lims of
@@ -643,68 +663,90 @@ struct
                             continuedFromPrev = #extFile fl,
                             continuedToNext = #volume fl
                           }
+                          val fragEnc =
+                            if not (#garbled fl) then ArjFormat.NoEncryption
+                            else if mainEnc = ArjFormat.NoEncryption then ArjFormat.StandardGarble
+                            else mainEnc
+                          val fMeta : frag_meta = {
+                            method = #method lh,
+                            garbled = #garbled fl,
+                            encryption = fragEnc,
+                            passwordModifier = #passwordModifier lh,
+                            rawMtime = #rawMtime lh,
+                            archiverVer = #archiverVer lh
+                          }
                           val () =
                             if #extFile fl then
                               case !pendingSplit of
                                 NONE =>
                                   fail (CorruptMultiVolume, SOME (#name lh), SOME off,
                                         "continuation fragment without preceding split entry")
-                              | SOME prev =>
-                                  if #name prev <> #name lh then
-                                    fail (CorruptMultiVolume, SOME (#name lh), SOME off,
-                                          "split entry filename mismatch across volumes")
-                                  else if #extFilePos lh <> #uncompressedSize prev then
-                                    fail (CorruptMultiVolume, SOME (#name lh), SOME off,
-                                          "split entry extFilePos does not match cumulative uncompressed offset")
-                                  else
-                                    let
-                                      val newComp = IntInf.+ (#compressedSize prev, compSz)
-                                      val newOrig = IntInf.+ (#uncompressedSize prev, #uncompressedSize lh)
-                                      val newCrc = Crc32.combine (#crc32 prev, #crc32 lh, #uncompressedSize lh)
-                                      val merged : entry = {
-                                        index = #index prev,
-                                        name = #name prev,
-                                        rawName = #rawName prev,
-                                        altName = #altName prev,
-                                        comment = #comment prev,
-                                        rawComment = #rawComment prev,
-                                        fileType = #fileType prev,
-                                        method = #method prev,
-                                        encryption = #encryption prev,
-                                        flags = #flags prev,
-                                        hostOs = #hostOs prev,
-                                        archiverVer = #archiverVer prev,
-                                        minVerToExtract = #minVerToExtract prev,
-                                        passwordModifier = #passwordModifier prev,
-                                        rawMtime = #rawMtime prev,
-                                        mtimeDos = #mtimeDos prev,
-                                        mtimeUtc = #mtimeUtc prev,
-                                        atimeUtc = #atimeUtc prev,
-                                        ctimeUtc = #ctimeUtc prev,
-                                        crc32 = newCrc,
-                                        compressedSize = newComp,
-                                        uncompressedSize = newOrig,
-                                        fileMode = #fileMode prev,
-                                        unixMode = #unixMode prev,
-                                        firstChapter = #firstChapter prev,
-                                        lastChapter = #lastChapter prev,
-                                        extendedHeaders = #extendedHeaders prev,
-                                        unixSpecial = #unixSpecial prev,
-                                        ownerName = #ownerName prev,
-                                        ownerNumeric = #ownerNumeric prev,
-                                        fragments =
-                                          if #volume fl then frag :: #fragments prev
-                                          else List.rev (frag :: #fragments prev)
-                                      }
-                                    in
-                                      if #volume fl then pendingSplit := SOME merged
-                                      else (pendingSplit := NONE; entriesRev := merged :: !entriesRev)
-                                    end
+                              | SOME (prev, prevMetas) =>
+                                  let
+                                    val prevVol = #volumeIndex (hd (#fragments prev))
+                                  in
+                                    if volIdx <> prevVol + 1 then
+                                      fail (CorruptMultiVolume, SOME (#name lh), SOME off,
+                                            "split entry continuation volume index out of order")
+                                    else if #name prev <> #name lh then
+                                      fail (CorruptMultiVolume, SOME (#name lh), SOME off,
+                                            "split entry filename mismatch across volumes")
+                                    else if #extFilePos lh <> #uncompressedSize prev then
+                                      fail (CorruptMultiVolume, SOME (#name lh), SOME off,
+                                            "split entry extFilePos does not match cumulative uncompressed offset")
+                                    else
+                                      let
+                                        val newComp = IntInf.+ (#compressedSize prev, compSz)
+                                        val newOrig = IntInf.+ (#uncompressedSize prev, #uncompressedSize lh)
+                                        val newCrc = Crc32.combine (#crc32 prev, #crc32 lh, #uncompressedSize lh)
+                                        val newMetas =
+                                          if #volume fl then fMeta :: prevMetas
+                                          else List.rev (fMeta :: prevMetas)
+                                        val merged : entry = {
+                                          index = #index prev,
+                                          name = #name prev,
+                                          rawName = #rawName prev,
+                                          altName = #altName prev,
+                                          comment = #comment prev,
+                                          rawComment = #rawComment prev,
+                                          fileType = #fileType prev,
+                                          method = #method prev,
+                                          encryption = #encryption prev,
+                                          flags = #flags prev,
+                                          hostOs = #hostOs prev,
+                                          archiverVer = #archiverVer prev,
+                                          minVerToExtract = #minVerToExtract prev,
+                                          passwordModifier = #passwordModifier prev,
+                                          rawMtime = #rawMtime prev,
+                                          mtimeDos = #mtimeDos prev,
+                                          mtimeUtc = #mtimeUtc prev,
+                                          atimeUtc = #atimeUtc prev,
+                                          ctimeUtc = #ctimeUtc prev,
+                                          crc32 = newCrc,
+                                          compressedSize = newComp,
+                                          uncompressedSize = newOrig,
+                                          fileMode = #fileMode prev,
+                                          unixMode = #unixMode prev,
+                                          firstChapter = #firstChapter prev,
+                                          lastChapter = #lastChapter prev,
+                                          extendedHeaders = #extendedHeaders prev,
+                                          unixSpecial = #unixSpecial prev,
+                                          ownerName = #ownerName prev,
+                                          ownerNumeric = #ownerNumeric prev,
+                                          fragments =
+                                            if #volume fl then frag :: #fragments prev
+                                            else List.rev (frag :: #fragments prev)
+                                        }
+                                      in
+                                        if #volume fl then pendingSplit := SOME (merged, newMetas)
+                                        else (pendingSplit := NONE; entriesRev := (merged, newMetas) :: !entriesRev)
+                                      end
+                                  end
                             else
                               let
                                 val () =
                                   case !pendingSplit of
-                                    SOME unfinished =>
+                                    SOME (unfinished, _) =>
                                       fail (CorruptMultiVolume, SOME (#name unfinished), SOME off,
                                             "incomplete split entry before next archive member")
                                   | NONE => ()
@@ -718,10 +760,6 @@ struct
                                     fail (DuplicateEntry, SOME nm, SOME off, "duplicate ARJ entry name: " ^ nm)
                                   else
                                     seenNames := StringSet.add (!seenNames, nm)
-                                val entryEnc =
-                                  if not (#garbled fl) then ArjFormat.NoEncryption
-                                  else if mainEnc = ArjFormat.NoEncryption then ArjFormat.StandardGarble
-                                  else mainEnc
                                 val (uxOpt, ownNmOpt, ownNumOpt) = extractExtMeta exts
                                 val e : entry = {
                                   index = idx,
@@ -732,7 +770,7 @@ struct
                                   rawComment = #rawComment lh,
                                   fileType = #fileType lh,
                                   method = #method lh,
-                                  encryption = entryEnc,
+                                  encryption = fragEnc,
                                   flags = fl,
                                   hostOs = #hostOs lh,
                                   archiverVer = #archiverVer lh,
@@ -757,8 +795,8 @@ struct
                                   fragments = [frag]
                                 }
                               in
-                                if #volume fl then pendingSplit := SOME e
-                                else entriesRev := e :: !entriesRev
+                                if #volume fl then pendingSplit := SOME (e, [fMeta])
+                                else entriesRev := (e, [fMeta]) :: !entriesRev
                               end
                         in
                           scanLocals nextOff
@@ -767,10 +805,21 @@ struct
               end
 
           val afterEoa = scanLocals firstLocalOff
+          val volTrail = IntInf.- (fSize, afterEoa)
           val () =
             if volIdx = 0 then
               (eoaOff0 := IntInf.- (afterEoa, IntInf.fromInt 4);
-               trailing0 := IntInf.- (fSize, afterEoa))
+               trailing0 := volTrail)
+            else if not (#allowTrailingBytes lims) andalso IntInf.> (volTrail, IntInf.fromInt 0) then
+              let
+                val volProt = if #arjProtect (#flags mHdr) then Option.isSome (ArjProtect.inspectSource src) else false
+                val explained = volProt orelse (#secured (#flags mHdr) andalso #securityEnvelopeLen mHdr > 0)
+              in
+                if not explained then
+                  fail (CorruptHeader, NONE, SOME (IntInf.- (afterEoa, IntInf.fromInt 4)),
+                        "unexpected trailing bytes after ARJ volume end-of-archive marker")
+                else ()
+              end
             else ()
         in
           ()
@@ -782,7 +831,7 @@ struct
 
       val () =
         case !pendingSplit of
-          SOME unfinished =>
+          SOME (unfinished, _) =>
             fail (CorruptMultiVolume, SOME (#name unfinished), NONE,
                   "multi-volume archive ended with incomplete split entry")
         | NONE => ()
@@ -804,8 +853,10 @@ struct
           end
         else ()
 
-      val entriesList = List.rev (!entriesRev)
+      val entriesWithMeta = List.rev (!entriesRev)
+      val entriesList = List.map #1 entriesWithMeta
       val entriesVec = Vector.fromList entriesList
+      val fragMetaVec = Vector.fromList (List.map (fn (_, ms) => Vector.fromList ms) entriesWithMeta)
 
       fun countInChap ch =
         List.length (List.filter (fn e : entry =>
@@ -827,6 +878,7 @@ struct
        eoaOffset = !eoaOff0,
        trailingBytes = !trailing0,
        entriesVec = entriesVec,
+       fragMetaVec = fragMetaVec,
        chaptersList = chaptersList,
        protInfo = protOpt}
     end
@@ -875,14 +927,17 @@ struct
   fun pad2 (n : int) : string =
     if n < 10 then "0" ^ Int.toString n else Int.toString n
 
+  (* ARJ volume extensions: .a01..a99, .b00..b99, .c00..c99, ... *)
   fun volumeExtFor (idx : int) : string =
-    let
-      val letterIdx = (idx - 1) div 100
-      val num = if idx <= 99 then idx else (idx - 100) mod 100
-      val ch = Char.chr (Char.ord #"a" + letterIdx)
-    in
-      String.str ch ^ pad2 num
-    end
+    if idx <= 99 then "a" ^ pad2 idx
+    else
+      let
+        val letterIdx = 1 + (idx - 100) div 100
+        val num = (idx - 100) mod 100
+        val ch = Char.chr (Char.ord #"a" + letterIdx)
+      in
+        String.str ch ^ pad2 num
+      end
 
   fun discoverVolumePaths (firstPath : string) : string list =
     let
@@ -933,7 +988,14 @@ struct
   fun prefixLength (a : archive) : IntInf.int = #prefixLen a
   fun prefixBytes (a : archive) : Word8Vector.vector =
     if IntInf.<= (#prefixLen a, IntInf.fromInt 0) then Word8Vector.fromList []
-    else ByteSource.readExact (Vector.sub (#sources a, 0), IntInf.fromInt 0, IntInf.toInt (#prefixLen a))
+    else
+      let
+        val len =
+          IntInf.toInt (#prefixLen a)
+          handle Overflow => fail (OutputLimitExceeded, NONE, SOME (IntInf.fromInt 0), "ARJ SFX prefix exceeds host int")
+      in
+        ByteSource.readExact (Vector.sub (#sources a, 0), IntInf.fromInt 0, len)
+      end
   fun protectionInfo (a : archive) : ArjProtect.info option = #protInfo a
 
   fun chapterCount (a : archive) : int =
@@ -990,17 +1052,24 @@ struct
       ()
     end
 
-  fun stripCrBeforeLf (v : Word8Vector.vector) : Word8Vector.vector =
+  fun stripCrBeforeLfChunk (pendingCr : bool ref, sl : Word8VectorSlice.slice) : Word8Vector.vector =
     let
-      val n = Word8Vector.length v
-      val buf = ByteBuf.new n
+      val n = Word8VectorSlice.length sl
+      val buf = ByteBuf.new (n + 1)
       fun loop i =
         if i >= n then ()
         else
-          let val b = Word8Vector.sub (v, i)
+          let val b = Word8VectorSlice.sub (sl, i)
           in
-            if b = 0wx0D andalso i + 1 < n andalso Word8Vector.sub (v, i + 1) = 0wx0A then
-              loop (i + 1)
+            if !pendingCr then
+              if b = 0wx0A then
+                (pendingCr := false; ByteBuf.pushByte (buf, b); loop (i + 1))
+              else if b = 0wx0D then
+                (ByteBuf.pushByte (buf, 0wx0D); loop (i + 1))
+              else
+                (pendingCr := false; ByteBuf.pushByte (buf, 0wx0D); ByteBuf.pushByte (buf, b); loop (i + 1))
+            else if b = 0wx0D then
+              (pendingCr := true; loop (i + 1))
             else
               (ByteBuf.pushByte (buf, b); loop (i + 1))
           end
@@ -1015,16 +1084,35 @@ struct
       val lims = #limits (#opts a)
       val nm = #name e
       val () = checkRatioAndSize (lims, nm, #compressedSize e, #uncompressedSize e)
-      val isEnc = #garbled (#flags e)
+      val fMetasOpt =
+        if #index e >= 0 andalso #index e < Vector.length (#fragMetaVec a) then
+          SOME (Vector.sub (#fragMetaVec a, #index e))
+        else NONE
+      fun metaForFrag (fi : int) : frag_meta =
+        case fMetasOpt of
+          SOME mv =>
+            if fi >= 0 andalso fi < Vector.length mv then Vector.sub (mv, fi)
+            else {method = #method e, garbled = #garbled (#flags e), encryption = #encryption e,
+                  passwordModifier = #passwordModifier e, rawMtime = #rawMtime e, archiverVer = #archiverVer e}
+        | NONE => {method = #method e, garbled = #garbled (#flags e), encryption = #encryption e,
+                   passwordModifier = #passwordModifier e, rawMtime = #rawMtime e, archiverVer = #archiverVer e}
+
+      val anyEnc =
+        #garbled (#flags e) orelse
+        (case fMetasOpt of
+           SOME mv => Vector.exists (fn fm : frag_meta => #garbled fm) mv
+         | NONE => false)
       val () =
-        if isEnc andalso not (#allowEncrypted lims) then
+        if anyEnc andalso not (#allowEncrypted lims) then
           fail (UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption e)), SOME nm, NONE,
                 "encrypted ARJ entries disallowed by limits")
         else ()
       val () =
-        if isEnc andalso not (Option.isSome pwOpt) then
+        if anyEnc andalso not (Option.isSome pwOpt) then
           fail (PasswordRequired, SOME nm, NONE, "password required for encrypted ARJ entry: " ^ nm)
         else ()
+      val pendingCr = ref false
+      val doNorm = normalizeText andalso #fileType e = ArjFormat.Text
 
       val () =
         case #fileType e of
@@ -1034,32 +1122,39 @@ struct
         | ArjFormat.UnixSpecial => ()
         | _ =>
             let
-              fun decodeFragment (frag : fragment) : unit =
+              val entryOutTotal = ref (IntInf.fromInt 0)
+              fun decodeFragment (fi : int, frag : fragment) : unit =
                 let
+                  val fm = metaForFrag fi
+                  val fragMethod = #method fm
+                  val isEnc = #garbled fm
+                  val fragEnc = #encryption fm
                   val src = Vector.sub (#sources a, #volumeIndex frag)
                   val cSz = #compressedSize frag
                   val uSz = #uncompressedSize frag
                   val dOff = #dataOffset frag
                   val crcState = ref Crc32.init
                   val outCount = ref (IntInf.fromInt 0)
-                  val maxEntry =
-                    case #maxEntryUncompressed lims of
-                      SOME m => SOME m
-                    | NONE => NONE
+                  val maxEntry = #maxEntryUncompressed lims
 
                   fun onOutSlice sl =
                     let
                       val n = Word8VectorSlice.length sl
                       val next = IntInf.+ (!outCount, IntInf.fromInt n)
+                      val nextTotal = IntInf.+ (!entryOutTotal, IntInf.fromInt n)
                       val () =
                         case maxEntry of
-                          SOME m => if IntInf.> (next, m) then fail (OutputLimitExceeded, SOME nm, SOME dOff, "output exceeds maxEntryUncompressed") else ()
+                          SOME m =>
+                            if IntInf.> (nextTotal, m) then
+                              fail (OutputLimitExceeded, SOME nm, SOME dOff, "output exceeds maxEntryUncompressed")
+                            else ()
                         | NONE => ()
                       val () = outCount := next
+                      val () = entryOutTotal := nextTotal
                       val () = crcState := Crc32.updateSlice (!crcState, sl)
                       val outSl =
-                        if normalizeText andalso #fileType e = ArjFormat.Text then
-                          Word8VectorSlice.full (stripCrBeforeLf (Word8VectorSlice.vector sl))
+                        if doNorm then
+                          Word8VectorSlice.full (stripCrBeforeLfChunk (pendingCr, sl))
                         else sl
                     in
                       if Word8VectorSlice.length outSl > 0 then emit outSl else ()
@@ -1069,12 +1164,12 @@ struct
                     if not isEnc then NONE
                     else
                       SOME (ArjCrypto.initDecrypt {
-                        mode = #encryption e,
+                        mode = fragEnc,
                         password = Option.valOf pwOpt,
-                        passwordModifier = #passwordModifier e,
-                        rawMtime = #rawMtime e
+                        passwordModifier = #passwordModifier fm,
+                        rawMtime = #rawMtime fm
                       } handle ArjCrypto.CryptoError {message, ...} =>
-                          fail (UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption e)), SOME nm, SOME dOff, message))
+                          fail (UnsupportedEncryption (ArjFormat.encryptionToCode fragEnc), SOME nm, SOME dOff, message))
 
                   fun feedRawChunks (onPlain : Word8VectorSlice.slice -> unit) =
                     let
@@ -1099,8 +1194,8 @@ struct
                   fun runArjLz (m : ArjLz.method) =
                     let
                       val winSz =
-                        if #archiverVer e = 51 then ArjLz.arjzWindowSize
-                        else if #archiverVer e >= 11 then ArjLz.extendedWindowSize
+                        if #archiverVer fm = 51 then ArjLz.arjzWindowSize
+                        else if #archiverVer fm >= 11 then ArjLz.extendedWindowSize
                         else ArjLz.defaultWindowSize
                       val inf = ArjLz.newInflater {
                         method = m,
@@ -1108,7 +1203,7 @@ struct
                         maxOutput = maxEntry,
                         windowSize = winSz,
                         strictDistances = #strictLzssDistances lims,
-                        oldMethod4 = (#archiverVer e = 1)
+                        oldMethod4 = (#archiverVer fm = 1)
                       }
                       val () =
                         (feedRawChunks (fn sl => ignore (ArjLz.inflateInto (inf, sl, onOutSlice)));
@@ -1123,8 +1218,12 @@ struct
                     end
 
                   val () =
-                    case #method e of
-                      ArjFormat.Store => feedRawChunks onOutSlice
+                    case fragMethod of
+                      ArjFormat.Store =>
+                        if cSz <> uSz then
+                          fail (if isEnc then WrongPassword else SizeMismatch, SOME nm, SOME dOff,
+                                "stored ARJ fragment compressedSize <> uncompressedSize")
+                        else feedRawChunks onOutSlice
                     | ArjFormat.CompressedMost => runArjLz ArjLz.Method1
                     | ArjFormat.Compressed => runArjLz ArjLz.Method2
                     | ArjFormat.CompressedFaster => runArjLz ArjLz.Method3
@@ -1136,7 +1235,7 @@ struct
                               "unsupported ARJ compression method " ^ Int.toString code)
 
                   val () =
-                    case #method e of
+                    case fragMethod of
                       ArjFormat.NoDataNoCrc => ()
                     | ArjFormat.NoData => ()
                     | _ =>
@@ -1158,8 +1257,13 @@ struct
                 in
                   ()
                 end
+              fun runFrags (_, []) = ()
+                | runFrags (fi, f :: fs) = (decodeFragment (fi, f); runFrags (fi + 1, fs))
             in
-              List.app decodeFragment (#fragments e)
+              runFrags (0, #fragments e);
+              if doNorm andalso !pendingCr then
+                (pendingCr := false; emit (Word8VectorSlice.full (Word8Vector.fromList [0wx0D])))
+              else ()
             end
     in
       ()
@@ -1274,6 +1378,21 @@ struct
           (case #maxEntryUncompressed lims of
              SOME m => if IntInf.> (#uncompressedSize e, m) then add (SeverityError, OutputLimitExceeded, SOME nm, "entry exceeds maxEntryUncompressed") else ()
            | NONE => ());
+          (case #maxCompressionRatio lims of
+             SOME r =>
+               if IntInf.>= (#uncompressedSize e, #ratioMinBytes lims) then
+                 let val denom = if IntInf.<= (#compressedSize e, IntInf.fromInt 0) then IntInf.fromInt 1 else #compressedSize e
+                 in
+                   if IntInf.> (#uncompressedSize e, IntInf.* (denom, IntInf.fromInt r)) then
+                     add (SeverityError, RatioLimitExceeded, SOME nm, "entry exceeds maxCompressionRatio")
+                   else ()
+                 end
+               else ()
+           | NONE => ());
+          (if #garbled (#flags e) andalso not (#allowEncrypted lims) then
+             add (SeverityError, UnsupportedEncryption (ArjFormat.encryptionToCode (#encryption e)), SOME nm,
+                  "encrypted entry disallowed by limits")
+           else ());
           (case #method e of
              ArjFormat.UnknownMethod c => add (SeverityWarning, UnsupportedMethod c, SOME nm, "unknown ARJ method " ^ Int.toString c)
            | _ => ())
@@ -1536,6 +1655,14 @@ struct
        extendedHeaders = #extendedHeaders hdr}
     end
 
+  fun encodeMainChecked (hdr, enc) =
+    ArjFormat.encodeMainHeader {header = hdr, encoding = enc}
+    handle Fail msg => fail (HeaderLimitExceeded, NONE, NONE, msg)
+
+  fun encodeLocalChecked (hdr, enc, nm) =
+    ArjFormat.encodeLocalHeader {header = hdr, encoding = enc}
+    handle Fail msg => fail (HeaderLimitExceeded, SOME nm, NONE, msg)
+
   fun createBytes (opts : write_options) (specs0 : entry_spec list) : Word8Vector.vector =
     let
       val specs =
@@ -1549,7 +1676,7 @@ struct
       val mHdr = buildMainHeader (opts, false, mainEnc, maxChap)
       val out = ByteBuf.new 1024
       val () = if Word8Vector.length (#prefix opts) > 0 then ByteBuf.pushBytes (out, #prefix opts) else ()
-      val () = ByteBuf.pushBytes (out, ArjFormat.encodeMainHeader {header = mHdr, encoding = encScheme})
+      val () = ByteBuf.pushBytes (out, encodeMainChecked (mHdr, encScheme))
 
       fun emitSpec (sp : entry_spec) =
         let
@@ -1606,7 +1733,7 @@ struct
           val lh = buildLocalHeader (opts, hdr, mUsed, IntInf.fromInt (Word8Vector.length wirePayload),
                                      origSz, crc, IntInf.fromInt 0, false, false, isGarb, pwMod)
         in
-          ByteBuf.pushBytes (out, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme});
+          ByteBuf.pushBytes (out, encodeLocalChecked (lh, encScheme, #name hdr));
           ByteBuf.pushBytes (out, wirePayload)
         end
 
@@ -1636,7 +1763,7 @@ struct
         if IntInf.< (maxVolumeBytes, IntInf.fromInt 10000) then
           fail (CorruptMultiVolume, NONE, NONE, "maxVolumeBytes must be >= 10000")
         else ()
-      val cap = IntInf.toInt maxVolumeBytes
+      val cap = IntInf.toInt (IntInf.min (maxVolumeBytes, IntInf.fromInt (1024 * 1024 * 1024)))
       val ordered =
         if #sortEntries opts orelse #reproducible opts then
           ListSort.sort (fn (a : entry_spec, b : entry_spec) => String.compare (#name (#header a), #name (#header b))) specs
@@ -1655,7 +1782,7 @@ struct
           val b = ByteBuf.new (Int.min (cap, 65536))
           val () = if isFirst andalso Word8Vector.length (#prefix opts) > 0 then ByteBuf.pushBytes (b, #prefix opts) else ()
           val mHdr = buildMainHeader (opts, true, mainEnc, maxChap)
-          val () = ByteBuf.pushBytes (b, ArjFormat.encodeMainHeader {header = mHdr, encoding = encScheme})
+          val () = ByteBuf.pushBytes (b, encodeMainChecked (mHdr, encScheme))
         in
           curBuf := b;
           curHasEntries := false
@@ -1721,7 +1848,7 @@ struct
               (* Reserve header + 4-byte EOA *)
               val probeHdr = buildLocalHeader (opts, hdr, reqM, IntInf.fromInt 0, IntInf.fromInt rem,
                                                0w0, IntInf.fromInt off, contPrev, false, Option.isSome encOpt, pwMod)
-              val hdrLen = Word8Vector.length (ArjFormat.encodeLocalHeader {header = probeHdr, encoding = encScheme})
+              val hdrLen = Word8Vector.length (encodeLocalChecked (probeHdr, encScheme, #name hdr))
               val spaceLeft = cap - ByteBuf.length (!curBuf) - 4 - hdrLen
             in
               if spaceLeft < (if isSpecial orelse rem = 0 then 0 else 512) andalso !curHasEntries then
@@ -1731,42 +1858,46 @@ struct
                   val lh = buildLocalHeader (opts, hdr, ArjFormat.Store, IntInf.fromInt 0, IntInf.fromInt 0,
                                              0w0, IntInf.fromInt off, contPrev, false, false, pwMod)
                 in
-                  ByteBuf.pushBytes (!curBuf, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme});
+                  ByteBuf.pushBytes (!curBuf, encodeLocalChecked (lh, encScheme, #name hdr));
                   curHasEntries := true
                 end
               else
                 let
-                  (* Binary/iterative slice sizing so compressed fragment fits strictly within spaceLeft *)
+                  (* Binary/iterative slice sizing so compressed fragment fits strictly within spaceLeft;
+                     encrypt only once after sizing since stream encryption is length-preserving. *)
                   val maxSpace = Int.max (512, spaceLeft)
-                  fun packChunk take =
+                  fun packComp take =
                     let
                       val piece = Word8VectorSlice.vector (Word8VectorSlice.slice (plain, off, SOME take))
                       val (mU, comp0) = compressOnePayload (reqM, #fallbackToStore opts, piece)
-                      val crc = Crc32.compute piece
-                      val (isG, wire) =
-                        case encOpt of
-                          NONE => (false, comp0)
-                        | SOME (ArjFormat.NoEncryption, _) => (false, comp0)
-                        | SOME (encMode, pw) =>
-                            (true, ArjCrypto.encryptBytes {mode = encMode, password = pw, passwordModifier = pwMod, rawMtime = rawMt} comp0)
                     in
-                      (piece, mU, crc, isG, wire)
+                      (piece, mU, comp0)
                     end
                   fun fit take =
-                    let val res as (_, _, _, _, wire) = packChunk take
+                    let val res as (_, _, comp0) = packComp take
                     in
-                      if Word8Vector.length wire <= maxSpace orelse take <= 128 then (take, res)
+                      if Word8Vector.length comp0 <= maxSpace orelse take <= 128 then (take, res)
                       else
-                        let val nextTake = Int.max (128, (take * maxSpace) div (Word8Vector.length wire + 64))
+                        let val nextTake = Int.max (128, (take * maxSpace) div (Word8Vector.length comp0 + 64))
                         in fit (if nextTake >= take then take div 2 else nextTake) end
                     end
                   val initialTake = Int.min (rem, Int.max (maxSpace, 1024))
-                  val (taken, (_, mU, crc, isG, wire)) = fit initialTake
+                  val (taken, (piece, mU, comp0)) = fit initialTake
+                  val crc = Crc32.compute piece
+                  val (isG, wire) =
+                    case encOpt of
+                      NONE => (false, comp0)
+                    | SOME (ArjFormat.NoEncryption, _) => (false, comp0)
+                    | SOME (encMode, pw) =>
+                        (true,
+                         ArjCrypto.encryptBytes {mode = encMode, password = pw, passwordModifier = pwMod, rawMtime = rawMt} comp0
+                         handle ArjCrypto.CryptoError {message, ...} =>
+                           fail (UnsupportedEncryption (ArjFormat.encryptionToCode encMode), SOME (#name hdr), NONE, message))
                   val contNext = off + taken < totalLen
                   val lh = buildLocalHeader (opts, hdr, mU, IntInf.fromInt (Word8Vector.length wire),
                                              IntInf.fromInt taken, crc, IntInf.fromInt off, contPrev, contNext, isG, pwMod)
                 in
-                  ByteBuf.pushBytes (!curBuf, ArjFormat.encodeLocalHeader {header = lh, encoding = encScheme});
+                  ByteBuf.pushBytes (!curBuf, encodeLocalChecked (lh, encScheme, #name hdr));
                   ByteBuf.pushBytes (!curBuf, wire);
                   curHasEntries := true;
                   if contNext then

@@ -1004,12 +1004,305 @@ struct
         andalso DynTensor.dtypeId loop0Scan = D.F64)
     end
 
+  fun testAuditHardeningRegressions () =
+    let
+      fun isErr (expected : E.error_code) (E.NnError {code, ...}) = code = expected
+        | isErr _ _ = false
+
+      val tightLim : L.limits = {
+        maxProtoDepth = 4,
+        maxMetadataDepth = 8,
+        maxNodes = 16,
+        maxTensorBytes = IntInf.fromInt 512,
+        maxHeaderBytes = 4096,
+        maxStringBytes = 1024,
+        maxElements = IntInf.fromInt 64,
+        maxEntries = 1024,
+        maxRank = 8,
+        maxArrayLen = 1024,
+        maxTokens = 1024,
+        maxMerges = 1024,
+        maxKvSeqLen = 64
+      }
+
+      fun runTight (opT : string, attrs : O.attribute list,
+                    ins : (string * DynTensor.t) list, outDt : O.data_type, outShp : int list) : DynTensor.t =
+        let
+          val b0 = B.newBuilder {opset = 18, modelName = "tight_" ^ opT}
+          val b1 = List.foldl (fn ((nm, d), b) =>
+            B.addInput b {name = nm, dataType = dtypeIdToOnnx (DynTensor.dtypeId d), shape = toOnnxShape (DynTensor.shape d)})
+            b0 ins
+          val b2 = B.addNode b1 {
+            opType = opT, domain = "", inputs = List.map #1 ins, outputs = ["y"],
+            name = opT ^ "_n", attributes = attrs
+          }
+          val m = B.finish (B.addOutput b2 {name = "y", dataType = outDt, shape = toOnnxShape outShp})
+        in
+          #2 (List.hd (RT.run (RT.createSession tightLim m) ins))
+        end
+
+      (* 1. Pre-allocation OOM bomb rejections *)
+      val bombCos = (ignore (runTight ("ConstantOfShape", [], [("s", i64 ([1], [1000]))], O.DT_FLOAT, [0])); false)
+        handle ex => isErr E.LimitExceeded ex
+      val bombExp = (ignore (runTight ("Expand", [], [("x", f64 ([1], [1.0])), ("s", i64 ([1], [1000]))], O.DT_DOUBLE, [0])); false)
+        handle ex => isErr E.LimitExceeded ex
+      val bombTile = (ignore (runTight ("Tile", [], [("x", f64 ([2], [1.0, 2.0])), ("r", i64 ([1], [1000]))], O.DT_DOUBLE, [0])); false)
+        handle ex => isErr E.LimitExceeded ex
+      val bombPad = (ignore (runTight ("Pad", [], [("x", f64 ([2], [1.0, 2.0])), ("p", i64 ([2], [0, 1000]))], O.DT_DOUBLE, [0])); false)
+        handle ex => isErr E.LimitExceeded ex
+      val bombRange = (ignore (runTight ("Range", [], [("s", f64 ([], [0.0])), ("l", f64 ([], [1000.0])), ("d", f64 ([], [1.0]))], O.DT_DOUBLE, [0])); false)
+        handle ex => isErr E.LimitExceeded ex
+      val bombOh = (ignore (runTight ("OneHot", [], [("i", i64 ([1], [0])), ("d", i64 ([], [1000])), ("v", f64 ([2], [0.0, 1.0]))], O.DT_DOUBLE, [0, 0])); false)
+        handle ex => isErr E.LimitExceeded ex
+      val mBombResize = B.finish (
+        B.addOutput (
+          B.addNode (
+            B.addInput (
+              B.addInput (B.newBuilder {opset = 18, modelName = "bomb_resize"})
+                {name = "x", dataType = O.DT_DOUBLE, shape = toOnnxShape [1, 1, 2, 2]})
+              {name = "sizes", dataType = O.DT_INT64, shape = toOnnxShape [4]})
+            {opType = "Resize", domain = "", inputs = ["x", "", "", "sizes"], outputs = ["y"],
+             name = "rs", attributes = [attrS ("mode", "nearest")]})
+          {name = "y", dataType = O.DT_DOUBLE, shape = toOnnxShape [1, 1, 0, 0]})
+      val bombResize =
+        (ignore (RT.run (RT.createSession tightLim mBombResize)
+          [("x", f64 ([1, 1, 2, 2], [1.0, 2.0, 3.0, 4.0])), ("sizes", i64 ([4], [1, 1, 100, 100]))]); false)
+        handle ex => isErr E.LimitExceeded ex
+
+      (* Loop trip-count limit raises LimitExceeded instead of silently truncating *)
+      val infLoopBody : O.graph = {
+        name = "inf_loop_body",
+        node = [
+          {input = ["cond_in"], output = ["cond_out"], name = "id_c", opType = "Identity", domain = "", attribute = [], docString = ""},
+          {input = ["acc"], output = ["acc_next"], name = "id_a", opType = "Identity", domain = "", attribute = [], docString = ""}
+        ],
+        initializer = [],
+        input = [mkVI ("iter", O.DT_INT64, []), mkVI ("cond_in", O.DT_BOOL, []), mkVI ("acc", O.DT_DOUBLE, [1])],
+        output = [mkVI ("cond_out", O.DT_BOOL, []), mkVI ("acc_next", O.DT_DOUBLE, [1])],
+        valueInfo = [], docString = ""
+      }
+      val mBombLoop = B.finish (
+        B.addOutput (
+          B.addNode (
+            B.addInput (
+              B.addInput (
+                B.addInput (B.newBuilder {opset = 18, modelName = "bomb_loop"})
+                  {name = "M", dataType = O.DT_INT64, shape = []})
+                {name = "cond", dataType = O.DT_BOOL, shape = []})
+              {name = "acc0", dataType = O.DT_DOUBLE, shape = toOnnxShape [1]})
+            {opType = "Loop", domain = "", inputs = ["M", "cond", "acc0"], outputs = ["acc_final"],
+             name = "lp", attributes = [attrG ("body", infLoopBody)]})
+          {name = "acc_final", dataType = O.DT_DOUBLE, shape = toOnnxShape [1]})
+      val bombLoop =
+        (ignore (RT.run (RT.createSession tightLim mBombLoop)
+          [("M", i64 ([], [100])), ("cond", bT ([], [true])), ("acc0", f64 ([1], [1.0]))]); false)
+        handle ex => isErr E.LimitExceeded ex
+
+      (* 2. Bidirectional Expand: [3,1] expanded with [1,4] -> [3,4] *)
+      val yExpBi = runOp1 ("Expand", [],
+        [("x", f64 ([3, 1], [1.0, 2.0, 3.0])), ("s", i64 ([2], [1, 4]))],
+        O.DT_DOUBLE, [3, 4])
+
+      (* 3. Unidirectional Gemm rejects C=[3,2] for A=[1,2], B=[2,2] *)
+      val gemmBiRej =
+        (ignore (runOp1 ("Gemm", [],
+          [("a", f64 ([1, 2], [1.0, 2.0])),
+           ("b", f64 ([2, 2], [1.0, 0.0, 0.0, 1.0])),
+           ("c", f64 ([3, 2], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]))],
+          O.DT_DOUBLE, [1, 2])); false)
+        handle ex => isErr E.ShapeMismatch ex
+
+      (* 4. ReduceMean/ReduceMax/ReduceProd with empty axes (noop=0 vs noop=1) *)
+      val xRed = f64 ([2, 2], [2.0, 4.0, 6.0, 8.0])
+      val emptyAx = i64 ([0], [])
+      val yRedMeanAll = runOp1 ("ReduceMean", [attrI ("keepdims", 0), attrI ("noop_with_empty_axes", 0)],
+        [("x", xRed), ("ax", emptyAx)], O.DT_DOUBLE, [])
+      val yRedMaxAll = runOp1 ("ReduceMax", [attrI ("keepdims", 0), attrI ("noop_with_empty_axes", 0)],
+        [("x", xRed), ("ax", emptyAx)], O.DT_DOUBLE, [])
+      val yRedProdAll = runOp1 ("ReduceProd", [attrI ("keepdims", 0), attrI ("noop_with_empty_axes", 0)],
+        [("x", xRed), ("ax", emptyAx)], O.DT_DOUBLE, [])
+      val yRedNoopEmpty = runOp1 ("ReduceMean", [attrI ("keepdims", 0), attrI ("noop_with_empty_axes", 1)],
+        [("x", xRed), ("ax", emptyAx)], O.DT_DOUBLE, [2, 2])
+      val yRedNoopOmit = runOp1 ("ReduceMean", [attrI ("keepdims", 0), attrI ("noop_with_empty_axes", 1)],
+        [("x", xRed)], O.DT_DOUBLE, [2, 2])
+
+      (* 5. Slice negative-step edge cases (verified against onnx.reference & NumPy) *)
+      val xSl = f64 ([5], [10.0, 20.0, 30.0, 40.0, 50.0])
+      val ySlRevAll = runOp1 ("Slice", [],
+        [("x", xSl), ("st", i64 ([1], [4])), ("en", i64 ([1], [~100])), ("ax", i64 ([1], [0])), ("sp", i64 ([1], [~1]))],
+        O.DT_DOUBLE, [5])
+      val ySlEmptyNeg = runOp1 ("Slice", [],
+        [("x", xSl), ("st", i64 ([1], [~100])), ("en", i64 ([1], [~200])), ("ax", i64 ([1], [0])), ("sp", i64 ([1], [~1]))],
+        O.DT_DOUBLE, [0])
+      val ySlStrideNeg = runOp1 ("Slice", [],
+        [("x", xSl), ("st", i64 ([1], [2])), ("en", i64 ([1], [~100])), ("ax", i64 ([1], [0])), ("sp", i64 ([1], [~2]))],
+        O.DT_DOUBLE, [2])
+      val sliceZeroStepRej =
+        (ignore (runOp1 ("Slice", [],
+          [("x", xSl), ("st", i64 ([1], [0])), ("en", i64 ([1], [3])), ("ax", i64 ([1], [0])), ("sp", i64 ([1], [0]))],
+          O.DT_DOUBLE, [3])); false)
+        handle ex => isErr E.InvalidArgument ex
+
+      (* 6. Reshape allowzero=1 with [0, -1] rejected; allowzero=0 with [0, -1] works *)
+      val xRsh = f64 ([2, 3, 4], List.tabulate (24, Real.fromInt))
+      val yRshCopy = runOp1 ("Reshape", [attrI ("allowzero", 0)],
+        [("x", xRsh), ("s", i64 ([2], [0, ~1]))], O.DT_DOUBLE, [2, 12])
+      val rshAllowZeroRej =
+        (ignore (runOp1 ("Reshape", [attrI ("allowzero", 1)],
+          [("x", xRsh), ("s", i64 ([2], [0, ~1]))], O.DT_DOUBLE, [0, 0])); false)
+        handle ex => isErr E.ShapeMismatch ex
+
+      (* 7. ConvTranspose SAME_UPPER vs SAME_LOWER asymmetric odd padding *)
+      val xCt = f64 ([1, 1, 3], [1.0, 2.0, 3.0])
+      val wCt = f64 ([1, 1, 3], [1.0, 10.0, 100.0])
+      val yCtUpper = runOp1 ("ConvTranspose", [attrIs ("strides", [2]), attrS ("auto_pad", "SAME_UPPER")],
+        [("x", xCt), ("w", wCt)], O.DT_DOUBLE, [1, 1, 6])
+      val yCtLower = runOp1 ("ConvTranspose", [attrIs ("strides", [2]), attrS ("auto_pad", "SAME_LOWER")],
+        [("x", xCt), ("w", wCt)], O.DT_DOUBLE, [1, 1, 6])
+
+      (* 8. Clip on I8 and U8 *)
+      val yClipI8 = runOp1 ("Clip", [],
+        [("x", i8 ([3], [~100, 0, 100])), ("lo", i8 ([], [~50])), ("hi", i8 ([], [50]))],
+        O.DT_INT8, [3])
+      val yClipU8 = runOp1 ("Clip", [],
+        [("x", u8 ([3], [5, 100, 250])), ("lo", u8 ([], [10])), ("hi", u8 ([], [200]))],
+        O.DT_UINT8, [3])
+
+      (* 9. Mod on integers (fmod=0 vs fmod=1, plus zero divisor rejection) *)
+      val yModPy = runOp1 ("Mod", [attrI ("fmod", 0)],
+        [("a", i64 ([2], [~7, 7])), ("b", i64 ([2], [3, ~3]))], O.DT_INT64, [2])
+      val yModC = runOp1 ("Mod", [attrI ("fmod", 1)],
+        [("a", i64 ([2], [~7, 7])), ("b", i64 ([2], [3, ~3]))], O.DT_INT64, [2])
+      val modZeroRej =
+        (ignore (runOp1 ("Mod", [attrI ("fmod", 0)],
+          [("a", i64 ([1], [5])), ("b", i64 ([1], [0]))], O.DT_INT64, [1])); false)
+        handle ex => isErr E.NumericalError ex
+
+      (* 10. QuantizeLinear scalar [] without zp preserves [] and respects output_dtype *)
+      val yQScalar = runOp1 ("QuantizeLinear", [attrI ("output_dtype", 3)],
+        [("x", f32 ([], [~2.0])), ("sc", f32 ([], [0.5]))], O.DT_INT8, [])
+
+      (* 11. GatherND & ScatterND out-of-bounds -> InvalidArgument *)
+      val gndOob =
+        (ignore (runOp1 ("GatherND", [],
+          [("x", f64 ([2, 2], [1.0, 2.0, 3.0, 4.0])), ("i", i64 ([1, 1], [5]))],
+          O.DT_DOUBLE, [1, 2])); false)
+        handle ex => isErr E.InvalidArgument ex
+      val sndOob =
+        (ignore (runOp1 ("ScatterND", [],
+          [("x", f64 ([2, 2], [1.0, 2.0, 3.0, 4.0])), ("i", i64 ([1, 1], [~5])), ("u", f64 ([1, 2], [9.0, 9.0]))],
+          O.DT_DOUBLE, [2, 2])); false)
+        handle ex => isErr E.InvalidArgument ex
+
+      (* 12. BatchNormalization training_mode=1 -> UnsupportedOp *)
+      val bnTrainRej =
+        (ignore (runOp1 ("BatchNormalization", [attrI ("training_mode", 1)],
+          [("x", f64 ([1, 1, 1, 1], [1.0])), ("s", f64 ([1], [1.0])), ("b", f64 ([1], [0.0])),
+           ("m", f64 ([1], [0.0])), ("v", f64 ([1], [1.0]))],
+          O.DT_DOUBLE, [1, 1, 1, 1])); false)
+        handle ex => isErr E.UnsupportedOp ex
+
+      (* 13. OnnxExport: param named "Relu_0" doesn't collide; opset 12 Split; sdpa nQ<nK; F16 layerNorm/rope *)
+      val colParams = PT.fromList [("Relu_0", T.fromList D.f64 ([2], [10.0, 20.0]))]
+      val mCol = Ex.trace {opset = 18, modelName = "no_param_collision"}
+        (fn ctx => fn [x] =>
+          let
+            val r = TO.relu ctx x
+            val p = TO.param ctx "Relu_0"
+          in [TO.add ctx (r, p)] end
+        | _ => [])
+        colParams [("x", f64 ([2], [~1.0, 2.0]))]
+      val yCol = #2 (List.hd (RT.run (RT.createSession L.defaultLimits mCol) [("x", f64 ([2], [~1.0, 2.0]))]))
+
+      val mSplit12 = Ex.trace {opset = 12, modelName = "split_opset12"}
+        (fn ctx => fn [x] =>
+          case TO.split ctx {axis = 0, sizes = [1, 2]} x of
+            [a, b] => [a, b]
+          | _ => [])
+        (PT.empty : real PT.t) [("x", f64 ([3], [1.0, 2.0, 3.0]))]
+      val split12Nd = List.hd (#node (Option.valOf (#graph mSplit12)))
+      val split12Outs = RT.run (RT.createSession L.defaultLimits mSplit12) [("x", f64 ([3], [1.0, 2.0, 3.0]))]
+
+      val mSdpaKv = Ex.trace {opset = 18, modelName = "sdpa_kv_decode"}
+        (fn ctx => fn [q, k, v] => [TO.sdpa ctx {scale = SOME 1.0, causal = true} {q = q, k = k, v = v, mask = NONE}] | _ => [])
+        (PT.empty : real PT.t)
+        [("q", f64 ([1, 1, 1, 2], [0.0, 0.0])),
+         ("k", f64 ([1, 1, 3, 2], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])),
+         ("v", f64 ([1, 1, 3, 2], [3.0, 6.0, 6.0, 9.0, 9.0, 12.0]))]
+      val ySdpaKv = #2 (List.hd (RT.run (RT.createSession L.defaultLimits mSdpaKv)
+        [("q", f64 ([1, 1, 1, 2], [0.0, 0.0])),
+         ("k", f64 ([1, 1, 3, 2], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])),
+         ("v", f64 ([1, 1, 3, 2], [3.0, 6.0, 6.0, 9.0, 9.0, 12.0]))]))
+
+      val xF16 = DynTensor.cast D.F16 (f64 ([1, 1, 2, 4], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]))
+      val mF16Export = Ex.trace {opset = 18, modelName = "f16_ln_rope"}
+        (fn ctx => fn [x] =>
+          let
+            val ln = TO.layerNorm ctx {normalizedShape = [4], eps = 1e~5} {weight = NONE, bias = NONE} x
+          in [TO.rope ctx {headDim = 4, base = 10000.0, posOffset = 0, splitHalf = true} ln] end
+        | _ => [])
+        (PT.empty : real PT.t) [("x", xF16)]
+      val f16InitsAllF16 =
+        List.all (fn tp => #dataType tp = O.DT_FLOAT16 orelse #dataType tp = O.DT_INT64)
+          (#initializer (Option.valOf (#graph mF16Export)))
+      val yF16Out = #2 (List.hd (RT.run (RT.createSession L.defaultLimits mF16Export) [("x", xF16)]))
+    in
+      check ("OOM bomb ops reject with LimitExceeded before allocation",
+        bombCos andalso bombExp andalso bombTile andalso bombPad
+        andalso bombRange andalso bombOh andalso bombResize andalso bombLoop);
+      check ("Bidirectional Expand [3,1] x [1,4] -> [3,4]",
+        DynTensor.shape yExpBi = [3, 4]
+        andalso listApprox (yExpBi, [1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0]));
+      check ("Gemm rejects bidirectional C=[3,2] for [1,2]x[2,2]", gemmBiRej);
+      check ("ReduceMean/Max/Prod with empty axes honor op kind and noop_with_empty_axes",
+        listApprox (yRedMeanAll, [5.0])
+        andalso listApprox (yRedMaxAll, [8.0])
+        andalso listApprox (yRedProdAll, [384.0])
+        andalso dynApprox (1e~12, yRedNoopEmpty, xRed)
+        andalso dynApprox (1e~12, yRedNoopOmit, xRed));
+      check ("Slice negative-step edge cases match ONNX/NumPy and reject step=0",
+        listApprox (ySlRevAll, [50.0, 40.0, 30.0, 20.0, 10.0])
+        andalso DynTensor.shape ySlEmptyNeg = [0]
+        andalso listApprox (ySlStrideNeg, [30.0, 10.0])
+        andalso sliceZeroStepRej);
+      check ("Reshape allowzero=0 copies dim and allowzero=1 rejects [0,-1]",
+        DynTensor.shape yRshCopy = [2, 12] andalso rshAllowZeroRej);
+      check ("ConvTranspose SAME_UPPER vs SAME_LOWER odd padding matches ONNX reference",
+        DynTensor.shape yCtUpper = [1, 1, 6]
+        andalso listApprox (yCtUpper, [1.0, 10.0, 102.0, 20.0, 203.0, 30.0])
+        andalso DynTensor.shape yCtLower = [1, 1, 6]
+        andalso listApprox (yCtLower, [10.0, 102.0, 20.0, 203.0, 30.0, 300.0]));
+      check ("Clip works on I8 and U8",
+        DynTensor.dtypeId yClipI8 = D.I8 andalso listApprox (yClipI8, [~50.0, 0.0, 50.0])
+        andalso DynTensor.dtypeId yClipU8 = D.U8 andalso listApprox (yClipU8, [10.0, 100.0, 200.0]));
+      check ("Mod supports integer fmod=0 (divisor sign), fmod=1 (dividend sign), and rejects div-by-0",
+        DynTensor.dtypeId yModPy = D.I64 andalso listApprox (yModPy, [2.0, ~2.0])
+        andalso DynTensor.dtypeId yModC = D.I64 andalso listApprox (yModC, [~1.0, 1.0])
+        andalso modZeroRej);
+      check ("QuantizeLinear scalar [] without zp preserves scalar shape and honors output_dtype",
+        DynTensor.shape yQScalar = []
+        andalso DynTensor.dtypeId yQScalar = D.I8
+        andalso listApprox (yQScalar, [~4.0]));
+      check ("GatherND and ScatterND reject out-of-bounds indices cleanly", gndOob andalso sndOob);
+      check ("BatchNormalization rejects training_mode=1 with UnsupportedOp", bnTrainRej);
+      check ("OnnxExport avoids param name collisions, supports opset-12 Split, KV-cache causal SDPA, and F16 LN/RoPE",
+        listApprox (yCol, [10.0, 22.0])
+        andalso List.length (#input split12Nd) = 1
+        andalso listApprox (#2 (List.nth (split12Outs, 0)), [1.0])
+        andalso listApprox (#2 (List.nth (split12Outs, 1)), [2.0, 3.0])
+        andalso listApprox (ySdpaKv, [6.0, 9.0])
+        andalso f16InitsAllF16
+        andalso DynTensor.dtypeId yF16Out = D.F16
+        andalso DynTensor.shape yF16Out = [1, 1, 2, 4])
+    end
+
   val tests =
     Test.describe "nn/onnx/runtime-export"
       [Test.it "all-supported-ops-coverage" testAllSupportedOps,
        Test.it "backend-and-custom-op-dispatch" testBackendAndCustomOp,
        Test.it "onnx-export-o2-codec-parity" testExportParity,
-       Test.it "gate2-edge-regressions" testEdgeRegressions]
+       Test.it "gate2-edge-regressions" testEdgeRegressions,
+       Test.it "audit-hardening-regressions" testAuditHardeningRegressions]
 end
 
 structure OnnxRuntimeExportTestsMain =

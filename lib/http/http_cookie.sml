@@ -1,5 +1,5 @@
 (* HttpCookie: RFC 6265bis Set-Cookie / Cookie codecs and Secure/Domain/Path/
-   SameSite cookie jar (docs/plans/lib/http.md, M4).
+   SameSite/__Host-/__Secure- cookie jar (docs/plans/lib/http.md, M4).
 
    Implements: HTTP_COOKIE *)
 structure HttpCookie :> HTTP_COOKIE =
@@ -29,7 +29,10 @@ struct
 
   type jar = stored list ref
 
-  fun toLower (s : string) = String.map Char.toLower s
+  val maxCookieBytes = 4096
+  val maxJarCookies = 1024
+
+  fun toLower (s : string) = Ascii.toLower s
 
   fun trim (s : string) =
     let
@@ -39,6 +42,51 @@ struct
       fun hi i = if i > 0 andalso isW (String.sub (s, i - 1)) then hi (i - 1) else i
       val a = lo 0 val b = hi n
     in if a >= b then "" else String.substring (s, a, b - a) end
+
+  fun hasCtl (s : string) : bool =
+    CharVector.exists (fn c =>
+      let val o0 = Char.ord c
+      in o0 < 32 orelse o0 = 127 end) s
+
+  fun isValidCookieValue (s : string) : bool =
+    not (hasCtl s) andalso not (CharVector.exists (fn c => c = #";") s)
+
+  fun isValidCookieDomain (d : string) : bool =
+    String.size d > 0
+    andalso not (hasCtl d)
+    andalso not (String.isPrefix "." d)
+    andalso not (String.isSubstring ".." d)
+    andalso not (CharVector.exists (fn c =>
+      c = #" " orelse c = #"\t" orelse c = #";" orelse c = #"," orelse c = #"/" orelse c = #"\\") d)
+
+  fun isValidCookiePath (p : string) : bool =
+    String.isPrefix "/" p
+    andalso not (hasCtl p)
+    andalso not (CharVector.exists (fn c => c = #";") p)
+
+  fun parseStrictMaxAge (s : string) : int option =
+    let
+      val n = String.size s
+      val maxClamp = IntInf.fromInt 1000000000
+    in
+      if n = 0 then NONE
+      else if String.sub (s, 0) = #"-" then
+        let val rest = String.extract (s, 1, NONE)
+        in
+          if String.size rest = 0 orelse not (CharVector.all Char.isDigit rest) then NONE
+          else
+            case IntInf.fromString rest of
+              NONE => NONE
+            | SOME v =>
+                let val clamped = IntInf.toInt (IntInf.min (v, maxClamp))
+                in SOME (~clamped) end
+        end
+      else if CharVector.all Char.isDigit s then
+        case IntInf.fromString s of
+          NONE => NONE
+        | SOME v => SOME (IntInf.toInt (IntInf.min (v, maxClamp)))
+      else NONE
+    end
 
   fun splitEq (s : string) : (string * string) option =
     let
@@ -51,67 +99,89 @@ struct
     end
 
   fun parseSetCookie (hdr : string) : cookie option =
-    case String.fields (fn c => c = #";") hdr of
-      [] => NONE
-    | nvRaw :: attrs =>
-        (case splitEq nvRaw of
-           NONE => NONE
-         | SOME (name, value) =>
-             if name = "" then NONE
-             else
-               let
-                 val dom = ref (NONE : string option)
-                 val path = ref (NONE : string option)
-                 val exp = ref (NONE : DateTime.instant option)
-                 val maxAge = ref (NONE : int option)
-                 val sec = ref false
-                 val httpOnly = ref false
-                 val ss = ref (NONE : same_site option)
-                 val () = List.app (fn aRaw =>
-                   let val a = trim aRaw
-                   in
-                     case splitEq a of
-                       NONE =>
-                         let val la = toLower a
-                         in
-                           if la = "secure" then sec := true
-                           else if la = "httponly" then httpOnly := true
-                           else ()
-                         end
-                     | SOME (k, v) =>
-                         let val lk = toLower k
-                         in
-                           if lk = "domain" then
-                             let
-                               val d0 = toLower v
-                               val d1 = if String.isPrefix "." d0 then String.extract (d0, 1, NONE) else d0
-                             in if d1 <> "" then dom := SOME d1 else () end
-                           else if lk = "path" then
-                             if String.isPrefix "/" v then path := SOME v else ()
-                           else if lk = "expires" then
-                             (case CalendarFormat.fromHttpDate v of SOME inst => exp := SOME inst | NONE => ())
-                           else if lk = "max-age" then
-                             (case Int.fromString v of SOME n => maxAge := SOME n | NONE => ())
-                           else if lk = "samesite" then
-                             (case toLower v of
-                                "strict" => ss := SOME Strict
-                              | "lax" => ss := SOME Lax
-                              | "none" => ss := SOME NoneSite
-                              | _ => ())
-                           else ()
-                         end
-                   end) attrs
-               in
-                 SOME {
-                   name = name, value = value, domain = !dom,
-                   hostOnly = not (isSome (!dom)), path = !path,
-                   expires = !exp, maxAge = !maxAge, secure = !sec,
-                   httpOnly = !httpOnly, sameSite = !ss
-                 }
-               end)
+    if String.size hdr > maxCookieBytes orelse hasCtl hdr then NONE
+    else
+      case String.fields (fn c => c = #";") hdr of
+        [] => NONE
+      | nvRaw :: attrs =>
+          (case splitEq nvRaw of
+             NONE => NONE
+           | SOME (name, value) =>
+               if not (HttpTypes.isValidFieldName name) orelse not (isValidCookieValue value) then NONE
+               else
+                 let
+                   val dom = ref (NONE : string option)
+                   val path = ref (NONE : string option)
+                   val exp = ref (NONE : DateTime.instant option)
+                   val maxAge = ref (NONE : int option)
+                   val sec = ref false
+                   val httpOnly = ref false
+                   val ss = ref (NONE : same_site option)
+                   val () = List.app (fn aRaw =>
+                     let val a = trim aRaw
+                     in
+                       case splitEq a of
+                         NONE =>
+                           let val la = toLower a
+                           in
+                             if la = "secure" then sec := true
+                             else if la = "httponly" then httpOnly := true
+                             else ()
+                           end
+                       | SOME (k, v) =>
+                           let val lk = toLower k
+                           in
+                             if lk = "domain" then
+                               let
+                                 val d0 = toLower v
+                                 val d1 = if String.isPrefix "." d0 then String.extract (d0, 1, NONE) else d0
+                               in if d1 <> "" then dom := SOME d1 else () end
+                             else if lk = "path" then
+                               if isValidCookiePath v then path := SOME v else ()
+                             else if lk = "expires" then
+                               (case CalendarFormat.fromHttpDate v of SOME inst => exp := SOME inst | NONE => ())
+                             else if lk = "max-age" then
+                               (case parseStrictMaxAge v of SOME n => maxAge := SOME n | NONE => ())
+                             else if lk = "samesite" then
+                               (case toLower v of
+                                  "strict" => ss := SOME Strict
+                                | "lax" => ss := SOME Lax
+                                | "none" => ss := SOME NoneSite
+                                | _ => ())
+                             else ()
+                           end
+                     end) attrs
+                 in
+                   SOME {
+                     name = name, value = value, domain = !dom,
+                     hostOnly = not (isSome (!dom)), path = !path,
+                     expires = !exp, maxAge = !maxAge, secure = !sec,
+                     httpOnly = !httpOnly, sameSite = !ss
+                   }
+                 end)
 
   fun formatSetCookie (c : cookie) : string =
     let
+      val () =
+        if not (HttpTypes.isValidFieldName (#name c)) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-COOKIE-NAME", "invalid cookie name: " ^ #name c)
+        else if not (isValidCookieValue (#value c)) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-COOKIE-VAL", "invalid cookie value")
+        else ()
+      val () =
+        case #domain c of
+          SOME d =>
+            if not (isValidCookieDomain d) then
+              HttpError.fail (HttpError.InvalidHeader, "HTTP-COOKIE-DOM", "invalid cookie Domain attribute: " ^ d)
+            else ()
+        | NONE => ()
+      val () =
+        case #path c of
+          SOME p =>
+            if not (isValidCookiePath p) then
+              HttpError.fail (HttpError.InvalidHeader, "HTTP-COOKIE-PATH", "invalid cookie Path attribute: " ^ p)
+            else ()
+        | NONE => ()
       val parts = ref [#name c ^ "=" ^ #value c]
       fun add s = parts := s :: !parts
       val () = case #domain c of SOME d => add ("Domain=" ^ d) | NONE => ()
@@ -129,13 +199,24 @@ struct
     in String.concatWith "; " (List.rev (!parts)) end
 
   fun parseCookieHeader (hdr : string) : (string * string) list =
-    List.mapPartial (fn part =>
-      case splitEq part of
-        SOME (k, v) => if k = "" then NONE else SOME (k, v)
-      | NONE => NONE) (String.fields (fn c => c = #";") hdr)
+    if hasCtl hdr then []
+    else
+      List.mapPartial (fn part =>
+        case splitEq part of
+          SOME (k, v) =>
+            if HttpTypes.isValidFieldName k andalso isValidCookieValue v then SOME (k, v)
+            else NONE
+        | NONE => NONE) (String.fields (fn c => c = #";") hdr)
 
   fun formatCookieHeader (pairs : (string * string) list) : string =
-    String.concatWith "; " (List.map (fn (k, v) => k ^ "=" ^ v) pairs)
+    let
+      val () = List.app (fn (k, v) =>
+        if not (HttpTypes.isValidFieldName k) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-COOKIE-NAME", "invalid cookie name: " ^ k)
+        else if not (isValidCookieValue v) then
+          HttpError.fail (HttpError.InvalidHeader, "HTTP-COOKIE-VAL", "invalid cookie value")
+        else ()) pairs
+    in String.concatWith "; " (List.map (fn (k, v) => k ^ "=" ^ v) pairs) end
 
   fun newJar () : jar = ref []
 
@@ -167,6 +248,7 @@ struct
     let val lh = toLower host val ld = toLower dom
     in
       if hostOnly then lh = ld
+      else if not (isValidCookieDomain ld) then false
       else if isSome (IpAddr.fromString lh) orelse isSome (IpAddr.fromString ld) then false
       else if isPublicSuffix ld then false
       else lh = ld orelse String.isSuffix ("." ^ ld) lh
@@ -205,6 +287,11 @@ struct
     | SOME {host = Uri.IPv6 h, ...} => SOME (toLower h)
     | SOME {host = Uri.IPvFuture h, ...} => SOME (toLower h)
 
+  fun dropLast (xs : 'a list) : 'a list =
+    case List.rev xs of
+      [] => []
+    | _ :: rest => List.rev rest
+
   fun store (j : jar, {requestUrl, now, setCookieHeaders}) : unit =
     case (SOME (Uri.parse (Uri.Rfc3986, requestUrl)) handle _ => NONE) of
       NONE => ()
@@ -214,6 +301,10 @@ struct
          | SOME reqHostL =>
              let
                val comp = Uri.components u
+               val isSecureOrigin =
+                 case #scheme comp of
+                   SOME s => let val ls = toLower s in ls = "https" orelse ls = "wss" end
+                 | NONE => false
                val reqPath = let val p = #path comp in if p = "" then "/" else p end
              in
                List.app (fn hdr =>
@@ -221,11 +312,35 @@ struct
                    NONE => ()
                  | SOME ck =>
                      let
-                       val (effDom, hostOnly, allowed) =
+                       val (effDom, hostOnly, domAllowed) =
                          case #domain ck of
                            NONE => (reqHostL, true, true)
                          | SOME d => (d, false, domainMatches (reqHostL, d, false))
                        val effPath = Option.getOpt (#path ck, defaultPath reqPath)
+                       val lname = toLower (#name ck)
+                       (* RFC 6265bis: __Secure- and __Host- prefixes, Secure-from-HTTP, SameSite=None+Secure *)
+                       val secureAttrOk = (not (#secure ck)) orelse isSecureOrigin
+                       val sameSiteOk = (#sameSite ck <> SOME NoneSite) orelse #secure ck
+                       val securePrefixOk =
+                         (not (String.isPrefix "__secure-" lname))
+                         orelse (isSecureOrigin andalso #secure ck)
+                       val hostPrefixOk =
+                         (not (String.isPrefix "__host-" lname))
+                         orelse (isSecureOrigin andalso #secure ck andalso not (isSome (#domain ck)) andalso #path ck = SOME "/")
+                       (* RFC 6265bis "Leave Secure Cookies Alone": non-secure origin cannot overwrite/shadow Secure cookie *)
+                       val blocksExistingSecure =
+                         (not isSecureOrigin)
+                         andalso List.exists (fn st =>
+                           not (isExpired (#expiry st, now))
+                           andalso #secure (#cookie st)
+                           andalso #name (#cookie st) = #name ck
+                           andalso (domainMatches (reqHostL, #domain st, #hostOnly st)
+                                    orelse domainMatches (#domain st, effDom, hostOnly))
+                           andalso (pathMatches (effPath, #path st) orelse pathMatches (#path st, effPath))) (!j)
+                       val allowed =
+                         domAllowed andalso secureAttrOk andalso sameSiteOk
+                         andalso securePrefixOk andalso hostPrefixOk
+                         andalso not blocksExistingSecure
                        val expiry =
                          case #maxAge ck of
                            SOME sec =>
@@ -240,10 +355,18 @@ struct
                          in
                            if isExpired (expiry, now) then j := without
                            else
-                             j := {
-                               cookie = ck, domain = effDom, hostOnly = hostOnly,
-                               path = effPath, expiry = expiry
-                             } :: without
+                             let
+                               val live =
+                                 if length without >= maxJarCookies then
+                                   let val pruned = List.filter (fn st => not (isExpired (#expiry st, now))) without
+                                   in if length pruned >= maxJarCookies then dropLast pruned else pruned end
+                                 else without
+                             in
+                               j := {
+                                 cookie = ck, domain = effDom, hostOnly = hostOnly,
+                                 path = effPath, expiry = expiry
+                               } :: live
+                             end
                          end
                      end) setCookieHeaders
              end)
@@ -266,8 +389,14 @@ struct
                  not (isExpired (#expiry st, now))
                  andalso (not (#secure (#cookie st)) orelse isSecure)
                  andalso domainMatches (host, #domain st, #hostOnly st)
-                 andalso pathMatches (reqPath, #path st)) (!j)
-             in List.map (fn st => (#name (#cookie st), #value (#cookie st))) (List.rev matched) end)
+                 andalso pathMatches (reqPath, #path st)) (List.rev (!j))
+               (* RFC 6265 section 5.4: longer cookie paths come first *)
+               fun insertByPathLen (x : stored, []) = [x]
+                 | insertByPathLen (x : stored, y :: ys) =
+                     if String.size (#path x) > String.size (#path y) then x :: y :: ys
+                     else y :: insertByPathLen (x, ys)
+               val sorted = List.foldl insertByPathLen [] matched
+             in List.map (fn st => (#name (#cookie st), #value (#cookie st))) sorted end)
 
   fun allCookies (j : jar) : cookie list = List.map #cookie (!j)
 end

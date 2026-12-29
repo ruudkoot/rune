@@ -169,7 +169,60 @@ struct
         fn () => ignore (Icc.toPcsXyz (srgb, Icc.Perceptual) (Vector.fromList [0.5, 0.5])),
         Icc.IncompatibleSpaces);
       expectRaisesCode ("applyRgb on RGB->Gray transform -> IncompatibleSpaces",
-        fn () => ignore (Icc.applyRgb srgbToGray (0.5, 0.5, 0.5)), Icc.IncompatibleSpaces)
+        fn () => ignore (Icc.applyRgb srgbToGray (0.5, 0.5, 0.5)), Icc.IncompatibleSpaces);
+      (* Security: mft1 with >16 channels (e.g. 255ch grid=1 DoS bomb) rejected cleanly *)
+      let
+        val mft1Bomb = Word8Vector.concat [
+          enc4 "mft1", zeros 4,
+          Word8Vector.fromList [0w17, 0w3, 0w1, 0w0],
+          zeros 36,
+          zeros (17 * 256 + 3 + 3 * 256)
+        ]
+        val pBomb = Icc.parse (makeRawProfile (4, "prtr", "TEST", "XYZ ",
+                                               [("A2B0", 144, Word8Vector.length mft1Bomb)],
+                                               mft1Bomb))
+        (* mAB with inC=1, outC=3, offClut=0 would crash with Subscript if unvalidated *)
+        val idCurv = Word8Vector.concat [enc4 "curv", zeros 4, be32 0]
+        val mabNoClutMismatch = Word8Vector.concat [
+          enc4 "mAB ", zeros 4,
+          Word8Vector.fromList [0w1, 0w3, 0w0, 0w0],
+          be32 32, be32 0, be32 0, be32 0, be32 0,
+          idCurv, idCurv, idCurv
+        ]
+        val pNoClut = Icc.parse (makeRawProfile (4, "prtr", "GRAY", "XYZ ",
+                                                 [("A2B0", 144, Word8Vector.length mabNoClutMismatch)],
+                                                 mabNoClutMismatch))
+        (* mAB with sub-element offset < 32 (overlapping header) *)
+        val mabBadOff = Word8Vector.concat [
+          enc4 "mAB ", zeros 4,
+          Word8Vector.fromList [0w3, 0w3, 0w0, 0w0],
+          be32 16, be32 0, be32 0, be32 0, be32 0,
+          idCurv, idCurv, idCurv
+        ]
+        val pBadOff = Icc.parse (makeRawProfile (4, "prtr", "RGB ", "XYZ ",
+                                                 [("A2B0", 144, Word8Vector.length mabBadOff)],
+                                                 mabBadOff))
+        (* mBA with 3x3+3 matrix when inC <> 3 (DeviceLink 4->4) *)
+        val mbaBadMat = Word8Vector.concat [
+          enc4 "mBA ", zeros 4,
+          Word8Vector.fromList [0w4, 0w4, 0w0, 0w0],
+          be32 32, be32 80, be32 0, be32 0, be32 0,
+          idCurv, idCurv, idCurv, idCurv,
+          zeros 48
+        ]
+        val pBadMat = Icc.parse (makeRawProfile (4, "link", "CMYK", "CMYK",
+                                                 [("A2B0", 144, Word8Vector.length mbaBadMat)],
+                                                 mbaBadMat))
+      in
+        expectRaisesCode ("mft1 with >16 channels -> UnsupportedTag",
+          fn () => ignore (Icc.toPcsXyz (pBomb, Icc.Perceptual)), Icc.UnsupportedTag);
+        expectRaisesCode ("mAB with offClut=0 and inC<>outC -> TruncatedData",
+          fn () => ignore (Icc.toPcsXyz (pNoClut, Icc.Perceptual)), Icc.TruncatedData);
+        expectRaisesCode ("mAB with sub-element offset < 32 -> TruncatedData",
+          fn () => ignore (Icc.toPcsXyz (pBadOff, Icc.Perceptual)), Icc.TruncatedData);
+        expectRaisesCode ("mBA with matrix and inC<>3 -> TruncatedData",
+          fn () => ignore (Icc.createDeviceLinkTransform pBadMat), Icc.TruncatedData)
+      end
     end
 
   val tests =

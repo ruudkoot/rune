@@ -794,6 +794,268 @@ struct
              checkNullDel 0.1 andalso checkNullDel 1.5)
     end
 
+  fun testAuditStorageHruRegressions () =
+    let
+      (* 1. HRU Cardenas estimator accuracy, speedup, huge 100-dim lattice, and Int.maxInt budget *)
+      val planExact = CubeStore.adviseHru {
+        dims = [("Date", [2, 8, 24]), ("Geo", [3, 15, 100]), ("Prod", [4, 20])],
+        baseFactRows = 10000,
+        bytesPerCell = 24,
+        budgetBytes = 4096,
+        maxCuboids = 4,
+        workload = SOME [[("Date", 1), ("Geo", 1)], [("Date", 2)]]
+      }
+      val coversW1 = List.exists (fn c => CubeStore.covers (c, [("Date", 1), ("Geo", 1)])) (#selected planExact)
+      val coversW2 = List.exists (fn c => CubeStore.covers (c, [("Date", 2)])) (#selected planExact)
+
+      val hugeDims = List.tabulate (100, fn i => ("D" ^ Int.toString i, [10, 1000]))
+      val maxBudget = Option.getOpt (Int.maxInt, 1000000000)
+      val planHuge = CubeStore.adviseHru {
+        dims = hugeDims,
+        baseFactRows = 50000,
+        bytesPerCell = 24,
+        budgetBytes = maxBudget,
+        maxCuboids = 3,
+        workload = SOME [[("D0", 1)], [("D1", 1), ("D2", 1)]]
+      }
+
+      (* 2. Case-insensitive CubeStore.covers & findExact & DenseTile probe Int.minInt overflow guard *)
+      val cD1 = RelCol.int "d1"
+      val cM = RelCol.real "m"
+      val tinySrc = Rel.fromColumns [
+        RelCol.fromList cD1 [1, 2],
+        RelCol.fromList cM [10.0, 20.0]
+      ]
+      val measM = [CubeSchema.measure {name = "m", sourceCol = "m", aggKind = CubeSchema.AggSum}]
+      val stCase = CubeStore.materializeCuboid {
+        measureGroup = "MG", id = [("Region", 1)],
+        dimKeyCols = [("region", cD1)], measures = measM,
+        source = tinySrc, denseThreshold = 0.0
+      } (CubeStore.empty 100000)
+      val foundCase = CubeStore.findExact (stCase, "mg", [("region", 1)])
+      val probeMinOk =
+        case (foundCase, Int.minInt) of
+          (SOME c, SOME mn) => CubeVal.isEmpty (CubeStore.probe (c, [mn], "m"))
+        | (SOME _, NONE) => true
+        | _ => false
+
+      (* 3. Multi-hierarchy dimension: non-default hierarchy in ModeHolap/ModeMolap must not collide with default hierarchy cuboid *)
+      val cId = RelCol.int "geo_id"
+      val cReg = RelCol.string "reg"
+      val cZone = RelCol.string "zone"
+      val mhTbl = Rel.fromColumns [
+        RelCol.fromList cId   [1, 2, 3],
+        RelCol.fromList cReg  ["North", "North", "South"],
+        RelCol.fromList cZone ["Z2",    "Z1",    "Z1"]
+      ]
+      val hByReg = CubeDim.buildBalanced {
+        dimName = "Geo", hierName = "ByReg", hasAll = true, allCaption = "All",
+        levels = [
+          {name = "Reg", keyCol = RelCol.any cReg, nameCol = NONE, orderByCol = NONE,
+           propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false},
+          {name = "Leaf", keyCol = RelCol.any cId, nameCol = NONE, orderByCol = NONE,
+           propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false}
+        ],
+        table = mhTbl
+      }
+      val hByZone = CubeDim.buildBalanced {
+        dimName = "Geo", hierName = "ByZone", hasAll = true, allCaption = "All",
+        levels = [
+          {name = "Zone", keyCol = RelCol.any cZone, nameCol = NONE, orderByCol = NONE,
+           propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false},
+          {name = "Leaf", keyCol = RelCol.any cId, nameCol = NONE, orderByCol = NONE,
+           propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false}
+        ],
+        table = mhTbl
+      }
+      val mhDim = CubeDim.makeDimension {
+        name = "Geo", keyCol = RelCol.any cId, hierarchies = [hByReg, hByZone], sourceTable = SOME mhTbl
+      }
+      val mhFact = Rel.fromColumns [
+        RelCol.fromList cId [1, 2, 3],
+        RelCol.fromList (RelCol.real "sales") [10.0, 20.0, 100.0]
+      ]
+      val mhSchema = CubeSchema.starCube {
+        name = "MhCube", factTable = "f",
+        dims = [CubeSchema.dimUsage {roleName = "Geo", dimName = "Geo", factKeyCol = "geo_id", dimKeyCol = "geo_id"}],
+        measures = [CubeSchema.measure {name = "Sales", sourceCol = "sales", aggKind = CubeSchema.AggSum}]
+      }
+      val mhCube =
+        Cube.materializeCuboids ("MhCube", [[("Geo", 1)], [("Geo", 2)]])
+          (Cube.buildWithOptions {
+            mode = CubeStore.ModeHolap, dialect = CubeSchema.DialectSsas, limits = CubeVal.defaultLimits,
+            autoAdviseCuboids = false, maxAutoCuboids = 4, denseThreshold = 0.0
+          } {schema = mhSchema, dimensions = [mhDim], facts = [("MhCube", Cube.FactRel mhFact)]})
+      (* In ByZone: Z1 = ids {2,3} = 120.0, Z2 = id {1} = 10.0.
+         In ByReg: North = ids {1,2} = 30.0, South = id {3} = 100.0. *)
+      val csMhZone =
+        assertTriModeEqual ("multi-hierarchy non-default ByZone", mhCube,
+          "SELECT {[Measures].[Sales]} ON COLUMNS, {[Geo].[ByZone].[Z1], [Geo].[ByZone].[Z2]} ON ROWS FROM [MhCube]")
+
+      (* 4. SQLite TEXT decimal PrecRational exactness ("0.1" + "0.2" = 3/10, "1.25e-2" = 1/80) *)
+      val dbDec = Sqlite.openMemory ()
+      val () = Sqlite.exec (dbDec, "CREATE TABLE fd (k INTEGER, amt TEXT); INSERT INTO fd VALUES (1, '0.1'), (1, '0.2'), (2, '1.25e-2');")
+      val cK = RelCol.int "k"
+      val kTbl = Rel.fromColumns [RelCol.fromList cK [1, 2]]
+      val hK = CubeDim.buildBalanced {
+        dimName = "K", hierName = "K", hasAll = true, allCaption = "All",
+        levels = [{name = "K", keyCol = RelCol.any cK, nameCol = NONE, orderByCol = NONE,
+                   propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false}],
+        table = kTbl
+      }
+      val dK = CubeDim.makeDimension {name = "K", keyCol = RelCol.any cK, hierarchies = [hK], sourceTable = SOME kTbl}
+      val decSchema = CubeSchema.starCube {
+        name = "DecSql", factTable = "fd",
+        dims = [CubeSchema.dimUsage {roleName = "K", dimName = "K", factKeyCol = "k", dimKeyCol = "k"}],
+        measures = [CubeSchema.rationalMeasure {name = "Amt", sourceCol = "amt", aggKind = CubeSchema.AggSum}]
+      }
+      val cDec = Cube.buildWithOptions {
+        mode = CubeStore.ModeRolap, dialect = CubeSchema.DialectSsas, limits = CubeVal.defaultLimits,
+        autoAdviseCuboids = false, maxAutoCuboids = 2, denseThreshold = 0.25
+      } {schema = decSchema, dimensions = [dK],
+         facts = [("DecSql", Cube.FactSqlite {db = dbDec, table = "fd", cols = [RelCol.any cK, RelCol.any (RelCol.string "amt")]})]}
+      val csDec = Cube.executeMdx cDec "SELECT {[Measures].[Amt]} ON COLUMNS, {[K].[K].&[1], [K].[K].&[2]} ON ROWS FROM [DecSql]"
+      val () = Sqlite.close dbDec
+
+      (* 5. Parent-child OpMul/OpDiv skips empty child rather than wiping out parent total *)
+      val cPar = RelCol.int "par"
+      val cNm = RelCol.string "nm"
+      val cOp = RelCol.string "op"
+      val pcTbl = Rel.fromColumns [
+        RelCol.fromList cK [1, 2, 3],
+        RelCol.fromOptList cPar [NONE, SOME 1, SOME 1],
+        RelCol.fromList cNm ["Root", "Base", "EmptyMul"],
+        RelCol.fromList cOp ["+", "+", "*"]
+      ]
+      val hPc = CubeDim.buildParentChild {
+        dimName = "PC", hierName = "PC", hasAll = false, allCaption = "All",
+        keyCol = RelCol.any cK, parentCol = RelCol.any cPar,
+        nameCol = SOME (RelCol.any cNm), unaryOpCol = SOME cOp, weightCol = NONE,
+        propCols = [], maxDepth = 5, table = pcTbl
+      }
+      val dPc = CubeDim.makeDimension {name = "PC", keyCol = RelCol.any cK, hierarchies = [hPc], sourceTable = SOME pcTbl}
+      val pcFact = Rel.fromColumns [RelCol.fromList cK [2], RelCol.fromList (RelCol.real "v") [42.0]]
+      val pcSchema = CubeSchema.starCube {
+        name = "PcMulEmpty", factTable = "f",
+        dims = [CubeSchema.dimUsage {roleName = "PC", dimName = "PC", factKeyCol = "k", dimKeyCol = "k"}],
+        measures = [CubeSchema.measure {name = "V", sourceCol = "v", aggKind = CubeSchema.AggSum}]
+      }
+      val cPc = Cube.build {schema = pcSchema, dimensions = [dPc], facts = [("PcMulEmpty", Cube.FactRel pcFact)]}
+      val csPc = Cube.executeMdx cPc "SELECT {[Measures].[V]} ON COLUMNS, {[PC].[PC].[Root]} ON ROWS FROM [PcMulEmpty]"
+
+      (* 6. DenseTile applyDelta inserting NULL row for AggMin/AggMax into previously empty slot stays Empty *)
+      val cX = RelCol.int "x"
+      val cY = RelCol.int "y"
+      val cVal = RelCol.real "v"
+      val xTbl = Rel.fromColumns [RelCol.fromList cX [1, 2]]
+      val yTbl = Rel.fromColumns [RelCol.fromList cY [1, 2]]
+      val hX = CubeDim.buildBalanced {
+        dimName = "X", hierName = "X", hasAll = true, allCaption = "All",
+        levels = [{name = "X", keyCol = RelCol.any cX, nameCol = NONE, orderByCol = NONE,
+                   propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false}],
+        table = xTbl
+      }
+      val hY = CubeDim.buildBalanced {
+        dimName = "Y", hierName = "Y", hasAll = true, allCaption = "All",
+        levels = [{name = "Y", keyCol = RelCol.any cY, nameCol = NONE, orderByCol = NONE,
+                   propCols = [], timeRole = CubeDim.TimeNone, hideEmpty = false}],
+        table = yTbl
+      }
+      val dX = CubeDim.makeDimension {name = "X", keyCol = RelCol.any cX, hierarchies = [hX], sourceTable = SOME xTbl}
+      val dY = CubeDim.makeDimension {name = "Y", keyCol = RelCol.any cY, hierarchies = [hY], sourceTable = SOME yTbl}
+      (* Occupy (1,1), (1,2), (2,1) -> 75% dense -> DenseTile; (2,2) starts empty! *)
+      val mmFact0 = Rel.fromColumns [
+        RelCol.fromList cX [1, 1, 2],
+        RelCol.fromList cY [1, 2, 1],
+        RelCol.fromOptList cVal [SOME 5.0, SOME 7.0, SOME 9.0]
+      ]
+      val mmInsNull = Rel.fromColumns [
+        RelCol.fromList cX [2],
+        RelCol.fromList cY [2],
+        RelCol.fromOptList cVal [NONE]
+      ]
+      val mmEmpty = Rel.empty [RelCol.any cX, RelCol.any cY, RelCol.any cVal]
+      val mmSchema = CubeSchema.starCube {
+        name = "MinMaxNull", factTable = "f",
+        dims = [
+          CubeSchema.dimUsage {roleName = "X", dimName = "X", factKeyCol = "x", dimKeyCol = "x"},
+          CubeSchema.dimUsage {roleName = "Y", dimName = "Y", factKeyCol = "y", dimKeyCol = "y"}
+        ],
+        measures = [
+          CubeSchema.measure {name = "MinV", sourceCol = "v", aggKind = CubeSchema.AggMin},
+          CubeSchema.measure {name = "MaxV", sourceCol = "v", aggKind = CubeSchema.AggMax}
+        ]
+      }
+      val cMm0 = Cube.buildWithOptions {
+        mode = CubeStore.ModeMolap, dialect = CubeSchema.DialectSsas, limits = CubeVal.defaultLimits,
+        autoAdviseCuboids = false, maxAutoCuboids = 2, denseThreshold = 0.0
+      } {schema = mmSchema, dimensions = [dX, dY], facts = [("MinMaxNull", Cube.FactRel mmFact0)]}
+      val cMm1 = Cube.applyDelta {measureGroup = "MinMaxNull", insertions = mmInsNull, deletions = mmEmpty} cMm0
+      val csMm1 = Cube.executeMdx cMm1 "SELECT {[Measures].[MinV], [Measures].[MaxV]} ON COLUMNS FROM [MinMaxNull] WHERE ([X].[X].&[2], [Y].[Y].&[2])"
+      val csMmRef = Cube.executeMdx (Cube.refresh cMm1) "SELECT {[Measures].[MinV], [Measures].[MaxV]} ON COLUMNS FROM [MinMaxNull] WHERE ([X].[X].&[2], [Y].[Y].&[2])"
+
+      (* 7. Order-independent NaN in AggMin/AggMax across ROLAP = MOLAP = HOLAP *)
+      val nanV = 0.0 / 0.0
+      val nanFact1 = Rel.fromColumns [
+        RelCol.fromList cK [1, 1],
+        RelCol.fromList cVal [nanV, 5.0]
+      ]
+      val nanFact2 = Rel.fromColumns [
+        RelCol.fromList cK [1, 1],
+        RelCol.fromList cVal [5.0, nanV]
+      ]
+      val nanSchema = CubeSchema.starCube {
+        name = "NanMm", factTable = "f",
+        dims = [CubeSchema.dimUsage {roleName = "K", dimName = "K", factKeyCol = "k", dimKeyCol = "k"}],
+        measures = [
+          CubeSchema.measure {name = "MinV", sourceCol = "v", aggKind = CubeSchema.AggMin},
+          CubeSchema.measure {name = "MaxV", sourceCol = "v", aggKind = CubeSchema.AggMax}
+        ]
+      }
+      val cNan1 = Cube.build {schema = nanSchema, dimensions = [dK], facts = [("NanMm", Cube.FactRel nanFact1)]}
+      val cNan2 = Cube.build {schema = nanSchema, dimensions = [dK], facts = [("NanMm", Cube.FactRel nanFact2)]}
+      val qNan = "SELECT {[Measures].[MinV], [Measures].[MaxV]} ON COLUMNS FROM [NanMm] WHERE ([K].[K].&[1])"
+      val csNan1R = Cube.executeMdx (Cube.withMode CubeStore.ModeRolap cNan1) qNan
+      val csNan1M = Cube.executeMdx (Cube.withMode CubeStore.ModeMolap cNan1) qNan
+      val csNan2M = Cube.executeMdx (Cube.withMode CubeStore.ModeMolap cNan2) qNan
+    in
+      check ("HRU Cardenas advisor selects covering low-cardinality cuboids with high speedup and handles 100-dim lattice + Int.maxInt budget",
+             coversW1 andalso coversW2
+             andalso #estimatedBytes planExact <= 4096
+             andalso #estimatedSpeedup planExact > 50.0
+             andalso not (List.null (#selected planHuge))
+             andalso #estimatedSpeedup planHuge > 1.0);
+
+      check ("case-insensitive CubeStore.covers/findExact and DenseTile Int.minInt probe safety",
+             CubeStore.covers ([("Region", 2)], [("region", 1)])
+             andalso Option.isSome foundCase
+             andalso probeMinOk);
+
+      check ("multi-hierarchy non-default hierarchy ByZone matches across ROLAP/MOLAP/HOLAP without cuboid collision",
+             cellApprox (CellSet.valueAt (csMhZone, [0, 0]), 120.0)
+             andalso cellApprox (CellSet.valueAt (csMhZone, [0, 1]), 10.0));
+
+      check ("SQLite TEXT decimal PrecRational preserves exact 3/10 and 1/80 without binary64 drift",
+             CubeVal.equal (CellSet.valueAt (csDec, [0, 0]), CubeVal.VRational (rat (3, 10)))
+             andalso CubeVal.equal (CellSet.valueAt (csDec, [0, 1]), CubeVal.VRational (rat (1, 80))));
+
+      check ("Parent-child OpMul skips Empty child without wiping parent value",
+             cellApprox (CellSet.valueAt (csPc, [0, 0]), 42.0));
+
+      check ("DenseTile applyDelta inserting NULL for AggMin/AggMax into empty cell keeps cell Empty",
+             CubeVal.isEmpty (CellSet.valueAt (csMm1, [0]))
+             andalso CubeVal.isEmpty (CellSet.valueAt (csMm1, [1]))
+             andalso cellSetsEqual (csMm1, csMmRef));
+
+      check ("AggMin/AggMax NaN handling is order-independent and agrees between ROLAP and MOLAP",
+             cellApprox (CellSet.valueAt (csNan1R, [0]), 5.0)
+             andalso cellApprox (CellSet.valueAt (csNan1M, [0]), 5.0)
+             andalso cellApprox (CellSet.valueAt (csNan2M, [0]), 5.0)
+             andalso (case CellSet.valueAt (csNan1R, [1]) of CubeVal.VReal r => Real.isNan r | _ => false)
+             andalso (case CellSet.valueAt (csNan1M, [1]) of CubeVal.VReal r => Real.isNan r | _ => false)
+             andalso (case CellSet.valueAt (csNan2M, [1]) of CubeVal.VReal r => Real.isNan r | _ => false))
+    end
+
   val tests =
     Test.describe "cube/storage_hru"
       [Test.it "TriMode-star-snowflake-and-virtual" testTriModeStarSnowflakeAndVirtual,
@@ -801,7 +1063,8 @@ struct
        Test.it "TriMode-semi-additive-and-parent-child" testTriModeSemiAdditiveAndParentChild,
        Test.it "DenseTile-vs-SparseCsr-adviseHru-covers-and-budget" testDenseVsSparseHruCoversAndBudget,
        Test.it "BackendSource-pushdown-HAVING-and-applyDelta-RelIvm" testBackendSourceAndApplyDeltaIvm,
-       Test.it "Storage-edge-regressions" testStorageEdgeRegressions]
+       Test.it "Storage-edge-regressions" testStorageEdgeRegressions,
+       Test.it "Audit-HRU-MOLAP-ROLAP-regressions" testAuditStorageHruRegressions]
 end
 
 structure CubeStorageHruMain = Main (struct val name = "cube/storage_hru" val tests = CubeStorageHruTest.tests end)

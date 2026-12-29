@@ -396,27 +396,59 @@ struct
         else if String.sub (expPart, 0) = #"+" then "E" ^ String.extract (expPart, 1, NONE)
         else "E" ^ expPart
       val smlStr = mantFixed ^ expFixed
+      val parsed =
+        Real.fromString smlStr
+        handle Overflow =>
+          if String.size expPart > 0 andalso String.sub (expPart, 0) = #"-" then SOME 0.0
+          else SOME Real.posInf
     in
-      case Real.fromString smlStr of
+      case parsed of
         SOME r => if Real.isNan r then SqliteValue.Null else SqliteValue.Real r
       | NONE => errorAt (tok, "invalid real literal")
     end
 
+  fun isHexIntLexeme (s : string) : bool =
+    String.size s >= 2 andalso String.sub (s, 0) = #"0"
+    andalso (String.sub (s, 1) = #"x" orelse String.sub (s, 1) = #"X")
+
+  fun stripLeadingZerosDec (s : string) : string =
+    let
+      val n = String.size s
+      fun go i =
+        if i + 1 < n andalso String.sub (s, i) = #"0" then go (i + 1)
+        else if i = 0 then s
+        else String.extract (s, i, NONE)
+    in
+      go 0
+    end
+
   fun parseIntLexeme (tok : L.token, s : string) : SqliteValue.value =
-    if String.size s >= 2 andalso String.sub (s, 0) = #"0"
-       andalso (String.sub (s, 1) = #"x" orelse String.sub (s, 1) = #"X") then
+    if isHexIntLexeme s then
       SqliteValue.Int (parseHexInt64 (tok, s))
     else
-      case IntInf.fromString s of
-        SOME v =>
-          if v <= maxInt64Inf then SqliteValue.Int (Int64.fromLarge v)
-          else parseRealLexeme (tok, s)
-      | NONE => errorAt (tok, "invalid integer literal")
+      let val trimmed = stripLeadingZerosDec s
+      in
+        if String.size trimmed > 19 then
+          parseRealLexeme (tok, s)
+        else
+          case IntInf.fromString trimmed of
+            SOME v =>
+              if v <= maxInt64Inf then SqliteValue.Int (Int64.fromLarge v)
+              else parseRealLexeme (tok, s)
+          | NONE => errorAt (tok, "invalid integer literal")
+      end
 
   fun isNegInt64Min (s : string) : bool =
-    case IntInf.fromString s of
-      SOME v => v = IntInf.+ (maxInt64Inf, 1)
-    | NONE => false
+    if isHexIntLexeme s then false
+    else
+      let val trimmed = stripLeadingZerosDec s
+      in
+        if String.size trimmed <> 19 then false
+        else
+          case IntInf.fromString trimmed of
+            SOME v => v = IntInf.+ (maxInt64Inf, 1)
+          | NONE => false
+      end
 
   type parser_state =
     {src : string,
@@ -785,7 +817,14 @@ struct
            case curTok st of
              nt as {kind = L.TokInt s, ...} =>
                (advance st;
-                if isNegInt64Min s then ELiteral (SqliteValue.Int minInt64)
+                if isHexIntLexeme s then
+                  let val i = parseHexInt64 (nt, s)
+                  in
+                    if i < (0 : Int64.int) then
+                      errorAt (nt, "hexadecimal integer literal too big")
+                    else ELiteral (SqliteValue.Int (Int64.~ i))
+                  end
+                else if isNegInt64Min s then ELiteral (SqliteValue.Int minInt64)
                 else
                   case parseIntLexeme (nt, s) of
                     SqliteValue.Int i =>
@@ -927,7 +966,9 @@ struct
           | L.TokStar => (advance st; expectRParen st; (false, [], true))
           | _ =>
               let
-                val dist = eatKw (st, "DISTINCT")
+                val dist =
+                  if eatKw (st, "DISTINCT") then true
+                  else (ignore (eatKw (st, "ALL")); false)
                 val items = parseCommaList (st, fn s => parseExpr (s, d + 1))
                 val () = expectRParen st
               in
@@ -992,7 +1033,7 @@ struct
 
   and parseBetweenRhs (st : parser_state, d : int, lhs : expr, negated : bool) : expr =
     let
-      val low = parseExprPrec (st, d + 1, precCmp + 1)
+      val low = parseExprPrec (st, d + 1, precAnd + 1)
       val () = expectKw (st, "AND")
       val high = parseExprPrec (st, d + 1, precCmp + 1)
     in
@@ -1068,19 +1109,19 @@ struct
                 (checkDepth (st, dCur + 1);
                  advance st;
                  if eatKw (st, "NOT") then
-                   if eatKw (st, "NULL") then
-                     loop (dCur + 1, EIsNull {value = lhs, negated = true})
-                   else if eatKw (st, "DISTINCT") then
+                   if eatKw (st, "DISTINCT") then
                      (expectKw (st, "FROM");
                       let val rhs = parseExprPrec (st, dCur + 1, precCmp + 1)
                       in loop (dCur + 1, EBinary (OpIs, lhs, rhs))
                       end)
                    else
                      let val rhs = parseExprPrec (st, dCur + 1, precCmp + 1)
-                     in loop (dCur + 1, EBinary (OpIsNot, lhs, rhs))
+                     in
+                       case rhs of
+                         ELiteral SqliteValue.Null =>
+                           loop (dCur + 1, EIsNull {value = lhs, negated = true})
+                       | _ => loop (dCur + 1, EBinary (OpIsNot, lhs, rhs))
                      end
-                 else if eatKw (st, "NULL") then
-                   loop (dCur + 1, EIsNull {value = lhs, negated = false})
                  else if eatKw (st, "DISTINCT") then
                    (expectKw (st, "FROM");
                     let val rhs = parseExprPrec (st, dCur + 1, precCmp + 1)
@@ -1088,7 +1129,11 @@ struct
                     end)
                  else
                    let val rhs = parseExprPrec (st, dCur + 1, precCmp + 1)
-                   in loop (dCur + 1, EBinary (OpIs, lhs, rhs))
+                   in
+                     case rhs of
+                       ELiteral SqliteValue.Null =>
+                         loop (dCur + 1, EIsNull {value = lhs, negated = false})
+                     | _ => loop (dCur + 1, EBinary (OpIs, lhs, rhs))
                    end)
               else if u = "IN" andalso precCmp >= minPrec then
                 (checkDepth (st, dCur + 1);
@@ -1317,35 +1362,38 @@ struct
     end
 
   and parseWithClause (st : parser_state, d : int) : bool * cte list =
-    if not (eatKw (st, "WITH")) then (false, [])
-    else
-      let
-        val recursive = eatKw (st, "RECURSIVE")
-        fun parseCte s =
-          let
-            val name = parseIdent s
-            val cols =
-              if eatLParen s then
-                let val cs = parseIdentList s
-                in expectRParen s; SOME cs
-                end
-              else NONE
-            val () = expectKw (s, "AS")
-            val mat =
-              if eatKw (s, "NOT") then
-                (expectKw (s, "MATERIALIZED"); SOME false)
-              else if eatKw (s, "MATERIALIZED") then SOME true
-              else NONE
-            val () = expectLParen s
-            val query = parseSelectStmt (s, d + 1)
-            val () = expectRParen s
-          in
-            Cte {name = name, columns = cols, materialized = mat, query = query}
-          end
-        val ctes = parseCommaList (st, parseCte)
-      in
-        (recursive, ctes)
-      end
+    let val () = checkDepth (st, d)
+    in
+      if not (eatKw (st, "WITH")) then (false, [])
+      else
+        let
+          val recursive = eatKw (st, "RECURSIVE")
+          fun parseCte s =
+            let
+              val name = parseIdent s
+              val cols =
+                if eatLParen s then
+                  let val cs = parseIdentList s
+                  in expectRParen s; SOME cs
+                  end
+                else NONE
+              val () = expectKw (s, "AS")
+              val mat =
+                if eatKw (s, "NOT") then
+                  (expectKw (s, "MATERIALIZED"); SOME false)
+                else if eatKw (s, "MATERIALIZED") then SOME true
+                else NONE
+              val () = expectLParen s
+              val query = parseSelectStmt (s, d + 1)
+              val () = expectRParen s
+            in
+              Cte {name = name, columns = cols, materialized = mat, query = query}
+            end
+          val ctes = parseCommaList (st, parseCte)
+        in
+          (recursive, ctes)
+        end
+    end
 
   and parseOrderByOpt (st : parser_state, d : int) : order_term list =
     if eatKw (st, "ORDER") then
@@ -1640,7 +1688,14 @@ struct
              case curTok st of
                numTok as {kind = L.TokInt s, ...} =>
                  (advance st;
-                  if isNegInt64Min s then ELiteral (SqliteValue.Int minInt64)
+                  if isHexIntLexeme s then
+                    let val i = parseHexInt64 (numTok, s)
+                    in
+                      if i < (0 : Int64.int) then
+                        errorAt (numTok, "hexadecimal integer literal too big")
+                      else ELiteral (SqliteValue.Int (Int64.~ i))
+                    end
+                  else if isNegInt64Min s then ELiteral (SqliteValue.Int minInt64)
                   else
                     case parseIntLexeme (numTok, s) of
                       SqliteValue.Int i =>
@@ -1895,14 +1950,24 @@ struct
                   end
               val (columns, constraints) = loopDefs ([], [])
               val () = expectRParen st
-              fun loopOptions (wr, str) =
+              fun parseOneOption (wr, str) =
                 if eatKw (st, "WITHOUT") then
-                  (expectKw (st, "ROWID");
-                   ignore (eatComma st);
-                   loopOptions (true, str))
+                  (expectKw (st, "ROWID"); (true, str))
                 else if eatKw (st, "STRICT") then
-                  (ignore (eatComma st);
-                   loopOptions (wr, true))
+                  (wr, true)
+                else
+                  errorHere (st, "expected WITHOUT ROWID or STRICT table option")
+              fun loopOptions (wr, str) =
+                if isKw (st, "WITHOUT") orelse isKw (st, "STRICT") then
+                  let
+                    val (wr1, str1) = parseOneOption (wr, str)
+                    fun loopMore (w, s) =
+                      let val (w', s') = parseOneOption (w, s)
+                      in if eatComma st then loopMore (w', s') else (w', s')
+                      end
+                  in
+                    if eatComma st then loopMore (wr1, str1) else (wr1, str1)
+                  end
                 else (wr, str)
               val (withoutRowid, strict) = loopOptions (false, false)
             in
@@ -1914,6 +1979,7 @@ struct
         end
       else if eatKw (st, "INDEX") orelse (isKw (st, "UNIQUE") andalso isKwAt (st, 1, "INDEX")) then
         let
+          val () = if temp then errorHere (st, "INDEX cannot be TEMPORARY") else ()
           val unique = eatKw (st, "UNIQUE")
           val () = if unique then expectKw (st, "INDEX") else ()
           val ifNotExists = parseIfNotExists st
@@ -2034,7 +2100,14 @@ struct
            case curTok st of
              nt as {kind = L.TokInt s, ...} =>
                (advance st;
-                if isNegInt64Min s then PragmaLiteral (SqliteValue.Int minInt64)
+                if isHexIntLexeme s then
+                  let val i = parseHexInt64 (nt, s)
+                  in
+                    if i < (0 : Int64.int) then
+                      errorAt (nt, "hexadecimal integer literal too big")
+                    else PragmaLiteral (SqliteValue.Int (Int64.~ i))
+                  end
+                else if isNegInt64Min s then PragmaLiteral (SqliteValue.Int minInt64)
                 else PragmaLiteral (SqliteValue.negate (parseIntLexeme (nt, s))))
            | nt as {kind = L.TokReal s, ...} =>
                (advance st; PragmaLiteral (SqliteValue.negate (parseRealLexeme (nt, s))))
@@ -2055,7 +2128,9 @@ struct
       | _ => errorHere (st, "expected PRAGMA value")
     end
 
-  and parseStmt (st : parser_state) : stmt =
+  and parseStmtDepth (st : parser_state, d : int) : stmt =
+    let val () = checkDepth (st, d)
+    in
     if isKw (st, "WITH") then
       let val (recursive, ctes) = parseWithClause (st, 0)
       in
@@ -2189,12 +2264,16 @@ struct
         val qp =
           if eatKw (st, "QUERY") then (expectKw (st, "PLAN"); true)
           else false
-        val inner = parseStmt st
+        val inner = parseStmtDepth (st, d + 1)
       in
         SExplain {queryPlan = qp, stmt = inner}
       end
     else
       errorHere (st, "unexpected token at start of SQL statement")
+    end
+
+  and parseStmt (st : parser_state) : stmt =
+    parseStmtDepth (st, 0)
 
   fun tokenizeOrRaise (sql : string) : L.token list =
     L.tokenize sql

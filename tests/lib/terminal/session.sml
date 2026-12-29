@@ -174,6 +174,10 @@ struct
       val () = MarkDev.S.mark (s, "D;0")
       val wOn = !MarkDev.Device.written
       val () = MarkDev.Device.written := ""
+      val () = MarkDev.S.setMarking (s, true)
+      val () = MarkDev.S.mark (s, "A\027\\injected\007\156")
+      val wSanitized = !MarkDev.Device.written
+      val () = MarkDev.Device.written := ""
       val () = MarkDev.S.setMarking (s, false)
       val () = MarkDev.S.mark (s, "D;1")
       val wOff = !MarkDev.Device.written
@@ -182,6 +186,7 @@ struct
       check ("unavailable device disables marking", not (MarkUnavail.S.marking sUnavail));
       check ("auto-detection matches terminal environment", autoMarking = expectAuto);
       check ("OSC 133 marks formatted accurately", wOn = "\027]133;A\027\\\027]133;C\027\\\027]133;D;0\027\\");
+      check ("OSC 133 strips control bytes to block escape injection", wSanitized = "\027]133;A\\injected\027\\");
       check ("disabled marking writes nothing", not (MarkDev.S.marking s) andalso wOff = "")
     end
 

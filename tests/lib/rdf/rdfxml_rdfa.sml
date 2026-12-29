@@ -69,10 +69,63 @@ struct
              andalso RdfGraph.contains (g, {s = alice, p = RdfTerm.Iri "https://schema.org/knows", obj = RdfTerm.Iri "http://example.org/bob"}))
     end
 
+  fun testXmlAndRdfaHardening () =
+    let
+      (* XXE external entity blocked *)
+      val xxeDoc =
+        "<!DOCTYPE rdf:RDF [ <!ENTITY xxe SYSTEM \"file:///etc/passwd\"> ]>"
+        ^ "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:ex=\"http://ex/\">"
+        ^ "<rdf:Description rdf:about=\"http://ex/s\"><ex:p>&xxe;</ex:p></rdf:Description></rdf:RDF>"
+      val xxeBlocked =
+        (ignore (RdfXml.parse RdfXml.defaultParseOptions xxeDoc); false)
+        handle RdfError.Error _ => true
+
+      (* Deeply nested RDF/XML hits strict maxNestingDepth *)
+      val deepXml =
+        "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:ex=\"http://ex/\">"
+        ^ String.concat (List.tabulate (45, fn _ => "<rdf:Description><ex:p>"))
+        ^ "<rdf:Description rdf:about=\"http://ex/leaf\"/>"
+        ^ String.concat (List.tabulate (45, fn _ => "</ex:p></rdf:Description>"))
+        ^ "</rdf:RDF>"
+      val deepXmlLimited =
+        (ignore (RdfXml.parse {baseIri = NONE, profile = RdfTerm.Rdf1_2, limits = RdfLimits.strict} deepXml); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+
+      (* Invalid attribute combo: rdf:datatype + rdf:resource rejected *)
+      val badCombo =
+        (ignore (RdfXml.parse RdfXml.defaultParseOptions
+          "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:ex=\"http://ex/\"><rdf:Description rdf:about=\"http://ex/s\"><ex:p rdf:resource=\"http://ex/o\" rdf:datatype=\"http://ex/dt\"/></rdf:Description></rdf:RDF>"); false)
+        handle RdfError.Error _ => true
+
+      (* Non-NCName blank nodes roundtrip cleanly through RdfXml.toString *)
+      val weirdBnG = RdfGraph.fromTriples [
+        {s = RdfTerm.Blank "0", p = RdfTerm.Iri "http://ex/p", obj = RdfTerm.Blank "a:b"},
+        {s = RdfTerm.Blank "a:b", p = RdfTerm.Iri "http://ex/q", obj = RdfTerm.stringLit "ok"}
+      ]
+      val weirdRt = RdfXml.parse RdfXml.defaultParseOptions (RdfXml.toString RdfXml.defaultWriteOptions weirdBnG)
+
+      (* RDFa strict nesting depth limit *)
+      val deepRdfa =
+        String.concat (List.tabulate (45, fn _ => "<div>"))
+        ^ "x"
+        ^ String.concat (List.tabulate (45, fn _ => "</div>"))
+      val deepRdfaLimited =
+        (ignore (RdfRdfa.extractString {baseIri = "http://ex/", defaultVocab = NONE, limits = RdfLimits.strict} deepRdfa); false)
+        handle RdfError.Error {kind = RdfError.LimitExceeded, ...} => true | _ => false
+    in
+      check ("RDF/XML blocks XXE, enforces strict maxNestingDepth, and rejects invalid attribute combos",
+             xxeBlocked andalso deepXmlLimited andalso badCombo);
+      check ("RDF/XML serializer sanitizes non-NCName blank node IDs for lossless roundtrip",
+             RdfCanon.graphIsomorphic (weirdBnG, weirdRt));
+      check ("RDFa enforces strict maxNestingDepth",
+             deepRdfaLimited)
+    end
+
   val tests =
     Test.describe "rdf/rdfxml_rdfa"
       [Test.it "rdfxml-full-features" testRdfXmlFullFeatures,
-       Test.it "rdfa-core" testRdfa]
+       Test.it "rdfa-core" testRdfa,
+       Test.it "xml-and-rdfa-hardening" testXmlAndRdfaHardening]
 end
 
 structure RdfXmlRdfaMain = Main (struct val name = "rdf/rdfxml_rdfa" val tests = RdfXmlRdfaTests.tests end)

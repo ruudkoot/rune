@@ -149,6 +149,7 @@ struct
         else
           (ByteBuf.pushByte (buf, st);
            runRef := (if isChan then SOME st else NONE))
+      fun pushData7 (x : int) = ByteBuf.pushIntByte (buf, Int.max (0, Int.min (127, x)))
     in
       case msg of
         M.ChannelMsg cm =>
@@ -156,15 +157,15 @@ struct
           in
             pushStatus (st, true);
             case cm of
-              M.NoteOff {key, velocity, ...} => (ByteBuf.pushIntByte (buf, key); ByteBuf.pushIntByte (buf, velocity))
-            | M.NoteOn {key, velocity, ...} => (ByteBuf.pushIntByte (buf, key); ByteBuf.pushIntByte (buf, velocity))
-            | M.PolyPressure {key, pressure, ...} => (ByteBuf.pushIntByte (buf, key); ByteBuf.pushIntByte (buf, pressure))
-            | M.ControlChange {controller, value, ...} => (ByteBuf.pushIntByte (buf, controller); ByteBuf.pushIntByte (buf, value))
-            | M.ProgramChange {program, ...} => ByteBuf.pushIntByte (buf, program)
-            | M.ChannelPressure {pressure, ...} => ByteBuf.pushIntByte (buf, pressure)
+              M.NoteOff {key, velocity, ...} => (pushData7 key; pushData7 velocity)
+            | M.NoteOn {key, velocity, ...} => (pushData7 key; pushData7 velocity)
+            | M.PolyPressure {key, pressure, ...} => (pushData7 key; pushData7 pressure)
+            | M.ControlChange {controller, value, ...} => (pushData7 controller; pushData7 value)
+            | M.ProgramChange {program, ...} => pushData7 program
+            | M.ChannelPressure {pressure, ...} => pushData7 pressure
             | M.PitchBend {value, ...} =>
                 let val {msb, lsb} = M.unpack14 value
-                in ByteBuf.pushIntByte (buf, lsb); ByteBuf.pushIntByte (buf, msb) end
+                in pushData7 lsb; pushData7 msb end
           end
       | M.SystemMsg sm =>
           (case sm of
@@ -172,9 +173,9 @@ struct
                (pushStatus (0wxF1, false); ByteBuf.pushIntByte (buf, (msgType mod 8) * 16 + (nibble mod 16)))
            | M.SongPosition pos =>
                let val {msb, lsb} = M.unpack14 pos
-               in pushStatus (0wxF2, false); ByteBuf.pushIntByte (buf, lsb); ByteBuf.pushIntByte (buf, msb) end
+               in pushStatus (0wxF2, false); pushData7 lsb; pushData7 msb end
            | M.SongSelect song =>
-               (pushStatus (0wxF3, false); ByteBuf.pushIntByte (buf, song))
+               (pushStatus (0wxF3, false); pushData7 song)
            | M.TuneRequest => pushStatus (0wxF6, false)
            (* Real-Time bytes do NOT clear Running Status *)
            | M.TimingClock => ByteBuf.pushByte (buf, 0wxF8)

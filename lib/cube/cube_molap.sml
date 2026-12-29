@@ -21,7 +21,7 @@ struct
   val lowerAscii = CubeUtil.lowerAscii
 
   fun compareIdPair ((d1 : string, l1 : int), (d2 : string, l2 : int)) : order =
-    case String.compare (d1, d2) of
+    case String.compare (lowerAscii d1, lowerAscii d2) of
       EQUAL => Int.compare (l1, l2)
     | ord => ord
 
@@ -37,14 +37,11 @@ struct
 
   fun normalizeId (id : cuboid_id) : cuboid_id =
     let
-      val sorted = ListSort.sort (fn ((d1, l1), (d2, l2)) =>
-        case String.compare (d1, d2) of
-          EQUAL => Int.compare (l1, l2)
-        | ord => ord) id
+      val sorted = ListSort.sort compareIdPair id
       fun checkDups [] = ()
         | checkDups [_] = ()
         | checkDups ((d1, _) :: (rest as (d2, _) :: _)) =
-            if d1 = d2 then
+            if lowerAscii d1 = lowerAscii d2 then
               raise MolapError ("Duplicate dimension role '" ^ d1 ^ "' in cuboid_id")
             else checkDups rest
       val () = checkDups sorted
@@ -57,21 +54,33 @@ struct
       [] => "[All]"
     | norm =>
         "[" ^ String.concatWith ", "
-          (List.map (fn (d, l) => d ^ "@L" ^ Int.toString l) norm) ^ "]"
+          (List.map (fn (d, l) => d ^ "@L" ^ CubeUtil.intStr l) norm) ^ "]"
 
-  (* u covers q iff for every (dq, lq) in q, u contains (du, lu) with du = dq and lu >= lq. *)
+  (* u covers q iff for every (dq, lq) in q, u contains (du, lu) with du = dq (case-insensitive) and lu >= lq. *)
   fun coversSorted (u : cuboid_id, q : cuboid_id) : bool =
     case (u, q) of
       (_, []) => true
     | ([], _ :: _) => false
     | ((du, lu) :: us, (dq, lq) :: qs) =>
-        (case String.compare (du, dq) of
+        (case String.compare (lowerAscii du, lowerAscii dq) of
            LESS => coversSorted (us, q)
          | GREATER => false
          | EQUAL => lu >= lq andalso coversSorted (us, qs))
 
   fun covers (u : cuboid_id, q : cuboid_id) : bool =
     coversSorted (normalizeId u, normalizeId q)
+
+  fun realTotalLess (a : real, b : real) : bool =
+    (#compare OrdHash.realTotal) (a, b) = LESS
+
+  fun realTotalGreater (a : real, b : real) : bool =
+    (#compare OrdHash.realTotal) (a, b) = GREATER
+
+  fun realTotalMin (a : real, b : real) : real =
+    if realTotalLess (a, b) then a else b
+
+  fun realTotalMax (a : real, b : real) : real =
+    if realTotalGreater (a, b) then a else b
 
   (* ---- Packed Bitmaps ---- *)
 
@@ -113,7 +122,7 @@ struct
   (* ---- Coordinate Compression Maps for DenseTile ---- *)
 
   datatype dim_coord_map =
-      DirectCoord of {offset : int, size : int}
+      DirectCoord of {offset : int, maxId : int}
     | TableCoord of {minId : int, maxId : int, size : int, mapVec : int vector}
     | SortedCoord of int vector
 
@@ -127,7 +136,7 @@ struct
       val n = Vector.length uniqIds
     in
       if n = 0 then
-        {uniqIds = uniqIds, map = DirectCoord {offset = 0, size = 0}}
+        {uniqIds = uniqIds, map = DirectCoord {offset = 0, maxId = ~1}}
       else
         let
           val lo = Vector.sub (uniqIds, 0)
@@ -135,7 +144,7 @@ struct
           val span = IntInf.+ (IntInf.- (IntInf.fromInt hi, IntInf.fromInt lo), 1)
           val m =
             if span = IntInf.fromInt n then
-              DirectCoord {offset = lo, size = n}
+              DirectCoord {offset = lo, maxId = hi}
             else if span <= IntInf.fromInt (Int.max (64, 4 * n))
                     andalso span <= IntInf.fromInt 262144 then
               let
@@ -159,9 +168,9 @@ struct
 
   fun lookupCoord (m : dim_coord_map, id : int) : int =
     case m of
-      DirectCoord {offset, size} =>
-        let val d = id - offset
-        in if d >= 0 andalso d < size then d else ~1 end
+      DirectCoord {offset, maxId} =>
+        if id < offset orelse id > maxId then ~1
+        else id - offset
     | TableCoord {minId, maxId, mapVec, ...} =>
         if id < minId orelse id > maxId then ~1
         else Vector.sub (mapVec, id - minId)
@@ -340,7 +349,11 @@ struct
 
   fun nextPow2 (n : int) : int =
     let
-      fun loop p = if p >= n then p else loop (p * 2)
+      fun loop p =
+        if p >= n then p
+        else if p > 536870912 then
+          raise MolapError "SparseCsr hash directory exceeds maximum supported size"
+        else loop (p * 2)
     in
       loop 8
     end
@@ -438,6 +451,14 @@ struct
         SOME q => q
       | NONE => Rational.zero
 
+  fun realToInt64Safe (r : real) : Int64.int =
+    if not (Real.isFinite r) then
+      raise MolapError "Cannot convert non-finite real to PrecInt64"
+    else
+      (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
+       handle General.Overflow => raise MolapError "Real value overflows Int64"
+            | General.Domain => raise MolapError "Cannot convert non-finite real to Int64")
+
   fun readValAs (rd : num_reader, row : int, prec : CubeSchema.precision_mode) : num_val option =
     case rd of
       NRNull => NONE
@@ -463,7 +484,7 @@ struct
          | SOME x =>
              SOME (case prec of
                      CubeSchema.PrecReal => NVReal x
-                   | CubeSchema.PrecInt64 => NVInt64 (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO x))
+                   | CubeSchema.PrecInt64 => NVInt64 (realToInt64Safe x)
                    | CubeSchema.PrecRational => NVRational (realToRationalSafe x)))
     | NRRational (c, d) =>
         (case RelCol.getOpt c (d, row) of
@@ -471,7 +492,9 @@ struct
          | SOME q =>
              SOME (case prec of
                      CubeSchema.PrecReal => NVReal (Rational.toReal q)
-                   | CubeSchema.PrecInt64 => NVInt64 (Int64.fromLarge (Rational.trunc q))
+                   | CubeSchema.PrecInt64 =>
+                       NVInt64 (Int64.fromLarge (Rational.trunc q)
+                                handle General.Overflow => raise MolapError "Rational value overflows Int64")
                    | CubeSchema.PrecRational => NVRational q))
     | NROpaque _ => NONE
 
@@ -570,13 +593,13 @@ struct
               | (AccSumRat (r, nn), NVRational x) =>
                   (r := Rational.+ (!r, x); nn := !nn + 1)
               | (AccMinReal (r, seen), NVReal x) =>
-                  if not (!seen) orelse x < !r then (r := x; seen := true) else ()
+                  if not (!seen) orelse realTotalLess (x, !r) then (r := x; seen := true) else ()
               | (AccMinInt64 (r, seen), NVInt64 x) =>
                   if not (!seen) orelse Int64.< (x, !r) then (r := x; seen := true) else ()
               | (AccMinRat (r, seen), NVRational x) =>
                   if not (!seen) orelse Rational.< (x, !r) then (r := x; seen := true) else ()
               | (AccMaxReal (r, seen), NVReal x) =>
-                  if not (!seen) orelse x > !r then (r := x; seen := true) else ()
+                  if not (!seen) orelse realTotalGreater (x, !r) then (r := x; seen := true) else ()
               | (AccMaxInt64 (r, seen), NVInt64 x) =>
                   if not (!seen) orelse Int64.> (x, !r) then (r := x; seen := true) else ()
               | (AccMaxRat (r, seen), NVRational x) =>
@@ -641,7 +664,7 @@ struct
 
   (* ---- Materializing a Cuboid from Rel.t ---- *)
 
-  fun materializeCuboid {
+  fun materializeCuboidWithBudget (maxBytesOpt : int option) {
     measureGroup : string,
     id : cuboid_id,
     dimKeyCols : (string * int RelCol.col) list,
@@ -649,7 +672,7 @@ struct
     source : Rel.t,
     denseThreshold : real
   } : cuboid =
-    let
+    (let
       val normId = normalizeId id
       val measIndex = buildMeasureIndex measures
       val measVec = Vector.fromList measures
@@ -1031,7 +1054,18 @@ struct
           Vector.foldl (fn (u, acc) =>
             IntInf.* (acc, IntInf.fromInt (Vector.length u))) 1 uniqPerDim
 
-      val useDense : bool =
+      val estMeasBytesPerSlot : IntInf.int =
+        Vector.foldl (fn (m : CubeSchema.measure_def, acc) =>
+          let
+            val valSz =
+              case #precision m of
+                CubeSchema.PrecRational => 32
+              | _ => 8
+          in
+            IntInf.+ (acc, IntInf.fromInt (valSz + 8))
+          end) (IntInf.fromInt 8) measVec
+
+      val denseWants : bool =
         nGroups > 0
         andalso totalProdInf > 0
         andalso totalProdInf <= IntInf.fromInt maxDenseCells
@@ -1042,6 +1076,37 @@ struct
           in
             rReal / pReal >= denseThreshold
           end
+
+      (* Pre-allocation budget guard so oversized DenseTile or SparseCsr rejects before allocating *)
+      val () =
+        case maxBytesOpt of
+          NONE => ()
+        | SOME maxB =>
+            let
+              val estDenseInf = IntInf.+ (IntInf.fromInt 128, IntInf.* (totalProdInf, estMeasBytesPerSlot))
+              val estSparseInf =
+                IntInf.+ (IntInf.fromInt 128,
+                          IntInf.* (IntInf.fromInt nGroups,
+                                    IntInf.+ (IntInf.fromInt (k * 8 + 24), estMeasBytesPerSlot)))
+              val maxBInf = IntInf.fromInt (Int.max (0, maxB))
+            in
+              if denseWants andalso IntInf.> (estDenseInf, maxBInf) andalso IntInf.> (estSparseInf, maxBInf) then
+                raise MolapError ("materializeCuboid: adding cuboid " ^ idToString normId
+                                  ^ " exceeds budgetBytes " ^ Int.toString maxB)
+              else if not denseWants andalso IntInf.> (estSparseInf, maxBInf) then
+                raise MolapError ("materializeCuboid: adding cuboid " ^ idToString normId
+                                  ^ " exceeds budgetBytes " ^ Int.toString maxB)
+              else ()
+            end
+
+      val useDense : bool =
+        denseWants
+        andalso
+          (case maxBytesOpt of
+             NONE => true
+           | SOME maxB =>
+               let val estDenseInf = IntInf.+ (IntInf.fromInt 128, IntInf.* (totalProdInf, estMeasBytesPerSlot))
+               in IntInf.<= (estDenseInf, IntInf.fromInt (Int.max (0, maxB))) end)
     in
       if useDense then
         let
@@ -1150,7 +1215,11 @@ struct
             }
           }
         end
-    end
+    end)
+    handle General.Overflow => raise MolapError "Numeric overflow while materializing cuboid"
+
+  fun materializeCuboid spec : cuboid =
+    materializeCuboidWithBudget NONE spec
 
   (* ---- Probing & Rollup ---- *)
 
@@ -1279,7 +1348,7 @@ struct
             (r := Rational.+ (!r, Vector.sub (v, slot)); seen := true)
         | (RAMinReal (r, seen), PaySingle {values = PVReal v, ...}) =>
             let val x = RealVector.sub (v, slot)
-            in if not (!seen) orelse x < !r then (r := x; seen := true) else () end
+            in if not (!seen) orelse realTotalLess (x, !r) then (r := x; seen := true) else () end
         | (RAMinInt64 (r, seen), PaySingle {values = PVInt64 v, ...}) =>
             let val x = Vector.sub (v, slot)
             in if not (!seen) orelse Int64.< (x, !r) then (r := x; seen := true) else () end
@@ -1288,7 +1357,7 @@ struct
             in if not (!seen) orelse Rational.< (x, !r) then (r := x; seen := true) else () end
         | (RAMaxReal (r, seen), PaySingle {values = PVReal v, ...}) =>
             let val x = RealVector.sub (v, slot)
-            in if not (!seen) orelse x > !r then (r := x; seen := true) else () end
+            in if not (!seen) orelse realTotalGreater (x, !r) then (r := x; seen := true) else () end
         | (RAMaxInt64 (r, seen), PaySingle {values = PVInt64 v, ...}) =>
             let val x = Vector.sub (v, slot)
             in if not (!seen) orelse Int64.> (x, !r) then (r := x; seen := true) else () end
@@ -1536,36 +1605,54 @@ struct
     latticeNodes : int
   }
 
-  (* Birthday-problem expected row count:
-     min(N, ceil(N * (1 - (1 - 1/P)^N))) with numerically stable exp/log *)
-  fun estimateRows (baseFactRows : int, prodCard : real) : int =
-    if baseFactRows <= 0 orelse prodCard <= 0.0 then 0
-    else if prodCard <= 1.0 then 1
+  val hugeCardRatioInf : IntInf.int = IntInf.pow (IntInf.fromInt 10, 12)
+
+  (* Cardenas / Yao expected occupied cell count:
+     min(N, P, ceil(P * (1 - (1 - 1/P)^N))) computed with IntInf product guard
+     and numerically stable cancellation-free Taylor series near x = 0. *)
+  fun estimateRows (baseFactRows : int, prodCardInf : IntInf.int) : int =
+    if baseFactRows <= 0 orelse IntInf.<= (prodCardInf, IntInf.fromInt 0) then 0
+    else if IntInf.<= (prodCardInf, IntInf.fromInt 1) then 1
     else
       let
-        val nReal = Real.fromInt baseFactRows
-        val p = 1.0 / prodCard
-        val log1mP =
-          if p < 1.0e~4 then
-            ~(p + p * p * 0.5 + p * p * p / 3.0 + p * p * p * p * 0.25)
-          else if p >= 1.0 then
-            ~1.0e30
-          else
-            Math.ln (1.0 - p)
-        val x = ~(nReal * log1mP)
-        val frac =
-          if x < 1.0e~5 then
-            x - x * x * 0.5 + x * x * x / 6.0
-          else if x > 700.0 then
-            1.0
-          else
-            1.0 - Math.exp (~x)
-        val est = Real.ceil (nReal * frac)
+        val nInf = IntInf.fromInt baseFactRows
+        val hugeThresh = IntInf.* (nInf, hugeCardRatioInf)
       in
-        Int.max (1, Int.min (baseFactRows, est))
+        if IntInf.>= (prodCardInf, hugeThresh) then baseFactRows
+        else
+          let
+            val nReal = Real.fromInt baseFactRows
+            val pCard = Real.fromLargeInt prodCardInf
+            val p = 1.0 / pCard
+            val log1mP =
+              if p < 1.0e~4 then
+                ~(p + p * p * 0.5 + p * p * p / 3.0 + p * p * p * p * 0.25)
+              else
+                Math.ln (1.0 - p)
+            val x = ~(nReal * log1mP)
+            val est =
+              if x < 1.0e~5 then
+                let
+                  val px =
+                    if p < 1.0e~4 then
+                      nReal * (1.0 + p * 0.5 + p * p / 3.0 + p * p * p * 0.25)
+                    else
+                      pCard * x
+                in
+                  px * (1.0 - x * 0.5 + x * x / 6.0 - x * x * x / 24.0)
+                end
+              else if x > 700.0 then
+                pCard
+              else
+                pCard * (1.0 - Math.exp (~x))
+            val cap = IntInf.toInt (IntInf.min (nInf, prodCardInf))
+          in
+            if est >= Real.fromInt cap then cap
+            else Int.max (1, Real.ceil est)
+          end
       end
 
-  structure IdOrd : ORD_KEY =
+  structure IdOrd =
   struct
     type ord_key = cuboid_id
     val compare = compareId
@@ -1592,9 +1679,12 @@ struct
             List.exists (fn cid =>
               List.exists (fn (_, l) => l = 0) cid) ws
 
-      (* Sort dimensions by roleName *)
+      (* Sort dimensions case-insensitively by roleName *)
       val sortedDims =
-        ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) dims
+        ListSort.sort (fn ((a, _), (b, _)) => String.compare (lowerAscii a, lowerAscii b)) dims
+
+      fun mapiOffset (_, [], acc) = List.rev acc
+        | mapiOffset (start, c :: cs, acc) = mapiOffset (start + 1, cs, (SOME start, Int.max (1, c)) :: acc)
 
       (* Build (levelDepthOpt, card) options per dim.
          Depth NONE = [All] (omitted from cuboid_id, card = 1). *)
@@ -1606,37 +1696,37 @@ struct
                 [] => [(NONE, 1)]
               | c0 :: rest =>
                   if c0 <= 1 then
-                    (NONE, 1) :: List.tabulate (List.length rest, fn i =>
-                      (SOME (i + 1), Int.max (1, List.nth (rest, i))))
+                    (NONE, 1) :: mapiOffset (1, rest, [])
                   else if workloadUsesDepth0 then
-                    (NONE, 1) :: List.tabulate (List.length cards, fn i =>
-                      (SOME i, Int.max (1, List.nth (cards, i))))
+                    (NONE, 1) :: mapiOffset (0, cards, [])
                   else
-                    (NONE, 1) :: List.tabulate (List.length cards, fn i =>
-                      (SOME (i + 1), Int.max (1, List.nth (cards, i))))
+                    (NONE, 1) :: mapiOffset (1, cards, [])
           in
             (dName, opts)
           end) sortedDims
 
       val totalFullInf : IntInf.int =
         List.foldl (fn ((_, opts), acc) =>
-          IntInf.* (acc, IntInf.fromInt (List.length opts))) 1 dimOptions
+          IntInf.* (acc, IntInf.fromInt (List.length opts))) (IntInf.fromInt 1) dimOptions
 
-      fun cardOfCuboid (cid : cuboid_id) : real =
+      fun cardOfCuboidInf (cid : cuboid_id) : IntInf.int =
         let
           fun findCard (d, l) =
-            case List.find (fn (dn, _) => dn = d) dimOptions of
-              NONE => 1.0
-            | SOME (_, opts) =>
-                case List.find (fn (SOME dl, _) => dl = l | (NONE, _) => false) opts of
-                  SOME (_, c) => Real.fromInt c
-                | NONE =>
-                    (* Fallback: last option *)
-                    (case List.rev opts of
-                       (_, c) :: _ => Real.fromInt c
-                     | [] => 1.0)
+            let val dl = lowerAscii d
+            in
+              case List.find (fn (dn, _) => lowerAscii dn = dl) dimOptions of
+                NONE => IntInf.fromInt 1
+              | SOME (_, opts) =>
+                  case List.find (fn (SOME dlv, _) => dlv = l | (NONE, _) => false) opts of
+                    SOME (_, c) => IntInf.fromInt c
+                  | NONE =>
+                      (* Fallback: last option *)
+                      (case List.rev opts of
+                         (_, c) :: _ => IntInf.fromInt c
+                       | [] => IntInf.fromInt 1)
+            end
         in
-          List.foldl (fn (dl, acc) => acc * findCard dl) 1.0 cid
+          List.foldl (fn (dl, acc) => IntInf.* (acc, findCard dl)) (IntInf.fromInt 1) cid
         end
 
       val candidates : cuboid_id list =
@@ -1792,15 +1882,12 @@ struct
 
       val nCands = List.length candidates
       val candVec = Vector.fromList candidates
+      val budgetInf = IntInf.fromInt (Int.max (0, budgetBytes))
+      val effBpcInf = IntInf.fromInt effBytesPerCell
       val candRows : int vector =
-        Vector.map (fn cid => estimateRows (baseFactRows, cardOfCuboid cid)) candVec
-      val candBytes : int vector =
-        Vector.map (fn r =>
-          let val prod = IntInf.* (IntInf.fromInt r, IntInf.fromInt effBytesPerCell)
-          in
-            if prod > IntInf.fromInt budgetBytes + 1 then budgetBytes + 1
-            else IntInf.toInt prod
-          end) candRows
+        Vector.map (fn cid => estimateRows (baseFactRows, cardOfCuboidInf cid)) candVec
+      val candBytes : IntInf.int vector =
+        Vector.map (fn r => IntInf.* (IntInf.fromInt r, effBpcInf)) candRows
 
       (* Build weighted workload list over indices or normalized cuboids *)
       val workloadItems : (cuboid_id * int) list =
@@ -1823,12 +1910,12 @@ struct
         Vector.foldl (fn ((_, w), acc) =>
           acc + Real.fromInt (Int.max (0, baseFactRows)) * Real.fromInt w) 0.0 wVec
 
-      fun greedyLoop (selRev : cuboid_id list, usedBytes : int, countSel : int) : cuboid_id list * int =
-        if countSel >= maxCuboids orelse usedBytes >= budgetBytes orelse baseFactRows <= 0 then
+      fun greedyLoop (selRev : cuboid_id list, usedBytes : IntInf.int, countSel : int) : cuboid_id list * IntInf.int =
+        if countSel >= maxCuboids orelse IntInf.>= (usedBytes, budgetInf) orelse baseFactRows <= 0 then
           (List.rev selRev, usedBytes)
         else
           let
-            val remBudget = budgetBytes - usedBytes
+            val remBudget = IntInf.- (budgetInf, usedBytes)
             fun evalCand (i : int, bestOpt : (int * real) option) : (int * real) option =
               if i >= nCands then bestOpt
               else if Array.sub (selectedArr, i) then evalCand (i + 1, bestOpt)
@@ -1836,7 +1923,7 @@ struct
                 let
                   val cBytes = Vector.sub (candBytes, i)
                 in
-                  if cBytes > remBudget then evalCand (i + 1, bestOpt)
+                  if IntInf.> (cBytes, remBudget) then evalCand (i + 1, bestOpt)
                   else
                     let
                       val cid = Vector.sub (candVec, i)
@@ -1858,7 +1945,8 @@ struct
                       if ben <= 0.0 then evalCand (i + 1, bestOpt)
                       else
                         let
-                          val score = ben / Real.fromInt (Int.max (1, cBytes))
+                          val denom = Real.fromLargeInt (IntInf.max (IntInf.fromInt 1, cBytes))
+                          val score = ben / denom
                           val better =
                             case bestOpt of
                               NONE => true
@@ -1890,11 +1978,12 @@ struct
                 in
                   Array.update (selectedArr, bestIdx, true);
                   updateCosts 0;
-                  greedyLoop (bestCid :: selRev, usedBytes + bestBytes, countSel + 1)
+                  greedyLoop (bestCid :: selRev, IntInf.+ (usedBytes, bestBytes), countSel + 1)
                 end
           end
 
-      val (selected, estBytes) = greedyLoop ([], 0, 0)
+      val (selected, estBytesInf) = greedyLoop ([], IntInf.fromInt 0, 0)
+      val estBytes = IntInf.toInt estBytesInf
       val finalTotalCost : real =
         let
           fun loop (j, acc) =
@@ -2002,11 +2091,11 @@ struct
                     if sign > 0 then
                       (case !insR of
                          NONE => insR := SOME x
-                       | SOME cur => if x < cur then insR := SOME x else ())
+                       | SOME cur => if realTotalLess (x, cur) then insR := SOME x else ())
                     else
                       (case !delR of
                          NONE => delR := SOME x
-                       | SOME cur => if x < cur then delR := SOME x else ())
+                       | SOME cur => if realTotalLess (x, cur) then delR := SOME x else ())
                 | (DMMinInt64 (insR, delR), NVInt64 x) =>
                     if sign > 0 then
                       (case !insR of
@@ -2029,11 +2118,11 @@ struct
                     if sign > 0 then
                       (case !insR of
                          NONE => insR := SOME x
-                       | SOME cur => if x > cur then insR := SOME x else ())
+                       | SOME cur => if realTotalGreater (x, cur) then insR := SOME x else ())
                     else
                       (case !delR of
                          NONE => delR := SOME x
-                       | SOME cur => if x > cur then delR := SOME x else ())
+                       | SOME cur => if realTotalGreater (x, cur) then delR := SOME x else ())
                 | (DMMaxInt64 (insR, delR), NVInt64 x) =>
                     if sign > 0 then
                       (case !insR of
@@ -2494,42 +2583,42 @@ struct
                                        end
                                    | (MMSingle {values = MPReal arr, nonNulls = nnArr}, DMMinReal (insR, _)) =>
                                        (case !insR of
-                                          NONE => ()
+                                          NONE => if not oldValid then setInvalid () else ()
                                         | SOME v =>
-                                            if not oldValid orelse v < RealArray.sub (arr, slot) then
+                                            if not oldValid orelse realTotalLess (v, RealArray.sub (arr, slot)) then
                                               (RealArray.update (arr, slot, v); Array.update (nnArr, slot, 1); setValid ())
                                             else ())
                                    | (MMSingle {values = MPInt64 arr, nonNulls = nnArr}, DMMinInt64 (insR, _)) =>
                                        (case !insR of
-                                          NONE => ()
+                                          NONE => if not oldValid then setInvalid () else ()
                                         | SOME v =>
                                             if not oldValid orelse Int64.< (v, Array.sub (arr, slot)) then
                                               (Array.update (arr, slot, v); Array.update (nnArr, slot, 1); setValid ())
                                             else ())
                                    | (MMSingle {values = MPRational arr, nonNulls = nnArr}, DMMinRat (insR, _)) =>
                                        (case !insR of
-                                          NONE => ()
+                                          NONE => if not oldValid then setInvalid () else ()
                                         | SOME v =>
                                             if not oldValid orelse Rational.< (v, Array.sub (arr, slot)) then
                                               (Array.update (arr, slot, v); Array.update (nnArr, slot, 1); setValid ())
                                             else ())
                                    | (MMSingle {values = MPReal arr, nonNulls = nnArr}, DMMaxReal (insR, _)) =>
                                        (case !insR of
-                                          NONE => ()
+                                          NONE => if not oldValid then setInvalid () else ()
                                         | SOME v =>
-                                            if not oldValid orelse v > RealArray.sub (arr, slot) then
+                                            if not oldValid orelse realTotalGreater (v, RealArray.sub (arr, slot)) then
                                               (RealArray.update (arr, slot, v); Array.update (nnArr, slot, 1); setValid ())
                                             else ())
                                    | (MMSingle {values = MPInt64 arr, nonNulls = nnArr}, DMMaxInt64 (insR, _)) =>
                                        (case !insR of
-                                          NONE => ()
+                                          NONE => if not oldValid then setInvalid () else ()
                                         | SOME v =>
                                             if not oldValid orelse Int64.> (v, Array.sub (arr, slot)) then
                                               (Array.update (arr, slot, v); Array.update (nnArr, slot, 1); setValid ())
                                             else ())
                                    | (MMSingle {values = MPRational arr, nonNulls = nnArr}, DMMaxRat (insR, _)) =>
                                        (case !insR of
-                                          NONE => ()
+                                          NONE => if not oldValid then setInvalid () else ()
                                         | SOME v =>
                                             if not oldValid orelse Rational.> (v, Array.sub (arr, slot)) then
                                               (Array.update (arr, slot, v); Array.update (nnArr, slot, 1); setValid ())
@@ -2944,13 +3033,13 @@ struct
                                        | DMMinReal (insR, _) =>
                                            (case (ov, !insR) of
                                               (true, NONE) => (RealArray.update (arr, r, RealVector.sub (oldV, es)); Array.update (nnArr, r, 1); mark (r, true))
-                                            | (true, SOME v) => (RealArray.update (arr, r, Real.min (RealVector.sub (oldV, es), v)); Array.update (nnArr, r, 1); mark (r, true))
+                                            | (true, SOME v) => (RealArray.update (arr, r, realTotalMin (RealVector.sub (oldV, es), v)); Array.update (nnArr, r, 1); mark (r, true))
                                             | (false, SOME v) => (RealArray.update (arr, r, v); Array.update (nnArr, r, 1); mark (r, true))
                                             | (false, NONE) => mark (r, false))
                                        | DMMaxReal (insR, _) =>
                                            (case (ov, !insR) of
                                               (true, NONE) => (RealArray.update (arr, r, RealVector.sub (oldV, es)); Array.update (nnArr, r, 1); mark (r, true))
-                                            | (true, SOME v) => (RealArray.update (arr, r, Real.max (RealVector.sub (oldV, es), v)); Array.update (nnArr, r, 1); mark (r, true))
+                                            | (true, SOME v) => (RealArray.update (arr, r, realTotalMax (RealVector.sub (oldV, es), v)); Array.update (nnArr, r, 1); mark (r, true))
                                             | (false, SOME v) => (RealArray.update (arr, r, v); Array.update (nnArr, r, 1); mark (r, true))
                                             | (false, NONE) => mark (r, false))
                                        | _ => mark (r, false)
@@ -3241,7 +3330,7 @@ struct
           RelCol.fromRealVector (RelCol.real nm)
             (RealVector.tabulate (n, fn i => Real.fromInt (Vector.sub (vals, i))))
       | RelCol.KString =>
-          RelCol.tabulate (RelCol.string nm) n (fn i => Int.toString (Vector.sub (vals, i)))
+          RelCol.tabulate (RelCol.string nm) n (fn i => CubeUtil.intStr (Vector.sub (vals, i)))
       | k =>
           raise MolapError ("Unsupported dimCol kind " ^ RelCol.kindToString k ^ " on '" ^ nm ^ "'")
     end
@@ -3292,16 +3381,20 @@ struct
             RelCol.tabulate (RelCol.int64 nm) n (fn i =>
               case readMeasureAt (mc, Vector.sub (slots, i)) of
                 CubeVal.VInt64 x => x
-              | CubeVal.VRational q => Int64.fromLarge (Rational.trunc q)
-              | CubeVal.VReal r => Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r)
+              | CubeVal.VRational q =>
+                  (Int64.fromLarge (Rational.trunc q)
+                   handle General.Overflow => raise MolapError "Rational value overflows Int64")
+              | CubeVal.VReal r => realToInt64Safe r
               | _ => (0 : Int64.int))
           else
             RelCol.tabulateOpt (RelCol.int64 nm) n (fn i =>
               case readMeasureAt (mc, Vector.sub (slots, i)) of
                 CubeVal.Empty => NONE
               | CubeVal.VInt64 x => SOME x
-              | CubeVal.VRational q => SOME (Int64.fromLarge (Rational.trunc q))
-              | CubeVal.VReal r => SOME (Int64.fromLarge (Real.toLargeInt IEEEReal.TO_ZERO r))
+              | CubeVal.VRational q =>
+                  (SOME (Int64.fromLarge (Rational.trunc q))
+                   handle General.Overflow => raise MolapError "Rational value overflows Int64")
+              | CubeVal.VReal r => SOME (realToInt64Safe r)
               | _ => NONE)
       | RelCol.KInt =>
           if not hasInvalid then

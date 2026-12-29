@@ -63,26 +63,59 @@ struct
       else t
     end
 
-  fun extractLeafName (s : string) : string =
+  fun splitMunSegments (s : string) : string list =
     let
       val t = trimAscii s
       val n = String.size t
-      fun findLastOpen i =
-        if i < 0 then ~1
-        else if String.sub (t, i) = #"[" then
-          (* Make sure it isn't preceded by `]]` issue; scan forward is safer if escaped,
-             but findLastOpen is fine for standard MUNs, or scan from left. *)
-          i
-        else findLastOpen (i - 1)
-    in
-      if n >= 2 andalso String.sub (t, n - 1) = #"]" then
-        let val oi = findLastOpen (n - 2)
+      fun scanBracket (i, acc) =
+        if i >= n then (String.implode (List.rev acc), n)
+        else
+          let val c = String.sub (t, i)
+          in
+            if c = #"]" then
+              if i + 1 < n andalso String.sub (t, i + 1) = #"]" then
+                scanBracket (i + 2, #"]" :: acc)
+              else
+                (String.implode (List.rev acc), i + 1)
+            else
+              scanBracket (i + 1, c :: acc)
+          end
+      fun scanPlain (i, acc) =
+        if i >= n then (trimAscii (String.implode (List.rev acc)), n)
+        else
+          let val c = String.sub (t, i)
+          in
+            if c = #"." then (trimAscii (String.implode (List.rev acc)), i)
+            else scanPlain (i + 1, c :: acc)
+          end
+      fun skipWsDot i =
+        if i >= n then n
+        else
+          let val c = String.sub (t, i)
+          in
+            if c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n" orelse c = #"." then
+              skipWsDot (i + 1)
+            else i
+          end
+      fun loop (i, segs) =
+        let val j = skipWsDot i
         in
-          if oi >= 0 then unescapeBrackets (String.substring (t, oi + 1, n - oi - 2))
-          else t
+          if j >= n then List.rev segs
+          else if String.sub (t, j) = #"[" then
+            let val (seg, nextI) = scanBracket (j + 1, [])
+            in loop (nextI, seg :: segs) end
+          else
+            let val (seg, nextI) = scanPlain (j, [])
+            in loop (nextI, seg :: segs) end
         end
-      else t
+    in
+      if n = 0 then [] else loop (0, [])
     end
+
+  fun extractLeafName (s : string) : string =
+    case List.rev (splitMunSegments s) of
+      leaf :: _ => leaf
+    | [] => trimAscii s
 
   fun eqCi (a : string, b : string) : bool =
     lowerAscii (trimAscii a) = lowerAscii (trimAscii b)
@@ -133,31 +166,51 @@ struct
         | SOME names => List.exists (fn a => eqMeasureRef (a, measureName)) names
     end
 
-  fun grantForHierarchy (r : role, dimName : string, hierName : string) : hierarchy_grant option =
+  fun matchingGrantsForHierarchy (r : role, dimName : string, hierName : string) : hierarchy_grant list =
     let
       val hClean = trimAscii hierName
       val dimGrants = List.filter (fn (g : hierarchy_grant) => eqCi (#dimName g, dimName)) (#hierarchyGrants r)
-      fun findExact [] = NONE
-        | findExact ((g : hierarchy_grant) :: gs) =
-            if eqCi (#hierName g, hierName) then SOME g
-            else findExact gs
-      fun findWildcard [] = NONE
-        | findWildcard ((g : hierarchy_grant) :: gs) =
-            if trimAscii (#hierName g) = "" then SOME g
-            else findWildcard gs
+      val exactGrants = List.filter (fn (g : hierarchy_grant) => eqCi (#hierName g, hierName)) dimGrants
+      val wildcardGrants = List.filter (fn (g : hierarchy_grant) => trimAscii (#hierName g) = "") dimGrants
     in
       if hClean = "" then
-        (case findWildcard dimGrants of
-           SOME g => SOME g
-         | NONE =>
-             (case dimGrants of
-                g :: _ => SOME g
-              | [] => NONE))
+        if not (List.null wildcardGrants) then wildcardGrants
+        else dimGrants
       else
-        case findExact dimGrants of
-          SOME g => SOME g
-        | NONE => findWildcard dimGrants
+        exactGrants @ wildcardGrants
     end
+
+  fun grantForHierarchy (r : role, dimName : string, hierName : string) : hierarchy_grant option =
+    case matchingGrantsForHierarchy (r, dimName, hierName) of
+      [] => NONE
+    | [single] => SOME single
+    | g0 :: rest =>
+        let
+          val allGs = g0 :: rest
+          val mergedAllowed =
+            if List.exists (fn (g : hierarchy_grant) =>
+                 case #allowedMembers g of SOME [] => true | _ => false) allGs
+            then SOME []
+            else
+              case List.find (fn (g : hierarchy_grant) => Option.isSome (#allowedMembers g)) allGs of
+                SOME g => #allowedMembers g
+              | NONE => NONE
+          val mergedDenied = List.concat (List.map #deniedMembers allGs)
+          val mergedVisual = List.exists #visualTotals allGs
+          val mergedDefault =
+            case List.find (fn (g : hierarchy_grant) => Option.isSome (#defaultMember g)) allGs of
+              SOME g => #defaultMember g
+            | NONE => NONE
+        in
+          SOME {
+            dimName = #dimName g0,
+            hierName = #hierName g0,
+            allowedMembers = mergedAllowed,
+            deniedMembers = mergedDenied,
+            visualTotals = mergedVisual,
+            defaultMember = mergedDefault
+          }
+        end
 
   local
     fun resolveMuns (h : CubeDim.hierarchy, muns : string list) : CubeDim.member_id list =
@@ -179,11 +232,6 @@ struct
           if IntSet.isEmpty deniedSet then (fn _ => false)
           else (fn id => anyInSet (deniedSet, CubeDim.ancestors (h, id)))
 
-        val hasSyntheticAll =
-          case CubeDim.allMember h of
-            SOME _ => true
-          | NONE => false
-
         val isInAllowed : CubeDim.member_id -> bool =
           case #allowedMembers g of
             NONE => (fn _ => true)
@@ -191,23 +239,31 @@ struct
           | SOME muns =>
               let
                 val allowedIds = resolveMuns (h, muns)
-                val allowedRoots = IntSet.fromList allowedIds
+                val effectiveAllowedIds = List.filter (fn aid => not (isDenied aid)) allowedIds
+                val allowedRoots = IntSet.fromList effectiveAllowedIds
                 val allowedAncestors =
                   List.foldl (fn (aid, acc) =>
                     List.foldl (fn (x, s) => IntSet.add (s, x)) acc (CubeDim.ancestors (h, aid)))
-                    IntSet.empty allowedIds
+                    IntSet.empty effectiveAllowedIds
               in
-                fn id =>
-                  (hasSyntheticAll andalso #isAll (CubeDim.memberById (h, id)))
-                  orelse IntSet.member (allowedAncestors, id)
-                  orelse (not (IntSet.isEmpty allowedRoots)
-                          andalso anyInSet (allowedRoots, CubeDim.ancestors (h, id)))
+                if IntSet.isEmpty allowedRoots then (fn _ => false)
+                else
+                  fn id =>
+                    IntSet.member (allowedAncestors, id)
+                    orelse anyInSet (allowedRoots, CubeDim.ancestors (h, id))
               end
       in
         fn id =>
           if id < 0 orelse id >= n then false
           else (not (isDenied id)) andalso isInAllowed id
       end
+
+    fun buildCombinedPredicate (gs : hierarchy_grant list, h : CubeDim.hierarchy) : CubeDim.member_id -> bool =
+      case gs of
+        [g] => buildGrantPredicate (g, h)
+      | _ =>
+          let val preds = List.map (fn g => buildGrantPredicate (g, h)) gs
+          in fn id => List.all (fn p => p id) preds end
   in
     fun isMemberAllowed (r : role, h : CubeDim.hierarchy, id : CubeDim.member_id) : bool =
       let
@@ -218,9 +274,9 @@ struct
           let
             val dimNm = #dimName (CubeDim.memberById (h, 0))
           in
-            case grantForHierarchy (r, dimNm, CubeDim.hierName h) of
-              NONE => true
-            | SOME g => buildGrantPredicate (g, h) id
+            case matchingGrantsForHierarchy (r, dimNm, CubeDim.hierName h) of
+              [] => true
+            | gs => buildCombinedPredicate (gs, h) id
           end
       end
 
@@ -233,8 +289,8 @@ struct
           let
             val dimNm = #dimName (CubeDim.memberById (h, 0))
           in
-            case grantForHierarchy (r, dimNm, CubeDim.hierName h) of
-              NONE =>
+            case matchingGrantsForHierarchy (r, dimNm, CubeDim.hierName h) of
+              [] =>
                 let
                   fun allInBounds i =
                     if i >= Vector.length ids then true
@@ -253,9 +309,9 @@ struct
                       DynArray.toVector dyn
                     end
                 end
-            | SOME g =>
+            | gs =>
                 let
-                  val pred = buildGrantPredicate (g, h)
+                  val pred = buildCombinedPredicate (gs, h)
                   val dyn = DynArray.new (Vector.length ids, 0)
                   val () = Vector.app (fn id =>
                     if pred id then DynArray.push (dyn, id) else ()) ids
@@ -326,8 +382,16 @@ struct
         if not (List.null nonEmptyGroups) then nonEmptyGroups
         else filteredGroups
 
+      fun calcMemberVisible (cm : CubeSchema.calc_member_def) : bool =
+        case splitMunSegments (#uniqueName cm) of
+          [] => false
+        | [_] => hasMeas (#uniqueName cm)
+        | first :: _ =>
+            if lowerAscii first = "measures" then hasMeas (#uniqueName cm)
+            else hasDim first
+
       val finalCalcMembers =
-        List.filter (fn (cm : CubeSchema.calc_member_def) => hasMeas (#uniqueName cm)) (#calcMembers schema)
+        List.filter calcMemberVisible (#calcMembers schema)
 
       val finalNamedSets =
         List.filter (fn (ns : CubeSchema.named_set_def) => hasNamedSet (#name ns)) (#namedSets schema)

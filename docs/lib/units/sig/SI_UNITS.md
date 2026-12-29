@@ -19,12 +19,14 @@ structure SiUnits :> SI_UNITS
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`SiUnits`](../str/SiUnits.md) | Ergonomic pre-constructed [`Unit.t`](../sig/UNIT.md#type-t) constants across SI 2019, CGS/Gaussian/ ESU/EMU, Imperial, US Customary, Nautical, Astronomical, Atomic/Hartree, Planck, Typography/CSS, IEC binary, affine temperatures, and logarithmic scales, plus lossless `lib/calendar` temporal bridges. | [lib/units/si\_units.sml](../../../../lib/units/si_units.sml) |
+| [`SiUnits`](../str/SiUnits.md) | Ergonomic pre-constructed [`Unit.t`](../sig/UNIT.md#type-t) constants across all 13 unit systems plus lossless `lib/calendar` temporal bridges. | [lib/units/si\_units.sml](../../../../lib/units/si_units.sml) |
 
-Ergonomic pre-constructed [`Unit.t`](../sig/UNIT.md#type-t) constants across SI 2019, CGS/Gaussian/
-ESU/EMU, Imperial, US Customary, Nautical, Astronomical, Atomic/Hartree,
-Planck, Typography/CSS, IEC binary, affine temperatures, and logarithmic
-scales, plus lossless `lib/calendar` temporal bridges.
+Ergonomic pre-constructed [`Unit.t`](../sig/UNIT.md#type-t) constants across all 13 unit systems
+plus lossless `lib/calendar` temporal bridges.
+
+Includes SI 2019, CGS/Gaussian/ESU/EMU, Imperial, US Customary, Nautical,
+Astronomical, Atomic/Hartree, Planck, Typography/CSS, IEC binary, affine
+temperatures, and logarithmic scales.
 
 ## Contents
 

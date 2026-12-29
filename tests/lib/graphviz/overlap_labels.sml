@@ -196,11 +196,135 @@ struct
         hasFollowPath andalso allRenderedOk)
     end
 
+  fun testEdgeCasesSanitizationAndLimits () =
+    let
+      val nan : real = 0.0 / 0.0
+      val posInf : real = 1.0 / 0.0
+      val book = FontBook.default ()
+      val zeroCoincLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 0.0, 0.0, 0.0, 0.0, GraphShape.Box),
+          mkNode (1, 0.0, 0.0, 0.0, 0.0, GraphShape.Box),
+          mkNode (2, 0.0, 0.0, 0.0, 0.0, GraphShape.Box),
+          mkNode (3, 0.0, 0.0, 0.0, 0.0, GraphShape.Box)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val allAlgs = [
+        GOv.OverlapVpsc, GOv.OverlapFta, GOv.OverlapPrism,
+        GOv.OverlapNoverlap, GOv.CompactionSpore
+      ]
+      val zeroOk = List.all (fn alg =>
+        let val r = GOv.removeOverlapsWithResult (GOv.withAlgorithm alg GOv.defaultOptions) zeroCoincLay
+        in Real.== (#finalOverlapArea r, 0.0) andalso allFiniteLay (#layout r) end) allAlgs
+
+      val overlapLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          mkNode (0, 20.0, 20.0, 30.0, 20.0, GraphShape.Box),
+          mkNode (1, 24.0, 22.0, 30.0, 20.0, GraphShape.Box),
+          mkNode (2, 28.0, 24.0, 30.0, 20.0, GraphShape.Box)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val zeroIterOk = List.all (fn alg =>
+        let
+          val opts : GOv.options = {
+            algorithm = alg, paddingPt = 4.0, maxIterations = 0,
+            preserveOrder = true, stepScale = 1.0,
+            limits = GraphVizLimits.defaultLimits
+          }
+          val r = GOv.removeOverlapsWithResult opts overlapLay
+        in
+          #iterations r = 0 andalso allFiniteLay (#layout r)
+        end) allAlgs
+
+      val badLay = GG.makeLayout {
+        nodes = Vector.fromList [
+          {node = 0, box = {minX = nan, minY = 0.0, maxX = 20.0, maxY = 20.0},
+           center = G.pt (nan, 10.0), shape = GraphShape.Box},
+          {node = 1, box = {minX = 0.0, minY = posInf, maxX = 20.0, maxY = 20.0},
+           center = G.pt (10.0, posInf), shape = GraphShape.Box},
+          mkNode (2, 10.0, 10.0, 20.0, 20.0, GraphShape.Box)
+        ],
+        ports = Vector.fromList [], clusters = Vector.fromList [],
+        edges = Vector.fromList [], labels = Vector.fromList []
+      }
+      val badVpsc = GOv.removeOverlapsWithResult (GOv.withAlgorithm GOv.OverlapVpsc GOv.defaultOptions) badLay
+      val badPrism = GOv.removeOverlapsWithResult (GOv.withAlgorithm GOv.OverlapPrism GOv.defaultOptions) badLay
+
+      val defLbl = GL.defaultOptions book
+      fun mkLblOpts (mw, lim) : GL.options = {
+        solver = #solver defLbl, book = book, typeface = #typeface defLbl,
+        nodeFontSizePt = #nodeFontSizePt defLbl, edgeFontSizePt = #edgeFontSizePt defLbl,
+        portFontSizePt = #portFontSizePt defLbl, clusterFontSizePt = #clusterFontSizePt defLbl,
+        paddingPt = #paddingPt defLbl, edgeOffsetPt = #edgeOffsetPt defLbl,
+        portOffsetPt = #portOffsetPt defLbl, maxWidthPt = mw,
+        seed = #seed defLbl, maxIterations = #maxIterations defLbl,
+        nodeLabel = #nodeLabel defLbl, edgeLabel = #edgeLabel defLbl,
+        portLabel = #portLabel defLbl, clusterLabel = #clusterLabel defLbl,
+        limits = lim
+      }
+      val badMaxWidth =
+        (ignore (GL.resolveOverlaps (mkLblOpts (SOME ~5.0, GraphVizLimits.defaultLimits)) GG.emptyLayout); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+      val nanMaxWidth =
+        (ignore (GL.resolveOverlaps (mkLblOpts (SOME nan, GraphVizLimits.defaultLimits)) GG.emptyLayout); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+             | _ => false
+      val tightLim : GraphVizLimits.limits = {
+        maxNodes = 1, maxEdges = 10, maxDummyNodes = 10,
+        maxQuadtreeDepth = 32, maxCrossings = 10, maxIterations = 10, minSoftening = 1.0e~4
+      }
+      val resolveLimitEnforced =
+        (ignore (GL.resolveOverlaps (mkLblOpts (NONE, tightLim)) overlapLay); false)
+        handle GraphError.GraphError {code = GraphError.LimitExceeded, ...} => true
+             | _ => false
+
+      val badLblLay = GG.makeLayout {
+        nodes = Vector.fromList [], ports = Vector.fromList [],
+        clusters = Vector.fromList [], edges = Vector.fromList [],
+        labels = Vector.fromList [
+          {owner = GG.LabelEdge 0, text = "nan",
+           box = {minX = nan, minY = 0.0, maxX = 20.0, maxY = 12.0},
+           anchor = G.pt (nan, 6.0), angleRad = nan, followPath = NONE},
+          {owner = GG.LabelEdge 1, text = "ok",
+           box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 12.0},
+           anchor = G.pt (10.0, 6.0), angleRad = 0.0, followPath = NONE}
+        ]
+      }
+      val resolvedBadLbl = GL.resolveOverlaps (GL.withSolver GL.LabelAdjust defLbl) badLblLay
+      val badLblAllFinite = Vector.all (fn lg : GG.label_geom =>
+        Real.isFinite (#minX (#box lg)) andalso Real.isFinite (#maxY (#box lg))
+        andalso Real.isFinite (#angleRad lg)) (#labels resolvedBadLbl)
+      val renderedBad = GL.renderLabel {
+        book = book, typeface = FontBook.latinModernPair, fontSizePt = nan,
+        paint = Draw.Solid Color.black, haloColor = SOME Color.white,
+        haloWidthPt = nan,
+        label = {owner = GG.LabelNode 0, text = "safe",
+                 box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0},
+                 anchor = G.pt (10.0, 5.0), angleRad = nan, followPath = NONE}
+      }
+      val renderBadOk = case Draw.bounds renderedBad of G.Box _ => true | G.EmptyBox => false
+    in
+      check ("zero-size coincident boxes succeed cleanly across all 5 overlap algorithms", zeroOk);
+      check ("maxIterations = 0 is respected without forced extra iterations across all 5 algorithms", zeroIterOk);
+      check ("non-finite node boxes are sanitized cleanly by VPSC and PRISM",
+        allFiniteLay (#layout badVpsc) andalso allFiniteLay (#layout badPrism));
+      check ("GraphLabel validates maxWidthPt and enforces limits in resolveOverlaps",
+        badMaxWidth andalso nanMaxWidth andalso resolveLimitEnforced);
+      check ("GraphLabel sanitizes non-finite label boxes, angles, and halo/font sizes",
+        badLblAllFinite andalso renderBadOk)
+    end
+
   val tests =
     Test.describe "graphviz/overlap-labels"
       [Test.it "overlap-algorithms" testOverlapAlgorithms,
        Test.it "prism-degenerate-inputs" testPrismDegenerateInputs,
-       Test.it "label-placement-solvers-and-rendering" testLabelPlacementSolversAndRendering]
+       Test.it "label-placement-solvers-and-rendering" testLabelPlacementSolversAndRendering,
+       Test.it "edge-cases-sanitization-and-limits" testEdgeCasesSanitizationAndLimits]
 end
 
 structure GraphOverlapLabelsTestsMain =

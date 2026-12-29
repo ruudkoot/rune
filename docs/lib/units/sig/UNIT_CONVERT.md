@@ -19,12 +19,14 @@ structure UnitConvert :> UNIT_CONVERT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`UnitConvert`](../str/UnitConvert.md) | Unit conversion planning and execution across linear, affine (Point vs Delta), logarithmic, UCUM special, and context-equivalent units, plus smart simplification, auto-prefixing, system conversion, and mixed-unit decomposition. | [lib/units/unit\_convert.sml](../../../../lib/units/unit_convert.sml) |
+| [`UnitConvert`](../str/UnitConvert.md) | Unit conversion planning and execution across linear, affine, and non-linear scales, plus simplification, auto-prefixing, and mixed-unit decomposition. | [lib/units/unit\_convert.sml](../../../../lib/units/unit_convert.sml) |
 
-Unit conversion planning and execution across linear, affine (Point vs
-Delta), logarithmic, UCUM special, and context-equivalent units, plus
-smart simplification, auto-prefixing, system conversion, and mixed-unit
-decomposition.
+Unit conversion planning and execution across linear, affine, and non-linear
+scales, plus simplification, auto-prefixing, and mixed-unit decomposition.
+
+Supports linear, affine (Point vs Delta), logarithmic, UCUM special, and
+context-equivalent conversions, smart simplification, system conversion,
+and mixed-unit decomposition/composition.
 
 ## Contents
 
@@ -331,7 +333,9 @@ val decomposeRational : {value : Rational.t, src : Unit.t, targets : Unit.t list
 val composeRational : {parts : (Rational.t * Unit.t) list, dst : Unit.t} -> Rational.t
 ```
 
-`composeRational {parts, dst}` sums exact mixed-unit `parts` into `dst`; raises [`UnitError.Error`](../sig/UNIT_ERROR.md#exn-error) (`NonExactConversion`) if any factor is irrational or empirical.
+`composeRational {parts, dst}` sums exact mixed-unit `parts` into `dst`.
+
+**Raises** [`UnitError.Error`](../sig/UNIT_ERROR.md#exn-error) (`NonExactConversion`) if any factor is irrational or empirical.
 
 | Field | Type | Description |
 | --- | --- | --- |

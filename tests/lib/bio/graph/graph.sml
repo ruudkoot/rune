@@ -60,7 +60,81 @@ struct
              andalso (case walkOpt of
                         SOME w => hd w = ("s1", BioGfa.Fwd) andalso List.last w = ("s4", BioGfa.Fwd)
                       | NONE => false)
-             andalso not (Option.isSome noWalk))
+             andalso not (Option.isSome noWalk));
+
+      (* Audit regressions for BioGraphGfa *)
+      let
+        (* 1. Cyclic superbubble s1 -> {s2, s3} -> s4 -> s1 MUST NOT be reported as acyclic *)
+        val cyclicGfaText =
+          "H\tVN:Z:1.0\n" ^
+          "S\ts1\tAAACCC\n" ^
+          "S\ts2\tCCCTTT\n" ^
+          "S\ts3\tCCCGGG\n" ^
+          "S\ts4\tTTTAAA\n" ^
+          "L\ts1\t+\ts2\t+\t3M\n" ^
+          "L\ts1\t+\ts3\t+\t3M\n" ^
+          "L\ts2\t+\ts4\t+\t3M\n" ^
+          "L\ts3\t+\ts4\t+\t3M\n" ^
+          "L\ts4\t+\ts1\t+\t3M\n"
+        val cyclicG = BioGfa.parse BioGfa.defaultReadConfig cyclicGfaText
+        val cyclicBubbles = BioGraphGfa.findSuperbubbles cyclicG
+
+        (* 2. Asymmetric CIGAR overlap (1M3I1M: refLen=2, qryLen=5) picks shorter net path *)
+        val asymGfaText =
+          "H\tVN:Z:1.0\n" ^
+          "S\ts1\tAAAAAAAA\n" ^
+          "S\ts2\tCCCCCCCC\n" ^
+          "S\ts3\tGGGGGGGG\n" ^
+          "S\ts4\tTTTTTTTT\n" ^
+          (* Path via s2: s1->s2 has qryLen=5 (net 8-5=3), s2->s4 has 2M (net 6) => total 9 *)
+          (* Path via s3: s1->s3 has 3M (net 5), s3->s4 has 3M (net 5) => total 10 *)
+          (* With swapped ref/qry bug, s1->s2 used refLen=2 (net 6), total 12 > 10 and chose s3! *)
+          "L\ts1\t+\ts2\t+\t1M3I1M\n" ^
+          "L\ts2\t+\ts4\t+\t2M\n" ^
+          "L\ts1\t+\ts3\t+\t3M\n" ^
+          "L\ts3\t+\ts4\t+\t3M\n"
+        val asymG = BioGfa.parse BioGfa.defaultReadConfig asymGfaText
+        val asymWalk = BioGraphGfa.shortestWalk (asymG, ("s1", BioGfa.Fwd), ("s4", BioGfa.Fwd))
+
+        (* 3. GFA 2.0 tip pruning over edges2 *)
+        val gfa2Text =
+          "H\tVN:Z:2.0\n" ^
+          "S\ts1\t6\tAAACCC\n" ^
+          "S\ts2\t6\tCCCTTT\n" ^
+          "S\ttip\t2\tAA\n" ^
+          "E\te1\ts1+\ts2+\t3\t6$\t0\t3\t3M\n" ^
+          "E\te2\ts1+\ttip+\t5\t6$\t0\t1\t1M\n"
+        val g2 = BioGfa.parse BioGfa.defaultReadConfig gfa2Text
+        val g2Pruned = BioGraphGfa.pruneTips {maxTipLength = i64 "4"} g2
+
+        (* 4. fromDirectedGraph rejects negative length and conflicting strand lengths *)
+        val negLenGr = Graph.fromEdges GraphCsr.Directed {
+          nodes = [{segmentName = "a", orient = BioGfa.Fwd, length = i64 "-5"}],
+          edges = []
+        }
+        val conflictGr = Graph.fromEdges GraphCsr.Directed {
+          nodes = [
+            {segmentName = "a", orient = BioGfa.Fwd, length = i64 "10"},
+            {segmentName = "a", orient = BioGfa.Rev, length = i64 "20"}
+          ],
+          edges = []
+        }
+      in
+        check ("findSuperbubbles rejects cyclic s -> {a,b} -> t -> s bubble",
+               List.null cyclicBubbles);
+        check ("shortestWalk uses target query overlap on asymmetric CIGAR",
+               asymWalk = SOME [("s1", BioGfa.Fwd), ("s2", BioGfa.Fwd), ("s4", BioGfa.Fwd)]);
+        check ("pruneTips removes dead-end tips in GFA 2.0 edges2 graphs",
+               Option.isSome (BioGfa.findSegment (g2Pruned, "s1"))
+               andalso Option.isSome (BioGfa.findSegment (g2Pruned, "s2"))
+               andalso not (Option.isSome (BioGfa.findSegment (g2Pruned, "tip"))));
+        Expect.raises ("fromDirectedGraph rejects negative vertex length",
+          isBioErrorKind BioError.Coordinate,
+          fn () => BioGraphGfa.fromDirectedGraph {version = BioGfa.Gfa1_0, seqs = []} negLenGr);
+        Expect.raises ("fromDirectedGraph rejects conflicting strand lengths",
+          isBioErrorKind BioError.Format,
+          fn () => BioGraphGfa.fromDirectedGraph {version = BioGfa.Gfa1_0, seqs = []} conflictGr)
+      end
     end
     handle BioError.BioError info => Expect.fail ("BioGraphGfa unexpected BioError: " ^ BioError.format info)
 
@@ -136,7 +210,51 @@ struct
         fn () => BioGraphDebruijn.build (BioGraphDebruijn.defaultConfig 6) reads);
       Expect.raises ("BioGraphDebruijn.build rejects k out of range",
         isBioErrorKind BioError.InvalidArgument,
-        fn () => BioGraphDebruijn.build (BioGraphDebruijn.defaultConfig 33) reads)
+        fn () => BioGraphDebruijn.build (BioGraphDebruijn.defaultConfig 33) reads);
+
+      (* Audit regressions: empty input, hairpin/palindrome compaction, cumulative maxSequenceBytes *)
+      let
+        val emptyDbg = BioGraphDebruijn.build cfgNoPrune []
+        val emptyGr = BioGraphDebruijn.toGraph emptyDbg
+        val emptyGfa = BioGraphDebruijn.toGfa emptyDbg
+        val emptyFasta = BioGraphDebruijn.toFasta emptyDbg
+        val hairpinDbg = BioGraphDebruijn.build {
+          k = 3, minKmerCount = 1, pruneTipsLen = NONE, popBubbles = false,
+          limits = BioLimits.defaultLimits
+        } [BioSeq.fromString BioSeq.Dna "AACGTT"]
+        val hairpinGfa = BioGraphDebruijn.toGfa hairpinDbg
+        val () = BioGfa.validate hairpinGfa
+        val tightLim : BioLimits.limits = {
+          maxSequenceBytes = SOME (IntInf.fromInt 30),
+          maxRecordBytes = #maxRecordBytes BioLimits.defaultLimits,
+          maxLineBytes = #maxLineBytes BioLimits.defaultLimits,
+          maxHeaderBytes = #maxHeaderBytes BioLimits.defaultLimits,
+          maxBgzfDecompressedBytes = #maxBgzfDecompressedBytes BioLimits.defaultLimits,
+          maxCramSliceRecords = #maxCramSliceRecords BioLimits.defaultLimits,
+          maxIndexBins = #maxIndexBins BioLimits.defaultLimits,
+          maxTreeDepth = #maxTreeDepth BioLimits.defaultLimits,
+          maxAlignmentCells = #maxAlignmentCells BioLimits.defaultLimits,
+          maxBigWigZoomLevels = #maxBigWigZoomLevels BioLimits.defaultLimits,
+          maxAuxTags = #maxAuxTags BioLimits.defaultLimits
+        }
+        val tightCfg : BioGraphDebruijn.build_config = {
+          k = 5, minKmerCount = 1, pruneTipsLen = NONE, popBubbles = false,
+          limits = tightLim
+        }
+        val s20 = BioSeq.fromString BioSeq.Dna "ACGTACGTACGTACGTACGT"
+      in
+        check ("BioGraphDebruijn handles empty input cleanly across toGraph/toGfa/toFasta",
+               Vector.length (BioGraphDebruijn.unitigs emptyDbg) = 0
+               andalso Graph.nodeCount emptyGr = 0
+               andalso Vector.length (#segments emptyGfa) = 0
+               andalso List.null emptyFasta);
+        check ("BioGraphDebruijn compacts palindromic hairpin cleanly with valid GFA",
+               Vector.length (BioGraphDebruijn.unitigs hairpinDbg) = 1
+               andalso Vector.length (#links hairpinGfa) = 1);
+        Expect.raises ("BioGraphDebruijn.build enforces cumulative maxSequenceBytes across reads",
+          isBioErrorKind BioError.LimitExceeded,
+          fn () => BioGraphDebruijn.build tightCfg [s20, s20])
+      end
     end
 
   val tests =

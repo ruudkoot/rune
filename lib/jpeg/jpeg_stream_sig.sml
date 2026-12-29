@@ -17,7 +17,9 @@ sig
   (* Streaming JPEG file writer supporting incremental scanline strip writes. *)
   type writer
 
-  (* `openReader limits path` opens a JPEG file, validates its SOI, metadata, tables, and SOF header without buffering scan payloads, and returns a streaming `reader`.
+  (* `openReader limits path` opens a JPEG file and validates its header without buffering scan payloads.
+
+     Parses SOI, metadata, quantization/Huffman tables, and SOF under `limits`, returning a streaming `reader`.
 
      Raises: `Jpeg.JpegError` on malformed headers, unsupported modes, or limit violations. *)
   val openReader : Jpeg.limits -> string -> reader

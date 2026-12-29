@@ -1,9 +1,9 @@
-(* Dynamically checked physical quantities parameterized over a scalar type
-   `scalar`, separating linear/relative quantities (`t`) from affine
-   absolute-scale points (`point`, such as `20 degC` vs `10 delta_degC`).
+(* Dynamically checked physical quantities parameterized over `scalar`.
 
-   Pre-instantiated as `Quantity` (`scalar = real`) and `ExactQuantity`
-   (`scalar = Rational.t`), and available generically via `QuantityFn`.
+   Separates linear/relative quantities (`t`) from affine absolute-scale points
+   (`point`, such as `20 degC` vs `10 delta_degC`). Pre-instantiated as
+   `Quantity` (`scalar = real`) and `ExactQuantity` (`scalar = Rational.t`),
+   and available generically via `QuantityFn`.
 
    Area: Science and engineering *)
 signature QUANTITY_POLY =

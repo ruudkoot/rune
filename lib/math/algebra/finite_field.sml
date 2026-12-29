@@ -34,18 +34,21 @@ struct
     MathAlgNtInternal.extGcdInf
 
   fun powInt (b : IntInf.int, e : int) : IntInf.int =
-    let
-      fun go (base, k, acc) =
-        if k = 0 then acc
-        else
+    if e <= 0 orelse b = oneI then oneI
+    else if b = zeroI then zeroI
+    else
+      let
+        fun go (base, k, acc) =
           let
             val acc' = if k mod 2 = 1 then IntInf.* (acc, base) else acc
+            val k' = k div 2
           in
-            go (IntInf.* (base, base), k div 2, acc')
+            if k' = 0 then acc'
+            else go (IntInf.* (base, base), k', acc')
           end
-    in
-      go (b, e, oneI)
-    end
+      in
+        go (b, e, oneI)
+      end
 
   fun invModP (a : IntInf.int, p : IntInf.int) : IntInf.int =
     let
@@ -67,7 +70,7 @@ struct
     fun divisorsSmall (n : int) : int list =
       let
         fun collect (d, accLo, accHi) =
-          if d * d > n then List.revAppend (accLo, accHi)
+          if d > n div d then List.revAppend (accLo, accHi)
           else if n mod d = 0 then
             let
               val q = n div d
@@ -85,7 +88,7 @@ struct
       let
         fun go (x, d, acc) =
           if x <= 1 then List.rev acc
-          else if d * d > x then List.rev (x :: acc)
+          else if d > x div d then List.rev (x :: acc)
           else if x mod d = 0 then
             let
               fun strip m = if m mod d = 0 then strip (m div d) else m
@@ -105,12 +108,6 @@ struct
           val divs = divisorsSmall n
           val tbl = Array.array (List.length divs, oneI)
           val divVec = Vector.fromList divs
-          fun idxOf d =
-            let
-              fun find i = if Vector.sub (divVec, i) = d then i else find (i + 1)
-            in
-              find 0
-            end
           fun computePhi i =
             if i >= Vector.length divVec then ()
             else
@@ -268,7 +265,7 @@ struct
                     val shift = k - db
                     val () = Array.update (qArr, shift, qCoeff)
                     fun subLoop j =
-                      if j > db then ()
+                      if j >= db then ()
                       else
                         let
                           val idx = shift + j
@@ -339,19 +336,20 @@ struct
 
   fun polyPowModP (p : IntInf.int, base : IntInf.int vector, exp : IntInf.int, modP : IntInf.int vector)
       : IntInf.int vector =
-    let
-      fun go (b, e, acc) =
-        if e = zeroI then acc
-        else
+    if exp = zeroI then remP (p, oneV, modP)
+    else
+      let
+        fun go (b, e, acc) =
           let
             val acc' = if IntInf.andb (e, oneI) <> zeroI then remP (p, mulP (p, acc, b), modP) else acc
-            val b' = remP (p, mulP (p, b, b), modP)
+            val e' = IntInf.~>> (e, 0w1)
           in
-            go (b', IntInf.~>> (e, 0w1), acc')
+            if e' = zeroI then acc'
+            else go (remP (p, mulP (p, b, b), modP), e', acc')
           end
-    in
-      go (remP (p, base, modP), exp, remP (p, oneV, modP))
-    end
+      in
+        go (remP (p, base, modP), exp, remP (p, oneV, modP))
+      end
 
   fun polyComposeModP (p : IntInf.int, f : IntInf.int vector, g : IntInf.int vector, modP : IntInf.int vector)
       : IntInf.int vector =
@@ -462,10 +460,6 @@ struct
             else
               build (1, [])
           end
-
-        fun tryList [] = NONE
-          | tryList (cand :: rest) =
-              if isIrredOverFp (p, cand) then SOME cand else tryList rest
 
         (* 1. Binomials: t^n + c *)
         fun searchBinomials () =
@@ -700,7 +694,7 @@ struct
           let
             fun go (x, d, sign) =
               if x = 1 then sign
-              else if d * d > x then IntInf.~ sign
+              else if d > x div d then IntInf.~ sign
               else if x mod d = 0 then
                 let
                   val x1 = x div d
@@ -770,25 +764,43 @@ struct
       mul (f, a, inv (f, b))
 
   fun pow (f : field, a : elt, e : IntInf.int) : elt =
-    if IntInf.< (e, zeroI) then
-      let
-        val aInv = inv (f, a)
-      in
-        pow (f, aInv, IntInf.~ e)
-      end
+    if isZero a then
+      if IntInf.< (e, zeroI) then
+        MathError.raiseError (MathError.DivByZero, "FiniteField.pow", "zero with negative exponent")
+      else if e = zeroI then oneV
+      else zeroV
+    else if e = zeroI orelse a = oneV then oneV
     else
       let
-        fun go (base, exp, acc) =
-          if exp = zeroI then acc
+        val q = #q f
+        val qm1 = IntInf.- (q, oneI)
+        fun binPow (base, exp) =
+          if exp = zeroI then oneV
           else
             let
-              val acc' = if IntInf.andb (exp, oneI) <> zeroI then mul (f, acc, base) else acc
-              val base' = mul (f, base, base)
+              fun go (b, k, acc) =
+                let
+                  val acc' = if IntInf.andb (k, oneI) <> zeroI then mul (f, acc, b) else acc
+                  val k' = IntInf.~>> (k, 0w1)
+                in
+                  if k' = zeroI then acc'
+                  else go (mul (f, b, b), k', acc')
+                end
             in
-              go (base', IntInf.~>> (exp, 0w1), acc')
+              go (base, exp, oneV)
             end
       in
-        go (a, e, oneV)
+        if IntInf.< (e, zeroI) then
+          let
+            val absE = IntInf.~ e
+          in
+            if IntInf.> (absE, q) then binPow (a, IntInf.mod (e, qm1))
+            else binPow (inv (f, a), absE)
+          end
+        else if IntInf.> (e, q) then
+          binPow (a, IntInf.mod (e, qm1))
+        else
+          binPow (a, e)
       end
 
   (* ---- Frobenius, trace, norm, minimal and characteristic polynomials ---- *)
@@ -799,7 +811,11 @@ struct
       val n = #n f
       val len = Vector.length x
     in
-      if len <= 1 then x
+      if len > n then
+        MathError.raiseError
+          (MathError.RingMismatch, "FiniteField.frobenius",
+           "element degree exceeds field degree")
+      else if len <= 1 then x
       else
         let
           val acc = Array.array (n, zeroI)
@@ -833,6 +849,12 @@ struct
   fun frobenius (f : field, x : elt, k : int) : elt =
     let
       val n = #n f
+      val () =
+        if Vector.length x > n then
+          MathError.raiseError
+            (MathError.RingMismatch, "FiniteField.frobenius",
+             "element degree exceeds field degree")
+        else ()
       val kMod = k mod n
     in
       if kMod = 0 orelse Vector.length x <= 1 then x
@@ -987,7 +1009,8 @@ struct
       {gen = g, groupOrderFactors = factors}
     end
 
-  fun elemOrder (f : field, x : elt, orderOpt : (IntInf.int * int) list option) : IntInf.int =
+  fun elemOrderWithFactors (f : field, x : elt, orderOpt : (IntInf.int * int) list option)
+      : IntInf.int * (IntInf.int * int) list =
     if isZero x then
       MathError.raiseError (MathError.Domain, "FiniteField.elemOrder", "zero has no multiplicative order")
     else
@@ -1015,18 +1038,22 @@ struct
               end
           | NONE => factorPnm1 (#p f, #n f)
         val ordInit = List.foldl (fn ((qi, ei), acc) => IntInf.* (acc, powInt (qi, ei))) oneI factors
-        fun reducePrime ((qi, ei), curOrd) =
+        fun reducePrime ((qi, ei), (curOrd, facAcc)) =
           let
             val stripped = IntInf.quot (curOrd, powInt (qi, ei))
-            fun step (curElem, ordAcc) =
-              if curElem = oneV then ordAcc
-              else step (pow (f, curElem, qi), IntInf.* (ordAcc, qi))
+            fun step (curElem, ordAcc, k) =
+              if curElem = oneV then (ordAcc, if k > 0 then (qi, k) :: facAcc else facAcc)
+              else step (pow (f, curElem, qi), IntInf.* (ordAcc, qi), k + 1)
           in
-            step (pow (f, x, stripped), stripped)
+            step (pow (f, x, stripped), stripped, 0)
           end
+        val (ord, revFacs) = List.foldl reducePrime (ordInit, []) factors
       in
-        List.foldl reducePrime ordInit factors
+        (ord, List.rev revFacs)
       end
+
+  fun elemOrder (f : field, x : elt, orderOpt : (IntInf.int * int) list option) : IntInf.int =
+    #1 (elemOrderWithFactors (f, x, orderOpt))
 
   fun dlog (f : field, x : elt, base : elt, baseOrderOpt : (IntInf.int * int) list option)
       : IntInf.int option =
@@ -1036,27 +1063,12 @@ struct
       if x = oneV then SOME zeroI else NONE
     else
       let
-        val ord = elemOrder (f, base, baseOrderOpt)
+        val (ord, ordFactors) = elemOrderWithFactors (f, base, baseOrderOpt)
       in
         if pow (f, x, ord) <> oneV then NONE
         else if ord = oneI then SOME zeroI
         else
           let
-            val ordFactors =
-              case baseOrderOpt of
-                NONE =>
-                  List.map
-                    (fn (qi, _) =>
-                      let
-                        fun vp (v, e) =
-                          let val (q, r) = IntInf.quotRem (v, qi)
-                          in if r = zeroI then vp (q, e + 1) else e end
-                      in
-                        (qi, vp (ord, 0))
-                      end)
-                    (List.filter (fn (qi, _) => IntInf.rem (ord, qi) = zeroI) (factorInt ord))
-              | SOME _ => factorInt ord
-
             val bsgsLimit = powInt (IntInf.fromInt 10, 9) (* qi <= 10^9 -> m <= 31623 *)
 
             fun solvePrimeOrderBSGS (gi : elt, hk : elt, qi : IntInf.int) : IntInf.int =
@@ -1133,9 +1145,12 @@ struct
                     end
                 val giantFactor = inv (f, pow (f, gi, IntInf.fromInt m))
                 fun giantStep (i : int, cur : elt) : IntInf.int =
-                  case bsearch (cur, 0, m - 1) of
-                    SOME j => IntInf.+ (IntInf.* (IntInf.fromInt i, IntInf.fromInt m), IntInf.fromInt j)
-                  | NONE => giantStep (i + 1, mul (f, cur, giantFactor))
+                  if i > m then
+                    MathError.raiseError (MathError.Domain, "FiniteField.dlog", "discrete logarithm not found in subgroup")
+                  else
+                    case bsearch (cur, 0, m - 1) of
+                      SOME j => IntInf.+ (IntInf.* (IntInf.fromInt i, IntInf.fromInt m), IntInf.fromInt j)
+                    | NONE => giantStep (i + 1, mul (f, cur, giantFactor))
               in
                 giantStep (0, hk)
               end
@@ -1270,7 +1285,9 @@ struct
                         if not (isZero cand) andalso pow (f, cand, halfQm1) <> oneV then cand
                         else findNonRes (IntInf.+ (idx, oneI))
                       end
-                    val z = findNonRes twoI
+                    (* For even degree n, every element of F_p is a square in F_{p^n}; start at t (idx = p). *)
+                    val startIdx = if (#n f) mod 2 = 0 then p else twoI
+                    val z = findNonRes startIdx
                     val c0 = pow (f, z, qOdd)
                     val r0 = pow (f, x, IntInf.quot (IntInf.+ (qOdd, oneI), twoI))
                     val t0 = pow (f, x, qOdd)
@@ -1656,7 +1673,7 @@ struct
                     val shift = k - db
                     val () = Array.update (qArr, shift, qCoeff)
                     fun subLoop j =
-                      if j > db then ()
+                      if j >= db then ()
                       else
                         let val idx = shift + j
                         in Array.update (rem, idx, sub (f, Array.sub (rem, idx), mul (f, qCoeff, Vector.sub (b, j))));
@@ -1690,17 +1707,21 @@ struct
   fun powModQ (f : field, base : elt vector, exp : IntInf.int, modPoly : elt vector) : elt vector =
     let
       val oneQ = Vector.fromList [oneV]
-      fun go (b, e, acc) =
-        if e = zeroI then acc
-        else
-          let
-            val acc' = if IntInf.andb (e, oneI) <> zeroI then remQ (f, mulQ (f, acc, b), modPoly) else acc
-            val b' = remQ (f, mulQ (f, b, b), modPoly)
-          in
-            go (b', IntInf.~>> (e, 0w1), acc')
-          end
     in
-      go (remQ (f, base, modPoly), exp, remQ (f, oneQ, modPoly))
+      if exp = zeroI then remQ (f, oneQ, modPoly)
+      else
+        let
+          fun go (b, e, acc) =
+            let
+              val acc' = if IntInf.andb (e, oneI) <> zeroI then remQ (f, mulQ (f, acc, b), modPoly) else acc
+              val e' = IntInf.~>> (e, 0w1)
+            in
+              if e' = zeroI then acc'
+              else go (remQ (f, mulQ (f, b, b), modPoly), e', acc')
+            end
+        in
+          go (remQ (f, base, modPoly), exp, remQ (f, oneQ, modPoly))
+        end
     end
 
   fun composeModQ (f : field, poly : elt vector, g : elt vector, modPoly : elt vector) : elt vector =
@@ -1737,7 +1758,13 @@ struct
               val c0 = Vector.sub (poly, 0)
               val c1 = Vector.sub (poly, 1)
               val disc = sub (dst, mul (dst, c1, c1), mul (dst, ofInt (dst, fourI), c0))
-              val s = case sqrtOpt (dst, disc) of SOME v => v | NONE => zeroV
+              val s =
+                case sqrtOpt (dst, disc) of
+                  SOME v => v
+                | NONE =>
+                    MathError.raiseError
+                      (MathError.Domain, "FiniteField.findSmallestRoot",
+                       "quadratic discriminant is not a square in destination field")
               val twoInv = inv (dst, ofInt (dst, twoI))
             in
               mul (dst, sub (dst, s, c1), twoInv)
@@ -1892,7 +1919,7 @@ struct
     let
       fun go (x, d, acc) =
         if x <= 1 then List.rev acc
-        else if d * d > x then List.rev ((x, 1) :: acc)
+        else if d > x div d then List.rev ((x, 1) :: acc)
         else if x mod d = 0 then
           let
             fun cnt (m, e) = if m mod d = 0 then cnt (m div d, e + 1) else (e, m)
@@ -2004,14 +2031,15 @@ struct
                       let
                         val sub = tensorProd (fld, rest)
                         val len = Vector.length tbl
-                        fun collectA (a, acc) =
-                          if a >= len then acc
+                        fun collectA (a, accRev) =
+                          if a >= len then List.rev accRev
                           else
                             let
                               val ta = Vector.sub (tbl, a)
-                              val mapped = List.map (fn s => mul (fld, ta, s)) sub
+                              fun addSub ([], acc) = acc
+                                | addSub (s :: ss, acc) = addSub (ss, mul (fld, ta, s) :: acc)
                             in
-                              collectA (a + 1, acc @ mapped)
+                              collectA (a + 1, addSub (sub, accRev))
                             end
                       in
                         collectA (0, [])
@@ -2155,6 +2183,12 @@ struct
       val p = #p dst
       val m = #n src
       val n = #n dst
+      val () =
+        if Vector.length y > n then
+          MathError.raiseError
+            (MathError.RingMismatch, "FiniteField.mapRel",
+             "element degree exceeds codomain field degree")
+        else ()
       val d = n div m
       val u = gen dst
       (* Basis elements: fwdCols[j] * u^i for i = 0..d-1, j = 0..m-1 *)

@@ -31,47 +31,73 @@ struct
 
   fun notesOfTrack (trkIdx : int, trk : S.track) : note_event list =
     let
-      val activeRef = ref ([] : (int * int * IntInf.int * int) list) (* (ch, key, onTick, vel) FIFO *)
+      val zero = IntInf.fromInt 0
+      val one = IntInf.fromInt 1
+      val qs : ((IntInf.int * int) list * (IntInf.int * int) list) array = Array.array (2048, ([], []))
       val doneRev = ref ([] : note_event list)
-      val lastTick = ref (IntInf.fromInt 0)
+      val lastTick = ref zero
 
-      fun popMatch (ch, key, lst) =
-        let
-          fun lp ([], _) = NONE
-            | lp ((x as (c, k, _, _)) :: xs, prev) =
-                if c = ch andalso k = key then SOME (x, List.revAppend (prev, xs))
-                else lp (xs, x :: prev)
-        in lp (lst, []) end
+      fun enqueue (ch, key, item) =
+        if ch < 0 orelse ch >= 16 orelse key < 0 orelse key >= 128 then ()
+        else
+          let
+            val slot = ch * 128 + key
+            val (f, b) = Array.sub (qs, slot)
+          in Array.update (qs, slot, (f, item :: b)) end
+
+      fun dequeue (ch, key) =
+        if ch < 0 orelse ch >= 16 orelse key < 0 orelse key >= 128 then NONE
+        else
+          let val slot = ch * 128 + key
+          in
+            case Array.sub (qs, slot) of
+              (x :: f, b) => (Array.update (qs, slot, (f, b)); SOME x)
+            | ([], []) => NONE
+            | ([], b) =>
+                (case List.rev b of
+                   x :: f => (Array.update (qs, slot, (f, [])); SOME x)
+                 | [] => NONE)
+          end
 
       val () = List.app (fn {tick, event, ...} =>
         (lastTick := tick;
          case event of
            M.SmfChannel (M.NoteOn {channel, key, velocity}) =>
              if velocity > 0 then
-               activeRef := !activeRef @ [(channel, key, tick, velocity)]
+               enqueue (channel, key, (tick, velocity))
              else
-               (case popMatch (channel, key, !activeRef) of
-                  SOME ((_, _, onT, onV), rest) =>
-                    (activeRef := rest;
-                     doneRev := {track = trkIdx, channel = channel, key = key, onTick = onT,
-                                 durationTicks = IntInf.max (IntInf.fromInt 0, IntInf.- (tick, onT)),
-                                 onVelocity = onV, offVelocity = 0} :: !doneRev)
+               (case dequeue (channel, key) of
+                  SOME (onT, onV) =>
+                    doneRev := {track = trkIdx, channel = channel, key = key, onTick = onT,
+                                durationTicks = IntInf.max (zero, IntInf.- (tick, onT)),
+                                onVelocity = onV, offVelocity = 0} :: !doneRev
                 | NONE => ())
          | M.SmfChannel (M.NoteOff {channel, key, velocity}) =>
-             (case popMatch (channel, key, !activeRef) of
-                SOME ((_, _, onT, onV), rest) =>
-                  (activeRef := rest;
-                   doneRev := {track = trkIdx, channel = channel, key = key, onTick = onT,
-                               durationTicks = IntInf.max (IntInf.fromInt 0, IntInf.- (tick, onT)),
-                               onVelocity = onV, offVelocity = velocity} :: !doneRev)
+             (case dequeue (channel, key) of
+                SOME (onT, onV) =>
+                  doneRev := {track = trkIdx, channel = channel, key = key, onTick = onT,
+                              durationTicks = IntInf.max (zero, IntInf.- (tick, onT)),
+                              onVelocity = onV, offVelocity = velocity} :: !doneRev
               | NONE => ())
          | _ => ())) (#events trk)
 
       (* Close any dangling notes at end of track *)
-      val () = List.app (fn (ch, k, onT, onV) =>
-        doneRev := {track = trkIdx, channel = ch, key = k, onTick = onT,
-                    durationTicks = IntInf.max (IntInf.fromInt 1, IntInf.- (!lastTick, onT)),
-                    onVelocity = onV, offVelocity = 0} :: !doneRev) (!activeRef)
+      fun flushSlot slot =
+        if slot >= 2048 then ()
+        else
+          let
+            val (f, b) = Array.sub (qs, slot)
+            val ch = slot div 128
+            val k = slot mod 128
+            val () =
+              if null f andalso null b then ()
+              else
+                List.app (fn (onT, onV) =>
+                  doneRev := {track = trkIdx, channel = ch, key = k, onTick = onT,
+                              durationTicks = IntInf.max (one, IntInf.- (!lastTick, onT)),
+                              onVelocity = onV, offVelocity = 0} :: !doneRev) (f @ List.rev b)
+          in flushSlot (slot + 1) end
+      val () = flushSlot 0
     in
       ListSort.sort (fn (a, b) =>
         case IntInf.compare (#onTick a, #onTick b) of
@@ -112,12 +138,21 @@ struct
               M.SmfChannel (M.NoteOn _) => false
             | M.SmfChannel (M.NoteOff _) => false
             | _ => true) (stripEot (#events trk))
-        val noteEvs =
+        val taggedNotes =
           List.concat (List.map (fn nt => [
-            {delta = 0, tick = #onTick nt, event = M.SmfChannel (M.NoteOn {channel = #channel nt, key = #key nt, velocity = #onVelocity nt})},
-            {delta = 0, tick = IntInf.+ (#onTick nt, #durationTicks nt), event = M.SmfChannel (M.NoteOff {channel = #channel nt, key = #key nt, velocity = #offVelocity nt})}
+            (IntInf.+ (#onTick nt, IntInf.max (IntInf.fromInt 0, #durationTicks nt)), 0,
+             {delta = 0, tick = IntInf.+ (#onTick nt, IntInf.max (IntInf.fromInt 0, #durationTicks nt)),
+              event = M.SmfChannel (M.NoteOff {channel = #channel nt, key = #key nt, velocity = #offVelocity nt})}),
+            (#onTick nt, 1,
+             {delta = 0, tick = #onTick nt,
+              event = M.SmfChannel (M.NoteOn {channel = #channel nt, key = #key nt, velocity = #onVelocity nt})})
           ]) notes)
-      in finishTrack (nonNotes @ noteEvs) end, doc)
+        val sortedNoteEvs =
+          List.map #3 (ListSort.sort (fn ((t1, p1, _), (t2, p2, _)) =>
+            case IntInf.compare (t1, t2) of
+              EQUAL => Int.compare (p1, p2)
+            | ord => ord) taggedNotes)
+      in finishTrack (nonNotes @ sortedNoteEvs) end, doc)
 
   fun addTrack (trk : S.track, doc : S.smf) : S.smf =
     let
@@ -181,14 +216,23 @@ struct
     end
 
   fun scaleVelocity {factor} doc =
-    mapAllEvents (fn ev as {delta, tick, event} =>
-      case event of
-        M.SmfChannel (M.NoteOn {channel, key, velocity}) =>
-          if velocity = 0 then ev
-          else
-            let val v' = Int.max (1, Int.min (127, Real.round (Real.fromInt velocity * factor)))
-            in {delta = delta, tick = tick, event = M.SmfChannel (M.NoteOn {channel = channel, key = key, velocity = v'})} end
-      | _ => ev) doc
+    let
+      val f = if Real.isFinite factor then factor else 1.0
+    in
+      mapAllEvents (fn ev as {delta, tick, event} =>
+        case event of
+          M.SmfChannel (M.NoteOn {channel, key, velocity}) =>
+            if velocity = 0 then ev
+            else
+              let
+                val scaled = Real.fromInt velocity * f
+                val v' =
+                  if not (Real.isFinite scaled) orelse scaled <= 1.0 then 1
+                  else if scaled >= 127.0 then 127
+                  else Int.max (1, Int.min (127, Real.round scaled))
+              in {delta = delta, tick = tick, event = M.SmfChannel (M.NoteOn {channel = channel, key = key, velocity = v'})} end
+        | _ => ev) doc
+    end
 
   fun shiftTicks deltaTick doc =
     mapAllEvents (fn {delta, tick, event} =>
@@ -196,20 +240,29 @@ struct
 
   fun quantize {gridBeats, swing, strength} (doc : S.smf) : S.smf =
     let
+      val zero = IntInf.fromInt 0
+      val one = IntInf.fromInt 1
+      val two = IntInf.fromInt 2
       val tl = MidiTimeline.fromSmf doc
-      val gridTicks = IntInf.max (IntInf.fromInt 1, MidiTimeline.beatToTick (tl, gridBeats))
-      val str = Real.max (0.0, Real.min (1.0, strength))
-      val sw = Real.max (0.0, Real.min (0.5, swing))
+      val gridTicks = IntInf.max (one, MidiTimeline.beatToTick (tl, gridBeats))
+      val str = if Real.isFinite strength then Real.max (0.0, Real.min (1.0, strength)) else 0.0
+      val sw = if Real.isFinite swing then Real.max (0.0, Real.min (0.5, swing)) else 0.0
+      val swingDeltaR = sw * Real.fromLargeInt gridTicks
+      val swingDelta = if Real.isFinite swingDeltaR then Real.toLargeInt IEEEReal.TO_NEAREST swingDeltaR else zero
       fun snapTick (t : IntInf.int) : IntInf.int =
         let
-          val gR = Real.fromLargeInt gridTicks
-          val tR = Real.fromLargeInt t
-          val stepIdx = Real.round (tR / gR)
-          val swingOff = if stepIdx mod 2 = 1 then sw * gR else 0.0
-          val targetR = Real.fromInt stepIdx * gR + swingOff
-          val blended = tR + str * (targetR - tR)
-          val rR = Real.round blended
-        in IntInf.max (IntInf.fromInt 0, IntInf.fromInt rR) end
+          val tPos = IntInf.max (zero, t)
+          val (q, rem) = IntInf.divMod (tPos, gridTicks)
+          val stepIdx = if IntInf.>= (IntInf.* (rem, two), gridTicks) then IntInf.+ (q, one) else q
+          val baseTarget = IntInf.* (stepIdx, gridTicks)
+          val targetTick =
+            if IntInf.mod (stepIdx, two) = one then IntInf.+ (baseTarget, swingDelta)
+            else baseTarget
+          val diffR = Real.fromLargeInt (IntInf.- (targetTick, tPos)) * str
+          val blended =
+            if Real.isFinite diffR then IntInf.+ (tPos, Real.toLargeInt IEEEReal.TO_NEAREST diffR)
+            else tPos
+        in IntInf.max (zero, blended) end
       fun walkTracks (_, [], acc) = List.rev acc
         | walkTracks (i, trk :: trks, acc) =
             let
@@ -249,19 +302,24 @@ struct
 
   fun toFormat1 (doc : S.smf) : S.smf =
     let
-      val allEvs = List.concat (List.map (fn trk => stripEot (#events trk)) (#tracks doc))
-      val (metaEvs, chanEvs) =
-        List.partition (fn {event = M.SmfChannel _, ...} => false | _ => true) allEvs
-      val activeChans =
-        List.filter (fn ch =>
-          List.exists (fn {event = M.SmfChannel cm, ...} => M.channelOf cm = ch | _ => false) chanEvs)
-          (List.tabulate (16, fn i => i))
-      val chanTracks =
-        List.map (fn ch =>
-          finishTrack (List.filter (fn {event = M.SmfChannel cm, ...} => M.channelOf cm = ch | _ => false) chanEvs))
-          activeChans
+      val metaRev = ref ([] : S.track_event list)
+      val buckets : S.track_event list array = Array.array (16, [])
+      val () = List.app (fn trk =>
+        List.app (fn ev =>
+          case #event ev of
+            M.SmfChannel cm =>
+              let val ch = Int.max (0, Int.min (15, M.channelOf cm))
+              in Array.update (buckets, ch, ev :: Array.sub (buckets, ch)) end
+          | _ => metaRev := ev :: !metaRev) (stripEot (#events trk))) (#tracks doc)
+      fun collectCh (ch, acc) =
+        if ch >= 16 then List.rev acc
+        else
+          case Array.sub (buckets, ch) of
+            [] => collectCh (ch + 1, acc)
+          | revEvs => collectCh (ch + 1, finishTrack (List.rev revEvs) :: acc)
+      val chanTracks = collectCh (0, [])
     in
-      {format = S.Format1, division = #division doc, tracks = finishTrack metaEvs :: chanTracks, extraChunks = #extraChunks doc}
+      {format = S.Format1, division = #division doc, tracks = finishTrack (List.rev (!metaRev)) :: chanTracks, extraChunks = #extraChunks doc}
     end
 
   fun resamplePpqn (newPpqn : int) (doc : S.smf) : S.smf =
@@ -303,18 +361,20 @@ struct
       val minD = IntInf.fromInt (Int.max (0, minDeltaTicks))
       fun thinTrack (trk : S.track) : S.track =
         let
-          val lastCc = ref ([] : ((int * int) * IntInf.int) list)
-          fun keep (ev as {tick, event, ...} : S.track_event) =
+          val lastCc : IntInf.int option array = Array.array (2048, NONE)
+          fun keep ({tick, event, ...} : S.track_event) =
             case event of
               M.SmfChannel (M.ControlChange {channel, controller, ...}) =>
-                let val k = (channel, controller)
-                in
-                  case List.find (fn (ek, _) => ek = k) (!lastCc) of
-                    SOME (_, pt) =>
-                      if IntInf.< (IntInf.- (tick, pt), minD) then false
-                      else (lastCc := (k, tick) :: List.filter (fn (ek, _) => ek <> k) (!lastCc); true)
-                  | NONE => (lastCc := (k, tick) :: !lastCc; true)
-                end
+                if channel < 0 orelse channel >= 16 orelse controller < 0 orelse controller >= 128 then true
+                else
+                  let val slot = channel * 128 + controller
+                  in
+                    case Array.sub (lastCc, slot) of
+                      SOME pt =>
+                        if IntInf.< (IntInf.- (tick, pt), minD) then false
+                        else (Array.update (lastCc, slot, SOME tick); true)
+                    | NONE => (Array.update (lastCc, slot, SOME tick); true)
+                  end
             | _ => true
         in finishTrack (List.filter keep (stripEot (#events trk))) end
     in

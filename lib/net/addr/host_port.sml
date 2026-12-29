@@ -11,27 +11,47 @@ struct
 
   type t = {host : host, port : int option}
 
-  (* the labels of a name, without the empty one after a final dot *)
-  fun labels s =
-    case String.fields (fn c => c = #".") s of
-      [l] => [l]
-    | ls => if List.last ls = "" then List.take (ls, List.length ls - 1) else ls
-
-  (* whether the last label is a number, as WHATWG's "ends in a number"
-     reads it: decimal digits, or "0x" and hexadecimal digits *)
-  fun endsInNumber s =
-    let val l = List.last (labels s)
-    in
-      (l <> "" andalso CharVector.all T.isDigit l)
-      orelse (String.size l >= 2 andalso String.sub (l, 0) = #"0"
-              andalso (String.sub (l, 1) = #"x" orelse String.sub (l, 1) = #"X")
-              andalso CharVector.all Char.isHexDigit (String.extract (l, 2, NONE)))
-    end
-
+  (* whether `s` is a valid name: non-empty, no forbidden characters, no
+     empty label except possibly after one trailing dot, and the last label
+     is not a WHATWG numeric label (all digits, or "0x"/"0X" + hex digits). *)
   fun isName s =
-    s <> "" andalso not (CharVector.exists T.forbidden s)
-    andalso List.all (fn l => l <> "") (labels s)
-    andalso not (endsInNumber s)
+    let
+      val n = String.size s
+      val stop = if n > 0 andalso String.sub (s, n - 1) = #"." then n - 1 else n
+      fun checkChars (i, prevDot) =
+        if i = stop then true
+        else
+          let val c = String.sub (s, i)
+          in
+            if T.forbidden c then false
+            else if c = #"." then
+              if prevDot then false else checkChars (i + 1, true)
+            else checkChars (i + 1, false)
+          end
+      fun lastLabelStart i =
+        if i = 0 then 0
+        else if String.sub (s, i - 1) = #"." then i
+        else lastLabelStart (i - 1)
+      fun allDigits (i, hi) =
+        i = hi orelse (T.isDigit (String.sub (s, i)) andalso allDigits (i + 1, hi))
+      fun allHex (i, hi) =
+        i = hi orelse (Char.isHexDigit (String.sub (s, i)) andalso allHex (i + 1, hi))
+      fun endsInNumber () =
+        let
+          val lo = lastLabelStart stop
+          val len = stop - lo
+        in
+          (len > 0 andalso allDigits (lo, stop))
+          orelse (len >= 2 andalso String.sub (s, lo) = #"0"
+                  andalso (String.sub (s, lo + 1) = #"x" orelse String.sub (s, lo + 1) = #"X")
+                  andalso allHex (lo + 2, stop))
+        end
+    in
+      stop > 0
+      andalso String.sub (s, stop - 1) <> #"."
+      andalso checkChars (0, true)
+      andalso not (endsInNumber ())
+    end
 
   (* an IPv6 address and maybe its zone *)
   fun scoped text =
@@ -77,7 +97,9 @@ struct
     | hostText (Addr (a, zone)) =
         case IpAddr.version a of
           IpAddr.V4 => IpAddr.toString a
-        | IpAddr.V6 => "[" ^ IpAddr.toString a ^ (case zone of SOME z => "%" ^ z | NONE => "") ^ "]"
+        | IpAddr.V6 =>
+            "[" ^ IpAddr.toString a
+            ^ (case zone of SOME "" => "" | SOME z => "%" ^ z | NONE => "") ^ "]"
 
   fun toString ({host, port} : t) =
     hostText host ^ (case port of SOME p => ":" ^ Int.toString p | NONE => "")

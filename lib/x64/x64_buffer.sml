@@ -16,8 +16,8 @@ struct
 
   (* A place in the code: a jump (cond ~1 for jmp) or an alignment, at a
      buffer offset; its bytes go in before the byte there. *)
-  datatype var = Branch of {pos : int, cond : int, label : int, add : int}
-               | Align of {pos : int, pow : int, nops : bool, afterData : bool}
+  datatype var = Branch of {pos : int, cond : int, label : int, add : IntInf.int}
+               | Align of {pos : int, align : int, nops : bool, afterData : bool}
 
   (* A fixup by its buffer offset and the number of places before it. *)
   type pending = {pos : int, k : int, kind : X64.fixkind, referent : X64.referent, addend : IntInf.int,
@@ -32,6 +32,20 @@ struct
 
   fun bad s = raise X64.Encode s
 
+  val zero = IntInf.fromInt 0
+  val four = IntInf.fromInt 4
+  val minAim = IntInf.fromInt ~127
+  val maxAim = IntInf.fromInt 128
+  fun pow2Inf k = IntInf.pow (IntInf.fromInt 2, k)
+  val minS8 = IntInf.fromInt ~128
+  val two8 = IntInf.fromInt 256
+  val minS16 = IntInf.~ (pow2Inf 15)
+  val two16 = IntInf.fromInt 65536
+  val minS32 = IntInf.~ (pow2Inf 31)
+  val two32 = pow2Inf 32
+  val minS64 = IntInf.~ (pow2Inf 63)
+  val two64 = pow2Inf 64
+
   fun new () : t =
     {code = ref (Word8Array.array (4096, 0w0)), len = ref 0, vars = ref [], nvars = ref 0, fixups = ref [], fx = ref [],
      lpos = ref (Array.array (64, ~1)), lk = ref (Array.array (64, 0)), lext = ref (Array.array (64, false)),
@@ -41,21 +55,36 @@ struct
     let val a = !r
     in
       if n < Array.length a then ()
+      else if n >= Array.maxLen then bad "too many labels"
       else
-        let val a' = Array.array (2 * Array.length a, init)
+        let
+          val len = Array.length a
+          val cap = if len > Array.maxLen div 2 then Array.maxLen else 2 * len
+          val a' = Array.array (cap, init)
         in Array.copy {src = a, dst = a', di = 0}; r := a' end
     end
 
   (* room for n more bytes *)
   fun room ({code, len, ...} : t, n) =
-    let val a = !code
+    let
+      val a = !code
+      val cur = !len
+      val cap = Word8Array.maxLen
     in
-      if !len + n <= Word8Array.length a then ()
+      if n > cap - cur then bad "code buffer size limit exceeded"
       else
-        let
-          fun size c = if c >= !len + n then c else size (2 * c)
-          val a' = Word8Array.array (size (2 * Word8Array.length a), 0w0)
-        in Word8ArraySlice.copy {src = Word8ArraySlice.slice (a, 0, SOME (!len)), dst = a', di = 0}; code := a' end
+        let val need = cur + n
+        in
+          if need <= Word8Array.length a then ()
+          else
+            let
+              fun size c =
+                if c >= need then c
+                else if c > cap div 2 then cap
+                else size (2 * c)
+              val a' = Word8Array.array (size (Word8Array.length a), 0w0)
+            in Word8ArraySlice.copy {src = Word8ArraySlice.slice (a, 0, SOME cur), dst = a', di = 0}; code := a' end
+        end
     end
 
   fun newLabel ({lpos, lk, lext, nlabels, ...} : t) =
@@ -79,7 +108,9 @@ struct
     case i of
       X64.Call (X64.Near _) => true
     | X64.Jmp (X64.Near _) => true
+    | X64.Jmp (X64.Short _) => true
     | X64.Jcc (_, X64.Near _) => true
+    | X64.Jcc (_, X64.Short _) => true
     | _ => false
 
   (* fs the last first, as X64.encodeInto leaves them; !fixups stays the last first *)
@@ -94,39 +125,46 @@ struct
   fun emit (b as {code, len, fx, lastData, ...} : t, i) =
     (room (b, X64.maxLength);
      fx := [];
-     len := X64.encodeInto (!code, !len, fx, i);
-     case !fx of
-       [] => ()
-     | fs => record (b, fs, isBranch i);
-     lastData := false)
-
-  fun smallInt n =
-    if IntInf.>= (n, IntInf.fromInt ~1073741824) andalso IntInf.< (n, IntInf.fromInt 1073741824) then IntInf.toInt n
-    else bad "a jump's addend out of range"
+     let
+       val endPos = X64.encodeInto (!code, !len, fx, i)
+       val fs = !fx
+     in
+       List.app (fn {referent = X64.ToLabel l, ...} => checkLabel (b, l) | _ => ()) fs;
+       len := endPos;
+       case fs of
+         [] => ()
+       | _ => record (b, fs, isBranch i);
+       lastData := false
+     end)
 
   fun jump (b as {len, vars, nvars, lastData, ...} : t, c, v) =
     case v of
       X64.Lab {label, add} =>
         (checkLabel (b, label);
          vars := Branch {pos = !len, cond = (case c of NONE => ~1 | SOME c => X64.condCode c),
-                         label = label, add = smallInt add} :: !vars;
+                         label = label, add = add} :: !vars;
          nvars := !nvars + 1;
          lastData := false)
     | _ => emit (b, case c of NONE => X64.Jmp (X64.Near v) | SOME c => X64.Jcc (c, X64.Near v))
 
   fun bytes (b as {code, len, lastData, ...} : t, v) =
-    (room (b, Word8Vector.length v);
-     Word8Array.copyVec {src = v, dst = !code, di = !len};
-     len := !len + Word8Vector.length v;
-     lastData := true)
+    let val n = Word8Vector.length v
+    in
+      if n = 0 then ()
+      else
+        (room (b, n);
+         Word8Array.copyVec {src = v, dst = !code, di = !len};
+         len := !len + n;
+         lastData := true)
+    end
 
   (* zeros written, for an exception in X64.encodeInto may have left bytes past the end *)
   fun fill (a, from, to) = if from >= to then () else (Word8Array.update (a, from, 0w0); fill (a, from + 1, to))
   fun zeros (b as {code, len, lastData, ...} : t, n) =
     if n < 0 then bad "a negative count of zeros"
+    else if n = 0 then ()
     else (room (b, n); fill (!code, !len, !len + n); len := !len + n; lastData := true)
 
-  val two16 = IntInf.fromInt 65536
   fun le (a, p, v, n) =
     if n <= 0 then ()
     else
@@ -137,6 +175,14 @@ struct
         le (a, p + 2, IntInf.div (v, two16), n - 2)
       end
 
+  fun fitsData (n, k) =
+    case n of
+      1 => IntInf.>= (k, minS8) andalso IntInf.< (k, two8)
+    | 2 => IntInf.>= (k, minS16) andalso IntInf.< (k, two16)
+    | 4 => IntInf.>= (k, minS32) andalso IntInf.< (k, two32)
+    | 8 => IntInf.>= (k, minS64) andalso IntInf.< (k, two64)
+    | _ => false
+
   fun data (b as {code, len, lastData, ...} : t, n, v) =
     let
       val kind = case n of 1 => X64.ABS8 | 2 => X64.ABS16 | 4 => X64.ABS32 | 8 => X64.ABS64
@@ -144,9 +190,14 @@ struct
       val off = !len
     in
       (case v of
-         X64.Int k => (room (b, n); le (!code, off, k, n); len := off + n)
-       | X64.Sym {sym, add, ...} =>
-           (zeros (b, n);
+         X64.Int k =>
+           (if fitsData (n, k) then () else bad "datum out of range";
+            room (b, n); le (!code, off, k, n); len := off + n)
+       | X64.Sym {sym, add, md} =>
+           (case md of
+              X64.Plain => ()
+            | _ => bad "a relocation modifier is not allowed in data";
+            zeros (b, n);
             record (b, [{offset = off, kind = kind, referent = X64.ToSymbol sym, addend = add}], false))
        | X64.Lab {label, add} =>
            (checkLabel (b, label);
@@ -155,19 +206,18 @@ struct
       lastData := true
     end
 
+  fun isPow2 m =
+    if m = 1 then true
+    else if m mod 2 <> 0 then false
+    else isPow2 (m div 2)
+
   fun align ({len, vars, nvars, lastData, maxAlign, ...} : t, n, f) =
-    let
-      fun lg (m, k) = if m <= 1 then k else lg (m div 2, k + 1)
-      val p = lg (n, 0)
-      fun pow2 k = if k = 0 then 1 else 2 * pow2 (k - 1)
-    in
-      if n < 1 orelse pow2 p <> n then bad ("an alignment of " ^ Int.toString n ^ ", not a power of two") else ();
-      if n <= 1 then ()
-      else
-        (if n > !maxAlign then maxAlign := n else ();
-         vars := Align {pos = !len, pow = p, nops = (f = Nops), afterData = !lastData} :: !vars;
-         nvars := !nvars + 1)
-    end
+    (if n < 1 orelse not (isPow2 n) then bad ("an alignment of " ^ Int.toString n ^ ", not a power of two") else ();
+     if n <= 1 then ()
+     else
+       (if n > !maxAlign then maxAlign := n else ();
+        vars := Align {pos = !len, align = n, nops = (f = Nops), afterData = !lastData} :: !vars;
+        nvars := !nvars + 1))
 
   (* GNU as's NOPs for x86-64, one to eleven bytes *)
   val nopPatterns =
@@ -182,26 +232,33 @@ struct
   fun pcKind k = case k of X64.PC32 => true | X64.PLT32 => true | X64.PC8 => true | _ => false
 
   (* two lists sorted by offset, merged *)
-  fun merge (xs : fixup list, []) = xs
-    | merge ([], ys) = ys
-    | merge (xs as (x : fixup) :: xr, ys as (y : fixup) :: yr) =
-        if #offset x <= #offset y then x :: merge (xr, ys) else y :: merge (xs, yr)
+  fun merge (xs : fixup list, ys : fixup list) =
+    let
+      fun go ([], ys, acc) = List.revAppend (acc, ys)
+        | go (xs, [], acc) = List.revAppend (acc, xs)
+        | go (xs as (x : fixup) :: xr, ys as (y : fixup) :: yr, acc) =
+            if #offset x <= #offset y then go (xr, ys, x :: acc)
+            else go (xs, yr, y :: acc)
+    in go (xs, ys, []) end
 
   fun finish ({code, len, vars, fixups, lpos, lk, lext, nlabels, maxAlign, ...} : t, resolve) =
     let
       val vars = Vector.fromList (List.rev (!vars))
       val n = Vector.length vars
       val lpos = !lpos and lk = !lk and lext = !lext
-      fun inBuffer l = Array.sub (lpos, l) >= 0 andalso not (Array.sub (lext, l))
+      val nl = !nlabels
+      fun inBuffer l = l >= 0 andalso l < nl andalso Array.sub (lpos, l) >= 0 andalso not (Array.sub (lext, l))
       val sizes = Array.array (n, 0)
       val cum = Array.array (n + 1, 0)       (* the sizes of the places before i *)
       val aligns = Array.array (n + 1, 0)    (* the alignments before i *)
       val () = Vector.appi (fn (i, v) =>
                               Array.update (aligns, i + 1,
                                             Array.sub (aligns, i) + (case v of Align _ => 1 | _ => 0))) vars
-      fun pad (addr, pow) =
-        let fun p2 k = if k = 0 then 1 else 2 * p2 (k - 1)
-            val m = p2 pow val r = addr mod m
+      val maxLen = Word8Array.maxLen
+      val blen = !len
+      fun checkedAdd (x, y) = if y > maxLen - x then bad "code buffer size limit exceeded" else x + y
+      fun pad (addr, m) =
+        let val r = addr mod m
         in if r = 0 then 0 else m - r end
       fun posOf v = case v of Branch {pos, ...} => pos | Align {pos, ...} => pos
       fun longSize c = if c < 0 then 5 else 6
@@ -212,9 +269,11 @@ struct
              let
                val sz = case v of
                           Branch {label, cond, ...} => if inBuffer label then 2 else longSize cond
-                        | Align {pos, pow, ...} => pad (pos + c, pow)
-             in Array.update (sizes, i, sz); Array.update (cum, i + 1, c + sz); c + sz end)
+                        | Align {pos, align = m, ...} => pad (checkedAdd (pos, c), m)
+               val c' = checkedAdd (c, sz)
+             in Array.update (sizes, i, sz); Array.update (cum, i + 1, c'); c' end)
           0 vars
+      val _ = checkedAdd (blen, Array.sub (cum, n))
       val passes = ref 0
       (* GNU as's relax_segment: in order, a forward target moved by the
          stretch so far unless an alignment lies between *)
@@ -223,43 +282,69 @@ struct
           val old = Array.tabulate (n + 1, fn i => Array.sub (cum, i))
           val changed = ref false
           fun go (i, c) =
-            if i >= n then Array.update (cum, n, c)
+            if i >= n then (ignore (checkedAdd (blen, c)); Array.update (cum, n, c))
             else
               let
+                val () = Array.update (cum, i, c)
                 val v = Vector.sub (vars, i)
-                val a = posOf v + c
+                val a = checkedAdd (posOf v, c)
                 val stretch = c - Array.sub (old, i)
                 val sz = Array.sub (sizes, i)
                 val sz' =
                   case v of
-                    Align {pow, ...} => pad (a, pow)
+                    Align {align = m, ...} => pad (a, m)
                   | Branch {label, add, cond, ...} =>
                       if sz <> 2 then sz
                       else
                         let
                           val lp = Array.sub (lpos, label) and k = Array.sub (lk, label)
-                          val address = a + 1
-                          val target =
-                            if k <= i then SOME (lp + Array.sub (cum, k) + add)
-                            else
-                              let val ot = lp + Array.sub (old, k) + add
-                              in
-                                if stretch = 0 then SOME ot
-                                else if stretch < 0 orelse Array.sub (aligns, k) = Array.sub (aligns, i + 1)
-                                then SOME (ot + stretch)
-                                else if ot < address then NONE
-                                else SOME ot
-                              end
+                          val address = checkedAdd (a, 1)
                         in
-                          case target of
-                            NONE => sz
-                          | SOME t => let val aim = t - address
-                                      in if aim > 128 orelse aim < ~127 then longSize cond else sz end
+                          if add = zero then
+                            let
+                              val target =
+                                if k <= i then SOME (lp + Array.sub (cum, k))
+                                else
+                                  let val ot = lp + Array.sub (old, k)
+                                  in
+                                    if stretch = 0 then SOME ot
+                                    else if stretch < 0 orelse Array.sub (aligns, k) = Array.sub (aligns, i + 1)
+                                    then SOME (if stretch > maxLen - ot then bad "code buffer size limit exceeded"
+                                               else ot + stretch)
+                                    else if ot < address then NONE
+                                    else SOME ot
+                                  end
+                            in
+                              case target of
+                                NONE => sz
+                              | SOME t => let val aim = t - address
+                                          in if aim > 128 orelse aim < ~127 then longSize cond else sz end
+                            end
+                          else
+                            let
+                              val addressInf = IntInf.fromInt address
+                              val target =
+                                if k <= i then SOME (IntInf.+ (IntInf.fromInt (lp + Array.sub (cum, k)), add))
+                                else
+                                  let val ot = IntInf.+ (IntInf.fromInt (lp + Array.sub (old, k)), add)
+                                  in
+                                    if stretch = 0 then SOME ot
+                                    else if stretch < 0 orelse Array.sub (aligns, k) = Array.sub (aligns, i + 1)
+                                    then SOME (IntInf.+ (ot, IntInf.fromInt stretch))
+                                    else if IntInf.< (ot, addressInf) then NONE
+                                    else SOME ot
+                                  end
+                            in
+                              case target of
+                                NONE => sz
+                              | SOME t => let val aim = IntInf.- (t, addressInf)
+                                          in if IntInf.> (aim, maxAim) orelse IntInf.< (aim, minAim) then longSize cond
+                                             else sz end
+                            end
                         end
               in
                 if sz' <> sz then (changed := true; Array.update (sizes, i, sz')) else ();
-                Array.update (cum, i, c);
-                go (i + 1, c + sz')
+                go (i + 1, checkedAdd (c, sz'))
               end
         in go (0, 0); passes := !passes + 1; !changed end
       fun loop () = if pass () then loop () else ()
@@ -267,16 +352,18 @@ struct
 
       fun addrOf (pos, k) = pos + Array.sub (cum, k)
       fun labelAddr l = addrOf (Array.sub (lpos, l), Array.sub (lk, l))
-      val blen = !len
       val code = !code
-      val total = blen + Array.sub (cum, n)
+      val total = checkedAdd (blen, Array.sub (cum, n))
       val out = Word8Array.array (total, 0w0)
       fun copy (from, to, at) =
         if to > from then Word8ArraySlice.copy {src = Word8ArraySlice.slice (code, from, SOME (to - from)), dst = out, di = at}
         else ()
       fun putByte (at, x) = Word8Array.update (out, at, Word8.fromInt x)
-      fun putLE (at, x, count) =
-        if count = 0 then () else (putByte (at, x); putLE (at + 1, x div 256, count - 1))
+      fun patchInf (at, x, count) =
+        if count <= 0 then ()
+        else
+          let val r = IntInf.toInt (IntInf.mod (x, two8))
+          in putByte (at, r); patchInf (at + 1, IntInf.div (x, two8), count - 1) end
       fun putVec (at, v) = Word8Vector.appi (fn (j, w) => Word8Array.update (out, at + j, w)) v
       fun nops (at, count) =
         if count <= 0 then ()
@@ -301,18 +388,27 @@ struct
                     else ()
                 | Branch {cond, label, add, ...} =>
                     if sz = 2 then
-                      (nshort := !nshort + 1;
-                       putByte (at, if cond < 0 then 0xEB else 0x70 + cond);
-                       putByte (at + 1, labelAddr label + add - (at + 2)))
+                      let val d = IntInf.+ (IntInf.fromInt (labelAddr label - (at + 2)), add)
+                      in
+                        nshort := !nshort + 1;
+                        putByte (at, if cond < 0 then 0xEB else 0x70 + cond);
+                        putByte (at + 1, IntInf.toInt d)
+                      end
                     else
                       let
                         val opAt = if cond < 0 then (putByte (at, 0xE9); at + 1)
                                    else (putByte (at, 0x0F); putByte (at + 1, 0x80 + cond); at + 2)
                       in
                         nlong := !nlong + 1;
-                        if inBuffer label then putLE (opAt, labelAddr label + add - (at + sz), 4)
+                        if inBuffer label then
+                          let val d = IntInf.+ (IntInf.fromInt (labelAddr label - (at + sz)), add)
+                          in
+                            if X64.fitsS32 d then ()
+                            else bad ("a jump to label " ^ Int.toString label ^ " does not reach");
+                            patchInf (opAt, d, 4)
+                          end
                         else longFixups := {offset = at + sz - 4, kind = X64.PLT32, referent = X64.ToLabel label,
-                                            addend = IntInf.fromInt (add - 4), branch = true} :: !longFixups
+                                            addend = IntInf.- (add, four), branch = true} :: !longFixups
                       end);
                pos
              end)
@@ -320,11 +416,6 @@ struct
       val () = copy (last, blen, last + Array.sub (cum, n))
 
       (* the fixups: patched when resolvable, else kept *)
-      fun patchInf (at, x, count) =
-        if count <= 0 then ()
-        else
-          let val r = IntInf.toInt (IntInf.mod (x, IntInf.fromInt 256))
-          in putByte (at, r); patchInf (at + 1, IntInf.div (x, IntInf.fromInt 256), count - 1) end
       fun place ({pos, k, kind, referent, addend, branch} : pending, kept) =
         let
           val at = addrOf (pos, k)
@@ -338,7 +429,9 @@ struct
                   if kind = X64.PC8 then
                     (if X64.fitsS8 d then () else bad ("a short jump to label " ^ Int.toString l ^ " does not reach");
                      patchInf (at, d, 1))
-                  else patchInf (at, d, 4);
+                  else
+                    (if X64.fitsS32 d then () else bad ("a reference to label " ^ Int.toString l ^ " does not reach");
+                     patchInf (at, d, 4));
                   kept
                 end
               else f :: kept
@@ -346,12 +439,14 @@ struct
         end
       (* !fixups is the newest first, so the fold leaves the kept ones by offset *)
       val kept = List.foldl place [] (!fixups)
-      val nl = !nlabels
+      val offsets = Vector.tabulate (nl, fn l => if Array.sub (lpos, l) >= 0 then labelAddr l else ~1)
     in
       {code = Word8Array.vector out,
        fixups = merge (kept, List.rev (!longFixups)),
-       labelOffset = fn l => if l >= 0 andalso l < nl andalso Array.sub (lpos, l) >= 0 then SOME (labelAddr l)
-                             else NONE,
+       labelOffset = fn l =>
+         if l >= 0 andalso l < nl then
+           let val off = Vector.sub (offsets, l) in if off < 0 then NONE else SOME off end
+         else NONE,
        align = !maxAlign, short = !nshort, long = !nlong, passes = !passes}
     end
 end

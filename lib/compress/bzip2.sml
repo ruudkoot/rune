@@ -894,14 +894,19 @@ struct
       else Word8Vector.concat [a, b]
     end
 
-  (* ---- BZip2 Decoder (Whole-Slice & Streaming) ---- *)
+  (* ---- BZip2 Incremental Decoder (Whole-Slice & Streaming) ---- *)
+
+  val bzFastBits = 9
+  val bzFastSize = 512
 
   type bz_huff_table = {
     minLen : int,
     maxLen : int,
     limit : int array,
     base : int array,
-    perm : int array
+    perm : int array,
+    fastSym : int vector,
+    fastLen : int vector
   }
 
   fun buildBzDecodeTable (lens : int array, alphaSize : int) : bz_huff_table =
@@ -970,443 +975,105 @@ struct
           (Array.update (base, l, ((Array.sub (limit, l - 1) + 1) * 2) - Array.sub (base, l));
            shiftBase (l + 1))
       val () = shiftBase (minLen + 1)
-    in
-      {minLen = minLen, maxLen = maxLen, limit = limit, base = base, perm = perm}
-    end
 
-  fun decodeOneStream (srcVec : Word8Vector.vector, startOff : int, stopOff : int,
-                       maxOut : IntInf.int option, outTotal : IntInf.int ref,
-                       emit : Word8Vector.vector -> unit) : int =
-    let
-      val br = BitReader.fromSlice (BitReader.MsbFirst,
-                 Word8VectorSlice.slice (srcVec, startOff, SOME (stopOff - startOff)))
-      fun byteOff () = BitReader.bitPosition br div 8
-
-      fun readBit () =
-        BitReader.readBit br
-        handle BitReader.BitEof =>
-          fail ("TRUNCATED", "unexpected end of bzip2 stream", byteOff ())
-
-      fun readBits n =
-        if n = 0 then 0
-        else if n = 1 then readBit ()
+      val fastSymArr = Array.array (bzFastSize, ~1)
+      val fastLenArr = Array.array (bzFastSize, 0)
+      fun fillFast p =
+        if p >= alphaSize then ()
         else
-          Word32.toInt (BitReader.readBits (br, n))
-          handle BitReader.BitEof =>
-            fail ("TRUNCATED", "unexpected end of bzip2 stream", byteOff ())
-
-      fun readBitsW32 () =
-        BitReader.readBits (br, 32)
-        handle BitReader.BitEof =>
-          fail ("TRUNCATED", "unexpected end of bzip2 stream", byteOff ())
-
-      fun decodeBzSym ({minLen, maxLen, limit, base, perm} : bz_huff_table) : int =
-        let
-          fun go (l, code) =
-            if l > maxLen then
-              fail ("BZIP2-HUFFMAN", "invalid bzip2 Huffman code", byteOff ())
-            else if code <= Array.sub (limit, l) then
-              let val idx = code - Array.sub (base, l)
+          let
+            val sym = Array.sub (perm, p)
+            val l = Array.sub (lens, sym)
+          in
+            if l >= 1 andalso l <= bzFastBits then
+              let
+                val code = p + Array.sub (base, l)
+                val maxCodeForL = Word.toInt (Word.<< (0w1, Word.fromInt l))
               in
-                if idx < 0 orelse idx >= Array.length perm then
-                  fail ("BZIP2-HUFFMAN", "bzip2 Huffman index out of range", byteOff ())
-                else
-                  Array.sub (perm, idx)
+                if code >= 0 andalso code < maxCodeForL then
+                  let
+                    val span = Word.toInt (Word.<< (0w1, Word.fromInt (bzFastBits - l)))
+                    val start = code * span
+                    fun fillSlot k =
+                      if k >= span then ()
+                      else
+                        (if Array.sub (fastLenArr, start + k) = 0 then
+                           (Array.update (fastSymArr, start + k, sym);
+                            Array.update (fastLenArr, start + k, l))
+                         else ();
+                         fillSlot (k + 1))
+                  in
+                    fillSlot 0
+                  end
+                else ()
               end
-            else
-              go (l + 1, code * 2 + readBit ())
-        in
-          go (minLen, readBits minLen)
-        end
-
-      (* Read 4-byte stream header *)
-      val b0 = readBits 8
-      val b1 = readBits 8
-      val b2 = readBits 8
-      val b3 = readBits 8
-      val () =
-        if b0 <> 0x42 orelse b1 <> 0x5A orelse b2 <> 0x68 orelse b3 < 0x31 orelse b3 > 0x39 then
-          fail ("BZIP2-HEADER", "invalid bzip2 stream header", startOff)
-        else ()
-      val maxBlockLen = (b3 - 0x30) * 100000
-      val combinedCrc = ref (0w0 : Word32.word)
-
-      fun checkOut addN =
-        case maxOut of
-          NONE => ()
-        | SOME lim =>
-            if IntInf.> (IntInf.+ (!outTotal, IntInf.fromInt addN), lim) then
-              fail ("OUTPUT-LIMIT", "bzip2 decompressed output exceeds maxOutput limit", byteOff ())
-            else ()
-
-      fun decodeBlocks () =
-        let
-          val mHi = readBits 24
-          val mLo = readBits 24
-        in
-          if mHi = 0x177245 andalso mLo = 0x385090 then
-            let
-              val expectedCombined = readBitsW32 ()
-              val () =
-                if expectedCombined <> !combinedCrc then
-                  fail ("BZIP2-CRC", "bzip2 combined stream CRC mismatch", byteOff ())
-                else ()
-            in
-              startOff + (BitReader.bitPosition br + 7) div 8
-            end
-          else if mHi = 0x314159 andalso mLo = 0x265359 then
-            let
-              val expectedBlockCrc = readBitsW32 ()
-              val randomized = (readBits 1 = 1)
-              val origPtr = readBits 24
-
-              (* 2-level bitmap *)
-              val usedGroups = readBits 16
-              val seqToUnseq = Array.array (256, 0)
-              val nInUseRef = ref 0
-              fun readMap g =
-                if g >= 16 then ()
-                else
-                  let
-                    val gbit = Word.toInt (Word.andb (Word.>> (Word.fromInt usedGroups, Word.fromInt (15 - g)), 0w1))
-                  in
-                    if gbit = 1 then
-                      let
-                        val mask = readBits 16
-                        fun scanJ j =
-                          if j >= 16 then ()
-                          else
-                            let val bbit = Word.toInt (Word.andb (Word.>> (Word.fromInt mask, Word.fromInt (15 - j)), 0w1))
-                            in
-                              if bbit = 1 then
-                                (Array.update (seqToUnseq, !nInUseRef, g * 16 + j);
-                                 nInUseRef := !nInUseRef + 1)
-                              else ();
-                              scanJ (j + 1)
-                            end
-                      in scanJ 0 end
-                    else ();
-                    readMap (g + 1)
-                  end
-              val () = readMap 0
-              val nInUse = !nInUseRef
-              val () =
-                if nInUse = 0 then
-                  fail ("BZIP2-BLOCK", "empty bzip2 symbol map", byteOff ())
-                else ()
-              val alphaSize = nInUse + 2
-              val eobSym = nInUse + 1
-
-              val nGroups = readBits 3
-              val () =
-                if nGroups < 2 orelse nGroups > 6 then
-                  fail ("BZIP2-BLOCK", "invalid bzip2 Huffman group count", byteOff ())
-                else ()
-              val nSelectors = readBits 15
-              val () =
-                if nSelectors < 1 then
-                  fail ("BZIP2-BLOCK", "invalid bzip2 selector count", byteOff ())
-                else ()
-
-              val selectors = Array.array (nSelectors, 0)
-              val selMtf = Array.tabulate (nGroups, fn i => i)
-              fun readSelectors i =
-                if i >= nSelectors then ()
-                else
-                  let
-                    fun readUnary cnt =
-                      if readBits 1 = 1 then
-                        if cnt + 1 >= nGroups then
-                          fail ("BZIP2-BLOCK", "bzip2 selector MTF index out of range", byteOff ())
-                        else readUnary (cnt + 1)
-                      else cnt
-                    val idx = readUnary 0
-                    val chosen = Array.sub (selMtf, idx)
-                    fun shift j =
-                      if j <= 0 then Array.update (selMtf, 0, chosen)
-                      else (Array.update (selMtf, j, Array.sub (selMtf, j - 1)); shift (j - 1))
-                    val () = shift idx
-                  in
-                    Array.update (selectors, i, chosen);
-                    readSelectors (i + 1)
-                  end
-              val () = readSelectors 0
-
-              val tables = Array.tabulate (nGroups, fn _ =>
-                let
-                  val lens = Array.array (alphaSize, 0)
-                  val curr = ref (readBits 5)
-                  fun readSymLen s =
-                    if s >= alphaSize then ()
-                    else
-                      let
-                        fun delta () =
-                          if !curr < 1 orelse !curr > 20 then
-                            fail ("BZIP2-HUFFMAN", "bzip2 code length out of range 1..20", byteOff ())
-                          else if readBits 1 = 1 then
-                            (curr := !curr + (if readBits 1 = 0 then 1 else ~1);
-                             delta ())
-                          else ()
-                      in
-                        delta ();
-                        Array.update (lens, s, !curr);
-                        readSymLen (s + 1)
-                      end
-                in
-                  readSymLen 0;
-                  buildBzDecodeTable (lens, alphaSize)
-                end)
-
-              (* Decode MTF + RUNA/RUNB symbols into BWT buffer *)
-              val bwtBuf = Word8Array.array (maxBlockLen, 0w0)
-              val bwtLen = ref 0
-              val mtf = Array.tabulate (nInUse, fn i => Array.sub (seqToUnseq, i))
-              val groupNo = ref 0
-              val groupPos = ref 0
-              val curTable = ref (Array.sub (tables, Array.sub (selectors, 0)))
-
-              fun nextSym () =
-                let
-                  val () =
-                    if !groupPos = 0 then
-                      (if !groupNo >= nSelectors then
-                         fail ("BZIP2-BLOCK", "bzip2 block exceeds selector count", byteOff ())
-                       else ();
-                       curTable := Array.sub (tables, Array.sub (selectors, !groupNo));
-                       groupNo := !groupNo + 1;
-                       groupPos := 50)
-                    else ()
-                  val () = groupPos := !groupPos - 1
-                in
-                  decodeBzSym (!curTable)
-                end
-
-              fun decodeBwt (sym, runWeight, runTotal) =
-                if sym = 0 orelse sym = 1 then
-                  let
-                    val add = (sym + 1) * runWeight
-                    val total' = runTotal + add
-                  in
-                    if total' > maxBlockLen - !bwtLen then
-                      fail ("BZIP2-BLOCK", "bzip2 RLE2 run exceeds block size", byteOff ())
-                    else
-                      decodeBwt (nextSym (), runWeight * 2, total')
-                  end
-                else
-                  let
-                    val () =
-                      if runTotal > 0 then
-                        let
-                          val b = Word8.fromInt (Array.sub (mtf, 0))
-                          val base = !bwtLen
-                          fun fill k =
-                            if k >= runTotal then ()
-                            else (Word8Array.update (bwtBuf, base + k, b); fill (k + 1))
-                        in
-                          fill 0;
-                          bwtLen := base + runTotal
-                        end
-                      else ()
-                  in
-                    if sym = eobSym then ()
-                    else if sym <= nInUse then
-                      let
-                        val idx = sym - 1
-                        val v = Array.sub (mtf, idx)
-                        fun shift j =
-                          if j <= 0 then Array.update (mtf, 0, v)
-                          else (Array.update (mtf, j, Array.sub (mtf, j - 1)); shift (j - 1))
-                        val () = shift idx
-                        val bl = !bwtLen
-                      in
-                        if bl >= maxBlockLen then
-                          fail ("BZIP2-BLOCK", "bzip2 block exceeds declared block size", byteOff ())
-                        else
-                          (Word8Array.update (bwtBuf, bl, Word8.fromInt v);
-                           bwtLen := bl + 1;
-                           decodeBwt (nextSym (), 1, 0))
-                      end
-                    else
-                      fail ("BZIP2-HUFFMAN", "bzip2 symbol out of alphabet range", byteOff ())
-                  end
-              val () = decodeBwt (nextSym (), 1, 0)
-
-              val n = !bwtLen
-              val () =
-                if n = 0 orelse origPtr < 0 orelse origPtr >= n then
-                  fail ("BZIP2-BLOCK", "bzip2 origPtr out of block bounds", byteOff ())
-                else ()
-
-              (* O(N) inverse BWT *)
-              val cftab = Array.array (257, 0)
-              fun countChars i =
-                if i >= n then ()
-                else
-                  let val c = Word8.toInt (Word8Array.sub (bwtBuf, i))
-                  in Array.update (cftab, c + 1, Array.sub (cftab, c + 1) + 1); countChars (i + 1) end
-              val () = countChars 0
-              fun prefixChars i =
-                if i >= 257 then ()
-                else (Array.update (cftab, i, Array.sub (cftab, i) + Array.sub (cftab, i - 1)); prefixChars (i + 1))
-              val () = prefixChars 1
-
-              val tt = Array.array (n, 0)
-              fun buildTt i =
-                if i >= n then ()
-                else
-                  let
-                    val c = Word8.toInt (Word8Array.sub (bwtBuf, i))
-                    val p = Array.sub (cftab, c)
-                  in
-                    Array.update (cftab, c, p + 1);
-                    Array.update (tt, p, i);
-                    buildTt (i + 1)
-                  end
-              val () = buildTt 0
-
-              (* Walk inverse BWT + optional legacy randomization + RLE1 expansion with maxOut check *)
-              val outBuf = ByteBuf.new (Int.min (65536, n))
-              val blockCrc = ref Crc32Bzip2.init
-              val rPos = ref 0
-              val rToGo = ref 0
-
-              fun nextByte p =
-                let
-                  val raw = Word8.toInt (Word8Array.sub (bwtBuf, p))
-                in
-                  if not randomized then raw
-                  else
-                    let
-                      val () =
-                        if !rToGo = 0 then
-                          (rToGo := Vector.sub (rNums, !rPos);
-                           rPos := (!rPos + 1) mod 512)
-                        else ()
-                      val () = rToGo := !rToGo - 1
-                    in
-                      if !rToGo = 1 then Word.toInt (Word.xorb (Word.fromInt raw, 0w1))
-                      else raw
-                    end
-                end
-
-              fun emitExpanded (b, count) =
-                let
-                  val () = checkOut count
-                  val wb = Word8.fromInt b
-                  fun go 0 = ()
-                    | go k =
-                        (ByteBuf.pushByte (outBuf, wb);
-                         blockCrc := Crc32Bzip2.updateByte (!blockCrc, wb);
-                         go (k - 1))
-                in
-                  go count;
-                  outTotal := IntInf.+ (!outTotal, IntInf.fromInt count)
-                end
-
-              fun walkRle1 (rem, p, prev, runCnt) =
-                if rem <= 0 then ()
-                else
-                  let
-                    val p' = Array.sub (tt, p)
-                    val b = nextByte p'
-                  in
-                    if runCnt = 4 then
-                      (emitExpanded (prev, b);
-                       walkRle1 (rem - 1, p', ~1, 0))
-                    else if b = prev then
-                      (emitExpanded (b, 1);
-                       walkRle1 (rem - 1, p', b, runCnt + 1))
-                    else
-                      (emitExpanded (b, 1);
-                       walkRle1 (rem - 1, p', b, 1))
-                  end
-              val () = walkRle1 (n, origPtr, ~1, 0)
-
-              val actualBlockCrc = Crc32Bzip2.finish (!blockCrc)
-              val () =
-                if actualBlockCrc <> expectedBlockCrc then
-                  fail ("BZIP2-CRC", "bzip2 block CRC mismatch", byteOff ())
-                else ()
-              val () = combinedCrc := combineCrc (!combinedCrc, actualBlockCrc)
-              val () = emit (ByteBuf.toVector outBuf)
-            in
-              decodeBlocks ()
-            end
-          else
-            fail ("BZIP2-MAGIC", "invalid bzip2 block magic", byteOff ())
-        end
+            else ();
+            fillFast (p + 1)
+          end
+      val () = fillFast 0
     in
-      decodeBlocks ()
+      {minLen = minLen, maxLen = maxLen, limit = limit, base = base, perm = perm,
+       fastSym = Array.vector fastSymArr, fastLen = Array.vector fastLenArr}
     end
 
-  fun decompressSlice (maxOut : IntInf.int option) (sl : Word8VectorSlice.slice) =
-    let
-      val () =
-        case maxOut of
-          SOME m =>
-            if IntInf.< (m, 0) then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
-            else ()
-        | NONE => ()
-      val (srcVec, baseOff, len) = Word8VectorSlice.base sl
-      val outTotal = ref (0 : IntInf.int)
-      val chunks = ref ([] : Word8Vector.vector list)
-      val endOff =
-        decodeOneStream (srcVec, baseOff, baseOff + len, maxOut, outTotal,
-          fn v => if Word8Vector.length v > 0 then chunks := v :: !chunks else ())
-      val data =
-        case !chunks of
-          [] => Word8Vector.fromList []
-        | [only] => only
-        | xs => Word8Vector.concat (List.rev xs)
-    in
-      {data = data, consumed = endOff - baseOff}
-    end
+  type block_hdr = {
+    maxBlockLen : int,
+    combinedCrc : Word32.word,
+    expectedBlockCrc : Word32.word,
+    randomized : bool,
+    origPtr : int
+  }
 
-  fun decompressWithLimit (maxOut : IntInf.int option) (data : Word8Vector.vector) : Word8Vector.vector =
-    let
-      val () =
-        case maxOut of
-          SOME m =>
-            if IntInf.< (m, 0) then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
-            else ()
-        | NONE => ()
-      val totalLen = Word8Vector.length data
-      val () =
-        if totalLen < 4 then fail ("TRUNCATED", "truncated bzip2 stream", 0)
-        else ()
-      val outTotal = ref (0 : IntInf.int)
-      val chunks = ref ([] : Word8Vector.vector list)
-      fun emit v = if Word8Vector.length v > 0 then chunks := v :: !chunks else ()
-      fun loop off =
-        let val nextOff = decodeOneStream (data, off, totalLen, maxOut, outTotal, emit)
-        in
-          if nextOff >= totalLen then ()
-          else loop nextOff
-        end
-      val () = loop 0
-    in
-      case !chunks of
-        [] => Word8Vector.fromList []
-      | [only] => only
-      | xs => Word8Vector.concat (List.rev xs)
-    end
-
-  val decompressWith = decompressWithLimit
-
-  fun decompress (data : Word8Vector.vector) : Word8Vector.vector =
-    decompressWith (SOME (IntInf.fromInt Deflate.defaultMaxOutput)) data
-
-  (* ---- Streaming BZip2 Inflater (buffered per-stream with exact consumed reporting) ---- *)
+  datatype inf_state =
+      StStreamHdr
+    | StBetweenStreams
+    | StBlockMagic of {maxBlockLen : int, combinedCrc : Word32.word}
+    | StStreamCrc of {combinedCrc : Word32.word}
+    | StBlockCrc of {maxBlockLen : int, combinedCrc : Word32.word}
+    | StBlockMeta of {maxBlockLen : int, combinedCrc : Word32.word, expectedBlockCrc : Word32.word}
+    | StBitmapGroups of block_hdr
+    | StBitmapMasks of {
+        hdr : block_hdr, usedGroups : int, g : int,
+        seqToUnseq : int array, nInUse : int
+      }
+    | StGroupHeader of {
+        hdr : block_hdr, seqToUnseq : int array, nInUse : int
+      }
+    | StSelectors of {
+        hdr : block_hdr, seqToUnseq : int array, nInUse : int,
+        nGroups : int, nSelectors : int, selIdx : int,
+        selectors : int array, selMtf : int array, unaryCnt : int
+      }
+    | StTableStart of {
+        hdr : block_hdr, seqToUnseq : int array, nInUse : int,
+        nGroups : int, nSelectors : int, selectors : int array,
+        tables : bz_huff_table list, gIdx : int
+      }
+    | StTableDeltas of {
+        hdr : block_hdr, seqToUnseq : int array, nInUse : int,
+        nGroups : int, nSelectors : int, selectors : int array,
+        tables : bz_huff_table list, gIdx : int,
+        lens : int array, sIdx : int, curr : int, waitingSign : bool
+      }
+    | StMtfData of {
+        hdr : block_hdr, nInUse : int, eobSym : int,
+        nSelectors : int, selectors : int array, tables : bz_huff_table vector,
+        bwtBuf : Word8Array.array, bwtLen : int ref,
+        mtf : int array, groupNo : int ref, groupPos : int ref,
+        curTable : bz_huff_table ref,
+        runWeight : int ref, runTotal : int ref
+      }
+    | StFinished
+    | StFailed of {code : string, message : string, byteOffset : int}
 
   type inflater = {
     maxOutput : IntInf.int option,
     multiStream : bool,
-    inBuf : ByteBuf.t,
-    inOff : int ref,
+    bitBuf : Word64.word ref,
+    bitCount : int ref,
     totalIn : IntInf.int ref,
     outTotal : IntInf.int ref,
-    streamsDecoded : int ref,
-    finished : bool ref
+    state : inf_state ref
   }
 
   fun newInflater {maxOutput, multiStream} : inflater =
@@ -1420,74 +1087,720 @@ struct
     in
       {maxOutput = maxOutput,
        multiStream = multiStream,
-       inBuf = ByteBuf.new 4096,
-       inOff = ref 0,
+       bitBuf = ref 0w0,
+       bitCount = ref 0,
        totalIn = ref 0,
        outTotal = ref 0,
-       streamsDecoded = ref 0,
-       finished = ref false}
+       state = ref StStreamHdr}
     end
 
   fun inflaterStats (inf : inflater) : stats =
     {totalIn = !(#totalIn inf),
      totalOut = !(#outTotal inf),
-     finished = !(#finished inf)}
+     finished =
+       case !(#state inf) of
+         StFinished => true
+       | StBetweenStreams => true
+       | _ => false}
+
+  fun clampOff (n : IntInf.int) : int =
+    if IntInf.< (n, 0) then 0
+    else
+      case Int.maxInt of
+        SOME m => if IntInf.> (n, IntInf.fromInt m) then m else IntInf.toInt n
+      | NONE => IntInf.toInt n
 
   fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
-    if !(#finished inf) then
-      {consumed = 0, finished = true}
-    else
-      let
-        val sliceLen = Word8VectorSlice.length sl
-        val () = ByteBuf.pushSlice (#inBuf inf, sl)
-        val full = ByteBuf.toVector (#inBuf inf)
-        val total = Word8Vector.length full
-        val chunks = ref ([] : Word8Vector.vector list)
-        fun emitBuf v = if Word8Vector.length v > 0 then chunks := v :: !chunks else ()
+    let
+      val (srcVec, baseOff, sliceLen) = Word8VectorSlice.base sl
+      val stopOff = baseOff + sliceLen
+      val pos = ref baseOff
+      val chunkIn = ref 0
+      val bitBuf = #bitBuf inf
+      val bitCount = #bitCount inf
+      val totalIn = #totalIn inf
+      val outTotal = #outTotal inf
+      val state = #state inf
+      val maxOutput = #maxOutput inf
+      val multiStream = #multiStream inf
 
-        fun loop off =
-          if off >= total then (off, false)
+      fun syncIn () =
+        let val di = !chunkIn
+        in
+          if di <> 0 then
+            (totalIn := IntInf.+ (!totalIn, IntInf.fromInt di);
+             chunkIn := 0)
+          else ()
+        end
+
+      fun curByteOffset () =
+        (syncIn ();
+         clampOff (IntInf.- (!totalIn, IntInf.fromInt (!bitCount div 8))))
+
+      fun failInf (code, msg) =
+        let val off = curByteOffset ()
+        in
+          state := StFailed {code = code, message = msg, byteOffset = off};
+          fail (code, msg, off)
+        end
+
+      fun ensureBits n =
+        if !bitCount >= n orelse !pos >= stopOff then ()
+        else
+          let val b = Word64.fromInt (Word8.toInt (Word8Vector.sub (srcVec, !pos)))
+          in
+            bitBuf := Word64.orb (Word64.<< (!bitBuf, 0w8), b);
+            bitCount := !bitCount + 8;
+            pos := !pos + 1;
+            chunkIn := !chunkIn + 1;
+            ensureBits n
+          end
+
+      fun dropBits n =
+        let val rem = !bitCount - n
+        in
+          bitCount := rem;
+          if rem = 0 then bitBuf := 0w0
+          else
+            let val mask = Word64.- (Word64.<< (0w1, Word.fromInt rem), 0w1)
+            in bitBuf := Word64.andb (!bitBuf, mask) end
+        end
+
+      fun takeBits n =
+        let
+          val shift = Word.fromInt (!bitCount - n)
+          val mask = Word64.- (Word64.<< (0w1, Word.fromInt n), 0w1)
+          val v = Word64.toInt (Word64.andb (Word64.>> (!bitBuf, shift), mask))
+        in
+          dropBits n;
+          v
+        end
+
+      fun takeBitsW32 () =
+        let
+          val shift = Word.fromInt (!bitCount - 32)
+          val v = Word32.fromLarge (Word64.toLarge (Word64.andb (Word64.>> (!bitBuf, shift), 0wxFFFFFFFF)))
+        in
+          dropBits 32;
+          v
+        end
+
+      fun alignDropSubByte () =
+        let val drop = !bitCount mod 8
+        in if drop > 0 then dropBits drop else () end
+
+      fun returnUnusedBytesToSlice () =
+        let
+          val () = alignDropSubByte ()
+          val whole = !bitCount div 8
+        in
+          if whole > 0 then
+            (bitBuf := 0w0;
+             bitCount := 0;
+             pos := !pos - whole;
+             chunkIn := !chunkIn - whole)
+          else ()
+        end
+
+      fun tryDecodeBzSym ({minLen, maxLen, limit, base, perm, fastSym, fastLen} : bz_huff_table) : int option =
+        let
+          val () = ensureBits maxLen
+          val avail = !bitCount
+        in
+          if avail < minLen then NONE
           else
             let
-              val savedOut = !(#outTotal inf)
-              val savedChunks = !chunks
-              val res =
-                (SOME (decodeOneStream (full, off, total, #maxOutput inf, #outTotal inf, emitBuf)))
-                handle Deflate.CompressError {code = "TRUNCATED", ...} =>
-                  (#outTotal inf := savedOut; chunks := savedChunks; NONE)
+              val bb = !bitBuf
+              val fastHit =
+                if avail >= bzFastBits then
+                  let
+                    val top9 = Word64.toInt (Word64.andb (Word64.>> (bb, Word.fromInt (avail - bzFastBits)), 0w511))
+                    val fl = Vector.sub (fastLen, top9)
+                  in
+                    if fl > 0 then (dropBits fl; SOME (Vector.sub (fastSym, top9)))
+                    else NONE
+                  end
+                else NONE
             in
-              case res of
-                NONE => (off, false)
-              | SOME endOff =>
-                  (#streamsDecoded inf := !(#streamsDecoded inf) + 1;
-                   if not (#multiStream inf) then (endOff, true)
-                   else loop endOff)
+              case fastHit of
+                SOME s => SOME s
+              | NONE =>
+                  let
+                    fun go (l, code) =
+                      if l > maxLen then
+                        failInf ("BZIP2-HUFFMAN", "invalid bzip2 Huffman code")
+                      else if code <= Array.sub (limit, l) then
+                        let val idx = code - Array.sub (base, l)
+                        in
+                          if idx < 0 orelse idx >= Array.length perm then
+                            failInf ("BZIP2-HUFFMAN", "bzip2 Huffman index out of range")
+                          else
+                            (dropBits l; SOME (Array.sub (perm, idx)))
+                        end
+                      else if l >= maxLen then
+                        failInf ("BZIP2-HUFFMAN", "invalid bzip2 Huffman code")
+                      else if l >= avail then
+                        NONE
+                      else
+                        let
+                          val shift = Word.fromInt (avail - l - 1)
+                          val bit = Word64.toInt (Word64.andb (Word64.>> (bb, shift), 0w1))
+                        in
+                          go (l + 1, code * 2 + bit)
+                        end
+                    val initShift = Word.fromInt (avail - minLen)
+                    val initMask = Word64.- (Word64.<< (0w1, Word.fromInt minLen), 0w1)
+                    val initCode = Word64.toInt (Word64.andb (Word64.>> (bb, initShift), initMask))
+                  in
+                    go (minLen, initCode)
+                  end
+            end
+        end
+
+      fun finishBlock (hdr : block_hdr, bwtBuf : Word8Array.array, n : int) : Word32.word =
+        let
+          val origPtr = #origPtr hdr
+          val randomized = #randomized hdr
+          val expectedBlockCrc = #expectedBlockCrc hdr
+          val () =
+            if n = 0 orelse origPtr < 0 orelse origPtr >= n then
+              failInf ("BZIP2-BLOCK", "bzip2 origPtr out of block bounds")
+            else ()
+
+          (* O(N) inverse BWT *)
+          val cftab = Array.array (257, 0)
+          fun countChars i =
+            if i >= n then ()
+            else
+              let val c = Word8.toInt (Word8Array.sub (bwtBuf, i))
+              in Array.update (cftab, c + 1, Array.sub (cftab, c + 1) + 1); countChars (i + 1) end
+          val () = countChars 0
+          fun prefixChars i =
+            if i >= 257 then ()
+            else (Array.update (cftab, i, Array.sub (cftab, i) + Array.sub (cftab, i - 1)); prefixChars (i + 1))
+          val () = prefixChars 1
+
+          val tt = Array.array (n, 0)
+          fun buildTt i =
+            if i >= n then ()
+            else
+              let
+                val c = Word8.toInt (Word8Array.sub (bwtBuf, i))
+                val p = Array.sub (cftab, c)
+              in
+                Array.update (cftab, c, p + 1);
+                Array.update (tt, p, i);
+                buildTt (i + 1)
+              end
+          val () = buildTt 0
+
+          val bigCap = 536870912
+          val bigCapInf = IntInf.fromInt bigCap
+          val blockRem = ref (
+            case maxOutput of
+              NONE => 0
+            | SOME lim =>
+                let val r = IntInf.- (lim, !outTotal)
+                in
+                  if IntInf.<= (r, 0) then 0
+                  else if IntInf.> (r, bigCapInf) then bigCap
+                  else IntInf.toInt r
+                end)
+          val blockOut = ref 0
+
+          fun checkAdd (count : int) =
+            case maxOutput of
+              NONE => blockOut := !blockOut + count
+            | SOME lim =>
+                if count <= !blockRem then
+                  (blockRem := !blockRem - count;
+                   blockOut := !blockOut + count)
+                else
+                  let
+                    val curTotal = IntInf.+ (!outTotal, IntInf.fromInt (!blockOut))
+                    val nextTotal = IntInf.+ (curTotal, IntInf.fromInt count)
+                  in
+                    if IntInf.> (nextTotal, lim) then
+                      failInf ("OUTPUT-LIMIT", "bzip2 decompressed output exceeds maxOutput limit")
+                    else
+                      let val remAfter = IntInf.- (lim, nextTotal)
+                      in
+                        blockRem := (if IntInf.> (remAfter, bigCapInf) then bigCap else IntInf.toInt remAfter);
+                        blockOut := !blockOut + count
+                      end
+                  end
+
+          val outBuf = ByteBuf.new (Int.min (65536, n))
+          val blockCrc = ref Crc32Bzip2.init
+          val rPos = ref 0
+          val rToGo = ref 0
+
+          fun nextByte p =
+            let val raw = Word8.toInt (Word8Array.sub (bwtBuf, p))
+            in
+              if not randomized then raw
+              else
+                let
+                  val () =
+                    if !rToGo = 0 then
+                      (rToGo := Vector.sub (rNums, !rPos);
+                       rPos := (!rPos + 1) mod 512)
+                    else ()
+                  val () = rToGo := !rToGo - 1
+                in
+                  if !rToGo = 1 then Word.toInt (Word.xorb (Word.fromInt raw, 0w1))
+                  else raw
+                end
             end
 
-        val (endOff, doneSingle) = loop (!(#inOff inf))
-        val () = List.app (fn v => emit (Word8VectorSlice.full v)) (List.rev (!chunks))
-      in
-        if doneSingle then
-          let
-            val unused = total - endOff
-            val consumed = Int.max (0, sliceLen - unused)
-          in
-            #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed);
-            #finished inf := true;
-            {consumed = consumed, finished = true}
-          end
-        else
-          let
-            val () =
-              if endOff >= total then
-                (ByteBuf.clear (#inBuf inf); #inOff inf := 0)
+          fun emitExpanded (b, count) =
+            let
+              val () = checkAdd count
+              val wb = Word8.fromInt b
+              fun go 0 = ()
+                | go k =
+                    (ByteBuf.pushByte (outBuf, wb);
+                     blockCrc := Crc32Bzip2.updateByte (!blockCrc, wb);
+                     go (k - 1))
+            in
+              go count
+            end
+
+          fun walkRle1 (rem, p, prev, runCnt) =
+            if rem <= 0 then ()
+            else
+              let
+                val p' = Array.sub (tt, p)
+                val b = nextByte p'
+              in
+                if runCnt = 4 then
+                  (emitExpanded (prev, b);
+                   walkRle1 (rem - 1, p', ~1, 0))
+                else if b = prev then
+                  (emitExpanded (b, 1);
+                   walkRle1 (rem - 1, p', b, runCnt + 1))
+                else
+                  (emitExpanded (b, 1);
+                   walkRle1 (rem - 1, p', b, 1))
+              end
+          val () = walkRle1 (n, origPtr, ~1, 0)
+
+          val actualBlockCrc = Crc32Bzip2.finish (!blockCrc)
+          val () =
+            if actualBlockCrc <> expectedBlockCrc then
+              failInf ("BZIP2-CRC", "bzip2 block CRC mismatch")
+            else ()
+          val () = outTotal := IntInf.+ (!outTotal, IntInf.fromInt (!blockOut))
+          val () = syncIn ()
+          val vec = ByteBuf.toVector outBuf
+          val () = if Word8Vector.length vec > 0 then emit (Word8VectorSlice.full vec) else ()
+        in
+          combineCrc (#combinedCrc hdr, actualBlockCrc)
+        end
+
+      fun step () =
+        case !state of
+          StFailed {code, message, byteOffset} => fail (code, message, byteOffset)
+        | StFinished => ()
+        | StBetweenStreams =>
+            if !bitCount >= 8 orelse !pos < stopOff then
+              (state := StStreamHdr; step ())
+            else ()
+        | StStreamHdr =>
+            let val () = ensureBits 32
+            in
+              if !bitCount < 32 then ()
               else
-                #inOff inf := endOff
-            val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt sliceLen)
-          in
-            {consumed = sliceLen, finished = false}
-          end
-      end
+                let
+                  val b0 = takeBits 8
+                  val b1 = takeBits 8
+                  val b2 = takeBits 8
+                  val b3 = takeBits 8
+                in
+                  if b0 <> 0x42 orelse b1 <> 0x5A orelse b2 <> 0x68 orelse b3 < 0x31 orelse b3 > 0x39 then
+                    failInf ("BZIP2-HEADER", "invalid bzip2 stream header")
+                  else
+                    (state := StBlockMagic {maxBlockLen = (b3 - 0x30) * 100000, combinedCrc = 0w0};
+                     step ())
+                end
+            end
+        | StBlockMagic {maxBlockLen, combinedCrc} =>
+            let val () = ensureBits 48
+            in
+              if !bitCount < 48 then ()
+              else
+                let
+                  val mHi = takeBits 24
+                  val mLo = takeBits 24
+                in
+                  if mHi = 0x177245 andalso mLo = 0x385090 then
+                    (state := StStreamCrc {combinedCrc = combinedCrc};
+                     step ())
+                  else if mHi = 0x314159 andalso mLo = 0x265359 then
+                    (state := StBlockCrc {maxBlockLen = maxBlockLen, combinedCrc = combinedCrc};
+                     step ())
+                  else
+                    failInf ("BZIP2-MAGIC", "invalid bzip2 block magic")
+                end
+            end
+        | StStreamCrc {combinedCrc} =>
+            let val () = ensureBits 32
+            in
+              if !bitCount < 32 then ()
+              else
+                let val expectedCombined = takeBitsW32 ()
+                in
+                  if expectedCombined <> combinedCrc then
+                    failInf ("BZIP2-CRC", "bzip2 combined stream CRC mismatch")
+                  else if not multiStream then
+                    (returnUnusedBytesToSlice ();
+                     state := StFinished)
+                  else
+                    (alignDropSubByte ();
+                     state := StBetweenStreams;
+                     step ())
+                end
+            end
+        | StBlockCrc {maxBlockLen, combinedCrc} =>
+            let val () = ensureBits 32
+            in
+              if !bitCount < 32 then ()
+              else
+                let val expectedBlockCrc = takeBitsW32 ()
+                in
+                  state := StBlockMeta {
+                    maxBlockLen = maxBlockLen,
+                    combinedCrc = combinedCrc,
+                    expectedBlockCrc = expectedBlockCrc
+                  };
+                  step ()
+                end
+            end
+        | StBlockMeta {maxBlockLen, combinedCrc, expectedBlockCrc} =>
+            let val () = ensureBits 25
+            in
+              if !bitCount < 25 then ()
+              else
+                let
+                  val randomized = (takeBits 1 = 1)
+                  val origPtr = takeBits 24
+                  val hdr : block_hdr = {
+                    maxBlockLen = maxBlockLen,
+                    combinedCrc = combinedCrc,
+                    expectedBlockCrc = expectedBlockCrc,
+                    randomized = randomized,
+                    origPtr = origPtr
+                  }
+                in
+                  state := StBitmapGroups hdr;
+                  step ()
+                end
+            end
+        | StBitmapGroups hdr =>
+            let val () = ensureBits 16
+            in
+              if !bitCount < 16 then ()
+              else
+                let val usedGroups = takeBits 16
+                in
+                  state := StBitmapMasks {
+                    hdr = hdr,
+                    usedGroups = usedGroups,
+                    g = 0,
+                    seqToUnseq = Array.array (256, 0),
+                    nInUse = 0
+                  };
+                  step ()
+                end
+            end
+        | StBitmapMasks {hdr, usedGroups, g, seqToUnseq, nInUse} =>
+            let
+              fun scanGroups (gi, niu) =
+                if gi >= 16 then
+                  if niu = 0 then
+                    failInf ("BZIP2-BLOCK", "empty bzip2 symbol map")
+                  else
+                    (state := StGroupHeader {hdr = hdr, seqToUnseq = seqToUnseq, nInUse = niu};
+                     step ())
+                else
+                  let
+                    val gbit = Word.toInt (Word.andb (Word.>> (Word.fromInt usedGroups, Word.fromInt (15 - gi)), 0w1))
+                  in
+                    if gbit = 0 then
+                      scanGroups (gi + 1, niu)
+                    else
+                      let val () = ensureBits 16
+                      in
+                        if !bitCount < 16 then
+                          state := StBitmapMasks {
+                            hdr = hdr, usedGroups = usedGroups, g = gi,
+                            seqToUnseq = seqToUnseq, nInUse = niu
+                          }
+                        else
+                          let
+                            val mask = takeBits 16
+                            fun scanJ (j, cnt) =
+                              if j >= 16 then cnt
+                              else
+                                let val bbit = Word.toInt (Word.andb (Word.>> (Word.fromInt mask, Word.fromInt (15 - j)), 0w1))
+                                in
+                                  if bbit = 1 then
+                                    (Array.update (seqToUnseq, cnt, gi * 16 + j);
+                                     scanJ (j + 1, cnt + 1))
+                                  else scanJ (j + 1, cnt)
+                                end
+                            val niu' = scanJ (0, niu)
+                          in
+                            scanGroups (gi + 1, niu')
+                          end
+                      end
+                  end
+            in
+              scanGroups (g, nInUse)
+            end
+        | StGroupHeader {hdr, seqToUnseq, nInUse} =>
+            let val () = ensureBits 18
+            in
+              if !bitCount < 18 then ()
+              else
+                let
+                  val nGroups = takeBits 3
+                  val nSelectors = takeBits 15
+                in
+                  if nGroups < 2 orelse nGroups > 6 then
+                    failInf ("BZIP2-BLOCK", "invalid bzip2 Huffman group count")
+                  else if nSelectors < 1 then
+                    failInf ("BZIP2-BLOCK", "invalid bzip2 selector count")
+                  else
+                    (state := StSelectors {
+                       hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                       nGroups = nGroups, nSelectors = nSelectors, selIdx = 0,
+                       selectors = Array.array (nSelectors, 0),
+                       selMtf = Array.tabulate (nGroups, fn i => i),
+                       unaryCnt = 0
+                     };
+                     step ())
+                end
+            end
+        | StSelectors {hdr, seqToUnseq, nInUse, nGroups, nSelectors, selIdx, selectors, selMtf, unaryCnt} =>
+            let
+              fun loopSel (si, uc) =
+                if si >= nSelectors then
+                  (state := StTableStart {
+                     hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                     nGroups = nGroups, nSelectors = nSelectors, selectors = selectors,
+                     tables = [], gIdx = 0
+                   };
+                   step ())
+                else
+                  let val () = ensureBits 1
+                  in
+                    if !bitCount < 1 then
+                      state := StSelectors {
+                        hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                        nGroups = nGroups, nSelectors = nSelectors, selIdx = si,
+                        selectors = selectors, selMtf = selMtf, unaryCnt = uc
+                      }
+                    else if takeBits 1 = 1 then
+                      if uc + 1 >= nGroups then
+                        failInf ("BZIP2-BLOCK", "bzip2 selector MTF index out of range")
+                      else
+                        loopSel (si, uc + 1)
+                    else
+                      let
+                        val chosen = Array.sub (selMtf, uc)
+                        fun shift j =
+                          if j <= 0 then Array.update (selMtf, 0, chosen)
+                          else (Array.update (selMtf, j, Array.sub (selMtf, j - 1)); shift (j - 1))
+                        val () = shift uc
+                      in
+                        Array.update (selectors, si, chosen);
+                        loopSel (si + 1, 0)
+                      end
+                  end
+            in
+              loopSel (selIdx, unaryCnt)
+            end
+        | StTableStart {hdr, seqToUnseq, nInUse, nGroups, nSelectors, selectors, tables, gIdx} =>
+            if gIdx >= nGroups then
+              let
+                val tablesVec = Vector.fromList (List.rev tables)
+                val bwtBuf = Word8Array.array (#maxBlockLen hdr, 0w0)
+                val mtf = Array.tabulate (nInUse, fn i => Array.sub (seqToUnseq, i))
+              in
+                state := StMtfData {
+                  hdr = hdr, nInUse = nInUse, eobSym = nInUse + 1,
+                  nSelectors = nSelectors, selectors = selectors, tables = tablesVec,
+                  bwtBuf = bwtBuf, bwtLen = ref 0,
+                  mtf = mtf, groupNo = ref 0, groupPos = ref 0,
+                  curTable = ref (Vector.sub (tablesVec, Array.sub (selectors, 0))),
+                  runWeight = ref 1, runTotal = ref 0
+                };
+                step ()
+              end
+            else
+              let val () = ensureBits 5
+              in
+                if !bitCount < 5 then ()
+                else
+                  let val c0 = takeBits 5
+                  in
+                    state := StTableDeltas {
+                      hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                      nGroups = nGroups, nSelectors = nSelectors, selectors = selectors,
+                      tables = tables, gIdx = gIdx,
+                      lens = Array.array (nInUse + 2, 0), sIdx = 0, curr = c0, waitingSign = false
+                    };
+                    step ()
+                  end
+              end
+        | StTableDeltas {hdr, seqToUnseq, nInUse, nGroups, nSelectors, selectors,
+                         tables, gIdx, lens, sIdx, curr, waitingSign} =>
+            let
+              val alphaSize = nInUse + 2
+              fun loopSym (si, c, ws) =
+                if si >= alphaSize then
+                  let val tab = buildBzDecodeTable (lens, alphaSize)
+                  in
+                    state := StTableStart {
+                      hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                      nGroups = nGroups, nSelectors = nSelectors, selectors = selectors,
+                      tables = tab :: tables, gIdx = gIdx + 1
+                    };
+                    step ()
+                  end
+                else if ws then
+                  let val () = ensureBits 1
+                  in
+                    if !bitCount < 1 then
+                      state := StTableDeltas {
+                        hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                        nGroups = nGroups, nSelectors = nSelectors, selectors = selectors,
+                        tables = tables, gIdx = gIdx,
+                        lens = lens, sIdx = si, curr = c, waitingSign = true
+                      }
+                    else
+                      let val c' = c + (if takeBits 1 = 0 then 1 else ~1)
+                      in loopSym (si, c', false) end
+                  end
+                else if c < 1 orelse c > 20 then
+                  failInf ("BZIP2-HUFFMAN", "bzip2 code length out of range 1..20")
+                else
+                  let val () = ensureBits 1
+                  in
+                    if !bitCount < 1 then
+                      state := StTableDeltas {
+                        hdr = hdr, seqToUnseq = seqToUnseq, nInUse = nInUse,
+                        nGroups = nGroups, nSelectors = nSelectors, selectors = selectors,
+                        tables = tables, gIdx = gIdx,
+                        lens = lens, sIdx = si, curr = c, waitingSign = false
+                      }
+                    else if takeBits 1 = 1 then
+                      loopSym (si, c, true)
+                    else
+                      (Array.update (lens, si, c);
+                       loopSym (si + 1, c, false))
+                  end
+            in
+              loopSym (sIdx, curr, waitingSign)
+            end
+        | StMtfData {hdr, nInUse, eobSym, nSelectors, selectors, tables,
+                     bwtBuf, bwtLen, mtf, groupNo, groupPos, curTable, runWeight, runTotal} =>
+            let
+              val maxBlockLen = #maxBlockLen hdr
+              fun mtfLoop () =
+                let
+                  val () =
+                    if !groupPos = 0 then
+                      (if !groupNo >= nSelectors then
+                         failInf ("BZIP2-BLOCK", "bzip2 block exceeds selector count")
+                       else ();
+                       curTable := Vector.sub (tables, Array.sub (selectors, !groupNo));
+                       groupNo := !groupNo + 1;
+                       groupPos := 50)
+                    else ()
+                in
+                  case tryDecodeBzSym (!curTable) of
+                    NONE => ()
+                  | SOME sym =>
+                      let val () = groupPos := !groupPos - 1
+                      in
+                        if sym = 0 orelse sym = 1 then
+                          let
+                            val add = (sym + 1) * !runWeight
+                            val total' = !runTotal + add
+                          in
+                            if total' > maxBlockLen - !bwtLen then
+                              failInf ("BZIP2-BLOCK", "bzip2 RLE2 run exceeds block size")
+                            else
+                              (runWeight := !runWeight * 2;
+                               runTotal := total';
+                               mtfLoop ())
+                          end
+                        else
+                          let
+                            val rt = !runTotal
+                            val () =
+                              if rt > 0 then
+                                let
+                                  val b = Word8.fromInt (Array.sub (mtf, 0))
+                                  val base = !bwtLen
+                                  fun fill k =
+                                    if k >= rt then ()
+                                    else (Word8Array.update (bwtBuf, base + k, b); fill (k + 1))
+                                in
+                                  fill 0;
+                                  bwtLen := base + rt;
+                                  runWeight := 1;
+                                  runTotal := 0
+                                end
+                              else ()
+                          in
+                            if sym = eobSym then
+                              let val newCombined = finishBlock (hdr, bwtBuf, !bwtLen)
+                              in
+                                state := StBlockMagic {
+                                  maxBlockLen = maxBlockLen,
+                                  combinedCrc = newCombined
+                                };
+                                step ()
+                              end
+                            else if sym <= nInUse then
+                              let
+                                val idx = sym - 1
+                                val v = Array.sub (mtf, idx)
+                                fun shift j =
+                                  if j <= 0 then Array.update (mtf, 0, v)
+                                  else (Array.update (mtf, j, Array.sub (mtf, j - 1)); shift (j - 1))
+                                val () = shift idx
+                                val bl = !bwtLen
+                              in
+                                if bl >= maxBlockLen then
+                                  failInf ("BZIP2-BLOCK", "bzip2 block exceeds declared block size")
+                                else
+                                  (Word8Array.update (bwtBuf, bl, Word8.fromInt v);
+                                   bwtLen := bl + 1;
+                                   mtfLoop ())
+                              end
+                            else
+                              failInf ("BZIP2-HUFFMAN", "bzip2 symbol out of alphabet range")
+                          end
+                      end
+                end
+            in
+              mtfLoop ()
+            end
+
+      val () = step ()
+      val () = syncIn ()
+      val finished =
+        case !state of
+          StFinished => true
+        | StBetweenStreams => true
+        | _ => false
+    in
+      {consumed = !pos - baseOff, finished = finished}
+    end
 
   fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
     let
@@ -1507,10 +1820,32 @@ struct
     end
 
   fun finishInflate (inf : inflater) : unit =
-    if !(#finished inf) then ()
-    else if #multiStream inf andalso ByteBuf.length (#inBuf inf) = !(#inOff inf)
-            andalso !(#streamsDecoded inf) > 0 then
-      #finished inf := true
-    else
-      fail ("TRUNCATED", "truncated bzip2 stream", ByteBuf.length (#inBuf inf))
+    case !(#state inf) of
+      StFinished => ()
+    | StBetweenStreams => #state inf := StFinished
+    | StFailed {code, message, byteOffset} => fail (code, message, byteOffset)
+    | _ => fail ("TRUNCATED", "truncated bzip2 stream", clampOff (!(#totalIn inf)))
+
+  fun decompressSlice (maxOut : IntInf.int option) (sl : Word8VectorSlice.slice) =
+    let
+      val inf = newInflater {maxOutput = maxOut, multiStream = false}
+      val {out, consumed, ...} = inflateChunk (inf, sl)
+      val () = finishInflate inf
+    in
+      {data = out, consumed = consumed}
+    end
+
+  fun decompressWithLimit (maxOut : IntInf.int option) (data : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val inf = newInflater {maxOutput = maxOut, multiStream = true}
+      val {out, ...} = inflateChunk (inf, Word8VectorSlice.full data)
+      val () = finishInflate inf
+    in
+      out
+    end
+
+  val decompressWith = decompressWithLimit
+
+  fun decompress (data : Word8Vector.vector) : Word8Vector.vector =
+    decompressWith (SOME (IntInf.fromInt Deflate.defaultMaxOutput)) data
 end

@@ -605,13 +605,531 @@ struct
         andalso zOk)
     end
 
+  fun testAuditRegressionsStateSpace () =
+    let
+      val nan = 0.0 / 0.0
+      (* 1. Diffuse Kalman filter & RTS smoother with shrinking T = 0.01 across missing obs *)
+      val specShrink : StateSpace.ssm_spec = {
+        Z = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [1.0])),
+        T = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [0.01])),
+        R = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [1.0])),
+        Q = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [0.0])),
+        H = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [1.0])),
+        d = NONE,
+        c = NONE,
+        a1 = Tensor.zeros TensorDtype.f64 [1],
+        P1 = Tensor.ones TensorDtype.f64 [1, 1],
+        diffuse = true
+      }
+      val yShrink = Tensor.fromRealVector ([6, 1], RealVector.fromList [nan, nan, nan, nan, 5.0, 6.0])
+      val kfShrink = StateSpace.kalmanFilter specShrink yShrink
+      val smShrink = StateSpace.rtsSmooth specShrink yShrink
+
+      (* 2. Small-scale diffuse Kalman filter (exact Jacobian scaling invariant at 1e-8 scale) *)
+      val sScale = 1.0e~8
+      val specUnit : StateSpace.ssm_spec = {
+        Z = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        T = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        R = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        Q = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        H = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        d = NONE, c = NONE,
+        a1 = Tensor.zeros TensorDtype.f64 [1],
+        P1 = Tensor.ones TensorDtype.f64 [1, 1],
+        diffuse = true
+      }
+      val specSmall : StateSpace.ssm_spec = {
+        Z = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        T = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        R = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        Q = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [sScale * sScale])),
+        H = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 1], RealVector.fromList [sScale * sScale])),
+        d = NONE, c = NONE,
+        a1 = Tensor.zeros TensorDtype.f64 [1],
+        P1 = Tensor.ones TensorDtype.f64 [1, 1],
+        diffuse = true
+      }
+      val yUnit = Tensor.fromRealVector ([4, 1], RealVector.fromList [1.0, 2.0, 3.0, 4.0])
+      val ySmall = Tensor.fromRealVector ([4, 1], RealVector.fromList [sScale, 2.0 * sScale, 3.0 * sScale, 4.0 * sScale])
+      val kfUnit = StateSpace.kalmanFilter specUnit yUnit
+      val kfSmall = StateSpace.kalmanFilter specSmall ySmall
+
+      (* 3. fitStructural LocalLevel conditioning on large constant offset (1e7) *)
+      val baseList = List.tabulate (30, fn i =>
+        let val x = Real.fromInt i
+        in 2.0 + 0.3 * x + 0.8 * Math.sin (0.6 * x) + 0.4 * Math.cos (1.1 * x) end)
+      val yStructBase = Tensor.fromRealVector ([30], RealVector.fromList baseList)
+      val bigOff = 1.0e7
+      val yStructOff = Tensor.fromRealVector ([30], RealVector.fromList (List.map (fn v => v + bigOff) baseList))
+      val fitStructBase = StateSpace.fitStructural StateSpace.LocalLevel yStructBase
+      val fitStructOff = StateSpace.fitStructural StateSpace.LocalLevel yStructOff
+      val lvlMaxDiff =
+        let
+          fun loop (i, m) =
+            if i >= 30 then m
+            else
+              let
+                val d = Real.abs ((Tensor.get (#level fitStructOff, [i]) - bigOff) - Tensor.get (#level fitStructBase, [i]))
+              in loop (i + 1, Real.max (m, d)) end
+        in loop (0, 0.0) end
+
+      (* 4. fitMarkovSwitching AR(1) on high-mean switching series (true intercepts ~748, ~752 << yMean ~5000) *)
+      val msYArr = RealArray.array (80, 5000.0)
+      val () =
+        let
+          fun gen t =
+            if t >= 80 then ()
+            else
+              let
+                val c = if t < 40 then 748.0 else 752.0
+                val noise = 0.25 * Math.sin (1.7 * Real.fromInt t) + 0.15 * Math.cos (2.9 * Real.fromInt t)
+                val yt = c + 0.85 * RealArray.sub (msYArr, t - 1) + noise
+              in
+                RealArray.update (msYArr, t, yt);
+                gen (t + 1)
+              end
+        in gen 1 end
+      val msY = Tensor.fromRealVector ([80], RealArray.vector msYArr)
+      val msAr = StateSpace.fitMarkovSwitching {
+        kRegimes = 2, arOrder = 1, switchingVariance = false, switchingAr = false,
+        maxIter = 80, tol = 1.0e~6
+      } msY
+      val m0 = Tensor.get (#regimeMeans msAr, [0])
+      val m1 = Tensor.get (#regimeMeans msAr, [1])
+    in
+      check ("Diffuse Kalman & RTS preserve diffuse state across shrinking T and missing NaN obs",
+        #diffuseSteps kfShrink = 5
+        andalso approx (1.0e~10, Tensor.get (#filteredStates kfShrink, [4, 0]), 5.0)
+        andalso approx (1.0e~10, Tensor.get (#smoothedStates smShrink, [4, 0]), 5.06 / 1.0001)
+        andalso List.all Real.isFinite (Tensor.toList (#smoothedStates smShrink)));
+      check ("Small-scale diffuse Kalman satisfies exact Jacobian log-likelihood scaling",
+        #diffuseSteps kfSmall = 1
+        andalso Real.isFinite (#logLik kfSmall)
+        andalso approx (1.0e~7, #logLik kfSmall, #logLik kfUnit - 3.0 * Math.ln sScale));
+      check ("fitStructural LocalLevel is invariant under 1e7 level offset",
+        Real.isFinite (#logLik fitStructOff)
+        andalso lvlMaxDiff < 5.0e~2
+        andalso relApprox (5.0e~2, #obsVar fitStructOff, #obsVar fitStructBase));
+      check ("fitMarkovSwitching AR(1) recovers high-mean intercepts outside naive yMean +/- 50*sdY box",
+        Real.isFinite (#logLik msAr)
+        andalso m0 > 600.0 andalso m0 < 900.0
+        andalso m1 > 600.0 andalso m1 < 900.0)
+    end
+
+  fun testAuditRegressionsSurvival () =
+    let
+      (* 1. Extreme-weight KM & Nelson-Aalen valid CIs (no NaN; KM finite in [0,1]; NA moderate finite) *)
+      val tExt = Tensor.fromRealVector ([3], RealVector.fromList [1.0, 2.0, 3.0])
+      val eExt = Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [1, 1, 1])
+      val wExt = Tensor.fromRealVector ([3], RealVector.fromList [1.0e~6, 1.0, 1.0e6])
+      val wMod = Tensor.fromRealVector ([3], RealVector.fromList [1.0e~3, 1.0, 1.0e3])
+      val kmExt = Survival.kaplanMeier {
+        time = tExt, event = eExt, entry = NONE, weights = SOME wExt, confLevel = 0.95
+      }
+      val naExt = Survival.nelsonAalen {
+        time = tExt, event = eExt, entry = NONE, weights = SOME wExt, confLevel = 0.95
+      }
+      val naMod = Survival.nelsonAalen {
+        time = tExt, event = eExt, entry = NONE, weights = SOME wMod, confLevel = 0.95
+      }
+      val kmCiOk =
+        List.all (fn v => Real.isFinite v andalso v >= 0.0 andalso v <= 1.0) (Tensor.toList (#ciLo kmExt))
+        andalso List.all (fn v => Real.isFinite v andalso v >= 0.0 andalso v <= 1.0) (Tensor.toList (#ciHi kmExt))
+      val naCiOk =
+        List.all (fn v => Real.isFinite v andalso v >= 0.0) (Tensor.toList (#ciLo naExt))
+        andalso List.all (fn v => not (Real.isNan v) andalso v >= 0.0) (Tensor.toList (#ciHi naExt))
+        andalso List.all (fn v => Real.isFinite v andalso v >= 0.0) (Tensor.toList (#ciLo naMod))
+        andalso List.all (fn v => Real.isFinite v andalso v >= 0.0) (Tensor.toList (#ciHi naMod))
+
+      (* 2. RMST skips negative event times without integrating negative area *)
+      val kmNeg = Survival.kaplanMeier {
+        time = Tensor.fromRealVector ([3], RealVector.fromList [~2.0, 2.0, 4.0]),
+        event = Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [1, 1, 1]),
+        entry = NONE, weights = NONE, confLevel = 0.95
+      }
+      val rmstNeg = Survival.rmst {tau = 4.0} kmNeg
+
+      (* 3. Cox PH shift invariance under +600 and -600 offsets (overflow/underflow guard) *)
+      val tCox = Tensor.fromRealVector ([12], RealVector.fromList [
+        1.0, 2.0, 2.0, 3.0, 4.0, 5.0, 6.0, 6.0, 7.0, 8.0, 9.0, 10.0
+      ])
+      val eCox = Tensor.fromList TensorDtype.i64 ([12], List.map Int64.fromInt [
+        1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1
+      ])
+      val xCox = Tensor.fromRealVector ([12, 2], RealVector.fromList [
+        0.5, 1.0, ~0.3, 0.0, 1.2, 1.0, ~0.8, 0.0, 0.2, 1.0, ~0.1, 0.0,
+        0.9, 1.0, ~0.5, 0.0, 0.4, 1.0, ~1.1, 0.0, 0.7, 1.0, ~0.2, 0.0
+      ])
+      val offPos = Tensor.fromRealVector ([12], RealVector.tabulate (12, fn _ => 600.0))
+      val offNeg = Tensor.fromRealVector ([12], RealVector.tabulate (12, fn _ => ~600.0))
+      val coxBase = Survival.fitCoxPh {
+        time = tCox, event = eCox, x = xCox, startTime = NONE, strata = NONE,
+        offset = NONE, weights = NONE, cluster = NONE, robust = false,
+        tieMethod = Survival.TieEfron, ridge = 0.0, featureNames = NONE,
+        alpha = 0.05, maxIter = 80, tol = 1.0e~10
+      }
+      val coxPos = Survival.fitCoxPh {
+        time = tCox, event = eCox, x = xCox, startTime = NONE, strata = NONE,
+        offset = SOME offPos, weights = NONE, cluster = NONE, robust = false,
+        tieMethod = Survival.TieEfron, ridge = 0.0, featureNames = NONE,
+        alpha = 0.05, maxIter = 80, tol = 1.0e~10
+      }
+      val coxNeg = Survival.fitCoxPh {
+        time = tCox, event = eCox, x = xCox, startTime = NONE, strata = NONE,
+        offset = SOME offNeg, weights = NONE, cluster = NONE, robust = false,
+        tieMethod = Survival.TieEfron, ridge = 0.0, featureNames = NONE,
+        alpha = 0.05, maxIter = 80, tol = 1.0e~10
+      }
+      val bBase = Survival.coxParams coxBase
+      val bPos = Survival.coxParams coxPos
+      val bNeg = Survival.coxParams coxNeg
+
+      (* 4. Cox PH rejects non-unit weights with TieExact & handles 0 comparable pairs *)
+      val () =
+        Expect.raises ("fitCoxPh rejects non-unit weights with TieExact",
+          isStatsErr StatsError.InvalidConfig,
+          fn () => Survival.fitCoxPh {
+            time = tCox, event = eCox, x = xCox, startTime = NONE, strata = NONE,
+            offset = NONE, weights = SOME (Tensor.fromRealVector ([12], RealVector.tabulate (12, fn i => if i = 0 then 2.0 else 1.0))),
+            cluster = NONE, robust = false, tieMethod = Survival.TieExact, ridge = 0.0,
+            featureNames = NONE, alpha = 0.05, maxIter = 50, tol = 1.0e~8
+          })
+      val coxZeroPairs = Survival.fitCoxPh {
+        time = Tensor.fromRealVector ([4], RealVector.fromList [1.0, 2.0, 3.0, 4.0]),
+        event = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 0, 1]),
+        x = Tensor.fromRealVector ([4, 1], RealVector.fromList [0.1, 0.2, 0.3, 0.4]),
+        startTime = NONE, strata = NONE, offset = NONE, weights = NONE,
+        cluster = NONE, robust = false, tieMethod = Survival.TieEfron, ridge = 0.0,
+        featureNames = NONE, alpha = 0.05, maxIter = 50, tol = 1.0e~8
+      }
+
+      (* 5. Weighted coxZph matches duplicated-row unweighted coxZph *)
+      val tZ = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+      val eZ = [1, 1, 0, 1, 1, 1, 0, 1]
+      val xZ = [0.2, 0.9, ~0.4, 1.3, ~0.7, 0.5, ~0.1, 1.1]
+      val wZ = [2, 1, 2, 1, 2, 1, 2, 1]
+      fun repRows ([], [], [], [], accT, accE, accX) = (List.rev accT, List.rev accE, List.rev accX)
+        | repRows (t :: ts, e :: es, x :: xs, w :: ws, accT, accE, accX) =
+            if w = 2 then repRows (ts, es, xs, ws, t :: t :: accT, e :: e :: accE, x :: x :: accX)
+            else repRows (ts, es, xs, ws, t :: accT, e :: accE, x :: accX)
+        | repRows _ = ([], [], [])
+      val (tDup, eDup, xDup) = repRows (tZ, eZ, xZ, wZ, [], [], [])
+      val coxWt = Survival.fitCoxPh {
+        time = Tensor.fromRealVector ([8], RealVector.fromList tZ),
+        event = Tensor.fromList TensorDtype.i64 ([8], List.map Int64.fromInt eZ),
+        x = Tensor.fromRealVector ([8, 1], RealVector.fromList xZ),
+        startTime = NONE, strata = NONE, offset = NONE,
+        weights = SOME (Tensor.fromRealVector ([8], RealVector.fromList (List.map Real.fromInt wZ))),
+        cluster = NONE, robust = false, tieMethod = Survival.TieBreslow, ridge = 0.0,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~10
+      }
+      val coxDup = Survival.fitCoxPh {
+        time = Tensor.fromRealVector ([12], RealVector.fromList tDup),
+        event = Tensor.fromList TensorDtype.i64 ([12], List.map Int64.fromInt eDup),
+        x = Tensor.fromRealVector ([12, 1], RealVector.fromList xDup),
+        startTime = NONE, strata = NONE, offset = NONE, weights = NONE,
+        cluster = NONE, robust = false, tieMethod = Survival.TieBreslow, ridge = 0.0,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~10
+      }
+      val zphWt = Survival.coxZph {transform = Survival.ZphIdentity} coxWt
+      val zphDup = Survival.coxZph {transform = Survival.ZphIdentity} coxDup
+
+      (* 6. Fine-Gray shift invariance under +600 and -600 offsets with tied cause-1 events *)
+      val eFg = Tensor.fromList TensorDtype.i64 ([12], List.map Int64.fromInt [
+        1, 1, 1, 2, 1, 2, 1, 1, 0, 2, 0, 1
+      ])
+      val fgBase = Survival.fitFineGray {
+        time = tCox, event = eFg, cause = 1, x = xCox, strata = NONE, offset = NONE,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~9
+      }
+      val fgPos = Survival.fitFineGray {
+        time = tCox, event = eFg, cause = 1, x = xCox, strata = NONE, offset = SOME offPos,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~9
+      }
+      val fgNeg = Survival.fitFineGray {
+        time = tCox, event = eFg, cause = 1, x = xCox, strata = NONE, offset = SOME offNeg,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~9
+      }
+
+      (* 7. Generalized Gamma AFT with censored observations: exact censored score & beats Weibull/LogNormal *)
+      val nGg = 30
+      val xGg = Tensor.tabulate TensorDtype.f64 ([nGg, 2], fn [i, j] =>
+        if j = 0 then 1.0 else Math.sin (0.7 * Real.fromInt i) | _ => 0.0)
+      val tGg = Tensor.tabulate TensorDtype.f64 ([nGg], fn [i] =>
+        let
+          val x1 = Math.sin (0.7 * Real.fromInt i)
+          val eps = 0.6 * Math.cos (1.3 * Real.fromInt i) - 0.35 * Real.fromInt (i mod 3)
+        in Math.exp (1.2 + 0.5 * x1 + 0.7 * eps) end
+      | _ => 1.0)
+      val eGg = Tensor.tabulate TensorDtype.i64 ([nGg], fn [i] =>
+        Int64.fromInt (if i mod 4 = 3 then 0 else 1) | _ => Int64.fromInt 1)
+      val aftW = Survival.fitAft {
+        dist = Survival.AftWeibull, time = tGg, event = eGg, x = xGg, offset = NONE,
+        weights = NONE, featureNames = NONE, alpha = 0.05, maxIter = 120, tol = 1.0e~8
+      }
+      val aftLn = Survival.fitAft {
+        dist = Survival.AftLogNormal, time = tGg, event = eGg, x = xGg, offset = NONE,
+        weights = NONE, featureNames = NONE, alpha = 0.05, maxIter = 120, tol = 1.0e~8
+      }
+      val aftGg = Survival.fitAft {
+        dist = Survival.AftGenGamma, time = tGg, event = eGg, x = xGg, offset = NONE,
+        weights = NONE, featureNames = NONE, alpha = 0.05, maxIter = 150, tol = 1.0e~7
+      }
+      val sAftW = Survival.aftSummary aftW
+      val sAftLn = Survival.aftSummary aftLn
+      val sAftGg = Survival.aftSummary aftGg
+
+      (* 8. Shared Gamma Frailty exact PPL Schur SE matches R survival::coxph oracle (beta~1.595, se~0.497, theta~2.50) *)
+      val clEffs = Vector.fromList [0.25, 0.4, 0.8, 1.3, 2.2, 3.5]
+      val tFr = Tensor.tabulate TensorDtype.f64 ([30], fn [i] =>
+        let
+          val c = i div 5
+          val x1 = Math.sin (0.8 * Real.fromInt i + 0.3)
+          val raw = 1.5 / (Vector.sub (clEffs, c) * Math.exp (0.6 * x1)) * (0.5 + 0.3 * Real.fromInt (i mod 4))
+        in Real.fromInt (Real.round (raw * 1000.0)) / 1000.0 end
+      | _ => 1.0)
+      val eFr = Tensor.tabulate TensorDtype.i64 ([30], fn [i] =>
+        Int64.fromInt (if i mod 5 = 4 then 0 else 1) | _ => Int64.fromInt 1)
+      val xFr = Tensor.tabulate TensorDtype.f64 ([30, 1], fn [i, _] =>
+        Math.sin (0.8 * Real.fromInt i + 0.3) | _ => 0.0)
+      val clFr = Tensor.tabulate TensorDtype.i64 ([30], fn [i] =>
+        Int64.fromInt (i div 5 + 1) | _ => Int64.fromInt 1)
+      val frFit = Survival.fitGammaFrailty {
+        time = tFr, event = eFr, x = xFr, cluster = clFr, startTime = NONE, strata = NONE,
+        offset = NONE, tieMethod = Survival.TieEfron, featureNames = NONE, alpha = 0.05,
+        maxIter = 100, tol = 1.0e~7
+      }
+      val frSum = Survival.frailtySummary frFit
+      val frRow = Vector.sub (Survival.frailtyCoefTable frFit, 0)
+    in
+      check ("Extreme-weight KM and Nelson-Aalen produce finite valid CIs", kmCiOk andalso naCiOk);
+      check ("RMST skips negative event times (exact RMST = 2.0 on [0, 4])",
+        approx (1.0e~12, #rmst rmstNeg, 2.0) andalso Real.isFinite (#se rmstNeg));
+      check ("Cox PH Efron is invariant under +600 and -600 constant offsets",
+        #converged (Survival.coxSummary coxPos)
+        andalso #converged (Survival.coxSummary coxNeg)
+        andalso approx (1.0e~8, #logLik (Survival.coxSummary coxPos), #logLik (Survival.coxSummary coxBase))
+        andalso approx (1.0e~8, #logLik (Survival.coxSummary coxNeg), #logLik (Survival.coxSummary coxBase))
+        andalso approx (1.0e~8, Tensor.get (bPos, [0]), Tensor.get (bBase, [0]))
+        andalso approx (1.0e~8, Tensor.get (bNeg, [1]), Tensor.get (bBase, [1])));
+      check ("Cox PH handles zero comparable pairs gracefully with concordance = 0.5",
+        approx (1.0e~12, #concordance (Survival.coxSummary coxZeroPairs), 0.5));
+      check ("Weighted coxZph matches duplicated-row unweighted coxZph",
+        approx (1.0e~6, #chisq (#global zphWt), #chisq (#global zphDup))
+        andalso approx (1.0e~6, #rho (Vector.sub (#rows zphWt, 0)), #rho (Vector.sub (#rows zphDup, 0))));
+      check ("Fine-Gray with ties is invariant under +600 and -600 constant offsets",
+        #converged (Survival.fineGraySummary fgPos)
+        andalso #converged (Survival.fineGraySummary fgNeg)
+        andalso approx (1.0e~7, #logLik (Survival.fineGraySummary fgPos), #logLik (Survival.fineGraySummary fgBase))
+        andalso approx (1.0e~7, #logLik (Survival.fineGraySummary fgNeg), #logLik (Survival.fineGraySummary fgBase))
+        andalso approx (1.0e~7, Tensor.get (Survival.fineGrayParams fgPos, [0]), Tensor.get (Survival.fineGrayParams fgBase, [0]))
+        andalso approx (1.0e~6, Tensor.get (Survival.fineGrayCovParams fgPos, [0, 0]), Tensor.get (Survival.fineGrayCovParams fgBase, [0, 0])));
+      check ("AftGenGamma with censored obs achieves tiny scoreNorm and >= Weibull/LogNormal logLik",
+        Real.isFinite (#logLik sAftGg)
+        andalso #scoreNorm sAftGg < 1.0e~3
+        andalso #logLik sAftGg >= Real.max (#logLik sAftW, #logLik sAftLn) - 1.0e~5);
+      check ("fitGammaFrailty exact PPL Schur SE and estimates match R survival::coxph oracle",
+        approx (5.0e~2, #estimate frRow, 1.5954)
+        andalso approx (2.0e~2, #se frRow, 0.4972)
+        andalso approx (0.15, #theta frSum, 2.5038)
+        andalso #thetaSe frSum > 0.0)
+    end
+
+  fun testAuditRegressionsTimeSeries () =
+    let
+      (* 1. Common-sample AIC makes adfTest and zivotAndrews scale-invariant on non-degenerate series *)
+      val yUrStoch = #y (StatsDataset.makeArimaSeries {
+        n = 50, ar = Vector.fromList [0.4], ma = Vector.fromList [~0.2],
+        d = 0, sigma = 0.6, mean = 1.0, seed = 0w77
+      })
+      val yUrScaled = Tensor.mul (Tensor.scalar TensorDtype.f64 1000.0, yUrStoch)
+      val adf1 = TimeSeries.adfTest {maxLag = NONE, trend = TimeSeries.TrendConst} yUrStoch
+      val adf2 = TimeSeries.adfTest {maxLag = NONE, trend = TimeSeries.TrendConst} yUrScaled
+      val za1 = TimeSeries.zivotAndrews {trend = TimeSeries.TrendConst, trim = 0.2, maxLag = NONE} yUrStoch
+      val za2 = TimeSeries.zivotAndrews {trend = TimeSeries.TrendConst, trim = 0.2, maxLag = NONE} yUrScaled
+
+      (* 2. Phillips-Perron exact Z_tau formula using OLS sDf & KPSS tiny-scale tolerance *)
+      val yUr = Tensor.tabulate TensorDtype.f64 ([40], fn [i] =>
+        0.5 * Math.sin (0.7 * Real.fromInt i) + 0.3 * Math.cos (1.3 * Real.fromInt i)
+        + 0.2 * Real.fromInt (i mod 5 - 2) | _ => 0.0)
+      val ppRes = TimeSeries.phillipsPerron {trend = TimeSeries.TrendConstTrend, lags = SOME 3} yUr
+      val yTiny = Tensor.mul (Tensor.scalar TensorDtype.f64 1.0e~10, yUr)
+      val kpssBase = TimeSeries.kpssTest {trend = TimeSeries.TrendConst, lags = SOME 3} yUr
+      val kpssTiny = TimeSeries.kpssTest {trend = TimeSeries.TrendConst, lags = SOME 3} yTiny
+
+      (* 3. STL exact Cleveland dMax when sWindow > n/period matches R stats::stl to 1e-8,
+            and zero-residual robust STL keeps unit weights *)
+      val yStl = Tensor.tabulate TensorDtype.f64 ([24], fn [i] =>
+        let val x = Real.fromInt (i + 1)
+        in Math.sin (2.0 * Math.pi * x / 4.0) + 0.1 * x + 0.15 * Math.cos (0.9 * Real.fromInt i) end
+      | _ => 0.0)
+      val stlFit = TimeSeries.stl {
+        period = 4, sWindow = SOME 13, tWindow = SOME 7, lWindow = SOME 5,
+        sDegree = 1, tDegree = 1, lDegree = 1, inner = 2, outer = 0, robust = false
+      } yStl
+      val yStlPure = Tensor.tabulate TensorDtype.f64 ([24], fn [i] =>
+        let val x = Real.fromInt (i + 1)
+        in Math.sin (2.0 * Math.pi * x / 4.0) + 0.5 * x end
+      | _ => 0.0)
+      val stlRob = TimeSeries.stl {
+        period = 4, sWindow = SOME 7, tWindow = SOME 7, lWindow = SOME 5,
+        sDegree = 1, tDegree = 1, lDegree = 1, inner = 2, outer = 4, robust = true
+      } yStlPure
+      val allWeightsOne = List.all (fn w => approx (1.0e~12, w, 1.0)) (Tensor.toList (#weights stlRob))
+
+      (* 4. Exact Kalman state & finite-sample covariance forecast for MA(2) and ARIMA(0,1,2) *)
+      val eMa = Vector.tabulate (30, fn i =>
+        Math.sin (1.7 * Real.fromInt i + 0.4) + 0.7 * Math.cos (2.9 * Real.fromInt i - 0.2))
+      val yMa = Tensor.tabulate TensorDtype.f64 ([28], fn [t] =>
+        1.5 + Vector.sub (eMa, t + 2) + 0.75 * Vector.sub (eMa, t + 1) - 0.35 * Vector.sub (eMa, t) | _ => 0.0)
+      val maFit = TimeSeries.fitArima {order = {p = 0, d = 0, q = 2}, trend = true} yMa
+      val maSum = TimeSeries.arimaSummary maFit
+      val maFc = TimeSeries.forecastArima {horizon = 4, alpha = 0.05, exogFuture = NONE} maFit
+      val maTbl = TimeSeries.arimaCoefTable maFit
+      fun getArimaCoef nm =
+        case Vector.find (fn r => #name r = nm) maTbl of SOME r => #estimate r | NONE => 0.0
+      val maMu = getArimaCoef "intercept"
+      val ma1 = getArimaCoef "ma.L1"
+      val ma2 = getArimaCoef "ma.L2"
+      (* Independent Kalman filter check on fitted MA(2) params *)
+      val tMa = Tensor.fromRealVector ([3, 3], RealVector.fromList [0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+      val rMa = Tensor.fromRealVector ([3, 1], RealVector.fromList [1.0, ma1, ma2])
+      val p1Ma = Tensor.fromRealVector ([3, 3], RealVector.fromList [
+        1.0 + ma1 * ma1 + ma2 * ma2, ma1 + ma1 * ma2, ma2,
+        ma1 + ma1 * ma2, ma1 * ma1 + ma2 * ma2, ma1 * ma2,
+        ma2, ma1 * ma2, ma2 * ma2
+      ])
+      val kfMa = StateSpace.kalmanFilter {
+        Z = StateSpace.TimeInvariant (Tensor.fromRealVector ([1, 3], RealVector.fromList [1.0, 0.0, 0.0])),
+        T = StateSpace.TimeInvariant tMa,
+        R = StateSpace.TimeInvariant rMa,
+        Q = StateSpace.TimeInvariant (Tensor.ones TensorDtype.f64 [1, 1]),
+        H = StateSpace.TimeInvariant (Tensor.zeros TensorDtype.f64 [1, 1]),
+        d = NONE, c = NONE, a1 = Tensor.zeros TensorDtype.f64 [3], P1 = p1Ma, diffuse = false
+      } (Tensor.reshape (Tensor.sub (yMa, Tensor.scalar TensorDtype.f64 maMu), [28, 1]))
+      val exactH1Mean = maMu + Tensor.get (#forecastState kfMa, [0])
+      val exactH1Se = Math.sqrt (#sigma2 maSum * Tensor.get (#forecastCov kfMa, [0, 0]))
+
+      (* 5. ETS(M, A, A) uses Hyndman Table 2.3 mu*e updates for level and slope *)
+      val seas4 = Vector.fromList [20.0, ~10.0, ~20.0, 10.0]
+      val yEtsMaa = Tensor.tabulate TensorDtype.f64 ([32], fn [t] =>
+        100.0 + 2.0 * Real.fromInt t + Vector.sub (seas4, t mod 4) | _ => 100.0)
+      val etsMaa = TimeSeries.fitEts {
+        error = SOME TimeSeries.EtsMul,
+        trend = SOME TimeSeries.EtsTrendAdd,
+        seasonal = SOME TimeSeries.EtsSeasAdd,
+        period = 4, damped = SOME false
+      } yEtsMaa
+      val fcEtsMaa = TimeSeries.forecastEts {horizon = 4, alpha = 0.05} etsMaa
+      val etsMaaSum = TimeSeries.etsSummary etsMaa
+
+      (* 6. Blanchard-Quah LongRun SVAR logLik matches reduced-form VAR logLik *)
+      val yVar = Tensor.tabulate TensorDtype.f64 ([50, 2], fn [t, c] =>
+        let val x = Real.fromInt t
+        in if c = 0 then Math.sin (0.4 * x) + 0.3 * Math.cos (0.9 * x)
+           else 0.6 * Math.sin (0.4 * x + 0.5) + 0.4 * Math.cos (1.2 * x)
+        end
+      | _ => 0.0)
+      val vFit = TimeSeries.fitVar {lags = SOME 2, maxLag = 4, ic = "aic", trend = TimeSeries.TrendConst, exog = NONE} yVar
+      val svLr = TimeSeries.fitSvar {kind = TimeSeries.LongRun, aMask = NONE, bMask = NONE} vFit
+
+      (* 7. Decimal-scale GARCH returns (~1e-3) produce finite positive QML SEs,
+            and APARCH persistence/forecast use exact kappa = E[(|Z| - gamma*Z)^delta] *)
+      val gDs = StatsDataset.makeGarchSeries {
+        n = 150, omega = 0.05, alpha = Vector.fromList [0.10], beta = Vector.fromList [0.80],
+        mu = 0.0, seed = 0w29
+      }
+      val yDec = Tensor.mul (Tensor.scalar TensorDtype.f64 1.0e~3, #y gDs)
+      val gDec = TimeSeries.fitGarch {
+        model = TimeSeries.Garch, dist = TimeSeries.InnovNormal, p = 1, q = 1,
+        meanOrder = 0, includeMean = true
+      } yDec
+      val qmlDec = TimeSeries.garchQmlCoefTable gDec
+      val qmlDecOk = Vector.all (fn r => Real.isFinite (#se r) andalso #se r > 0.0) qmlDec
+
+      val apFit = TimeSeries.fitGarch {
+        model = TimeSeries.Aparch, dist = TimeSeries.InnovNormal, p = 1, q = 1,
+        meanOrder = 0, includeMean = true
+      } (#y gDs)
+      val apSum = TimeSeries.garchSummary apFit
+      val apTbl = TimeSeries.garchCoefTable apFit
+      fun getAp nm =
+        case Vector.find (fn r => #name r = nm) apTbl of SOME r => #estimate r | NONE => 0.0
+      val apOm = getAp "omega"
+      val apAl = getAp "alpha1"
+      val apGa = getAp "gamma1"
+      val apBe = getAp "beta1"
+      val apDel = getAp "delta"
+      val apKappa =
+        0.5 * (Math.pow (1.0 - apGa, apDel) + Math.pow (1.0 + apGa, apDel))
+        * Math.exp (0.5 * apDel * Math.ln 2.0 + Special.lgamma (0.5 * (apDel + 1.0)) - 0.5 * Math.ln Math.pi)
+      val apFc = TimeSeries.forecastGarch {horizon = 3} apFit
+      val h1Ap = Tensor.get (#variance apFc, [0])
+      val h2Ap = Tensor.get (#variance apFc, [1])
+      val h2ApExpected = Math.pow (apOm + (apAl * apKappa + apBe) * Math.pow (h1Ap, 0.5 * apDel), 2.0 / apDel)
+
+      (* 8. DCC-GARCH(1, 2) forecast uses both Q_{n-1} and Q_{n-2} cleanly *)
+      val yDcc = Tensor.tabulate TensorDtype.f64 ([80, 2], fn [t, c] =>
+        let
+          val x = Real.fromInt t
+          val s = 0.5 + 0.4 * Math.sin (0.15 * x)
+        in
+          if c = 0 then s * (Math.sin (1.3 * x) + 0.4 * Math.cos (2.1 * x))
+          else s * (0.6 * Math.sin (1.3 * x) + 0.7 * Math.cos (1.9 * x + 0.3))
+        end
+      | _ => 0.0)
+      val dcc12 = TimeSeries.fitDccGarch {
+        univariateModel = TimeSeries.Garch, dist = TimeSeries.InnovNormal,
+        p = 1, q = 1, dccA = 1, dccB = 2
+      } yDcc
+      val dccFc12 = TimeSeries.forecastDccGarch {horizon = 4} dcc12
+      val dccCorrOk =
+        Tensor.shape (#correlations dccFc12) = [4, 2, 2]
+        andalso List.all (fn v => Real.isFinite v andalso Real.abs v <= 1.0) (Tensor.toList (#correlations dccFc12))
+    in
+      check ("adfTest & zivotAndrews common-sample AIC are strictly scale-invariant",
+        #usedLag adf1 = #usedLag adf2
+        andalso approx (1.0e~9, #stat adf1, #stat adf2)
+        andalso #usedLag za1 = #usedLag za2
+        andalso #breakIdx za1 = #breakIdx za2
+        andalso approx (1.0e~9, #stat za1, #stat za2));
+      check ("phillipsPerron uses OLS sDf (exact Z_tau) and kpssTest handles 1e-10 scale",
+        approx (1.0e~6, #stat ppRes, ~3.152381065414)
+        andalso approx (1.0e~9, #stat kpssTiny, #stat kpssBase));
+      check ("STL matches R stats::stl exact Cleveland dMax when sWindow > n/period & resets zero-resid weights",
+        approx (1.0e~8, Tensor.get (#seasonal stlFit, [0]), 0.9994379674)
+        andalso approx (1.0e~8, Tensor.get (#seasonal stlFit, [1]), 0.0126998487)
+        andalso approx (1.0e~8, Tensor.get (#trend stlFit, [0]), 0.2414633770)
+        andalso allWeightsOne);
+      check ("forecastArima matches exact Kalman state mean and finite-sample covariance SE",
+        approx (1.0e~10, Tensor.get (#mean maFc, [0]), exactH1Mean)
+        andalso approx (1.0e~10, Tensor.get (#se maFc, [0]), exactH1Se)
+        andalso Tensor.get (#se maFc, [0]) > Math.sqrt (#sigma2 maSum) + 1.0e~4);
+      check ("ETS(M, A, A) recovers noiseless linear-trend additive-seasonal signal accurately",
+        #sigma2 etsMaaSum < 1.0e~4
+        andalso approx (0.5, Tensor.get (#mean fcEtsMaa, [0]), 184.0)
+        andalso List.all (fn s => Real.isFinite s andalso s >= 0.0) (Tensor.toList (#se fcEtsMaa)));
+      check ("LongRun Blanchard-Quah SVAR logLik matches reduced-form VAR logLik exactly",
+        approx (1.0e~8, #logLik (TimeSeries.svarMats svLr), #logLik (TimeSeries.varSummary vFit)));
+      check ("Decimal-scale GARCH has finite positive QML SEs & APARCH uses exact kappa",
+        qmlDecOk
+        andalso #persistence apSum < 1.0
+        andalso approx (1.0e~10, #persistence apSum, apAl * apKappa + apBe)
+        andalso approx (1.0e~10, h2Ap, h2ApExpected));
+      check ("DCC-GARCH(1, 2) multi-step forecast produces valid finite correlation matrices",
+        dccCorrOk)
+    end
+
   val tests =
     Test.describe "stats/survival_tsa"
       [Test.it "survival-nonparam-and-cox" testSurvivalNonParamAndCox,
        Test.it "survival-finegray-aft-frailty" testFineGrayAftAndFrailty,
        Test.it "state-space-kalman-rts-dk-structural-ms" testStateSpace,
        Test.it "time-series-diag-arima-var-garch" testTimeSeriesDiagnosticsAndModels,
-       Test.it "gate2-regressions" testGate2Regressions]
+       Test.it "gate2-regressions" testGate2Regressions,
+       Test.it "audit-regressions-state-space" testAuditRegressionsStateSpace,
+       Test.it "audit-regressions-survival" testAuditRegressionsSurvival,
+       Test.it "audit-regressions-time-series" testAuditRegressionsTimeSeries]
 end
 
 structure StatsSurvivalTsaTestsMain =

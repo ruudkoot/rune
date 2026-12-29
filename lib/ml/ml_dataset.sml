@@ -18,6 +18,21 @@ struct
     featureNames : string vector
   }
 
+  structure W64Set = OrdSetFn (struct
+    type ord_key = Word64.word
+    val compare = Word64.compare
+  end)
+
+  fun checkDenseBytes (name : string, rows : int, cols : int) : unit =
+    let
+      val bytes = IntInf.* (IntInf.* (IntInf.fromInt rows, IntInf.fromInt cols), IntInf.fromInt 8)
+    in
+      if IntInf.> (bytes, #maxBytes MlError.defaultLimits) then
+        MlError.fail (MlError.LimitExceeded, name ^ " exceeds maxBytes")
+      else
+        ()
+    end
+
   fun checkSampleFeature (nSamples : int, nFeatures : int) : unit =
     let
       val lim = MlError.defaultLimits
@@ -30,7 +45,7 @@ struct
       else if nFeatures > #maxFeatures lim then
         MlError.fail (MlError.LimitExceeded, "nFeatures exceeds maxFeatures")
       else
-        ()
+        checkDenseBytes ("feature matrix", nSamples, nFeatures)
     end
 
   fun checkNonNegFinite (name : string, v : real) : unit =
@@ -365,7 +380,7 @@ struct
         else if centers > #maxClasses MlError.defaultLimits then
           MlError.fail (MlError.LimitExceeded, "centers exceeds maxClasses")
         else
-          ()
+          checkDenseBytes ("centers matrix", centers, nFeatures)
       val () = checkNonNegFinite ("clusterStd", clusterStd)
       val g0 = Random.fromSeed seed
       val (cMat, g1) = Tensor.randUniform {low = ~10.0, high = 10.0} [centers, nFeatures] g0
@@ -551,16 +566,19 @@ struct
         else if not (Real.isFinite flipY) orelse flipY < 0.0 orelse flipY > 1.0 then
           MlError.fail (MlError.InvalidConfig, "flipY must be in [0, 1]")
         else
-          checkNonNegFinite ("classSep", classSep)
+          (checkNonNegFinite ("classSep", classSep);
+           checkDenseBytes ("class vertices", nClasses, nInformative);
+           checkDenseBytes ("informative mixing matrix", nInformative, nInformative);
+           if nRedundant > 0 then checkDenseBytes ("redundant mixing matrix", nInformative, nRedundant) else ())
       val g0 = Random.fromSeed seed
       (* Build nClasses distinct hypercube vertices in {-classSep, +classSep}^nInformative *)
       val (vertices, g1) =
         let
           fun vertexFromBits (code : Word64.word) : real list =
             List.tabulate (nInformative, fn b =>
-              if b < 63 andalso Word64.andb (Word64.>> (code, Word.fromInt b), 0w1) = 0w1 then
+              if b < 64 andalso Word64.andb (Word64.>> (code, Word.fromInt b), 0w1) = 0w1 then
                 classSep
-              else if b >= 63 then
+              else if b >= 64 then
                 classSep
               else
                 ~classSep)
@@ -577,22 +595,22 @@ struct
             end
           else
             let
-              fun drawUnique (acc, count, g) =
+              val mask =
+                if nInformative >= 64 then Word64.notb 0w0
+                else Word64.- (Word64.<< (0w1, Word.fromInt nInformative), 0w1)
+              fun drawUnique (seen, acc, count, g) =
                 if count >= nClasses then (acc, g)
                 else
                   let
                     val (w, gNext) = Random.word64 g
-                    val mask =
-                      if nInformative >= 63 then Word64.notb 0w0
-                      else Word64.- (Word64.<< (0w1, Word.fromInt nInformative), 0w1)
                     val code = Word64.andb (w, mask)
                   in
-                    if List.exists (fn c => c = code) acc then
-                      drawUnique (acc, count, gNext)
+                    if W64Set.member (seen, code) then
+                      drawUnique (seen, acc, count, gNext)
                     else
-                      drawUnique (code :: acc, count + 1, gNext)
+                      drawUnique (W64Set.add (seen, code), code :: acc, count + 1, gNext)
                   end
-              val (codes, gNext) = drawUnique ([], 0, g0)
+              val (codes, gNext) = drawUnique (W64Set.empty, [], 0, g0)
               val flat = List.concat (List.map vertexFromBits (List.rev codes))
             in
               (Tensor.fromList TensorDtype.f64 ([nClasses, nInformative], flat), gNext)
@@ -703,7 +721,9 @@ struct
         else if not (Real.isFinite bias) then
           MlError.fail (MlError.InvalidConfig, "bias must be finite")
         else
-          checkNonNegFinite ("noise", noise)
+          (checkNonNegFinite ("noise", noise);
+           checkDenseBytes ("target matrix", nSamples, nTargets);
+           checkDenseBytes ("coefficient matrix", nFeatures, nTargets))
       val g0 = Random.fromSeed seed
       val (x, g1) = Tensor.randNormal {mean = 0.0, std = 1.0} [nSamples, nFeatures] g0
       val (coefInf, g2) =
@@ -950,6 +970,8 @@ struct
         else
           ()
       val k = Int.min (nSamples, nFeatures)
+      val () = checkDenseBytes ("left singular factor", nSamples, k)
+      val () = checkDenseBytes ("right singular factor", nFeatures, k)
       val g0 = Random.fromSeed seed
       val (aMat, g1) = Tensor.randNormal {mean = 0.0, std = 1.0} [nSamples, k] g0
       val (bMat, _) = Tensor.randNormal {mean = 0.0, std = 1.0} [nFeatures, k] g1

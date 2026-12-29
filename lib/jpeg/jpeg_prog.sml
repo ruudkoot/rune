@@ -40,6 +40,11 @@ struct
         else ()
       val diff = if t = 0 then 0 else JpegHuff.extend (JpegBits.readBits (br, t), t)
       val dc = !dcPred + diff
+      val () =
+        if dc < ~32768 orelse dc > 32767 then
+          JpegBits.fail (JpegBits.EInvalidScan, SOME (JpegBits.brPos br),
+                         "DC coefficient out of 16-bit range")
+        else ()
       val () = dcPred := dc
       val () = Array.update (blk, 0, dc)
 
@@ -227,7 +232,7 @@ struct
     restartInterval : int,
     useFloat : bool,
     br : JpegBits.bit_reader
-  ) : int * int array vector * int vector =
+  ) : int * (int array * int) option vector =
     let
       val nComp = Vector.length frameComps
       val ns = Vector.length scanComps
@@ -238,7 +243,6 @@ struct
       val dcPreds = Vector.tabulate (ns, fn _ => ref 0)
       val mcuCount = ref 0
       val rstIdx = ref 0
-      val strides = Vector.tabulate (nComp, fn ci => mcuCols * (#h (Vector.sub (frameComps, ci))) * 8)
 
       fun checkRestart () =
         if restartInterval > 0 andalso !mcuCount > 0 andalso (!mcuCount mod restartInterval = 0) then (
@@ -247,107 +251,192 @@ struct
           Vector.app (fn r => r := 0) dcPreds
         ) else ()
 
-      fun decodeRow (my : int, accRows : int array vector list) : int * int array vector list =
-        if my > 0 andalso JpegBits.atScanEnd br then (my, List.rev accRows)
-        else
-          let
-            val rowTopY = my * 8 * maxV
-            val () =
-              if rowTopY >= maxHeight then
-                JpegBits.fail (JpegBits.ELimitExceeded, SOME (JpegBits.brPos br),
-                               "DNL scan height exceeds maxHeight limit")
-              else if width > maxPixels div Int.max (1, rowTopY + 1) then
-                JpegBits.fail (JpegBits.ELimitExceeded, SOME (JpegBits.brPos br),
-                               "DNL scan pixel count exceeds maxPixels limit")
-              else ()
-            val strip = Vector.tabulate (nComp, fn ci =>
-              let
-                val fc = Vector.sub (frameComps, ci)
-                val sw = Vector.sub (strides, ci)
-                val sh = (#v fc) * 8
-              in
-                Array.array (sw * sh, 0)
-              end)
-            fun mcuCol mx =
-              if mx >= mcuCols then ()
-              else (
-                checkRestart ();
-                let
-                  fun compLoop s =
-                    if s >= ns then ()
-                    else
-                      let
-                        val sc = Vector.sub (scanComps, s)
-                        val ci = #compIdx sc
-                        val fc = Vector.sub (frameComps, ci)
-                        val hi = #h fc
-                        val vi = #v fc
-                        val dcTbl = Vector.sub (dcTbls, s)
-                        val acTbl = Vector.sub (acTbls, s)
-                        val quant = Vector.sub (quants, s)
-                        val pred = Vector.sub (dcPreds, s)
-                        val plane = Vector.sub (strip, ci)
-                        val stride = Vector.sub (strides, ci)
-                        fun bvLoop bv =
-                          if bv >= vi then ()
-                          else
-                            let
-                              val py = bv * 8
-                              fun bhLoop bh =
-                                if bh >= hi then ()
-                                else
-                                  let val px = (mx * hi + bh) * 8
-                                  in
-                                    decodeSeqBlock (dcTbl, acTbl, br, pred, blk);
-                                    runIdct (useFloat, blk, 0, quant, precision, plane,
-                                             py * stride + px, stride, wsInt, wsReal);
-                                    bhLoop (bh + 1)
-                                  end
-                            in
-                              bhLoop 0;
-                              bvLoop (bv + 1)
-                            end
-                      in
-                        bvLoop 0;
-                        compLoop (s + 1)
-                      end
-                in
-                  compLoop 0;
-                  mcuCount := !mcuCount + 1;
-                  mcuCol (mx + 1)
-                end
-              )
-            val () = mcuCol 0
-          in
-            decodeRow (my + 1, strip :: accRows)
-          end
-
-      val (mcuRows, strips) = decodeRow (0, [])
-      val planes = Vector.tabulate (nComp, fn ci =>
+      fun allocFullPlane (stripSz : int, numStrips : int) : int array =
         let
+          val total = JpegSample.safeMulChecked (
+            stripSz, numStrips, Array.maxLen, "DNL plane exceeds maximum array length")
+        in
+          Array.array (total, 0)
+        end
+    in
+      if ns = 1 then
+        (* Non-interleaved DNL scan: MCU is a single 8x8 block in raster order *)
+        let
+          val sc = Vector.sub (scanComps, 0)
+          val ci = #compIdx sc
           val fc = Vector.sub (frameComps, ci)
-          val sw = Vector.sub (strides, ci)
-          val stripH = (#v fc) * 8
-          val stripSz = sw * stripH
-          val full = Array.array (stripSz * mcuRows, 0)
+          val hi = #h fc
+          val vi = #v fc
+          val compW = (width * hi + maxH - 1) div maxH
+          val blocksW = (compW + 7) div 8
+          val stride = Int.max (blocksW * 8, mcuCols * hi * 8)
+          val stripSz = JpegSample.safeMulChecked (stride, 8, Array.maxLen, "DNL row strip exceeds max array length")
+          val dcTbl = Vector.sub (dcTbls, 0)
+          val acTbl = Vector.sub (acTbls, 0)
+          val quant = Vector.sub (quants, 0)
+          val pred = Vector.sub (dcPreds, 0)
+
+          fun decodeBlockRow (by : int, accRows : int array list) : int * int array list =
+            if by > 0 andalso JpegBits.atScanEnd br then (by, List.rev accRows)
+            else
+              let
+                val rowTopY = (by * 8 * maxV) div vi
+                val () =
+                  if rowTopY >= maxHeight then
+                    JpegBits.fail (JpegBits.ELimitExceeded, SOME (JpegBits.brPos br),
+                                   "DNL scan height exceeds maxHeight limit")
+                  else if maxPixels <= 0 orelse width > maxPixels div Int.max (1, rowTopY + 1) then
+                    JpegBits.fail (JpegBits.ELimitExceeded, SOME (JpegBits.brPos br),
+                                   "DNL scan pixel count exceeds maxPixels limit")
+                  else ()
+                val strip = Array.array (stripSz, 0)
+                fun col bx =
+                  if bx >= blocksW then ()
+                  else (
+                    checkRestart ();
+                    decodeSeqBlock (dcTbl, acTbl, br, pred, blk);
+                    runIdct (useFloat, blk, 0, quant, precision, strip,
+                             bx * 8, stride, wsInt, wsReal);
+                    mcuCount := !mcuCount + 1;
+                    col (bx + 1)
+                  )
+                val () = col 0
+              in
+                decodeBlockRow (by + 1, strip :: accRows)
+              end
+
+          val (blocksH, strips) = decodeBlockRow (0, [])
+          val full = allocFullPlane (stripSz, blocksH)
           fun copyStrip (rowIdx, []) = ()
             | copyStrip (rowIdx, st :: rest) =
                 let
-                  val src = Vector.sub (st, ci)
                   val dstOff = rowIdx * stripSz
                   fun cp i =
                     if i >= stripSz then ()
-                    else (Array.update (full, dstOff + i, Array.sub (src, i)); cp (i + 1))
+                    else (Array.update (full, dstOff + i, Array.sub (st, i)); cp (i + 1))
                 in
                   cp 0;
                   copyStrip (rowIdx + 1, rest)
                 end
+          val () = copyStrip (0, strips)
+          val outPlanes = Vector.tabulate (nComp, fn k =>
+            if k = ci then SOME (full, stride) else NONE)
         in
-          copyStrip (0, strips);
-          full
-        end)
-    in
-      (mcuRows, planes, strides)
+          (blocksH, outPlanes)
+        end
+      else
+        let
+          val strides = Vector.tabulate (nComp, fn ci => mcuCols * (#h (Vector.sub (frameComps, ci))) * 8)
+          val inScan = Array.array (nComp, false)
+          val () = Vector.app (fn sc => Array.update (inScan, #compIdx sc, true)) scanComps
+
+          fun decodeRow (my : int, accRows : int array option vector list) : int * int array option vector list =
+            if my > 0 andalso JpegBits.atScanEnd br then (my, List.rev accRows)
+            else
+              let
+                val rowTopY = my * 8 * maxV
+                val () =
+                  if rowTopY >= maxHeight then
+                    JpegBits.fail (JpegBits.ELimitExceeded, SOME (JpegBits.brPos br),
+                                   "DNL scan height exceeds maxHeight limit")
+                  else if maxPixels <= 0 orelse width > maxPixels div Int.max (1, rowTopY + 1) then
+                    JpegBits.fail (JpegBits.ELimitExceeded, SOME (JpegBits.brPos br),
+                                   "DNL scan pixel count exceeds maxPixels limit")
+                  else ()
+                val strip = Vector.tabulate (nComp, fn ci =>
+                  if not (Array.sub (inScan, ci)) then NONE
+                  else
+                    let
+                      val fc = Vector.sub (frameComps, ci)
+                      val sw = Vector.sub (strides, ci)
+                      val sh = (#v fc) * 8
+                      val sz = JpegSample.safeMulChecked (sw, sh, Array.maxLen, "DNL MCU strip exceeds max array length")
+                    in
+                      SOME (Array.array (sz, 0))
+                    end)
+                fun mcuCol mx =
+                  if mx >= mcuCols then ()
+                  else (
+                    checkRestart ();
+                    let
+                      fun compLoop s =
+                        if s >= ns then ()
+                        else
+                          let
+                            val sc = Vector.sub (scanComps, s)
+                            val ci = #compIdx sc
+                            val fc = Vector.sub (frameComps, ci)
+                            val hi = #h fc
+                            val vi = #v fc
+                            val dcTbl = Vector.sub (dcTbls, s)
+                            val acTbl = Vector.sub (acTbls, s)
+                            val quant = Vector.sub (quants, s)
+                            val pred = Vector.sub (dcPreds, s)
+                            val plane = valOf (Vector.sub (strip, ci))
+                            val stride = Vector.sub (strides, ci)
+                            fun bvLoop bv =
+                              if bv >= vi then ()
+                              else
+                                let
+                                  val py = bv * 8
+                                  fun bhLoop bh =
+                                    if bh >= hi then ()
+                                    else
+                                      let val px = (mx * hi + bh) * 8
+                                      in
+                                        decodeSeqBlock (dcTbl, acTbl, br, pred, blk);
+                                        runIdct (useFloat, blk, 0, quant, precision, plane,
+                                                 py * stride + px, stride, wsInt, wsReal);
+                                        bhLoop (bh + 1)
+                                      end
+                                in
+                                  bhLoop 0;
+                                  bvLoop (bv + 1)
+                                end
+                          in
+                            bvLoop 0;
+                            compLoop (s + 1)
+                          end
+                    in
+                      compLoop 0;
+                      mcuCount := !mcuCount + 1;
+                      mcuCol (mx + 1)
+                    end
+                  )
+                val () = mcuCol 0
+              in
+                decodeRow (my + 1, strip :: accRows)
+              end
+
+          val (mcuRows, strips) = decodeRow (0, [])
+          val outPlanes = Vector.tabulate (nComp, fn ci =>
+            if not (Array.sub (inScan, ci)) then NONE
+            else
+              let
+                val fc = Vector.sub (frameComps, ci)
+                val sw = Vector.sub (strides, ci)
+                val stripH = (#v fc) * 8
+                val stripSz = sw * stripH
+                val full = allocFullPlane (stripSz, mcuRows)
+                fun copyStrip (rowIdx, []) = ()
+                  | copyStrip (rowIdx, st :: rest) =
+                      let
+                        val src = valOf (Vector.sub (st, ci))
+                        val dstOff = rowIdx * stripSz
+                        fun cp i =
+                          if i >= stripSz then ()
+                          else (Array.update (full, dstOff + i, Array.sub (src, i)); cp (i + 1))
+                      in
+                        cp 0;
+                        copyStrip (rowIdx + 1, rest)
+                      end
+              in
+                copyStrip (0, strips);
+                SOME (full, sw)
+              end)
+        in
+          (mcuRows, outPlanes)
+        end
     end
 
   (* ---- Progressive DCT (SOF2) decoding across all 4 scan types ---- *)
@@ -441,9 +530,15 @@ struct
                     else ()
                   val diff = if t = 0 then 0 else JpegHuff.extend (JpegBits.readBits (br, t), t)
                   val dc = !pred + diff
+                  val shifted = JpegBits.shiftLeftSigned (dc, al)
+                  val () =
+                    if dc < ~32768 orelse dc > 32767 orelse shifted < ~32768 orelse shifted > 32767 then
+                      JpegBits.fail (JpegBits.EInvalidScan, SOME (JpegBits.brPos br),
+                                     "progressive DC coefficient out of 16-bit range")
+                    else ()
                 in
                   pred := dc;
-                  Array.update (coeffs, off, JpegBits.shiftLeftSigned (dc, al))
+                  Array.update (coeffs, off, shifted)
                 end
             end
         in
@@ -561,10 +656,17 @@ struct
                             JpegBits.fail (JpegBits.EInvalidScan, SOME (JpegBits.brPos br),
                                            "progressive AC initial coefficient index past Se")
                           else
-                            let val v = JpegHuff.extend (JpegBits.readBits (br, s), s)
+                            let
+                              val v = JpegHuff.extend (JpegBits.readBits (br, s), s)
+                              val shifted = JpegBits.shiftLeftSigned (v, al)
+                              val () =
+                                if shifted < ~32768 orelse shifted > 32767 then
+                                  JpegBits.fail (JpegBits.EInvalidScan, SOME (JpegBits.brPos br),
+                                                 "progressive AC coefficient out of 16-bit range")
+                                else ()
                             in
                               Array.update (coeffs, off + Vector.sub (JpegDct.zigzagToNatural, k2),
-                                            JpegBits.shiftLeftSigned (v, al));
+                                            shifted);
                               kLoop (k2 + 1)
                             end
                         end
@@ -717,7 +819,9 @@ struct
           val bw = mcuCols * (#h fc)
           val bh = mcuRows * (#v fc)
           val stride = Vector.sub (strides, ci)
-          val plane = Array.array (stride * bh * 8, 0)
+          val planeSz = JpegSample.safeMulChecked (stride, bh * 8, Array.maxLen,
+                                                   "progressive IDCT plane exceeds maximum array length")
+          val plane = Array.array (planeSz, 0)
           val coeffs = Vector.sub (compCoeffs, ci)
           val bStride = Vector.sub (compBlockStrides, ci)
           val quant = Vector.sub (quants, ci)

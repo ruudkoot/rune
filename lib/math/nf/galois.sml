@@ -500,25 +500,26 @@ struct
         end) genIdxs
     end
 
-  (* Minimal generators of a subgroup given by `hMask` *)
+  (* Minimal generators and relative orders of a subgroup given by `hMask` *)
   fun gensOfMask (n : int, perms : Perm.t vector, mulTbl : int vector vector, hMask : IntInf.int) : Perm.t list * int list =
     let
       val idBit = oneI
       val idxs = List.filter (fn i => i <> 0) (maskToIndices (n, hMask))
-      fun loop ([], curMask, accGens, accOrds) = (List.rev accGens, List.rev accOrds)
-        | loop (i :: rest, curMask, accGens, accOrds) =
+      fun loop ([], curMask, curOrd, accGens, accOrds) = (List.rev accGens, List.rev accOrds)
+        | loop (i :: rest, curMask, curOrd, accGens, accOrds) =
             if IntInf.andb (curMask, IntInf.<< (oneI, Word.fromInt i)) <> zeroI then
-              loop (rest, curMask, accGens, accOrds)
+              loop (rest, curMask, curOrd, accGens, accOrds)
             else
               let
                 val p = Vector.sub (perms, i)
-                val ord = IntInf.toInt (Perm.order p)
                 val nextMask = closureMask (n, mulTbl, curMask, i)
+                val nextOrd = maskCardinality (n, nextMask)
+                val relOrd = nextOrd div curOrd
               in
-                loop (rest, nextMask, p :: accGens, ord :: accOrds)
+                loop (rest, nextMask, nextOrd, p :: accGens, relOrd :: accOrds)
               end
     in
-      loop (idxs, idBit, [], [])
+      loop (idxs, idBit, 1, [], [])
     end
 
   (* Find WSS normal series `{1} = H_0 <| H_1 <| ... <| H_k <= G` if `G` is WSS *)
@@ -640,19 +641,10 @@ struct
                     (* S4 has center = 1, 9 elements of order 2, 8 of order 3, 6 of order 4 *)
                     if qCenterSize () = 1 andalso countOrd 2 = 9 andalso countOrd 3 = 8 andalso countOrd 4 = 6 then
                       let
-                        (* V4 normal subgroup of S4: elements of order 2 whose conjugates stay in V4 (3 of them) *)
+                        (* V4 normal subgroup of S4: elements of order 2 with centralizer of order 8 *)
                         val v4 = List.filter (fn x =>
                           Vector.sub (qOrds, x) = 2 andalso
                           let
-                            fun cntConj (y, acc) =
-                              if y >= qOrd then acc
-                              else
-                                let
-                                  val yInv = Option.valOf (findIdxByPred (fn z => Vector.sub (Vector.sub (qMul, y), z) = 0))
-                                  val conj = Vector.sub (Vector.sub (qMul, Vector.sub (Vector.sub (qMul, y), x)), yInv)
-                                in
-                                  cntConj (y + 1, if conj = x then acc else acc)
-                                end
                             val cSize =
                               let
                                 fun cc (y, acc) =
@@ -842,12 +834,15 @@ struct
       val optRes =
         case primeOpt of
           SOME p0 =>
-            if IntInf.>= (p0, twoI) andalso Prime.isPrime p0 then
+            if IntInf.< (p0, twoI) then
+              MathError.raiseError (MathError.Domain, "Galois.init", "prime hint must be >= 2")
+            else if not (Prime.isPrime p0) then
+              MathError.raiseError (MathError.NotPrime, "Galois.init", "prime hint must be prime")
+            else
               (case tryPrime p0 of
                  (true, SOME rs) => SOME (p0, rs)
                | (false, _) => NONE
                | _ => NONE)
-            else NONE
         | NONE => NONE
     in
       case optRes of
@@ -978,10 +973,10 @@ struct
         if dPoly < 1 then
           MathError.raiseError (MathError.Domain, "Galois.init", "polynomial degree must be >= 1")
         else ()
+      val polyPrim = IntPoly.primitivePart polyIn
       val poly =
-        if IntPoly.lead polyIn = oneI then polyIn
-        else if IntPoly.lead polyIn = IntInf.~ oneI then IntPoly.neg polyIn
-        else IntPoly.toMonic polyIn
+        if IntPoly.lead polyPrim = oneI then polyPrim
+        else IntPoly.toMonic polyPrim
       val () =
         if requireWss andalso not (PolyFactor.isIrreducibleInt poly) then
           MathError.raiseError (MathError.NotIrreducible, "Galois.init", "polynomial must be irreducible over Q")
@@ -1226,6 +1221,11 @@ struct
   fun fastSplittingField (polyIn : IntPoly.t, degBoundOpt : int option)
       : IntPoly.t * (RatPoly.t list * int list) option =
     let
+      val () =
+        if IntPoly.degree polyIn < 1 then
+          MathError.raiseError (MathError.Domain, "Galois.splittingInit",
+            "polynomial degree must be >= 1")
+        else ()
       val (_, rawFacs) = PolyFactor.factorIntPoly polyIn
       val nonLin = List.map (fn (f, _) =>
         if IntPoly.lead f = oneI then f else IntPoly.toMonic f)
@@ -1468,13 +1468,17 @@ struct
                 | h :: rest =>
                     let
                       fun findS s =
-                        let
-                          val r = kxResultant (curC, h, s)
-                          val g = IntPoly.gcd (r, IntPoly.deriv r)
-                        in
-                          if IntPoly.degree g = 0 then (s, r)
-                          else findS (nextS s)
-                        end
+                        if Int.abs s > 200 then
+                          MathError.raiseError (MathError.Budget, "Galois.splittingInit",
+                            "failed to find squarefree resultant shift within bound")
+                        else
+                          let
+                            val r = kxResultant (curC, h, s)
+                            val g = IntPoly.gcd (r, IntPoly.deriv r)
+                          in
+                            if IntPoly.degree g = 0 then (s, r)
+                            else findS (nextS s)
+                          end
                       val (sUsed, rPoly) = findS 1
                       val (_, facsR) = PolyFactor.factorIntPoly rPoly
                       val sortedFacs = mergeSortBy (fn ((a, _), (b, _)) =>
@@ -2284,6 +2288,8 @@ struct
     ord : int,
     abelian : bool,
     centerOrd : int,
+    zMaxOrd : int,
+    numSquares : int,
     derivedOrd : int,
     frattiniOrds : int list,
     ordHist : (int * int) list,
@@ -2302,7 +2308,7 @@ struct
         in
           chk (0, 1)
         end
-      val centerOrd =
+      val (centerOrd, zMaxOrd) =
         let
           fun inZ i =
             let
@@ -2313,9 +2319,25 @@ struct
             in
               chk 0
             end
-          fun cnt (i, acc) = if i >= n then acc else cnt (i + 1, if inZ i then acc + 1 else acc)
+          fun cnt (i, acc, maxO) =
+            if i >= n then (acc, maxO)
+            else if inZ i then cnt (i + 1, acc + 1, Int.max (maxO, Vector.sub (ords, i)))
+            else cnt (i + 1, acc, maxO)
         in
-          cnt (0, 0)
+          cnt (0, 0, 1)
+        end
+      val numSquares =
+        let
+          val seenSq = Array.array (n, false)
+          fun loop (i, acc) =
+            if i >= n then acc
+            else
+              let val sq = Vector.sub (Vector.sub (mulTbl, i), i) in
+                if Array.sub (seenSq, sq) then loop (i + 1, acc)
+                else (Array.update (seenSq, sq, true); loop (i + 1, acc + 1))
+              end
+        in
+          loop (0, 0)
         end
       val derivedOrd =
         if abelian then 1
@@ -2383,7 +2405,8 @@ struct
           mergeSortBy Int.compare (collect 0)
         end
     in
-      {ord = n, abelian = abelian, centerOrd = centerOrd, derivedOrd = derivedOrd,
+      {ord = n, abelian = abelian, centerOrd = centerOrd, zMaxOrd = zMaxOrd,
+       numSquares = numSquares, derivedOrd = derivedOrd,
        frattiniOrds = [], ordHist = ordHist, classSizes = classSizes}
     end
 
@@ -2515,6 +2538,8 @@ struct
       val ord = #ord sg
       val ab = #abelian sg
       val zOrd = #centerOrd sg
+      val zMax = #zMaxOrd sg
+      val nSq = #numSquares sg
       val dOrd = #derivedOrd sg
       val hist = #ordHist sg
       fun countOf k =
@@ -2533,15 +2558,15 @@ struct
             else (12, 4)
         | 14 => (14, 1)
         | 16 =>
-            (* Distinguish the 9 non-abelian groups of order 16 *)
+            (* Distinguish all 9 non-abelian groups of order 16 *)
             if zOrd = 4 then
-              (* 16,3: (C4xC2):C2, 16,4: C4:C4, 16,6: C8:C2(M16), 16,11: D8xC2, 16,12: Q8xC2, 16,13: Q8*C4 *)
+              (* 16,3: (C4xC2):C2, 16,4: C4:C4, 16,6: M16, 16,11: D8xC2, 16,12: Q8xC2, 16,13: Q8*C4 *)
               if countOf 8 = 8 then (16, 6)
-              else if countOf 4 = 12 andalso countOf 2 = 3 then (16, 4)
-              else if countOf 4 = 4 andalso countOf 2 = 11 then (16, 11)
-              else if countOf 4 = 12 andalso countOf 2 = 3 then (16, 4)
-              else if countOf 4 = 8 andalso countOf 2 = 7 then (16, 3)
-              else if countOf 4 = 6 andalso countOf 2 = 9 then (16, 13)
+              else if countOf 2 = 11 then (16, 11)
+              else if countOf 2 = 3 andalso countOf 4 = 12 then
+                if nSq = 2 then (16, 12) else (16, 4)
+              else if countOf 2 = 7 andalso countOf 4 = 8 then
+                if zMax = 4 orelse nSq = 2 then (16, 13) else (16, 3)
               else (16, 12)
             else
               (* zOrd = 2: 16,7: D16, 16,8: QD16, 16,9: Q16 *)
@@ -2550,47 +2575,44 @@ struct
               else (16, 9)
         | 18 =>
             if zOrd = 3 then (18, 3)
-            else if countOf 2 = 9 then (18, 4)
-            else (18, 1)
+            else if countOf 9 > 0 then (18, 1)
+            else (18, 4)
         | 20 =>
-            if countOf 4 = 10 then (20, 3)
-            else if countOf 4 = 2 then (20, 1)
-            else (20, 4)
+            if zOrd = 1 then (20, 3) (* F20 = C5:C4 *)
+            else if countOf 2 = 1 then (20, 1) (* Dic5 *)
+            else (20, 4) (* D20 *)
         | 21 => (21, 1)
         | 22 => (22, 1)
         | 24 =>
-            (* Distinguish the 12 non-abelian groups of order 24 *)
-            if zOrd = 1 andalso dOrd = 12 then (24, 12) (* S4 *)
-            else if zOrd = 2 andalso dOrd = 12 then (24, 13) (* A4 x C2 *)
-            else if zOrd = 2 andalso dOrd = 8 then (24, 3) (* SL(2,3) *)
-            else if zOrd = 2 andalso countOf 2 = 13 then (24, 6) (* D24 *)
-            else if zOrd = 2 andalso countOf 2 = 9 then (24, 8) (* (C6xC2):C2 *)
-            else if zOrd = 2 andalso countOf 2 = 1 andalso countOf 4 = 6 then (24, 4) (* C3 : Q8 *)
-            else if zOrd = 2 andalso countOf 2 = 7 then (24, 14) (* D12 x C2? No: zOrd=4 for D12xC2; zOrd=2, dOrd=3 -> 24,5: C4 x S3 *)
-            else if zOrd = 4 andalso dOrd = 3 then
-              if countOf 4 = 12 then (24, 5)
-              else if countOf 2 = 7 then (24, 14)
-              else (24, 10)
-            else if zOrd = 4 andalso dOrd = 4 then
-              if countOf 4 = 12 then (24, 11)
-              else (24, 10)
-            else if zOrd = 6 andalso countOf 4 = 6 then (24, 7)
-            else if zOrd = 12 then (24, 10)
-            else if dOrd = 3 andalso countOf 8 = 12 then (24, 1)
-            else (24, 12)
+            (* Distinguish all 12 non-abelian groups of order 24 via (zOrd, dOrd, countOf 2) *)
+            (case (zOrd, dOrd, countOf 2) of
+               (1, 12, _) => (24, 12) (* S4 *)
+             | (2, 8, _) => (24, 3)   (* SL(2,3) *)
+             | (2, 4, _) => (24, 13)  (* C2 x A4 *)
+             | (2, 6, 1) => (24, 4)   (* Dic6 = C3 : Q8 *)
+             | (2, 6, 9) => (24, 8)   (* (C6 x C2) : C2 = C3 : D8 *)
+             | (2, 6, 13) => (24, 6)  (* D24 *)
+             | (4, 3, 1) => (24, 1)   (* C3 : C8 *)
+             | (4, 3, 3) => (24, 7)   (* C2 x Dic3 *)
+             | (4, 3, 7) => (24, 5)   (* C4 x S3 *)
+             | (4, 3, 15) => (24, 14) (* C2 x D12 *)
+             | (6, 2, 1) => (24, 11)  (* C3 x Q8 *)
+             | (6, 2, 5) => (24, 10)  (* C3 x D8 *)
+             | _ => (24, 12))
         | 36 =>
             if zOrd = 1 andalso dOrd = 9 andalso countOf 4 = 18 then (36, 9)
-            else if zOrd = 1 andalso dOrd = 18 then (36, 10)
+            else if zOrd = 1 andalso dOrd = 9 andalso countOf 2 = 15 andalso countOf 4 = 0 then (36, 10)
             else (36, 1)
         | 48 =>
-            if zOrd = 2 andalso dOrd = 24 andalso countOf 4 = 12 then (48, 28)
+            if zOrd = 2 andalso dOrd = 24 andalso countOf 2 = 1 then (48, 28)
+            else if zOrd = 2 andalso dOrd = 24 andalso countOf 2 = 13 then (48, 29)
             else if zOrd = 2 andalso dOrd = 12 andalso countOf 2 = 19 then (48, 48)
             else (48, 29)
         | 60 =>
             if zOrd = 1 andalso dOrd = 60 then (60, 5) (* A5 *)
             else (60, 1)
         | 120 =>
-            if zOrd = 1 andalso dOrd = 120 then (120, 34) (* S5 *)
+            if zOrd = 1 andalso dOrd = 60 andalso countOf 5 = 24 then (120, 34) (* S5 *)
             else (120, 1)
         | _ =>
             let
@@ -2647,6 +2669,10 @@ struct
 
   fun charTable (prec : int) (g : t) : char_table =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "Galois.charTable", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128)
       val classes = conjClasses g
       val r = List.length classes
@@ -2669,7 +2695,8 @@ struct
           fill (0, classes)
         end
       val expG = Vector.foldl (fn (p, acc) => lcmInf (acc, Perm.order p)) oneI perms
-      val minP = IntInf.+ (IntInf.* (twoI, #1 (MathBits.sqrtInt (IntInf.fromInt n))), fourI)
+      val minP = IntInf.max (IntInf.fromInt r,
+                   IntInf.+ (IntInf.* (twoI, #1 (MathBits.sqrtInt (IntInf.fromInt n))), fourI))
       val primeP =
         let
           fun findP k =
@@ -3127,9 +3154,19 @@ struct
               end
           val avg = ComplexBall.divide pWork (sumK (0, ComplexBall.zero), ComplexBall.fromInt e)
         in
-          case RealBall.roundInt (ComplexBall.re avg) of
-            SOME m => IntInf.toInt m
-          | NONE => 0
+          if not (RealBall.containsZero (ComplexBall.im avg)) then
+            MathError.raiseError (MathError.Precision, "Galois.charPoly",
+              "character multiplicity has non-zero imaginary part")
+          else
+            case RealBall.roundInt (ComplexBall.re avg) of
+              SOME m =>
+                if IntInf.< (m, zeroI) then
+                  MathError.raiseError (MathError.Domain, "Galois.charPoly",
+                    "negative eigenvalue multiplicity (invalid virtual character)")
+                else IntInf.toInt m
+            | NONE =>
+                MathError.raiseError (MathError.Precision, "Galois.charPoly",
+                  "insufficient precision to determine eigenvalue multiplicity")
         end
     in
       List.tabulate (e, fn j => (j, multJ j))
@@ -3138,6 +3175,10 @@ struct
   fun charPoly (prec : int) (g : t, chi : ComplexBall.t vector, elem : Perm.t)
       : ComplexBall.t PolyCtx.poly =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "Galois.charPoly", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128)
       val e = IntInf.toInt (Perm.order elem)
       val mults = elemEigenMults (pWork, g, chi, elem)
@@ -3188,6 +3229,10 @@ struct
 
   fun charDet (prec : int) (g : t, chi : ComplexBall.t vector) : ComplexBall.t vector =
     let
+      val () =
+        if prec <= 0 then
+          MathError.raiseError (MathError.Precision, "Galois.charDet", "precision must be positive")
+        else ()
       val pWork = Int.max (prec, 128)
       val classes = conjClasses g
     in
@@ -3235,23 +3280,29 @@ struct
             | GREATER =>
                 let val (ys', added) = insertMask (m, ys)
                 in (y :: ys', added) end
-      fun closeAll ([], known) = known
-        | closeAll (m :: ms, known) =
+      val maxSubgroups = 20000
+      fun closeAll ([], known, _) = known
+        | closeAll (m :: ms, known, cnt) =
             let
-              fun tryGen (genIdx, (qA, kA)) =
-                if IntInf.andb (m, IntInf.<< (oneI, Word.fromInt genIdx)) <> zeroI then (qA, kA)
+              fun tryGen (genIdx, (qA, kA, cA)) =
+                if IntInf.andb (m, IntInf.<< (oneI, Word.fromInt genIdx)) <> zeroI then (qA, kA, cA)
                 else
                   let
                     val m2 = closureMask (n, mulTbl, m, genIdx)
                     val (kNext, added) = insertMask (m2, kA)
                   in
-                    (if added then m2 :: qA else qA, kNext)
+                    if added then
+                      if cA + 1 > maxSubgroups then
+                        MathError.raiseError (MathError.Budget, "Galois.subgroups",
+                          "subgroup lattice exceeds enumeration budget")
+                      else (m2 :: qA, kNext, cA + 1)
+                    else (qA, kNext, cA)
                   end
-              val (qNext, kNext) = List.foldl tryGen (ms, known) cycGens
+              val (qNext, kNext, cNext) = List.foldl tryGen (ms, known, cnt) cycGens
             in
-              closeAll (qNext, kNext)
+              closeAll (qNext, kNext, cNext)
             end
-      val allMasks = closeAll ([idBit], [idBit])
+      val allMasks = closeAll ([idBit], [idBit], 1)
       val withOrds = List.map (fn m => (maskCardinality (n, m), m)) allMasks
       val sorted = mergeSortBy (fn ((o1, m1), (o2, m2)) =>
         case Int.compare (o1, o2) of
@@ -3308,29 +3359,28 @@ struct
           val nf = getNf g
           val zk = Nf.zk nf
           val tR = RatPoly.fromIntPoly (#pol g)
-          (* Build exact Z-matrix of action of each generator `h` on `O_K` *)
-          fun autMatrixInt (h : Perm.t) : IntMat.t =
+          (* Build exact Q-matrix of action of each generator `h` on the `nf` basis *)
+          fun autMatrixRat (h : Perm.t) : RatMat.t =
             let val aPol = permToPol (g, h) in
-              IntMat.fromCols (Vector.tabulate (deg, fn j =>
+              RatMat.transpose (RatMat.fromRows (Vector.tabulate (deg, fn j =>
                 let
                   val wj = Vector.sub (zk, j)
                   val img = Nf.galoisApply (nf, aPol, Nf.algToBasis (nf, wj))
-                  val coords = Nf.toCoords img
                 in
-                  Vector.map (fn q => Rational.num q) coords
-                end))
+                  Nf.toCoords img
+                end)))
             end
           val gensH = #gens sub
           (* Intersect ker(M_h - I) over Q *)
           val fullRows =
             List.concat (List.map (fn h =>
               let
-                val mh = autMatrixInt h
+                val mh = autMatrixRat h
               in
                 List.tabulate (deg, fn i =>
                   Vector.tabulate (deg, fn j =>
-                    let val v = IntMat.sub (mh, i, j) in
-                      Rational.fromIntInf (if i = j then IntInf.- (v, oneI) else v)
+                    let val v = RatMat.sub (mh, i, j) in
+                      if i = j then Rational.- (v, Rational.one) else v
                     end))
               end) gensH)
           val sysMat = RatMat.fromRows (Vector.fromList fullRows)
@@ -3378,21 +3428,25 @@ struct
                 SOME res => SOME res
               | NONE => searchSingle (j + 1)
           fun searchComb (c, stepCnt, rng) =
-            let
-              fun build (i, r, acc) =
-                if i >= subDeg then (acc, r)
-                else
-                  let val (kInt, r') = Random.int (~c, c) r in
-                    build (i + 1, r', Nf.eltAdd (nf, acc,
-                      Nf.eltMul (nf, Nf.algToBasis (nf, RatPoly.const (Rational.fromInt kInt)),
-                        Vector.sub (basisElts, i))))
-                  end
-              val (cand, rng') = build (0, rng, Nf.zero nf)
-            in
-              case tryElt cand of
-                SOME res => res
-              | NONE => searchComb (c + (if stepCnt mod 4 = 0 then 1 else 0), stepCnt + 1, rng')
-            end
+            if stepCnt > 500 then
+              MathError.raiseError (MathError.Budget, "Galois.fixedField",
+                "failed to find primitive element for fixed field within search bound")
+            else
+              let
+                fun build (i, r, acc) =
+                  if i >= subDeg then (acc, r)
+                  else
+                    let val (kInt, r') = Random.int (~c, c) r in
+                      build (i + 1, r', Nf.eltAdd (nf, acc,
+                        Nf.eltMul (nf, Nf.algToBasis (nf, RatPoly.const (Rational.fromInt kInt)),
+                          Vector.sub (basisElts, i))))
+                    end
+                val (cand, rng') = build (0, rng, Nf.zero nf)
+              in
+                case tryElt cand of
+                  SOME res => res
+                | NONE => searchComb (c + (if stepCnt mod 4 = 0 then 1 else 0), stepCnt + 1, rng')
+              end
           val (pRaw, embRaw) =
             case searchSingle 0 of
               SOME res => res
@@ -3432,16 +3486,12 @@ struct
                 val d0 = List.hd cyc
                 val hCols = #hnfCols sub
                 val nH = Vector.length hCols
-                val eqMat =
-                  if nH = 0 then IntMat.fromRows (Vector.fromList [Vector.tabulate (r, fn _ => zeroI)])
-                  else
-                    IntMat.fromRows (Vector.tabulate (nH, fn j =>
-                      let val col = Vector.sub (hCols, j) in
-                        Vector.tabulate (r, fn i =>
-                          IntInf.* (Vector.sub (col, i), IntInf.quot (d0, Vector.sub (cycVec, i))))
-                      end))
-                val _ = eqMat
-                (* Enumerate all chars on abG if order <= 10000, or basis of ker(eqMat^T mod d0) *)
+                val () = Vector.app (fn col =>
+                  if Vector.length col <> r then
+                    MathError.raiseError (MathError.DimensionMismatch, "Galois.subcyclo",
+                      "subgroup column length does not match (Z/nZ)* rank")
+                  else ()) hCols
+                (* Enumerate all chars on abG if order <= 4096, or exact Z-kernel of [eqMat | d0*I] *)
                 fun isZeroMod (chi : IntInf.int list) : bool =
                   let
                     fun chkCol j =
@@ -3457,7 +3507,7 @@ struct
                   in
                     chkCol 0
                   end
-                (* If |G| <= 4096, enumerate dual; else generate dual basis from HNF dual *)
+                (* If |G| <= 4096, enumerate dual; else generate dual basis via exact IntMat.kerInt *)
                 val dualGens =
                   if IntInf.<= (AbelianGroup.order abG, IntInf.fromInt 4096) then
                     let
@@ -3478,28 +3528,21 @@ struct
                     in
                       enum (0, [[]])
                     end
+                  else if nH = 0 then
+                    List.tabulate (r, fn k =>
+                      ZnStar.charFromVec (znGroup, List.tabulate (r, fn i =>
+                        if i = k then oneI else zeroI)))
                   else
-                    (* Solve for dual lattice generators via nullspace of augmented matrix *)
                     let
-                      val nRows = nH + r
-                      val mSys = IntMat.fromRows (Vector.tabulate (nRows, fn row =>
-                        if row < nH then
-                          let val col = Vector.sub (hCols, row) in
-                            Vector.tabulate (r + nRows, fn colIdx =>
-                              if colIdx < r then
-                                IntInf.* (Vector.sub (col, colIdx), IntInf.quot (d0, Vector.sub (cycVec, colIdx)))
-                              else if colIdx - r = row then d0
-                              else zeroI)
-                          end
-                        else
-                          let val idx = row - nH in
-                            Vector.tabulate (r + nRows, fn colIdx =>
-                              if colIdx = idx then Vector.sub (cycVec, idx)
-                              else if colIdx - r = row then d0
-                              else zeroI)
-                          end))
-                      val ns = RatMat.ker (RatMat.fromIntMat mSys)
-                      val (nsInt, _) = RatMat.clearDenom ns
+                      val mSys = IntMat.fromRows (Vector.tabulate (nH, fn row =>
+                        let val col = Vector.sub (hCols, row) in
+                          Vector.tabulate (r + nH, fn colIdx =>
+                            if colIdx < r then
+                              IntInf.* (Vector.sub (col, colIdx), IntInf.quot (d0, Vector.sub (cycVec, colIdx)))
+                            else if colIdx - r = row then d0
+                            else zeroI)
+                        end))
+                      val nsInt = IntMat.kerInt mSys
                       val kCols = IntMat.cols nsInt
                     in
                       List.tabulate (kCols, fn j =>
@@ -3524,6 +3567,9 @@ struct
       val (f, hs) = znStarMinimalConductor (znGroup, subgroup)
     in
       if f <= twoI then IntPoly.fromDescCoeffs [oneI, IntInf.~ oneI]
+      else if IntInf.> (f, IntInf.fromInt 50000) then
+        MathError.raiseError (MathError.Budget, "Galois.subcyclo",
+          "minimal conductor exceeds subcyclo budget (50000)")
       else
         let
           val fInt = IntInf.toInt f
@@ -3697,16 +3743,22 @@ struct
         else mkRes (6, ~1, 2, "S3")
       else
         let
-          fun attempt (x : IntPoly.t, rng : Random.gen) : group_id =
+          fun attempt (x : IntPoly.t, rng : Random.gen, tries : int) : group_id =
             let
-              val (_, rngNext) = Nf.polTschirnhaus (rng, x)
               fun nextPoly () =
-                let val (x', r') = Nf.polTschirnhaus (rng, x)
-                in attempt (if IntPoly.lead x' = oneI then x' else IntPoly.toMonic x', r') end
-              val _ = rngNext
+                if tries >= 16 then
+                  MathError.raiseError (MathError.Budget, "Galois.polGalois",
+                    "Tschirnhausen resolvent retry limit exceeded")
+                else
+                  let val (x', r') = Nf.polTschirnhaus (rng, x) in
+                    attempt (if IntPoly.lead x' = oneI then x' else IntPoly.toMonic x', r', tries + 1)
+                  end
               val rBound = PolyFactor.rootsBound 64 (RatPoly.fromIntPoly x)
-              val fb = RealBall.toReal rBound
-              val initPrec = Int.max (128, Real.ceil (fb * (if deg = 6 then 42.0 else 21.0)) + 96)
+              val rBits =
+                case RealBall.ceil (RealBall.add 64 (rBound, RealBall.one)) of
+                  SOME v => Int.max (1, IntInf.log2 (IntInf.max (twoI, v)))
+                | NONE => 32
+              val initPrec = Int.min (2048, Int.max (128, rBits * (if deg = 6 then 64 else 32) + 96))
               fun transRoot (v : ComplexBall.t vector, i : int, j : int) : ComplexBall.t vector =
                 Vector.tabulate (Vector.length v, fn k =>
                   if k = i then Vector.sub (v, j)
@@ -4005,7 +4057,7 @@ struct
             end
         in
           attempt (if IntPoly.lead polyIn = oneI then polyIn else IntPoly.toMonic polyIn,
-                   Random.fromSeed 0w2026)
+                   Random.fromSeed 0w2026, 0)
         end
     end
 
@@ -4219,7 +4271,7 @@ struct
                 in
                   go (allowed, 1)
                 end
-              val maxCount11 = if even then 25 else 80
+              val maxCount11 = if even then 25 else 150
               fun loop11 (pInt : int, count : int) : int option =
                 if count >= maxCount11 then NONE
                 else
@@ -4241,9 +4293,13 @@ struct
             end
         | _ => NONE
 
-      (* Buildroot state for complex-root Stauduhar descent *)
+      (* Build root state for complex-root Stauduhar descent *)
       val rBound = PolyFactor.rootsBound 64 (RatPoly.fromIntPoly poly)
-      val initPrec = Int.max (128, Real.ceil (RealBall.toReal rBound * 8.0) + 64)
+      val rBits =
+        case RealBall.ceil (RealBall.add 64 (rBound, RealBall.one)) of
+          SOME v => Int.max (1, IntInf.log2 (IntInf.max (twoI, v)))
+        | NONE => 32
+      val initPrec = Int.min (2048, Int.max (128, rBits * 16 + 96))
       val rngRef = ref (Random.fromSeed 0w31415)
       val baseRootsRef = ref (squarefreeRootsIntPoly (initPrec, poly))
       val tschirnListRef : IntPoly.t list ref = ref [IntPoly.x]
@@ -4277,15 +4333,28 @@ struct
               else
                 let
                   val oi = Vector.sub (oldR, i)
-                  fun findBest (j, bestJ, bestDist) =
+                  fun findOverlap j =
+                    if j >= n then NONE
+                    else if not (Array.sub (used, j)) andalso
+                            ComplexBall.overlaps (oi, Vector.sub (rNew, j)) then SOME j
+                    else findOverlap (j + 1)
+                  fun findClosest (j, bestJ, bestDistOpt : BigFloat.t option) =
                     if j >= n then bestJ
-                    else if Array.sub (used, j) then findBest (j + 1, bestJ, bestDist)
+                    else if Array.sub (used, j) then findClosest (j + 1, bestJ, bestDistOpt)
                     else
-                      let val dist = RealBall.toReal (ComplexBall.abs newP (ComplexBall.sub newP (oi, Vector.sub (rNew, j)))) in
-                        if bestJ < 0 orelse dist < bestDist then findBest (j + 1, j, dist)
-                        else findBest (j + 1, bestJ, bestDist)
+                      let
+                        val dist = RealBall.mid (ComplexBall.abs newP (ComplexBall.sub newP (oi, Vector.sub (rNew, j))))
+                      in
+                        case bestDistOpt of
+                          NONE => findClosest (j + 1, j, SOME dist)
+                        | SOME bd =>
+                            if BigFloat.compare (dist, bd) = LESS then findClosest (j + 1, j, SOME dist)
+                            else findClosest (j + 1, bestJ, bestDistOpt)
                       end
-                  val bj = findBest (0, ~1, 0.0)
+                  val bj =
+                    case findOverlap 0 of
+                      SOME j => j
+                    | NONE => findClosest (0, ~1, NONE)
                 in
                   Array.update (used, bj, true);
                   Array.update (matched, i, Vector.sub (rNew, bj));
@@ -4738,6 +4807,7 @@ struct
           val nbCos = Vector.length ss
           val nbTau = Vector.length tau
 
+          val evalTol = Mag.from2Exp (IntInf.fromInt ~24)
           fun evalAt (tPerm : int vector, cPerm : int vector, layerIdx : int) : IntInf.int option =
             let
               fun tryWithPrec () =
@@ -4753,26 +4823,32 @@ struct
                   val im = ComplexBall.im z
                   val radIm = RealBall.rad im
                   val radRe = RealBall.rad re
+                  val wide = Mag.compare (radRe, evalTol) = GREATER
+                             orelse Mag.compare (radIm, evalTol) = GREATER
                 in
                   if not (RealBall.isFinite re) orelse not (RealBall.isFinite im) then
-                    if p < 4096 then (ensurePrec (p * 2); tryWithPrec ()) else NONE
+                    if p < 4096 then (ensurePrec (p * 2); tryWithPrec ())
+                    else MathError.raiseError (MathError.Precision, "Galois.polGalois",
+                           "non-finite resolvent value at maximum precision")
                   else if not (RealBall.containsZero im) then
                     NONE
                   else
                     case RealBall.roundInt re of
                       SOME k =>
                         if not (RealBall.containsInt (re, k)) then NONE
-                        else if (RealBall.containsInt (re, IntInf.- (k, oneI))
-                                 orelse RealBall.containsInt (re, IntInf.+ (k, oneI)))
-                                andalso p < 4096 then
-                          (ensurePrec (p * 2); tryWithPrec ())
+                        else if wide orelse
+                                RealBall.containsInt (re, IntInf.- (k, oneI)) orelse
+                                RealBall.containsInt (re, IntInf.+ (k, oneI)) then
+                          if p < 4096 then (ensurePrec (p * 2); tryWithPrec ())
+                          else MathError.raiseError (MathError.Precision, "Galois.polGalois",
+                                 "insufficient precision to certify integer resolvent root")
                         else SOME k
                     | NONE =>
                         (* Overlapping half-integer or wide ball *)
-                        if Mag.isZero radRe andalso Mag.isZero radIm then NONE
-                        else if p < 4096 then
-                          (ensurePrec (p * 2); tryWithPrec ())
-                        else NONE
+                        if not wide then NONE
+                        else if p < 4096 then (ensurePrec (p * 2); tryWithPrec ())
+                        else MathError.raiseError (MathError.Precision, "Galois.polGalois",
+                               "insufficient precision to resolve ambiguous resolvent root")
                 end
             in
               tryWithPrec ()
@@ -4812,7 +4888,8 @@ struct
                               fun powR (b, e, acc) = if e <= 0 then acc else powR (b, e - 1, acc * b)
                               val bound = Real.fromInt nm * powR (maxAbsR + 1.0e~6, nv, 1.0)
                             in
-                              if bound < 1.0e8 then SOME (reArr, imArr, rMons, nm, nv)
+                              if Real.isFinite maxAbsR andalso Real.isFinite bound andalso bound < 1.0e8 then
+                                SOME (reArr, imArr, rMons, nm, nv)
                               else NONE
                             end
                       fun passesFastFilt cPerm =
@@ -4846,7 +4923,8 @@ struct
                                   end
                               val (fr, fi) = sumM (0, 0.0, 0.0)
                             in
-                              if Real.abs fi > 0.15 andalso Real.abs fi < 1.0e8 then false
+                              if not (Real.isFinite fr) orelse not (Real.isFinite fi) then true
+                              else if Real.abs fi > 0.15 andalso Real.abs fi < 1.0e8 then false
                               else if Real.abs fr < 1.0e7 andalso
                                       Real.abs (fr - Real.fromInt (Real.round fr)) > 0.15 then false
                               else true
@@ -5183,7 +5261,41 @@ struct
             val numFacs = List.length facs
           in
             if numFacs = 6 then 2
-            else if numFacs = 2 then 4
+            else if numFacs = 2 then
+              (* Distinguish 11T4 = F110 (Gal(g10/K) = C10, uniform factor degrees mod pr) from 11T8 = S11 *)
+              let
+                val g10Opt = List.find (fn (f, _) => PolyCtx.degree f = 10) facs
+                val badPr = IntInf.* (IntInf.abs discPol, Nf.index nfK)
+                fun isUniformModPr (g10 : Nf.elt PolyCtx.poly, pInt : int, tested : int) : bool =
+                  if tested >= 25 orelse pInt > 2000 then true
+                  else
+                    let val p = IntInf.fromInt pInt in
+                      if not (Prime.isPrime p) orelse IntInf.rem (badPr, p) = zeroI then
+                        isUniformModPr (g10, pInt + 1, tested)
+                      else
+                        let
+                          val prs = Ideal.primeDec (nfK, p, NONE)
+                          fun checkPr [] = true
+                            | checkPr (pr :: rest) =
+                                let
+                                  val mFacs = Nf.factorPolyMod (nfK, g10, pr)
+                                  val degs = List.map (fn (fi, _) => PolyCtx.degree fi) mFacs
+                                in
+                                  case degs of
+                                    [] => checkPr rest
+                                  | d0 :: ds =>
+                                      List.all (fn d => d = d0) ds andalso checkPr rest
+                                end
+                        in
+                          if checkPr prs then isUniformModPr (g10, pInt + 1, tested + 1)
+                          else false
+                        end
+                    end
+              in
+                case g10Opt of
+                  SOME (g10, _) => if isUniformModPr (g10, 2, 0) then 4 else 8
+                | NONE => 8
+              end
             else 8
           end
 
@@ -5254,13 +5366,18 @@ struct
       fun quadResolvent () : IntPoly.t =
         let
           val dSf = squarefreePart (IntPoly.disc polyM)
-          val qPol =
-            if IntInf.mod (dSf, fourI) = oneI then
-              IntPoly.fromDescCoeffs [oneI, IntInf.~ oneI, IntInf.quot (IntInf.- (oneI, dSf), fourI)]
-            else
-              IntPoly.fromDescCoeffs [oneI, zeroI, IntInf.~ dSf]
         in
-          #1 (Nf.polRedAbs qPol)
+          if dSf = oneI then IntPoly.x
+          else
+            let
+              val qPol =
+                if IntInf.mod (dSf, fourI) = oneI then
+                  IntPoly.fromDescCoeffs [oneI, IntInf.~ oneI, IntInf.quot (IntInf.- (oneI, dSf), fourI)]
+                else
+                  IntPoly.fromDescCoeffs [oneI, zeroI, IntInf.~ dSf]
+            in
+              #1 (Nf.polRedAbs qPol)
+            end
         end
       fun ferrariCubic () : IntPoly.t =
         (* y^3 - b*y^2 + (a*c - 4*d)*y - (a^2*d - 4*b*d + c^2) for x^4 + a*x^3 + b*x^2 + c*x + d *)
@@ -5279,8 +5396,31 @@ struct
         end
       fun kSubsetSumResolvent (k : int) : IntPoly.t =
         let
-          fun loop (pCur : IntPoly.t, rng : Random.gen, prec : int) : IntPoly.t =
+          fun binomCap (nVal : int, kVal : int) : int =
             let
+              val kk = Int.min (kVal, nVal - kVal)
+              fun go (i, acc) =
+                if i > kk then acc
+                else if acc > 1000 then acc
+                else go (i + 1, (acc * (nVal - kk + i)) div i)
+            in
+              go (1, 1)
+            end
+          val () =
+            if binomCap (deg, k) > 1000 then
+              MathError.raiseError (MathError.Budget, "Galois.nfResolvent",
+                "k-subset resolvent degree exceeds budget")
+            else ()
+          fun loop (pCur : IntPoly.t, rng : Random.gen, prec : int, tries : int) : IntPoly.t =
+            let
+              fun nextTry () =
+                if tries >= 16 then
+                  MathError.raiseError (MathError.Budget, "Galois.nfResolvent",
+                    "Tschirnhausen retry limit exceeded in k-subset resolvent")
+                else
+                  let val (pNext, rng') = Nf.polTschirnhaus (rng, pCur) in
+                    loop (if IntPoly.lead pNext = oneI then pNext else IntPoly.toMonic pNext, rng', 256, tries + 1)
+                  end
               val r = squarefreeRootsIntPoly (prec, pCur)
               fun subsets (start : int, rem : int, acc : ComplexBall.t) : ComplexBall.t list =
                 if rem = 0 then [acc]
@@ -5291,18 +5431,14 @@ struct
               val resRoots = subsets (0, k, ComplexBall.zero)
             in
               case rootsToIntPoly (prec, resRoots) of
-                NONE => if prec > 4096 then
-                          let val (pNext, rng') = Nf.polTschirnhaus (rng, pCur)
-                          in loop (if IntPoly.lead pNext = oneI then pNext else IntPoly.toMonic pNext, rng', 256) end
-                        else loop (pCur, rng, prec * 2)
+                NONE => if prec > 4096 then nextTry ()
+                        else loop (pCur, rng, prec * 2, tries)
               | SOME resPol =>
                   if isSquareFreeIntPoly resPol then resPol
-                  else
-                    let val (pNext, rng') = Nf.polTschirnhaus (rng, pCur)
-                    in loop (if IntPoly.lead pNext = oneI then pNext else IntPoly.toMonic pNext, rng', 256) end
+                  else nextTry ()
             end
         in
-          loop (polyM, Random.fromSeed 0w919, 256)
+          loop (polyM, Random.fromSeed 0w919, 256, 0)
         end
       fun sexticA5Resolvent () : IntPoly.t =
         let
@@ -5330,8 +5466,16 @@ struct
             in
               loop (0, 0, ComplexBall.zero)
             end
-          fun run (pCur : IntPoly.t, rng : Random.gen, prec : int) : IntPoly.t =
+          fun run (pCur : IntPoly.t, rng : Random.gen, prec : int, tries : int) : IntPoly.t =
             let
+              fun nextTry () =
+                if tries >= 16 then
+                  MathError.raiseError (MathError.Budget, "Galois.nfResolvent",
+                    "Tschirnhausen retry limit exceeded in sextic resolvent")
+                else
+                  let val (pN, rng') = Nf.polTschirnhaus (rng, pCur) in
+                    run (if IntPoly.lead pN = oneI then pN else IntPoly.toMonic pN, rng', 256, tries + 1)
+                  end
               val r = squarefreeRootsIntPoly (prec, pCur)
               val permVecs = [r, transRoot (r, 0, 1), transRoot (r, 0, 2),
                               transRoot (r, 0, 3), transRoot (r, 0, 4), transRoot (r, 1, 4)]
@@ -5339,10 +5483,8 @@ struct
             in
               case rootsToIntPoly (prec, z) of
                 NONE =>
-                  if prec > 4096 then
-                    let val (pN, rng') = Nf.polTschirnhaus (rng, pCur)
-                    in run (if IntPoly.lead pN = oneI then pN else IntPoly.toMonic pN, rng', 256) end
-                  else run (pCur, rng, prec * 2)
+                  if prec > 4096 then nextTry ()
+                  else run (pCur, rng, prec * 2, tries)
               | SOME resPol =>
                   if isSquareFreeIntPoly resPol then
                     let
@@ -5353,12 +5495,10 @@ struct
                     in
                       #1 (Nf.polRedAbs mainFac)
                     end
-                  else
-                    let val (pN, rng') = Nf.polTschirnhaus (rng, pCur)
-                    in run (if IntPoly.lead pN = oneI then pN else IntPoly.toMonic pN, rng', 256) end
+                  else nextTry ()
             end
         in
-          run (polyM, Random.fromSeed 0w404, 256)
+          run (polyM, Random.fromSeed 0w404, 256, 0)
         end
     in
       if invariantSpec = 0 then
@@ -5382,7 +5522,16 @@ struct
             end
           else if deg = 5 then
             let val gid = polGaloisSmall polyM in
-              if #index gid = 2 then quadResolvent ()
+              if #index gid = 2 then
+                (* D5 = 5:2 <= A5 has square discriminant; extract quadratic subfield of deg-10 splitting field *)
+                let
+                  val g = splittingInit (polyM, SOME 10)
+                  val c2 = List.find (fn (p, _) => IntPoly.degree p = 2) (subfields g)
+                in
+                  case c2 of
+                    SOME (p2, _) => #1 (Nf.polRedAbs p2)
+                  | NONE => quadResolvent ()
+                end
               else if #index gid = 3 then
                 (* F5 = 5:4: cyclic quartic subfield of splitting field *)
                 let

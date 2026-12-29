@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_crypto\_sig.sml](../../../../lib/zip/zip_crypto_sig.sml) |
 
@@ -21,9 +21,11 @@ structure ZipCrypto :> ZIP_CRYPTO
 | --- | --- | --- |
 | [`ZipCrypto`](../str/ZipCrypto.md) | ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip AE-1 / AE-2 (FIPS 197 AES-128/192/256 little-endian 1-based CTR + PBKDF2-HMAC-SHA1 via lib/digest's Pbkdf2Sha1 + constant-time HMAC-SHA1-80 via lib/digest's Sha1 and ConstantTime.equal). | [lib/zip/zip\_crypto.sml](../../../../lib/zip/zip_crypto.sml) |
 
-ZIP entry encryption and decryption: Traditional PKWARE ZipCrypto
-(APPNOTE section 6.1) and WinZip AE-1 / AE-2 (AES-128/192/256-CTR +
-PBKDF2-HMAC-SHA1 + constant-time HMAC-SHA1-80 authentication).
+ZIP entry encryption and decryption: Traditional ZipCrypto and WinZip AES.
+
+Implements Traditional PKWARE ZipCrypto (APPNOTE section 6.1) and WinZip
+AE-1 / AE-2 (AES-128/192/256-CTR + PBKDF2-HMAC-SHA1 + constant-time
+HMAC-SHA1-80 authentication).
 
 ## Contents
 
@@ -59,6 +61,11 @@ sig
   val <a href="#val-processchunk">processChunk</a> : cipher * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishauthtag">finishAuthTag</a> : cipher -&gt; Word8Vector.vector
   val <a href="#val-verifyauthtag">verifyAuthTag</a> : cipher * Word8Vector.vector -&gt; unit
+  val <a href="#val-preverifyaesauthtag">preverifyAesAuthTag</a> : {
+    <a href="#fld-preverifyaesauthtag.cipher">cipher</a> : cipher,
+    <a href="#fld-preverifyaesauthtag.feedciphertext">feedCiphertext</a> : (Word8VectorSlice.slice -&gt; unit) -&gt; unit,
+    <a href="#fld-preverifyaesauthtag.expectedtag10">expectedTag10</a> : Word8Vector.vector
+  } -&gt; unit
   val <a href="#val-pbkdf2hmacsha1">pbkdf2HmacSha1</a> : {<a href="#fld-pbkdf2hmacsha1.password">password</a> : string, <a href="#fld-pbkdf2hmacsha1.salt">salt</a> : Word8Vector.vector, <a href="#fld-pbkdf2hmacsha1.iterations">iterations</a> : int, <a href="#fld-pbkdf2hmacsha1.dklen">dkLen</a> : int} -&gt; Word8Vector.vector
 end
 </pre>
@@ -226,6 +233,30 @@ val verifyAuthTag : cipher * Word8Vector.vector -> unit
 `verifyAuthTag (c, expectedTag10)` verifies the 10-byte WinZip HMAC-SHA1-80 tag in constant time.
 
 **Raises** [`CryptoError`](#exn-cryptoerror) with `"BAD-MAC"` if authentication fails.
+
+### <a name="val-preverifyaesauthtag"></a>`preverifyAesAuthTag`
+
+```sml
+val preverifyAesAuthTag : {
+  cipher : cipher,
+  feedCiphertext : (Word8VectorSlice.slice -> unit) -> unit,
+  expectedTag10 : Word8Vector.vector
+} -> unit
+```
+
+`preverifyAesAuthTag {cipher, feedCiphertext, expectedTag10}` authenticates WinZip AES ciphertext in constant time prior to decryption.
+
+Streams raw ciphertext slices via `feedCiphertext`, verifies the 10-byte
+HMAC-SHA1-80 tag, and skips redundant HMAC hashing during subsequent
+[`processChunk`](#val-processchunk) calls on `cipher`.
+
+**Raises** [`CryptoError`](#exn-cryptoerror) with `"BAD-MAC"` if authentication fails.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-preverifyaesauthtag.cipher"></a>`cipher` | `cipher` |  |
+| <a name="fld-preverifyaesauthtag.feedciphertext"></a>`feedCiphertext` | `(Word8VectorSlice.slice -> unit) -> unit` |  |
+| <a name="fld-preverifyaesauthtag.expectedtag10"></a>`expectedTag10` | `Word8Vector.vector` |  |
 
 ## Exposed Primitives for Known-Answer Tests
 

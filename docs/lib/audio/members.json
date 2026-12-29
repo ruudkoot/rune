@@ -1,7 +1,7 @@
 {
  "signatures": {
   "AUDIO": {
-   "doc": "Immutable unboxed strided audio buffers, scoped mutable sample buffers,\northogonal sample-format, packing, and speaker-layout descriptors, lossless\ndiscrete frame/channel operations, and signal quality metrics.\n\nCounterpart to `IMAGE`: each `Audio.t` stores samples in a contiguous unboxed\n`Word8Vector.vector` with explicit byte `offset` and `planeStride`, enabling\nO(1) zero-copy `sliceFrames` for `Interleaved` buffers and O(1) zero-copy\n`extractChannel` for `Planar` buffers. Multi-byte PCM and IEEE-754 formats\nare stored in little-endian byte order.\n\n**See also** `AUDIO_CONVERT`, `AUDIO_RESAMPLE`, `RATIONAL`\n\n",
+   "doc": "Immutable unboxed strided audio buffers, scoped mutable sample buffers,\northogonal format/layout descriptors, lossless transforms, and metrics.\n\nCounterpart to `IMAGE`: each `Audio.t` stores samples in a contiguous unboxed\n`Word8Vector.vector` with explicit byte `offset` and `planeStride`, enabling\nO(1) zero-copy `sliceFrames` for `Interleaved` buffers and O(1) zero-copy\n`extractChannel` for `Planar` buffers. Multi-byte PCM and IEEE-754 formats\nare stored in little-endian byte order.\n\n**See also** `AUDIO_CONVERT`, `AUDIO_RESAMPLE`, `RATIONAL`\n\n",
    "page": "sig/AUDIO.md",
    "members": [
     {

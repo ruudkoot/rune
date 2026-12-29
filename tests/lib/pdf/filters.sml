@@ -365,6 +365,56 @@ struct
           end))
     end
 
+  fun testAuditHardening () =
+    let
+      val data = Byte.stringToBytes "ABCD"
+      val flateData = PdfFilter.flateEncode {level = Deflate.Default, predictor = NONE} data
+
+      (* 1. Non-PDF Predictor 3 (TIFF Float) rejected *)
+      val () = expectError ("Predictor 3 rejected in PDF", PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+                              (PdfCos.emptyStore,
+                               [("Filter", PdfCos.Name "FlateDecode"),
+                                ("DecodeParms", PdfCos.Dict [("Predictor", PdfCos.Int 3)])],
+                               flateData))
+
+      (* 2. Invalid LZW /EarlyChange values rejected *)
+      val lzwData = Lzw.compress {earlyChange = true} data
+      val () = expectError ("LZW /EarlyChange 2 rejected", PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+                              (PdfCos.emptyStore,
+                               [("Filter", PdfCos.Name "LZWDecode"),
+                                ("DecodeParms", PdfCos.Dict [("EarlyChange", PdfCos.Int 2)])],
+                               lzwData))
+      val () = expectError ("LZW /EarlyChange ~1 rejected", PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+                              (PdfCos.emptyStore,
+                               [("Filter", PdfCos.Name "LZWDecode"),
+                                ("DecodeParms", PdfCos.Dict [("EarlyChange", PdfCos.Int ~1)])],
+                               lzwData))
+
+      (* 3. Single-Dict /DecodeParms with multi-filter /Filter array rejected *)
+      val () = expectError ("single-dict /DecodeParms on 2-filter chain rejected",
+                            PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+                              (PdfCos.emptyStore,
+                               [("Filter", PdfCos.Array (Vector.fromList [
+                                   PdfCos.Name "FlateDecode", PdfCos.Name "Crypt"])),
+                                ("DecodeParms", PdfCos.Dict [("Name", PdfCos.Name "StdCF")])],
+                               flateData))
+
+      (* 4. ASCII85 partial-group overflow & bad '~' EOD & missing '~>' *)
+      val () = expectError ("ASCII85 4-char overflow s8W-~>", PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.ascii85Decode NONE (Byte.stringToBytes "s8W-~>"))
+      val () = expectError ("ASCII85 2-char overflow uu~>", PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.ascii85Decode NONE (Byte.stringToBytes "uu~>"))
+      val () = expectError ("ASCII85 bare ~ without >", PdfCos.InvalidStreamFilter,
+                            fn () => PdfFilter.ascii85Decode NONE (Byte.stringToBytes "z~ "))
+      val () = check ("ASCII85 without ~> decodes cleanly to EOF",
+                      PdfFilter.ascii85Decode NONE (Byte.stringToBytes "z")
+                      = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0])
+    in () end
+
   val tests =
     Test.describe "pdf/filters"
       [Test.it "flate-and-predictors" testFlateAndPredictors,
@@ -373,6 +423,7 @@ struct
        Test.it "runlength-ccitt-dct-crypt" testRunLengthCcittDctCrypt,
        Test.it "pipelines-and-indirect-refs" testPipelinesAndIndirectRefs,
        Test.it "decompression-and-chain-bombs" testDecompressionAndChainBombs,
+       Test.it "audit-hardening" testAuditHardening,
        Test.it "law-ascii-codec-roundtrips" lawAsciiCodecRoundTrips]
 end
 

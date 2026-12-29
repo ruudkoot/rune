@@ -59,8 +59,16 @@ struct
      ItemEntry {key = k, arrayKey = NONE, value = NONE, isListSep = SOME sep, listItems = SOME xs})
 
   fun localizedEntry (k, locale, v) =
-    (checkUtf8 k; checkUtf8 locale; checkUtf8 v;
-     entry (k ^ "[" ^ locale ^ "]", v))
+    let
+      val () = (checkUtf8 k; checkUtf8 locale; checkUtf8 v)
+      val () =
+        if String.size locale = 0
+           orelse CharVector.exists (fn c => c = #"[" orelse c = #"]" orelse c = #"\n" orelse c = #"\r" orelse c = #"\000" orelse c = #"=") locale then
+          IniEmitter.serErr ("B002", "invalid locale identifier in localizedEntry: " ^ locale)
+        else ()
+    in
+      entry (k ^ "[" ^ locale ^ "]", v)
+    end
 
   fun arrayPushEntry (k, v) =
     (checkUtf8 k; checkUtf8 v;
@@ -92,7 +100,8 @@ struct
               else
                 let val c = String.sub (s, i)
                 in
-                  (if i = 0 andalso c = #" " then CharBuf.pushString (buf, "\\s")
+                  (if c = #"\000" then IniEmitter.serErr ("SE04", "NUL byte not supported in Freedesktop list")
+                   else if i = 0 andalso c = #" " then CharBuf.pushString (buf, "\\s")
                    else if c = sep then (CharBuf.pushChar (buf, #"\\"); CharBuf.pushChar (buf, sep))
                    else
                      case c of
@@ -112,71 +121,126 @@ struct
       end
     else String.concatWith (String.str sep ^ " ") xs
 
-  fun render (opts : IniConfig.emit_config) (blocks : block list) : string =
+  fun toLexArrayKey (ak : IniStream.array_key option) : IniLexer.array_key option =
+    case ak of
+      NONE => NONE
+    | SOME IniStream.ArrayPush => SOME IniLexer.ArrayPush
+    | SOME (IniStream.ArrayAssoc s) => SOME (IniLexer.ArrayAssoc s)
+
+  fun renderInternal (opts : IniConfig.emit_config, allowRootOverride : bool option, blocks : block list) : string =
     let
       val buf = CharBuf.new 64
-      val w = IniStream.writerToSink opts (fn s => CharBuf.pushString (buf, s))
       val dial = #dialect opts
-      val () = IniStream.writeEvent (w, IniStream.StartDocument {encoding = #encoding opts, hasBom = #emitBom opts})
+      val eol = #lineEnding opts
+      val pfxStr = String.str (#commentPrefix opts)
+      val forbidRoot =
+        case allowRootOverride of
+          SOME b => not b
+        | NONE =>
+            dial = IniConfig.Python orelse dial = IniConfig.Git
+            orelse dial = IniConfig.Freedesktop orelse dial = IniConfig.Systemd
+      val hasEmittedSection = ref false
+      val hasEmittedAny = ref false
+
+      fun emitComment txt =
+        let
+          val () =
+            if CharVector.exists (fn c => c = #"\000") txt then
+              IniEmitter.serErr ("SE12", "comment cannot contain NUL")
+            else ()
+          val lines = IniEmitter.splitLines txt
+        in
+          List.app (fn ln =>
+            let val body = if String.size ln = 0 then "" else " " ^ ln
+            in CharBuf.pushString (buf, pfxStr ^ body ^ eol) end) lines;
+          hasEmittedAny := true
+        end
+
       fun emitItem it =
         case it of
-          ItemComment txt =>
-            IniStream.writeEvent (w, IniStream.Comment {prefix = #commentPrefix opts, text = " " ^ txt, inline = false})
-        | ItemBlank => IniStream.writeEvent (w, IniStream.BlankLine)
+          ItemComment txt => emitComment txt
+        | ItemBlank => (CharBuf.pushString (buf, eol); hasEmittedAny := true)
         | ItemEntry {key, arrayKey, value, isListSep, listItems} =>
             let
-              val () = IniLexer.validateKey (IniConfig.preset dial, NONE, 0, 1, 1, key)
+              val () =
+                if not (!hasEmittedSection) andalso forbidRoot then
+                  IniEmitter.serErr ("SE11", "dialect forbids root entries before first section")
+                else ()
+              val lexAk = toLexArrayKey arrayKey
               val (valOpt, delimOpt) =
                 case (isListSep, listItems) of
                   (SOME sep, SOME xs) =>
-                    let
-                      val formatted = formatListValue (dial, sep, xs)
-                    in
-                      (SOME formatted, SOME (#delimiter opts))
-                    end
+                    let val formatted = formatListValue (dial, sep, xs)
+                    in (SOME formatted, SOME (#delimiter opts)) end
                 | _ =>
                     (case value of
                        NONE => (NONE, NONE)
                      | SOME v => (SOME v, SOME (#delimiter opts)))
             in
               if dial = IniConfig.Freedesktop andalso Option.isSome isListSep then
-                (* Freedesktop list is already escaped by formatListValue; write raw line cleanly *)
                 let
+                  val () = IniEmitter.validateKey (opts, key, lexAk)
                   val sepStr = if #spaceAroundDelimiter opts then " = " else "="
                   val vStr = Option.getOpt (valOpt, "")
                 in
-                  CharBuf.pushString (buf, #indent opts ^ key ^ sepStr ^ vStr ^ #lineEnding opts)
+                  CharBuf.pushString (buf, #indent opts ^ key ^ sepStr ^ vStr ^ eol);
+                  hasEmittedAny := true
                 end
               else
-                IniStream.writeEvent (w, IniStream.Entry {
-                  key = key, arrayKey = arrayKey, delimiter = delimOpt,
-                  value = valOpt, rawValue = valOpt
-                })
+                let
+                  val line = IniEmitter.formatEntryLine (opts, key, lexAk, delimOpt, valOpt)
+                in
+                  CharBuf.pushString (buf, line ^ eol);
+                  hasEmittedAny := true
+                end
             end
+
       fun emitBlock blk =
         case blk of
-          BlockComment txt =>
-            IniStream.writeEvent (w, IniStream.Comment {prefix = #commentPrefix opts, text = " " ^ txt, inline = false})
+          BlockComment txt => emitComment txt
         | BlockRoot items => List.app emitItem items
         | BlockSection {name, subsection, items} =>
-            (IniStream.writeEvent (w, IniStream.SectionHeader {
-               name = name, subsection = subsection,
-               rawHeader = IniEmitter.formatSectionHeader (opts, name, subsection)
-             });
-             List.app emitItem items)
+            let
+              val () =
+                if !hasEmittedAny andalso #blankLineBetweenSections opts then
+                  CharBuf.pushString (buf, eol)
+                else ()
+              val hdr = IniEmitter.formatSectionHeader (opts, name, subsection)
+            in
+              CharBuf.pushString (buf, hdr ^ eol);
+              hasEmittedSection := true;
+              hasEmittedAny := true;
+              List.app emitItem items
+            end
+
       val () = List.app emitBlock blocks
-      val () = IniStream.writeEvent (w, IniStream.EndDocument)
-      val () = IniStream.finishWriter w
     in
       CharBuf.toString buf
     end
 
+  fun render (opts : IniConfig.emit_config) (blocks : block list) : string =
+    renderInternal (opts, NONE, blocks)
+
   fun build (cfg : IniConfig.config) (blocks : block list) : Ini.document =
     let
-      val opts = IniConfig.emitFor (IniConfig.dialectOf cfg)
-      (* Render and parse back through cfg so all dialect policies, duplicates,
-         root-key checks, and valueless policies are strictly enforced! *)
-      val text = render opts blocks
+      val base = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val delim = case IniConfig.delimitersOf cfg of d :: _ => d | [] => #delimiter base
+      val cPfx = case IniConfig.commentPrefixesOf cfg of c :: _ => c | [] => #commentPrefix base
+      val opts : IniConfig.emit_config = {
+        dialect = #dialect base,
+        delimiter = delim,
+        spaceAroundDelimiter = #spaceAroundDelimiter base,
+        indent = #indent base,
+        commentPrefix = cPfx,
+        blankLineBetweenSections = #blankLineBetweenSections base,
+        sortSections = #sortSections base,
+        sortKeys = #sortKeys base,
+        quoteValues = #quoteValues base,
+        lineEnding = #lineEnding base,
+        encoding = #encoding base,
+        emitBom = #emitBom base
+      }
+      val text = renderInternal (opts, SOME (IniConfig.allowRootKeysOf cfg), blocks)
     in
       Ini.parseWith cfg text
     end

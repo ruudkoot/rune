@@ -54,6 +54,10 @@ struct
 
   fun rcNewDec (v : Word8Vector.vector, startPos : int, endPos : int) : rc_dec =
     let
+      val () =
+        if startPos < 0 orelse startPos >= endPos orelse startPos >= Word8Vector.length v then
+          failCodec ("CRAM-ARITH-TRUNC", "truncated arithmetic range coder stream")
+        else ()
       fun nextB p =
         if p < endPos andalso p < Word8Vector.length v then
           Word32.fromInt (Word8.toInt (Word8Vector.sub (v, p)))
@@ -85,7 +89,13 @@ struct
       if r = 0w0 then
         failCodec ("CRAM-ARITH-RANGE", "arithmetic coder range underflow")
       else
-        Word32.toInt (Word32.div (!(#code rc), r))
+        let val q = Word32.div (!(#code rc), r)
+        in
+          if Word32.>= (q, Word32.fromInt tot) then
+            failCodec ("CRAM-ARITH-SYM", "arithmetic symbol frequency overflow")
+          else
+            Word32.toInt q
+        end
     end
 
   fun rcDecode (rc : rc_dec, cum : int, freq : int) : unit =
@@ -301,6 +311,7 @@ struct
             in
               if isRle andalso p1 < targetLen then
                 let
+                  val remMax = targetLen - p1
                   val part0 = modelDecode (Array.sub (rm0, s), rc)
                   val r =
                     if part0 < 3 then part0
@@ -311,13 +322,20 @@ struct
                         else
                           let
                             fun restLoop acc =
-                              let val pk = modelDecode (rm2, rc)
-                              in if pk < 3 then acc + pk else restLoop (acc + pk)
-                              end
+                              if acc > remMax then
+                                failCodec ("CRAM-ARITH-RLELEN", "arithmetic RLE run exceeds target length")
+                              else
+                                let val pk = modelDecode (rm2, rc)
+                                in if pk < 3 then acc + pk else restLoop (acc + pk)
+                                end
                           in
                             restLoop (part0 + part1)
                           end
                       end
+                  val () =
+                    if r > remMax then
+                      failCodec ("CRAM-ARITH-RLELEN", "arithmetic RLE run exceeds target length")
+                    else ()
                   val p2 = emitRun (s, w, r, p1)
                 in
                   loop (p2, s)
@@ -330,8 +348,14 @@ struct
         Word8Array.vector out
       end
 
-  fun decodeSlice (maxOut : int) (expectedOpt : int option) (v : Word8Vector.vector) (startPos : int) (endPos : int) : Word8Vector.vector =
+  val maxStripeDepth : int = 8
+
+  fun decodeSlice (maxOut : int) (depth : int) (expectedOpt : int option) (v : Word8Vector.vector) (startPos : int) (endPos : int) : Word8Vector.vector =
     let
+      val () =
+        if depth > maxStripeDepth then
+          failCodec ("CRAM-ARITH-DEPTH", "arithmetic stripe nesting depth exceeds limit")
+        else ()
       val flags = byteAt (v, startPos, endPos)
       val order = hasFlag (flags, flagOrder)
       val isStripe = hasFlag (flags, flagStripe)
@@ -348,7 +372,7 @@ struct
                 else (n, startPos + 1)
             | NONE => failCodec ("CRAM-ARITH-NOSZ", "arithmetic NOSZ flag without outer size")
         else
-          CramVarint.readU7Capped maxOut (v, startPos + 1)
+          CramVarint.readU7CappedBounded maxOut (v, startPos + 1, endPos)
     in
       if isStripe then
         let
@@ -360,7 +384,7 @@ struct
           fun readClens (i, p, acc) =
             if i >= nStripes then (List.rev acc, p)
             else
-              let val (cl, p') = CramVarint.readU7 (v, p)
+              let val (cl, p') = CramVarint.readU7Bounded (v, p, endPos)
               in
                 if cl < 0 then failCodec ("CRAM-ARITH-STRIPE", "negative stripe length")
                 else readClens (i + 1, p', cl :: acc)
@@ -368,12 +392,12 @@ struct
           val (clens, p2) = readClens (0, p1 + 1, [])
           fun decStripes (_, [], _, acc) = Vector.fromList (List.rev acc)
             | decStripes (k, cl :: cls, p, acc) =
-                if p + cl > endPos then
+                if cl > endPos - p then
                   failCodec ("CRAM-ARITH-TRUNC", "truncated arithmetic stripe payload")
                 else
                   let
                     val expSub = (outSz + nStripes - 1 - k) div nStripes
-                    val sub = decodeSlice maxOut (SOME expSub) v p (p + cl)
+                    val sub = decodeSlice maxOut (depth + 1) (SOME expSub) v p (p + cl)
                   in
                     decStripes (k + 1, cls, p + cl, sub :: acc)
                   end
@@ -399,16 +423,20 @@ struct
       else if isPack then
         let
           val nSymRaw = byteAt (v, p1, endPos)
-          val nSym = if nSymRaw = 0 then 256 else nSymRaw
           val () =
-            if p1 + 1 + nSym > endPos then
+            if nSymRaw <= 0 orelse nSymRaw > 16 then
+              failCodec ("CRAM-ARITH-PACK", "invalid arithmetic PACK symbol count")
+            else ()
+          val nSym = nSymRaw
+          val () =
+            if nSym > endPos - (p1 + 1) then
               failCodec ("CRAM-ARITH-TRUNC", "truncated arithmetic PACK symbol table")
             else ()
           val symMap = Word8VectorSlice.vector (Word8VectorSlice.slice (v, p1 + 1, SOME nSym))
-          val (packLen, p2) = CramVarint.readU7Capped maxOut (v, p1 + 1 + nSym)
+          val (packLen, p2) = CramVarint.readU7CappedBounded maxOut (v, p1 + 1 + nSym, endPos)
           val packedVec =
             if isCat then
-              if p2 + packLen > endPos then
+              if packLen > endPos - p2 then
                 failCodec ("CRAM-ARITH-TRUNC", "truncated arithmetic PACK+CAT payload")
               else
                 Word8VectorSlice.vector (Word8VectorSlice.slice (v, p2, SOME packLen))
@@ -418,7 +446,7 @@ struct
           CramRans16.unpackBytes (packedVec, symMap, outSz)
         end
       else if isCat then
-        if p1 + outSz > endPos then
+        if outSz > endPos - p1 then
           failCodec ("CRAM-ARITH-TRUNC", "truncated arithmetic CAT payload")
         else
           Word8VectorSlice.vector (Word8VectorSlice.slice (v, p1, SOME outSz))
@@ -427,10 +455,10 @@ struct
     end
 
   fun decodeWithExpected (maxOut : int) (expectedOpt : int option) (v : Word8Vector.vector) : Word8Vector.vector =
-    decodeSlice maxOut expectedOpt v 0 (Word8Vector.length v)
+    decodeSlice maxOut 0 expectedOpt v 0 (Word8Vector.length v)
 
   fun decode (maxOut : int) (v : Word8Vector.vector) : Word8Vector.vector =
-    decodeSlice maxOut NONE v 0 (Word8Vector.length v)
+    decodeSlice maxOut 0 NONE v 0 (Word8Vector.length v)
 
   fun encodeCore (v : Word8Vector.vector, order : bool, isRle : bool) : Word8Vector.vector =
     let

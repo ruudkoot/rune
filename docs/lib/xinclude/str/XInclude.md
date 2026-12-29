@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XINCLUDE`](../sig/XINCLUDE.md) |
 | Status | required |
-| Members | 16 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/xinclude/xinclude.sml](../../../../lib/xinclude/xinclude.sml) |
 
@@ -34,6 +34,8 @@ What each means is on [`XINCLUDE`](../sig/XINCLUDE.md); the types are this struc
 | val | [`withBaseFixup`](../sig/XINCLUDE.md#val-withbasefixup) | `bool -> config -> config` |
 | val | [`withLangFixup`](../sig/XINCLUDE.md#val-withlangfixup) | `bool -> config -> config` |
 | val | [`withMaxDepth`](../sig/XINCLUDE.md#val-withmaxdepth) | `int option -> config -> config` |
+| val | [`withMaxExpandedBytes`](../sig/XINCLUDE.md#val-withmaxexpandedbytes) | `int option -> config -> config` |
+| val | [`withMaxNodes`](../sig/XINCLUDE.md#val-withmaxnodes) | `int option -> config -> config` |
 | val | [`withResolver`](../sig/XINCLUDE.md#val-withresolver) | `(resource_request -> resource_content option) -> config -> config` |
 | val | [`withSchemeHandlers`](../sig/XINCLUDE.md#val-withschemehandlers) | `scheme_handler list -> config -> config` |
 | val | [`withXmlConfig`](../sig/XINCLUDE.md#val-withxmlconfig) | `XmlConfig.config -> config -> config` |

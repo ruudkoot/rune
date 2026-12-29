@@ -226,12 +226,140 @@ struct
       check ("Amiga 1.22 payload", Byte.bytesToString (Lha.readEntry (aAmiga, Lha.entryAt (aAmiga, 0))) = "hello world\n")
     end
 
+  fun testSecurityAndFormatEdgeCases () =
+    let
+      fun expectFail f = (ignore (f ()); false) handle Fail _ => true
+      fun parseRaw v = LhaFormat.parseRawHeader {
+        rawBytes = v, defaultEncoding = Encoding.Utf8, encodingOverride = NONE,
+        textErrorMode = Encoding.Strict, normalizeDosCase = false
+      }
+
+      (* 1. Leading 0xFF in 0x02 ExtDirectory preserves leading "/" -> AbsolutePath *)
+      val absRaw =
+        let
+          (* Build Level 2 header with 0x02 = [0xFF, 'e', 't', 'c', 0xFF] and 0x01 = "passwd" *)
+          val b = ByteBuf.new 48
+          val ext02 = Word8Vector.fromList [0wxFF, 0wx65, 0wx74, 0wx63, 0wxFF]
+          val ext01 = Byte.stringToBytes "passwd"
+          val totalSz = 24 + (3 + Word8Vector.length ext02) + (3 + Word8Vector.length ext01) + 2
+        in
+          ByteBuf.pushU16LE (b, totalSz);
+          ByteBuf.pushString (b, "-lh0-");
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushIntByte (b, 0x20);
+          ByteBuf.pushIntByte (b, 2);
+          ByteBuf.pushU16LE (b, 0);
+          ByteBuf.pushIntByte (b, Char.ord #"U");
+          ByteBuf.pushU16LE (b, 3 + Word8Vector.length ext02);
+          ByteBuf.pushIntByte (b, 0x02);
+          ByteBuf.pushBytes (b, ext02);
+          ByteBuf.pushU16LE (b, 3 + Word8Vector.length ext01);
+          ByteBuf.pushIntByte (b, 0x01);
+          ByteBuf.pushBytes (b, ext01);
+          ByteBuf.pushU16LE (b, 0);
+          ByteBuf.toVector b
+        end
+      val absHdr = parseRaw absRaw
+
+      (* 2. Level 3 extended header length 0xFFFFFFFF (integer overflow attack) rejected cleanly *)
+      val l3Overflow =
+        let val b = ByteBuf.new 40
+        in
+          ByteBuf.pushU16LE (b, 4);
+          ByteBuf.pushString (b, "-lh0-");
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushIntByte (b, 0x20);
+          ByteBuf.pushIntByte (b, 3);
+          ByteBuf.pushU16LE (b, 0);
+          ByteBuf.pushIntByte (b, Char.ord #"U");
+          ByteBuf.pushU32LE (b, 0w36);
+          ByteBuf.pushU32LE (b, 0wxFFFFFFFF);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.toVector b
+        end
+
+      (* 3. Unterminated Level 2 extended header chain rejected *)
+      val l2Unterm =
+        let val b = ByteBuf.new 32
+        in
+          ByteBuf.pushU16LE (b, 28);
+          ByteBuf.pushString (b, "-lh0-");
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushU32LE (b, 0w0);
+          ByteBuf.pushIntByte (b, 0x20);
+          ByteBuf.pushIntByte (b, 2);
+          ByteBuf.pushU16LE (b, 0);
+          ByteBuf.pushIntByte (b, Char.ord #"U");
+          ByteBuf.pushU16LE (b, 4); (* 24 + 4 = 28, leaves 0 bytes for 0x0000 terminator! *)
+          ByteBuf.pushIntByte (b, 0x01);
+          ByteBuf.pushIntByte (b, Char.ord #"a");
+          ByteBuf.toVector b
+        end
+
+      (* 4. Level 1 skip_size > 4 GiB rejected on encode (no silent 32-bit wrap) *)
+      val hugeCompHdr : LhaFormat.header = {
+        level = LhaFormat.Level1, method = LhaFormat.Lh0, hostOs = LhaFormat.Unix,
+        kind = LhaFormat.File, name = "huge.bin",
+        rawFilename = Word8Vector.fromList [], rawDirectory = Word8Vector.fromList [],
+        comment = "",
+        compressedSize = IntInf.<< (IntInf.fromInt 1, 0w32),
+        uncompressedSize = IntInf.<< (IntInf.fromInt 1, 0w32),
+        crc16 = 0w0, commonCrc16 = NONE, dosAttrs = 0wx20,
+        mtimeDos = NONE, mtimeUtc = NONE, atimeUtc = NONE, ctimeUtc = NONE,
+        unixMode = NONE, uid = NONE, gid = NONE, userName = NONE, groupName = NONE,
+        codepage = NONE, extendedHeaders = []
+      }
+
+      (* 5. ExtDosAttrs (0x40) roundtrips on Level 2 *)
+      val dosAttrHdr : LhaFormat.header = {
+        level = LhaFormat.Level2, method = LhaFormat.Lh0, hostOs = LhaFormat.MsDos,
+        kind = LhaFormat.File, name = "ro.txt",
+        rawFilename = Word8Vector.fromList [], rawDirectory = Word8Vector.fromList [],
+        comment = "", compressedSize = IntInf.fromInt 0, uncompressedSize = IntInf.fromInt 0,
+        crc16 = 0w0, commonCrc16 = NONE, dosAttrs = 0wx21,
+        mtimeDos = NONE, mtimeUtc = NONE, atimeUtc = NONE, ctimeUtc = NONE,
+        unixMode = NONE, uid = NONE, gid = NONE, userName = NONE, groupName = NONE,
+        codepage = NONE, extendedHeaders = [LhaFormat.ExtDosAttrs 0wx21]
+      }
+      val dosAttrRound = parseRaw (LhaFormat.encodeHeader {header = dosAttrHdr, encoding = Encoding.Utf8})
+
+      (* 6. Modern Level 2 header with hostOs = Os68k roundtrips through Lha.openBytes *)
+      val os68kOpts : Lha.write_options = {
+        headerLevel = LhaFormat.Level2, defaultMethod = LhaFormat.Lh0, fallbackToStore = false,
+        hostOs = LhaFormat.Os68k, encoding = Encoding.Utf8, emitCodepage = false,
+        emitWindowsTimestamps = false, emit64BitSizes = false, prefix = Word8Vector.fromList [],
+        reproducible = false, fixedTime = NONE, sortEntries = false, maxStreamBufferBytes = 65536
+      }
+      val os68kArch = Lha.createBytes os68kOpts [
+        {header = Lha.makeEntryHeader "osk.txt", data = Byte.stringToBytes "modern-os68k"}
+      ]
+      val aOs68k = Lha.openBytes os68kArch
+    in
+      check ("leading 0xFF in 0x02 preserves absolute path",
+             #name absHdr = "/etc/passwd" andalso
+             ArchivePath.validateSafePath (#name absHdr) = ArchivePath.UnsafePath ArchivePath.AbsolutePath);
+      check ("Level 3 0xFFFFFFFF extLen rejected cleanly", expectFail (fn () => parseRaw l3Overflow));
+      check ("unterminated Level 2 extended header chain rejected", expectFail (fn () => parseRaw l2Unterm));
+      check ("Level 1 skip_size > 4 GiB rejected on encode",
+             expectFail (fn () => LhaFormat.encodeHeader {header = hugeCompHdr, encoding = Encoding.Utf8}));
+      check ("ExtDosAttrs (0x40) roundtrip on Level 2", #dosAttrs dosAttrRound = 0wx21);
+      check ("modern hostOs = Os68k Level 2 roundtrip",
+             Lha.entryCount aOs68k = 1 andalso
+             Lha.readEntryText (aOs68k, Lha.entryAt (aOs68k, 0)) = "modern-os68k")
+    end
+
   val tests =
     Test.describe "lha/format" [
       Test.it "method-os-level-codecs" testMethodOsLevelCodecs,
       Test.it "header-levels-0-3-and-ext-headers" testHeaderLevelsAndExtHeaders,
       Test.it "shift-jis-0x5c-and-symlinks" testShiftJisTrail5cAndSymlink,
-      Test.it "authentic-cp932-osk-amiga-quirks" testAuthenticQuirks
+      Test.it "authentic-cp932-osk-amiga-quirks" testAuthenticQuirks,
+      Test.it "security-and-format-edge-cases" testSecurityAndFormatEdgeCases
     ]
 end
 

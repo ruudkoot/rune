@@ -445,6 +445,99 @@ struct
         Vector.sub (cr, 4) = 2 andalso Vector.sub (cr, 6) = 1)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Kadabra unbiased normalization on small star K_{1,3} (n=4: center=1.0 norm, 3.0 raw) *)
+      val star3 = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [(0, 1), (0, 2), (0, 3)]
+      }
+      val s3vw = GraphCsr.fullView star3
+      val kadNorm = GraphCentrality.betweennessKadabra {
+        epsilon = 0.05, delta = 0.05, seed = 0w42, normalized = true, weighted = false, maxSamples = SOME 2000
+      } s3vw
+      val kadRaw = GraphCentrality.betweennessKadabra {
+        epsilon = 0.05, delta = 0.05, seed = 0w42, normalized = false, weighted = false, maxSamples = SOME 2000
+      } s3vw
+      (* 2. Tiny epsilon with maxSamples must not overflow Real.ceil *)
+      val kadTinyEps = GraphCentrality.betweennessKadabra {
+        epsilon = 1.0e~10, delta = 0.05, seed = 0w7, normalized = true, weighted = false, maxSamples = SOME 32
+      } s3vw
+
+      (* 3. Tiny positive edge weights (1e-14) in weighted Brandes and Kadabra *)
+      val tinyG = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0e~14, directed = false},
+          {src = 1, dst = 2, weight = 1.0e~14, directed = false},
+          {src = 0, dst = 2, weight = 1.0e~14, directed = false},
+          {src = 2, dst = 3, weight = 1.0e~14, directed = false}
+        ]
+      }
+      val tinyVw = GraphCsr.fullView tinyG
+      val tinyBtw = GraphCentrality.betweennessExact {normalized = false, weighted = true} tinyVw
+      val tinyKad = GraphCentrality.betweennessKadabra {
+        epsilon = 0.05, delta = 0.05, seed = 0w19, normalized = true, weighted = true, maxSamples = SOME 2000
+      } tinyVw
+
+      (* 4. All-zero-weight graph in eigenvectorCentrality returns zeros *)
+      val zeroG = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 3,
+        edges = [{src = 0, dst = 1, weight = 0.0, directed = false},
+                 {src = 1, dst = 2, weight = 0.0, directed = false}]
+      }
+      val evZero = GraphCentrality.eigenvectorCentrality GraphCentrality.defaultEigen (GraphCsr.fullView zeroG)
+
+      (* 5. PageRank on empty graph, all-dangling graph, and undirected self-loop (NetworkX oracle) *)
+      val prEmpty = GraphCentrality.pageRank GraphCentrality.defaultPagerank
+        (GraphCsr.fullView (GraphCsr.empty GraphCsr.Directed))
+      val prLoop = GraphCentrality.pageRank {
+        damping = 0.85, tol = 1.0e~12, maxIter = 500, teleport = NONE, weighted = true
+      } (GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 2,
+        edges = [{src = 0, dst = 1, weight = 1.0, directed = false},
+                 {src = 1, dst = 1, weight = 2.0, directed = false}]
+      }))
+
+      (* 6. closenessPivot with pivots = 1 still computes positive exact closeness for the sole pivot *)
+      val p3 = GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2)]
+      }
+      val pv1 = GraphCentrality.closenessPivot {
+        pivots = 1, seed = 0w1, normalized = true, weighted = false
+      } (GraphCsr.fullView p3)
+    in
+      check ("Kadabra unbiased normalized betweenness on K_{1,3} center ~ 1.0",
+        approx (0.12, Vector.sub (#scores kadNorm, 0), 1.0)
+        andalso Real.== (Vector.sub (#scores kadNorm, 1), 0.0));
+      check ("Kadabra unbiased unnormalized betweenness on K_{1,3} center ~ 3.0",
+        approx (0.36, Vector.sub (#scores kadRaw, 0), 3.0));
+      check ("Kadabra tiny epsilon with maxSamples does not overflow",
+        #samples kadTinyEps = 32);
+      check ("Weighted Brandes exact on tiny 1e-14 weights (no false ties)",
+        approx (1.0e~12, Vector.sub (#nodes tinyBtw, 0), 0.0)
+        andalso approx (1.0e~12, Vector.sub (#nodes tinyBtw, 1), 0.0)
+        andalso approx (1.0e~12, Vector.sub (#nodes tinyBtw, 2), 2.0)
+        andalso approx (1.0e~12, Vector.sub (#nodes tinyBtw, 3), 0.0));
+      check ("Weighted Kadabra accurate on tiny 1e-14 weights",
+        approx (0.12, Vector.sub (#scores tinyKad, 2), 2.0 / 3.0)
+        andalso Real.== (Vector.sub (#scores tinyKad, 1), 0.0));
+      check ("eigenvectorCentrality returns zeros on all-zero-weight graph",
+        #converged evZero
+        andalso Vector.foldl (fn (x, ok) => ok andalso Real.== (x, 0.0)) true (#scores evZero));
+      check ("pageRank handles empty graph and matches NetworkX on undirected self-loop",
+        #converged prEmpty andalso Vector.length (#scores prEmpty) = 0
+        andalso #converged prLoop
+        andalso approx (1.0e~9, Vector.sub (#scores prLoop, 0), 0.2792207792207792)
+        andalso approx (1.0e~9, Vector.sub (#scores prLoop, 1), 0.7207792207792208));
+      check ("closenessPivot with pivots=1 returns strictly positive score for every vertex",
+        Vector.sub (pv1, 0) > 0.0 andalso Vector.sub (pv1, 1) > 0.0 andalso Vector.sub (pv1, 2) > 0.0)
+    end
+
   val tests =
     Test.describe "graph/centrality"
       [Test.it "degree-and-strength" testDegreeAndStrength,
@@ -452,7 +545,8 @@ struct
        Test.it "eigenvector-and-katz" testEigenvectorAndKatz,
        Test.it "betweenness-exact-differential" testBetweennessExactDifferential,
        Test.it "betweenness-kadabra-and-scale" testKadabraAccuracyAndScale,
-       Test.it "closeness-harmonic-eccentricity-coreness" testClosenessHarmonicEccentricityCore]
+       Test.it "closeness-harmonic-eccentricity-coreness" testClosenessHarmonicEccentricityCore,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GraphCentralityTestsMain =

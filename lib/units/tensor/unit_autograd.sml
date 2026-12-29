@@ -28,6 +28,27 @@ struct
 
   val radUnit = Unit.baseUnit {name = "radian", symbol = "rad", dim = Dimension.angle}
 
+  fun ensureLinearUnit (opName : string, u : Unit.t) : unit =
+    case Unit.scale u of
+      Unit.ScaleLinear => ()
+    | Unit.ScaleAffine _ =>
+        UnitError.fail (UnitError.AffineScaleError,
+          opName ^ " does not accept affine unit " ^ Unit.symbol u)
+    | Unit.ScaleLog _ =>
+        UnitError.fail (UnitError.LogScaleError,
+          opName ^ " does not accept logarithmic unit " ^ Unit.symbol u)
+    | Unit.ScaleSpecial {id, ...} =>
+        if String.isPrefix "affine_neg:" id then
+          UnitError.fail (UnitError.AffineScaleError,
+            opName ^ " does not accept affine unit " ^ Unit.symbol u)
+        else
+          UnitError.fail (UnitError.LogScaleError,
+            opName ^ " does not accept special non-linear unit " ^ Unit.symbol u)
+
+  fun ensureFiniteReal (opName : string, x : real) : real =
+    if Real.isFinite x then x
+    else UnitError.fail (UnitError.Overflow, opName ^ " received non-finite value")
+
   fun ensurePlainDimensionless (opName : string, d : Dimension.t) : unit =
     if Dimension.isPlainDimensionless d then ()
     else if Dimension.isDimensionless d then
@@ -119,12 +140,18 @@ struct
   fun dualVar (q : Quantity.t) : dual_qty =
     let
       val u = Quantity.unit q
+      val () = ensureLinearUnit ("UnitAutograd.dualVar", u)
     in
       {dual = Dual.var (Quantity.value q), primalUnit = u, seedUnit = SOME u}
     end
 
   fun dualConst (q : Quantity.t) : dual_qty =
-    {dual = Dual.const (Quantity.value q), primalUnit = Quantity.unit q, seedUnit = NONE}
+    let
+      val u = Quantity.unit q
+      val () = ensureLinearUnit ("UnitAutograd.dualConst", u)
+    in
+      {dual = Dual.const (Quantity.value q), primalUnit = u, seedUnit = NONE}
+    end
 
   fun dualPrimal (d : dual_qty) : Quantity.t =
     Quantity.make (Dual.primal (#dual d), #primalUnit d)
@@ -179,25 +206,35 @@ struct
     end
 
   fun dualDiv (a : dual_qty, b : dual_qty) : dual_qty =
-    if Real.== (Dual.primal (#dual b), 0.0) then
-      UnitError.fail (UnitError.Overflow, "Division by zero in UnitAutograd.dualDiv")
-    else
-      let
-        val (seedU, sSeed) = combineSeed ("UnitAutograd.dualDiv", #seedUnit a, #seedUnit b)
-        val db = #dual b
-        val bAligned =
-          if Real.== (sSeed, 1.0) then db
-          else Dual.make (Dual.primal db, sSeed * Dual.tangent db)
-      in
-        {
-          dual = Dual.divOp (#dual a, bAligned),
-          primalUnit = Unit.divOp (#primalUnit a, #primalUnit b),
-          seedUnit = seedU
-        }
-      end
+    let
+      val bp = Dual.primal (#dual b)
+    in
+      if not (Real.isFinite bp) then
+        UnitError.fail (UnitError.Overflow, "Non-finite denominator in UnitAutograd.dualDiv")
+      else if Real.== (bp, 0.0) then
+        UnitError.fail (UnitError.Overflow, "Division by zero in UnitAutograd.dualDiv")
+      else
+        let
+          val (seedU, sSeed) = combineSeed ("UnitAutograd.dualDiv", #seedUnit a, #seedUnit b)
+          val db = #dual b
+          val bAligned =
+            if Real.== (sSeed, 1.0) then db
+            else Dual.make (Dual.primal db, sSeed * Dual.tangent db)
+        in
+          {
+            dual = Dual.divOp (#dual a, bAligned),
+            primalUnit = Unit.divOp (#primalUnit a, #primalUnit b),
+            seedUnit = seedU
+          }
+        end
+    end
 
   fun dualScale (k : real, d : dual_qty) : dual_qty =
-    {dual = Dual.scale (k, #dual d), primalUnit = #primalUnit d, seedUnit = #seedUnit d}
+    let
+      val fk = ensureFiniteReal ("UnitAutograd.dualScale", k)
+    in
+      {dual = Dual.scale (fk, #dual d), primalUnit = #primalUnit d, seedUnit = #seedUnit d}
+    end
 
   fun dualNeg (d : dual_qty) : dual_qty =
     {dual = Dual.neg (#dual d), primalUnit = #primalUnit d, seedUnit = #seedUnit d}
@@ -213,7 +250,10 @@ struct
     let
       val x = Dual.primal (#dual d)
     in
-      if x < 0.0 then
+      if not (Real.isFinite x) then
+        UnitError.fail (UnitError.Overflow,
+          "Non-finite quantity in UnitAutograd.dualSqrt")
+      else if x < 0.0 then
         UnitError.fail (UnitError.InvalidArgument,
           "Square root of negative quantity in UnitAutograd.dualSqrt")
       else
@@ -261,8 +301,12 @@ struct
       val () = ensurePlainDimensionless ("UnitAutograd.dualLn", Unit.dimension (#primalUnit d))
       val s = linearScaleFactor ("UnitAutograd.dualLn", #primalUnit d, Unit.dimensionless)
       val d1 = if Real.== (s, 1.0) then #dual d else Dual.scale (s, #dual d)
+      val p = Dual.primal d1
     in
-      if Dual.primal d1 <= 0.0 then
+      if not (Real.isFinite p) then
+        UnitError.fail (UnitError.Overflow,
+          "UnitAutograd.dualLn received non-finite operand")
+      else if p <= 0.0 then
         UnitError.fail (UnitError.InvalidArgument,
           "UnitAutograd.dualLn requires strictly positive operand")
       else
@@ -288,15 +332,24 @@ struct
   (* ---- Second-Order Hyper-Dual Quantities ---- *)
 
   fun hyperConst (q : Quantity.t) : hyper_qty =
-    {hyper = Dual.hyperConst (Quantity.value q), primalUnit = Quantity.unit q, seed1Unit = NONE, seed2Unit = NONE}
+    let
+      val u = Quantity.unit q
+      val () = ensureLinearUnit ("UnitAutograd.hyperConst", u)
+    in
+      {hyper = Dual.hyperConst (Quantity.value q), primalUnit = u, seed1Unit = NONE, seed2Unit = NONE}
+    end
 
   fun hyperScale (k : real, h : hyper_qty) : hyper_qty =
-    {
-      hyper = Dual.hyperScale (k, #hyper h),
-      primalUnit = #primalUnit h,
-      seed1Unit = #seed1Unit h,
-      seed2Unit = #seed2Unit h
-    }
+    let
+      val fk = ensureFiniteReal ("UnitAutograd.hyperScale", k)
+    in
+      {
+        hyper = Dual.hyperScale (fk, #hyper h),
+        primalUnit = #primalUnit h,
+        seed1Unit = #seed1Unit h,
+        seed2Unit = #seed2Unit h
+      }
+    end
 
   fun hyperNeg (h : hyper_qty) : hyper_qty =
     {
@@ -368,19 +421,25 @@ struct
     end
 
   fun hyperDiv (a : hyper_qty, b : hyper_qty) : hyper_qty =
-    if Real.== (Dual.hyperPrimal (#hyper b), 0.0) then
-      UnitError.fail (UnitError.Overflow, "Division by zero in UnitAutograd.hyperDiv")
-    else
-      let
-        val (s1, s2, bAligned) = alignHyperSeeds ("UnitAutograd.hyperDiv", a, b)
-      in
-        {
-          hyper = Dual.hyperDiv (#hyper a, bAligned),
-          primalUnit = Unit.divOp (#primalUnit a, #primalUnit b),
-          seed1Unit = s1,
-          seed2Unit = s2
-        }
-      end
+    let
+      val bp = Dual.hyperPrimal (#hyper b)
+    in
+      if not (Real.isFinite bp) then
+        UnitError.fail (UnitError.Overflow, "Non-finite denominator in UnitAutograd.hyperDiv")
+      else if Real.== (bp, 0.0) then
+        UnitError.fail (UnitError.Overflow, "Division by zero in UnitAutograd.hyperDiv")
+      else
+        let
+          val (s1, s2, bAligned) = alignHyperSeeds ("UnitAutograd.hyperDiv", a, b)
+        in
+          {
+            hyper = Dual.hyperDiv (#hyper a, bAligned),
+            primalUnit = Unit.divOp (#primalUnit a, #primalUnit b),
+            seed1Unit = s1,
+            seed2Unit = s2
+          }
+        end
+    end
 
   fun hyperPow (h : hyper_qty, n : int) : hyper_qty =
     let
@@ -399,7 +458,10 @@ struct
       val hr = #hyper h
       val x = Dual.hyperPrimal hr
     in
-      if x < 0.0 then
+      if not (Real.isFinite x) then
+        UnitError.fail (UnitError.Overflow,
+          "Non-finite quantity in UnitAutograd.hyperSqrt")
+      else if x < 0.0 then
         UnitError.fail (UnitError.InvalidArgument,
           "Square root of negative quantity in UnitAutograd.hyperSqrt")
       else
@@ -469,8 +531,12 @@ struct
       val () = ensurePlainDimensionless ("UnitAutograd.hyperLn", Unit.dimension (#primalUnit h))
       val s = linearScaleFactor ("UnitAutograd.hyperLn", #primalUnit h, Unit.dimensionless)
       val h1 = if Real.== (s, 1.0) then #hyper h else Dual.hyperScale (s, #hyper h)
+      val p = Dual.hyperPrimal h1
     in
-      if Dual.hyperPrimal h1 <= 0.0 then
+      if not (Real.isFinite p) then
+        UnitError.fail (UnitError.Overflow,
+          "UnitAutograd.hyperLn received non-finite operand")
+      else if p <= 0.0 then
         UnitError.fail (UnitError.InvalidArgument,
           "UnitAutograd.hyperLn requires strictly positive operand")
       else
@@ -487,6 +553,8 @@ struct
     let
       val ux = Quantity.unit x
       val uy = Quantity.unit y
+      val () = ensureLinearUnit ("UnitAutograd.hyperDiff2", ux)
+      val () = ensureLinearUnit ("UnitAutograd.hyperDiff2", uy)
       val hx : hyper_qty = {
         hyper = Dual.hyperMake {primal = Quantity.value x, d1 = 1.0, d2 = 0.0, d12 = 0.0},
         primalUnit = ux,

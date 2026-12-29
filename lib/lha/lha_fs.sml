@@ -77,7 +77,9 @@ struct
 
   fun extractToDir (opts : extract_options) {archive : Lha.archive, destDir : string} : extract_report =
     let
-      val rootReal = ArchiveFs.ensureDestRoot destDir
+      val rootReal =
+        ArchiveFs.ensureDestRoot destDir
+        handle ex => fail (Lha.IoError, NONE, exnMessage ex)
       val lims = #limits (#readOptions opts)
       val filesExtracted = ref 0
       val dirsCreated = ref 0
@@ -159,6 +161,19 @@ struct
                   if null segs then ()
                   else
                     let
+                      val () =
+                        (ArchiveLimits.checkEntrySize {
+                           maxEntryUncompressed = #maxEntryUncompressed lims,
+                           size = #uncompressedSize e,
+                           onExceeded = fn _ => fail (Lha.OutputLimitExceeded, SOME nm, "LHA entry exceeds maxEntryUncompressed")
+                         };
+                         ArchiveLimits.checkCompressionRatio {
+                           maxRatio = #maxCompressionRatio lims,
+                           ratioMinBytes = #ratioMinBytes lims,
+                           compressed = #compressedSize e,
+                           uncompressed = #uncompressedSize e,
+                           onExceeded = fn _ => fail (Lha.RatioLimitExceeded, SOME nm, "LHA compression ratio exceeds limit")
+                         })
                       val modeOpt = if #restorePermissions opts then #unixMode e else NONE
                       val mtimeOpt = if #restoreTimestamps opts then SOME (Lha.effectiveUtcTime e) else NONE
                       val res =
@@ -183,6 +198,8 @@ struct
                           onFsError = mapFsError nm,
                           onExistingError = mapExistingError nm
                         }
+                        handle ex as Lha.LhaError _ => raise ex
+                             | ex => fail (Lha.IoError, SOME nm, exnMessage ex)
                     in
                       dirsCreated := !dirsCreated + #dirsCreated res;
                       if #extracted res then filesExtracted := !filesExtracted + 1
@@ -266,8 +283,14 @@ struct
           val w = LhaStream.newWriter wopts sink
           val () =
             List.app (fn (archName, diskPath) =>
-              if OS.FileSys.isLink diskPath andalso #symlinks opts = PackStoreLink then
-                LhaStream.addSymlink w {name = archName, target = OS.FileSys.readLink diskPath, mtime = NONE}
+              if (OS.FileSys.isLink diskPath handle OS.SysErr _ => false) then
+                (case #symlinks opts of
+                   PackSkip => ()
+                 | PackStoreLink =>
+                     LhaStream.addSymlink w {name = archName, target = OS.FileSys.readLink diskPath, mtime = NONE}
+                 | PackFollow =>
+                     if OS.FileSys.isDir diskPath then LhaStream.addDirectory w archName
+                     else streamDiskFile (w, archName, diskPath))
               else if OS.FileSys.isDir diskPath then
                 LhaStream.addDirectory w archName
               else

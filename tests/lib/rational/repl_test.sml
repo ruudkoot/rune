@@ -28,8 +28,30 @@ struct
         #showUnitDen (RationalRepl.getPrintOptions ())
         andalso #maxDigits (RationalRepl.getPrintOptions ()) = 16);
       Expect.eq (fn s => s) ("int-unit-den", "42/1", fn () => render (RationalRepl.prettyRational 10 () rInt));
-      Expect.that ("big-truncated",
-        String.isSubstring "..." (render (RationalRepl.prettyRational 10 () big)));
+      Expect.eq (fn s => s) ("big-truncated-16", "100000...0000/7",
+        fn () => render (RationalRepl.prettyRational 10 () big));
+      let
+        val r11 = Option.valOf (Rational.fromString "12345678901")
+      in
+        RationalRepl.setPrintOptions {maxDigits = 10, showUnitDen = false};
+        Expect.eq (fn s => s) ("cap-10-on-11", "123...901",
+          fn () => render (RationalRepl.prettyRational 10 () r11));
+        RationalRepl.setPrintOptions {maxDigits = 5, showUnitDen = false};
+        Expect.eq (fn s => s) ("cap-5-on-big", "1...7",
+          fn () => render (RationalRepl.prettyRational 10 () big));
+        RationalRepl.setPrintOptions {maxDigits = 4, showUnitDen = false};
+        Expect.eq (fn s => s) ("cap-4-on-big", "1...",
+          fn () => render (RationalRepl.prettyRational 10 () big));
+        RationalRepl.setPrintOptions {maxDigits = 3, showUnitDen = false};
+        Expect.eq (fn s => s) ("cap-3-on-big", "...",
+          fn () => render (RationalRepl.prettyRational 10 () big));
+        RationalRepl.setPrintOptions {maxDigits = 2, showUnitDen = false};
+        Expect.eq (fn s => s) ("cap-2-on-big", "..",
+          fn () => render (RationalRepl.prettyRational 10 () big));
+        RationalRepl.setPrintOptions {maxDigits = 1, showUnitDen = false};
+        Expect.eq (fn s => s) ("cap-1-on-big", ".",
+          fn () => render (RationalRepl.prettyRational 10 () big))
+      end;
       RationalRepl.installPrinters ();
       RationalRepl.setPrintOptions saved
     end

@@ -27,6 +27,7 @@ struct
 
   withtype 'val_t table_cell = {
     origin : origin ref,
+    depth : int,
     entries : (string * 'val_t node) list ref,
     index : 'val_t node StringMap.map ref
   }
@@ -50,8 +51,17 @@ struct
       context = NONE
     }
 
-  fun newTable (orig : origin) : 'a table_cell =
-    {origin = ref orig, entries = ref [], index = ref StringMap.empty}
+  fun newTable (orig : origin, depth : int) : 'a table_cell =
+    {origin = ref orig, depth = depth, entries = ref [], index = ref StringMap.empty}
+
+  fun checkDepth (b : 'a builder, sp : TomlPos.span, d : int) : unit =
+    case #maxDepth (#limits b) of
+      SOME m =>
+        if d > m then err (sp, TomlPos.Limit, "L007", "nesting depth exceeds maxDepth limit")
+        else ()
+    | NONE => ()
+
+  fun currentDepth (b : 'a builder) : int = #depth (!(#curTable b))
 
   fun checkTableLimit (b : 'a builder, sp : TomlPos.span) : unit =
     let
@@ -87,7 +97,7 @@ struct
 
   fun create (lim : TomlConfig.limits) : 'a builder =
     let
-      val r = newTable RootScope
+      val r = newTable (RootScope, 0)
     in
       {
         root = r,
@@ -115,9 +125,11 @@ struct
         (case lookupCell (tbl, k) of
            NONE =>
              let
+               val nextDepth = #depth tbl + 1
+               val () = checkDepth (b, sp, nextDepth)
                val () = checkKeyLimit (b, sp)
                val () = checkTableLimit (b, sp)
-               val sub = newTable ImplicitSuper
+               val sub = newTable (ImplicitSuper, nextDepth)
              in
                insertCell (tbl, k, TableNode sub);
                navigateHeaderPrefix (b, sp, sub, rest)
@@ -147,9 +159,11 @@ struct
       case lookupCell (parent, last) of
         NONE =>
           let
+            val nextDepth = #depth parent + 1
+            val () = checkDepth (b, sp, nextDepth)
             val () = checkKeyLimit (b, sp)
             val () = checkTableLimit (b, sp)
-            val sub = newTable (ExplicitHeader sc)
+            val sub = newTable (ExplicitHeader sc, nextDepth)
           in
             insertCell (parent, last, TableNode sub);
             #curTable b := sub;
@@ -182,9 +196,11 @@ struct
       case lookupCell (parent, last) of
         NONE =>
           let
+            val nextDepth = #depth parent + 1
+            val () = checkDepth (b, sp, nextDepth)
             val () = checkKeyLimit (b, sp)
             val () = checkTableLimit (b, sp)
-            val elem = newTable (ExplicitHeader sc)
+            val elem = newTable (ExplicitHeader sc, nextDepth)
           in
             insertCell (parent, last, ArrayOfTables (ref [elem]));
             #curTable b := elem;
@@ -192,8 +208,10 @@ struct
           end
       | SOME (ArrayOfTables elemsRef) =>
           let
+            val nextDepth = #depth parent + 1
+            val () = checkDepth (b, sp, nextDepth)
             val () = checkTableLimit (b, sp)
-            val elem = newTable (ExplicitHeader sc)
+            val elem = newTable (ExplicitHeader sc, nextDepth)
           in
             elemsRef := elem :: !elemsRef;
             #curTable b := elem;
@@ -219,9 +237,11 @@ struct
         (case lookupCell (tbl, k) of
            NONE =>
              let
+               val nextDepth = #depth tbl + 1
+               val () = checkDepth (b, sp, nextDepth)
                val () = checkKeyLimit (b, sp)
                val () = checkTableLimit (b, sp)
-               val sub = newTable (DottedInScope scopeId)
+               val sub = newTable (DottedInScope scopeId, nextDepth)
              in
                insertCell (tbl, k, TableNode sub);
                navigateDottedPrefix (b, sp, sub, scopeId, rest)
@@ -273,11 +293,12 @@ struct
       List.app (fn (_, nd) => freezeNode nd) (!(#entries tbl))
     end
 
-  fun newInlineTable (b : 'a builder, sp : TomlPos.span) : ('a table_cell * int) =
+  fun newInlineTable (b : 'a builder, sp : TomlPos.span, depth : int) : ('a table_cell * int) =
     let
+      val () = checkDepth (b, sp, depth)
       val () = checkTableLimit (b, sp)
       val sc = freshScope b
-      val tbl = newTable (DottedInScope sc)
+      val tbl = newTable (DottedInScope sc, depth)
     in
       (tbl, sc)
     end

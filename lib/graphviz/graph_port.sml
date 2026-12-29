@@ -114,18 +114,29 @@ struct
     | PortWest => G.vec (~1.0, 0.0)
     | PortFree => G.zeroVec
 
-  fun normBox (b : G.box) : G.box = {
-    minX = Real.min (#minX b, #maxX b),
-    minY = Real.min (#minY b, #maxY b),
-    maxX = Real.max (#minX b, #maxX b),
-    maxY = Real.max (#minY b, #maxY b)
-  }
+  fun finiteOr (def : real, x : real) : real =
+    if Real.isFinite x then x else def
+
+  fun normBox (b : G.box) : G.box =
+    let
+      val ax = finiteOr (0.0, #minX b)
+      val bx = finiteOr (0.0, #maxX b)
+      val ay = finiteOr (0.0, #minY b)
+      val by = finiteOr (0.0, #maxY b)
+    in
+      {
+        minX = Real.min (ax, bx),
+        minY = Real.min (ay, by),
+        maxX = Real.max (ax, bx),
+        maxY = Real.max (ay, by)
+      }
+    end
 
   fun resolveCompassBox (rawBox : G.box, c : compass) : G.point =
     let
       val b = normBox rawBox
-      val cx = 0.5 * (#minX b + #maxX b)
-      val cy = 0.5 * (#minY b + #maxY b)
+      val cx = 0.5 * #minX b + 0.5 * #maxX b
+      val cy = 0.5 * #minY b + 0.5 * #maxY b
     in
       case c of
         CompassN => G.pt (cx, #minY b)
@@ -161,9 +172,6 @@ struct
     else if r < 0.0 then 0.0
     else if r > 1.0 then 1.0
     else r
-
-  fun finiteOr (def : real, x : real) : real =
-    if Real.isFinite x then x else def
 
   fun borderPointForSide (b : G.box, side : port_side, ratio : real) : G.point =
     let
@@ -207,7 +215,7 @@ struct
       val b = normBox rawBox
     in
       case #localOffset spec of
-        SOME v => resolvePortBox (b, spec)
+        SOME _ => resolvePortBox (b, spec)
       | NONE =>
           if #side spec = PortFree then G.boxCenter b
           else
@@ -221,27 +229,25 @@ struct
               val margin = 10.0 + Real.max (w, h)
               val probeOrigin = G.addVec (pBox, G.scaleVec (margin, nrm))
               val inwardDir = G.negVec nrm
+              fun centerFallback () =
+                let
+                  val ctr = G.boxCenter b
+                  val d = G.subPt (pBox, ctr)
+                  val m = Real.max (Real.abs (#dx d), Real.abs (#dy d))
+                in
+                  if Real.isFinite m andalso m > 1.0e~9 then
+                    getOpt (GraphShape.clipRay {shape = shape, box = b, origin = ctr, dir = d}, pBox)
+                  else pBox
+                end
               val shapePt =
-                case GraphShape.clipRay {shape = shape, box = b, origin = probeOrigin, dir = inwardDir} of
-                  SOME p =>
-                    (* Only accept inward hit if it falls within box span; fallback to center ray otherwise. *)
-                    if G.containsPoint (G.padBox 1.0 b, p) then p
-                    else
-                      let val ctr = G.boxCenter b
-                          val d = G.subPt (pBox, ctr)
-                      in
-                        if G.norm d > 1.0e~9 then
-                          getOpt (GraphShape.clipRay {shape = shape, box = b, origin = ctr, dir = d}, pBox)
-                        else pBox
-                      end
-                | NONE =>
-                    let val ctr = G.boxCenter b
-                        val d = G.subPt (pBox, ctr)
-                    in
-                      if G.norm d > 1.0e~9 then
-                        getOpt (GraphShape.clipRay {shape = shape, box = b, origin = ctr, dir = d}, pBox)
-                      else pBox
-                    end
+                if G.isFinitePoint probeOrigin then
+                  (case GraphShape.clipRay {shape = shape, box = b, origin = probeOrigin, dir = inwardDir} of
+                     SOME p =>
+                       (* Only accept inward hit if it falls within box span; fallback to center ray otherwise. *)
+                       if G.containsPoint (G.padBox 1.0 b, p) then p
+                       else centerFallback ()
+                   | NONE => centerFallback ())
+                else centerFallback ()
             in
               G.addVec (shapePt, G.scaleVec (off, nrm))
             end
@@ -249,7 +255,9 @@ struct
 
   fun assignSideSpecs (side : port_side, specs : port_spec list) : port_spec list =
     let
-      val indexed = List.tabulate (List.length specs, fn i => (i, List.nth (specs, i)))
+      fun indexList (_, [], acc) = List.rev acc
+        | indexList (i, sp :: rest, acc) = indexList (i + 1, rest, (i, sp) :: acc)
+      val indexed = indexList (0, specs, [])
       val sorted = ListSort.sort (fn ((i1, s1 : port_spec), (i2, s2 : port_spec)) =>
         case Int.compare (#order s1, #order s2) of
           EQUAL =>
@@ -258,25 +266,27 @@ struct
              | ord => ord)
         | ord => ord) indexed
       val n = List.length sorted
+      fun build (_, [], acc) = List.rev acc
+        | build (i, (_, sp : port_spec) :: rest, acc) =
+            let
+              val ratioVal =
+                case #ratio sp of
+                  SOME r => r
+                | NONE => Real.fromInt (i + 1) / Real.fromInt (n + 1)
+              val sp' : port_spec = {
+                id = #id sp,
+                side = if #side sp = PortFree then side else #side sp,
+                order = #order sp,
+                ratio = SOME ratioVal,
+                borderOffsetPt = #borderOffsetPt sp,
+                localOffset = #localOffset sp,
+                size = #size sp
+              }
+            in
+              build (i + 1, rest, sp' :: acc)
+            end
     in
-      List.tabulate (n, fn i =>
-        let
-          val (_, sp) = List.nth (sorted, i)
-          val ratioVal =
-            case #ratio sp of
-              SOME r => r
-            | NONE => Real.fromInt (i + 1) / Real.fromInt (n + 1)
-        in
-          {
-            id = #id sp,
-            side = if #side sp = PortFree then side else #side sp,
-            order = #order sp,
-            ratio = SOME ratioVal,
-            borderOffsetPt = #borderOffsetPt sp,
-            localOffset = #localOffset sp,
-            size = #size sp
-          }
-        end)
+      build (0, sorted, [])
     end
 
   fun distributeSidePorts (box : G.box, side : port_side, specs : port_spec list)

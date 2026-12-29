@@ -17,44 +17,71 @@ struct
 
   val fail = PkiAsn1.fail
 
+  fun isSeqTag (tag : Asn1Tag.tag) =
+    #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16
+
+  fun isOidTag (tag : Asn1Tag.tag) =
+    #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 6
+
   fun parseDerWith (policy, lim) der =
     let
+      val () =
+        if Word8Vector.length der > #maxCertBytes lim then
+          fail (PkiConfig.SecurityLimitExceeded, "PKI-CSR-SIZE", "CSR exceeds maxCertBytes")
+        else ()
       val cfg = PkiConfig.asn1ConfigFor (policy, lim)
       val doc = Asn1Doc.parseBytes cfg der
         handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CSR-DER", message)
       val (criTlv, algTlv, sigTlv) =
         case Asn1Doc.toTlv doc of
-          Asn1.TlvConstructed {children = [c0, c1, c2], ...} => (c0, c1, c2)
+          Asn1.TlvConstructed {tag, children = [c0, c1, c2]} =>
+            if isSeqTag tag then (c0, c1, c2)
+            else fail (PkiConfig.MalformedDer, "PKI-CSR", "CertificationRequest must be SEQUENCE")
         | _ => fail (PkiConfig.MalformedDer, "PKI-CSR", "CertificationRequest must be SEQUENCE of 3 items")
       val criDer = Option.getOpt (Asn1Doc.rawSlice (doc, Asn1Path.fromSegments [Asn1Path.Index 0]), Asn1.encodeTlvDer criTlv)
       val sigAlg = PkiAlg.parseSigAlgId policy algTlv
       val sigBytes =
         case sigTlv of
           Asn1.TlvPrimitive {tag, bytes} =>
-            if #number tag = IntInf.fromInt 3 andalso Word8Vector.length bytes >= 1 andalso Word8Vector.sub (bytes, 0) = 0w0 then
+            if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 3
+               andalso Word8Vector.length bytes >= 1 andalso Word8Vector.sub (bytes, 0) = 0w0 then
               Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 1, NONE))
             else fail (PkiConfig.MalformedDer, "PKI-CSR-SIG", "malformed CSR signature BIT STRING")
         | _ => fail (PkiConfig.MalformedDer, "PKI-CSR-SIG", "expected primitive BIT STRING")
       val (ver, subj, pub, reqExts) =
         case criTlv of
-          Asn1.TlvConstructed {children = vTlv :: sTlv :: spkiTlv :: attrOpt, ...} =>
+          Asn1.TlvConstructed {tag, children = vTlv :: sTlv :: spkiTlv :: attrOpt} =>
+            if not (isSeqTag tag) then fail (PkiConfig.MalformedDer, "PKI-CSR-CRI", "CertificationRequestInfo must be SEQUENCE")
+            else
             let
-              val v = case Asn1.fromTlv cfg vTlv of Asn1.Integer x => IntInf.toInt x | _ => fail (PkiConfig.MalformedDer, "PKI-CSR-VER", "bad version")
+              val v =
+                case (Asn1.fromTlv cfg vTlv
+                      handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedDer, "PKI-CSR-VER", message)) of
+                  Asn1.Integer x => PkiAsn1.intInfToIntBounded (PkiConfig.MalformedDer, "PKI-CSR-VER", "PKCS#10 CSR version must be 0", 0, 0, x)
+                | _ => fail (PkiConfig.MalformedDer, "PKI-CSR-VER", "bad version")
               val subj = PkiName.parseTlv (sTlv, Asn1Doc.rawSlice (doc, Asn1Path.fromSegments [Asn1Path.Index 0, Asn1Path.Index 1]))
               val pub = PkiKey.parseSpkiTlv lim spkiTlv
               val exts =
                 case attrOpt of
-                  [Asn1.TlvConstructed {tag = at, children = attrs}] =>
+                  [] => []
+                | [Asn1.TlvConstructed {tag = at, children = attrs}] =>
                     if #tagClass at = Asn1Tag.Context andalso #number at = IntInf.fromInt 0 then
-                      List.concat (List.mapPartial (fn a =>
-                        case a of
-                          Asn1.TlvConstructed {children = [Asn1.TlvPrimitive {bytes = ob, ...}, Asn1.TlvConstructed {children = extsSeq :: _, ...}], ...} =>
-                            if Asn1Oid.decodeContent ob = PkiOid.attrExtensionRequest then
-                              SOME (X509Ext.parseExtensions {maxExtensions = #maxExtensions lim} extsSeq)
-                            else NONE
-                        | _ => NONE) attrs)
-                    else []
-                | _ => []
+                      let
+                        val foundExtReq = ref false
+                        val all = List.concat (List.mapPartial (fn a =>
+                          case a of
+                            Asn1.TlvConstructed {tag = sqt, children = [Asn1.TlvPrimitive {tag = ot, bytes = ob}, Asn1.TlvConstructed {tag = st, children = extsSeq :: _}]} =>
+                              if isSeqTag sqt andalso isOidTag ot andalso #tagClass st = Asn1Tag.Universal andalso #number st = IntInf.fromInt 17 then
+                                if PkiAsn1.decodeOid ("PKI-CSR-ATTR", ob) = PkiOid.attrExtensionRequest then
+                                  if !foundExtReq then
+                                    fail (PkiConfig.MalformedDer, "PKI-CSR-EXT-DUP", "duplicate extensionRequest attribute in CSR")
+                                  else (foundExtReq := true; SOME (X509Ext.parseExtensions {maxExtensions = #maxExtensions lim} extsSeq))
+                                else NONE
+                              else fail (PkiConfig.MalformedDer, "PKI-CSR-ATTR", "malformed CSR attribute")
+                          | _ => fail (PkiConfig.MalformedDer, "PKI-CSR-ATTR", "malformed CSR attribute")) attrs)
+                      in all end
+                    else fail (PkiConfig.MalformedDer, "PKI-CSR-ATTR", "expected [0] attributes in CertificationRequestInfo")
+                | _ => fail (PkiConfig.MalformedDer, "PKI-CSR-CRI", "unexpected trailing fields in CertificationRequestInfo")
             in (v, subj, pub, exts) end
         | _ => fail (PkiConfig.MalformedDer, "PKI-CSR-CRI", "malformed CertificationRequestInfo")
     in
@@ -65,7 +92,10 @@ struct
   fun parseDer der = parseDerWith (PkiConfig.StrictDer, PkiConfig.defaultLimits) der
 
   fun parsePem pem =
-    let val blk = Asn1.parsePem pem handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-CSR-PEM", message)
+    let
+      val pemCfg = Asn1Config.withPemMode Asn1Config.PemLenient (PkiConfig.asn1ConfigFor (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits))
+      val blk = Asn1.parsePemWith pemCfg pem
+        handle Asn1Pos.Asn1Error {message, ...} => fail (PkiConfig.MalformedPem, "PKI-CSR-PEM", message)
     in
       if #label blk = "CERTIFICATE REQUEST" orelse #label blk = "NEW CERTIFICATE REQUEST" then parseDer (#bytes blk)
       else fail (PkiConfig.MalformedPem, "PKI-CSR-PEM", "unexpected CSR PEM label '" ^ #label blk ^ "'")

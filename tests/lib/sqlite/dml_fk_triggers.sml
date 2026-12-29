@@ -410,6 +410,125 @@ struct
       ()
     end
 
+  fun testAuditSliceCRegressions () =
+    Sqlite.withMemory (fn db =>
+      let
+        val () = Sqlite.exec (db, "PRAGMA foreign_keys = ON")
+
+        (* 1. Self-referencing FK: invalid (2, 99) NOT masked by self-ref (3, 3) *)
+        val () = Sqlite.exec (db, "CREATE TABLE self_p(id INT PRIMARY KEY, pid INT REFERENCES self_p(id))")
+        val _ = expectSqliteFail ("self-ref FK rejects (2,99) even when followed by (3,3)", fn () =>
+          Sqlite.exec (db, "INSERT INTO self_p VALUES (2, 99), (3, 3)"))
+        val () = Sqlite.exec (db, "INSERT INTO self_p VALUES (2, 3), (3, 3)")
+        val () = check ("forward self-ref (2,3),(3,3) accepted",
+          rowsText (Sqlite.query (db, "SELECT id, pid FROM self_p ORDER BY id", [])) = "2|3;3|3")
+
+        (* 2. Deferred self-referencing FK UPDATE + reinsert old parent key *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE def_p(id INT PRIMARY KEY, pid INT REFERENCES def_p(id) DEFERRABLE INITIALLY DEFERRED)")
+        val () = Sqlite.exec (db,
+          "BEGIN; INSERT INTO def_p VALUES (2, 2); UPDATE def_p SET id = 3 WHERE id = 2; " ^
+          "INSERT INTO def_p VALUES (2, NULL); COMMIT;")
+        val () = check ("deferred self-ref UPDATE then reinsert commits cleanly",
+          rowsText (Sqlite.query (db, "SELECT id, pid FROM def_p ORDER BY id", [])) = "2|NULL;3|2")
+
+        (* 3. ON DELETE CASCADE fires child triggers and honors BEFORE DELETE RAISE(IGNORE) *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE c_log(msg TEXT); " ^
+          "CREATE TABLE par(id INT PRIMARY KEY); " ^
+          "CREATE TABLE ch(id INT PRIMARY KEY, pid INT REFERENCES par(id) ON DELETE CASCADE); " ^
+          "CREATE TRIGGER ch_ad AFTER DELETE ON ch BEGIN INSERT INTO c_log VALUES ('del:' || OLD.id); END;")
+        val () = Sqlite.exec (db, "INSERT INTO par VALUES (1), (2); INSERT INTO ch VALUES (10, 1), (20, 2), (21, 2);")
+        val () = Sqlite.exec (db, "DELETE FROM par WHERE id = 1")
+        val () = check ("ON DELETE CASCADE fired child AFTER DELETE trigger",
+          rowsText (Sqlite.query (db, "SELECT msg FROM c_log", [])) = "del:10")
+
+        val () = Sqlite.exec (db,
+          "CREATE TRIGGER ch_bd BEFORE DELETE ON ch WHEN OLD.id = 21 BEGIN SELECT RAISE(IGNORE); END;")
+        val _ = expectSqliteFail ("ON DELETE CASCADE fails FK when child BEFORE DELETE raises IGNORE", fn () =>
+          Sqlite.exec (db, "DELETE FROM par WHERE id = 2"))
+        val () = check ("parent row 2 and children preserved after rolled-back cascade",
+          rowsText (Sqlite.query (db, "SELECT id FROM par", [])) = "2" andalso
+          rowsText (Sqlite.query (db, "SELECT id FROM ch ORDER BY id", [])) = "20;21")
+
+        (* 4. BEFORE INSERT sees affinitized values, IPK = -1, and computed generated columns *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE bi_log(rid INT, id INT, x INT, tx TEXT, g INT); " ^
+          "CREATE TABLE bi_t(id INTEGER PRIMARY KEY, x INT, g INT GENERATED ALWAYS AS (id * 2) STORED); " ^
+          "CREATE TRIGGER bi_tr BEFORE INSERT ON bi_t BEGIN " ^
+          "  INSERT INTO bi_log VALUES (NEW.rowid, NEW.id, NEW.x, typeof(NEW.x), NEW.g); " ^
+          "END;")
+        val () = Sqlite.exec (db, "INSERT INTO bi_t(x) VALUES ('42')")
+        val () = check ("BEFORE INSERT sees affinitized NEW.x, NEW.id=-1, NEW.g=-2",
+          rowsText (Sqlite.query (db, "SELECT rid, id, x, tx, g FROM bi_log", [])) = "-1|-1|42|integer|-2")
+        val () = check ("inserted row has real IPK=1 and g=2",
+          rowsText (Sqlite.query (db, "SELECT id, x, g FROM bi_t", [])) = "1|42|2")
+
+        (* 5. STRICT rejects invalid value BEFORE BEFORE INSERT fires *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE st_log(v INT); " ^
+          "CREATE TABLE st_t(a INT) STRICT; " ^
+          "CREATE TRIGGER st_bi BEFORE INSERT ON st_t BEGIN INSERT INTO st_log VALUES (1); SELECT RAISE(IGNORE); END;")
+        val _ = expectSqliteFail ("STRICT table fails INSERT OR IGNORE on bad type", fn () =>
+          Sqlite.exec (db, "INSERT OR IGNORE INTO st_t VALUES ('bad')"))
+        val () = check ("BEFORE INSERT did not run on STRICT type failure",
+          rowsText (Sqlite.query (db, "SELECT v FROM st_log", [])) = "")
+
+        (* 6. INSERT OR REPLACE NOT NULL default recomputes generated columns *)
+        val () = Sqlite.exec (db,
+          "CREATE TABLE rep_g(a INT NOT NULL DEFAULT 5, g INT GENERATED ALWAYS AS (a * 10) STORED)")
+        val () = Sqlite.exec (db, "INSERT OR REPLACE INTO rep_g(a) VALUES (NULL)")
+        val () = check ("INSERT OR REPLACE default recomputes generated column",
+          rowsText (Sqlite.query (db, "SELECT a, g FROM rep_g", [])) = "5|50")
+
+        (* 7. Targetless ON CONFLICT DO UPDATE + excluded.rowid + partial index WHERE match *)
+        val () = Sqlite.exec (db, "CREATE TABLE ups_t(a INT UNIQUE, b TEXT)")
+        val () = Sqlite.exec (db, "INSERT INTO ups_t(rowid, a, b) VALUES (10, 1, 'old')")
+        val () = Sqlite.exec (db,
+          "INSERT INTO ups_t(rowid, a, b) VALUES (20, 1, 'new') " ^
+          "ON CONFLICT DO UPDATE SET b = ups_t.rowid || ',' || excluded.rowid")
+        val () = check ("targetless ON CONFLICT DO UPDATE and excluded.rowid",
+          rowsText (Sqlite.query (db, "SELECT rowid, a, b FROM ups_t", [])) = "10|1|10,20")
+
+        val () = Sqlite.exec (db,
+          "CREATE TABLE p_ups(a INT, b INT); " ^
+          "CREATE UNIQUE INDEX u_p_ups ON p_ups(a) WHERE b > 0; " ^
+          "INSERT INTO p_ups VALUES (1, 5);")
+        val _ = expectSqliteFail ("UPSERT rejects mismatched partial index WHERE", fn () =>
+          Sqlite.exec (db, "INSERT INTO p_ups VALUES (1, 10) ON CONFLICT(a) WHERE b < 0 DO NOTHING"))
+        val () = Sqlite.exec (db, "INSERT INTO p_ups VALUES (1, 10) ON CONFLICT(a) WHERE b > 0 DO UPDATE SET b = 99")
+        val () = check ("UPSERT matched partial index WHERE updated row",
+          rowsText (Sqlite.query (db, "SELECT a, b FROM p_ups", [])) = "1|99")
+
+        (* 8. SAVEPOINT followed by BEGIN rejected *)
+        val () = Sqlite.exec (db, "SAVEPOINT sp_outer")
+        val _ = expectSqliteFail ("BEGIN inside SAVEPOINT rejected", fn () =>
+          Sqlite.exec (db, "BEGIN"))
+        val () = Sqlite.exec (db, "RELEASE sp_outer")
+
+        (* 9. Bulk UPDATE (O(1) seenRowids) and WITHOUT ROWID NOCASE PK UPDATE *)
+        val () = Sqlite.exec (db, "CREATE TABLE bulk_u(id INTEGER PRIMARY KEY, v INT)")
+        val () = Sqlite.exec (db,
+          "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 300) " ^
+          "INSERT INTO bulk_u SELECT x, x FROM c")
+        val () = Sqlite.exec (db, "UPDATE bulk_u SET v = v + 1")
+        val () = check ("bulk UPDATE updated all 300 rows",
+          rowsText (Sqlite.query (db, "SELECT COUNT(*), SUM(v) FROM bulk_u", [])) = "300|45450")
+
+        val () = Sqlite.exec (db,
+          "CREATE TABLE wr_u(k TEXT COLLATE NOCASE PRIMARY KEY, v INT) WITHOUT ROWID; " ^
+          "INSERT INTO wr_u VALUES ('Alpha', 1), ('Beta', 2); " ^
+          "CREATE TABLE wr_src(k TEXT, d INT); " ^
+          "INSERT INTO wr_src VALUES ('alpha', 10), ('ALPHA', 20);")
+        val () = Sqlite.exec (db,
+          "UPDATE wr_u SET v = wr_u.v + s.d FROM wr_src s WHERE wr_u.k = s.k")
+        val wrOut = rowsText (Sqlite.query (db, "SELECT k, v FROM wr_u ORDER BY k", []))
+        val () = check ("WITHOUT ROWID NOCASE UPDATE FROM updates target once",
+          wrOut = "Alpha|11;Beta|2" orelse wrOut = "Alpha|21;Beta|2")
+      in
+        ()
+      end)
+
   val tests =
     Test.describe "sqlite-dml-fk-triggers"
       [Test.it "dml-and-pragma-ast-contracts" testDmlAndPragmaAstContracts,
@@ -418,7 +537,8 @@ struct
        Test.it "e2e-insert-upsert-update-delete-returning" testInsertUpsertUpdateDeleteReturning,
        Test.it "e2e-foreign-keys-deferred-and-check" testForeignKeysDeferredAndCheck,
        Test.it "e2e-triggers-raise-and-instead-of" testTriggersRaiseAndInsteadOf,
-       Test.it "e2e-attach-multidb-and-pragmas" testAttachMultiDbAndPragmas]
+       Test.it "e2e-attach-multidb-and-pragmas" testAttachMultiDbAndPragmas,
+       Test.it "audit-slice-c-regressions" testAuditSliceCRegressions]
 end
 
 structure SqliteDmlFkTriggersMain =

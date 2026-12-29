@@ -1,6 +1,8 @@
 (* Safe-by-default random-access LHA / LHarc / LArc / PMarc archive reader,
-   validator, inspector, and one-shot creator (Levels 0-3, all standard and
-   classic codecs, Shift_JIS-safe filenames, SFX stubs, 64-bit sizes).
+   validator, inspector, and creator.
+
+   Supports Header Levels 0-3, standard and classic compression codecs,
+   Shift_JIS-safe filenames, SFX stubs, and 64-bit sizes.
 
    Area: Compression and archives *)
 signature LHA =

@@ -21,7 +21,7 @@ use `lib/gis/network/io` (`GeoNetworkIo` and `GeoMapMatchIo`).
 
 | Signature |  |
 | --- | --- |
-| [`GEO_ISOCHRONE`](sig/GEO_ISOCHRONE.md) | Travel-time and travel-distance reachability isochrone polygon extraction via bounded Dijkstra, edge interpolation, and concave-hull buffering for `lib/gis/network`. |
+| [`GEO_ISOCHRONE`](sig/GEO_ISOCHRONE.md) | Travel-time and distance isochrone polygon extraction via bounded Dijkstra, edge interpolation, and concave-hull buffering for `lib/gis/network`. |
 | [`GEO_MAP_MATCH`](sig/GEO_MAP_MATCH.md) | Newson &amp; Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching for noisy coordinate sequences over [`GeoNetwork`](str/GeoNetwork.md) for `lib/gis/network`. |
 | [`GEO_NETWORK`](sig/GEO_NETWORK.md) | Topological road and waterway network builder backed by `GraphCsr`, `GeoIndex`, and turn-restriction tables for `lib/gis/network`. |
 | [`GEO_ROUTE`](sig/GEO_ROUTE.md) | Geodesic A\*, Dijkstra, edge-expanded turn-restricted routing, turn-by-turn maneuvers, and OD travel-time matrices for `lib/gis/network`. |

@@ -121,7 +121,15 @@ struct
       check ("trained Punkt does not split at Zzz. Alpha but splits at left. The",
         Vector.length spTrained = 2
         andalso S.slice ("Zzz. Alpha left. The room was quiet.", Vector.sub (spTrained, 0)) = "Zzz. Alpha left."
-        andalso S.slice ("Zzz. Alpha left. The room was quiet.", Vector.sub (spTrained, 1)) = "The room was quiet.")
+        andalso S.slice ("Zzz. Alpha left. The room was quiet.", Vector.sub (spTrained, 1)) = "The room was quiet.");
+      check ("Punkt handles long ellipsis dot run in linear time",
+        let
+          val dots = CharVector.tabulate (4000, fn _ => #".")
+          val text = "Wait" ^ dots ^ " Next sentence."
+          val sents = Seg.punktSentences Seg.defaultPunktEnglish text
+        in
+          Vector.length sents >= 1
+        end)
     end
 
   fun testStopwords () =
@@ -254,6 +262,13 @@ struct
         approxEq 1e~9 (#2 (List.nth (row1NoNorm, 0)), Math.ln 3.0 + 1.0));
       check ("TF-IDF OOV document yields empty CSR row",
         List.null (St.csrRow (csrOov, 0)));
+      check ("buildVocab handles maxDf = posInf and huge maxDf without Overflow",
+        let
+          val vInf = St.buildVocab {minDf = 1, maxDf = Real.posInf, maxFeatures = NONE} docs
+          val vBig = St.buildVocab {minDf = 1, maxDf = 1.0e20, maxFeatures = NONE} docs
+        in
+          St.vocabSize vInf = St.vocabSize vAll andalso St.vocabSize vBig = St.vocabSize vAll
+        end);
       raises ("buildVocab rejects minDf < 1", isErr E.Format, fn () =>
         St.buildVocab {minDf = 0, maxDf = 1.0, maxFeatures = NONE} docs)
     end
@@ -290,7 +305,11 @@ struct
           andalso List.length topPlus = 2
         end);
       raises ("buildBm25 rejects b > 1.0", isErr E.Format, fn () =>
-        St.buildBm25 {variant = St.Okapi, k1 = 1.5, b = 1.5, delta = 1.0} docs)
+        St.buildBm25 {variant = St.Okapi, k1 = 1.5, b = 1.5, delta = 1.0} docs);
+      raises ("buildBm25 rejects posInf k1", isErr E.Format, fn () =>
+        St.buildBm25 {variant = St.Okapi, k1 = Real.posInf, b = 0.75, delta = 1.0} docs);
+      raises ("buildBm25 rejects posInf delta", isErr E.Format, fn () =>
+        St.buildBm25 {variant = St.Bm25Plus, k1 = 1.5, b = 0.75, delta = Real.posInf} docs)
     end
 
   fun testCollocations () =
@@ -328,7 +347,9 @@ struct
           [(("a\000b", "c\000d"), sc)] => sc > 0.0
         | _ => false);
       raises ("collocationScore rejects c12 > c1", isErr E.Format, fn () =>
-        St.collocationScore St.Pmi {c12 = 15, c1 = 10, c2 = 20, n = 100})
+        St.collocationScore St.Pmi {c12 = 15, c1 = 10, c2 = 20, n = 100});
+      raises ("collocationScore rejects impossible contingency c1 + c2 - c12 > n", isErr E.Format, fn () =>
+        St.collocationScore St.LogLikelihood {c12 = 0, c1 = 8, c2 = 8, n = 10})
     end
 
   val tests =

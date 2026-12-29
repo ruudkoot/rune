@@ -483,6 +483,172 @@ struct
         = SOME (Rational.fromInt 5280))
     end
 
+  (* ---- Audit Regression Tests ---- *)
+
+  fun testAuditRegressions () =
+    let
+      val reg = UnitRegistry.default
+      val m = reqLookup (reg, "m")
+      val km = reqLookup (reg, "km")
+      val kg = reqLookup (reg, "kg")
+      val inch = reqLookup (reg, "in")
+      val ft = reqLookup (reg, "ft")
+      val s = reqLookup (reg, "s")
+      val minU = reqLookup (reg, "min")
+      val hr = reqLookup (reg, "h")
+      val degC = reqLookup (reg, "degC")
+      val dBm = reqLookup (reg, "dBm")
+      val coulomb = reqLookup (reg, "C")
+      val amp = reqLookup (reg, "A")
+
+      (* Dimension.mul kind symmetry *)
+      val jDivS = Dimension.divOp (Dimension.energy, Dimension.time)
+      val jMulInvS = Dimension.mul (Dimension.energy, Dimension.inv Dimension.time)
+      val jTimesS = Dimension.mul (Dimension.energy, Dimension.time)
+      val nmTimesS = Dimension.mul (Dimension.torque, Dimension.time)
+      val radSq = Dimension.mul (Dimension.angle, Dimension.angle)
+
+      (* Unit extreme factors *)
+      val fBig = Unit.factorMeasured (1.0e200, 1.0e198)
+      val fTwo = Unit.factorMeasured (2.0, 0.02)
+      val fProd = Unit.factorMul (fBig, fTwo)
+      val fTiny = Unit.factorMeasured (1.0e~200, 1.0e~202)
+      val fInvTiny = Unit.factorInv fTiny
+      val fPowNeg1 = Unit.factorPowRat (fTiny, Rational.fromInt (~1))
+      val fCancel =
+        Unit.factorFromPi (Rational.fromIntInf (IntInf.pow (10, 350)), Rational.fromInt (~700))
+
+      (* UnitRegistry custom long prefix, deca, Greek mu, alias hygiene *)
+      val longPref : Unit.prefix = {
+        name = "mycustompre",
+        symbol = "mycp",
+        unicodeSymbol = "mycp",
+        ucumCode = "mycp",
+        base = 10,
+        exponent = 6
+      }
+      val regLong = UnitRegistry.registerPrefix (longPref, reg)
+      val regStrict = UnitRegistry.withLimits UnitLimits.strict reg
+
+      (* UnitConvert toReducedUnit, decomposeReal, toCompactPrefix, Atomic inSystem *)
+      val redKmM = UnitConvert.toReducedUnit (Unit.mul (km, m))
+      val redKmDivM2 = UnitConvert.toReducedUnit (Unit.divOp (km, Unit.pow (m, 2)))
+      val dec12In = UnitConvert.decomposeReal {value = 12.0, src = inch, targets = [ft, inch]}
+      val dec3600S = UnitConvert.decomposeReal {value = 3600.0, src = s, targets = [hr, minU, s]}
+      val compKm = UnitConvert.toCompactPrefix {value = 1.0e300, unit = km, binary = false}
+      val compKg = UnitConvert.toCompactPrefix {value = 1.0e306, unit = kg, binary = false}
+      val cAtomic = UnitConvert.inSystem (reg, UnitRegistry.Atomic, coulomb)
+      val aAtomic = UnitConvert.inSystem (reg, UnitRegistry.Atomic, amp)
+    in
+      (* Dimension *)
+      check ("mul(energy, inv time) = divOp(energy, time)", Dimension.equal (jMulInvS, jDivS));
+      check ("J*s has KindPlain", Dimension.kind jTimesS = Dimension.KindPlain);
+      check ("J*s compatible with N*m*s", Dimension.compatible (jTimesS, nmTimesS));
+      check ("rad*rad has KindPlain", Dimension.kind radSq = Dimension.KindPlain);
+      check ("rad*rad = pow(rad, 2)", Dimension.equal (radSq, Dimension.pow (Dimension.angle, 2)));
+      check ("one * torque = torque",
+        Dimension.equal (Dimension.mul (Dimension.one, Dimension.torque), Dimension.torque));
+      check ("torque * one = torque",
+        Dimension.equal (Dimension.mul (Dimension.torque, Dimension.one), Dimension.torque));
+
+      (* Unit *)
+      Expect.raises ("prefixFactor rejects base=0", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (Unit.prefixFactor {
+          name = "b0", symbol = "b0", unicodeSymbol = "b0", ucumCode = "b0", base = 0, exponent = 3
+        }));
+      Expect.raises ("prefixFactor rejects base<0", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (Unit.prefixFactor {
+          name = "bn", symbol = "bn", unicodeSymbol = "bn", ucumCode = "bn", base = ~10, exponent = 3
+        }));
+      Expect.raises ("prefixFactor rejects huge exponent", isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (Unit.prefixFactor {
+          name = "bb", symbol = "bb", unicodeSymbol = "bb", ucumCode = "bb", base = 10, exponent = 10000
+        }));
+      Expect.raises ("prefixFactor rejects Int.minInt exponent", isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (Unit.prefixFactor {
+          name = "bm", symbol = "bm", unicodeSymbol = "bm", ucumCode = "bm",
+          base = 10, exponent = Option.getOpt (Int.minInt, ~1073741824)
+        }));
+      check ("factorMul large scale hypot",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal fProd, 2.0e200)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorStdUnc fProd, Math.sqrt 2.0 * 2.0e198));
+      check ("factorInv tiny no overflow",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal fInvTiny, 1.0e200)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorStdUnc fInvTiny, 1.0e198));
+      check ("factorPowRat tiny^-1 no overflow",
+        approxRel (1.0e~12, 0.0, Unit.factorToReal fPowNeg1, 1.0e200)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorStdUnc fPowNeg1, 1.0e198));
+      check ("factorToReal cancels 10^350 * pi^-700",
+        approxRel (1.0e~11, 0.0, Unit.factorToReal fCancel, 98.87559594595868));
+
+      (* UnitRegistry *)
+      check ("lookupWithPrefix Greek mu m",
+        case UnitRegistry.lookupWithPrefix (reg, "\206\188m") of
+          SOME u => approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor u), 1.0e~6)
+        | NONE => false);
+      check ("lookupWithPrefix decameter",
+        case UnitRegistry.lookupWithPrefix (reg, "decameter") of
+          SOME u => approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor u), 10.0)
+        | NONE => false);
+      check ("lookupWithPrefix custom >8-char prefix",
+        case UnitRegistry.lookupWithPrefix (regLong, "mycustompremeter") of
+          SOME u => approxRel (1.0e~12, 0.0, Unit.factorToReal (Unit.factor u), 1.0e6)
+        | NONE => false);
+      check ("allAliases has no shadowed C or F",
+        not (List.exists (fn (al, _) => al = "C" orelse al = "F") (UnitRegistry.allAliases reg)));
+      Expect.raises ("loadDefinitions rejects prefix=0", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitRegistry.loadDefinitions {sourceName = NONE, text = "prefix z = 0"} reg));
+      Expect.raises ("loadDefinitions huge exponent clean error", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitRegistry.loadDefinitions {
+          sourceName = NONE, text = "huge = 1e99999999999999999999 * m"
+        } reg));
+      Expect.raises ("loadDefinitions strict maxFactorBits", isUnitErr UnitError.LimitExceeded,
+        fn () => ignore (UnitRegistry.loadDefinitions {
+          sourceName = NONE, text = "big = 1e90 * 1e90 * m"
+        } regStrict));
+
+      (* UnitConvert *)
+      check ("toReducedUnit km*m dim=area scale=1000",
+        Dimension.equal (Unit.dimension (#unit redKmM), Dimension.area)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorToReal (#scale redKmM), 1000.0)
+        andalso Unit.factorToRationalOpt (Unit.factor (#unit redKmM)) = SOME Rational.one);
+      check ("toReducedUnit km/m^2 dim=L^-1 scale=1000",
+        Dimension.equal (Unit.dimension (#unit redKmDivM2), Dimension.inv Dimension.length)
+        andalso approxRel (1.0e~12, 0.0, Unit.factorToReal (#scale redKmDivM2), 1000.0)
+        andalso Unit.factorToRationalOpt (Unit.factor (#unit redKmDivM2)) = SOME Rational.one);
+      check ("decomposeReal 12 in -> 1 ft 0 in exact",
+        case dec12In of
+          [(v1, _), (v2, _)] => Real.== (v1, 1.0) andalso Real.== (v2, 0.0)
+        | _ => false);
+      check ("decomposeReal 3600 s -> 1 h 0 min 0 s exact",
+        case dec3600S of
+          [(v1, _), (v2, _), (v3, _)] =>
+            Real.== (v1, 1.0) andalso Real.== (v2, 0.0) andalso Real.== (v3, 0.0)
+        | _ => false);
+      Expect.raises ("composeReal rejects degC", isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitConvert.composeReal {parts = [(10.0, degC)], dst = degC}));
+      Expect.raises ("composeReal rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitConvert.composeReal {parts = [(10.0, dBm)], dst = dBm}));
+      Expect.raises ("composeRational rejects degC", isUnitErr UnitError.AffineScaleError,
+        fn () => ignore (UnitConvert.composeRational {parts = [(Rational.one, degC)], dst = degC}));
+      Expect.raises ("composeRational rejects dBm", isUnitErr UnitError.LogScaleError,
+        fn () => ignore (UnitConvert.composeRational {parts = [(Rational.one, dBm)], dst = dBm}));
+      check ("toCompactPrefix 1e300 km finite",
+        Real.isFinite (#value compKm)
+        andalso approxRel (1.0e~12, 0.0, #value compKm, 1.0e273));
+      check ("toCompactPrefix 1e306 kg finite",
+        Real.isFinite (#value compKg)
+        andalso approxRel (1.0e~12, 0.0, #value compKg, 1.0e279));
+      check ("inSystem Atomic coulomb = e_charge",
+        Dimension.equal (Unit.dimension cAtomic, Dimension.charge)
+        andalso Unit.symbol cAtomic = "e_charge");
+      check ("inSystem Atomic ampere = e_charge / t_au",
+        Dimension.equal (Unit.dimension aAtomic, Dimension.current)
+        andalso approxRel (1.0e~6, 0.0,
+          UnitConvert.convertReal {src = aAtomic, dst = amp, value = 1.0},
+          0.006623618237508027))
+    end
+
   val tests =
     Test.describe "units/core"
       [Test.it "unit-error" testUnitError,
@@ -490,7 +656,8 @@ struct
        Test.it "dimension" testDimension,
        Test.it "unit" testUnit,
        Test.it "unit-registry" testUnitRegistry,
-       Test.it "unit-convert" testUnitConvert]
+       Test.it "unit-convert" testUnitConvert,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure UnitsCoreTestsMain =

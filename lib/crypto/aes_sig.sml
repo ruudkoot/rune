@@ -1,7 +1,7 @@
 (* Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher with
    word-level T-tables, ECB, CBC (raw, zero-pad, constant-time PKCS#7, W3C XML
    Enc 1.1, streaming), big-endian and little-endian CTR, NIST SP 800-38D GCM
-   (with 4-bit Shoup GHASH table), RFC 3610 CCM / CCM_8, and RFC 3394 / 5649
+   (with 8-bit Shoup GHASH table), RFC 3610 CCM / CCM_8, and RFC 3394 / 5649
    AES Key Wrap.
 
    Area: Cryptography and digests *)
@@ -10,7 +10,7 @@ sig
   (* Expanded FIPS 197 AES round-key schedule (10, 12, or 14 rounds). *)
   type key
 
-  (* Pre-expanded AES-GCM key holding the AES round-key schedule and 4-bit Shoup GHASH table for fast per-record AEAD. *)
+  (* Pre-expanded AES-GCM key holding the AES round-key schedule and 8-bit Shoup GHASH table for fast per-record AEAD. *)
   type gcm_key
 
   (* Mutable streaming AES-CBC encryption or decryption state. *)
@@ -95,7 +95,7 @@ sig
 
   (* ---- Authenticated Encryption (GCM & CCM) ---- *)
 
-  (* `expandGcmKey k` precomputes the 4-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM. *)
+  (* `expandGcmKey k` precomputes the 8-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM. *)
   val expandGcmKey : key -> gcm_key
 
   (* `gcmEncryptWith {gcmKey, iv, aad, plaintext}` encrypts and authenticates `plaintext` using pre-expanded `gcmKey`. *)

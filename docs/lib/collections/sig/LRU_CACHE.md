@@ -131,7 +131,10 @@ val insert : 'a cache * key * 'a -> unit
 val insertWeighted : 'a cache * key * 'a * int -> unit
 ```
 
-`insertWeighted (c, k, v, weight)` inserts `(k, v)` with positive `weight`, evicting until budgets hold.
+`insertWeighted (c, k, v, weight)` inserts `(k, v)` with non-negative `weight`, evicting until budgets hold.
+
+If `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached
+without evicting other entries.
 
 **Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `weight < 0`.
 

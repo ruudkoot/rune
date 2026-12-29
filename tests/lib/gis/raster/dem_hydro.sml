@@ -207,11 +207,134 @@ struct
         andalso !cnt10 + !cnt20 = 36)
     end
 
+  fun testRotatedDemContoursAndHydroHardening () =
+    let
+      (* 1. Rotated & flipped-X geotransform exact world gradient via J^{-T}:
+         Plane z(x, y) = 3x - 4y + 10 => grad = (3, -4), slope = atan(5), aspect = atan2(-3, 4) *)
+      val rotGt : GR.geotransform = {
+        originX = 100.0, pixelWidth = 6.0, rotX = 8.0,
+        originY = 200.0, rotY = ~8.0, pixelHeight = 6.0
+      }
+      val rotDem = GR.tabulate {
+        width = 5, height = 5, bandCount = 1, bandType = GR.F64,
+        geotransform = rotGt, crs = NONE, noData = NONE
+      } (fn (_, c, r) =>
+        let val (wx, wy) = GR.pixelCenterToWorld rotGt (c, r) in
+          3.0 * wx - 4.0 * wy + 10.0
+        end)
+      val slRotHorn = RD.slope {dem = rotDem, band = 0, method = RD.Horn, unit = RD.Percent, zFactor = 1.0}
+      val slRotZT = RD.slope {dem = rotDem, band = 0, method = RD.ZevenbergenThorne, unit = RD.Percent, zFactor = 1.0}
+      val aspRot = RD.aspect {dem = rotDem, band = 0, method = RD.Horn, zFactor = 1.0}
+      val expectedAsp =
+        let val d = Math.atan2 (~3.0, 4.0) * (180.0 / Math.pi) in
+          if d < 0.0 then d + 360.0 else d
+        end
+
+      val flipXGt : GR.geotransform = {
+        originX = 50.0, pixelWidth = ~10.0, rotX = 0.0,
+        originY = 50.0, rotY = 0.0, pixelHeight = ~10.0
+      }
+      val flipDem = GR.tabulate {
+        width = 5, height = 5, bandCount = 1, bandType = GR.F64,
+        geotransform = flipXGt, crs = NONE, noData = NONE
+      } (fn (_, c, r) =>
+        let val (wx, _) = GR.pixelCenterToWorld flipXGt (c, r) in wx end)
+      (* Rising East (+wx), steepest descent is West = 270 deg *)
+      val aspFlip = RD.aspect {dem = flipDem, band = 0, method = RD.Horn, zFactor = 1.0}
+
+      (* 2. contourBands on flat DEMs equal to interior and top thresholds conserve full area *)
+      val gt4 = GR.northUpGeotransform {
+        originX = 0.0, originY = 4.0, pixelWidth = 1.0, pixelHeightAbs = 1.0
+      }
+      val flatMid = GR.constant {
+        width = 4, height = 4, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = NONE, value = 5.0
+      }
+      val flatTop = GR.constant {
+        width = 4, height = 4, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = NONE, value = 10.0
+      }
+      val bandsMid = RD.contourBands {dem = flatMid, band = 0, levels = Vector.fromList [0.0, 5.0, 10.0]}
+      val bandsTop = RD.contourBands {dem = flatTop, band = 0, levels = Vector.fromList [0.0, 5.0, 10.0]}
+      val areaMid = List.foldl (fn (b, s) => s + GT.area (#geom b)) 0.0 bandsMid
+      val areaTop = List.foldl (fn (b, s) => s + GT.area (#geom b)) 0.0 bandsTop
+
+      (* 3. fillSinks replaces NaN NoData cleanly & flowDirection routes 7x7 flat plateau to interior NoData *)
+      val ndPlateau = GR.tabulate {
+        width = 7, height = 7, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = SOME (0.0 / 0.0)
+      } (fn (_, x, y) =>
+        if x = 3 andalso y = 3 then 0.0 / 0.0
+        else if x = 0 orelse x = 6 orelse y = 0 orelse y = 6 then 10.0
+        else 5.0)
+      val filledNd = RD.fillSinks {dem = ndPlateau, band = 0}
+      val fdirNd = RD.flowDirection {dem = filledNd, band = 0}
+      val faccNd = RD.flowAccumulation {flowDir = fdirNd}
+
+      (* 4. Cyclic flowDir rejected by flowAccumulation & extractStreams; bad D8 codes rejected *)
+      val cycDir = GR.tabulate {
+        width = 2, height = 1, bandCount = 1, bandType = GR.U8,
+        geotransform = gt4, crs = NONE, noData = SOME 255.0
+      } (fn (_, x, _) => if x = 0 then 1.0 else 16.0)
+      val cycAcc = GR.constant {
+        width = 2, height = 1, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = NONE, value = 10.0
+      }
+      val fracDir = GR.constant {
+        width = 2, height = 2, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = NONE, value = 1.5
+      }
+      val hugeDir = GR.constant {
+        width = 2, height = 2, bandCount = 1, bandType = GR.F64,
+        geotransform = gt4, crs = NONE, noData = NONE, value = 1.0e20
+      }
+
+      (* 5. watersheds ignores far-away pour point without Overflow *)
+      val wsFar = RD.watersheds {
+        flowDir = fdirNd, pourPoints = [(1, G.xy (1.0e20, 1.0e20))]
+      }
+    in
+      check ("rotated DEM Horn & ZT slope = 500% and aspect matches world gradient",
+        approx (GR.getSample (slRotHorn, 0, 2, 2), 500.0, 1.0e~6)
+        andalso approx (GR.getSample (slRotZT, 0, 2, 2), 500.0, 1.0e~6)
+        andalso approx (GR.getSample (aspRot, 0, 2, 2), expectedAsp, 1.0e~6));
+      check ("flipped-X DEM aspect is 270 deg (West), not inverted East",
+        approx (GR.getSample (aspFlip, 0, 2, 2), 270.0, 1.0e~6));
+      check ("contourBands on flat z=5 and z=10 conserve full 3x3=9 quad area",
+        approx (areaMid, 9.0, 1.0e~6) andalso approx (areaTop, 9.0, 1.0e~6));
+      check ("fillSinks outputs finite NoData and interior NoData drains surrounding flat plateau",
+        GR.isNoData (filledNd, 0, 3, 3)
+        andalso Real.isFinite (GR.getSample (filledNd, 0, 3, 3))
+        andalso GR.getSample (fdirNd, 0, 1, 1) > 0.0
+        andalso GR.getSample (faccNd, 0, 2, 2) > 1.0);
+      check ("watersheds ignores out-of-bounds 1e20 pour point without Overflow",
+        GR.isNoData (wsFar, 0, 0, 0));
+      raises ("contours tiny interval raises LimitExceeded without Overflow",
+        isErr E.LimitExceeded, fn () =>
+          RD.contours {dem = rotDem, band = 0, interval = 1.0e~9, base = 0.0});
+      raises ("viewshed far-away observer raises InvalidGeometry without Overflow",
+        isErr E.InvalidGeometry, fn () =>
+          RD.viewshed {
+            dem = flatMid, band = 0, observerX = 1.0e20, observerY = 1.0e20,
+            observerHeight = 2.0, targetHeight = 0.0, maxRadius = NONE,
+            earthCurvature = false, refractionCoeff = 0.13
+          });
+      raises ("flowAccumulation rejects cyclic flowDir with TopologyError",
+        isErr E.TopologyError, fn () => RD.flowAccumulation {flowDir = cycDir});
+      raises ("flowAccumulation rejects fractional D8 code 1.5 with InvalidGeometry",
+        isErr E.InvalidGeometry, fn () => RD.flowAccumulation {flowDir = fracDir});
+      raises ("flowAccumulation rejects huge D8 code 1e20 without Overflow",
+        isErr E.InvalidGeometry, fn () => RD.flowAccumulation {flowDir = hugeDir});
+      check ("extractStreams terminates cleanly on 2-cycle (no infinite loop)",
+        G.isEmpty (RD.extractStreams {flowAccum = cycAcc, flowDir = cycDir, threshold = 1.0}))
+    end
+
   val tests =
     Test.describe "gis/raster/dem_hydro"
       [Test.it "morphometry-and-hillshade" testMorphometryAndHillshade,
        Test.it "contours-and-viewshed" testContoursAndViewshed,
-       Test.it "hydrology-and-area-conservation" testHydrologyAndAreaConservation]
+       Test.it "hydrology-and-area-conservation" testHydrologyAndAreaConservation,
+       Test.it "rotated-dem-contours-and-hydro-hardening" testRotatedDemContoursAndHydroHardening]
 end
 
 structure GisRasterDemHydroTestsMain =

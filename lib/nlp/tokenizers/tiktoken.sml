@@ -94,8 +94,11 @@ struct
         handle Overflow => NONE
     end
 
-  fun splitLines (s : string) : string list =
+  fun splitLines (s0 : string) : string list =
     let
+      val s =
+        if String.isPrefix "\239\187\191" s0 then String.extract (s0, 3, NONE)
+        else s0
       val n = String.size s
       fun trimCR line =
         let val m = String.size line
@@ -137,7 +140,10 @@ struct
               let
                 val bytes =
                   case Base64.decodeWith Base64.standardStrict b64 of
-                    SOME v => v
+                    SOME v =>
+                      if Word8Vector.length v = 0 then
+                        NlpError.fail (NlpError.Format, "empty byte token in tiktoken line: '" ^ line ^ "'")
+                      else v
                   | NONE => NlpError.fail (NlpError.Format, "invalid Base64 in tiktoken line: '" ^ b64 ^ "'")
                 val rank =
                   case parseStrictNonNegInt rankStr of
@@ -318,62 +324,67 @@ struct
               end
     end
 
-  fun encodeOrdinarySlice (tk : t, text : string, segStart : int, segEnd : int, acc : (int * NlpSpan.byte_span) list)
-      : (int * NlpSpan.byte_span) list =
-    if segEnd <= segStart then acc
+  fun encodeOrdinarySlice (tk : t, text : string, segStart : int, segEnd : int,
+                           acc : (int * NlpSpan.byte_span) list, count : int)
+      : (int * NlpSpan.byte_span) list * int =
+    if segEnd <= segStart then (acc, count)
     else
       let
+        val maxToks = #maxTokens (#limits tk)
         val slice = String.substring (text, segStart, segEnd - segStart)
         val matches =
           Regex.findAll (#regex tk, slice)
             handle Regex.RegexError {message, ...} =>
               NlpError.fail (NlpError.Regex, "tiktoken regex matching failed: " ^ message)
       in
-        List.foldl (fn (m, curAcc) =>
+        List.foldl (fn (m, (curAcc, curCnt)) =>
           let
             val st = #start (#whole m)
             val len = #length (#whole m)
             val piece = String.substring (slice, st, len)
             val toks = bytePairEncode tk piece (segStart + st)
+            val nextCnt = curCnt + List.length toks
+            val () = NlpLimits.checkCap ("tokens", maxToks, nextCnt)
           in
-            List.revAppend (toks, curAcc)
-          end) acc matches
+            (List.revAppend (toks, curAcc), nextCnt)
+          end) (acc, count) matches
       end
 
   fun encodeWithOffsets (tk : t) (text : string) : (int * NlpSpan.byte_span) vector =
     let
       val n = String.size text
+      val maxToks = #maxTokens (#limits tk)
       val () = NlpLimits.checkCap ("inputBytes", #maxInputBytes (#limits tk), n)
     in
       if n = 0 then Vector.fromList []
       else
         let
-          val accRev =
+          val (accRev, _) =
             case #specialAc tk of
-              NONE => encodeOrdinarySlice (tk, text, 0, n, [])
+              NONE => encodeOrdinarySlice (tk, text, 0, n, [], 0)
             | SOME ac =>
                 let
                   val matches = NlpTrie.AhoCorasick.searchLeftmostLongest (ac, text)
                   val spIds = #specialIdVec tk
-                  fun walk ([], pos, curAcc) =
-                        encodeOrdinarySlice (tk, text, pos, n, curAcc)
-                    | walk (m :: rest, pos, curAcc) =
+                  fun walk ([], pos, curAcc, curCnt) =
+                        encodeOrdinarySlice (tk, text, pos, n, curAcc, curCnt)
+                    | walk (m :: rest, pos, curAcc, curCnt) =
                         let
                           val sb = #startByte m
                           val eb = #endByte m
-                          val acc1 = encodeOrdinarySlice (tk, text, pos, sb, curAcc)
+                          val (acc1, cnt1) = encodeOrdinarySlice (tk, text, pos, sb, curAcc, curCnt)
                           val sid = Vector.sub (spIds, #patternId m)
+                          val cnt2 = cnt1 + 1
+                          val () = NlpLimits.checkCap ("tokens", maxToks, cnt2)
                           val acc2 = (sid, {startByte = sb, endByte = eb}) :: acc1
                         in
-                          walk (rest, eb, acc2)
+                          walk (rest, eb, acc2, cnt2)
                         end
                 in
-                  walk (matches, 0, [])
+                  walk (matches, 0, [], 0)
                 end
-          val vec = Vector.fromList (List.rev accRev)
-          val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits tk), Vector.length vec)
         in
-          vec
+          Vector.fromList (List.rev accRev)
         end
     end
 
@@ -388,11 +399,9 @@ struct
       if n = 0 then Vector.fromList []
       else
         let
-          val accRev = encodeOrdinarySlice (tk, text, 0, n, [])
-          val vec = Vector.fromList (List.rev (List.map #1 accRev))
-          val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits tk), Vector.length vec)
+          val (accRev, _) = encodeOrdinarySlice (tk, text, 0, n, [], 0)
         in
-          vec
+          Vector.fromList (List.rev (List.map #1 accRev))
         end
     end
 
@@ -419,9 +428,19 @@ struct
     let
       val n = Vector.length ids
       val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits tk), n)
-      val buf = ByteBuf.new (Int.max (16, n * 4))
+      val maxOut = #maxDecompressedBytes (#limits tk)
+      val buf = ByteBuf.new (Int.max (16, Int.min (maxOut, n * 4)))
+      val total = ref 0
       val () =
-        Vector.app (fn id => ByteBuf.pushBytes (buf, lookupBytesForId (tk, id))) ids
+        Vector.app (fn id =>
+          let
+            val bv = lookupBytesForId (tk, id)
+            val next = !total + Word8Vector.length bv
+            val () = NlpLimits.checkCap ("decompressedBytes", maxOut, next)
+          in
+            total := next;
+            ByteBuf.pushBytes (buf, bv)
+          end) ids
     in
       ByteBuf.toVector buf
     end

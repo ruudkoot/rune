@@ -1,4 +1,4 @@
-(* 32-bit CRC-32 checksums:
+(* 32-bit CRC-32 checksums with slicing-by-4 lookup tables:
    - Crc32: IEEE 802.3 (RFC 1952, reflected 0xEDB88320, init/xorout 0xFFFFFFFF)
    - Crc32Ogg: RFC 3533 Ogg (MSB-first 0x04C11DB7, init 0, no final XOR)
    - Crc32Bzip2: BZip2 (MSB-first 0x04C11DB7, init/xorout 0xFFFFFFFF) *)
@@ -23,28 +23,57 @@ struct
       step (8, Word32.fromInt i)
     end
 
-  val table : Word32.word vector = Vector.tabulate (256, entryFor)
+  val table0 : Word32.word vector = Vector.tabulate (256, entryFor)
+
+  fun nextTable (prev : Word32.word vector) : Word32.word vector =
+    Vector.tabulate (256, fn i =>
+      let
+        val c = Vector.sub (prev, i)
+      in
+        Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table0, Word32.toInt (Word32.andb (c, 0wxFF))))
+      end)
+
+  val table1 : Word32.word vector = nextTable table0
+  val table2 : Word32.word vector = nextTable table1
+  val table3 : Word32.word vector = nextTable table2
 
   fun updateByte (crc : value, b : Word8.word) : value =
     let
       val bw = Word32.fromInt (Word8.toInt b)
       val idx = Word32.toInt (Word32.andb (Word32.xorb (crc, bw), 0wxFF))
     in
-      Word32.xorb (Word32.>> (crc, 0w8), Vector.sub (table, idx))
+      Word32.xorb (Word32.>> (crc, 0w8), Vector.sub (table0, idx))
     end
 
   fun updateRange (crc : value, v : Word8Vector.vector, start : int, stop : int) : value =
     let
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
         else
           let
             val bw = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
             val idx = Word32.toInt (Word32.andb (Word32.xorb (c, bw), 0wxFF))
-            val c' = Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table, idx))
           in
-            go (i + 1, c')
+            tail (i + 1, Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table0, idx)))
           end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.andb (c, 0wxFF), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w8), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w16), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), b3))
+            val c' =
+              Word32.xorb (Word32.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word32.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, c')
+          end
+        else tail (i, c)
     in
       go (start, crc)
     end
@@ -63,16 +92,33 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
         else
           let
             val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
             val idx = Word32.toInt (Word32.andb (Word32.xorb (c, bw), 0wxFF))
-            val c' = Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table, idx))
           in
-            go (i + 1, c')
+            tail (i + 1, Word32.xorb (Word32.>> (c, 0w8), Vector.sub (table0, idx)))
           end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val b0 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.andb (c, 0wxFF), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w8), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w16), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), b3))
+            val c' =
+              Word32.xorb (Word32.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word32.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, c')
+          end
+        else tail (i, c)
     in
       go (start, crc)
     end
@@ -85,7 +131,7 @@ struct
 
   fun computeString (s : string) : value = compute (Byte.stringToBytes s)
 
-  fun gf2MatrixTimes (mat : Word32.word array, vec : Word32.word) : Word32.word =
+  fun gf2VecTimes (mat : Word32.word vector, vec : Word32.word) : Word32.word =
     let
       fun go (i, v, sum) =
         if v = 0w0 then sum
@@ -93,7 +139,7 @@ struct
           let
             val sum' =
               if Word32.andb (v, 0w1) <> 0w0 then
-                Word32.xorb (sum, Array.sub (mat, i))
+                Word32.xorb (sum, Vector.sub (mat, i))
               else sum
           in
             go (i + 1, Word32.>> (v, 0w1), sum')
@@ -102,54 +148,50 @@ struct
       go (0, vec, 0w0)
     end
 
-  fun gf2MatrixSquare (dst : Word32.word array, mat : Word32.word array) : unit =
+  fun gf2MatSquare (mat : Word32.word vector) : Word32.word vector =
+    Vector.tabulate (32, fn i => gf2VecTimes (mat, Vector.sub (mat, i)))
+
+  (* Precomputed GF(2) byte-shift matrices M8^(2^k) for k = 0..31.
+     Because the IEEE 802.3 CRC-32 polynomial is primitive of degree 32,
+     M8 has exact multiplicative order 2^32 - 1, so any len2 >= 0 reduces
+     modulo 2^32 - 1 into at most 32 matrix-vector products with zero
+     allocation and O(1) GF(2) work even for gigantic IntInf lengths. *)
+  val combineMats : Word32.word vector vector =
     let
-      fun go i =
-        if i >= 32 then ()
-        else
-          (Array.update (dst, i, gf2MatrixTimes (mat, Array.sub (mat, i)));
-           go (i + 1))
+      val m1 = Vector.tabulate (32, fn i =>
+        if i = 0 then poly else Word32.<< (0w1, Word.fromInt (i - 1)))
+      val m2 = gf2MatSquare m1
+      val m4 = gf2MatSquare m2
+      val m8 = gf2MatSquare m4
+      fun build (k, cur, acc) =
+        if k >= 32 then Vector.fromList (List.rev acc)
+        else build (k + 1, if k = 31 then cur else gf2MatSquare cur, cur :: acc)
     in
-      go 0
+      build (0, m8, [])
     end
 
+  val zeroInf : IntInf.int = IntInf.fromInt 0
+  val periodInf : IntInf.int = IntInf.fromLarge (Word32.toLargeInt 0wxFFFFFFFF)
+
   fun combine (crc1 : Word32.word, crc2 : Word32.word, len2 : IntInf.int) : Word32.word =
-    if IntInf.< (len2, 0) then raise Domain
-    else if len2 = 0 then crc1
+    if IntInf.< (len2, zeroInf) then raise Domain
+    else if crc1 = 0w0 then crc2
     else
       let
-        val odd = Array.array (32, 0w0 : Word32.word)
-        val even = Array.array (32, 0w0 : Word32.word)
-        val () = Array.update (odd, 0, poly)
-        fun initRows (n, row) =
-          if n >= 32 then ()
+        val rem = Word32.fromLargeInt (IntInf.toLarge (IntInf.rem (len2, periodInf)))
+        fun loop (k, c1, r) =
+          if r = 0w0 then c1
           else
-            (Array.update (odd, n, row);
-             initRows (n + 1, Word32.<< (row, 0w1)))
-        val () = initRows (1, 0w1)
-        val () = gf2MatrixSquare (even, odd)
-        val () = gf2MatrixSquare (odd, even)
-        fun loop (c1, rem) =
-          let
-            val () = gf2MatrixSquare (even, odd)
-            val c1 =
-              if IntInf.rem (rem, 2) <> 0 then gf2MatrixTimes (even, c1) else c1
-            val rem = IntInf.quot (rem, 2)
-          in
-            if rem = 0 then c1
-            else
-              let
-                val () = gf2MatrixSquare (odd, even)
-                val c1 =
-                  if IntInf.rem (rem, 2) <> 0 then gf2MatrixTimes (odd, c1) else c1
-                val rem = IntInf.quot (rem, 2)
-              in
-                if rem = 0 then c1 else loop (c1, rem)
-              end
-          end
-        val shifted = loop (crc1, len2)
+            let
+              val c1' =
+                if Word32.andb (r, 0w1) <> 0w0 then
+                  gf2VecTimes (Vector.sub (combineMats, k), c1)
+                else c1
+            in
+              loop (k + 1, c1', Word32.>> (r, 0w1))
+            end
       in
-        Word32.xorb (shifted, crc2)
+        Word32.xorb (loop (0, crc1, rem), crc2)
       end
 end
 
@@ -160,7 +202,7 @@ struct
 
   val init : value = 0w0
 
-  val table : Word32.word vector =
+  val table0 : Word32.word vector =
     Vector.tabulate (256, fn i =>
       let
         fun step (k, r) =
@@ -176,21 +218,57 @@ struct
         step (0, Word32.<< (Word32.fromInt i, 0w24))
       end)
 
+  fun nextTable (prev : Word32.word vector) : Word32.word vector =
+    Vector.tabulate (256, fn i =>
+      let
+        val c = Vector.sub (prev, i)
+      in
+        Word32.xorb (Word32.<< (c, 0w8), Vector.sub (table0, Word32.toInt (Word32.>> (c, 0w24))))
+      end)
+
+  val table1 : Word32.word vector = nextTable table0
+  val table2 : Word32.word vector = nextTable table1
+  val table3 : Word32.word vector = nextTable table2
+
   fun updateByte (crc : value, b : Word8.word) : value =
     let
       val bw = Word32.fromInt (Word8.toInt b)
-      val idx = Word32.toInt (Word32.andb (Word32.xorb (Word32.>> (crc, 0w24), bw), 0wxFF))
+      val idx = Word32.toInt (Word32.xorb (Word32.>> (crc, 0w24), bw))
     in
-      Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (table, idx))
+      Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (table0, idx))
     end
 
   fun updateSlice (crc0 : value, sl : Word8VectorSlice.slice) : value =
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
-        else go (i + 1, updateByte (c, Word8Vector.sub (v, i)))
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), bw))
+          in
+            tail (i + 1, Word32.xorb (Word32.<< (c, 0w8), Vector.sub (table0, idx)))
+          end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w16), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w8), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.andb (c, 0wxFF), b3))
+            val c' =
+              Word32.xorb (Word32.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word32.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, c')
+          end
+        else tail (i, c)
     in
       go (start, crc0)
     end
@@ -202,9 +280,33 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
-        else go (i + 1, updateByte (c, Word8Array.sub (arr, i)))
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), bw))
+          in
+            tail (i + 1, Word32.xorb (Word32.<< (c, 0w8), Vector.sub (table0, idx)))
+          end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val b0 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w16), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w8), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.andb (c, 0wxFF), b3))
+            val c' =
+              Word32.xorb (Word32.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word32.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, c')
+          end
+        else tail (i, c)
     in
       go (start, crc0)
     end
@@ -228,7 +330,7 @@ struct
 
   val init : value = 0wxFFFFFFFF
 
-  val table : Word32.word vector =
+  val table0 : Word32.word vector =
     Vector.tabulate (256, fn i =>
       let
         fun step (k, r) =
@@ -244,21 +346,57 @@ struct
         step (0, Word32.<< (Word32.fromInt i, 0w24))
       end)
 
+  fun nextTable (prev : Word32.word vector) : Word32.word vector =
+    Vector.tabulate (256, fn i =>
+      let
+        val c = Vector.sub (prev, i)
+      in
+        Word32.xorb (Word32.<< (c, 0w8), Vector.sub (table0, Word32.toInt (Word32.>> (c, 0w24))))
+      end)
+
+  val table1 : Word32.word vector = nextTable table0
+  val table2 : Word32.word vector = nextTable table1
+  val table3 : Word32.word vector = nextTable table2
+
   fun updateByte (crc : value, b : Word8.word) : value =
     let
       val bw = Word32.fromInt (Word8.toInt b)
-      val idx = Word32.toInt (Word32.andb (Word32.xorb (Word32.>> (crc, 0w24), bw), 0wxFF))
+      val idx = Word32.toInt (Word32.xorb (Word32.>> (crc, 0w24), bw))
     in
-      Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (table, idx))
+      Word32.xorb (Word32.<< (crc, 0w8), Vector.sub (table0, idx))
     end
 
   fun updateSlice (crc0 : value, sl : Word8VectorSlice.slice) : value =
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
-        else go (i + 1, updateByte (c, Word8Vector.sub (v, i)))
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), bw))
+          in
+            tail (i + 1, Word32.xorb (Word32.<< (c, 0w8), Vector.sub (table0, idx)))
+          end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val b0 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w16), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w8), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.andb (c, 0wxFF), b3))
+            val c' =
+              Word32.xorb (Word32.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word32.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, c')
+          end
+        else tail (i, c)
     in
       go (start, crc0)
     end
@@ -270,9 +408,33 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun go (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
-        else go (i + 1, updateByte (c, Word8Array.sub (arr, i)))
+        else
+          let
+            val bw = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val idx = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), bw))
+          in
+            tail (i + 1, Word32.xorb (Word32.<< (c, 0w8), Vector.sub (table0, idx)))
+          end
+      fun go (i, c) =
+        if stop - i >= 4 then
+          let
+            val b0 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
+            val b1 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 1)))
+            val b2 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 2)))
+            val b3 = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 3)))
+            val i0 = Word32.toInt (Word32.xorb (Word32.>> (c, 0w24), b0))
+            val i1 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w16), 0wxFF), b1))
+            val i2 = Word32.toInt (Word32.xorb (Word32.andb (Word32.>> (c, 0w8), 0wxFF), b2))
+            val i3 = Word32.toInt (Word32.xorb (Word32.andb (c, 0wxFF), b3))
+            val c' =
+              Word32.xorb (Word32.xorb (Vector.sub (table3, i0), Vector.sub (table2, i1)),
+                           Word32.xorb (Vector.sub (table1, i2), Vector.sub (table0, i3)))
+          in
+            go (i + 4, c')
+          end
+        else tail (i, c)
     in
       go (start, crc0)
     end

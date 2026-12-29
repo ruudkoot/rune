@@ -198,7 +198,7 @@ struct
     Binary.setU32BE (a, off, Word32.fromInt n)
 
   fun roundU16 (x : real, code : error_code, msg : string) : int =
-    if not (Real.isFinite x) orelse x < 0.0 then fail (code, NONE, msg)
+    if not (Real.isFinite x) orelse x < 0.0 orelse x > 65535.4 then fail (code, NONE, msg)
     else
       let val n = Real.floor (x + 0.5)
       in
@@ -226,6 +226,38 @@ struct
 
   fun sliceVec (v : Word8Vector.vector, off : int, len : int) : Word8Vector.vector =
     Word8VectorSlice.vector (Word8VectorSlice.slice (v, off, SOME len))
+
+  fun concatSlices (slices : Word8VectorSlice.slice list) : Word8Vector.vector =
+    case slices of
+      [] => Word8Vector.fromList []
+    | [single] => Word8VectorSlice.vector single
+    | _ =>
+        let
+          val maxI =
+            case Int.maxInt of
+              SOME m => m
+            | NONE => 4611686018427387903
+          val total =
+            List.foldl (fn (sl, acc) =>
+              let val n = Word8VectorSlice.length sl
+              in
+                if n > maxI - acc then
+                  fail (LimitExceeded, NONE, "concatenated PNG data chunks overflow integer")
+                else acc + n
+              end) 0 slices
+          val () =
+            if total > Word8Array.maxLen then
+              fail (LimitExceeded, NONE, "concatenated PNG data chunks exceed maximum buffer size")
+            else ()
+          val out = Word8Array.array (total, 0w0)
+          fun copyLoop ([], _) = ()
+            | copyLoop (sl :: rest, di) =
+                (Word8ArraySlice.copyVec {src = sl, dst = out, di = di};
+                 copyLoop (rest, di + Word8VectorSlice.length sl))
+          val () = copyLoop (slices, 0)
+        in
+          Word8Array.vector out
+        end
 
   fun isAsciiLetter (b : int) : bool =
     (b >= 65 andalso b <= 90) orelse (b >= 97 andalso b <= 122)
@@ -267,22 +299,22 @@ struct
   fun sanitizeProfileName (s : string) : string =
     let
       val n = size s
-      fun loop (i, prevSpace, acc) =
-        if i >= n orelse List.length acc >= 79 then acc
+      fun loop (i, prevSpace, count, acc) =
+        if i >= n orelse count >= 79 then acc
         else
           let val c = Char.ord (String.sub (s, i))
           in
             if c = 32 then
-              if null acc orelse prevSpace then loop (i + 1, true, acc)
-              else loop (i + 1, true, #" " :: acc)
+              if count = 0 orelse prevSpace then loop (i + 1, true, count, acc)
+              else loop (i + 1, true, count + 1, #" " :: acc)
             else if (c >= 33 andalso c <= 126) orelse (c >= 161 andalso c <= 255) then
-              loop (i + 1, false, Char.chr c :: acc)
+              loop (i + 1, false, count + 1, Char.chr c :: acc)
             else
-              loop (i + 1, prevSpace, acc)
+              loop (i + 1, prevSpace, count, acc)
           end
       fun stripTrailing (#" " :: rest) = stripTrailing rest
         | stripTrailing xs = xs
-      val chars = List.rev (stripTrailing (loop (0, false, [])))
+      val chars = List.rev (stripTrailing (loop (0, false, 0, [])))
       val res = String.implode chars
     in
       if size res = 0 then "ICC Profile" else res
@@ -358,7 +390,7 @@ struct
     let
       val total = Word8Vector.length bytes
       val () =
-        if off + 12 > total then
+        if total - off < 12 then
           fail (TruncatedData, SOME off, "truncated PNG chunk header")
         else ()
       val lenW = u32beW (bytes, off)
@@ -475,11 +507,11 @@ struct
     header : header_info,
     plte : Word8Vector.vector option,
     trnsPalette : Word8Vector.vector option,
-    idatChunks : Word8Vector.vector list,
+    idatChunks : Word8VectorSlice.slice list,
     metadata : metadata,
     actl : {numFrames : int, numPlays : int} option,
     defaultFctl : frame_control option,
-    postFrames : {control : frame_control, fdatChunks : Word8Vector.vector list} list
+    postFrames : {control : frame_control, fdatChunks : Word8VectorSlice.slice list} list
   }
 
   fun parseIntent (b : int, off : int) : Icc.rendering_intent =
@@ -569,7 +601,7 @@ struct
       }
     end
 
-  fun parseStream (lim : limits, bytes : Word8Vector.vector) : parsed_stream =
+  fun parseStreamEx (lim : limits, bytes : Word8Vector.vector, checkApngFrames : bool) : parsed_stream =
     let
       val total = Word8Vector.length bytes
       val () = checkSignature bytes
@@ -581,6 +613,27 @@ struct
 
       val metaBudget = #maxMetadataBytes lim
       val metaUsed = ref 0
+      val ancillaryCount = ref 0
+      val maxAncillaryChunks = 4096
+      val emptyDataChunks = ref 0
+      val maxEmptyDataChunks = 4096
+      val dataChunkCount = ref 0
+      val maxDataChunks = 131072
+      fun countAncillary (off : int) : unit =
+        (ancillaryCount := !ancillaryCount + 1;
+         if !ancillaryCount > maxAncillaryChunks then
+           fail (LimitExceeded, SOME off, "ancillary PNG chunk count exceeds limit")
+         else ())
+      fun countDataChunk (payloadLen : int, off : int) : unit =
+        (dataChunkCount := !dataChunkCount + 1;
+         if !dataChunkCount > maxDataChunks then
+           fail (LimitExceeded, SOME off, "PNG data chunk count exceeds limit")
+         else if payloadLen = 0 then
+           (emptyDataChunks := !emptyDataChunks + 1;
+            if !emptyDataChunks > maxEmptyDataChunks then
+              fail (LimitExceeded, SOME off, "empty PNG data chunk count exceeds limit")
+            else ())
+         else ())
       fun chargeMeta (n : int, off : int) : unit =
         if metaBudget < 0 orelse n > metaBudget - !metaUsed then
           fail (LimitExceeded, SOME off,
@@ -598,7 +651,7 @@ struct
 
       val seenIdat = ref false
       val idatDone = ref false
-      val idatRev : Word8Vector.vector list ref = ref []
+      val idatRev : Word8VectorSlice.slice list ref = ref []
 
       val cicpOpt : cicp option ref = ref NONE
       val iccpOpt : {name : string, profile : Icc.profile} option ref = ref NONE
@@ -620,8 +673,8 @@ struct
       val apngSeq = ref 0
       val fctlCount = ref 0
       val defaultFctlOpt : frame_control option ref = ref NONE
-      val currentPostFctl : (frame_control * Word8Vector.vector list) option ref = ref NONE
-      val postFramesRev : {control : frame_control, fdatChunks : Word8Vector.vector list} list ref = ref []
+      val currentPostFctl : (frame_control * Word8VectorSlice.slice list) option ref = ref NONE
+      val postFramesRev : {control : frame_control, fdatChunks : Word8VectorSlice.slice list} list ref = ref []
 
       fun flushPostFrame (off : int) : unit =
         case !currentPostFctl of
@@ -632,6 +685,13 @@ struct
             else
               (postFramesRev := {control = fc, fdatChunks = List.rev fdatsRev} :: !postFramesRev;
                currentPostFctl := NONE)
+
+      fun flushNonEmptyPostFrame () : unit =
+        case !currentPostFctl of
+          SOME (fc, x :: xs) =>
+            (postFramesRev := {control = fc, fdatChunks = List.rev (x :: xs)} :: !postFramesRev;
+             currentPostFctl := NONE)
+        | _ => ()
 
       fun maxPlteEntries () : int =
         if bd >= 8 then 256
@@ -648,6 +708,10 @@ struct
             val len = #dataLen sp
             val () =
               if tag <> "IDAT" andalso !seenIdat then idatDone := true
+              else ()
+            val () =
+              if tag <> "fdAT" andalso tag <> "fcTL" andalso tag <> "IEND" then
+                flushNonEmptyPostFrame ()
               else ()
           in
             case tag of
@@ -672,22 +736,24 @@ struct
                     if #nextOff sp < total then
                       fail (InvalidOrder, SOME (#nextOff sp), "trailing data after IEND chunk")
                     else ()
-                  val () = flushPostFrame off
                   val () =
-                    case !actlOpt of
-                      NONE => ()
-                    | SOME {numFrames, ...} =>
-                        let
-                          val totalFrames =
-                            (if Option.isSome (!defaultFctlOpt) then 1 else 0)
-                            + List.length (!postFramesRev)
-                        in
-                          if totalFrames <> numFrames then
-                            fail (InvalidApng, SOME off,
-                                  "APNG frame count mismatch: acTL declared "
-                                  ^ Int.toString numFrames ^ ", found " ^ Int.toString totalFrames)
-                          else ()
-                        end
+                    if checkApngFrames then
+                      (flushPostFrame off;
+                       case !actlOpt of
+                         NONE => ()
+                       | SOME {numFrames, ...} =>
+                           let
+                             val totalFrames =
+                               (if Option.isSome (!defaultFctlOpt) then 1 else 0)
+                               + List.length (!postFramesRev)
+                           in
+                             if totalFrames <> numFrames then
+                               fail (InvalidApng, SOME off,
+                                     "APNG frame count mismatch: acTL declared "
+                                     ^ Int.toString numFrames ^ ", found " ^ Int.toString totalFrames)
+                             else ()
+                           end)
+                    else ()
                 in
                   ()
                 end
@@ -724,8 +790,9 @@ struct
                     else if ct = 3 andalso not (!seenPlte) then
                       fail (InvalidPalette, SOME off, "IDAT before required PLTE in indexed PNG")
                     else ()
+                  val () = countDataChunk (len, off)
                   val () = seenIdat := true
-                  val () = idatRev := sliceVec (bytes, d, len) :: !idatRev
+                  val () = idatRev := Word8VectorSlice.slice (bytes, d, SOME len) :: !idatRev
                 in
                   loop (#nextOff sp)
                 end
@@ -1048,6 +1115,7 @@ struct
 
             | "tEXt" =>
                 let
+                  val () = countAncillary off
                   val () = chargeMeta (len, off)
                   val nulIdx =
                     case findNul (bytes, d, d + len) of
@@ -1074,6 +1142,7 @@ struct
 
             | "zTXt" =>
                 let
+                  val () = countAncillary off
                   val () = chargeMeta (len, off)
                   val nulIdx =
                     case findNul (bytes, d, d + len) of
@@ -1108,6 +1177,7 @@ struct
 
             | "iTXt" =>
                 let
+                  val () = countAncillary off
                   val () = chargeMeta (len, off)
                   val stop = d + len
                   val nul1 =
@@ -1126,7 +1196,7 @@ struct
                   val () =
                     if compFlag <> 0 andalso compFlag <> 1 then
                       fail (InvalidChunk, SOME (nul1 + 1), "invalid iTXt compression flag")
-                    else if compMethod <> 0 then
+                    else if compFlag = 1 andalso compMethod <> 0 then
                       fail (InvalidChunk, SOME (nul1 + 2), "unsupported iTXt compression method")
                     else ()
                   val langStart = nul1 + 3
@@ -1237,7 +1307,8 @@ struct
                             ^ Int.toString (!apngSeq) ^ ", got " ^ Int.toString seqNum)
                     else ()
                   val () = apngSeq := !apngSeq + 1
-                  val payload = sliceVec (bytes, d + 4, len - 4)
+                  val () = countDataChunk (len - 4, off)
+                  val payload = Word8VectorSlice.slice (bytes, d + 4, SOME (len - 4))
                   val () =
                     case !currentPostFctl of
                       NONE =>
@@ -1253,6 +1324,7 @@ struct
                   fail (UnknownCriticalChunk, SOME off, "unknown critical PNG chunk: " ^ tag)
                 else
                   let
+                    val () = countAncillary off
                     val () = chargeMeta (len, off)
                     val () = rawRev := {tag = tag, data = sliceVec (bytes, d, len)} :: !rawRev
                   in
@@ -1290,6 +1362,12 @@ struct
       }
     end
 
+  fun parseStream (lim : limits, bytes : Word8Vector.vector) : parsed_stream =
+    parseStreamEx (lim, bytes, true)
+
+  fun parsePreIdatStream (lim : limits, bytes : Word8Vector.vector) : parsed_stream =
+    parseStreamEx (lim, bytes, false)
+
   (* ---- Chunk serializers ---- *)
 
   fun makeChunk (tag : string, payload : Word8Vector.vector) : Word8Vector.vector =
@@ -1318,6 +1396,10 @@ struct
 
   fun makeIhdrChunk ({width, height, bitDepth, colorType, interlaced} : header_info) : Word8Vector.vector =
     let
+      val () =
+        if width < 1 orelse width > 2147483647 orelse height < 1 orelse height > 2147483647 then
+          fail (InvalidHeader, NONE, "PNG IHDR width and height must be in 1..2^31-1")
+        else ()
       val a = Word8Array.array (13, 0w0)
       val () = setU32be (a, 0, width)
       val () = setU32be (a, 4, height)
@@ -1383,8 +1465,13 @@ struct
         if not (Real.isFinite g) orelse g <= 0.0 then
           fail (InvalidChunk, NONE, "gAMA value must be positive and finite")
         else ()
+      val w = roundU32W (g * 100000.0, InvalidChunk, "invalid gAMA value")
+      val () =
+        if w = 0w0 then
+          fail (InvalidChunk, NONE, "gAMA value underflows to zero")
+        else ()
       val a = Word8Array.array (4, 0w0)
-      val () = setU32beW (a, 0, roundU32W (g * 100000.0, InvalidChunk, "invalid gAMA value"))
+      val () = setU32beW (a, 0, w)
     in
       makeChunk ("gAMA", Word8Array.vector a)
     end
@@ -1527,8 +1614,22 @@ struct
             makeChunk ("tEXt", Word8Vector.concat [kwBytes, Word8Vector.fromList [0w0], txtBytes])
       | (langOpt, transOpt) =>
           let
-            val langBytes = Byte.stringToBytes (Option.getOpt (langOpt, ""))
-            val transBytes = Byte.stringToBytes (Option.getOpt (transOpt, ""))
+            val langStr = Option.getOpt (langOpt, "")
+            val transStr = Option.getOpt (transOpt, "")
+            fun hasNul (s : string) : bool =
+              let
+                val n = size s
+                fun go i =
+                  if i >= n then false
+                  else if String.sub (s, i) = #"\000" then true
+                  else go (i + 1)
+              in go 0 end
+            val () =
+              if hasNul langStr orelse hasNul transStr then
+                fail (InvalidChunk, NONE, "iTXt languageTag and translatedKeyword must not contain NUL bytes")
+              else ()
+            val langBytes = Byte.stringToBytes langStr
+            val transBytes = Byte.stringToBytes transStr
             val (compFlag, bodyBytes) =
               if #compressed tc then (0w1, Zlib.compress level txtBytes)
               else (0w0, txtBytes)

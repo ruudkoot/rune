@@ -72,7 +72,10 @@ struct
     else
       let
         val y = if Real.abs x < 0.5e~12 then 0.0 else x
-        val s = Real.fmt (StringCvt.FIX (SOME dec)) y
+        val mode =
+          if Real.abs y >= 1.0e12 then StringCvt.SCI (SOME dec)
+          else StringCvt.FIX (SOME dec)
+        val s = Real.fmt mode y
       in
         String.map (fn c => if c = #"~" then #"-" else c) s
       end

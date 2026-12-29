@@ -390,38 +390,45 @@ struct
 
   fun embedTiffBilevelG4 (st0 : PdfCos.store, tiffBytes : Word8Vector.vector)
       : PdfCos.store * PdfCos.obj_ref =
-    case Tiff.extractRawBilevelG4 tiffBytes of
-      SOME {width, height, blackIs1, data} =>
-        let
-          val dp = PdfCos.Dict [
-            ("K", PdfCos.Int ~1),
-            ("Columns", PdfCos.Int width),
-            ("Rows", PdfCos.Int height),
-            ("BlackIs1", PdfCos.Bool blackIs1)
-          ]
-          val dict = [
-            ("Type", PdfCos.Name "XObject"),
-            ("Subtype", PdfCos.Name "Image"),
-            ("Width", PdfCos.Int width),
-            ("Height", PdfCos.Int height),
-            ("ColorSpace", PdfCos.Name "DeviceGray"),
-            ("BitsPerComponent", PdfCos.Int 1),
-            ("Filter", PdfCos.Name "CCITTFaxDecode"),
-            ("DecodeParms", dp),
-            ("Length", PdfCos.Int (Word8Vector.length data))
-          ]
-        in
-          PdfCos.alloc (st0, PdfCos.Stream {dict = dict, rawData = data})
-        end
-    | NONE =>
-        let
-          val img =
-            Tiff.decode tiffBytes
-            handle Tiff.TiffError {offset, message, ...} =>
-              PdfLex.fail PdfCos.InvalidStreamFilter offset ("TIFF decode failed: " ^ message)
-        in
-          embedImage (st0, img)
-        end
+    let
+      val rawG4Opt =
+        Tiff.extractRawBilevelG4 tiffBytes
+        handle Tiff.TiffError {offset, message, ...} =>
+          PdfLex.fail PdfCos.InvalidStreamFilter offset ("TIFF inspect failed: " ^ message)
+    in
+      case rawG4Opt of
+        SOME {width, height, blackIs1, data} =>
+          let
+            val dp = PdfCos.Dict [
+              ("K", PdfCos.Int ~1),
+              ("Columns", PdfCos.Int width),
+              ("Rows", PdfCos.Int height),
+              ("BlackIs1", PdfCos.Bool blackIs1)
+            ]
+            val dict = [
+              ("Type", PdfCos.Name "XObject"),
+              ("Subtype", PdfCos.Name "Image"),
+              ("Width", PdfCos.Int width),
+              ("Height", PdfCos.Int height),
+              ("ColorSpace", PdfCos.Name "DeviceGray"),
+              ("BitsPerComponent", PdfCos.Int 1),
+              ("Filter", PdfCos.Name "CCITTFaxDecode"),
+              ("DecodeParms", dp),
+              ("Length", PdfCos.Int (Word8Vector.length data))
+            ]
+          in
+            PdfCos.alloc (st0, PdfCos.Stream {dict = dict, rawData = data})
+          end
+      | NONE =>
+          let
+            val img =
+              Tiff.decode tiffBytes
+              handle Tiff.TiffError {offset, message, ...} =>
+                PdfLex.fail PdfCos.InvalidStreamFilter offset ("TIFF decode failed: " ^ message)
+          in
+            embedImage (st0, img)
+          end
+    end
 
   (* ---- PDF Image XObject extraction back to Image.t ---- *)
 
@@ -464,7 +471,7 @@ struct
         end
     | _ => failSyntax "invalid /ICCBased profile stream"
 
-  fun resolveColorSpace (st : PdfCos.store, csObj : PdfCos.obj) : cs_kind =
+  fun resolveColorSpace (allowIndexed : bool, st : PdfCos.store, csObj : PdfCos.obj) : cs_kind =
     case PdfCos.resolve (st, csObj) of
       PdfCos.Name "DeviceGray" => CsGray Image.SGray
     | PdfCos.Name "G" => CsGray Image.SGray
@@ -485,9 +492,11 @@ struct
            | PdfCos.Name "DeviceRGB" => CsRgb Image.SRgb
            | PdfCos.Name "DeviceCMYK" => CsCmyk Image.DeviceCmyk
            | PdfCos.Name "Indexed" =>
-               parseIndexedSpace (st, arr)
+               if allowIndexed then parseIndexedSpace (st, arr)
+               else failSyntax "nested /Indexed color space is invalid"
            | PdfCos.Name "I" =>
-               parseIndexedSpace (st, arr)
+               if allowIndexed then parseIndexedSpace (st, arr)
+               else failSyntax "nested /Indexed color space is invalid"
            | PdfCos.Name other =>
                failFilter ("unsupported image /ColorSpace /" ^ other)
            | _ => failSyntax "invalid /ColorSpace array tag")
@@ -497,7 +506,7 @@ struct
     if Vector.length arr < 4 then failSyntax "truncated /Indexed color space"
     else
       let
-        val baseKind = resolveColorSpace (st, Vector.sub (arr, 1))
+        val baseKind = resolveColorSpace (false, st, Vector.sub (arr, 1))
         val hival =
           case PdfCos.resolve (st, Vector.sub (arr, 2)) of
             PdfCos.Int k =>
@@ -589,7 +598,8 @@ struct
         (case PdfCos.resolve (st, raw) of
            PdfCos.Array arr =>
              if Vector.length arr >= 2 then
-               (case (PdfCos.asReal (Vector.sub (arr, 0)), PdfCos.asReal (Vector.sub (arr, 1))) of
+               (case (PdfCos.asReal (PdfCos.resolve (st, Vector.sub (arr, 0))),
+                      PdfCos.asReal (PdfCos.resolve (st, Vector.sub (arr, 1)))) of
                   (SOME d0, SOME d1) => d0 > d1
                 | _ => false)
              else false
@@ -613,20 +623,48 @@ struct
              end
          | _ => false)
 
+  val maxImageBytesInf : IntInf.int =
+    IntInf.min (IntInf.fromInt (#maxOutputBytes PdfFilter.defaultLimits),
+                IntInf.fromInt Word8Array.maxLen)
+
+  fun checkedImageByteCount (w : int, h : int, nComp : int, bytesPerSample : int) : int =
+    let
+      val totalInf =
+        IntInf.* (IntInf.* (IntInf.fromInt w, IntInf.fromInt h),
+                  IntInf.* (IntInf.fromInt nComp, IntInf.fromInt bytesPerSample))
+    in
+      if IntInf.> (totalInf, maxImageBytesInf) then
+        PdfLex.fail PdfCos.LimitExceeded NONE
+          "decoded image dimensions exceed maximum allowed byte buffer size"
+      else
+        IntInf.toInt totalInf
+    end
+
   (* Unpack sub-byte (1, 2, 4 bpc) MSB-first PDF image rows to 8-bit samples *)
   fun unpackSubByte (raw : Word8Vector.vector, w : int, h : int, nComp : int,
                      bpc : int, scaleTo255 : bool, invert : bool) : Word8Vector.vector =
     let
-      val samplesPerRow = w * nComp
-      val rowBytes = (samplesPerRow * bpc + 7) div 8
-      val needed = rowBytes * h
+      val samplesPerRowInf = IntInf.* (IntInf.fromInt w, IntInf.fromInt nComp)
+      val outLenInf = IntInf.* (samplesPerRowInf, IntInf.fromInt h)
       val () =
-        if Word8Vector.length raw < needed then
+        if IntInf.> (outLenInf, maxImageBytesInf) then
+          PdfLex.fail PdfCos.LimitExceeded NONE
+            "unpacked sub-byte image exceeds maximum allowed byte buffer size"
+        else ()
+      val rowBytesInf =
+        IntInf.div (IntInf.+ (IntInf.* (samplesPerRowInf, IntInf.fromInt bpc), IntInf.fromInt 7),
+                    IntInf.fromInt 8)
+      val neededInf = IntInf.* (rowBytesInf, IntInf.fromInt h)
+      val () =
+        if IntInf.< (IntInf.fromInt (Word8Vector.length raw), neededInf) then
           PdfLex.fail PdfCos.TruncatedData NONE "decoded image stream shorter than Width*Height*BPC"
         else ()
+      val samplesPerRow = IntInf.toInt samplesPerRowInf
+      val rowBytes = IntInf.toInt rowBytesInf
+      val outLen = IntInf.toInt outLenInf
       val maxSample = (if bpc = 1 then 1 else if bpc = 2 then 3 else 15)
       val mult = if scaleTo255 then (if bpc = 1 then 255 else if bpc = 2 then 85 else 17) else 1
-      val out = Word8Array.array (samplesPerRow * h, 0w0)
+      val out = Word8Array.array (outLen, 0w0)
       val mask = Word.fromInt maxSample
       fun doRow y =
         if y >= h then ()
@@ -668,8 +706,16 @@ struct
         Word8.fromInt (255 - Word8.toInt (Word8Vector.sub (v, i))))
     end
 
-  fun extractImage (st : PdfCos.store, imgRef : PdfCos.obj_ref) : Image.t =
+  fun extractImageInner (allowSmask : bool, visited : IntSet.set,
+                         st : PdfCos.store, imgRef : PdfCos.obj_ref) : Image.t =
     let
+      val () =
+        if IntSet.member (visited, #objNum imgRef) then
+          PdfLex.fail PdfCos.CyclicReference NONE
+            ("cyclic /SMask image reference at object " ^ PdfLex.formatInt (#objNum imgRef))
+        else ()
+      val visited' = IntSet.add (visited, #objNum imgRef)
+
       val (dict, rawData) =
         case PdfCos.resolve (st, PdfCos.Ref imgRef) of
           PdfCos.Stream {dict, rawData} => (dict, rawData)
@@ -722,7 +768,7 @@ struct
               if isMask then CsGray Image.SGray
               else
                 case PdfCos.dictGet (dict, "ColorSpace") of
-                  SOME v => resolveColorSpace (st, v)
+                  SOME v => resolveColorSpace (true, st, v)
                 | NONE => CsGray Image.SGray
             val decoded = PdfFilter.decodeStream PdfFilter.defaultLimits (st, dict, rawData)
             val inv = isInvertedDecode (st, dict)
@@ -738,7 +784,7 @@ struct
                 let
                   val idxBytes =
                     if bpc = 8 then
-                      let val need = w * h
+                      let val need = checkedImageByteCount (w, h, 1, 1)
                       in
                         if Word8Vector.length decoded < need then
                           PdfLex.fail PdfCos.TruncatedData NONE "truncated 8-bit indexed image data"
@@ -783,7 +829,7 @@ struct
                     end
                   else if bpc = 8 then
                     let
-                      val need = w * h * nComp
+                      val need = checkedImageByteCount (w, h, nComp, 1)
                       val () =
                         if Word8Vector.length decoded < need then
                           PdfLex.fail PdfCos.TruncatedData NONE "truncated 8-bit image stream"
@@ -805,7 +851,7 @@ struct
                     end
                   else if bpc = 16 then
                     let
-                      val need = w * h * nComp * 2
+                      val need = checkedImageByteCount (w, h, nComp, 2)
                       val () =
                         if Word8Vector.length decoded < need then
                           PdfLex.fail PdfCos.TruncatedData NONE "truncated 16-bit image stream"
@@ -831,7 +877,8 @@ struct
                 end
           end
 
-      (* Recombine /SMask alpha if present *)
+      (* Recombine /SMask alpha if present (ISO 32000-2 section 11.6.5.3:
+         soft-mask images shall not themselves contain an /SMask). *)
       val smaskOpt =
         case PdfCos.dictGet (dict, "SMask") of
           SOME (PdfCos.Ref r) => SOME r
@@ -840,29 +887,40 @@ struct
       case smaskOpt of
         NONE => baseImg
       | SOME sRef =>
-          let
-            val maskRaw = extractImage (st, sRef)
-            val baseLay = Image.layout baseImg
-          in
-            if Image.width maskRaw = Image.width baseImg
-               andalso Image.height maskRaw = Image.height baseImg
-               andalso baseLay <> Image.Cmyk8 andalso baseLay <> Image.Cmyk16
-            then
-              let
-                val maskLay =
-                  case baseLay of
-                    Image.Gray16 => Image.Gray16
-                  | Image.Rgb16 => Image.Gray16
-                  | Image.Rgba16 => Image.Gray16
-                  | Image.GrayAlpha16 => Image.Gray16
-                  | _ => Image.Gray8
-                val maskImg =
-                  if Image.layout maskRaw = maskLay then maskRaw
-                  else ImageConvert.convert {layout = maskLay, colorSpace = Image.LinearGray} maskRaw
-              in
-                Image.withAlpha (baseImg, maskImg)
-              end
-            else baseImg
-          end
+          if IntSet.member (visited', #objNum sRef) then
+            PdfLex.fail PdfCos.CyclicReference NONE
+              ("cyclic /SMask image reference at object " ^ PdfLex.formatInt (#objNum sRef))
+          else if not allowSmask then
+            baseImg
+          else
+            let
+              val maskRaw = extractImageInner (false, visited', st, sRef)
+              val baseLay = Image.layout baseImg
+            in
+              if Image.width maskRaw = Image.width baseImg
+                 andalso Image.height maskRaw = Image.height baseImg
+                 andalso baseLay <> Image.Cmyk8 andalso baseLay <> Image.Cmyk16
+              then
+                let
+                  val maskLay =
+                    case baseLay of
+                      Image.Gray16 => Image.Gray16
+                    | Image.Rgb16 => Image.Gray16
+                    | Image.Rgba16 => Image.Gray16
+                    | Image.GrayAlpha16 => Image.Gray16
+                    | _ => Image.Gray8
+                  val maskImg =
+                    if Image.layout maskRaw = maskLay then maskRaw
+                    else ImageConvert.convert {layout = maskLay, colorSpace = Image.LinearGray} maskRaw
+                in
+                  Image.withAlpha (baseImg, maskImg)
+                end
+              else baseImg
+            end
     end
+
+  fun extractImage (st : PdfCos.store, imgRef : PdfCos.obj_ref) : Image.t =
+    extractImageInner (true, IntSet.empty, st, imgRef)
+    handle Image.ImageError {message, ...} => failFilter ("image decode failed: " ^ message)
+         | Icc.IccError {message, ...} => failFilter ("ICC profile error: " ^ message)
 end

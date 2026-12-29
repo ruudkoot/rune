@@ -1,4 +1,4 @@
-(* libraries: test/unit binary *)
+(* libraries: test/unit binary checksum *)
 (* ArjProtect: ARJ-PROTECT ("PSigx\0" trailer & standalone .xrj) creation,
    verification, 1-sector & 2-sector-per-stripe mathematical repair,
    damaged parity resilience, stripping, and OOM header guards. *)
@@ -110,6 +110,27 @@ struct
         check ("recoverFile payload intact", Arj.readEntry (a, Arj.entryAt (a, 0)) = payload))
       val () = OS.FileSys.remove inP handle _ => ()
       val () = OS.FileSys.remove outP handle _ => ()
+
+      (* Crafted ARJ-PROTECT with totalBlocks=1 but origSize=1_000_000 (> 494*1024) must raise ProtectError, not Subscript *)
+      val badPad = Word8Array.array (4096, 0w0)
+      val () = (Word8Array.update (badPad, 4, 0wx11); Word8Array.update (badPad, 5, 0wx11))
+      val () = (Word8Array.update (badPad, 6, 0wx01); Word8Array.update (badPad, 7, 0wx00)) (* totalBlocks = 1 *)
+      val () = (Word8Array.update (badPad, 8, 0wx00); Word8Array.update (badPad, 9, 0wx04)) (* sectorSize = 1024 *)
+      (* origSize = 1000000 = 0x000F4240 *)
+      val () = (Word8Array.update (badPad, 10, 0wx40); Word8Array.update (badPad, 11, 0wx42);
+                Word8Array.update (badPad, 12, 0wx0F); Word8Array.update (badPad, 13, 0wx00))
+      (* Uninverted CRC32 matching recovery.c *)
+      val rawCrc = Crc32.updateArraySlice (Crc32.init, Word8ArraySlice.slice (badPad, 4, SOME 1020))
+      val () = (Word8Array.update (badPad, 0, Word8.fromInt (Word32.toInt (Word32.andb (rawCrc, 0wxFF))));
+                Word8Array.update (badPad, 1, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (rawCrc, 0w8), 0wxFF))));
+                Word8Array.update (badPad, 2, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (rawCrc, 0w16), 0wxFF))));
+                Word8Array.update (badPad, 3, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (rawCrc, 0w24), 0wxFF)))))
+      val () = Expect.raises ("crafted totalBlocks*maxSections < origSize raises ProtectError instead of Subscript",
+        fn ArjProtect.ProtectError _ => true | _ => false,
+        fn () => ignore (ArjProtect.recoverBytes ArjProtect.defaultLimits {
+          archiveBytes = base,
+          externalXrj = SOME (Word8Array.vector badPad)
+        }))
     in
       ()
     end

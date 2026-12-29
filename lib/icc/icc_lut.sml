@@ -89,6 +89,8 @@ struct
       else go (0, 1)
     end
 
+  val maxLutChannels = 16
+
   fun parseMft1 (v : Word8Vector.vector, off : int, len : int) : parse_result =
     if len < 48 then Truncated "mft1 header truncated"
     else
@@ -99,6 +101,8 @@ struct
       in
         if inC < 1 orelse outC < 1 orelse grid < 1 then
           Truncated "mft1 has zero channels or grid points"
+        else if inC > maxLutChannels orelse outC > maxLutChannels then
+          Unsupported "mft1 exceeds maximum 16 channels"
         else
           let
             val mat = IccBin.s15Mat3 (v, off + 12)
@@ -159,6 +163,8 @@ struct
         if inC < 1 orelse outC < 1 orelse grid < 1
            orelse inEnt < 2 orelse outEnt < 2 then
           Truncated "mft2 has invalid channel, grid, or LUT entry counts"
+        else if inC > maxLutChannels orelse outC > maxLutChannels then
+          Unsupported "mft2 exceeds maximum 16 channels"
         else
           let
             val mat = IccBin.s15Mat3 (v, off + 12)
@@ -301,9 +307,12 @@ struct
       let
         val inC = IccBin.u8 (v, off + 8)
         val outC = IccBin.u8 (v, off + 9)
+        fun badSubOff oVal = oVal <> 0 andalso oVal < 32
       in
         if inC < 1 orelse outC < 1 then
           Truncated "mAB/mBA has zero channels"
+        else if inC > maxLutChannels orelse outC > maxLutChannels then
+          Unsupported "mAB/mBA exceeds maximum 16 channels"
         else
           case (IccBin.u32IntOpt (v, off + 12),
                 IccBin.u32IntOpt (v, off + 16),
@@ -312,6 +321,13 @@ struct
                 IccBin.u32IntOpt (v, off + 28)) of
             (SOME offB, SOME offMat, SOME offM, SOME offClut, SOME offA) =>
               if offB = 0 then Truncated "mAB/mBA missing required B curves"
+              else if badSubOff offB orelse badSubOff offMat orelse badSubOff offM
+                      orelse badSubOff offClut orelse badSubOff offA then
+                Truncated "mAB/mBA sub-element offset overlaps 32-byte header"
+              else if offClut = 0 andalso inC <> outC then
+                Truncated "mAB/mBA without CLUT requires matching input and output channel counts"
+              else if offMat <> 0 andalso (if isAB then outC <> 3 else inC <> 3) then
+                Truncated "mAB/mBA 3x3+3 matrix requires 3 channels on the B side"
               else
                 let
                   val bCount = if isAB then outC else inC
@@ -344,55 +360,48 @@ struct
                               | CurvesOk mVec =>
                                   let
                                     val mOpt = if offM = 0 then NONE else SOME mVec
-                                    val clutRes =
-                                      if offClut = 0 then SOME (NONE)
-                                      else
-                                        (case parseABClut (v, off, len, offClut, inC, outC) of
-                                           ClutOk c => SOME (SOME c)
-                                         | ClutTrunc _ => NONE
-                                         | ClutUnsup _ => NONE)
+                                    fun parseAfterClut clutOpt =
+                                      let
+                                        val aRes =
+                                          if offA = 0 then CurvesOk (Vector.fromList [])
+                                          else parseCurveList (v, off, len, offA, aCount)
+                                      in
+                                        case aRes of
+                                          CurvesTrunc msg => Truncated msg
+                                        | CurvesUnsup msg => Unsupported msg
+                                        | CurvesOk aVec =>
+                                            let
+                                              val aOpt = if offA = 0 then NONE else SOME aVec
+                                            in
+                                              if isAB then
+                                                Parsed (LutAB {
+                                                  inChans = inC,
+                                                  outChans = outC,
+                                                  aCurves = aOpt,
+                                                  clut = clutOpt,
+                                                  mCurves = mOpt,
+                                                  matrix = matOpt,
+                                                  bCurves = bCurves
+                                                })
+                                              else
+                                                Parsed (LutBA {
+                                                  inChans = inC,
+                                                  outChans = outC,
+                                                  bCurves = bCurves,
+                                                  matrix = matOpt,
+                                                  mCurves = mOpt,
+                                                  clut = clutOpt,
+                                                  aCurves = aOpt
+                                                })
+                                            end
+                                      end
                                   in
-                                    case (offClut <> 0, clutRes) of
-                                      (true, NONE) =>
-                                        (case parseABClut (v, off, len, offClut, inC, outC) of
-                                           ClutUnsup msg => Unsupported msg
-                                         | _ => Truncated "mAB/mBA CLUT truncated")
-                                    | (_, SOME clutOpt) =>
-                                        let
-                                          val aRes =
-                                            if offA = 0 then CurvesOk (Vector.fromList [])
-                                            else parseCurveList (v, off, len, offA, aCount)
-                                        in
-                                          case aRes of
-                                            CurvesTrunc msg => Truncated msg
-                                          | CurvesUnsup msg => Unsupported msg
-                                          | CurvesOk aVec =>
-                                              let
-                                                val aOpt = if offA = 0 then NONE else SOME aVec
-                                              in
-                                                if isAB then
-                                                  Parsed (LutAB {
-                                                    inChans = inC,
-                                                    outChans = outC,
-                                                    aCurves = aOpt,
-                                                    clut = clutOpt,
-                                                    mCurves = mOpt,
-                                                    matrix = matOpt,
-                                                    bCurves = bCurves
-                                                  })
-                                                else
-                                                  Parsed (LutBA {
-                                                    inChans = inC,
-                                                    outChans = outC,
-                                                    bCurves = bCurves,
-                                                    matrix = matOpt,
-                                                    mCurves = mOpt,
-                                                    clut = clutOpt,
-                                                    aCurves = aOpt
-                                                  })
-                                              end
-                                        end
-                                    | (false, NONE) => Truncated "mAB/mBA CLUT truncated"
+                                    if offClut = 0 then parseAfterClut NONE
+                                    else
+                                      case parseABClut (v, off, len, offClut, inC, outC) of
+                                        ClutOk c => parseAfterClut (SOME c)
+                                      | ClutTrunc msg => Truncated msg
+                                      | ClutUnsup msg => Unsupported msg
                                   end
                             end
                       end
@@ -644,19 +653,23 @@ struct
           val (i, delta, f) = Vector.sub (coords, d)
           val st = Vector.sub (strides, d)
           val b0 = nodeOff + i * st
-          val b1 = b0 + delta * st
+          val skipHi = delta = 0 orelse Real.== (f, 0.0)
         in
           if d + 1 = dims then
-            let
-              val v0 = sampleClut (c, b0, ch)
-              val v1 = sampleClut (c, b1, ch)
-            in
-              v0 + f * (v1 - v0)
-            end
+            if skipHi then sampleClut (c, b0, ch)
+            else
+              let
+                val v0 = sampleClut (c, b0, ch)
+                val v1 = sampleClut (c, b0 + delta * st, ch)
+              in
+                v0 + f * (v1 - v0)
+              end
+          else if skipHi then
+            evalDim (ch, d + 1, b0)
           else
             let
               val v0 = evalDim (ch, d + 1, b0)
-              val v1 = evalDim (ch, d + 1, b1)
+              val v1 = evalDim (ch, d + 1, b0 + delta * st)
             in
               v0 + f * (v1 - v0)
             end

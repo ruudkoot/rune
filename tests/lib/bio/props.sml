@@ -108,7 +108,14 @@ struct
             val queryOk = indexedHits = bruteHits
 
             val j = #jaccard (BioInterval.jaccard {strandAware = false} (rs1, rs2))
-            val jacOk = j >= 0.0 andalso j <= 1.0 + 1.0E~12
+            val jStrand1 = BioInterval.jaccard {strandAware = true} (rs1, rs2)
+            val jStrand2 = BioInterval.jaccard {strandAware = true} (rs2, rs1)
+            val jStrandSelf = BioInterval.jaccard {strandAware = true} (rs1, rs1)
+            val jacOk =
+              j >= 0.0 andalso j <= 1.0 + 1.0E~12
+              andalso #intersectionBases jStrand1 = #intersectionBases jStrand2
+              andalso #unionBases jStrand1 = #unionBases jStrand2
+              andalso #intersectionBases jStrandSelf = #unionBases jStrandSelf
 
             val m1 = BioInterval.merge {maxDistance = i64Of 0, strandAware = false} rs1
             val m2 = BioInterval.merge {maxDistance = i64Of 0, strandAware = false} m1
@@ -198,6 +205,17 @@ struct
               gaps = gotohGap, strategy = BioAlign.Wavefront,
               limits = BioLimits.defaultLimits
             } (q, t)
+            val hoxGap = BioAlign.AffineGap {openCost = 400, extendCost = 30}
+            val dpHox = BioAlign.align {
+              mode = BioAlign.Global, matrix = BioAlign.hoxd70,
+              gaps = hoxGap, strategy = BioAlign.ExactDp,
+              limits = BioLimits.defaultLimits
+            } (q, t)
+            val wfaHox = BioAlign.align {
+              mode = BioAlign.Global, matrix = BioAlign.hoxd70,
+              gaps = hoxGap, strategy = BioAlign.Wavefront,
+              limits = BioLimits.defaultLimits
+            } (q, t)
           in
             Prop.holds
               (#editDistance myers = ~(#score dpLin)
@@ -206,9 +224,11 @@ struct
                andalso evalCigarScore {matrix = editMat, gaps = linGap, query = q, target = t, cigar = #cigar hirLin} = SOME (#score hirLin)
                andalso #score hirGotoh = #score dpGotoh
                andalso #score wfaGotoh = #score dpGotoh
+               andalso #score wfaHox = #score dpHox
                andalso evalCigarScore {matrix = editMat, gaps = gotohGap, query = q, target = t, cigar = #cigar dpGotoh} = SOME (#score dpGotoh)
                andalso evalCigarScore {matrix = editMat, gaps = gotohGap, query = q, target = t, cigar = #cigar hirGotoh} = SOME (#score hirGotoh)
-               andalso evalCigarScore {matrix = editMat, gaps = gotohGap, query = q, target = t, cigar = #cigar wfaGotoh} = SOME (#score wfaGotoh))
+               andalso evalCigarScore {matrix = editMat, gaps = gotohGap, query = q, target = t, cigar = #cigar wfaGotoh} = SOME (#score wfaGotoh)
+               andalso evalCigarScore {matrix = BioAlign.hoxd70, gaps = hoxGap, query = q, target = t, cigar = #cigar wfaHox} = SOME (#score wfaHox))
           end)
     end
 

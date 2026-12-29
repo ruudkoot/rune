@@ -19,11 +19,12 @@ structure QuantityVec :> QUANTITY_VEC
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`QuantityVec`](../str/QuantityVec.md) | Lightweight unboxed `RealVector`\-backed bulk physical quantity arrays storing one shared [`Unit.t`](../sig/UNIT.md#type-t) per vector with O(1) dimensional checks, Neumaier-compensated reductions, and zero `lib/tensor` dependency. | [lib/units/quantity\_vec.sml](../../../../lib/units/quantity_vec.sml) |
+| [`QuantityVec`](../str/QuantityVec.md) | Lightweight unboxed `RealVector`\-backed bulk physical quantity arrays. | [lib/units/quantity\_vec.sml](../../../../lib/units/quantity_vec.sml) |
 
-Lightweight unboxed [`RealVector`](../../basis/str/RealVector.md)\-backed bulk physical quantity arrays
-storing one shared [`Unit.t`](../sig/UNIT.md#type-t) per vector for O(1) dimensional checks and
-zero `lib/tensor` dependency.
+Lightweight unboxed [`RealVector`](../../basis/str/RealVector.md)\-backed bulk physical quantity arrays.
+
+Stores one shared [`Unit.t`](../sig/UNIT.md#type-t) per vector for O(1) dimensional checks and zero
+`lib/tensor` dependency.
 
 ## Contents
 

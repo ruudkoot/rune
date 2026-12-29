@@ -21,10 +21,12 @@ structure SevenZipFormat :> SEVEN_ZIP_FORMAT
 | --- | --- | --- |
 | [`SevenZipFormat`](../str/SevenZipFormat.md) | 7z wire-format types, SignatureHeader (32 B), REAL\_UINT64 codec, all 20+ official 7z method IDs, general Folder Coder DAG (incl. 4-stream BCJ2), StreamsInfo / FilesInfo property trees, UTF-16LE names, and POSIX mode / symlink attributes (docs/plans/lib/7zip.md, M5). | [lib/7z/seven\_zip\_format.sml](../../../../lib/7z/seven_zip_format.sml) |
 
-7z wire-format types, SignatureHeader (32 B), REAL\_UINT64 codec, all 20+
-official 7z method IDs, general Folder Coder DAG (incl. 4-stream BCJ2),
-StreamsInfo / FilesInfo property trees, UTF-16LE names, POSIX mode /
-symlink attributes, and [`ArchivePath`](../../archive/str/ArchivePath.md) / [`ArchiveTime`](../../archive/str/ArchiveTime.md) bridges.
+7z wire-format types, SignatureHeader, REAL\_UINT64, method IDs, Folder Coder
+DAGs, and StreamsInfo/FilesInfo codecs.
+
+Supports the 32-byte SignatureHeader, all 20+ official 7z method IDs,
+4-stream BCJ2 DAG validation, UTF-16LE filenames, POSIX mode/symlink
+attributes, and [`ArchivePath`](../../archive/str/ArchivePath.md) / [`ArchiveTime`](../../archive/str/ArchiveTime.md) bridges.
 
 ## Contents
 

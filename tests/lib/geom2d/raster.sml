@@ -176,12 +176,101 @@ struct
       check ("zero-width region returns empty array", Array.length emptyZero = 0)
     end
 
+  fun numericAndOverflowRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      (* Sub-1e-9 segment must project onto interior, not collapse to endpoint. *)
+      val tinyA = G.pt (0.0, 0.0)
+      val tinyB = G.pt (1.0e~10, 0.0)
+      val tinyD2 = G.pointToSegDistSq (G.pt (0.5e~10, 1.0e~10), tinyA, tinyB)
+
+      (* Shifted 1e8 square winding number (exact predicate, no cancellation). *)
+      val off = 1.0e8
+      val bigSq = [
+        (G.pt (off, off), G.pt (off + 4.0, off)),
+        (G.pt (off + 4.0, off), G.pt (off + 4.0, off + 4.0)),
+        (G.pt (off + 4.0, off + 4.0), G.pt (off, off + 4.0)),
+        (G.pt (off, off + 4.0), G.pt (off, off))
+      ]
+      val diagTri = [
+        (G.pt (off, off), G.pt (off + 4.0, off + 4.0)),
+        (G.pt (off + 4.0, off + 4.0), G.pt (off, off + 4.0)),
+        (G.pt (off, off + 4.0), G.pt (off, off))
+      ]
+
+      (* Sub-1e-9 open contour must still auto-close in flattenContours. *)
+      val tinyOpen = [
+        [G.SegLine (G.pt (0.0, 0.0), G.pt (2.0e~10, 0.0)),
+         G.SegLine (G.pt (2.0e~10, 0.0), G.pt (0.0, 2.0e~10))]
+      ]
+      val tinyEdges = G.flattenContours (0.1, tinyOpen)
+
+      (* Extreme 1e308 edges must not raise Domain or produce NaN pixels. *)
+      val reg4 = {x0 = 0, y0 = 0, width = 4, height = 4}
+      val hugeRectCov = R.rasterizeEdges {
+        region = reg4,
+        fillRule = R.NonZero,
+        edges = rectEdges (~1.0e308, ~1.0e308, 1.0e308, 1.0e308, true)
+      }
+      val hugeDiagCov = R.rasterizeEdges {
+        region = reg4,
+        fillRule = R.NonZero,
+        edges = [{x0 = ~1.0e308, y0 = ~1.0e308, x1 = 1.0e308, y1 = 1.0e308}]
+      }
+      val nanCov = R.rasterizeEdges {
+        region = reg4,
+        fillRule = R.NonZero,
+        edges = [{x0 = nan, y0 = 0.0, x1 = 2.0, y1 = 2.0}]
+      }
+      fun allFinite01 arr =
+        Array.foldl (fn (v, ok) => ok andalso Real.isFinite v andalso v >= 0.0 andalso v <= 1.0) true arr
+
+      (* Overflowing region width * height raises Size. *)
+      val raisedSize =
+        (ignore (R.rasterizeEdges {
+           region = {x0 = 0, y0 = 0, width = 1000000000, height = 1000000000},
+           fillRule = R.NonZero,
+           edges = []
+         }); false)
+        handle Size => true
+
+      (* High-multiplicity EvenOdd parity. *)
+      val unitSq = rectEdges (1.0, 1.0, 3.0, 3.0, true)
+      val stack20 = List.concat (List.tabulate (20, fn _ => unitSq))
+      val stack21 = unitSq @ stack20
+      val eo20 = R.rasterizeEdges {region = reg4, fillRule = R.EvenOdd, edges = stack20}
+      val eo21 = R.rasterizeEdges {region = reg4, fillRule = R.EvenOdd, edges = stack21}
+    in
+      check ("pointToSegDistSq projects onto tiny 1e-10 segment",
+             near 1.0e~30 (tinyD2, 1.0e~20));
+      check ("windingNumber exact on 1e8-shifted square",
+             G.windingNumber (G.pt (off + 2.0, off + 2.0), bigSq) = 1
+             andalso G.windingNumber (G.pt (off + 5.0, off + 2.0), bigSq) = 0);
+      check ("windingNumber exact on 1e8-shifted near-collinear diagonal",
+             G.windingNumber (G.pt (off + 2.0, off + 2.0 + 1.0e~7), diagTri) = 1
+             andalso G.windingNumber (G.pt (off + 2.0, off + 2.0 - 1.0e~7), diagTri) = 0);
+      check ("windingNumber returns 0 on NaN query",
+             G.windingNumber (G.pt (nan, 2.0), bigSq) = 0);
+      check ("flattenContours closes sub-1e-9 open gap",
+             List.length tinyEdges = 3);
+      check ("rasterizeEdges handles 1e308 giant rect accurately",
+             allFinite01 hugeRectCov andalso near 1.0e~9 (sumArray hugeRectCov, 16.0));
+      check ("rasterizeEdges handles 1e308 giant diagonal without Domain/NaN",
+             allFinite01 hugeDiagCov);
+      check ("rasterizeEdges ignores NaN edge without NaN pixels",
+             allFinite01 nanCov andalso near 1.0e~12 (sumArray nanCov, 0.0));
+      check ("rasterizeEdges raises Size on overflowing width * height", raisedSize);
+      check ("EvenOdd parity on 20 vs 21 stacked squares",
+             near 1.0e~9 (sumArray eo20, 0.0) andalso near 1.0e~9 (sumArray eo21, 4.0))
+    end
+
   val tests =
     Test.describe "geom2d/raster"
       [Test.it "dist-and-winding" distAndWinding,
        Test.it "rectangles-and-triangles" rectanglesAndTriangles,
        Test.it "fill-rules-and-holes" fillRulesAndHoles,
-       Test.it "clipped-regions-and-contours" clippedRegionsAndContours]
+       Test.it "clipped-regions-and-contours" clippedRegionsAndContours,
+       Test.it "numeric-and-overflow-regressions" numericAndOverflowRegressions]
 end
 
 structure Geom2dRasterTestsMain =

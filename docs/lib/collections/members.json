@@ -15,7 +15,7 @@
      "kind": "val",
      "name": "sortInPlace",
      "spec": "val sortInPlace : ('a * 'a -> order) -> 'a array -> unit",
-     "doc": "`sortInPlace cmp arr` sorts `arr` in O(n log n) worst-case time with O(1) extra space (heapsort).\n\n",
+     "doc": "`sortInPlace cmp arr` sorts `arr` in O(n log n) worst-case time with O(1) extra heap space (introsort).\n\n",
      "page": "sig/ARRAY_SORT.md#val-sortinplace"
     },
     {
@@ -879,7 +879,7 @@
      "kind": "val",
      "name": "insertWeighted",
      "spec": "val insertWeighted : 'a cache * key * 'a * int -> unit",
-     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with positive `weight`, evicting until budgets hold.\n\n**Raises** `Domain` if `weight < 0`.\n\n",
+     "doc": "`insertWeighted (c, k, v, weight)` inserts `(k, v)` with non-negative `weight`, evicting until budgets hold.\n\nIf `weight` exceeds `maxWeight`, any prior entry for `k` is removed and `(k, v)` is not cached\nwithout evicting other entries.\n\n**Raises** `Domain` if `weight < 0`.\n\n",
      "page": "sig/LRU_CACHE.md#val-insertweighted"
     },
     {

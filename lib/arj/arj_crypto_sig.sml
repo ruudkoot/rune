@@ -1,5 +1,6 @@
-(* Pure Standard ML ARJ entry encryption and decryption codecs:
-   Standard ARJ Garble (version 0/1), GOST-40 (version 4, `-hg!`), and
+(* Pure Standard ML ARJ entry encryption and decryption codecs.
+
+   Supports Standard ARJ Garble (version 0/1), GOST-40 (version 4, `-hg!`), and
    GOST-256 / GOST-256-Long (version 2/3, `ARJCRYPT` `-hg`) over pure
    `Word32` GOST 28147-89 CFB with ARJ's exact S-boxes and 2048-round KDF.
 

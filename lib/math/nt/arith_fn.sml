@@ -744,30 +744,41 @@ struct
                       computeB (k + 1)
                     end
                 val () = computeB 1
-                fun updateIdx n =
+                fun sumPow (m, k, acc) =
+                  let
+                    val q = m div p
+                  in
+                    if m mod p <> 0 orelse k + 1 > maxK then acc
+                    else
+                      let
+                        val term = #mul ctx (Array.sub (res, q - 1), Array.sub (bArr, k + 1))
+                      in
+                        sumPow (q, k + 1, #add ctx (acc, term))
+                      end
+                  end
+                fun updateAll n =
                   if n < 1 then ()
                   else
                     let
-                      fun sumPow (m, k, acc) =
-                        let
-                          val q = m div p
-                        in
-                          if m mod p <> 0 orelse k + 1 > maxK then acc
-                          else
-                            let
-                              val term = #mul ctx (Array.sub (res, q - 1), Array.sub (bArr, k + 1))
-                            in
-                              sumPow (q, k + 1, #add ctx (acc, term))
-                            end
-                        end
                       val baseTerm = #mul ctx (Array.sub (res, n - 1), invC0)
                       val total = sumPow (n, 0, baseTerm)
                     in
                       Array.update (res, n - 1, total);
-                      updateIdx (n - 1)
+                      updateAll (n - 1)
+                    end
+                fun updateMults n =
+                  if n < p then ()
+                  else
+                    let
+                      val baseTerm = Array.sub (res, n - 1)
+                      val total = sumPow (n, 0, baseTerm)
+                    in
+                      Array.update (res, n - 1, total);
+                      updateMults (n - p)
                     end
               in
-                updateIdx maxN
+                if #equal ctx (invC0, #one ctx) then updateMults ((maxN div p) * p)
+                else updateAll maxN
               end
           end
       in

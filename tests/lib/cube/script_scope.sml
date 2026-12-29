@@ -271,11 +271,71 @@ struct
              andalso CubeVal.toString vLim = "#LIMIT!")
     end
 
+  fun testAuditCalcCellAndVisualTotalsRegressions () =
+    let
+      val cBase = makeCubeWithCalc ()
+
+      (* 1. WITH CELL CALCULATION CONDITION referencing target cell does not stack-overflow or #CYCLE! *)
+      val csCellCalcCond =
+        Cube.executeMdx cBase
+          ("WITH CELL CALCULATION [DoubleBig] FOR ([Measures].[Sales]) AS [Measures].[Sales] * 2, "
+           ^ "CONDITION = [Measures].[Sales] >= 100 "
+           ^ "SELECT {[Measures].[Sales]} ON COLUMNS, {[Geo].[Geo].[USA].[NY], [Geo].[Geo].[Canada].[ON]} ON ROWS "
+           ^ "FROM [ScriptCube] WHERE ([Date].[Calendar].[2025])")
+
+      (* 2. 3-level nested VisualTotals({All, USA, NY}) propagates NY-only total (240) up to All AND USA *)
+      val csVt3 =
+        Cube.executeMdx cBase
+          "SELECT {[Measures].[Sales]} ON COLUMNS, VisualTotals({[Geo].[Geo].[All], [Geo].[Geo].[USA], [Geo].[Geo].[USA].[NY]}) ON ROWS FROM [ScriptCube]"
+
+      (* 3. VisualTotals with calculated ratio measure computes ratio of visual totals, NOT sum of child ratios *)
+      (* In 2025: NY has Sales=100, Cost=60 (ratio=0.4); CA has Sales=200, Cost=120; Canada/ON has Sales=50, Cost=20 (ratio=0.6).
+         VisualTotals({All, NY, ON}): Sales=150, Cost=80 -> MarginPct = 70/150 = 0.466666..., NOT 0.4 + 0.6 = 1.0! *)
+      val csVtRatio =
+        Cube.executeMdx cBase
+          ("WITH MEMBER [Measures].[MarginPct] AS ([Measures].[Sales] - [Measures].[Cost]) / [Measures].[Sales] "
+           ^ "SELECT {[Measures].[MarginPct]} ON COLUMNS, "
+           ^ "VisualTotals({[Geo].[Geo].[All], [Geo].[Geo].[USA].[NY], [Geo].[Geo].[Canada].[ON]}) ON ROWS "
+           ^ "FROM [ScriptCube] WHERE ([Date].[Calendar].[2025])")
+
+      (* 4. CREATE MEMBER CURRENTCUBE.[Measures].[X] and query WITH MEMBER shadowing schema calc member *)
+      val cScriptCm =
+        Cube.withScript "CALCULATE; CREATE MEMBER CURRENTCUBE.[Measures].[Bonus] AS [Measures].[Sales] + 5;" cBase
+      val csShadow =
+        Cube.executeMdx cScriptCm
+          ("WITH MEMBER [Measures].[SchemaMargin] AS 1234 "
+           ^ "MEMBER [Geo].[Geo].[All].[TieGeo] AS [Geo].[Geo].[Canada] * 3 "
+           ^ "SELECT {[Measures].[SchemaMargin], [Measures].[Sales], [Measures].[Bonus]} ON COLUMNS, "
+           ^ "{[Geo].[Geo].[All].[TieGeo], [Geo].[Geo].[Canada]} ON ROWS "
+           ^ "FROM [ScriptCube] WHERE ([Date].[Calendar].[2025])")
+    in
+      check ("WITH CELL CALCULATION CONDITION self-reference doubles NY (100->200) and skips ON (50)",
+             cellApprox (CellSet.valueAt (csCellCalcCond, [0, 0]), 200.0)
+             andalso cellApprox (CellSet.valueAt (csCellCalcCond, [0, 1]), 50.0));
+      check ("3-level nested VisualTotals propagates child restriction up to All (240, 240, 240)",
+             cellApprox (CellSet.valueAt (csVt3, [0, 0]), 240.0)
+             andalso cellApprox (CellSet.valueAt (csVt3, [0, 1]), 240.0)
+             andalso cellApprox (CellSet.valueAt (csVt3, [0, 2]), 240.0));
+      check ("VisualTotals with calculated ratio evaluates Sales/Cost at visual parent (70/150, not 0.4+0.6)",
+             cellApprox (CellSet.valueAt (csVtRatio, [0, 0]), 70.0 / 150.0)
+             andalso cellApprox (CellSet.valueAt (csVtRatio, [0, 1]), 0.4)
+             andalso cellApprox (CellSet.valueAt (csVtRatio, [0, 2]), 0.6));
+      (* SchemaMargin (WITH, axis 0) beats TieGeo (WITH, axis 1) -> 1234;
+         Sales at shadowed TieGeo = Canada(50) * 3 = 150 (NOT schema USA+Canada=350);
+         Bonus (script priority 2) at Canada = 55; at TieGeo (query priority 3) = Bonus(Canada)*3 = 165 *)
+      check ("CREATE MEMBER CURRENTCUBE and query WITH MEMBER shadowing schema calc members",
+             cellApprox (CellSet.valueAt (csShadow, [0, 0]), 1234.0)
+             andalso cellApprox (CellSet.valueAt (csShadow, [1, 0]), 150.0)
+             andalso cellApprox (CellSet.valueAt (csShadow, [2, 0]), 165.0)
+             andalso cellApprox (CellSet.valueAt (csShadow, [2, 1]), 55.0))
+    end
+
   val tests =
     Test.describe "cube/script_scope"
       [Test.it "CALCULATE-nested-SCOPE-THIS-and-FREEZE" testScopeNestedThisAndFreeze,
        Test.it "SOLVE_ORDER-precedence-and-tie-breaking" testSolveOrderAndTieBreaking,
-       Test.it "VisualTotals-cycle-and-maxRecursionDepth" testVisualTotalsCycleAndDepthLimit]
+       Test.it "VisualTotals-cycle-and-maxRecursionDepth" testVisualTotalsCycleAndDepthLimit,
+       Test.it "audit-cellcalc-nested-visualtotals-and-shadowing" testAuditCalcCellAndVisualTotalsRegressions]
 end
 
 structure CubeScriptScopeMain = Main (struct val name = "cube/script_scope" val tests = CubeScriptScopeTest.tests end)

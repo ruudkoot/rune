@@ -266,6 +266,14 @@ struct
       (* Adjacent token separation *)
       val adj = [CssSyntax.Token (CssSyntax.Ident "a"), CssSyntax.Token (CssSyntax.Ident "b")]
       val adjFmt = CssSyntax.formatValues adj
+      (* Universal selector descendant combinator minification *)
+      val starSheet = CssSyntax.parseStylesheet "div * { color: red; } * div { color: blue; } g { width: calc(2 * 3px); }"
+      val starMini = CssSyntax.minifyStylesheet starSheet
+      (* Deep nesting DoS regression: 4000 nested parens must not stack-overflow *)
+      val deepOpens = CharVector.tabulate (4000, fn _ => #"(")
+      val deepCloses = CharVector.tabulate (4000, fn _ => #")")
+      val deepCvs = CssSyntax.parseComponentValues (deepOpens ^ "1" ^ deepCloses)
+      val nulHashFmt = CssSyntax.formatValues [CssSyntax.Token (CssSyntax.Hash {value = "a\000b", isId = false})]
     in
       check ("CDO/CDC ignored and incomplete trailing rule discarded -> 5 rules",
              List.length sheet = 5);
@@ -278,6 +286,14 @@ struct
              String.isSubstring "calc(10px + 5px)" mini);
       check ("minify preserves descendant space before :hover",
              String.isSubstring "a :hover{" mini);
+      check ("minify preserves descendant spaces around universal * while tightening calc *",
+             String.isSubstring "div *{" starMini
+             andalso String.isSubstring "* div{" starMini
+             andalso String.isSubstring "calc(2*3px)" starMini);
+      check ("deeply nested parens (4000) parse safely without stack overflow",
+             List.length deepCvs = 1 andalso String.size (CssSyntax.formatValues deepCvs) > 4000);
+      check ("formatValues replaces NUL in non-id hash with U+FFFD",
+             nulHashFmt = "#a" ^ Utf8.encode Utf8.replacement ^ "b");
       check ("formatValues inserts /**/ between adjacent merging tokens",
              adjFmt = "a/**/b" andalso cvListEq (CssSyntax.parseComponentValues adjFmt, adj))
     end

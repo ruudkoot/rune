@@ -53,33 +53,36 @@ struct
   fun fmtComplex (opts : print_options) ({re, im} : TensorDtype.complex128) : string =
     let
       val rStr = fmtReal opts re
-      val sign = if Real.< (im, 0.0) andalso not (Real.isNan im) then "-" else "+"
+      val suppressedIm =
+        #suppressSmall opts andalso Real.isFinite im andalso Real.< (Real.abs im, 1.0E~4)
+      val sign =
+        if Real.< (im, 0.0) andalso not (Real.isNan im) andalso not suppressedIm then "-"
+        else "+"
       val iStr = fmtReal opts (Real.abs im)
     in
       rStr ^ sign ^ iStr ^ "j"
     end
 
-  (* Format element with precision for float/complex via single-element cast,
-     falling back to `TensorDtype.formatElem` for integers, bools, and boxed dtypes. *)
+  (* Format element with precision for float/complex via direct internal scalar
+     converters, falling back to `TensorDtype.formatElem` for integers, bools,
+     and boxed dtypes (preserving custom boxed formatter characters verbatim). *)
 
-  fun fmtElem (opts : print_options) (dt : 'a TensorDtype.dtype) (v : 'a) : string =
+  fun mkElemFormatter (opts : print_options) (dt : 'a TensorDtype.dtype) : 'a -> string =
     let
       val id = TensorDtype.id dt
     in
       if TensorDtype.isFloat id then
-        let
-          val x = Tensor.item (Tensor.cast TensorDtype.f64 (Tensor.scalar dt v))
-        in
-          fmtReal opts x
-        end
+        case TensorDtypeInternal.toRealOpt dt of
+          SOME toR => (fn v => fmtReal opts (toR v))
+        | NONE => TensorDtype.formatElem dt
       else if TensorDtype.isComplex id then
-        let
-          val z = Tensor.item (Tensor.cast TensorDtype.c128 (Tensor.scalar dt v))
-        in
-          fmtComplex opts z
-        end
+        case TensorDtypeInternal.toC128Opt dt of
+          SOME toC => (fn v => fmtComplex opts (toC v))
+        | NONE => TensorDtype.formatElem dt
       else
-        String.map (fn #"~" => #"-" | c => c) (TensorDtype.formatElem dt v)
+        case id of
+          TensorDtype.Boxed _ => TensorDtype.formatElem dt
+        | _ => (fn v => String.map (fn #"~" => #"-" | c => c) (TensorDtype.formatElem dt v))
     end
 
   (* ---- Axis Index Sampling (Threshold & EdgeItems) ---- *)
@@ -92,7 +95,7 @@ struct
     let
       val e = Int.max (1, edgeItems)
     in
-      if not summarize orelse len <= 2 * e then
+      if not summarize orelse e >= len orelse len - e <= e then
         List.tabulate (len, IdxSel)
       else
         List.tabulate (e, IdxSel) @ [EllipsisSel] @ List.tabulate (e, fn i => IdxSel (len - e + i))
@@ -102,91 +105,122 @@ struct
     let val k = w - String.size s
     in if k <= 0 then s else CharVector.tabulate (k, fn _ => #" ") ^ s end
 
-  fun padRight (w : int, s : string) : string =
-    let val k = w - String.size s
-    in if k <= 0 then s else s ^ CharVector.tabulate (k, fn _ => #" ") end
+  fun displayedLeaves (shp : int list, summarize : bool, edgeItems : int) : IntInf.int =
+    let
+      val e = Int.max (1, edgeItems)
+    in
+      List.foldl (fn (d, acc) =>
+        let
+          val k =
+            if not summarize orelse e >= d orelse d - e <= e then d
+            else 2 * e
+        in
+          IntInf.* (acc, IntInf.fromInt k)
+        end) (IntInf.fromInt 1) shp
+    end
 
   fun buildBodyDoc (opts : print_options, shp : int list, dt : 'a TensorDtype.dtype,
                     summarize : bool, getElem : int list -> 'a) : unit Pretty.doc =
     let
       val rk = List.length shp
-      val edge = #edgeItems opts
+      val fmt = mkElemFormatter opts dt
       val ellText = if #unicode opts then "..." else "..."
     in
       if rk = 0 then
-        Pretty.text (fmtElem opts dt (getElem []))
+        Pretty.text (fmt (getElem []))
       else if List.exists (fn d => d = 0) shp then
         Pretty.text "[]"
       else
         let
-          (* First pass: collect formatted strings for all displayed leaves so we can
-             compute a uniform column width for clean alignment. *)
-          val maxWidthRef = ref 0
-          fun collectStrs (axis, revCoords) =
-            if axis = rk then
-              let
-                val s = fmtElem opts dt (getElem (List.rev revCoords))
-                val w = String.size s
-                val () = if w > !maxWidthRef then maxWidthRef := w else ()
-              in
-                ()
-              end
-            else
-              let
-                val len = List.nth (shp, axis)
-                val sels = selectAxisIndices (summarize, edge, len)
-              in
-                List.app (fn IdxSel idx => collectStrs (axis + 1, idx :: revCoords)
-                           | EllipsisSel => ()) sels
-              end
-          val () = collectStrs (0, [])
-          val colW = !maxWidthRef
-          val isFloat = TensorDtype.isFloat (TensorDtype.id dt) orelse TensorDtype.isComplex (TensorDtype.id dt)
-
-          fun renderAxis (axis : int, revCoords : int list) : unit Pretty.doc =
-            let
-              val len = List.nth (shp, axis)
-              val sels = selectAxisIndices (summarize, edge, len)
-            in
-              if axis = rk - 1 then
-                let
-                  val items =
-                    List.map (fn IdxSel idx =>
-                                 let
-                                   val s = fmtElem opts dt (getElem (List.rev (idx :: revCoords)))
-                                   val aligned = if isFloat then padLeft (colW, s) else padLeft (colW, s)
-                                   val _ = padRight
-                                 in
-                                   Pretty.text aligned
-                                 end
-                               | EllipsisSel => Pretty.text ellText) sels
-                in
-                  Pretty.sequence {opening = "[", closing = "]", separator = ","} items
-                end
-              else
-                let
-                  val innerDocs =
-                    List.map (fn IdxSel idx => renderAxis (axis + 1, idx :: revCoords)
-                               | EllipsisSel => Pretty.text ellText) sels
-                  val blankLines = rk - 1 - axis
-                  fun interleave [] = []
-                    | interleave [d] = [d]
-                    | interleave (d :: ds) =
-                        let
-                          val sepBreaks =
-                            if blankLines >= 2 then
-                              [Pretty.text ",", Pretty.hardline, Pretty.hardline]
-                            else
-                              [Pretty.text ",", Pretty.hardline]
-                        in
-                          d :: sepBreaks @ interleave ds
-                        end
-                in
-                  Pretty.concat [Pretty.text "[", Pretty.align (Pretty.concat (interleave innerDocs)), Pretty.text "]"]
-                end
-            end
+          val reqEdge = Int.max (1, #edgeItems opts)
+          val leafCap = IntInf.fromInt (Int.max (4096, Int.max (0, #threshold opts)))
+          val effEdgeOpt =
+            if not summarize then SOME reqEdge
+            else if IntInf.<= (displayedLeaves (shp, true, reqEdge), leafCap) then SOME reqEdge
+            else if IntInf.<= (displayedLeaves (shp, true, 1), leafCap) then SOME 1
+            else NONE
         in
-          renderAxis (0, [])
+          case effEdgeOpt of
+            NONE =>
+              (* High-rank tensor whose summarized corner grid still exceeds `leafCap`:
+                 emit a bounded O(rank) first/last summary without exponential traversal. *)
+              let
+                val firstStr = fmt (getElem (List.map (fn _ => 0) shp))
+                val lastStr = fmt (getElem (List.map (fn d => d - 1) shp))
+              in
+                Pretty.sequence {opening = "[", closing = "]", separator = ","}
+                  [Pretty.text firstStr, Pretty.text ellText, Pretty.text lastStr]
+              end
+          | SOME edge =>
+              let
+                val axisSels =
+                  Vector.fromList (List.map (fn len => selectAxisIndices (summarize, edge, len)) shp)
+                (* First pass: format each displayed leaf once, recording max column width. *)
+                val maxWidthRef = ref 0
+                val revStrsRef = ref ([] : string list)
+                fun collectStrs (axis, revCoords) =
+                  if axis = rk then
+                    let
+                      val s = fmt (getElem (List.rev revCoords))
+                      val w = String.size s
+                      val () = if w > !maxWidthRef then maxWidthRef := w else ()
+                      val () = revStrsRef := s :: !revStrsRef
+                    in
+                      ()
+                    end
+                  else
+                    List.app (fn IdxSel idx => collectStrs (axis + 1, idx :: revCoords)
+                               | EllipsisSel => ())
+                             (Vector.sub (axisSels, axis))
+                val () = collectStrs (0, [])
+                val colW = !maxWidthRef
+                val strs = Vector.fromList (List.rev (!revStrsRef))
+                val posRef = ref 0
+                fun nextStr () =
+                  let
+                    val i = !posRef
+                    val () = posRef := i + 1
+                  in
+                    Vector.sub (strs, i)
+                  end
+
+                fun renderAxis (axis : int) : unit Pretty.doc =
+                  let
+                    val sels = Vector.sub (axisSels, axis)
+                  in
+                    if axis = rk - 1 then
+                      let
+                        val items =
+                          List.map (fn IdxSel _ => Pretty.text (padLeft (colW, nextStr ()))
+                                     | EllipsisSel => Pretty.text ellText) sels
+                      in
+                        Pretty.sequence {opening = "[", closing = "]", separator = ","} items
+                      end
+                    else
+                      let
+                        val innerDocs =
+                          List.map (fn IdxSel _ => renderAxis (axis + 1)
+                                     | EllipsisSel => Pretty.text ellText) sels
+                        val blankLines = rk - 1 - axis
+                        fun interleave [] = []
+                          | interleave [d] = [d]
+                          | interleave (d :: ds) =
+                              let
+                                val sepBreaks =
+                                  if blankLines >= 2 then
+                                    [Pretty.text ",", Pretty.hardline, Pretty.hardline]
+                                  else
+                                    [Pretty.text ",", Pretty.hardline]
+                              in
+                                d :: sepBreaks @ interleave ds
+                              end
+                      in
+                        Pretty.concat [Pretty.text "[", Pretty.align (Pretty.concat (interleave innerDocs)), Pretty.text "]"]
+                      end
+                  end
+              in
+                renderAxis 0
+              end
         end
     end
 
@@ -199,15 +233,7 @@ struct
       val dt = Tensor.dtype t
       val sz = Tensor.size t
       val summarize = sz > #threshold opts
-      val body =
-        case TensorDtype.id dt of
-          TensorDtype.Boxed _ =>
-            if Tensor.rank t = 0 then
-              Pretty.text (TensorDtype.formatElem dt (Tensor.item t))
-            else
-              buildBodyDoc (opts, shp, dt, summarize, fn coords => Tensor.get (t, coords))
-        | _ =>
-            buildBodyDoc (opts, shp, dt, summarize, fn coords => Tensor.get (t, coords))
+      val body = buildBodyDoc (opts, shp, dt, summarize, fn coords => Tensor.get (t, coords))
       val metaParts =
         (if #showShape opts then ["shape=" ^ shapeString shp] else []) @
         (if #showDtype opts then ["dtype=" ^ TensorDtype.name dt] else [])

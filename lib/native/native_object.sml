@@ -17,7 +17,7 @@ struct
   (* the JIT's region, the size runtime/register/jit/compile.c wants, on
      its own pages *)
   val regionSize = 64 * 1024 * 1024
-  fun align16 k = (k + 15) div 16 * 16
+  fun align16 k = let val r = k mod 16 in if r = 0 then k else k + (16 - r) end
 
   (* What the code keeps to (.note.gnu.property, the psABI's
      GNU_PROPERTY_X86_FEATURE_1_AND): the shadow stack (2), since its calls
@@ -277,28 +277,32 @@ struct
   fun framesOf (moved : int -> D.cfi_op, pieces : piece list) =
     let
       (* from where which rule holds, and where it changes *)
-      fun parts (_, []) = []
-        | parts (afterFunction, ({start, entry, size, stack, ...} : piece) :: rest) =
+      fun parts (_, [], acc) = List.rev acc
+        | parts (afterFunction, ({start, entry, size, stack, ...} : piece) :: rest, acc) =
             case stack of
-              Called {makesBase} => (start, if makesBase then 2 else 1, []) :: parts (false, rest)
-            | Entered [] => (if afterFunction then start + entry else start, 0, []) :: parts (true, rest)
+              Called {makesBase} => parts (false, rest, (start, if makesBase then 2 else 1, []) :: acc)
+            | Entered [] => parts (true, rest, (if afterFunction then start + entry else start, 0, []) :: acc)
             | Entered depths =>
-                (if afterFunction orelse entry = 0 then [] else [(start, 0, [])])
-                @ (start + entry, 0, List.map (fn (at, depth) => (start + at, depth)) depths
-                                     @ (if #2 (List.last depths) = 0 then [] else [(start + size, 0)]))
-                :: parts (true, rest)
-      fun joined ((a as (_, 0, [])) :: (_, 0, []) :: rest) = joined (a :: rest)
-        | joined (a :: rest) = a :: joined rest
-        | joined [] = []
-      fun frames ((from, rule, depths) :: rest, stop) =
-            {rule = rule, start = from, size = (case rest of (next, _, _) :: _ => next | [] => stop) - from,
-             ops = List.rev (#2 (List.foldl (fn ((at, depth), (last, ops)) => (at, moved depth :: D.CfaAdvanceLoc (at - last) :: ops))
-                                            (from, []) depths))} :: frames (rest, stop)
-        | frames ([], _) = []
+                let
+                  val acc = if afterFunction orelse entry = 0 then acc else (start, 0, []) :: acc
+                  val ds = List.map (fn (at, depth) => (start + at, depth)) depths
+                           @ (if #2 (List.last depths) = 0 then [] else [(start + size, 0)])
+                in parts (true, rest, (start + entry, 0, ds) :: acc) end
+      fun joined ([], acc) = List.rev acc
+        | joined ((a as (_, 0, [])) :: (_, 0, []) :: rest, acc) = joined (a :: rest, acc)
+        | joined (a :: rest, acc) = joined (rest, a :: acc)
+      fun frames ([], _, acc) = List.rev acc
+        | frames ((from, rule, depths) :: rest, stop, acc) =
+            let
+              val item =
+                {rule = rule, start = from, size = (case rest of (next, _, _) :: _ => next | [] => stop) - from,
+                 ops = List.rev (#2 (List.foldl (fn ((at, depth), (last, ops)) => (at, moved depth :: D.CfaAdvanceLoc (at - last) :: ops))
+                                                (from, []) depths))}
+            in frames (rest, stop, item :: acc) end
     in
       case pieces of
         [] => []
-      | _ => frames (joined (parts (false, pieces)), let val {start, size, ...} = List.last pieces in start + size end)
+      | _ => frames (joined (parts (false, pieces, []), []), let val {start, size, ...} = List.last pieces in start + size end, [])
     end
 
   (* The piece of the text after the code that the outermost of the SML
@@ -343,10 +347,11 @@ struct
       val () = List.app (fn {site, slot, ...} =>
                            (* the slot's offset with the addend added, which takes the
                               field's distance to the instruction's end off *)
-                           if site < 0 orelse site + 4 > slotBase orelse slot < slotBase - 16 orelse slot > ncode
+                           if site < 0 orelse site > slotBase - 4 orelse slot < slotBase - 16 orelse slot > ncode
                            then raise Fail "native object: a slot's reference outside the code" else ()) slotRefs
       val () = List.app (fn {start, entry, size, tables, ...} : piece =>
-                           if start < 0 orelse entry < 0 orelse size < entry orelse tables < 0 orelse start + size + tables > slotBase
+                           if start < 0 orelse entry < 0 orelse size < entry orelse tables < 0
+                              orelse start > slotBase orelse size > slotBase - start orelse tables > slotBase - start - size
                            then raise Fail "native object: a function outside the code" else ()) pieces
       (* the table: the image's file without its code, which the executable
          holds in .text and .bss; its header still says the code's size *)

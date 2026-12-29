@@ -190,12 +190,75 @@ struct
         List.length res = 1 andalso #id (List.hd res) = 5 andalso #candidateIndex (List.hd res) = 1)
     end
 
+  fun testDegenerateObstaclesAndExtremeCoords () =
+    let
+      (* 1. Point obstacle (30, 10) and horizontal line obstacle y=50 must be detected as conflicts *)
+      val obs = Vector.fromList [
+        {minX = 30.0, minY = 10.0, maxX = 30.0, maxY = 10.0},
+        {minX = 0.0, minY = 50.0, maxX = 100.0, maxY = 50.0}
+      ]
+      val opts : VizLabel.options = {
+        obstacles = obs,
+        bounds = NONE,
+        paddingPt = 1.0,
+        annealIterations = 50,
+        seed = 0w42,
+        allowDrop = true
+      }
+      val itemPt : VizLabel.item = {
+        id = 1,
+        priority = 5.0,
+        candidates = Vector.fromList [
+          makeCand (20.0, 5.0, 20.0, 10.0, 0.0),   (* straddles point (30, 10) -> conflict *)
+          makeCand (60.0, 5.0, 20.0, 10.0, 1.0)    (* clear *)
+        ]
+      }
+      val itemLine : VizLabel.item = {
+        id = 2,
+        priority = 4.0,
+        candidates = Vector.fromList [
+          makeCand (20.0, 45.0, 20.0, 10.0, 0.0),  (* straddles line y=50 -> conflict *)
+          makeCand (20.0, 65.0, 20.0, 10.0, 1.0)   (* clear *)
+        ]
+      }
+      val resObs = VizLabel.place opts (Vector.fromList [itemPt, itemLine])
+
+      (* 2. Huge paddingPt and huge candidate coordinates/penalties do not produce NaN/crash *)
+      val optsHugePad : VizLabel.options = {
+        obstacles = Vector.fromList [],
+        bounds = NONE,
+        paddingPt = 1.0e308,
+        annealIterations = 20,
+        seed = 0w9,
+        allowDrop = true
+      }
+      val itemNormal : VizLabel.item = {
+        id = 7,
+        priority = 1.0,
+        candidates = Vector.fromList [
+          makeCand (0.0, 0.0, 10.0, 10.0, 1.0e308),
+          makeCand (20.0, 0.0, 10.0, 10.0, ~1.0e308)
+        ]
+      }
+      val resHugePad = VizLabel.place optsHugePad (Vector.fromList [itemNormal])
+    in
+      check ("Point and zero-thickness line obstacles are avoided by VizLabel.place",
+        List.length resObs = 2
+        andalso #id (List.nth (resObs, 0)) = 1
+        andalso #candidateIndex (List.nth (resObs, 0)) = 1
+        andalso #id (List.nth (resObs, 1)) = 2
+        andalso #candidateIndex (List.nth (resObs, 1)) = 1);
+      check ("Huge paddingPt=1e308 and extreme penalties complete deterministically",
+        List.length resHugePad = 1 andalso #candidateIndex (List.hd resHugePad) = 1)
+    end
+
   val tests =
     Test.describe "viz/label"
       [Test.it "greedy-obstacles-and-bounds" testGreedyObstaclesAndBounds,
        Test.it "allow-drop-suppression" testAllowDropSuppression,
        Test.it "annealing-determinism-and-cluster" testAnnealingDeterminismAndCluster,
-       Test.it "non-finite-inputs-safe" testNonFiniteInputsSafe]
+       Test.it "non-finite-inputs-safe" testNonFiniteInputsSafe,
+       Test.it "degenerate-obstacles-and-extreme-coords" testDegenerateObstaclesAndExtremeCoords]
 end
 
 structure VizLabelTestsMain =

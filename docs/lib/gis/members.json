@@ -1522,7 +1522,7 @@
    ]
   },
   "GEO_INDEX": {
-   "doc": "Polymorphic planar R-tree spatial index (with exact filter-and-refine\nqueries, kNN, within-distance, and dual-tree spatial joins), 2D Hilbert and\nMorton Z-order encoders, and S2-cell-backed spherical spatial index for `lib/gis`.\n\n**See also** `GEOM2D_SPATIAL`, `GEO_TOPO`, `GEO_PREPARED`, `GEO_SPHERE`, `S2_CELL`\n\n",
+   "doc": "Polymorphic planar R-tree spatial index, 2D Hilbert and Morton Z-order\nencoders, and S2-cell spherical spatial index for `lib/gis`.\n\nSupports exact filter-and-refine queries, kNN, within-distance searches,\nand dual-tree spatial joins.\n\n**See also** `GEOM2D_SPATIAL`, `GEO_TOPO`, `GEO_PREPARED`, `GEO_SPHERE`, `S2_CELL`\n\n",
    "page": "sig/GEO_INDEX.md",
    "members": [
     {
@@ -3096,7 +3096,7 @@
    ]
   },
   "GIS_REPL": {
-   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`GeoGeom.geom`, `Crs.t`, `Proj.t`, `Proj.shift_grid`, `GeoPrepared.t`,\n`S2Cell.t`, `H3.t`, `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`.\n\nWhen `lib/gis` is loaded in `rune-repl`, `GisRepl` automatically installs\ncustom pretty-printers via `PrettyRepl`. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `Shapely` `__repr__` / WKT REPL display; `pyproj` `CRS.__repr__` /\n`Transformer.__repr__`.\n\n",
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`lib/gis` geometries, CRSs, projections, grids, cells, and spatial indices.\n\nPretty-printers are registered for `GeoGeom.geom`, `Crs.t`, `Proj.t`,\n`Proj.shift_grid`, `GeoPrepared.t`, `S2Cell.t`, `H3.t`, `'a GeoIndex.t`,\nand `'a GeoIndex.sphere_index`.\n\nWhen `lib/gis` is loaded in `rune-repl`, `GisRepl` automatically installs\ncustom pretty-printers via `PrettyRepl`. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `Shapely` `__repr__` / WKT REPL display; `pyproj` `CRS.__repr__` /\n`Transformer.__repr__`.\n\n",
    "page": "sig/GIS_REPL.md",
    "members": [
     {
@@ -3214,7 +3214,7 @@
    ]
   },
   "H3": {
-   "doc": "Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15,\n122 base cells, 12 pentagons, grid traversal, compaction, polyfill, directed\nedges, and vertices) for `lib/gis`.\n\n**See also** `S2_CELL`, `GEOHASH`, `TILE_GRID`, `GEO_INDEX`, `GEO_SPHERE`\n\n",
+   "doc": "Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15,\n122 base cells, 12 pentagons) for `lib/gis`.\n\nProvides grid traversal, compaction, polyfill, directed edges, and cell vertices.\n\n**See also** `S2_CELL`, `GEOHASH`, `TILE_GRID`, `GEO_INDEX`, `GEO_SPHERE`\n\n",
    "page": "sig/H3.md",
    "members": [
     {
@@ -3583,7 +3583,7 @@
    ]
   },
   "PROJ": {
-   "doc": "Composable PROJ transformation pipelines, 3/7/14-parameter Helmert and\nMolodensky datum shifts, NTv2 shift-grid evaluation, 40 map projections,\nand Tissot distortion metrics for `lib/gis`.\n\n**See also** `CRS`, `GEODESY`, `GEO_GEOM`, `GIS_ERROR`\n\n",
+   "doc": "Composable PROJ pipelines, Helmert/Molodensky datum shifts, NTv2 shift grids,\n40 map projections, and Tissot distortion metrics for `lib/gis`.\n\n**See also** `CRS`, `GEODESY`, `GEO_GEOM`, `GIS_ERROR`\n\n",
    "page": "sig/PROJ.md",
    "members": [
     {
@@ -3618,7 +3618,7 @@
      "kind": "val",
      "name": "parseNtv2Gsb",
      "spec": "val parseNtv2Gsb : Word8Vector.vector -> shift_grid",
-     "doc": "`parseNtv2Gsb bytes` parses an NTv2 `.gsb` binary shift-grid file (little- or big-endian).\n\nSupports parent grids and finer child sub-grids with strict bounds checks.\n\n**Raises** `GisError.GisError` with `FormatError`, `DatumUnsupported`, or `LimitExceeded` on malformed input.\n\n",
+     "doc": "`parseNtv2Gsb bytes` parses an NTv2 GSB binary shift-grid file (little- or big-endian).\n\nSupports parent grids and finer child sub-grids with strict bounds checks.\n\n**Raises** `GisError.GisError` with `FormatError`, `DatumUnsupported`, or `LimitExceeded` on malformed input.\n\n",
      "page": "sig/PROJ.md#val-parsentv2gsb"
     },
     {

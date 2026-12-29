@@ -174,11 +174,90 @@ struct
         runeOut = "1:a1/|1;2:/b2|1;3:a3/b3|2;4:/b4|1;5:a5/|1;")
     end
 
+  fun testGroupingHardeningAndSortEdgeCases () =
+    let
+      val xslBadMergeSrc =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:merge>" ^
+        "      <xsl:merge-source name='s1' select='r/e'><xsl:merge-key select='@k'/></xsl:merge-source>" ^
+        "      <xsl:merge-action><xsl:value-of select=\"count(current-merge-group('nope'))\"/></xsl:merge-action>" ^
+        "    </xsl:merge>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val badSrcCode =
+        (ignore (runSimple (xslBadMergeSrc, "<r><e k='1'/></r>")); NONE)
+        handle Xslt.XsltError {code, ...} => SOME (#localName code)
+
+      val caseXml = "<r><i k='a'/><i k='A'/><i k='b'/><i k='B'/></r>"
+      val xslCaseOrder =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:for-each-group select='r/i' group-by='@k'>" ^
+        "      <xsl:sort select='current-grouping-key()' case-order='upper-first'/>" ^
+        "      <xsl:value-of select='current-grouping-key()'/>" ^
+        "    </xsl:for-each-group>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val nanSortXml = "<r><i v='2'/><i v='bad'/><i v='1'/></r>"
+      val xslNanSort =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:for-each-group select='r/i' group-by='@v'>" ^
+        "      <xsl:sort select='number(current-grouping-key())' data-type='number'/>" ^
+        "      <xsl:value-of select='current-grouping-key()'/><xsl:text>,</xsl:text>" ^
+        "    </xsl:for-each-group>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val xslNanMerge =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:merge>" ^
+        "      <xsl:merge-source name='s1' select='r/a/e'><xsl:merge-key select='@k' data-type='number'/></xsl:merge-source>" ^
+        "      <xsl:merge-source name='s2' select='r/b/e'><xsl:merge-key select='@k' data-type='number'/></xsl:merge-source>" ^
+        "      <xsl:merge-action><xsl:value-of select='current-merge-key()'/><xsl:text>:</xsl:text><xsl:value-of select='count(current-merge-group())'/><xsl:text>;</xsl:text></xsl:merge-action>" ^
+        "    </xsl:merge>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+
+      val bigGrpXml =
+        "<r>" ^ String.concat (List.tabulate (500, fn i =>
+          "<e g='g" ^ Int.toString (i mod 25) ^ "' v='1'/>")) ^ "</r>"
+      val xslBigGrp =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>" ^
+        "  <xsl:output method='text'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <xsl:variable name='cnt'>" ^
+        "      <xsl:for-each-group select='r/e' group-by='@g'>1</xsl:for-each-group>" ^
+        "    </xsl:variable>" ^
+        "    <xsl:value-of select='string-length($cnt)'/>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+    in
+      check ("current-merge-group with unknown source raises XTDE3490", badSrcCode = SOME "XTDE3490");
+      check ("for-each-group sort honors case-order='upper-first'",
+        runSimple (xslCaseOrder, caseXml) = "AaBb");
+      check ("for-each-group numeric sort handles NaN deterministically",
+        runSimple (xslNanSort, nanSortXml) = "bad,1,2,");
+      check ("xsl:merge handles NaN numeric merge keys cleanly",
+        runSimple (xslNanMerge, "<r><a><e k='NaN'/><e k='2'/></a><b><e k='NaN'/><e k='1'/></b></r>") = "NaN:2;1:1;2:1;");
+      check ("500-item indexed group-by produces all 25 groups cleanly",
+        runSimple (xslBigGrp, bigGrpXml) = "25")
+    end
+
   val tests =
     Test.describe "xslt/grouping"
       [Test.it "group-by-and-composite" testGroupByAndComposite,
        Test.it "group-adjacent-starting-ending" testGroupAdjacentStartingAndEnding,
-       Test.it "merge-and-differential-saxon" testMergeAndDifferentialSaxon]
+       Test.it "merge-and-differential-saxon" testMergeAndDifferentialSaxon,
+       Test.it "grouping-hardening-and-sort-edge-cases" testGroupingHardeningAndSortEdgeCases]
 end
 
 structure XsltGroupingTestsMain = Main (struct val name = "xslt/grouping" val tests = XsltGroupingTests.tests end)

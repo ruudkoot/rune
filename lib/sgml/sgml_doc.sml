@@ -66,8 +66,18 @@ struct
 
   fun parseBytes cfg bv =
     let
+      val srcOpt = SgmlConfig.sourceNameOf cfg
+      val () =
+        case #maxInputBytes (SgmlConfig.limitsOf cfg) of
+          SOME lim =>
+            if Word8Vector.length bv > lim then
+              raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "SGML input length exceeded maxInputBytes limit",
+                srcOpt, {byteOffset = IntInf.fromInt (Word8Vector.length bv), bitOffset = 0, line = 0, column = 0}, [])
+            else ()
+        | NONE => ()
       val (text, scheme, hadBom) =
-        SgmlInput.decodeBytesWithMeta (SgmlConfig.encodingOf cfg, SgmlConfig.sourceNameOf cfg, bv)
+        SgmlInput.decodeBytesWithMeta (SgmlConfig.encodingOf cfg, srcOpt, bv)
     in
       buildDoc (cfg, text, text, scheme, hadBom, 0, 0, 0)
     end
@@ -295,8 +305,45 @@ struct
         else if L.matchAt (v, i, #ero syn) then
           (CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord (String.sub (#ero syn, 0))) ^ #refc syn);
            loop (i + String.size (#ero syn)))
-        else (CharBuf.pushChar (buf, String.sub (v, i)); loop (i + 1))
+        else
+          let val c = String.sub (v, i)
+          in
+            if c = #"\t" orelse c = #"\n" orelse c = #"\r" then
+              CharBuf.pushString (buf, #cro syn ^ Int.toString (Char.ord c) ^ #refc syn)
+            else CharBuf.pushChar (buf, c);
+            loop (i + 1)
+          end
     in loop 0
+    end
+
+  fun checkValidName (syn : L.compiled_syntax, kind : string, s : string) : unit =
+    if String.size s = 0 orelse not (Utf8.isValid s) then
+      docErr (SgmlPos.Serialization, "BAD-NAME", "invalid " ^ kind ^ " name '" ^ s ^ "'")
+    else
+      case L.scanName (syn, s, 0) of
+        SOME (_, j) =>
+          if j = String.size s then ()
+          else docErr (SgmlPos.Serialization, "BAD-NAME", "invalid " ^ kind ^ " name '" ^ s ^ "'")
+      | NONE => docErr (SgmlPos.Serialization, "BAD-NAME", "invalid " ^ kind ^ " name '" ^ s ^ "'")
+
+  fun escapeTextInNet (syn : L.compiled_syntax, s : string) : string =
+    let
+      val base = SgmlParser.escapeText (syn, s)
+      val net = #net syn
+    in
+      if String.size net = 0 orelse not (String.isSubstring net base) then base
+      else
+        let
+          val n = String.size base
+          val buf = CharBuf.new n
+          val repl = #cro syn ^ Int.toString (Char.ord (String.sub (net, 0))) ^ #refc syn
+          fun loop i =
+            if i >= n then CharBuf.toString buf
+            else if L.matchAt (base, i, net) then
+              (CharBuf.pushString (buf, repl); loop (i + 1))
+            else (CharBuf.pushChar (buf, String.sub (base, i)); loop (i + 1))
+        in loop 0
+        end
     end
 
   fun setAttrWith (opts : edit_options) (d : doc, p : SgmlPath.path, name : string, value : string) : doc =
@@ -337,8 +384,11 @@ struct
             case #startTagSpan e of
               SOME _ => applyPatchWith (d, #attrInsertOffset e, #attrInsertOffset e, attrText, 0, 1, 0)
             | NONE =>
-                (* Materialize omitted start-tag *)
-                applyPatchWith (d, #contentStart e, #contentStart e, #stago syn ^ #origGi e ^ attrText ^ #tagc syn, 1, 0, 0)
+                if #materializeOmittedTags opts then
+                  applyPatchWith (d, #contentStart e, #contentStart e, #stago syn ^ #origGi e ^ attrText ^ #tagc syn, 1, 0, 0)
+                else
+                  docErr (SgmlPos.Serialization, "OMITTED-STAG",
+                          "cannot set attribute on omitted start-tag without materializeOmittedTags")
           end
     end
 
@@ -384,23 +434,45 @@ struct
         docErr (SgmlPos.EntityBoundary, "ENTITY-BOUNDARY",
                 "cannot overwrite element " ^ #gi e ^ " containing entity reference without explicit expansion")
       else
-        applyPatch (d, #contentStart e, #contentEnd e, SgmlParser.escapeText (syn, text))
+        case (#endKind e, #endTagSpan e, #startTagSpan e) of
+          (C.NetEnd, NONE, SOME (_, se)) =>
+            if text = "" then d
+            else
+              let val repl = #tagc syn ^ SgmlParser.escapeText (syn, text) ^ #etago syn ^ #origGi e ^ #tagc syn
+              in applyPatch (d, #attrInsertOffset e, se, repl)
+              end
+        | (C.NetEnd, SOME _, _) =>
+            applyPatch (d, #contentStart e, #contentEnd e, escapeTextInNet (syn, text))
+        | _ =>
+            applyPatch (d, #contentStart e, #contentEnd e, SgmlParser.escapeText (syn, text))
     end
 
   fun appendChild (d : doc, p : SgmlPath.path, n : Sgml.node) : doc =
     let
       val C.CstElem e = locateCstElem (d, p)
+      val syn = L.compileSyntax (SgmlDecl.syntaxOf (Sgml.declOf (#logical d)))
       val rendered = renderNodeWithDecl (Sgml.declOf (#logical d), Sgml.dtdOf (#logical d), n)
     in
-      applyPatchWith (d, #contentEnd e, #contentEnd e, rendered, 0, 1, 0)
+      case (#endKind e, #endTagSpan e, #startTagSpan e) of
+        (C.NetEnd, NONE, SOME (_, se)) =>
+          let val repl = #tagc syn ^ rendered ^ #etago syn ^ #origGi e ^ #tagc syn
+          in applyPatchWith (d, #attrInsertOffset e, se, repl, 0, 1, 0)
+          end
+      | _ => applyPatchWith (d, #contentEnd e, #contentEnd e, rendered, 0, 1, 0)
     end
 
   fun prependChild (d : doc, p : SgmlPath.path, n : Sgml.node) : doc =
     let
       val C.CstElem e = locateCstElem (d, p)
+      val syn = L.compileSyntax (SgmlDecl.syntaxOf (Sgml.declOf (#logical d)))
       val rendered = renderNodeWithDecl (Sgml.declOf (#logical d), Sgml.dtdOf (#logical d), n)
     in
-      applyPatchWith (d, #contentStart e, #contentStart e, rendered, 0, 1, 0)
+      case (#endKind e, #endTagSpan e, #startTagSpan e) of
+        (C.NetEnd, NONE, SOME (_, se)) =>
+          let val repl = #tagc syn ^ rendered ^ #etago syn ^ #origGi e ^ #tagc syn
+          in applyPatchWith (d, #attrInsertOffset e, se, repl, 0, 1, 0)
+          end
+      | _ => applyPatchWith (d, #contentStart e, #contentStart e, rendered, 0, 1, 0)
     end
 
   fun insertBefore (d : doc, p : SgmlPath.path, n : Sgml.node) : doc =
@@ -442,6 +514,7 @@ struct
     let
       val C.CstElem e = locateCstElem (d, p)
       val syn = L.compileSyntax (SgmlDecl.syntaxOf (Sgml.declOf (#logical d)))
+      val () = checkValidName (syn, "element", newGi)
       (* Patch end tag first (higher byte offset) so start tag offset remains valid! *)
       val d1 =
         case (#endKind e, #endGiSpan e) of
@@ -469,17 +542,26 @@ struct
       end
 
   fun setComment (d : doc, idx : int, text : string) : doc =
-    if String.isSubstring "--" text then
-      docErr (SgmlPos.Serialization, "BAD-COMMENT", "SGML comment cannot contain '--'")
-    else
-      case nth0 (#comments (#index d), idx) of
-        NONE => docErr (SgmlPos.Syntax, "NO-COMMENT", "comment index out of range: " ^ Int.toString idx)
-      | SOME {bodySpan = (bs, be), ...} => applyPatch (d, bs, be, text)
+    let val syn = L.compileSyntax (SgmlDecl.syntaxOf (Sgml.declOf (#logical d)))
+    in
+      if String.isSubstring (#com syn) text then
+        docErr (SgmlPos.Serialization, "BAD-COMMENT", "SGML comment cannot contain '" ^ #com syn ^ "'")
+      else
+        case nth0 (#comments (#index d), idx) of
+          NONE => docErr (SgmlPos.Syntax, "NO-COMMENT", "comment index out of range: " ^ Int.toString idx)
+        | SOME {bodySpan = (bs, be), ...} => applyPatch (d, bs, be, text)
+    end
 
   fun setPI (d : doc, idx : int, data : string) : doc =
-    case nth0 (#pis (#index d), idx) of
-      NONE => docErr (SgmlPos.Syntax, "NO-PI", "PI index out of range: " ^ Int.toString idx)
-    | SOME {bodySpan = (bs, be), ...} => applyPatch (d, bs, be, data)
+    let val syn = L.compileSyntax (SgmlDecl.syntaxOf (Sgml.declOf (#logical d)))
+    in
+      if String.isSubstring (#pic syn) data then
+        docErr (SgmlPos.Serialization, "BAD-PI", "SGML PI cannot contain '" ^ #pic syn ^ "'")
+      else
+        case nth0 (#pis (#index d), idx) of
+          NONE => docErr (SgmlPos.Syntax, "NO-PI", "PI index out of range: " ^ Int.toString idx)
+        | SOME {bodySpan = (bs, be), ...} => applyPatch (d, bs, be, data)
+    end
 
   fun setMarkedSectionStatus (d : doc, idx : int, status : SgmlStream.marked_section_status) : doc =
     let
@@ -510,6 +592,7 @@ struct
   fun addInternalEntity (d : doc, name : string, value : string) : doc =
     let
       val syn = L.compileSyntax (SgmlDecl.syntaxOf (Sgml.declOf (#logical d)))
+      val () = checkValidName (syn, "entity", name)
       val declStr = #mdo syn ^ "ENTITY " ^ name ^ " " ^ SgmlParser.escapeAttrVal (syn, value) ^ #mdc syn ^ "\n"
     in
       case (#subsetSpan (#index d), #subsetInsertOffset (#index d)) of

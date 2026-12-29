@@ -232,10 +232,114 @@ struct
         andalso not (MeshHull.satObbObb (obbA, obbBMiss)))
     end
 
+  fun testAuditRegressions () =
+    let
+      val s = 1.0e~8
+      val tinyBoxPts = Vector.fromList [
+        Geom3d.pt3 (~s, ~s, ~s), Geom3d.pt3 (s, ~s, ~s),
+        Geom3d.pt3 (s, s, ~s),   Geom3d.pt3 (~s, s, ~s),
+        Geom3d.pt3 (~s, ~s, s),  Geom3d.pt3 (s, ~s, s),
+        Geom3d.pt3 (s, s, s),    Geom3d.pt3 (~s, s, s)
+      ]
+      val gjkSmallSep = MeshHull.gjkDistance {
+        vertsA = tinyBoxPts, xformA = Geom3d.identity4,
+        vertsB = tinyBoxPts, xformB = Geom3d.translate4 (3.5 * s, 0.0, 0.0)
+      }
+      val gjkSmallHit = MeshHull.gjkDistance {
+        vertsA = tinyBoxPts, xformA = Geom3d.identity4,
+        vertsB = tinyBoxPts, xformB = Geom3d.translate4 (1.5 * s, 0.0, 0.0)
+      }
+      val epaSmallHit = MeshHull.gjkEpa {
+        vertsA = tinyBoxPts, xformA = Geom3d.identity4,
+        vertsB = tinyBoxPts, xformB = Geom3d.translate4 (1.5 * s, 0.0, 0.0)
+      }
+
+      (* Extreme scales: 1e-90 and 1e90 for convexHull, minBoundingSphere, alphaShape, OBB *)
+      fun cubeAt scale =
+        Vector.fromList [
+          Geom3d.pt3 (~scale, ~scale, ~scale), Geom3d.pt3 (scale, ~scale, ~scale),
+          Geom3d.pt3 (scale, scale, ~scale),   Geom3d.pt3 (~scale, scale, ~scale),
+          Geom3d.pt3 (~scale, ~scale, scale),  Geom3d.pt3 (scale, ~scale, scale),
+          Geom3d.pt3 (scale, scale, scale),    Geom3d.pt3 (~scale, scale, scale)
+        ]
+      val sLo = 1.0e~90
+      val sHi = 1.0e90
+      val ptsLo = cubeAt sLo
+      val ptsHi = cubeAt sHi
+      val hullLo = MeshHull.convexHull ptsLo
+      val hullHi = MeshHull.convexHull ptsHi
+      val bsLo = valOf (MeshHull.minBoundingSphere 0w7 ptsLo)
+      val bsHi = valOf (MeshHull.minBoundingSphere 0w7 ptsHi)
+      val sqrt3 = Math.sqrt 3.0
+      val alphaLoKeep = MeshHull.alphaShape {alpha = 2.0 * sLo} ptsLo
+      val alphaLoDrop = MeshHull.alphaShape {alpha = 0.5 * sLo} ptsLo
+      val alphaHiKeep = MeshHull.alphaShape {alpha = 2.0 * sHi} ptsHi
+      val alphaHiDrop = MeshHull.alphaShape {alpha = 0.5 * sHi} ptsHi
+      val obbLo = valOf (MeshHull.orientedBoundingBox ptsLo)
+      val obbHi = valOf (MeshHull.orientedBoundingBox ptsHi)
+
+      (* SAT NaN / invalid input rejection & tiny (1e-16) diagonal separation *)
+      val nan = 0.0 / 0.0
+      val nanBox : Geom3d.box3 = {minX = nan, minY = ~1.0, minZ = ~1.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}
+      val invBox : Geom3d.box3 = {minX = 2.0, minY = ~1.0, minZ = ~1.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}
+      val unitBox : Geom3d.box3 = {minX = ~1.0, minY = ~1.0, minZ = ~1.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}
+      val triOrigin = (Geom3d.origin3, Geom3d.pt3 (1.0, 0.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0))
+      val triNan = (Geom3d.pt3 (nan, 0.0, 0.0), Geom3d.pt3 (1.0, 0.0, 0.0), Geom3d.pt3 (0.0, 1.0, 0.0))
+      val e = 1.0e~16
+      val tinyAabb : Geom3d.box3 = {minX = ~e, minY = ~e, minZ = ~e, maxX = e, maxY = e, maxZ = e}
+      val tinyDiagMiss = (
+        Geom3d.pt3 (1.5 * e, 1.5 * e, ~e),
+        Geom3d.pt3 (1.5 * e, 1.5 * e, e),
+        Geom3d.pt3 (2.5 * e, 0.5 * e, 0.0)
+      )
+      val negObb : MeshHull.obb = {
+        center = Geom3d.origin3,
+        axisX = Geom3d.unitX, axisY = Geom3d.unitY, axisZ = Geom3d.unitZ,
+        halfExtents = Geom3d.vec3 (~1.0, 1.0, 1.0)
+      }
+      val okObb : MeshHull.obb = {
+        center = Geom3d.origin3,
+        axisX = Geom3d.unitX, axisY = Geom3d.unitY, axisZ = Geom3d.unitZ,
+        halfExtents = Geom3d.vec3 (1.0, 1.0, 1.0)
+      }
+      val nanObb : MeshHull.obb = {
+        center = Geom3d.pt3 (nan, 0.0, 0.0),
+        axisX = Geom3d.unitX, axisY = Geom3d.unitY, axisZ = Geom3d.unitZ,
+        halfExtents = Geom3d.vec3 (1.0, 1.0, 1.0)
+      }
+    in
+      check ("GJK & EPA stay exact at 1e-8 scale",
+        not (#intersecting gjkSmallSep)
+        andalso approx (1.0e~15, #distance gjkSmallSep, 1.5 * s)
+        andalso #intersecting gjkSmallHit
+        andalso (case epaSmallHit of
+                   SOME ep => approx (1.0e~15, #penetrationDepth ep, 0.5 * s)
+                 | NONE => false));
+      check ("convexHull, minBoundingSphere, alphaShape, OBB work at 1e-90 and 1e90",
+        Mesh.triangleCount (#mesh hullLo) = 12
+        andalso Mesh.triangleCount (#mesh hullHi) = 12
+        andalso approx (1.0e~98, #radius bsLo, sqrt3 * sLo)
+        andalso approx (1.0e82, #radius bsHi, sqrt3 * sHi)
+        andalso Mesh.triangleCount alphaLoKeep = 12
+        andalso Mesh.triangleCount alphaLoDrop = 0
+        andalso Mesh.triangleCount alphaHiKeep = 12
+        andalso Mesh.triangleCount alphaHiDrop = 0
+        andalso approx (1.0e~98, #dx (#halfExtents obbLo), sLo)
+        andalso approx (1.0e82, #dx (#halfExtents obbHi), sHi));
+      check ("SAT rejects NaN/inverted/negative extents and separates tiny 1e-16 triangle",
+        not (MeshHull.satBoxTriangle (nanBox, triOrigin))
+        andalso not (MeshHull.satBoxTriangle (invBox, triOrigin))
+        andalso not (MeshHull.satBoxTriangle (unitBox, triNan))
+        andalso not (MeshHull.satBoxTriangle (tinyAabb, tinyDiagMiss))
+        andalso not (MeshHull.satObbObb (negObb, okObb))
+        andalso not (MeshHull.satObbObb (nanObb, okObb)))
+    end
+
   val tests =
     Test.describe "mesh/hull_delaunay"
       [Test.it "convexHull-delaunay3d-alphaShape" testConvexHullAndDelaunay,
-       Test.it "bounding-volumes-and-GJK-EPA-SAT" testBoundsAndCollision]
+       Test.it "bounding-volumes-and-GJK-EPA-SAT" testBoundsAndCollision,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MeshHullDelaunayTestsMain =

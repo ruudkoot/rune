@@ -32,9 +32,9 @@ sig
      Raises: `MathError.Error` when `bits` exceeds `#maxBits b` or is non-positive. *)
   val checkBits : t * string * int -> unit
 
-  (* `checkDegree (b, oper, deg)` raises `MathError.Error` with `Budget` if `deg > #maxDegree b`.
+  (* `checkDegree (b, oper, deg)` raises `MathError.Error` with `Budget` if `deg < 0` or `deg > #maxDegree b`.
 
-     Raises: `MathError.Error` when `deg` exceeds `#maxDegree b`. *)
+     Raises: `MathError.Error` when `deg` is negative or exceeds `#maxDegree b`. *)
   val checkDegree : t * string * int -> unit
 
   (* `checkMatrixDim (b, oper, r, c)` raises `MathError.Error` if `r` or `c` is negative or exceeds `#maxMatrixDim b`.
@@ -47,8 +47,8 @@ sig
      Raises: `MathError.Error` on negative or oversized series order. *)
   val checkSeriesTerms : t * string * int -> unit
 
-  (* `checkDataBytes (b, oper, n)` raises `MathError.Error` if `n > #maxDataBytes b`.
+  (* `checkDataBytes (b, oper, n)` raises `MathError.Error` with `Budget` if `n < 0` or `n > #maxDataBytes b`.
 
-     Raises: `MathError.Error` when a data file exceeds `#maxDataBytes b`. *)
+     Raises: `MathError.Error` when a data size is negative or exceeds `#maxDataBytes b`. *)
   val checkDataBytes : t * string * int -> unit
 end

@@ -45,78 +45,112 @@ struct
           end
     end
 
+  fun lowMask32 (k : int) : Word32.word =
+    Word32.- (Word32.<< (0w1, Word.fromInt k), 0w1)
+
+  fun lowMask64 (k : int) : Word64.word =
+    Word64.- (Word64.<< (0w1, Word.fromInt k), 0w1)
+
   fun writeBits (w : t, n : int, v : Word32.word) : unit =
     if n < 0 orelse n > 32 then raise Domain
+    else if n = 0 then ()
     else
       case #ord w of
         BitReader.MsbFirst =>
           let
-            fun go i =
-              if i < 0 then ()
+            fun go (rem : int) : unit =
+              if rem = 0 then ()
               else
                 let
-                  val bit =
-                    if i = 0 then Word32.andb (v, 0w1)
-                    else Word32.andb (Word32.>> (v, Word.fromInt i), 0w1)
+                  val c = !(#bitCnt w)
+                  val space = 8 - c
+                  val take = if rem < space then rem else space
+                  val shift = rem - take
+                  val shifted = if shift = 0 then v else Word32.>> (v, Word.fromInt shift)
+                  val chunk = Word.fromInt (Word32.toInt (Word32.andb (shifted, lowMask32 take)))
+                  val nextCnt = c + take
                 in
-                  writeBit (w, Word32.toInt bit);
-                  go (i - 1)
+                  if c = 0 then #curByte w := chunk
+                  else #curByte w := Word.orb (Word.<< (!(#curByte w), Word.fromInt take), chunk);
+                  #bitCnt w := nextCnt;
+                  if nextCnt = 8 then flushByte w else ();
+                  go (rem - take)
                 end
           in
-            go (n - 1)
+            go n
           end
       | BitReader.LsbFirst =>
           let
-            fun go i =
-              if i >= n then ()
+            fun go (pos : int, rem : int) : unit =
+              if rem = 0 then ()
               else
                 let
-                  val bit =
-                    if i = 0 then Word32.andb (v, 0w1)
-                    else Word32.andb (Word32.>> (v, Word.fromInt i), 0w1)
+                  val c = !(#bitCnt w)
+                  val space = 8 - c
+                  val take = if rem < space then rem else space
+                  val shifted = if pos = 0 then v else Word32.>> (v, Word.fromInt pos)
+                  val chunk = Word.fromInt (Word32.toInt (Word32.andb (shifted, lowMask32 take)))
+                  val nextCnt = c + take
                 in
-                  writeBit (w, Word32.toInt bit);
-                  go (i + 1)
+                  if c = 0 then #curByte w := chunk
+                  else #curByte w := Word.orb (!(#curByte w), Word.<< (chunk, Word.fromInt c));
+                  #bitCnt w := nextCnt;
+                  if nextCnt = 8 then flushByte w else ();
+                  go (pos + take, rem - take)
                 end
           in
-            go 0
+            go (0, n)
           end
 
   fun writeBits64 (w : t, n : int, v : Word64.word) : unit =
     if n < 0 orelse n > 64 then raise Domain
+    else if n = 0 then ()
     else
       case #ord w of
         BitReader.MsbFirst =>
           let
-            fun go i =
-              if i < 0 then ()
+            fun go (rem : int) : unit =
+              if rem = 0 then ()
               else
                 let
-                  val bit =
-                    if i = 0 then Word64.andb (v, 0w1)
-                    else Word64.andb (Word64.>> (v, Word.fromInt i), 0w1)
+                  val c = !(#bitCnt w)
+                  val space = 8 - c
+                  val take = if rem < space then rem else space
+                  val shift = rem - take
+                  val shifted = if shift = 0 then v else Word64.>> (v, Word.fromInt shift)
+                  val chunk = Word.fromInt (Word64.toInt (Word64.andb (shifted, lowMask64 take)))
+                  val nextCnt = c + take
                 in
-                  writeBit (w, Word64.toInt bit);
-                  go (i - 1)
+                  if c = 0 then #curByte w := chunk
+                  else #curByte w := Word.orb (Word.<< (!(#curByte w), Word.fromInt take), chunk);
+                  #bitCnt w := nextCnt;
+                  if nextCnt = 8 then flushByte w else ();
+                  go (rem - take)
                 end
           in
-            go (n - 1)
+            go n
           end
       | BitReader.LsbFirst =>
           let
-            fun go i =
-              if i >= n then ()
+            fun go (pos : int, rem : int) : unit =
+              if rem = 0 then ()
               else
                 let
-                  val bit =
-                    if i = 0 then Word64.andb (v, 0w1)
-                    else Word64.andb (Word64.>> (v, Word.fromInt i), 0w1)
+                  val c = !(#bitCnt w)
+                  val space = 8 - c
+                  val take = if rem < space then rem else space
+                  val shifted = if pos = 0 then v else Word64.>> (v, Word.fromInt pos)
+                  val chunk = Word.fromInt (Word64.toInt (Word64.andb (shifted, lowMask64 take)))
+                  val nextCnt = c + take
                 in
-                  writeBit (w, Word64.toInt bit);
-                  go (i + 1)
+                  if c = 0 then #curByte w := chunk
+                  else #curByte w := Word.orb (!(#curByte w), Word.<< (chunk, Word.fromInt c));
+                  #bitCnt w := nextCnt;
+                  if nextCnt = 8 then flushByte w else ();
+                  go (pos + take, rem - take)
                 end
           in
-            go 0
+            go (0, n)
           end
 
   fun alignToByte (w : t) : unit =

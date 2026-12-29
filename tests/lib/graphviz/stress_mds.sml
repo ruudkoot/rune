@@ -431,12 +431,76 @@ struct
         andalso badRaised)
     end
 
+  fun testStressHardeningAndPivotLimits () =
+    let
+      val c5 = mkCycle 5
+      val base = GF.defaultOptions
+      (* Extreme weightAlpha must clamp cleanly instead of overflowing to Inf/NaN *)
+      val extremeAlphaOpts : GF.options = {
+        algorithm = GF.StressMajorization,
+        maxIterations = 15,
+        tol = #tol base, seed = #seed base, edgeWeight = #edgeWeight base,
+        defaultNodeSize = #defaultNodeSize base, defaultNodeShape = #defaultNodeShape base,
+        nodeSize = #nodeSize base, nodeShape = #nodeShape base,
+        initialPositions = NONE, warmStart = NONE,
+        pinned = fn _ => false, pinnedPositions = [], hierarchy = NONE,
+        limits = GraphVizLimits.defaultLimits,
+        stress = {
+          edgeLengthPt = 50.0,
+          weightAlpha = 1000.0,
+          linearSolver = GF.SolveCg,
+          solverTol = 1.0e~6,
+          disconnectedGapPt = 100.0
+        },
+        pivotMds = #pivotMds base, cola = #cola base, spectral = #spectral base,
+        fr = #fr base, sfdp = #sfdp base, fmmm = #fmmm base,
+        forceAtlas2 = #forceAtlas2 base, openOrd = #openOrd base,
+        clusterOrganic = #clusterOrganic base
+      }
+      val layAlpha = GF.layout extremeAlphaOpts c5
+
+      (* PivotMds memory safety limit: k > 2048 rejected immediately with LimitExceeded *)
+      val bigPath = mkPath 2100
+      val hugePivOpts : GF.options = {
+        algorithm = GF.PivotMds,
+        maxIterations = 2,
+        tol = #tol base, seed = #seed base, edgeWeight = #edgeWeight base,
+        defaultNodeSize = #defaultNodeSize base, defaultNodeShape = #defaultNodeShape base,
+        nodeSize = #nodeSize base, nodeShape = #nodeShape base,
+        initialPositions = NONE, warmStart = NONE,
+        pinned = fn _ => false, pinnedPositions = [], hierarchy = NONE,
+        limits = GraphVizLimits.defaultLimits,
+        stress = #stress base,
+        pivotMds = {pivots = 2100, edgeLengthPt = 40.0, refineIterations = 0},
+        cola = #cola base, spectral = #spectral base,
+        fr = #fr base, sfdp = #sfdp base, fmmm = #fmmm base,
+        forceAtlas2 = #forceAtlas2 base, openOrd = #openOrd base,
+        clusterOrganic = #clusterOrganic base
+      }
+      val pivRejected =
+        (ignore (GF.init hugePivOpts bigPath); false)
+        handle GraphError.GraphError {code = GraphError.LimitExceeded, ...} => true
+             | _ => false
+
+      (* SpectralHall on small K3 triangle stays finite *)
+      val tri = mkCycle 3
+      val layTri = GF.layout (GF.withAlgorithm GF.SpectralHall base) tri
+    in
+      check ("StressMajorization clamps extreme weightAlpha cleanly without NaN/Inf",
+        allFiniteLayout layAlpha);
+      check ("PivotMds rejects excessive pivot count with LimitExceeded before dense allocation",
+        pivRejected);
+      check ("SpectralHall lays out 3-node triangle cleanly with finite coordinates",
+        Vector.length (#nodes layTri) = 3 andalso allFiniteLayout layTri)
+    end
+
   val tests =
     Test.describe "graphviz/force-stress-mds"
       [Test.it "kamada-kawai-and-stress-majorization" testKamadaKawaiAndStressMaj,
        Test.it "pivot-mds-and-scale" testPivotMdsAndScale,
        Test.it "spectral-hall" testSpectralHall,
-       Test.it "steppable-pinning-warm-start-and-degenerates" testSteppablePinningWarmStartAndDegenerates]
+       Test.it "steppable-pinning-warm-start-and-degenerates" testSteppablePinningWarmStartAndDegenerates,
+       Test.it "stress-hardening-and-pivot-limits" testStressHardeningAndPivotLimits]
 end
 
 structure GraphForceStressMdsTestsMain =

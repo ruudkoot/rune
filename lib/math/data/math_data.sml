@@ -88,6 +88,20 @@ struct
     | TSemi
     | TEof
 
+  fun pow10 (k : int) : IntInf.int =
+    let
+      fun go (base, e, acc) =
+        if e <= 0 then acc
+        else
+          let val acc' = if e mod 2 = 1 then IntInf.* (acc, base) else acc
+          in
+            if e = 1 then acc'
+            else go (IntInf.* (base, base), e div 2, acc')
+          end
+    in
+      go (IntInf.fromInt 10, k, IntInf.fromInt 1)
+    end
+
   fun tokenize (text : string) : tok list =
     let
       val n = String.size text
@@ -104,11 +118,35 @@ struct
         else if ch i = #"*" andalso ch (i + 1) = #"/" then i + 2
         else skipBlockComment (i + 1)
 
-      fun scanInt (i, acc) =
-        if i < n andalso Char.isDigit (ch i) then
-          scanInt (i + 1, IntInf.+ (IntInf.* (acc, IntInf.fromInt 10),
-                                    IntInf.fromInt (Char.ord (ch i) - Char.ord #"0")))
-        else (acc, i)
+      (* Sub-quadratic divide-and-conquer decimal integer parser *)
+      fun parseDigits (start : int, len : int) : IntInf.int =
+        if len <= 9 then
+          let
+            fun loop (i, stop, acc) =
+              if i >= stop then IntInf.fromInt acc
+              else loop (i + 1, stop, acc * 10 + (Char.ord (ch i) - Char.ord #"0"))
+          in
+            loop (start, start + len, 0)
+          end
+        else
+          let
+            val mid = len div 2
+            val loLen = len - mid
+            val hi = parseDigits (start, mid)
+            val lo = parseDigits (start + mid, loLen)
+          in
+            IntInf.+ (IntInf.* (hi, pow10 loLen), lo)
+          end
+
+      fun scanInt (start : int) : IntInf.int * int =
+        let
+          fun findEnd i =
+            if i < n andalso Char.isDigit (ch i) then findEnd (i + 1)
+            else i
+          val stop = findEnd start
+        in
+          (parseDigits (start, stop - start), stop)
+        end
 
       fun scanIdent (i, acc) =
         if i < n andalso (Char.isAlphaNum (ch i) orelse ch i = #"_") then
@@ -147,7 +185,7 @@ struct
             else if c = #"/" andalso i + 1 < n andalso ch (i + 1) = #"*" then
               go (skipBlockComment (i + 2), acc)
             else if Char.isDigit c then
-              let val (v, i') = scanInt (i, IntInf.fromInt 0)
+              let val (v, i') = scanInt i
               in go (i', TInt v :: acc) end
             else if Char.isAlpha c orelse c = #"_" then
               let val (id, i') = scanIdent (i, [])
@@ -215,26 +253,30 @@ struct
             else DMul (a, DRat (Rational.make (IntInf.fromInt 1, d)))
         | _ => DMul (a, DPow (b, ~1))
 
-      fun parseSignedInt ts =
-        case ts of
-          TMinus :: TInt k :: rest =>
-            ((IntInf.toInt (IntInf.~ k), rest)
-             handle Overflow => failSyntax "exponent out of int range")
-        | TPlus :: TInt k :: rest =>
-            ((IntInf.toInt k, rest)
-             handle Overflow => failSyntax "exponent out of int range")
-        | TInt k :: rest =>
-            ((IntInf.toInt k, rest)
-             handle Overflow => failSyntax "exponent out of int range")
-        | TLParen :: rest =>
-            let
-              val (e, rest1) = parseSignedInt rest
-            in
-              case rest1 of
-                TRParen :: rest2 => (e, rest2)
-              | _ => failSyntax "expected ')' after exponent"
-            end
-        | _ => failSyntax "expected integer exponent after '^'"
+      fun parseSignedInt (depth, ts) =
+        let
+          val () = checkDepth depth
+        in
+          case ts of
+            TMinus :: TInt k :: rest =>
+              ((IntInf.toInt (IntInf.~ k), rest)
+               handle Overflow => failSyntax "exponent out of int range")
+          | TPlus :: TInt k :: rest =>
+              ((IntInf.toInt k, rest)
+               handle Overflow => failSyntax "exponent out of int range")
+          | TInt k :: rest =>
+              ((IntInf.toInt k, rest)
+               handle Overflow => failSyntax "exponent out of int range")
+          | TLParen :: rest =>
+              let
+                val (e, rest1) = parseSignedInt (depth + 1, rest)
+              in
+                case rest1 of
+                  TRParen :: rest2 => (e, rest2)
+                | _ => failSyntax "expected ')' after exponent"
+              end
+          | _ => failSyntax "expected integer exponent after '^'"
+        end
 
       fun parseAdd (depth, ts) =
         let
@@ -292,7 +334,7 @@ struct
         in
           case rest of
             TPow :: r1 =>
-              let val (exp, r2) = parseSignedInt r1
+              let val (exp, r2) = parseSignedInt (depth + 1, r1)
               in (DPow (base, exp), r2) end
           | _ => (base, rest)
         end
@@ -377,24 +419,60 @@ struct
       | _ => parseExpr toks
     end
 
-  fun packageFilePath (cfg : config, pkg : package, relPath : string, oper : string) : string =
-    case resolveDataDir cfg of
-      NONE =>
-        MathError.raiseError
-          (MathError.DataMissing, oper,
-           "no PARI data directory configured (set dataDir, RUNE_MATH_DATA, or PARI_DATADIR)")
-    | SOME root =>
+  fun validateRelPath (oper : string, relPath : string) : unit =
+    let
+      fun bad msg = MathError.raiseError (MathError.Domain, oper, msg)
+      val n = String.size relPath
+      fun hasForbidden i =
+        if i >= n then false
+        else
+          let val c = String.sub (relPath, i)
+          in c = #"\000" orelse c = #"\\" orelse hasForbidden (i + 1) end
+    in
+      if n = 0 then bad "empty relative data path"
+      else if hasForbidden 0 then bad ("invalid character in data path '" ^ relPath ^ "'")
+      else
         let
-          val pkgDir = OS.Path.concat (root, packageName pkg)
-          val full = OS.Path.concat (pkgDir, relPath)
-          val existsDir = OS.FileSys.isDir pkgDir handle OS.SysErr _ => false
+          val {isAbs, vol, arcs} = OS.Path.fromString relPath
         in
-          if not existsDir then
-            MathError.raiseError
-              (MathError.DataMissing, oper,
-               "package directory '" ^ packageName pkg ^ "' not found in '" ^ root ^ "'")
-          else full
+          if isAbs orelse String.size vol > 0 orelse null arcs then
+            bad ("data path must be relative: '" ^ relPath ^ "'")
+          else if List.exists (fn a => a = "" orelse a = "." orelse a = "..") arcs then
+            bad ("path traversal not permitted in data path: '" ^ relPath ^ "'")
+          else ()
         end
+    end
+
+  fun packageFilePath (cfg : config, pkg : package, relPath : string, oper : string) : string =
+    let
+      val () = validateRelPath (oper, relPath)
+    in
+      case resolveDataDir cfg of
+        NONE =>
+          MathError.raiseError
+            (MathError.DataMissing, oper,
+             "no PARI data directory configured (set dataDir, RUNE_MATH_DATA, or PARI_DATADIR)")
+      | SOME root =>
+          let
+            val pkgDir = OS.Path.concat (root, packageName pkg)
+            val full = OS.Path.concat (pkgDir, relPath)
+            val existsDir = OS.FileSys.isDir pkgDir handle OS.SysErr _ => false
+          in
+            if not existsDir then
+              MathError.raiseError
+                (MathError.DataMissing, oper,
+                 "package directory '" ^ packageName pkg ^ "' not found in '" ^ root ^ "'")
+            else full
+          end
+    end
+
+  fun isReadableRegularFile (path : string) : bool =
+    let
+      val isDir = OS.FileSys.isDir path handle OS.SysErr _ => false
+    in
+      not isDir
+      andalso (OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false)
+    end
 
   fun readBoundedGzText (maxB : int, oper : string, gzPath : string) : string =
     let
@@ -424,7 +502,12 @@ struct
                    MathError.raiseError
                      (MathError.Budget, oper,
                       "compressed data file '" ^ gzPath ^ "' exceeds budget of " ^ IntInf.toString maxInf ^ " bytes"))
-              val bytes = ByteSource.readExact (src, IntInf.fromInt 0, szInt)
+              val bytes =
+                ByteSource.readExact (src, IntInf.fromInt 0, szInt)
+                handle IO.Io {name, ...} =>
+                  MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
+                | OS.SysErr (msg, _) =>
+                  MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ gzPath ^ "': " ^ msg)
             in
               cleanup ();
               bytes
@@ -453,30 +536,26 @@ struct
           MathError.raiseError (MathError.Budget, oper, "negative maxDataBytes budget")
         else ()
       val plainPath = packageFilePath (cfg, pkg, relPath, oper)
-      val plainReadable = OS.FileSys.access (plainPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
     in
-      if plainReadable then
-        FileIo.readTextBounded (IntInf.fromInt maxB, plainPath)
-        handle FileIo.FileTooLarge {limit, ...} =>
-          MathError.raiseError
-            (MathError.Budget, oper,
-             "data file '" ^ plainPath ^ "' exceeds budget of " ^ IntInf.toString limit ^ " bytes")
-        | OS.SysErr (msg, _) =>
-            MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ plainPath ^ "': " ^ msg)
-        | IO.Io {name, ...} =>
-            MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
-      else
-        let
-          val gzPath = plainPath ^ ".gz"
-          val gzReadable = OS.FileSys.access (gzPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-        in
-          if gzReadable then
-            readBoundedGzText (maxB, oper, gzPath)
-          else
+      if isReadableRegularFile plainPath then
+        if String.isSuffix ".gz" plainPath then
+          readBoundedGzText (maxB, oper, plainPath)
+        else
+          FileIo.readTextBounded (IntInf.fromInt maxB, plainPath)
+          handle FileIo.FileTooLarge {limit, ...} =>
             MathError.raiseError
-              (MathError.DataMissing, oper,
-               "data file '" ^ plainPath ^ "' (or '.gz') not found")
-        end
+              (MathError.Budget, oper,
+               "data file '" ^ plainPath ^ "' exceeds budget of " ^ IntInf.toString limit ^ " bytes")
+          | OS.SysErr (msg, _) =>
+              MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ plainPath ^ "': " ^ msg)
+          | IO.Io {name, ...} =>
+              MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
+      else if not (String.isSuffix ".gz" plainPath) andalso isReadableRegularFile (plainPath ^ ".gz") then
+        readBoundedGzText (maxB, oper, plainPath ^ ".gz")
+      else
+        MathError.raiseError
+          (MathError.DataMissing, oper,
+           "data file '" ^ plainPath ^ "' (or '.gz') not found")
     end
 
   fun readPackageText (cfg : config, pkg : package, relPath : string) : string =

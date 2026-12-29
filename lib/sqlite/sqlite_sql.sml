@@ -299,7 +299,7 @@ struct
             orelse (case inner of
                       EUnary (OpNeg, _) => true
                     | ELiteral (SqliteValue.Int i) => i < (0 : Int64.int)
-                    | ELiteral (SqliteValue.Real r) => r < 0.0
+                    | ELiteral (SqliteValue.Real r) => Real.signBit r
                     | _ => false)
           val innerDoc = if needParens then parens (prettyExpr inner) else prettyExpr inner
         in
@@ -312,7 +312,7 @@ struct
             orelse (case inner of
                       EUnary (OpPos, _) => true
                     | ELiteral (SqliteValue.Int i) => i < (0 : Int64.int)
-                    | ELiteral (SqliteValue.Real r) => r < 0.0
+                    | ELiteral (SqliteValue.Real r) => Real.signBit r
                     | _ => false)
           val innerDoc = if needParens then parens (prettyExpr inner) else prettyExpr inner
         in

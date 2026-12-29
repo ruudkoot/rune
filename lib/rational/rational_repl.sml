@@ -34,18 +34,22 @@ struct
         else
           Rational.toString r
       val cap = #maxDigits opts
+      val n = String.size base
     in
-      if cap > 0 andalso String.size base > cap then
-        let
-          val keep = Int.max (4, Int.quot (cap - 3, 2))
-          val n = String.size base
-        in
-          if 2 * keep + 3 >= n then base
-          else
-            String.substring (base, 0, keep)
-            ^ "..."
-            ^ String.substring (base, n - keep, keep)
-        end
+      if cap > 0 andalso n > cap then
+        if cap <= 3 then
+          String.substring ("...", 0, cap)
+        else
+          let
+            val keep = Int.quot (cap - 3, 2)
+          in
+            if keep = 0 then
+              String.substring (base, 0, cap - 3) ^ "..."
+            else
+              String.substring (base, 0, keep)
+              ^ "..."
+              ^ String.substring (base, n - keep, keep)
+          end
       else
         base
     end

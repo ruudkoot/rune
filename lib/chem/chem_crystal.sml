@@ -51,6 +51,20 @@ struct
   fun finiteCell (c : cell) : bool =
     finiteVec (#a c) andalso finiteVec (#b c) andalso finiteVec (#c c)
 
+  fun finiteSite (st : site) : bool =
+    let
+      val (u, v, w) = #frac st
+    in
+      Real.isFinite u andalso Real.isFinite v andalso Real.isFinite w
+      andalso Real.isFinite (#occupancy st) andalso Real.isFinite (#charge st)
+    end
+
+  fun checkFiniteSites (sites : site vector, cat : ChemError.category, code : string) : unit =
+    Vector.appi (fn (i, st) =>
+      if finiteSite st then ()
+      else ChemError.fail (cat, code,
+        "non-finite site coordinate, occupancy, or charge at index " ^ Int.toString i)) sites
+
   fun signedVol (c : cell) : real =
     Geom3d.dot3 (#a c, Geom3d.cross3 (#b c, #c c))
 
@@ -99,7 +113,7 @@ struct
       | NONE => ChemError.fail (cat, code, "invalid real '" ^ s ^ "' in " ^ ctx)
     end
 
-  fun parseIntInfStr (s : string, code : string, ctx : string) : IntInf.int =
+  fun parseIntInfWithCat (s : string, cat : ChemError.category, code : string, ctx : string) : IntInf.int =
     let
       val t = trim s
       val n = String.size t
@@ -116,18 +130,18 @@ struct
       if n > start andalso allDig start then
         case IntInf.fromString t of
           SOME v => v
-        | NONE => ChemError.fail (ChemError.Format, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
-      else ChemError.fail (ChemError.Format, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
+        | NONE => ChemError.fail (cat, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
+      else ChemError.fail (cat, code, "invalid integer '" ^ s ^ "' in " ^ ctx)
     end
 
-  fun parseIntStr (s : string, code : string, ctx : string) : int =
+  fun parseIntBoundedSym (s : string, code : string, ctx : string) : int =
     let
-      val v = parseIntInfStr (s, code, ctx)
-      val minI = IntInf.fromInt (Option.getOpt (Int.minInt, ~1073741824))
-      val maxI = IntInf.fromInt (Option.getOpt (Int.maxInt, 1073741823))
+      val v = parseIntInfWithCat (s, ChemError.Symmetry, code, ctx)
+      val maxCoeff = IntInf.fromInt 1000000
+      val minCoeff = IntInf.~ maxCoeff
     in
-      if IntInf.< (v, minI) orelse IntInf.> (v, maxI) then
-        ChemError.fail (ChemError.LimitExceeded, code, "integer out of range in " ^ ctx)
+      if IntInf.< (v, minCoeff) orelse IntInf.> (v, maxCoeff) then
+        ChemError.fail (ChemError.Symmetry, code, "integer coefficient out of range in " ^ ctx)
       else IntInf.toInt v
     end
 
@@ -165,13 +179,14 @@ struct
       val bVec = Geom3d.vec3 (b * cg, b * sg, 0.0)
       val cx = c * cb
       val cy = c * (ca - cb * cg) / sg
-      val czSq = c * c - cx * cx - cy * cy
-      val cz =
-        if czSq > 0.0 then Math.sqrt czSq
+      val cz = c * Math.sqrt volFactor / sg
+      val cellOut = {a = aVec, b = bVec, c = Geom3d.vec3 (cx, cy, cz), periodic = periodic}
+      val () =
+        if validNonSingularCell cellOut andalso Real.isFinite cz andalso cz > 0.0 then ()
         else ChemError.fail (ChemError.Symmetry, "CRYS-CELL-SING",
-          "unit-cell angles violate triangle inequality")
+          "unit-cell parameters produce singular or overflowing cell")
     in
-      {a = aVec, b = bVec, c = Geom3d.vec3 (cx, cy, cz), periodic = periodic}
+      cellOut
     end
 
   fun toCellParams (cell : cell) : {
@@ -280,6 +295,17 @@ struct
         | #"z" => SOME 2
         | _ => NONE
 
+      fun addCoeff (cur : int, delta : int) : int =
+        let
+          val s = IntInf.+ (IntInf.fromInt cur, IntInf.fromInt delta)
+          val lim = IntInf.fromInt 1000000
+        in
+          if IntInf.< (s, IntInf.~ lim) orelse IntInf.> (s, lim) then
+            ChemError.fail (ChemError.Symmetry, "CRYS-SYMOP",
+              "rotation coefficient overflow in '" ^ fullExpr ^ "'")
+          else IntInf.toInt s
+        end
+
       fun parseTerm (i, cx, cy, cz, tr, firstTerm) =
         let val i0 = skipWs i
         in
@@ -309,9 +335,9 @@ struct
                   let
                     val (cx', cy', cz') =
                       case ax of
-                        0 => (cx + sgn, cy, cz)
-                      | 1 => (cx, cy + sgn, cz)
-                      | _ => (cx, cy, cz + sgn)
+                        0 => (addCoeff (cx, sgn), cy, cz)
+                      | 1 => (cx, addCoeff (cy, sgn), cz)
+                      | _ => (cx, cy, addCoeff (cz, sgn))
                   in
                     parseTerm (i1 + 1, cx', cy', cz', tr, false)
                   end
@@ -353,8 +379,8 @@ struct
                               ChemError.fail (ChemError.Symmetry, "CRYS-SYMOP",
                                 "missing denominator in '" ^ fullExpr ^ "'")
                             else ()
-                          val numI = parseIntInfStr (intPart, "CRYS-SYMOP", fullExpr)
-                          val denI = parseIntInfStr (denStr, "CRYS-SYMOP", fullExpr)
+                          val numI = parseIntInfWithCat (intPart, ChemError.Symmetry, "CRYS-SYMOP", fullExpr)
+                          val denI = parseIntInfWithCat (denStr, ChemError.Symmetry, "CRYS-SYMOP", fullExpr)
                           val q =
                             Rational.make (if sgn < 0 then IntInf.~ numI else numI, denI)
                             handle Rational.DivByZero =>
@@ -372,7 +398,6 @@ struct
                         end
                       else
                         let
-                          val coeff = sgn * parseIntStr (intPart, "CRYS-SYMOP", fullExpr)
                           val (afterMul, hasStar) =
                             if i2ws < n andalso String.sub (comp, i2ws) = #"*" then
                               (skipWs (i2ws + 1), true)
@@ -382,11 +407,12 @@ struct
                             case axisChar (String.sub (comp, afterMul)) of
                               SOME ax =>
                                 let
+                                  val coeff = sgn * parseIntBoundedSym (intPart, "CRYS-SYMOP", fullExpr)
                                   val (cx', cy', cz') =
                                     case ax of
-                                      0 => (cx + coeff, cy, cz)
-                                    | 1 => (cx, cy + coeff, cz)
-                                    | _ => (cx, cy, cz + coeff)
+                                      0 => (addCoeff (cx, coeff), cy, cz)
+                                    | 1 => (cx, addCoeff (cy, coeff), cz)
+                                    | _ => (cx, cy, addCoeff (cz, coeff))
                                 in
                                   parseTerm (afterMul + 1, cx', cy', cz', tr, false)
                                 end
@@ -395,14 +421,24 @@ struct
                                   ChemError.fail (ChemError.Symmetry, "CRYS-SYMOP",
                                     "expected x/y/z after '*' in '" ^ fullExpr ^ "'")
                                 else
-                                  parseTerm (i2, cx, cy, cz,
-                                    Rational.+ (tr, Rational.fromInt coeff), false)
+                                  let
+                                    val iv = parseIntInfWithCat (intPart, ChemError.Symmetry, "CRYS-SYMOP", fullExpr)
+                                    val ivSigned = if sgn < 0 then IntInf.~ iv else iv
+                                  in
+                                    parseTerm (i2, cx, cy, cz,
+                                      Rational.+ (tr, Rational.fromIntInf ivSigned), false)
+                                  end
                           else if hasStar then
                             ChemError.fail (ChemError.Symmetry, "CRYS-SYMOP",
                               "trailing '*' in '" ^ fullExpr ^ "'")
                           else
-                            parseTerm (i2, cx, cy, cz,
-                              Rational.+ (tr, Rational.fromInt coeff), false)
+                            let
+                              val iv = parseIntInfWithCat (intPart, ChemError.Symmetry, "CRYS-SYMOP", fullExpr)
+                              val ivSigned = if sgn < 0 then IntInf.~ iv else iv
+                            in
+                              parseTerm (i2, cx, cy, cz,
+                                Rational.+ (tr, Rational.fromIntInf ivSigned), false)
+                            end
                         end
                     end
                   else
@@ -487,28 +523,30 @@ struct
       val gens = List.map (normalizeSymOp o parseSymOp) genStrs
       val init = normalizeSymOp identityOp
       val seen0 = StringMap.insert (StringMap.empty, symOpKey init, ())
-      fun bfs ([], _, acc, _) = List.rev acc
-        | bfs (cur :: rest, seen, acc, cnt) =
+      fun bfs (q, seen, acc, cnt) =
+        case Queue.dequeue q of
+          NONE => List.rev acc
+        | SOME (cur, restQ) =>
             let
-              fun step ([], q, s, a, c) = (q, s, a, c)
-                | step (g :: gs, q, s, a, c) =
+              fun step ([], q0, s, a, c) = (q0, s, a, c)
+                | step (g :: gs, q0, s, a, c) =
                     let
                       val prod = composeSymOp (cur, g)
                       val k = symOpKey prod
                     in
-                      if StringMap.member (s, k) then step (gs, q, s, a, c)
+                      if StringMap.member (s, k) then step (gs, q0, s, a, c)
                       else if c >= 192 then
                         ChemError.fail (ChemError.Symmetry, "CRYS-SG-ORDER",
                           "space-group generator expansion exceeded 192 operations")
                       else
-                        step (gs, q @ [prod], StringMap.insert (s, k, ()), prod :: a, c + 1)
+                        step (gs, Queue.enqueue (q0, prod), StringMap.insert (s, k, ()), prod :: a, c + 1)
                     end
-              val (q', seen', acc', cnt') = step (gens, rest, seen, acc, cnt)
+              val (q', seen', acc', cnt') = step (gens, restQ, seen, acc, cnt)
             in
               bfs (q', seen', acc', cnt')
             end
     in
-      bfs ([init], seen0, [init], 1)
+      bfs (Queue.enqueue (Queue.empty, init), seen0, [init], 1)
     end
 
   fun spaceGroupSymOps (num : int) : symop list =
@@ -580,7 +618,7 @@ struct
                 else
                   (if c < 0 then
                      (CharBuf.pushChar (buf, #"-");
-                      CharBuf.pushString (buf, Int.toString (~c)))
+                      CharBuf.pushString (buf, IntInf.toString (IntInf.~ (IntInf.fromInt c))))
                    else CharBuf.pushString (buf, Int.toString c);
                    CharBuf.pushChar (buf, v))
               end
@@ -644,7 +682,7 @@ struct
         if nSites > #maxAtoms limits then
           ChemError.fail (ChemError.LimitExceeded, "CRYS-MAX-ATOMS",
             "site count exceeds maxAtoms")
-        else ()
+        else checkFiniteSites (#sites cryst, ChemError.Symmetry, "CRYS-SITE-NAN")
       val effOps = if nOps = 0 then [identityOp] else ops
       val (px, py, pz) = #periodic cell
       val va = #a cell
@@ -652,11 +690,8 @@ struct
       val vc = #c cell
       val tolSq = tol * tol
 
-      fun periodicDistSq ((u1, v1, w1), (u2, v2, w2)) =
+      fun vecDistSq (du : real, dv : real, dw : real) : real =
         let
-          val du = if px then wrapHalf (u1 - u2) else u1 - u2
-          val dv = if py then wrapHalf (v1 - v2) else v1 - v2
-          val dw = if pz then wrapHalf (w1 - w2) else w1 - w2
           val dx = du * #dx va + dv * #dx vb + dw * #dx vc
           val dy = du * #dy va + dv * #dy vb + dw * #dy vc
           val dz = du * #dz va + dv * #dz vb + dw * #dz vc
@@ -664,10 +699,118 @@ struct
           dx * dx + dy * dy + dz * dz
         end
 
+      fun periodicDistSq ((u1, v1, w1), (u2, v2, w2)) : real =
+        let
+          val du0 = if px then wrapHalf (u1 - u2) else u1 - u2
+          val dv0 = if py then wrapHalf (v1 - v2) else v1 - v2
+          val dw0 = if pz then wrapHalf (w1 - w2) else w1 - w2
+          val d0 = vecDistSq (du0, dv0, dw0)
+        in
+          if d0 <= tolSq then d0
+          else
+            let
+              val suList = if px then [~1.0, 0.0, 1.0] else [0.0]
+              val svList = if py then [~1.0, 0.0, 1.0] else [0.0]
+              val swList = if pz then [~1.0, 0.0, 1.0] else [0.0]
+              fun checkS ([], best) = best
+                | checkS (su :: sus, best) =
+                    let
+                      fun checkV ([], bV) = bV
+                        | checkV (sv :: svs, bV) =
+                            let
+                              fun checkW ([], bW) = bW
+                                | checkW (sw :: sws, bW) =
+                                    let val d = vecDistSq (du0 + su, dv0 + sv, dw0 + sw)
+                                    in
+                                      if d <= tolSq then d
+                                      else checkW (sws, Real.min (bW, d))
+                                    end
+                              val bW = checkW (swList, bV)
+                            in
+                              if bW <= tolSq then bW else checkV (svs, bW)
+                            end
+                      val bV = checkV (svList, best)
+                    in
+                      if bV <= tolSq then bV else checkS (sus, bV)
+                    end
+            in
+              checkS (suList, d0)
+            end
+        end
+
+      val rc = reciprocalCell cell
+      val gN = 16
+      val gNReal = Real.fromInt gN
+      fun axisGridSpan (rv : Geom3d.vec3) : int =
+        let val x = tol * Geom3d.norm3 rv * gNReal
+        in if not (Real.isFinite x) orelse x > 2.0 then 3 else Real.ceil x + 1
+        end
+      val spanU = axisGridSpan (#aStar rc)
+      val spanV = axisGridSpan (#bStar rc)
+      val spanW = axisGridSpan (#cStar rc)
+      val useGrid =
+        px andalso py andalso pz
+        andalso spanU <= 2 andalso spanV <= 2 andalso spanW <= 2
+      val gridBuckets =
+        if useGrid then Array.array (gN * gN * gN, [] : site list)
+        else Array.array (0, [] : site list)
+
+      fun gridCell (u, v, w) =
+        let
+          val iu = Int.max (0, Int.min (gN - 1, Real.floor (u * gNReal)))
+          val iv = Int.max (0, Int.min (gN - 1, Real.floor (v * gNReal)))
+          val iw = Int.max (0, Int.min (gN - 1, Real.floor (w * gNReal)))
+        in
+          (iu, iv, iw)
+        end
+
+      fun wrapIdx (i : int) : int =
+        let val m = i mod gN
+        in if m < 0 then m + gN else m
+        end
+
+      fun isDupGrid (s : site) : bool =
+        let
+          val (iu, iv, iw) = gridCell (#frac s)
+          fun scanU du =
+            if du > spanU then false
+            else
+              let
+                val bu = wrapIdx (iu + du)
+                fun scanV dv =
+                  if dv > spanV then false
+                  else
+                    let
+                      val bv = wrapIdx (iv + dv)
+                      fun scanW dw =
+                        if dw > spanW then false
+                        else
+                          let
+                            val bw = wrapIdx (iw + dw)
+                            val bucket = Array.sub (gridBuckets, (bu * gN + bv) * gN + bw)
+                          in
+                            if List.exists (fn existing =>
+                                 #atomicNum existing = #atomicNum s andalso
+                                 periodicDistSq (#frac existing, #frac s) <= tolSq) bucket
+                            then true
+                            else scanW (dw + 1)
+                          end
+                    in
+                      if scanW (~spanW) then true else scanV (dv + 1)
+                    end
+              in
+                if scanV (~spanV) then true else scanU (du + 1)
+              end
+        in
+          scanU (~spanU)
+        end
+
       fun isDup (s : site, acc : site list) : bool =
-        List.exists (fn existing =>
-          #atomicNum existing = #atomicNum s andalso
-          periodicDistSq (#frac existing, #frac s) <= tolSq) acc
+        if useGrid then isDupGrid s
+        else
+          List.exists (fn existing =>
+            #atomicNum existing = #atomicNum s andalso
+            periodicDistSq (#frac existing, #frac s) <= tolSq) acc
 
       fun addSite (s : site, (acc, cnt)) =
         let
@@ -684,7 +827,16 @@ struct
           else if cnt >= #maxAtoms limits then
             ChemError.fail (ChemError.LimitExceeded, "CRYS-MAX-ATOMS",
               "symmetry-expanded site count exceeds maxAtoms")
-          else (s' :: acc, cnt + 1)
+          else
+            (if useGrid then
+               let
+                 val (iu, iv, iw) = gridCell fWrapped
+                 val bIdx = (iu * gN + iv) * gN + iw
+               in
+                 Array.update (gridBuckets, bIdx, s' :: Array.sub (gridBuckets, bIdx))
+               end
+             else ();
+             (s' :: acc, cnt + 1))
         end
 
       fun applyAll (i, acc, cnt) =
@@ -740,12 +892,16 @@ struct
   fun toChemMol (lim : ChemLimits.limits) (cryst : crystal) : ChemMol.t =
     let
       val () = ChemLimits.validate lim
+      val () =
+        if not (finiteCell (#cell cryst)) then
+          ChemError.fail (ChemError.Symmetry, "CRYS-CELL-NAN", "non-finite unit-cell vector")
+        else ()
       val n = Vector.length (#sites cryst)
       val () =
         if n > #maxAtoms lim then
           ChemError.fail (ChemError.LimitExceeded, "CRYS-MAX-ATOMS",
             "crystal site count exceeds maxAtoms")
-        else ()
+        else checkFiniteSites (#sites cryst, ChemError.Format, "CRYS-SITE-NAN")
       val bld = ChemMol.Builder.new ()
       val () = ChemMol.Builder.setTitle (bld, #title cryst)
       val () = ChemMol.Builder.setProp (bld, "Lattice", formatLatticeStr (#cell cryst))
@@ -753,7 +909,11 @@ struct
       val coords = Vector.tabulate (n, fn i =>
         let
           val st = Vector.sub (#sites cryst, i)
-          val chgInt = Real.round (#charge st)
+          val chgRaw = #charge st
+          val chgInt =
+            if Real.abs chgRaw > 1000.0 then
+              ChemError.fail (ChemError.Format, "CRYS-SITE-CHG", "site charge out of range")
+            else Real.round chgRaw
           val _ = ChemMol.Builder.addAtom (bld, {
             atomicNum = #atomicNum st,
             formalCharge = chgInt,
@@ -782,13 +942,25 @@ struct
 
   (* ---- Niggli Reduction (Krivy-Gruber 1976 / Grosse-Kunstleve 2004) ---- *)
 
-  type int3x3 = (int * int * int) * (int * int * int) * (int * int * int)
+  type int3x3 = (IntInf.int * IntInf.int * IntInf.int)
+                * (IntInf.int * IntInf.int * IntInf.int)
+                * (IntInf.int * IntInf.int * IntInf.int)
+
+  val ii0 = IntInf.fromInt 0
+  val ii1 = IntInf.fromInt 1
+  val iiM1 = IntInf.fromInt ~1
+
+  fun i3x3FromInt ((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : int3x3 =
+    ((IntInf.fromInt a00, IntInf.fromInt a01, IntInf.fromInt a02),
+     (IntInf.fromInt a10, IntInf.fromInt a11, IntInf.fromInt a12),
+     (IntInf.fromInt a20, IntInf.fromInt a21, IntInf.fromInt a22))
 
   fun mulInt3x3 (a : int3x3, b : int3x3) : int3x3 =
     let
       val ((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) = a
       val ((b00, b01, b02), (b10, b11, b12), (b20, b21, b22)) = b
-      fun d (x0, x1, x2, y0, y1, y2) = x0 * y0 + x1 * y1 + x2 * y2
+      fun d (x0, x1, x2, y0, y1, y2) =
+        IntInf.+ (IntInf.* (x0, y0), IntInf.+ (IntInf.* (x1, y1), IntInf.* (x2, y2)))
     in
       ((d (a00, a01, a02, b00, b10, b20),
         d (a00, a01, a02, b01, b11, b21),
@@ -804,17 +976,23 @@ struct
   fun invUnimodular (m : int3x3) : int3x3 =
     let
       val ((a, b, c), (d, e, f), (g, h, i)) = m
-      val det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+      fun sub (x, y) = IntInf.- (x, y)
+      fun mul (x, y) = IntInf.* (x, y)
+      fun add (x, y) = IntInf.+ (x, y)
+      val ei_fh = sub (mul (e, i), mul (f, h))
+      val di_fg = sub (mul (d, i), mul (f, g))
+      val dh_eg = sub (mul (d, h), mul (e, g))
+      val det = add (sub (mul (a, ei_fh), mul (b, di_fg)), mul (c, dh_eg))
       val () =
-        if det <> 1 andalso det <> ~1 then
+        if det <> ii1 andalso det <> iiM1 then
           ChemError.fail (ChemError.Symmetry, "CRYS-UNIMOD",
             "expected unimodular basis matrix")
         else ()
       val s = det
     in
-      ((s * (e * i - f * h), s * (c * h - b * i), s * (b * f - c * e)),
-       (s * (f * g - d * i), s * (a * i - c * g), s * (c * d - a * f)),
-       (s * (d * h - e * g), s * (b * g - a * h), s * (a * e - b * d)))
+      ((mul (s, ei_fh), mul (s, sub (mul (c, h), mul (b, i))), mul (s, sub (mul (b, f), mul (c, e)))),
+       (mul (s, sub (mul (f, g), mul (d, i))), mul (s, sub (mul (a, i), mul (c, g))), mul (s, sub (mul (c, d), mul (a, f)))),
+       (mul (s, dh_eg), mul (s, sub (mul (b, g), mul (a, h))), mul (s, sub (mul (a, e), mul (b, d)))))
     end
 
   fun applyMatToCell (m0 : cell, u : int3x3) : cell =
@@ -825,9 +1003,9 @@ struct
       val vc = #c m0
       fun colVec (c0, c1, c2) =
         let
-          val r0 = Real.fromInt c0
-          val r1 = Real.fromInt c1
-          val r2 = Real.fromInt c2
+          val r0 = Real.fromLargeInt c0
+          val r1 = Real.fromLargeInt c1
+          val r2 = Real.fromLargeInt c2
         in
           Geom3d.vec3 (
             r0 * #dx va + r1 * #dx vb + r2 * #dx vc,
@@ -848,9 +1026,9 @@ struct
     let
       val ((m00, m01, m02), (m10, m11, m12), (m20, m21, m22)) = m
     in
-      (Real.fromInt m00 * x + Real.fromInt m01 * y + Real.fromInt m02 * z,
-       Real.fromInt m10 * x + Real.fromInt m11 * y + Real.fromInt m12 * z,
-       Real.fromInt m20 * x + Real.fromInt m21 * y + Real.fromInt m22 * z)
+      (Real.fromLargeInt m00 * x + Real.fromLargeInt m01 * y + Real.fromLargeInt m02 * z,
+       Real.fromLargeInt m10 * x + Real.fromLargeInt m11 * y + Real.fromLargeInt m12 * z,
+       Real.fromLargeInt m20 * x + Real.fromLargeInt m21 * y + Real.fromLargeInt m22 * z)
     end
 
   fun niggliReduce {tol : real} (cryst : crystal) : crystal =
@@ -865,7 +1043,7 @@ struct
         if not (finiteCell cell0) then
           ChemError.fail (ChemError.Symmetry, "CRYS-CELL-NAN",
             "non-finite unit-cell vector")
-        else ()
+        else checkFiniteSites (#sites cryst, ChemError.Symmetry, "CRYS-SITE-NAN")
       val sVol = signedVol cell0
       val vol = Real.abs sVol
       val () =
@@ -880,8 +1058,23 @@ struct
       fun eq (x, y) = not (gt (x, y)) andalso not (lt (x, y))
 
       val initU : int3x3 =
-        if sVol < 0.0 then ((1, 0, 0), (0, 1, 0), (0, 0, ~1))
-        else ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+        if sVol < 0.0 then i3x3FromInt ((1, 0, 0), (0, 1, 0), (0, 0, ~1))
+        else i3x3FromInt ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+
+      fun shearStep (num : real, den : real) : IntInf.int =
+        let
+          val sgn = if num > 0.0 then ii1 else iiM1
+        in
+          if Real.abs num > 1.5 * den andalso den > 1.0e~12 then
+            let
+              val raw = num / (2.0 * den)
+              val clamped = Real.max (~1.0e8, Real.min (1.0e8, raw))
+              val k = IntInf.fromInt (Real.round clamped)
+            in
+              if k = ii0 then sgn else k
+            end
+          else sgn
+        end
 
       val maxIters = 10000
       fun loop (iter, u : int3x3) =
@@ -903,10 +1096,10 @@ struct
           in
             (* Step 1 *)
             if gt (bigA, bigB) orelse (eq (bigA, bigB) andalso gt (Real.abs xi, Real.abs eta)) then
-              loop (iter + 1, mulInt3x3 (u, ((0, ~1, 0), (~1, 0, 0), (0, 0, ~1))))
+              loop (iter + 1, mulInt3x3 (u, i3x3FromInt ((0, ~1, 0), (~1, 0, 0), (0, 0, ~1))))
             (* Step 2 *)
             else if gt (bigB, bigC) orelse (eq (bigB, bigC) andalso gt (Real.abs eta, Real.abs zeta)) then
-              loop (iter + 1, mulInt3x3 (u, ((~1, 0, 0), (0, 0, ~1), (0, ~1, 0))))
+              loop (iter + 1, mulInt3x3 (u, i3x3FromInt ((~1, 0, 0), (0, 0, ~1), (0, ~1, 0))))
             else
               let
                 fun sgn3 v = if lt (v, 0.0) then ~1 else if gt (v, 0.0) then 1 else 0
@@ -921,7 +1114,7 @@ struct
                     val fc = if sk > 0 then 1 else ~1
                   in
                     if fa <> 1 orelse fb <> 1 orelse fc <> 1 then
-                      loop (iter + 1, mulInt3x3 (u, ((fa, 0, 0), (0, fb, 0), (0, 0, fc))))
+                      loop (iter + 1, mulInt3x3 (u, i3x3FromInt ((fa, 0, 0), (0, fb, 0), (0, 0, fc))))
                     else
                       step5to8 (iter, u, bigA, bigB, xi, eta, zeta)
                   end
@@ -938,7 +1131,7 @@ struct
                       else (fa0, fb0, fc0)
                   in
                     if fa <> 1 orelse fb <> 1 orelse fc <> 1 then
-                      loop (iter + 1, mulInt3x3 (u, ((fa, 0, 0), (0, fb, 0), (0, 0, fc))))
+                      loop (iter + 1, mulInt3x3 (u, i3x3FromInt ((fa, 0, 0), (0, fb, 0), (0, 0, fc))))
                     else
                       step5to8 (iter, u, bigA, bigB, xi, eta, zeta)
                   end
@@ -950,28 +1143,34 @@ struct
         if gt (Real.abs xi, bigB)
            orelse (eq (xi, bigB) andalso lt (2.0 * eta, zeta))
            orelse (eq (xi, ~bigB) andalso lt (zeta, 0.0)) then
-          let val sgn = if xi > 0.0 then 1 else ~1
-          in loop (iter + 1, mulInt3x3 (u, ((1, 0, 0), (0, 1, ~sgn), (0, 0, 1))))
+          let
+            val k = if gt (Real.abs xi, bigB) then shearStep (xi, bigB)
+                    else if xi > 0.0 then ii1 else iiM1
+          in loop (iter + 1, mulInt3x3 (u, ((ii1, ii0, ii0), (ii0, ii1, IntInf.~ k), (ii0, ii0, ii1))))
           end
         (* Step 6 *)
         else if gt (Real.abs eta, bigA)
                 orelse (eq (eta, bigA) andalso lt (2.0 * xi, zeta))
                 orelse (eq (eta, ~bigA) andalso lt (zeta, 0.0)) then
-          let val sgn = if eta > 0.0 then 1 else ~1
-          in loop (iter + 1, mulInt3x3 (u, ((1, 0, ~sgn), (0, 1, 0), (0, 0, 1))))
+          let
+            val k = if gt (Real.abs eta, bigA) then shearStep (eta, bigA)
+                    else if eta > 0.0 then ii1 else iiM1
+          in loop (iter + 1, mulInt3x3 (u, ((ii1, ii0, IntInf.~ k), (ii0, ii1, ii0), (ii0, ii0, ii1))))
           end
         (* Step 7 *)
         else if gt (Real.abs zeta, bigA)
                 orelse (eq (zeta, bigA) andalso lt (2.0 * xi, eta))
                 orelse (eq (zeta, ~bigA) andalso lt (eta, 0.0)) then
-          let val sgn = if zeta > 0.0 then 1 else ~1
-          in loop (iter + 1, mulInt3x3 (u, ((1, ~sgn, 0), (0, 1, 0), (0, 0, 1))))
+          let
+            val k = if gt (Real.abs zeta, bigA) then shearStep (zeta, bigA)
+                    else if zeta > 0.0 then ii1 else iiM1
+          in loop (iter + 1, mulInt3x3 (u, ((ii1, IntInf.~ k, ii0), (ii0, ii1, ii0), (ii0, ii0, ii1))))
           end
         (* Step 8 *)
         else if lt (xi + eta + zeta + bigA + bigB, 0.0)
                 orelse (eq (xi + eta + zeta + bigA + bigB, 0.0)
                         andalso gt (2.0 * (bigA + eta) + zeta, 0.0)) then
-          loop (iter + 1, mulInt3x3 (u, ((1, 0, 1), (0, 1, 1), (0, 0, 1))))
+          loop (iter + 1, mulInt3x3 (u, i3x3FromInt ((1, 0, 1), (0, 1, 1), (0, 0, 1))))
         else u
 
       val uFinal = loop (0, initU)
@@ -1006,6 +1205,11 @@ struct
           ChemError.fail (ChemError.Symmetry, "CRYS-SUPER-MULT",
             "supercell multipliers must be strictly positive")
         else ()
+      val cell0 = #cell cryst
+      val () =
+        if not (finiteCell cell0) then
+          ChemError.fail (ChemError.Symmetry, "CRYS-CELL-NAN", "non-finite unit-cell vector")
+        else checkFiniteSites (#sites cryst, ChemError.Symmetry, "CRYS-SITE-NAN")
       val nSites = Vector.length (#sites cryst)
       val totalInf =
         IntInf.* (IntInf.* (IntInf.fromInt na, IntInf.fromInt nb),
@@ -1015,7 +1219,6 @@ struct
           ChemError.fail (ChemError.LimitExceeded, "CRYS-MAX-ATOMS",
             "supercell atom count " ^ IntInf.toString totalInf ^ " exceeds maxAtoms")
         else ()
-      val cell0 = #cell cryst
       val rNa = Real.fromInt na
       val rNb = Real.fromInt nb
       val rNc = Real.fromInt nc
@@ -1025,35 +1228,47 @@ struct
         c = Geom3d.scale3 (rNc, #c cell0),
         periodic = #periodic cell0
       }
-      val (px, py, pz) = #periodic cell0
-      fun buildCells (ix, iy, iz, acc) =
-        if ix >= na then List.rev acc
-        else if iy >= nb then buildCells (ix + 1, 0, 0, acc)
-        else if iz >= nc then buildCells (ix, iy + 1, 0, acc)
+      val () =
+        if not (finiteCell newCell) then
+          ChemError.fail (ChemError.Symmetry, "CRYS-CELL-OVERFLOW",
+            "supercell lattice vectors overflowed")
+        else ()
+      val newSites =
+        if nSites = 0 then Vector.fromList []
         else
           let
-            val rIx = Real.fromInt ix
-            val rIy = Real.fromInt iy
-            val rIz = Real.fromInt iz
-            fun addSites (k, a) =
-              if k >= nSites then a
+            val (px, py, pz) = #periodic cell0
+            fun buildCells (ix, iy, iz, acc) =
+              if ix >= na then List.rev acc
+              else if iy >= nb then buildCells (ix + 1, 0, 0, acc)
+              else if iz >= nc then buildCells (ix, iy + 1, 0, acc)
               else
                 let
-                  val st = Vector.sub (#sites cryst, k)
-                  val (u, v, w) = #frac st
-                  val fNew = wrapFrac (px, py, pz) ((u + rIx) / rNa, (v + rIy) / rNb, (w + rIz) / rNc)
-                  val st' : site = {
-                    atomicNum = #atomicNum st,
-                    label = #label st,
-                    frac = fNew,
-                    occupancy = #occupancy st,
-                    charge = #charge st
-                  }
+                  val rIx = Real.fromInt ix
+                  val rIy = Real.fromInt iy
+                  val rIz = Real.fromInt iz
+                  fun addSites (k, a) =
+                    if k >= nSites then a
+                    else
+                      let
+                        val st = Vector.sub (#sites cryst, k)
+                        val (u, v, w) = #frac st
+                        val fNew = wrapFrac (px, py, pz) ((u + rIx) / rNa, (v + rIy) / rNb, (w + rIz) / rNc)
+                        val st' : site = {
+                          atomicNum = #atomicNum st,
+                          label = #label st,
+                          frac = fNew,
+                          occupancy = #occupancy st,
+                          charge = #charge st
+                        }
+                      in
+                        addSites (k + 1, st' :: a)
+                      end
                 in
-                  addSites (k + 1, st' :: a)
+                  buildCells (ix, iy, iz + 1, addSites (0, acc))
                 end
           in
-            buildCells (ix, iy, iz + 1, addSites (0, acc))
+            Vector.fromList (buildCells (0, 0, 0, []))
           end
     in
       {
@@ -1061,28 +1276,29 @@ struct
         cell = newCell,
         spaceGroup = NONE,
         hallNumber = NONE,
-        sites = Vector.fromList (buildCells (0, 0, 0, []))
+        sites = newSites
       }
     end
 
   (* ---- Miller Surface Slabs ---- *)
 
-  fun intGcd (a : int, b : int) : int =
+  fun intInfGcd (a : IntInf.int, b : IntInf.int) : IntInf.int =
     let
-      fun go (x, 0) = x
-        | go (x, y) = go (y, x mod y)
+      fun go (x, y) =
+        if y = ii0 then x
+        else go (y, IntInf.mod (x, y))
     in
-      go (Int.abs a, Int.abs b)
+      go (IntInf.abs a, IntInf.abs b)
     end
 
-  fun extGcd (a : int, b : int) : int * int * int =
-    if b = 0 then
-      if a >= 0 then (a, 1, 0) else (~a, ~1, 0)
+  fun extGcdInf (a : IntInf.int, b : IntInf.int) : IntInf.int * IntInf.int * IntInf.int =
+    if b = ii0 then
+      if IntInf.>= (a, ii0) then (a, ii1, ii0) else (IntInf.~ a, iiM1, ii0)
     else
       let
-        val (g, x1, y1) = extGcd (b, a mod b)
+        val (g, x1, y1) = extGcdInf (b, IntInf.mod (a, b))
       in
-        (g, y1, x1 - (a div b) * y1)
+        (g, y1, IntInf.- (x1, IntInf.* (IntInf.div (a, b), y1)))
       end
 
   fun cutSlab {miller = (h, k, l), layers : int, vacuum : real} (cryst : crystal) : crystal =
@@ -1103,7 +1319,7 @@ struct
         if not (validNonSingularCell cell0) then
           ChemError.fail (ChemError.Symmetry, "CRYS-CELL-SING",
             "cannot cut slab from singular unit cell")
-        else ()
+        else checkFiniteSites (#sites cryst, ChemError.Symmetry, "CRYS-SITE-NAN")
       val nSites = Vector.length (#sites cryst)
       val totalInf = IntInf.* (IntInf.fromInt layers, IntInf.fromInt nSites)
       val () =
@@ -1112,29 +1328,32 @@ struct
             "slab atom count exceeds maxAtoms")
         else ()
 
-      val g = intGcd (h, intGcd (k, l))
-      val h0 = h div g
-      val k0 = k div g
-      val l0 = l div g
+      val hi = IntInf.fromInt h
+      val ki = IntInf.fromInt k
+      val li = IntInf.fromInt l
+      val g = intInfGcd (hi, intInfGcd (ki, li))
+      val h0 = IntInf.div (hi, g)
+      val k0 = IntInf.div (ki, g)
+      val l0 = IntInf.div (li, g)
 
       (* Unimodular lattice basis [v1, v2, v3] with h0*v1 = 0, h0*v2 = 0, h0*v3 = 1, det = +1 *)
       val (v1, v2, v3) =
-        if h0 = 0 andalso k0 = 0 then
-          if l0 > 0 then ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-          else ((0, 1, 0), (1, 0, 0), (0, 0, ~1))
-        else if k0 = 0 andalso l0 = 0 then
-          if h0 > 0 then ((0, 1, 0), (0, 0, 1), (1, 0, 0))
-          else ((0, 0, 1), (0, 1, 0), (~1, 0, 0))
-        else if h0 = 0 andalso l0 = 0 then
-          if k0 > 0 then ((0, 0, 1), (1, 0, 0), (0, 1, 0))
-          else ((1, 0, 0), (0, 0, 1), (0, ~1, 0))
+        if h0 = ii0 andalso k0 = ii0 then
+          if IntInf.> (l0, ii0) then ((ii1, ii0, ii0), (ii0, ii1, ii0), (ii0, ii0, ii1))
+          else ((ii0, ii1, ii0), (ii1, ii0, ii0), (ii0, ii0, iiM1))
+        else if k0 = ii0 andalso l0 = ii0 then
+          if IntInf.> (h0, ii0) then ((ii0, ii1, ii0), (ii0, ii0, ii1), (ii1, ii0, ii0))
+          else ((ii0, ii0, ii1), (ii0, ii1, ii0), (iiM1, ii0, ii0))
+        else if h0 = ii0 andalso l0 = ii0 then
+          if IntInf.> (k0, ii0) then ((ii0, ii0, ii1), (ii1, ii0, ii0), (ii0, ii1, ii0))
+          else ((ii1, ii0, ii0), (ii0, ii0, ii1), (ii0, iiM1, ii0))
         else
           let
-            val (g12, p, q) = extGcd (h0, k0)
-            val v1_0 = (~(k0 div g12), h0 div g12, 0)
-            val v2_0 = (~(l0 * p), ~(l0 * q), g12)
-            val (_, r, s) = extGcd (g12, l0)
-            val v3_0 = (p * r, q * r, s)
+            val (g12, p, q) = extGcdInf (h0, k0)
+            val v1_0 = (IntInf.~ (IntInf.div (k0, g12)), IntInf.div (h0, g12), ii0)
+            val v2_0 = (IntInf.~ (IntInf.* (l0, p)), IntInf.~ (IntInf.* (l0, q)), g12)
+            val (_, r, s) = extGcdInf (g12, l0)
+            val v3_0 = (IntInf.* (p, r), IntInf.* (q, r), s)
           in
             (v1_0, v2_0, v3_0)
           end
@@ -1153,15 +1372,17 @@ struct
             val n1 = Geom3d.dot3 (b1, b1)
             val n2 = Geom3d.dot3 (b2, b2)
           in
-            if n1 > n2 + 1.0e~12 then
-              (* Swap b1 <-> b2 and negate b3? Actually preserve orientation: (b1, b2, b3) -> (b2, -b1, b3) keeps det = +1! *)
-              gauss2d (iter + 1, mulInt3x3 (mBasis, ((0, ~1, 0), (1, 0, 0), (0, 0, 1))))
+            if not (Real.isFinite n1) orelse not (Real.isFinite n2) orelse n1 <= 1.0e~15 then mBasis
+            else if n1 > n2 + 1.0e~12 then
+              gauss2d (iter + 1, mulInt3x3 (mBasis, i3x3FromInt ((0, ~1, 0), (1, 0, 0), (0, 0, 1))))
             else
               let
-                val mu = Real.round (Geom3d.dot3 (b1, b2) / n1)
+                val rawMu = Geom3d.dot3 (b1, b2) / n1
+                val clampedMu = Real.max (~1.0e8, Real.min (1.0e8, rawMu))
+                val mu = IntInf.fromInt (Real.round clampedMu)
               in
-                if mu = 0 then mBasis
-                else gauss2d (iter + 1, mulInt3x3 (mBasis, ((1, ~mu, 0), (0, 1, 0), (0, 0, 1))))
+                if mu = ii0 then mBasis
+                else gauss2d (iter + 1, mulInt3x3 (mBasis, ((ii1, IntInf.~ mu, ii0), (ii0, ii1, ii0), (ii0, ii0, ii1))))
               end
           end
 
@@ -1169,17 +1390,15 @@ struct
       val mBasis1 = gauss2d (0, mBasis0)
       val slabPreCell = applyMatToCell (cell0, mBasis1)
       val ezPre = Geom3d.normalize3 (Geom3d.cross3 (#a slabPreCell, #b slabPreCell))
-      (* Ensure b3 has positive projection onto surface normal ezPre *)
       val mBasis =
         if Geom3d.dot3 (#c slabPreCell, ezPre) < 0.0 then
-          mulInt3x3 (mBasis1, ((1, 0, 0), (0, 1, 0), (0, 0, ~1)))
+          mulInt3x3 (mBasis1, i3x3FromInt ((1, 0, 0), (0, 1, 0), (0, 0, ~1)))
         else mBasis1
       val slabBaseCell = applyMatToCell (cell0, mBasis)
       val b1 = #a slabBaseCell
       val b2 = #b slabBaseCell
       val b3 = #c slabBaseCell
 
-      (* Rotate slab frame so b1 lies along +X, b2 in XY plane with +Y, and b1 x b2 along +Z *)
       val ex = Geom3d.normalize3 b1
       val ez = Geom3d.normalize3 (Geom3d.cross3 (b1, b2))
       val ey = Geom3d.cross3 (ez, ex)
@@ -1201,39 +1420,51 @@ struct
         c = cSlabVec,
         periodic = (true, true, false)
       }
+      val () =
+        if not (validNonSingularCell slabCell) then
+          ChemError.fail (ChemError.Symmetry, "CRYS-SLAB-SING",
+            "slab cell is singular or overflowed")
+        else ()
 
-      fun buildLayers (iz, acc) =
-        if iz >= layers then List.rev acc
+      val slabSites =
+        if nSites = 0 then Vector.fromList []
         else
           let
-            val rIz = Real.fromInt iz
-            fun addSites (k, a) =
-              if k >= nSites then a
+            fun buildLayers (iz, acc) =
+              if iz >= layers then List.rev acc
               else
                 let
-                  val st = Vector.sub (#sites cryst, k)
-                  val (u0, v0, w0) = applyInt3x3Real (mInv, #frac st)
-                  val u1 = wrap01 u0
-                  val v1 = wrap01 v0
-                  val w1 = wrap01 w0
-                  val pCart = Geom3d.pt3 (
-                    u1 * #dx b1r + v1 * #dx b2r + (w1 + rIz) * #dx b3r,
-                    u1 * #dy b1r + v1 * #dy b2r + (w1 + rIz) * #dy b3r,
-                    u1 * #dz b1r + v1 * #dz b2r + (w1 + rIz) * #dz b3r
-                  )
-                  val (su, sv, sw) = cartToFrac slabCell pCart
-                  val st' : site = {
-                    atomicNum = #atomicNum st,
-                    label = #label st,
-                    frac = (wrap01 su, wrap01 sv, sw),
-                    occupancy = #occupancy st,
-                    charge = #charge st
-                  }
+                  val rIz = Real.fromInt iz
+                  fun addSites (k, a) =
+                    if k >= nSites then a
+                    else
+                      let
+                        val st = Vector.sub (#sites cryst, k)
+                        val (u0, v0, w0) = applyInt3x3Real (mInv, #frac st)
+                        val u1 = wrap01 u0
+                        val v1 = wrap01 v0
+                        val w1 = wrap01 w0
+                        val pCart = Geom3d.pt3 (
+                          u1 * #dx b1r + v1 * #dx b2r + (w1 + rIz) * #dx b3r,
+                          u1 * #dy b1r + v1 * #dy b2r + (w1 + rIz) * #dy b3r,
+                          u1 * #dz b1r + v1 * #dz b2r + (w1 + rIz) * #dz b3r
+                        )
+                        val (su, sv, sw) = cartToFrac slabCell pCart
+                        val st' : site = {
+                          atomicNum = #atomicNum st,
+                          label = #label st,
+                          frac = (wrap01 su, wrap01 sv, sw),
+                          occupancy = #occupancy st,
+                          charge = #charge st
+                        }
+                      in
+                        addSites (k + 1, st' :: a)
+                      end
                 in
-                  addSites (k + 1, st' :: a)
+                  buildLayers (iz + 1, addSites (0, acc))
                 end
           in
-            buildLayers (iz + 1, addSites (0, acc))
+            Vector.fromList (buildLayers (0, []))
           end
     in
       {
@@ -1241,11 +1472,15 @@ struct
         cell = slabCell,
         spaceGroup = NONE,
         hallNumber = NONE,
-        sites = Vector.fromList (buildLayers (0, []))
+        sites = slabSites
       }
     end
 
   (* ---- Periodic Neighbor List (Delegated to Geom3dSpatial) ---- *)
+
+  val maxPeriodicImages : IntInf.int = IntInf.fromInt 1000000
+  val maxRdfBins : int = 1000000
+  val maxXrdHklPoints : IntInf.int = IntInf.fromInt 2000000
 
   fun neighborList (cutoff : real) (cryst : crystal) : {
     i : int, j : int, shift : int * int * int, dist : real
@@ -1257,22 +1492,75 @@ struct
             "neighbor cutoff must be finite and non-negative")
         else ()
       val cell = #cell cryst
+      val va = #a cell
+      val vb = #b cell
+      val vc = #c cell
+      val bc = Geom3d.cross3 (vb, vc)
+      val sVol = Geom3d.dot3 (va, bc)
+      val absVol = Real.abs sVol
       val () =
-        if not (validNonSingularCell cell) then
+        if not (finiteCell cell) orelse not (Real.isFinite absVol) orelse absVol <= 1.0e~12 then
           ChemError.fail (ChemError.Symmetry, "CRYS-CELL-SING",
             "cannot build neighbor list for singular unit cell")
         else ()
-      val n = Vector.length (#sites cryst)
+      val sites = #sites cryst
+      val n = Vector.length sites
     in
       if n = 0 then []
       else
         let
+          val invAbsVol = 1.0 / absVol
+          val (pa, pb, pc) = #periodic cell
+          fun axisBoxInt (isPer : bool, crossNorm : real) : int =
+            if not isPer then 1
+            else
+              let
+                val b = crossNorm * invAbsVol * cutoff + 2.0
+              in
+                if not (Real.isFinite b) orelse b > 500000.0 then
+                  ChemError.fail (ChemError.LimitExceeded, "CRYS-CUTOFF-LIMIT",
+                    "periodic neighbor-list image box exceeds limit")
+                else 2 * (Real.floor b + 1) + 1
+              end
+          val ka = axisBoxInt (pa, Geom3d.norm3 bc)
+          val kb = axisBoxInt (pb, Geom3d.norm3 (Geom3d.cross3 (vc, va)))
+          val kc = axisBoxInt (pc, Geom3d.norm3 (Geom3d.cross3 (va, vb)))
+          val () =
+            if ka <= 100 andalso kb <= 100 andalso kc <= 100 then ()
+            else
+              let
+                val totalImages =
+                  IntInf.* (IntInf.fromInt ka,
+                    IntInf.* (IntInf.fromInt kb, IntInf.fromInt kc))
+              in
+                if IntInf.> (totalImages, maxPeriodicImages) then
+                  ChemError.fail (ChemError.LimitExceeded, "CRYS-CUTOFF-LIMIT",
+                    "periodic neighbor-list image count " ^ IntInf.toString totalImages ^ " exceeds limit")
+                else ()
+              end
+          val ax = #dx va val ay = #dy va val az = #dz va
+          val bx = #dx vb val by = #dy vb val bz = #dz vb
+          val cx = #dx vc val cy = #dy vc val cz = #dz vc
           val pts = Vector.tabulate (n, fn idx =>
-            (idx, fracToCart cell (#frac (Vector.sub (#sites cryst, idx)))))
+            let
+              val st = Vector.sub (sites, idx)
+              val (u, v, w) = #frac st
+            in
+              if Real.isFinite u andalso Real.isFinite v andalso Real.isFinite w
+                 andalso Real.isFinite (#occupancy st) andalso Real.isFinite (#charge st)
+              then
+                (idx, Geom3d.pt3 (
+                  u * ax + v * bx + w * cx,
+                  u * ay + v * by + w * cy,
+                  u * az + v * bz + w * cz))
+              else
+                ChemError.fail (ChemError.Symmetry, "CRYS-SITE-NAN",
+                  "non-finite site coordinate, occupancy, or charge at index " ^ Int.toString idx)
+            end)
           val box : Geom3dSpatial.cell_box = {
-            a = #a cell,
-            b = #b cell,
-            c = #c cell,
+            a = va,
+            b = vb,
+            c = vc,
             periodic = #periodic cell
           }
           val gridSize = Real.max (1.0, cutoff)
@@ -1300,13 +1588,16 @@ struct
         else if bins <= 0 then
           ChemError.fail (ChemError.Symmetry, "CRYS-RDF-BINS",
             "RDF bins must be positive")
+        else if bins > maxRdfBins then
+          ChemError.fail (ChemError.LimitExceeded, "CRYS-RDF-LIMIT",
+            "RDF bin count " ^ Int.toString bins ^ " exceeds limit " ^ Int.toString maxRdfBins)
         else ()
       val vol = cellVolume (#cell cryst)
       val () =
         if not (Real.isFinite vol) orelse vol <= 1.0e~12 then
           ChemError.fail (ChemError.Symmetry, "CRYS-CELL-SING",
             "cannot compute RDF of singular unit cell")
-        else ()
+        else checkFiniteSites (#sites cryst, ChemError.Symmetry, "CRYS-SITE-NAN")
       val n = Vector.length (#sites cryst)
       val dr = rMax / Real.fromInt bins
       val rVec = Vector.tabulate (bins, fn k => (Real.fromInt k + 0.5) * dr)
@@ -1451,7 +1742,8 @@ struct
   ]
 
   fun atomicScatteringFactor (z : int, s : real) : real =
-    if z >= 1 andalso z < Vector.length wkTable then
+    if z <= 0 then 0.0
+    else if z < Vector.length wkTable then
       case Vector.sub (wkTable, z) of
         SOME ((a1, a2, a3, a4, a5), (b1, b2, b3, b4, b5), c) =>
           let val s2 = s * s
@@ -1490,6 +1782,7 @@ struct
             "XRD fwhm must be finite and positive")
         else ()
       val cell = #cell cryst
+      val () = checkFiniteSites (#sites cryst, ChemError.Symmetry, "CRYS-SITE-NAN")
       val rc = reciprocalCell cell
       val aStar = #aStar rc
       val bStar = #bStar rc
@@ -1497,9 +1790,25 @@ struct
       val thetaMaxRad = degToRad (twoThetaMax * 0.5)
       val sMax = Math.sin thetaMaxRad / wavelength
       val gMax = 2.0 * sMax
-      val hMax = Real.floor (Geom3d.norm3 (#a cell) * gMax) + 1
-      val kMax = Real.floor (Geom3d.norm3 (#b cell) * gMax) + 1
-      val lMax = Real.floor (Geom3d.norm3 (#c cell) * gMax) + 1
+      fun safeAxisMax (v : Geom3d.vec3) : int =
+        let val x = Geom3d.norm3 v * gMax
+        in
+          if not (Real.isFinite x) orelse x > 1.0e6 then
+            ChemError.fail (ChemError.LimitExceeded, "CRYS-XRD-HKL-LIMIT",
+              "XRD reflection index bound exceeds limit")
+          else Real.floor x + 1
+        end
+      val hMax = safeAxisMax (#a cell)
+      val kMax = safeAxisMax (#b cell)
+      val lMax = safeAxisMax (#c cell)
+      val hklTotal =
+        IntInf.* (IntInf.fromInt (2 * hMax + 1),
+          IntInf.* (IntInf.fromInt (2 * kMax + 1), IntInf.fromInt (2 * lMax + 1)))
+      val () =
+        if IntInf.> (hklTotal, maxXrdHklPoints) then
+          ChemError.fail (ChemError.LimitExceeded, "CRYS-XRD-HKL-LIMIT",
+            "XRD reflection search space " ^ IntInf.toString hklTotal ^ " exceeds limit")
+        else ()
 
       val nGridReal = (twoThetaMax - twoThetaMin) / step
       val () =
@@ -1596,7 +1905,8 @@ struct
                                 val cos2Theta = Math.cos (2.0 * theta)
                                 val denom = sinTheta * sinTheta * Real.max (1.0e~8, cosTheta)
                                 val lp = (1.0 + cos2Theta * cos2Theta) / denom
-                                val reflI = fSq * lp
+                                (* Factor 2.0 accounts for the Friedel mate (-h, -k, -l). *)
+                                val reflI = 2.0 * fSq * lp
                               in
                                 addGaussian (twoTheta, reflI);
                                 rawRefs := {h = h, k = k, l = l, twoTheta = twoTheta, intensity = reflI} :: !rawRefs
@@ -1606,27 +1916,30 @@ struct
                   end
               end
 
+          (* Enumerate canonical half-sphere (Friedel's law: |F(-h,-k,-l)|^2 = |F(h,k,l)|^2) *)
           fun loopH h =
             if h > hMax then ()
             else
               let
+                val kStart = if h = 0 then 0 else ~kMax
                 fun loopK k =
                   if k > kMax then ()
                   else
                     let
+                      val lStart = if h = 0 andalso k = 0 then 1 else ~lMax
                       fun loopL l =
                         if l > lMax then ()
                         else (evalHkl (h, k, l); loopL (l + 1))
                     in
-                      loopL (~lMax);
+                      loopL lStart;
                       loopK (k + 1)
                     end
               in
-                loopK (~kMax);
+                loopK kStart;
                 loopH (h + 1)
               end
 
-          val () = loopH (~hMax)
+          val () = loopH 0
 
           (* Group reflections with identical 2-theta (within 1e-4 deg) *)
           val sortedRaw =

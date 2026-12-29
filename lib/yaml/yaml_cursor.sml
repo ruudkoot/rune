@@ -97,7 +97,7 @@ struct
   fun currentKey (c : cursor) : Yaml.value option =
     case #frames c of
       MapFrame {curEntry = YamlCst.CstEntry {keyNode, ...}, ...} :: _ =>
-        SOME (evalCstNode (YamlConfig.default, keyNode))
+        SOME (evalCstNode (#cfg (#baseDoc c), keyNode))
     | _ => NONE
 
   fun currentIndex (c : cursor) : int option =
@@ -105,20 +105,20 @@ struct
       SeqFrame {index, ...} :: _ => SOME index
     | _ => NONE
 
-  fun frameSegment (fr : frame) : YamlPath.segment =
+  fun frameSegment (cfg : YamlConfig.config) (fr : frame) : YamlPath.segment =
     case fr of
       SeqFrame {index, ...} => YamlPath.Index index
     | MapFrame {curEntry = YamlCst.CstEntry {keyNode, ...}, ...} =>
         (case YamlCst.cstToNode keyNode of
            YamlNode.Scalar {value, style = YamlSchema.Plain, tag = NONE, ...} =>
-             (case YamlSchema.resolveScalar YamlSchema.core {tag = NONE, style = YamlSchema.Plain, value = value} of
+             (case YamlSchema.resolveScalar (YamlConfig.schemaOf cfg) {tag = NONE, style = YamlSchema.Plain, value = value} of
                 (YamlSchema.StrTag, _) => YamlPath.Key value
-              | _ => YamlPath.ValueKey (evalCstNode (YamlConfig.default, keyNode)))
+              | _ => YamlPath.ValueKey (evalCstNode (cfg, keyNode)))
          | YamlNode.Scalar {value, ...} => YamlPath.Key value
-         | _ => YamlPath.ValueKey (evalCstNode (YamlConfig.default, keyNode)))
+         | _ => YamlPath.ValueKey (evalCstNode (cfg, keyNode)))
 
   fun path (c : cursor) : YamlPath.path =
-    YamlPath.fromSegments (List.rev (List.map frameSegment (#frames c)))
+    YamlPath.fromSegments (List.rev (List.map (frameSegment (#cfg (#baseDoc c))) (#frames c)))
 
   fun rebuildParent (focus : YamlCst.cst_node, focusDirty : bool, fr : frame) : YamlCst.cst_node * bool =
     case fr of
@@ -250,7 +250,7 @@ struct
         let
           fun find (_, []) = NONE
             | find (leftRev, (e as YamlCst.CstEntry {keyNode, valNode, ...}) :: right) =
-                if Yaml.equal (evalCstNode (YamlConfig.default, keyNode), k) then
+                if Yaml.equal (evalCstNode (#cfg (#baseDoc c), keyNode), k) then
                   let val YamlCst.CstNode {dirty = vDirty, ...} = valNode in
                     SOME {
                       baseDoc = #baseDoc c,

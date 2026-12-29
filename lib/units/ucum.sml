@@ -1,6 +1,5 @@
-(* Unified Code for Units of Measure (UCUM v2.1, Regenstrief Institute / ISO
-   11240) parser, validator, formatter, canonicalizer, and non-linear special
-   unit evaluator over the demand-loaded `UcumData` table.
+(* Unified Code for Units of Measure (UCUM v2.1) parser, validator, formatter,
+   canonicalizer, and non-linear special unit evaluator.
 
    Implements: UCUM *)
 structure Ucum :> UCUM =
@@ -98,9 +97,6 @@ struct
 
   fun ln10 x = Math.ln x / Math.ln 10.0
   fun ln2 x = Math.ln x / Math.ln 2.0
-  fun ln100 x = Math.ln x / Math.ln 100.0
-  fun ln1000 x = Math.ln x / Math.ln 1000.0
-  fun ln50000 x = Math.ln x / Math.ln 50000.0
 
   fun checkPos (name, y) =
     if not (Real.isFinite y) orelse y <= 0.0 then
@@ -113,15 +109,14 @@ struct
     else UnitError.fail (UnitError.Overflow,
       "UCUM special unit '" ^ name ^ "' produced non-finite value")
 
-  fun specialUnitFromSpec (id : string, name : string, sym : string, dim : Dimension.t, prefScale : real) : Unit.t =
+  fun specialUnitFromSpec (id : string, name : string, sym : string, dim : Dimension.t, prefRat : Rational.t) : Unit.t =
     let
-      val s = prefScale
+      val s = Rational.toReal prefRat
       fun mkAffine (fRat, offRat) =
         Unit.withAffine {
           name = name,
           symbol = sym,
-          factor = Unit.factorFromRational (Rational.* (fRat,
-            Option.getOpt (Rational.fromRealExact s, Rational.one))),
+          factor = Unit.factorFromRational (Rational.* (fRat, prefRat)),
           offset = Unit.factorFromRational offRat,
           dim = dim
         }
@@ -218,18 +213,18 @@ struct
       case #specialId a of
         SOME spId =>
           let
-            val (sym, nm, pScale) =
+            val (sym, nm, pRat) =
               case prefOpt of
-                NONE => (#csCode a, #name a, 1.0)
+                NONE => (#csCode a, #name a, Rational.one)
               | SOME p =>
                   let
                     val pRec = mkPrefixRec p
-                    val pf = Rational.toReal (Unit.prefixFactor pRec)
+                    val pf = Unit.prefixFactor pRec
                   in
                     (#csCode p ^ #csCode a, #name p ^ #name a, pf)
                   end
           in
-            specialUnitFromSpec (spId, nm, sym, dim, pScale)
+            specialUnitFromSpec (spId, nm, sym, dim, pRat)
           end
       | NONE =>
           let
@@ -543,6 +538,36 @@ struct
           | SOME _ => ()
         else ()
 
+      fun intInfBitLen (x : IntInf.int) : int =
+        let val ax = IntInf.abs x
+        in if ax = 0 then 0 else IntInf.log2 ax + 1 end
+
+      fun checkUnitBounds (sp : SourcePos.span, u : Unit.t) : Unit.t =
+        let
+          val () =
+            if List.length (Unit.terms u) > #maxTerms limits then
+              UnitError.failAt (UnitError.LimitExceeded, sp, "UCUM expression exceeds maxTerms")
+            else ()
+          val () =
+            case Unit.factor u of
+              Unit.ExactFactor {rat, ...} =>
+                let val maxB = #maxFactorBits limits
+                in
+                  if intInfBitLen (Rational.num rat) > maxB
+                     orelse intInfBitLen (Rational.den rat) > maxB then
+                    UnitError.failAt (UnitError.LimitExceeded, sp,
+                      "UCUM factor exceeds maxFactorBits (" ^ Int.toString maxB ^ ")")
+                  else ()
+                end
+            | Unit.MeasuredFactor _ => ()
+        in
+          u
+        end
+
+      val tenUnit = Unit.derived {
+        name = "10", symbol = "10", factor = Unit.factorFromInt 10, dim = Dimension.one
+      }
+
       fun checkTermCap sp =
         let
           val c = !termCountRef + 1
@@ -610,6 +635,11 @@ struct
           | TInt (iv, sp) :: rest =>
               let
                 val () = checkTermCap sp
+                val () =
+                  if intInfBitLen iv > #maxFactorBits limits then
+                    UnitError.failAt (UnitError.LimitExceeded, sp,
+                      "UCUM integer factor exceeds maxFactorBits")
+                  else ()
                 val u =
                   if iv = 1 then Unit.dimensionless
                   else
@@ -625,9 +655,9 @@ struct
           | TTenPow (e, sp) :: rest =>
               let
                 val () = checkTermCap sp
-                val f = Unit.factorPowRat (Unit.factorFromInt 10, Rational.fromIntInf e)
+                val uPow = Unit.powRatWith limits (tenUnit, Rational.fromIntInf e)
                 val sym = "10*" ^ IntInf.toString e
-                val u = Unit.derived {name = sym, symbol = sym, factor = f, dim = Dimension.one}
+                val u = Unit.derived {name = sym, symbol = sym, factor = Unit.factor uPow, dim = Dimension.one}
               in
                 ((u, false), rest)
               end
@@ -663,7 +693,7 @@ struct
                   if accSpec orelse rhsSpec then
                     UnitError.failAt (UnitError.ParseError, sp,
                       "UCUM special unit cannot be combined in a product")
-                  else loop (Unit.mul (accU, rhsU), false, r2)
+                  else loop (checkUnitBounds (sp, Unit.mul (accU, rhsU)), false, r2)
                 end
             | TSlash sp :: r1 =>
                 let
@@ -673,7 +703,7 @@ struct
                   if accSpec orelse rhsSpec then
                     UnitError.failAt (UnitError.ParseError, sp,
                       "UCUM special unit cannot be combined in a quotient")
-                  else loop (Unit.divOp (accU, rhsU), false, r2)
+                  else loop (checkUnitBounds (sp, Unit.divOp (accU, rhsU)), false, r2)
                 end
             | _ => ((accU, accSpec), r)
         in
@@ -728,8 +758,24 @@ struct
   fun parse (code : string) : parsed =
     parseWith {mode = CaseSensitive, limits = UnitLimits.default} code
 
+  fun parseStrictReal (s : string) : real option =
+    let
+      val trimmed = Ascii.trim s
+    in
+      if trimmed = "" then NONE
+      else
+        case Real.scan Substring.getc (Substring.full trimmed) of
+          SOME (v, rem) =>
+            if Substring.isEmpty rem then SOME v else NONE
+        | NONE => NONE
+    end
+
   fun parseQuantity (text : string) : Quantity.t =
     let
+      val () =
+        if String.size text > #maxInputBytes UnitLimits.default then
+          UnitError.fail (UnitError.LimitExceeded, "UCUM quantity exceeds maxInputBytes")
+        else ()
       val trimmed = Ascii.trim text
       val n = String.size trimmed
       fun findSplit i =
@@ -739,7 +785,7 @@ struct
     in
       case findSplit 0 of
         NONE =>
-          (case Real.fromString trimmed of
+          (case parseStrictReal trimmed of
             SOME v => Quantity.scalar v
           | NONE => UnitError.fail (UnitError.ParseError, "Expected '<value> <ucum_code>'"))
       | SOME idx =>
@@ -747,7 +793,7 @@ struct
             val numStr = String.substring (trimmed, 0, idx)
             val restStr = Ascii.trim (String.extract (trimmed, idx, NONE))
           in
-            case Real.fromString numStr of
+            case parseStrictReal numStr of
               NONE => UnitError.fail (UnitError.ParseError, "Invalid numeric value '" ^ numStr ^ "'")
             | SOME v =>
                 let
@@ -770,14 +816,21 @@ struct
     | "degC" => "Cel"
     | "degF" => "[degF]"
     | "degRe" => "[degRe]"
+    | "pH" => "[pH]"
+    | "B_log" => "B"
+    | "dBW" => "dB[W]"
+    | "dBV" => "dB[V]"
+    | "dBSPL" => "dB[SPL]"
     | "in" => "[in_i]"
     | "ft" => "[ft_i]"
+    | "ft_us" => "[ft_us]"
     | "yd" => "[yd_i]"
     | "mi" => "[mi_i]"
     | "nmi" => "[nmi_i]"
     | "kt" => "[kn_i]"
     | "lb" => "[lb_av]"
     | "oz" => "[oz_av]"
+    | "ozt" => "[oz_tr]"
     | "psi" => "[psi]"
     | "lbf" => "[lbf_av]"
     | "Btu" => "[Btu]"
@@ -785,6 +838,12 @@ struct
     | "B" => "By"
     | "Da" => "u"
     | "yr" => "a"
+    | "ly" => "[ly]"
+    | "mmHg" => "mm[Hg]"
+    | "pt" => "[pt_ps]"
+    | "kWh" => "kW.h"
+    | "ppm" => "[ppm]"
+    | "ppb" => "[ppb]"
     | "gal_us" => "[gal_us]"
     | "gal_uk" => "[gal_br]"
     | "arcmin" => "'"
@@ -807,13 +866,15 @@ struct
           case mode of
             CaseSensitive => cs
           | CaseInsensitive =>
-              (case StringMap.find (atomByCs, cs) of
-                SOME ae => #ciCode ae
-              | NONE =>
-                  (case resolveAtom (CaseSensitive, cs) of
-                    SOME (ae, SOME pe) => #ciCode pe ^ #ciCode ae
-                  | SOME (ae, NONE) => #ciCode ae
-                  | NONE => Ascii.toUpper cs))
+              if cs = "kW.h" then "KW.HR"
+              else
+                (case StringMap.find (atomByCs, cs) of
+                  SOME ae => #ciCode ae
+                | NONE =>
+                    (case resolveAtom (CaseSensitive, cs) of
+                      SOME (ae, SOME pe) => #ciCode pe ^ #ciCode ae
+                    | SOME (ae, NONE) => #ciCode ae
+                    | NONE => Ascii.toUpper cs))
         end
       val ts = Unit.terms u
       fun fmtTerm (t : Unit.term) : string =

@@ -619,6 +619,7 @@
 - `explicit` (val): [ASN1_BUILD](../asn1/sig/ASN1_BUILD.md#val-explicit) (`asn1`), [HS_PRINT](../language/haskell/sig/HS_PRINT.md#val-explicit) (`language/haskell`)
 - `ExplicitEdges` (con): [STATS_DESC](../stats-core/sig/STATS_DESC.md#con-explicitedges) (`stats/core`)
 - `ExplicitForAll` (con): [HS_LANGUAGE](../language/haskell/sig/HS_LANGUAGE.md#con-explicitforall) (`language/haskell`)
+- `ExplicitKey` (con): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#con-explicitkey) (`xmldsig`)
 - `ExplicitLink` (con): [SGML_DTD](../sgml/sig/SGML_DTD.md#con-explicitlink) (`sgml`)
 - `ExplicitTags` (con): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#con-explicittags) (`asn1`)
 - `explode` (val): [REL](../relation/sig/REL.md#val-explode) (`relation`), [SML90](../basis/sig/SML90.md#val-explode) (`basis`), [STRING](../basis/sig/STRING.md#val-explode) (`basis`), [SUBSTRING](../basis/sig/SUBSTRING.md#val-explode) (`basis`), [UTF8](../unicode/sig/UTF8.md#val-explode) (`unicode`)

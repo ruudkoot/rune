@@ -86,6 +86,20 @@ struct
 
   val negInf : int = ~500000000
 
+  fun subInf (x : int, d : int) : int =
+    if x <= negInf then negInf else x - d
+
+  fun addInf (x : int, y : int) : int =
+    if x <= negInf orelse y <= negInf then negInf else x + y
+
+  structure WfaStateKey =
+  struct
+    type hash_key = int * int * int
+    fun hash (s, i, j) = Hash.triple (Hash.int, Hash.int, Hash.int) (s, i, j)
+    fun same (a : int * int * int, b : int * int * int) = a = b
+  end
+  structure WfaVisited = HashTableFn (WfaStateKey)
+
   (* ---- Error Helpers ---- *)
 
   fun failBio (kind : BioError.kind, code : string, msg : string) : 'a =
@@ -178,7 +192,8 @@ struct
       val () =
         case alphaOpt of
           SOME BioSeq.Dna =>
-            if n > 1 andalso String.sub (alphabetChars, 1) = #"T" then
+            if CharVector.exists (fn c => c = #"T") alphabetChars
+               andalso not (CharVector.exists (fn c => c = #"U") alphabetChars) then
               let
                 val tOrd = Char.ord #"T"
                 val uOrd = Char.ord #"U"
@@ -1193,15 +1208,15 @@ struct
               else
                 let
                   val tj = BioSeq.sub (target, j - 1)
-                  val eOpen = Array.sub (cH, j - 1) - oe
-                  val eExt = Array.sub (cE, j - 1) - extendCost
+                  val eOpen = subInf (Array.sub (cH, j - 1), oe)
+                  val eExt = subInf (Array.sub (cE, j - 1), extendCost)
                   val (eVal, eBit) = if eExt >= eOpen then (eExt, 0w4) else (eOpen, 0w0)
 
-                  val fOpen = Array.sub (pH, j) - oe
-                  val fExt = Array.sub (pF, j) - extendCost
+                  val fOpen = subInf (Array.sub (pH, j), oe)
+                  val fExt = subInf (Array.sub (pF, j), extendCost)
                   val (fVal, fBit) = if fExt >= fOpen then (fExt, 0w8) else (fOpen, 0w0)
 
-                  val mVal = Array.sub (pH, j - 1) + substScore (mat, qi, tj)
+                  val mVal = addInf (Array.sub (pH, j - 1), substScore (mat, qi, tj))
                   val (hBest, hChoice) =
                     if mVal >= eVal andalso mVal >= fVal then (mVal, 0w0)
                     else if eVal >= fVal then (eVal, 0w1)
@@ -1414,23 +1429,23 @@ struct
               else
                 let
                   val tj = BioSeq.sub (target, j - 1)
-                  val e1o = Array.sub (cH, j - 1) - oe1
-                  val e1e = Array.sub (cE1, j - 1) - extend1
+                  val e1o = subInf (Array.sub (cH, j - 1), oe1)
+                  val e1e = subInf (Array.sub (cE1, j - 1), extend1)
                   val (e1Val, e1Bit) = if e1e >= e1o then (e1e, 0w8) else (e1o, 0w0)
 
-                  val e2o = Array.sub (cH, j - 1) - oe2
-                  val e2e = Array.sub (cE2, j - 1) - extend2
+                  val e2o = subInf (Array.sub (cH, j - 1), oe2)
+                  val e2e = subInf (Array.sub (cE2, j - 1), extend2)
                   val (e2Val, e2Bit) = if e2e >= e2o then (e2e, 0w32) else (e2o, 0w0)
 
-                  val f1o = Array.sub (pH, j) - oe1
-                  val f1e = Array.sub (pF1, j) - extend1
+                  val f1o = subInf (Array.sub (pH, j), oe1)
+                  val f1e = subInf (Array.sub (pF1, j), extend1)
                   val (f1Val, f1Bit) = if f1e >= f1o then (f1e, 0w16) else (f1o, 0w0)
 
-                  val f2o = Array.sub (pH, j) - oe2
-                  val f2e = Array.sub (pF2, j) - extend2
+                  val f2o = subInf (Array.sub (pH, j), oe2)
+                  val f2e = subInf (Array.sub (pF2, j), extend2)
                   val (f2Val, f2Bit) = if f2e >= f2o then (f2e, 0w64) else (f2o, 0w0)
 
-                  val mVal = Array.sub (pH, j - 1) + substScore (mat, qi, tj)
+                  val mVal = addInf (Array.sub (pH, j - 1), substScore (mat, qi, tj))
                   val (b1, c1) = if mVal >= e1Val then (mVal, 0w0) else (e1Val, 0w1)
                   val (b2, c2) = if f1Val > b1 then (f1Val, 0w2) else (b1, c1)
                   val (b3, c3) = if e2Val > b2 then (e2Val, 0w3) else (b2, c2)
@@ -1587,7 +1602,7 @@ struct
                 let val s = Array.sub (fwd, k) + Array.sub (rev, tl - k) in
                   if s > bSum then pickK (k + 1, k, s) else pickK (k + 1, bK, bSum)
                 end
-            val kBest = pickK (0, 0, negInf)
+            val kBest = pickK (1, 0, Array.sub (fwd, 0) + Array.sub (rev, tl))
           in
             recSolve (qs, qMid, ts, kBest) @
             recSolve (qs + qMid, ql - qMid, ts + kBest, tl - kBest)
@@ -1603,7 +1618,7 @@ struct
                 let val s = Array.sub (fwd, k) + Array.sub (rev, ql - k) in
                   if s > bSum then pickK (k + 1, k, s) else pickK (k + 1, bK, bSum)
                 end
-            val kBest = pickK (0, 0, negInf)
+            val kBest = pickK (1, 0, Array.sub (fwd, 0) + Array.sub (rev, ql))
           in
             recSolve (qs, kBest, ts, tMid) @
             recSolve (qs + kBest, ql - kBest, ts + tMid, tl - tMid)
@@ -1624,12 +1639,6 @@ struct
       val m = BioSeq.length query
       val n = BioSeq.length target
       val oe = openCost + extendCost
-
-      fun subInf (x : int, d : int) : int =
-        if x <= negInf then negInf else x - d
-
-      fun addInf (x : int, y : int) : int =
-        if x <= negInf orelse y <= negInf then negInf else x + y
 
       (* Forward/reverse Gotoh row DP across (qs..qs+ql, ts..ts+tl).
          insOpen = BOpenGap forces entry at (0,0) in F(Ins);
@@ -1988,9 +1997,10 @@ struct
       val m = BioSeq.length query
       val n = BioSeq.length target
       val () =
-        if (mode = Global orelse mode = SemiGlobal) andalso Int.abs (m - n) > bw andalso mode = Global then
+        if (mode = Global andalso Int.abs (m - n) > bw)
+           orelse (mode = SemiGlobal andalso m - n > bw) then
           failBio (BioError.InvalidArgument, "BANDWIDTH_TOO_NARROW",
-                   "|m - n| exceeds Banded bandwidth " ^ Int.toString bw)
+                   "sequence length difference exceeds Banded bandwidth " ^ Int.toString bw)
         else ()
       val width = 2 * bw + 1
       val () = checkCellBudget (limits, IntInf.* (IntInf.fromInt (m + 1), IntInf.fromInt width))
@@ -2192,18 +2202,18 @@ struct
                     let
                       val tj = BioSeq.sub (target, j - 1)
                       (* Prev cell (i-1, j-1) has same band offset `off`! *)
-                      val mVal = Array.sub (prevH, off) + substScore (mat, qi, tj)
+                      val mVal = addInf (Array.sub (prevH, off), substScore (mat, qi, tj))
                       (* Left cell (i, j-1) has band offset `off - 1` *)
                       val (e1Val, e1Bit, e2Val, e2Bit) =
                         if off > 0 then
                           let
-                            val e1o = Array.sub (currH, off - 1) - oe1
-                            val e1e = Array.sub (currE1, off - 1) - e1
+                            val e1o = subInf (Array.sub (currH, off - 1), oe1)
+                            val e1e = subInf (Array.sub (currE1, off - 1), e1)
                             val (v1, b1) = if e1e >= e1o then (e1e, 0w8) else (e1o, 0w0)
                             val (v2, b2) =
                               if isDual then
-                                let val e2o = Array.sub (currH, off - 1) - oe2
-                                    val e2e = Array.sub (currE2, off - 1) - e2
+                                let val e2o = subInf (Array.sub (currH, off - 1), oe2)
+                                    val e2e = subInf (Array.sub (currE2, off - 1), e2)
                                 in if e2e >= e2o then (e2e, 0w32) else (e2o, 0w0) end
                               else (negInf, 0w0)
                           in (v1, b1, v2, b2) end
@@ -2212,13 +2222,13 @@ struct
                       val (f1Val, f1Bit, f2Val, f2Bit) =
                         if off + 1 < width then
                           let
-                            val f1o = Array.sub (prevH, off + 1) - oe1
-                            val f1e = Array.sub (prevF1, off + 1) - e1
+                            val f1o = subInf (Array.sub (prevH, off + 1), oe1)
+                            val f1e = subInf (Array.sub (prevF1, off + 1), e1)
                             val (v1, b1) = if f1e >= f1o then (f1e, 0w16) else (f1o, 0w0)
                             val (v2, b2) =
                               if isDual then
-                                let val f2o = Array.sub (prevH, off + 1) - oe2
-                                    val f2e = Array.sub (prevF2, off + 1) - e2
+                                let val f2o = subInf (Array.sub (prevH, off + 1), oe2)
+                                    val f2e = subInf (Array.sub (prevF2, off + 1), e2)
                                 in if f2e >= f2o then (f2e, 0w64) else (f2o, 0w0) end
                               else (negInf, 0w0)
                           in (v1, b1, v2, b2) end
@@ -2426,28 +2436,28 @@ struct
                   else
                     let
                       val tj = BioSeq.sub (target, j - 1)
-                      val mVal = getPrev (pH, j - 1) + substScore (mat, qi, tj)
+                      val mVal = addInf (getPrev (pH, j - 1), substScore (mat, qi, tj))
                       val (e1Val, e1Bit, e2Val, e2Bit) =
                         if off > 0 then
                           let
-                            val e1o = Array.sub (cH, off - 1) - oe1
-                            val e1e = Array.sub (cE1, off - 1) - e1
+                            val e1o = subInf (Array.sub (cH, off - 1), oe1)
+                            val e1e = subInf (Array.sub (cE1, off - 1), e1)
                             val (v1, b1) = if e1e >= e1o then (e1e, 0w8) else (e1o, 0w0)
                             val (v2, b2) =
                               if isDual then
-                                let val e2o = Array.sub (cH, off - 1) - oe2
-                                    val e2e = Array.sub (cE2, off - 1) - e2
+                                let val e2o = subInf (Array.sub (cH, off - 1), oe2)
+                                    val e2e = subInf (Array.sub (cE2, off - 1), e2)
                                 in if e2e >= e2o then (e2e, 0w32) else (e2o, 0w0) end
                               else (negInf, 0w0)
                           in (v1, b1, v2, b2) end
                         else (negInf, 0w0, negInf, 0w0)
-                      val f1o = getPrev (pH, j) - oe1
-                      val f1e = getPrev (pF1, j) - e1
+                      val f1o = subInf (getPrev (pH, j), oe1)
+                      val f1e = subInf (getPrev (pF1, j), e1)
                       val (f1Val, f1Bit) = if f1e >= f1o then (f1e, 0w16) else (f1o, 0w0)
                       val (f2Val, f2Bit) =
                         if isDual then
-                          let val f2o = getPrev (pH, j) - oe2
-                              val f2e = getPrev (pF2, j) - e2
+                          let val f2o = subInf (getPrev (pH, j), oe2)
+                              val f2e = subInf (getPrev (pF2, j), e2)
                           in if f2e >= f2o then (f2e, 0w64) else (f2o, 0w0) end
                         else (negInf, 0w0)
                       val (b1, c1) = if mVal >= e1Val then (mVal, 0w0) else (e1Val, 0w1)
@@ -2583,11 +2593,24 @@ struct
           end)
       val totalBase = Array.foldl (op +) 0 stepBase
       val oe = openCost + extendCost
+      val isUniform =
+        if m = 0 then true
+        else
+          let
+            val b0 = Array.sub (stepBase, 0)
+            fun allSame i =
+              if i >= m then true
+              else if Array.sub (stepBase, i) = b0 then allSame (i + 1)
+              else false
+          in
+            allSame 1
+          end
 
       (* Diagonal k = j - i in [~m .. n] -> idx = k + m in 0 .. m + n *)
       val numDiags = m + n + 1
       (* State codes: 0 = I (Ins), 1 = D (Del), 2 = M (Match) *)
-      val bestI = Array.array (3 * numDiags, ~1)
+      val bestI = if isUniform then Array.array (3 * numDiags, ~1) else Array.fromList []
+      val visited = WfaVisited.new (if isUniform then 4 else 256)
       (* Traceback nodes: (parentId, opCode: 0=root, 1=diagStep, 2=ins, 3=del, startI, startJ, len) *)
       type wf_node = {parent : int, kind : int, qi : int, tj : int, len : int}
       val nodes = DynArray.new (256, {parent = ~1, kind = 0, qi = 0, tj = 0, len = 0})
@@ -2639,7 +2662,17 @@ struct
       val cellCap = #maxAlignmentCells limits
       val visitedCount = ref (IntInf.fromInt 0)
 
-      fun run () : int * int * int * int =
+      fun checkBudget () : unit =
+        (visitedCount := IntInf.+ (!visitedCount, IntInf.fromInt 1);
+         case cellCap of
+           SOME cap =>
+             if IntInf.> (!visitedCount, IntInf.* (cap, IntInf.fromInt 4)) then
+               failBio (BioError.LimitExceeded, "WFA_CELLS_EXCEEDED",
+                        "Wavefront states exceeded budget")
+             else ()
+         | NONE => ())
+
+      fun runUniform () : int * int * int * int =
         case PriorityQueue.pop pq of
           NONE => (negInf, 0, 0, 0)
         | SOME (p, st, i0, diag, nid) =>
@@ -2647,102 +2680,172 @@ struct
               val diagIdx = diag + m
               val j0 = i0 + diag
             in
-            if diagIdx < 0 orelse diagIdx >= numDiags orelse j0 < 0 orelse j0 > n orelse i0 > m then
-              run ()
-            else
-              let
-                val slot = st * numDiags + diagIdx
-                val prevBest = Array.sub (bestI, slot)
-              in
-                if i0 <= prevBest then run ()
-                else
-                  let
-                    val () = Array.update (bestI, slot, i0)
-                    val () =
-                      (visitedCount := IntInf.+ (!visitedCount, IntInf.fromInt 1);
-                       case cellCap of
-                         SOME cap =>
-                           if IntInf.> (!visitedCount, IntInf.* (cap, IntInf.fromInt 4)) then
-                             failBio (BioError.LimitExceeded, "WFA_CELLS_EXCEEDED",
-                                      "Wavefront states exceeded budget")
-                           else ()
-                       | NONE => ())
-                  in
-                    if st = 2 then
-                      let
-                        (* WFA_extend along exact 0-penalty steps *)
-                        fun extend (ii : int, jj : int) =
-                          if ii < m andalso jj < n andalso
-                             Array.sub (stepBase, ii) - substScore (mat, BioSeq.sub (query, ii), BioSeq.sub (target, jj)) = 0 then
-                            extend (ii + 1, jj + 1)
-                          else (ii, jj)
-                        val (i1, j1) = extend (i0, j0)
-                        val extLen = i1 - i0
-                        val curId =
-                          if extLen > 0 then
-                            (Array.update (bestI, slot, i1);
-                             addNode {parent = nid, kind = 1, qi = i0, tj = j0, len = extLen})
-                          else nid
-                        val done =
-                          (i1 = m) andalso (mode = SemiGlobal orelse j1 = n)
-                      in
-                        if done then (totalBase - p, curId, m, j1)
-                        else
-                          (if i1 < m andalso j1 < n then
-                             let
-                               val delta = Array.sub (stepBase, i1) -
-                                           substScore (mat, BioSeq.sub (query, i1), BioSeq.sub (target, j1))
-                               val nextId = addNode {parent = curId, kind = 1, qi = i1, tj = j1, len = 1}
-                             in
-                               PriorityQueue.push (pq, (p + delta, 2, i1 + 1, diag, nextId))
-                             end
-                           else ();
-                           if i1 < m then
-                             let
-                               val costI = oe + Array.sub (stepBase, i1)
-                               val nextId = addNode {parent = curId, kind = 2, qi = i1, tj = j1, len = 1}
-                             in
-                               PriorityQueue.push (pq, (p + costI, 0, i1 + 1, diag - 1, nextId))
-                             end
-                           else ();
-                           if j1 < n then
-                             let
-                               val costD = oe
-                               val nextId = addNode {parent = curId, kind = 3, qi = i1, tj = j1, len = 1}
-                             in
-                               PriorityQueue.push (pq, (p + costD, 1, i1, diag + 1, nextId))
-                             end
-                           else ();
-                           run ())
-                      end
-                    else if st = 0 then
-                      (* State I: can close to M at same penalty p, or extend I *)
-                      (PriorityQueue.push (pq, (p, 2, i0, diag, nid));
-                       if i0 < m then
-                         let
-                           val costI = extendCost + Array.sub (stepBase, i0)
-                           val nextId = addNode {parent = nid, kind = 2, qi = i0, tj = j0, len = 1}
-                         in
-                           PriorityQueue.push (pq, (p + costI, 0, i0 + 1, diag - 1, nextId))
-                         end
-                       else ();
-                       run ())
-                    else
-                      (* State D: can close to M at same penalty p, or extend D *)
-                      (PriorityQueue.push (pq, (p, 2, i0, diag, nid));
-                       if j0 < n then
-                         let
-                           val nextId = addNode {parent = nid, kind = 3, qi = i0, tj = j0, len = 1}
-                         in
-                           PriorityQueue.push (pq, (p + extendCost, 1, i0, diag + 1, nextId))
-                         end
-                       else ();
-                       run ())
-                  end
-              end
-          end
+              if diagIdx < 0 orelse diagIdx >= numDiags orelse j0 < 0 orelse j0 > n orelse i0 > m then
+                runUniform ()
+              else
+                let
+                  val slot = st * numDiags + diagIdx
+                  val prevBest = Array.sub (bestI, slot)
+                in
+                  if i0 <= prevBest then runUniform ()
+                  else
+                    let
+                      val () = Array.update (bestI, slot, i0)
+                      val () = checkBudget ()
+                    in
+                      if st = 2 then
+                        let
+                          (* WFA_extend along exact 0-penalty steps (exact for constant stepBase) *)
+                          fun extend (ii : int, jj : int) =
+                            if ii < m andalso jj < n andalso
+                               Array.sub (stepBase, ii) - substScore (mat, BioSeq.sub (query, ii), BioSeq.sub (target, jj)) = 0 then
+                              extend (ii + 1, jj + 1)
+                            else (ii, jj)
+                          val (i1, j1) = extend (i0, j0)
+                          val extLen = i1 - i0
+                          val curId =
+                            if extLen > 0 then
+                              (Array.update (bestI, slot, i1);
+                               addNode {parent = nid, kind = 1, qi = i0, tj = j0, len = extLen})
+                            else nid
+                          val done =
+                            (i1 = m) andalso (mode = SemiGlobal orelse j1 = n)
+                        in
+                          if done then (totalBase - p, curId, m, j1)
+                          else
+                            (if i1 < m andalso j1 < n then
+                               let
+                                 val delta = Array.sub (stepBase, i1) -
+                                             substScore (mat, BioSeq.sub (query, i1), BioSeq.sub (target, j1))
+                                 val nextId = addNode {parent = curId, kind = 1, qi = i1, tj = j1, len = 1}
+                               in
+                                 PriorityQueue.push (pq, (p + delta, 2, i1 + 1, diag, nextId))
+                               end
+                             else ();
+                             if i1 < m then
+                               let
+                                 val costI = oe + Array.sub (stepBase, i1)
+                                 val nextId = addNode {parent = curId, kind = 2, qi = i1, tj = j1, len = 1}
+                               in
+                                 PriorityQueue.push (pq, (p + costI, 0, i1 + 1, diag - 1, nextId))
+                               end
+                             else ();
+                             if j1 < n then
+                               let
+                                 val costD = oe
+                                 val nextId = addNode {parent = curId, kind = 3, qi = i1, tj = j1, len = 1}
+                               in
+                                 PriorityQueue.push (pq, (p + costD, 1, i1, diag + 1, nextId))
+                               end
+                             else ();
+                             runUniform ())
+                        end
+                      else if st = 0 then
+                        (PriorityQueue.push (pq, (p, 2, i0, diag, nid));
+                         if i0 < m then
+                           let
+                             val costI = extendCost + Array.sub (stepBase, i0)
+                             val nextId = addNode {parent = nid, kind = 2, qi = i0, tj = j0, len = 1}
+                           in
+                             PriorityQueue.push (pq, (p + costI, 0, i0 + 1, diag - 1, nextId))
+                           end
+                         else ();
+                         runUniform ())
+                      else
+                        (PriorityQueue.push (pq, (p, 2, i0, diag, nid));
+                         if j0 < n then
+                           let
+                             val nextId = addNode {parent = nid, kind = 3, qi = i0, tj = j0, len = 1}
+                           in
+                             PriorityQueue.push (pq, (p + extendCost, 1, i0, diag + 1, nextId))
+                           end
+                         else ();
+                         runUniform ())
+                    end
+                end
+            end
 
-      val (score, finalId, endI, endJ) = run ()
+      (* Exact sparse Dijkstra for non-uniform substitution matrices (BLOSUM, PAM, HOXD70, etc.) *)
+      fun runGeneral () : int * int * int * int =
+        case PriorityQueue.pop pq of
+          NONE => (negInf, 0, 0, 0)
+        | SOME (p, st, i0, diag, nid) =>
+            let
+              val j0 = i0 + diag
+            in
+              if j0 < 0 orelse j0 > n orelse i0 > m then
+                runGeneral ()
+              else
+                let
+                  val key = (st, i0, j0)
+                in
+                  if WfaVisited.member (visited, key) then runGeneral ()
+                  else
+                    let
+                      val () = WfaVisited.insert (visited, key, ())
+                      val () = checkBudget ()
+                    in
+                      if st = 2 then
+                        let
+                          val done =
+                            (i0 = m) andalso (mode = SemiGlobal orelse j0 = n)
+                        in
+                          if done then (totalBase - p, nid, m, j0)
+                          else
+                            (if i0 < m andalso j0 < n then
+                               let
+                                 val delta = Array.sub (stepBase, i0) -
+                                             substScore (mat, BioSeq.sub (query, i0), BioSeq.sub (target, j0))
+                                 val nextId = addNode {parent = nid, kind = 1, qi = i0, tj = j0, len = 1}
+                               in
+                                 PriorityQueue.push (pq, (p + delta, 2, i0 + 1, diag, nextId))
+                               end
+                             else ();
+                             if i0 < m then
+                               let
+                                 val costI = oe + Array.sub (stepBase, i0)
+                                 val nextId = addNode {parent = nid, kind = 2, qi = i0, tj = j0, len = 1}
+                               in
+                                 PriorityQueue.push (pq, (p + costI, 0, i0 + 1, diag - 1, nextId))
+                               end
+                             else ();
+                             if j0 < n then
+                               let
+                                 val costD = oe
+                                 val nextId = addNode {parent = nid, kind = 3, qi = i0, tj = j0, len = 1}
+                               in
+                                 PriorityQueue.push (pq, (p + costD, 1, i0, diag + 1, nextId))
+                               end
+                             else ();
+                             runGeneral ())
+                        end
+                      else if st = 0 then
+                        (PriorityQueue.push (pq, (p, 2, i0, diag, nid));
+                         if i0 < m then
+                           let
+                             val costI = extendCost + Array.sub (stepBase, i0)
+                             val nextId = addNode {parent = nid, kind = 2, qi = i0, tj = j0, len = 1}
+                           in
+                             PriorityQueue.push (pq, (p + costI, 0, i0 + 1, diag - 1, nextId))
+                           end
+                         else ();
+                         runGeneral ())
+                      else
+                        (PriorityQueue.push (pq, (p, 2, i0, diag, nid));
+                         if j0 < n then
+                           let
+                             val nextId = addNode {parent = nid, kind = 3, qi = i0, tj = j0, len = 1}
+                           in
+                             PriorityQueue.push (pq, (p + extendCost, 1, i0, diag + 1, nextId))
+                           end
+                         else ();
+                         runGeneral ())
+                    end
+                end
+            end
+
+      val (score, finalId, endI, endJ) =
+        if isUniform then runUniform () else runGeneral ()
       fun reconstruct (id : int, acc : cigar_op list) : int * int * cigar_op list =
         if id < 0 then (0, 0, acc)
         else
@@ -2968,12 +3071,27 @@ struct
                     "Karlin-Altschul requires negative expected score and positive max score")
          else ()
 
-       val span = hiS - loS + 1
+       (* Reduce scores by their lattice span gcd so Karlin-Altschul K is scale-invariant *)
+       fun gcd (a : int, b : int) : int =
+         if b = 0 then Int.abs a else gcd (b, a mod b)
+       val gRef = ref 0
+       val () =
+         List.app (fn (a, pa) =>
+           List.app (fn (b, pb) =>
+             if pa * pb > 0.0 then
+               let val s = substScore (matrix, a, b) in
+                 if s <> 0 then gRef := gcd (!gRef, Int.abs s) else ()
+               end
+             else ()) freqs) freqs
+       val latticeSpan = if !gRef <= 0 then 1 else !gRef
+       val loR = loS div latticeSpan
+       val hiR = hiS div latticeSpan
+       val span = hiR - loR + 1
        val probs = Array.array (span, 0.0)
        val () =
          List.app (fn (a, pa) =>
            List.app (fn (b, pb) =>
-             let val s = substScore (matrix, a, b) - loS in
+             let val s = (substScore (matrix, a, b) div latticeSpan) - loR in
                Array.update (probs, s, Array.sub (probs, s) + pa * pb)
              end) freqs) freqs
 
@@ -2986,7 +3104,7 @@ struct
                  if p <= 0.0 then loop (idx + 1, sumF, sumD)
                  else
                    let
-                     val s = Real.fromInt (idx + loS)
+                     val s = Real.fromInt (idx + loR)
                      val term = p * Math.exp (lam * s)
                    in
                      loop (idx + 1, sumF + term, sumD + s * term)
@@ -2997,11 +3115,12 @@ struct
          end
 
        fun findUpper (hi : real, iter : int) : real =
-         if iter > 60 then failBio (BioError.InvalidArgument, "KA_LAMBDA_DIVERGED", "failed to bracket lambda")
+         if iter > 80 then failBio (BioError.InvalidArgument, "KA_LAMBDA_DIVERGED", "failed to bracket lambda")
          else if #1 (evalF hi) > 0.0 then hi
          else findUpper (hi * 2.0, iter + 1)
 
-       val hi0 = findUpper (0.5, 0)
+       val initHi = Real.min (0.5, 1.0 / Real.fromInt (Int.max (1, hiR)))
+       val hi0 = findUpper (initHi, 0)
        fun solveLambda (lo : real, hi : real, x : real, iter : int) : real =
          if iter >= 80 orelse (hi - lo) <= 1.0e~13 * Real.max (1.0, x) then 0.5 * (lo + hi)
          else
@@ -3013,13 +3132,13 @@ struct
            in
              solveLambda (nLo, nHi, nextX, iter + 1)
            end
-       val lambda = solveLambda (0.0, hi0, 0.5 * hi0, 0)
-       val (_, mu) = evalF lambda
+       val lambdaR = solveLambda (0.0, hi0, 0.5 * hi0, 0)
+       val (_, muR) = evalF lambdaR
 
-       (* Compute exact K via 1D excursion sum over k = 1..maxK *)
+       (* Compute exact K via 1D excursion sum over k = 1..maxK on unit lattice *)
        val maxK = 60
-       val curMin = ref loS
-       val curMax = ref hiS
+       val curMin = ref loR
+       val curMax = ref hiR
        val curArr = ref (Array.tabulate (span, fn i => Array.sub (probs, i)))
 
        fun sumExcursion (k : int, acc : real) : real =
@@ -3038,7 +3157,7 @@ struct
                    else
                      let val s = i + cMin in
                        if s >= 0 then scan (i + 1, pGe0 + p, eLt0)
-                       else scan (i + 1, pGe0, eLt0 + p * Math.exp (lambda * Real.fromInt s))
+                       else scan (i + 1, pGe0, eLt0 + p * Math.exp (lambdaR * Real.fromInt s))
                      end
                  end
              val (pGe0, eLt0) = scan (0, 0.0, 0.0)
@@ -3047,8 +3166,8 @@ struct
              val () =
                if k < maxK andalso term > 1.0e~13 then
                  let
-                   val nMin = cMin + loS
-                   val nMax = cMax + hiS
+                   val nMin = cMin + loR
+                   val nMax = cMax + hiR
                    val nArr = Array.array (nMax - nMin + 1, 0.0)
                    fun convI i =
                      if i >= len then ()
@@ -3084,7 +3203,8 @@ struct
            end
 
        val series = sumExcursion (1, 0.0)
-       val kVal = Math.exp (~2.0 * series) / (mu * (1.0 - Math.exp (~lambda)))
+       val kVal = Math.exp (~2.0 * series) / (muR * (1.0 - Math.exp (~lambdaR)))
+       val lambda = lambdaR / Real.fromInt latticeSpan
        val sReal = Real.fromInt rawScore
        val bitScore = (lambda * sReal - Math.ln kVal) / Math.ln 2.0
        val mReal = Real.fromLargeInt queryLen

@@ -83,75 +83,16 @@ struct
       val batchA = List.take (sa, r1 - 2)
       val batchB = List.take (sb, r2 - 2)
       val batchOut = I.broadcastShapes (batchA, batchB)
-      val ba = I.broadcastTo (a1, batchOut @ [m, ka])
-      val bb = I.broadcastTo (b1, batchOut @ [ka, n])
-      val batchSize =
-        List.foldl (fn (d, acc) => d * acc) 1 batchOut
       val outShp = batchOut @ [m, n]
-      val outSize = batchSize * m * n
+      val outSize = I.validateShapeForDtype (dt, outShp)
+      val batchSize = I.validateShape batchOut
       val res =
         if outSize = 0 then I.zeros dt outShp
-        else if D.id dt = D.F64 then
-          let
-            val ba3 = I.reshape (ba, [batchSize, m, ka])
-            val bb3 = I.reshape (bb, [batchSize, ka, n])
-            val stA = I.store ba3
-            val stB = I.store bb3
-            val strA = I.strides ba3
-            val strB = I.strides bb3
-            val (sAb, sAm, sAk) =
-              case strA of [x0, x1, x2] => (x0, x1, x2) | _ => (0, 0, 0)
-            val (sBb, sBk, sBn) =
-              case strB of [x0, x1, x2] => (x0, x1, x2) | _ => (0, 0, 0)
-            val offA = I.offset ba3
-            val offB = I.offset bb3
-            val outArr = RealArray.array (outSize, 0.0)
-            val va = case stA of D.SReal64 v => v | _ => RealVector.fromList []
-            val vb = case stB of D.SReal64 v => v | _ => RealVector.fromList []
-            fun doBatch bIdx =
-              if bIdx >= batchSize then ()
-              else
-                let
-                  val aBase = offA + bIdx * sAb
-                  val bBase = offB + bIdx * sBb
-                  val cBase = bIdx * m * n
-                  fun doRow i =
-                    if i >= m then ()
-                    else
-                      let
-                        val aRow = aBase + i * sAm
-                        val cRow = cBase + i * n
-                        fun doCol j =
-                          if j >= n then ()
-                          else
-                            let
-                              val bCol = bBase + j * sBn
-                              fun dot (k, acc) =
-                                if k >= ka then acc
-                                else dot (k + 1, acc + RealVector.sub (va, aRow + k * sAk)
-                                                      * RealVector.sub (vb, bCol + k * sBk))
-                            in
-                              RealArray.update (outArr, cRow + j, dot (0, 0.0));
-                              doCol (j + 1)
-                            end
-                      in
-                        doCol 0;
-                        doRow (i + 1)
-                      end
-                in
-                  doRow 0;
-                  doBatch (bIdx + 1)
-                end
-            val () = doBatch 0
-          in
-            I.makeRaw {
-              dtype = dt, shape = outShp, strides = I.cStrides outShp,
-              offset = 0, size = outSize, cap = outSize,
-              store = D.SReal64 (RealArray.vector outArr)
-            }
-          end
+        else if ka = 0 then I.zeros dt outShp
         else
           let
+            val ba = I.broadcastTo (a1, batchOut @ [m, ka])
+            val bb = I.broadcastTo (b1, batchOut @ [ka, n])
             val ba3 = I.reshape (ba, [batchSize, m, ka])
             val bb3 = I.reshape (bb, [batchSize, ka, n])
             val stA = I.store ba3
@@ -162,56 +103,152 @@ struct
               case I.strides bb3 of [x0, x1, x2] => (x0, x1, x2) | _ => (0, 0, 0)
             val offA = I.offset ba3
             val offB = I.offset bb3
-            val z0 = #zero rops
-            val addOp = #add rops
-            val mulOp = #mul rops
-            val outArr = D.allocArr dt (outSize, z0)
-            fun doBatch bIdx =
-              if bIdx >= batchSize then ()
-              else
-                let
-                  val aBase = offA + bIdx * sAb
-                  val bBase = offB + bIdx * sBb
-                  val cBase = bIdx * m * n
-                  fun doRow i =
-                    if i >= m then ()
-                    else
-                      let
-                        val aRow = aBase + i * sAm
-                        val cRow = cBase + i * n
-                        fun doCol j =
-                          if j >= n then ()
-                          else
-                            let
-                              val bCol = bBase + j * sBn
-                              fun dot (k, acc) =
-                                if k >= ka then acc
-                                else
-                                  let
-                                    val av = D.subVec dt (stA, aRow + k * sAk)
-                                    val bv = D.subVec dt (stB, bCol + k * sBk)
-                                  in
-                                    dot (k + 1, addOp (acc, mulOp (av, bv)))
-                                  end
-                            in
-                              D.updateArr dt (outArr, cRow + j, dot (0, z0));
-                              doCol (j + 1)
-                            end
-                      in
-                        doCol 0;
-                        doRow (i + 1)
-                      end
-                in
-                  doRow 0;
-                  doBatch (bIdx + 1)
-                end
-            val () = doBatch 0
+            val id = D.id dt
           in
-            I.makeRaw {
-              dtype = dt, shape = outShp, strides = I.cStrides outShp,
-              offset = 0, size = outSize, cap = outSize,
-              store = D.freezeArr dt outArr
-            }
+            if id = D.F64 then
+              let
+                val outArr = RealArray.array (outSize, 0.0)
+                val va = case stA of D.SReal64 v => v | _ => RealVector.fromList []
+                val vb = case stB of D.SReal64 v => v | _ => RealVector.fromList []
+                val useHook =
+                  sAk = 1 andalso sBn = 1 andalso sAm >= ka andalso sBk >= n
+                fun doBatch bIdx =
+                  if bIdx >= batchSize then ()
+                  else
+                    let
+                      val aBase = offA + bIdx * sAb
+                      val bBase = offB + bIdx * sBb
+                      val cBase = bIdx * m * n
+                    in
+                      if useHook then
+                        I.dgemm {
+                          transA = I.gemmNoTrans, transB = I.gemmNoTrans,
+                          m = m, n = n, k = ka,
+                          alpha = 1.0, a = va, aOff = aBase, lda = sAm,
+                          b = vb, bOff = bBase, ldb = sBk,
+                          beta = 0.0, c = outArr, cOff = cBase, ldc = n
+                        }
+                      else
+                        I.pureDgemm (I.gemmNoTrans, I.gemmNoTrans, m, n, ka,
+                          1.0, va, aBase, sAm, sAk,
+                          vb, bBase, sBk, sBn,
+                          0.0, outArr, cBase, n, 1);
+                      doBatch (bIdx + 1)
+                    end
+                val () = doBatch 0
+              in
+                I.makeRaw {
+                  dtype = dt, shape = outShp, strides = I.cStrides outShp,
+                  offset = 0, size = outSize, cap = outSize,
+                  store = D.SReal64 (RealArray.vector outArr)
+                }
+              end
+            else if id = D.F16 orelse id = D.BF16 then
+              (case (D.toRealOpt dt, D.fromRealOpt dt) of
+                 (SOME toR, SOME fromR) =>
+                   let
+                     val outArr = D.allocArr dt (outSize, #zero rops)
+                     fun doBatch bIdx =
+                       if bIdx >= batchSize then ()
+                       else
+                         let
+                           val aBase = offA + bIdx * sAb
+                           val bBase = offB + bIdx * sBb
+                           val cBase = bIdx * m * n
+                           fun doRow i =
+                             if i >= m then ()
+                             else
+                               let
+                                 val aRow = aBase + i * sAm
+                                 val cRow = cBase + i * n
+                                 fun doCol j =
+                                   if j >= n then ()
+                                   else
+                                     let
+                                       val bCol = bBase + j * sBn
+                                       fun dot (k, acc) =
+                                         if k >= ka then acc
+                                         else
+                                           let
+                                             val av = toR (D.subVec dt (stA, aRow + k * sAk))
+                                             val bv = toR (D.subVec dt (stB, bCol + k * sBk))
+                                           in
+                                             dot (k + 1, acc + av * bv)
+                                           end
+                                     in
+                                       D.updateArr dt (outArr, cRow + j, fromR (dot (0, 0.0)));
+                                       doCol (j + 1)
+                                     end
+                               in
+                                 doCol 0;
+                                 doRow (i + 1)
+                               end
+                         in
+                           doRow 0;
+                           doBatch (bIdx + 1)
+                         end
+                     val () = doBatch 0
+                   in
+                     I.makeRaw {
+                       dtype = dt, shape = outShp, strides = I.cStrides outShp,
+                       offset = 0, size = outSize, cap = outSize,
+                       store = D.freezeArr dt outArr
+                     }
+                   end
+               | _ => TensorError.fail (TensorError.UnsupportedDtype, "matmul: unsupported half dtype"))
+            else
+              let
+                val z0 = #zero rops
+                val addOp = #add rops
+                val mulOp = #mul rops
+                val outArr = D.allocArr dt (outSize, z0)
+                fun doBatch bIdx =
+                  if bIdx >= batchSize then ()
+                  else
+                    let
+                      val aBase = offA + bIdx * sAb
+                      val bBase = offB + bIdx * sBb
+                      val cBase = bIdx * m * n
+                      fun doRow i =
+                        if i >= m then ()
+                        else
+                          let
+                            val aRow = aBase + i * sAm
+                            val cRow = cBase + i * n
+                            fun doCol j =
+                              if j >= n then ()
+                              else
+                                let
+                                  val bCol = bBase + j * sBn
+                                  fun dot (k, acc) =
+                                    if k >= ka then acc
+                                    else
+                                      let
+                                        val av = D.subVec dt (stA, aRow + k * sAk)
+                                        val bv = D.subVec dt (stB, bCol + k * sBk)
+                                      in
+                                        dot (k + 1, addOp (acc, mulOp (av, bv)))
+                                      end
+                                in
+                                  D.updateArr dt (outArr, cRow + j, dot (0, z0));
+                                  doCol (j + 1)
+                                end
+                          in
+                            doCol 0;
+                            doRow (i + 1)
+                          end
+                    in
+                      doRow 0;
+                      doBatch (bIdx + 1)
+                    end
+                val () = doBatch 0
+              in
+                I.makeRaw {
+                  dtype = dt, shape = outShp, strides = I.cStrides outShp,
+                  offset = 0, size = outSize, cap = outSize,
+                  store = D.freezeArr dt outArr
+                }
+              end
           end
       val res1 = if prepA then I.squeeze (res, SOME [List.length outShp - 2]) else res
       val res2 = if appB then I.squeeze (res1, SOME [I.rank res1 - 1]) else res1

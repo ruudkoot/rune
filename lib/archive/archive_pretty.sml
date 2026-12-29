@@ -24,9 +24,19 @@ struct
   fun fmtIntInf (n : IntInf.int) : string = IntInf.toString n
 
   fun d2 (n : int) : string =
-    if n < 10 then "0" ^ Int.toString n else Int.toString n
+    if n < 0 then "-" ^ d2 (~n)
+    else if n < 10 then "0" ^ Int.toString n
+    else Int.toString n
 
-  fun d4 (n : int) : string = padLeft (4, Int.toString n)
+  fun d4 (n : int) : string =
+    if n < 0 then "-" ^ d4 (~n)
+    else
+      let
+        val s = Int.toString n
+        val k = String.size s
+      in
+        if k >= 4 then s else CharVector.tabulate (4 - k, fn _ => #"0") ^ s
+      end
 
   fun fmtInstant (inst : DateTime.instant) : string =
     let
@@ -42,7 +52,13 @@ struct
 
   fun joinLines [] = Pretty.empty
     | joinLines [d] = d
-    | joinLines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinLines ds]
+    | joinLines (d :: ds) =
+        let
+          fun loop ([], acc) = Pretty.concat (List.rev acc)
+            | loop (x :: xs, acc) = loop (xs, x :: Pretty.hardline :: acc)
+        in
+          loop (ds, [d])
+        end
 
   fun renderTextLines (lines : string list) : unit Pretty.doc =
     joinLines (List.map Pretty.text lines)

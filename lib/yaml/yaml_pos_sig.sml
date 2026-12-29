@@ -1,9 +1,9 @@
 (* Source positions, spans, and structured diagnostics for YAML lexing,
    parsing, schema resolution, path lookup, lossless editing, and emission.
 
-   Byte offsets use Rune's 63-bit `int` so streaming multi-gigabyte YAML
-   streams works without overflow or heap allocation. Line and column numbers
-   are 1-based, with columns counted in Unicode scalar values.
+   Byte offsets use `IntInf.int` via `SourcePos.pos` so streaming multi-gigabyte
+   YAML streams works without overflow. Line and column numbers are 1-based,
+   with columns counted in Unicode scalar values.
 
    Area: Data formats *)
 signature YAML_POS =

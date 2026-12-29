@@ -25,6 +25,16 @@ struct
     f ()
     handle JpegBits.InternalError (k, off, msg) => raiseErr (mapErrKind k, off, msg)
 
+  fun checkUnsupportedMarker (m : int) : unit =
+    if m = 0xC9 orelse m = 0xCA orelse m = 0xCB orelse m = 0xCC then
+      raiseErr (Jpeg.UnsupportedArithmeticCoding, NONE,
+                "arithmetic coding marker 0xFF" ^ Int.fmt StringCvt.HEX m ^ " is unsupported")
+    else if (m >= 0xC5 andalso m <= 0xC7) orelse (m >= 0xCD andalso m <= 0xCF)
+            orelse m = 0xDE orelse m = 0xDF then
+      raiseErr (Jpeg.UnsupportedHierarchicalMode, NONE,
+                "hierarchical/differential marker 0xFF" ^ Int.fmt StringCvt.HEX m ^ " is unsupported")
+    else ()
+
   fun classifySubsampling (comps : JpegProg.frame_comp vector) : Jpeg.subsampling =
     case Vector.length comps of
       1 => Jpeg.Grayscale
@@ -226,6 +236,9 @@ struct
            val dcTables : JpegHuff.dec_table option array = Array.array (4, NONE)
            val acTables : JpegHuff.dec_table option array = Array.array (4, NONE)
            val restartInterval = ref 0
+           val metaBytes = ref 0
+           val segCount = ref 0
+           val maxSegments = 4096
            val frameRef : {
              mode : Jpeg.mode,
              precision : int,
@@ -247,6 +260,7 @@ struct
                  case readByte () of
                    NONE => raiseErr (Jpeg.TruncatedData, NONE, "unexpected EOF after 0xFF")
                  | SOME 0xFF => skipFFs ()
+                 | SOME 0x00 => raiseErr (Jpeg.InvalidMarker, NONE, "illegal stuffed 0xFF 0x00 outside entropy data")
                  | SOME m => m
              in
                findFF ();
@@ -297,10 +311,18 @@ struct
 
            fun loopMarkers () : reader =
              let
+               val () = segCount := !segCount + 1
+               val () =
+                 if !segCount > maxSegments then
+                   raiseErr (Jpeg.LimitExceeded, NONE, "JPEG header marker segment count exceeds limit")
+                 else ()
                val m = readMarker ()
+               val () = checkUnsupportedMarker m
              in
                if m = 0xD9 then
                  raiseErr (Jpeg.InvalidScan, NONE, "JPEG stream contains no SOS scan")
+               else if m = 0xD8 then
+                 raiseErr (Jpeg.InvalidMarker, NONE, "unexpected nested SOI marker")
                else if m = 0x01 orelse (m >= 0xD0 andalso m <= 0xD7) then
                  (JpegBits.bufPush8 (hdrBuf, 0xFF);
                   JpegBits.bufPush8 (hdrBuf, m);
@@ -313,7 +335,15 @@ struct
                      if segLen < 2 then
                        raiseErr (Jpeg.InvalidMarker, NONE, "JPEG marker segment length < 2")
                      else ()
-                   val pay = readN (segLen - 2)
+                   val payLen = segLen - 2
+                   val () =
+                     if (m >= 0xE0 andalso m <= 0xEF) orelse m = 0xFE then
+                       if #maxMetadataBytes lim < 0 orelse payLen > #maxMetadataBytes lim - !metaBytes then
+                         raiseErr (Jpeg.LimitExceeded, NONE,
+                                   "cumulative JPEG metadata bytes exceed maxMetadataBytes limit")
+                       else metaBytes := !metaBytes + payLen
+                     else ()
+                   val pay = readN payLen
                    val segWithHdr = Word8Vector.concat [
                      Word8Vector.fromList [0wxFF, Word8.fromInt m],
                      lbytes, pay]
@@ -349,6 +379,8 @@ struct
                                              "sequential DCT SOS requires Ss=0, Se=63, Ah=0, Al=0")
                                  else ()
                                val comps = #comps f
+                               val seenComps : int list ref = ref []
+                               val mcuBlocks = ref 0
                                val scanComps = Vector.tabulate (ns, fn i =>
                                  let
                                    val cid = JpegBits.u8 (pay, 1 + 2 * i)
@@ -361,11 +393,24 @@ struct
                                      else if #id (Vector.sub (comps, k)) = cid then k
                                      else findCi (k + 1)
                                    val ci = findCi 0
+                                   val fc = Vector.sub (comps, ci)
                                  in
-                                   if td > 3 orelse ta > 3 then
+                                   if List.exists (fn prev => prev = ci) (!seenComps) then
+                                     raiseErr (Jpeg.InvalidScan, NONE, "duplicate component in SOS")
+                                   else if td > 3 orelse ta > 3 then
                                      raiseErr (Jpeg.InvalidScan, NONE, "invalid Huffman selector in SOS")
-                                   else {compIdx = ci, td = td, ta = ta}
+                                   else (
+                                     seenComps := ci :: (!seenComps);
+                                     mcuBlocks := !mcuBlocks + (#h fc) * (#v fc);
+                                     {compIdx = ci, td = td, ta = ta}
+                                   )
                                  end)
+                               val () =
+                                 if ns > 1 andalso !mcuBlocks > 10 then
+                                   raiseErr (Jpeg.InvalidScan, NONE,
+                                             "interleaved MCU contains more than 10 blocks ("
+                                             ^ Int.toString (!mcuBlocks) ^ ")")
+                                 else ()
                                val dcTs = Vector.tabulate (ns, fn i =>
                                  let val td = #td (Vector.sub (scanComps, i))
                                  in
@@ -414,8 +459,10 @@ struct
                                  let
                                    val fc = Vector.sub (comps, ci)
                                    val sw = Vector.sub (strides, ci)
+                                   val sz = JpegSample.safeMulChecked (sw, (#v fc) * 8, Array.maxLen,
+                                                                       "MCU row plane exceeds maximum array length")
                                  in
-                                   Array.array (sw * (#v fc) * 8, 0)
+                                   Array.array (sz, 0)
                                  end)
                                val refill = fn () =>
                                  let val chunk = ByteSource.readAt (src, !pos, 16384)
@@ -465,6 +512,10 @@ struct
                      (JpegBits.bufPushBytes (hdrBuf, segWithHdr);
                       if m = 0xC0 orelse m = 0xC1 orelse m = 0xC2 orelse m = 0xC3 then
                         let
+                          val () =
+                            if Option.isSome (!frameRef) then
+                              raiseErr (Jpeg.InvalidFrame, NONE, "duplicate SOF marker")
+                            else ()
                           val mode =
                             case m of
                               0xC0 => Jpeg.Baseline
@@ -480,13 +531,50 @@ struct
                           val ww = JpegBits.u16 (pay, 3)
                           val nc = JpegBits.u8 (pay, 5)
                           val () =
+                            if plen <> 6 + 3 * nc then
+                              raiseErr (Jpeg.InvalidFrame, NONE, "SOF length does not match component count")
+                            else if ww = 0 then
+                              raiseErr (Jpeg.InvalidFrame, NONE, "SOF image width must be positive")
+                            else if nc <= 0 then
+                              raiseErr (Jpeg.InvalidFrame, NONE, "SOF component count must be positive")
+                            else if nc > 4 then
+                              raiseErr (Jpeg.UnsupportedImageLayout, NONE,
+                                        "JPEG frames with more than 4 components are unsupported")
+                            else ()
+                          val () =
+                            case mode of
+                              Jpeg.Baseline =>
+                                if prec <> 8 then
+                                  raiseErr (Jpeg.UnsupportedPrecision, NONE,
+                                            "SOF0 Baseline requires 8-bit precision")
+                                else ()
+                            | Jpeg.ExtendedSequential =>
+                                if prec <> 8 andalso prec <> 12 then
+                                  raiseErr (Jpeg.UnsupportedPrecision, NONE,
+                                            "SOF1 Extended Sequential requires 8- or 12-bit precision")
+                                else ()
+                            | Jpeg.Progressive =>
+                                if prec <> 8 andalso prec <> 12 then
+                                  raiseErr (Jpeg.UnsupportedPrecision, NONE,
+                                            "SOF2 Progressive requires 8- or 12-bit precision")
+                                else ()
+                            | Jpeg.Lossless =>
+                                if prec < 2 orelse prec > 16 then
+                                  raiseErr (Jpeg.UnsupportedPrecision, NONE,
+                                            "SOF3 Lossless requires 2..16-bit precision")
+                                else ()
+                          val () =
+                            if hh = 0 andalso (mode = Jpeg.Progressive orelse mode = Jpeg.Lossless) then
+                              raiseErr (Jpeg.InvalidFrame, NONE,
+                                        "SOF height = 0 (DNL) is only supported for sequential DCT frames")
+                            else ()
+                          val () =
                             if ww > #maxWidth lim orelse hh > #maxHeight lim then
                               raiseErr (Jpeg.LimitExceeded, NONE, "image dimensions exceed limits")
                             else if hh > 0 andalso (#maxPixels lim <= 0 orelse ww > #maxPixels lim div hh) then
                               raiseErr (Jpeg.LimitExceeded, NONE, "image pixels exceed maxPixels")
-                            else if plen <> 6 + 3 * nc orelse nc <= 0 orelse nc > 4 then
-                              raiseErr (Jpeg.InvalidFrame, NONE, "invalid SOF component count or length")
                             else ()
+                          val seenIds : int list ref = ref []
                           val maxHr = ref 1
                           val maxVr = ref 1
                           val comps = Vector.tabulate (nc, fn i =>
@@ -498,9 +586,16 @@ struct
                               val vi = hv mod 16
                               val tq = JpegBits.u8 (pay, b + 2)
                             in
-                              if hi < 1 orelse hi > 4 orelse vi < 1 orelse vi > 4 orelse tq > 3 then
+                              if List.exists (fn prev => prev = id) (!seenIds) then
+                                raiseErr (Jpeg.InvalidFrame, NONE, "duplicate component ID in SOF")
+                              else if hi < 1 orelse hi > 4 orelse vi < 1 orelse vi > 4 then
                                 raiseErr (Jpeg.InvalidFrame, NONE, "invalid SOF component factors")
+                              else if mode = Jpeg.Lossless andalso tq <> 0 then
+                                raiseErr (Jpeg.InvalidFrame, NONE, "SOF3 Lossless component Tq must be 0")
+                              else if tq > 3 then
+                                raiseErr (Jpeg.InvalidFrame, NONE, "invalid quantization table selector in SOF")
                               else (
+                                seenIds := id :: (!seenIds);
                                 if hi > !maxHr then maxHr := hi else ();
                                 if vi > !maxVr then maxVr := vi else ();
                                 {id = id, h = hi, v = vi, tq = tq}
@@ -630,6 +725,40 @@ struct
 
       val () = mcuCol 0
       val () = #curMcuRow s := my + 1
+      val () =
+        if my + 1 >= #mcuRows s then
+          let
+            fun finishTrailing count =
+              if count > 4096 then
+                raiseErr (Jpeg.LimitExceeded, NONE, "JPEG trailing marker count exceeds limit")
+              else
+                let val m = JpegBits.brReadNextMarker (#br s)
+                in
+                  checkUnsupportedMarker m;
+                  if m = 0xD9 then ()
+                  else if m = 0xD8 then
+                    raiseErr (Jpeg.InvalidMarker, NONE, "unexpected nested SOI marker")
+                  else if m = 0xC0 orelse m = 0xC1 orelse m = 0xC2 orelse m = 0xC3 then
+                    raiseErr (Jpeg.InvalidFrame, NONE, "duplicate SOF marker")
+                  else if m = 0xDA then
+                    raiseErr (Jpeg.InvalidScan, NONE, "unexpected extra SOS marker after single-scan frame")
+                  else if m = 0x01 orelse (m >= 0xD0 andalso m <= 0xD7) then
+                    finishTrailing (count + 1)
+                  else
+                    let val segLen = JpegBits.brReadU16 (#br s)
+                    in
+                      if segLen < 2 then
+                        raiseErr (Jpeg.InvalidMarker, NONE, "JPEG marker segment length < 2")
+                      else (
+                        JpegBits.brSkipBytes (#br s, segLen - 2);
+                        finishTrailing (count + 1)
+                      )
+                    end
+                end
+          in
+            finishTrailing 0
+          end
+        else ()
       val maxH = #maxH s
       val maxV = #maxV s
       val fullPlanes = Vector.tabulate (ns, fn ci =>
@@ -776,7 +905,8 @@ struct
     rstIdx : int ref,
     outBuf : JpegBits.buf,
     bw : JpegBits.bit_writer,
-    rowQueue : Word8Vector.vector list ref,
+    rowBytes : int,
+    mcuRowBuf : Word8Array.array,
     queuedRows : int ref,
     rowsWritten : int ref,
     coeffs : int array,
@@ -849,8 +979,32 @@ struct
           | SOME {luma, chroma} =>
               if Vector.length luma <> 64 orelse Vector.length chroma <> 64 then
                 raiseErr (Jpeg.InvalidQuantTable, NONE, "custom quantization table must have 64 entries")
+              else if Vector.exists (fn x => x < 1 orelse x > 255) luma
+                      orelse Vector.exists (fn x => x < 1 orelse x > 255) chroma then
+                raiseErr (Jpeg.InvalidQuantTable, NONE, "custom quantization entries must be in 1..255")
               else (luma, chroma)
         val meta = #metadata options
+        val () =
+          case #jfif meta of
+            NONE => ()
+          | SOME j =>
+              if #versionMajor j < 0 orelse #versionMajor j > 255
+                 orelse #versionMinor j < 0 orelse #versionMinor j > 255
+                 orelse #units j < 0 orelse #units j > 2
+                 orelse #xDensity j < 0 orelse #xDensity j > 65535
+                 orelse #yDensity j < 0 orelse #yDensity j > 65535 then
+                raiseErr (Jpeg.InvalidMarker, NONE, "JFIF metadata fields out of range")
+              else ()
+        val () =
+          case #adobe meta of
+            NONE => ()
+          | SOME a =>
+              if #version a < 0 orelse #version a > 65535
+                 orelse #flags0 a < 0 orelse #flags0 a > 65535
+                 orelse #flags1 a < 0 orelse #flags1 a > 65535
+                 orelse #transform a < 0 orelse #transform a > 2 then
+                raiseErr (Jpeg.InvalidMarker, NONE, "Adobe APP14 metadata fields out of range")
+              else ()
         val sub = #subsampling options
         val autoIcc =
           case #icc meta of
@@ -861,28 +1015,32 @@ struct
                | Image.DisplayP3 => SOME (Icc.displayP3Profile ())
                | Image.AdobeRgb1998 => SOME (Icc.adobeRgb1998Profile ())
                | _ => NONE)
+        val (grayCs, grayIcc) =
+          case colorSpace of
+            Image.IccProfile {profile, intent} =>
+              if Icc.dataSpace profile = Icc.Gray then
+                (Image.IccProfile {profile = profile, intent = intent},
+                 case #icc meta of SOME p => SOME p | NONE => SOME profile)
+              else (Image.SGray, #icc meta)
+          | _ => (Image.SGray, #icc meta)
+        val cmykMode =
+          case #adobe meta of
+            SOME a => if #transform a = 0 then JpegSample.ColorAdobeCmyk else JpegSample.ColorAdobeYcck
+          | NONE => JpegSample.ColorAdobeYcck
         val (normLayout, normColorSpace, colorMode, effIcc) =
           case layout of
-            Image.Gray8 => (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
-          | Image.Gray16 => (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
-          | Image.GrayAlpha8 => (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
-          | Image.GrayAlpha16 => (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
+            Image.Gray8 => (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
+          | Image.Gray16 => (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
+          | Image.GrayAlpha8 => (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
+          | Image.GrayAlpha16 => (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
           | Image.Cmyk8 =>
-              if sub = Jpeg.Grayscale then (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
-              else
-                let
-                  val mode =
-                    case #adobe meta of
-                      SOME a => if #transform a = 0 then JpegSample.ColorAdobeCmyk else JpegSample.ColorAdobeYcck
-                    | NONE => JpegSample.ColorAdobeYcck
-                in
-                  (Image.Cmyk8, colorSpace, mode, autoIcc)
-                end
+              if sub = Jpeg.Grayscale then (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
+              else (Image.Cmyk8, colorSpace, cmykMode, autoIcc)
           | Image.Cmyk16 =>
-              if sub = Jpeg.Grayscale then (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
-              else (Image.Cmyk8, colorSpace, JpegSample.ColorAdobeYcck, autoIcc)
+              if sub = Jpeg.Grayscale then (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
+              else (Image.Cmyk8, colorSpace, cmykMode, autoIcc)
           | _ =>
-              if sub = Jpeg.Grayscale then (Image.Gray8, Image.SGray, JpegSample.ColorGray, #icc meta)
+              if sub = Jpeg.Grayscale then (Image.Gray8, grayCs, JpegSample.ColorGray, grayIcc)
               else
                 let
                   val keepCs =
@@ -943,18 +1101,28 @@ struct
         val () =
           case colorMode of
             JpegSample.ColorAdobeYcck =>
-              let val b = JpegBits.bufNew 12
+              let
+                val (ver, f0, f1) =
+                  case #adobe meta of
+                    SOME a => (#version a, #flags0 a, #flags1 a)
+                  | NONE => (100, 0, 0)
+                val b = JpegBits.bufNew 12
               in
                 JpegBits.bufPushString (b, "Adobe");
-                JpegBits.bufPush16 (b, 100); JpegBits.bufPush16 (b, 0); JpegBits.bufPush16 (b, 0);
+                JpegBits.bufPush16 (b, ver); JpegBits.bufPush16 (b, f0); JpegBits.bufPush16 (b, f1);
                 JpegBits.bufPush8 (b, 2);
                 JpegBits.bufMarker (hdrBuf, 0xEE, JpegBits.bufToVector b)
               end
           | JpegSample.ColorAdobeCmyk =>
-              let val b = JpegBits.bufNew 12
+              let
+                val (ver, f0, f1) =
+                  case #adobe meta of
+                    SOME a => (#version a, #flags0 a, #flags1 a)
+                  | NONE => (100, 0, 0)
+                val b = JpegBits.bufNew 12
               in
                 JpegBits.bufPushString (b, "Adobe");
-                JpegBits.bufPush16 (b, 100); JpegBits.bufPush16 (b, 0); JpegBits.bufPush16 (b, 0);
+                JpegBits.bufPush16 (b, ver); JpegBits.bufPush16 (b, f0); JpegBits.bufPush16 (b, f1);
                 JpegBits.bufPush8 (b, 0);
                 JpegBits.bufMarker (hdrBuf, 0xEE, JpegBits.bufToVector b)
               end
@@ -971,7 +1139,19 @@ struct
                 JpegBits.bufPush16 (b, #xDensity j);
                 JpegBits.bufPush16 (b, #yDensity j);
                 JpegBits.bufPush8 (b, 0); JpegBits.bufPush8 (b, 0);
-                JpegBits.bufMarker (hdrBuf, 0xE0, JpegBits.bufToVector b)
+                JpegBits.bufMarker (hdrBuf, 0xE0, JpegBits.bufToVector b);
+                case #adobe meta of
+                  SOME a =>
+                    let val ab = JpegBits.bufNew 12
+                    in
+                      JpegBits.bufPushString (ab, "Adobe");
+                      JpegBits.bufPush16 (ab, #version a);
+                      JpegBits.bufPush16 (ab, #flags0 a);
+                      JpegBits.bufPush16 (ab, #flags1 a);
+                      JpegBits.bufPush8 (ab, #transform a);
+                      JpegBits.bufMarker (hdrBuf, 0xEE, JpegBits.bufToVector ab)
+                    end
+                | NONE => ()
               end
         val () =
           case #exif meta of
@@ -1035,6 +1215,9 @@ struct
           end
         val outBuf = JpegBits.bufNew 65536
         val bw = JpegBits.bwNew outBuf
+        val mcuH = 8 * maxV
+        val rowBytes = width * Image.bytesPerPixel normLayout
+        val mcuRowBuf = Word8Array.array (mcuH * rowBytes, 0w0)
         val sink = ByteSink.toFile path
         val () =
           ByteSink.writeBytes (sink, JpegBits.bufToVector hdrBuf)
@@ -1051,7 +1234,7 @@ struct
           frameComps = frameComps,
           maxH = maxH,
           maxV = maxV,
-          mcuH = 8 * maxV,
+          mcuH = mcuH,
           mcuCols = (width + 8 * maxH - 1) div (8 * maxH),
           lumaQ = lumaQ,
           chromaQ = chromaQ,
@@ -1066,7 +1249,8 @@ struct
           rstIdx = ref 0,
           outBuf = outBuf,
           bw = bw,
-          rowQueue = ref [],
+          rowBytes = rowBytes,
+          mcuRowBuf = mcuRowBuf,
           queuedRows = ref 0,
           rowsWritten = ref 0,
           coeffs = Array.array (64, 0),
@@ -1164,26 +1348,6 @@ struct
       ) else ()
     end
 
-  fun drainQueuedMcuRow (w : writer) : unit =
-    let
-      val target = #mcuH w
-      val chunksRev = !(#rowQueue w)
-      val combined = Word8Vector.concat (List.rev chunksRev)
-      val rowBytes = #width w * Image.bytesPerPixel (#normLayout w)
-      val mcuBytes = target * rowBytes
-      val headVec = JpegBits.sliceBytes (combined, 0, mcuBytes)
-      val remLen = Word8Vector.length combined - mcuBytes
-      val () = flushMcuRow (w, target, headVec)
-    in
-      if remLen > 0 then (
-        #rowQueue w := [JpegBits.sliceBytes (combined, mcuBytes, remLen)];
-        #queuedRows w := !(#queuedRows w) - target
-      ) else (
-        #rowQueue w := [];
-        #queuedRows w := 0
-      )
-    end
-
   fun writeRows (w : writer, strip : Image.t) : unit =
     wrapInternal (fn () =>
       let
@@ -1198,7 +1362,7 @@ struct
             raiseErr (Jpeg.InvalidFrame, NONE,
                       "strip width " ^ Int.toString sw ^ " does not match JPEG width "
                       ^ Int.toString (#width w))
-          else if !(#rowsWritten w) + sh > #height w then
+          else if sh > #height w - !(#rowsWritten w) then
             raiseErr (Jpeg.InvalidFrame, NONE,
                       "strip exceeds declared JPEG height " ^ Int.toString (#height w))
           else ()
@@ -1208,6 +1372,9 @@ struct
           | (Image.SGray, Image.SGray) => true
           | (Image.DisplayP3, Image.DisplayP3) => true
           | (Image.AdobeRgb1998, Image.AdobeRgb1998) => true
+          | (Image.DeviceCmyk, Image.DeviceCmyk) => true
+          | (Image.IccProfile a, Image.IccProfile b) =>
+              Icc.toBytes (#profile a) = Icc.toBytes (#profile b)
           | _ => false
         val strip' =
           if Image.layout strip = #normLayout w andalso sameCs
@@ -1218,16 +1385,37 @@ struct
               colorSpace = #normColorSpace w
             } strip
         val bytes = Image.toCompactBytes strip'
-        val () = #rowQueue w := bytes :: !(#rowQueue w)
-        val () = #queuedRows w := !(#queuedRows w) + sh
-        val () = #rowsWritten w := !(#rowsWritten w) + sh
-        fun drain () =
-          if !(#queuedRows w) >= #mcuH w then (
-            drainQueuedMcuRow w;
-            drain ()
-          ) else ()
+        val rb = #rowBytes w
+        val mcuH = #mcuH w
+        val buf = #mcuRowBuf w
+        val qRef = #queuedRows w
+        fun process srcRow =
+          if srcRow >= sh then ()
+          else
+            let
+              val curQ = !qRef
+              val need = mcuH - curQ
+              val take = Int.min (need, sh - srcRow)
+            in
+              if curQ = 0 andalso take = mcuH then
+                flushMcuRow (w, mcuH, JpegBits.sliceBytes (bytes, srcRow * rb, mcuH * rb))
+              else (
+                Word8ArraySlice.copyVec {
+                  src = Word8VectorSlice.slice (bytes, srcRow * rb, SOME (take * rb)),
+                  dst = buf,
+                  di = curQ * rb
+                };
+                if curQ + take = mcuH then (
+                  qRef := 0;
+                  flushMcuRow (w, mcuH, Word8Array.vector buf)
+                ) else
+                  qRef := curQ + take
+              );
+              process (srcRow + take)
+            end
       in
-        drain ()
+        process 0;
+        #rowsWritten w := !(#rowsWritten w) + sh
       end)
 
   fun rowsWritten (w : writer) : int = !(#rowsWritten w)
@@ -1244,9 +1432,16 @@ struct
                           "JpegStream writer closed after " ^ Int.toString (!(#rowsWritten w))
                           ^ " of " ^ Int.toString (#height w) ^ " rows")
               else ()
+            val q = !(#queuedRows w)
             val () =
-              if !(#queuedRows w) > 0 then
-                flushMcuRow (w, !(#queuedRows w), Word8Vector.concat (List.rev (!(#rowQueue w))))
+              if q > 0 then
+                let
+                  val sliceVec = Word8ArraySlice.vector (
+                    Word8ArraySlice.slice (#mcuRowBuf w, 0, SOME (q * #rowBytes w)))
+                in
+                  #queuedRows w := 0;
+                  flushMcuRow (w, q, sliceVec)
+                end
               else ()
             val () = JpegBits.bwFlush (#bw w)
             val () = (JpegBits.bufPush8 (#outBuf w, 0xFF); JpegBits.bufPush8 (#outBuf w, 0xD9))

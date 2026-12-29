@@ -33,39 +33,36 @@ struct
     | MmlExtra
     | MmlAlias
 
-  fun setBit s =
-    let
-      val idx =
-        case s of
-          HtmlMathMl => 0w0
-        | W3cAll => 0w1
-        | Xhtml1Lat1 => 0w2
-        | Xhtml1Symbol => 0w3
-        | Xhtml1Special => 0w4
-        | IsoLat1 => 0w5
-        | IsoLat2 => 0w6
-        | IsoNum => 0w7
-        | IsoPub => 0w8
-        | IsoTech => 0w9
-        | IsoDia => 0w10
-        | IsoBox => 0w11
-        | IsoGrk1 => 0w12
-        | IsoGrk2 => 0w13
-        | IsoGrk3 => 0w14
-        | IsoGrk4 => 0w15
-        | IsoCyr1 => 0w16
-        | IsoCyr2 => 0w17
-        | IsoAmsA => 0w18
-        | IsoAmsB => 0w19
-        | IsoAmsC => 0w20
-        | IsoAmsN => 0w21
-        | IsoAmsO => 0w22
-        | IsoAmsR => 0w23
-        | MmlExtra => 0w24
-        | MmlAlias => 0w25
-    in
-      Word.<< (0w1, idx)
-    end
+  fun setIndex s =
+    case s of
+      HtmlMathMl => 0
+    | W3cAll => 1
+    | Xhtml1Lat1 => 2
+    | Xhtml1Symbol => 3
+    | Xhtml1Special => 4
+    | IsoLat1 => 5
+    | IsoLat2 => 6
+    | IsoNum => 7
+    | IsoPub => 8
+    | IsoTech => 9
+    | IsoDia => 10
+    | IsoBox => 11
+    | IsoGrk1 => 12
+    | IsoGrk2 => 13
+    | IsoGrk3 => 14
+    | IsoGrk4 => 15
+    | IsoCyr1 => 16
+    | IsoCyr2 => 17
+    | IsoAmsA => 18
+    | IsoAmsB => 19
+    | IsoAmsC => 20
+    | IsoAmsN => 21
+    | IsoAmsO => 22
+    | IsoAmsR => 23
+    | MmlExtra => 24
+    | MmlAlias => 25
+
+  fun setBit s = Word.<< (0w1, Word.fromInt (setIndex s))
 
   fun findRow name =
     let
@@ -117,7 +114,9 @@ struct
       collect (0, [])
     end
 
-  fun setEntries s =
+  val setCache : (string * string) vector option array = Array.array (26, NONE)
+
+  fun buildSetEntries s =
     let
       val bit = setBit s
       val t = EntitiesData.table ()
@@ -134,49 +133,102 @@ struct
       collect (0, [])
     end
 
+  fun setEntries s =
+    let val idx = setIndex s
+    in
+      case Array.sub (setCache, idx) of
+        SOME v => v
+      | NONE =>
+          let val v = buildSetEntries s
+          in Array.update (setCache, idx, SOME v); v end
+    end
+
   fun normalizeSpaces s =
     String.concatWith " " (String.tokens Char.isSpace s)
 
-  fun matchPublic pub =
-    case normalizeSpaces pub of
-      "-//W3C//ENTITIES Combined Set//EN//XML" => SOME W3cAll
-    | "-//W3C//ENTITIES HTML MathML Set//EN//XML" => SOME HtmlMathMl
-    | "-//W3C//ENTITIES Latin 1 for XHTML//EN" => SOME Xhtml1Lat1
-    | "-//W3C//ENTITIES Symbols for XHTML//EN" => SOME Xhtml1Symbol
-    | "-//W3C//ENTITIES Special for XHTML//EN" => SOME Xhtml1Special
-    | "-//W3C//ENTITIES Added Latin 1//EN//XML" => SOME IsoLat1
-    | "-//ISO 8879:1986//ENTITIES Added Latin 1//EN//XML" => SOME IsoLat1
-    | "-//W3C//ENTITIES Added Latin 2//EN//XML" => SOME IsoLat2
-    | "-//ISO 8879:1986//ENTITIES Added Latin 2//EN//XML" => SOME IsoLat2
-    | "-//W3C//ENTITIES Numeric and Special Graphic//EN//XML" => SOME IsoNum
-    | "-//ISO 8879:1986//ENTITIES Numeric and Special Graphic//EN//XML" => SOME IsoNum
-    | "-//W3C//ENTITIES Publishing//EN//XML" => SOME IsoPub
-    | "-//ISO 8879:1986//ENTITIES Publishing//EN//XML" => SOME IsoPub
-    | "-//W3C//ENTITIES General Technical//EN//XML" => SOME IsoTech
-    | "-//ISO 8879:1986//ENTITIES General Technical//EN//XML" => SOME IsoTech
-    | "-//W3C//ENTITIES Diacritical Marks//EN//XML" => SOME IsoDia
-    | "-//ISO 8879:1986//ENTITIES Diacritical Marks//EN//XML" => SOME IsoDia
-    | "-//W3C//ENTITIES Box and Line Drawing//EN//XML" => SOME IsoBox
-    | "-//ISO 8879:1986//ENTITIES Box and Line Drawing//EN//XML" => SOME IsoBox
-    | "-//W3C//ENTITIES Greek Letters//EN//XML" => SOME IsoGrk1
-    | "-//W3C//ENTITIES Monotoniko Greek//EN//XML" => SOME IsoGrk2
-    | "-//W3C//ENTITIES Greek Symbols//EN//XML" => SOME IsoGrk3
-    | "-//W3C//ENTITIES Alternative Greek Symbols//EN//XML" => SOME IsoGrk4
-    | "-//W3C//ENTITIES Russian Cyrillic//EN//XML" => SOME IsoCyr1
-    | "-//W3C//ENTITIES Non-Russian Cyrillic//EN//XML" => SOME IsoCyr2
-    | "-//W3C//ENTITIES Added Math Symbols: Arrow Relations//EN//XML" => SOME IsoAmsA
-    | "-//W3C//ENTITIES Added Math Symbols: Binary Operators//EN//XML" => SOME IsoAmsB
-    | "-//W3C//ENTITIES Added Math Symbols: Delimiters//EN//XML" => SOME IsoAmsC
-    | "-//W3C//ENTITIES Added Math Symbols: Negated Relations//EN//XML" => SOME IsoAmsN
-    | "-//W3C//ENTITIES Added Math Symbols: Ordinary//EN//XML" => SOME IsoAmsO
-    | "-//W3C//ENTITIES Added Math Symbols: Relations//EN//XML" => SOME IsoAmsR
-    | "-//W3C//ENTITIES MathML Extra//EN//XML" => SOME MmlExtra
-    | "-//W3C//ENTITIES MathML Aliases//EN//XML" => SOME MmlAlias
-    | "-//W3C//DTD MathML 2.0//EN" => SOME HtmlMathMl
-    | "-//W3C//DTD MathML 3.0//EN" => SOME HtmlMathMl
-    | "-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN" => SOME HtmlMathMl
-    | "-//W3C//DTD XHTML 1.1 plus MathML 2.0 plus SVG 1.1//EN" => SOME HtmlMathMl
+  fun stripPrefix (pre, s) =
+    if String.isPrefix pre s then
+      SOME (String.extract (s, String.size pre, NONE))
+    else NONE
+
+  fun stripSuffix (suf, s) =
+    if String.isSuffix suf s then
+      SOME (String.substring (s, 0, String.size s - String.size suf))
+    else NONE
+
+  fun stripLanguageSuffix s =
+    case stripSuffix ("//EN//XML", s) of
+      SOME d => SOME d
+    | NONE => stripSuffix ("//EN", s)
+
+  fun matchIsoDesc desc =
+    case desc of
+      "Added Latin 1" => SOME IsoLat1
+    | "Added Latin 2" => SOME IsoLat2
+    | "Numeric and Special Graphic" => SOME IsoNum
+    | "Publishing" => SOME IsoPub
+    | "General Technical" => SOME IsoTech
+    | "Diacritical Marks" => SOME IsoDia
+    | "Box and Line Drawing" => SOME IsoBox
+    | "Greek Letters" => SOME IsoGrk1
+    | "Monotoniko Greek" => SOME IsoGrk2
+    | "Greek Symbols" => SOME IsoGrk3
+    | "Alternative Greek Symbols" => SOME IsoGrk4
+    | "Russian Cyrillic" => SOME IsoCyr1
+    | "Non-Russian Cyrillic" => SOME IsoCyr2
+    | "Added Math Symbols: Arrow Relations" => SOME IsoAmsA
+    | "Added Math Symbols: Binary Operators" => SOME IsoAmsB
+    | "Added Math Symbols: Delimiters" => SOME IsoAmsC
+    | "Added Math Symbols: Negated Relations" => SOME IsoAmsN
+    | "Added Math Symbols: Ordinary" => SOME IsoAmsO
+    | "Added Math Symbols: Relations" => SOME IsoAmsR
     | _ => NONE
+
+  fun matchPublic pub =
+    let val norm = normalizeSpaces pub
+    in
+      case norm of
+        "-//W3C//ENTITIES Combined Set//EN//XML" => SOME W3cAll
+      | "-//W3C//ENTITIES HTML MathML Set//EN//XML" => SOME HtmlMathMl
+      | "-//W3C//ENTITIES Latin 1 for XHTML//EN" => SOME Xhtml1Lat1
+      | "-//W3C//ENTITIES Latin 1 for XHTML//EN//XML" => SOME Xhtml1Lat1
+      | "-//W3C//ENTITIES Symbols for XHTML//EN" => SOME Xhtml1Symbol
+      | "-//W3C//ENTITIES Symbols for XHTML//EN//XML" => SOME Xhtml1Symbol
+      | "-//W3C//ENTITIES Special for XHTML//EN" => SOME Xhtml1Special
+      | "-//W3C//ENTITIES Special for XHTML//EN//XML" => SOME Xhtml1Special
+      | "-//W3C//ENTITIES MathML Extra//EN//XML" => SOME MmlExtra
+      | "-//W3C//ENTITIES MathML Aliases//EN//XML" => SOME MmlAlias
+      | "-//W3C//DTD MathML 2.0//EN" => SOME HtmlMathMl
+      | "-//W3C//DTD MathML 3.0//EN" => SOME HtmlMathMl
+      | "-//W3C//DTD XHTML 1.1 plus MathML 2.0//EN" => SOME HtmlMathMl
+      | "-//W3C//DTD XHTML 1.1 plus MathML 2.0 plus SVG 1.1//EN" => SOME HtmlMathMl
+      | _ =>
+          let
+            val isoRest =
+              case stripPrefix ("-//W3C//ENTITIES ", norm) of
+                SOME r => stripSuffix ("//EN//XML", r)
+              | NONE =>
+                  (case stripPrefix ("ISO 8879:1986//ENTITIES ", norm) of
+                     SOME r => stripLanguageSuffix r
+                   | NONE =>
+                       (case stripPrefix ("ISO 8879-1986//ENTITIES ", norm) of
+                          SOME r => stripLanguageSuffix r
+                        | NONE =>
+                            (case stripPrefix ("-//ISO 8879:1986//ENTITIES ", norm) of
+                               SOME r => stripLanguageSuffix r
+                             | NONE =>
+                                 (case stripPrefix ("ISO 9573-13:1991//ENTITIES ", norm) of
+                                    SOME r => stripLanguageSuffix r
+                                  | NONE =>
+                                      (case stripPrefix ("-//ISO 9573-13:1991//ENTITIES ", norm) of
+                                         SOME r => stripLanguageSuffix r
+                                       | NONE => NONE)))))
+          in
+            case isoRest of
+              SOME desc => matchIsoDesc desc
+            | NONE => NONE
+          end
+    end
 
   fun basename s =
     let

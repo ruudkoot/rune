@@ -107,11 +107,47 @@ struct
         andalso Graph.nodeCount (List.nth (gs, 1)) = 3)
     end
 
+  fun testAuditRegressions () =
+    let
+      fun raisesValidation f =
+        (ignore (f ()); false)
+        handle GraphIoError.GraphIoError {code = GraphIoError.ValidationError, ...} => true
+             | _ => false
+      val multiDir = Graph.fromEdges GraphCsr.Directed {
+        nodes = [0, 1],
+        edges = [(0, 1, ()), (0, 1, ())]
+      }
+      (* Dense K_16 roundtrip for O(n^2) encoder *)
+      val k16Edges =
+        let
+          fun go (i, j, acc) =
+            if i >= 16 then acc
+            else if j >= 16 then go (i + 1, i + 2, acc)
+            else go (i, j + 1, (i, j, ()) :: acc)
+        in go (0, 1, []) end
+      val k16 = Graph.fromEdges GraphCsr.Undirected {nodes = List.tabulate (16, fn i => i), edges = k16Edges}
+      val k16Dec = Graph6.decodeGraph6 (Graph6.encodeGraph6 k16)
+      (* Bare CR multi-graph stream *)
+      val r = Graph6.readerFromString GraphIoLimits.defaultLimits "Bw\rBg\r&AO\r"
+      val gs = List.rev (Graph6.fold (fn (g, acc) => g :: acc) [] r)
+      val () = Graph6.closeReader r
+    in
+      check ("encodeDigraph6 rejects parallel directed edges",
+        raisesValidation (fn () => Graph6.encodeDigraph6 multiDir));
+      check ("dense K16 encode -> decode exact",
+        Graph.nodeCount k16Dec = 16 andalso Graph.edgeCount k16Dec = 120);
+      check ("streaming reader handles bare CR line endings",
+        length gs = 3 andalso Graph.edgeCount (List.nth (gs, 0)) = 3
+        andalso Graph.edgeCount (List.nth (gs, 1)) = 2
+        andalso Graph.direction (List.nth (gs, 2)) = GraphCsr.Directed)
+    end
+
   val tests =
     Test.describe "graphio/graph6"
       [Test.it "known-vectors" testKnownVectors,
        Test.it "sparse6-pow2-and-multiedges" testSparse6Pow2AndMultiEdges,
-       Test.it "extended-n-and-streaming" testExtendedNAndStreaming]
+       Test.it "extended-n-and-streaming" testExtendedNAndStreaming,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure Graph6TestsMain =

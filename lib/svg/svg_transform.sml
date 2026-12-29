@@ -200,17 +200,27 @@ struct
       }
 
   fun requireAngleDeg (fnName : string) ((v, u, off) : real * string * int) : real =
-    case u of
-      "" => v
-    | "deg" => v
-    | "grad" => v * 0.9
-    | "rad" => v * degPerRad
-    | "turn" => v * 360.0
-    | _ =>
+    let
+      val deg =
+        case u of
+          "" => v
+        | "deg" => v
+        | "grad" => v * 0.9
+        | "rad" => v * degPerRad
+        | "turn" => v * 360.0
+        | _ =>
+            raise TransformError {
+              offset = off,
+              message = "unsupported angle unit '" ^ u ^ "' in " ^ fnName ^ "()"
+            }
+    in
+      if Real.isFinite deg then deg
+      else
         raise TransformError {
           offset = off,
-          message = "unsupported angle unit '" ^ u ^ "' in " ^ fnName ^ "()"
+          message = "non-finite angle in " ^ fnName ^ "()"
         }
+    end
 
   fun buildTransform (fnName : string, fnOff : int, args : (real * string * int) list) : transform =
     case toLowerAscii fnName of

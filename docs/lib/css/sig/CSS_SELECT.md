@@ -52,7 +52,7 @@ sig
     | <a href="#con-attrprefix">AttrPrefix</a> of string
     | <a href="#con-attrsuffix">AttrSuffix</a> of string
     | <a href="#con-attrsubstr">AttrSubstr</a> of string
-  datatype <a href="#type-attr_case">attr_case</a> = <a href="#con-casesensitive">CaseSensitive</a> | <a href="#con-caseinsensitive">CaseInsensitive</a>
+  datatype <a href="#type-attr_case">attr_case</a> = <a href="#con-casedefault">CaseDefault</a> | <a href="#con-casesensitive">CaseSensitive</a> | <a href="#con-caseinsensitive">CaseInsensitive</a>
   type <a href="#type-nth">nth</a> = {<a href="#fld-nth.a">a</a> : int, <a href="#fld-nth.b">b</a> : int}
   datatype <a href="#type-simple_selector">simple_selector</a> =
       <a href="#con-universal">Universal</a> of ns_prefix
@@ -161,13 +161,14 @@ Attribute value matching operator inside `[...]`.
 ### <a name="type-attr_case"></a>`attr_case`
 
 ```sml
-datatype attr_case = CaseSensitive | CaseInsensitive
+datatype attr_case = CaseDefault | CaseSensitive | CaseInsensitive
 ```
 
-Case-sensitivity mode for attribute value matching (`s` vs `i`).
+Case-sensitivity mode for attribute value matching (default, `s`, or `i`).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
+| <a name="con-casedefault"></a>`CaseDefault` |  |  |
 | <a name="con-casesensitive"></a>`CaseSensitive` |  |  |
 | <a name="con-caseinsensitive"></a>`CaseInsensitive` |  |  |
 

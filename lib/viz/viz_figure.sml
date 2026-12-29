@@ -49,12 +49,18 @@ struct
 
   fun makePanel cfg : panel = cfg
 
+  fun sanitizeDim (v : real, fallback : real) : real =
+    if Real.isFinite v andalso v > 0.0 then v else fallback
+
   fun remapForeignTags (n : Draw.node) : Draw.node =
     case n of
       Draw.Tagged {id, role, child} =>
         let
           val safeId =
-            if id >= 0 then ~2 - id
+            if id >= 0 then
+              (case Int.maxInt of
+                 SOME mx => if id >= mx then Option.getOpt (Int.minInt, ~2) else ~2 - id
+               | NONE => ~2 - id)
             else if id = ~1 then ~2
             else id
         in
@@ -77,25 +83,27 @@ struct
 
   fun fromScene (sc : Draw.scene) : panel =
     let
+      val safeW = sanitizeDim (#widthPt sc, 1.0)
+      val safeH = sanitizeDim (#heightPt sc, 1.0)
       val safeRoot = remapForeignTags (#root sc)
       val safeScene : Draw.scene = {
-        widthPt = #widthPt sc,
-        heightPt = #heightPt sc,
+        widthPt = safeW,
+        heightPt = safeH,
         background = #background sc,
         root = safeRoot
       }
     in
       {
-        sizePt = (#widthPt sc, #heightPt sc),
+        sizePt = (safeW, safeH),
         render = fn _ => fn {panelId = _, nextTag, overrideSizePt} =>
           case overrideSizePt of
             NONE => {scene = safeScene, nextTag = nextTag, payload = NONE}
-          | SOME (w, h) =>
+          | SOME (w0, h0) =>
               let
-                val curW = if Real.isFinite (#widthPt sc) andalso #widthPt sc > 0.0 then #widthPt sc else 1.0
-                val curH = if Real.isFinite (#heightPt sc) andalso #heightPt sc > 0.0 then #heightPt sc else 1.0
-                val sx = w / curW
-                val sy = h / curH
+                val w = sanitizeDim (w0, safeW)
+                val h = sanitizeDim (h0, safeH)
+                val sx = w / safeW
+                val sy = h / safeH
                 val scaledRoot =
                   if Real.abs (sx - 1.0) < 1.0e~6 andalso Real.abs (sy - 1.0) < 1.0e~6 then safeRoot
                   else Draw.Transform (G2.scale (sx, sy), safeRoot)
@@ -151,15 +159,17 @@ struct
 
   fun layoutTitle (book : FontBook.t, theme : VizTheme.t, maxW : real, title : string) : FontLayout.paragraph =
     let
-      val sz = Real.max (6.0, Real.min (48.0, #titleSizePt theme))
+      val rawSz = sanitizeDim (#titleSizePt theme, 12.0)
+      val sz = Real.max (6.0, Real.min (48.0, rawSz))
+      val canWrap = Real.isFinite maxW andalso maxW > 24.0
       val opts : FontLayout.paragraph_options = {
         book = book,
         typeface = #typeface theme,
         sizePt = sz,
-        maxWidthPt = if maxW > 24.0 then SOME maxW else NONE,
+        maxWidthPt = if canWrap then SOME maxW else NONE,
         lineHeightFactor = 1.18,
         baseDir = FontBidi.DirLtr,
-        wrap = if maxW > 24.0 then FontLayout.KnuthPlassOptimal else FontLayout.NoWrap,
+        wrap = if canWrap then FontLayout.KnuthPlassOptimal else FontLayout.NoWrap,
         align = FontLayout.AlignCenter,
         tabularNums = true
       }
@@ -186,15 +196,21 @@ struct
           }
           val () = nextTagR := #nextTag res
           val sc = #scene res
-          val w = if Real.isFinite (#widthPt sc) andalso #widthPt sc > 0.0 then #widthPt sc else #1 (#sizePt panel)
-          val h = if Real.isFinite (#heightPt sc) andalso #heightPt sc > 0.0 then #heightPt sc else #2 (#sizePt panel)
+          val w = sanitizeDim (#widthPt sc, sanitizeDim (#1 (#sizePt panel), 120.0))
+          val h = sanitizeDim (#heightPt sc, sanitizeDim (#2 (#sizePt panel), 90.0))
+          val safeSc : Draw.scene = {
+            widthPt = w,
+            heightPt = h,
+            background = #background sc,
+            root = #root sc
+          }
           val cp : compiled_panel = {
             panelId = pid,
             screenRectPt = {minX = 0.0, minY = 0.0, maxX = w, maxY = h},
             payload = #payload res
           }
         in
-          (sc, [cp])
+          (safeSc, [cp])
         end
     | Grid {rows, cols, gapPt, cells} =>
         let
@@ -203,8 +219,13 @@ struct
           val cellOverride =
             case overrideSizePt of
               SOME (w, h) =>
-                SOME (Real.max (60.0, (w - gapPt * Real.fromInt (cN - 1)) / Real.fromInt cN),
-                      Real.max (50.0, (h - gapPt * Real.fromInt (rN - 1)) / Real.fromInt rN))
+                let
+                  val minCellW = Real.min (60.0, Real.max (1.0, w / Real.fromInt cN))
+                  val minCellH = Real.min (50.0, Real.max (1.0, h / Real.fromInt rN))
+                in
+                  SOME (Real.max (minCellW, (w - gapPt * Real.fromInt (cN - 1)) / Real.fromInt cN),
+                        Real.max (minCellH, (h - gapPt * Real.fromInt (rN - 1)) / Real.fromInt rN))
+                end
             | NONE => NONE
           val compiledCells = List.map (fn f =>
             compileRec (book, f, themeOpt, nextPanelR, nextTagR, cellOverride)) cells
@@ -265,11 +286,13 @@ struct
                     val ox = Array.sub (colX, c)
                     val oy = Array.sub (rowY, r)
                     val () = List.app (fn cp => panelsAccR := shiftPanel (ox, oy, cp) :: !panelsAccR) subPanels
+                    val cw = sanitizeDim (#widthPt sc, Array.sub (colW, c))
+                    val ch = sanitizeDim (#heightPt sc, Array.sub (rowH, r))
                     val cellBg =
                       case #background sc of
                         SOME col =>
                           Draw.Fill {
-                            contours = P.rect {minX = 0.0, minY = 0.0, maxX = #widthPt sc, maxY = #heightPt sc},
+                            contours = P.rect {minX = 0.0, minY = 0.0, maxX = cw, maxY = ch},
                             rule = Draw.NonZero,
                             paint = Draw.Solid col
                           }
@@ -297,10 +320,12 @@ struct
           val fx1 = clamp01 (Real.max (#minX rectFrac, #maxX rectFrac))
           val fy0 = clamp01 (Real.min (#minY rectFrac, #maxY rectFrac))
           val fy1 = clamp01 (Real.max (#minY rectFrac, #maxY rectFrac))
-          val ix = fx0 * pw
-          val iy = fy0 * ph
-          val iw = Real.max (32.0, (fx1 - fx0) * pw)
-          val ih = Real.max (24.0, (fy1 - fy0) * ph)
+          val minW = Real.min (32.0, pw)
+          val minH = Real.min (24.0, ph)
+          val iw = Real.min (pw, Real.max (minW, (fx1 - fx0) * pw))
+          val ih = Real.min (ph, Real.max (minH, (fy1 - fy0) * ph))
+          val ix = Real.max (0.0, Real.min (fx0 * pw, pw - iw))
+          val iy = Real.max (0.0, Real.min (fy0 * ph, ph - ih))
           val pid = !nextPanelR
           val () = nextPanelR := pid + 1
           val resOv = (#render overlay) book {
@@ -327,8 +352,8 @@ struct
           }
         in
           ({
-             widthPt = #widthPt scParent,
-             heightPt = #heightPt scParent,
+             widthPt = pw,
+             heightPt = ph,
              background = #background scParent,
              root = Draw.Group [#root scParent, ovPlaced]
            }, pPanels @ [ovPanel])
@@ -452,9 +477,9 @@ struct
                     let
                       val invA = invCnt / aAvg
                     in
-                      Word8Array.update (outBytes, k, Word8.fromInt (ColorSpace.linearToSrgb8Fast (rSum * invA)));
-                      Word8Array.update (outBytes, k + 1, Word8.fromInt (ColorSpace.linearToSrgb8Fast (gSum * invA)));
-                      Word8Array.update (outBytes, k + 2, Word8.fromInt (ColorSpace.linearToSrgb8Fast (bSum * invA)));
+                      Word8Array.update (outBytes, k, Word8.fromInt (ColorSpace.linearToSrgb8Fast (clamp01 (rSum * invA))));
+                      Word8Array.update (outBytes, k + 1, Word8.fromInt (ColorSpace.linearToSrgb8Fast (clamp01 (gSum * invA))));
+                      Word8Array.update (outBytes, k + 2, Word8.fromInt (ColorSpace.linearToSrgb8Fast (clamp01 (bSum * invA))));
                       Word8Array.update (outBytes, k + 3, toAlphaByte aAvg)
                     end;
                   col (x + 1)
@@ -478,6 +503,8 @@ struct
   fun toImage (book : FontBook.t, {dpi : real, supersample : int} : VizText.image_options) (fig : t) : Image.t =
     if supersample < 1 then
       raise DrawRaster.RasterLimitError "Invalid supersample factor (must be >= 1)"
+    else if not (Real.isFinite dpi) orelse dpi <= 0.0 then
+      raise DrawRaster.RasterLimitError "Invalid DPI (must be positive and finite)"
     else
       let
         val sc = toDraw book fig
@@ -499,34 +526,42 @@ struct
           let
             val lim = DrawRaster.defaultLimits
             val ss0 = Int.min (8, supersample)
-            val baseDpi =
-              if not (Real.isFinite dpi) orelse dpi <= 0.0 then
-                raise DrawRaster.RasterLimitError "Invalid DPI (must be positive and finite)"
-              else dpi
-            val wf = #widthPt sc * (baseDpi / 72.0)
-            val hf = #heightPt sc * (baseDpi / 72.0)
-            val outW =
-              if not (Real.isFinite wf) orelse wf <= 0.0 then 1
-              else Int.max (1, Real.ceil (wf - 1.0e~9))
-            val outH =
-              if not (Real.isFinite hf) orelse hf <= 0.0 then 1
-              else Int.max (1, Real.ceil (hf - 1.0e~9))
+            val wf = #widthPt sc * (dpi / 72.0)
+            val hf = #heightPt sc * (dpi / 72.0)
+            val () =
+              if not (Real.isFinite wf) orelse not (Real.isFinite hf)
+                 orelse wf > Real.fromInt (#maxWidthPx lim)
+                 orelse hf > Real.fromInt (#maxHeightPx lim) then
+                raise DrawRaster.RasterLimitError "Figure raster dimensions exceed limits"
+              else ()
+            val outW = if wf <= 0.0 then 1 else Int.max (1, Real.ceil (wf - 1.0e~9))
+            val outH = if hf <= 0.0 then 1 else Int.max (1, Real.ceil (hf - 1.0e~9))
+            val outPix = IntInf.* (IntInf.fromInt outW, IntInf.fromInt outH)
+            val maxPixInf = IntInf.fromInt (#maxPixels lim)
+            val () =
+              if outW > #maxWidthPx lim orelse outH > #maxHeightPx lim
+                 orelse IntInf.> (outPix, maxPixInf) then
+                raise DrawRaster.RasterLimitError "Figure raster pixel count exceeds limits"
+              else ()
+            val maxWInf = IntInf.fromInt (#maxWidthPx lim)
+            val maxHInf = IntInf.fromInt (#maxHeightPx lim)
             fun fitSs s =
               if s <= 1 then 1
               else
                 let
-                  val sw = outW * s
-                  val sh = outH * s
+                  val sInf = IntInf.fromInt s
+                  val sw = IntInf.* (IntInf.fromInt outW, sInf)
+                  val sh = IntInf.* (IntInf.fromInt outH, sInf)
                 in
-                  if sw <= #maxWidthPx lim
-                     andalso sh <= #maxHeightPx lim
-                     andalso sw <= Int.quot (#maxPixels lim, sh)
+                  if IntInf.<= (sw, maxWInf)
+                     andalso IntInf.<= (sh, maxHInf)
+                     andalso IntInf.<= (IntInf.* (sw, sh), maxPixInf)
                   then s
                   else fitSs (s - 1)
                 end
             val ss = fitSs ss0
             val opts : DrawRaster.options = {
-              dpi = baseDpi * Real.fromInt ss,
+              dpi = dpi * Real.fromInt ss,
               tolerancePx = 0.05,
               hintText = FontRaster.HintNone,
               lcdText = false,

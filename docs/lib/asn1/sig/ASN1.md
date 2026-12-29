@@ -21,10 +21,12 @@ structure Asn1 :> ASN1
 | --- | --- | --- |
 | [`Asn1`](../str/Asn1.md) |  | [lib/asn1/asn1.sml](../../../../lib/asn1/asn1.sml) |
 
-Primary ASN.1 facade: raw TLV and typed universal value models, strict ITU-T
-X.690 DER (default) / BER / CER codecs, RFC 7468 PEM multi-block codecs,
-ITU-T X.680 Value Notation parsing and `lib/pretty` rendering, deterministic
-equality/ordering, atomic file I/O, and typed decoding combinators.
+Primary ASN.1 facade for X.690 DER/BER/CER, RFC 7468 PEM, and Value Notation.
+
+Provides raw TLV and typed universal value models, strict DER (default),
+BER, and CER codecs, multi-block PEM, ITU-T X.680 Value Notation parsing and
+`lib/pretty` rendering, deterministic ordering, atomic file I/O, and typed
+accessors.
 
 ## Contents
 

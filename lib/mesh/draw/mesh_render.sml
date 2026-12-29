@@ -109,6 +109,31 @@ struct
 
   fun clamp01 (x : real) : real = clamp (0.0, 1.0) x
 
+  fun safeNonNeg (x : real) : real =
+    if Real.isFinite x andalso x > 0.0 then x else 0.0
+
+  fun safeRgb ((r, g, b) : rgb) : rgb =
+    (safeNonNeg r, safeNonNeg g, safeNonNeg b)
+
+  fun safeIor (ior : real) : real =
+    if Real.isFinite ior then Real.max (1.0, ior) else 1.5
+
+  fun safeNormalize3 (v : Geom3d.vec3, fallback : Geom3d.vec3) : Geom3d.vec3 =
+    let val ns = Geom3d.normSq3 v
+    in
+      if Real.isFinite ns andalso ns > 1.0e~18 then Geom3d.normalize3 v
+      else fallback
+    end
+
+  fun isFinitePt3 (p : Geom3d.point3) : bool =
+    Real.isFinite (#x p) andalso Real.isFinite (#y p) andalso Real.isFinite (#z p)
+
+  fun isFiniteVec3 (v : Geom3d.vec3) : bool =
+    Real.isFinite (#dx v) andalso Real.isFinite (#dy v) andalso Real.isFinite (#dz v)
+
+  fun isFiniteMat4 (m : Geom3d.mat4) : bool =
+    Vector.all Real.isFinite (Geom3d.toCols4 m)
+
   fun clampInt (lo : int, hi : int, x : int) : int =
     if x < lo then lo else if x > hi then hi else x
 
@@ -201,24 +226,41 @@ struct
 
   fun applyTonemap (tm : tonemap, exposure : real) ((r, g, b) : rgb) : rgb =
     let
-      val er = Real.max (0.0, r * exposure)
-      val eg = Real.max (0.0, g * exposure)
-      val eb = Real.max (0.0, b * exposure)
+      val expSafe = safeNonNeg exposure
+      fun prep (c : real) : real =
+        if Real.isNan c orelse c <= 0.0 then 0.0
+        else if not (Real.isFinite c) then Real.posInf
+        else c * expSafe
+      val er = prep r
+      val eg = prep g
+      val eb = prep b
     in
       case tm of
-        TonemapLinear => (clamp01 er, clamp01 eg, clamp01 eb)
+        TonemapLinear =>
+          let fun f x = if not (Real.isFinite x) then (if Real.isNan x orelse x <= 0.0 then 0.0 else 1.0) else clamp01 x
+          in (f er, f eg, f eb) end
       | TonemapReinhard =>
-          (clamp01 (er / (1.0 + er)),
-           clamp01 (eg / (1.0 + eg)),
-           clamp01 (eb / (1.0 + eb)))
+          let fun f x = if not (Real.isFinite x) then (if Real.isNan x orelse x <= 0.0 then 0.0 else 1.0) else clamp01 (x / (1.0 + x))
+          in (f er, f eg, f eb) end
       | TonemapAces =>
           let
             fun aces x =
-              clamp01 ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14))
+              if not (Real.isFinite x) then
+                if Real.isNan x orelse x <= 0.0 then 0.0 else 1.0
+              else
+                let val num = x * (2.51 * x + 0.03)
+                    val den = x * (2.43 * x + 0.59) + 0.14
+                in
+                  if Real.isFinite num andalso Real.isFinite den andalso den > 0.0 then
+                    clamp01 (num / den)
+                  else 1.0
+                end
           in
             (aces er, aces eg, aces eb)
           end
-      | TonemapAgx => tonemapAgxLinear (er, eg, eb)
+      | TonemapAgx =>
+          let fun cap x = if Real.isFinite x then x else if Real.isNan x orelse x <= 0.0 then 0.0 else 1.0e12
+          in tonemapAgxLinear (cap er, cap eg, cap eb) end
     end
 
   fun buildBasis (n : Geom3d.vec3) : Geom3d.vec3 * Geom3d.vec3 =
@@ -245,44 +287,91 @@ struct
 
   (* ---- Validation ---- *)
 
+  val maxRenderDim : int = 16384
+  val maxRenderPixels : IntInf.int = 16777216 (* 4096 x 4096 *)
+  val maxRenderSamples : IntInf.int = 33554432
+
   fun checkFiniteReal (what : string, x : real) : unit =
     if Real.isFinite x then ()
     else MeshError.fail (MeshError.InvalidAttribute, "RENDER_NONFINITE",
       what ^ " must be finite")
 
-  fun validateRasterConfig (cfg : raster_config) : unit =
-    (if #width cfg <= 0 orelse #height cfg <= 0 then
-       MeshError.fail (MeshError.InvalidAttribute, "RENDER_DIM",
-         "rasterize width and height must be positive")
-     else ();
-     if #supersample cfg < 1 then
-       MeshError.fail (MeshError.InvalidAttribute, "RENDER_SUPERSAMPLE",
-         "supersample must be >= 1")
-     else ();
-     checkFiniteReal ("envIntensity", #envIntensity cfg);
-     checkFiniteReal ("exposure", #exposure cfg))
+  fun validateCamera (cam : Geom3d.camera) : Geom3d.mat4 * Geom3d.mat4 =
+    if not (isFinitePt3 (#eye cam) andalso isFinitePt3 (#target cam) andalso isFiniteVec3 (#up cam)) then
+      MeshError.fail (MeshError.InvalidAttribute, "RENDER_CAMERA",
+        "camera eye, target, and up must be finite")
+    else
+      let
+        val viewM = Geom3d.viewMatrix cam
+        val vpM = Geom3d.viewProjMatrix cam
+      in
+        if isFiniteMat4 viewM andalso isFiniteMat4 vpM then (viewM, vpM)
+        else MeshError.fail (MeshError.InvalidAttribute, "RENDER_CAMERA",
+          "camera produced non-finite view/projection matrix")
+      end
+      handle Domain =>
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_CAMERA",
+          "invalid camera projection parameters")
 
-  fun validateRaytraceConfig (cfg : raytrace_config) : unit =
-    (if #width cfg <= 0 orelse #height cfg <= 0 then
-       MeshError.fail (MeshError.InvalidAttribute, "RENDER_DIM",
-         "raytrace width and height must be positive")
-     else ();
-     if #samplesPerPixel cfg < 1 then
-       MeshError.fail (MeshError.InvalidAttribute, "RENDER_SPP",
-         "samplesPerPixel must be >= 1")
-     else ();
-     if #maxBounces cfg < 0 then
-       MeshError.fail (MeshError.InvalidAttribute, "RENDER_BOUNCES",
-         "maxBounces must be >= 0")
-     else ();
-     if #aoSamples cfg < 0 then
-       MeshError.fail (MeshError.InvalidAttribute, "RENDER_AO_SAMPLES",
-         "aoSamples must be >= 0")
-     else ();
-     checkFiniteReal ("aoRadius", #aoRadius cfg);
-     checkFiniteReal ("softShadowRadius", #softShadowRadius cfg);
-     checkFiniteReal ("envIntensity", #envIntensity cfg);
-     checkFiniteReal ("exposure", #exposure cfg))
+  fun validateRasterConfig (cfg : raster_config) : Geom3d.mat4 * Geom3d.mat4 =
+    let
+      val w = #width cfg
+      val h = #height cfg
+      val ss = #supersample cfg
+      val ssEff = if ss <= 1 then 1 else if ss = 2 then 2 else 4
+      val pixCount = IntInf.* (IntInf.fromInt w, IntInf.fromInt h)
+      val sampleCount = IntInf.* (pixCount, IntInf.fromInt ssEff)
+    in
+      if w <= 0 orelse h <= 0 then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_DIM",
+          "rasterize width and height must be positive")
+      else if w > maxRenderDim orelse h > maxRenderDim
+              orelse IntInf.> (pixCount, maxRenderPixels)
+              orelse IntInf.> (sampleCount, maxRenderSamples) then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_LIMIT",
+          "rasterize dimensions exceed memory safety limits")
+      else ();
+      if ss < 1 then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_SUPERSAMPLE",
+          "supersample must be >= 1")
+      else ();
+      checkFiniteReal ("envIntensity", #envIntensity cfg);
+      checkFiniteReal ("exposure", #exposure cfg);
+      validateCamera (#camera cfg)
+    end
+
+  fun validateRaytraceConfig (cfg : raytrace_config) : Geom3d.mat4 * Geom3d.mat4 =
+    let
+      val w = #width cfg
+      val h = #height cfg
+      val pixCount = IntInf.* (IntInf.fromInt w, IntInf.fromInt h)
+    in
+      if w <= 0 orelse h <= 0 then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_DIM",
+          "raytrace width and height must be positive")
+      else if w > maxRenderDim orelse h > maxRenderDim
+              orelse IntInf.> (pixCount, maxRenderPixels) then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_LIMIT",
+          "raytrace dimensions exceed memory safety limits")
+      else ();
+      if #samplesPerPixel cfg < 1 then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_SPP",
+          "samplesPerPixel must be >= 1")
+      else ();
+      if #maxBounces cfg < 0 then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_BOUNCES",
+          "maxBounces must be >= 0")
+      else ();
+      if #aoSamples cfg < 0 then
+        MeshError.fail (MeshError.InvalidAttribute, "RENDER_AO_SAMPLES",
+          "aoSamples must be >= 0")
+      else ();
+      checkFiniteReal ("aoRadius", #aoRadius cfg);
+      checkFiniteReal ("softShadowRadius", #softShadowRadius cfg);
+      checkFiniteReal ("envIntensity", #envIntensity cfg);
+      checkFiniteReal ("exposure", #exposure cfg);
+      validateCamera (#camera cfg)
+    end
 
   (* ---- Image unpacking & mipmap pyramid cache ---- *)
 
@@ -324,10 +413,11 @@ struct
               else
                 let
                   val (c0, c1, c2, c3) = Image.getChannelsF64 (img, x, y)
+                  fun cleanC v = if Real.isFinite v then v else 0.0
                   val (r, g, b) =
                     if linearize then
                       (srgbCompToLinear c0, srgbCompToLinear c1, srgbCompToLinear c2)
-                    else (c0, c1, c2)
+                    else (cleanC c0, cleanC c1, cleanC c2)
                   val base = 4 * (y * w + x)
                 in
                   RealArray.update (arr, base, r);
@@ -437,22 +527,26 @@ struct
       end
 
   fun wrapCoord (mode : MeshScene.wrap_mode, x : real) : real =
-    case mode of
-      MeshScene.WrapClampToEdge => clamp01 x
-    | MeshScene.WrapRepeat =>
-        let
-          val f = x - Real.fromInt (Real.floor x)
-        in
-          if f < 0.0 then 0.0 else if f >= 1.0 then 1.0 - 1.0e~12 else f
-        end
-    | MeshScene.WrapMirroredRepeat =>
-        let
-          val fl = Real.floor x
-          val f = x - Real.fromInt fl
-          val f' = if Int.abs fl mod 2 = 1 then 1.0 - f else f
-        in
-          clamp01 f'
-        end
+    if not (Real.isFinite x) then 0.0
+    else
+      case mode of
+        MeshScene.WrapClampToEdge => clamp01 x
+      | MeshScene.WrapRepeat =>
+          let
+            val f = x - Real.realFloor x
+          in
+            if not (Real.isFinite f) orelse f < 0.0 then 0.0
+            else if f >= 1.0 then 1.0 - 1.0e~12
+            else f
+          end
+      | MeshScene.WrapMirroredRepeat =>
+          let
+            val half = 0.5 * x
+            val p = 2.0 * (half - Real.realFloor half)
+            val f = if p <= 1.0 then p else 2.0 - p
+          in
+            clamp01 f
+          end
 
   fun wrapTexel (mode : MeshScene.wrap_mode, idx : int, size : int) : int =
     if size <= 1 then 0
@@ -568,8 +662,11 @@ struct
             val s = Math.sin r
             val su = sx * u
             val sv = sy * v
+            val u' = ox + c * su + s * sv
+            val v' = oy - s * su + c * sv
           in
-            (ox + c * su + s * sv, oy - s * su + c * sv)
+            (if Real.isFinite u' then u' else 0.0,
+             if Real.isFinite v' then v' else 0.0)
           end
     end
 
@@ -607,7 +704,7 @@ struct
                val d2 = (dudy * fw) * (dudy * fw) + (dvdy * fh) * (dvdy * fh)
                val rho2 = Real.max (d1, d2)
                val lod =
-                 if rho2 <= 1.0 then 0.0
+                 if not (Real.isFinite rho2) orelse rho2 <= 1.0 then 0.0
                  else clamp (0.0, Real.fromInt (nMips - 1)) (0.5 * Math.ln rho2 * ln2Inv)
                fun sampleLvl (k, nearest) =
                  let val l = Vector.sub (mips, clampInt (0, nMips - 1, k))
@@ -697,22 +794,20 @@ struct
                       val wm = if u < nWorlds then Vector.sub (worlds, u) else Geom3d.identity4
                       val pos = Geom3d.transformPoint4 (wm, Geom3d.origin3)
                       val fwdRaw = Geom3d.transformVec4 (wm, Geom3d.vec3 (0.0, 0.0, ~1.0))
-                      val fwd =
-                        if Real.== (Geom3d.normSq3 fwdRaw, 0.0) then Geom3d.vec3 (0.0, 0.0, ~1.0)
-                        else Geom3d.normalize3 fwdRaw
+                      val fwd = safeNormalize3 (fwdRaw, Geom3d.vec3 (0.0, 0.0, ~1.0))
                     in
                       case Vector.sub (lights, li) of
                         MeshScene.LightDirectional {color, intensity, ...} =>
                           SLDirectional {
                             dirToLight = Geom3d.negVec3 fwd,
-                            color = color,
-                            intensity = Real.max (0.0, intensity)
+                            color = safeRgb color,
+                            intensity = safeNonNeg intensity
                           } :: acc
                       | MeshScene.LightPoint {color, intensity, range, ...} =>
                           SLPoint {
                             pos = pos,
-                            color = color,
-                            intensity = Real.max (0.0, intensity),
+                            color = safeRgb color,
+                            intensity = safeNonNeg intensity,
                             range = range
                           } :: acc
                       | MeshScene.LightSpot {color, intensity, range, innerConeRad, outerConeRad, ...} =>
@@ -723,8 +818,8 @@ struct
                             SLSpot {
                               pos = pos,
                               forward = fwd,
-                              color = color,
-                              intensity = Real.max (0.0, intensity),
+                              color = safeRgb color,
+                              intensity = safeNonNeg intensity,
                               range = range,
                               innerCos = Real.max (ic, oc + 1.0e~4),
                               outerCos = oc
@@ -810,49 +905,69 @@ struct
     in scale3 (Real.max (0.0, envIntensity), mix3 (ground, sky, t)) end
 
   fun rangeAttenuation (dist : real, rangeOpt : real option) : real =
-    let
-      val invDist2 = 1.0 / Real.max (1.0e~4, dist * dist)
-    in
-      case rangeOpt of
-        NONE => invDist2
-      | SOME r =>
-          if r <= 0.0 then invDist2
-          else
-            let
-              val ratio = dist / r
-              val r4 = ratio * ratio * ratio * ratio
-              val f = Real.max (0.0, Real.min (1.0, 1.0 - r4))
-            in
-              invDist2 * f * f
-            end
-    end
+    if not (Real.isFinite dist) orelse dist < 0.0 then 0.0
+    else
+      let
+        val d2 = dist * dist
+        val invDist2 = if Real.isFinite d2 then 1.0 / Real.max (1.0e~4, d2) else 0.0
+      in
+        case rangeOpt of
+          NONE => invDist2
+        | SOME r =>
+            if not (Real.isFinite r) orelse r <= 0.0 then invDist2
+            else
+              let
+                val ratio = dist / r
+                val r2 = ratio * ratio
+                val r4 = r2 * r2
+                val f = if Real.isFinite r4 then Real.max (0.0, Real.min (1.0, 1.0 - r4)) else 0.0
+              in
+                invDist2 * f * f
+              end
+      end
 
   fun lightContribution (lgt : scene_light, p : Geom3d.point3)
       : (Geom3d.vec3 * rgb * real) option =
     case lgt of
       SLDirectional {dirToLight, color, intensity} =>
-        SOME (dirToLight, scale3 (intensity, color), Real.posInf)
+        if intensity <= 0.0 orelse not (Real.isFinite intensity) then NONE
+        else SOME (dirToLight, scale3 (intensity, color), Real.posInf)
     | SLPoint {pos, color, intensity, range} =>
-        let
-          val dVec = Geom3d.diff3 (pos, p)
-          val dist = Geom3d.norm3 dVec
-          val dir = if dist <= 1.0e~12 then Geom3d.unitY else Geom3d.scale3 (1.0 / dist, dVec)
-          val att = rangeAttenuation (dist, range)
-        in
-          SOME (dir, scale3 (intensity * att, color), dist)
-        end
+        if intensity <= 0.0 orelse not (Real.isFinite intensity) then NONE
+        else
+          let
+            val dVec = Geom3d.diff3 (pos, p)
+            val dist = Geom3d.norm3 dVec
+          in
+            if not (Real.isFinite dist) then NONE
+            else
+              let
+                val dir = if dist <= 1.0e~12 then Geom3d.unitY else Geom3d.scale3 (1.0 / dist, dVec)
+                val att = rangeAttenuation (dist, range)
+              in
+                if att <= 0.0 then NONE
+                else SOME (dir, scale3 (intensity * att, color), dist)
+              end
+          end
     | SLSpot {pos, forward, color, intensity, range, innerCos, outerCos} =>
-        let
-          val dVec = Geom3d.diff3 (pos, p)
-          val dist = Geom3d.norm3 dVec
-          val dir = if dist <= 1.0e~12 then Geom3d.unitY else Geom3d.scale3 (1.0 / dist, dVec)
-          val cd = Geom3d.dot3 (Geom3d.negVec3 dir, forward)
-          val angAtt = clamp01 ((cd - outerCos) / Real.max (1.0e~4, innerCos - outerCos))
-          val att = rangeAttenuation (dist, range) * angAtt * angAtt
-        in
-          if att <= 0.0 then NONE
-          else SOME (dir, scale3 (intensity * att, color), dist)
-        end
+        if intensity <= 0.0 orelse not (Real.isFinite intensity) then NONE
+        else
+          let
+            val dVec = Geom3d.diff3 (pos, p)
+            val dist = Geom3d.norm3 dVec
+          in
+            if not (Real.isFinite dist) then NONE
+            else
+              let
+                val dir = if dist <= 1.0e~12 then Geom3d.unitY else Geom3d.scale3 (1.0 / dist, dVec)
+                val cd = Geom3d.dot3 (Geom3d.negVec3 dir, forward)
+                val angAtt = clamp01 ((cd - outerCos) / Real.max (1.0e~4, innerCos - outerCos))
+                val att = rangeAttenuation (dist, range) * angAtt * angAtt
+              in
+                if att <= 0.0 then NONE
+                else SOME (dir, scale3 (intensity * att, color), dist)
+              end
+          end
 
   fun evalBrdfLobe (mat : MeshScene.pbr_material,
                     baseColor : rgb,
@@ -865,23 +980,23 @@ struct
       val nDotL = Geom3d.dot3 (n, l)
       val nDotV = Real.max (1.0e~4, Geom3d.dot3 (n, v))
     in
-      if nDotL <= 0.0 then (0.0, 0.0, 0.0)
+      if not (Real.isFinite nDotL) orelse nDotL <= 0.0 then (0.0, 0.0, 0.0)
       else
         let
-          val h = Geom3d.normalize3 (Geom3d.addVec3 (l, v))
+          val h = safeNormalize3 (Geom3d.addVec3 (l, v), n)
           val nDotH = Real.max (0.0, Geom3d.dot3 (n, h))
           val vDotH = Real.max (0.0, Geom3d.dot3 (v, h))
           val alphaR = Real.max (1.0e~4, roughness * roughness)
-          val ior = Real.max (1.0, #ior mat)
+          val ior = safeIor (#ior mat)
           val f0DielectricScalar =
             let val t = (ior - 1.0) / (ior + 1.0)
             in t * t end
           val specFactor = clamp01 (#specularFactor mat)
           val (sr, sg, sb) = #specularColorFactor mat
           val dielectricF0 = (
-            clamp01 (f0DielectricScalar * specFactor * sr),
-            clamp01 (f0DielectricScalar * specFactor * sg),
-            clamp01 (f0DielectricScalar * specFactor * sb)
+            clamp01 (f0DielectricScalar * specFactor * clamp01 sr),
+            clamp01 (f0DielectricScalar * specFactor * clamp01 sg),
+            clamp01 (f0DielectricScalar * specFactor * clamp01 sb)
           )
           val f0 = mix3 (dielectricF0, baseColor, metallic)
           val f90 = mix (specFactor, 1.0, metallic)
@@ -906,7 +1021,8 @@ struct
               in
                 add3c (scale3 (1.0 - fCc, baseLobe), (ccSpec, ccSpec, ccSpec))
               end
-          val sheenCol = #sheenColorFactor mat
+          val (shr, shg, shb) = #sheenColorFactor mat
+          val sheenCol = (clamp01 shr, clamp01 shg, clamp01 shb)
           val sheenMax = max3 sheenCol
         in
           if sheenMax <= 0.0 then afterClearcoat
@@ -915,7 +1031,7 @@ struct
               val shR = clamp01 (#sheenRoughnessFactor mat)
               val dSh = dCharlie (shR, nDotH)
               val vSh = vNeubelt (nDotL, nDotV)
-              val shScale = 1.0 - sheenMax * Real.max (sheenAlbedoScale (nDotV, shR), sheenAlbedoScale (nDotL, shR))
+              val shScale = clamp01 (1.0 - sheenMax * Real.max (sheenAlbedoScale (nDotV, shR), sheenAlbedoScale (nDotL, shR)))
               val shLobe = scale3 (dSh * vSh * nDotL, sheenCol)
             in
               add3c (scale3 (shScale, afterClearcoat), shLobe)
@@ -936,16 +1052,16 @@ struct
                    includeSpec : bool) : rgb =
     let
       val nDotV = Real.max (1.0e~4, Geom3d.dot3 (n, v))
-      val ior = Real.max (1.0, #ior mat)
+      val ior = safeIor (#ior mat)
       val f0DielectricScalar =
         let val t = (ior - 1.0) / (ior + 1.0)
         in t * t end
       val specFactor = clamp01 (#specularFactor mat)
       val (sr, sg, sb) = #specularColorFactor mat
       val dielectricF0 = (
-        clamp01 (f0DielectricScalar * specFactor * sr),
-        clamp01 (f0DielectricScalar * specFactor * sg),
-        clamp01 (f0DielectricScalar * specFactor * sb)
+        clamp01 (f0DielectricScalar * specFactor * clamp01 sr),
+        clamp01 (f0DielectricScalar * specFactor * clamp01 sg),
+        clamp01 (f0DielectricScalar * specFactor * clamp01 sb)
       )
       val f0 = mix3 (dielectricF0, baseColor, metallic)
       val f90 = mix (specFactor, 1.0, metallic)
@@ -959,10 +1075,10 @@ struct
       val irr = evalEnvDiffuseIrr (sky, ground, envIntensity, n)
       val kd = (1.0 - #1 fEnv, 1.0 - #2 fEnv, 1.0 - #3 fEnv)
       val iblDiff = scale3 (ao, mul3 (mul3 (kd, cDiff), irr))
-      val refl = Geom3d.normalize3 (vreflect (Geom3d.negVec3 v, n))
-      val specDir = Geom3d.normalize3 (Geom3d.addVec3 (
+      val refl = safeNormalize3 (vreflect (Geom3d.negVec3 v, n), n)
+      val specDir = safeNormalize3 (Geom3d.addVec3 (
         Geom3d.scale3 (1.0 - roughness * roughness, refl),
-        Geom3d.scale3 (roughness * roughness, n)))
+        Geom3d.scale3 (roughness * roughness, n)), n)
       val envSpec = evalEnvDir (sky, ground, envIntensity, specDir)
       val iblSpec =
         if includeSpec then scale3 (ao, mul3 (fEnv, envSpec))
@@ -976,15 +1092,16 @@ struct
             val ccR = clamp01 (#clearcoatRoughnessFactor mat)
             val (ccS, ccB) = envBrdfApprox (nDotV, ccR)
             val fCc = clamp01 (cf * (0.04 * ccS + ccB))
-            val ccDir = Geom3d.normalize3 (Geom3d.addVec3 (
+            val ccDir = safeNormalize3 (Geom3d.addVec3 (
               Geom3d.scale3 (1.0 - ccR * ccR, refl),
-              Geom3d.scale3 (ccR * ccR, n)))
+              Geom3d.scale3 (ccR * ccR, n)), n)
             val ccEnv = evalEnvDir (sky, ground, envIntensity, ccDir)
             val ccSpec = if includeSpec then scale3 (fCc * ao, ccEnv) else (0.0, 0.0, 0.0)
           in
             add3c (scale3 (1.0 - fCc, iblBase), ccSpec)
           end
-      val sheenCol = #sheenColorFactor mat
+      val (shr, shg, shb) = #sheenColorFactor mat
+      val sheenCol = (clamp01 shr, clamp01 shg, clamp01 shb)
       val sheenMax = max3 sheenCol
     in
       if sheenMax <= 0.0 then afterClearcoat
@@ -1043,19 +1160,19 @@ struct
             (case sampleTexture (images, cache, texturesOpt, samplersOpt, ti, uv0, uv1, duvDx, duvDy, false) of
                NONE => 1.0
              | SOME (r, _, _, _) => clamp01 (1.0 + clamp01 (#scale ti) * (r - 1.0)))
-      val (efR, efG, efB) = #emissiveFactor mat
+      val (efR, efG, efB) = safeRgb (#emissiveFactor mat)
       val (etR, etG, etB) =
         case #emissiveTexture mat of
           NONE => (1.0, 1.0, 1.0)
         | SOME ti =>
             (case sampleTexture (images, cache, texturesOpt, samplersOpt, ti, uv0, uv1, duvDx, duvDy, true) of
                NONE => (1.0, 1.0, 1.0)
-             | SOME (r, g, b, _) => (r, g, b))
-      val es = Real.max (0.0, #emissiveStrength mat)
+             | SOME (r, g, b, _) => safeRgb (r, g, b))
+      val es = safeNonNeg (#emissiveStrength mat)
       val emissive = (
-        Real.max (0.0, efR * etR * es),
-        Real.max (0.0, efG * etG * es),
-        Real.max (0.0, efB * etB * es)
+        safeNonNeg (efR * etR * es),
+        safeNonNeg (efG * etG * es),
+        safeNonNeg (efB * etB * es)
       )
     in
       {
@@ -1087,18 +1204,19 @@ struct
            NONE => nBase
          | SOME (r, g, b, _) =>
              let
-               val sc = #scale ti
+               val sc = if Real.isFinite (#scale ti) then #scale ti else 1.0
                val tx = (2.0 * r - 1.0) * sc
                val ty = (2.0 * g - 1.0) * sc
                val tz = 2.0 * b - 1.0
-               val tn = Geom3d.normalize3 (Geom3d.vec3 (tx, ty, tz))
+               val tn = safeNormalize3 (Geom3d.vec3 (tx, ty, tz), Geom3d.vec3 (0.0, 0.0, 1.0))
                val (tVec, bVec) =
                  case tanOpt of
                    SOME (tRaw, sign) =>
                      let
                        val ortho = Geom3d.subVec3 (tRaw, Geom3d.scale3 (Geom3d.dot3 (nBase, tRaw), nBase))
+                       val oNs = Geom3d.normSq3 ortho
                      in
-                       if Geom3d.normSq3 ortho > 1.0e~18 then
+                       if Real.isFinite oNs andalso oNs > 1.0e~18 then
                          let
                            val tUnit = Geom3d.normalize3 ortho
                            val bUnit = Geom3d.scale3 (if sign < 0.0 then ~1.0 else 1.0,
@@ -1121,8 +1239,7 @@ struct
                    Geom3d.scale3 (#dy tn, bVec),
                    Geom3d.scale3 (#dz tn, nBase)))
              in
-               if Geom3d.normSq3 nw <= 1.0e~18 then nBase
-               else Geom3d.normalize3 nw
+               safeNormalize3 (nw, nBase)
              end)
 
   (* ---- Screen-space cotangent tangent basis fallback ---- *)
@@ -1395,7 +1512,7 @@ struct
                       texturesOpt : MeshScene.texture_slot vector option,
                       samplersOpt : MeshScene.sampler vector option) : Image.t =
     let
-      val () = validateRasterConfig cfg
+      val (viewMat, vpMat) = validateRasterConfig cfg
       val width = #width cfg
       val height = #height cfg
       val fW = Real.fromInt width
@@ -1407,8 +1524,6 @@ struct
       val colorBuf = RealArray.array (4 * totalSamples, 0.0)
       val texCache = makeImageCache images
       val cam = #camera cfg
-      val viewMat = Geom3d.viewMatrix cam
-      val vpMat = Geom3d.viewProjMatrix cam
       val (camNear, camFar) = cameraNearFar cam
       val invDepthSpan = 1.0 / Real.max (1.0e~6, camFar - camNear)
       val sky = let val (r, g, b, _) = colorToLinearRgb (#skyColor cfg) in (r, g, b) end
@@ -1506,6 +1621,15 @@ struct
 
               val verts = Vector.tabulate (nV, makeVert)
 
+              fun isFiniteRastVert (rv : rast_vert) : bool =
+                let val (cx, cy, cz, cw) = #clip rv
+                in
+                  Real.isFinite cx andalso Real.isFinite cy
+                  andalso Real.isFinite cz andalso Real.isFinite cw
+                  andalso isFinitePt3 (#worldPos rv)
+                  andalso Real.isFinite (#eyeZ rv)
+                end
+
               fun loopT (t, opq, bld) =
                 if t >= nT then (opq, bld)
                 else
@@ -1516,20 +1640,27 @@ struct
                     val v0 = Vector.sub (verts, i0)
                     val v1 = Vector.sub (verts, i1)
                     val v2 = Vector.sub (verts, i2)
-                    val matId =
-                      case matIdsOpt of
-                        NONE => 0
-                      | SOME mids => Vector.sub (mids, t)
-                    val mat =
-                      if matId >= 0 andalso matId < nMats then Vector.sub (mats, matId)
-                      else if nMats > 0 then Vector.sub (mats, 0)
-                      else MeshScene.defaultMaterial
-                    val avgZ = (#eyeZ v0 + #eyeZ v1 + #eyeZ v2) / 3.0
-                    val item : tri_item = {v0 = v0, v1 = v1, v2 = v2, mat = mat, sortDepth = avgZ}
                   in
-                    case #alphaMode mat of
-                      MeshScene.AlphaBlend => loopT (t + 1, opq, item :: bld)
-                    | _ => loopT (t + 1, item :: opq, bld)
+                    if not (isFiniteRastVert v0 andalso isFiniteRastVert v1 andalso isFiniteRastVert v2) then
+                      loopT (t + 1, opq, bld)
+                    else
+                      let
+                        val matId =
+                          case matIdsOpt of
+                            NONE => 0
+                          | SOME mids => Vector.sub (mids, t)
+                        val mat =
+                          if matId >= 0 andalso matId < nMats then Vector.sub (mats, matId)
+                          else if nMats > 0 then Vector.sub (mats, 0)
+                          else MeshScene.defaultMaterial
+                        val avgZ = (#eyeZ v0 + #eyeZ v1 + #eyeZ v2) / 3.0
+                        val sortZ = if Real.isFinite avgZ then avgZ else 0.0
+                        val item : tri_item = {v0 = v0, v1 = v1, v2 = v2, mat = mat, sortDepth = sortZ}
+                      in
+                        case #alphaMode mat of
+                          MeshScene.AlphaBlend => loopT (t + 1, opq, item :: bld)
+                        | _ => loopT (t + 1, item :: opq, bld)
+                      end
                   end
             in
               loopT (0, opaqueAcc, blendAcc)
@@ -1565,7 +1696,11 @@ struct
               (* In top-down screen space, CCW front-facing triangles have det2D < 0. *)
               val det2D = (sxb - sxa) * (syc - sya) - (syb - sya) * (sxc - sxa)
             in
-              if Real.abs det2D <= 1.0e~12 then ()
+              if not (Real.isFinite sxa andalso Real.isFinite sya
+                      andalso Real.isFinite sxb andalso Real.isFinite syb
+                      andalso Real.isFinite sxc andalso Real.isFinite syc
+                      andalso Real.isFinite det2D)
+                 orelse Real.abs det2D <= 1.0e~12 then ()
               else
                 let
                   val frontFace = det2D < 0.0
@@ -1573,10 +1708,14 @@ struct
                   if #backfaceCull cfg andalso not (#doubleSided mat) andalso not frontFace then ()
                   else
                     let
-                      val minX = clampInt (0, width - 1, Real.floor (Real.min (sxa, Real.min (sxb, sxc))))
-                      val maxX = clampInt (0, width - 1, Real.ceil (Real.max (sxa, Real.max (sxb, sxc))) - 1)
-                      val minY = clampInt (0, height - 1, Real.floor (Real.min (sya, Real.min (syb, syc))))
-                      val maxY = clampInt (0, height - 1, Real.ceil (Real.max (sya, Real.max (syb, syc))) - 1)
+                      val rawMinX = clamp (~1.0, fW + 1.0) (Real.min (sxa, Real.min (sxb, sxc)))
+                      val rawMaxX = clamp (~1.0, fW + 1.0) (Real.max (sxa, Real.max (sxb, sxc)))
+                      val rawMinY = clamp (~1.0, fH + 1.0) (Real.min (sya, Real.min (syb, syc)))
+                      val rawMaxY = clamp (~1.0, fH + 1.0) (Real.max (sya, Real.max (syb, syc)))
+                      val minX = clampInt (0, width - 1, Real.floor rawMinX)
+                      val maxX = clampInt (0, width - 1, Real.ceil rawMaxX - 1)
+                      val minY = clampInt (0, height - 1, Real.floor rawMinY)
+                      val maxY = clampInt (0, height - 1, Real.ceil rawMaxY - 1)
                     in
                       if minX > maxX orelse minY > maxY then ()
                       else
@@ -1621,7 +1760,8 @@ struct
                               val l2 = e2 * invArea
                               val ndcZ = l0 * ndcZa + l1 * ndcZb + l2 * ndcZc
                             in
-                              if ndcZ < ~1.0 - 1.0e~6 orelse ndcZ > 1.0 + 1.0e~6 then ()
+                              if not (Real.isFinite ndcZ)
+                                 orelse ndcZ < ~1.0 - 1.0e~6 orelse ndcZ > 1.0 + 1.0e~6 then ()
                               else if ndcZ >= RealArray.sub (depthBuf, sIdx) then ()
                               else
                                 let
@@ -1669,14 +1809,11 @@ struct
                                   if alpha < 0.0 orelse (isBlend andalso alpha <= 0.0) then ()
                                   else
                                     let
-                                      val nInterp = Geom3d.normalize3 (Geom3d.vec3 (
+                                      val nBase = safeNormalize3 (Geom3d.vec3 (
                                         nFlip * (w0 * #dx (#normal a) + w1 * #dx (#normal b) + w2 * #dx (#normal c)),
                                         nFlip * (w0 * #dy (#normal a) + w1 * #dy (#normal b) + w2 * #dy (#normal c)),
                                         nFlip * (w0 * #dz (#normal a) + w1 * #dz (#normal b) + w2 * #dz (#normal c))
-                                      ))
-                                      val nBase =
-                                        if Geom3d.normSq3 nInterp <= 1.0e~18 then Geom3d.unitY
-                                        else nInterp
+                                      ), Geom3d.unitY)
                                       val tanOpt =
                                         case (#tangent a, #tangent b, #tangent c) of
                                           (SOME (ta, sgn), SOME (tb, _), SOME (tc, _)) =>
@@ -1685,8 +1822,9 @@ struct
                                                 w0 * #dx ta + w1 * #dx tb + w2 * #dx tc,
                                                 w0 * #dy ta + w1 * #dy tb + w2 * #dy tc,
                                                 w0 * #dz ta + w1 * #dz tb + w2 * #dz tc)
+                                              val tNs = Geom3d.normSq3 tv
                                             in
-                                              if Geom3d.normSq3 tv <= 1.0e~18 then NONE
+                                              if not (Real.isFinite tNs) orelse tNs <= 1.0e~18 then NONE
                                               else SOME (Geom3d.normalize3 tv, sgn * nFlip)
                                             end
                                         | _ => NONE
@@ -1698,8 +1836,8 @@ struct
                                         images, texCache, texturesOpt, samplersOpt)
                                       val vDir =
                                         case #projection cam of
-                                          Geom3d.Perspective _ => Geom3d.normalize3 (Geom3d.diff3 (eyePos, worldP))
-                                        | _ => Geom3d.normalize3 (Geom3d.diff3 (eyePos, #target cam))
+                                          Geom3d.Perspective _ => safeNormalize3 (Geom3d.diff3 (eyePos, worldP), Geom3d.unitZ)
+                                        | _ => safeNormalize3 (Geom3d.diff3 (eyePos, #target cam), Geom3d.unitZ)
                                       val (outR, outG, outB) =
                                         case #mode cfg of
                                           RenderNormals =>
@@ -1708,22 +1846,24 @@ struct
                                              0.5 * #dz nShading + 0.5)
                                         | RenderUvChecker =>
                                             let
-                                              val iu = Real.floor (u0 * 16.0)
-                                              val iv = Real.floor (v0' * 16.0)
-                                              val odd = Int.mod (iu + iv, 2) = 1
-                                              val uTint = clamp01 (u0 - Real.fromInt (Real.floor u0))
-                                              val vTint = clamp01 (v0' - Real.fromInt (Real.floor v0'))
+                                              val uS = if Real.isFinite u0 then u0 * 16.0 else 0.0
+                                              val vS = if Real.isFinite v0' then v0' * 16.0 else 0.0
+                                              val uOdd = Real.isFinite uS andalso (uS - 2.0 * Real.realFloor (0.5 * uS)) >= 1.0
+                                              val vOdd = Real.isFinite vS andalso (vS - 2.0 * Real.realFloor (0.5 * vS)) >= 1.0
+                                              val odd = (uOdd <> vOdd)
+                                              val uTint = if Real.isFinite u0 then clamp01 (u0 - Real.realFloor u0) else 0.0
+                                              val vTint = if Real.isFinite v0' then clamp01 (v0' - Real.realFloor v0') else 0.0
                                             in
                                               if odd then (0.18 + 0.25 * uTint, 0.20 + 0.25 * vTint, 0.26)
                                               else (0.78 + 0.20 * uTint, 0.78 + 0.20 * vTint, 0.76)
                                             end
                                         | RenderMatCap =>
                                             let
-                                              val nView = Geom3d.normalize3 (Geom3d.transformVec4 (viewMat, nShading))
+                                              val nView = safeNormalize3 (Geom3d.transformVec4 (viewMat, nShading), Geom3d.unitZ)
                                               val nx = #dx nView
                                               val ny = #dy nView
                                               val spec = Math.pow (Real.max (0.0, Geom3d.dot3 (nView, Geom3d.normalize3 (Geom3d.vec3 (0.35, 0.55, 0.75)))), 28.0)
-                                              val rim = Math.pow (1.0 - Real.max (0.0, #dz nView), 2.5)
+                                              val rim = Math.pow (Real.max (0.0, 1.0 - Real.max (0.0, #dz nView)), 2.5)
                                               val baseL = 0.22 + 0.55 * clamp01 (0.5 * ny + 0.5) + 0.12 * nx
                                             in
                                               (clamp01 (0.85 * baseL + 0.65 * spec + 0.18 * rim),
@@ -2100,8 +2240,8 @@ struct
                         val mat = hitMaterial (#mats inst, m, #triIndex bh)
                         val gnRaw = Geom3d.transformVec4 (#normalMat inst, #geometricNormal bh)
                         val snRaw = Geom3d.transformVec4 (#normalMat inst, #shadingNormal bh)
-                        val gn = if Geom3d.normSq3 gnRaw <= 1.0e~20 then Geom3d.unitY else Geom3d.normalize3 gnRaw
-                        val sn = if Geom3d.normSq3 snRaw <= 1.0e~20 then gn else Geom3d.normalize3 snRaw
+                        val gn = safeNormalize3 (gnRaw, Geom3d.unitY)
+                        val sn = safeNormalize3 (snRaw, gn)
                         val wp = Geom3d.add3 (#origin ray, Geom3d.scale3 (t, #dir ray))
                         val ff = Geom3d.dot3 (#dir ray, gn) < 0.0
                         val h : rt_hit = {
@@ -2178,18 +2318,16 @@ struct
                              texturesOpt : MeshScene.texture_slot vector option,
                              samplersOpt : MeshScene.sampler vector option) : Image.t =
     let
-      val () = validateRaytraceConfig cfg
+      val (_, vpMat) = validateRaytraceConfig cfg
       val width = #width cfg
       val height = #height cfg
       val fW = Real.fromInt width
       val fH = Real.fromInt height
       val spp = #samplesPerPixel cfg
-      val maxBounces = #maxBounces cfg
+      val maxBounces = Int.min (#maxBounces cfg, 64)
       val aoSamples = #aoSamples cfg
       val aoRadius = Real.max (0.0, #aoRadius cfg)
       val shadowRadius = Real.max (0.0, #softShadowRadius cfg)
-      val cam = #camera cfg
-      val vpMat = Geom3d.viewProjMatrix cam
       val invVpOpt = Geom3d.invert4 vpMat
       val sky = let val (r, g, b, _) = colorToLinearRgb (#skyColor cfg) in (r, g, b) end
       val ground = let val (r, g, b, _) = colorToLinearRgb (#groundColor cfg) in (r, g, b) end
@@ -2261,7 +2399,15 @@ struct
                       let val (er, eg, eb) = evalEnvDir (sky, ground, envI, #dir ray)
                       in ((er, eg, eb, 1.0), true, rng) end
                   else
-                    traceRay ({origin = #worldPoint hit, dir = #dir ray}, bounce, rng, depthTrans + 1)
+                    let
+                      val wp = #worldPoint hit
+                      val stepBias =
+                        Real.max (1.0e~5,
+                          1.0e~7 * Real.max (Real.abs (#x wp), Real.max (Real.abs (#y wp), Real.abs (#z wp))))
+                      val nextOrig = Geom3d.add3 (wp, Geom3d.scale3 (stepBias, #dir ray))
+                    in
+                      traceRay ({origin = nextOrig, dir = #dir ray}, bounce, rng, depthTrans + 1)
+                    end
               | SOME alpha =>
                   let
                     val wp = #worldPoint hit
@@ -2275,7 +2421,10 @@ struct
                     val n = if Geom3d.dot3 (n, gn) < 0.0 then snBase else n
                     val vDir = Geom3d.negVec3 (#dir ray)
                     val (tAxis, bAxis) = buildBasis n
-                    val epsOrig = Geom3d.add3 (wp, Geom3d.scale3 (1.0e~4, gn))
+                    val rayBias =
+                      Real.max (1.0e~4,
+                        1.0e~7 * Real.max (Real.abs (#x wp), Real.max (Real.abs (#y wp), Real.abs (#z wp))))
+                    val epsOrig = Geom3d.add3 (wp, Geom3d.scale3 (rayBias, gn))
                     val (radHit, rng1) =
                       if #unlit mat then (#baseColor matVals, rng)
                       else
@@ -2388,16 +2537,16 @@ struct
                                   else
                                     let
                                       val vDotH = Real.max (0.0, Geom3d.dot3 (vDir, hWorld))
-                                      val ior = Real.max (1.0, #ior mat)
+                                      val ior = safeIor (#ior mat)
                                       val f0DielectricScalar =
                                         let val t = (ior - 1.0) / (ior + 1.0)
                                         in t * t end
                                       val specFactor = clamp01 (#specularFactor mat)
                                       val (sr, sg, sb) = #specularColorFactor mat
                                       val dielectricF0 = (
-                                        clamp01 (f0DielectricScalar * specFactor * sr),
-                                        clamp01 (f0DielectricScalar * specFactor * sg),
-                                        clamp01 (f0DielectricScalar * specFactor * sb)
+                                        clamp01 (f0DielectricScalar * specFactor * clamp01 sr),
+                                        clamp01 (f0DielectricScalar * specFactor * clamp01 sg),
+                                        clamp01 (f0DielectricScalar * specFactor * clamp01 sb)
                                       )
                                       val f0 = mix3 (dielectricF0, #baseColor matVals, #metallic matVals)
                                       val f90 = mix (specFactor, 1.0, #metallic matVals)
@@ -2440,7 +2589,8 @@ struct
                                     in
                                       add3c (scale3 (1.0 - fCc, iblBase), ccSpec)
                                     end
-                                val sheenCol = #sheenColorFactor mat
+                                val (shr, shg, shb) = #sheenColorFactor mat
+                                val sheenCol = (clamp01 shr, clamp01 shg, clamp01 shb)
                                 val sheenMax = max3 sheenCol
                                 val totalIbl =
                                   if sheenMax <= 0.0 then afterClearcoat
@@ -2464,8 +2614,9 @@ struct
                       ((#1 radHit, #2 radHit, #3 radHit, 1.0), true, rng1)
                     else
                       let
+                        val nextOrig = Geom3d.add3 (wp, Geom3d.scale3 (rayBias, #dir ray))
                         val ((br, bg, bb, ba), hitBehind, rng2) =
-                          traceRay ({origin = wp, dir = #dir ray}, bounce, rng1, depthTrans + 1)
+                          traceRay ({origin = nextOrig, dir = #dir ray}, bounce, rng1, depthTrans + 1)
                         val oma = 1.0 - alpha
                         val outA = alpha + ba * oma
                         val pr = #1 radHit * alpha + br * ba * oma
@@ -2749,7 +2900,7 @@ struct
                          images : Image.t option vector
                        }) : Image.t list =
     let
-      val () = validateRasterConfig baseConfig
+      val _ = validateRasterConfig baseConfig
       val () =
         if frames < 0 then
           MeshError.fail (MeshError.InvalidAttribute, "RENDER_FRAMES",
@@ -2800,7 +2951,7 @@ struct
                          images : Image.t option vector
                        }) : Image.t list =
     let
-      val () = validateRasterConfig baseConfig
+      val _ = validateRasterConfig baseConfig
       val () =
         if frames < 0 then
           MeshError.fail (MeshError.InvalidAttribute, "RENDER_FRAMES",

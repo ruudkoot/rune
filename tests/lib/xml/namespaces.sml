@@ -59,6 +59,9 @@ struct
   fun testXmlIdAndNorm () =
     let
       val d = Xml.parse "<a xml:id=\"  my_id  \"/>"
+      val dAttlist = Xml.parse "<!DOCTYPE a [<!ATTLIST a other CDATA \"x\">]><a xml:id=\"  id2  \"/>"
+      val vcfg = XmlConfig.withValidation XmlConfig.Validating XmlConfig.default
+      val dValidId = Xml.parseWith vcfg "<!DOCTYPE a [<!ELEMENT a EMPTY><!ATTLIST a xml:id ID #IMPLIED>]><a xml:id=\"ok1\"/>"
       val cfgNorm = XmlConfig.withCheckNormalization true XmlConfig.default
       val _ = Xml.parseWith cfgNorm "<?xml version=\"1.1\"?><a x=\"\195\169\">\195\169</a>"
     in
@@ -66,6 +69,14 @@ struct
         case #attributes (#root d) of
           [a] => #value a = "my_id" andalso #attrType a = XmlDtd.Id
         | _ => false);
+      check ("xml:id normalized when element has ATTLIST",
+        Xml.attrValQ (#root dAttlist, {uri = SOME XmlName.xmlNamespace, localName = "id"}) = SOME "id2");
+      check ("xml:id valid in Validating mode without double registration",
+        Xml.attrValQ (#root dValidId, {uri = SOME XmlName.xmlNamespace, localName = "id"}) = SOME "ok1");
+      expectCat ("xml:id declared CDATA in DTD rejected", XmlPos.Validity,
+        fn () => Xml.parse "<!DOCTYPE a [<!ATTLIST a xml:id CDATA #IMPLIED>]><a xml:id=\"x1\"/>");
+      expectCat ("duplicate xml:id with ATTLIST", XmlPos.Validity,
+        fn () => Xml.parse "<!DOCTYPE a [<!ATTLIST b other CDATA \"x\">]><a><b xml:id=\"dup\"/><b xml:id=\"dup\"/></a>");
       expectCat ("duplicate xml:id", XmlPos.Validity,
         fn () => Xml.parse "<a><b xml:id=\"dup\"/><c xml:id=\"dup\"/></a>");
       expectCat ("non-NCName xml:id", XmlPos.Validity,

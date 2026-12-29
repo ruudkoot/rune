@@ -180,11 +180,103 @@ struct
         Vector.length (#panels2d cfB2) = 1 andalso Vector.length (#panels3d cfB3) = 1)
     end
 
+  fun testDoSCapsAndHardening () =
+    let
+      val book = FontBook.default ()
+
+      (* 1. Huge contour2d (filled=true, 40 levels) and inequality2d grids stay well inside 16 MiB *)
+      val cfHugeContour = Plot.compile book (Plot.single (Plot.withSizePt (140.0, 110.0) (
+        Plot.plot2d [
+          Plot.contour2d ({
+            xRange = (~2.0, 2.0), yRange = (~2.0, 2.0),
+            grid = (5000, 5000), levels = 40, filled = true, showLabels = false
+          }, fn (x, y) => x * x + y * y)
+        ])))
+      val cfHugeIneq = Plot.compile book (Plot.single (Plot.withSizePt (140.0, 110.0) (
+        Plot.plot2d [
+          Plot.inequality2d ({
+            xRange = (~2.0, 2.0), yRange = (~2.0, 2.0),
+            grid = (5000, 5000)
+          }, fn (x, y) => x * x + y * y <= 1.0)
+        ])))
+
+      (* 2. 200 blowup ODE initials share a bounded total step budget *)
+      val blowupOpts : Ode.options = {
+        method = Ode.DormandPrince45,
+        rtol = 1.0e~6, atol = 1.0e~9, minStep = 1.0e~12,
+        maxStep = NONE, initialStep = NONE, maxSteps = 50000000
+      }
+      val manyInits = List.tabulate (200, fn i =>
+        let val s = 0.5 + 0.01 * Real.fromInt i in (s, s) end)
+      val cfManyOde = Plot.compile book (Plot.single (Plot.withSizePt (140.0, 110.0) (
+        Plot.plot2d [
+          Plot.odePhase2d ({
+            xRange = (~2.0, 2.0), yRange = (~2.0, 2.0),
+            initials = manyInits,
+            tSpan = (0.0, 5.0),
+            odeOptions = blowupOpts
+          }, fn (x, y) => (x * x + 1.0, y * y + 1.0))
+        ])))
+
+      (* 3. FD outlier bomb + 2000 categories + 150 labeled series capped cleanly *)
+      val outlierBomb = Vector.tabulate (100, fn i =>
+        if i = 99 then 1.0e10 else if i >= 50 then 1.0e~6 else 0.0)
+      val cfFdBomb = Plot.compile book (Plot.single (Plot.plot2d [
+        Plot.histogram {bins = Stats.FreedmanDiaconis, density = false} outlierBomb
+      ]))
+      val manyBars = List.tabulate (2000, fn i => ("cat-" ^ Int.toString i, Real.fromInt (i mod 20 + 1)))
+      val cfManyBars = Plot.compile book (Plot.single (Plot.plot2d [Plot.bar manyBars]))
+      val manySeries = List.tabulate (150, fn i =>
+        Plot.withLabel ("S" ^ Int.toString i) (
+          Plot.scatter (Vector.fromList [(Real.fromInt i, Real.fromInt (i mod 10))])))
+      val cfManyLeg = Plot.compile book (Plot.single (Plot.plot2d manySeries))
+      val legCount = Vector.foldl (fn ((_, Plot.HitLegendItem _), k) => k + 1 | (_, k) => k) 0 (#hits cfManyLeg)
+
+      (* 4. 3D invalid sizePt must raise RasterLimitError; huge BSP limit & bad styles stay safe *)
+      val badSize3d = Plot.single3d (Plot.withSizePt3d (~20.0, nan) (Plot.plot3d []))
+      val cfBspCap = Plot.compile book (Plot.single3d (
+        Plot.withSizePt3d (120.0, 100.0) (
+          Plot.withHsr3d (Draw3d.BspExactVector {maxBspFragments = 999999999}) (
+            Plot.plot3d [
+              Plot.surface3d ({
+                xRange = (~1.0, 1.0), yRange = (~1.0, 1.0),
+                grid = (4, 4), wireframe = false, floorContours = false
+              }, fn (x, y) => x * y)
+            ]))))
+
+      val giantTitle = String.concat (List.tabulate (1000, fn _ => "0123456789abcdefghij"))
+      val figBadStyle = Plot.single (
+        Plot.withSizePt (140.0, 100.0) (
+          Plot.withTitle giantTitle (
+            Plot.plot2d [
+              Plot.withLineWidth posInf (
+                Plot.withDash [0.0, nan, ~5.0] (
+                  Plot.line (Vector.fromList [(0.0, 0.0), (1.0, 1.0), (2.0, 0.5)])))
+            ])))
+      val imgBadStyle = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figBadStyle
+    in
+      check ("5000x5000 filled contour2d (40 levels) and inequality2d compile cleanly within 16 MiB",
+        Vector.length (#panels2d cfHugeContour) = 1
+        andalso Vector.length (#panels2d cfHugeIneq) = 1);
+      check ("200 blowup ODE initials terminate within shared step budget",
+        Vector.length (#panels2d cfManyOde) = 1);
+      check ("FD outlier bomb, 2000-category bar, and 150-series legend cap cleanly",
+        Vector.length (#panels2d cfFdBomb) = 1
+        andalso Vector.length (#hits cfManyBars) <= 512
+        andalso legCount <= 64);
+      check ("Invalid 3D plot size raises RasterLimitError",
+        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0, supersample = 1}) badSize3d));
+      check ("Huge BSP fragment limit, bad lineWidth/dash, and 20KB title stay bounded and render",
+        Vector.length (#panels3d cfBspCap) = 1
+        andalso Image.width imgBadStyle = 140 andalso Image.height imgBadStyle = 100)
+    end
+
   val tests =
     Test.describe "plot/security"
       [Test.it "nan-inf-and-zero-range-data" testNanInfAndZeroRangeData,
        Test.it "canvas-size-and-resource-caps" testCanvasSizeAndResourceCaps,
-       Test.it "pathological-latex-and-blowup-odes" testPathologicalLatexAndBlowupOdes]
+       Test.it "pathological-latex-and-blowup-odes" testPathologicalLatexAndBlowupOdes,
+       Test.it "dos-caps-and-hardening" testDoSCapsAndHardening]
 end
 
 structure PlotSecurityTestsMain =

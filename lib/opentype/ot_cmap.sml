@@ -1,4 +1,4 @@
-(* Internal OpenType cmap parser (formats 0, 4, 6, 12, 14) and writer (formats 4 & 12). *)
+(* Internal OpenType cmap parser (formats 0, 4, 6, 12, 13, 14) and writer (formats 4 & 12). *)
 structure OtCmap =
 struct
   structure B = OtBin
@@ -23,19 +23,28 @@ struct
     | Fmt4 of {bytes : Word8Vector.vector, subEnd : int, segs : fmt4_seg vector}
     | Fmt6 of {firstCode : int, gids : int vector}
     | Fmt12 of fmt12_group vector
+    | Fmt13 of fmt12_group vector
 
   type uvs_record = {
     varSelector : int,
-    defaults : (int * int) vector,
-    nonDefaults : (int * int) vector
+    defOff : int,
+    defCount : int,
+    nonDefOff : int,
+    nonDefCount : int
+  }
+
+  type uvs_table = {
+    bytes : Word8Vector.vector,
+    recs : uvs_record vector
   }
 
   type parsed_cmap = {
     base : base_map,
-    uvs : uvs_record vector
+    uvs : uvs_table
   }
 
-  val empty : parsed_cmap = {base = NoMap, uvs = Vector.fromList []}
+  val emptyUvs : uvs_table = {bytes = Word8Vector.fromList [], recs = Vector.fromList []}
+  val empty : parsed_cmap = {base = NoMap, uvs = emptyUvs}
 
   fun mod65536 (x : int) : int =
     Word.toInt (Word.andb (Word.fromInt x, 0wxFFFF))
@@ -55,7 +64,7 @@ struct
       val () = B.checkRange (v, subOff, 14)
       val subLen = B.u16 (v, subOff + 2)
       val totalLen = Word8Vector.length v
-      val subEnd = Int.min (subOff + subLen, totalLen)
+      val subEnd = if subLen > totalLen - subOff then totalLen else subOff + subLen
       val segCountX2 = B.u16 (v, subOff + 6)
       val segCount = segCountX2 div 2
       val need = 16 + 8 * segCount
@@ -68,7 +77,7 @@ struct
       val startCodeOff = endCodeOff + 2 * segCount + 2
       val idDeltaOff = startCodeOff + 2 * segCount
       val idRangeOff = idDeltaOff + 2 * segCount
-      val segs = Vector.tabulate (segCount, fn i =>
+      val rawSegs = Vector.tabulate (segCount, fn i =>
         {
           startCode = B.u16 (v, startCodeOff + 2 * i),
           endCode = B.u16 (v, endCodeOff + 2 * i),
@@ -76,6 +85,15 @@ struct
           idRangeOffset = B.u16 (v, idRangeOff + 2 * i),
           rangeOffPos = idRangeOff + 2 * i
         })
+      fun isSorted i =
+        i + 1 >= segCount
+        orelse (#endCode (Vector.sub (rawSegs, i)) <= #endCode (Vector.sub (rawSegs, i + 1))
+                andalso isSorted (i + 1))
+      val segs =
+        if isSorted 0 then rawSegs
+        else
+          Vector.fromList (B.sortBy (fn (a, b) => Int.compare (#endCode a, #endCode b))
+                                    (List.tabulate (segCount, fn i => Vector.sub (rawSegs, i))))
     in
       Fmt4 {bytes = v, subEnd = subEnd, segs = segs}
     end
@@ -91,13 +109,18 @@ struct
       Fmt6 {firstCode = firstCode, gids = gids}
     end
 
-  fun parseFmt12 (v : Word8Vector.vector, subOff : int) : base_map =
+  fun parseFmt12Or13 (isFmt13 : bool) (v : Word8Vector.vector, subOff : int) : base_map =
     let
       val () = B.checkRange (v, subOff, 16)
       val numGroups = B.u32 (v, subOff + 12)
-      val () = B.checkRange (v, subOff + 16, numGroups * 12)
+      val avail = Word8Vector.length v - (subOff + 16)
+      val () =
+        if avail < 0 orelse numGroups > avail div 12 then
+          B.fail (B.TruncatedData, SOME subOff, "cmap format 12/13 group table truncated")
+        else ()
       val maxCpW = 0wx10FFFF : Word32.word
-      fun collect (i, acc) =
+      val maxGidW = 0wxFFFF : Word32.word
+      fun collect (i, prevEnd, acc) =
         if i >= numGroups then Vector.fromList (List.rev acc)
         else
           let
@@ -107,74 +130,86 @@ struct
             val sgW = B.u32w (v, base + 8)
           in
             if Word32.> (scW, maxCpW) orelse Word32.< (ecW, scW)
-               orelse Word32.> (sgW, B.maxSafeIntW32)
+               orelse Word32.> (sgW, maxGidW)
             then
-              collect (i + 1, acc)
+              collect (i + 1, prevEnd, acc)
             else
               let
-                val ecClamped = if Word32.> (ecW, maxCpW) then maxCpW else ecW
-                val grp = {
-                  startChar = Word32.toInt scW,
-                  endChar = Word32.toInt ecClamped,
-                  startGlyph = Word32.toInt sgW
-                }
+                val sc = Word32.toInt scW
+                val ec0 = Word32.toInt (if Word32.> (ecW, maxCpW) then maxCpW else ecW)
+                val sg = Word32.toInt sgW
+                val ec =
+                  if isFmt13 then ec0
+                  else Int.min (ec0, sc + (65535 - sg))
               in
-                collect (i + 1, grp :: acc)
+                if sc <= prevEnd orelse ec < sc then
+                  collect (i + 1, prevEnd, acc)
+                else
+                  let
+                    val grp = {startChar = sc, endChar = ec, startGlyph = sg}
+                  in
+                    collect (i + 1, ec, grp :: acc)
+                  end
               end
           end
+      val groups = collect (0, ~1, [])
     in
-      Fmt12 (collect (0, []))
+      if isFmt13 then Fmt13 groups else Fmt12 groups
     end
 
-  fun parseFmt14 (v : Word8Vector.vector, subOff : int) : uvs_record vector =
+  fun parseFmt14 (v : Word8Vector.vector, subOff : int) : uvs_table =
     let
+      val len = Word8Vector.length v
       val () = B.checkRange (v, subOff, 10)
       val numRecs = B.u32 (v, subOff + 6)
-      val () = B.checkRange (v, subOff + 10, numRecs * 11)
-      fun parseDefaults 0 = Vector.fromList []
-        | parseDefaults relOff =
-            let
-              val pos = subOff + relOff
-              val count = B.u32 (v, pos)
-              val () = B.checkRange (v, pos + 4, count * 4)
-            in
-              Vector.tabulate (count, fn i =>
-                let
-                  val s = B.u24 (v, pos + 4 + i * 4)
-                  val add = B.u8 (v, pos + 4 + i * 4 + 3)
-                in
-                  (s, s + add)
-                end)
-            end
-      fun parseNonDefaults 0 = Vector.fromList []
-        | parseNonDefaults relOff =
-            let
-              val pos = subOff + relOff
-              val count = B.u32 (v, pos)
-              val () = B.checkRange (v, pos + 4, count * 5)
-            in
-              Vector.tabulate (count, fn i =>
-                let
-                  val cp = B.u24 (v, pos + 4 + i * 5)
-                  val gid = B.u16 (v, pos + 4 + i * 5 + 3)
-                in
-                  (cp, gid)
-                end)
-            end
-    in
-      Vector.tabulate (numRecs, fn i =>
+      val avail = len - (subOff + 10)
+      val () =
+        if avail < 0 orelse numRecs > avail div 11 then
+          B.fail (B.TruncatedData, SOME subOff, "cmap format 14 record table truncated")
+        else ()
+      fun validateSub (0, _) = (0, 0)
+        | validateSub (relOff, entrySize) =
+            if relOff < 0 orelse relOff > len - subOff - 4 then
+              B.fail (B.TruncatedData, SOME subOff, "cmap format 14 subtable offset out of bounds")
+            else
+              let
+                val pos = subOff + relOff
+                val count = B.u32 (v, pos)
+                val rem = len - (pos + 4)
+              in
+                if rem < 0 orelse count > rem div entrySize then
+                  B.fail (B.TruncatedData, SOME pos, "cmap format 14 subtable truncated")
+                else
+                  (pos + 4, count)
+              end
+      val rawRecs = Vector.tabulate (numRecs, fn i =>
         let
           val rOff = subOff + 10 + i * 11
           val vs = B.u24 (v, rOff)
-          val defOff = B.u32 (v, rOff + 3)
-          val nonDefOff = B.u32 (v, rOff + 7)
+          val defRel = B.u32 (v, rOff + 3)
+          val nonDefRel = B.u32 (v, rOff + 7)
+          val (defOff, defCount) = validateSub (defRel, 4)
+          val (nonDefOff, nonDefCount) = validateSub (nonDefRel, 5)
         in
           {
             varSelector = vs,
-            defaults = parseDefaults defOff,
-            nonDefaults = parseNonDefaults nonDefOff
+            defOff = defOff,
+            defCount = defCount,
+            nonDefOff = nonDefOff,
+            nonDefCount = nonDefCount
           }
         end)
+      fun isSorted i =
+        i + 1 >= numRecs
+        orelse (#varSelector (Vector.sub (rawRecs, i)) <= #varSelector (Vector.sub (rawRecs, i + 1))
+                andalso isSorted (i + 1))
+      val recs =
+        if isSorted 0 then rawRecs
+        else
+          Vector.fromList (B.sortBy (fn (a, b) => Int.compare (#varSelector a, #varSelector b))
+                                    (List.tabulate (numRecs, fn i => Vector.sub (rawRecs, i))))
+    in
+      {bytes = v, recs = recs}
     end
 
   (* Priority score for Unicode cmap subtable selection; higher is better.
@@ -184,6 +219,7 @@ struct
       val fmtBonus =
         case fmt of
           12 => 40
+        | 13 => 38
         | 4 => 30
         | 6 => 20
         | 0 => 10
@@ -207,6 +243,7 @@ struct
 
   fun parse (v : Word8Vector.vector) : parsed_cmap =
     let
+      val len = Word8Vector.length v
       val () = B.checkRange (v, 0, 4)
       val numTables = B.u16 (v, 2)
       val () = B.checkRange (v, 4, numTables * 8)
@@ -219,7 +256,7 @@ struct
             val enc = B.u16 (v, recOff + 2)
             val subOff = B.u32 (v, recOff + 4)
           in
-            if subOff + 2 > Word8Vector.length v then
+            if subOff < 0 orelse subOff > len - 2 then
               scan (i + 1, bestScore, bestInfo, uvsOffOpt)
             else
               let val fmt = B.u16 (v, subOff)
@@ -244,11 +281,12 @@ struct
         | SOME (0, off) => parseFmt0 (v, off)
         | SOME (4, off) => parseFmt4 (v, off)
         | SOME (6, off) => parseFmt6 (v, off)
-        | SOME (12, off) => parseFmt12 (v, off)
+        | SOME (12, off) => parseFmt12Or13 false (v, off)
+        | SOME (13, off) => parseFmt12Or13 true (v, off)
         | SOME _ => NoMap
       val uvs =
         case uvsOffOpt of
-          NONE => Vector.fromList []
+          NONE => emptyUvs
         | SOME off => parseFmt14 (v, off)
     in
       {base = base, uvs = uvs}
@@ -263,7 +301,7 @@ struct
       let
         val addr = #rangeOffPos seg + #idRangeOffset seg + 2 * (cp - #startCode seg)
       in
-        if addr < 0 orelse addr + 2 > subEnd then 0
+        if addr < 0 orelse addr > subEnd - 2 then 0
         else
           let val raw = B.u16 (bytes, addr)
           in if raw = 0 then 0 else mod65536 (raw + #idDelta seg) end
@@ -319,33 +357,50 @@ struct
               end
             else NONE
           end
+      | Fmt13 groups =>
+          let
+            val n = Vector.length groups
+            val i = BinarySearch.partitionPoint (fn m => #endChar (Vector.sub (groups, m)) < cp) (0, n)
+          in
+            if i < n then
+              let val grp = Vector.sub (groups, i)
+              in
+                if cp >= #startChar grp then
+                  let val g = #startGlyph grp
+                  in if g = 0 then NONE else SOME g end
+                else NONE
+              end
+            else NONE
+          end
 
   fun lookup (cm : parsed_cmap, cp : int) : int option =
     lookupBase (#base cm, cp)
 
   fun lookupVariation (cm : parsed_cmap, cp : int, vs : int) : int option =
     let
-      val recs = #uvs cm
+      val {bytes, recs} = #uvs cm
       val nRecs = Vector.length recs
       val vsIdx = BinarySearch.partitionPoint (fn m => #varSelector (Vector.sub (recs, m)) < vs) (0, nRecs)
     in
       if vsIdx < nRecs andalso #varSelector (Vector.sub (recs, vsIdx)) = vs then
         let
           val r = Vector.sub (recs, vsIdx)
-          val nonDefs = #nonDefaults r
-          val nNonDefs = Vector.length nonDefs
-          val ndIdx = BinarySearch.partitionPoint (fn m => #1 (Vector.sub (nonDefs, m)) < cp) (0, nNonDefs)
+          val ndOff = #nonDefOff r
+          val nNonDefs = #nonDefCount r
+          val ndIdx = BinarySearch.partitionPoint (fn m => B.u24 (bytes, ndOff + m * 5) < cp) (0, nNonDefs)
         in
-          if ndIdx < nNonDefs andalso #1 (Vector.sub (nonDefs, ndIdx)) = cp then
-            let val g = #2 (Vector.sub (nonDefs, ndIdx))
+          if ndIdx < nNonDefs andalso B.u24 (bytes, ndOff + ndIdx * 5) = cp then
+            let val g = B.u16 (bytes, ndOff + ndIdx * 5 + 3)
             in if g = 0 then NONE else SOME g end
           else
             let
-              val defs = #defaults r
-              val nDefs = Vector.length defs
-              val dIdx = BinarySearch.partitionPoint (fn m => #2 (Vector.sub (defs, m)) < cp) (0, nDefs)
+              val dOff = #defOff r
+              val nDefs = #defCount r
+              val dIdx = BinarySearch.partitionPoint (fn m =>
+                let val p = dOff + m * 4
+                in B.u24 (bytes, p) + B.u8 (bytes, p + 3) < cp end) (0, nDefs)
             in
-              if dIdx < nDefs andalso cp >= #1 (Vector.sub (defs, dIdx)) then
+              if dIdx < nDefs andalso cp >= B.u24 (bytes, dOff + dIdx * 4) then
                 lookup (cm, cp)
               else NONE
             end
@@ -417,12 +472,33 @@ struct
         in
           walkGrps (0, [])
         end
+    | Fmt13 groups =>
+        let
+          val nGrps = Vector.length groups
+          fun walkGrps (gi, acc) =
+            if gi >= nGrps then List.rev acc
+            else
+              let
+                val grp = Vector.sub (groups, gi)
+                val sc = #startChar grp
+                val ec = #endChar grp
+                val sg = #startGlyph grp
+                fun walkCp (cp, a) =
+                  if cp > ec then a
+                  else walkCp (cp + 1, (cp, sg) :: a)
+              in
+                if sg = 0 then walkGrps (gi + 1, acc)
+                else walkGrps (gi + 1, walkCp (sc, acc))
+              end
+        in
+          walkGrps (0, [])
+        end
 
   (* ---- Optimal cmap Format 4 (BMP) + Format 12 (non-BMP) encoder ---- *)
 
   datatype enc_seg4 =
       DeltaSeg of {startCode : int, endCode : int, delta : int}
-    | ArraySeg of {startCode : int, endCode : int, gids : int list}
+    | ArraySeg of {startCode : int, endCode : int, revGids : int list}
 
   fun normalizeEntries (pairs : (int * int) list) : (int * int) list =
     let
@@ -430,63 +506,62 @@ struct
         List.filter (fn (cp, gid) => cp >= 0 andalso cp <= 0x10FFFF andalso gid > 0 andalso gid <= 65535) pairs
       val sorted = B.sortBy (fn ((c1, _), (c2, _)) => Int.compare (c1, c2)) filtered
       (* Deduplicate keeping last value for identical codepoint *)
-      fun dedup [] = []
-        | dedup [x] = [x]
-        | dedup ((c1, g1) :: (c2, g2) :: t) =
-            if c1 = c2 then dedup ((c2, g2) :: t)
-            else (c1, g1) :: dedup ((c2, g2) :: t)
+      fun dedup ([], acc) = List.rev acc
+        | dedup ([x], acc) = List.rev (x :: acc)
+        | dedup ((c1, g1) :: (c2, g2) :: t, acc) =
+            if c1 = c2 then dedup ((c2, g2) :: t, acc)
+            else dedup ((c2, g2) :: t, (c1, g1) :: acc)
     in
-      dedup sorted
+      dedup (sorted, [])
     end
 
-  fun buildFmt4Subtable (bmpPairs : (int * int) list) : Word8Vector.vector =
+  fun tryBuildFmt4Subtable (bmpPairs : (int * int) list) : Word8Vector.vector option =
     let
       val validBmp = List.filter (fn (cp, _) => cp >= 0 andalso cp < 0xFFFF) bmpPairs
       (* Step 1: group into maximal constant-delta contiguous runs *)
-      fun groupDelta [] = []
-        | groupDelta ((cp, gid) :: rest) =
+      fun groupDelta ([], acc) = List.rev acc
+        | groupDelta ((cp, gid) :: rest, acc) =
             let
               val d = mod65536 (gid - cp)
-              fun extend (sc, ec, []) = [DeltaSeg {startCode = sc, endCode = ec, delta = d}]
+              fun extend (sc, ec, []) = List.rev (DeltaSeg {startCode = sc, endCode = ec, delta = d} :: acc)
                 | extend (sc, ec, (c, g) :: r) =
                     if c = ec + 1 andalso mod65536 (g - c) = d then
                       extend (sc, c, r)
                     else
-                      DeltaSeg {startCode = sc, endCode = ec, delta = d} :: groupDelta ((c, g) :: r)
+                      groupDelta ((c, g) :: r, DeltaSeg {startCode = sc, endCode = ec, delta = d} :: acc)
             in
               extend (cp, cp, rest)
             end
-      val rawSegs = groupDelta validBmp
-      (* Step 2: coalesce adjacent short delta segments (len <= 3) into ArraySegs to keep
-         Format 4 well under its 65535-byte limit even for huge scattered BMP maps. *)
-      fun expandDelta (sc, ec, d) =
+      val rawSegs = groupDelta (validBmp, [])
+      (* Step 2: coalesce adjacent short delta segments (len <= 3) in O(n) using reversed revGids *)
+      fun pushDeltaRev (sc, ec, d, acc) =
         let
-          fun lp (c, acc) =
-            if c > ec then List.rev acc
-            else lp (c + 1, mod65536 (c + d) :: acc)
-        in lp (sc, []) end
-      fun coalesce [] = []
-        | coalesce [s] = [s]
-        | coalesce (DeltaSeg s1 :: DeltaSeg s2 :: rest) =
+          fun lp (c, a) =
+            if c > ec then a
+            else lp (c + 1, mod65536 (c + d) :: a)
+        in lp (sc, acc) end
+      fun coalesce ([], acc) = List.rev acc
+        | coalesce ([s], acc) = List.rev (s :: acc)
+        | coalesce (DeltaSeg s1 :: DeltaSeg s2 :: rest, acc) =
             if #endCode s1 + 1 = #startCode s2
                andalso (#endCode s1 - #startCode s1) <= 2
                andalso (#endCode s2 - #startCode s2) <= 2
             then
               let
-                val gs = expandDelta (#startCode s1, #endCode s1, #delta s1)
-                         @ expandDelta (#startCode s2, #endCode s2, #delta s2)
+                val r1 = pushDeltaRev (#startCode s1, #endCode s1, #delta s1, [])
+                val r2 = pushDeltaRev (#startCode s2, #endCode s2, #delta s2, r1)
               in
-                coalesce (ArraySeg {startCode = #startCode s1, endCode = #endCode s2, gids = gs} :: rest)
+                coalesce (ArraySeg {startCode = #startCode s1, endCode = #endCode s2, revGids = r2} :: rest, acc)
               end
-            else DeltaSeg s1 :: coalesce (DeltaSeg s2 :: rest)
-        | coalesce (ArraySeg a :: DeltaSeg s2 :: rest) =
+            else coalesce (DeltaSeg s2 :: rest, DeltaSeg s1 :: acc)
+        | coalesce (ArraySeg a :: DeltaSeg s2 :: rest, acc) =
             if #endCode a + 1 = #startCode s2 andalso (#endCode s2 - #startCode s2) <= 2 then
-              let val gs = #gids a @ expandDelta (#startCode s2, #endCode s2, #delta s2)
-              in coalesce (ArraySeg {startCode = #startCode a, endCode = #endCode s2, gids = gs} :: rest) end
-            else ArraySeg a :: coalesce (DeltaSeg s2 :: rest)
-        | coalesce (s :: rest) = s :: coalesce rest
+              let val r2 = pushDeltaRev (#startCode s2, #endCode s2, #delta s2, #revGids a)
+              in coalesce (ArraySeg {startCode = #startCode a, endCode = #endCode s2, revGids = r2} :: rest, acc) end
+            else coalesce (DeltaSeg s2 :: rest, ArraySeg a :: acc)
+        | coalesce (s :: rest, acc) = coalesce (rest, s :: acc)
 
-      val segs = coalesce rawSegs @ [DeltaSeg {startCode = 0xFFFF, endCode = 0xFFFF, delta = 1}]
+      val segs = coalesce (rawSegs, []) @ [DeltaSeg {startCode = 0xFFFF, endCode = 0xFFFF, delta = 1}]
       val segCount = List.length segs
       val segCountX2 = segCount * 2
       val (p, k) = B.maxPow2AndLog segCount
@@ -495,58 +570,64 @@ struct
       val rangeShift = segCountX2 - searchRange
 
       (* Build glyphIdArray and idRangeOffset values *)
-      fun computeOffsets ([], _, _, glyphAcc, roAcc) = (List.rev glyphAcc, List.rev roAcc)
+      fun computeOffsets ([], _, gCnt, glyphAcc, roAcc) = (gCnt, List.rev glyphAcc, List.rev roAcc)
         | computeOffsets (DeltaSeg _ :: rest, idx, gCnt, glyphAcc, roAcc) =
             computeOffsets (rest, idx + 1, gCnt, glyphAcc, 0 :: roAcc)
-        | computeOffsets (ArraySeg {gids, ...} :: rest, idx, gCnt, glyphAcc, roAcc) =
+        | computeOffsets (ArraySeg {revGids, ...} :: rest, idx, gCnt, glyphAcc, roAcc) =
             let
               val wordsAfterRo = (segCount - idx) + gCnt
               val ro = wordsAfterRo * 2
+              val nG = List.length revGids
             in
-              computeOffsets (rest, idx + 1, gCnt + List.length gids,
-                              List.revAppend (gids, glyphAcc), ro :: roAcc)
+              computeOffsets (rest, idx + 1, gCnt + nG,
+                              revGids @ glyphAcc, ro :: roAcc)
             end
-      val (glyphArray, rangeOffsets) = computeOffsets (segs, 0, 0, [], [])
-      val subLen = 16 + 8 * segCount + 2 * List.length glyphArray
-      val b = B.newBuf subLen
-      fun segStart (DeltaSeg s) = #startCode s
-        | segStart (ArraySeg a) = #startCode a
-      fun segEnd (DeltaSeg s) = #endCode s
-        | segEnd (ArraySeg a) = #endCode a
-      fun segDelta (DeltaSeg s) = #delta s
-        | segDelta (ArraySeg _) = 0
+      val (glyphCount, glyphArray, rangeOffsets) = computeOffsets (segs, 0, 0, [], [])
+      val subLen = 16 + 8 * segCount + 2 * glyphCount
     in
-      B.putU16 (b, 4);
-      B.putU16 (b, subLen);
-      B.putU16 (b, 0); (* language *)
-      B.putU16 (b, segCountX2);
-      B.putU16 (b, searchRange);
-      B.putU16 (b, entrySelector);
-      B.putU16 (b, rangeShift);
-      List.app (fn s => B.putU16 (b, segEnd s)) segs;
-      B.putU16 (b, 0); (* reservedPad *)
-      List.app (fn s => B.putU16 (b, segStart s)) segs;
-      List.app (fn s => B.putU16 (b, segDelta s)) segs;
-      List.app (fn ro => B.putU16 (b, ro)) rangeOffsets;
-      List.app (fn g => B.putU16 (b, g)) glyphArray;
-      B.toVector b
+      if subLen > 65535 then NONE
+      else
+        let
+          val b = B.newBuf subLen
+          fun segStart (DeltaSeg s) = #startCode s
+            | segStart (ArraySeg a) = #startCode a
+          fun segEnd (DeltaSeg s) = #endCode s
+            | segEnd (ArraySeg a) = #endCode a
+          fun segDelta (DeltaSeg s) = #delta s
+            | segDelta (ArraySeg _) = 0
+        in
+          B.putU16 (b, 4);
+          B.putU16 (b, subLen);
+          B.putU16 (b, 0); (* language *)
+          B.putU16 (b, segCountX2);
+          B.putU16 (b, searchRange);
+          B.putU16 (b, entrySelector);
+          B.putU16 (b, rangeShift);
+          List.app (fn s => B.putU16 (b, segEnd s)) segs;
+          B.putU16 (b, 0); (* reservedPad *)
+          List.app (fn s => B.putU16 (b, segStart s)) segs;
+          List.app (fn s => B.putU16 (b, segDelta s)) segs;
+          List.app (fn ro => B.putU16 (b, ro)) rangeOffsets;
+          List.app (fn g => B.putU16 (b, g)) glyphArray;
+          SOME (B.toVector b)
+        end
     end
 
   fun buildFmt12Subtable (allPairs : (int * int) list) : Word8Vector.vector =
     let
-      fun groupRuns [] = []
-        | groupRuns ((cp, gid) :: rest) =
+      fun groupRuns ([], acc) = List.rev acc
+        | groupRuns ((cp, gid) :: rest, acc) =
             let
-              fun extend (sc, ec, sg, []) = [(sc, ec, sg)]
+              fun extend (sc, ec, sg, []) = List.rev ((sc, ec, sg) :: acc)
                 | extend (sc, ec, sg, (c, g) :: r) =
                     if c = ec + 1 andalso g = sg + (c - sc) then
                       extend (sc, c, sg, r)
                     else
-                      (sc, ec, sg) :: groupRuns ((c, g) :: r)
+                      groupRuns ((c, g) :: r, (sc, ec, sg) :: acc)
             in
               extend (cp, cp, gid, rest)
             end
-      val groups = groupRuns allPairs
+      val groups = groupRuns (allPairs, [])
       val numGroups = List.length groups
       val subLen = 16 + numGroups * 12
       val b = B.newBuf subLen
@@ -565,38 +646,53 @@ struct
       val pairs = normalizeEntries rawPairs
       val hasAstral = List.exists (fn (cp, _) => cp > 0xFFFF) pairs
       val bmpPairs = List.filter (fn (cp, _) => cp <= 0xFFFF) pairs
-      val fmt4 = buildFmt4Subtable bmpPairs
+      val fmt4Opt = tryBuildFmt4Subtable bmpPairs
     in
-      if not hasAstral then
-        let
-          (* Two encoding records: (0, 3) Unicode BMP and (3, 1) Windows BMP, sharing fmt4 *)
-          val off4 = 4 + 2 * 8
-          val b = B.newBuf (off4 + Word8Vector.length fmt4)
-        in
-          B.putU16 (b, 0); (* version *)
-          B.putU16 (b, 2); (* numTables *)
-          B.putU16 (b, 0); B.putU16 (b, 3); B.putU32 (b, off4);
-          B.putU16 (b, 3); B.putU16 (b, 1); B.putU32 (b, off4);
-          B.putBytes (b, fmt4);
-          B.toVector b
-        end
-      else
-        let
-          (* Four encoding records: (0,3) fmt4, (0,4) fmt12, (3,1) fmt4, (3,10) fmt12 *)
-          val fmt12 = buildFmt12Subtable pairs
-          val off4 = 4 + 4 * 8
-          val off12 = off4 + Word8Vector.length fmt4
-          val b = B.newBuf (off12 + Word8Vector.length fmt12)
-        in
-          B.putU16 (b, 0); (* version *)
-          B.putU16 (b, 4); (* numTables *)
-          B.putU16 (b, 0); B.putU16 (b, 3); B.putU32 (b, off4);
-          B.putU16 (b, 0); B.putU16 (b, 4); B.putU32 (b, off12);
-          B.putU16 (b, 3); B.putU16 (b, 1); B.putU32 (b, off4);
-          B.putU16 (b, 3); B.putU16 (b, 10); B.putU32 (b, off12);
-          B.putBytes (b, fmt4);
-          B.putBytes (b, fmt12);
-          B.toVector b
-        end
+      case (fmt4Opt, hasAstral) of
+        (SOME fmt4, false) =>
+          let
+            (* Two encoding records: (0, 3) Unicode BMP and (3, 1) Windows BMP, sharing fmt4 *)
+            val off4 = 4 + 2 * 8
+            val b = B.newBuf (off4 + Word8Vector.length fmt4)
+          in
+            B.putU16 (b, 0); (* version *)
+            B.putU16 (b, 2); (* numTables *)
+            B.putU16 (b, 0); B.putU16 (b, 3); B.putU32 (b, off4);
+            B.putU16 (b, 3); B.putU16 (b, 1); B.putU32 (b, off4);
+            B.putBytes (b, fmt4);
+            B.toVector b
+          end
+      | (SOME fmt4, true) =>
+          let
+            (* Four encoding records: (0,3) fmt4, (0,4) fmt12, (3,1) fmt4, (3,10) fmt12 *)
+            val fmt12 = buildFmt12Subtable pairs
+            val off4 = 4 + 4 * 8
+            val off12 = off4 + Word8Vector.length fmt4
+            val b = B.newBuf (off12 + Word8Vector.length fmt12)
+          in
+            B.putU16 (b, 0); (* version *)
+            B.putU16 (b, 4); (* numTables *)
+            B.putU16 (b, 0); B.putU16 (b, 3); B.putU32 (b, off4);
+            B.putU16 (b, 0); B.putU16 (b, 4); B.putU32 (b, off12);
+            B.putU16 (b, 3); B.putU16 (b, 1); B.putU32 (b, off4);
+            B.putU16 (b, 3); B.putU16 (b, 10); B.putU32 (b, off12);
+            B.putBytes (b, fmt4);
+            B.putBytes (b, fmt12);
+            B.toVector b
+          end
+      | (NONE, _) =>
+          let
+            (* Format 4 exceeded 65535 bytes: emit Format 12 for (0, 4) and (3, 10) *)
+            val fmt12 = buildFmt12Subtable pairs
+            val off12 = 4 + 2 * 8
+            val b = B.newBuf (off12 + Word8Vector.length fmt12)
+          in
+            B.putU16 (b, 0);
+            B.putU16 (b, 2);
+            B.putU16 (b, 0); B.putU16 (b, 4); B.putU32 (b, off12);
+            B.putU16 (b, 3); B.putU16 (b, 10); B.putU32 (b, off12);
+            B.putBytes (b, fmt12);
+            B.toVector b
+          end
     end
 end

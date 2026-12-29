@@ -614,7 +614,7 @@ struct
         else ()
       val (u, _) = AstroConst.vecUnit center
       val maxPixRad = 1.65 * nsideToResolutionRad ns
-      val effRad = if inclusive then radiusRad + maxPixRad else radiusRad
+      val effRad = Real.min (pi, if inclusive then radiusRad + maxPixRad else radiusRad)
     in
       if radiusRad >= pi then
         let

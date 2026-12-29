@@ -299,6 +299,8 @@ struct
       val () =
         if nEntries < 0 orelse nEntries > #maxSceneNodes (MeshIoLimits.core limits) then
           failLim ("DRACO_META_ENTRIES", "Draco metadata entry count exceeds limit")
+        else if nEntries > remaining c then
+          failComp ("DRACO_META_EOF", "Draco metadata truncated")
         else ()
       fun skipEntries i =
         if i >= nEntries then ()
@@ -316,6 +318,8 @@ struct
       val () =
         if nSub < 0 orelse nSub > #maxSceneNodes (MeshIoLimits.core limits) then
           failLim ("DRACO_META_SUB", "Draco sub-metadata count exceeds limit")
+        else if nSub > remaining c then
+          failComp ("DRACO_META_EOF", "Draco sub-metadata truncated")
         else ()
       fun skipSubs i =
         if i >= nSub then ()
@@ -821,7 +825,11 @@ struct
       val buckets : (int * int * int) list Array.array =
         Array.array (Int.max (17, nIdx), [])
       val nBuckets = Array.length buckets
-      fun bucketOf (u, v) = Int.abs ((u * 73856093 + v * 19349663) mod nBuckets)
+      val nBucketsW = Word.fromInt nBuckets
+      fun bucketOf (u, v) =
+        Word.toInt (Word.mod (
+          Word.+ (Word.* (Word.fromInt u, 0w73856093), Word.* (Word.fromInt v, 0w19349663)),
+          nBucketsW))
       fun insertCorner (u, v, c) =
         let val b = bucketOf (u, v)
         in Array.update (buckets, b, (u, v, c) :: Array.sub (buckets, b)) end
@@ -984,7 +992,7 @@ struct
               fun findVertexOnLoop (startNode, targetEv) =
                 let
                   fun walk (cur, steps) =
-                    if steps > numFaces * 3 + 16 then ~1
+                    if cur < 0 orelse steps > numFaces * 3 + 16 then ~1
                     else if DynArray.sub (nodeAlive, cur) andalso DynArray.sub (nodeVa, cur) = targetEv then
                       cur
                     else
@@ -1295,6 +1303,18 @@ struct
         let
           val nStart = readVarUint32 c
           val () = MeshIoLimits.checkTriangles (limits, nStart)
+          val () =
+            if nStart > numFaces then
+              failComp ("DRACO_EB_STARTS_GT_FACES", "EdgeBreaker start face count exceeds numFaces")
+            else if nStart > remaining c then
+              failComp ("DRACO_EB_STARTS_EOF", "truncated EdgeBreaker start face table")
+            else if IntInf.+ (IntInf.fromInt nStart, IntInf.fromInt numSyms) <> IntInf.fromInt numFaces then
+              failComp ("DRACO_EB_FACE_SUM", "EdgeBreaker nStart + numSyms does not match numFaces")
+            else if IntInf.> (IntInf.* (IntInf.fromInt numSplits, IntInf.fromInt 2), IntInf.fromInt (remaining c)) then
+              failComp ("DRACO_EB_SPLITS_EOF", "truncated EdgeBreaker split event table")
+            else if IntInf.> (IntInf.* (IntInf.fromInt numFaces, IntInf.fromInt 3), IntInf.fromInt Array.maxLen) then
+              failLim ("DRACO_EB_ARRAY_MAX", "EdgeBreaker triangle index count exceeds array capacity")
+            else ()
           val startFaces = Array.tabulate (nStart, fn _ =>
             let
               val mask = readU8 c
@@ -1356,7 +1376,8 @@ struct
                 Array.vector out
               end
 
-          val outTris = DynArray.new (numFaces * 3, 0)
+          val maxOutTris = numFaces * 3
+          val outTris = DynArray.new (maxOutTris, 0)
           val nodeVa = DynArray.new (numFaces + 16, 0)
           val nodeVb = DynArray.new (numFaces + 16, 0)
           val nodePrev = DynArray.new (numFaces + 16, ~1)
@@ -1375,7 +1396,10 @@ struct
             end
 
           fun linkNodes (a, b) =
-            (DynArray.update (nodeNext, a, b); DynArray.update (nodePrev, b, a))
+            if a < 0 orelse b < 0 orelse a >= DynArray.length nodeNext orelse b >= DynArray.length nodePrev then
+              failComp ("DRACO_EB_LINK", "corrupted EdgeBreaker boundary loop link")
+            else
+              (DynArray.update (nodeNext, a, b); DynArray.update (nodePrev, b, a))
 
           val nextV = ref 0
           val symIdx = ref 0
@@ -1391,7 +1415,9 @@ struct
             end
 
           fun emitTri (a, b, cv) =
-            if a < 0 orelse a >= numEncVerts orelse b < 0 orelse b >= numEncVerts orelse cv < 0 orelse cv >= numEncVerts then
+            if DynArray.length outTris >= maxOutTris then
+              failComp ("DRACO_EB_TOO_MANY_FACES", "EdgeBreaker emitted more triangles than numFaces")
+            else if a < 0 orelse a >= numEncVerts orelse b < 0 orelse b >= numEncVerts orelse cv < 0 orelse cv >= numEncVerts then
               failComp ("DRACO_EB_IDX_OOB", "EdgeBreaker decoded out-of-range vertex index")
             else
               (DynArray.push (outTris, a);
@@ -1415,7 +1441,7 @@ struct
                 case !stack of
                   [] => ()
                 | gate :: rest =>
-                    if not (DynArray.sub (nodeAlive, gate)) then
+                    if gate < 0 orelse not (DynArray.sub (nodeAlive, gate)) then
                       (stack := rest; stepStack ())
                     else if !bndIdx >= nBnd then
                       failComp ("DRACO_EB_BND_EOF", "EdgeBreaker boundary stream exhausted")
@@ -1454,27 +1480,31 @@ struct
                           in
                             case sym of
                               0 => (* C *)
-                                let
-                                  val vApex = nextAllocV ()
-                                  val () = emitTri (vb, va, vApex)
-                                  val nLeft = newNode (va, vApex)
-                                  val nRight = newNode (vApex, vb)
-                                in
-                                  DynArray.update (nodeAlive, gate, false);
-                                  linkNodes (pv, nLeft);
-                                  linkNodes (nLeft, nRight);
-                                  linkNodes (nRight, nx);
-                                  stack := nRight :: rest;
-                                  stepStack ()
-                                end
+                                if pv < 0 orelse nx < 0 then
+                                  failComp ("DRACO_EB_BAD_C", "invalid EdgeBreaker C symbol boundary")
+                                else
+                                  let
+                                    val vApex = nextAllocV ()
+                                    val () = emitTri (vb, va, vApex)
+                                    val nLeft = newNode (va, vApex)
+                                    val nRight = newNode (vApex, vb)
+                                  in
+                                    DynArray.update (nodeAlive, gate, false);
+                                    linkNodes (pv, nLeft);
+                                    linkNodes (nLeft, nRight);
+                                    linkNodes (nRight, nx);
+                                    stack := nRight :: rest;
+                                    stepStack ()
+                                  end
                             | 1 => (* L *)
-                                if nx < 0 orelse not (DynArray.sub (nodeAlive, nx)) then
+                                if pv < 0 orelse nx < 0 orelse nx = gate orelse not (DynArray.sub (nodeAlive, nx)) then
                                   failComp ("DRACO_EB_BAD_L", "invalid EdgeBreaker L symbol")
                                 else
                                   let
                                     val vApex = DynArray.sub (nodeVb, nx)
                                     val () = emitTri (vb, va, vApex)
                                     val nnx = DynArray.sub (nodeNext, nx)
+                                    val () = if nnx < 0 then failComp ("DRACO_EB_BAD_L", "broken EdgeBreaker L loop") else ()
                                     val nLeft = newNode (va, vApex)
                                   in
                                     DynArray.update (nodeAlive, gate, false);
@@ -1485,13 +1515,14 @@ struct
                                     stepStack ()
                                   end
                             | 2 => (* R *)
-                                if pv < 0 orelse not (DynArray.sub (nodeAlive, pv)) then
+                                if pv < 0 orelse nx < 0 orelse pv = gate orelse not (DynArray.sub (nodeAlive, pv)) then
                                   failComp ("DRACO_EB_BAD_R", "invalid EdgeBreaker R symbol")
                                 else
                                   let
                                     val vApex = DynArray.sub (nodeVa, pv)
                                     val () = emitTri (vb, va, vApex)
                                     val ppv = DynArray.sub (nodePrev, pv)
+                                    val () = if ppv < 0 then failComp ("DRACO_EB_BAD_R", "broken EdgeBreaker R loop") else ()
                                     val nRight = newNode (vApex, vb)
                                   in
                                     DynArray.update (nodeAlive, gate, false);
@@ -1504,6 +1535,8 @@ struct
                             | 3 => (* S *)
                                 if !splitIdx >= numSplits then
                                   failComp ("DRACO_EB_SPLIT_EOF", "EdgeBreaker split event exhausted")
+                                else if pv < 0 orelse nx < 0 then
+                                  failComp ("DRACO_EB_SPLIT_LOOP", "broken EdgeBreaker S loop")
                                 else
                                   let
                                     val (kind, arg) = Array.sub (splitEvents, !splitIdx)
@@ -1515,26 +1548,32 @@ struct
                                       else
                                         let
                                           fun walk (cur, rem) =
-                                            if rem <= 0 then cur
-                                            else
-                                              let val nCur = DynArray.sub (nodeNext, cur)
-                                              in if nCur < 0 then failComp ("DRACO_EB_SPLIT_LOOP", "broken loop on split")
-                                                 else walk (nCur, rem - 1) end
+                                            if cur < 0 then failComp ("DRACO_EB_SPLIT_LOOP", "broken loop on split")
+                                            else if rem <= 0 then cur
+                                            else walk (DynArray.sub (nodeNext, cur), rem - 1)
                                           val hit = walk (nx, arg)
-                                        val vApex = DynArray.sub (nodeVa, hit)
-                                        val () = emitTri (vb, va, vApex)
-                                        val hitPrev = DynArray.sub (nodePrev, hit)
-                                        val nLeft = newNode (va, vApex)
-                                        val nRight = newNode (vApex, vb)
-                                      in
-                                        DynArray.update (nodeAlive, gate, false);
-                                        linkNodes (pv, nLeft);
-                                        linkNodes (nLeft, hit);
-                                        linkNodes (hitPrev, nRight);
-                                        linkNodes (nRight, nx);
-                                        stack := nRight :: nLeft :: rest;
-                                        stepStack ()
-                                      end
+                                          val () =
+                                            if hit < 0 orelse hit = gate orelse not (DynArray.sub (nodeAlive, hit)) then
+                                              failComp ("DRACO_EB_SPLIT_HIT", "invalid EdgeBreaker split target")
+                                            else ()
+                                          val hitPrev = DynArray.sub (nodePrev, hit)
+                                          val () =
+                                            if hitPrev < 0 then
+                                              failComp ("DRACO_EB_SPLIT_LOOP", "broken loop on split target")
+                                            else ()
+                                          val vApex = DynArray.sub (nodeVa, hit)
+                                          val () = emitTri (vb, va, vApex)
+                                          val nLeft = newNode (va, vApex)
+                                          val nRight = newNode (vApex, vb)
+                                        in
+                                          DynArray.update (nodeAlive, gate, false);
+                                          linkNodes (pv, nLeft);
+                                          linkNodes (nLeft, hit);
+                                          linkNodes (hitPrev, nRight);
+                                          linkNodes (nRight, nx);
+                                          stack := nRight :: nLeft :: rest;
+                                          stepStack ()
+                                        end
                                     else
                                       let
                                         val vApex = arg
@@ -1551,7 +1590,10 @@ struct
                                       end
                                   end
                             | _ => (* E *)
-                                if pv < 0 orelse nx < 0 orelse not (DynArray.sub (nodeAlive, pv)) orelse not (DynArray.sub (nodeAlive, nx)) then
+                                if pv < 0 orelse nx < 0 orelse pv = gate orelse nx = gate
+                                   orelse not (DynArray.sub (nodeAlive, pv))
+                                   orelse not (DynArray.sub (nodeAlive, nx))
+                                then
                                   failComp ("DRACO_EB_BAD_E", "invalid EdgeBreaker E symbol")
                                 else
                                   let
@@ -1563,7 +1605,7 @@ struct
                                     DynArray.update (nodeAlive, gate, false);
                                     DynArray.update (nodeAlive, pv, false);
                                     DynArray.update (nodeAlive, nx, false);
-                                    if ppv = nx orelse pv = nnx then
+                                    if ppv = nx orelse pv = nnx orelse ppv < 0 orelse nnx < 0 then
                                       stack := rest
                                     else
                                       (linkNodes (ppv, nnx); stack := nnx :: rest);
@@ -1627,7 +1669,12 @@ struct
       if numFaces = 0 then (numVerts, Vector.fromList [])
       else
         let
-          val nIdx = numFaces * 3
+          val nIdxInf = IntInf.* (IntInf.fromInt numFaces, IntInf.fromInt 3)
+          val () =
+            if IntInf.> (nIdxInf, IntInf.fromInt Array.maxLen) then
+              failLim ("DRACO_SEQ_ARRAY_MAX", "sequential index count exceeds array capacity")
+            else ()
+          val nIdx = IntInf.toInt nIdxInf
         in
           case method of
             0 =>
@@ -1638,7 +1685,10 @@ struct
                   if i >= nIdx then ()
                   else
                     let
-                      val v = lastV + unzigzagInt (Vector.sub (deltas, i))
+                      val v =
+                        lastV + unzigzagInt (Vector.sub (deltas, i))
+                        handle Overflow =>
+                          failComp ("DRACO_SEQ_IDX_OVERFLOW", "sequential index delta overflow")
                     in
                       if v < 0 orelse v >= numVerts then
                         failComp ("DRACO_SEQ_IDX_OOB", "sequential index out of range")
@@ -1777,6 +1827,10 @@ struct
             val mn = Vector.sub (mins, k)
             val r = mn + (Real.fromInt (Array.sub (qVals, i)) / maxQ) * range
           in
+            if not (Real.isFinite r) then
+              MeshError.fail (MeshError.Degenerate, "DRACO_NONFINITE",
+                "dequantized Draco attribute value is non-finite")
+            else ();
             RealArray.update (out, i, r);
             loop (i + 1)
           end
@@ -1789,11 +1843,15 @@ struct
     let
       val maxVal = pow2Int bits - 2
       val maxReal = Real.fromInt maxVal
-      val len = Math.sqrt (nx * nx + ny * ny + nz * nz)
-      val (ux, uy, uz) = if len > 0.0 then (nx / len, ny / len, nz / len) else (0.0, 0.0, 1.0)
+      val (ux, uy, uz) =
+        if not (Real.isFinite nx andalso Real.isFinite ny andalso Real.isFinite nz) then
+          (0.0, 0.0, 1.0)
+        else
+          let val len = Math.sqrt (nx * nx + ny * ny + nz * nz)
+          in if Real.isFinite len andalso len > 0.0 then (nx / len, ny / len, nz / len) else (0.0, 0.0, 1.0) end
       val l1 = Real.abs ux + Real.abs uy + Real.abs uz
-      val ox0 = ux / l1
-      val oy0 = uy / l1
+      val ox0 = if l1 > 0.0 then ux / l1 else 0.0
+      val oy0 = if l1 > 0.0 then uy / l1 else 0.0
       val (ox, oy) =
         if uz < 0.0 then
           ((1.0 - Real.abs oy0) * (if ox0 >= 0.0 then 1.0 else ~1.0),
@@ -1814,10 +1872,12 @@ struct
       (s1, t1)
     end
 
-  fun octDequantizeOne (s : int, t : int, bits : int) : real * real * real =
+  fun octDequantizeOne (sRaw : int, tRaw : int, bits : int) : real * real * real =
     let
       val maxVal = pow2Int bits - 2
       val maxReal = Real.fromInt maxVal
+      val s = clampInt (sRaw, 0, maxVal)
+      val t = clampInt (tRaw, 0, maxVal)
       val ox0 = (Real.fromInt s / maxReal) * 2.0 - 1.0
       val oy0 = (Real.fromInt t / maxReal) * 2.0 - 1.0
       val oz = 1.0 - Real.abs ox0 - Real.abs oy0
@@ -1828,7 +1888,7 @@ struct
         else (ox0, oy0)
       val len = Math.sqrt (ox * ox + oy * oy + oz * oz)
     in
-      if len > 0.0 then (ox / len, oy / len, oz / len) else (0.0, 0.0, 1.0)
+      if Real.isFinite len andalso len > 0.0 then (ox / len, oy / len, oz / len) else (0.0, 0.0, 1.0)
     end
 
   (* ---- Prediction Schemes ---- *)
@@ -2020,10 +2080,23 @@ struct
           val sign = if flip = 1 then ~1.0 else 1.0
           val pu = Real.fromInt uva0 + s * du - sign * t * dv
           val pv = Real.fromInt uva1 + s * dv + sign * t * du
+          val ru =
+            if Real.isFinite pu then
+              Real.round pu handle Overflow => failComp ("DRACO_PRED_TC_OVERFLOW", "texcoord prediction overflow")
+                                 | Domain => failComp ("DRACO_PRED_TC_OVERFLOW", "texcoord prediction non-finite")
+            else failComp ("DRACO_PRED_TC_OVERFLOW", "texcoord prediction non-finite")
+          val rv =
+            if Real.isFinite pv then
+              Real.round pv handle Overflow => failComp ("DRACO_PRED_TC_OVERFLOW", "texcoord prediction overflow")
+                                 | Domain => failComp ("DRACO_PRED_TC_OVERFLOW", "texcoord prediction non-finite")
+            else failComp ("DRACO_PRED_TC_OVERFLOW", "texcoord prediction non-finite")
         in
-          (Real.round pu, Real.round pv)
+          (ru, rv)
         end
     end
+
+  fun paraAt (para : (int * int * int) list array, v : int) : (int * int * int) list =
+    if v >= 0 andalso v < Array.length para then Array.sub (para, v) else []
 
   fun encodeIntAttrWithPred (buf : ByteBuf.t, qVals : int array, numVerts : int, comps : int,
                              pred : prediction_scheme, para : (int * int * int) list array,
@@ -2069,7 +2142,7 @@ struct
                   end
             in cLoop 0 end
         | PredParallelogram =>
-            (case Array.sub (para, v) of
+            (case paraAt (para, v) of
                (a, b, d) :: _ =>
                  let
                    fun cLoop k =
@@ -2098,7 +2171,7 @@ struct
                        end
                  in cLoop 0 end)
         | PredMultiParallelogram =>
-            let val plist = Array.sub (para, v)
+            let val plist = paraAt (para, v)
             in
               if null plist then
                 let
@@ -2132,7 +2205,7 @@ struct
                 in cLoop 0 end
             end
         | PredConstrainedMultiParallelogram =>
-            let val plist = Array.sub (para, v)
+            let val plist = paraAt (para, v)
             in
               if null plist then
                 let
@@ -2199,7 +2272,7 @@ struct
                 end
             end
         | PredTexCoordsPortable =>
-            (case (posOpt, Array.sub (para, v)) of
+            (case (posOpt, paraAt (para, v)) of
                (SOME posVec, (a, b, d) :: _) =>
                  let
                    val u0 = Array.sub (qVals, v * 2)
@@ -2280,9 +2353,19 @@ struct
             else
               (auxUsed := !auxUsed + 1; ransDecodeBit (dec, 128))
 
-      val totalSyms = numVerts * comps
+      val totalSymsInf = IntInf.* (IntInf.fromInt numVerts, IntInf.fromInt comps)
+      val () =
+        if IntInf.> (totalSymsInf, IntInf.fromInt Array.maxLen) then
+          failLim ("DRACO_ATTR_ARRAY_MAX", "Draco attribute symbol count exceeds array capacity")
+        else ()
+      val totalSyms = IntInf.toInt totalSymsInf
       val resVec = decodeSymbols (c, limits, totalSyms)
       val qOut = Array.array (totalSyms, 0)
+      fun safeAdd (a : int, b : int) : int =
+        a + b handle Overflow => failComp ("DRACO_PRED_OVERFLOW", "Draco prediction integer overflow")
+      fun safeParaPred (a : int, b : int, d : int, k : int) : int =
+        (Array.sub (qOut, a * comps + k) + Array.sub (qOut, b * comps + k) - Array.sub (qOut, d * comps + k))
+        handle Overflow => failComp ("DRACO_PRED_OVERFLOW", "Draco parallelogram prediction integer overflow")
 
       fun reconstruct v =
         case pred of
@@ -2303,12 +2386,12 @@ struct
                     val idx = v * comps + k
                     val p = if v = 0 then 0 else Array.sub (qOut, (v - 1) * comps + k)
                   in
-                    Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                    Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                     cLoop (k + 1)
                   end
             in cLoop 0 end
         | PredParallelogram =>
-            (case Array.sub (para, v) of
+            (case paraAt (para, v) of
                (a, b, d) :: _ =>
                  let
                    fun cLoop k =
@@ -2316,10 +2399,9 @@ struct
                      else
                        let
                          val idx = v * comps + k
-                         val p = Array.sub (qOut, a * comps + k) + Array.sub (qOut, b * comps + k)
-                                 - Array.sub (qOut, d * comps + k)
+                         val p = safeParaPred (a, b, d, k)
                        in
-                         Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                         Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                          cLoop (k + 1)
                        end
                  in cLoop 0 end
@@ -2332,12 +2414,12 @@ struct
                          val idx = v * comps + k
                          val p = if v = 0 then 0 else Array.sub (qOut, (v - 1) * comps + k)
                        in
-                         Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                         Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                          cLoop (k + 1)
                        end
                  in cLoop 0 end)
         | PredMultiParallelogram =>
-            let val plist = Array.sub (para, v)
+            let val plist = paraAt (para, v)
             in
               if null plist then
                 let
@@ -2348,7 +2430,7 @@ struct
                         val idx = v * comps + k
                         val p = if v = 0 then 0 else Array.sub (qOut, (v - 1) * comps + k)
                       in
-                        Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                        Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                         cLoop (k + 1)
                       end
                 in cLoop 0 end
@@ -2361,17 +2443,16 @@ struct
                       let
                         val idx = v * comps + k
                         val sum = List.foldl (fn ((a, b, d), acc) =>
-                          acc + Array.sub (qOut, a * comps + k) + Array.sub (qOut, b * comps + k)
-                              - Array.sub (qOut, d * comps + k)) 0 plist
+                          safeAdd (acc, safeParaPred (a, b, d, k))) 0 plist
                         val p = sum div cnt
                       in
-                        Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                        Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                         cLoop (k + 1)
                       end
                 in cLoop 0 end
             end
         | PredConstrainedMultiParallelogram =>
-            let val plist = Array.sub (para, v)
+            let val plist = paraAt (para, v)
             in
               if null plist then
                 let
@@ -2382,7 +2463,7 @@ struct
                         val idx = v * comps + k
                         val p = if v = 0 then 0 else Array.sub (qOut, (v - 1) * comps + k)
                       in
-                        Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                        Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                         cLoop (k + 1)
                       end
                 in cLoop 0 end
@@ -2399,7 +2480,7 @@ struct
                             val idx = v * comps + k
                             val p = if v = 0 then 0 else Array.sub (qOut, (v - 1) * comps + k)
                           in
-                            Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                            Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                             cLoop (k + 1)
                           end
                     in cLoop 0 end
@@ -2412,11 +2493,10 @@ struct
                           let
                             val idx = v * comps + k
                             val sum = List.foldl (fn ((a, b, d), acc) =>
-                              acc + Array.sub (qOut, a * comps + k) + Array.sub (qOut, b * comps + k)
-                                  - Array.sub (qOut, d * comps + k)) 0 used
+                              safeAdd (acc, safeParaPred (a, b, d, k))) 0 used
                             val p = sum div cnt
                           in
-                            Array.update (qOut, idx, p + unzigzagInt (Vector.sub (resVec, idx)));
+                            Array.update (qOut, idx, safeAdd (p, unzigzagInt (Vector.sub (resVec, idx))));
                             cLoop (k + 1)
                           end
                     in cLoop 0 end
@@ -2426,22 +2506,22 @@ struct
             if comps <> 2 then
               failComp ("DRACO_PRED_TC_COMPS", "PredTexCoordsPortable requires 2 components")
             else
-              (case (posOpt, Array.sub (para, v)) of
+              (case (posOpt, paraAt (para, v)) of
                  (SOME posVec, (a, b, d) :: _) =>
                    let
                      val flip = nextAuxBit ()
                      val (pu, pv) = texCoordPredict (posVec, qOut, a, b, v, d, flip)
                    in
-                     Array.update (qOut, v * 2, pu + unzigzagInt (Vector.sub (resVec, v * 2)));
-                     Array.update (qOut, v * 2 + 1, pv + unzigzagInt (Vector.sub (resVec, v * 2 + 1)))
+                     Array.update (qOut, v * 2, safeAdd (pu, unzigzagInt (Vector.sub (resVec, v * 2))));
+                     Array.update (qOut, v * 2 + 1, safeAdd (pv, unzigzagInt (Vector.sub (resVec, v * 2 + 1))))
                    end
                | _ =>
                    let
                      val p0 = if v = 0 then 0 else Array.sub (qOut, (v - 1) * 2)
                      val p1 = if v = 0 then 0 else Array.sub (qOut, (v - 1) * 2 + 1)
                    in
-                     Array.update (qOut, v * 2, p0 + unzigzagInt (Vector.sub (resVec, v * 2)));
-                     Array.update (qOut, v * 2 + 1, p1 + unzigzagInt (Vector.sub (resVec, v * 2 + 1)))
+                     Array.update (qOut, v * 2, safeAdd (p0, unzigzagInt (Vector.sub (resVec, v * 2))));
+                     Array.update (qOut, v * 2 + 1, safeAdd (p1, unzigzagInt (Vector.sub (resVec, v * 2 + 1))))
                    end)
         | PredGeometricNormal =>
             if comps <> 2 then
@@ -2455,8 +2535,8 @@ struct
                      val nz = RealVector.sub (gn, v * 3 + 2)
                      val (ps, pt) = octQuantizeOne (nx, ny, nz, obits)
                    in
-                     Array.update (qOut, v * 2, ps + unzigzagInt (Vector.sub (resVec, v * 2)));
-                     Array.update (qOut, v * 2 + 1, pt + unzigzagInt (Vector.sub (resVec, v * 2 + 1)))
+                     Array.update (qOut, v * 2, safeAdd (ps, unzigzagInt (Vector.sub (resVec, v * 2))));
+                     Array.update (qOut, v * 2 + 1, safeAdd (pt, unzigzagInt (Vector.sub (resVec, v * 2 + 1))))
                    end
                | _ =>
                    failComp ("DRACO_PRED_GN_MISSING", "PredGeometricNormal requires decoded positions and octahedral bits"))
@@ -2539,6 +2619,12 @@ struct
     let
       val rawLen = readVarUint32 c
       val raw = readBytesVec (c, limits, rawLen)
+      val () =
+        if numPoints > 0 andalso bits > 0 andalso rawLen = 0 then
+          failComp ("DRACO_KD_EOF", "empty KD-tree bitstream for non-empty point cloud")
+        else if IntInf.> (IntInf.* (IntInf.fromInt numPoints, IntInf.fromInt 3), IntInf.fromInt Array.maxLen) then
+          failLim ("DRACO_KD_ARRAY_MAX", "KD-tree point count exceeds array capacity")
+        else ()
       val br = BitReader.fromVector (BitReader.LsbFirst, raw)
       val qOut = Array.array (numPoints * 3, 0)
 
@@ -2771,21 +2857,31 @@ struct
       val normalized = normByte <> 0
       val uid = readVarUint32 c
       val xform = readU8 c
+      fun readFiniteF32 () =
+        let val x = readF32LE c
+        in
+          if Real.isFinite x then x
+          else MeshError.fail (MeshError.Degenerate, "DRACO_NONFINITE",
+                 "non-finite float32 in Draco bitstream")
+        end
       val (payload, realOpt) =
         case xform of
           0 => (* raw float32 *)
             let
-              val count = numVerts * comps
-              val need = IntInf.* (IntInf.fromInt count, IntInf.fromInt 4)
+              val countInf = IntInf.* (IntInf.fromInt numVerts, IntInf.fromInt comps)
+              val need = IntInf.* (countInf, IntInf.fromInt 4)
               val () = MeshIoLimits.checkBufferBytes (limits, need)
               val () =
-                if need > IntInf.fromInt (remaining c) then
+                if IntInf.> (countInf, IntInf.fromInt Array.maxLen) then
+                  failLim ("DRACO_ATTR_ARRAY_MAX", "Draco attribute exceeds array capacity")
+                else if IntInf.> (need, IntInf.fromInt (remaining c)) then
                   failComp ("DRACO_ATTR_F32_EOF", "truncated raw float32 attribute")
                 else ()
+              val count = IntInf.toInt countInf
               val arr = RealArray.array (count, 0.0)
               fun readF i =
                 if i >= count then ()
-                else (RealArray.update (arr, i, readF32LE c); readF (i + 1))
+                else (RealArray.update (arr, i, readFiniteF32 ()); readF (i + 1))
               val () = readF 0
               val rv = RealArray.vector arr
             in
@@ -2798,8 +2894,12 @@ struct
                 if qBits < 1 orelse qBits > 30 then
                   failComp ("DRACO_QBITS", "invalid quantization bits " ^ Int.toString qBits)
                 else ()
-              val mins = Vector.tabulate (comps, fn _ => readF32LE c)
-              val range = readF32LE c
+              val mins = Vector.tabulate (comps, fn _ => readFiniteF32 ())
+              val range = readFiniteF32 ()
+              val () =
+                if range < 0.0 then
+                  failComp ("DRACO_NEG_RANGE", "negative quantization range in Draco bitstream")
+                else ()
               val qArr = decodeIntAttrWithPred (c, limits, numVerts, comps, para, posOpt, NONE, NONE)
               val rv = dequantizeReals (qArr, numVerts, comps, mins, range, qBits)
             in
@@ -2807,6 +2907,10 @@ struct
             end
         | 2 => (* OCTAHEDRON *)
             let
+              val () =
+                if comps <> 3 then
+                  failComp ("DRACO_OCT_COMPS", "octahedral attribute transform requires 3 components")
+                else ()
               val qBits = readU8 c
               val () =
                 if qBits < 2 orelse qBits > 30 then
@@ -2940,7 +3044,7 @@ struct
               if nDecs < 0 orelse nDecs > #maxAttributes (MeshIoLimits.core limits) then
                 failLim ("DRACO_NUM_ATTRS", "attribute count exceeds maxAttributes")
               else ()
-            val emptyPara = Array.array (numVerts, [])
+            val emptyPara = Array.array (0, [])
             val posOpt = ref (NONE : RealVector.vector option)
             val attrs = Vector.tabulate (nDecs, fn _ =>
               let
@@ -2981,8 +3085,19 @@ struct
               if kind0 <> AttrPosition orelse comps0 <> 3 orelse qBits < 1 orelse qBits > 30 then
                 failFmt ("DRACO_KD_POS_META", "invalid KD-tree position attribute metadata")
               else ()
-            val mins = Vector.tabulate (3, fn _ => readF32LE c)
-            val range = readF32LE c
+            fun readFiniteF32 () =
+              let val x = readF32LE c
+              in
+                if Real.isFinite x then x
+                else MeshError.fail (MeshError.Degenerate, "DRACO_NONFINITE",
+                       "non-finite float32 in Draco KD-tree header")
+              end
+            val mins = Vector.tabulate (3, fn _ => readFiniteF32 ())
+            val range = readFiniteF32 ()
+            val () =
+              if range < 0.0 then
+                failComp ("DRACO_NEG_RANGE", "negative quantization range in Draco KD-tree")
+              else ()
             val qPos = decodeKdTreePositions (c, limits, numVerts, qBits)
             val posVec = dequantizeReals (qPos, numVerts, 3, mins, range, qBits)
             val attr0 : draco_attribute = {
@@ -2992,7 +3107,7 @@ struct
               normalized = norm0,
               data = Mesh.CustomReal {components = 3, data = posVec}
             }
-            val emptyPara = Array.array (numVerts, [])
+            val emptyPara = Array.array (0, [])
             val attrs = Vector.tabulate (nDecs, fn i =>
               if i = 0 then attr0
               else #1 (decodeSingleAttr (c, limits, numVerts, emptyPara, SOME posVec, NONE)))
@@ -3300,7 +3415,7 @@ struct
             val () = ByteBuf.pushF32LE (buf, range)
             val perm = encodeKdTreePositions (buf, qPos, numPoints, posBits)
             val permPos = permuteReals (#positions raw, 3, perm)
-            val emptyPara = Array.array (numPoints, [])
+            val emptyPara = Array.array (0, [])
             val uid = ref 1
             fun nextUid () = let val u = !uid in uid := u + 1; u end
             val () = Option.app (fn ns =>
@@ -3340,7 +3455,7 @@ struct
               + (if isSome (#colors raw) then 1 else 0)
               + List.length (#customAttrs raw)
             val () = ByteBuf.pushIntByte (buf, nAttrs)
-            val emptyPara = Array.array (numPoints, [])
+            val emptyPara = Array.array (0, [])
             val uid = ref 0
             fun nextUid () = let val u = !uid in uid := u + 1; u end
             val posDq = encodeSingleAttr (
@@ -3374,6 +3489,7 @@ struct
 
   fun readFileBounded (limits : MeshIoLimits.limits, path : string) : Word8Vector.vector =
     let
+      val () = MeshIoLimits.validate limits
       val ins =
         BinIO.openIn path
         handle IO.Io {name, cause, ...} =>

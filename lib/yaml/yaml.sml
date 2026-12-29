@@ -129,6 +129,18 @@ struct
 
   fun equal (a : value, b : value) : bool = compare (a, b) = EQUAL
 
+  structure ValueMap = OrdMapFn (struct type ord_key = value val compare = compare end)
+
+  datatype anchor_entry =
+      AnchorInProgress of int
+    | AnchorReady of {
+        value : value,
+        nodes : IntInf.int,
+        bytes : IntInf.int,
+        aliases : IntInf.int,
+        height : int
+      }
+
   (* ---- Bounded node-graph resolution into Yaml.value ---- *)
 
   fun fromNode (cfg : YamlConfig.config) (doc : YamlNode.document) : value =
@@ -139,35 +151,46 @@ struct
       val resolveAliases = YamlConfig.resolveAliasesOf cfg
       val lim = YamlConfig.limitsOf cfg
       val maxDepth = #maxDepth lim
-      val maxAliases = #maxAliasExpansions lim
-      val maxNodes = #maxExpandedNodes lim
-      val maxBytes = #maxExpandedBytes lim
+      val maxAliases = Option.map IntInf.fromInt (#maxAliasExpansions lim)
+      val maxNodes = Option.map IntInf.fromInt (#maxExpandedNodes lim)
+      val maxBytes = Option.map IntInf.fromInt (#maxExpandedBytes lim)
 
-      val aliasCount = ref 0
-      val nodeCount = ref 0
-      val byteCount = ref 0
-      val anchors : YamlNode.node StringTable.table = StringTable.new 16
+      val aliasCount = ref (IntInf.fromInt 0)
+      val nodeCount = ref (IntInf.fromInt 0)
+      val byteCount = ref (IntInf.fromInt 0)
+      val nextAnchorId = ref 0
+      val anchors : anchor_entry StringTable.table = StringTable.new 16
 
-      fun bumpNode (sp, bytes) =
+      fun bumpCounters (sp, dNodes : IntInf.int, dBytes : IntInf.int, dAliases : IntInf.int) =
         let
-          val nc = !nodeCount + 1
-          val bc = !byteCount + bytes
+          val ac = IntInf.+ (!aliasCount, dAliases)
+          val nc = IntInf.+ (!nodeCount, dNodes)
+          val bc = IntInf.+ (!byteCount, dBytes)
+          val () = aliasCount := ac
           val () = nodeCount := nc
           val () = byteCount := bc
           val () =
+            case maxAliases of
+              SOME cap =>
+                if IntInf.> (ac, cap) then
+                  yamlError (sp, YamlPos.Limit, "L009",
+                             "alias expansions exceed maxAliasExpansions (" ^ IntInf.toString cap ^ ")")
+                else ()
+            | NONE => ()
+          val () =
             case maxNodes of
               SOME cap =>
-                if nc > cap then
+                if IntInf.> (nc, cap) then
                   yamlError (sp, YamlPos.Limit, "L007",
-                             "expanded node count exceeds maxExpandedNodes (" ^ Int.toString cap ^ ")")
+                             "expanded node count exceeds maxExpandedNodes (" ^ IntInf.toString cap ^ ")")
                 else ()
             | NONE => ()
           val () =
             case maxBytes of
               SOME cap =>
-                if bc > cap then
+                if IntInf.> (bc, cap) then
                   yamlError (sp, YamlPos.Limit, "L008",
-                             "expanded bytes exceed maxExpandedBytes (" ^ Int.toString cap ^ ")")
+                             "expanded bytes exceed maxExpandedBytes (" ^ IntInf.toString cap ^ ")")
                 else ()
             | NONE => ()
         in
@@ -183,9 +206,9 @@ struct
             else ()
         | NONE => ()
 
-      fun convertScalar (sc : YamlNode.scalar_data) : YamlSchema.tag_kind * value =
+      fun convertScalar (sc : YamlNode.scalar_data) : value * IntInf.int =
         let
-          val (tk, rs) =
+          val (_, rs) =
             YamlSchema.resolveScalar schema {
               tag = #tag sc,
               style = #style sc,
@@ -198,16 +221,16 @@ struct
               }
         in
           case rs of
-            YamlSchema.ResolvedNull => (bumpNode (#span sc, 0); (tk, Null))
-          | YamlSchema.ResolvedBool b => (bumpNode (#span sc, 1); (tk, Bool b))
-          | YamlSchema.ResolvedInt i => (bumpNode (#span sc, 8); (tk, Int i))
-          | YamlSchema.ResolvedFloat f => (bumpNode (#span sc, 8); (tk, Float f))
-          | YamlSchema.ResolvedStr s => (bumpNode (#span sc, String.size s); (tk, String s))
-          | YamlSchema.ResolvedBytes b => (bumpNode (#span sc, Word8Vector.length b); (tk, Bytes b))
-          | YamlSchema.ResolvedDate d => (bumpNode (#span sc, 16); (tk, Timestamp (Date d)))
-          | YamlSchema.ResolvedPlainDateTime p => (bumpNode (#span sc, 16); (tk, Timestamp (PlainDateTime p)))
-          | YamlSchema.ResolvedZonedDateTime z => (bumpNode (#span sc, 24); (tk, Timestamp (ZonedDateTime z)))
-          | YamlSchema.ResolvedMerge => (bumpNode (#span sc, 2); (tk, String "<<"))
+            YamlSchema.ResolvedNull => (Null, IntInf.fromInt 0)
+          | YamlSchema.ResolvedBool b => (Bool b, IntInf.fromInt 1)
+          | YamlSchema.ResolvedInt i => (Int i, IntInf.fromInt 8)
+          | YamlSchema.ResolvedFloat f => (Float f, IntInf.fromInt 8)
+          | YamlSchema.ResolvedStr s => (String s, IntInf.fromInt (String.size s))
+          | YamlSchema.ResolvedBytes b => (Bytes b, IntInf.fromInt (Word8Vector.length b))
+          | YamlSchema.ResolvedDate d => (Timestamp (Date d), IntInf.fromInt 16)
+          | YamlSchema.ResolvedPlainDateTime p => (Timestamp (PlainDateTime p), IntInf.fromInt 16)
+          | YamlSchema.ResolvedZonedDateTime z => (Timestamp (ZonedDateTime z), IntInf.fromInt 24)
+          | YamlSchema.ResolvedMerge => (String "<<", IntInf.fromInt 2)
         end
 
       fun isMergeKeyNode (kNode : YamlNode.node) : bool =
@@ -219,153 +242,200 @@ struct
               YamlSchema.classifyTag tg = YamlSchema.MergeTag
           | _ => false
 
-      fun insertEntry (sp : YamlPos.span, k : value, v : value, acc : (value * value) list)
-          : (value * value) list =
-        let
-          fun hasKey [] = false
-            | hasKey ((ek, _) :: rest) = equal (ek, k) orelse hasKey rest
-          fun replace [] = [(k, v)]
-            | replace ((ek, ev) :: rest) =
-                if equal (ek, k) then (k, v) :: rest
-                else (ek, ev) :: replace rest
-        in
-          if hasKey acc then
-            case dupPolicy of
-              YamlConfig.RejectDuplicate =>
-                yamlError (sp, YamlPos.DuplicateKey, "K001", "duplicate mapping key")
-            | YamlConfig.KeepLast => replace acc
-            | YamlConfig.KeepFirst => acc
-            | YamlConfig.PreserveAll => acc @ [(k, v)]
-          else
-            acc @ [(k, v)]
-        end
-
-      fun insertMergedEntry (k : value, v : value, acc : (value * value) list)
-          : (value * value) list =
-        if List.exists (fn (ek, _) => equal (ek, k)) acc then acc
-        else acc @ [(k, v)]
-
-      fun eval (depth : int, active : string list, n : YamlNode.node) : value =
+      fun eval (depth : int, n : YamlNode.node) : value * IntInf.int * IntInf.int * IntInf.int * int =
         let
           val sp = YamlNode.spanOf n
           val () = checkDepth (sp, depth)
-          val () =
+          val myAnchorOpt =
             case YamlNode.anchorOf n of
-              SOME name => StringTable.insert (anchors, name, n)
-            | NONE => ()
-          val active' =
-            case YamlNode.anchorOf n of
-              SOME name => name :: active
-            | NONE => active
-        in
-          case n of
-            YamlNode.Alias {name, span} =>
-              if not resolveAliases then
-                (bumpNode (span, String.size name); String ("*" ^ name))
-              else if List.exists (fn a => a = name) active then
-                yamlError (span, YamlPos.CyclicAlias, "A003", "cyclic alias reference '*" ^ name ^ "'")
-              else
-                (case StringTable.find (anchors, name) of
-                   NONE => yamlError (span, YamlPos.Alias, "A004", "undefined alias '*" ^ name ^ "'")
-                 | SOME target =>
-                     let
-                       val ac = !aliasCount + 1
-                       val () = aliasCount := ac
-                       val () =
-                         case maxAliases of
-                           SOME cap =>
-                             if ac > cap then
-                               yamlError (span, YamlPos.Limit, "L009",
-                                          "alias expansions exceed maxAliasExpansions (" ^ Int.toString cap ^ ")")
-                             else ()
-                         | NONE => ()
-                     in
-                       eval (depth + 1, name :: active, target)
-                     end)
+              SOME name =>
+                let
+                  val id = !nextAnchorId
+                  val () = nextAnchorId := id + 1
+                  val () = StringTable.insert (anchors, name, AnchorInProgress id)
+                in
+                  SOME (name, id)
+                end
+            | NONE => NONE
 
-          | YamlNode.Scalar sc => #2 (convertScalar sc)
+          val res as (vRes, subNodes, subBytes, subAliases, subHeight) =
+            case n of
+              YamlNode.Alias {name, span} =>
+                if not resolveAliases then
+                  let val b = IntInf.fromInt (String.size name) in
+                    bumpCounters (span, IntInf.fromInt 1, b, IntInf.fromInt 0);
+                    (String ("*" ^ name), IntInf.fromInt 1, b, IntInf.fromInt 0, 0)
+                  end
+                else
+                  (case StringTable.find (anchors, name) of
+                     NONE => yamlError (span, YamlPos.Alias, "A004", "undefined alias '*" ^ name ^ "'")
+                   | SOME (AnchorInProgress _) =>
+                       yamlError (span, YamlPos.CyclicAlias, "A003", "cyclic alias reference '*" ^ name ^ "'")
+                   | SOME (AnchorReady {value = av, nodes = an, bytes = ab, aliases = aa, height = ah}) =>
+                       let
+                         val () = checkDepth (span, depth + 1 + ah)
+                         val expandedAliases = IntInf.+ (IntInf.fromInt 1, aa)
+                         val () = bumpCounters (span, an, ab, expandedAliases)
+                       in
+                         (av, an, ab, expandedAliases, ah)
+                       end)
 
-          | YamlNode.Seq {tag, items, span, ...} =>
-              let
-                val () = bumpNode (span, 0)
-                val vals = List.map (fn item => eval (depth + 1, active', item)) items
-                val () =
-                  case tag of
-                    SOME tg =>
-                      (case YamlSchema.classifyTag tg of
-                         YamlSchema.OmapTag =>
-                           let
-                             val seen = ref ([] : value list)
-                             fun checkItem v =
+            | YamlNode.Scalar sc =>
+                let
+                  val (sv, sb) = convertScalar sc
+                  val () = bumpCounters (#span sc, IntInf.fromInt 1, sb, IntInf.fromInt 0)
+                in
+                  (sv, IntInf.fromInt 1, sb, IntInf.fromInt 0, 0)
+                end
+
+            | YamlNode.Seq {tag, items, span, ...} =>
+                let
+                  val () = bumpCounters (span, IntInf.fromInt 1, IntInf.fromInt 0, IntInf.fromInt 0)
+                  fun evalItems ([], accRev, tn, tb, ta, mh) = (List.rev accRev, tn, tb, ta, mh)
+                    | evalItems (it :: rest, accRev, tn, tb, ta, mh) =
+                        let val (iv, in_, ib, ia, ih) = eval (depth + 1, it) in
+                          evalItems (rest, iv :: accRev,
+                                     IntInf.+ (tn, in_), IntInf.+ (tb, ib), IntInf.+ (ta, ia),
+                                     Int.max (mh, ih + 1))
+                        end
+                  val (vals, totN, totB, totA, maxH) =
+                    evalItems (items, [], IntInf.fromInt 1, IntInf.fromInt 0, IntInf.fromInt 0, 0)
+                  val () =
+                    case tag of
+                      SOME tg =>
+                        (case YamlSchema.classifyTag tg of
+                           YamlSchema.OmapTag =>
+                             let
+                               val seen = ref (ValueMap.empty : unit ValueMap.map)
+                               fun checkItem v =
+                                 case v of
+                                   Map [(k, _)] =>
+                                     if ValueMap.member (!seen, k) then
+                                       yamlError (span, YamlPos.DuplicateKey, "S009", "duplicate key in !!omap")
+                                     else seen := ValueMap.insert (!seen, k, ())
+                                 | _ => yamlError (span, YamlPos.Schema, "S010", "!!omap entry must be a single-entry mapping")
+                             in List.app checkItem vals end
+                         | YamlSchema.PairsTag =>
+                             List.app (fn v =>
                                case v of
-                                 Map [(k, _)] =>
-                                   if List.exists (fn sk => equal (sk, k)) (!seen) then
-                                     yamlError (span, YamlPos.DuplicateKey, "S009", "duplicate key in !!omap")
-                                   else seen := k :: !seen
-                               | _ => yamlError (span, YamlPos.Schema, "S010", "!!omap entry must be a single-entry mapping")
-                           in List.app checkItem vals end
-                       | YamlSchema.PairsTag =>
-                           List.app (fn v =>
-                             case v of
-                               Map [(_ , _)] => ()
-                             | _ => yamlError (span, YamlPos.Schema, "S011", "!!pairs entry must be a single-entry mapping")) vals
-                       | _ => ())
-                  | NONE => ()
-              in
-                Seq vals
-              end
+                                 Map [(_, _)] => ()
+                               | _ => yamlError (span, YamlPos.Schema, "S011", "!!pairs entry must be a single-entry mapping")) vals
+                         | _ => ())
+                    | NONE => ()
+                in
+                  (Seq vals, totN, totB, totA, maxH)
+                end
 
-          | YamlNode.Map {tag, entries, span, ...} =>
-              let
-                val () = bumpNode (span, 0)
-                val explicitRef = ref ([] : (value * value) list)
-                val mergedSourcesRev = ref ([] : (value * value) list list)
+            | YamlNode.Map {tag, entries, span, ...} =>
+                let
+                  val () = bumpCounters (span, IntInf.fromInt 1, IntInf.fromInt 0, IntInf.fromInt 0)
+                  val entriesArr : (value * value) DynArray.t = DynArray.new (Int.max (4, List.length entries), (Null, Null))
+                  val keyIdxMap = ref (ValueMap.empty : int ValueMap.map)
+                  val mergedSourcesRev = ref ([] : (value * value) list list)
+                  val totN = ref (IntInf.fromInt 1)
+                  val totB = ref (IntInf.fromInt 0)
+                  val totA = ref (IntInf.fromInt 0)
+                  val maxH = ref 0
 
-                fun processEntry ({key, value = vNode} : YamlNode.map_entry) =
-                  if isMergeKeyNode key then
-                    let val mv = eval (depth + 1, active', vNode) in
-                      case mv of
-                        Map kvs => mergedSourcesRev := kvs :: !mergedSourcesRev
-                      | Seq maps =>
-                          List.app (fn item =>
-                            case item of
-                              Map kvs => mergedSourcesRev := kvs :: !mergedSourcesRev
-                            | _ => yamlError (YamlNode.spanOf vNode, YamlPos.Schema, "S012",
-                                              "merge key '<<' sequence element must be a mapping")) maps
-                      | _ => yamlError (YamlNode.spanOf vNode, YamlPos.Schema, "S012",
-                                        "merge key '<<' value must be a mapping or sequence of mappings")
-                    end
-                  else
-                    let
-                      val kv = eval (depth + 1, active', key)
-                      val vv = eval (depth + 1, active', vNode)
-                    in
-                      explicitRef := insertEntry (YamlNode.spanOf key, kv, vv, !explicitRef)
-                    end
+                  fun addEntry (ksp : YamlPos.span, kv : value, vv : value) =
+                    case ValueMap.find (!keyIdxMap, kv) of
+                      NONE =>
+                        let val idx = DynArray.length entriesArr in
+                          DynArray.push (entriesArr, (kv, vv));
+                          keyIdxMap := ValueMap.insert (!keyIdxMap, kv, idx)
+                        end
+                    | SOME existingIdx =>
+                        (case dupPolicy of
+                           YamlConfig.RejectDuplicate =>
+                             yamlError (ksp, YamlPos.DuplicateKey, "K001", "duplicate mapping key")
+                         | YamlConfig.KeepLast =>
+                             DynArray.update (entriesArr, existingIdx, (kv, vv))
+                         | YamlConfig.KeepFirst => ()
+                         | YamlConfig.PreserveAll =>
+                             DynArray.push (entriesArr, (kv, vv)))
 
-                val () = List.app processEntry entries
-                val combined =
-                  List.foldl
-                    (fn (kvs, acc) =>
-                      List.foldl (fn ((mk, mv), a) => insertMergedEntry (mk, mv, a)) acc kvs)
-                    (!explicitRef)
-                    (List.rev (!mergedSourcesRev))
-                val () =
-                  case tag of
-                    SOME tg =>
-                      if YamlSchema.classifyTag tg = YamlSchema.SetTag then
-                        List.app (fn (_, v) =>
-                          case v of
-                            Null => ()
-                          | _ => yamlError (span, YamlPos.Schema, "S013", "!!set values must be null")) combined
-                      else ()
-                  | NONE => ()
-              in
-                Map combined
-              end
+                  fun processEntry ({key, value = vNode} : YamlNode.map_entry) =
+                    if isMergeKeyNode key then
+                      let
+                        val (mv, mn, mb, ma, mh) = eval (depth + 1, vNode)
+                        val () = totN := IntInf.+ (!totN, mn)
+                        val () = totB := IntInf.+ (!totB, mb)
+                        val () = totA := IntInf.+ (!totA, ma)
+                        val mergedH =
+                          case mv of
+                            Map _ => mh
+                          | Seq _ => Int.max (1, mh - 1)
+                          | _ => 0
+                        val () = maxH := Int.max (!maxH, mergedH)
+                      in
+                        case mv of
+                          Map kvs => mergedSourcesRev := kvs :: !mergedSourcesRev
+                        | Seq maps =>
+                            List.app (fn item =>
+                              case item of
+                                Map kvs => mergedSourcesRev := kvs :: !mergedSourcesRev
+                              | _ => yamlError (YamlNode.spanOf vNode, YamlPos.Schema, "S012",
+                                                "merge key '<<' sequence element must be a mapping")) maps
+                        | _ => yamlError (YamlNode.spanOf vNode, YamlPos.Schema, "S012",
+                                          "merge key '<<' value must be a mapping or sequence of mappings")
+                      end
+                    else
+                      let
+                        val (kv, kn, kb, ka, kh) = eval (depth + 1, key)
+                        val (vv, vn, vb, va, vh) = eval (depth + 1, vNode)
+                        val () = totN := IntInf.+ (!totN, IntInf.+ (kn, vn))
+                        val () = totB := IntInf.+ (!totB, IntInf.+ (kb, vb))
+                        val () = totA := IntInf.+ (!totA, IntInf.+ (ka, va))
+                        val () = maxH := Int.max (!maxH, Int.max (kh, vh) + 1)
+                      in
+                        addEntry (YamlNode.spanOf key, kv, vv)
+                      end
+
+                  val () = List.app processEntry entries
+                  val () =
+                    List.app (fn kvs =>
+                      List.app (fn (mk, mv) =>
+                        if not (ValueMap.member (!keyIdxMap, mk)) then
+                          let val idx = DynArray.length entriesArr in
+                            DynArray.push (entriesArr, (mk, mv));
+                            keyIdxMap := ValueMap.insert (!keyIdxMap, mk, idx)
+                          end
+                        else ()) kvs)
+                      (List.rev (!mergedSourcesRev))
+                  val combined = DynArray.toList entriesArr
+                  val () =
+                    case tag of
+                      SOME tg =>
+                        if YamlSchema.classifyTag tg = YamlSchema.SetTag then
+                          List.app (fn (_, v) =>
+                            case v of
+                              Null => ()
+                            | _ => yamlError (span, YamlPos.Schema, "S013", "!!set values must be null")) combined
+                        else ()
+                    | NONE => ()
+                in
+                  (Map combined, !totN, !totB, !totA, !maxH)
+                end
+
+          val () =
+            case myAnchorOpt of
+              SOME (name, myId) =>
+                (case StringTable.find (anchors, name) of
+                   SOME (AnchorInProgress curId) =>
+                     if curId = myId then
+                       StringTable.insert (anchors, name,
+                         AnchorReady {
+                           value = vRes, nodes = subNodes, bytes = subBytes,
+                           aliases = subAliases, height = subHeight
+                         })
+                     else ()
+                 | _ => ())
+            | NONE => ()
+        in
+          res
         end
     in
-      eval (0, [], #root doc)
+      #1 (eval (0, #root doc))
     end
 
   fun parseAllWith cfg s =
@@ -411,7 +481,7 @@ struct
   fun toNodeWith (opts : YamlConfig.emit_config) (v : value) : YamlNode.node =
     let
       val safe11 = #safeForYaml11 opts
-      fun conv v =
+      fun conv (inKey : bool) v =
         case v of
           Null => scalarNode (NONE, "null", YamlSchema.Plain, true, false)
         | Bool b => scalarNode (NONE, if b then "true" else "false", YamlSchema.Plain, true, false)
@@ -421,9 +491,9 @@ struct
             let
               val hasNl = CharVector.exists (fn c => c = #"\n") s
               val style =
-                if not (YamlSchema.needsQuoting YamlSchema.core {inFlow = false, safeForYaml11 = safe11, value = s}) then
+                if not (YamlSchema.needsQuoting YamlSchema.core {inFlow = inKey, safeForYaml11 = safe11, value = s}) then
                   YamlSchema.Plain
-                else if hasNl andalso YamlEmitter.canLiteralBlock s then
+                else if (not inKey) andalso hasNl andalso YamlEmitter.canLiteralBlock s then
                   YamlSchema.Literal
                 else if (not hasNl) andalso YamlEmitter.canSingleQuote s
                         andalso not (CharVector.exists (fn c => c = #"'") s) then
@@ -450,7 +520,7 @@ struct
             YamlNode.Seq {
               anchor = NONE, tag = NONE,
               style = if null xs then YamlSchema.Flow else YamlSchema.Block,
-              items = List.map conv xs,
+              items = List.map (conv false) xs,
               span = YamlPos.emptySpan
             }
         | Map kvs =>
@@ -463,12 +533,12 @@ struct
               YamlNode.Map {
                 anchor = NONE, tag = NONE,
                 style = if null ordered then YamlSchema.Flow else YamlSchema.Block,
-                entries = List.map (fn (k, vv) => {key = conv k, value = conv vv}) ordered,
+                entries = List.map (fn (k, vv) => {key = conv true k, value = conv false vv}) ordered,
                 span = YamlPos.emptySpan
               }
             end
     in
-      conv v
+      conv false v
     end
 
   fun toNode v = toNodeWith YamlConfig.defaultEmit v
@@ -534,7 +604,10 @@ struct
         | Float x => ann NumberRole (YamlInternal.formatFloat x)
         | String s => ann (if inKey then KeyRole else StringRole) (fmtStr (false, s))
         | Bytes b =>
-            Pretty.concat [ann TagRole "!!binary", Pretty.text " ", ann StringRole (Base64.encode b)]
+            let val b64 = Base64.encode b in
+              Pretty.concat [ann TagRole "!!binary", Pretty.text " ",
+                             ann StringRole (if String.size b64 = 0 then "\"\"" else b64)]
+            end
         | Timestamp ts =>
             let
               val rs =
@@ -570,10 +643,15 @@ struct
                   ListSort.sort (fn ((k1, _), (k2, _)) => compare (k1, k2)) kvs
                 else kvs
               fun isComplex k = case k of Seq _ => true | Map _ => true | _ => false
+              fun isNonEmptyBlock k = case k of Seq (_ :: _) => true | Map (_ :: _) => true | _ => false
               fun renderEntry (k, vv) =
                 let
                   val kDoc =
-                    if isComplex k then
+                    if isNonEmptyBlock k then
+                      Pretty.concat [ann PunctRole "?",
+                                     Pretty.nest ind (Pretty.concat [Pretty.hardline, renderVal true k]),
+                                     Pretty.hardline, ann PunctRole ":"]
+                    else if isComplex k then
                       Pretty.concat [ann PunctRole "? ", renderVal true k, Pretty.hardline, ann PunctRole ":"]
                     else
                       Pretty.concat [renderVal true k, ann PunctRole ":"]

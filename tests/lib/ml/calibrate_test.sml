@@ -671,6 +671,232 @@ struct
         } (x2d, i64Vec [0, 1, 0]))
     end
 
+  (* ---- 7. Audit Regression Tests ---- *)
+
+  fun testAuditRegressions () =
+    let
+      (* 1-D binary temperature scaling: positive logits must map to P(y=1) > 0.5,
+         T > 1 on overconfident logits, exact 1-D NLL gradient optimality, and round-trip. *)
+      val nBin = 120
+      val logits1dList = List.tabulate (nBin, fn i =>
+        let val t = (Real.fromInt i / Real.fromInt (nBin - 1)) * 4.0 - 2.0
+        in 5.0 * t end)
+      val yBinList = List.tabulate (nBin, fn i =>
+        let
+          val t = (Real.fromInt i / Real.fromInt (nBin - 1)) * 4.0 - 2.0
+          val pTrue = 1.0 / (1.0 + Math.exp (~t))
+          val (u, _) = Random.real (Random.fromSeed (Word64.fromInt (i + 500)))
+        in
+          if u < pTrue then 1 else 0
+        end)
+      val logits1d = f64Vec logits1dList
+      val yBin = i64Vec yBinList
+      val rawBinProba = f64Vec (List.map (fn z =>
+        if z >= 0.0 then 1.0 / (1.0 + Math.exp (~z))
+        else let val e = Math.exp z in e / (1.0 + e) end) logits1dList)
+      val rawBinNll = MlMetrics.logLoss {eps = 1.0e~15, yTrue = yBin, yProba = rawBinProba}
+
+      val temp1d = MlCalibrate.fitTemperature {logits = logits1d, y = yBin}
+      val tp1d = MlCalibrate.temperatureParam temp1d
+      val cal1dProba = MlCalibrate.predictTemperature temp1d logits1d
+      val cal1dNll = MlMetrics.logLoss {eps = 1.0e~15, yTrue = yBin, yProba = cal1dProba}
+      val temp1dRt = MlCalibrate.fromTemperatureSpec tp1d
+      val cal1dRt = MlCalibrate.predictTemperature temp1dRt logits1d
+
+      (* Check 1-D orientation: negative logit -> P(y=1) < 0.5, positive logit -> P(y=1) > 0.5 *)
+      val pNeg1d = Tensor.get (cal1dProba, [0])
+      val pPos1d = Tensor.get (cal1dProba, [nBin - 1])
+
+      (* Exact optimality condition: sum_i (sigmoid(z_i / T) - y_i) * z_i = 0 *)
+      val grad1d =
+        let
+          fun lp (i, acc) =
+            if i >= nBin then acc
+            else
+              let
+                val zi = Tensor.get (logits1d, [i])
+                val p1 = Tensor.get (cal1dProba, [i])
+                val yi = Real.fromInt (Int64.toInt (Tensor.get (yBin, [i])))
+              in
+                lp (i + 1, acc + (p1 - yi) * zi)
+              end
+        in
+          lp (0, 0.0)
+        end
+
+      (* Shift invariance of 2-D temperature scaling under huge constant offset (+1e6) *)
+      val logits2d = Tensor.fromList TensorDtype.f64 ([12, 3], [
+        4.0, 0.0, ~2.0,  3.5, 0.5, ~1.5,  ~1.0, 4.0, 0.0,  ~1.5, 3.5, 0.5,
+        ~2.0, 0.0, 4.0,  ~1.0, 0.5, 3.5,   3.0, 1.0, ~1.0,  0.0, 3.0, 1.0,
+        ~1.0, 0.0, 3.0,   4.0, 0.0, ~2.0,  ~1.0, 4.0, 0.0,  ~2.0, 0.0, 4.0
+      ])
+      val logits2dShift = Tensor.add (logits2d, Tensor.scalar TensorDtype.f64 1.0e6)
+      val y2d = i64Vec [0, 0, 1, 1, 2, 2, 1, 2, 0, 0, 1, 2]
+      val tmBase = MlCalibrate.fitTemperature {logits = logits2d, y = y2d}
+      val tmShift = MlCalibrate.fitTemperature {logits = logits2dShift, y = y2d}
+      val pBase2d = MlCalibrate.predictTemperature tmBase logits2d
+      val pShift2d = MlCalibrate.predictTemperature tmShift logits2dShift
+
+      (* Non-randomized APS & RAPS exact tie boundary: cumBefore = qHat must NOT include next class *)
+      val fixedProbaEst : MlPipe.fitted_classifier = {
+        name = "FixedProba3",
+        classes = i64Vec [0, 1, 2],
+        predict = fn x => Tensor.zeros TensorDtype.i64 [Tensor.dim (x, 0)],
+        predictProba = SOME (fn x =>
+          let
+            val m = Tensor.dim (x, 0)
+            val rows = List.concat (List.tabulate (m, fn _ => [0.8, 0.2, 0.0]))
+          in
+            Tensor.fromList TensorDtype.f64 ([m, 3], rows)
+          end),
+        decisionFunction = NONE
+      }
+      val xTie = Tensor.zeros TensorDtype.f64 [10, 2]
+      val yTie = i64Vec [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      val xOne = Tensor.zeros TensorDtype.f64 [1, 2]
+      val confApsTie = MlCalibrate.fitConformalClassifier {
+        estimator = fixedProbaEst,
+        score = MlCalibrate.Aps {randomized = false, seed = 0w1},
+        alpha = 0.2
+      } (xTie, yTie)
+      val maskApsTie = MlCalibrate.predictSetConformal confApsTie xOne
+      val confRapsTie = MlCalibrate.fitConformalClassifier {
+        estimator = fixedProbaEst,
+        score = MlCalibrate.Raps {kReg = 1, lamReg = 0.1, randomized = false, seed = 0w1},
+        alpha = 0.2
+      } (xTie, yTie)
+      val maskRapsTie = MlCalibrate.predictSetConformal confRapsTie xOne
+
+      (* CQR on tiny calibration set (qHat = +Inf): pred midpoint must stay finite, not NaN *)
+      val constLo : MlPipe.fitted_regressor = {
+        name = "ConstLo",
+        predict = fn x => Tensor.full TensorDtype.f64 ([Tensor.dim (x, 0)], 1.0)
+      }
+      val constHi : MlPipe.fitted_regressor = {
+        name = "ConstHi",
+        predict = fn x => Tensor.full TensorDtype.f64 ([Tensor.dim (x, 0)], 3.0)
+      }
+      val cqrTiny = MlCalibrate.fitCqrRegressor {
+        lowerEstimator = constLo, upperEstimator = constHi, alpha = 0.1
+      } (Tensor.zeros TensorDtype.f64 [5, 2], f64Vec [1.5, 2.0, 2.5, 1.8, 2.2])
+      val ivCqrTiny = MlCalibrate.predictIntervalCqr cqrTiny xOne
+
+      (* Conformal classifier with unsorted custom classes & NaN-returning predictProba *)
+      val unsortedEst : MlPipe.fitted_classifier = {
+        name = "UnsortedClasses",
+        classes = i64Vec [20, 10, 30],
+        predict = fn x => Tensor.full TensorDtype.i64 ([Tensor.dim (x, 0)], Int64.fromInt 10),
+        predictProba = SOME (fn x =>
+          let
+            val m = Tensor.dim (x, 0)
+            val rows = List.concat (List.tabulate (m, fn _ => [0.1, 0.8, 0.1]))
+          in
+            Tensor.fromList TensorDtype.f64 ([m, 3], rows)
+          end),
+        decisionFunction = NONE
+      }
+      val confUnsorted = MlCalibrate.fitConformalClassifier {
+        estimator = unsortedEst, score = MlCalibrate.Lac, alpha = 0.2
+      } (Tensor.zeros TensorDtype.f64 [10, 2],
+         i64Vec [10, 10, 10, 10, 10, 10, 10, 10, 10, 10])
+      val covUnsorted = MlCalibrate.conformalClassifierCoverage confUnsorted
+        (xOne, i64Vec [10])
+
+      val nanProbaEst : MlPipe.fitted_classifier = {
+        name = "NanProba",
+        classes = i64Vec [0, 1],
+        predict = fn x => Tensor.zeros TensorDtype.i64 [Tensor.dim (x, 0)],
+        predictProba = SOME (fn x =>
+          let
+            val m = Tensor.dim (x, 0)
+            val nanV = Real.posInf / Real.posInf
+          in
+            Tensor.full TensorDtype.f64 ([m, 2], nanV)
+          end),
+        decisionFunction = NONE
+      }
+
+      (* Isotonic huge-span interpolation avoiding x1 - x0 = +Inf overflow *)
+      val isoSpan = MlCalibrate.fitIsotonic {
+        increasing = true, yMin = NONE, yMax = NONE, outOfBounds = "clip"
+      } {x = f64Vec [~1.0e308, 1.0e308], y = f64Vec [0.0, 1.0], sampleWeight = NONE}
+      val isoSpanPred = MlCalibrate.predictIsotonic isoSpan (f64Vec [0.0])
+
+      (* TunedThresholdClassifier tolerating NaN scorer values on degenerate thresholds *)
+      val nanScorer : MlMetrics.class_scorer = {
+        name = "nanOnConstant",
+        needsProba = false,
+        score = fn {yTrue, yPred, ...} =>
+          let
+            val n = Tensor.size yPred
+            val first = Tensor.get (yPred, [0])
+            fun allSame i =
+              if i >= n then true
+              else if Tensor.get (yPred, [i]) = first then allSame (i + 1)
+              else false
+          in
+            if allSame 1 then Real.posInf / Real.posInf
+            else MlMetrics.accuracy {yTrue = yTrue, yPred = yPred, sampleWeight = NONE}
+          end
+      }
+      val ttX = Tensor.fromList TensorDtype.f64 ([12, 2], [
+        ~3.0, 0.1, ~2.5, ~0.2, ~2.0, 0.3, ~1.5, ~0.1, ~1.0, 0.2, ~0.5, ~0.3,
+         0.5, 0.2,  1.0, ~0.1,  1.5, 0.3,  2.0, ~0.2,  2.5, 0.1,  3.0, ~0.3
+      ])
+      val ttY = i64Vec [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]
+      val ttModel = MlCalibrate.fitTunedThreshold {
+        estimator = MlLinear.asLogistic MlLinear.defaultLogisticConfig,
+        scorer = nanScorer,
+        cv = 3,
+        nThresholds = 11,
+        seed = 0w7
+      } (ttX, ttY)
+      val ttInfo = MlCalibrate.tunedThresholdInfo ttModel
+    in
+      check ("1-D binary temperature scaling preserves orientation, reduces NLL, and satisfies grad=0",
+        Tensor.shape cal1dProba = [nBin]
+        andalso #temperature tp1d > 1.5
+        andalso pNeg1d < 0.5 andalso pPos1d > 0.5
+        andalso cal1dNll < rawBinNll - 0.1
+        andalso Real.abs grad1d < 1.0e~6
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (cal1dProba, cal1dRt));
+      check ("2-D temperature scaling is shift-invariant under +1e6 offset",
+        approx (1.0e~6, #temperature (MlCalibrate.temperatureParam tmBase),
+                #temperature (MlCalibrate.temperatureParam tmShift))
+        andalso Tensor.allClose {rtol = 1.0e~9, atol = 1.0e~9, equalNan = false}
+          (pBase2d, pShift2d));
+      check ("APS exact tie boundary does not include next class",
+        Tensor.toList maskApsTie = [true, false, false]);
+      check ("RAPS exact tie boundary does not include next class",
+        Tensor.toList maskRapsTie = [true, false, false]);
+      check ("CQR tiny calibration set returns finite midpoint with +/-Inf bounds",
+        approx (1.0e~12, Tensor.get (#pred ivCqrTiny, [0]), 2.0)
+        andalso Real.== (Tensor.get (#lower ivCqrTiny, [0]), Real.negInf)
+        andalso Real.== (Tensor.get (#upper ivCqrTiny, [0]), Real.posInf));
+      check ("Conformal classifier handles unsorted custom classes accurately",
+        approx (1.0e~12, #coverage covUnsorted, 1.0)
+        andalso approx (1.0e~12, #avgSetSize covUnsorted, 1.0));
+      Expect.raises ("fitConformalClassifier rejects NaN predictProba with NonFiniteInput",
+        isMlErr MlError.NonFiniteInput,
+        fn () => MlCalibrate.fitConformalClassifier {
+          estimator = nanProbaEst, score = MlCalibrate.Lac, alpha = 0.1
+        } (xTie, yTie));
+      check ("Isotonic huge-span interpolation avoids overflow",
+        approx (1.0e~12, Tensor.get (isoSpanPred, [0]), 0.5));
+      check ("TunedThresholdClassifier ignores NaN thresholds and selects finite score",
+        Real.isFinite (#bestScore ttInfo) andalso #bestScore ttInfo > 0.7);
+      Expect.raises ("fitTunedThreshold rejects nThresholds exceeding maxIter limit",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlCalibrate.fitTunedThreshold {
+          estimator = MlLinear.asLogistic MlLinear.defaultLogisticConfig,
+          scorer = MlMetrics.accuracyScorer,
+          cv = 2,
+          nThresholds = #maxIter MlError.defaultLimits + 1,
+          seed = 0w1
+        } (ttX, ttY))
+    end
+
   val tests =
     Test.describe "ml/calibrate"
       [Test.it "isotonic-pava-kkt" testIsotonicPavaKkt,
@@ -678,7 +904,8 @@ struct
        Test.it "calibrated-classifier-and-tuned-threshold" testCalibratedClassifierAndTunedThreshold,
        Test.it "conformal-classifier-lac-aps-raps" testConformalClassifier,
        Test.it "conformal-regressor-and-cqr" testConformalRegressorAndCqr,
-       Test.it "validation-errors" testValidationErrors]
+       Test.it "validation-errors" testValidationErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MlCalibrateTestsMain =

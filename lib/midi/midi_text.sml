@@ -48,7 +48,10 @@ struct
               let val c1 = String.sub (inner, i + 1)
               in
                 if c1 = #"\\" then (ByteBuf.pushIntByte (buf, 0x5C); lp (i + 2))
-                else if i + 3 < n andalso Char.isDigit c1 andalso Char.isDigit (String.sub (inner, i + 2)) andalso Char.isDigit (String.sub (inner, i + 3)) then
+                else if i + 3 < n
+                        andalso c1 >= #"0" andalso c1 <= #"7"
+                        andalso String.sub (inner, i + 2) >= #"0" andalso String.sub (inner, i + 2) <= #"7"
+                        andalso String.sub (inner, i + 3) >= #"0" andalso String.sub (inner, i + 3) <= #"7" then
                   let val v = (Char.ord c1 - 48) * 64 + (Char.ord (String.sub (inner, i + 2)) - 48) * 8 + (Char.ord (String.sub (inner, i + 3)) - 48)
                   in ByteBuf.pushIntByte (buf, v mod 256); lp (i + 4) end
                 else (ByteBuf.pushIntByte (buf, Char.ord c1); lp (i + 2))
@@ -167,24 +170,26 @@ struct
           end
     in lp (0, false, 0, []) end
 
-  fun pInt s = Option.getOpt (Int.fromString (String.translate (fn #"-" => "~" | c => String.str c) (Ascii.trim s)), 0)
-  fun pIntInf s = Option.getOpt (IntInf.fromString (String.translate (fn #"-" => "~" | c => String.str c) (Ascii.trim s)), IntInf.fromInt 0)
+  fun pInt s =
+    Option.getOpt (Int.fromString (String.translate (fn #"-" => "~" | c => String.str c) (Ascii.trim s)) handle Overflow => NONE, 0)
+  fun pIntInf s =
+    Option.getOpt (IntInf.fromString (String.translate (fn #"-" => "~" | c => String.str c) (Ascii.trim s)) handle Overflow => NONE, IntInf.fromInt 0)
 
   fun fromMidiCsv (src : string) : S.smf =
     let
       val lines = String.fields (fn c => c = #"\n") src
       val fmtRef = ref S.Format1
       val divRef = ref (S.Ppqn 480)
-      val tracksMapRef = ref ([] : (int * S.track_event list ref) list)
+      val tracksMapRev = ref ([] : (int * S.track_event list ref) list)
 
       fun trackRefFor tn =
-        case List.find (fn (k, _) => k = tn) (!tracksMapRef) of
+        case List.find (fn (k, _) => k = tn) (!tracksMapRev) of
           SOME (_, r) => r
-        | NONE => let val r = ref [] in tracksMapRef := !tracksMapRef @ [(tn, r)]; r end
+        | NONE => let val r = ref [] in tracksMapRev := (tn, r) :: !tracksMapRev; r end
 
       fun addEv (tn, tick, ev) =
         let val r = trackRefFor tn
-        in r := {delta = 0, tick = tick, event = ev} :: !r end
+        in r := {delta = 0, tick = IntInf.max (IntInf.fromInt 0, tick), event = ev} :: !r end
 
       fun parseBytesField xs =
         Word8Vector.fromList (List.map (fn s => Word8.fromInt (pInt s mod 256)) xs)
@@ -204,7 +209,17 @@ struct
                        let val dv = pInt dS
                        in
                          divRef := (if dv < 0x8000 then S.Ppqn (Int.max (1, dv))
-                                    else S.Smpte {rate = M.Fps24, ticksPerFrame = Int.max (1, dv mod 256)})
+                                    else
+                                      let
+                                        val hiSigned = (dv div 256) - 256
+                                        val rate =
+                                          case hiSigned of
+                                            ~24 => M.Fps24
+                                          | ~25 => M.Fps25
+                                          | ~29 => M.Fps29_97Drop
+                                          | ~30 => M.Fps30
+                                          | _ => M.Fps24
+                                      in S.Smpte {rate = rate, ticksPerFrame = Int.max (1, dv mod 256)} end)
                        end)
                   | ("Start_track", _) => ignore (trackRefFor tn)
                   | ("End_track", _) => addEv (tn, tk, M.SmfMeta M.MetaEndOfTrack)
@@ -216,9 +231,9 @@ struct
                   | ("Program_c", c :: p :: _) => addEv (tn, tk, M.SmfChannel (M.ProgramChange {channel = pInt c, program = pInt p}))
                   | ("Channel_aftertouch_c", c :: v :: _) => addEv (tn, tk, M.SmfChannel (M.ChannelPressure {channel = pInt c, pressure = pInt v}))
                   | ("Pitch_bend_c", c :: v :: _) => addEv (tn, tk, M.SmfChannel (M.PitchBend {channel = pInt c, value = pInt v}))
-                  | ("Tempo", us :: _) => addEv (tn, tk, M.SmfMeta (M.MetaTempo (pInt us)))
+                  | ("Tempo", us :: _) => addEv (tn, tk, M.SmfMeta (M.MetaTempo (Int.max (1, Int.min (16777215, pInt us)))))
                   | ("Time_signature", num :: de :: cc :: bb :: _) =>
-                      addEv (tn, tk, M.SmfMeta (M.MetaTimeSignature {numerator = pInt num, denomExp = pInt de, clocksPerClick = pInt cc, thirtySecondsPerQuarter = pInt bb}))
+                      addEv (tn, tk, M.SmfMeta (M.MetaTimeSignature {numerator = Int.max (1, pInt num), denomExp = Int.max (0, Int.min (8, pInt de)), clocksPerClick = pInt cc, thirtySecondsPerQuarter = pInt bb}))
                   | ("Key_signature", sf :: modeS :: _) =>
                       addEv (tn, tk, M.SmfMeta (M.MetaKeySignature {sharpsFlats = pInt sf, isMinor = String.isSubstring "minor" (Ascii.toLower modeS)}))
                   | ("Channel_prefix", ch :: _) => addEv (tn, tk, M.SmfMeta (M.MetaChannelPrefix (pInt ch)))
@@ -256,7 +271,7 @@ struct
             | _ => ()
         end) lines
 
-      val tracks = List.map (fn (_, r) => S.makeTrack (S.recomputeDeltas (List.rev (!r)))) (!tracksMapRef)
+      val tracks = List.map (fn (_, r) => S.makeTrack (S.recomputeDeltas (List.rev (!r)))) (List.rev (!tracksMapRev))
     in {format = !fmtRef, division = !divRef, tracks = tracks, extraChunks = []} end
 
   (* ---- JSON & MMA MIDI-XML Interchange ---- *)
@@ -334,8 +349,10 @@ struct
         | M.SmfMeta (M.MetaTempo us) =>
             "Tempo " ^ Real.fmt (StringCvt.FIX (SOME 1)) (M.microsToBpm us) ^ " BPM (" ^ Int.toString us ^ " us)"
         | M.SmfMeta (M.MetaTimeSignature {numerator, denomExp, ...}) =>
-            let fun p2 0 = 1 | p2 k = 2 * p2 (k - 1)
-            in "TimeSig " ^ Int.toString numerator ^ "/" ^ Int.toString (p2 denomExp) end
+            let
+              fun p2 0 = 1 | p2 k = 2 * p2 (k - 1)
+              val de = Int.max (0, Int.min (16, denomExp))
+            in "TimeSig " ^ Int.toString numerator ^ "/" ^ Int.toString (p2 de) end
         | M.SmfMeta (M.MetaKeySignature ks) => "KeySig " ^ M.keySignatureName ks
         | M.SmfMeta (M.MetaText {kind, text, ...}) => textKindCsv kind ^ " \"" ^ text ^ "\""
         | M.SmfMeta M.MetaEndOfTrack => "EndOfTrack"

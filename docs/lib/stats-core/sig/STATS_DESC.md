@@ -21,9 +21,12 @@ structure Stats :> STATS_DESC
 | --- | --- | --- |
 | [`Stats`](../str/Stats.md) |  | [lib/stats/core/stats.sml](../../../../lib/stats/core/stats.sml) |
 
-Zero-tensor, zero-`LinAlg` descriptive statistics in `lib/stats/core`:
-Hyndman-Fan R1..R9 quantiles, Tukey notched boxplots, histograms, 1D/2D KDE,
-ECDF with DKW bands, Q-Q plots, correlation/covariance matrices over
+Descriptive statistics, quantiles, KDE, ECDF, Q-Q plots, OLS/polynomial fits,
+Cleveland LOESS, and correlation/covariance matrices in `lib/stats/core`.
+
+Zero-tensor and zero-`LinAlg` implementation providing Hyndman-Fan [`R1`](#con-r1)..[`R9`](#con-r9)
+quantiles, Tukey notched boxplots, histograms, 1D/2D KDE, ECDF with DKW
+bands, Q-Q plots, correlation and covariance matrices over
 `RealVector.vector vector`, simple OLS/polynomial fits, and Cleveland LOESS.
 
 **Equivalents** R `stats` ([`quantile`](#val-quantile), `density`, [`ecdf`](#val-ecdf), `cov`, `cor`, [`loess`](#val-loess));
@@ -672,8 +675,9 @@ val corSpearman : real vector * real vector -> real
 val covMatrix : real vector vector -> RealVector.vector vector
 ```
 
-`covMatrix series` computes the `p`\-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `p` equal-length variable vectors `series`, each of length `n >= 2`.
+`covMatrix series` computes the `p`\-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `series`.
 
+Requires `p >= 1` equal-length variable vectors, each of length `n >= 2`.
 Returns a `p`\-element vector of `p`\-element row [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector)s without requiring `Tensor` or `LinAlg`.
 
 **Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) with [`StatsError.EmptyData`](../sig/STATS_ERROR.md#con-emptydata), [`StatsError.ShapeMismatch`](../sig/STATS_ERROR.md#con-shapemismatch), [`StatsError.InsufficientData`](../sig/STATS_ERROR.md#con-insufficientdata), or [`StatsError.NonFiniteInput`](../sig/STATS_ERROR.md#con-nonfiniteinput).

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 52 of 52 entries documented |
+| Documentation | 54 of 54 entries documented |
 | Tests | not listed |
 | Source | [lib/protobuf/proto\_wire\_sig.sml](../../../../lib/protobuf/proto_wire_sig.sml) |
 
@@ -21,9 +21,11 @@ structure ProtoWire :> PROTO_WIRE
 | --- | --- | --- |
 | [`ProtoWire`](../str/ProtoWire.md) | Bounded pure-SML Protobuf v2/v3 wire-format codec over ByteBuf, BinaryFloat, Leb128, and ByteSource. | [lib/protobuf/proto\_wire.sml](../../../../lib/protobuf/proto_wire.sml) |
 
-Bounded pure-SML Protobuf v2/v3 wire-format codec supporting in-memory
-slices, O(1)-memory [`ByteSource`](../../io/str/ByteSource.md) streaming, ZigZag signed integers, packed
-repeated fields, 31-bit-safe [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) tags/lengths, and wire encoding.
+Bounded pure-SML Protobuf v2/v3 wire-format codec over slices and streams.
+
+Supports in-memory byte slices, O(1)-memory [`ByteSource`](../../io/str/ByteSource.md) streaming, ZigZag
+signed integers, packed repeated fields, 31-bit-safe [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) tags and
+lengths, adversarial resource limits, and [`ByteBuf`](../../binary/str/ByteBuf.md) wire encoding.
 
 **Equivalents** Google `protobuf` wire format (`CodedInputStream`/`CodedOutputStream`);
 Rust `prost::encoding`; Go `google.golang.org/protobuf/encoding/protowire`.
@@ -95,6 +97,7 @@ sig
   val <a href="#val-readpackedfloat32">readPackedFloat32</a> : limits -&gt; cursor -&gt; real vector * cursor
   val <a href="#val-readpackedfloat64">readPackedFloat64</a> : limits -&gt; cursor -&gt; real vector * cursor
   val <a href="#val-skipfield">skipField</a> : limits * int * wire_type * cursor -&gt; cursor
+  val <a href="#val-skipgroup">skipGroup</a> : limits * int * IntInf.int * cursor -&gt; cursor
   type <a href="#type-stream_cursor">stream_cursor</a>
   val <a href="#val-openstream">openStream</a> : limits * ByteSource.source -&gt; stream_cursor
   val <a href="#val-streamatend">streamAtEnd</a> : stream_cursor -&gt; bool
@@ -102,6 +105,7 @@ sig
   val <a href="#val-streamreadvarint">streamReadVarint</a> : stream_cursor -&gt; IntInf.int
   val <a href="#val-streamreadbytes">streamReadBytes</a> : stream_cursor -&gt; Word8Vector.vector
   val <a href="#val-streamskipfield">streamSkipField</a> : stream_cursor * int * wire_type -&gt; unit
+  val <a href="#val-streamskipgroup">streamSkipGroup</a> : stream_cursor * int * IntInf.int -&gt; unit
   val <a href="#val-pushtag">pushTag</a> : ByteBuf.t * IntInf.int * wire_type -&gt; unit
   val <a href="#val-pushvarint">pushVarint</a> : ByteBuf.t * IntInf.int -&gt; unit
   val <a href="#val-pushfieldvarint">pushFieldVarint</a> : ByteBuf.t * IntInf.int * IntInf.int -&gt; unit
@@ -280,6 +284,8 @@ val zigzagDecode : IntInf.int -> IntInf.int
 ```
 
 `zigzagDecode u` decodes unsigned ZigZag integer `u` to a signed integer.
+
+**Raises** [`Error`](#exn-error) with [`IntRangeOverflow`](#con-intrangeoverflow) if `u < 0`.
 
 ## In-memory slice cursor
 
@@ -485,7 +491,17 @@ val skipField : limits * int * wire_type * cursor -> cursor
 
 `skipField (lim, depth, wt, c)` skips one field of wire type `wt` respecting `#maxDepth lim`.
 
-**Raises** [`Error`](#exn-error) on depth overflow, malformed payload, or disallowed group.
+**Raises** [`Error`](#exn-error) on depth overflow, malformed payload, mismatched nested group tags, or disallowed group.
+
+### <a name="val-skipgroup"></a>`skipGroup`
+
+```sml
+val skipGroup : limits * int * IntInf.int * cursor -> cursor
+```
+
+`skipGroup (lim, depth, fieldNum, c)` skips a [`StartGroup`](#con-startgroup) body until matching [`EndGroup`](#con-endgroup) for `fieldNum`.
+
+**Raises** [`Error`](#exn-error) on depth overflow, mismatched [`EndGroup`](#con-endgroup) field number, truncation, or disallowed group.
 
 ## O(1)-memory streaming cursor over \`ByteSource\`
 
@@ -553,7 +569,17 @@ val streamSkipField : stream_cursor * int * wire_type -> unit
 
 `streamSkipField (sc, depth, wt)` skips one field of wire type `wt` without buffering its payload.
 
-**Raises** [`Error`](#exn-error) on depth overflow, malformed payload, or disallowed group.
+**Raises** [`Error`](#exn-error) on depth overflow, malformed payload, mismatched nested group tags, or disallowed group.
+
+### <a name="val-streamskipgroup"></a>`streamSkipGroup`
+
+```sml
+val streamSkipGroup : stream_cursor * int * IntInf.int -> unit
+```
+
+`streamSkipGroup (sc, depth, fieldNum)` skips a [`StartGroup`](#con-startgroup) body until matching [`EndGroup`](#con-endgroup) for `fieldNum`.
+
+**Raises** [`Error`](#exn-error) on depth overflow, mismatched [`EndGroup`](#con-endgroup) field number, truncation, or disallowed group.
 
 ## Wire encoding into \`ByteBuf\`
 

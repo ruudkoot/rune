@@ -569,17 +569,30 @@ struct
     let
       val cps = Vector.fromList (Utf8.explode pat)
       val n = Vector.length cps
-      fun readInt i acc =
+      val maxQuant = 100000
+      fun readInt i acc sawDigit =
         if i < n andalso Vector.sub (cps, i) >= 0x30 andalso Vector.sub (cps, i) <= 0x39 then
-          readInt (i + 1) (acc * 10 + (Vector.sub (cps, i) - 0x30))
+          let
+            val d = Vector.sub (cps, i) - 0x30
+            val nextAcc =
+              if acc > maxQuant then
+                fail ("FTDY0020", "Wildcard quantifier exceeds limit in '" ^ pat ^ "'", NONE)
+              else acc * 10 + d
+          in
+            readInt (i + 1) nextAcc true
+          end
+        else if not sawDigit then
+          fail ("FTDY0020", "Expected digits in wildcard quantifier in '" ^ pat ^ "'", NONE)
         else (i, acc)
       fun loop i acc =
         if i >= n then List.rev acc
         else
           let val c = Vector.sub (cps, i)
           in
-            if c = 0x5C andalso i + 1 < n then (* backslash escape *)
-              loop (i + 2) (WCLit (Vector.sub (cps, i + 1)) :: acc)
+            if c = 0x5C then (* backslash escape *)
+              if i + 1 < n then
+                loop (i + 2) (WCLit (Vector.sub (cps, i + 1)) :: acc)
+              else fail ("FTDY0020", "Trailing backslash in wildcard pattern '" ^ pat ^ "'", NONE)
             else if c = 0x2E then (* '.' *)
               if i + 1 < n then
                 let val next = Vector.sub (cps, i + 1)
@@ -589,7 +602,7 @@ struct
                   else if next = 0x2B then loop (i + 2) (WCAny (1, NONE) :: acc)
                   else if next = 0x7B then (* .{n,m} *)
                     let
-                      val (i1, lo) = readInt (i + 2) 0
+                      val (i1, lo) = readInt (i + 2) 0 false
                     in
                       if i1 < n andalso Vector.sub (cps, i1) = 0x7D then
                         loop (i1 + 1) (WCAny (lo, SOME lo) :: acc)
@@ -597,10 +610,12 @@ struct
                         if i1 + 1 < n andalso Vector.sub (cps, i1 + 1) = 0x7D then
                           loop (i1 + 2) (WCAny (lo, NONE) :: acc)
                         else
-                          let val (i2, hi) = readInt (i1 + 1) 0
+                          let val (i2, hi) = readInt (i1 + 1) 0 false
                           in
                             if i2 < n andalso Vector.sub (cps, i2) = 0x7D then
-                              loop (i2 + 1) (WCAny (lo, SOME hi) :: acc)
+                              if hi < lo then
+                                fail ("FTDY0020", "Wildcard quantifier upper bound < lower bound in '" ^ pat ^ "'", NONE)
+                              else loop (i2 + 1) (WCAny (lo, SOME hi) :: acc)
                             else fail ("FTDY0020", "Invalid wildcard quantifier in '" ^ pat ^ "'", NONE)
                           end
                       else fail ("FTDY0020", "Invalid wildcard quantifier in '" ^ pat ^ "'", NONE)
@@ -620,30 +635,45 @@ struct
       val m = Vector.length atoms
       val tCps = Vector.fromList (Utf8.explode target)
       val n = Vector.length tCps
-      (* DP table: dp[j] = reachable target index j after first i atoms *)
+      (* O(n) per atom DP transition: dp[j] = reachable target index j after first i atoms *)
       fun step (ai, reachable : bool vector) : bool vector =
         let
           val next = Array.array (n + 1, false)
           val atom = Vector.sub (atoms, ai)
-          fun run j =
-            if j > n then ()
-            else
-              (if Vector.sub (reachable, j) then
-                 case atom of
-                   WCLit c =>
-                     if j < n andalso Vector.sub (tCps, j) = c then
-                       Array.update (next, j + 1, true)
-                     else ()
-                 | WCAny (lo, hiOpt) =>
-                     let
-                       val hi = case hiOpt of SOME h => Int.min (n - j, h) | NONE => n - j
-                       fun mark k =
-                         if k > hi then ()
-                         else (Array.update (next, j + k, true); mark (k + 1))
-                     in mark lo end
-               else ();
-               run (j + 1))
-          val () = run 0
+          val () =
+            case atom of
+              WCLit c =>
+                let
+                  fun run j =
+                    if j >= n then ()
+                    else
+                      (if Vector.sub (reachable, j) andalso Vector.sub (tCps, j) = c then
+                         Array.update (next, j + 1, true)
+                       else ();
+                       run (j + 1))
+                in run 0 end
+            | WCAny (lo, hiOpt) =>
+                let
+                  val hi = case hiOpt of SOME h => Int.min (n, h) | NONE => n
+                  fun run (k, inWin) =
+                    if k > n then ()
+                    else
+                      let
+                        val addIdx = k - lo
+                        val remIdx = k - hi - 1
+                        val w1 =
+                          if addIdx >= 0 andalso addIdx <= n andalso Vector.sub (reachable, addIdx) then inWin + 1
+                          else inWin
+                        val w2 =
+                          if remIdx >= 0 andalso remIdx <= n andalso Vector.sub (reachable, remIdx) then w1 - 1
+                          else w1
+                        val () = if w2 > 0 then Array.update (next, k, true) else ()
+                      in
+                        run (k + 1, w2)
+                      end
+                in
+                  if lo <= hi then run (0, 0) else ()
+                end
         in
           Array.vector next
         end
@@ -800,36 +830,50 @@ struct
       ListSort.sort cmp sms
     end
 
-  fun evalRangeBounds (evalExpr : expr -> Xdm.seq, r : ft_range) : int * int option =
+  val maxAllMatches = 10000
+
+  fun evalRangeBounds (evalExpr : expr -> Xdm.seq, r : ft_range) : IntInf.int * IntInf.int option =
     let
-      fun toInt e =
+      fun toIntInf e =
         case XPathEval.atomize (evalExpr e) of
           [a] =>
             let val iv = XdmAtomic.castBuiltin (a, XdmAtomic.Integer)
             in
               case #value iv of
-                XdmAtomic.AInteger n => IntInf.toInt n
+                XdmAtomic.AInteger n => n
               | _ => fail ("XPTY0004", "Full Text range bound must be an integer", NONE)
             end
         | _ => fail ("XPTY0004", "Full Text range bound must be a single integer", NONE)
     in
       case r of
-        FTExactly e => let val n = toInt e in (n, SOME n) end
-      | FTAtLeast e => (toInt e, NONE)
-      | FTAtMost e => (0, SOME (toInt e))
-      | FTFromTo (a, b) => (toInt a, SOME (toInt b))
+        FTExactly e => let val n = toIntInf e in (n, SOME n) end
+      | FTAtLeast e => (toIntInf e, NONE)
+      | FTAtMost e => (IntInf.fromInt 0, SOME (toIntInf e))
+      | FTFromTo (a, b) => (toIntInf a, SOME (toIntInf b))
     end
 
-  fun inRange (n : int, lo : int, hiOpt : int option) : bool =
-    n >= lo andalso (case hiOpt of NONE => true | SOME hi => n <= hi)
+  fun inRange (n : int, lo : IntInf.int, hiOpt : IntInf.int option) : bool =
+    let val ni = IntInf.fromInt n
+    in
+      IntInf.>= (ni, lo) andalso (case hiOpt of NONE => true | SOME hi => IntInf.<= (ni, hi))
+    end
 
   fun combineAnd (a : all_matches, b : all_matches) : all_matches =
-    List.concat (List.map (fn m1 =>
-      List.map (fn m2 => {
-        includes = #includes m1 @ #includes m2,
-        excludes = #excludes m1 @ #excludes m2,
-        weight = (#weight m1 + #weight m2) * 0.5
-      }) b) a)
+    let
+      val la = List.length a
+      val lb = List.length b
+    in
+      if la = 0 orelse lb = 0 then []
+      else if IntInf.> (IntInf.* (IntInf.fromInt la, IntInf.fromInt lb), IntInf.fromInt maxAllMatches) then
+        fail ("FOER0000", "Full Text match combination exceeded limit (" ^ Int.toString maxAllMatches ^ ")", NONE)
+      else
+        List.concat (List.map (fn m1 =>
+          List.map (fn m2 => {
+            includes = #includes m1 @ #includes m2,
+            excludes = #excludes m1 @ #excludes m2,
+            weight = (#weight m1 + #weight m2) * 0.5
+          }) b) a)
+    end
 
   (* Full Text 3.0 section 4.2.6.4 ApplyFTUnaryNot *)
   fun applyUnaryNot (am : all_matches) : all_matches =
@@ -894,45 +938,55 @@ struct
 
     | FTWindow {size = szE, unit} =>
         let
-          val winSize =
+          val winSize : IntInf.int =
             case XPathEval.atomize (evalExpr szE) of
               [a] =>
                 (case #value (XdmAtomic.castBuiltin (a, XdmAtomic.Integer)) of
-                   XdmAtomic.AInteger n => IntInf.toInt n
+                   XdmAtomic.AInteger n => n
                  | _ => fail ("XPTY0004", "Full Text window size must be an integer", NONE))
             | _ => fail ("XPTY0004", "Full Text window size must be a single integer", NONE)
+          val one = IntInf.fromInt 1
           fun checkMatch (m : ft_match) : ft_match option =
-            case #includes m of
-              [] => SOME m
-            | inc0 :: rest =>
-                let
-                  val minS = List.foldl (fn (x, acc) => Int.min (smStartUnit unit x, acc)) (smStartUnit unit inc0) rest
-                  val maxE = List.foldl (fn (x, acc) => Int.max (smEndUnit unit x, acc)) (smEndUnit unit inc0) rest
-                in
-                  if maxE - minS + 1 > winSize then NONE
-                  else if null (#excludes m) then SOME m
-                  else
-                    (* Exists a window [wStart, wStart + winSize - 1] covering [minS, maxE]
-                       that does NOT completely contain any exclude in m.excludes *)
-                    let
-                      val loStart = maxE - winSize + 1
-                      val hiStart = minS
-                      fun windowFree wStart =
-                        let val wEnd = wStart + winSize - 1
-                        in
-                          not (List.exists (fn exc =>
-                            smStartUnit unit exc >= wStart andalso smEndUnit unit exc <= wEnd) (#excludes m))
-                        end
-                      fun search w =
-                        if w > hiStart then false
-                        else if windowFree w then true
-                        else search (w + 1)
-                    in
-                      if search loStart then
-                        SOME {includes = #includes m, excludes = [], weight = #weight m}
-                      else NONE
-                    end
-                end
+            if IntInf.<= (winSize, IntInf.fromInt 0) then NONE
+            else
+              case #includes m of
+                [] => SOME m
+              | inc0 :: rest =>
+                  let
+                    val minS = IntInf.fromInt (List.foldl (fn (x, acc) => Int.min (smStartUnit unit x, acc)) (smStartUnit unit inc0) rest)
+                    val maxE = IntInf.fromInt (List.foldl (fn (x, acc) => Int.max (smEndUnit unit x, acc)) (smEndUnit unit inc0) rest)
+                    val spanLen = IntInf.+ (IntInf.- (maxE, minS), one)
+                  in
+                    if IntInf.> (spanLen, winSize) then NONE
+                    else if null (#excludes m) then SOME m
+                    else
+                      (* Exists wStart in [loStart, hiStart] such that window [wStart, wStart + winSize - 1]
+                         does NOT contain any exclude in m.excludes. Each exclude forbids [eEnd - winSize + 1, eStart],
+                         so testing loStart plus (eStart + 1) for each exclude is exact in O(|excludes|^2). *)
+                      let
+                        val loStart = IntInf.+ (IntInf.- (maxE, winSize), one)
+                        val hiStart = minS
+                        fun windowFree (wStart : IntInf.int) : bool =
+                          let val wEnd = IntInf.- (IntInf.+ (wStart, winSize), one)
+                          in
+                            not (List.exists (fn exc =>
+                              IntInf.>= (IntInf.fromInt (smStartUnit unit exc), wStart) andalso
+                              IntInf.<= (IntInf.fromInt (smEndUnit unit exc), wEnd)) (#excludes m))
+                          end
+                        val candidates =
+                          loStart ::
+                          List.mapPartial (fn exc =>
+                            let val c = IntInf.fromInt (smStartUnit unit exc + 1)
+                            in
+                              if IntInf.>= (c, loStart) andalso IntInf.<= (c, hiStart) then SOME c
+                              else NONE
+                            end) (#excludes m)
+                      in
+                        if List.exists windowFree candidates then
+                          SOME {includes = #includes m, excludes = [], weight = #weight m}
+                        else NONE
+                      end
+                  end
         in
           List.mapPartial checkMatch am
         end
@@ -940,13 +994,17 @@ struct
     | FTDistance {range, unit} =>
         let
           val (lo, hiOpt) = evalRangeBounds (evalExpr, range)
+          fun unitDist (a : string_match, b : string_match) : int =
+            case unit of
+              FTWordsUnit => smStartUnit unit b - smEndUnit unit a - 1
+            | _ => smStartUnit unit b - smEndUnit unit a
           fun checkMatch (m : ft_match) : ft_match option =
             let
               val sorted = sortStringMatches (#includes m)
               fun adjOk [] = true
                 | adjOk [_] = true
                 | adjOk (a :: (b :: rest)) =
-                    let val dist = smStartUnit unit b - smEndUnit unit a - 1
+                    let val dist = unitDist (a, b)
                     in dist >= 0 andalso inRange (dist, lo, hiOpt) andalso adjOk (b :: rest) end
             in
               if not (adjOk sorted) then NONE
@@ -956,8 +1014,8 @@ struct
                   fun excViolates exc =
                     List.exists (fn inc =>
                       let
-                        val d1 = smStartUnit unit exc - smEndUnit unit inc - 1
-                        val d2 = smStartUnit unit inc - smEndUnit unit exc - 1
+                        val d1 = unitDist (inc, exc)
+                        val d2 = unitDist (exc, inc)
                       in
                         (d1 >= 0 andalso inRange (d1, lo, hiOpt)) orelse
                         (d2 >= 0 andalso inRange (d2, lo, hiOpt))
@@ -1001,33 +1059,66 @@ struct
                     List.all (fn y => smEndUnit unit x <> smStartUnit unit y andalso smStartUnit unit x <> smEndUnit unit y) xs
                     andalso pairwiseDiff xs
             in
-              if pairwiseDiff (#includes m) then SOME m else NONE
+              if not (pairwiseDiff (#includes m)) then NONE
+              else
+                let
+                  val incScopes = #includes m
+                  val badExc =
+                    List.exists (fn exc =>
+                      List.all (fn inc => smEndUnit unit inc <> smStartUnit unit exc andalso smStartUnit unit inc <> smEndUnit unit exc) incScopes)
+                      (#excludes m)
+                in
+                  if badExc then NONE
+                  else SOME {includes = #includes m, excludes = [], weight = #weight m}
+                end
             end
         in
           List.mapPartial checkMatch am
         end
 
     | FTAtStart =>
-        List.filter (fn m =>
-          case #includes m of
-            [] => true
-          | xs => List.foldl (fn (x, acc) => Int.min (#startPos x, acc)) (#startPos (hd xs)) xs = 1) am
+        List.mapPartial (fn m =>
+          let
+            val incOk =
+              case #includes m of
+                [] => true
+              | xs => List.foldl (fn (x, acc) => Int.min (#startPos x, acc)) (#startPos (hd xs)) xs = 1
+          in
+            if not incOk then NONE
+            else
+              let val keptExcs = List.filter (fn exc => #startPos exc = 1) (#excludes m)
+              in SOME {includes = #includes m, excludes = keptExcs, weight = #weight m} end
+          end) am
 
     | FTAtEnd =>
-        List.filter (fn m =>
-          case #includes m of
-            [] => true
-          | xs => List.foldl (fn (x, acc) => Int.max (#endPos x, acc)) (#endPos (hd xs)) xs = totalTokens) am
+        List.mapPartial (fn m =>
+          let
+            val incOk =
+              case #includes m of
+                [] => true
+              | xs => List.foldl (fn (x, acc) => Int.max (#endPos x, acc)) (#endPos (hd xs)) xs = totalTokens
+          in
+            if not incOk then NONE
+            else
+              let val keptExcs = List.filter (fn exc => #endPos exc = totalTokens) (#excludes m)
+              in SOME {includes = #includes m, excludes = keptExcs, weight = #weight m} end
+          end) am
 
     | FTEntireContent =>
-        List.filter (fn m =>
+        List.mapPartial (fn m =>
           let
-            val sorted = sortStringMatches (#includes m)
             fun covers (cur, []) = cur > totalTokens
               | covers (cur, sm :: rest) =
                   #startPos sm <= cur andalso covers (Int.max (cur, #endPos sm + 1), rest)
+            val incOk =
+              case #includes m of
+                [] => true
+              | xs => totalTokens > 0 andalso covers (1, sortStringMatches xs)
           in
-            totalTokens > 0 andalso covers (1, sorted)
+            if not incOk then NONE
+            else
+              let val keptExcs = List.filter (fn exc => #startPos exc = 1 andalso #endPos exc = totalTokens) (#excludes m)
+              in SOME {includes = #includes m, excludes = keptExcs, weight = #weight m} end
           end) am
 
   (* ---- Phrase / Word matching against tokenized document ---- *)

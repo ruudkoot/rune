@@ -539,7 +539,25 @@ struct
           tenor = BusinessCalendar.TenorDays 1, calendar = cal,
           roll = BusinessCalendar.Unadjusted, stub = BusinessCalendar.ShortBack,
           endOfMonth = false, maxPeriods = 100
-        }))
+        }));
+
+      let
+        val minEnd = CivilDate.addDays (CivilDate.minDate, 10)
+        val maxStart = CivilDate.addDays (CivilDate.maxDate, ~10)
+        fun mkBoundSched (eff, term, stubMode) =
+          BusinessCalendar.generateSchedule {
+            effective = eff, termination = term,
+            tenor = BusinessCalendar.TenorMonths 6, calendar = cal,
+            roll = BusinessCalendar.Unadjusted, stub = stubMode,
+            endOfMonth = false, maxPeriods = 10
+          }
+      in
+        check ("generateSchedule handles stubs near minDate and maxDate without CalendarError",
+          mkBoundSched (CivilDate.minDate, minEnd, BusinessCalendar.ShortFront) = [CivilDate.minDate, minEnd]
+          andalso mkBoundSched (CivilDate.minDate, minEnd, BusinessCalendar.LongFront) = [CivilDate.minDate, minEnd]
+          andalso mkBoundSched (maxStart, CivilDate.maxDate, BusinessCalendar.ShortBack) = [maxStart, CivilDate.maxDate]
+          andalso mkBoundSched (maxStart, CivilDate.maxDate, BusinessCalendar.LongBack) = [maxStart, CivilDate.maxDate])
+      end
     end
 
   fun dayCountsAndDosBounds () =
@@ -647,6 +665,13 @@ struct
           weekends = [CivilDate.Sat, CivilDate.Sun], weekendRegimes = [], rules = []
         })
         andalso raisesCalendarError (fn () => BusinessCalendar.nextBusinessDay (allClosed, ymd (2026, 1, 1))));
+
+      check ("O(1) pure-weekly fast path across centuries and full 2-billion-year span",
+        BusinessCalendar.businessDaysBetween (BusinessCalendar.isoWeekends, ymd (1, 1, 1), ymd (1800, 1, 1)) = 469337
+        andalso BusinessCalendar.addBusinessDays (BusinessCalendar.isoWeekends, ymd (1, 1, 1), 469337) = ymd (1800, 1, 1)
+        andalso BusinessCalendar.addBusinessDays (BusinessCalendar.isoWeekends, ymd (1800, 1, 1), ~469337) = ymd (1, 1, 1)
+        andalso BusinessCalendar.businessDaysBetween (BusinessCalendar.isoWeekends, CivilDate.minDate, CivilDate.maxDate)
+                = 521775000260);
 
       check ("Signature Example claims hold verbatim",
         BusinessCalendar.easterDate (BusinessCalendar.WesternGregorian, 2026)

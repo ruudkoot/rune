@@ -56,24 +56,57 @@ struct
     maxY = Real.max (#minY b, #maxY b)
   }
 
+  fun clampArea (x : real) : real =
+    if not (Real.isFinite x) then 1.0e12
+    else if x <= 0.0 then 0.0
+    else Real.min (1.0e12, x)
+
   fun overlapArea (a : G2.box, b : G2.box) : real =
     let
       val ox = Real.min (#maxX a, #maxX b) - Real.max (#minX a, #minX b)
       val oy = Real.min (#maxY a, #maxY b) - Real.max (#minY a, #minY b)
     in
-      if ox > 0.0 andalso oy > 0.0 then ox * oy else 0.0
+      if ox > 0.0 andalso oy > 0.0 then clampArea (ox * oy) else 0.0
     end
 
-  fun oobArea (boundsOpt : G2.box option, b : G2.box) : real =
-    case boundsOpt of
-      NONE => 0.0
-    | SOME bd =>
-        let
-          val bArea = Real.max (0.0, (#maxX b - #minX b) * (#maxY b - #minY b))
-          val inArea = overlapArea (bd, b)
-        in
-          Real.max (0.0, bArea - inArea)
-        end
+  fun boxesConflict (a : G2.box, b : G2.box) : bool =
+    let
+      val xOk =
+        if #maxX b > #minX b andalso #maxX a > #minX a then
+          #minX a < #maxX b andalso #maxX a > #minX b
+        else if #maxX a > #minX a then
+          #minX a < #minX b andalso #maxX a > #minX b
+        else if #maxX b > #minX b then
+          #minX b < #minX a andalso #maxX b > #minX a
+        else
+          Real.== (#minX a, #minX b)
+      val yOk =
+        if #maxY b > #minY b andalso #maxY a > #minY a then
+          #minY a < #maxY b andalso #maxY a > #minY b
+        else if #maxY a > #minY a then
+          #minY a < #minY b andalso #maxY a > #minY b
+        else if #maxY b > #minY b then
+          #minY b < #minY a andalso #maxY b > #minY a
+        else
+          Real.== (#minY a, #minY b)
+    in
+      xOk andalso yOk
+    end
+
+  fun conflictArea (a : G2.box, b : G2.box) : real =
+    if not (boxesConflict (a, b)) then 0.0
+    else
+      let val area = overlapArea (a, b)
+      in
+        if area > 0.0 then area
+        else
+          let
+            val ox = Real.max (1.0, Real.min (#maxX a, #maxX b) - Real.max (#minX a, #minX b))
+            val oy = Real.max (1.0, Real.min (#maxY a, #maxY b) - Real.max (#minY a, #minY b))
+          in
+            clampArea (ox * oy)
+          end
+      end
 
   fun insideBounds (boundsOpt : G2.box option, b : G2.box) : bool =
     case boundsOpt of
@@ -81,6 +114,28 @@ struct
     | SOME bd =>
         #minX b >= #minX bd andalso #maxX b <= #maxX bd
         andalso #minY b >= #minY bd andalso #maxY b <= #maxY bd
+
+  fun oobArea (boundsOpt : G2.box option, b : G2.box) : real =
+    case boundsOpt of
+      NONE => 0.0
+    | SOME bd =>
+        let
+          val bw = #maxX b - #minX b
+          val bh = #maxY b - #minY b
+          val bArea = clampArea (Real.max (0.0, bw) * Real.max (0.0, bh))
+          val inArea = overlapArea (bd, b)
+          val diff = Real.max (0.0, bArea - inArea)
+        in
+          if diff > 0.0 then diff
+          else if insideBounds (boundsOpt, b) then 0.0
+          else
+            let
+              val dx = Real.max (0.0, #minX bd - #minX b) + Real.max (0.0, #maxX b - #maxX bd)
+              val dy = Real.max (0.0, #minY bd - #minY b) + Real.max (0.0, #maxY b - #maxY bd)
+            in
+              clampArea (dx + dy + 1.0)
+            end
+        end
 
   type prep_cand = {
     candIdx : int,
@@ -107,7 +162,7 @@ struct
         let
           val pad =
             if Real.isFinite (#paddingPt opts) andalso #paddingPt opts >= 0.0 then
-              #paddingPt opts
+              Real.min (1.0e6, #paddingPt opts)
             else 0.0
           val halfPad = 0.5 * pad
           val boundsOpt =
@@ -154,17 +209,27 @@ struct
                           if G2.isFinitePoint (#origin c) andalso isFiniteBox (#bbox c) then
                             let
                               val nb = normBox (#bbox c)
-                              val pen = if Real.isFinite (#penalty c) then #penalty c else 1.0e12
-                              val pc : prep_cand = {
-                                candIdx = k,
-                                origin = #origin c,
-                                bbox = nb,
-                                padSelf = G2.padBox halfPad nb,
-                                padObs = G2.padBox pad nb,
-                                penalty = pen
-                              }
+                              val pSelf = G2.padBox halfPad nb
+                              val pObs = G2.padBox pad nb
                             in
-                              collectCands (k + 1, pc :: cAcc)
+                              if isFiniteBox pSelf andalso isFiniteBox pObs then
+                                let
+                                  val pen =
+                                    if Real.isFinite (#penalty c) then
+                                      Real.max (~1.0e12, Real.min (1.0e12, #penalty c))
+                                    else 1.0e12
+                                  val pc : prep_cand = {
+                                    candIdx = k,
+                                    origin = #origin c,
+                                    bbox = nb,
+                                    padSelf = pSelf,
+                                    padObs = pObs,
+                                    penalty = pen
+                                  }
+                                in
+                                  collectCands (k + 1, pc :: cAcc)
+                                end
+                              else collectCands (k + 1, cAcc)
                             end
                           else collectCands (k + 1, cAcc)
                         end
@@ -208,7 +273,7 @@ struct
                   val hits = GS.queryRtreeBox (obsRt, #padObs pc)
                 in
                   List.foldl (fn (oi, acc) =>
-                    acc + overlapArea (#padObs pc, Vector.sub (obsVec, oi))) 0.0 hits
+                    acc + conflictArea (#padObs pc, Vector.sub (obsVec, oi))) 0.0 hits
                 end
 
               fun hasObsConflict (pc : prep_cand) : bool =
@@ -216,7 +281,7 @@ struct
                   val hits = GS.queryRtreeBox (obsRt, #padObs pc)
                 in
                   List.exists (fn oi =>
-                    overlapArea (#padObs pc, Vector.sub (obsVec, oi)) > 0.0) hits
+                    boxesConflict (#padObs pc, Vector.sub (obsVec, oi))) hits
                 end
 
               fun labelOverlapArea (rt : GS.rtree, boxes : G2.box array,
@@ -226,7 +291,7 @@ struct
                 in
                   List.foldl (fn (j, acc) =>
                     if j = skipIdx then acc
-                    else acc + overlapArea (padSelf, Array.sub (boxes, j))) 0.0 hits
+                    else acc + conflictArea (padSelf, Array.sub (boxes, j))) 0.0 hits
                 end
 
               fun hasLabelConflict (rt : GS.rtree, boxes : G2.box array,
@@ -235,7 +300,7 @@ struct
                   val hits = GS.queryRtreeBox (rt, padSelf)
                 in
                   List.exists (fn j =>
-                    j <> skipIdx andalso overlapArea (padSelf, Array.sub (boxes, j)) > 0.0) hits
+                    j <> skipIdx andalso boxesConflict (padSelf, Array.sub (boxes, j))) hits
                 end
 
               fun isClean (rt : GS.rtree, boxes : G2.box array, skipIdx : int, pc : prep_cand) : bool =
@@ -310,7 +375,7 @@ struct
                               val hits = GS.queryRtreeBox (!rtR, #padSelf pc)
                               val lbl =
                                 List.foldl (fn (j, s) =>
-                                  if j > i then s + overlapArea (#padSelf pc, Array.sub (curBoxes, j))
+                                  if j > i then s + conflictArea (#padSelf pc, Array.sub (curBoxes, j))
                                   else s) 0.0 hits
                             in
                               loop (i + 1, acc + base + 50.0 * lbl)
@@ -344,8 +409,9 @@ struct
                                   val dE = eNew - eOld
                                   val (u, rng3) = Random.real rng2
                                   val accept =
-                                    dE <= 0.0
-                                    orelse (temp > 1.0e~6 andalso u < Math.exp (~dE / temp))
+                                    Real.isFinite dE
+                                    andalso (dE <= 0.0
+                                             orelse (temp > 1.0e~6 andalso u < Math.exp (~dE / temp)))
                                 in
                                   if accept then
                                     let

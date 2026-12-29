@@ -277,7 +277,7 @@ struct
               else
                 let val covRel = B.u32 (v, mgsOff + 4 + setIdx * 4)
                 in
-                  if covRel <= 0 orelse mgsOff + covRel > len then false
+                  if covRel <= 0 orelse covRel > len - mgsOff then false
                   else Option.isSome (lookupCoverage (v, mgsOff + covRel, gid))
                 end
             end
@@ -288,13 +288,14 @@ struct
 
   fun sortDedupLookups (xs : (int * int) list) : (int * int) list =
     let
-      fun insert ((idx, arg), []) = [(idx, arg)]
-        | insert ((idx, arg), (h as (i2, a2)) :: t) =
-            if idx < i2 then (idx, arg) :: h :: t
-            else if idx = i2 then (idx, if arg <> 0 then arg else a2) :: t
-            else h :: insert ((idx, arg), t)
+      val sorted = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) xs
+      fun merge ([], acc) = List.rev acc
+        | merge ([x], acc) = List.rev (x :: acc)
+        | merge ((i1, a1) :: (i2, a2) :: r, acc) =
+            if i1 = i2 then merge ((i2, if a2 <> 0 then a2 else a1) :: r, acc)
+            else merge ((i2, a2) :: r, (i1, a1) :: acc)
     in
-      List.foldl insert [] xs
+      merge (sorted, [])
     end
 
   fun resolveScriptFeatureIndices (v : Word8Vector.vector, scriptTags : string list,
@@ -387,10 +388,11 @@ struct
           else
             let
               val fCnt = B.u16 (v, flOff)
+              val maxFeat = Int.min (fCnt, (len - flOff - 2) div 6)
               val candidateIndices =
                 case resolveScriptFeatureIndices (v, scriptTags, langTagOpt) of
                   SOME idxs => idxs
-                | NONE => List.tabulate (fCnt, fn i => i)
+                | NONE => List.tabulate (maxFeat, fn i => i)
               fun addFeatureIdx (fIdx, acc) =
                 if fIdx < 0 orelse fIdx >= fCnt orelse flOff + 2 + fIdx * 6 + 6 > len then acc
                 else
@@ -440,23 +442,25 @@ struct
                   val lkType = B.u16 (tbl, lkOff)
                   val lkFlag = B.u16 (tbl, lkOff + 2)
                   val stCnt = B.u16 (tbl, lkOff + 4)
-                  val subs =
-                    List.tabulate (stCnt, fn i =>
-                      if lkOff + 6 + i * 2 + 2 <= len then
-                        lkOff + B.u16 (tbl, lkOff + 6 + i * 2)
-                      else 0)
-                  val useMfs = Word.andb (Word.fromInt lkFlag, 0wx0010) <> 0w0
-                  val mfsOff = lkOff + 6 + stCnt * 2
-                  val mfs =
-                    if useMfs andalso mfsOff + 2 <= len then SOME (B.u16 (tbl, mfsOff))
-                    else NONE
                 in
-                  SOME {
-                    lookupType = lkType,
-                    lookupFlag = lkFlag,
-                    subtableOffsets = subs,
-                    markFilteringSet = mfs
-                  }
+                  if stCnt > (len - lkOff - 6) div 2 then NONE
+                  else
+                    let
+                      val subs =
+                        List.tabulate (stCnt, fn i => lkOff + B.u16 (tbl, lkOff + 6 + i * 2))
+                      val useMfs = Word.andb (Word.fromInt lkFlag, 0wx0010) <> 0w0
+                      val mfsOff = lkOff + 6 + stCnt * 2
+                      val mfs =
+                        if useMfs andalso mfsOff + 2 <= len then SOME (B.u16 (tbl, mfsOff))
+                        else NONE
+                    in
+                      SOME {
+                        lookupType = lkType,
+                        lookupFlag = lkFlag,
+                        subtableOffsets = subs,
+                        markFilteringSet = mfs
+                      }
+                    end
                 end
             end
         end
@@ -724,7 +728,10 @@ struct
                     val fmt = Word.toInt (Word.andb (cov, 0wxFF))
                     val vert = Word.andb (cov, 0wx8000) <> 0w0
                     val cross = Word.andb (cov, 0wx4000) <> 0w0
-                    val nextPos = pos + (if subLen < 8 then 8 else subLen)
+                    val nextPos =
+                      if subLen < 8 then pos + 8
+                      else if subLen > len - pos then len
+                      else pos + subLen
                   in
                     if fmt = 0 andalso (not vert) andalso (not cross) andalso pos + 16 <= len then
                       let val nPairs = B.u16 (kern, pos + 8)
@@ -842,7 +849,7 @@ struct
               val axisCount = B.u16 (fvar, 8)
               val axisSize = B.u16 (fvar, 10)
             in
-              if axisSize < 20 orelse axesOff + axisCount * axisSize > len then []
+              if axisSize < 20 orelse axesOff > len orelse axisCount > (len - axesOff) div axisSize then []
               else
                 List.tabulate (axisCount, fn i =>
                   let val p = axesOff + i * axisSize
@@ -1002,6 +1009,10 @@ struct
             else
               let
                 val llOff = B.u16 (gsub, 8)
+                val inLen = List.length gids
+                val maxOut =
+                  if inLen > 15625 then Int.max (1000000, inLen)
+                  else Int.max (4096, inLen * 64)
                 fun applyLookup (lkIdx, curGids) =
                   case readLookupHeader (gsub, llOff, lkIdx) of
                     NONE => curGids
@@ -1012,13 +1023,21 @@ struct
                               case trySubtableAt (gsub, lookupType, stOff, gs) of
                                 SOME res => SOME res
                               | NONE => tryAll (sr, gs)
-                        fun walk ([], acc) = List.rev acc
-                          | walk (gs as (g :: r), acc) =
+                        fun walk ([], _, acc) = List.rev acc
+                          | walk (gs as (g :: r), totalLen, acc) =
                               case tryAll (subtableOffsets, gs) of
-                                SOME (outGs, after) => walk (after, List.revAppend (outGs, acc))
-                              | NONE => walk (r, g :: acc)
+                                SOME (outGs, after) =>
+                                  let val nOut = List.length outGs
+                                  in
+                                    if nOut > 1 andalso (nOut - 1) > maxOut - totalLen then
+                                      List.revAppend (acc, gs)
+                                    else
+                                      let val nextLen = if nOut > 1 then totalLen + (nOut - 1) else totalLen
+                                      in walk (after, nextLen, List.revAppend (outGs, acc)) end
+                                  end
+                              | NONE => walk (r, totalLen, g :: acc)
                       in
-                        walk (curGids, [])
+                        walk (curGids, List.length curGids, [])
                       end
               in
                 List.foldl applyLookup gids lkIndices

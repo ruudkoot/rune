@@ -224,7 +224,7 @@ val checkEntryCount : {
 } -> unit
 ```
 
-`checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count` exceeds `maxEntries`.
+`checkEntryCount {maxEntries, count, onExceeded}` invokes `onExceeded` if `count < 0` or `count` exceeds `maxEntries`.
 
 | Field | Type | Description |
 | --- | --- | --- |

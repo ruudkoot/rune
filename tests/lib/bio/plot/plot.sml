@@ -224,12 +224,390 @@ struct
              andalso #widthPt qqSc > 0.0)
     end
 
+  fun raisesBioKind (expectedKind : BioError.kind) (f : unit -> 'a) : bool =
+    (ignore (f ()); false)
+    handle BioError.BioError {kind, ...} => kind = expectedKind
+
+  (* ---- 5. BioVizPhylo Hardening ---- *)
+  fun testBioVizPhyloHardening () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val baseCfg = BioVizPhylo.defaultConfig
+
+      (* Deep caterpillar tree (2500 levels) — tests iterative layout (no stack overflow, O(N) cladogram) *)
+      fun buildDeepTree (depth : int) : BioPhylo.tree =
+        let
+          fun loop (k, acc) =
+            if k >= depth then acc
+            else
+              let
+                val leaf = BioPhylo.Node {
+                  id = 2 * k + 1, name = SOME ("T" ^ Int.toString k),
+                  branchLength = SOME 0.1, support = NONE, meta = [], children = []
+                }
+                val internal = BioPhylo.Node {
+                  id = 2 * k + 2, name = NONE,
+                  branchLength = SOME 0.05, support = NONE, meta = [], children = [leaf, acc]
+                }
+              in
+                loop (k + 1, internal)
+              end
+          val tip0 = BioPhylo.Node {
+            id = 0, name = SOME "T0", branchLength = SOME 0.1, support = NONE, meta = [], children = []
+          }
+        in
+          {name = SOME "deep", rooted = true, root = loop (0, tip0)}
+        end
+      val deepTree = buildDeepTree 1500
+      val deepCladCfg : BioVizPhylo.config = {
+        layout = BioVizPhylo.Rectangular,
+        useBranchLengths = false,
+        widthPt = 400.0,
+        heightPt = 300.0,
+        title = NONE,
+        showTipLabels = false,
+        showSupport = false,
+        minSupportToShow = 0.0,
+        showScaleBar = false,
+        highlights = [],
+        collapsedNodes = [],
+        tipColors = [],
+        theme = BioVizTheme.publication
+      }
+      val deepBlCfg : BioVizPhylo.config = {
+        layout = BioVizPhylo.Rectangular,
+        useBranchLengths = true,
+        widthPt = 400.0,
+        heightPt = 300.0,
+        title = NONE,
+        showTipLabels = false,
+        showSupport = false,
+        minSupportToShow = 0.0,
+        showScaleBar = true,
+        highlights = [],
+        collapsedNodes = [],
+        tipColors = [],
+        theme = BioVizTheme.publication
+      }
+      val scDeepClad = BioVizPhylo.toDraw (book, deepCladCfg, deepTree)
+      val scDeepBl = BioVizPhylo.toDraw (book, deepBlCfg, deepTree)
+
+      (* Single-leaf tree, polytomy, NaN/+Inf/negative/zero branch lengths, huge support *)
+      val soloTree : BioPhylo.tree = {
+        name = NONE, rooted = true,
+        root = BioPhylo.Node {
+          id = 0, name = SOME "Solo", branchLength = SOME 0.5, support = NONE, meta = [], children = []
+        }
+      }
+      val weirdTree : BioPhylo.tree = {
+        name = NONE, rooted = true,
+        root = BioPhylo.Node {
+          id = 0, name = NONE, branchLength = NONE, support = SOME posInf, meta = [],
+          children = [
+            BioPhylo.Node {id = 1, name = SOME "A", branchLength = SOME nan, support = NONE, meta = [], children = []},
+            BioPhylo.Node {id = 2, name = SOME "B", branchLength = SOME posInf, support = NONE, meta = [], children = []},
+            BioPhylo.Node {id = 3, name = SOME "C", branchLength = SOME ~2.5, support = NONE, meta = [], children = []},
+            BioPhylo.Node {id = 4, name = NONE, branchLength = SOME 0.0, support = SOME 1.0e20, meta = [], children = [
+              BioPhylo.Node {id = 5, name = SOME "D", branchLength = SOME 0.0, support = NONE, meta = [], children = []}
+            ]}
+          ]
+        }
+      }
+      val emptyPalTheme : BioVizTheme.t = {
+        base = #base BioVizTheme.publication,
+        nucleotideColor = #nucleotideColor BioVizTheme.publication,
+        proteinColor = #proteinColor BioVizTheme.publication,
+        qualColor = #qualColor BioVizTheme.publication,
+        exonFill = #exonFill BioVizTheme.publication,
+        cdsFill = #cdsFill BioVizTheme.publication,
+        utrFill = #utrFill BioVizTheme.publication,
+        intronStroke = #intronStroke BioVizTheme.publication,
+        plusStrandFill = #plusStrandFill BioVizTheme.publication,
+        minusStrandFill = #minusStrandFill BioVizTheme.publication,
+        mismatchFill = #mismatchFill BioVizTheme.publication,
+        indelStroke = #indelStroke BioVizTheme.publication,
+        branchStroke = #branchStroke BioVizTheme.publication,
+        cladePalette = Vector.fromList []
+      }
+      val collapseCfg : BioVizPhylo.config = {
+        layout = BioVizPhylo.Circular,
+        useBranchLengths = true,
+        widthPt = 360.0,
+        heightPt = 360.0,
+        title = SOME "Weird",
+        showTipLabels = true,
+        showSupport = true,
+        minSupportToShow = 0.0,
+        showScaleBar = true,
+        highlights = [{nodeId = 0, label = SOME "Root", fill = Color.black}],
+        collapsedNodes = [(4, "Clade4")],
+        tipColors = [],
+        theme = emptyPalTheme
+      }
+      val scSolo = BioVizPhylo.toDraw (book, baseCfg, soloTree)
+      val scWeirdRect = BioVizPhylo.toDraw (book, baseCfg, weirdTree)
+      val scWeirdCirc = BioVizPhylo.toDraw (book, collapseCfg, weirdTree)
+
+      (* Invalid Fan sweepDeg / NaN angles rejected cleanly *)
+      val badFanOk =
+        raisesBioKind BioError.InvalidArgument (fn () =>
+          BioVizPhylo.toDraw (book, {
+            layout = BioVizPhylo.Fan {startDeg = 0.0, sweepDeg = 1.0e9},
+            useBranchLengths = true, widthPt = 300.0, heightPt = 300.0,
+            title = NONE, showTipLabels = false, showSupport = false,
+            minSupportToShow = 0.0, showScaleBar = false,
+            highlights = [], collapsedNodes = [], tipColors = [],
+            theme = BioVizTheme.publication
+          }, soloTree))
+        andalso raisesBioKind BioError.InvalidArgument (fn () =>
+          BioVizPhylo.toDraw (book, {
+            layout = BioVizPhylo.Fan {startDeg = nan, sweepDeg = 180.0},
+            useBranchLengths = true, widthPt = 300.0, heightPt = 300.0,
+            title = NONE, showTipLabels = false, showSupport = false,
+            minSupportToShow = 0.0, showScaleBar = false,
+            highlights = [], collapsedNodes = [], tipColors = [],
+            theme = BioVizTheme.publication
+          }, soloTree))
+    in
+      check ("BioVizPhylo deep tree (1500 depth) renders without stack overflow in cladogram and phylogram modes",
+        #widthPt scDeepClad > 0.0 andalso #widthPt scDeepBl > 0.0);
+      check ("BioVizPhylo handles single-leaf, polytomy, NaN/+Inf/neg/zero branches, huge support, and empty cladePalette",
+        #widthPt scSolo > 0.0 andalso #widthPt scWeirdRect > 0.0 andalso #widthPt scWeirdCirc > 0.0);
+      check ("BioVizPhylo rejects excessive or NaN Fan angles", badFanOk)
+    end
+
+  (* ---- 6. BioVizTrack Hardening ---- *)
+  fun testBioVizTrackHardening () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val negInf = ~1.0 / 0.0
+      val win = mkReg ("chr1", "0", "10000", BioCoord.Unstranded)
+      val cfg0 = BioVizTrack.defaultConfig win
+      val emptyPalTheme : BioVizTheme.t = {
+        base = #base BioVizTheme.publication,
+        nucleotideColor = #nucleotideColor BioVizTheme.publication,
+        proteinColor = #proteinColor BioVizTheme.publication,
+        qualColor = #qualColor BioVizTheme.publication,
+        exonFill = #exonFill BioVizTheme.publication,
+        cdsFill = #cdsFill BioVizTheme.publication,
+        utrFill = #utrFill BioVizTheme.publication,
+        intronStroke = #intronStroke BioVizTheme.publication,
+        plusStrandFill = #plusStrandFill BioVizTheme.publication,
+        minusStrandFill = #minusStrandFill BioVizTheme.publication,
+        mismatchFill = #mismatchFill BioVizTheme.publication,
+        indelStroke = #indelStroke BioVizTheme.publication,
+        branchStroke = #branchStroke BioVizTheme.publication,
+        cladePalette = Vector.fromList []
+      }
+      val cfgEmptyPal : BioVizTrack.config = {
+        window = win, widthPt = 500.0, title = SOME "Hardening",
+        trackGapPt = 6.0, theme = emptyPalTheme
+      }
+
+      (* Dense 5000-item signal (with NaN/Inf) + pileup (with neg depth) + variants (with NaN qual) *)
+      val sigDense =
+        {region = mkReg ("chr1", "0", "10", BioCoord.Unstranded), value = nan} ::
+        {region = mkReg ("chr1", "10", "20", BioCoord.Unstranded), value = posInf} ::
+        {region = mkReg ("chr1", "20", "30", BioCoord.Unstranded), value = negInf} ::
+        List.tabulate (5000, fn i =>
+          let
+            val s = Int.toString (i * 2)
+            val e = Int.toString (i * 2 + 2)
+          in {region = mkReg ("chr1", s, e, BioCoord.Unstranded), value = Real.fromInt (i mod 20)} end)
+      val pileDense =
+        List.tabulate (5000, fn i => {
+          refId = 0, chrom = "chr1", pos = BioCoord.posFromZero (Int64.fromInt (i * 2)),
+          refBase = SOME #"A", depth = if i = 0 then ~5 else i mod 30,
+          calls = Vector.fromList []
+        })
+      val vcfDense =
+        List.tabulate (5000, fn i => {
+          chrom = "chr1", pos = BioCoord.posFromZero (Int64.fromInt (i * 2)),
+          ids = ["rs" ^ Int.toString i], refAllele = "A", altAlleles = [BioVcf.AltBases "G"],
+          qual = if i = 0 then SOME nan else SOME 40.0,
+          filters = ["PASS"], info = [], formatKeys = [], samples = Vector.fromList []
+        })
+
+      (* Huge 100000000M CIGAR op against short ref — must complete in O(1), not loop 100M times *)
+      val samHdr : BioSam.header = {
+        version = "1.6", sortOrder = BioSam.SortCoordinate, groupOrder = NONE,
+        refSeqs = Vector.fromList [{name = "chr1", length = i64 "200000000", md5 = NONE, uri = NONE, extra = []}],
+        readGroups = [], programs = [], comments = []
+      }
+      val hugeCigarRec : BioSam.record = {
+        qname = "hugeCigar", flag = 0w0, refId = SOME 0, pos = SOME (BioCoord.posFromZero (i64 "0")),
+        mapq = SOME 60, cigar = [BioSam.Match 100000000], mateRefId = NONE, matePos = NONE,
+        tlen = i64 "0", seq = SOME (BioSeq.fromString BioSeq.Dna "ACGTACGTACGTACGT"),
+        qual = NONE, aux = []
+      }
+      val refSeq = BioSeq.fromString BioSeq.Dna "TTTTACGTACGTACGT"
+
+      val sc = BioVizTrack.toDraw (book, cfgEmptyPal, [
+        BioVizTrack.RulerTrack {label = "chr1"},
+        BioVizTrack.SignalTrack {label = "DenseSig", intervals = sigDense, yRange = NONE, fill = NONE, heightPt = 36.0},
+        BioVizTrack.PileupTrack {label = "DensePile", columns = pileDense, heightPt = 36.0},
+        BioVizTrack.AlignmentTrack {
+          label = "HugeCigar", header = samHdr, records = [hugeCigarRec],
+          reference = SOME refSeq, maxRows = 100000, heightPt = 36.0
+        },
+        BioVizTrack.VariantTrack {label = "DenseVar", records = vcfDense, heightPt = 30.0}
+      ])
+
+      val badArgsOk =
+        raisesBioKind BioError.InvalidArgument (fn () =>
+          BioVizTrack.toDraw (book, {
+            window = win, widthPt = 500.0, title = NONE, trackGapPt = posInf, theme = BioVizTheme.publication
+          }, []))
+        andalso raisesBioKind BioError.InvalidArgument (fn () =>
+          BioVizTrack.toDraw (book, cfg0, [
+            BioVizTrack.SignalTrack {label = "Bad", intervals = [], yRange = SOME (nan, 1.0), fill = NONE, heightPt = 36.0}
+          ]))
+        andalso raisesBioKind BioError.InvalidArgument (fn () =>
+          BioVizTrack.toDraw (book, cfg0, [
+            BioVizTrack.BedTrack {label = "BadH", records = [], heightPt = posInf}
+          ]))
+    in
+      check ("BioVizTrack handles NaN/Inf signals, dense 5k binned tracks, 100M CIGAR op, and empty cladePalette",
+        #widthPt sc > 0.0 andalso #heightPt sc > 0.0 andalso Real.isFinite (#heightPt sc));
+      check ("BioVizTrack rejects non-finite trackGapPt, yRange, and track heightPt", badArgsOk)
+    end
+
+  (* ---- 7. BioVizPlot Hardening ---- *)
+  fun testBioVizPlotHardening () =
+    let
+      val book = FontBook.default ()
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+
+      (* 1. Dotplot homopolymer OOM bomb raises LimitExceeded; empty/short sequence renders cleanly *)
+      val homo = BioSeq.fromString BioSeq.Dna (CharVector.tabulate (600, fn _ => #"A"))
+      val dpBombOk = raisesBioKind BioError.LimitExceeded (fn () =>
+        BioVizPlot.dotplot ({
+          title = NONE, xLabel = "X", yLabel = "Y", kmerSize = 4, checkRevComp = false,
+          widthPt = 200.0, heightPt = 200.0, theme = BioVizTheme.publication
+        }, homo, homo))
+      val shortSeq = BioSeq.fromString BioSeq.Dna "AC"
+      val dpShort = BioVizPlot.dotplot ({
+        title = NONE, xLabel = "X", yLabel = "Y", kmerSize = 5, checkRevComp = true,
+        widthPt = 200.0, heightPt = 200.0, theme = BioVizTheme.publication
+      }, shortSeq, shortSeq)
+      val dpShortSc = Plot.toDraw book (Plot.single dpShort)
+
+      (* 2. MSA Logo: all-gap columns (no 0*log2(0)=NaN), inverted slice, Custom alphabet, huge MSA limit *)
+      val gapMsa = BioMsa.fromRows {
+        alphabet = BioSeq.Dna,
+        rows = [
+          {id = "s1", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "--AC--"},
+          {id = "s2", description = NONE, aligned = BioSeq.fromString BioSeq.Dna "--AG--"}
+        ],
+        meta = NONE
+      }
+      val gapSc = BioVizPlot.msaLogoToDraw (book, {
+        title = SOME "Gaps", startCol = 0, endCol = NONE,
+        showLogo = true, showConservation = true,
+        proteinPalette = BioVizTheme.ClustalX, widthPt = 260.0, theme = BioVizTheme.publication
+      }, gapMsa)
+      val invSliceSc = BioVizPlot.msaLogoToDraw (book, {
+        title = NONE, startCol = 5, endCol = SOME 2,
+        showLogo = true, showConservation = true,
+        proteinPalette = BioVizTheme.ClustalX, widthPt = 260.0, theme = BioVizTheme.publication
+      }, gapMsa)
+      val wideRow = BioSeq.fromString BioSeq.Dna (CharVector.tabulate (20001, fn _ => #"A"))
+      val wideMsa = BioMsa.fromRows {
+        alphabet = BioSeq.Dna,
+        rows = [{id = "r1", description = NONE, aligned = wideRow}],
+        meta = NONE
+      }
+      val msaLimitOk = raisesBioKind BioError.LimitExceeded (fn () =>
+        BioVizPlot.msaLogoToDraw (book, {
+          title = NONE, startCol = 0, endCol = NONE,
+          showLogo = true, showConservation = false,
+          proteinPalette = BioVizTheme.ClustalX, widthPt = 300.0, theme = BioVizTheme.publication
+        }, wideMsa))
+      (* Windowed slice of wideMsa succeeds cleanly! *)
+      val msaSlicedSc = BioVizPlot.msaLogoToDraw (book, {
+        title = NONE, startCol = 10, endCol = SOME 30,
+        showLogo = true, showConservation = true,
+        proteinPalette = BioVizTheme.ClustalX, widthPt = 300.0, theme = BioVizTheme.publication
+      }, wideMsa)
+
+      (* 3. Volcano: pValue = 0.0 clamped finite; NaN / negative / >1 pValue skipped (not mapped to 300.0!) *)
+      val volSanitize = BioVizPlot.volcanoPlot ({
+        title = SOME "Volcano NaN Filter", fcThreshold = 1.0, pThreshold = 0.05,
+        annotateTopN = 2, widthPt = 260.0, heightPt = 200.0, theme = BioVizTheme.publication
+      }, [
+        {label = SOME "GOOD", log2Fc = 2.0, pValue = 0.01},
+        {label = SOME "BAD_NAN", log2Fc = 3.0, pValue = nan},
+        {label = SOME "BAD_NEG", log2Fc = ~3.0, pValue = ~0.5},
+        {label = SOME "BAD_INF", log2Fc = posInf, pValue = 0.001}
+      ])
+      val cfVol = Plot.compile book (Plot.single volSanitize)
+      val (_, volYHi) = #yLim (Vector.sub (#panels2d cfVol, 0))
+      val volZeroP = BioVizPlot.volcanoPlot ({
+        title = SOME "Volcano p=0", fcThreshold = 1.0, pThreshold = 0.05,
+        annotateTopN = 1, widthPt = 260.0, heightPt = 200.0, theme = BioVizTheme.publication
+      }, [{label = SOME "ZERO_P", log2Fc = 3.0, pValue = 0.0}])
+      val scVolZeroP = Plot.toDraw book (Plot.single volZeroP)
+      val badVolThOk = raisesBioKind BioError.InvalidArgument (fn () =>
+        BioVizPlot.volcanoPlot ({
+          title = NONE, fcThreshold = 1.0, pThreshold = nan,
+          annotateTopN = 0, widthPt = 260.0, heightPt = 200.0, theme = BioVizTheme.publication
+        }, []))
+
+      (* 4. Manhattan: empty, pValue=0 (+Inf negLog10P clamped), NaN hits skipped, bad thresholds rejected *)
+      val manEdge = BioVizPlot.manhattanPlot ({
+        title = SOME "Manhattan Edge", genomeWideP = 5.0e~8, suggestiveP = 1.0e~5,
+        annotateTopN = 2, widthPt = 320.0, heightPt = 180.0, theme = BioVizTheme.publication
+      }, [
+        {chrom = "1", pos = BioCoord.posFromZero (i64 "100"), id = SOME "zeroP",
+         beta = 0.5, se = 0.1, stat = 50.0, pValue = 0.0, negLog10P = posInf, maf = 0.2, nSamples = 100},
+        {chrom = "2", pos = BioCoord.posFromZero (i64 "200"), id = SOME "nanHit",
+         beta = 0.0, se = 0.1, stat = 0.0, pValue = nan, negLog10P = nan, maf = 0.2, nSamples = 100}
+      ])
+      val scManEdge = Plot.toDraw book (Plot.single manEdge)
+      val scManEmpty = Plot.toDraw book (Plot.single (BioVizPlot.manhattanPlot ({
+        title = NONE, genomeWideP = 5.0e~8, suggestiveP = 1.0e~5,
+        annotateTopN = 0, widthPt = 320.0, heightPt = 180.0, theme = BioVizTheme.publication
+      }, [])))
+      val badManThOk = raisesBioKind BioError.InvalidArgument (fn () =>
+        BioVizPlot.manhattanPlot ({
+          title = NONE, genomeWideP = 0.0, suggestiveP = 1.0e~5,
+          annotateTopN = 0, widthPt = 320.0, heightPt = 180.0, theme = BioVizTheme.publication
+        }, []))
+
+      (* 5. GWAS Q-Q: empty, all-NaN, and p=0.0/p=1.0/NaN mixed *)
+      val qqEmpty = Plot.toDraw book (Plot.single (BioVizPlot.gwasQqPlot {
+        title = NONE, widthPt = 220.0, heightPt = 220.0, theme = BioVizTheme.publication
+      } (Vector.fromList [])))
+      val qqMixed = Plot.toDraw book (Plot.single (BioVizPlot.gwasQqPlot {
+        title = SOME "QQ Edge", widthPt = 220.0, heightPt = 220.0, theme = BioVizTheme.publication
+      } (Vector.fromList [0.0, nan, ~0.2, 0.5, 1.0, 2.0, posInf])))
+    in
+      check ("dotplot enforces match limit on homopolymer bomb and handles short sequences",
+        dpBombOk andalso #widthPt dpShortSc > 0.0);
+      check ("msaLogoToDraw handles all-gap columns, inverted slices, column caps, and windowed wide MSAs",
+        #widthPt gapSc > 0.0 andalso #widthPt invSliceSc > 0.0 andalso msaLimitOk andalso #widthPt msaSlicedSc > 0.0);
+      check ("volcanoPlot skips NaN/negative p-values (no 300.0 spike), clamps p=0 finite, and validates thresholds",
+        volYHi < 10.0 andalso #widthPt scVolZeroP > 0.0 andalso badVolThOk);
+      check ("manhattanPlot clamps p=0/+Inf finite, skips NaN hits, handles empty, and validates thresholds",
+        #widthPt scManEdge > 0.0 andalso #widthPt scManEmpty > 0.0 andalso badManThOk);
+      check ("gwasQqPlot handles empty and mixed 0/1/NaN/Inf/out-of-range p-values",
+        #widthPt qqEmpty > 0.0 andalso #widthPt qqMixed > 0.0)
+    end
+
   val tests =
     Test.describe "bio/plot"
       [Test.it "BioVizTheme" testBioVizTheme,
        Test.it "BioVizPhylo" testBioVizPhylo,
        Test.it "BioVizTrack" testBioVizTrack,
-       Test.it "BioVizPlot" testBioVizPlot]
+       Test.it "BioVizPlot" testBioVizPlot,
+       Test.it "BioVizPhylo-hardening" testBioVizPhyloHardening,
+       Test.it "BioVizTrack-hardening" testBioVizTrackHardening,
+       Test.it "BioVizPlot-hardening" testBioVizPlotHardening]
 end
 
 structure BioPlotMain = Main (struct val name = "bio/plot" val tests = BioPlotTests.tests end)

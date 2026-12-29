@@ -152,11 +152,40 @@ struct
         not (Xsd.isSubtype (s, xsDec, qSmall)))
     end
 
+  fun testAuditDefaultTextWithCommentAndUnionId () =
+    let
+      val xsd =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:simpleType name=\"IdOrInt\"><xs:union memberTypes=\"xs:integer xs:ID\"/></xs:simpleType>" ^
+        "  <xs:element name=\"doc\"><xs:complexType><xs:sequence>" ^
+        "    <xs:element name=\"score\" type=\"xs:integer\" default=\"50\"/>" ^
+        "    <xs:element name=\"key\" type=\"IdOrInt\" maxOccurs=\"unbounded\"/>" ^
+        "  </xs:sequence></xs:complexType></xs:element>" ^
+        "</xs:schema>"
+      val s = Xsd.compileDocument Xsd.defaultConfig (Xml.parse xsd)
+      val res = Xsd.validateDocument s
+        (Xml.parse "<doc><score><!-- default applies --></score><key>42</key><key>k1</key></doc>")
+      val dupId = Xsd.validateDocument s
+        (Xml.parse "<doc><score/><key>k1</key><key>k1</key></doc>")
+      val rootEl = firstElem (#psvi res)
+      val (scoreEl, keyIntEl, keyIdEl) =
+        case childElems rootEl of
+          [a, b, c] => (a, b, c)
+        | _ => raise Fail "expected 3 child elements"
+    in
+      check ("defaultText materialized alongside comment child",
+        #valid res andalso Xdm.stringValue scoreEl = "50" andalso
+        (case Xdm.typedValue scoreEl of [a] => XdmAtomic.canonicalString a = "50" | _ => false));
+      check ("union xs:ID member sets PSVI isId and enforces uniqueness",
+        not (Xdm.isId keyIntEl) andalso Xdm.isId keyIdEl andalso not (#valid dupId))
+    end
+
   val tests =
     Test.describe "xsd/psvi"
       [Test.it "psvi-typed-values-defaults-and-nilled" testPsviTypedValuesDefaultsAndNilled,
        Test.it "validateStream-matches-document-with-span" testValidateStreamMatchesDocumentAndReportsExactSpan,
-       Test.it "lax-mode-validateElementAsType-and-queries" testLaxModeValidateAsTypeAndSchemaQueries]
+       Test.it "lax-mode-validateElementAsType-and-queries" testLaxModeValidateAsTypeAndSchemaQueries,
+       Test.it "audit-defaultText-with-comment-and-union-id" testAuditDefaultTextWithCommentAndUnionId]
 end
 
 structure XsdPsviTestsMain = Main (struct val name = "xsd/psvi" val tests = XsdPsviTests.tests end)

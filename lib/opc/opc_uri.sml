@@ -70,6 +70,8 @@ struct
                      in
                        if b = 0x2F orelse b = 0x5C then
                          raise InvalidPartName "percent-encoded slash is forbidden in OPC part name"
+                       else if b < 0x20 orelse b = 0x7F then
+                         raise InvalidPartName "percent-encoded control character is forbidden in OPC part name"
                        else if Uri.isUnreserved ch then
                          (outRev := String.str ch :: !outRev; loop (i + 3))
                        else
@@ -170,8 +172,57 @@ struct
     in
       if k = "/_rels/.rels" then true
       else
-        String.isSuffix ".rels" k
-        andalso String.isSubstring "/_rels/" k
+        let
+          val dir = directory k
+          val fname = fileName k
+        in
+          String.isSuffix "/_rels/" dir
+          andalso String.isSuffix ".rels" fname
+          andalso fname <> ".rels"
+        end
+    end
+
+  fun preNormalizeTargetSeg (seg : string) : string =
+    let
+      val n = String.size seg
+      val outRev = ref ([] : string list)
+      fun loop i =
+        if i >= n then ()
+        else
+          let val c = String.sub (seg, i)
+          in
+            if c = #"\\" orelse c = #"?" orelse c = #"#" then
+              raise InvalidPartName ("illegal character '" ^ String.str c ^ "' in OPC relationship target")
+            else if c = #"%" then
+              if i + 2 >= n then raise InvalidPartName "truncated percent-escape in OPC relationship target"
+              else
+                (case (hexVal (String.sub (seg, i + 1)), hexVal (String.sub (seg, i + 2))) of
+                   (SOME hi, SOME lo) =>
+                     let
+                       val b = hi * 16 + lo
+                       val ch = Char.chr b
+                     in
+                       if b = 0x2F orelse b = 0x5C then
+                         raise InvalidPartName "percent-encoded slash is forbidden in OPC relationship target"
+                       else if b < 0x20 orelse b = 0x7F then
+                         raise InvalidPartName "percent-encoded control character is forbidden in OPC relationship target"
+                       else if Uri.isUnreserved ch then
+                         (outRev := String.str ch :: !outRev; loop (i + 3))
+                       else
+                         (outRev := upperHex b :: !outRev; loop (i + 3))
+                     end
+                 | _ => raise InvalidPartName "invalid hex digits in percent-escape")
+            else
+              let val ord = Char.ord c
+              in
+                if ord < 0x20 orelse ord = 0x7F then
+                  raise InvalidPartName "control character is forbidden in OPC relationship target"
+                else (outRev := String.str c :: !outRev; loop (i + 1))
+              end
+          end
+      val () = loop 0
+    in
+      String.concat (List.rev (!outRev))
     end
 
   fun resolveTarget {sourcePart : part_name option, target : string} : part_name =
@@ -185,26 +236,57 @@ struct
             else
               let val c = String.sub (target, i)
               in if c = #"#" orelse c = #"?" then String.substring (target, 0, i) else stripHash (i + 1) end
-          val t0 = stripHash 0
         in
-          String.map (fn #"\\" => #"/" | c => c) t0
+          stripHash 0
         end
+      val cn = String.size cleanTarget
+      val () =
+        if cn = 0 then
+          raise InvalidPartName ("relationship target '" ^ target ^ "' has empty path")
+        else if CharVector.exists (fn c => c = #"\\") cleanTarget then
+          raise InvalidPartName ("backslash is forbidden in OPC relationship target '" ^ target ^ "'")
+        else if String.isSubstring "//" cleanTarget then
+          raise InvalidPartName ("empty segment ('//') is forbidden in OPC relationship target '" ^ target ^ "'")
+        else if String.sub (cleanTarget, cn - 1) = #"/" then
+          raise InvalidPartName ("OPC relationship target '" ^ target ^ "' may not end with '/'")
+        else ()
+      val isRootRel = String.sub (cleanTarget, 0) = #"/"
+      val () =
+        if not isRootRel then
+          let
+            fun hasColonInFirstSeg i =
+              if i >= cn then false
+              else
+                let val c = String.sub (cleanTarget, i)
+                in
+                  if c = #"/" then false
+                  else if c = #":" then true
+                  else hasColonInFirstSeg (i + 1)
+                end
+          in
+            if hasColonInFirstSeg 0 then
+              raise InvalidPartName ("internal relationship target '" ^ target ^ "' may not contain a URI scheme")
+            else ()
+          end
+        else ()
       val baseDir =
         case sourcePart of
           NONE => "/"
         | SOME p => directory p
       val combined =
-        if String.size cleanTarget > 0 andalso String.sub (cleanTarget, 0) = #"/" then cleanTarget
+        if isRootRel then cleanTarget
         else baseDir ^ cleanTarget
       val rawSegs = String.fields (fn c => c = #"/") (String.extract (combined, 1, NONE))
+      val normRawSegs = List.map preNormalizeTargetSeg rawSegs
       fun resolveSegs ([], acc) = List.rev acc
-        | resolveSegs ("" :: rest, acc) = resolveSegs (rest, acc)
+        | resolveSegs ("" :: _, _) =
+            raise InvalidPartName ("empty segment in relationship target '" ^ target ^ "'")
         | resolveSegs ("." :: rest, acc) = resolveSegs (rest, acc)
-        | resolveSegs (".." :: rest, []) =
+        | resolveSegs (".." :: _, []) =
             raise InvalidPartName ("relationship target '" ^ target ^ "' escapes package root")
         | resolveSegs (".." :: rest, _ :: acc) = resolveSegs (rest, acc)
         | resolveSegs (seg :: rest, acc) = resolveSegs (rest, seg :: acc)
-      val finalSegs = resolveSegs (rawSegs, [])
+      val finalSegs = resolveSegs (normRawSegs, [])
     in
       case finalSegs of
         [] => raise InvalidPartName ("relationship target '" ^ target ^ "' resolves to package root")
@@ -235,6 +317,8 @@ struct
       String.concatWith "/" (ups @ remDst @ [dstFile])
     end
 
+  val maxPieceIndex = 10000000
+
   fun parseAllDigits (s : string) : int option =
     let
       val n = String.size s
@@ -244,69 +328,94 @@ struct
           let val c = String.sub (s, i)
           in
             if c >= #"0" andalso c <= #"9" then
-              go (i + 1, acc * 10 + (Char.ord c - Char.ord #"0"))
+              let val d = Char.ord c - Char.ord #"0"
+              in
+                if acc > (maxPieceIndex - d) div 10 then NONE
+                else go (i + 1, acc * 10 + d)
+              end
             else NONE
           end
     in
-      if n = 0 then NONE else go (0, 0)
+      if n = 0 orelse (n > 1 andalso String.sub (s, 0) = #"0") then NONE
+      else go (0, 0)
     end
 
   fun parsePiece (zipEntry : string) : piece_info option =
-    let
-      val norm = String.map (fn #"\\" => #"/" | c => c) zipEntry
-      val trimmed = if String.size norm > 0 andalso String.sub (norm, 0) = #"/" then String.extract (norm, 1, NONE) else norm
-      val segs = String.fields (fn c => c = #"/") trimmed
-    in
-      if length segs < 2 then NONE
-      else
-        let
-          val lastSeg = List.last segs
-          val lowLast = Ascii.toLower lastSeg
-          val dirSegs = List.take (segs, length segs - 1)
-          fun extractIdx suffix isLast =
-            if String.size lowLast >= String.size suffix + 2
-               andalso String.sub (lowLast, 0) = #"["
-               andalso String.isSuffix suffix lowLast
-            then
-              let
-                val numStr = String.substring (lowLast, 1, String.size lowLast - 1 - String.size suffix)
-              in
-                case parseAllDigits numStr of
-                  SOME idx =>
-                    (let val p = parse ("/" ^ String.concatWith "/" dirSegs)
-                     in SOME {part = p, index = idx, isLast = isLast} end
-                     handle InvalidPartName _ => NONE)
-                | NONE => NONE
-              end
-            else NONE
-        in
-          case extractIdx "].last.piece" true of
-            SOME info => SOME info
-          | NONE => extractIdx "].piece" false
-        end
-    end
+    if String.size zipEntry = 0
+       orelse String.sub (zipEntry, 0) = #"/"
+       orelse CharVector.exists (fn c => c = #"\\") zipEntry
+    then NONE
+    else
+      let
+        val segs = String.fields (fn c => c = #"/") zipEntry
+      in
+        if length segs < 2 then NONE
+        else
+          let
+            val lastSeg = List.last segs
+            val lowLast = Ascii.toLower lastSeg
+            val dirSegs = List.take (segs, length segs - 1)
+            fun extractIdx suffix isLast =
+              if String.size lowLast >= String.size suffix + 2
+                 andalso String.sub (lowLast, 0) = #"["
+                 andalso String.isSuffix suffix lowLast
+              then
+                let
+                  val numStr = String.substring (lowLast, 1, String.size lowLast - 1 - String.size suffix)
+                in
+                  case parseAllDigits numStr of
+                    SOME idx =>
+                      (let val p = fromZipEntry (String.concatWith "/" dirSegs)
+                       in SOME {part = p, index = idx, isLast = isLast} end
+                       handle InvalidPartName _ => NONE)
+                  | NONE => NONE
+                end
+              else NONE
+          in
+            case extractIdx "].last.piece" true of
+              SOME info => SOME info
+            | NONE => extractIdx "].piece" false
+          end
+      end
 
   fun formatPiece ({part, index, isLast} : piece_info) : string =
     toZipEntry part ^ "/[" ^ Int.toString index ^ (if isLast then "].last.piece" else "].piece")
 
   fun checkPrefixShadowing (parts : part_name list) : (part_name * part_name) list =
     let
-      val keyed =
-        ListSort.sort
-          (fn ((k1, _), (k2, _)) => String.compare (k1, k2))
-          (List.map (fn p => (canonicalKey p, p)) parts)
-      fun scan ([], acc) = List.rev acc
-        | scan ((k1, p1) :: rest, acc) =
-            let
-              val pref = k1 ^ "/"
-              fun checkRest ([], a) = a
-                | checkRest ((k2, p2) :: rs, a) =
-                    if String.isPrefix pref k2 then checkRest (rs, (p1, p2) :: a)
-                    else a
+      val byKey =
+        List.foldl
+          (fn (p, m) =>
+            let val k = canonicalKey p
             in
-              scan (rest, checkRest (rest, acc))
-            end
+              case StringMap.find (m, k) of
+                SOME _ => m
+              | NONE => StringMap.insert (m, k, p)
+            end)
+          StringMap.empty parts
+      fun properPrefixes (k : string) : string list =
+        let
+          val n = String.size k
+          fun scan (i, acc) =
+            if i >= n then List.rev acc
+            else if String.sub (k, i) = #"/" andalso i > 0 then
+              scan (i + 1, String.substring (k, 0, i) :: acc)
+            else scan (i + 1, acc)
+        in scan (1, []) end
+      val pairsRev =
+        List.foldl
+          (fn (p2, acc) =>
+            let val k2 = canonicalKey p2
+            in
+              List.foldl
+                (fn (pref, a) =>
+                  case StringMap.find (byKey, pref) of
+                    SOME p1 => (p1, p2) :: a
+                  | NONE => a)
+                acc (properPrefixes k2)
+            end)
+          [] parts
     in
-      scan (keyed, [])
+      List.rev pairsRev
     end
 end

@@ -294,7 +294,7 @@
      "kind": "val",
      "name": "scale",
      "spec": "val scale : 'a * 'a t -> 'a t",
-     "doc": "`scale (alpha, m)` constructs the scalar-multiplied operator `alpha * m`.\n\n",
+     "doc": "`scale (alpha, m)` constructs the scalar-multiplied operator `alpha * m`.\n\n**Raises** `SparseError.Error` (`NonFiniteInput`) if `alpha` is non-finite.\n\n",
      "page": "sig/LINEAR_OP.md#val-scale"
     },
     {
@@ -315,14 +315,14 @@
      "kind": "val",
      "name": "transpose",
      "spec": "val transpose : 'a t -> 'a t",
-     "doc": "`transpose m` returns the transpose operator `m^T`.\n\n",
+     "doc": "`transpose m` returns the transpose operator `m^T`.\n\n**Raises** `SparseError.Error` (`UnsupportedOperation`) if `m` has no adjoint.\n\n",
      "page": "sig/LINEAR_OP.md#val-transpose"
     },
     {
      "kind": "val",
      "name": "adjoint",
      "spec": "val adjoint : 'a t -> 'a t",
-     "doc": "`adjoint m` returns the conjugate-transpose operator `m^H` (`m^T` on real operators).\n\n",
+     "doc": "`adjoint m` returns the conjugate-transpose operator `m^H` (`m^T` on real operators).\n\n**Raises** `SparseError.Error` (`UnsupportedOperation`) if `m` has no adjoint.\n\n",
      "page": "sig/LINEAR_OP.md#val-adjoint"
     },
     {
@@ -336,7 +336,7 @@
      "kind": "val",
      "name": "shift",
      "spec": "val shift : 'a t * 'a -> 'a t",
-     "doc": "`shift (m, sigma)` constructs the shifted square operator `m - sigma * I`.\n\n**Raises** `SparseError.Error` (`NotSquare`).\n\n",
+     "doc": "`shift (m, sigma)` constructs the shifted square operator `m - sigma * I`.\n\n**Raises** `SparseError.Error` (`NotSquare`, `InvalidDtype`, or `NonFiniteInput`).\n\n",
      "page": "sig/LINEAR_OP.md#val-shift"
     },
     {

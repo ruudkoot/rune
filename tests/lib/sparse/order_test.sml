@@ -471,13 +471,144 @@ struct
       check ("QuickCheck orderings & symbolicCholesky invariants", Check.passed res)
     end
 
+  fun testEdgeCasesAndRegressions () =
+    let
+      (* 1. Empty (0x0, 0x4, 4x0) and 1x1 matrices *)
+      val e00 = SM.empty D.f64 (0, 0)
+      val e04 = SM.empty D.f64 (0, 4)
+      val e40 = SM.empty D.f64 (4, 0)
+      val s11 = SM.fromTriplets D.f64 {rows = 1, cols = 1, entries = [(0, 0, 3.0)]}
+
+      val dm00 = SO.dmperm e00
+      val dm04 = SO.dmperm e04
+      val dm40 = SO.dmperm e40
+      val symC00 = SO.symbolicCholesky SO.Amd e00
+      val symQ04 = SO.symbolicQr SO.Colamd e04
+      val symQ40 = SO.symbolicQr SO.Colamd e40
+      val ruiz00 = SO.equilibrateRuiz {maxSweeps = 5, tol = 1.0e~6, symmetric = true} e00
+      val mc00 = SO.equilibrateMc64 e00
+
+      (* 2. Disconnected large graph (>64 nodes) for ndOrder & rcmOrder & symbolicQr ND *)
+      val bigDisconn = SM.blockDiag [makeGrid2D 9, SM.empty D.f64 (3, 3), makeGrid2D 9] (* 165 x 165 *)
+      val pBigNd = SO.ndOrder bigDisconn
+      val pBigRcm = SO.rcmOrder bigDisconn
+      val pBigAmd = SO.amdOrder bigDisconn
+
+      (* Rectangular 180x165 matrix with disconnected A^T A (>64 cols) for symbolicQr NestedDissection *)
+      val rectBigDis = SM.vstack [bigDisconn, SM.empty D.f64 (15, 165)]
+      val symQrBigNd = SO.symbolicQr SO.NestedDissection rectBigDis
+
+      (* 3. COLAMD with many identical columns (O(1) supercolumn merge) & AMD with dense hub *)
+      val dupColsEntries =
+        List.concat (List.tabulate (120, fn j =>
+          let val grp = j mod 4
+          in [(grp, j, 1.0), (grp + 4, j, 2.0)] end))
+      val dupColsMat = SM.fromTriplets D.f64 {rows = 12, cols = 120, entries = dupColsEntries}
+      val pColDup = SO.colamdOrder dupColsMat
+
+      val hubMat = makeArrowhead 300
+      val pHubAmd = SO.amdOrder hubMat
+      val symHubAmd = SO.symbolicCholesky SO.Amd hubMat
+
+      (* 4. Deep path graph (n = 2000) verifying iterative DFS in etree/postorder/counts/reach/dmperm *)
+      val nChain = 2000
+      val chainEntries =
+        List.concat (List.tabulate (nChain, fn i =>
+          if i + 1 < nChain then [(i, i, 2.0), (i, i + 1, ~1.0), (i + 1, i, ~1.0)]
+          else [(i, i, 2.0)]))
+      val chainMat = SM.fromTriplets D.f64 {rows = nChain, cols = nChain, entries = chainEntries}
+      val chParent = SO.etree {ata = false} chainMat
+      val chPost = SO.postorder chParent
+      val chCc = SO.colCounts {ata = false} (chainMat, chParent, chPost)
+      val chRc = SO.rowCounts (chainMat, chParent, chPost)
+      val chLower = SM.tril 0 chainMat
+      val chReach = SO.reach {lower = chLower, rhsCols = Vector.fromList [0], pinv = NONE}
+      val chDm = SO.dmperm chainMat
+
+      (* 5. Cyclic parent & non-topological postorder rejection *)
+      val tiny2 = SM.eye D.f64 2
+      val cycParent = Vector.fromList [1, 0]
+      val validPar = Vector.fromList [1, ~1]
+      val badPost = Vector.fromList [1, 0]
+
+      (* 6. Extreme-scale F64 & F32 Ruiz and MC64 equilibration (no Inf/NaN overflow) *)
+      val extF64 = SM.fromTriplets D.f64 {
+        rows = 2, cols = 2,
+        entries = [(0, 0, 1.0e200), (0, 1, 1.0e~100), (1, 0, 1.0e~100), (1, 1, 1.0e~200)]
+      }
+      val rzExt64 = SO.equilibrateRuiz {maxSweeps = 20, tol = 1.0e~8, symmetric = true} extF64
+      val mcExt64 = SO.equilibrateMc64 extF64
+
+      val extF32 = SM.cast D.f32 (SM.fromTriplets D.f64 {
+        rows = 2, cols = 2,
+        entries = [(0, 1, 1.0e30), (1, 0, 1.0e~30), (1, 1, 1.0e~20)]
+      })
+      val rzExt32 = SO.equilibrateRuiz {maxSweeps = 20, tol = 1.0e~5, symmetric = false} extF32
+      val mcExt32 = SO.equilibrateMc64 extF32
+
+      fun allFiniteMat (m : 'a SM.t) : bool =
+        T.item (T.all {axes = NONE, keepdims = false} (T.isFinite (SM.toTensor m)))
+    in
+      check ("empty and 1x1 orderings, dmperm, symbolic, equilibration",
+        SO.isValidPerm (0, SO.amdOrder e00)
+        andalso SO.isValidPerm (0, SO.rcmOrder e00)
+        andalso SO.isValidPerm (0, SO.ndOrder e00)
+        andalso SO.isValidPerm (0, SO.colamdOrder e00)
+        andalso SO.isValidPerm (4, SO.colamdOrder e04)
+        andalso SO.isValidPerm (0, SO.colamdOrder e40)
+        andalso SO.isValidPerm (1, SO.amdOrder s11)
+        andalso SO.isValidPerm (1, SO.rcmOrder s11)
+        andalso SO.isValidPerm (1, SO.ndOrder s11)
+        andalso SO.isValidPerm (1, SO.colamdOrder s11)
+        andalso #structuralRank dm00 = 0
+        andalso #structuralRank dm04 = 0 andalso Vector.length (#colPerm dm04) = 4
+        andalso #structuralRank dm40 = 0 andalso Vector.length (#rowPerm dm40) = 4
+        andalso #nnzL symC00 = 0
+        andalso #nnzR symQ04 = 4 andalso #nnzR symQ40 = 0
+        andalso T.size (#rowScale ruiz00) = 0
+        andalso #matched mc00 = 0);
+      check ("disconnected >64-node ndOrder/rcmOrder/amdOrder & symbolicQr ND",
+        SO.isValidPerm (165, pBigNd)
+        andalso SO.isValidPerm (165, pBigRcm)
+        andalso SO.isValidPerm (165, pBigAmd)
+        andalso SO.isValidPerm (165, #colPerm symQrBigNd));
+      check ("COLAMD supercolumns & AMD dense hub isolation",
+        SO.isValidPerm (120, pColDup)
+        andalso SO.isValidPerm (300, pHubAmd)
+        andalso #nnzL symHubAmd <= 2 * 300);
+      check ("2000-node path graph iterative etree/postorder/counts/reach/dmperm",
+        SO.isValidPerm (nChain, chPost)
+        andalso Vector.foldl op + 0 chCc = 2 * nChain - 1
+        andalso Vector.foldl op + 0 chRc = 2 * nChain - 1
+        andalso Vector.length chReach = nChain
+        andalso Vector.sub (chReach, 0) = 0
+        andalso Vector.sub (chReach, nChain - 1) = nChain - 1
+        andalso #structuralRank chDm = nChain);
+      expectSparseErr ("postorder rejects cyclic parent", E.InvalidOption,
+        fn () => SO.postorder cycParent);
+      expectSparseErr ("colCounts rejects cyclic parent", E.InvalidOption,
+        fn () => SO.colCounts {ata = false} (tiny2, cycParent, Vector.fromList [0, 1]));
+      expectSparseErr ("colCounts rejects non-topological postorder", E.InvalidOption,
+        fn () => SO.colCounts {ata = false} (tiny2, validPar, badPost));
+      expectSparseErr ("rowCounts rejects non-topological postorder", E.InvalidOption,
+        fn () => SO.rowCounts (tiny2, validPar, badPost));
+      check ("extreme-scale F64 & F32 Ruiz and MC64 remain finite",
+        allFiniteMat (#scaled rzExt64)
+        andalso allFiniteMat (#scaled mcExt64)
+        andalso allFiniteMat (#scaled rzExt32)
+        andalso allFiniteMat (#scaled mcExt32)
+        andalso #matched mcExt64 = 2
+        andalso #matched mcExt32 = 2)
+    end
+
   val tests =
     Test.describe "sparse/order"
       [Test.it "fill-reducing-orderings" testFillReducingOrderings,
        Test.it "dmperm-btf" testDmpermBtf,
        Test.it "equilibration-ruiz-and-mc64" testEquilibrationRuizAndMc64,
        Test.it "symbolic-etree-counts-reach" testSymbolicEtreeCountsReach,
-       Test.it "order-property" testOrderProperty]
+       Test.it "order-property" testOrderProperty,
+       Test.it "edge-cases-and-regressions" testEdgeCasesAndRegressions]
 end
 
 structure SparseOrderTestsMain =

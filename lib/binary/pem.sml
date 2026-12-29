@@ -68,20 +68,67 @@ struct
       loop 0 false
     end
 
+  fun isValidHeaderName (name : string) : bool =
+    let
+      val n = String.size name
+      fun loop i =
+        if i >= n then true
+        else
+          let
+            val c = String.sub (name, i)
+            val k = Char.ord c
+          in
+            if k < 0x21 orelse k > 0x7E orelse c = #":" then false
+            else loop (i + 1)
+          end
+    in
+      n > 0 andalso loop 0
+    end
+
+  fun isValidHeaderValue (v : string) : bool =
+    let
+      val n = String.size v
+      fun loop i =
+        if i >= n then true
+        else
+          let
+            val c = String.sub (v, i)
+            val k = Char.ord c
+          in
+            if (k >= 0x20 andalso k <= 0x7E) orelse c = #"\t" then loop (i + 1)
+            else false
+          end
+    in
+      loop 0
+    end
+
+  fun validateHeader (k : string, v : string, off : int) : unit =
+    if not (isValidHeaderName k) then
+      fail (off, "invalid PEM header name '" ^ k ^ "'")
+    else if not (isValidHeaderValue v) then
+      fail (off, "invalid character in PEM header value for '" ^ k ^ "'")
+    else ()
+
   fun splitLinesWithOffsets (text : string) : (string * int) list =
     let
       val n = String.size text
       fun loop i start acc =
         if i >= n then
-          if start <= n then List.rev ((String.substring (text, start, n - start), start) :: acc)
+          if start < n then List.rev ((String.substring (text, start, n - start), start) :: acc)
           else List.rev acc
-        else if String.sub (text, i) = #"\n" then
-          let
-            val endI = if i > start andalso String.sub (text, i - 1) = #"\r" then i - 1 else i
+        else
+          let val c = String.sub (text, i)
           in
-            loop (i + 1) (i + 1) ((String.substring (text, start, endI - start), start) :: acc)
+            if c = #"\n" then
+              loop (i + 1) (i + 1) ((String.substring (text, start, i - start), start) :: acc)
+            else if c = #"\r" then
+              let
+                val next = if i + 1 < n andalso String.sub (text, i + 1) = #"\n" then i + 2 else i + 1
+              in
+                loop next next ((String.substring (text, start, i - start), start) :: acc)
+              end
+            else loop (i + 1) start acc
           end
-        else loop (i + 1) start acc
     in
       loop 0 0 []
     end
@@ -111,9 +158,13 @@ struct
       case findColon 0 of
         NONE => NONE
       | SOME c =>
-          if c = 0 then NONE
-          else SOME (trimAscii (String.substring (line, 0, c)),
-                     trimAscii (String.substring (line, c + 1, n - c - 1)))
+          let
+            val k = trimAscii (String.substring (line, 0, c))
+            val v = trimAscii (String.substring (line, c + 1, n - c - 1))
+          in
+            if isValidHeaderName k andalso isValidHeaderValue v then SOME (k, v)
+            else NONE
+          end
     end
 
   fun decodeScan (text : string, firstOnly : bool) : block list =
@@ -160,7 +211,7 @@ struct
                     end
               | NONE =>
                   if t = "" then
-                    scanInside (rest, lbl, beginOff, hdrsRev, b64LinesRev, seenBody, blocksRev)
+                    scanInside (rest, lbl, beginOff, hdrsRev, b64LinesRev, true, blocksRev)
                   else if not seenBody andalso String.isSubstring ":" t then
                     (case parseHeaderLine t of
                        SOME kv => scanInside (rest, lbl, beginOff, kv :: hdrsRev, b64LinesRev, false, blocksRev)
@@ -183,6 +234,7 @@ struct
                  ({label, headers, bytes} : block) : string =
     let
       val () = validateLabel (label, 0)
+      val () = List.app (fn (k, v) => validateHeader (k, v, 0)) headers
       val eol = if crlf then "\r\n" else "\n"
       val width = Int.max (4, lineWidth)
       val b64 = Base64.encode bytes

@@ -35,7 +35,7 @@ sig
      Example: `Vector.length (convexHull (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (2.0, 0.0), Geom2d.pt (1.0, 0.0), Geom2d.pt (1.0, 2.0)])) = 3` *)
   val convexHull : Geom2d.point vector -> Geom2d.point vector
 
-  (* `delaunay pts` computes the Bowyer-Watson Delaunay triangulation of `pts`.
+  (* `delaunay pts` computes the exact sweep-hull Delaunay triangulation of `pts`.
 
      Deduplicates coincident points into `points` and returns empty `triangles` when
      fewer than three non-collinear points exist.

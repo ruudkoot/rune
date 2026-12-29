@@ -276,7 +276,8 @@ struct
     timeRole : time_level_role,
     keyCol : string,
     nameCol : string,
-    memberCount : int
+    memberCount : int,
+    hideEmpty : bool
   }
 
   (* Immutable shared core of a hierarchy so `asRole` is zero-copy over all arrays. *)
@@ -352,7 +353,7 @@ struct
       val totalM = if hasAll then nRaw + 1 else nRaw
       val nLvls = List.length levelsMeta
 
-      (* DFS pre-order traversal assigning surrogate IDs 0 .. totalM - 1 *)
+      (* Iterative DFS pre-order traversal assigning surrogate IDs 0 .. totalM - 1 *)
       val seqIdx = ref 0
       val rawToSurr = Array.array (nRaw, ~1)
       val surrToRaw = Array.array (totalM, ~1)
@@ -363,38 +364,49 @@ struct
       val lvlIdxArr = Array.array (totalM, 0)
       val zeroCountArr = Array.array (totalM, 0)
       val nzProdArr = Array.array (totalM, Rational.one)
+      val childListsRev = Array.array (totalM, [] : int list)
       val childLists = Array.array (totalM, [] : int list)
 
-      fun dfsRaw (rId : int, pSurr : int, pZero : int, pNz : Rational.t) : int =
-        let
-          val sId = !seqIdx
-          val () = seqIdx := sId + 1
-          val nd = Vector.sub (nodes, rId)
-          val () = Array.update (rawToSurr, rId, sId)
-          val () = Array.update (surrToRaw, sId, rId)
-          val () = Array.update (parentArr, sId, pSurr)
-          val () = Array.update (depthArr, sId, #lvlIdx nd)
-          val () = Array.update (tinArr, sId, sId)
-          val () = Array.update (lvlIdxArr, sId, #lvlIdx nd)
-          val (myZero, myNz) =
-            case unaryOpLinearWeight (#unaryOp nd) of
-              NONE => (pZero, pNz)
-            | SOME w =>
-                if Rational.isZero w then (pZero + 1, pNz)
-                else (pZero, Rational.* (pNz, w))
-          val () = Array.update (zeroCountArr, sId, myZero)
-          val () = Array.update (nzProdArr, sId, myNz)
-          val chRaw = List.rev (!(#childrenRaw nd))
-          val chSurrRev =
-            List.foldl (fn (cr, acc) =>
-              let val cs = dfsRaw (cr, sId, myZero, myNz)
-              in cs :: acc end) [] chRaw
-          val () = Array.update (childLists, sId, List.rev chSurrRev)
-          val maxOut = !seqIdx - 1
-          val () = Array.update (toutArr, sId, maxOut)
-        in
-          sId
-        end
+      datatype dfs_frame =
+          EnterRaw of int * int * int * Rational.t
+        | ExitSurr of int
+
+      fun runDfs [] = ()
+        | runDfs (ExitSurr sId :: rest) =
+            (Array.update (toutArr, sId, !seqIdx - 1);
+             Array.update (childLists, sId, List.rev (Array.sub (childListsRev, sId)));
+             runDfs rest)
+        | runDfs (EnterRaw (rId, pSurr, pZero, pNz) :: rest) =
+            let
+              val sId = !seqIdx
+              val () = seqIdx := sId + 1
+              val nd = Vector.sub (nodes, rId)
+              val () =
+                if pSurr >= 0 then
+                  Array.update (childListsRev, pSurr, sId :: Array.sub (childListsRev, pSurr))
+                else ()
+              val () = Array.update (rawToSurr, rId, sId)
+              val () = Array.update (surrToRaw, sId, rId)
+              val () = Array.update (parentArr, sId, pSurr)
+              val () = Array.update (depthArr, sId, #lvlIdx nd)
+              val () = Array.update (tinArr, sId, sId)
+              val () = Array.update (lvlIdxArr, sId, #lvlIdx nd)
+              val (myZero, myNz) =
+                case unaryOpLinearWeight (#unaryOp nd) of
+                  NONE => (pZero, pNz)
+                | SOME w =>
+                    if Rational.isZero w then (pZero + 1, pNz)
+                    else (pZero, Rational.* (pNz, w))
+              val () = Array.update (zeroCountArr, sId, myZero)
+              val () = Array.update (nzProdArr, sId, myNz)
+              (* childrenRaw is stored in reverse push order, so foldl pushes
+                 the last child first and the first child on top of the stack. *)
+              val nextStack =
+                List.foldl (fn (cr, st) => EnterRaw (cr, sId, myZero, myNz) :: st)
+                  (ExitSurr sId :: rest) (!(#childrenRaw nd))
+            in
+              runDfs nextStack
+            end
 
       val () =
         if hasAll then
@@ -406,15 +418,20 @@ struct
             val () = Array.update (lvlIdxArr, 0, 0)
             val () = Array.update (zeroCountArr, 0, 0)
             val () = Array.update (nzProdArr, 0, Rational.one)
-            val topChildren =
-              List.map (fn rId => dfsRaw (rId, 0, 0, Rational.one)) rootRawIds
-            val () = Array.update (childLists, 0, topChildren)
-            val () = Array.update (toutArr, 0, !seqIdx - 1)
+            val initStack =
+              List.foldl (fn (rId, st) => EnterRaw (rId, 0, 0, Rational.one) :: st)
+                [ExitSurr 0] (List.rev rootRawIds)
           in
-            ()
+            runDfs initStack
           end
         else
-          List.app (fn rId => ignore (dfsRaw (rId, ~1, 0, Rational.one))) rootRawIds
+          let
+            val initStack =
+              List.foldl (fn (rId, st) => EnterRaw (rId, ~1, 0, Rational.one) :: st)
+                [] (List.rev rootRawIds)
+          in
+            runDfs initStack
+          end
 
       (* Build CSR children *)
       val childOffArr = Array.array (totalM + 1, 0)
@@ -494,7 +511,8 @@ struct
               timeRole = #timeRole lm,
               keyCol = #keyCol lm,
               nameCol = #nameCol lm,
-              memberCount = cnt
+              memberCount = cnt,
+              hideEmpty = #hideEmpty lm
             }
           end) levelsMeta)
 
@@ -515,14 +533,14 @@ struct
         let
           val prev = case KeyMap.find (!keyMapRef, k) of SOME xs => xs | NONE => []
         in
-          keyMapRef := KeyMap.insert (!keyMapRef, k, prev @ [sId])
+          keyMapRef := KeyMap.insert (!keyMapRef, k, sId :: prev)
         end
 
       fun addNameBinding (nl, sId) =
         let
           val prev = case StringMap.find (!nameMapRef, nl) of SOME xs => xs | NONE => []
         in
-          nameMapRef := StringMap.insert (!nameMapRef, nl, prev @ [sId])
+          nameMapRef := StringMap.insert (!nameMapRef, nl, sId :: prev)
         end
 
       val () =
@@ -594,8 +612,8 @@ struct
         allLeafIds = DynArray.toVector leafDyn,
         leafZeroCount = Array.vector zeroCountArr,
         leafNzProd = Array.vector nzProdArr,
-        keyIndex = !keyMapRef,
-        nameIndex = !nameMapRef
+        keyIndex = KeyMap.map List.rev (!keyMapRef),
+        nameIndex = StringMap.map List.rev (!nameMapRef)
       }
     in
       {dimName = dimName, core = core}
@@ -806,7 +824,8 @@ struct
              timeRole = TimeNone,
              keyCol = "",
              nameCol = "",
-             memberCount = 1
+             memberCount = 1,
+             hideEmpty = false
            }]
          else [])
         @
@@ -825,7 +844,8 @@ struct
               timeRole = #timeRole sp,
               keyCol = kCol,
               nameCol = nCol,
-              memberCount = 0
+              memberCount = 0,
+              hideEmpty = #hideEmpty sp
             }
           end)
     in
@@ -855,53 +875,21 @@ struct
         case Rational.fromString t of
           SOME q => SOME q
         | NONE =>
-            let
-              val n = String.size t
-              val (isNeg, startIdx) =
-                if String.sub (t, 0) = #"-" orelse String.sub (t, 0) = #"~" then (true, 1)
-                else if String.sub (t, 0) = #"+" then (false, 1)
-                else (false, 0)
-              fun findDot i =
-                if i >= n then NONE
-                else if String.sub (t, i) = #"." then SOME i
-                else findDot (i + 1)
-            in
-              case findDot startIdx of
-                NONE => NONE
-              | SOME dotIdx =>
-                  let
-                    val intPart = String.substring (t, startIdx, dotIdx - startIdx)
-                    val fracPart = String.substring (t, dotIdx + 1, n - dotIdx - 1)
-                    fun allDigits str =
+            (case CubeUtil.parseDecimalParts true t of
+               NONE => NONE
+             | SOME {neg, digits, exp10} =>
+                 (case IntInf.fromString digits of
+                    NONE => NONE
+                  | SOME mag =>
                       let
-                        val m = String.size str
-                        fun ok j =
-                          if j >= m then true
-                          else Char.isDigit (String.sub (str, j)) andalso ok (j + 1)
+                        val signed = if neg then IntInf.~ mag else mag
+                        val ten = IntInf.fromInt 10
                       in
-                        ok 0
-                      end
-                  in
-                    if (intPart = "" andalso fracPart = "")
-                       orelse not (allDigits intPart)
-                       orelse not (allDigits fracPart)
-                    then NONE
-                    else
-                      let
-                        val combined = (if intPart = "" then "0" else intPart) ^ fracPart
-                      in
-                        case IntInf.fromString combined of
-                          NONE => NONE
-                        | SOME numAbs =>
-                            let
-                              val den = IntInf.pow (IntInf.fromInt 10, String.size fracPart)
-                              val q = Rational.make (if isNeg then IntInf.~ numAbs else numAbs, den)
-                            in
-                              SOME q
-                            end
-                      end
-                  end
-            end
+                        if exp10 >= 0 then
+                          SOME (Rational.fromIntInf (IntInf.* (signed, IntInf.pow (ten, exp10))))
+                        else
+                          SOME (Rational.make (signed, IntInf.pow (ten, ~exp10)))
+                      end))
     end
 
   fun parseUnaryOpStr (s : string) : unary_op =
@@ -1065,43 +1053,48 @@ struct
           resolve 0
         end
 
-      (* 3. 3-color DFS cycle detection + exact depth calculation *)
+      (* 3. Iterative 3-color cycle detection + exact depth calculation *)
       val colorArr = Array.array (nRows, 0) (* 0=white, 1=gray, 2=black *)
       val depthArr = Array.array (nRows, 0)
       val lvlBaseOffset = if hasAll then 1 else 0
       val maxActualDepthRef = ref 0
 
-      fun checkDepthAndCycle (u : int) : int =
-        case Array.sub (colorArr, u) of
-          2 => Array.sub (depthArr, u)
-        | 1 =>
-            raise DimError ("Cycle detected in parent-child hierarchy involving key "
-                            ^ memberKeyToString (Array.sub (rowKeys, u)))
-        | _ =>
-            let
-              val () = Array.update (colorArr, u, 1)
-              val p = Array.sub (parentRowArr, u)
-              val d =
-                if p < 0 then lvlBaseOffset
-                else 1 + checkDepthAndCycle p
-              val () =
-                if d > maxDepth then
-                  raise DimError ("Parent-child hierarchy exceeds maxDepth ("
-                                  ^ Int.toString maxDepth ^ ") at key "
-                                  ^ memberKeyToString (Array.sub (rowKeys, u)))
-                else ()
-              val () = Array.update (depthArr, u, d)
-              val () = Array.update (colorArr, u, 2)
-              val () = if d > !maxActualDepthRef then maxActualDepthRef := d else ()
-            in
-              d
-            end
+      fun checkDepthAndCycleIter (start : int) : unit =
+        if Array.sub (colorArr, start) = 2 then ()
+        else
+          let
+            fun walkUp (cur : int, path : int list) : int * int list =
+              if cur < 0 then (lvlBaseOffset - 1, path)
+              else
+                case Array.sub (colorArr, cur) of
+                  2 => (Array.sub (depthArr, cur), path)
+                | 1 =>
+                    raise DimError ("Cycle detected in parent-child hierarchy involving key "
+                                    ^ memberKeyToString (Array.sub (rowKeys, cur)))
+                | _ =>
+                    (Array.update (colorArr, cur, 1);
+                     walkUp (Array.sub (parentRowArr, cur), cur :: path))
+            val (baseD, pathTopDown) = walkUp (start, [])
+            fun assignDown ([], _) = ()
+              | assignDown (u :: rest, d) =
+                  (if d > maxDepth then
+                     raise DimError ("Parent-child hierarchy exceeds maxDepth ("
+                                     ^ Int.toString maxDepth ^ ") at key "
+                                     ^ memberKeyToString (Array.sub (rowKeys, u)))
+                   else ();
+                   Array.update (depthArr, u, d);
+                   Array.update (colorArr, u, 2);
+                   if d > !maxActualDepthRef then maxActualDepthRef := d else ();
+                   assignDown (rest, d + 1))
+          in
+            assignDown (pathTopDown, baseD + 1)
+          end
 
       val () =
         let
           fun scan i =
             if i >= nRows then ()
-            else (ignore (checkDepthAndCycle i); scan (i + 1))
+            else (checkDepthAndCycleIter i; scan (i + 1))
         in
           scan 0
         end
@@ -1147,11 +1140,11 @@ struct
       val levelsMeta : level_meta list =
         if nRows = 0 then
           if hasAll then
-            [{name = effAllCap, depth = 0, timeRole = TimeNone, keyCol = "", nameCol = "", memberCount = 1}]
+            [{name = effAllCap, depth = 0, timeRole = TimeNone, keyCol = "", nameCol = "", memberCount = 1, hideEmpty = false}]
           else []
         else
           (if hasAll then
-             [{name = effAllCap, depth = 0, timeRole = TimeNone, keyCol = "", nameCol = "", memberCount = 1}]
+             [{name = effAllCap, depth = 0, timeRole = TimeNone, keyCol = "", nameCol = "", memberCount = 1, hideEmpty = false}]
            else [])
           @
           List.tabulate (maxD - lvlBaseOffset + 1, fn i =>
@@ -1163,7 +1156,8 @@ struct
                 timeRole = TimeNone,
                 keyCol = kColName,
                 nameCol = nColName,
-                memberCount = 0
+                memberCount = 0,
+                hideEmpty = false
               }
             end)
     in
@@ -1190,41 +1184,6 @@ struct
     (* Per-hierarchy (indexed by lowercased hierName), for each member_id, sorted source row indices *)
     autoExistsIdx : int vector vector StringMap.map
   }
-
-  fun findMemberInChildSlice (c : hier_core, pid : int, k : member_key) : member_id option =
-    let
-      val lo = Vector.sub (#childOffsets c, pid)
-      val hi = Vector.sub (#childOffsets c, pid + 1)
-      fun scan idx =
-        if idx >= hi then NONE
-        else
-          let val cid = Vector.sub (#childIds c, idx)
-          in
-            if compareMemberKey (Vector.sub (#memKey c, cid), k) = EQUAL then SOME cid
-            else scan (idx + 1)
-          end
-    in
-      scan lo
-    end
-
-  fun findRootMember (c : hier_core, k : member_key) : member_id option =
-    if #hasAll c then
-      findMemberInChildSlice (c, 0, k)
-    else
-      let
-        val lo = Vector.sub (#levelOffsets c, 0)
-        val hi = Vector.sub (#levelOffsets c, 1)
-        fun scan idx =
-          if idx >= hi then NONE
-          else
-            let val mid = Vector.sub (#levelMembers c, idx)
-            in
-              if compareMemberKey (Vector.sub (#memKey c, mid), k) = EQUAL then SOME mid
-              else scan (idx + 1)
-            end
-      in
-        scan lo
-      end
 
   fun buildAutoExistsForHier (tbl : Rel.t, dimKeyCol : RelCol.any_col, h : hierarchy) : int vector vector =
     let
@@ -1261,6 +1220,24 @@ struct
             else SOME (makeReader (requireColData (tbl, #keyCol (Vector.sub (lvlMeta, l))))))
         else Vector.fromList []
 
+      (* O(M log M) parent+level+key -> childSurr index avoiding O(nRows * M) linear child scans *)
+      val childIndex : member_id TreeNodeMap.map =
+        if not allLvlColsPresent then TreeNodeMap.empty
+        else
+          let
+            val parVec = #parent c
+            val lvlVec = #memLevelIdx c
+            val keyVec = #memKey c
+            fun fill (mid, mp) =
+              if mid >= mCnt then mp
+              else if #hasAll c andalso mid = 0 then fill (mid + 1, mp)
+              else
+                let val tk = (Vector.sub (parVec, mid), Vector.sub (lvlVec, mid), Vector.sub (keyVec, mid))
+                in fill (mid + 1, TreeNodeMap.insert (mp, tk, mid)) end
+          in
+            fill (0, TreeNodeMap.empty)
+          end
+
       fun resolveRowMember (row : int) : member_id option =
         if allLvlColsPresent then
           let
@@ -1270,30 +1247,23 @@ struct
                 case Vector.sub (lvlReaders, l) of
                   NONE => walk (l + 1, curOpt)
                 | SOME rd =>
-                    (case readKeyOpt (rd, row) of
-                       NONE => walk (l + 1, curOpt)
-                     | SOME (KString "") =>
-                         if #kind c = Ragged then walk (l + 1, curOpt)
-                         else
-                           let
-                             val nextOpt =
-                               case curOpt of
-                                 NONE => findRootMember (c, KString "")
-                               | SOME pid => findMemberInChildSlice (c, pid, KString "")
-                           in
-                             case nextOpt of SOME _ => walk (l + 1, nextOpt) | NONE => curOpt
-                           end
-                     | SOME k =>
-                         let
-                           val nextOpt =
-                             case curOpt of
-                               NONE => findRootMember (c, k)
-                             | SOME pid => findMemberInChildSlice (c, pid, k)
-                         in
-                           case nextOpt of
-                             SOME _ => walk (l + 1, nextOpt)
-                           | NONE => curOpt
-                         end)
+                    let
+                      val hideEmptyLvl = #kind c = Ragged andalso #hideEmpty (Vector.sub (lvlMeta, l))
+                      val pId = Option.getOpt (curOpt, ~1)
+                    in
+                      case readKeyOpt (rd, row) of
+                        NONE => walk (l + 1, curOpt)
+                      | SOME (KString "") =>
+                          if hideEmptyLvl then walk (l + 1, curOpt)
+                          else
+                            (case TreeNodeMap.find (childIndex, (pId, l, KString "")) of
+                               SOME cid => walk (l + 1, SOME cid)
+                             | NONE => curOpt)
+                      | SOME k =>
+                          (case TreeNodeMap.find (childIndex, (pId, l, k)) of
+                             SOME cid => walk (l + 1, SOME cid)
+                           | NONE => curOpt)
+                    end
           in
             walk (startLvl, if #hasAll c then SOME 0 else NONE)
           end
@@ -1425,9 +1395,17 @@ struct
     | CalendarSystem.GrainDay => "day"
 
   fun pad2 (n : int) : string =
-    if n < 0 then "-" ^ (if ~n < 10 then "0" ^ Int.toString (~n) else Int.toString (~n))
+    if n < 0 then
+      let val mag = IntInf.abs (IntInf.fromInt n)
+      in "-" ^ (if IntInf.< (mag, IntInf.fromInt 10) then "0" ^ IntInf.toString mag else IntInf.toString mag) end
     else if n < 10 then "0" ^ Int.toString n
     else Int.toString n
+
+  val cldrEraFull = CalendarFormat.compileCldr "GGGG"
+  val cldrEraYear = CalendarFormat.compileCldr "G yyyy"
+  val cldrYearQuarter = CalendarFormat.compileCldr "yyyy-'Q'q"
+  val cldrYearMonth = CalendarFormat.compileCldr "yyyy-MM"
+  val cldrYearWeek = CalendarFormat.compileCldr "yyyy-'W'ww"
 
   fun formatTimeBucket (loc : CalendarFormat.locale, sys : CalendarSystem.system, g : CalendarSystem.grain, b : CalendarSystem.bucket) : string * string =
     let
@@ -1440,14 +1418,14 @@ struct
         case sys of
           CalendarSystem.Gregorian =>
             if era = 1 then Int.toString yr
-            else CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "G yyyy") b
+            else CalendarFormat.formatBucket (loc, cldrEraYear) b
         | CalendarSystem.IsoWeek => Int.toString yr
         | CalendarSystem.Fiscal _ => Int.toString yr
-        | _ => CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "G yyyy") b
+        | _ => CalendarFormat.formatBucket (loc, cldrEraYear) b
     in
       case g of
         CalendarSystem.GrainEra =>
-          let val s = CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "GGGG") b
+          let val s = CalendarFormat.formatBucket (loc, cldrEraFull) b
           in (s, s) end
       | CalendarSystem.GrainYear => (yrPrefix, yrPrefix)
       | CalendarSystem.GrainHalfYear =>
@@ -1459,12 +1437,12 @@ struct
             val capS =
               case sys of
                 CalendarSystem.Gregorian =>
-                  if era = 1 then CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'Q'q") b
+                  if era = 1 then CalendarFormat.formatBucket (loc, cldrYearQuarter) b
                   else keyS
               | CalendarSystem.IsoWeek =>
-                  CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'Q'q") b
+                  CalendarFormat.formatBucket (loc, cldrYearQuarter) b
               | CalendarSystem.Fiscal _ =>
-                  CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'Q'q") b
+                  CalendarFormat.formatBucket (loc, cldrYearQuarter) b
               | _ => keyS
           in
             (keyS, capS)
@@ -1475,12 +1453,12 @@ struct
                let val s = yrPrefix ^ "-P" ^ pad2 idx
                in (s, s) end
            | CalendarSystem.IsoWeek =>
-               let val s = CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'W'ww") b
+               let val s = CalendarFormat.formatBucket (loc, cldrYearWeek) b
                in (s, s) end
            | CalendarSystem.Gregorian =>
                let
                  val s =
-                   if era = 1 then CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-MM") b
+                   if era = 1 then CalendarFormat.formatBucket (loc, cldrYearMonth) b
                    else yrPrefix ^ "-" ^ pad2 idx
                in (s, s) end
            | _ =>
@@ -1491,10 +1469,10 @@ struct
             val keyS = yrPrefix ^ "-W" ^ pad2 idx
             val capS =
               case sys of
-                CalendarSystem.IsoWeek => CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'W'ww") b
-              | CalendarSystem.Fiscal _ => CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'W'ww") b
+                CalendarSystem.IsoWeek => CalendarFormat.formatBucket (loc, cldrYearWeek) b
+              | CalendarSystem.Fiscal _ => CalendarFormat.formatBucket (loc, cldrYearWeek) b
               | CalendarSystem.Gregorian =>
-                  if era = 1 then CalendarFormat.formatBucket (loc, CalendarFormat.compileCldr "yyyy-'W'ww") b
+                  if era = 1 then CalendarFormat.formatBucket (loc, cldrYearWeek) b
                   else keyS
               | _ => keyS
           in
@@ -1570,13 +1548,14 @@ struct
           val uniqBuckets = VectorSort.sortUnique CalendarSystem.compareBucket buckets
           val rankMap =
             Vector.foldli (fn (idx, b, m) => BucketMap.insert (m, b, idx)) BucketMap.empty uniqBuckets
+          val ranks = Vector.map (fn b => BucketMap.lookup (rankMap, b)) buckets
           val ordCol = RelCol.int (pfx ^ "_order")
-          val ordData =
-            RelCol.tabulate ordCol nDays (fn i =>
-              BucketMap.lookup (rankMap, Vector.sub (buckets, i)))
+          val ordData = RelCol.fromVector ordCol ranks
+          val uniqFormatted = Vector.map (fn b => formatTimeBucket (loc, system, g, b)) uniqBuckets
           val nameCol = RelCol.string (pfx ^ "_name")
-          val formatted = Vector.map (fn b => formatTimeBucket (loc, system, g, b)) buckets
-          val nameData = RelCol.tabulate nameCol nDays (fn i => #2 (Vector.sub (formatted, i)))
+          val nameData =
+            RelCol.tabulate nameCol nDays (fn i =>
+              #2 (Vector.sub (uniqFormatted, Vector.sub (ranks, i))))
         in
           case g of
             CalendarSystem.GrainDay =>
@@ -1596,7 +1575,9 @@ struct
           | _ =>
               let
                 val keyCol = RelCol.string (pfx ^ "_key")
-                val keyData = RelCol.tabulate keyCol nDays (fn i => #1 (Vector.sub (formatted, i)))
+                val keyData =
+                  RelCol.tabulate keyCol nDays (fn i =>
+                    #1 (Vector.sub (uniqFormatted, Vector.sub (ranks, i))))
                 val lvl : level_spec = {
                   name = grainLevelName g,
                   keyCol = RelCol.any keyCol,
@@ -1788,8 +1769,10 @@ struct
                             val nextI = j + 1
                           in
                             if nextI >= n then SOME (List.rev (seg :: acc))
-                            else if String.sub (s, nextI) = #"." then parseAt (nextI + 1, seg :: acc)
-                            else if String.sub (s, nextI) = #"&" then parseAt (nextI, seg :: acc)
+                            else if String.sub (s, nextI) = #"." then
+                              if nextI + 1 >= n then NONE else parseAt (nextI + 1, seg :: acc)
+                            else if String.sub (s, nextI) = #"&" then
+                              if nextI + 1 >= n then NONE else parseAt (nextI, seg :: acc)
                             else NONE
                           end
                       else
@@ -1810,6 +1793,7 @@ struct
               in
                 if part = "" then NONE
                 else if dotJ >= n then SOME (List.rev (SegName part :: acc))
+                else if dotJ + 1 >= n then NONE
                 else parseAt (dotJ + 1, SegName part :: acc)
               end
           end
@@ -1820,15 +1804,25 @@ struct
   fun resolveKeyStringClean (h : hierarchy, depthOpt : int option, ks : string) : member_info option =
     let
       val kl = lowerAscii ks
-      val smlNum = String.translate (fn #"-" => "~" | ch => String.str ch) ks
+      fun tryReal () =
+        case CubeUtil.parseStrictReal true ks of
+          SOME r => memberByKey (h, depthOpt, KReal r)
+        | NONE => NONE
       fun tryDate () =
         let val dOpt = SOME (CalendarFormat.fromIsoDate ks) handle CivilDate.CalendarError _ => NONE
-        in case dOpt of SOME d => memberByKey (h, depthOpt, KDate d) | NONE => NONE end
+        in
+          case dOpt of
+            SOME d =>
+              (case memberByKey (h, depthOpt, KDate d) of
+                 SOME m => SOME m
+               | NONE => tryReal ())
+          | NONE => tryReal ()
+        end
     in
       case memberByKey (h, depthOpt, KString ks) of
         SOME m => SOME m
       | NONE =>
-          (case (Int.fromString smlNum handle General.Overflow => NONE) of
+          (case CubeUtil.parseSignedInt ks of
              SOME n =>
                (case memberByKey (h, depthOpt, KInt n) of
                   SOME m => SOME m
@@ -1837,7 +1831,7 @@ struct
                        SOME m => SOME m
                      | NONE => tryDate ()))
            | NONE =>
-               (case (Int64.fromString smlNum handle General.Overflow => NONE) of
+               (case CubeUtil.parseSignedInt64 ks of
                   SOME n64 =>
                     (case memberByKey (h, depthOpt, KInt64 n64) of
                        SOME m => SOME m
@@ -1900,6 +1894,33 @@ struct
           SegKey ks => resolveKeyStringClean (h, depthOpt, ks)
         | SegName nm => matchNameAtDepth (depthOpt, nm)
 
+      fun memberMatchesKeyStr (mid : member_id, ks : string) : bool =
+        let
+          val mk = Vector.sub (#memKey c, mid)
+        in
+          case mk of
+            KString s => s = ks
+          | KInt n =>
+              (case CubeUtil.parseSignedInt ks of
+                 SOME x => x = n
+               | NONE => false)
+          | KInt64 n =>
+              (case CubeUtil.parseSignedInt64 ks of
+                 SOME x => x = n
+               | NONE => false)
+          | KReal r =>
+              (case CubeUtil.parseStrictReal true ks of
+                 SOME x => (#compare OrdHash.realTotal) (x, r) = EQUAL
+               | NONE => false)
+          | KDate d =>
+              (let val parsed = CalendarFormat.fromIsoDate ks
+               in CivilDate.compare (parsed, d) = EQUAL end
+               handle CivilDate.CalendarError _ => false)
+          | KBool b =>
+              let val kl = lowerAscii ks
+              in (b andalso kl = "true") orelse (not b andalso kl = "false") end
+        end
+
       fun walkPath (parentOpt : int option, segs : mun_seg list) : member_info option =
         case segs of
           [] => Option.map (fn pid => memberById (h, pid)) parentOpt
@@ -1920,7 +1941,7 @@ struct
                     if #hasAll c then
                       if nl = "all" orelse nl = allCapLower then SOME 0
                       else childMatch (Vector.sub (#childOffsets c, 0), Vector.sub (#childOffsets c, 1))
-                    else
+                    else if Vector.length (#levelOffsets c) > 1 then
                       let
                         val lo = Vector.sub (#levelOffsets c, 0)
                         val hi = Vector.sub (#levelOffsets c, 1)
@@ -1933,8 +1954,9 @@ struct
                               else scanRoot (i + 1)
                             end
                       in
-                        if Vector.length (#levelOffsets c) > 1 then scanRoot lo else NONE
+                        scanRoot lo
                       end
+                    else NONE
                 | SOME pid =>
                     childMatch (Vector.sub (#childOffsets c, pid), Vector.sub (#childOffsets c, pid + 1))
             in
@@ -1942,7 +1964,44 @@ struct
                 NONE => NONE
               | SOME mid => walkPath (SOME mid, rest)
             end
-        | SegKey _ :: _ => NONE
+        | SegKey ks :: rest =>
+            let
+              fun childKeyMatch (lo, hi) =
+                if lo >= hi then NONE
+                else
+                  let val cid = Vector.sub (#childIds c, lo)
+                  in
+                    if memberMatchesKeyStr (cid, ks) then SOME cid
+                    else childKeyMatch (lo + 1, hi)
+                  end
+              val matchedOpt =
+                case parentOpt of
+                  NONE =>
+                    if #hasAll c then
+                      childKeyMatch (Vector.sub (#childOffsets c, 0), Vector.sub (#childOffsets c, 1))
+                    else if Vector.length (#levelOffsets c) > 1 then
+                      let
+                        val lo = Vector.sub (#levelOffsets c, 0)
+                        val hi = Vector.sub (#levelOffsets c, 1)
+                        fun scanRoot i =
+                          if i >= hi then NONE
+                          else
+                            let val mid = Vector.sub (#levelMembers c, i)
+                            in
+                              if memberMatchesKeyStr (mid, ks) then SOME mid
+                              else scanRoot (i + 1)
+                            end
+                      in
+                        scanRoot lo
+                      end
+                    else NONE
+                | SOME pid =>
+                    childKeyMatch (Vector.sub (#childOffsets c, pid), Vector.sub (#childOffsets c, pid + 1))
+            in
+              case matchedOpt of
+                NONE => NONE
+              | SOME mid => walkPath (SOME mid, rest)
+            end
 
       fun resolveTail (segs : mun_seg list) : member_info option =
         case segs of
@@ -2114,6 +2173,7 @@ struct
     in
       if p >= 0 then children (h, p)
       else if #hasAll c then Vector.fromList [0]
+      else if Vector.length (#levelOffsets c) <= 1 then Vector.fromList []
       else
         let
           val lo = Vector.sub (#levelOffsets c, 0)
@@ -2131,11 +2191,11 @@ struct
       val lIdx = Vector.sub (#memLevelIdx c, id)
       val lo = Vector.sub (#levelOffsets c, lIdx)
       val hi = Vector.sub (#levelOffsets c, lIdx + 1)
+      val len = hi - lo
       val pos = Vector.sub (#memLevelPos c, id)
-      val tPos = pos - offset
     in
-      if tPos < 0 orelse lo + tPos >= hi then NONE
-      else SOME (Vector.sub (#levelMembers c, lo + tPos))
+      if len <= 0 orelse offset > pos orelse offset < pos - (len - 1) then NONE
+      else SOME (Vector.sub (#levelMembers c, lo + (pos - offset)))
     end
 
   fun parallelPeriod (h : hierarchy, ancestorDepth : int, lagOffset : int, id : member_id) : member_id option =

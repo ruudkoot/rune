@@ -35,9 +35,11 @@ struct
 
   fun fromCerts cs = List.foldl (fn (c, st) => addCert (st, c)) empty cs
 
+  val lenientPemCfg = Asn1Config.withPemMode Asn1Config.PemLenient Asn1Config.ber
+
   fun addPemBundle (st : store, pem : string) : store =
     let
-      val blks = Asn1.parsePemAll Asn1Config.ber pem
+      val blks = Asn1.parsePemAll lenientPemCfg pem
         handle Asn1Pos.Asn1Error _ => []
       fun addOne (b : Asn1.pem_block, acc : store) =
         if #label b = "CERTIFICATE" orelse #label b = "X509 CERTIFICATE" orelse #label b = "TRUSTED CERTIFICATE" then
@@ -77,20 +79,24 @@ struct
   fun addDirectory (st : store, dir : string) : store =
     let
       val ds = OS.FileSys.openDir dir
-      fun lp acc =
+      fun readAll acc =
         case OS.FileSys.readDir ds of
-          NONE => (OS.FileSys.closeDir ds; acc)
-        | SOME entry =>
-            if entry = "." orelse entry = ".." then lp acc
-            else if String.isSuffix ".pem" entry orelse String.isSuffix ".crt" entry orelse isHashedCertName entry then
-              let val full = OS.Path.joinDirFile {dir = dir, file = entry}
-              in
-                case readFileText full of
-                  SOME txt => lp (addPemBundle (acc, txt))
-                | NONE => lp acc
-              end
-            else lp acc
-    in lp st end
+          NONE => (OS.FileSys.closeDir ds; ListSort.sort String.compare acc)
+        | SOME entry => readAll (entry :: acc)
+      val entries =
+        readAll []
+        handle ex => ((OS.FileSys.closeDir ds handle _ => ()); raise ex)
+      fun loadOne (entry, acc) =
+        if entry = "." orelse entry = ".." then acc
+        else if String.isSuffix ".pem" entry orelse String.isSuffix ".crt" entry orelse isHashedCertName entry then
+          let val full = OS.Path.joinDirFile {dir = dir, file = entry}
+          in
+            case readFileText full of
+              SOME txt => addPemBundle (acc, txt)
+            | NONE => acc
+          end
+        else acc
+    in List.foldl loadOne st entries end
     handle OS.SysErr _ => st
 
   fun loadSystem () : store =

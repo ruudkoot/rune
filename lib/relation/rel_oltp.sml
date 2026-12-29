@@ -516,13 +516,15 @@ struct
     case t of
       IHEmpty => NONE
     | IHLeaf (_, lk, row) => if lk = k then SOME row else NONE
-    | IHCollision (_, xs) =>
-        let
-          fun find [] = NONE
-            | find ((xk, r) :: rest) = if xk = k then SOME r else find rest
-        in
-          find xs
-        end
+    | IHCollision (ch, xs) =>
+        if ch <> h then NONE
+        else
+          let
+            fun find [] = NONE
+              | find ((xk, r) :: rest) = if xk = k then SOME r else find rest
+          in
+            find xs
+          end
     | IHNode (bm, children) =>
         let
           val idx4 = Word.andb (Word.>> (h, shift), 0wxF)
@@ -534,36 +536,38 @@ struct
             in ihLookup (Vector.sub (children, pos), k, h, shift + 0w4) end
         end
 
+  fun ihSplitDistinct (shift : word, h1 : word, n1 : int_hamt,
+                       h2 : word, n2 : int_hamt) : int_hamt =
+    let
+      val i1 = Word.andb (Word.>> (h1, shift), 0wxF)
+      val i2 = Word.andb (Word.>> (h2, shift), 0wxF)
+    in
+      if i1 = i2 then
+        let
+          val bit = Word.<< (0w1, i1)
+          val sub = ihSplitDistinct (shift + 0w4, h1, n1, h2, n2)
+        in
+          IHNode (bit, Vector.fromList [sub])
+        end
+      else
+        let
+          val b1 = Word.<< (0w1, i1)
+          val b2 = Word.<< (0w1, i2)
+          val bm = Word.orb (b1, b2)
+          val children =
+            if i1 < i2 then Vector.fromList [n1, n2]
+            else Vector.fromList [n2, n1]
+        in
+          IHNode (bm, children)
+        end
+    end
+
   fun ihPushTwo (shift : word, h1 : word, k1 : int, r1 : row,
                  h2 : word, k2 : int, r2 : row) : int_hamt =
-    if shift >= maxShift then
+    if h1 = h2 orelse shift >= maxShift then
       IHCollision (h1, [(k2, r2), (k1, r1)])
     else
-      let
-        val i1 = Word.andb (Word.>> (h1, shift), 0wxF)
-        val i2 = Word.andb (Word.>> (h2, shift), 0wxF)
-      in
-        if i1 = i2 then
-          let
-            val bit = Word.<< (0w1, i1)
-            val sub = ihPushTwo (shift + 0w4, h1, k1, r1, h2, k2, r2)
-          in
-            IHNode (bit, Vector.fromList [sub])
-          end
-        else
-          let
-            val b1 = Word.<< (0w1, i1)
-            val b2 = Word.<< (0w1, i2)
-            val bm = Word.orb (b1, b2)
-            val leaf1 = IHLeaf (h1, k1, r1)
-            val leaf2 = IHLeaf (h2, k2, r2)
-            val children =
-              if i1 < i2 then Vector.fromList [leaf1, leaf2]
-              else Vector.fromList [leaf2, leaf1]
-          in
-            IHNode (bm, children)
-          end
-      end
+      ihSplitDistinct (shift, h1, IHLeaf (h1, k1, r1), h2, IHLeaf (h2, k2, r2))
 
   fun ihMutate (t : int_hamt, k : int, h : word, newRow : row,
                 opKind : insert_op, shift : word) : int_hamt mut_res =
@@ -582,30 +586,33 @@ struct
         else
           MInserted (ihPushTwo (shift, lh, lk, lrow, h, k, newRow))
     | IHCollision (ch, xs) =>
-        let
-          fun updateList ([], _) = NONE
-            | updateList ((xk, xr) :: rest, acc) =
-                if xk = k then
-                  let
-                    val replacement =
-                      case opKind of
-                        OpInsert =>
-                          if rowsEqual (xr, newRow) then NONE
-                          else raise Rel.KeyConflict ("KeyConflict: duplicate int key " ^ Int.toString k)
-                      | OpUpsert => SOME newRow
-                      | OpInsertWith mergeFn => SOME (mergeFn (xr, newRow))
-                  in
-                    case replacement of
-                      NONE => SOME NONE
-                    | SOME r' => SOME (SOME (r', List.revAppend (acc, (xk, r') :: rest)))
-                  end
-                else updateList (rest, (xk, xr) :: acc)
-        in
-          case updateList (xs, []) of
-            NONE => MInserted (IHCollision (ch, (k, newRow) :: xs))
-          | SOME NONE => MUnchanged
-          | SOME (SOME (r', xs')) => MReplaced (IHCollision (ch, xs'), r')
-        end
+        if ch <> h then
+          MInserted (ihSplitDistinct (shift, ch, t, h, IHLeaf (h, k, newRow)))
+        else
+          let
+            fun updateList ([], _) = NONE
+              | updateList ((xk, xr) :: rest, acc) =
+                  if xk = k then
+                    let
+                      val replacement =
+                        case opKind of
+                          OpInsert =>
+                            if rowsEqual (xr, newRow) then NONE
+                            else raise Rel.KeyConflict ("KeyConflict: duplicate int key " ^ Int.toString k)
+                        | OpUpsert => SOME newRow
+                        | OpInsertWith mergeFn => SOME (mergeFn (xr, newRow))
+                    in
+                      case replacement of
+                        NONE => SOME NONE
+                      | SOME r' => SOME (SOME (r', List.revAppend (acc, (xk, r') :: rest)))
+                    end
+                  else updateList (rest, (xk, xr) :: acc)
+          in
+            case updateList (xs, []) of
+              NONE => MInserted (IHCollision (ch, (k, newRow) :: xs))
+            | SOME NONE => MUnchanged
+            | SOME (SOME (r', xs')) => MReplaced (IHCollision (ch, xs'), r')
+          end
     | IHNode (bm, children) =>
         let
           val idx4 = Word.andb (Word.>> (h, shift), 0wxF)
@@ -626,18 +633,20 @@ struct
       IHEmpty => NONE
     | IHLeaf (_, lk, _) => if lk = k then SOME IHEmpty else NONE
     | IHCollision (ch, xs) =>
-        let
-          fun rem ([], _) = NONE
-            | rem ((xk, xr) :: rest, acc) =
-                if xk = k then SOME (List.revAppend (acc, rest))
-                else rem (rest, (xk, xr) :: acc)
-        in
-          case rem (xs, []) of
-            NONE => NONE
-          | SOME [] => SOME IHEmpty
-          | SOME [(xk, xr)] => SOME (IHLeaf (ch, xk, xr))
-          | SOME xs' => SOME (IHCollision (ch, xs'))
-        end
+        if ch <> h then NONE
+        else
+          let
+            fun rem ([], _) = NONE
+              | rem ((xk, xr) :: rest, acc) =
+                  if xk = k then SOME (List.revAppend (acc, rest))
+                  else rem (rest, (xk, xr) :: acc)
+          in
+            case rem (xs, []) of
+              NONE => NONE
+            | SOME [] => SOME IHEmpty
+            | SOME [(xk, xr)] => SOME (IHLeaf (ch, xk, xr))
+            | SOME xs' => SOME (IHCollision (ch, xs'))
+          end
     | IHNode (bm, children) =>
         let
           val idx4 = Word.andb (Word.>> (h, shift), 0wxF)
@@ -787,13 +796,15 @@ struct
     case t of
       GHEmpty => NONE
     | GHLeaf (_, lk, row) => if equalKey (lk, k) then SOME row else NONE
-    | GHCollision (_, xs) =>
-        let
-          fun find [] = NONE
-            | find ((xk, r) :: rest) = if equalKey (xk, k) then SOME r else find rest
-        in
-          find xs
-        end
+    | GHCollision (ch, xs) =>
+        if ch <> h then NONE
+        else
+          let
+            fun find [] = NONE
+              | find ((xk, r) :: rest) = if equalKey (xk, k) then SOME r else find rest
+          in
+            find xs
+          end
     | GHNode (bm, children) =>
         let
           val idx4 = Word.andb (Word.>> (h, shift), 0wxF)
@@ -805,36 +816,38 @@ struct
             in ghLookup (Vector.sub (children, pos), k, h, shift + 0w4) end
         end
 
+  fun ghSplitDistinct (shift : word, h1 : word, n1 : gen_hamt,
+                       h2 : word, n2 : gen_hamt) : gen_hamt =
+    let
+      val i1 = Word.andb (Word.>> (h1, shift), 0wxF)
+      val i2 = Word.andb (Word.>> (h2, shift), 0wxF)
+    in
+      if i1 = i2 then
+        let
+          val bit = Word.<< (0w1, i1)
+          val sub = ghSplitDistinct (shift + 0w4, h1, n1, h2, n2)
+        in
+          GHNode (bit, Vector.fromList [sub])
+        end
+      else
+        let
+          val b1 = Word.<< (0w1, i1)
+          val b2 = Word.<< (0w1, i2)
+          val bm = Word.orb (b1, b2)
+          val children =
+            if i1 < i2 then Vector.fromList [n1, n2]
+            else Vector.fromList [n2, n1]
+        in
+          GHNode (bm, children)
+        end
+    end
+
   fun ghPushTwo (shift : word, h1 : word, k1 : key, r1 : row,
                  h2 : word, k2 : key, r2 : row) : gen_hamt =
-    if shift >= maxShift then
+    if h1 = h2 orelse shift >= maxShift then
       GHCollision (h1, [(k2, r2), (k1, r1)])
     else
-      let
-        val i1 = Word.andb (Word.>> (h1, shift), 0wxF)
-        val i2 = Word.andb (Word.>> (h2, shift), 0wxF)
-      in
-        if i1 = i2 then
-          let
-            val bit = Word.<< (0w1, i1)
-            val sub = ghPushTwo (shift + 0w4, h1, k1, r1, h2, k2, r2)
-          in
-            GHNode (bit, Vector.fromList [sub])
-          end
-        else
-          let
-            val b1 = Word.<< (0w1, i1)
-            val b2 = Word.<< (0w1, i2)
-            val bm = Word.orb (b1, b2)
-            val leaf1 = GHLeaf (h1, k1, r1)
-            val leaf2 = GHLeaf (h2, k2, r2)
-            val children =
-              if i1 < i2 then Vector.fromList [leaf1, leaf2]
-              else Vector.fromList [leaf2, leaf1]
-          in
-            GHNode (bm, children)
-          end
-      end
+      ghSplitDistinct (shift, h1, GHLeaf (h1, k1, r1), h2, GHLeaf (h2, k2, r2))
 
   fun ghMutate (t : gen_hamt, k : key, h : word, newRow : row,
                 opKind : insert_op, shift : word) : gen_hamt mut_res =
@@ -853,30 +866,33 @@ struct
         else
           MInserted (ghPushTwo (shift, lh, lk, lrow, h, k, newRow))
     | GHCollision (ch, xs) =>
-        let
-          fun updateList ([], _) = NONE
-            | updateList ((xk, xr) :: rest, acc) =
-                if equalKey (xk, k) then
-                  let
-                    val replacement =
-                      case opKind of
-                        OpInsert =>
-                          if rowsEqual (xr, newRow) then NONE
-                          else raise Rel.KeyConflict "KeyConflict: duplicate primary key with different payload"
-                      | OpUpsert => SOME newRow
-                      | OpInsertWith mergeFn => SOME (mergeFn (xr, newRow))
-                  in
-                    case replacement of
-                      NONE => SOME NONE
-                    | SOME r' => SOME (SOME (r', List.revAppend (acc, (xk, r') :: rest)))
-                  end
-                else updateList (rest, (xk, xr) :: acc)
-        in
-          case updateList (xs, []) of
-            NONE => MInserted (GHCollision (ch, (k, newRow) :: xs))
-          | SOME NONE => MUnchanged
-          | SOME (SOME (r', xs')) => MReplaced (GHCollision (ch, xs'), r')
-        end
+        if ch <> h then
+          MInserted (ghSplitDistinct (shift, ch, t, h, GHLeaf (h, k, newRow)))
+        else
+          let
+            fun updateList ([], _) = NONE
+              | updateList ((xk, xr) :: rest, acc) =
+                  if equalKey (xk, k) then
+                    let
+                      val replacement =
+                        case opKind of
+                          OpInsert =>
+                            if rowsEqual (xr, newRow) then NONE
+                            else raise Rel.KeyConflict "KeyConflict: duplicate primary key with different payload"
+                        | OpUpsert => SOME newRow
+                        | OpInsertWith mergeFn => SOME (mergeFn (xr, newRow))
+                    in
+                      case replacement of
+                        NONE => SOME NONE
+                      | SOME r' => SOME (SOME (r', List.revAppend (acc, (xk, r') :: rest)))
+                    end
+                  else updateList (rest, (xk, xr) :: acc)
+          in
+            case updateList (xs, []) of
+              NONE => MInserted (GHCollision (ch, (k, newRow) :: xs))
+            | SOME NONE => MUnchanged
+            | SOME (SOME (r', xs')) => MReplaced (GHCollision (ch, xs'), r')
+          end
     | GHNode (bm, children) =>
         let
           val idx4 = Word.andb (Word.>> (h, shift), 0wxF)
@@ -897,18 +913,20 @@ struct
       GHEmpty => NONE
     | GHLeaf (_, lk, _) => if equalKey (lk, k) then SOME GHEmpty else NONE
     | GHCollision (ch, xs) =>
-        let
-          fun rem ([], _) = NONE
-            | rem ((xk, xr) :: rest, acc) =
-                if equalKey (xk, k) then SOME (List.revAppend (acc, rest))
-                else rem (rest, (xk, xr) :: acc)
-        in
-          case rem (xs, []) of
-            NONE => NONE
-          | SOME [] => SOME GHEmpty
-          | SOME [(xk, xr)] => SOME (GHLeaf (ch, xk, xr))
-          | SOME xs' => SOME (GHCollision (ch, xs'))
-        end
+        if ch <> h then NONE
+        else
+          let
+            fun rem ([], _) = NONE
+              | rem ((xk, xr) :: rest, acc) =
+                  if equalKey (xk, k) then SOME (List.revAppend (acc, rest))
+                  else rem (rest, (xk, xr) :: acc)
+          in
+            case rem (xs, []) of
+              NONE => NONE
+            | SOME [] => SOME GHEmpty
+            | SOME [(xk, xr)] => SOME (GHLeaf (ch, xk, xr))
+            | SOME xs' => SOME (GHCollision (ch, xs'))
+          end
     | GHNode (bm, children) =>
         let
           val idx4 = Word.andb (Word.>> (h, shift), 0wxF)
@@ -2168,7 +2186,7 @@ struct
                  val newSize = #size t - 1
                  val (base', ov', ovCount') =
                    if RelAvl.isEmpty (#intBase t) then
-                     (RelAvl.empty, ioDelete (#intOverlay t, k), #intOvCount t)
+                     (RelAvl.empty, ioDelete (#intOverlay t, k), Int.max (0, #intOvCount t - 1))
                    else
                      let
                        val base = #intBase t
@@ -2236,7 +2254,7 @@ struct
                  val newSize = #size t - 1
                  val (base', ov', ovCount') =
                    if RelAvl.isEmpty (#genBase t) then
-                     (RelAvl.empty, goDelete (#genOverlay t, k), #genOvCount t)
+                     (RelAvl.empty, goDelete (#genOverlay t, k), Int.max (0, #genOvCount t - 1))
                    else
                      let
                        val base = #genBase t

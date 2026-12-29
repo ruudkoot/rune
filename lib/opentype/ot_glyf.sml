@@ -107,8 +107,12 @@ struct
           walk (ordered, startPt, NONE, [])
         end
 
+  val maxCompositeDepth = 32
+  val maxTotalComponents = 4096
+  val maxTotalPoints = 131072
+
   fun decodeSimple (glyf : Word8Vector.vector, startOff : int, endOff : int,
-                    nContours : int) : G.segment list list * G.point list =
+                    nContours : int, ptBudget : int ref) : G.segment list list * G.point list =
     if nContours = 0 then ([], [])
     else
       let
@@ -124,6 +128,12 @@ struct
           else checkEnds (i + 1)
         val () = checkEnds 0
         val nPoints = Vector.sub (endPts, nContours - 1) + 1
+        val () =
+          if nPoints > maxTotalPoints - !ptBudget then
+            fail (OpenType.RecursionLimitExceeded, SOME startOff,
+                  "glyph outline point count exceeded safety limit of " ^ Int.toString maxTotalPoints)
+          else
+            ptBudget := !ptBudget + nPoints
         val instrLenOff = startOff + 10 + nContours * 2
         val instrLen = B.u16 (glyf, instrLenOff)
         val flagsStart = instrLenOff + 2 + instrLen
@@ -227,12 +237,11 @@ struct
         (buildContours (0, 0, []), allPts)
       end
 
-  (* ---- Composite glyph decoding (recursive, depth cap <= 32) ---- *)
-
-  val maxCompositeDepth = 32
+  (* ---- Composite glyph decoding (recursive, depth cap <= 32, total component & point caps) ---- *)
 
   fun decodeGlyphRec (glyf : Word8Vector.vector, locaOffsets : int vector,
-                      numGlyphs : int, gid : int, depth : int) : G.segment list list * G.point list =
+                      numGlyphs : int, gid : int, depth : int,
+                      compBudget : int ref, ptBudget : int ref) : G.segment list list * G.point list =
     if depth > maxCompositeDepth then
       fail (OpenType.RecursionLimitExceeded, NONE,
             "composite glyph recursion exceeded depth limit of " ^ Int.toString maxCompositeDepth)
@@ -253,21 +262,28 @@ struct
           let val nContours = B.i16 (glyf, startOff)
           in
             if nContours >= 0 then
-              decodeSimple (glyf, startOff, endOff, nContours)
+              decodeSimple (glyf, startOff, endOff, nContours, ptBudget)
             else
-              decodeComposite (glyf, locaOffsets, numGlyphs, startOff + 10, endOff, depth)
+              decodeComposite (glyf, locaOffsets, numGlyphs, startOff + 10, endOff, depth, compBudget, ptBudget)
           end
       end
 
   and decodeComposite (glyf : Word8Vector.vector, locaOffsets : int vector,
-                       numGlyphs : int, startPos : int, endOff : int, depth : int)
+                       numGlyphs : int, startPos : int, endOff : int, depth : int,
+                       compBudget : int ref, ptBudget : int ref)
       : G.segment list list * G.point list =
     let
-      fun loop (pos, contoursAcc, ptsAcc) =
+      fun loop (pos, contoursRev, ptsRev) =
         if pos + 4 > endOff then
           fail (OpenType.TruncatedData, SOME pos, "truncated composite glyph component")
         else
           let
+            val () =
+              if !compBudget >= maxTotalComponents then
+                fail (OpenType.RecursionLimitExceeded, SOME pos,
+                      "composite glyph component count exceeded safety limit of " ^ Int.toString maxTotalComponents)
+              else
+                compBudget := !compBudget + 1
             val flW = Word.fromInt (B.u16 (glyf, pos))
             val compGid = B.u16 (glyf, pos + 2)
             val argWords  = Word.andb (flW, 0wx0001) <> 0w0
@@ -320,7 +336,7 @@ struct
               else
                 (1.0, 0.0, 0.0, 1.0, pos1)
             val (compContours, compPts) =
-              decodeGlyphRec (glyf, locaOffsets, numGlyphs, compGid, depth + 1)
+              decodeGlyphRec (glyf, locaOffsets, numGlyphs, compGid, depth + 1, compBudget, ptBudget)
             val (tx, ty) =
               if argsXY then
                 let
@@ -334,7 +350,7 @@ struct
               else
                 let
                   val linM : G.matrix = {a = a, b = b, c = c, d = d, e = 0.0, f = 0.0}
-                  val parentVec = Vector.fromList ptsAcc
+                  val parentVec = Vector.fromList (List.rev ptsRev)
                   val compVec = Vector.fromList compPts
                 in
                   if arg1 >= 0 andalso arg1 < Vector.length parentVec
@@ -352,11 +368,11 @@ struct
             val xformedContours =
               List.map (fn segs => List.map (fn s => G.transformSegment (mat, s)) segs) compContours
             val xformedPts = List.map (fn p => G.applyPoint (mat, p)) compPts
-            val nextContours = contoursAcc @ xformedContours
-            val nextPts = ptsAcc @ xformedPts
+            val nextContoursRev = List.revAppend (xformedContours, contoursRev)
+            val nextPtsRev = List.revAppend (xformedPts, ptsRev)
           in
-            if moreComps then loop (pos2, nextContours, nextPts)
-            else (nextContours, nextPts)
+            if moreComps then loop (pos2, nextContoursRev, nextPtsRev)
+            else (List.rev nextContoursRev, List.rev nextPtsRev)
           end
     in
       loop (startPos, [], [])
@@ -364,7 +380,7 @@ struct
 
   fun decodeGlyph (glyf : Word8Vector.vector, locaOffsets : int vector,
                    numGlyphs : int, gid : int) : G.segment list list =
-    wrapBin (fn () => #1 (decodeGlyphRec (glyf, locaOffsets, numGlyphs, gid, 0)))
+    wrapBin (fn () => #1 (decodeGlyphRec (glyf, locaOffsets, numGlyphs, gid, 0, ref 0, ref 0)))
 
   (* ---- Composite component inspection, hinting strip, and GID remapping (for subsetter) ---- *)
 
@@ -376,8 +392,12 @@ struct
         let
           val startOff = Vector.sub (locaOffsets, gid)
           val endOff = Vector.sub (locaOffsets, gid + 1)
+          val glyfLen = Word8Vector.length glyf
         in
-          if startOff = endOff orelse endOff - startOff < 10 then []
+          if startOff = endOff then []
+          else if startOff < 0 orelse endOff < startOff orelse endOff > glyfLen then
+            fail (OpenType.TruncatedData, SOME startOff, "invalid loca offset range for glyph " ^ Int.toString gid)
+          else if endOff - startOff < 10 then []
           else if B.i16 (glyf, startOff) >= 0 then []
           else
             let
@@ -514,9 +534,15 @@ struct
         end
     end
 
+  fun safeRoundCoord (x : real) : int =
+    if not (Real.isFinite x) then 0
+    else if x < ~32768.0 then ~32768
+    else if x > 32767.0 then 32767
+    else Real.round x
+
   fun segToTTPoints (seg : G.segment) : (int * int * bool) list =
     let
-      fun rd (p : G.point, on : bool) = (Real.round (#x p), Real.round (#y p), on)
+      fun rd (p : G.point, on : bool) = (safeRoundCoord (#x p), safeRoundCoord (#y p), on)
     in
       case seg of
         G.SegLine (p0, p1) => [rd (p0, true), rd (p1, true)]

@@ -95,6 +95,31 @@ struct
   fun isIdentCont (c : char) : bool =
     Char.isAlphaNum c orelse c = #"_" orelse c = #"."
 
+  fun parseRealStrict (txt : string) : real =
+    let
+      val len = String.size txt
+      (* Normalize trailing decimal point ("1." -> "1.0", "1.e5" -> "1.0e5")
+         because SML Basis Real.scan requires a digit after '.'. *)
+      fun findDot i =
+        if i >= len then NONE
+        else if String.sub (txt, i) = #"." then SOME i
+        else findDot (i + 1)
+      val normTxt =
+        case findDot 0 of
+          NONE => txt
+        | SOME dotIdx =>
+            if dotIdx + 1 >= len orelse not (Char.isDigit (String.sub (txt, dotIdx + 1))) then
+              String.substring (txt, 0, dotIdx + 1) ^ "0" ^
+              String.substring (txt, dotIdx + 1, len - dotIdx - 1)
+            else txt
+    in
+      case Real.scan Substring.getc (Substring.full normTxt) of
+        SOME (r, rest) =>
+          if Substring.isEmpty rest andalso Real.isFinite r then r
+          else StatsError.fail (StatsError.InvalidFormula, "invalid or non-finite real literal: " ^ txt)
+      | NONE => StatsError.fail (StatsError.InvalidFormula, "invalid real literal: " ^ txt)
+    end
+
   fun tokenize (lim : StatsLimits.t) (src : string) : tok list =
     let
       val n = String.size src
@@ -182,10 +207,9 @@ struct
                           end
                         else j0
                       val txt = String.substring (src, i, j - i)
+                      val r = parseRealStrict txt
                     in
-                      case Real.fromString txt of
-                        SOME r => loop (j, depth, {kind = Real r, startPos = i, endPos = j} :: acc)
-                      | NONE => StatsError.fail (StatsError.InvalidFormula, "invalid real literal: " ^ txt)
+                      loop (j, depth, {kind = Real r, startPos = i, endPos = j} :: acc)
                     end
                   else
                     loop (i + 1, depth, {kind = Ident ".", startPos = i, endPos = i + 1} :: acc)
@@ -210,9 +234,8 @@ struct
                       val txt = String.substring (src, i, j2 - i)
                     in
                       if hasDot orelse hasExp then
-                        case Real.fromString txt of
-                          SOME r => loop (j2, depth, {kind = Real r, startPos = i, endPos = j2} :: acc)
-                        | NONE => StatsError.fail (StatsError.InvalidFormula, "invalid real literal: " ^ txt)
+                        let val r = parseRealStrict txt
+                        in loop (j2, depth, {kind = Real r, startPos = i, endPos = j2} :: acc) end
                       else
                         (case Int.fromString txt of
                            SOME iv => loop (j2, depth, {kind = Int iv, startPos = i, endPos = j2} :: acc)
@@ -534,14 +557,15 @@ struct
       val () = ensurePureFixed ("-", b)
       val ic =
         if #intercept b = SOME true then SOME false
+        else if #intercept b = SOME false then SOME true
         else #intercept a
       val terms' = removeTerms (#terms a, #terms b)
       val excl' =
         if hasDotInTerms terms' then
           let
-            val notInA = List.filter (fn rem => not (List.exists (fn t => eqTerm (t, rem)) (#terms a))) (#terms b)
+            val nonDot = List.filter (fn rem => not (eqTerm (rem, [FactorVar "."]))) (#terms b)
           in
-            unionTerms (maxT, #excluded a, notInA)
+            unionTerms (maxT, #excluded a, nonDot)
           end
         else []
     in
@@ -640,7 +664,7 @@ struct
           val n = length ts
           val allSingletons = List.all (fn t => length t = 1) ts
           val () = if allSingletons andalso n > 0 then checkBinomSumLimit (n, k, maxT) else ()
-          val effK = if allSingletons then Int.min (k, n) else k
+          val effK = if n = 0 then 1 else Int.min (k, n)
           fun step (r, acc) =
             if r > effK then acc
             else
@@ -648,7 +672,8 @@ struct
                 val next = interactRhs (maxT, acc, base)
                 val combined = addRhs (maxT, acc, next)
               in
-                step (r + 1, combined)
+                if length (#terms combined) = length (#terms acc) then combined
+                else step (r + 1, combined)
               end
         in
           step (2, base)
@@ -727,13 +752,39 @@ struct
     | "ts" => SmoothThinPlate
     | _ => StatsError.fail (StatsError.InvalidFormula, "unknown smooth basis kind: " ^ s)
 
-  fun parseGroupList (toks : tok list) : string list =
-    case toks of
-      [] => StatsError.fail (StatsError.InvalidFormula, "empty random-effect grouping factor")
-    | [{kind = Ident g, ...}] => [g]
-    | {kind = Ident g, ...} :: {kind = Slash, ...} :: rest => g :: parseGroupList rest
-    | {kind = Ident g, ...} :: {kind = Colon, ...} :: rest => [String.concatWith ":" (g :: parseGroupList rest)]
-    | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect grouping expression")
+  fun parseGroupList (maxItems : int) (toks : tok list) : string list =
+    let
+      fun checkGrpIdent g =
+        if g = "." then
+          StatsError.fail (StatsError.InvalidFormula, "'.' is not allowed in random-effect grouping factor")
+        else ()
+      fun parseColonTerm (ts, curParts, cnt) =
+        if cnt > maxItems then
+          StatsError.fail (StatsError.LimitExceeded, "random-effect grouping factor exceeds limit")
+        else
+          case ts of
+            {kind = Ident g, ...} :: {kind = Colon, ...} :: rest =>
+              (checkGrpIdent g; parseColonTerm (rest, g :: curParts, cnt + 1))
+          | {kind = Ident g, ...} :: rest =>
+              (checkGrpIdent g; (String.concatWith ":" (List.rev (g :: curParts)), rest, cnt + 1))
+          | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect grouping expression")
+      fun parseSlash (ts, acc, cnt) =
+        let
+          val (levelStr, rest, cnt') = parseColonTerm (ts, [], cnt)
+        in
+          case rest of
+            [] => List.rev (levelStr :: acc)
+          | {kind = Slash, ...} :: more =>
+              if null more then
+                StatsError.fail (StatsError.InvalidFormula, "trailing '/' in random-effect grouping expression")
+              else parseSlash (more, levelStr :: acc, cnt')
+          | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect grouping expression")
+        end
+    in
+      if null toks then
+        StatsError.fail (StatsError.InvalidFormula, "empty random-effect grouping factor")
+      else parseSlash (toks, [], 0)
+    end
 
   fun extractMatchingParen (toks : tok list) : tok list * tok list =
     let
@@ -770,6 +821,7 @@ struct
 
   fun parseWithLimits (lim : StatsLimits.t) (src : string) : formula =
     let
+      val () = StatsLimits.validate lim
       val maxT = #maxFormulaTerms lim
       val maxD = #maxFormulaDepth lim
       val allToks = tokenize lim src
@@ -793,19 +845,23 @@ struct
             if null rToks then
               StatsError.fail (StatsError.InvalidFormula, "empty random-effect LHS before '|'")
             else ()
+          fun dedupPreserve ([], acc) = List.rev acc
+            | dedupPreserve (s :: ss, acc) =
+                if List.exists (fn x => x = s) acc then dedupPreserve (ss, acc)
+                else dedupPreserve (ss, s :: acc)
           fun parseSeq (ts, ic, slopes) =
             case ts of
-              [{kind = Int 1, ...}] => (true, List.rev slopes)
-            | [{kind = Int 0, ...}] => (false, List.rev slopes)
+              [{kind = Int 1, ...}] => (true, dedupPreserve (List.rev slopes, []))
+            | [{kind = Int 0, ...}] => (false, dedupPreserve (List.rev slopes, []))
             | [{kind = Ident v, ...}] =>
                 if v = "." then
                   StatsError.fail (StatsError.InvalidFormula, "'.' is not allowed in random-effect LHS")
-                else (ic, List.rev (v :: slopes))
+                else (ic, dedupPreserve (List.rev (v :: slopes), []))
             | {kind = Int 1, ...} :: {kind = Plus, ...} :: r => parseSeq (r, true, slopes)
             | {kind = Int 0, ...} :: {kind = Plus, ...} :: r => parseSeq (r, false, slopes)
             | {kind = Minus, ...} :: {kind = Int 1, ...} :: r =>
                 (case r of
-                   [] => (false, List.rev slopes)
+                   [] => (false, dedupPreserve (List.rev slopes, []))
                  | {kind = Plus, ...} :: r2 => parseSeq (r2, false, slopes)
                  | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect specification"))
             | {kind = Ident v, ...} :: {kind = Plus, ...} :: r =>
@@ -817,7 +873,7 @@ struct
                   StatsError.fail (StatsError.InvalidFormula, "'.' is not allowed in random-effect LHS")
                 else
                   (case r of
-                     [] => (false, List.rev (v :: slopes))
+                     [] => (false, dedupPreserve (List.rev (v :: slopes), []))
                    | {kind = Plus, ...} :: r2 => parseSeq (r2, false, v :: slopes)
                    | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect specification"))
             | _ => StatsError.fail (StatsError.InvalidFormula, "unsupported random-effect LHS term")
@@ -1045,7 +1101,7 @@ struct
                   SOME (rLhs, corr, rGrp) =>
                     let
                       val (ic, slopes) = parseRandomLhs rLhs
-                      val grp = parseGroupList rGrp
+                      val grp = parseGroupList maxT rGrp
                       val rt = RandomTerm {intercept = ic, slopes = slopes, group = grp, correlated = corr}
                     in
                       ({intercept = NONE, terms = [], excluded = [], randoms = [rt], smooths = [], offset = NONE}, afterParen)
@@ -1204,15 +1260,28 @@ struct
         case kind of
           ContrastTreatment baseOpt =>
             let
+              fun isAllDigits s =
+                let
+                  val len = String.size s
+                  fun chk i =
+                    if i >= len then true
+                    else Char.isDigit (String.sub (s, i)) andalso chk (i + 1)
+                in
+                  len > 0 andalso chk 0
+                end
               val baseIdx =
                 case baseOpt of
                   NONE => 0
                 | SOME s =>
-                    (case Int.fromString s of
-                       SOME b =>
-                         if b >= 0 andalso b < k then b
-                         else StatsError.fail (StatsError.InvalidInput, "treatment base index out of range")
-                     | NONE => 0)
+                    if isAllDigits s then
+                      (case Int.fromString s of
+                         SOME b =>
+                           if b >= 0 andalso b < k then b
+                           else StatsError.fail (StatsError.InvalidInput, "treatment base index out of range")
+                       | NONE => StatsError.fail (StatsError.InvalidInput, "treatment base index out of range"))
+                      handle Overflow =>
+                        StatsError.fail (StatsError.InvalidInput, "treatment base index out of range")
+                    else 0
             in
               T.tabulate D.f64 ([k, km1], fn [i, j] =>
                 let val rowIdx = if i < baseIdx then i else if i = baseIdx then ~1 else i - 1
@@ -1233,29 +1302,30 @@ struct
             let
               val fk = Real.fromInt k
               val meanX = 0.5 * Real.fromInt (k - 1)
-              val cols = Array.array (km1, RealArray.array (k, 0.0))
-              (* Orthonormal Gram-Schmidt on centered x^0, x^1, ..., x^(k-1) *)
+              val scaleX = Real.max (1.0, 0.5 * Real.fromInt (k - 1))
+              (* Orthonormal Gram-Schmidt with full reorthogonalization on centered scaled 0..k-1 *)
               val p0 = RealVector.tabulate (k, fn _ => 1.0 / Math.sqrt fk)
-              fun build (deg, prev2, prev1, accCols) =
+              fun mgsPass (v : RealVector.vector, basis : RealVector.vector list) : RealVector.vector =
+                List.foldl (fn (q, cur) =>
+                  let
+                    val proj = RealVector.foldli (fn (i, x, s) => s + x * RealVector.sub (q, i)) 0.0 cur
+                  in
+                    RealVector.tabulate (k, fn i => RealVector.sub (cur, i) - proj * RealVector.sub (q, i))
+                  end) v basis
+              fun build (deg, prev1, basisAll, accCols) =
                 if deg > km1 then List.rev accCols
                 else
                   let
                     val raw = RealVector.tabulate (k, fn i =>
-                      (Real.fromInt i - meanX) * RealVector.sub (prev1, i))
-                    val alpha = RealVector.foldli (fn (i, r, s) => s + r * RealVector.sub (prev1, i)) 0.0 raw
-                    val beta =
-                      if deg = 1 then 0.0
-                      else RealVector.foldli (fn (i, r, s) => s + r * RealVector.sub (prev2, i)) 0.0 raw
-                    val orth = RealVector.tabulate (k, fn i =>
-                      RealVector.sub (raw, i) - alpha * RealVector.sub (prev1, i)
-                      - beta * RealVector.sub (prev2, i))
+                      ((Real.fromInt i - meanX) / scaleX) * RealVector.sub (prev1, i))
+                    val orth1 = mgsPass (raw, basisAll)
+                    val orth = mgsPass (orth1, basisAll)
                     val nrm = Math.sqrt (RealVector.foldl (fn (v, s) => s + v * v) 0.0 orth)
                     val unitV = RealVector.map (fn v => v / nrm) orth
-                    val _ = cols
                   in
-                    build (deg + 1, prev1, unitV, unitV :: accCols)
+                    build (deg + 1, unitV, unitV :: basisAll, unitV :: accCols)
                   end
-              val unitCols = build (1, p0, p0, [])
+              val unitCols = build (1, p0, [p0], [])
               val arr = RealArray.array (k * km1, 0.0)
               fun fillCol (j, []) = ()
                 | fillCol (j, colV :: rest) =
@@ -1283,6 +1353,8 @@ struct
         val () =
           if degree < 1 then
             StatsError.fail (StatsError.InvalidInput, "polyBasis requires degree >= 1")
+          else if degree > #maxFeatures StatsLimits.default then
+            StatsError.fail (StatsError.LimitExceeded, "polyBasis degree exceeds maxFeatures limit")
           else ()
         val arr = RealArray.array (n * degree, 0.0)
       in
@@ -1292,7 +1364,12 @@ struct
               if i >= n then ()
               else if j >= degree then fill (i + 1, 0, 1.0)
               else
-                let val nxt = pwr * RealVector.sub (xv, i)
+                let
+                  val nxt = pwr * RealVector.sub (xv, i)
+                  val () =
+                    if not (Real.isFinite nxt) then
+                      StatsError.fail (StatsError.NonFiniteInput, "polyBasis: polynomial power overflowed")
+                    else ()
                 in
                   RealArray.update (arr, i * degree + j, nxt);
                   fill (i, j + 1, nxt)
@@ -1305,20 +1382,29 @@ struct
           let
             val fnN = Real.fromInt n
             val meanX = RealVector.foldl (op +) 0.0 xv / fnN
+            val maxAbsDiff = RealVector.foldl (fn (v, mx) => Real.max (mx, Real.abs (v - meanX))) 0.0 xv
+            val () =
+              if maxAbsDiff <= 0.0 orelse not (Real.isFinite maxAbsDiff) then
+                StatsError.fail (StatsError.RankDeficient,
+                  "polyBasis: degree exceeds number of distinct x values")
+              else ()
+            val xScaled = RealVector.map (fn v => (v - meanX) / maxAbsDiff) xv
             val p0 = RealVector.tabulate (n, fn _ => 1.0 / Math.sqrt fnN)
-            fun build (deg, prev2, prev1) =
+            fun mgsPass (v : RealVector.vector, basis : RealVector.vector list) : RealVector.vector =
+              List.foldl (fn (q, cur) =>
+                let
+                  val proj = RealVector.foldli (fn (i, x, s) => s + x * RealVector.sub (q, i)) 0.0 cur
+                in
+                  RealVector.tabulate (n, fn i => RealVector.sub (cur, i) - proj * RealVector.sub (q, i))
+                end) v basis
+            fun build (deg, prev1, basisAll) =
               if deg > degree then ()
               else
                 let
                   val raw = RealVector.tabulate (n, fn i =>
-                    (RealVector.sub (xv, i) - meanX) * RealVector.sub (prev1, i))
-                  val alpha = RealVector.foldli (fn (i, r, s) => s + r * RealVector.sub (prev1, i)) 0.0 raw
-                  val beta =
-                    if deg = 1 then 0.0
-                    else RealVector.foldli (fn (i, r, s) => s + r * RealVector.sub (prev2, i)) 0.0 raw
-                  val orth = RealVector.tabulate (n, fn i =>
-                    RealVector.sub (raw, i) - alpha * RealVector.sub (prev1, i)
-                    - beta * RealVector.sub (prev2, i))
+                    RealVector.sub (xScaled, i) * RealVector.sub (prev1, i))
+                  val orth1 = mgsPass (raw, basisAll)
+                  val orth = mgsPass (orth1, basisAll)
                   val nrm = Math.sqrt (RealVector.foldl (fn (v, s) => s + v * v) 0.0 orth)
                   val () =
                     if nrm <= 1.0e~12 orelse not (Real.isFinite nrm) then
@@ -1329,9 +1415,9 @@ struct
                   val j = deg - 1
                   val () = RealVector.appi (fn (i, v) => RealArray.update (arr, i * degree + j, v)) unitV
                 in
-                  build (deg + 1, prev1, unitV)
+                  build (deg + 1, unitV, unitV :: basisAll)
                 end
-            val () = build (1, p0, p0)
+            val () = build (1, p0, [p0])
           in
             T.fromRealVector ([n, degree], RealArray.vector arr)
           end
@@ -1389,8 +1475,12 @@ struct
         val () =
           if degree < 1 then
             StatsError.fail (StatsError.InvalidInput, "bsplineBasis requires degree >= 1")
+          else if degree > #maxOrder StatsLimits.default then
+            StatsError.fail (StatsError.LimitExceeded, "bsplineBasis degree exceeds maxOrder limit")
           else if df < degree then
             StatsError.fail (StatsError.InvalidInput, "bsplineBasis requires df >= degree")
+          else if df > #maxFeatures StatsLimits.default then
+            StatsError.fail (StatsError.LimitExceeded, "bsplineBasis df exceeds maxFeatures limit")
           else ()
         val nInt = df - degree
         val sorted = sortRealVec xv
@@ -1424,6 +1514,8 @@ struct
         val () =
           if df < 1 then
             StatsError.fail (StatsError.InvalidInput, "naturalSplineBasis requires df >= 1")
+          else if df > #maxFeatures StatsLimits.default then
+            StatsError.fail (StatsError.LimitExceeded, "naturalSplineBasis df exceeds maxFeatures limit")
           else ()
         val nInt = df - 1
         val sorted = sortRealVec xv

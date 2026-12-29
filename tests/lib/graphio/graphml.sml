@@ -142,11 +142,79 @@ struct
         raisesCode GraphIoError.ValidationError (fn () => GraphMl.toGraph (GraphMl.decode dupNode)))
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Forward edge reference from first compound subgraph to sibling subgraph *)
+      val fwdXml =
+        "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">\n" ^
+        "  <graph id=\"G\" edgedefault=\"directed\">\n" ^
+        "    <node id=\"c1\"><graph id=\"g1\" edgedefault=\"directed\">\n" ^
+        "      <node id=\"a\"/>\n" ^
+        "      <edge source=\"a\" target=\"b\"/>\n" ^
+        "    </graph></node>\n" ^
+        "    <node id=\"c2\"><graph id=\"g2\" edgedefault=\"directed\">\n" ^
+        "      <node id=\"b\"/>\n" ^
+        "    </graph></node>\n" ^
+        "  </graph>\n" ^
+        "</graphml>"
+      val {graph = fwdG, ...} = GraphMl.toGraph (GraphMl.decode fwdXml)
+
+      (* 2. 0-edge undirected graph preserves Undirected direction *)
+      val emptyUndirXml =
+        "<graphml><graph edgedefault=\"undirected\"><node id=\"a\"/><node id=\"b\"/>" ^
+        "<hyperedge><endpoint node=\"a\"/><endpoint node=\"b\"/></hyperedge></graph></graphml>"
+      val emptyUndirDoc = GraphMl.decode emptyUndirXml
+      val {graph = uG, ...} = GraphMl.toGraph emptyUndirDoc
+      val uHg = GraphMl.toHypergraph emptyUndirDoc
+
+      (* 3. Strict getInt/getReal/getBool on negative ASCII, whitespace, overflow, trailing junk *)
+      val entries = [
+        {key = "negI", value = GraphMl.DataText "  -42  "},
+        {key = "junkI", value = GraphMl.DataText "42abc"},
+        {key = "bigI", value = GraphMl.DataText "999999999999999999999999999999"},
+        {key = "negR", value = GraphMl.DataText " -3.5e-2 "},
+        {key = "junkR", value = GraphMl.DataText "3.14xyz"},
+        {key = "wsB", value = GraphMl.DataText " true "}
+      ]
+
+      (* 4. fromGraph avoids cluster_1 id collision *)
+      val collideG = Graph.fromEdges GraphCsr.Directed {
+        nodes = [
+          {mlId = "cluster_1", desc = NONE, data = [], ports = []},
+          {mlId = "leaf", desc = NONE, data = [], ports = []}
+        ],
+        edges = [(0, 1, {mlId = NONE, desc = NONE, srcPort = NONE, dstPort = NONE, data = []})]
+      }
+      val collideH = GraphHierarchy.fromParentArray {
+        clusterCount = 2,
+        clusterParents = Vector.fromList [NONE, SOME 0],
+        nodeClusters = Vector.fromList [0, 1]
+      }
+      val collideDoc = GraphMl.fromGraph {id = SOME "G", keys = [], graph = collideG, hierarchy = SOME collideH}
+      val {graph = collideRt, ...} = GraphMl.toGraph (GraphMl.decode (GraphMl.encode collideDoc))
+    in
+      check ("forward edge across sibling compound subgraphs resolves",
+        Graph.nodeCount fwdG = 4 andalso Graph.edgeCount fwdG = 1);
+      check ("0-edge undirected GraphML preserves Undirected in toGraph and toHypergraph",
+        Graph.direction uG = GraphCsr.Undirected
+        andalso GraphHyper.direction uHg = GraphHyper.Undirected);
+      check ("getInt/getReal/getBool handle negative, whitespace, overflow, and junk strictly",
+        GraphMl.getInt [] entries "negI" = SOME ~42
+        andalso GraphMl.getInt [] entries "junkI" = NONE
+        andalso GraphMl.getInt [] entries "bigI" = NONE
+        andalso (case GraphMl.getReal [] entries "negR" of SOME r => approx (1.0e~12, r, ~0.035) | NONE => false)
+        andalso not (Option.isSome (GraphMl.getReal [] entries "junkR"))
+        andalso GraphMl.getBool [] entries "wsB" = SOME true);
+      check ("fromGraph avoids cluster_1 id collision on roundtrip",
+        Graph.edgeCount collideRt = 1 andalso Graph.nodeCount collideRt = 3)
+    end
+
   val tests =
     Test.describe "graphio/graphml"
       [Test.it "typed-keys-defaults-yfiles" testTypedKeysDefaultsAndYfiles,
        Test.it "nested-hierarchy-hyperedges" testNestedHierarchyAndHyperedges,
-       Test.it "validation-errors" testValidationErrors]
+       Test.it "validation-errors" testValidationErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure GraphMlTestsMain =

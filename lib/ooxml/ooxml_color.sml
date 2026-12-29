@@ -101,19 +101,37 @@ struct
     "003366","339966","003300","333300","993300","993366","333399","333333"
   ]
 
-  fun clamp01 x = if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+  fun clamp01 x =
+    if Real.isNan x then 0.0
+    else if x < 0.0 then 0.0
+    else if x > 1.0 then 1.0
+    else x
+
   fun wrap360 h =
-    let val r = Real.rem (h, 360.0)
-    in if r < 0.0 then r + 360.0 else r end
+    if not (Real.isFinite h) then 0.0
+    else
+      let
+        val r = Real.rem (h, 360.0)
+        val r1 = if r < 0.0 then r + 360.0 else r
+      in
+        if r1 >= 360.0 orelse Real.== (r1, 0.0) then 0.0 else r1
+      end
 
   fun parseHexColor (s : string) : Color.t =
     let
-      val cleaned = Ascii.trim s
-      val hex =
-        if String.size cleaned = 8 then String.extract (cleaned, 2, NONE) (* AARRGGBB -> RRGGBB *)
-        else cleaned
+      val t = Ascii.trim s
+      val cleaned =
+        if String.size t > 0 andalso String.sub (t, 0) = #"#" then String.extract (t, 1, NONE)
+        else t
+      val n = String.size cleaned
+      val cssHexOpt =
+        if n = 6 then SOME ("#" ^ cleaned)
+        else if n = 8 then
+          (* OOXML AARRGGBB -> CSS #RRGGBBAA *)
+          SOME ("#" ^ String.extract (cleaned, 2, NONE) ^ String.substring (cleaned, 0, 2))
+        else NONE
     in
-      case Color.parse ("#" ^ hex) of
+      case Option.mapPartial Color.fromHex cssHexOpt of
         SOME c => c
       | NONE => Color.fromRgb8 (0, 0, 0)
     end
@@ -140,7 +158,30 @@ struct
         | "medseagreen" => "mediumseagreen" | "medslateblue" => "mediumslateblue"
         | "medspringgreen" => "mediumspringgreen" | "medturquoise" => "mediumturquoise"
         | "medvioletred" => "mediumvioletred" | _ => low
-    in Color.parse alias end
+    in
+      if alias = "transparent" orelse alias = "rebeccapurple" then NONE
+      else Color.named alias
+    end
+
+  fun systemColorDefault (name : string) : Color.t =
+    case Ascii.toLower (Ascii.trim name) of
+      "window" => Color.fromRgb8 (255, 255, 255)
+    | "windowtext" => Color.fromRgb8 (0, 0, 0)
+    | "btnface" => Color.fromRgb8 (240, 240, 240)
+    | "btntext" => Color.fromRgb8 (0, 0, 0)
+    | "btnhighlight" => Color.fromRgb8 (255, 255, 255)
+    | "btnshadow" => Color.fromRgb8 (160, 160, 160)
+    | "highlight" => Color.fromRgb8 (0, 120, 215)
+    | "highlighttext" => Color.fromRgb8 (255, 255, 255)
+    | "graytext" => Color.fromRgb8 (109, 109, 109)
+    | "infobk" => Color.fromRgb8 (255, 255, 225)
+    | "infotext" => Color.fromRgb8 (0, 0, 0)
+    | "menu" => Color.fromRgb8 (240, 240, 240)
+    | "menutext" => Color.fromRgb8 (0, 0, 0)
+    | "captiontext" => Color.fromRgb8 (0, 0, 0)
+    | "activecaption" => Color.fromRgb8 (153, 180, 209)
+    | "inactivecaption" => Color.fromRgb8 (191, 205, 219)
+    | _ => Color.fromRgb8 (0, 0, 0)
 
   fun excelIndexedColor (idx : int) : Color.t option =
     if idx >= 0 andalso idx < Vector.length excelPalette then
@@ -216,37 +257,141 @@ struct
           SOME (_, mapped) => mapped
         | NONE =>
             (case s of Bg1 => Lt1 | Tx1 => Dk1 | Bg2 => Lt2 | Tx2 => Dk2 | other => other)
+      fun resolveWith (visited : scheme_slot list) (sp0 : color_spec) : Color.t =
+        case sp0 of
+          Srgb (hex, trs) => applyAll (parseHexColor hex, trs)
+        | Scrgb {r, g, b, transforms} => applyAll (Color.fromLinearRgb {r = clamp01 r, g = clamp01 g, b = clamp01 b, a = 1.0}, transforms)
+        | Hsl {h, s, l, transforms} => applyAll (Color.fromHsl {h = wrap360 h, s = clamp01 s, l = clamp01 l, a = 1.0}, transforms)
+        | Preset (nm, trs) => applyAll (Option.getOpt (presetColor nm, Color.fromRgb8 (0, 0, 0)), trs)
+        | System {name, lastClr, transforms} =>
+            let
+              val base =
+                case lastClr of
+                  SOME h => parseHexColor h
+                | NONE => systemColorDefault name
+            in applyAll (base, transforms) end
+        | Scheme (PhClr, trs) => applyAll (Option.getOpt (phClr, Color.fromRgb8 (0, 0, 0)), trs)
+        | Scheme (sl, trs) =>
+            let
+              val eff = mapSlot sl
+            in
+              if List.exists (fn v => v = eff) visited orelse length visited >= 16 then
+                applyAll (Color.fromRgb8 (0, 0, 0), trs)
+              else
+                let
+                  val th = Option.getOpt (theme, defaultOfficeTheme)
+                  val base =
+                    case List.find (fn (k, _) => k = eff) (#colors th) of
+                      SOME (_, sp) => resolveWith (eff :: visited) sp
+                    | NONE => Color.fromRgb8 (0, 0, 0)
+                in applyAll (base, trs) end
+            end
+        | ExcelIndexed (idx, tintOpt) =>
+            let val base = Option.getOpt (excelIndexedColor idx, Color.fromRgb8 (0, 0, 0))
+            in
+              case tintOpt of
+                NONE => base
+              | SOME t =>
+                  if not (Real.isFinite t) then base
+                  else
+                    let
+                      val tc = if t < ~1.0 then ~1.0 else if t > 1.0 then 1.0 else t
+                      val {h, s, l, a} = Color.toHsl base
+                      val l' = if tc < 0.0 then l * (1.0 + tc) else l * (1.0 - tc) + tc
+                    in Color.fromHsl {h = h, s = s, l = clamp01 l', a = a} end
+            end
     in
-      case spec of
-        Srgb (hex, trs) => applyAll (parseHexColor hex, trs)
-      | Scrgb {r, g, b, transforms} => applyAll (Color.fromLinearRgb {r = r, g = g, b = b, a = 1.0}, transforms)
-      | Hsl {h, s, l, transforms} => applyAll (Color.fromHsl {h = h, s = s, l = l, a = 1.0}, transforms)
-      | Preset (nm, trs) => applyAll (Option.getOpt (presetColor nm, Color.fromRgb8 (0, 0, 0)), trs)
-      | System {lastClr, transforms, ...} =>
-          applyAll (Option.getOpt (Option.map parseHexColor lastClr, Color.fromRgb8 (0, 0, 0)), transforms)
-      | Scheme (PhClr, trs) => applyAll (Option.getOpt (phClr, Color.fromRgb8 (0, 0, 0)), trs)
-      | Scheme (sl, trs) =>
-          let
-            val eff = mapSlot sl
-            val th = Option.getOpt (theme, defaultOfficeTheme)
-            val base =
-              case List.find (fn (k, _) => k = eff) (#colors th) of
-                SOME (_, sp) => resolve {theme = SOME th, colorMap = colorMap, phClr = phClr} sp
-              | NONE => Color.fromRgb8 (0, 0, 0)
-          in applyAll (base, trs) end
-      | ExcelIndexed (idx, tintOpt) =>
-          let val base = Option.getOpt (excelIndexedColor idx, Color.fromRgb8 (0, 0, 0))
-          in
-            case tintOpt of
-              NONE => base
-            | SOME t =>
-                let val {h, s, l, a} = Color.toHsl base
-                    val l' = if t < 0.0 then l * (1.0 + t) else l * (1.0 - t) + t
-                in Color.fromHsl {h = h, s = s, l = clamp01 l', a = a} end
-          end
+      resolveWith [] spec
     end
 
   (* ---- XML parsing & serialization ---- *)
+
+  fun isAsciiDigit c = c >= #"0" andalso c <= #"9"
+
+  fun parseStrictInf (raw : string) : IntInf.int option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+    in
+      if n = 0 orelse n > 32 then NONE
+      else
+        let
+          val (neg, start) =
+            if String.sub (s, 0) = #"-" then (true, 1)
+            else if String.sub (s, 0) = #"+" then (false, 1)
+            else (false, 0)
+          fun allDigits i =
+            if i >= n then true
+            else if isAsciiDigit (String.sub (s, i)) then allDigits (i + 1)
+            else false
+        in
+          if start >= n orelse not (allDigits start) then NONE
+          else
+            let val body = String.extract (s, start, NONE)
+            in IntInf.fromString (if neg then "~" ^ body else body) end
+        end
+    end
+
+  (* Strict ASCII real parser: rejects SML '~', trailing junk, NaN/Inf;
+     normalizes "1.e5" -> "1.0e5", "1." -> "1.0", ".5" -> "0.5" for Real.fromString. *)
+  fun parseStrictReal (raw : string) : real option =
+    let
+      val s = Ascii.trim raw
+      val n = String.size s
+      fun scanDigits i =
+        if i < n andalso isAsciiDigit (String.sub (s, i)) then scanDigits (i + 1) else i
+    in
+      if n = 0 orelse n > 64 then NONE
+      else
+        let
+          val (neg, i0) =
+            if String.sub (s, 0) = #"-" then (true, 1)
+            else if String.sub (s, 0) = #"+" then (false, 1)
+            else (false, 0)
+          val i1 = scanDigits i0
+          val hasInt = i1 > i0
+          val (hasDot, fracStart, i2) =
+            if i1 < n andalso String.sub (s, i1) = #"." then
+              (true, i1 + 1, scanDigits (i1 + 1))
+            else (false, i1, i1)
+          val hasFrac = hasDot andalso i2 > fracStart
+        in
+          if not hasInt andalso not hasFrac then NONE
+          else
+            let
+              val intPart = if hasInt then String.substring (s, i0, i1 - i0) else "0"
+              val fracPart =
+                if hasFrac then "." ^ String.substring (s, fracStart, i2 - fracStart)
+                else if hasDot then ".0"
+                else ""
+              val (expOk, expPart) =
+                if i2 = n then (true, "")
+                else if String.sub (s, i2) = #"e" orelse String.sub (s, i2) = #"E" then
+                  let
+                    val (eNeg, e0) =
+                      if i2 + 1 < n andalso String.sub (s, i2 + 1) = #"-" then (true, i2 + 2)
+                      else if i2 + 1 < n andalso String.sub (s, i2 + 1) = #"+" then (false, i2 + 2)
+                      else (false, i2 + 1)
+                    val e1 = scanDigits e0
+                  in
+                    if e1 > e0 andalso e1 = n then
+                      (true, "e" ^ (if eNeg then "~" else "") ^ String.substring (s, e0, e1 - e0))
+                    else (false, "")
+                  end
+                else (false, "")
+            in
+              if not expOk then NONE
+              else
+                let
+                  val smlStr = (if neg then "~" else "") ^ intPart ^ fracPart ^ expPart
+                in
+                  case Real.fromString smlStr of
+                    SOME r => if Real.isFinite r then SOME r else NONE
+                  | NONE => NONE
+                end
+            end
+        end
+    end
 
   fun parsePctVal s =
     let
@@ -254,13 +399,13 @@ struct
       val n = String.size t
     in
       if n > 0 andalso String.sub (t, n - 1) = #"%" then
-        Option.map (fn r => r / 100.0) (Real.fromString (String.map (fn #"-" => #"~" | c => c) (String.substring (t, 0, n - 1))))
+        Option.map (fn r => r / 100.0) (parseStrictReal (String.substring (t, 0, n - 1)))
       else
-        Option.map OoxmlUnit.pct1000ToFrac (IntInf.fromString (String.map (fn #"-" => #"~" | c => c) t))
+        Option.map OoxmlUnit.pct1000ToFrac (parseStrictInf t)
     end
 
   fun parseAngleVal s =
-    Option.map OoxmlUnit.angle60000ToDeg (IntInf.fromString (String.map (fn #"-" => #"~" | c => c) (Ascii.trim s)))
+    Option.map OoxmlUnit.angle60000ToDeg (parseStrictInf s)
 
   fun parseTransforms (el : Xml.element) : color_transform list =
     List.mapPartial
@@ -313,13 +458,23 @@ struct
 
   fun fmtIntInf n = if IntInf.< (n, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ n) else IntInf.toString n
 
+  fun safePct1000 (v : real) : string =
+    if Real.isFinite v then
+      (fmtIntInf (OoxmlUnit.fracToPct1000 v) handle Overflow => "0" | Domain => "0")
+    else "0"
+
+  fun safeAngle60000 (v : real) : string =
+    if Real.isFinite v then
+      (fmtIntInf (OoxmlUnit.degToAngle60000 v) handle Overflow => "0" | Domain => "0")
+    else "0"
+
   fun writeColorElement (conf : OoxmlNs.conformance) (spec : color_spec) : Xml.element =
     let
       val a = XmlBuild.ns {prefix = SOME "a", uri = OoxmlNs.nsUri (conf, OoxmlNs.NsDml)}
       fun wrTr tr =
         let
-          fun p (nm, v) = #node a nm [XmlBuild.attr ("val", fmtIntInf (OoxmlUnit.fracToPct1000 v))] []
-          fun d (nm, v) = #node a nm [XmlBuild.attr ("val", fmtIntInf (OoxmlUnit.degToAngle60000 v))] []
+          fun p (nm, v) = #node a nm [XmlBuild.attr ("val", safePct1000 v)] []
+          fun d (nm, v) = #node a nm [XmlBuild.attr ("val", safeAngle60000 v)] []
         in
           case tr of
             Tint v => p ("tint", v) | Shade v => p ("shade", v)
@@ -338,15 +493,15 @@ struct
         Srgb (hex, trs) => #el a "srgbClr" [XmlBuild.attr ("val", hex)] (List.map wrTr trs)
       | Scrgb {r, g, b, transforms} =>
           #el a "scrgbClr" [
-            XmlBuild.attr ("r", fmtIntInf (OoxmlUnit.fracToPct1000 r)),
-            XmlBuild.attr ("g", fmtIntInf (OoxmlUnit.fracToPct1000 g)),
-            XmlBuild.attr ("b", fmtIntInf (OoxmlUnit.fracToPct1000 b))
+            XmlBuild.attr ("r", safePct1000 r),
+            XmlBuild.attr ("g", safePct1000 g),
+            XmlBuild.attr ("b", safePct1000 b)
           ] (List.map wrTr transforms)
       | Hsl {h, s, l, transforms} =>
           #el a "hslClr" [
-            XmlBuild.attr ("hue", fmtIntInf (OoxmlUnit.degToAngle60000 h)),
-            XmlBuild.attr ("sat", fmtIntInf (OoxmlUnit.fracToPct1000 s)),
-            XmlBuild.attr ("lum", fmtIntInf (OoxmlUnit.fracToPct1000 l))
+            XmlBuild.attr ("hue", safeAngle60000 h),
+            XmlBuild.attr ("sat", safePct1000 s),
+            XmlBuild.attr ("lum", safePct1000 l)
           ] (List.map wrTr transforms)
       | Preset (nm, trs) => #el a "prstClr" [XmlBuild.attr ("val", nm)] (List.map wrTr trs)
       | System {name, lastClr, transforms} =>

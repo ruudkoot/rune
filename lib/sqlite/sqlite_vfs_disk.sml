@@ -279,6 +279,7 @@ struct
   fun writeAt (fl as File f : file, offset : Position.int, bytes : Word8Vector.vector) : unit =
     let
       val () = ensureOpen (fl, IoWrite)
+      val () = if #readOnly f then raise VfsError (IoAcces, "read-only file") else ()
       val () =
         if Position.< (offset, Position.fromInt 0) then
           raise VfsError (IoWrite, "negative write offset")
@@ -317,6 +318,7 @@ struct
   fun truncate (fl as File f : file, size : Position.int) : unit =
     let
       val () = ensureOpen (fl, IoTruncate)
+      val () = if #readOnly f then raise VfsError (IoAcces, "read-only file") else ()
       val () =
         if Position.< (size, Position.fromInt 0) then
           raise VfsError (IoTruncate, "negative truncate size")
@@ -375,6 +377,10 @@ struct
   fun lock (fl as File f : file, target : lock_level) : bool =
     let
       val () = ensureOpen (fl, IoLock)
+      val () =
+        if #readOnly f andalso lockRank target >= lockRank LockReserved then
+          raise VfsError (IoAcces, "cannot acquire write lock on read-only file")
+        else ()
       val cur = !(#lockLevel f)
       val info = #inode f
       val fd = #fd f
@@ -411,9 +417,7 @@ struct
                   let val okNext = lock (fl, target)
                   in
                     if okNext then true
-                    else
-                      (if !(#lockLevel f) = LockShared then unlock (fl, LockNone) else ();
-                       false)
+                    else (unlock (fl, LockNone); false)
                   end
               end
           end
@@ -489,9 +493,15 @@ struct
         | LockReserved =>
             (if cur = LockExclusive then
                (ignore (trySetLk (fd, IO.F_RDLCK, sharedFirst, sharedSize));
-                ignore (trySetLk (fd, IO.F_UNLCK, pendingByte, Position.fromInt 1));
                 ignore (trySetLk (fd, IO.F_WRLCK, reservedByte, Position.fromInt 1));
+                ignore (trySetLk (fd, IO.F_UNLCK, pendingByte, Position.fromInt 1));
                 decLockCount (info, LockExclusive);
+                incLockCount (info, LockReserved);
+                #lockLevel f := LockReserved)
+             else if cur = LockPending then
+               (ignore (trySetLk (fd, IO.F_WRLCK, reservedByte, Position.fromInt 1));
+                ignore (trySetLk (fd, IO.F_UNLCK, pendingByte, Position.fromInt 1));
+                decLockCount (info, LockPending);
                 incLockCount (info, LockReserved);
                 #lockLevel f := LockReserved)
              else ())
@@ -606,13 +616,17 @@ struct
             val (shmFd, canWrite) =
               if #readOnly f then
                 ((FS.openf (shmPath, FS.O_RDWR, FS.O.flags []), true)
-                 handle OS.SysErr (_, SOME e) =>
-                   if e = PE.acces orelse e = PE.rofs then
-                     (FS.openf (shmPath, FS.O_RDONLY, FS.O.flags []), false)
-                   else if e = PE.noent then
-                     raise VfsError (IoShmMap, "shm file does not exist: " ^ shmPath)
-                   else
-                     raise VfsError (IoShmMap, OS.errorName e))
+                 handle OS.SysErr (msg, errOpt) =>
+                   (case errOpt of
+                      SOME e =>
+                        if e = PE.acces orelse e = PE.rofs then
+                          ((FS.openf (shmPath, FS.O_RDONLY, FS.O.flags []), false)
+                           handle ex => raiseSysErr IoShmMap ex)
+                        else if e = PE.noent then
+                          raise VfsError (IoShmMap, "shm file does not exist: " ^ shmPath)
+                        else
+                          raise VfsError (IoShmMap, OS.errorName e ^ ": " ^ msg)
+                    | NONE => raise VfsError (IoShmMap, msg)))
               else if extend then
                 ((FS.createf (shmPath, FS.O_RDWR, FS.O.flags [], perms), true)
                  handle ex => raiseSysErr IoShmMap ex)
@@ -621,19 +635,19 @@ struct
                  handle ex => raiseSysErr IoShmMap ex)
             (* Dead-man switch protocol on byte 128 *)
             val () =
-              if canWrite then
-                let
-                  val gotW = trySetLkShm (shmFd, IO.F_WRLCK, shmDmsByte, Position.fromInt 1)
-                in
-                  if gotW then
-                    (FS.ftruncate (shmFd, Position.fromInt 0)
-                     handle ex => (IO.close shmFd handle OS.SysErr _ => (); raiseSysErr IoShmMap ex);
-                     ignore (trySetLkShm (shmFd, IO.F_RDLCK, shmDmsByte, Position.fromInt 1)))
-                  else
-                    ignore (trySetLkShm (shmFd, IO.F_RDLCK, shmDmsByte, Position.fromInt 1))
-                end
-              else
-                ignore (trySetLkShm (shmFd, IO.F_RDLCK, shmDmsByte, Position.fromInt 1))
+              (if canWrite then
+                 let
+                   val gotW = trySetLkShm (shmFd, IO.F_WRLCK, shmDmsByte, Position.fromInt 1)
+                 in
+                   if gotW then
+                     (FS.ftruncate (shmFd, Position.fromInt 0);
+                      ignore (trySetLkShm (shmFd, IO.F_RDLCK, shmDmsByte, Position.fromInt 1)))
+                   else
+                     ignore (trySetLkShm (shmFd, IO.F_RDLCK, shmDmsByte, Position.fromInt 1))
+                 end
+               else
+                 ignore (trySetLkShm (shmFd, IO.F_RDLCK, shmDmsByte, Position.fromInt 1)))
+              handle ex => (IO.close shmFd handle OS.SysErr _ => (); raiseSysErr IoShmMap ex)
             val node : shm_node =
               {shmPath = shmPath,
                shmFd = shmFd,
@@ -655,39 +669,51 @@ struct
         if regionIdx < 0 orelse regionSize <= 0 then
           raise VfsError (IoShmMap, "invalid region index or size")
         else ()
+      val offPos =
+        Position.* (Position.fromInt regionIdx, Position.fromInt regionSize)
+        handle Overflow => raise VfsError (IoShmMap, "shm region offset overflow")
+      val needed =
+        Position.+ (offPos, Position.fromInt regionSize)
+        handle Overflow => raise VfsError (IoShmMap, "shm region size overflow")
       val node = openShmNode (fl, extend)
+      fun cleanupIfUnused () =
+        if !(#nRef node) <= 0 andalso null (!(#regions node)) then
+          (IO.close (#shmFd node) handle OS.SysErr _ => ();
+           #shmNode (#inode f) := NONE)
+        else ()
+      fun findReg [] = NONE
+        | findReg ((idx, reg) :: rest) = if idx = regionIdx then SOME reg else findReg rest
+      val reg =
+        (case findReg (!(#regions node)) of
+           SOME r => r
+         | NONE =>
+             let
+               val st = FS.fstat (#shmFd node) handle ex => raiseSysErr IoShmMap ex
+               val curSize = FS.ST.size st
+               val () =
+                 if Position.< (curSize, needed) then
+                   if not extend then
+                     raise VfsError (IoShmMap, "shm file shorter than requested region")
+                   else if not (#writable node) then
+                     raise VfsError (IoShmMap, "cannot extend read-only shm file")
+                   else
+                     (FS.ftruncate (#shmFd node, needed) handle ex => raiseSysErr IoShmMap ex)
+                 else ()
+               val fdInt = SysWord.toInt (FS.fdToWord (#shmFd node))
+               val r =
+                 Shm.map {fd = fdInt, offset = offPos, length = regionSize, writable = #writable node}
+                 handle ex => raiseSysErr IoShmMap ex
+               val () = #regions node := (regionIdx, r) :: !(#regions node)
+             in
+               r
+             end)
+        handle ex => (cleanupIfUnused (); raise ex)
       val () =
         if not (!(#hasShm f)) then
           (#hasShm f := true; #nRef node := !(#nRef node) + 1)
         else ()
-      fun findReg [] = NONE
-        | findReg ((idx, reg) :: rest) = if idx = regionIdx then SOME reg else findReg rest
     in
-      case findReg (!(#regions node)) of
-        SOME reg => reg
-      | NONE =>
-          let
-            val needed = Position.fromInt ((regionIdx + 1) * regionSize)
-            val st = FS.fstat (#shmFd node) handle ex => raiseSysErr IoShmMap ex
-            val curSize = FS.ST.size st
-            val () =
-              if Position.< (curSize, needed) then
-                if not extend then
-                  raise VfsError (IoShmMap, "shm file shorter than requested region")
-                else if not (#writable node) then
-                  raise VfsError (IoShmMap, "cannot extend read-only shm file")
-                else
-                  (FS.ftruncate (#shmFd node, needed) handle ex => raiseSysErr IoShmMap ex)
-              else ()
-            val fdInt = SysWord.toInt (FS.fdToWord (#shmFd node))
-            val offPos = Position.fromInt (regionIdx * regionSize)
-            val reg =
-              Shm.map {fd = fdInt, offset = offPos, length = regionSize, writable = #writable node}
-              handle ex => raiseSysErr IoShmMap ex
-            val () = #regions node := (regionIdx, reg) :: !(#regions node)
-          in
-            reg
-          end
+      reg
     end
 
   fun shmUnmap (fl as File f : file, deleteFlag : bool) : unit =
@@ -751,19 +777,25 @@ struct
                   if hasConflict offset then false
                   else
                     let
+                      fun rollbackSlots acquired =
+                        List.app (fn j =>
+                          ignore (trySetLkShm (shmFd, IO.F_UNLCK, Position.fromInt (shmLockBase + j), Position.fromInt 1))
+                          handle VfsError _ => ()) acquired
                       fun acquireSlots (i, acquired) =
                         if i >= offset + count then SOME acquired
                         else if bitSet (!(#shmSharedBits f), i) then
                           acquireSlots (i + 1, acquired)
                         else if Array.sub (#sharedCounts node, i) > 0 then
                           acquireSlots (i + 1, acquired)
-                        else if trySetLkShm (shmFd, IO.F_RDLCK, Position.fromInt (shmLockBase + i), Position.fromInt 1) then
-                          acquireSlots (i + 1, i :: acquired)
                         else
-                          (List.app (fn j =>
-                             ignore (trySetLkShm (shmFd, IO.F_UNLCK, Position.fromInt (shmLockBase + j), Position.fromInt 1)))
-                             acquired;
-                           NONE)
+                          let
+                            val ok =
+                              trySetLkShm (shmFd, IO.F_RDLCK, Position.fromInt (shmLockBase + i), Position.fromInt 1)
+                              handle ex => (rollbackSlots acquired; raise ex)
+                          in
+                            if ok then acquireSlots (i + 1, i :: acquired)
+                            else (rollbackSlots acquired; NONE)
+                          end
                     in
                       case acquireSlots (offset, []) of
                         NONE => false
@@ -881,8 +913,8 @@ struct
     else
       let
         val info = #inode f
-        val () = if !(#hasShm f) then shmUnmap (fl, false) else ()
-        val () = unlock (fl, LockNone)
+        val () = if !(#hasShm f) then (shmUnmap (fl, false) handle VfsError _ => ()) else ()
+        val () = (unlock (fl, LockNone) handle VfsError _ => ())
         val () = #closed f := true
         val remRefs = !(#nRef info) - 1
         val () = #nRef info := remRefs
@@ -958,12 +990,20 @@ struct
               fun readAll (rem, acc) =
                 if rem <= 0 then Word8Vector.concat (List.rev acc)
                 else
-                  let val v = IO.readVec (fd, rem)
+                  let
+                    val vOpt =
+                      (SOME (IO.readVec (fd, rem)))
+                      handle OS.SysErr (_, SOME e) =>
+                        if e = PE.intr then NONE
+                        else raise OS.SysErr ("urandom", SOME e)
                   in
-                    if Word8Vector.length v = 0 then
-                      Word8Vector.concat (List.rev acc)
-                    else
-                      readAll (rem - Word8Vector.length v, v :: acc)
+                    case vOpt of
+                      NONE => readAll (rem, acc)
+                    | SOME v =>
+                        if Word8Vector.length v = 0 then
+                          Word8Vector.concat (List.rev acc)
+                        else
+                          readAll (rem - Word8Vector.length v, v :: acc)
                   end
               val res =
                 (SOME (readAll (n, [])))

@@ -88,19 +88,36 @@ struct
   val zero = IntInf.fromInt 0
   fun pow2 k = IntInf.pow (IntInf.fromInt 2, k)
   val two8 = IntInf.fromInt 256
+  val two15 = pow2 15
   val two16 = IntInf.fromInt 65536
+  val two31 = pow2 31
   val two32 = pow2 32
+  val two63 = pow2 63
   val two64 = pow2 64
   val minS8 = IntInf.fromInt ~128
   val maxS8 = IntInf.fromInt 127
-  val minS32 = IntInf.~ (pow2 31)
-  val maxS32 = IntInf.- (pow2 31, IntInf.fromInt 1)
-  (* the numbers every host's int holds: [-2^30, 2^30) *)
-  val minSmall = IntInf.~ (pow2 30)
-  val limSmall = pow2 30
+  val minS16 = IntInf.~ two15
+  val minS32 = IntInf.~ two31
+  val maxS32 = IntInf.- (two31, IntInf.fromInt 1)
+  val minS64 = IntInf.~ two63
 
   fun fitsS8 n = IntInf.>= (n, minS8) andalso IntInf.<= (n, maxS8)
   fun fitsS32 n = IntInf.>= (n, minS32) andalso IntInf.<= (n, maxS32)
+  fun fitsU8 n = IntInf.>= (n, zero) andalso IntInf.< (n, two8)
+  fun fits64 n = IntInf.>= (n, minS64) andalso IntInf.< (n, two64)
+  fun fitsImm (size, n) =
+    case size of
+      B => IntInf.>= (n, minS8) andalso IntInf.< (n, two8)
+    | W => IntInf.>= (n, minS16) andalso IntInf.< (n, two16)
+    | L => IntInf.>= (n, minS32) andalso IntInf.< (n, two32)
+    | Q => fitsS32 n
+  fun checkS8 (what, n) = if fitsS8 n then () else bad (what ^ " out of signed 8-bit range")
+  fun checkU8 (what, n) = if fitsU8 n then () else bad (what ^ " out of unsigned 8-bit range")
+  fun checkU8Int (what, n) = if n >= 0 andalso n <= 255 then () else bad (what ^ " out of unsigned 8-bit range")
+  fun checkS32 (what, n) = if fitsS32 n then () else bad (what ^ " out of signed 32-bit range")
+  fun check64 (what, n) = if fits64 n then () else bad (what ^ " out of 64-bit range")
+  fun checkImm (size, n) = if fitsImm (size, n) then () else bad "immediate out of range"
+  fun checkReg r = if r >= 0 andalso r <= 15 then () else bad "register out of range"
   fun isZero n = n = zero
   fun imm n = Int (IntInf.fromInt n)
 
@@ -182,36 +199,67 @@ struct
      instruction: a number, or zeros and a fixup put in front of !fx. A
      PC-relative field holds S + A - P, so its addend counts back from the
      end of the instruction to the field. *)
+  fun checkVal (v, bytes, kind) =
+    case v of
+      Int n =>
+        if bytes = 1 then checkS8 ("displacement", n)
+        else if bytes = 4 then checkS32 ("displacement", n)
+        else ()
+    | Sym {md, ...} =>
+        (case md of
+           Plain => ()
+         | AtPlt =>
+             if bytes = 4 andalso (kind = PC32 orelse kind = PLT32) then ()
+             else bad "@PLT requires a 32-bit PC-relative field"
+         | AtTpOff =>
+             if bytes = 4 andalso not (pcRelative kind) then ()
+             else bad "@tpoff requires a 32-bit non-PC-relative field"
+         | AtGotTpOff =>
+             if bytes = 4 andalso kind = PC32 then ()
+             else bad "@gottpoff requires a RIP-relative field"
+         | AtGotPcRel =>
+             (case kind of
+                GOTPCREL => ()
+              | GOTPCRELX => ()
+              | REX_GOTPCRELX => ()
+              | _ => bad "@GOTPCREL requires a RIP-relative field"))
+    | Lab _ => ()
+
   fun fixup (a, p, fx, kind, referent, add, bytes, tl) =
     (fx := {offset = p, kind = kind, referent = referent,
             addend = if pcRelative kind then IntInf.- (add, IntInf.fromInt (bytes + tl)) else add} :: !fx;
      zeros (a, p, bytes))
   fun field (a, p, fx, v, bytes, kind, tl) =
-    case v of
-      Int n => putNum (a, p, n, bytes)
-    | Sym {sym, add, md} =>
-        let
-          val kind = case md of
-                       Plain => kind
-                     | AtPlt => PLT32
-                     | AtTpOff => TPOFF32
-                     | AtGotTpOff => GOTTPOFF
-                     | AtGotPcRel => kind
-        in fixup (a, p, fx, kind, ToSymbol sym, add, bytes, tl) end
-    | Lab {label, add} => fixup (a, p, fx, kind, ToLabel label, add, bytes, tl)
+    (checkVal (v, bytes, kind);
+     case v of
+       Int n => putNum (a, p, n, bytes)
+     | Sym {sym, add, md} =>
+         let
+           val kind = case md of
+                        Plain => kind
+                      | AtPlt => PLT32
+                      | AtTpOff => TPOFF32
+                      | AtGotTpOff => GOTTPOFF
+                      | AtGotPcRel => kind
+         in fixup (a, p, fx, kind, ToSymbol sym, add, bytes, tl) end
+     | Lab {label, add} => fixup (a, p, fx, kind, ToLabel label, add, bytes, tl))
 
   fun immKind (size, bytes) =
     case bytes of 1 => ABS8 | 2 => ABS16 | _ => (case size of Q => ABS32S | _ => ABS32)
+  fun izBytes size = case size of B => 1 | W => 2 | _ => 4
+  fun checkImmVal (size, v) =
+    case v of
+      Int k => checkImm (size, k)
+    | Sym _ => let val z = izBytes size in checkVal (v, z, immKind (size, z)) end
+    | Lab _ => ()
   (* an immediate: the instruction's last field *)
   fun immField (a, p, fx, size, v, bytes) =
     case v of
       Int n => if bytes = 4 then putNum4 (a, p, n) else putNum (a, p, n, bytes)
     | _ => field (a, p, fx, v, bytes, immKind (size, bytes), 0)
-  fun izBytes size = case size of B => 1 | W => 2 | _ => 4
 
   (* An immediate as the operation sees it: GNU as takes $65535 for a 16-bit
      operand as -1, and so encodes it in one byte. *)
-  val two15 = pow2 15 val two31 = pow2 31
   fun signExt (k, m, h) =
     let val r = IntInf.mod (k, m) in if IntInf.>= (r, h) then IntInf.- (r, m) else r end
   fun normal (size, k) =
@@ -276,6 +324,7 @@ struct
      register r/m (xb: a byte register): *)
   fun emitReg (a, p, pfx, w, opc, reg, rb, x, xb) =
     let
+      val () = (checkReg reg; checkReg x)
       val rex = w + (reg div 8) * 4 + x div 8
       val p = if pfx = 0 then p else put (a, p, pfx)
       val p = if rex = 0 then (if lowByte (rb, reg) orelse lowByte (xb, x) then put (a, p, 0x40) else p)
@@ -289,6 +338,7 @@ struct
     case m of
       Base {base = SOME base, index = NONE, disp = Int n} =>
         let
+          val () = (checkReg reg; checkReg base)
           val rex = w + (reg div 8) * 4 + base div 8
           val p = if pfx = 0 then p else put (a, p, pfx)
           val p = if rex = 0 then (if lowByte (rb, reg) then put (a, p, 0x40) else p) else put (a, p, 0x40 + rex)
@@ -299,49 +349,65 @@ struct
           if b = 4 then
             if isZero n then put (a, put (a, p, rf + 4), 0x24)
             else if fitsS8 n then put (a, put (a, put (a, p, 0x44 + rf), 0x24), IntInf.toInt n)
-            else putNum4 (a, put (a, put (a, p, 0x84 + rf), 0x24), n)
+            else (checkS32 ("displacement", n); putNum4 (a, put (a, put (a, p, 0x84 + rf), 0x24), n))
           else if isZero n andalso b <> 5 then put (a, p, rf + b)
           else if fitsS8 n then put (a, put (a, p, 0x40 + rf + b), IntInf.toInt n)
-          else putNum4 (a, put (a, p, 0x80 + rf + b), n)
+          else (checkS32 ("displacement", n); putNum4 (a, put (a, p, 0x80 + rf + b), n))
         end
     | Base {base = SOME base, index = SOME (i, s), disp = Int n} =>
         let
+          val () = (checkReg reg; checkReg base; checkReg i; if i = 4 then bad "%rsp as an index" else ())
+          val b = base mod 8
+          val sib = scaleBits s * 64 + (i mod 8) * 8 + b
           val rex = w + (reg div 8) * 4 + (i div 8) * 2 + base div 8
           val p = if pfx = 0 then p else put (a, p, pfx)
           val p = if rex = 0 then (if lowByte (rb, reg) then put (a, p, 0x40) else p) else put (a, p, 0x40 + rex)
           val p = if opc < 0x100 then put (a, p, opc) else opcode (a, p, opc)
           val rf = (reg mod 8) * 8
-          val b = base mod 8
-          val sib = scaleBits s * 64 + (i mod 8) * 8 + b
         in
-          if i = 4 then bad "%rsp as an index"
-          else if isZero n andalso b <> 5 then put (a, put (a, p, rf + 4), sib)
+          if isZero n andalso b <> 5 then put (a, put (a, p, rf + 4), sib)
           else if fitsS8 n then put (a, put (a, put (a, p, 0x44 + rf), sib), IntInf.toInt n)
-          else putNum4 (a, put (a, put (a, p, 0x84 + rf), sib), n)
+          else (checkS32 ("displacement", n); putNum4 (a, put (a, put (a, p, 0x84 + rf), sib), n))
         end
     | _ =>
         let
+          val () = checkReg reg
           val rex = w + (reg div 8) * 4
                     + (case m of
                          Base {base, index, ...} =>
-                           (case index of SOME (i, _) => (i div 8) * 2 | NONE => 0)
-                           + (case base of SOME x => x div 8 | NONE => 0)
+                           (case index of
+                              SOME (i, s) =>
+                                (checkReg i;
+                                 if i = 4 then bad "%rsp as an index" else ();
+                                 ignore (scaleBits s);
+                                 (i div 8) * 2)
+                            | NONE => 0)
+                           + (case base of SOME x => (checkReg x; x div 8) | NONE => 0)
                        | Rip _ => 0)
           val needRex = lowByte (rb, reg)
           val p = prefixes (a, p, pfx, rex, needRex)
         in memTail (a, opcode (a, p, opc), fx, (reg mod 8) * 8, m, gotx, rex > 0 orelse needRex, tl) end
 
-  (* either *)
-  fun emitRM (a, p, fx, pfx, w, opc, reg, rb, rm, xb, gotx, tl) =
+  (* a general-purpose register or memory r/m *)
+  fun emitGPRM (a, p, fx, pfx, w, opc, reg, rb, rm, xb, gotx, tl) =
     case rm of
       R x => emitReg (a, p, pfx, w, opc, reg, rb, x, xb)
     | M m => emitMem (a, p, fx, pfx, w, opc, reg, rb, m, gotx, tl)
-    | X x => emitReg (a, p, pfx, w, opc, reg, rb, x, xb)
+    | X _ => bad "an xmm register where a general register or memory is wanted"
+    | I _ => bad "an immediate where a register or memory is wanted"
+
+  (* an xmm register or memory r/m *)
+  fun emitXmmRM (a, p, fx, pfx, w, opc, reg, rm, tl) =
+    case rm of
+      X x => emitReg (a, p, pfx, w, opc, reg, false, x, false)
+    | M m => emitMem (a, p, fx, pfx, w, opc, reg, false, m, false, tl)
+    | R _ => bad "a general register where an xmm register or memory is wanted"
     | I _ => bad "an immediate where a register or memory is wanted"
 
   (* An opcode with the register in its low three bits (push, pop, mov imm). *)
   fun emitO (a, p, pfx, w, opc, reg, isByte) =
-    put (a, prefixes (a, p, pfx, w + reg div 8, lowByte (isByte, reg)), opc + reg mod 8)
+    (checkReg reg;
+     put (a, prefixes (a, p, pfx, w + reg div 8, lowByte (isByte, reg)), opc + reg mod 8))
 
   fun sizePfx size = case size of W => 0x66 | _ => 0
   fun wOf size = case size of Q => 8 | _ => 0
@@ -350,13 +416,14 @@ struct
   fun isAcc opd = case opd of R 0 => true | _ => false
 
   (* A general form: opcode with the size's prefix and REX.W; reg and rm
-     (regIsReg: reg is a register, not an opcode's extension). *)
+     (regIsReg: reg is a register, not an opcode's extension). GOT relaxation
+     (gotx) applies only to 32- and 64-bit operations. *)
   fun gen (a, p, fx, size, opc, reg, regIsReg, rm, gotx, tl) =
     case size of
-      Q => emitRM (a, p, fx, 0, 8, opc, reg, false, rm, false, gotx, tl)
-    | L => emitRM (a, p, fx, 0, 0, opc, reg, false, rm, false, gotx, tl)
-    | B => emitRM (a, p, fx, 0, 0, opc, reg, regIsReg, rm, true, gotx, tl)
-    | W => emitRM (a, p, fx, 0x66, 0, opc, reg, false, rm, false, gotx, tl)
+      Q => emitGPRM (a, p, fx, 0, 8, opc, reg, false, rm, false, gotx, tl)
+    | L => emitGPRM (a, p, fx, 0, 0, opc, reg, false, rm, false, gotx, tl)
+    | B => emitGPRM (a, p, fx, 0, 0, opc, reg, regIsReg, rm, true, false, tl)
+    | W => emitGPRM (a, p, fx, 0x66, 0, opc, reg, false, rm, false, false, tl)
 
   (* an accumulator form: prefix, REX.W, the opcode alone *)
   fun acc (a, p, size, opc) =
@@ -379,14 +446,19 @@ struct
     | CVTSS2SD => (0xF3, 0x5A) | CVTSD2SS => (0xF2, 0x5A) | MOVAPD => (0x66, 0x28) | MOVAPS => (0, 0x28)
     | UNPCKLPD => (0x66, 0x14)
 
-  (* an SSE form: prefix, REX, 0F and the rest of the opcode *)
-  fun sseRM (a, p, fx, pfx, w, opc, reg, rm, tl) =
-    emitRM (a, p, fx, pfx, w, (if opc >= 0x100 then 0x0F0000 else 0x0F00) + opc, reg, false, rm, false, false, tl)
+  (* an SSE form with an xmm or memory r/m: prefix, REX, 0F and the rest of the opcode *)
+  fun sseXmmRM (a, p, fx, pfx, w, opc, reg, rm, tl) =
+    emitXmmRM (a, p, fx, pfx, w, (if opc >= 0x100 then 0x0F0000 else 0x0F00) + opc, reg, rm, tl)
+
+  (* an SSE form with a general register or memory r/m *)
+  fun sseGPRM (a, p, fx, pfx, w, opc, reg, rm, tl) =
+    emitGPRM (a, p, fx, pfx, w, (if opc >= 0x100 then 0x0F0000 else 0x0F00) + opc, reg, false, rm, false, false, tl)
 
   fun encodeInto (a, p, fx, ins) : int =
     case ins of
       Alu (al, size, I v, dst) =>
         let
+          val () = checkImmVal (size, v)
           val n = aluIndex al
           val short = case v of
                         Int k => (case size of Q => fitsS8 k | B => false | _ => fitsS8 (normal (size, k)))
@@ -414,45 +486,64 @@ struct
              (case v of
                 Int k =>
                   if fitsS32 k then immField (a, gen (a, p, fx, Q, 0xC7, 0, false, dst, false, 4), fx, Q, v, 4)
-                  else putNum (a, emitO (a, p, 0, 8, 0xB8, d, false), k, 8)
-              | _ => immField (a, gen (a, p, fx, Q, 0xC7, 0, false, dst, false, 4), fx, Q, v, 4))
+                  else (check64 ("immediate", k); putNum (a, emitO (a, p, 0, 8, 0xB8, d, false), k, 8))
+              | _ =>
+                  (checkImmVal (Q, v);
+                   immField (a, gen (a, p, fx, Q, 0xC7, 0, false, dst, false, 4), fx, Q, v, 4)))
          | _ =>
-             immField (a, emitO (a, p, sizePfx size, 0, if isB size then 0xB0 else 0xB8, d, isB size), fx, size, v,
-                       izBytes size))
+             (checkImmVal (size, v);
+              immField (a, emitO (a, p, sizePfx size, 0, if isB size then 0xB0 else 0xB8, d, isB size), fx, size, v,
+                        izBytes size)))
     | Mov (size, I v, dst as M _) =>
-        let val z = izBytes size
+        let
+          val () = checkImmVal (size, v)
+          val z = izBytes size
         in immField (a, gen (a, p, fx, size, if isB size then 0xC6 else 0xC7, 0, false, dst, false, z), fx, size, v, z) end
     | Mov _ => bad "mov operands"
 
-    | MovAbs (k, d) => putBig (a, emitO (a, p, 0, 8, 0xB8, d, false), IntInf.mod (k, two64), 8)
+    | MovAbs (k, d) => (check64 ("immediate", k); putBig (a, emitO (a, p, 0, 8, 0xB8, d, false), IntInf.mod (k, two64), 8))
 
     | Movzx (from, to, src, d) =>
-        let val opc = case from of B => 0x0FB6 | W => 0x0FB7 | _ => bad "movzx from"
-        in emitRM (a, p, fx, sizePfx to, wOf to, opc, d, false, src, isB from, false, 0) end
+        let
+          val opc =
+            case (from, to) of
+              (B, W) => 0x0FB6 | (B, L) => 0x0FB6 | (B, Q) => 0x0FB6
+            | (W, L) => 0x0FB7 | (W, Q) => 0x0FB7
+            | _ => bad "movzx sizes"
+        in emitGPRM (a, p, fx, sizePfx to, wOf to, opc, d, false, src, isB from, false, 0) end
     | Movsx (from, to, src, d) =>
-        (case from of
-           B => emitRM (a, p, fx, sizePfx to, wOf to, 0x0FBE, d, false, src, true, false, 0)
-         | W => emitRM (a, p, fx, sizePfx to, wOf to, 0x0FBF, d, false, src, false, false, 0)
-         | L => emitRM (a, p, fx, 0, 8, 0x63, d, false, src, false, false, 0)
-         | Q => bad "movsx from q")
+        (case (from, to) of
+           (B, W) => emitGPRM (a, p, fx, 0x66, 0, 0x0FBE, d, false, src, true, false, 0)
+         | (B, L) => emitGPRM (a, p, fx, 0, 0, 0x0FBE, d, false, src, true, false, 0)
+         | (B, Q) => emitGPRM (a, p, fx, 0, 8, 0x0FBE, d, false, src, true, false, 0)
+         | (W, L) => emitGPRM (a, p, fx, 0, 0, 0x0FBF, d, false, src, false, false, 0)
+         | (W, Q) => emitGPRM (a, p, fx, 0, 8, 0x0FBF, d, false, src, false, false, 0)
+         | (L, Q) => emitGPRM (a, p, fx, 0, 8, 0x63, d, false, src, false, false, 0)
+         | _ => bad "movsx sizes")
+    | Lea (B, _, _) => bad "lea byte"
     | Lea (size, m, d) => emitMem (a, p, fx, sizePfx size, wOf size, 0x8D, d, false, m, false, 0)
 
     | Test (size, I v, dst) =>
-        let val z = izBytes size
+        let
+          val () = checkImmVal (size, v)
+          val z = izBytes size
         in
           if isAcc dst then immField (a, acc (a, p, size, if isB size then 0xA8 else 0xA9), fx, size, v, z)
           else immField (a, gen (a, p, fx, size, if isB size then 0xF6 else 0xF7, 0, false, dst, false, z), fx, size, v, z)
         end
-    | Test (size, R s, dst) => gen (a, p, fx, size, if isB size then 0x84 else 0x85, s, true, dst, false, 0)
+    | Test (size, R s, dst) => gen (a, p, fx, size, if isB size then 0x84 else 0x85, s, true, dst, true, 0)
     | Test (size, src as M _, R d) => gen (a, p, fx, size, if isB size then 0x84 else 0x85, d, true, src, true, 0)
     | Test _ => bad "test operands"
 
     | Inc (size, dst) => gen (a, p, fx, size, if isB size then 0xFE else 0xFF, 0, false, dst, false, 0)
     | Dec (size, dst) => gen (a, p, fx, size, if isB size then 0xFE else 0xFF, 1, false, dst, false, 0)
     | Un (u, size, dst) => gen (a, p, fx, size, if isB size then 0xF6 else 0xF7, unIndex u, false, dst, false, 0)
+    | Imul2 (B, _, _) => bad "imul byte"
     | Imul2 (size, src, d) => gen (a, p, fx, size, 0x0FAF, d, false, src, false, 0)
+    | Imul3 (B, _, _, _) => bad "imul byte"
     | Imul3 (size, v, src, d) =>
         let
+          val () = checkImmVal (size, v)
           val short = case v of Int k => fitsS8 (normal (size, k)) | _ => false
           val z = if short then 1 else izBytes size
         in immField (a, gen (a, p, fx, size, if short then 0x6B else 0x69, d, false, src, false, z), fx, size, v, z) end
@@ -463,13 +554,18 @@ struct
             One => gen (a, p, fx, size, if isB size then 0xD0 else 0xD1, n, false, dst, false, 0)
           | Count 1 => gen (a, p, fx, size, if isB size then 0xD0 else 0xD1, n, false, dst, false, 0)
           | CL => gen (a, p, fx, size, if isB size then 0xD2 else 0xD3, n, false, dst, false, 0)
-          | Count k => put (a, gen (a, p, fx, size, if isB size then 0xC0 else 0xC1, n, false, dst, false, 1), k)
+          | Count k =>
+              (checkU8Int ("shift count", k);
+               put (a, gen (a, p, fx, size, if isB size then 0xC0 else 0xC1, n, false, dst, false, 1), k))
         end
+    | Bit (_, B, _, _) => bad "bit op byte"
     | Bit (bo, size, R s, dst) =>
         let val opc = case bo of BT => 0x0FA3 | BTS => 0x0FAB | BTR => 0x0FB3 | BTC => 0x0FBB
         in gen (a, p, fx, size, opc, s, false, dst, false, 0) end
     | Bit (bo, size, I (Int k), dst) =>
-        let val ext = case bo of BT => 4 | BTS => 5 | BTR => 6 | BTC => 7
+        let
+          val () = checkU8 ("bit index", k)
+          val ext = case bo of BT => 4 | BTS => 5 | BTR => 6 | BTC => 7
         in putNum (a, gen (a, p, fx, size, 0x0FBA, ext, false, dst, false, 1), k, 1) end
     | Bit _ => bad "bit operands"
     | Xchg (Q, R 0, R 0) => put (a, p, 0x90)
@@ -483,7 +579,8 @@ struct
 
     | Push (R r) => emitO (a, p, 0, 0, 0x50, r, false)
     | Push (I v) =>
-        (case v of
+        (checkImmVal (Q, v);
+         case v of
            Int k => if fitsS8 k then putNum (a, put (a, p, 0x6A), k, 1) else immField (a, put (a, p, 0x68), fx, Q, v, 4)
          | _ => immField (a, put (a, p, 0x68), fx, Q, v, 4))
     | Push (M m) => emitMem (a, p, fx, 0, 0, 0xFF, 6, false, m, false, 0)
@@ -494,14 +591,15 @@ struct
 
     | Call (Near v) => field (a, put (a, p, 0xE8), fx, v, 4, PLT32, 0)
     | Call (Short _) => bad "call has no short form"
-    | Call (Ind opd) => emitRM (a, p, fx, 0, 0, 0xFF, 2, false, opd, false, true, 0)
+    | Call (Ind opd) => emitGPRM (a, p, fx, 0, 0, 0xFF, 2, false, opd, false, true, 0)
     | Jmp (Near v) => field (a, put (a, p, 0xE9), fx, v, 4, PLT32, 0)
     | Jmp (Short v) => field (a, put (a, p, 0xEB), fx, v, 1, PC8, 0)
-    | Jmp (Ind opd) => emitRM (a, p, fx, 0, 0, 0xFF, 4, false, opd, false, true, 0)
+    | Jmp (Ind opd) => emitGPRM (a, p, fx, 0, 0, 0xFF, 4, false, opd, false, true, 0)
     | Jcc (c, Near v) => field (a, put (a, put (a, p, 0x0F), 0x80 + condCode c), fx, v, 4, PLT32, 0)
     | Jcc (c, Short v) => field (a, put (a, p, 0x70 + condCode c), fx, v, 1, PC8, 0)
     | Jcc (_, Ind _) => bad "jcc is not indirect"
-    | Setcc (c, dst) => emitRM (a, p, fx, 0, 0, 0x0F90 + condCode c, 0, false, dst, true, false, 0)
+    | Setcc (c, dst) => emitGPRM (a, p, fx, 0, 0, 0x0F90 + condCode c, 0, false, dst, true, false, 0)
+    | Cmov (_, B, _, _) => bad "cmov byte"
     | Cmov (c, size, src, d) => gen (a, p, fx, size, 0x0F40 + condCode c, d, false, src, false, 0)
     | Ret => put (a, p, 0xC3)
     | Ud2 => put (a, put (a, p, 0x0F), 0x0B)
@@ -514,26 +612,36 @@ struct
     | Cltq => put (a, put (a, p, 0x48), 0x98)
     | Cwtl => put (a, p, 0x98)
 
-    | Sse (s, src, d) => let val (pfx, opc) = sseOp s in sseRM (a, p, fx, pfx, 0, opc, d, src, 0) end
-    | MovSd (X s, dst as M _) => sseRM (a, p, fx, 0xF2, 0, 0x11, s, dst, 0)
-    | MovSd (src, X d) => sseRM (a, p, fx, 0xF2, 0, 0x10, d, src, 0)
+    | Sse (s, src, d) => let val (pfx, opc) = sseOp s in sseXmmRM (a, p, fx, pfx, 0, opc, d, src, 0) end
+    | MovSd (X s, dst as M _) => sseXmmRM (a, p, fx, 0xF2, 0, 0x11, s, dst, 0)
+    | MovSd (src, X d) => sseXmmRM (a, p, fx, 0xF2, 0, 0x10, d, src, 0)
     | MovSd _ => bad "movsd operands"
-    | MovSs (X s, dst as M _) => sseRM (a, p, fx, 0xF3, 0, 0x11, s, dst, 0)
-    | MovSs (src, X d) => sseRM (a, p, fx, 0xF3, 0, 0x10, d, src, 0)
+    | MovSs (X s, dst as M _) => sseXmmRM (a, p, fx, 0xF3, 0, 0x11, s, dst, 0)
+    | MovSs (src, X d) => sseXmmRM (a, p, fx, 0xF3, 0, 0x10, d, src, 0)
     | MovSs _ => bad "movss operands"
-    | MovQ (src as R _, X x) => sseRM (a, p, fx, 0x66, 8, 0x6E, x, src, 0)
-    | MovQ (X x, dst as R _) => sseRM (a, p, fx, 0x66, 8, 0x7E, x, dst, 0)
-    | MovQ (X s, dst as M _) => sseRM (a, p, fx, 0x66, 0, 0xD6, s, dst, 0)
-    | MovQ (src, X d) => sseRM (a, p, fx, 0xF3, 0, 0x7E, d, src, 0)
+    | MovQ (src as R _, X x) => sseGPRM (a, p, fx, 0x66, 8, 0x6E, x, src, 0)
+    | MovQ (X x, dst as R _) => sseGPRM (a, p, fx, 0x66, 8, 0x7E, x, dst, 0)
+    | MovQ (X s, dst as M _) => sseXmmRM (a, p, fx, 0x66, 0, 0xD6, s, dst, 0)
+    | MovQ (src, X d) => sseXmmRM (a, p, fx, 0xF3, 0, 0x7E, d, src, 0)
     | MovQ _ => bad "movq operands"
-    | MovD (X x, dst) => sseRM (a, p, fx, 0x66, 0, 0x7E, x, dst, 0)
-    | MovD (src, X x) => sseRM (a, p, fx, 0x66, 0, 0x6E, x, src, 0)
+    | MovD (X x, dst) => sseGPRM (a, p, fx, 0x66, 0, 0x7E, x, dst, 0)
+    | MovD (src, X x) => sseGPRM (a, p, fx, 0x66, 0, 0x6E, x, src, 0)
     | MovD _ => bad "movd operands"
-    | Cvtsi2sd (size, src, d) => sseRM (a, p, fx, 0xF2, wOf size, 0x2A, d, src, 0)
-    | Cvtsi2ss (size, src, d) => sseRM (a, p, fx, 0xF3, wOf size, 0x2A, d, src, 0)
-    | Cvttsd2si (size, src, d) => sseRM (a, p, fx, 0xF2, wOf size, 0x2C, d, src, 0)
-    | Cvtsd2si (size, src, d) => sseRM (a, p, fx, 0xF2, wOf size, 0x2D, d, src, 0)
-    | Roundsd (mode, src, d) => put (a, sseRM (a, p, fx, 0x66, 0, 0x3A0B, d, src, 1), mode)
+    | Cvtsi2sd (size, src, d) =>
+        (case size of L => () | Q => () | _ => bad "cvtsi2sd size";
+         sseGPRM (a, p, fx, 0xF2, wOf size, 0x2A, d, src, 0))
+    | Cvtsi2ss (size, src, d) =>
+        (case size of L => () | Q => () | _ => bad "cvtsi2ss size";
+         sseGPRM (a, p, fx, 0xF3, wOf size, 0x2A, d, src, 0))
+    | Cvttsd2si (size, src, d) =>
+        (case size of L => () | Q => () | _ => bad "cvttsd2si size";
+         sseXmmRM (a, p, fx, 0xF2, wOf size, 0x2C, d, src, 0))
+    | Cvtsd2si (size, src, d) =>
+        (case size of L => () | Q => () | _ => bad "cvtsd2si size";
+         sseXmmRM (a, p, fx, 0xF2, wOf size, 0x2D, d, src, 0))
+    | Roundsd (mode, src, d) =>
+        (checkU8Int ("rounding mode", mode);
+         put (a, sseXmmRM (a, p, fx, 0x66, 0, 0x3A0B, d, src, 1), mode))
 
   fun encode (b, ins) =
     let
@@ -561,6 +669,7 @@ struct
 
   fun suffix size = case size of B => "b" | W => "w" | L => "l" | Q => "q"
   fun num n = if IntInf.< (n, zero) then "-" ^ IntInf.toString (IntInf.~ n) else IntInf.toString n
+  fun intText n = num (IntInf.fromInt n)
   fun addText add =
     if IntInf.> (add, zero) then "+" ^ IntInf.toString add
     else if IntInf.< (add, zero) then "-" ^ IntInf.toString (IntInf.~ add)
@@ -568,8 +677,22 @@ struct
 
   fun plainSym s =
     CharVector.all (fn c => Char.isAlphaNum c orelse c = #"_" orelse c = #"." orelse c = #"$") s
-    andalso s <> "" andalso not (Char.isDigit (String.sub (s, 0)))
-  fun symText s = if plainSym s then s else "\"" ^ s ^ "\""
+    andalso s <> "" andalso not (Char.isDigit (String.sub (s, 0))) andalso String.sub (s, 0) <> #"$"
+  fun escapeChar c =
+    case c of
+      #"\\" => "\\\\"
+    | #"\"" => "\\\""
+    | #"\n" => "\\n"
+    | #"\r" => "\\r"
+    | #"\t" => "\\t"
+    | _ =>
+        let val k = Char.ord c
+        in
+          if k >= 32 andalso k < 127 then String.str c
+          else
+            "\\" ^ Int.toString (k div 64) ^ Int.toString ((k div 8) mod 8) ^ Int.toString (k mod 8)
+        end
+  fun symText s = if plainSym s then s else "\"" ^ String.translate escapeChar s ^ "\""
 
   fun valueText v =
     case v of
@@ -578,7 +701,7 @@ struct
         symText sym ^ addText add
         ^ (case md of Plain => "" | AtPlt => "@PLT" | AtGotPcRel => "@GOTPCREL" | AtTpOff => "@tpoff"
                     | AtGotTpOff => "@gottpoff")
-    | Lab {label, add} => ".L" ^ Int.toString label ^ addText add
+    | Lab {label, add} => ".L" ^ intText label ^ addText add
 
   fun memText m =
     case m of
@@ -595,13 +718,13 @@ struct
           | (SOME r, NONE) => d ^ "(" ^ regName (Q, r) ^ ")"
           | (bo, SOME (i, s)) =>
               d ^ "(" ^ (case bo of SOME r => regName (Q, r) | NONE => "") ^ "," ^ regName (Q, i) ^ ","
-              ^ Int.toString s ^ ")"
+              ^ intText s ^ ")"
         end
 
   fun opText size opd =
     case opd of
       R r => regName (size, r)
-    | X x => "%xmm" ^ Int.toString x
+    | X x => "%xmm" ^ intText x
     | I v => "$" ^ valueText v
     | M m => memText m
 
@@ -622,7 +745,7 @@ struct
     | MOVAPD => "movapd" | MOVAPS => "movaps" | UNPCKLPD => "unpcklpd"
 
   fun two (m, a, b) = m ^ " " ^ a ^ ", " ^ b
-  fun xmm x = "%xmm" ^ Int.toString x
+  fun xmm x = "%xmm" ^ intText x
 
   fun targetText (t, len) =
     case t of
@@ -650,7 +773,7 @@ struct
         (case c of
            One => shiftName h ^ suffix s ^ " " ^ opText s x
          | CL => two (shiftName h ^ suffix s, "%cl", opText s x)
-         | Count k => two (shiftName h ^ suffix s, "$" ^ Int.toString k, opText s x))
+         | Count k => two (shiftName h ^ suffix s, "$" ^ intText k, opText s x))
     | Bit (bo, s, x, y) => two (bitName bo ^ suffix s, opText s x, opText s y)
     | Xchg (s, x, y) => two ("xchg" ^ suffix s, opText s x, opText s y)
     | Push x => "pushq " ^ opText Q x
@@ -671,5 +794,5 @@ struct
     | Cvtsi2ss (s, x, d) => two ("cvtsi2ss" ^ suffix s, opText s x, xmm d)
     | Cvttsd2si (s, x, r) => two ("cvttsd2si", opText Q x, regName (s, r))
     | Cvtsd2si (s, x, r) => two ("cvtsd2si", opText Q x, regName (s, r))
-    | Roundsd (k, x, d) => "roundsd $" ^ Int.toString k ^ ", " ^ opText Q x ^ ", " ^ xmm d
+    | Roundsd (k, x, d) => "roundsd $" ^ intText k ^ ", " ^ opText Q x ^ ", " ^ xmm d
 end

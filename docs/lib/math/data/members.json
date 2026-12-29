@@ -1,7 +1,7 @@
 {
  "signatures": {
   "MATH_DATA": {
-   "doc": "Bounded pure-SML loader for optional external mathematical data packages\n(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`),\nsupporting plain-text and bounded `.gz` files with zero hardcoded host paths.\n\nMoved out of `lib/math/algebra` into `lib/math/data` so all core `lib/math/*`\nlibraries remain free of `lib/io` and `lib/compress` dependencies.\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,\n`galdata`, `galpol`, `nflistdata`, `nftables`.\n\n",
+   "doc": "Bounded pure-SML loader for optional external PARI/GP math data packages.\n\nSupports `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, and\n`nftables` in plain-text and pre-allocation bounded `.gz` formats with zero\nhardcoded host paths. Moved out of `lib/math/algebra` into `lib/math/data` so\nall core `lib/math/*` libraries remain free of `lib/io` and `lib/compress`\ndependencies.\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,\n`galdata`, `galpol`, `nflistdata`, `nftables`.\n\n",
    "page": "sig/MATH_DATA.md",
    "members": [
     {
@@ -84,7 +84,7 @@
    ]
   },
   "MATH_TABLES": {
-   "doc": "Consolidated pure-lookup hooks for optional external PARI/GP mathematical\ndata packages (`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`,\n`nftables`), bridging `MathData` (`lib/math/data`) to pure\n`lib/math/{poly,nf,curve}`.\n\n**Equivalents** PARI/GP `datadir`, `seadata`, `elldata`, `galdata`, `galpol`,\n`nflistdata`, `nftables`.\n\n",
+   "doc": "Consolidated pure-lookup hooks for external PARI/GP math data packages.\n\nBridges `MathData` (`lib/math/data`) to pure `lib/math/{poly,nf,curve}` for\n`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, and `nftables`.\n\n**Equivalents** PARI/GP `datadir`, `seadata`, `elldata`, `galdata`, `galpol`,\n`nflistdata`, `nftables`.\n\n",
    "page": "sig/MATH_TABLES.md",
    "members": [
     {

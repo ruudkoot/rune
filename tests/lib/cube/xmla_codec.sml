@@ -603,10 +603,217 @@ struct
         fn () => CubeXmla.parseSoapRequestWith tightDepth soapExec)
     end
 
+  (* ---- 3. Audit Regressions: XMLA DoS, XXE, Strict XSD, Role Preservation, Unicode ---- *)
+  fun testAuditXmlaSecurityRegressions () =
+    let
+      val mdNs = XmlBuild.ns {prefix = NONE, uri = "urn:schemas-microsoft-com:xml-analysis:mddataset"}
+
+      fun mkTuple i =
+        #node mdNs "Tuple" []
+          [#node mdNs "Member" [XmlBuild.attr ("Hierarchy", "[H]")]
+             [#node mdNs "UName" [] [XmlBuild.txt ("[H].[M" ^ Int.toString i ^ "]")],
+              #node mdNs "Caption" [] [XmlBuild.txt ("M" ^ Int.toString i)],
+              #node mdNs "LName" [] [XmlBuild.txt "[H].[L]"],
+              #node mdNs "LNum" [] [XmlBuild.txt "1"]]]
+
+      (* 4 axes x 100 tuples = 100,000,000 cells > default maxCells (1,000,000): must reject before allocation *)
+      val hundredTuples = List.tabulate (100, mkTuple)
+      val bombAxes =
+        List.tabulate (4, fn ax =>
+          #node mdNs "Axis" [XmlBuild.attr ("name", "Axis" ^ Int.toString ax)]
+            [#node mdNs "Tuples" [] hundredTuples])
+      val bombDoc =
+        XmlBuild.doc
+          (#el mdNs "root" [#decl mdNs]
+             [#node mdNs "OlapInfo" []
+                [#node mdNs "CubeInfo" []
+                   [#node mdNs "Cube" []
+                      [#node mdNs "CubeName" [] [XmlBuild.txt "Bomb"]]]],
+              #node mdNs "Axes" [] bombAxes,
+              #node mdNs "CellData" [] []])
+
+      (* Duplicate Axis0 in MDDataSet must raise XmlaError *)
+      val dupAxisDoc =
+        XmlBuild.doc
+          (#el mdNs "root" [#decl mdNs]
+             [#node mdNs "OlapInfo" []
+                [#node mdNs "CubeInfo" []
+                   [#node mdNs "Cube" []
+                      [#node mdNs "CubeName" [] [XmlBuild.txt "Dup"]]]],
+              #node mdNs "Axes" []
+                [#node mdNs "Axis" [XmlBuild.attr ("name", "Axis0")] [#node mdNs "Tuples" [] [mkTuple 0]],
+                 #node mdNs "Axis" [XmlBuild.attr ("name", "Axis0")] [#node mdNs "Tuples" [] [mkTuple 1]]],
+              #node mdNs "CellData" [] []])
+
+      (* SOAP <!DOCTYPE> / entity bomb must raise XmlaError *)
+      val doctypeSoap =
+        "<!DOCTYPE foo [<!ENTITY xxe \"boom\">]>" ^
+        "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">" ^
+        "<soap:Body><Discover xmlns=\"urn:schemas-microsoft-com:xml-analysis\">" ^
+        "<RequestType>MDSCHEMA_CUBES</RequestType>" ^
+        "</Discover></soap:Body></soap:Envelope>"
+
+      (* Strict XSD parsing in RowSet: 1.e5 -> 100000.0; "123abc" in xsd:double & "~5" in xsd:int rejected *)
+      val rsDotExpXml =
+        "<root xmlns=\"urn:schemas-microsoft-com:xml-analysis:rowset\" " ^
+        "xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "<xsd:schema><xsd:complexType name=\"row\"><xsd:sequence>" ^
+        "<xsd:element name=\"r\" type=\"xsd:double\"/>" ^
+        "</xsd:sequence></xsd:complexType></xsd:schema>" ^
+        "<row><r>1.e5</r></row></root>"
+      val rsDotExpRel = Rel.materialize (CubeXmla.rowSetToRel (Xml.parse rsDotExpXml))
+      val rsDotExpVal = Vector.sub (Rel.getCol (RelCol.real "r") rsDotExpRel, 0)
+
+      val rsBadDoubleXml =
+        "<root xmlns=\"urn:schemas-microsoft-com:xml-analysis:rowset\" " ^
+        "xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "<xsd:schema><xsd:complexType name=\"row\"><xsd:sequence>" ^
+        "<xsd:element name=\"r\" type=\"xsd:double\"/>" ^
+        "</xsd:sequence></xsd:complexType></xsd:schema>" ^
+        "<row><r>123abc</r></row></root>"
+
+      val rsTildeIntXml =
+        "<root xmlns=\"urn:schemas-microsoft-com:xml-analysis:rowset\" " ^
+        "xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "<xsd:schema><xsd:complexType name=\"row\"><xsd:sequence>" ^
+        "<xsd:element name=\"n\" type=\"xsd:int\"/>" ^
+        "</xsd:sequence></xsd:complexType></xsd:schema>" ^
+        "<row><n>~5</n></row></root>"
+
+      (* Untyped MDDataSet <Value>123abc</Value> stays VString, <Value>1.e5</Value> parses as VReal 100000.0 *)
+      val untypedMdDoc =
+        Xml.parse
+          ("<root xmlns=\"urn:schemas-microsoft-com:xml-analysis:mddataset\">" ^
+           "<OlapInfo><CubeInfo><Cube><CubeName>Untyped</CubeName></Cube></CubeInfo></OlapInfo>" ^
+           "<Axes><Axis name=\"Axis0\"><Tuples>" ^
+           "<Tuple><Member Hierarchy=\"[H]\"><UName>[H].[M0]</UName><Caption>M0</Caption><LName>[H].[L]</LName><LNum>1</LNum></Member></Tuple>" ^
+           "<Tuple><Member Hierarchy=\"[H]\"><UName>[H].[M1]</UName><Caption>M1</Caption><LName>[H].[L]</LName><LNum>1</LNum></Member></Tuple>" ^
+           "</Tuples></Axis></Axes>" ^
+           "<CellData>" ^
+           "<Cell CellOrdinal=\"0\"><Value>123abc</Value><FmtValue>123abc</FmtValue></Cell>" ^
+           "<Cell CellOrdinal=\"1\"><Value>1.e5</Value><FmtValue>100000</FmtValue></Cell>" ^
+           "</CellData></root>")
+      val untypedCs = CubeXmla.mdDataSetToCellSet untypedMdDoc
+
+      (* Pre-attached Cube.withRole preserved when CubeXmla.dispatch is called with roleOpt = NONE *)
+      val baseCat = buildXmlaCatalog ()
+      val baseSales = Option.valOf (Cube.findCube (baseCat, "Sales"))
+      val eastOnlyRole : CubeSecurity.role = {
+        name = "AttachedEastOnly",
+        allowedCubes = SOME ["Sales"],
+        allowedMeasures = SOME ["Amount"],
+        deniedMeasures = [],
+        hierarchyGrants = [{
+          dimName = "Geo",
+          hierName = "Geo",
+          allowedMembers = SOME ["[Geo].[Geo].[Region].[East]"],
+          deniedMembers = [],
+          visualTotals = true,
+          defaultMember = NONE
+        }],
+        cellGrant = {readExpr = NONE, writeExpr = NONE},
+        drillthroughAllowed = false,
+        writebackAllowed = false
+      }
+      val securedSales = Cube.withRole (SOME eastOnlyRole) baseSales
+      val securedCat = Cube.makeCatalog {name = "SecCat", cubes = [securedSales]}
+      val secMeasRel =
+        case CubeXmla.dispatch (securedCat, NONE)
+               (CubeXmla.DiscoverReq {
+                 reqType = CubeXmla.MdSchemaMeasures,
+                 restrictions = [("CUBE_NAME", "Sales")],
+                 properties = []
+               }) of
+          CubeXmla.RowSetResp r => Rel.materialize r
+        | _ => raise Fail "Expected RowSetResp"
+      val secMemRel =
+        case CubeXmla.dispatch (securedCat, NONE)
+               (CubeXmla.DiscoverReq {
+                 reqType = CubeXmla.MdSchemaMembers,
+                 restrictions = [("CUBE_NAME", "Sales"), ("DIMENSION_UNIQUE_NAME", "[Geo]")],
+                 properties = []
+               }) of
+          CubeXmla.RowSetResp r => Rel.materialize r
+        | _ => raise Fail "Expected RowSetResp"
+      val secExecCs =
+        case CubeXmla.dispatch (securedCat, NONE)
+               (CubeXmla.ExecuteReq {
+                 statement = "SELECT {[Measures].[Amount]} ON COLUMNS, {[Geo].[Geo].[All]} ON ROWS FROM [Sales]",
+                 properties = []
+               }) of
+          CubeXmla.MdDataSetResp cs => cs
+        | _ => raise Fail "Expected MdDataSetResp"
+
+      (* Unpaired UTF-16 surrogate tag in RowSet decodes safely without Chr; supplementary UTF-8 col name round-trips *)
+      val unpairedSurrXml =
+        "<root xmlns=\"urn:schemas-microsoft-com:xml-analysis:rowset\">" ^
+        "<row><_xD800_>ok</_xD800_></row></root>"
+      val unpairedRel = Rel.materialize (CubeXmla.rowSetToRel (Xml.parse unpairedSurrXml))
+      val suppColName = "rev_\240\159\152\128"
+      val suppRel = Rel.fromColumns [RelCol.fromList (RelCol.string suppColName) ["v1"]]
+      val suppRound = Rel.materialize (CubeXmla.rowSetToRel (CubeXmla.relToRowSet suppRel))
+      val suppCols = List.map RelCol.dataName (Rel.columns suppRound)
+
+      (* Control characters inside Rel strings are sanitized on XMLA serialization so output is valid XML 1.0 *)
+      val ctrlRel = Rel.fromColumns [RelCol.fromList (RelCol.string "msg") ["ok\001end"]]
+      val ctrlDocXml = Xml.toString (CubeXmla.relToRowSet ctrlRel)
+      val ctrlReparsed = Rel.materialize (CubeXmla.rowSetToRel (Xml.parse ctrlDocXml))
+      val ctrlVal = Vector.sub (Rel.getCol (RelCol.string "msg") ctrlReparsed, 0)
+
+      (* Duplicate column names in untrusted RowSet XML must raise XmlaError *)
+      val dupColRowSetXml =
+        "<root xmlns=\"urn:schemas-microsoft-com:xml-analysis:rowset\" " ^
+        "xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" " ^
+        "xmlns:sql=\"urn:schemas-microsoft-com:xml-sql\">" ^
+        "<xsd:schema><xsd:complexType name=\"row\"><xsd:sequence>" ^
+        "<xsd:element name=\"a\" type=\"xsd:string\" sql:field=\"dup\"/>" ^
+        "<xsd:element name=\"b\" type=\"xsd:string\" sql:field=\"dup\"/>" ^
+        "</xsd:sequence></xsd:complexType></xsd:schema>" ^
+        "<row><a>x</a><b>y</b></row></root>"
+    in
+      Expect.raises ("mdDataSetToCellSet rejects 10^8 cell Cartesian OOM bomb with XmlaError",
+        fn CubeXmla.XmlaError _ => true | _ => false,
+        fn () => CubeXmla.mdDataSetToCellSet bombDoc);
+      Expect.raises ("mdDataSetToCellSet rejects duplicate Axis0 with XmlaError",
+        fn CubeXmla.XmlaError _ => true | _ => false,
+        fn () => CubeXmla.mdDataSetToCellSet dupAxisDoc);
+      Expect.raises ("parseSoapRequest rejects <!DOCTYPE> / entity declaration with XmlaError",
+        fn CubeXmla.XmlaError _ => true | _ => false,
+        fn () => CubeXmla.parseSoapRequest doctypeSoap);
+      check ("RowSet xsd:double parses 1.e5 as 100000.0",
+             Real.== (rsDotExpVal, 100000.0));
+      Expect.raises ("RowSet xsd:double rejects trailing garbage 123abc",
+        fn CubeXmla.XmlaError _ => true | _ => false,
+        fn () => CubeXmla.rowSetToRel (Xml.parse rsBadDoubleXml));
+      Expect.raises ("RowSet xsd:int rejects SML tilde ~5",
+        fn CubeXmla.XmlaError _ => true | _ => false,
+        fn () => CubeXmla.rowSetToRel (Xml.parse rsTildeIntXml));
+      check ("Untyped MDDataSet keeps 123abc as VString and parses 1.e5 as VReal 100000.0",
+             CubeVal.equal (CellSet.valueAt (untypedCs, [0]), CubeVal.VString "123abc")
+             andalso CubeVal.equal (CellSet.valueAt (untypedCs, [1]), CubeVal.VReal 100000.0));
+      check ("CubeXmla.dispatch with roleOpt=NONE preserves Cube.withRole attached on cube",
+             Rel.nrows secMeasRel = 1
+             andalso Vector.sub (Rel.getCol (RelCol.string "MEASURE_NAME") secMeasRel, 0) = "Amount"
+             andalso Rel.nrows secMemRel = 3
+             andalso CubeVal.equal (
+               CellSet.valueAt (secExecCs, [0, 0]),
+               CubeVal.VRational (Rational.make (IntInf.fromInt 100, IntInf.fromInt 1))));
+      check ("Unpaired surrogate tag decodes safely and supplementary UTF-8 column name round-trips",
+             Rel.nrows unpairedRel = 1
+             andalso suppCols = [suppColName]
+             andalso Vector.sub (Rel.getCol (RelCol.string suppColName) suppRound, 0) = "v1");
+      check ("relToRowSet sanitizes illegal XML 1.0 control char to valid parseable XML",
+             ctrlVal = "ok?end");
+      Expect.raises ("rowSetToRel rejects duplicate column names with XmlaError",
+        fn CubeXmla.XmlaError _ => true | _ => false,
+        fn () => CubeXmla.rowSetToRel (Xml.parse dupColRowSetXml))
+    end
+
   val tests =
     Test.describe "cube/xmla_codec"
       [Test.it "schema-codec-mondrian-json-and-dos" testSchemaCodec,
-       Test.it "xmla-11-discover-execute-soap-faults" testXmlaDiscoverAndExecute]
+       Test.it "xmla-11-discover-execute-soap-faults" testXmlaDiscoverAndExecute,
+       Test.it "audit-xmla-security-regressions" testAuditXmlaSecurityRegressions]
 end
 
 structure CubeXmlaCodecMain =

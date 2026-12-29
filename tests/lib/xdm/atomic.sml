@@ -287,6 +287,114 @@ struct
       check ("compareSameKey strict total order", checkTotalOrder sampleKeys)
     end
 
+  fun testAuditRegressions () =
+    let
+      val zeros49999 = String.implode (List.tabulate (49999, fn _ => #"0"))
+      val tinyDec = parse (Decimal, "0." ^ zeros49999 ^ "1")
+      val justAboveOne = parse (Decimal, "1." ^ zeros49999 ^ "1")
+      val dblOne = parse (Double, "1.0")
+      val dblMinPos = mkAtomic (Double, ADouble Real.minPos)
+      val exactMinPosDec =
+        let
+          val p = IntInf.toString (IntInf.pow (IntInf.fromInt 5, 1074))
+          val pad = String.implode (List.tabulate (1074 - size p, fn _ => #"0"))
+        in
+          parse (Decimal, "0." ^ pad ^ p)
+        end
+      val minPosPlus =
+        let
+          val p = IntInf.toString (IntInf.+ (IntInf.pow (IntInf.fromInt 5, 1074), IntInf.fromInt 1))
+          val pad = String.implode (List.tabulate (1074 - size p, fn _ => #"0"))
+        in
+          parse (Decimal, "0." ^ pad ^ p)
+        end
+      fun getDur a = case #value a of ADuration d => d | _ => raise Domain
+      fun canonDur d = canon {builtin = YearMonthDuration, typeName = NONE, value = ADuration d}
+    in
+      (* XSD trailing-dot float/double literals (SML Real.scan bug fix) *)
+      check ("double 1.e2 = 100", canon (parse (Double, "1.e2")) = "100");
+      check ("double 1.E-5 = 0.00001", canon (parse (Double, "1.E-5")) = "0.00001");
+      check ("double 5. = 5", canon (parse (Double, "5.")) = "5");
+      check ("double -2.e3 = -2000", canon (parse (Double, "-2.e3")) = "-2000");
+      check ("float 1.e2 = 100", canon (parse (Float, "1.e2")) = "100");
+      check ("float 5. = 5", canon (parse (Float, "5.")) = "5");
+      check ("double -1e-500 underflows to -0", canon (parse (Double, "-1e-500")) = "-0");
+      check ("double 1e500 overflows to INF", canon (parse (Double, "1e500")) = "INF");
+      check ("double -1e500 overflows to -INF", canon (parse (Double, "-1e500")) = "-INF");
+
+      (* Exact subnormal & huge-scale comparison without IntInf DoS *)
+      check ("Real.minPos == 5^1074 * 10^-1074", sameKey (dblMinPos, exactMinPosDec));
+      check ("Real.minPos < (5^1074 + 1) * 10^-1074", compareNumericExact (dblMinPos, minPosPlus) = SOME LESS);
+      check ("Real.minPos > 10^-50000 (fast)", compareNumericExact (dblMinPos, tinyDec) = SOME GREATER);
+      check ("1.0 < 1 + 10^-50000 (fast)", compareNumericExact (dblOne, justAboveOne) = SOME LESS);
+
+      (* Negative years & proleptic Gregorian leap years *)
+      check ("-0000-01-01 normalizes to 0000-01-01", canon (parse (Date, "-0000-01-01")) = "0000-01-01");
+      check ("-0004-02-29 is leap year", canon (parse (Date, "-0004-02-29")) = "-0004-02-29");
+      check ("-0100-02-29 is not leap year", expectCastCode ("FORG0001", fn () => parse (Date, "-0100-02-29")));
+      check ("-0400-02-29 is leap year", canon (parse (Date, "-0400-02-29")) = "-0400-02-29");
+
+      (* Overflow / DoS error codes on extreme date/time/duration/int literals *)
+      check ("huge fractional seconds raises FODT0001",
+        expectCastCode ("FODT0001", fn () =>
+          parse (DateTime, "2026-01-01T00:00:00." ^ String.implode (List.tabulate (110000, fn _ => #"1")))));
+      check ("huge year raises FODT0001",
+        expectCastCode ("FODT0001", fn () =>
+          parse (Date, "1" ^ String.implode (List.tabulate (25, fn _ => #"0")) ^ "-01-01")));
+      check ("huge duration years raises FODT0002",
+        expectCastCode ("FODT0002", fn () =>
+          parse (Duration, "P" ^ String.implode (List.tabulate (40, fn _ => #"9")) ^ "Y")));
+      check ("huge duration frac seconds raises FODT0002",
+        expectCastCode ("FODT0002", fn () =>
+          parse (DayTimeDuration, "PT0." ^ String.implode (List.tabulate (110000, fn _ => #"1")) ^ "S")));
+      check ("bounded byte rejects 50k-digit integer quickly with FORG0001",
+        expectCastCode ("FORG0001", fn () => parse (Byte, "1" ^ zeros49999)));
+
+      (* Exact single-step divDuration rounding on months *)
+      check ("P1M / 2.0 -> P1M", canonDur (divDuration (getDur (parse (YearMonthDuration, "P1M")), 2.0)) = "P1M");
+      check ("-P1M / 2.0 -> P0M", canonDur (divDuration (getDur (parse (YearMonthDuration, "-P1M")), 2.0)) = "P0M");
+      check ("-P3M / 2.0 -> -P1M", canonDur (divDuration (getDur (parse (YearMonthDuration, "-P3M")), 2.0)) = "-P1M");
+      check ("P3M / 2.0 -> P2M", canonDur (divDuration (getDur (parse (YearMonthDuration, "P3M")), 2.0)) = "P2M");
+
+      (* Cast matrix: untypedAtomic -> QName is XPTY0004 per F&O 3.1 section 19.1 *)
+      check ("untypedAtomic -> QName raises XPTY0004",
+        expectCastCode ("XPTY0004", fn () => castBuiltin (parse (UntypedAtomic, "foo"), QName)));
+
+      (* mkAtomic payload validation *)
+      check ("mkAtomic rejects invalid NCName",
+        expectCastCode ("FORG0001", fn () => mkAtomic (NCName, AString "a:b")));
+      check ("mkAtomic rejects mixed-sign duration",
+        expectCastCode ("FORG0001", fn () =>
+          mkAtomic (Duration, ADuration {months = IntInf.fromInt 1, seconds = XdmDecimal.fromInt ~5})));
+      check ("mkAtomic rejects out-of-range tz",
+        expectCastCode ("XPTY0004", fn () =>
+          mkAtomic (Date, ADate {year = SOME (IntInf.fromInt 2026), month = SOME 1, day = SOME 1,
+                                 hour = NONE, minute = NONE, second = NONE, tzMinutes = SOME 900})));
+      check ("mkAtomic rejects incomplete DateTime",
+        expectCastCode ("XPTY0004", fn () =>
+          mkAtomic (DateTime, ADateTime {year = NONE, month = SOME 1, day = SOME 1,
+                                         hour = SOME 0, minute = SOME 0, second = SOME XdmDecimal.zero,
+                                         tzMinutes = NONE})));
+
+      (* Remaining integer subtype bounds *)
+      check ("int32 bounds",
+        canon (parse (Int, "-2147483648")) = "-2147483648" andalso
+        canon (parse (Int, "2147483647")) = "2147483647" andalso
+        expectCastCode ("FORG0001", fn () => parse (Int, "2147483648")));
+      check ("short & unsignedShort bounds",
+        canon (parse (Short, "-32768")) = "-32768" andalso
+        canon (parse (UnsignedShort, "65535")) = "65535" andalso
+        expectCastCode ("FORG0001", fn () => parse (UnsignedShort, "65536")));
+      check ("unsignedInt bounds",
+        canon (parse (UnsignedInt, "4294967295")) = "4294967295" andalso
+        expectCastCode ("FORG0001", fn () => parse (UnsignedInt, "4294967296")));
+      check ("nonPositiveInteger & nonNegativeInteger",
+        canon (parse (NonPositiveInteger, "0")) = "0" andalso
+        expectCastCode ("FORG0001", fn () => parse (NonPositiveInteger, "1")) andalso
+        canon (parse (NonNegativeInteger, "0")) = "0" andalso
+        expectCastCode ("FORG0001", fn () => parse (NonNegativeInteger, "-1")))
+    end
+
   val tests =
     Test.describe "xdm/atomic"
       [Test.it "types-and-subtypes" testTypesAndSubtypes,
@@ -294,7 +402,8 @@ struct
        Test.it "floats-and-binary" testFloatsAndBinary,
        Test.it "datetime-and-duration" testDateTimeAndDuration,
        Test.it "cast-matrix" testCastMatrix,
-       Test.it "same-key-and-exact-numeric" testSameKeyAndExactComparison]
+       Test.it "same-key-and-exact-numeric" testSameKeyAndExactComparison,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure XdmAtomicTestsMain = Main (struct val name = "xdm/atomic" val tests = XdmAtomicTests.tests end)

@@ -1,6 +1,5 @@
 (* Bounded-memory YAML 1.2.2 / 1.1 streaming event parser, incremental push
-   decoder, symmetric streaming writer, and official `yaml-test-suite`
-   `.event` format codec.
+   decoder, streaming writer, and `yaml-test-suite` `.event` codec.
 
    Area: Data formats *)
 signature YAML_STREAM =

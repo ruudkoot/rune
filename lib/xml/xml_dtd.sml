@@ -81,13 +81,19 @@ struct
 
   fun compileContentModelWith {maxStates : int option, particle : content_particle, nullableTok : string option} : compile_result =
     let
+      exception TooLarge of int
       val nextId = ref 1
       val labelsRev = ref ([] : string list)
 
       fun number p =
         case p of
           NameCp name =>
-            let val id = !nextId
+            let
+              val id = !nextId
+              val () =
+                case maxStates of
+                  SOME lim => if id + 1 > lim then raise TooLarge (id + 1) else ()
+                | NONE => ()
             in nextId := id + 1; labelsRev := name :: !labelsRev; NLeaf (id, name) end
         | ChoiceCp ps => NChoice (List.map number ps)
         | SeqCp ps => NSeq (List.map number ps)
@@ -95,15 +101,15 @@ struct
         | StarCp q => NStar (number q)
         | PlusCp q => NPlus (number q)
 
-      val tree = number particle
+      datatype number_res = NumOk of numbered | NumTooLarge of int
+      val numRes = (NumOk (number particle)) handle TooLarge n => NumTooLarge n
       val m = !nextId - 1
       val numStates = m + 1
-      val tooLarge =
-        case maxStates of
-          SOME lim => numStates > lim
-        | NONE => false
     in
-      if tooLarge then DfaTooLarge numStates
+      case numRes of
+        NumTooLarge n => DfaTooLarge n
+      | NumOk tree =>
+      if (case maxStates of SOME lim => numStates > lim | NONE => false) then DfaTooLarge numStates
       else
         let
           val labels = Vector.fromList ("" :: List.rev (!labelsRev))
@@ -206,11 +212,13 @@ struct
   fun compileContentModel (maxStatesOpt : int option, cp : content_particle) : compile_result =
     compileContentModelWith {maxStates = maxStatesOpt, particle = cp, nullableTok = NONE}
 
-  fun stepDfa ({transitions, ...} : dfa, state : int, elemName : string) : int option =
-    XmlMap.find (Vector.sub (transitions, state), elemName)
+  fun stepDfa ({numStates, transitions, ...} : dfa, state : int, elemName : string) : int option =
+    if state < 0 orelse state >= numStates then NONE
+    else XmlMap.find (Vector.sub (transitions, state), elemName)
 
-  fun isAccepting ({accepting, ...} : dfa, state : int) : bool =
-    Vector.sub (accepting, state)
+  fun isAccepting ({numStates, accepting, ...} : dfa, state : int) : bool =
+    if state < 0 orelse state >= numStates then false
+    else Vector.sub (accepting, state)
 
   type elem_decl = {
     spec : content_spec,

@@ -120,7 +120,10 @@ struct
   fun dropStack (ins, size) = if size > 0 then ins (X.Alu (X.ADD, X.Q, imm size, X.R rsp)) else ()
   fun kept (fl, one) = ignore (List.foldl (fn (x, j) => (one (x, mb (rsp, (if !NativeTarget.windows then keptAt else 0) + 8 * j)); j + 1)) 0 fl)
   fun keepReals (ins, fl) =
-    let val size = if !NativeTarget.windows then 0 else 16 * ((List.length fl + 1) div 2)
+    let
+      val () = if !NativeTarget.windows andalso List.length fl > 4
+               then raise Encode "too many reals kept on Windows" else ()
+      val size = if !NativeTarget.windows then 0 else 16 * ((List.length fl + 1) div 2)
     in
       if size > 0 then ins (X.Alu (X.SUB, X.Q, imm size, X.R rsp)) else ();
       kept (fl, fn (x, m) => ins (X.MovSd (X.X x, m)));

@@ -58,6 +58,15 @@ sig
   (* Custom `<ds:Transform>` hook receiving `(algorithmUri, transformElem, inputBytes)`. *)
   type transform_hook = string * Xml.element * Word8Vector.vector -> Word8Vector.vector option
 
+  (* Verification trust policy controlling how the signing key is authenticated. *)
+  datatype trust_policy =
+      EmbeddedKeyInfo
+    | ExplicitKey of public_key
+    | TrustAnchors of {
+        trustStore : PkiTrustStore.store,
+        verifyTime : DateTime.instant
+      }
+
   (* Full verification report for one `<ds:Signature>` element. *)
   type verify_result = {
     signatureId : string option,
@@ -147,6 +156,17 @@ sig
     inheritedNs : (string option * string) list,
     resolveUri : string -> Word8Vector.vector option,
     customTransforms : transform_hook list
+  } -> verify_result
+
+  (* `verifySignatureElementWith spec` verifies a `<ds:Signature>` element under an explicit `trustPolicy`.
+
+     Use `ExplicitKey` or `TrustAnchors` so embedded `<ds:KeyInfo>` certificates cannot override caller-supplied keys or trust anchors. *)
+  val verifySignatureElementWith : {
+    sigElem : Xml.element,
+    inheritedNs : (string option * string) list,
+    resolveUri : string -> Word8Vector.vector option,
+    customTransforms : transform_hook list,
+    trustPolicy : trust_policy
   } -> verify_result
 
   (* `buildXadesObject spec` builds an ETSI XAdES-BES `<ds:Object>` containing

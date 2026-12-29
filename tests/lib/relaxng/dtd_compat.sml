@@ -73,10 +73,78 @@ struct
       check "ID in element content rejected statically" badStaticRejected
     end
 
+  fun testHardeningAndEdgeCases () =
+    let
+      val ns = "xmlns='http://relaxng.org/ns/structure/1.0' xmlns:a='http://relaxng.org/ns/compatibility/annotations/1.0' datatypeLibrary='http://www.w3.org/2001/XMLSchema-datatypes'"
+      val defCfg = RngConfig.withApplyDefaultValues true RngConfig.default
+      fun rejectsDef rng =
+        (ignore (RelaxNg.compileXmlString defCfg rng); false)
+        handle RelaxNg.SchemaError _ => true
+      (* 1. Competing element definition omitting a:defaultValue rejected per OASIS §3 *)
+      val competingOmitRng =
+        "<element name='root' " ^ ns ^ "><choice>" ^
+        "  <element name='item'><optional><attribute name='k' a:defaultValue='v'><text/></attribute></optional></element>" ^
+        "  <element name='item'><empty/></element>" ^
+        "</choice></element>"
+      (* 2. Exact Thompson-NFA <list> a:defaultValue validation *)
+      fun listDefRng dv =
+        "<element name='x' " ^ ns ^ "><optional><attribute name='pairs' a:defaultValue='" ^ dv ^ "'>" ^
+        "  <list><oneOrMore><group><data type='integer'/><data type='boolean'/></group></oneOrMore></list>" ^
+        "</attribute></optional></element>"
+      val goodListOk =
+        (ignore (RelaxNg.compileXmlString defCfg (listDefRng "1 true 2 false")); true)
+        handle RelaxNg.SchemaError _ => false
+      (* 3. maxIdEntries enforced on IDREFS bomb *)
+      val baseLim = RngConfig.defaultLimits
+      val smallIdLim = {
+        maxIncludeDepth = #maxIncludeDepth baseLim,
+        maxPatternNodes = #maxPatternNodes baseLim,
+        maxMemoEntries = #maxMemoEntries baseLim,
+        maxListTokens = #maxListTokens baseLim,
+        maxTextBytes = #maxTextBytes baseLim,
+        maxIdEntries = 3,
+        maxErrors = #maxErrors baseLim
+      }
+      val idCfg = RngConfig.withLimits smallIdLim (RngConfig.withCheckIdIdref true RngConfig.default)
+      val idRng =
+        "<element name='g' " ^ ns ^ "><element name='n'>" ^
+        "  <attribute name='id'><data type='ID'/></attribute>" ^
+        "  <attribute name='links'><data type='IDREFS'/></attribute>" ^
+        "</element></element>"
+      val sId = RelaxNg.compileXmlString idCfg idRng
+      val rIdBomb = RelaxNg.validateString sId "<g><n id='a' links='r1 r2 r3 r4 r5'/></g>"
+      (* 4. augmentDocument avoids colliding with existing xmlns:rngns1 and reuses fresh prefix *)
+      val nsAttrRng =
+        "<element name='r' " ^ ns ^ ">" ^
+        "  <optional><attribute name='p' ns='urn:extra' a:defaultValue='1'><text/></attribute></optional>" ^
+        "  <optional><attribute name='q' ns='urn:extra' a:defaultValue='2'><text/></attribute></optional>" ^
+        "</element>"
+      val sNsAttr = RelaxNg.compileXmlString defCfg nsAttrRng
+      val vrNs = RelaxNg.validateDocument sNsAttr (Xml.parse "<r xmlns:rngns1='urn:keep'/>")
+      val augNsStr =
+        case #augmented vrNs of
+          SOME d => Xml.toString d
+        | NONE => ""
+    in
+      check "competing element omitting a:defaultValue rejected" (rejectsDef competingOmitRng);
+      check "list oneOrMore(group(int,bool)) accepts valid default" goodListOk;
+      check "list oneOrMore(group(int,bool)) rejects bad token" (rejectsDef (listDefRng "1 nope"));
+      check "list oneOrMore(group(int,bool)) rejects odd token count" (rejectsDef (listDefRng "1 true 2"));
+      check "IDREFS bomb hits maxIdEntries (RNG-LIMIT-IDS)"
+        (not (#valid rIdBomb) andalso List.exists (fn e => #code e = "RNG-LIMIT-IDS") (#errors rIdBomb));
+      check "augmentDocument preserves existing rngns1 binding"
+        (#valid vrNs andalso String.isSubstring "xmlns:rngns1=\"urn:keep\"" augNsStr);
+      check "augmentDocument allocates non-colliding rngns2 for urn:extra"
+        (String.isSubstring "xmlns:rngns2=\"urn:extra\"" augNsStr
+         andalso String.isSubstring "rngns2:p=\"1\"" augNsStr
+         andalso String.isSubstring "rngns2:q=\"2\"" augNsStr)
+    end
+
   val tests =
     Test.describe "relaxng/dtd-compat"
       [Test.it "default-value-augmentation" testDefaultValueAugmentation,
-       Test.it "id-idref-runtime-and-static" testIdIdrefRuntimeAndStatic]
+       Test.it "id-idref-runtime-and-static" testIdIdrefRuntimeAndStatic,
+       Test.it "hardening-and-edge-cases" testHardeningAndEdgeCases]
 end
 
 structure RelaxNgDtdCompatTestsMain = Main (struct val name = "relaxng/dtd-compat" val tests = RelaxNgDtdCompatTests.tests end)

@@ -50,7 +50,16 @@ struct
   fun trim s = Ascii.trimWith MdUnicode.isAsciiWhite s
   fun lower s = Ascii.toLower s
   fun startsWith (s, i, t) =
-    let val tn = String.size t in i + tn <= String.size s andalso String.substring (s, i, tn) = t end
+    let
+      val sn = String.size s
+      val tn = String.size t
+      fun loop k =
+        if k >= tn then true
+        else if String.sub (s, i + k) <> String.sub (t, k) then false
+        else loop (k + 1)
+    in
+      i + tn <= sn andalso loop 0
+    end
   fun countChar (s, i, c) =
     let val n = String.size s
         fun go j = if j < n andalso String.sub (s, j) = c then go (j + 1) else j - i
@@ -122,6 +131,27 @@ struct
     end
 
   fun body s = if lead s < 4 then SOME (String.extract (s, lead s, NONE)) else NONE
+
+  fun jsonBraceDelta (l : string, depth0 : int) : int =
+    let
+      val m = String.size l
+      fun go (i, d, inStr) =
+        if i >= m then d
+        else
+          let val c = String.sub (l, i) in
+            if inStr then
+              if c = #"\\" then go (i + 2, d, true)
+              else if c = #"\"" then go (i + 1, d, false)
+              else go (i + 1, d, true)
+            else
+              if c = #"\"" then go (i + 1, d, true)
+              else if c = #"{" then go (i + 1, d + 1, false)
+              else if c = #"}" then go (i + 1, d - 1, false)
+              else go (i + 1, d, false)
+          end
+    in
+      go (0, depth0, false)
+    end
 
   (* ---- Frontmatter extraction at byte offset 0 ---- *)
   fun extractFrontmatter (cfg : MdConfig.config, src : string, startOff : int) : (MdAst.frontmatter option * int * int) =
@@ -200,8 +230,7 @@ struct
                 let
                   val (l, ni) = readLine i
                   val tl = trim l
-                  val d' =
-                    CharVector.foldl (fn (#"{", d) => d + 1 | (#"}", d) => d - 1 | (_, d) => d) depth l
+                  val d' = jsonBraceDelta (l, depth)
                 in
                   if d' = 0 andalso tl = "}" then SOME (ni, ln + 1)
                   else findClose (ni, ln + 1, d')
@@ -644,52 +673,57 @@ struct
                 | _ => false)
         orelse (MdConfig.mathOf cfg andalso isMathFence l)
 
-      fun endsInParagraph (ls : line_rec list) : bool =
+      datatype para_state =
+          PSIdle
+        | PSIndentCode
+        | PSFence of char * int
+        | PSHtml of int
+        | PSPara
+        | PSQuote of para_state
+
+      fun isInPara (st : para_state) : bool =
+        case st of
+          PSPara => true
+        | PSQuote inner => isInPara inner
+        | _ => false
+
+      fun stepParaState (qDepth : int, sp : MdPos.span) (st : para_state, l : string) : para_state =
         let
-          fun go ([] : line_rec list, para : bool) = para
-            | go (lr :: rest, _) =
-                let val l = #text lr in
-                  if isBlank l then go (rest, false)
-                  else if lead l >= 4 then
-                    let fun skip (x :: xs : line_rec list) = if isBlank (#text x) orelse lead (#text x) >= 4 then skip xs else x :: xs
-                          | skip [] = []
-                    in go (skip rest, false) end
+          fun fromIdle () =
+            if isBlank l then PSIdle
+            else if lead l >= 4 then PSIndentCode
+            else
+              case fence l of
+                SOME (ch, cnt, _, _) => PSFence (ch, cnt)
+              | NONE =>
+                  if Option.isSome (atx l) orelse thematic l then PSIdle
+                  else if quoteStart l then
+                    (checkDepth (qDepth + 1, sp);
+                     PSQuote (stepParaState (qDepth + 1, sp) (PSIdle, quoteRest l)))
                   else
-                    case fence l of
-                      SOME f =>
-                        let fun skip ([] : line_rec list) = []
-                              | skip (x :: xs) = if closesFence (f, #text x) then xs else skip xs
-                        in go (skip rest, false) end
-                    | NONE =>
-                    if Option.isSome (atx l) orelse thematic l then go (rest, false)
-                    else if quoteStart l then
-                      let fun take (x :: xs : line_rec list, inner : line_rec list) =
-                                if quoteStart (#text x) then
-                                  take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = quoteRest (#text x)} :: inner)
-                                else (List.rev inner, x :: xs)
-                            | take ([], inner) = (List.rev inner, [])
-                          val (inner, rest') = take (rest, [{rawStart = #rawStart lr, rawEnd = #rawEnd lr, lineNo = #lineNo lr, text = quoteRest l}])
-                      in go (rest', endsInParagraph inner) end
-                    else
-                      case htmlStart l of
-                        SOME k =>
-                          let fun skip ([] : line_rec list) = []
-                                | skip (x :: xs) = if k >= 6 then (if isBlank (#text x) then x :: xs else skip xs)
-                                                   else if htmlEnds (k, #text x) then xs else skip xs
-                          in go (if k < 6 andalso htmlEnds (k, l) then rest else skip rest, false) end
-                      | NONE =>
-                          let
-                            fun takePara ([] : line_rec list) = ([], true)
-                              | takePara (x :: xs) =
-                                  if isBlank (#text x) then (x :: xs, true)
-                                  else if Option.isSome (setext (#text x)) then (xs, false)
-                                  else if interrupts (#text x) then (x :: xs, true)
-                                  else takePara xs
-                            val (rest', isP) = takePara rest
-                          in go (rest', isP) end
-                end
+                    case htmlStart l of
+                      SOME k => if k < 6 andalso htmlEnds (k, l) then PSIdle else PSHtml k
+                    | NONE => PSPara
         in
-          go (ls, false)
+          case st of
+            PSIdle => fromIdle ()
+          | PSIndentCode =>
+              if isBlank l orelse lead l >= 4 then PSIndentCode else fromIdle ()
+          | PSFence (ch, cnt) =>
+              if closesFence ((ch, cnt, 0, ""), l) then PSIdle else PSFence (ch, cnt)
+          | PSHtml k =>
+              if k >= 6 then (if isBlank l then PSIdle else PSHtml k)
+              else (if htmlEnds (k, l) then PSIdle else PSHtml k)
+          | PSQuote inner =>
+              if quoteStart l then
+                (checkDepth (qDepth + 1, sp);
+                 PSQuote (stepParaState (qDepth + 1, sp) (inner, quoteRest l)))
+              else fromIdle ()
+          | PSPara =>
+              if isBlank l then PSIdle
+              else if Option.isSome (setext l) then PSIdle
+              else if interrupts l then fromIdle ()
+              else PSPara
         end
 
       fun lazyLine (lr : line_rec) : line_rec =
@@ -738,12 +772,16 @@ struct
             else
               let
                 fun go (k, depth) =
-                  if k >= m orelse Char.ord (at k) <= 32 then (k, depth)
-                  else case at k of
-                         #"\\" => if k + 1 < m andalso MdUnicode.isAsciiPunct (at (k + 1)) then go (k + 2, depth) else go (k + 1, depth)
-                       | #"(" => go (k + 1, depth + 1)
-                       | #")" => if depth = 0 then (k, depth) else go (k + 1, depth - 1)
-                       | _ => go (k + 1, depth)
+                  if k >= m orelse depth > 32 then (k, depth)
+                  else
+                    let val c = at k; val ordc = Char.ord c in
+                      if ordc <= 32 orelse ordc = 127 then (k, depth)
+                      else case c of
+                             #"\\" => if k + 1 < m andalso MdUnicode.isAsciiPunct (at (k + 1)) then go (k + 2, depth) else go (k + 1, depth)
+                           | #"(" => go (k + 1, depth + 1)
+                           | #")" => if depth = 0 then (k, depth) else go (k + 1, depth - 1)
+                           | _ => go (k + 1, depth)
+                    end
                 val (k, depth) = go (j, 0)
               in
                 if k = j orelse depth <> 0 then NONE else SOME (String.substring (text, j, k - j), k)
@@ -861,7 +899,10 @@ struct
                               take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = dropSpaces (#text x, 4)} :: got)
                             else (List.rev got, x :: xs)
                       val firstLr = {rawStart = #rawStart lr, rawEnd = #rawEnd lr, lineNo = #lineNo lr, text = firstRest}
-                      val (got, rest') = take (rest, if isBlank firstRest then [] else [firstLr])
+                      val (got0, rest') = take (rest, if isBlank firstRest then [] else [firstLr])
+                      fun dropTrailBlankFn (xs : line_rec list) : line_rec list =
+                        List.rev (let fun d (y :: ys : line_rec list) = if isBlank (#text y) then d ys else y :: ys | d [] = [] in d (List.rev xs) end)
+                      val got = dropTrailBlankFn got0
                       val sp = spanOfLines (lr :: got, sp1)
                       val fnBlocks = List.map #1 (parseBlocks (depth + 1) got)
                       val () = footnotesRev := (lbl, fnBlocks, sp) :: !footnotesRev
@@ -874,13 +915,12 @@ struct
                       SOME (f as (_, _, ind, info)) =>
                         let
                           val () = bumpBlock sp1
-                          fun take ([] : line_rec list, got : line_rec list, closeOpt : line_rec option) = (List.rev got, [], closeOpt)
+                          fun take ([] : line_rec list, got : line_rec list, lastLr : line_rec) = (List.rev got, [], lastLr)
                             | take (x :: xs, got, _) =
-                                if closesFence (f, #text x) then (List.rev got, xs, SOME x)
-                                else take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = dropSpaces (#text x, ind)} :: got, NONE)
-                          val (got, rest', closeOpt) = take (rest, [], NONE)
-                          val endLines = case closeOpt of SOME c => lr :: got @ [c] | NONE => lr :: got
-                          val sp = spanOfLines (endLines, sp1)
+                                if closesFence (f, #text x) then (List.rev got, xs, x)
+                                else take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = dropSpaces (#text x, ind)} :: got, x)
+                          val (got, rest', lastLr) = take (rest, [], lr)
+                          val sp = makeSpan (srcName, #rawStart lr, #lineNo lr, #rawEnd lastLr, #lineNo lastLr)
                           val codeTxt = String.concat (List.map (fn x => #text x ^ "\n") got)
                         in
                           go (rest', false, (RCode {info = MdUnicode.unescape info, fenced = true, text = codeTxt, span = sp}, blank) :: acc)
@@ -897,15 +937,28 @@ struct
                       let
                         val () = bumpBlock sp1
                         val () = checkDepth (depth + 1, sp1)
-                        fun take ([] : line_rec list, inner : line_rec list, rawGot : line_rec list) = (List.rev inner, List.rev rawGot, [])
-                          | take (x :: xs, inner, rawGot) =
-                              if quoteStart (#text x) then
-                                take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = quoteRest (#text x)} :: inner, x :: rawGot)
-                              else if not (isBlank (#text x)) andalso not (interrupts (#text x)) andalso endsInParagraph (List.rev inner) then
-                                take (xs, lazyLine x :: inner, x :: rawGot)
-                              else (List.rev inner, List.rev rawGot, x :: xs)
                         val firstInner = {rawStart = #rawStart lr, rawEnd = #rawEnd lr, lineNo = #lineNo lr, text = quoteRest l}
-                        val (inner, rawGot, rest') = take (rest, [firstInner], [lr])
+                        val initPSt = stepParaState (depth + 1, sp1) (PSIdle, #text firstInner)
+                        fun take ([] : line_rec list, inner : line_rec list, rawGot : line_rec list, _ : para_state) =
+                              (List.rev inner, List.rev rawGot, [])
+                          | take (x :: xs, inner, rawGot, pSt) =
+                              if quoteStart (#text x) then
+                                let
+                                  val qText = quoteRest (#text x)
+                                  val qLr = {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = qText}
+                                  val xSp = makeSpan (srcName, #rawStart x, #lineNo x, #rawEnd x, #lineNo x)
+                                in
+                                  take (xs, qLr :: inner, x :: rawGot, stepParaState (depth + 1, xSp) (pSt, qText))
+                                end
+                              else if not (isBlank (#text x)) andalso not (interrupts (#text x)) andalso isInPara pSt then
+                                let
+                                  val lz = lazyLine x
+                                  val xSp = makeSpan (srcName, #rawStart x, #lineNo x, #rawEnd x, #lineNo x)
+                                in
+                                  take (xs, lz :: inner, x :: rawGot, stepParaState (depth + 1, xSp) (pSt, #text lz))
+                                end
+                              else (List.rev inner, List.rev rawGot, x :: xs)
+                        val (inner, rawGot, rest') = take (rest, [firstInner], [lr], initPSt)
                         val sp = spanOfLines (rawGot, sp1)
                         val node =
                           if MdConfig.alertsOf cfg then
@@ -952,7 +1005,11 @@ struct
                                     | take ([], got, rawRows) = (List.rev got, List.rev rawRows, [])
                                   val (rows, rawRows, rest') = take (more, [], [])
                                   val colCount = List.length align
-                                  fun fit r = List.take (r @ List.tabulate (colCount, fn _ => ""), colCount)
+                                  fun fit r =
+                                    let val len = List.length r in
+                                      if len >= colCount then List.take (r, colCount)
+                                      else r @ List.tabulate (colCount - len, fn _ => "")
+                                    end
                                   val sp = spanOfLines (lr :: delimLr :: rawRows, sp1)
                                 in
                                   go (rest', false, (RTable {align = align, header = hdrCells, rows = List.map fit rows, span = sp}, blank) :: acc)
@@ -1045,22 +1102,44 @@ struct
               val () = checkDepth (depth + 1, sp0)
               fun takeItem (itemFirstLr : line_rec, {indent, rest = firstLine, empty, ...} : {marker : marker, indent : int, rest : string, empty : bool}, ls : line_rec list) =
                 let
-                  fun take ([] : line_rec list, got : line_rec list, rawAcc : line_rec list) = (List.rev got, List.rev rawAcc, [])
-                    | take (x :: xs, got, rawAcc) =
-                        if isBlank (#text x) then
-                          if empty andalso List.null got then ([], List.rev rawAcc, x :: xs)
-                          else take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = ""} :: got, x :: rawAcc)
-                        else if lead (#text x) >= indent then
-                          take (xs, {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = dropSpaces (#text x, indent)} :: got, x :: rawAcc)
-                        else if not (List.null got) andalso not (isBlank (#text (hd got)))
-                                andalso endsInParagraph (List.rev got)
-                                andalso not (interrupts (#text x)) andalso not (Option.isSome (listStart (#text x)))
-                        then take (xs, lazyLine x :: got, x :: rawAcc)
-                        else (List.rev got, List.rev rawAcc, x :: xs)
                   val initGot : line_rec list =
                     if empty then []
                     else [{rawStart = #rawStart itemFirstLr, rawEnd = #rawEnd itemFirstLr, lineNo = #lineNo itemFirstLr, text = firstLine}]
-                  val (got, rawUsed, after) = take (ls, initGot, [itemFirstLr])
+                  val initPSt =
+                    if empty then PSIdle
+                    else stepParaState (depth + 1, sp0) (PSIdle, firstLine)
+                  fun take ([] : line_rec list, got : line_rec list, rawAcc : line_rec list, _ : para_state) =
+                        (List.rev got, List.rev rawAcc, [])
+                    | take (x :: xs, got, rawAcc, pSt) =
+                        if isBlank (#text x) then
+                          if empty andalso List.null got then ([], List.rev rawAcc, x :: xs)
+                          else
+                            let
+                              val bLr = {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = ""}
+                              val xSp = makeSpan (srcName, #rawStart x, #lineNo x, #rawEnd x, #lineNo x)
+                            in
+                              take (xs, bLr :: got, x :: rawAcc, stepParaState (depth + 1, xSp) (pSt, ""))
+                            end
+                        else if lead (#text x) >= indent then
+                          let
+                            val dTxt = dropSpaces (#text x, indent)
+                            val dLr = {rawStart = #rawStart x, rawEnd = #rawEnd x, lineNo = #lineNo x, text = dTxt}
+                            val xSp = makeSpan (srcName, #rawStart x, #lineNo x, #rawEnd x, #lineNo x)
+                          in
+                            take (xs, dLr :: got, x :: rawAcc, stepParaState (depth + 1, xSp) (pSt, dTxt))
+                          end
+                        else if not (List.null got) andalso not (isBlank (#text (hd got)))
+                                andalso isInPara pSt
+                                andalso not (interrupts (#text x)) andalso not (Option.isSome (listStart (#text x)))
+                        then
+                          let
+                            val lz = lazyLine x
+                            val xSp = makeSpan (srcName, #rawStart x, #lineNo x, #rawEnd x, #lineNo x)
+                          in
+                            take (xs, lz :: got, x :: rawAcc, stepParaState (depth + 1, xSp) (pSt, #text lz))
+                          end
+                        else (List.rev got, List.rev rawAcc, x :: xs)
+                  val (got, rawUsed, after) = take (ls, initGot, [itemFirstLr], initPSt)
                   fun trailing (xs : line_rec list) =
                     let fun t (y :: ys : line_rec list, k : int) = if isBlank (#text y) then t (ys, k + 1) else (List.rev (y :: ys), k)
                           | t ([], k) = ([], k)

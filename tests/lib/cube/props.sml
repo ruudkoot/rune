@@ -268,8 +268,11 @@ struct
            "rows=" ^ Int.toString rows ^ ", budget=" ^ Int.toString budget ^ ", maxC=" ^ Int.toString maxC)
         (fn ((u, v, w), ((baseRows, bpc), (budget, maxC))) =>
           let
-            (* Partial-order soundness on covers *)
-            val covSpecOk = CubeStore.covers (u, v) = specCovers (u, v)
+            (* Partial-order soundness on covers (including case-insensitive role names) *)
+            val uLower = List.map (fn (d, l) => (String.map Char.toLower d, l)) u
+            val covSpecOk =
+              CubeStore.covers (u, v) = specCovers (u, v)
+              andalso CubeStore.covers (uLower, v) = CubeStore.covers (u, v)
             val reflOk = CubeStore.covers (u, u)
             val transOk =
               not (CubeStore.covers (u, v) andalso CubeStore.covers (v, w))

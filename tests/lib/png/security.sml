@@ -253,12 +253,171 @@ struct
       ()
     end
 
+  fun testAuditSecurityAndStreamFixes () =
+    let
+      val goodIdat = mkChunk ("IDAT", Zlib.compress Deflate.Default (Word8Vector.fromList [0w0, 0w77]))
+      val ihdr1x1 = mkIhdr (1, 1, 8, 0)
+      val iend = mkIend ()
+
+      (* 1. 0-byte unknown ancillary chunk flood rejected in Png.decode *)
+      val zeroRawChunks = List.tabulate (4105, fn _ => mkChunk ("tEST", Word8Vector.fromList []))
+      val rawFlood = Word8Vector.concat ([pngSig, ihdr1x1] @ zeroRawChunks @ [goodIdat, iend])
+      val () = expectError ("Png.decode rejects >4096 0-byte ancillary chunks",
+                            Png.LimitExceeded, fn () => Png.decode rawFlood)
+
+      (* 2. 0-byte IDAT chunk flood rejected in Png.decode *)
+      val zeroIdats = List.tabulate (4105, fn _ => mkChunk ("IDAT", Word8Vector.fromList []))
+      val idatFlood = Word8Vector.concat ([pngSig, ihdr1x1] @ zeroIdats @ [goodIdat, iend])
+      val () = expectError ("Png.decode rejects >4096 empty IDAT chunks",
+                            Png.LimitExceeded, fn () => Png.decode idatFlood)
+
+      (* 3. PngStream verifies final IDAT CRC-32, IEND presence, IEND CRC, non-contiguous IDAT, trailing bytes *)
+      fun runStreamExpect (label : string, expected : Png.error_code, pngBytes : Word8Vector.vector) =
+        let
+          val p = OS.FileSys.tmpName () ^ ".stream.png"
+          val () = FileIo.writeBytes (p, pngBytes)
+          val got =
+            (let
+               val r = PngStream.openReader Png.defaultLimits p
+               fun drain () =
+                 case PngStream.readRows (r, 16) of
+                   NONE => ()
+                 | SOME _ => drain ()
+               val () = drain () handle e => (PngStream.closeReader r; raise e)
+               val () = PngStream.closeReader r
+             in NONE end)
+            handle Png.PngError {code, ...} => SOME code
+          val () = (OS.FileSys.remove p handle _ => ())
+        in
+          check (label, got = SOME expected)
+        end
+
+      val valid1x1 = Word8Vector.concat [pngSig, ihdr1x1, goodIdat, iend]
+      val badIdatChunk =
+        let
+          val n = Word8Vector.length goodIdat
+        in
+          Word8Vector.tabulate (n, fn i =>
+            let val b = Word8Vector.sub (goodIdat, i)
+            in if i = n - 1 then Word8.xorb (b, 0w1) else b end)
+        end
+      val () = runStreamExpect ("PngStream rejects corrupted final IDAT CRC-32",
+                                Png.BadCrc, Word8Vector.concat [pngSig, ihdr1x1, badIdatChunk, iend])
+      val () = runStreamExpect ("PngStream rejects missing IEND after valid IDAT",
+                                Png.TruncatedData, Word8Vector.concat [pngSig, ihdr1x1, goodIdat])
+      val () = runStreamExpect ("PngStream rejects trailing garbage after IEND",
+                                Png.InvalidOrder, Word8Vector.concat [valid1x1, Word8Vector.fromList [0w0]])
+      val () = runStreamExpect ("PngStream rejects non-contiguous IDAT",
+                                Png.InvalidOrder,
+                                Word8Vector.concat [pngSig, ihdr1x1, goodIdat,
+                                                    mkChunk ("tEXt", Byte.stringToBytes "K\000V"),
+                                                    mkChunk ("IDAT", Word8Vector.fromList []), iend])
+      val () = runStreamExpect ("PngStream rejects unknown critical chunk after IDAT",
+                                Png.UnknownCriticalChunk,
+                                Word8Vector.concat [pngSig, ihdr1x1, goodIdat,
+                                                    mkChunk ("CrIT", Word8Vector.fromList [0w1]), iend])
+      val badIend =
+        let val n = Word8Vector.length iend
+        in Word8Vector.tabulate (n, fn i =>
+             let val b = Word8Vector.sub (iend, i)
+             in if i = n - 1 then Word8.xorb (b, 0w1) else b end)
+        end
+      val () = runStreamExpect ("PngStream rejects bad IEND CRC-32",
+                                Png.BadCrc, Word8Vector.concat [pngSig, ihdr1x1, goodIdat, badIend])
+      val shortZlibPlusTrail =
+        mkChunk ("IDAT", Word8Vector.concat [Zlib.compress Deflate.Fast (Word8Vector.fromList [0w0]), Word8Vector.fromList [0w99]])
+      val () = runStreamExpect ("PngStream terminates on short zlib + trailing IDAT byte (no infinite loop)",
+                                Png.TruncatedData, Word8Vector.concat [pngSig, ihdr1x1, shortZlibPlusTrail, iend])
+      val () = runStreamExpect ("PngStream rejects IEND before IDAT with InvalidOrder",
+                                Png.InvalidOrder, Word8Vector.concat [pngSig, ihdr1x1, iend])
+
+      (* 4. PngStream allows standard sRGB PNG with maxMetadataBytes = 0 *)
+      val srgbImg = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (12, fn i => Word8.fromInt (i * 10))
+      }
+      val srgbPath = OS.FileSys.tmpName () ^ ".srgb.png"
+      val () = Png.writeFile srgbPath srgbImg
+      val zeroMetaLim : Png.limits = {
+        maxWidth = 64, maxHeight = 64, maxPixels = 4096,
+        maxMetadataBytes = 0, maxFrames = 4
+      }
+      val rSrgb = PngStream.openReader zeroMetaLim srgbPath
+      val srgbOut = Option.valOf (PngStream.readRows (rSrgb, 2))
+      val () = PngStream.closeReader rSrgb
+      val () = (OS.FileSys.remove srgbPath handle _ => ())
+      val () = check ("PngStream reads standard sRGB PNG with maxMetadataBytes=0",
+                      Image.toCompactBytes srgbOut = Image.toCompactBytes srgbImg)
+
+      (* 5. PngStream reads valid multi-frame APNG default image cleanly *)
+      val af0 = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated,
+        bytes = Word8Vector.tabulate (16, fn i => Word8.fromInt (i * 15))
+      }
+      val af1 = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgba8,
+        colorSpace = Image.SRgb, alpha = Image.Unassociated,
+        bytes = Word8Vector.tabulate (16, fn i => Word8.fromInt ((i * 15 + 7) mod 256))
+      }
+      val apngBytes = Png.encodeAnimation Png.defaultEncodeOptions {
+        numPlays = 0, trimSubRects = true,
+        frames = Vector.fromList [{delayNum = 1, delayDen = 10, image = af0},
+                                  {delayNum = 1, delayDen = 10, image = af1}]
+      }
+      val apngPath = OS.FileSys.tmpName () ^ ".apng.png"
+      val () = FileIo.writeBytes (apngPath, apngBytes)
+      val rApng = PngStream.openReader Png.defaultLimits apngPath
+      val apngDef = Option.valOf (PngStream.readRows (rApng, 2))
+      val apngEnd = PngStream.readRows (rApng, 2)
+      val () = PngStream.closeReader rApng
+      val () = (OS.FileSys.remove apngPath handle _ => ())
+      val () = check ("PngStream decodes valid multi-frame APNG default image",
+                      Image.toCompactBytes apngDef = Image.toCompactBytes af0
+                      andalso not (Option.isSome apngEnd))
+
+      (* 6. PngStream.openWriter rejects invalid Indexed8 palette & converts YCbCr Rgb8 strips *)
+      val badPalPath = OS.FileSys.tmpName () ^ ".badpal.png"
+      val () = expectError ("PngStream.openWriter rejects empty Indexed8 palette",
+                            Png.InvalidPalette, fn () =>
+                              PngStream.openWriter {
+                                path = badPalPath, width = 2, height = 2,
+                                layout = Image.Indexed8 (Word8Vector.fromList []),
+                                colorSpace = Image.SRgb, alpha = Image.Opaque,
+                                options = Png.defaultEncodeOptions
+                              })
+      val () = (OS.FileSys.remove badPalPath handle _ => ())
+
+      val ycbcrStrip = Image.fromBytes {
+        width = 2, height = 1, layout = Image.Rgb8,
+        colorSpace = Image.YCbCrBt601Full, alpha = Image.Opaque,
+        bytes = Word8Vector.fromList [0w235, 0w128, 0w128, 0w16, 0w128, 0w128]
+      }
+      val yccPath = OS.FileSys.tmpName () ^ ".ycc.png"
+      val wYcc = PngStream.openWriter {
+        path = yccPath, width = 2, height = 1,
+        layout = Image.Rgb8, colorSpace = Image.YCbCrBt601Full,
+        alpha = Image.Opaque, options = Png.defaultEncodeOptions
+      }
+      val () = PngStream.writeRows (wYcc, ycbcrStrip)
+      val () = PngStream.closeWriter wYcc
+      val decYcc = Png.decodeFile yccPath
+      val refYcc = Png.decode (Png.encode ycbcrStrip)
+      val () = (OS.FileSys.remove yccPath handle _ => ())
+      val () = check ("PngStream.writeRows converts YCbCrBt601Full Rgb8 matching Png.encode",
+                      Image.toCompactBytes decYcc = Image.toCompactBytes refYcc)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "png/security"
       [Test.it "ihdr-dimension-and-pixel-bombs" testIhdrDimensionAndPixelBombs,
        Test.it "zlib-metadata-and-apng-frame-bombs" testZlibDecompressionBombs,
        Test.it "truncation-and-malformed-payloads" testTruncationAndMalformedPayloads,
-       Test.it "bounded-file-and-stream-guards-b7" testBoundedFileAndStreamGuards]
+       Test.it "bounded-file-and-stream-guards-b7" testBoundedFileAndStreamGuards,
+       Test.it "audit-security-and-stream-fixes" testAuditSecurityAndStreamFixes]
 end
 
 structure PngSecurityTestsMain =

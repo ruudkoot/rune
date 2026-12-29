@@ -111,19 +111,35 @@ struct
     | GE => LT | LT => GE | GT => LE | LE => GT | AL => bad "the opposite of always"
 
   (* the kinds by their names and numbers *)
-  val kinds =
-    [(CALL26, "CALL26", 283), (JUMP26, "JUMP26", 282), (CONDBR19, "CONDBR19", 280), (TSTBR14, "TSTBR14", 279),
-     (LD_PREL_LO19, "LD_PREL_LO19", 273), (ADR_PREL_LO21, "ADR_PREL_LO21", 274), (ADR_PREL_PG_HI21, "ADR_PREL_PG_HI21", 275),
-     (ADD_ABS_LO12_NC, "ADD_ABS_LO12_NC", 277), (LDST8_ABS_LO12_NC, "LDST8_ABS_LO12_NC", 278),
-     (LDST16_ABS_LO12_NC, "LDST16_ABS_LO12_NC", 284), (LDST32_ABS_LO12_NC, "LDST32_ABS_LO12_NC", 285),
-     (LDST64_ABS_LO12_NC, "LDST64_ABS_LO12_NC", 286), (LDST128_ABS_LO12_NC, "LDST128_ABS_LO12_NC", 299),
-     (ADR_GOT_PAGE, "ADR_GOT_PAGE", 311), (LD64_GOT_LO12_NC, "LD64_GOT_LO12_NC", 312),
-     (TLSLE_ADD_TPREL_HI12, "TLSLE_ADD_TPREL_HI12", 549), (TLSLE_ADD_TPREL_LO12_NC, "TLSLE_ADD_TPREL_LO12_NC", 551),
-     (ABS64, "ABS64", 257), (ABS32, "ABS32", 258), (PREL64, "PREL64", 260), (PREL32, "PREL32", 261)]
-  fun kindRow k = valOf (List.find (fn (k', _, _) => k' = k) kinds)
-  fun fixkindName k = "R_AARCH64_" ^ #2 (kindRow k)
-  fun fixkindCode k = #3 (kindRow k)
-  fun fixkindOfCode n = Option.map #1 (List.find (fn (_, _, n') => n' = n) kinds)
+  fun fixkindName k =
+    case k of
+      CALL26 => "R_AARCH64_CALL26" | JUMP26 => "R_AARCH64_JUMP26" | CONDBR19 => "R_AARCH64_CONDBR19"
+    | TSTBR14 => "R_AARCH64_TSTBR14" | LD_PREL_LO19 => "R_AARCH64_LD_PREL_LO19"
+    | ADR_PREL_LO21 => "R_AARCH64_ADR_PREL_LO21" | ADR_PREL_PG_HI21 => "R_AARCH64_ADR_PREL_PG_HI21"
+    | ADD_ABS_LO12_NC => "R_AARCH64_ADD_ABS_LO12_NC" | LDST8_ABS_LO12_NC => "R_AARCH64_LDST8_ABS_LO12_NC"
+    | LDST16_ABS_LO12_NC => "R_AARCH64_LDST16_ABS_LO12_NC" | LDST32_ABS_LO12_NC => "R_AARCH64_LDST32_ABS_LO12_NC"
+    | LDST64_ABS_LO12_NC => "R_AARCH64_LDST64_ABS_LO12_NC" | LDST128_ABS_LO12_NC => "R_AARCH64_LDST128_ABS_LO12_NC"
+    | ADR_GOT_PAGE => "R_AARCH64_ADR_GOT_PAGE" | LD64_GOT_LO12_NC => "R_AARCH64_LD64_GOT_LO12_NC"
+    | TLSLE_ADD_TPREL_HI12 => "R_AARCH64_TLSLE_ADD_TPREL_HI12"
+    | TLSLE_ADD_TPREL_LO12_NC => "R_AARCH64_TLSLE_ADD_TPREL_LO12_NC"
+    | ABS64 => "R_AARCH64_ABS64" | ABS32 => "R_AARCH64_ABS32" | PREL64 => "R_AARCH64_PREL64" | PREL32 => "R_AARCH64_PREL32"
+  fun fixkindCode k =
+    case k of
+      CALL26 => 283 | JUMP26 => 282 | CONDBR19 => 280 | TSTBR14 => 279 | LD_PREL_LO19 => 273
+    | ADR_PREL_LO21 => 274 | ADR_PREL_PG_HI21 => 275 | ADD_ABS_LO12_NC => 277 | LDST8_ABS_LO12_NC => 278
+    | LDST16_ABS_LO12_NC => 284 | LDST32_ABS_LO12_NC => 285 | LDST64_ABS_LO12_NC => 286
+    | LDST128_ABS_LO12_NC => 299 | ADR_GOT_PAGE => 311 | LD64_GOT_LO12_NC => 312
+    | TLSLE_ADD_TPREL_HI12 => 549 | TLSLE_ADD_TPREL_LO12_NC => 551
+    | ABS64 => 257 | ABS32 => 258 | PREL64 => 260 | PREL32 => 261
+  fun fixkindOfCode n =
+    case n of
+      283 => SOME CALL26 | 282 => SOME JUMP26 | 280 => SOME CONDBR19 | 279 => SOME TSTBR14
+    | 273 => SOME LD_PREL_LO19 | 274 => SOME ADR_PREL_LO21 | 275 => SOME ADR_PREL_PG_HI21
+    | 277 => SOME ADD_ABS_LO12_NC | 278 => SOME LDST8_ABS_LO12_NC | 284 => SOME LDST16_ABS_LO12_NC
+    | 285 => SOME LDST32_ABS_LO12_NC | 286 => SOME LDST64_ABS_LO12_NC | 299 => SOME LDST128_ABS_LO12_NC
+    | 311 => SOME ADR_GOT_PAGE | 312 => SOME LD64_GOT_LO12_NC | 549 => SOME TLSLE_ADD_TPREL_HI12
+    | 551 => SOME TLSLE_ADD_TPREL_LO12_NC | 257 => SOME ABS64 | 258 => SOME ABS32
+    | 260 => SOME PREL64 | 261 => SOME PREL32 | _ => NONE
 
   (* ---- fields ---- *)
   (* a register, and one at a place of the word *)
@@ -169,40 +185,48 @@ struct
       val n = if v = ones64 then 64 else below (Word64.notb v)
     in if v = ones n then SOME (from, n) else NONE end
   fun bitmask (size, v : Word64.word) : int option =
-    let
-      val v = case size of X => v | W => Word64.orb (v, Word64.<< (v, 0w32))
-      (* the smallest element v repeats *)
-      fun element e =
-        if e = 1 then 1
+    if size = W andalso Word64.>> (v, 0w32) <> 0w0 then NONE
+    else
+      let
+        val v = case size of X => v | W => Word64.orb (v, Word64.<< (v, 0w32))
+        (* the smallest element v repeats *)
+        fun element e =
+          if e = 1 then 1
+          else
+            let val h = e div 2
+            in if Word64.andb (Word64.xorb (v, Word64.>> (v, Word.fromInt h)), ones h) = 0w0 then element h else e end
+        fun form (e, from, n) =
+          let
+            val r = if from = 0 then 0 else e - from
+            val high = case e of 64 => 0x1000 | 32 => 0 | 16 => 0x20 | 8 => 0x30 | 4 => 0x38 | _ => 0x3C
+          in SOME (high + r * 64 + n - 1) end
+      in
+        if v = 0w0 orelse v = ones64 then NONE
         else
-          let val h = e div 2
-          in if Word64.andb (Word64.xorb (v, Word64.>> (v, Word.fromInt h)), ones h) = 0w0 then element h else e end
-      fun form (e, from, n) =
-        let
-          val r = if from = 0 then 0 else e - from
-          val high = case e of 64 => 0x1000 | 32 => 0 | 16 => 0x20 | 8 => 0x30 | 4 => 0x38 | _ => 0x3C
-        in SOME (high + r * 64 + n - 1) end
-    in
-      if v = 0w0 orelse v = ones64 then NONE
-      else
-        let val e = element (case size of X => 64 | W => 32)
-        in
-          case run (Word64.andb (v, ones e)) of
-            SOME (from, n) => form (e, from, n)
-          | NONE =>
-              (* the ones run round the element's end where its zeros are one run within it *)
-              (case run (Word64.andb (Word64.notb v, ones e)) of
-                 SOME (from, n) => form (e, from + n, e - n)
-               | NONE => NONE)
-        end
-    end
-  fun ofBitmask (size, k) : Word64.word =
+          let val e = element (case size of X => 64 | W => 32)
+          in
+            case run (Word64.andb (v, ones e)) of
+              SOME (from, n) => form (e, from, n)
+            | NONE =>
+                (* the ones run round the element's end where its zeros are one run within it *)
+                (case run (Word64.andb (Word64.notb v, ones e)) of
+                   SOME (from, n) => form (e, from + n, e - n)
+                 | NONE => NONE)
+          end
+      end
+  fun decodeMask (size, k) =
     let
+      val lim = case size of X => 0x2000 | W => 0x1000
+      val () = if k >= 0 andalso k < lim then () else bad ("a mask " ^ Int.toString k ^ " out of range")
       val imms = k mod 64 and r = k div 64 mod 64
       val e = if k >= 0x1000 then 64 else if imms < 0x20 then 32 else if imms < 0x30 then 16 else if imms < 0x38 then 8
-              else if imms < 0x3C then 4 else 2
-      val n = imms mod e + 1
-      val r = r mod e
+              else if imms < 0x3C then 4 else if imms < 0x3E then 2 else bad ("an invalid mask " ^ Int.toString k)
+      val s = imms mod e
+      val () = if s = e - 1 then bad ("an invalid mask " ^ Int.toString k) else ()
+    in (e, r mod e, s + 1) end
+  fun ofBitmask (size, k) : Word64.word =
+    let
+      val (e, r, n) = decodeMask (size, k)
       val v = ones n
       val v = if r = 0 then v
               else Word64.andb (Word64.orb (Word64.>> (v, Word.fromInt r), Word64.<< (v, Word.fromInt (e - r))), ones e)
@@ -211,9 +235,16 @@ struct
     in case size of X => v | W => Word64.andb (v, ones 32) end
 
   (* ---- a number of 64 bits in a register ---- *)
+  val minInt64 = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 63))
+  val maxUInt64 = IntInf.pow (IntInf.fromInt 2, 64)
+  val minSmall = IntInf.fromInt (~65536)
+  val maxSmall = IntInf.fromInt 65536
   fun load (d, n : IntInf.int) : instr list =
     let
-      fun small n = if n >= 0 then Wide (MOVZ, X, d, n, 0) else Wide (MOVN, X, d, ~ n - 1, 0)
+      val _ = rd d
+      val () = if IntInf.< (n, minInt64) orelse IntInf.>= (n, maxUInt64)
+               then bad ("a 64-bit constant " ^ IntInf.toString n ^ " out of range") else ()
+      fun small k = if k >= 0 then Wide (MOVZ, X, d, k, 0) else Wide (MOVN, X, d, ~ k - 1, 0)
       val w = Word64.fromLargeInt n
       fun half i = Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt (16 * i)), 0wxFFFF))
       fun large () =
@@ -228,17 +259,17 @@ struct
                                 :: List.map (fn (i, h) => Wide (MOVK, X, d, h, 16 * i)) rest
             | [] => [small (if ones then ~1 else 0)]
         in
-          if count filling >= 3 then moves ()
+          if count filling >= 3 orelse d = zr then moves ()
           else case bitmask (X, w) of SOME k => [Logic (ORR, X, d, zr, Mask k)] | NONE => moves ()
         end
       (* of 32 bits, as most are: two moves, but where one of the halves is
          0 or the ones are one run *)
       fun of32 () =
-        if half 0 <> 0 andalso Word64.andb (Word64.+ (w, Word64.andb (w, Word64.~ w)), w) <> 0w0
+        if half 0 <> 0 andalso (d = zr orelse Word64.andb (Word64.+ (w, Word64.andb (w, Word64.~ w)), w) <> 0w0)
         then [Wide (MOVZ, X, d, half 0, 0), Wide (MOVK, X, d, half 1, 16)]
         else large ()
     in
-      if IntInf.>= (n, ~65536) andalso IntInf.< (n, 65536) then [small (IntInf.toInt n)]
+      if IntInf.>= (n, minSmall) andalso IntInf.< (n, maxSmall) then [small (IntInf.toInt n)]
       else if Word64.>> (w, 0w32) = 0w0 then of32 () else large ()
     end
 
@@ -249,7 +280,12 @@ struct
       Sym {sym, add, ...} => (w, SOME {offset = 0, kind = kind, referent = ToSymbol sym, addend = add})
     | Lab {label, add} => (w, SOME {offset = 0, kind = kind, referent = ToLabel label, addend = add})
     | Int _ => bad "a number where a symbol is to be"
-  fun away (w, kind, place, v) = case v of Int d => (w orb place d, NONE) | _ => left (w, kind, v)
+  fun away (w, kind, place, v) =
+    case v of
+      Int d => (w orb place d, NONE)
+    | Sym {md = Plain, ...} => left (w, kind, v)
+    | Sym _ => bad "a symbol modifier where none applies"
+    | Lab _ => left (w, kind, v)
 
   fun shiftCode s : w = case s of LSL => 0w0 | LSR => 0wx00400000 | ASR => 0wx00800000 | ROR => 0wx00C00000
   fun extendCode x : w =
@@ -293,7 +329,7 @@ struct
       | Shifted (m, h, k) => (register m orb shiftCode h orb amount (size, k), NONE)
       | Mask k =>
           if not' then bad "a mask complemented"
-          else (w orb 0wx12000000 orb num ("a mask", k, case size of X => 0x2000 | W => 0x1000, 0w10), NONE)
+          else (ignore (decodeMask (size, k)); (w orb 0wx12000000 orb (Word32.fromInt k << 0w10), NONE))
       | _ => bad "a logical operand of another form"
     end
 
@@ -484,16 +520,16 @@ struct
   fun relocate (kind, w, place, value) =
     let
       (* a distance, which an int holds where a branch may reach it *)
-      fun small d =
+      fun small (unit, d) =
         if IntInf.>= (d, IntInf.~ limit) andalso IntInf.< (d, limit) then IntInf.toInt d
-        else refused (kind, IntInf.toString d ^ " bytes away, which does not reach")
+        else refused (kind, IntInf.toString d ^ " " ^ unit ^ " away, which does not reach")
       fun word v =
         if IntInf.>= (v, below32) andalso IntInf.< (v, above32) then Word32.fromLargeInt v
         else refused (kind, "a number past 32 bits")
     in
       case way kind of
-        ByDistance => byDistance (kind, w, small (IntInf.- (value, place)))
-      | ByPages => byPages (kind, w, small (IntInf.- (IntInf.div (value, page), IntInf.div (place, page))))
+        ByDistance => byDistance (kind, w, small ("bytes", IntInf.- (value, place)))
+      | ByPages => byPages (kind, w, small ("pages", IntInf.- (IntInf.div (value, page), IntInf.div (place, page))))
       | ByLow => byLow (kind, w, IntInf.toInt (IntInf.mod (value, page)))
       | ByHigh =>
           let val k = IntInf.div (value, page)
@@ -505,14 +541,15 @@ struct
     end
   fun fill (kind, w, place, value) =
     case way kind of
-      ByDistance => byDistance (kind, w, value - place)
+      ByDistance =>
+        (byDistance (kind, w, value - place)
+         handle Overflow => relocate (kind, w, IntInf.fromInt place, IntInf.fromInt value))
     | ByPages => byPages (kind, w, value div 4096 - place div 4096)
     | ByLow => byLow (kind, w, value mod 4096)
     | _ => relocate (kind, w, IntInf.fromInt place, IntInf.fromInt value)
 
   (* ---- the text ---- *)
-  fun lower s = String.map Char.toLower s
-  fun dec n = if n < 0 then "-" ^ Int.toString (~ n) else Int.toString n
+  fun dec n = if n < 0 then "-" ^ String.extract (Int.toString n, 1, NONE) else Int.toString n
   fun hash n = "#" ^ dec n
   (* a general register: 31 is the stack pointer's (atSp) or zero's name *)
   fun gr atSp (size, r) =
@@ -577,15 +614,17 @@ struct
     end
   (* a real's immediate: a sign, a power of two from -3 to 4 and four bits after its one *)
   fun realImm k =
-    let
-      val negative = k >= 128 and e = k div 16 mod 8 and f = k mod 16
-      val e = if e >= 4 then e - 7 else e + 1
-      fun two 0 = 1 | two n = 2 * two (n - 1)
-      val n = (16 + f) * two (e + 3)   (* in 128ths *)
-    in
-      "#" ^ (if negative then "-" else "") ^ Int.toString (n div 128) ^ "."
-      ^ StringCvt.padLeft #"0" 7 (Int.toString (n mod 128 * 78125))
-    end
+    if k < 0 orelse k >= 256 then bad ("a real's immediate " ^ Int.toString k ^ " out of range")
+    else
+      let
+        val negative = k >= 128 and e = k div 16 mod 8 and f = k mod 16
+        val e = if e >= 4 then e - 7 else e + 1
+        fun two 0 = 1 | two n = 2 * two (n - 1)
+        val n = (16 + f) * two (e + 3)   (* in 128ths *)
+      in
+        "#" ^ (if negative then "-" else "") ^ Int.toString (n div 128) ^ "."
+        ^ StringCvt.padLeft #"0" 7 (Int.toString (n mod 128 * 78125))
+      end
 
   fun toString i =
     case i of

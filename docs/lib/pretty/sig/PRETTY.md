@@ -19,7 +19,7 @@ structure Pretty :> PRETTY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Pretty`](../str/Pretty.md) | Pretty: documents laid out strictly (Lindig, "Strictly Pretty", 2000). | [lib/pretty/pretty.sml](../../../../lib/pretty/pretty.sml) |
+| [`Pretty`](../str/Pretty.md) | Pretty: documents laid out strictly (Lindig, "Strictly Pretty", 2000) with O(1) precomputed flat/broken lookahead summaries and iterative traversals. | [lib/pretty/pretty.sml](../../../../lib/pretty/pretty.sml) |
 
 Documents laid out at a width: Wadler's prettier printer, strictly, as
 Lindig wrote it, with annotations that a renderer turns into styles, and

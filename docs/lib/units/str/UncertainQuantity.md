@@ -16,9 +16,7 @@
 structure UncertainQuantity :> UNCERTAIN_QUANTITY
 ```
 
-GUM (Guide to the Expression of Uncertainty in Measurement) linear Gaussian
-uncertainty propagation for physical quantities with full correlation and
-covariance tracking via unique independent variable sensitivities.
+GUM linear Gaussian uncertainty propagation with full correlation tracking.
 
 ## Members
 

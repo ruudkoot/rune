@@ -583,11 +583,336 @@ struct
           | _ => check ("librsvg-2 result [" ^ name ^ "]: " ^ line, false)) (cases, resLines)
       end
 
+  fun testSecurityAndHardening () =
+    let
+      val book = FontBook.default ()
+      fun raisesLimit (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle Svg.SvgError {code = "USE-EXPANSION-LIMIT", ...} => true
+
+      (* 1. Deep raw DOM nesting (> 512 levels) rejected iteratively without stack overflow *)
+      fun nestG (0, inner) = inner
+        | nestG (k, inner) = nestG (k - 1, SvgBuild.g [] [inner])
+      val deepDom =
+        SvgBuild.doc {width = 20.0, height = 20.0}
+          [nestG (700, SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 10.0, height = 10.0})]
+
+      (* 2. Deep nested <tspan> tree rejected iteratively without stack overflow *)
+      fun nestTspan (0, inner) = inner
+        | nestTspan (k, inner) =
+            nestTspan (k - 1, Svg.TSpan {x = [], y = [], dx = [], dy = [], rotate = [], common = Svg.emptyCommon, children = [inner]})
+      val deepTspanDoc =
+        SvgBuild.doc {width = 50.0, height = 20.0} [
+          Svg.Text {
+            x = [], y = [], dx = [], dy = [], rotate = [], textLength = NONE,
+            common = Svg.emptyCommon,
+            children = [nestTspan (700, Svg.TextChars "x")]
+          }
+        ]
+
+      (* 3. Cyclic <marker> reference *)
+      val markerCycle = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\">",
+        "<defs><marker id=\"mk\" markerWidth=\"4\" markerHeight=\"4\">",
+        "<path d=\"M 0 0 L 4 0\" stroke=\"#000\" marker-end=\"url(#mk)\"/>",
+        "</marker></defs>",
+        "<path d=\"M 5 20 L 35 20\" stroke=\"#000\" marker-end=\"url(#mk)\"/>",
+        "</svg>"
+      ])
+
+      (* 4. Cyclic <pattern> reference *)
+      val patCycle = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\">",
+        "<defs><pattern id=\"pat\" width=\"10\" height=\"10\" patternUnits=\"userSpaceOnUse\">",
+        "<rect width=\"10\" height=\"10\" fill=\"url(#pat)\"/>",
+        "</pattern></defs>",
+        "<rect width=\"40\" height=\"40\" fill=\"url(#pat)\"/>",
+        "</svg>"
+      ])
+
+      (* 5. Cyclic <clipPath> via <text clip-path="url(#cp)"> inside <clipPath> *)
+      val clipTextCycle = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\">",
+        "<defs><clipPath id=\"cpt\"><text x=\"5\" y=\"20\" clip-path=\"url(#cpt)\">A</text></clipPath></defs>",
+        "<rect width=\"40\" height=\"40\" clip-path=\"url(#cpt)\"/>",
+        "</svg>"
+      ])
+
+      (* 6. Mutual <mask> <-> <pattern> cycle *)
+      val maskPatCycle = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\">",
+        "<defs>",
+        "<mask id=\"m1\"><rect width=\"40\" height=\"40\" fill=\"url(#p1)\"/></mask>",
+        "<pattern id=\"p1\" width=\"10\" height=\"10\" patternUnits=\"userSpaceOnUse\">",
+        "<rect width=\"10\" height=\"10\" fill=\"#fff\" mask=\"url(#m1)\"/>",
+        "</pattern>",
+        "</defs>",
+        "<rect width=\"40\" height=\"40\" fill=\"#f00\" mask=\"url(#m1)\"/>",
+        "</svg>"
+      ])
+
+      (* 7. Gradient stop count charged against maxNodes *)
+      val manyStops : Svg.gradient_stop list =
+        List.tabulate (120, fn i => {
+          offset = Real.fromInt i / 119.0,
+          color = SOME Color.black,
+          opacity = NONE,
+          common = Svg.emptyCommon
+        })
+      val stopBomb =
+        SvgBuild.doc {width = 40.0, height = 40.0} [
+          SvgBuild.defs [
+            Svg.LinearGradient {
+              x1 = NONE, y1 = NONE, x2 = NONE, y2 = NONE,
+              gradientUnits = NONE, gradientTransform = [], spreadMethod = NONE, href = NONE,
+              common = SvgBuild.id "gBomb" Svg.emptyCommon,
+              stops = manyStops
+            }
+          ],
+          SvgBuild.rect [SvgBuild.fill (SvgStyle.PaintServer {iri = "#gBomb", fallback = NONE})]
+            {x = 0.0, y = 0.0, width = 40.0, height = 40.0}
+        ]
+
+      (* 8. Adversarial stroke-dasharray (negative / zero / huge dashoffset) renders safely *)
+      val dashEdge = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\">",
+        "<rect width=\"40\" height=\"40\" fill=\"#ffffff\"/>",
+        "<line x1=\"4\" y1=\"10\" x2=\"36\" y2=\"10\" stroke=\"#000000\" stroke-width=\"2\" stroke-dasharray=\"0 0\" stroke-dashoffset=\"1e20\"/>",
+        "<line x1=\"4\" y1=\"25\" x2=\"36\" y2=\"25\" stroke=\"#000000\" stroke-width=\"2\" stroke-dasharray=\"-5 3\"/>",
+        "</svg>"
+      ])
+      val dashImg = SvgDraw.rasterize (book, opts72) dashEdge
+      val (dr1, _, _, _) = Image.getRgba8 (dashImg, 20, 10)
+      val (dr2, _, _, _) = Image.getRgba8 (dashImg, 20, 25)
+
+      (* 9. Static export with huge finite polygon coords and Int.minInt Tagged ID does not raise Overflow *)
+      val hugePoly1 = P.rect {minX = 0.0, minY = 0.0, maxX = 1.0e20, maxY = 1.0e20}
+      val hugePoly2 = P.rect {minX = 1.0e20, minY = 0.0, maxX = 2.0e20, maxY = 1.0e20}
+      val minId = Option.getOpt (Int.minInt, ~1000000)
+      val hugeScene : Draw.scene = {
+        widthPt = 100.0,
+        heightPt = 100.0,
+        background = SOME Color.white,
+        root = Draw.Group [
+          Draw.Fill {contours = hugePoly1 @ hugePoly2, rule = Draw.NonZero, paint = Draw.Solid Color.black},
+          Draw.Tagged {
+            id = minId, role = "min-id",
+            child = Draw.Fill {
+              contours = P.rect {minX = 1.0, minY = 1.0, maxX = 5.0, maxY = 5.0},
+              rule = Draw.NonZero,
+              paint = Draw.Solid Color.black
+            }
+          }
+        ]
+      }
+      val hugeStaticDoc = SvgDraw.fromDrawWith SvgDraw.staticExportOptions hugeScene
+      val hugeDefaultDoc = SvgDraw.fromDraw hugeScene
+    in
+      check ("deep raw DOM nesting (>512) rejected with USE-EXPANSION-LIMIT",
+             raisesLimit (fn () => SvgDraw.toDraw book deepDom));
+      check ("deep nested <tspan> tree (>512) rejected with USE-EXPANSION-LIMIT",
+             raisesLimit (fn () => SvgDraw.toDraw book deepTspanDoc));
+      check ("cyclic <marker> reference rejected with USE-EXPANSION-LIMIT",
+             raisesLimit (fn () => SvgDraw.toDraw book markerCycle));
+      check ("cyclic <pattern> reference rejected with USE-EXPANSION-LIMIT",
+             raisesLimit (fn () => SvgDraw.toDraw book patCycle));
+      check ("cyclic <clipPath> via <text> inside <clipPath> rejected with USE-EXPANSION-LIMIT",
+             raisesLimit (fn () => SvgDraw.toDraw book clipTextCycle));
+      check ("mutual <mask> <-> <pattern> cycle rejected with USE-EXPANSION-LIMIT",
+             raisesLimit (fn () => SvgDraw.toDraw book maskPatCycle));
+      check ("gradient stop count charged against maxNodes",
+             raisesLimit (fn () => SvgDraw.toDrawWithLimits (book, {maxUseDepth = 32, maxNodes = 50}) stopBomb));
+      check ("zero/negative stroke-dasharray and huge dashoffset degrade to solid stroke cleanly",
+             Word8.toInt dr1 < 40 andalso Word8.toInt dr2 < 40);
+      check ("fromDraw/fromDrawWith handles 1e20 polygons and Int.minInt Tagged IDs without Overflow",
+             not (List.null (#children (#root hugeStaticDoc)))
+             andalso not (List.null (#children (#root hugeDefaultDoc))))
+    end
+
+  fun testSvgSpecEdgeCases () =
+    let
+      val book = FontBook.default ()
+
+      (* 1. Zero and negative viewBox disable rendering *)
+      val zeroVbDoc = SvgBuild.docViewBox
+        {width = SOME 40.0, height = SOME 40.0, viewBox = {minX = 0.0, minY = 0.0, width = 0.0, height = 40.0}}
+        [SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 40.0, height = 40.0}]
+      val negVbDoc = SvgBuild.docViewBox
+        {width = SOME 40.0, height = SOME 40.0, viewBox = {minX = 0.0, minY = 0.0, width = ~40.0, height = 40.0}}
+        [SvgBuild.rect [SvgBuild.fillColor Color.black] {x = 0.0, y = 0.0, width = 40.0, height = 40.0}]
+      val zeroVbSc = SvgDraw.toDraw book zeroVbDoc
+      val negVbSc = SvgDraw.toDraw book negVbDoc
+
+      (* 2. Case-insensitive display=" NONE " *)
+      val dispDoc = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\">",
+        "<rect width=\"20\" height=\"20\" fill=\"#ffffff\"/>",
+        "<rect width=\"20\" height=\"20\" fill=\"#000000\" display=\" NONE \"/>",
+        "</svg>"
+      ])
+      val dispImg = SvgDraw.rasterize (book, opts72) dispDoc
+      val (dispR, dispG, dispB, _) = Image.getRgba8 (dispImg, 10, 10)
+
+      (* 3. Cross-type gradient href chain (linear -> radial -> linear stops) + spreadMethod="repeat" *)
+      val spreadDoc = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"40\">",
+        "<defs>",
+        "<linearGradient id=\"gBase\" spreadMethod=\"repeat\">",
+        "<stop offset=\"0%\" stop-color=\"#ff0000\"/>",
+        "<stop offset=\"35%\" stop-color=\"#ff0000\"/>",
+        "<stop offset=\"65%\" stop-color=\"#0000ff\"/>",
+        "<stop offset=\"100%\" stop-color=\"#0000ff\"/>",
+        "</linearGradient>",
+        "<radialGradient id=\"gMid\" href=\"#gBase\"/>",
+        "<linearGradient id=\"gUse\" href=\"#gMid\" x1=\"0\" y1=\"0\" x2=\"20\" y2=\"0\" gradientUnits=\"userSpaceOnUse\"/>",
+        "</defs>",
+        "<rect x=\"0\" y=\"0\" width=\"100\" height=\"40\" fill=\"url(#gUse)\"/>",
+        "</svg>"
+      ])
+      val spreadImg = SvgDraw.rasterize (book, opts72) spreadDoc
+      (* Period is 20px: x=83 is at 3.5/20 (17.5%) -> pure red; x=96 is at 16.5/20 (82.5%) -> pure blue *)
+      val (srRed, _, srBlueAtRed, _) = Image.getRgba8 (spreadImg, 83, 20)
+      val (srRedAtBlue, _, srBlue, _) = Image.getRgba8 (spreadImg, 96, 20)
+
+      (* 4. Multi-chunk text-anchor="middle" centers each tspan chunk independently *)
+      val multiChunkDoc = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"160\" height=\"80\">",
+        "<text text-anchor=\"middle\" font-size=\"12\" fill=\"#000000\">",
+        "<tspan x=\"80\" y=\"25\">Hi</tspan>",
+        "<tspan x=\"80\" y=\"55\">Longer Line Text</tspan>",
+        "</text>",
+        "</svg>"
+      ])
+      val multiSc = SvgDraw.toDraw book multiChunkDoc
+      val multiChunkCentered =
+        case Draw.bounds (#root multiSc) of
+          G.Box b =>
+            let val midX = 0.5 * (#minX b + #maxX b)
+            in Real.abs (midX - 80.0) < 4.0 end
+        | G.EmptyBox => false
+
+      (* 5. Explicit <mask x="0" y="0" width="0.5" height="1" maskUnits="objectBoundingBox"> clips mask region *)
+      val maskRegionDoc = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"40\">",
+        "<defs>",
+        "<mask id=\"mHalf\" x=\"0\" y=\"0\" width=\"0.5\" height=\"1\" maskUnits=\"objectBoundingBox\">",
+        "<rect x=\"0\" y=\"0\" width=\"80\" height=\"40\" fill=\"#ffffff\"/>",
+        "</mask>",
+        "</defs>",
+        "<rect width=\"80\" height=\"40\" fill=\"#ffffff\"/>",
+        "<rect x=\"0\" y=\"0\" width=\"80\" height=\"40\" fill=\"#cc0000\" mask=\"url(#mHalf)\"/>",
+        "</svg>"
+      ])
+      val maskRegionImg = SvgDraw.rasterize (book, opts72) maskRegionDoc
+      val (mrL, mgL, _, _) = Image.getRgba8 (maskRegionImg, 15, 20)
+      val (mrR, mgR, mbR, _) = Image.getRgba8 (maskRegionImg, 65, 20)
+
+      (* 6. <marker viewBox="-5 -5 10 10" refX="center" refY="center"> aligns (0,0) onto vertex *)
+      val markerRefDoc = Svg.parse (String.concat [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"60\" height=\"60\">",
+        "<defs>",
+        "<marker id=\"dot\" viewBox=\"-5 -5 10 10\" refX=\"center\" refY=\"center\" markerWidth=\"10\" markerHeight=\"10\" markerUnits=\"userSpaceOnUse\">",
+        "<circle cx=\"0\" cy=\"0\" r=\"4\" fill=\"#cc0000\"/>",
+        "</marker>",
+        "</defs>",
+        "<rect width=\"60\" height=\"60\" fill=\"#ffffff\"/>",
+        "<line x1=\"10\" y1=\"30\" x2=\"40\" y2=\"30\" stroke=\"#ffffff\" stroke-width=\"1\" marker-end=\"url(#dot)\"/>",
+        "</svg>"
+      ])
+      val markerRefImg = SvgDraw.rasterize (book, opts72) markerRefDoc
+      val (mkR, mkG, _, _) = Image.getRgba8 (markerRefImg, 40, 30)
+
+      (* 7. Static export does NOT punch a hole when two opposite-winding opaque NonZero fills overlap *)
+      val cwOuter = [[
+        G.SegLine (G.pt (10.0, 10.0), G.pt (50.0, 10.0)),
+        G.SegLine (G.pt (50.0, 10.0), G.pt (50.0, 50.0)),
+        G.SegLine (G.pt (50.0, 50.0), G.pt (10.0, 50.0)),
+        G.SegLine (G.pt (10.0, 50.0), G.pt (10.0, 10.0))
+      ]]
+      val ccwInner = [[
+        G.SegLine (G.pt (20.0, 20.0), G.pt (20.0, 40.0)),
+        G.SegLine (G.pt (20.0, 40.0), G.pt (40.0, 40.0)),
+        G.SegLine (G.pt (40.0, 40.0), G.pt (40.0, 20.0)),
+        G.SegLine (G.pt (40.0, 20.0), G.pt (20.0, 20.0))
+      ]]
+      val overlapScene : Draw.scene = {
+        widthPt = 60.0, heightPt = 60.0, background = SOME Color.white,
+        root = Draw.Group [
+          Draw.Fill {contours = cwOuter, rule = Draw.NonZero, paint = Draw.Solid Color.black},
+          Draw.Fill {contours = ccwInner, rule = Draw.NonZero, paint = Draw.Solid Color.black}
+        ]
+      }
+      val overlapStatic = SvgDraw.fromDrawWith SvgDraw.staticExportOptions overlapScene
+      val overlapImg = SvgDraw.rasterize (book, opts72) (Svg.parse (Svg.toString overlapStatic))
+      val (ovR, ovG, ovB, _) = Image.getRgba8 (overlapImg, 30, 30)
+
+      (* 8. Static export preserves Draw.DropShadow across fromDrawWith -> toDraw round-trip *)
+      val dsScene : Draw.scene = {
+        widthPt = 60.0, heightPt = 60.0, background = SOME Color.white,
+        root = Draw.DropShadow {
+          dxPt = 4.0, dyPt = 4.0, blurRadiusPt = 1.0,
+          color = Color.fromRgba8 (0, 0, 0, 0.8),
+          child = Draw.Fill {
+            contours = P.rect {minX = 10.0, minY = 10.0, maxX = 30.0, maxY = 30.0},
+            rule = Draw.NonZero, paint = Draw.Solid (Color.fromRgb8 (20, 80, 200))
+          }
+        }
+      }
+      val dsStatic = SvgDraw.fromDrawWith SvgDraw.staticExportOptions dsScene
+      val dsRt = SvgDraw.toDraw book (Svg.parse (Svg.toString dsStatic))
+      fun hasDropShadow (Draw.DropShadow _) = true
+        | hasDropShadow (Draw.Group ns) = List.exists hasDropShadow ns
+        | hasDropShadow (Draw.Transform (_, c)) = hasDropShadow c
+        | hasDropShadow (Draw.Tagged {child, ...}) = hasDropShadow child
+        | hasDropShadow _ = false
+
+      (* 9. Non-finite programmatic polyline points filtered safely *)
+      val nan = 0.0 / 0.0
+      val nanPolyDoc = SvgBuild.doc {width = 40.0, height = 40.0} [
+        Svg.Shape {
+          shape = Svg.Polygon [G.pt (nan, 0.0), G.pt (10.0, 10.0), G.pt (20.0, 10.0)],
+          common = SvgBuild.fillColor Color.black Svg.emptyCommon,
+          children = []
+        }
+      ]
+      val nanPolySc = SvgDraw.toDraw book nanPolyDoc
+      val nanBoundsSafe =
+        case Draw.bounds (#root nanPolySc) of
+          G.EmptyBox => true
+        | G.Box b =>
+            Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+            andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+    in
+      check ("zero and negative viewBox dimensions disable rendering",
+             (case #root zeroVbSc of Draw.Empty => true | _ => false)
+             andalso (case #root negVbSc of Draw.Empty => true | _ => false));
+      check ("case-insensitive display=' NONE ' hides rect",
+             Word8.toInt dispR > 245 andalso Word8.toInt dispG > 245 andalso Word8.toInt dispB > 245);
+      check ("cross-type gradient href chain and spreadMethod='repeat' cover full rect width",
+             Word8.toInt srRed > 160 andalso Word8.toInt srBlueAtRed < 100
+             andalso Word8.toInt srBlue > 180 andalso Word8.toInt srRedAtBlue < 60);
+      check ("multi-chunk text-anchor='middle' centers chunks independently around x=80",
+             multiChunkCentered);
+      check ("explicit <mask> x/y/width/height clips mask to left half",
+             Word8.toInt mrL > 180 andalso Word8.toInt mgL < 40
+             andalso Word8.toInt mrR > 245 andalso Word8.toInt mgR > 245 andalso Word8.toInt mbR > 245);
+      check ("<marker viewBox='-5 -5 10 10' refX='center' refY='center'> aligns onto (40,30)",
+             Word8.toInt mkR > 180 andalso Word8.toInt mkG < 40);
+      check ("staticExportOptions preserves solid center when opposite-winding opaque fills overlap",
+             Word8.toInt ovR < 20 andalso Word8.toInt ovG < 20 andalso Word8.toInt ovB < 20);
+      check ("staticExportOptions DropShadow round-trips back to Draw.DropShadow via toDraw",
+             hasDropShadow (#root dsRt));
+      check ("non-finite programmatic polygon points never leak NaN into Draw.bounds",
+             nanBoundsSafe)
+    end
+
   val tests =
     Test.describe "svg/svg_draw"
       [Test.it "round-trip-draw-svg-draw" testRoundTripDrawSvgDraw,
        Test.it "svg-dom-import-features" testSvgDomImportFeatures,
        Test.it "adversarial-use-bombs-and-limits" testAdversarialUseBombsAndLimits,
+       Test.it "security-and-hardening" testSecurityAndHardening,
+       Test.it "svg-spec-edge-cases" testSvgSpecEdgeCases,
        Test.it "live-librsvg-differential" testLiveLibrsvgDifferential]
 end
 

@@ -81,6 +81,17 @@ struct
 
   (* ---- Shared Helpers ---- *)
 
+  fun isSortedI64 (v : Int64.int vector) : bool =
+    let
+      val k = Vector.length v
+      fun lp i =
+        if i >= k then true
+        else if Int64.< (Vector.sub (v, i - 1), Vector.sub (v, i)) then lp (i + 1)
+        else false
+    in
+      lp 1
+    end
+
   fun bsearchI64 (v : Int64.int vector, x : Int64.int) : int option =
     let
       fun go (lo, hi) =
@@ -97,6 +108,30 @@ struct
       go (0, Vector.length v - 1)
     end
 
+  fun findClassI64 (v : Int64.int vector, sorted : bool, x : Int64.int) : int option =
+    if sorted then bsearchI64 (v, x)
+    else
+      let
+        val k = Vector.length v
+        fun lp i =
+          if i >= k then NONE
+          else if Vector.sub (v, i) = x then SOME i
+          else lp (i + 1)
+      in
+        lp 0
+      end
+
+  fun checkFiniteRv (name : string, rv : RealVector.vector) : unit =
+    let
+      val n = RealVector.length rv
+      fun chk i =
+        if i >= n then ()
+        else if Real.isFinite (RealVector.sub (rv, i)) then chk (i + 1)
+        else MlError.fail (MlError.NonFiniteInput, name ^ " contains non-finite values")
+    in
+      chk 0
+    end
+
   fun checkFinite1d (name : string, t : Tensor.f64) : int * RealVector.vector =
     let
       val n =
@@ -110,21 +145,26 @@ struct
             MlError.fail (MlError.ShapeMismatch,
               name ^ " must be 1-D, got rank " ^ Int.toString (List.length s))
       val rv = Tensor.toRealVector (Tensor.contiguous t)
-      fun chk i =
-        if i >= n then ()
-        else if Real.isFinite (RealVector.sub (rv, i)) then chk (i + 1)
-        else MlError.fail (MlError.NonFiniteInput, name ^ " contains non-finite values")
-      val () = chk 0
+      val () = checkFiniteRv (name, rv)
     in
       (n, rv)
     end
 
-  fun sigmoidSafe (z : real) : real =
+  (* Platt sigmoid: 1 / (1 + exp(+z)). *)
+  fun plattSigmoid (z : real) : real =
     if z >= 0.0 then
       let val e = Math.exp (~z)
       in e / (1.0 + e) end
     else
       1.0 / (1.0 + Math.exp z)
+
+  (* Standard logistic sigmoid: 1 / (1 + exp(-z)). *)
+  fun logisticSigmoid (z : real) : real =
+    if z >= 0.0 then
+      1.0 / (1.0 + Math.exp (~z))
+    else
+      let val e = Math.exp z
+      in e / (1.0 + e) end
 
   fun clampOpt (yMin : real option, yMax : real option, v : real) : real =
     let
@@ -341,8 +381,16 @@ struct
             val y1 = RealVector.sub (ys, j + 1)
             val dx = x1 - x0
           in
-            if dx <= 0.0 then y0
-            else y0 + ((xq - x0) / dx) * (y1 - y0)
+            if Real.== (y0, y1) then y0
+            else if dx <= 0.0 then y0
+            else
+              let
+                val frac =
+                  if Real.isFinite dx then (xq - x0) / dx
+                  else (0.5 * xq - 0.5 * x0) / (0.5 * x1 - 0.5 * x0)
+              in
+                y0 + frac * (y1 - y0)
+              end
           end
 
       val out = RealVector.tabulate (n, fn i => interp (RealVector.sub (xv, i)))
@@ -568,7 +616,7 @@ struct
       val a = #a m
       val b = #b m
       val out = RealVector.tabulate (n, fn i =>
-        sigmoidSafe (a * RealVector.sub (sv, i) + b))
+        plattSigmoid (a * RealVector.sub (sv, i) + b))
     in
       Tensor.fromRealVector ([n], out)
     end
@@ -664,13 +712,18 @@ struct
                 let
                   val zi = RealVector.sub (lv, i)
                   val bz = beta * zi
-                  val yi = if Vector.sub (yIdx, i) = 1 then 1.0 else 0.0
-                  val logZ =
-                    if bz >= 0.0 then bz + Math.ln (1.0 + Math.exp (~bz))
-                    else Math.ln (1.0 + Math.exp bz)
-                  val p = sigmoidSafe bz
+                  val isPos = (Vector.sub (yIdx, i) = 1)
+                  val yi = if isPos then 1.0 else 0.0
+                  val lossI =
+                    if bz >= 0.0 then
+                      let val log1pExp = Math.ln (1.0 + Math.exp (~bz))
+                      in if isPos then log1pExp else bz + log1pExp end
+                    else
+                      let val log1pExp = Math.ln (1.0 + Math.exp bz)
+                      in if isPos then ~bz + log1pExp else log1pExp end
+                  val p = logisticSigmoid bz
                 in
-                  lp (i + 1, nllAcc + (logZ - yi * bz), gAcc + (p - yi) * zi)
+                  lp (i + 1, nllAcc + lossI, gAcc + (p - yi) * zi)
                 end
           in
             lp (0, 0.0, 0.0)
@@ -683,28 +736,27 @@ struct
                 let
                   val rowBase = i * k
                   val yi = Vector.sub (yIdx, i)
-                  fun maxLogit (c, mx) =
+                  fun maxRawLogit (c, mx) =
                     if c >= k then mx
-                    else maxLogit (c + 1, Real.max (mx, beta * RealVector.sub (lv, rowBase + c)))
-                  val mx = maxLogit (1, beta * RealVector.sub (lv, rowBase))
+                    else maxRawLogit (c + 1, Real.max (mx, RealVector.sub (lv, rowBase + c)))
+                  val zMax = maxRawLogit (1, RealVector.sub (lv, rowBase))
                   fun sumExp (c, s) =
                     if c >= k then s
-                    else sumExp (c + 1, s + Math.exp (beta * RealVector.sub (lv, rowBase + c) - mx))
+                    else sumExp (c + 1, s + Math.exp (beta * (RealVector.sub (lv, rowBase + c) - zMax)))
                   val zSum = sumExp (0, 0.0)
-                  val logSumExp = mx + Math.ln zSum
                   val zy = RealVector.sub (lv, rowBase + yi)
-                  fun expectedZ (c, acc) =
+                  val lossI = beta * (zMax - zy) + Math.ln zSum
+                  fun gradRow (c, acc) =
                     if c >= k then acc
                     else
                       let
                         val zc = RealVector.sub (lv, rowBase + c)
-                        val pc = Math.exp (beta * zc - mx) / zSum
+                        val pc = Math.exp (beta * (zc - zMax)) / zSum
                       in
-                        expectedZ (c + 1, acc + pc * zc)
+                        gradRow (c + 1, acc + pc * (zc - zy))
                       end
-                  val ez = expectedZ (0, 0.0)
                 in
-                  lp (i + 1, nllAcc + (logSumExp - beta * zy), gAcc + (ez - zy))
+                  lp (i + 1, nllAcc + lossI, gAcc + gradRow (0, 0.0))
                 end
           in
             lp (0, 0.0, 0.0)
@@ -727,6 +779,12 @@ struct
           in
             #root res
           end
+        else if Real.== (gLo, 0.0) andalso Real.== (gHi, 0.0) then
+          1.0
+        else if Real.isFinite gLo andalso gLo >= 0.0 then
+          betaLo
+        else if Real.isFinite gHi andalso gHi <= 0.0 then
+          betaHi
         else
           let
             val res = TensorOptimize.lbfgsB {
@@ -763,7 +821,7 @@ struct
                 MlError.fail (MlError.ShapeMismatch,
                   "1-D logits require 2-class temperature model")
               else ()
-            val out = RealVector.tabulate (n, fn i => sigmoidSafe (RealVector.sub (lv, i) * invT))
+            val out = RealVector.tabulate (n, fn i => logisticSigmoid (RealVector.sub (lv, i) * invT))
           in
             Tensor.fromRealVector ([n], out)
           end
@@ -785,12 +843,12 @@ struct
                   val base = i * k
                   fun mxLp (c, mx) =
                     if c >= k then mx
-                    else mxLp (c + 1, Real.max (mx, RealVector.sub (lv, base + c) * invT))
-                  val mx = mxLp (1, RealVector.sub (lv, base) * invT)
+                    else mxLp (c + 1, Real.max (mx, RealVector.sub (lv, base + c)))
+                  val zMax = mxLp (1, RealVector.sub (lv, base))
                   fun sumLp (c, acc) =
                     if c >= k then acc
                     else
-                      let val e = Math.exp (RealVector.sub (lv, base + c) * invT - mx)
+                      let val e = Math.exp ((RealVector.sub (lv, base + c) - zMax) * invT)
                       in
                         RealArray.update (out, base + c, e);
                         sumLp (c + 1, acc + e)
@@ -1215,6 +1273,8 @@ struct
         if cv < 2 then MlError.fail (MlError.InvalidConfig, "cv must be >= 2")
         else if nThresholds < 2 then
           MlError.fail (MlError.InvalidConfig, "nThresholds must be >= 2")
+        else if nThresholds > #maxIter MlError.defaultLimits then
+          MlError.fail (MlError.LimitExceeded, "nThresholds exceeds defaultLimits.maxIter")
         else ()
       val (n, p) = MlMatrix.validateDense2d {allowNaN = true} x
       val {classes, ...} = MlMatrix.validateLabels (n, y)
@@ -1265,7 +1325,7 @@ struct
       val oofOpt = if #needsProba scorer then SOME oofProba else NONE
 
       val denom = Real.fromInt (nThresholds - 1)
-      fun evalThreshold (kIdx : int, bestThresh : real, bestSc : real) : real * real =
+      fun evalThreshold (kIdx : int, bestThresh : real, bestSc : real, hasBest : bool) : real * real =
         if kIdx >= nThresholds then (bestThresh, bestSc)
         else
           let
@@ -1275,18 +1335,30 @@ struct
                 Vector.tabulate (n, fn i =>
                   if RealArray.sub (oofProbaArr, i * 2 + 1) >= t then c1 else c0))
             val sc = #score scorer {yTrue = y, yPred = yPred, yProba = oofOpt}
-            val better =
-              if kIdx = 0 then true
-              else if sc > bestSc + 1.0e~12 then true
-              else if Real.abs (sc - bestSc) <= 1.0e~12 andalso
-                      Real.abs (t - 0.5) < Real.abs (bestThresh - 0.5) then true
-              else false
           in
-            if better then evalThreshold (kIdx + 1, t, sc)
-            else evalThreshold (kIdx + 1, bestThresh, bestSc)
+            if not (Real.isFinite sc) then
+              evalThreshold (kIdx + 1, bestThresh, bestSc, hasBest)
+            else
+              let
+                val better =
+                  if not hasBest then true
+                  else if sc > bestSc + 1.0e~12 then true
+                  else if Real.abs (sc - bestSc) <= 1.0e~12 andalso
+                          Real.abs (t - 0.5) < Real.abs (bestThresh - 0.5) then true
+                  else false
+              in
+                if better then evalThreshold (kIdx + 1, t, sc, true)
+                else evalThreshold (kIdx + 1, bestThresh, bestSc, hasBest)
+              end
           end
-      val (bestThresh, bestSc) = evalThreshold (0, 0.5, Real.negInf)
+      val (bestThresh, bestSc) = evalThreshold (0, 0.5, Real.negInf, false)
       val finalFitted = #fit estimator (x, y, NONE)
+      val () =
+        case #predictProba finalFitted of
+          SOME _ => ()
+        | NONE =>
+            MlError.fail (MlError.UnsupportedOperation,
+              "TunedThresholdClassifier requires base estimator with predictProba")
     in
       {
         base = finalFitted,
@@ -1351,7 +1423,7 @@ struct
       val m = Array.length scores
       val () = ArraySort.sort Real.compare scores
       val kReal = Real.fromInt (m + 1) * (1.0 - alpha)
-      val k = Int.max (1, Real.ceil (kReal - 1.0e~12))
+      val k = Int.max (1, Real.ceil (kReal - 1.0e~12 * Real.max (1.0, kReal)))
     in
       if k > m then Real.posInf
       else Array.sub (scores, k - 1)
@@ -1412,9 +1484,11 @@ struct
             else ()
         | _ => MlError.fail (MlError.ShapeMismatch, "predictProba must return 2-D [n, K]")
       val pv = Tensor.toRealVector probs
+      val () = checkFiniteRv ("predictProba", pv)
+      val cvSorted = isSortedI64 cv
       val yv = Tensor.toVector yCal
       val yCols = Vector.tabulate (m, fn i =>
-        case bsearchI64 (cv, Vector.sub (yv, i)) of
+        case findClassI64 (cv, cvSorted, Vector.sub (yv, i)) of
           SOME ci => ci
         | NONE =>
             MlError.fail (MlError.InvalidLabel,
@@ -1506,6 +1580,7 @@ struct
             else ()
         | _ => MlError.fail (MlError.ShapeMismatch, "predictProba must return 2-D [n, K]")
       val pv = Tensor.toRealVector probs
+      val () = checkFiniteRv ("predictProba", pv)
       val qHat = #qHat m
       val out = Array.array (n * k, false)
 
@@ -1566,7 +1641,7 @@ struct
                               val c = Array.sub (order, r)
                               val pc = RealVector.sub (pv, rowBase + c)
                             in
-                              if cumBefore <= qHat then
+                              if cumBefore < qHat orelse cumBefore + pc <= qHat then
                                 (Array.update (out, rowBase + c, true);
                                  lp (r + 1, cumBefore + pc))
                               else
@@ -1612,7 +1687,7 @@ struct
                               val regPen = if r + 1 > kReg then lamReg else 0.0
                               val mass = pc + regPen
                             in
-                              if cumBefore <= qHat then
+                              if cumBefore < qHat orelse cumBefore + mass <= qHat then
                                 (Array.update (out, rowBase + c, true);
                                  lp (r + 1, cumBefore + mass))
                               else
@@ -1637,6 +1712,7 @@ struct
       val _ = MlMatrix.validateLabels (n, yTest)
       val masks = Tensor.contiguous (predictSetConformal m xTest)
       val cv = Tensor.toVector (#classes m)
+      val cvSorted = isSortedI64 cv
       val k = Vector.length cv
       val yv = Tensor.toVector yTest
       val mv = Tensor.toVector masks
@@ -1653,7 +1729,7 @@ struct
         else
           let
             val colIdx =
-              case bsearchI64 (cv, Vector.sub (yv, i)) of
+              case findClassI64 (cv, cvSorted, Vector.sub (yv, i)) of
                 SOME c => c
               | NONE =>
                   MlError.fail (MlError.InvalidLabel,
@@ -1762,7 +1838,7 @@ struct
       val lo = RealVector.tabulate (n, fn i => RealVector.sub (loV, i) - qHat)
       val hi = RealVector.tabulate (n, fn i => RealVector.sub (hiV, i) + qHat)
       val mid = RealVector.tabulate (n, fn i =>
-        0.5 * (RealVector.sub (lo, i) + RealVector.sub (hi, i)))
+        0.5 * (RealVector.sub (loV, i) + RealVector.sub (hiV, i)))
     in
       {
         pred = Tensor.fromRealVector ([n], mid),

@@ -271,6 +271,9 @@ struct
         andalso approx (1.0e~14, #y (#vel pvBack), #y (#vel pv)));
       let
         val nanVec = AstroConst.vec3 (0.0 / 0.0, 0.0, 0.0)
+        val tinyWrap = AstroConst.toRad (AstroConst.wrapPi (AstroConst.rad 1.0e~17))
+        val negZeroDms = AstroConst.parseDms "-00:30:00"
+        val sciDotDms = AstroConst.parseDms "1.e2"
       in
         check ("vecNorm propagates NaN", not (Real.isFinite (AstroConst.vecNorm nanVec)));
         Expect.raises ("vecUnit rejects NaN vector",
@@ -278,7 +281,28 @@ struct
           fn () => AstroConst.vecUnit nanVec);
         Expect.raises ("unitToSpherical rejects NaN vector",
           isAstroErr AstroError.InvalidArgument,
-          fn () => AstroConst.unitToSpherical nanVec)
+          fn () => AstroConst.unitToSpherical nanVec);
+        check ("wrapPi preserves tiny angles without cancellation",
+          approx (1.0e~30, tinyWrap, 1.0e~17));
+        check ("parseDms preserves -00:30:00 sign and scientific 1.e2",
+          approx (1.0e~12, AstroConst.toDeg negZeroDms, ~0.5)
+          andalso approx (1.0e~12, AstroConst.toDeg sciDotDms, 100.0));
+        Expect.raises ("parseDms rejects multiple decimal points 1.2.3",
+          isAstroErr AstroError.FormatError, fn () => AstroConst.parseDms "1.2.3");
+        Expect.raises ("parseDms rejects leading colon :12:34:56",
+          isAstroErr AstroError.FormatError, fn () => AstroConst.parseDms ":12:34:56");
+        Expect.raises ("parseDms rejects double colon 12::34",
+          isAstroErr AstroError.FormatError, fn () => AstroConst.parseDms "12::34");
+        Expect.raises ("parseDms rejects trailing colon 12:34:56:",
+          isAstroErr AstroError.FormatError, fn () => AstroConst.parseDms "12:34:56:");
+        Expect.raises ("parseDms rejects inverted units 12s34m56d",
+          isAstroErr AstroError.FormatError, fn () => AstroConst.parseDms "12s34m56d");
+        Expect.raises ("formatDms rejects huge overflowing angle with OutOfRange",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroConst.formatDms {precision = 3, sep = ":", alwaysSign = false} (AstroConst.rad 1.0e306));
+        Expect.raises ("formatIauDesignation rejects huge overflowing dec with OutOfRange",
+          isAstroErr AstroError.OutOfRange,
+          fn () => AstroConst.formatIauDesignation {prefix = "", ra = AstroConst.deg 10.0, dec = AstroConst.rad 1.0e306})
       end
     end
 
@@ -476,7 +500,34 @@ struct
           fn () => AstroTime.convert ctxEp AstroTime.UTC (AstroTime.fromMjd (AstroTime.UT1, 57755.5)));
         Expect.raises ("extreme JD 1e15 UTC->TAI raises OutOfRange (never CalendarError)",
           isAstroErr AstroError.OutOfRange,
-          fn () => AstroTime.convert AstroTime.defaultContext AstroTime.TAI (AstroTime.fromJd (AstroTime.UTC, 1.0e15)))
+          fn () => AstroTime.convert AstroTime.defaultContext AstroTime.TAI (AstroTime.fromJd (AstroTime.UTC, 1.0e15)));
+        (* Timezone offsets on leap-second days & strict ISO / EOP parsing regressions *)
+        let
+          val tTzLeapDay = AstroTime.fromIsoUtc "2016-12-31T12:00:00+02:00"
+          val tUtcLeapDay = AstroTime.fromIsoUtc "2016-12-31T10:00:00Z"
+          val tTzLeapSec = AstroTime.fromIsoUtc "2017-01-01T00:59:60.5+01:00"
+          val tUtcLeapSec = AstroTime.fromIsoUtc "2016-12-31T23:59:60.5Z"
+          val t1971End = AstroTime.fromIsoUtc "1971-12-31T23:59:59.999999Z"
+          val t1972Start = AstroTime.fromIsoUtc "1972-01-01T00:00:00.000000Z"
+          val d1971 = AstroTime.diffSeconds ctx (t1972Start, t1971End)
+          val junkEop = "2024 06 15 60476 0.12abc 0.34 0.05 0.001 0.0002 -0.0001"
+          val ovfEop = "2024 06 15 1" ^ CharVector.tabulate (320, fn _ => #"0") ^ " 0.12 0.34 0.05 0.001 0.0002 -0.0001"
+        in
+          check ("fromIsoUtc timezone offset exact on 86401s leap-second day",
+            Real.abs (AstroTime.diffSeconds ctx (tTzLeapDay, tUtcLeapDay)) < 1.0e~9
+            andalso Real.abs (AstroTime.diffSeconds ctx (tTzLeapSec, tUtcLeapSec)) < 1.0e~9);
+          check ("utcToTai continuous across 1971-12-31 -> 1972-01-01 (no 3.23 ns jump)",
+            approx (1.0e~9, d1971, 1.0e~6 * (86400.11035 / 86400.0)));
+          Expect.raises ("fromIsoUtc rejects overflowing year string with FormatError",
+            isAstroErr AstroError.FormatError,
+            fn () => AstroTime.fromIsoUtc "99999999999999999999-01-01T00:00:00Z");
+          Expect.raises ("parseIersEopc04Text rejects trailing junk in numeric field",
+            isAstroErr AstroError.FormatError,
+            fn () => AstroTime.parseIersEopc04Text AstroLimits.default junkEop);
+          Expect.raises ("parseIersEopc04Text handles huge integer token without Overflow",
+            isAstroErr AstroError.FormatError,
+            fn () => AstroTime.parseIersEopc04Text AstroLimits.default ovfEop)
+        end
       end
     end
 
@@ -647,7 +698,32 @@ struct
         approx (1.0e~10, AstroConst.toDeg sepAB, 5.0)
         andalso approx (1.0e~10, AstroConst.toDeg paAB, 42.0));
       check ("2000B context compiles and transforms",
-        AstroConst.toArcsec (AstroFrame.separation (c0, AstroFrame.transform ctxB AstroFrame.ICRS (AstroFrame.transform ctxB AstroFrame.GCRS c0))) < 0.01)
+        AstroConst.toArcsec (AstroFrame.separation (c0, AstroFrame.transform ctxB AstroFrame.ICRS (AstroFrame.transform ctxB AstroFrame.GCRS c0))) < 0.01);
+      (* Boiling/dry refraction & huge-coordinate geodetic overflow regressions *)
+      let
+        val wBoilDry : AstroFrame.weather = {
+          pressureHpa = 1013.25, tempC = 100.0, relHumidity = 0.0, wavelengthUm = 0.55
+        }
+        val wHotLowP : AstroFrame.weather = {
+          pressureHpa = 500.0, tempC = 120.0, relHumidity = 0.5, wavelengthUm = 0.55
+        }
+        val rcBoil = AstroFrame.refractionConstants wBoilDry
+        val rcHot = AstroFrame.refractionConstants wHotLowP
+        val appBoil = AstroFrame.applyRefraction (wBoilDry, AstroConst.deg 30.0)
+        val recBoil = AstroFrame.removeRefraction (wBoilDry, appBoil)
+        val hugeGeo = AstroFrame.itrsToGeodetic (AstroFrame.Wgs84, AstroConst.vec3 (1.0e200, 2.0e200, 3.0e200))
+      in
+        check ("refractionConstants finite at boiling/dry 100C 0%RH and hot low-P regimes",
+          Real.isFinite (#refa rcBoil) andalso Real.isFinite (#refb rcBoil)
+          andalso #refa rcBoil > 0.0
+          andalso Real.isFinite (#refa rcHot) andalso Real.isFinite (#refb rcHot)
+          andalso approx (1.0e~9, AstroConst.toArcsec recBoil, AstroConst.toArcsec (AstroConst.deg 30.0)));
+        check ("itrsToGeodetic finite for huge 1e200 coordinates",
+          Real.isFinite (AstroConst.toRad (#lon hugeGeo))
+          andalso Real.isFinite (AstroConst.toRad (#lat hugeGeo))
+          andalso Real.isFinite (#heightM hugeGeo)
+          andalso #heightM hugeGeo > 1.0e200)
+      end
     end
 
   fun propFrameAndVincenty () =

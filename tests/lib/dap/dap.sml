@@ -50,9 +50,38 @@ struct
                                = "{\"seq\":4,\"type\":\"event\",\"event\":\"exited\",\"body\":{\"exitCode\":0}}")
     end
 
+  fun validation () =
+    (check ("rejects duplicate top-level keys",
+            decode "{\"seq\":1,\"type\":\"request\",\"command\":\"threads\",\"command\":\"evaluate\"}" = NONE
+            andalso decode "{\"seq\":1,\"seq\":2,\"type\":\"event\",\"event\":\"initialized\"}" = NONE
+            andalso decode "{\"seq\":1,\"type\":\"response\",\"request_seq\":1,\"success\":true,\"success\":false,\"command\":\"x\"}" = NONE);
+     check ("rejects wrong-typed optional response message",
+            decode "{\"seq\":1,\"type\":\"response\",\"request_seq\":1,\"success\":false,\"command\":\"x\",\"message\":123}" = NONE
+            andalso decode "{\"seq\":1,\"type\":\"response\",\"request_seq\":1,\"success\":false,\"command\":\"x\",\"message\":null}" = NONE
+            andalso decode "{\"seq\":1,\"type\":\"response\",\"request_seq\":1,\"success\":false,\"command\":\"x\",\"message\":{}}" = NONE);
+     check ("rejects negative or non-integer seq and request_seq",
+            decode "{\"seq\":-1,\"type\":\"request\",\"command\":\"threads\"}" = NONE
+            andalso decode "{\"seq\":1.5,\"type\":\"request\",\"command\":\"threads\"}" = NONE
+            andalso decode "{\"seq\":1,\"type\":\"response\",\"request_seq\":-2,\"success\":true,\"command\":\"threads\"}" = NONE);
+     check ("rejects empty command or event",
+            decode "{\"seq\":1,\"type\":\"request\",\"command\":\"\"}" = NONE
+            andalso decode "{\"seq\":1,\"type\":\"response\",\"request_seq\":1,\"success\":true,\"command\":\"\"}" = NONE
+            andalso decode "{\"seq\":1,\"type\":\"event\",\"event\":\"\"}" = NONE);
+     check ("accepts seq 0 and utf-8 multibyte framing length",
+            let
+              val ev = output {seq = 0, category = "stdout", output = "caf\195\169\n"}
+              val wire = encode ev
+              val (bodies, _) = Framing.feed (Framing.reader Framing.ContentLength, wire)
+            in
+              case bodies of
+                [b] => decode b = SOME ev
+              | _ => false
+            end))
+
   val tests =
     Test.describe "dap"
-      [Test.it "read-back" readBack, Test.it "framed" framed, Test.it "replies" replies]
+      [Test.it "read-back" readBack, Test.it "framed" framed, Test.it "replies" replies,
+       Test.it "validation" validation]
 end
 
 structure DapMain = Main (struct val name = "dap" val tests = DapTest.tests end)

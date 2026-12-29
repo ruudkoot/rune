@@ -588,11 +588,15 @@ struct
             let
               val qSub = Tensor.slice (q, [Tensor.All, Tensor.Range {start = SOME 0, stop = SOME rk, step = NONE}])
               val qtY = Blas.matmul (Tensor.transpose2d qSub, yTens)
-              val qtYVec = Tensor.toRealVector qtY
-              val fittedSq = RealVector.foldl (fn (v, acc) => acc + v * v) 0.0 qtYVec
-              val rss = Real.max (0.0, yNormSq - fittedSq)
+              val fitted = Blas.matmul (qSub, qtY)
+              val fitVec = Tensor.toRealVector fitted
+              fun sumResidSq (i, acc) =
+                if i >= n then acc
+                else
+                  let val r = RealVector.sub (y, i) - RealVector.sub (fitVec, i)
+                  in sumResidSq (i + 1, acc + r * r) end
             in
-              (rk, rss)
+              (rk, sumResidSq (0, 0.0))
             end
         end
     end
@@ -717,7 +721,8 @@ struct
             StatsError.fail (StatsError.LimitExceeded, "anovaFactorial: design columns exceed maxFeatures")
           else ()
         val intercept = RealVector.tabulate (n, fn _ => 1.0)
-        val yVec = RealVector.tabulate (n, fn i => Vector.sub (y, i))
+        val (yMean, _, _) = meanAndVar y
+        val yVec = RealVector.tabulate (n, fn i => Vector.sub (y, i) - yMean)
         val allTermCols = List.concat (List.tabulate (nTerms, fn ti => #cols (Vector.sub (terms, ti))))
         val (fullRank, rssFull) = qrProjection (yVec, intercept :: allTermCols)
         val dfRes = n - fullRank
@@ -1061,50 +1066,93 @@ struct
     else if p >= 1.0 then Real.posInf
     else
       let
-        fun expandHi h =
-          if ptukey (h, k, df) >= p then h
-          else expandHi (2.0 * h)
-        val hi = expandHi 4.0
+        fun expandHi (h, steps) =
+          if ptukey (h, k, df) >= p orelse steps >= 40 then h
+          else expandHi (2.0 * h, steps + 1)
+        val hi = expandHi (4.0, 0)
       in
-        #root (Optimize.brent {
-          f = fn q => ptukey (q, k, df) - p,
-          a = 0.0,
-          b = hi,
-          tol = 1.0e~10,
-          maxIter = 100
-        })
+        if ptukey (hi, k, df) < p then hi
+        else
+          #root (Optimize.brent {
+            f = fn q => ptukey (q, k, df) - p,
+            a = 0.0,
+            b = hi,
+            tol = 1.0e~10,
+            maxIter = 100
+          })
       end
 
   fun dunnettInner (alt : alternative, c : real, s : real, lambdas : real vector) : real =
     let
       val m = Vector.length lambdas
       val cs = c * s
-      fun integrand z =
-        let
-          val phi = invSqrtTwoPi * Math.exp (~0.5 * z * z)
-          fun prodLoop (i, acc) =
-            if i >= m then acc
-            else if acc <= 0.0 then 0.0
-            else
-              let
-                val lam = Vector.sub (lambdas, i)
-                val den = Math.sqrt (1.0 - lam * lam)
-                val term =
-                  case alt of
-                    TwoSided =>
-                      if cs <= 0.0 then 0.0
-                      else clampProb (Dist.cdf stdNormal ((cs + lam * z) / den)
-                                      - Dist.cdf stdNormal ((~cs + lam * z) / den))
-                  | Greater => Dist.cdf stdNormal ((cs + lam * z) / den)
-                  | Less => Dist.cdf stdNormal ((cs + lam * z) / den)
-              in
-                prodLoop (i + 1, acc * term)
-              end
-        in
-          phi * prodLoop (0, 1.0)
-        end
     in
-      clampProb (glIntegrate (~8.5, 8.5, integrand))
+      if alt = TwoSided andalso cs <= 0.0 then 0.0
+      else
+        let
+          fun integrand z =
+            let
+              val phi = invSqrtTwoPi * Math.exp (~0.5 * z * z)
+              fun prodLoop (i, acc) =
+                if i >= m then acc
+                else if acc <= 0.0 then 0.0
+                else
+                  let
+                    val lam = Vector.sub (lambdas, i)
+                    val den = Math.sqrt (Real.max (1.0e~15, 1.0 - lam * lam))
+                    val term =
+                      case alt of
+                        TwoSided =>
+                          clampProb (Dist.cdf stdNormal ((cs + lam * z) / den)
+                                     - Dist.cdf stdNormal ((~cs + lam * z) / den))
+                      | Greater => Dist.cdf stdNormal ((cs + lam * z) / den)
+                      | Less => Dist.cdf stdNormal ((cs + lam * z) / den)
+                  in
+                    prodLoop (i + 1, acc * term)
+                  end
+            in
+              phi * prodLoop (0, 1.0)
+            end
+          val (hiMax, hiMin) =
+            Vector.foldl (fn (lam, (mx, mn)) =>
+              if lam > 0.7 then (Real.max (mx, lam), Real.min (mn, lam))
+              else (mx, mn)) (0.0, 2.0) lambdas
+          val keyLams =
+            if hiMax <= 0.7 then []
+            else if hiMax - hiMin > 0.05 then [hiMax, hiMin]
+            else [hiMax]
+          fun addPt (p, acc) =
+            if p > ~8.5 andalso p < 8.5 then p :: acc else acc
+          fun addCenter (center, w, acc) =
+            addPt (center + w, addPt (center, addPt (center - w, acc)))
+          val rawPts =
+            List.foldl (fn (lam, acc) =>
+              let
+                val z0 = cs / lam
+                val den = Math.sqrt (Real.max (1.0e~15, 1.0 - lam * lam))
+                val w = 4.0 * den / lam
+              in
+                case alt of
+                  TwoSided => addCenter (z0, w, addCenter (~z0, w, acc))
+                | Greater => addCenter (~z0, w, acc)
+                | Less => addCenter (~z0, w, acc)
+              end) [~8.5, ~3.5, ~1.5, 0.0, 1.5, 3.5, 8.5] keyLams
+          fun insertReal (x : real, []) = [x]
+            | insertReal (x, y :: ys) =
+                if x <= y then x :: y :: ys else y :: insertReal (x, ys)
+          val sortedPts = List.foldl insertReal [] rawPts
+          fun sumPanels (prev, []) =
+                if prev < 8.5 then glIntegrate (prev, 8.5, integrand) else 0.0
+            | sumPanels (prev, p :: rest) =
+                if p - prev <= 0.02 then sumPanels (prev, rest)
+                else glIntegrate (prev, p, integrand) + sumPanels (p, rest)
+          val integral =
+            case sortedPts of
+              [] => 0.0
+            | first :: rest => sumPanels (first, rest)
+        in
+          clampProb integral
+        end
     end
 
   fun pDunnett (alt : alternative, stat : real, df : real, lambdas : real vector) : real =
@@ -1120,8 +1168,12 @@ struct
         let
           val (sLo, sHi) = chiScaleRange df
           val logNorm = chiScaleLogNorm df
-          val cdfVal = glIntegrate (sLo, sHi, fn s =>
-            chiScalePdf (df, logNorm, s) * dunnettInner (alt, c, s, lambdas))
+          fun fS s = chiScalePdf (df, logNorm, s) * dunnettInner (alt, c, s, lambdas)
+          val cdfVal =
+            if sLo < 1.0 andalso 1.0 < sHi then
+              glIntegrate (sLo, 1.0, fS) + glIntegrate (1.0, sHi, fS)
+            else
+              glIntegrate (sLo, sHi, fS)
         in
           clampProb (1.0 - cdfVal)
         end
@@ -1131,18 +1183,20 @@ struct
     let
       val alpha = 1.0 - confLevel
       fun pFun c = pDunnett (alt, case alt of Less => ~c | _ => c, df, lambdas)
-      fun expandHi h =
-        if pFun h <= alpha then h
-        else expandHi (2.0 * h)
-      val hi = expandHi 4.0
+      fun expandHi (h, steps) =
+        if pFun h <= alpha orelse steps >= 40 then h
+        else expandHi (2.0 * h, steps + 1)
+      val hi = expandHi (4.0, 0)
     in
-      #root (Optimize.brent {
-        f = fn c => pFun c - alpha,
-        a = 0.0,
-        b = hi,
-        tol = 1.0e~10,
-        maxIter = 100
-      })
+      if pFun hi > alpha then hi
+      else
+        #root (Optimize.brent {
+          f = fn c => pFun c - alpha,
+          a = 0.0,
+          b = hi,
+          tol = 1.0e~10,
+          maxIter = 100
+        })
     end
 
   (* ---- Post-hoc Multiple Comparisons ---- *)
@@ -1712,6 +1766,118 @@ struct
 
   (* ---- Correlation Tests ---- *)
 
+  (* Knight (1966) O(n log n) Kendall score S = C - D, tie pair counts, distinct counts, and tie-group sizes. *)
+  fun knightKendallStats (xs : real vector, ys : real vector) : {
+    s : IntInf.int,
+    tot : IntInf.int,
+    tx : IntInf.int,
+    ty : IntInf.int,
+    kx : int,
+    ky : int,
+    tieSizesX : int vector,
+    tieSizesY : int vector
+  } =
+    let
+      val n = Vector.length xs
+      val pairs = Array.tabulate (n, fn i => (Vector.sub (xs, i), Vector.sub (ys, i)))
+      val () = ArraySort.sortInPlace (fn ((x1, y1), (x2, y2)) =>
+        case Real.compare (x1, x2) of
+          EQUAL => Real.compare (y1, y2)
+        | ord => ord) pairs
+      fun scanX (i, tx, txy, kx, tsX) =
+        if i >= n then (tx, txy, kx, Vector.fromList (List.rev tsX))
+        else
+          let
+            val xi = #1 (Array.sub (pairs, i))
+            fun findEndX j =
+              if j < n andalso Real.== (#1 (Array.sub (pairs, j)), xi) then findEndX (j + 1) else j
+            val jEnd = findEndX (i + 1)
+            val m = jEnd - i
+            val tx' = tx + IntInf.fromInt m * IntInf.fromInt (m - 1) div 2
+            val tsX' = if m > 1 then m :: tsX else tsX
+            fun scanXY (k, accXY) =
+              if k >= jEnd then accXY
+              else
+                let
+                  val yk = #2 (Array.sub (pairs, k))
+                  fun findEndY l =
+                    if l < jEnd andalso Real.== (#2 (Array.sub (pairs, l)), yk) then findEndY (l + 1) else l
+                  val lEnd = findEndY (k + 1)
+                  val mxy = lEnd - k
+                in
+                  scanXY (lEnd, accXY + IntInf.fromInt mxy * IntInf.fromInt (mxy - 1) div 2)
+                end
+          in
+            scanX (jEnd, tx', if m > 1 then scanXY (i, txy) else txy, kx + 1, tsX')
+          end
+      val (tx, txy, kx, tieSizesX) = scanX (0, 0, 0, 0, [])
+      val yArr = RealArray.tabulate (n, fn i => #2 (Array.sub (pairs, i)))
+      val tmp = RealArray.array (n, 0.0)
+      fun mergeSort (lo, hi) : IntInf.int =
+        if hi - lo <= 1 then 0
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+            val invL = mergeSort (lo, mid)
+            val invR = mergeSort (mid, hi)
+            fun merge (i, j, k, inv) =
+              if i >= mid andalso j >= hi then inv
+              else if i >= mid then
+                (RealArray.update (tmp, k, RealArray.sub (yArr, j)); merge (i, j + 1, k + 1, inv))
+              else if j >= hi then
+                (RealArray.update (tmp, k, RealArray.sub (yArr, i)); merge (i + 1, j, k + 1, inv))
+              else if RealArray.sub (yArr, i) <= RealArray.sub (yArr, j) then
+                (RealArray.update (tmp, k, RealArray.sub (yArr, i)); merge (i + 1, j, k + 1, inv))
+              else
+                (RealArray.update (tmp, k, RealArray.sub (yArr, j));
+                 merge (i, j + 1, k + 1, inv + IntInf.fromInt (mid - i)))
+            val invM = merge (lo, mid, lo, invL + invR)
+            fun copyBack k =
+              if k >= hi then ()
+              else (RealArray.update (yArr, k, RealArray.sub (tmp, k)); copyBack (k + 1))
+          in
+            copyBack lo;
+            invM
+          end
+      val disc = mergeSort (0, n)
+      fun scanY (i, ty, ky, tsY) =
+        if i >= n then (ty, ky, Vector.fromList (List.rev tsY))
+        else
+          let
+            val yi = RealArray.sub (yArr, i)
+            fun findEndY j =
+              if j < n andalso Real.== (RealArray.sub (yArr, j), yi) then findEndY (j + 1) else j
+            val jEnd = findEndY (i + 1)
+            val m = jEnd - i
+          in
+            scanY (jEnd, ty + IntInf.fromInt m * IntInf.fromInt (m - 1) div 2,
+                   ky + 1, if m > 1 then m :: tsY else tsY)
+          end
+      val (ty, ky, tieSizesY) = scanY (0, 0, 0, [])
+      val tot = IntInf.fromInt n * IntInf.fromInt (n - 1) div 2
+      val s = tot - tx - ty + txy - 2 * disc
+    in
+      {s = s, tot = tot, tx = tx, ty = ty, kx = kx, ky = ky, tieSizesX = tieSizesX, tieSizesY = tieSizesY}
+    end
+
+  fun kendallAsymptoticVar (n : int, tx : IntInf.int, ty : IntInf.int, tieSizesX : int vector, tieSizesY : int vector) : real =
+    let
+      val fnr = Real.fromInt n
+      val v0 = fnr * (fnr - 1.0) * (2.0 * fnr + 5.0)
+      val vt = Vector.foldl (fn (m, acc) =>
+        let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (2.0 * fm + 5.0) end) 0.0 tieSizesX
+      val vu = Vector.foldl (fn (m, acc) =>
+        let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (2.0 * fm + 5.0) end) 0.0 tieSizesY
+      val tx2 = Vector.foldl (fn (m, acc) =>
+        let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (fm - 2.0) end) 0.0 tieSizesX
+      val ty2 = Vector.foldl (fn (m, acc) =>
+        let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (fm - 2.0) end) 0.0 tieSizesY
+      val v1 = (Real.fromLargeInt tx * 2.0) * (Real.fromLargeInt ty * 2.0) / (2.0 * fnr * (fnr - 1.0))
+      val v2 = if n > 2 then (tx2 * ty2) / (9.0 * fnr * (fnr - 1.0) * (fnr - 2.0)) else 0.0
+    in
+      (v0 - vt - vu) / 18.0 + v1 + v2
+    end
+
   fun corTest {method, confLevel, alternative} (xs, ys) =
     translateBoundary (fn () =>
       let
@@ -1833,57 +1999,15 @@ struct
               val () = if n < 2 then
                 StatsError.fail (StatsError.InsufficientData, "corTest KendallTauB requires at least 2 observations")
               else ()
-              fun countPairs (i, conc, disc, tieX, tieY, tieXY) =
-                if i >= n then (conc, disc, tieX, tieY, tieXY)
-                else
-                  let
-                    val xi = Vector.sub (xs, i)
-                    val yi = Vector.sub (ys, i)
-                    fun inner (j, c, d, tx, ty, txy) =
-                      if j >= n then (c, d, tx, ty, txy)
-                      else
-                        let
-                          val dx = Real.compare (xi, Vector.sub (xs, j))
-                          val dy = Real.compare (yi, Vector.sub (ys, j))
-                        in
-                          case (dx, dy) of
-                            (EQUAL, EQUAL) => inner (j + 1, c, d, tx + 1, ty + 1, txy + 1)
-                          | (EQUAL, _) => inner (j + 1, c, d, tx + 1, ty, txy)
-                          | (_, EQUAL) => inner (j + 1, c, d, tx, ty + 1, txy)
-                          | (LESS, LESS) => inner (j + 1, c + 1, d, tx, ty, txy)
-                          | (GREATER, GREATER) => inner (j + 1, c + 1, d, tx, ty, txy)
-                          | _ => inner (j + 1, c, d + 1, tx, ty, txy)
-                        end
-                    val (c', d', tx', ty', txy') = inner (i + 1, conc, disc, tieX, tieY, tieXY)
-                  in
-                    countPairs (i + 1, c', d', tx', ty', txy')
-                  end
-              val (c, d, tx, ty, _) = countPairs (0, 0, 0, 0, 0, 0)
-              val totPairs = n * (n - 1) div 2
-              val n1 = totPairs - tx
-              val n2 = totPairs - ty
+              val {s = sInf, tot, tx, ty, tieSizesX, tieSizesY, ...} = knightKendallStats (xs, ys)
+              val n1 = tot - tx
+              val n2 = tot - ty
               val () = if n1 <= 0 orelse n2 <= 0 then
                 StatsError.fail (StatsError.InvalidInput, "corTest KendallTauB: all values are tied in one variable")
               else ()
-              val s = Real.fromInt (c - d)
-              val tau = s / Math.sqrt (Real.fromInt n1 * Real.fromInt n2)
-              (* Tie-corrected asymptotic variance (Kendall 1975 / SciPy kendalltau). *)
-              val (_, tx3, tieSizesX) = rankWithTies xs
-              val (_, ty3, tieSizesY) = rankWithTies ys
-              val n0 = fnr * (fnr - 1.0) * 0.5
-              val v0 = fnr * (fnr - 1.0) * (2.0 * fnr + 5.0)
-              val vt = Vector.foldl (fn (m, acc) =>
-                let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (2.0 * fm + 5.0) end) 0.0 tieSizesX
-              val vu = Vector.foldl (fn (m, acc) =>
-                let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (2.0 * fm + 5.0) end) 0.0 tieSizesY
-              val tx2 = Vector.foldl (fn (m, acc) =>
-                let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (fm - 2.0) end) 0.0 tieSizesX
-              val ty2 = Vector.foldl (fn (m, acc) =>
-                let val fm = Real.fromInt m in acc + fm * (fm - 1.0) * (fm - 2.0) end) 0.0 tieSizesY
-              val v1 = (Real.fromInt tx * 2.0) * (Real.fromInt ty * 2.0) / (2.0 * fnr * (fnr - 1.0))
-              val v2 = if n > 2 then (tx2 * ty2) / (9.0 * fnr * (fnr - 1.0) * (fnr - 2.0)) else 0.0
-              val _ = (tx3, ty3, n0)
-              val varS = (v0 - vt - vu) / 18.0 + v1 + v2
+              val s = Real.fromLargeInt sInf
+              val tau = s / Math.sqrt (Real.fromLargeInt n1 * Real.fromLargeInt n2)
+              val varS = kendallAsymptoticVar (n, tx, ty, tieSizesX, tieSizesY)
               val zStat = if varS > 0.0 then s / Math.sqrt varS else 0.0
               val pVal = normalPValue (alternative, zStat)
             in
@@ -1903,54 +2027,15 @@ struct
               val () = if n < 2 then
                 StatsError.fail (StatsError.InsufficientData, "corTest KendallTauC requires at least 2 observations")
               else ()
-              fun distinctCount v =
-                let
-                  val s = sortReals v
-                  fun loop (i, prev, cnt) =
-                    if i >= n then cnt
-                    else
-                      let val x = Vector.sub (s, i)
-                      in if Real.== (x, prev) then loop (i + 1, prev, cnt) else loop (i + 1, x, cnt + 1) end
-                in
-                  loop (1, Vector.sub (s, 0), 1)
-                end
-              val kx = distinctCount xs
-              val ky = distinctCount ys
+              val {s = sInf, tx, ty, kx, ky, tieSizesX, tieSizesY, ...} = knightKendallStats (xs, ys)
               val m = Int.min (kx, ky)
               val () = if m < 2 then
                 StatsError.fail (StatsError.InvalidInput, "corTest KendallTauC: all values are tied in one variable")
               else ()
-              fun countCD (i, conc, disc) =
-                if i >= n then (conc, disc)
-                else
-                  let
-                    val xi = Vector.sub (xs, i)
-                    val yi = Vector.sub (ys, i)
-                    fun inner (j, c, d) =
-                      if j >= n then (c, d)
-                      else
-                        case (Real.compare (xi, Vector.sub (xs, j)), Real.compare (yi, Vector.sub (ys, j))) of
-                          (LESS, LESS) => inner (j + 1, c + 1, d)
-                        | (GREATER, GREATER) => inner (j + 1, c + 1, d)
-                        | (LESS, GREATER) => inner (j + 1, c, d + 1)
-                        | (GREATER, LESS) => inner (j + 1, c, d + 1)
-                        | _ => inner (j + 1, c, d)
-                    val (c', d') = inner (i + 1, conc, disc)
-                  in
-                    countCD (i + 1, c', d')
-                  end
-              val (c, d) = countCD (0, 0, 0)
-              val s = Real.fromInt (c - d)
+              val s = Real.fromLargeInt sInf
               val fm = Real.fromInt m
               val tauc = (2.0 * fm * s) / (fnr * fnr * (fm - 1.0))
-              val (_, _, tieSizesX) = rankWithTies xs
-              val (_, _, tieSizesY) = rankWithTies ys
-              val v0 = fnr * (fnr - 1.0) * (2.0 * fnr + 5.0)
-              val vt = Vector.foldl (fn (mv, acc) =>
-                let val fmv = Real.fromInt mv in acc + fmv * (fmv - 1.0) * (2.0 * fmv + 5.0) end) 0.0 tieSizesX
-              val vu = Vector.foldl (fn (mv, acc) =>
-                let val fmv = Real.fromInt mv in acc + fmv * (fmv - 1.0) * (2.0 * fmv + 5.0) end) 0.0 tieSizesY
-              val varS = (v0 - vt - vu) / 18.0
+              val varS = kendallAsymptoticVar (n, tx, ty, tieSizesX, tieSizesY)
               val zStat = if varS > 0.0 then s / Math.sqrt varS else 0.0
               val pVal = normalPValue (alternative, zStat)
             in
@@ -2352,6 +2437,10 @@ struct
         val lo = Int.max (0, r1 + c1 - n)
         val hi = Int.min (r1, c1)
         val m = hi - lo + 1
+        val () =
+          if m > #maxExactStates lim then
+            StatsError.fail (StatsError.LimitExceeded, "fisherExact2x2: support size exceeds maxExactStates")
+          else ()
         val logCoefs = RealVector.tabulate (m, fn idx =>
           let val k = lo + idx
           in
@@ -2408,10 +2497,14 @@ struct
           else if a = hi then Real.posInf
           else
             let
-              fun bracketLo x = if meanAtLogOr x <= fa then x else bracketLo (x - 4.0)
-              fun bracketHi x = if meanAtLogOr x >= fa then x else bracketHi (x + 4.0)
-              val bl = bracketLo ~4.0
-              val bh = bracketHi 4.0
+              fun bracketLo (x, step, k) =
+                if meanAtLogOr x <= fa orelse k >= 60 then x
+                else bracketLo (x - step, step * 2.0, k + 1)
+              fun bracketHi (x, step, k) =
+                if meanAtLogOr x >= fa orelse k >= 60 then x
+                else bracketHi (x + step, step * 2.0, k + 1)
+              val bl = bracketLo (~4.0, 4.0, 0)
+              val bh = bracketHi (4.0, 4.0, 0)
               val lor = #root (Optimize.brent {
                 f = fn x => meanAtLogOr x - fa,
                 a = bl,
@@ -2440,10 +2533,14 @@ struct
           if a = lo then 0.0
           else
             let
-              fun brLo x = if upperTailAt x <= target then x else brLo (x - 6.0)
-              fun brHi x = if upperTailAt x >= target then x else brHi (x + 6.0)
-              val bl = brLo ~6.0
-              val bh = brHi 6.0
+              fun brLo (x, step, k) =
+                if upperTailAt x <= target orelse k >= 60 then x
+                else brLo (x - step, step * 2.0, k + 1)
+              fun brHi (x, step, k) =
+                if upperTailAt x >= target orelse k >= 60 then x
+                else brHi (x + step, step * 2.0, k + 1)
+              val bl = brLo (~6.0, 6.0, 0)
+              val bh = brHi (6.0, 6.0, 0)
               val lor = #root (Optimize.brent {
                 f = fn x => upperTailAt x - target,
                 a = bl,
@@ -2458,10 +2555,14 @@ struct
           if a = hi then Real.posInf
           else
             let
-              fun brLo x = if lowerTailAt x >= target then x else brLo (x - 6.0)
-              fun brHi x = if lowerTailAt x <= target then x else brHi (x + 6.0)
-              val bl = brLo ~6.0
-              val bh = brHi 6.0
+              fun brLo (x, step, k) =
+                if lowerTailAt x >= target orelse k >= 60 then x
+                else brLo (x - step, step * 2.0, k + 1)
+              fun brHi (x, step, k) =
+                if lowerTailAt x <= target orelse k >= 60 then x
+                else brHi (x + step, step * 2.0, k + 1)
+              val bl = brLo (~6.0, 6.0, 0)
+              val bh = brHi (6.0, 6.0, 0)
               val lor = #root (Optimize.brent {
                 f = fn x => lowerTailAt x - target,
                 a = bl,
@@ -2820,7 +2921,7 @@ struct
         val yates = if correct then Real.min (0.5, Real.abs num) else 0.0
         val adjNum = if num > 0.0 then num - yates else if num < 0.0 then num + yates else 0.0
         val stat = (adjNum * adjNum) / varSum
-        val zSigned = num / Math.sqrt varSum
+        val zSigned = adjNum / Math.sqrt varSum
         val pVal =
           case alternative of
             TwoSided => Dist.sf (Dist.ChiSquare {df = 1.0}) stat
@@ -2895,7 +2996,6 @@ struct
         val shifted = Vector.tabulate (n, fn i => (Vector.sub (s, i) - xMid) / rng)
         val (_, ssx, _) = meanAndVar shifted
         val fnr = Real.fromInt n
-        val n2 = n div 2
         val a = Array.array (n, 0.0)
         fun polyEval (cs, x) = List.foldr (fn (c, acc) => c + x * acc) 0.0 cs
         val () =
@@ -2942,7 +3042,6 @@ struct
                   fill 2
                 end
             end
-        val _ = n2
         val sumAX =
           let
             fun loop (i, acc) =
@@ -3139,11 +3238,14 @@ struct
         val term1 = 1.0 - 2.0 / (9.0 * a)
         val denom = 1.0 + x * Math.sqrt (2.0 / (a - 4.0))
         val term2 =
-          let val q = (1.0 - 2.0 / a) / denom
-          in
-            if q >= 0.0 then Math.pow (q, 1.0 / 3.0)
-            else ~(Math.pow (~q, 1.0 / 3.0))
-          end
+          if Real.abs denom < 1.0e~300 then
+            if denom >= 0.0 then Real.posInf else Real.negInf
+          else
+            let val q = (1.0 - 2.0 / a) / denom
+            in
+              if q >= 0.0 then Math.pow (q, 1.0 / 3.0)
+              else ~(Math.pow (~q, 1.0 / 3.0))
+            end
         val z2 = (term1 - term2) / Math.sqrt (2.0 / (9.0 * a))
         val k2 = z1 * z1 + z2 * z2
         val pVal = Math.exp (~0.5 * k2)
@@ -3182,24 +3284,20 @@ struct
               maxDiff (i + 1, Real.max (best, Real.max (dp, dm)))
             end
         val dStat = maxDiff (0, 0.0)
-        (* Dallal-Wilkinson (1986) + R nortest::lillie.test approximation *)
+        (* Dallal-Wilkinson (1986) / R nortest::lillie.test approximation *)
         val nEff = if n > 100 then 100.0 else fnr
         val dEff = if n > 100 then dStat * Math.pow (fnr / 100.0, 0.49) else dStat
         val z = dEff * (Math.sqrt nEff - 0.01 + 0.85 / Math.sqrt nEff)
         val pVal =
           if z <= 0.302 then 1.0
           else if z <= 0.500 then
-            1.0 - 2.76773 * z + 19.828315 * z * z - 80.709644 * z * z * z + 138.55152 * z * z * z * z - 81.218052 * z * z * z * z * z
+            2.76773 - 19.828315 * z + 80.709644 * z * z - 138.55152 * z * z * z + 81.218052 * z * z * z * z
           else if z <= 0.900 then
             ~4.901232 + 40.662806 * z - 97.490286 * z * z + 94.029866 * z * z * z - 32.355711 * z * z * z * z
           else
-            let val p = Math.exp (~0.3885917 - 7.3677 * z * z + 1.0 / nEff * (0.0))
-                val pDw = Math.exp (~(7.01256 * dEff * dEff * (nEff + 2.7019))
-                                    + 2.94199 * dEff * Math.sqrt (nEff + 2.7019)
-                                    - 0.4309545)
-            in
-              Real.min (p, pDw)
-            end
+            Math.exp (~(7.01256 * dEff * dEff * (nEff + 2.78019))
+                      + 2.99587 * dEff * Math.sqrt (nEff + 2.78019)
+                      - 0.122119 + 0.974598 / Math.sqrt nEff + 1.67997 / nEff)
       in
         {
           method = "Lilliefors (Kolmogorov-Smirnov) normality test",
@@ -3533,9 +3631,13 @@ struct
         val useExact =
           if hasTies then false
           else
-            case exact of
-              SOME b => b andalso (nx + 1) * (ny + 1) <= #maxExactStates lim
-            | NONE => nx * ny <= 10000
+            let
+              val statesInf = IntInf.* (IntInf.fromInt (nx + 1), IntInf.fromInt (ny + 1))
+            in
+              case exact of
+                SOME b => b andalso statesInf <= IntInf.fromInt (#maxExactStates lim)
+              | NONE => IntInf.* (IntInf.fromInt nx, IntInf.fromInt ny) <= IntInf.fromInt 10000
+            end
         val pVal =
           if useExact then
             (* Kim-Jennrich normalized probability DP V(i, j) = U(i, j) / C(i+j, i). *)
@@ -3699,15 +3801,8 @@ struct
       val n = Vector.length sy
       fun countLe (t : real) : IntInf.int =
         let
-          fun loop (i, j, acc) =
-            if i >= m then acc
-            else if j >= 0 andalso Vector.sub (sx, i) - Vector.sub (sy, j) <= t then
-              acc + IntInf.fromInt (n - j)
-              (* Wait: since sy is ascending, x[i] - y[j] is DESCENDING in j! *)
-            else 0
-          val _ = loop
-          (* Let j go from 0 upward: since sy is ascending, as j increases, x[i] - y[j] DECREASES!
-             So x[i] - y[j] <= t for j >= j_cut(i), and as i increases, j_cut(i) INCREASES! *)
+          (* Since sy is ascending, as j increases, x[i] - y[j] decreases:
+             x[i] - y[j] <= t for j >= j_cut(i), and as i increases, j_cut(i) increases. *)
           fun walk (i, j, acc) =
             if i >= m then acc
             else
@@ -3835,8 +3930,6 @@ struct
                 | TwoSided =>
                     let
                       val uMin = Int.min (uInt, nx * ny - uInt)
-                      val pTail = sumLe (0, 0.0)
-                      val _ = pTail
                       fun sumMin (u, acc) = if u > uMin then acc else sumMin (u + 1, acc + RealVector.sub (pmfs, u))
                     in
                       if uInt * 2 = nx * ny then 1.0 else clampProb (2.0 * sumMin (0, 0.0))
@@ -3859,7 +3952,10 @@ struct
                 if not correct then 0.0
                 else
                   case alternative of
-                    TwoSided => if diff > 0.0 then 0.5 else if diff < 0.0 then ~0.5 else 0.0
+                    TwoSided =>
+                      if diff > 0.0 then Real.min (0.5, diff)
+                      else if diff < 0.0 then Real.max (~0.5, diff)
+                      else 0.0
                   | Greater => 0.5
                   | Less => ~0.5
               val z = (diff - corr) / sdU
@@ -3889,7 +3985,7 @@ struct
                       if u >= len - 1 then u
                       else
                         let val cum' = cum + RealVector.sub (pmfs, u)
-                        in if cum' >= targetTail then u else findC (u + 1, cum') end
+                        in if cum' > targetTail + 1.0e~12 then u else findC (u + 1, cum') end
                   in
                     Int.max (1, findC (0, 0.0))
                   end
@@ -3916,7 +4012,7 @@ struct
         val _ = u2
       in
         {
-          method = "Wilcoxon rank sum" ^ (if useExact then " exact test" else " test with continuity correction"),
+          method = "Wilcoxon rank sum" ^ (if useExact then " exact test" else if correct then " test with continuity correction" else " test"),
           statistic = u1,
           df = NONE,
           pValue = pVal,
@@ -4055,7 +4151,10 @@ struct
                 if not correct then 0.0
                 else
                   case alternative of
-                    TwoSided => if diff > 0.0 then 0.5 else if diff < 0.0 then ~0.5 else 0.0
+                    TwoSided =>
+                      if diff > 0.0 then Real.min (0.5, diff)
+                      else if diff < 0.0 then Real.max (~0.5, diff)
+                      else 0.0
                   | Greater => 0.5
                   | Less => ~0.5
               val z = (diff - corr) / sdW
@@ -4083,7 +4182,7 @@ struct
                       if w >= len - 1 then w
                       else
                         let val cum' = cum + RealVector.sub (pmfs, w)
-                        in if cum' >= targetTail then w else findC (w + 1, cum') end
+                        in if cum' > targetTail + 1.0e~12 then w else findC (w + 1, cum') end
                   in
                     Int.max (1, findC (0, 0.0))
                   end
@@ -4112,7 +4211,7 @@ struct
           end
       in
         {
-          method = "Wilcoxon signed rank" ^ (if useExact then " exact test" else " test with continuity correction"),
+          method = "Wilcoxon signed rank" ^ (if useExact then " exact test" else if correct then " test with continuity correction" else " test"),
           statistic = wPlus,
           df = NONE,
           pValue = pVal,
@@ -4251,7 +4350,10 @@ struct
           in
             case method of
               Bonferroni => Vector.map (fn p => Real.min (1.0, fm * p)) ps
-            | Sidak => Vector.map (fn p => clampProb (1.0 - Math.pow (1.0 - p, fm))) ps
+            | Sidak =>
+                Vector.map (fn p =>
+                  if Real.>= (p, 1.0) then 1.0
+                  else clampProb (~(Special.expm1 (fm * Special.log1p (~p))))) ps
             | Holm =>
                 let
                   val ord = sortedIndices false
@@ -4587,11 +4689,11 @@ struct
         val ci =
           let
             val targetTail = case alternative of TwoSided => 0.5 * alpha | _ => alpha
-            fun findK k =
-              if k >= nTot then nTot - 1
-              else if Dist.discreteCdf dHalf k > targetTail then k
-              else findK (k + 1)
-            val kCrit = findK 0
+            fun findFirstExceeding k =
+              if k >= nTot then nTot
+              else if Dist.discreteCdf dHalf k > targetTail + 1.0e~12 then k
+              else findFirstExceeding (k + 1)
+            val kCrit = Int.min (nTot - 1, Int.max (0, findFirstExceeding 0 - 1))
             val lo = Vector.sub (s, kCrit)
             val hi = Vector.sub (s, nTot - 1 - kCrit)
           in

@@ -22,22 +22,28 @@ struct
   (* ---- queues *)
   structure Queue =
   struct
-    type 'a t = {front : 'a list ref, back : 'a list ref}
-    fun new () : 'a t = {front = ref [], back = ref []}
-    fun push ({back, ...} : 'a t, x) = back := x :: !back
-    fun settle ({front, back} : 'a t) =
+    type 'a t = {front : 'a list ref, back : 'a list ref, len : int ref}
+    fun new () : 'a t = {front = ref [], back = ref [], len = ref 0}
+    fun push ({back, len, ...} : 'a t, x) = (back := x :: !back; len := !len + 1)
+    fun settle ({front, back, ...} : 'a t) =
       case !front of [] => (front := List.rev (!back); back := []) | _ => ()
     fun peek (q as {front, ...} : 'a t) = (settle q; case !front of x :: _ => SOME x | [] => NONE)
-    fun pop (q as {front, ...} : 'a t) = (settle q; case !front of x :: r => (front := r; SOME x) | [] => NONE)
-    fun isEmpty q = not (isSome (peek q))
-    fun toList ({front, back} : 'a t) = !front @ List.rev (!back)
-    fun length q = List.length (toList q)
-    fun clear ({front, back} : 'a t) = (front := []; back := [])
+    fun pop (q as {front, len, ...} : 'a t) =
+      (settle q; case !front of x :: r => (front := r; len := !len - 1; SOME x) | [] => NONE)
+    fun isEmpty ({len, ...} : 'a t) = !len = 0
+    fun toList ({front, back, ...} : 'a t) = !front @ List.rev (!back)
+    fun length ({len, ...} : 'a t) = !len
+    fun clear ({front, back, len} : 'a t) = (front := []; back := []; len := 0)
   end
 
   (* ---- time *)
   val zero = Time.zeroTime
+  val maxTime : Time.time = Time.fromMicroseconds (IntInf.fromInt (valOf Int.maxInt))
   fun later (a, b) = if Time.< (a, b) then b else a
+  fun addTime (a, b) = Time.+ (a, b) handle Time.Time => maxTime
+  fun fromMicrosClamped (us : IntInf.int) : Time.time =
+    if IntInf.<= (us, IntInf.fromInt 0) then zero
+    else (Time.fromMicroseconds us handle Time.Time => maxTime)
   fun timeText t =
     let
       val n = Time.toMicroseconds t
@@ -86,19 +92,21 @@ struct
   type world = {stamp : unit ref, rng : Random.gen ref, latency : Time.time * Time.time, loss : real,
                 reorder : real, mtu : int, clock : Time.time ref,
                 heap : event array ref, size : int ref, seq : int ref,
-                nodes : node list ref, links : (int * int * path) list ref,
+                nodes : node option array ref, nodeCount : int ref,
+                links : (int * int * path) list ref,
                 busy : (int * int * Time.time ref) list ref, partitions : (int list * int list) list ref,
                 socks : sock option array ref, next : int ref,
                 stalled : int list ref, held : (unit -> unit) list ref,
                 lines : string list ref, progress : int ref,
-                loop : NetLoop.loop option ref, inLoop : bool ref, wdriver : D.t option ref}
+                loop : NetLoop.loop option ref, inLoop : bool ref, loopStalled : bool ref, wdriver : D.t option ref}
 
   (* the first socket's number: above every descriptor of the system, so
      that one given to NetSys by mistake is no socket of the program's *)
   val firstSock = 16777216
 
   fun touch (w : world) = #progress w := !(#progress w) + 1
-  fun nodeOf (w : world, id) = List.nth (!(#nodes w), id)
+  fun nodeOf (w : world, id) = valOf (Array.sub (!(#nodes w), id))
+  fun nodesList (w : world) = List.tabulate (!(#nodeCount w), fn i => nodeOf (w, i))
   fun sockAt (w : world, id) = valOf (Array.sub (!(#socks w), id - firstSock))
   fun peerOf (w, s : sock) = if !(#peer s) < 0 then NONE else SOME (sockAt (w, !(#peer s)))
 
@@ -167,8 +175,16 @@ struct
           let val (lo, hi) = #latency w
           in
             if lo = hi then lo
-            else Time.+ (lo, Time.fromMicroseconds (IntInf.fromInt
-                                                      (drawUpTo (w, IntInf.toInt (Time.toMicroseconds hi - Time.toMicroseconds lo)))))
+            else
+              let
+                val diff = IntInf.- (Time.toMicroseconds hi, Time.toMicroseconds lo)
+                val offset =
+                  if IntInf.<= (diff, IntInf.fromInt (valOf Int.maxInt)) then
+                    IntInf.fromInt (drawUpTo (w, IntInf.toInt diff))
+                  else
+                    let val (r, g) = Random.word64 (!(#rng w))
+                    in #rng w := g; IntInf.rem (Word64.toLargeInt r, IntInf.+ (diff, IntInf.fromInt 1)) end
+              in addTime (lo, fromMicrosClamped offset) end
           end
 
   fun greatestDelay (w : world, a, b) =
@@ -177,8 +193,8 @@ struct
   fun roundTrip (w : world, a, b) =
     if a = b then zero
     else case linkOf (w, a, b) of
-           SOME {latency, ...} => Time.+ (latency, latency)
-         | NONE => Time.+ (#1 (#latency w), #2 (#latency w))
+           SOME {latency, ...} => addTime (latency, latency)
+         | NONE => addTime (#1 (#latency w), #2 (#latency w))
 
   fun lost (w : world, a, b) =
     a <> b andalso
@@ -195,7 +211,10 @@ struct
               SOME (_, _, r) => r
             | NONE => let val r = ref zero in #busy w := (a, b, r) :: !(#busy w); r end
           val start = later (!(#clock w), !busy)
-          val done = Time.+ (start, Time.fromMicroseconds (IntInf.fromInt ((bytes * 1000000 + bw - 1) div bw)))
+          val bwI = IntInf.fromInt bw
+          val durUs = IntInf.div (IntInf.+ (IntInf.* (IntInf.fromInt bytes, IntInf.fromInt 1000000),
+                                            IntInf.- (bwI, IntInf.fromInt 1)), bwI)
+          val done = addTime (start, fromMicrosClamped durUs)
         in busy := done; done end
     | _ => !(#clock w)
 
@@ -221,8 +240,18 @@ struct
     | sameEnd (a, b) = a = b
 
   fun ownerOf (w : world, a) =
-    let val a = IpAddr.unmap a
-    in Option.map #id (List.find (fn (n : node) => List.exists (fn b => b = a) (#addresses n)) (!(#nodes w))) end
+    let
+      val a = IpAddr.unmap a
+      val n = !(#nodeCount w)
+      val arr = !(#nodes w)
+      fun scan i =
+        if i >= n then NONE
+        else
+          let val nd = valOf (Array.sub (arr, i)) in
+            if List.exists (fn b => b = a) (#addresses nd) then SOME (#id nd)
+            else scan (i + 1)
+          end
+    in scan 0 end
 
   (* the host an address of `from` reaches, if any *)
   fun route (w, from, a) = if isLoop a then SOME from else ownerOf (w, a)
@@ -351,7 +380,7 @@ struct
                               end)
                     (!(#socks n))
       fun next k =
-        if k > 16384 then E.raiseKind (E.AddressInUse, "bind", NONE)
+        if k >= 16384 then E.raiseKind (E.AddressInUse, "bind", NONE)
         else
           let val p = !(#nextPort n)
           in #nextPort n := (if p >= 65535 then 49152 else p + 1); if used p then next (k + 1) else p end
@@ -409,12 +438,12 @@ struct
     let
       val src = #host s
       val bytes = case seg of Data v => Word8Vector.length v | _ => 0
-      val base = Time.+ (departure (w, src, dst, bytes), delay (w, src, dst))
+      val base = addTime (departure (w, src, dst, bytes), delay (w, src, dst))
       fun resend (t, rto, k) =
         if k < 6 andalso lost (w, src, dst) then
           (#retransmits s := !(#retransmits s) + 1;
            note (w, SOME src, segText seg ^ " " ^ ends s ^ " lost, sent again");
-           resend (Time.+ (t, rto), Time.+ (rto, rto), k + 1))
+           resend (addTime (t, rto), addTime (rto, rto), k + 1))
         else t
       val at = later (resend (base, Time.fromMilliseconds 200, 0), !(#last s))
     in
@@ -472,6 +501,11 @@ struct
         (case peerOf (w, s) of
            SOME d => (case !(#state d) of
                         Shut => ()
+                      | Connecting =>
+                          (#state d := Failed E.Reset;
+                           #reset d := true;
+                           #pending d := errno "connreset";
+                           note (w, SOME dst, "reset " ^ ends s))
                       | _ => (#reset d := true; #pending d := errno "connreset"; note (w, SOME dst, "reset " ^ ends s)))
          | NONE => ())
 
@@ -487,7 +521,7 @@ struct
           if Queue.length (#accepts l) >= !(#backlog l) then
             (* the client sends it again a second later, then two, ..., and
                after six times gives up as Linux does (tcp_syn_retries) *)
-            let val at = Time.+ (!(#clock w), Time.fromSeconds (IntInf.pow (2, k)))
+            let val at = addTime (!(#clock w), Time.fromSeconds (IntInf.pow (2, k)))
             in
               note (w, SOME h, text ^ " dropped: the backlog is full");
               if k >= 6 then
@@ -527,7 +561,7 @@ struct
     let
       fun back () =
         if partitioned (w, from, #host c) then
-          #held w := (fn () => schedule (w, Time.+ (!(#clock w), delay (w, from, #host c)), back)) :: !(#held w)
+          #held w := (fn () => schedule (w, addTime (!(#clock w), delay (w, from, #host c)), back)) :: !(#held w)
         else
           case !(#state c) of
             Connecting =>
@@ -535,7 +569,7 @@ struct
                #pending c := errno "connrefused";
                note (w, SOME (#host c), "refused " ^ ends c))
           | _ => ()
-    in schedule (w, Time.+ (!(#clock w), delay (w, from, #host c)), back) end
+    in schedule (w, addTime (!(#clock w), delay (w, from, #host c)), back) end
 
   (* ---- datagrams on the network *)
   fun datagramArrives (w : world, from, to, dest, g : datagram, text) =
@@ -597,14 +631,23 @@ struct
   fun step (w : world, cap, operation) =
     let
       val p0 = !(#progress w)
-      val () =
+      val t0 = !(#clock w)
+      val loopDidWork =
         case (!(#loop w), !(#wdriver w)) of
           (SOME l, SOME d) =>
-            if !(#inLoop w) then ()
-            else withLoop (w, fn () => NetDriver.using (d, fn () => NetLoop.runOnce (l, cap)))
-        | _ => ()
+            if !(#inLoop w) then false
+            else
+              let
+                val hadPending = NetLoop.pending l > 0
+                val () = #loopStalled w := false
+                val () = withLoop (w, fn () => NetDriver.using (d, fn () => NetLoop.runOnce (l, cap)))
+              in
+                hadPending andalso not (!(#loopStalled w))
+                andalso (!(#progress w) <> p0 orelse !(#clock w) <> t0 orelse NetLoop.pending l > 0)
+              end
+        | _ => false
     in
-      if !(#progress w) <> p0 then ()
+      if !(#progress w) <> p0 orelse !(#clock w) <> t0 orelse loopDidWork then ()
       else if advanceOnce (w, NetDeadline.instant cap) then ()
       else case NetDeadline.instant cap of
              NONE => raise Stuck (operation ^ " waits for ever: nothing is left to happen in the world")
@@ -613,13 +656,15 @@ struct
 
   (* the result of `try`, running the world until it has one *)
   fun waitFor (w, operation, address, d, try) =
-    let
-      fun go () =
-        case try () of
-          SOME v => v
-        | NONE => if expired (w, d) then E.raiseKind (E.TimedOut, operation, address)
-                  else (step (w, d, operation); go ())
-    in go () end
+    if expired (w, d) then E.raiseKind (E.TimedOut, operation, address)
+    else
+      let
+        fun go () =
+          case try () of
+            SOME v => v
+          | NONE => if expired (w, d) then E.raiseKind (E.TimedOut, operation, address)
+                    else (step (w, d, operation); go ())
+      in go () end
 
   (* ---- readiness *)
   fun room (w, s : sock) =
@@ -697,9 +742,16 @@ struct
           SOME (n, g)
         end
 
-  fun gather (slices, n) =
-    let val v = Word8VectorSlice.concat slices
-    in if Word8Vector.length v = n then v else Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME n)) end
+  fun takeSlices (_, 0, acc) = List.rev acc
+    | takeSlices ([], _, acc) = List.rev acc
+    | takeSlices (sl :: rest, left, acc) =
+        let val k = Word8VectorSlice.length sl in
+          if k = 0 then takeSlices (rest, left, acc)
+          else if k <= left then takeSlices (rest, left - k, sl :: acc)
+          else List.rev (Word8VectorSlice.subslice (sl, 0, SOME left) :: acc)
+        end
+
+  fun gather (slices, n) = Word8VectorSlice.concat (takeSlices (slices, n, []))
 
   fun total slices = List.foldl (fn (sl, k) => k + Word8VectorSlice.length sl) 0 slices
 
@@ -773,7 +825,7 @@ struct
              let
                val extra = if from <> to andalso #reorder w > 0.0 andalso draw w < #reorder w
                            then greatestDelay (w, from, to) else zero
-               val at = Time.+ (Time.+ (departure (w, from, to, n), delay (w, from, to)), extra)
+               val at = addTime (addTime (departure (w, from, to, n), delay (w, from, to)), extra)
                val g = {data = bytes, source = source, dest = target, trafficClass = trafficClass,
                         hopLimit = opt (s, O.ttl), interface = if from = to then 1 else 2}
                val dest' = case (dest, target) of
@@ -918,6 +970,9 @@ struct
      | _ => ();
      #state s := Shut;
      unbind (w, s);
+     Queue.clear (#inbox s);
+     #unread s := 0;
+     #offset s := 0;
      Queue.clear (#datagrams s);
      #queued s := 0;
      touch w)
@@ -953,24 +1008,50 @@ struct
 
   fun setOption (s : sock, key, v) =
     if List.exists (fn (k, _) => k = key) defaults then
-      #opts s := (key, if key = O.linger then (if v < 0 then 0 else v + 1) else v)
-                 :: List.filter (fn (k, _) => k <> key) (!(#opts s))
+      let
+        val v' =
+          if key = O.linger then (if v < 0 then 0 else v + 1)
+          else if key = O.sendBuffer orelse key = O.receiveBuffer then Int.max (1, v)
+          else v
+      in
+        #opts s := (key, v') :: List.filter (fn (k, _) => k <> key) (!(#opts s))
+      end
     else E.raiseKind (E.Unsupported, "setOpt", NONE)
 
-  fun be32 n = List.tabulate (4, fn i => Word8.fromInt ((n div (case i of 0 => 16777216 | 1 => 65536 | 2 => 256 | _ => 1)) mod 256))
+  fun be32Inf (n : IntInf.int) =
+    let
+      val zeroI = IntInf.fromInt 0
+      val maxU32 = valOf (IntInf.fromString "4294967295")
+      val clamped =
+        if IntInf.< (n, zeroI) then zeroI
+        else if IntInf.> (n, maxU32) then maxU32
+        else n
+      val b3 = IntInf.toInt (IntInf.rem (clamped, IntInf.fromInt 256))
+      val q1 = IntInf.quot (clamped, IntInf.fromInt 256)
+      val b2 = IntInf.toInt (IntInf.rem (q1, IntInf.fromInt 256))
+      val q2 = IntInf.quot (q1, IntInf.fromInt 256)
+      val b1 = IntInf.toInt (IntInf.rem (q2, IntInf.fromInt 256))
+      val b0 = IntInf.toInt (IntInf.quot (q2, IntInf.fromInt 256))
+    in [Word8.fromInt b0, Word8.fromInt b1, Word8.fromInt b2, Word8.fromInt b3] end
 
   (* what TCP_INFO says of a connection: its round trip, the window, the
      segment and the segments sent again *)
   fun tcpInfo (w : world, s : sock, cap) =
-    case (#kind s, peerOf (w, s)) of
-      (D.Stream, SOME p) =>
-        let
-          val rtt = IntInf.toInt (Time.toMicroseconds (roundTrip (w, #host s, #host p)))
-          val window = opt (s, O.sendBuffer) + opt (p, O.receiveBuffer)
-          val v = Word8Vector.fromList (be32 rtt @ be32 0 @ be32 (window div 4294967296) @ be32 (window mod 4294967296)
-                                        @ be32 (#mtu w - 40) @ be32 (!(#retransmits s)))
-        in if Word8Vector.length v <= cap then v else Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME cap)) end
-    | _ => E.raiseKind (E.Unsupported, "getOpt", NONE)
+    if cap < 0 then E.raiseKind (inval (), "getOpt", NONE)
+    else
+      case (#kind s, peerOf (w, s)) of
+        (D.Stream, SOME p) =>
+          let
+            val rtt = Time.toMicroseconds (roundTrip (w, #host s, #host p))
+            val window = IntInf.+ (IntInf.fromInt (opt (s, O.sendBuffer)), IntInf.fromInt (opt (p, O.receiveBuffer)))
+            val two32 = valOf (IntInf.fromString "4294967296")
+            val winHi = IntInf.quot (window, two32)
+            val winLo = IntInf.rem (window, two32)
+            val mss = IntInf.fromInt (Int.max (0, #mtu w - 40))
+            val v = Word8Vector.fromList (be32Inf rtt @ be32Inf (IntInf.fromInt 0) @ be32Inf winHi @ be32Inf winLo
+                                          @ be32Inf mss @ be32Inf (IntInf.fromInt (!(#retransmits s))))
+          in if Word8Vector.length v <= cap then v else Word8VectorSlice.vector (Word8VectorSlice.slice (v, 0, SOME cap)) end
+      | _ => E.raiseKind (E.Unsupported, "getOpt", NONE)
 
   (* ---- names *)
   fun lower s = String.map Char.toLower s
@@ -986,7 +1067,7 @@ struct
           SOME a => [a]
         | NONE =>
             if n = "localhost" orelse String.isSuffix ".localhost" n then [IpAddr.loopbackV6, IpAddr.loopbackV4]
-            else List.concat (List.map #addresses (List.filter (fn (x : node) => lower (#name x) = n) (!(#nodes w))))
+            else List.concat (List.map #addresses (List.filter (fn (x : node) => lower (#name x) = n) (nodesList w)))
       val wanted = List.filter fits found
     in if null wanted then E.raiseKind (E.NameNotFound, "resolve", NONE) else wanted end
 
@@ -994,7 +1075,7 @@ struct
     let val a = IpAddr.unmap a
     in
       if IpAddr.isLoopback a then ["localhost"]
-      else List.map #name (List.filter (fn (n : node) => List.exists (fn b => b = a) (#addresses n)) (!(#nodes w)))
+      else List.map #name (List.filter (fn (n : node) => List.exists (fn b => b = a) (#addresses n)) (nodesList w))
     end
 
   fun interfacesOf (w : world, n : node) : D.interface list =
@@ -1010,64 +1091,141 @@ struct
 
   (* an echo of ICMP from n to a: answered after the path's round trip *)
   fun echo (w : world, n : node, a, d) =
-    let
-      val from = #id n
-      val start = !(#clock w)
-      val answer = ref NONE
-      val text = "echo " ^ IpAddr.toString a
-      val () =
-        case route (w, from, a) of
-          NONE => note (w, SOME from, text ^ " lost: no such host")
-        | SOME to =>
-            let
-              fun back () =
-                if partitioned (w, to, from) orelse lost (w, to, from) then note (w, SOME from, text ^ " reply lost")
-                else (answer := SOME (!(#clock w)); note (w, SOME from, text ^ " answered"))
-              fun there () =
-                if partitioned (w, from, to) orelse lost (w, from, to) then note (w, SOME to, text ^ " lost")
-                else schedule (w, Time.+ (!(#clock w), delay (w, to, from)), back)
-            in schedule (w, Time.+ (!(#clock w), delay (w, from, to)), there) end
-    in
-      touch w;
-      waitFor (w, "echo", SOME (SockAddr.ip (a, 0)), d,
-               fn () => Option.map (fn t => {rtt = Time.- (t, start), hopLimit = SOME 64, from = IpAddr.unmap a}) (!answer))
-    end
+    if expired (w, d) then E.raiseKind (E.TimedOut, "echo", SOME (SockAddr.ip (a, 0)))
+    else
+      let
+        val from = #id n
+        val start = !(#clock w)
+        val answer = ref NONE
+        val text = "echo " ^ IpAddr.toString a
+        val () =
+          case route (w, from, a) of
+            NONE => note (w, SOME from, text ^ " lost: no such host")
+          | SOME to =>
+              let
+                fun back () =
+                  if partitioned (w, to, from) orelse lost (w, to, from) then note (w, SOME from, text ^ " reply lost")
+                  else (answer := SOME (!(#clock w)); note (w, SOME from, text ^ " answered"))
+                fun there () =
+                  if partitioned (w, from, to) orelse lost (w, from, to) then note (w, SOME to, text ^ " lost")
+                  else schedule (w, addTime (!(#clock w), delay (w, to, from)), back)
+              in schedule (w, addTime (!(#clock w), delay (w, from, to)), there) end
+      in
+        touch w;
+        waitFor (w, "echo", SOME (SockAddr.ip (a, 0)), d,
+                 fn () => Option.map (fn t => {rtt = Time.- (t, start), hopLimit = SOME 64, from = IpAddr.unmap a}) (!answer))
+      end
 
   (* ---- pollers: the shared loop's (`direct` false) runs the world one
      instant a wait; any other waits until a socket is ready *)
   fun newPoller (w : world, direct) () : D.poller =
     let
-      val watched : (int * int * int) list ref = ref []
+      val closed = ref false
+      val entries : (int * int * int) option array ref = ref (Array.array (16, NONE))
+      val count = ref 0
+      val indexOf : int array ref = ref (Array.array (64, ~1))
+      val cursor = ref 0
+      fun ensureIndex slot =
+        if slot >= Array.length (!indexOf) then
+          let
+            fun nextLen cap = if cap > slot then cap else nextLen (2 * cap)
+            val bigger = Array.array (nextLen (Array.length (!indexOf)), ~1)
+          in Array.copy {src = !indexOf, dst = bigger, di = 0}; indexOf := bigger end
+        else ()
+      fun ensureEntries need =
+        if need >= Array.length (!entries) then
+          let val bigger = Array.array (2 * Array.length (!entries), NONE)
+          in Array.copy {src = !entries, dst = bigger, di = 0}; entries := bigger end
+        else ()
       fun update (h, events, token) =
-        (if h < firstSock orelse h >= !(#next w) then E.raiseKind (E.Unsupported, "poll", NONE) else ();
-         watched := List.filter (fn (h', _, _) => h' <> h) (!watched) @ (if events = 0 then [] else [(h, events, token)]))
+        let
+          val () = if !closed then E.raiseKind (E.Closed, "poll", NONE) else ()
+          val () = if h < firstSock orelse h >= !(#next w) then E.raiseKind (E.Unsupported, "poll", NONE) else ()
+          val slot = h - firstSock
+          val () = ensureIndex slot
+          val pos = Array.sub (!indexOf, slot)
+        in
+          if events = 0 then
+            if pos < 0 then ()
+            else
+              let
+                val last = !count - 1
+                val () = count := last
+                val () = Array.update (!indexOf, slot, ~1)
+              in
+                if pos < last then
+                  case Array.sub (!entries, last) of
+                    SOME (ent as (lh, _, _)) =>
+                      (Array.update (!entries, pos, SOME ent);
+                       Array.update (!indexOf, lh - firstSock, pos);
+                       Array.update (!entries, last, NONE))
+                  | NONE => Array.update (!entries, pos, NONE)
+                else Array.update (!entries, last, NONE);
+                if !cursor >= !count then cursor := 0 else ()
+              end
+          else if pos >= 0 then
+            Array.update (!entries, pos, SOME (h, events, token))
+          else
+            let val idx = !count in
+              ensureEntries idx;
+              Array.update (!entries, idx, SOME (h, events, token));
+              Array.update (!indexOf, slot, idx);
+              count := idx + 1
+            end
+        end
       val always = Word.orb (Word.fromInt D.hangup, Word.fromInt D.failed)
       fun ready max =
         let
-          fun go ([], _) = []
-            | go (_, 0) = []
-            | go ((h, events, token) :: rest, k) =
-                let val seen = Word.toInt (Word.andb (Word.fromInt (readinessOf (w, h)), Word.orb (Word.fromInt events, always)))
-                in if seen = 0 then go (rest, k) else (token, seen) :: go (rest, k - 1) end
-        in go (!watched, max) end
+          val () = if !closed then E.raiseKind (E.Closed, "poll", NONE) else ()
+          val n = !count
+        in
+          if max <= 0 orelse n = 0 then []
+          else
+            let
+              val start = if !cursor >= n then 0 else !cursor
+              val arr = !entries
+              fun go (scanned, idx, left, acc) =
+                if scanned >= n then (cursor := 0; List.rev acc)
+                else if left = 0 then (cursor := idx; List.rev acc)
+                else
+                  let val nextIdx = if idx + 1 >= n then 0 else idx + 1 in
+                    case Array.sub (arr, idx) of
+                      NONE => go (scanned + 1, nextIdx, left, acc)
+                    | SOME (h, events, token) =>
+                        let val seen = Word.toInt (Word.andb (Word.fromInt (readinessOf (w, h)),
+                                                              Word.orb (Word.fromInt events, always)))
+                        in
+                          if seen = 0 then go (scanned + 1, nextIdx, left, acc)
+                          else go (scanned + 1, nextIdx, left - 1, (token, seen) :: acc)
+                        end
+                  end
+            in go (0, start, max, []) end
+        end
       fun wait (d, max) =
-        if direct then
-          let
-            fun go () =
-              case ready max of
-                [] => if expired (w, d) then [] else (step (w, d, "poll"); go ())
-              | r => r
-          in go () end
-        else
-          case ready max of
-            [] =>
-              if expired (w, d) then []
-              else
-                (if advanceOnce (w, NetDeadline.instant d) then ()
-                 else (case !(#loop w) of SOME l => NetLoop.stop l | NONE => ());
-                 ready max)
-          | r => r
-    in {update = update, wait = wait, close = fn () => watched := []} end
+        let val () = if !closed then E.raiseKind (E.Closed, "poll", NONE) else () in
+          if max <= 0 then []
+          else if direct then
+            let
+              fun go () =
+                case ready max of
+                  [] => if expired (w, d) then [] else (step (w, d, "poll"); go ())
+                | r => r
+            in go () end
+          else
+            case ready max of
+              [] =>
+                if expired (w, d) then []
+                else
+                  (if advanceOnce (w, NetDeadline.instant d) then ()
+                   else (#loopStalled w := true;
+                         case !(#loop w) of SOME l => NetLoop.stop l | NONE => ());
+                   ready max)
+            | r => r
+        end
+      fun close () =
+        if !closed then ()
+        else (closed := true; entries := Array.array (0, NONE); indexOf := Array.array (0, ~1); count := 0; cursor := 0)
+    in {update = update, wait = wait, close = close} end
 
   (* ---- drivers: a host's (SOME n), or the world's own (NONE), which makes
      no sockets; `shared` is that of the world's loop alone, whose waits run
@@ -1080,15 +1238,27 @@ struct
         | NONE => E.raiseKind (E.Unsupported, operation ^ " by the world's own driver (name a host: SimNet.driver)", NONE)
       fun get (h, operation) = live (w, h, operation)
       fun sleep d =
-        if not shared then waitFor (w, "sleep", NONE, d, fn () => if expired (w, d) then SOME () else NONE)
+        if not shared then
+          let
+            fun go () =
+              if expired (w, d) then ()
+              else (step (w, d, "sleep"); go ())
+          in go () end
         else if expired (w, d) then ()
         else if advanceOnce (w, NetDeadline.instant d) then ()
-        else (case !(#loop w) of SOME l => NetLoop.stop l | NONE => ())
-      fun recvFrom (h, sl, d) = waitFor (w, "receive", NONE, d, fn () => recvFromAny (w, get (h, "receive"), sl))
-      fun sendTo (h, a, sl, _) =
+        else (#loopStalled w := true; case !(#loop w) of SOME l => NetLoop.stop l | NONE => ())
+      fun recvFrom (h, sl, d) =
+        (ignore (get (h, "receive"));
+         waitFor (w, "receive", NONE, d, fn () => recvFromAny (w, get (h, "receive"), sl)))
+      fun sendTo (h, a, sl, d) =
         let val s = get (h, "send")
-        in datagramSend (w, s, SOME a, Word8VectorSlice.vector sl, opt (s, O.trafficClass)) end
-      fun send (h, slices, d) = waitFor (w, "write", NONE, d, fn () => sendAny (w, get (h, "write"), slices))
+        in
+          if expired (w, d) then E.raiseKind (E.TimedOut, "send", SOME a)
+          else datagramSend (w, s, SOME a, Word8VectorSlice.vector sl, opt (s, O.trafficClass))
+        end
+      fun send (h, slices, d) =
+        (ignore (get (h, "write"));
+         waitFor (w, "write", NONE, d, fn () => sendAny (w, get (h, "write"), slices)))
     in
       {name = name,
        now = fn () => !(#clock w),
@@ -1128,16 +1298,23 @@ struct
            | (D.Stream, _) => E.raiseKind (inval (), "listen", NONE)
            | _ => E.raiseKind (E.Unsupported, "listen", NONE)
          end,
-       accept = fn (h, d) => waitFor (w, "accept", NONE, d, fn () => acceptOne (w, get (h, "accept"))),
+       accept = fn (h, d) =>
+         (ignore (get (h, "accept"));
+          waitFor (w, "accept", NONE, d, fn () => acceptOne (w, get (h, "accept")))),
        tryAccept = fn h => acceptOne (w, get (h, "accept")),
        connect = fn (h, a, d) =>
-         if startConnect (w, get (h, "connect"), a) then ()
-         else waitFor (w, "connect", SOME a, d, fn () => connectResult (get (h, "connect"), a)),
+         let val s = get (h, "connect") in
+           if expired (w, d) then E.raiseKind (E.TimedOut, "connect", SOME a)
+           else if startConnect (w, s, a) then ()
+           else waitFor (w, "connect", SOME a, d, fn () => connectResult (get (h, "connect"), a))
+         end,
        startConnect = fn (h, a) => startConnect (w, get (h, "connect"), a),
        finishConnect = fn (h, a) =>
          let val s = get (h, "connect")
          in case !(#state s) of Failed k => (#pending s := 0; E.raiseKind (k, "connect", SOME a)) | _ => () end,
-       recv = fn (h, sl, d) => waitFor (w, "read", NONE, d, fn () => recvAny (w, get (h, "read"), sl)),
+       recv = fn (h, sl, d) =>
+         (ignore (get (h, "read"));
+          waitFor (w, "read", NONE, d, fn () => recvAny (w, get (h, "read"), sl))),
        tryRecv = fn (h, sl) => recvAny (w, get (h, "read"), sl),
        send = send,
        trySend = fn (h, slices) => sendAny (w, get (h, "write"), slices),
@@ -1147,17 +1324,20 @@ struct
        sendTo = sendTo,
        trySendTo = fn (h, a, sl) => SOME (sendTo (h, a, sl, NetDeadline.never)),
        recvMsg = fn (h, sl, d) =>
-         waitFor (w, "receive", NONE, d,
-                  fn () => let val s = get (h, "receive")
-                           in Option.map (fn (n, g) => (n, receivedOf (s, g, Word8ArraySlice.length sl))) (datagramRecv (w, s, sl)) end),
-       sendMsg = fn (h, sending : D.sending, slices, _) =>
+         (ignore (get (h, "receive"));
+          waitFor (w, "receive", NONE, d,
+                   fn () => let val s = get (h, "receive")
+                            in Option.map (fn (n, g) => (n, receivedOf (s, g, Word8ArraySlice.length sl))) (datagramRecv (w, s, sl)) end)),
+       sendMsg = fn (h, sending : D.sending, slices, d) =>
          let val s = get (h, "send")
-         in datagramSend (w, s, #destination sending, Word8VectorSlice.concat slices,
-                          getOpt (#trafficClass sending, opt (s, O.trafficClass)))
+         in
+           if expired (w, d) then E.raiseKind (E.TimedOut, "send", #destination sending)
+           else datagramSend (w, s, #destination sending, Word8VectorSlice.concat slices,
+                              getOpt (#trafficClass sending, opt (s, O.trafficClass)))
          end,
        recvBatch = fn (h, slices, d) =>
          (case slices of
-            [] => []
+            [] => (ignore (get (h, "receive")); [])
           | first :: rest =>
               let
                 val one = recvFrom (h, first, d)
@@ -1169,6 +1349,7 @@ struct
               in one :: more rest end),
        sendBatch = fn (h, datagrams, d) =>
          let
+           val () = ignore (get (h, "send"))
            fun go ([], k) = k
              | go ((a, sl) :: rest, k) =
                  (case (ignore (sendTo (h, a, sl, d)); NONE) handle e => SOME e of
@@ -1213,9 +1394,10 @@ struct
       val w : world =
         {stamp = ref (), rng = ref (Random.fromSeed seed), latency = (lo, hi), loss = loss, reorder = reorder, mtu = mtu,
          clock = ref zero, heap = ref (Array.array (64, noEvent)), size = ref 0, seq = ref 0,
-         nodes = ref [], links = ref [], busy = ref [], partitions = ref [],
+         nodes = ref (Array.array (16, NONE)), nodeCount = ref 0,
+         links = ref [], busy = ref [], partitions = ref [],
          socks = ref (Array.array (64, NONE)), next = ref firstSock, stalled = ref [], held = ref [],
-         lines = ref [], progress = ref 0, loop = ref NONE, inLoop = ref false, wdriver = ref NONE}
+         lines = ref [], progress = ref 0, loop = ref NONE, inLoop = ref false, loopStalled = ref false, wdriver = ref NONE}
     in #wdriver w := SOME (makeDriver (w, NONE, "sim", false)); w end
 
   fun mineOrDomain (w : world, n : node) = if #stamp n = #stamp w then () else raise Domain
@@ -1223,13 +1405,21 @@ struct
   fun host (w : world, {name, addresses}) =
     let
       val addresses = List.map IpAddr.unmap addresses
-      val () =
-        case List.find (fn a => isSome (ownerOf (w, a))) addresses of
-          SOME a => E.raiseKind (E.AddressInUse, "host " ^ name, SOME (SockAddr.ip (a, 0)))
-        | NONE => ()
-      val n = {id = List.length (!(#nodes w)), stamp = #stamp w, name = name, addresses = addresses,
+      fun checkUnique [] = ()
+        | checkUnique (a :: rest) =
+            if isSome (ownerOf (w, a)) orelse List.exists (fn b => b = a) rest then
+              E.raiseKind (E.AddressInUse, "host " ^ name, SOME (SockAddr.ip (a, 0)))
+            else checkUnique rest
+      val () = checkUnique addresses
+      val id = !(#nodeCount w)
+      val n = {id = id, stamp = #stamp w, name = name, addresses = addresses,
                nextPort = ref 49152, socks = ref [], driver = ref NONE}
-    in #nodes w := !(#nodes w) @ [n]; n end
+      val () =
+        if id >= Array.length (!(#nodes w)) then
+          let val bigger = Array.array (2 * Array.length (!(#nodes w)), NONE)
+          in Array.copy {src = !(#nodes w), dst = bigger, di = 0}; #nodes w := bigger end
+        else ()
+    in Array.update (!(#nodes w), id, SOME n); #nodeCount w := id + 1; n end
 
   fun driver (w, n : node) =
     (mineOrDomain (w, n);
@@ -1283,7 +1473,7 @@ struct
             [] => ()
           | {dst, at, ...} :: _ =>
               let
-                val t0 = Time.+ (!(#clock w), delay (w, #host s, dst))
+                val t0 = addTime (!(#clock w), delay (w, #host s, dst))
                 val last = List.foldl (fn ({at, ...} : item, t) => (at := later (!at, t); !at)) t0 items
               in
                 #last s := later (last, !(#last s));
@@ -1327,11 +1517,16 @@ struct
   fun advance (w : world, t) =
     NetDriver.using (worldDriver w, fn () =>
       let
-        val target = Time.+ (!(#clock w), later (t, zero))
+        val target = addTime (!(#clock w), later (t, zero))
         fun go () = if Time.< (!(#clock w), target) then (step (w, NetDeadline.at target, "advance"); go ()) else ()
+        fun settle () =
+          (runDue w;
+           runReady w;
+           case top w of
+             SOME e => if not (Time.< (target, #at e)) then settle () else ()
+           | NONE => ())
       in
         go ();
-        runDue w;
-        runReady w
+        settle ()
       end)
 end

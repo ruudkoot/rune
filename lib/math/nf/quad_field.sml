@@ -340,23 +340,29 @@ struct
                  | o2 => o2)
             | o1 => o1
           end
-        fun minCycle (start : Qfb.t) : Qfb.t =
-          let
-            fun walk (cur, best, steps) =
-              if steps > 0 andalso cur = start then best
-              else
-                let val best' = if cmpQ (cur, best) = LESS then cur else best in
-                  walk (stepRho cur, best', steps + 1)
-                end
-          in
-            walk (start, start, 0)
-          end
         val (a0, b0, c0) = Qfb.coeffs q0
         val negQ0 = Qfb.make (IntInf.~ a0, b0, IntInf.~ c0)
-        val m1 = minCycle q0
-        val m2 = minCycle negQ0
+        fun minCycle (start : Qfb.t) : Qfb.t * bool =
+          let
+            fun walk (cur, best, steps, seenNeg) =
+              if steps > 0 andalso cur = start then (best, seenNeg)
+              else
+                let
+                  val best' = if cmpQ (cur, best) = LESS then cur else best
+                  val seenNeg' = seenNeg orelse cur = negQ0
+                in
+                  walk (stepRho cur, best', steps + 1, seenNeg')
+                end
+          in
+            walk (start, start, 0, false)
+          end
+        val (m1, seenNeg) = minCycle q0
       in
-        if cmpQ (m1, m2) = LESS then m1 else m2
+        if seenNeg then m1
+        else
+          let val (m2, _) = minCycle negQ0 in
+            if cmpQ (m1, m2) = LESS then m1 else m2
+          end
       end
 
     fun canonForm (d : IntInf.int, q : Qfb.t) : Qfb.t =
@@ -441,13 +447,13 @@ struct
                           collect (0, [])
                         end
                       val gensVec = Vector.fromList curGens
+                      val sylowExp = case cycS of d0 :: _ => d0 | [] => sylowOrd
                       val gensOut = List.tabulate (List.length cycS, fn colIdx =>
                         let
-                          val di = List.nth (cycS, colIdx)
                           fun mulRow (i, acc) =
                             if i >= kGen then acc
                             else
-                              let val ex = IntInf.mod (IntMat.sub (uInv, i, colIdx), di) in
+                              let val ex = IntInf.mod (IntMat.sub (uInv, i, colIdx), sylowExp) in
                                 if ex = zeroI then mulRow (i + 1, acc)
                                 else mulRow (i + 1, mulC (acc, powC (Vector.sub (gensVec, i), ex)))
                               end
@@ -2450,7 +2456,11 @@ struct
           SOME res => res
         | NONE =>
             let
-              val precHigh = Int.max (320, 160 + 5 * m * Real.ceil maxA)
+              val aBits =
+                if Real.isFinite maxA andalso maxA > 0.0 andalso maxA < 1000.0 then
+                  5 * m * Real.ceil maxA
+                else 256
+              val precHigh = Int.min (2048, Int.max (320, 160 + aBits))
               val a1High = computeA1 precHigh
             in
               case tryRecognizeAt (precHigh, a1High) of
@@ -2622,7 +2632,11 @@ struct
               acc + 1.0 / Real.fromLargeInt (IntInf.toLarge a)
             end) 0.0 forms
           val sqrtAbsD = Math.sqrt (Real.fromLargeInt (IntInf.toLarge (IntInf.~ d)))
-          val estBits = Int.max (192, Real.ceil (3.14159265359 * sqrtAbsD * sumInvA / 0.69314718) + 128)
+          val rawEst = 3.14159265359 * sqrtAbsD * sumInvA / 0.69314718
+          val estBits =
+            if Real.isFinite rawEst andalso rawEst > 0.0 andalso rawEst < 8192.0 then
+              Int.max (192, Real.ceil rawEst + 128)
+            else 512
           fun computeAt wp =
             let
               val sqrtD = ComplexBall.rect (RealBall.zero, RealBall.sqrt wp (RealBall.fromIntInf (IntInf.~ d)))
@@ -2653,53 +2667,71 @@ struct
           computeAt estBits
         end
       else
-        (* Real quadratic d > 0: genus fast path for C_2, Rank-1 Stark + LSeries for general primary C_{p^k} *)
+        (* Real quadratic d > 0: exact Gauss wide genus field when h = 2^g, otherwise Rank-1 Stark + LSeries *)
         let
-          val bnfK = Bnf.init {poly = poly d, prec = 128, tech = NONE}
-          val k = Bnf.nf bnfK
-          val idOne = Ideal.fromInt (k, oneI)
-          val bCl = rayClassGroup (bnfK, idOne, Vector.fromList [false, false])
-          val cycVec = #cyc bCl
-          val primFactors = primaryCyclicFactors cycVec
-          fun genusC2 () : IntPoly.t option =
+          (* Decompose fundamental discriminant d > 0 into prime discriminants p_1*, ..., p_t* *)
+          val wideGenusGens : IntInf.int list =
             let
-              val ds = FactorInt.divisors d
-              fun findD1 idx =
-                if idx >= Vector.length ds then NONE
-                else
-                  let
-                    val d1 = Vector.sub (ds, idx)
-                    val d2 = IntInf.quot (d, d1)
-                  in
-                    if IntInf.> (d1, oneI) andalso IntInf.> (d2, oneI) andalso
-                       ArithFn.isFundamental d1 andalso ArithFn.isFundamental d2 then
-                      SOME (poly d1)
-                    else findD1 (idx + 1)
-                  end
+              val {factors = dFacs, ...} = FactorInt.factorInt d
+              fun splitOdd ([], posAcc, negAcc, oddProd) =
+                    (List.rev posAcc, List.rev negAcc, oddProd)
+                | splitOdd ((p, _) :: rest, posAcc, negAcc, oddProd) =
+                    if p = twoI then splitOdd (rest, posAcc, negAcc, oddProd)
+                    else if IntInf.mod (p, fourI) = oneI then
+                      splitOdd (rest, p :: posAcc, negAcc, IntInf.* (oddProd, p))
+                    else
+                      let val ps = IntInf.~ p in
+                        splitOdd (rest, posAcc, ps :: negAcc, IntInf.* (oddProd, ps))
+                      end
+              val (posOdd, negOdd, oddProd) = splitOdd (dFacs, [], [], oneI)
+              val twoStar = IntInf.quot (d, oddProd)
+              val pos = if IntInf.> (twoStar, oneI) then twoStar :: posOdd else posOdd
+              val neg = if IntInf.< (twoStar, zeroI) then twoStar :: negOdd else negOdd
+              val allRealGens =
+                case neg of
+                  [] => pos
+                | n0 :: restNeg => pos @ List.map (fn nj => IntInf.* (n0, nj)) restNeg
+              fun dropLast [] = []
+                | dropLast [_] = []
+                | dropLast (x :: xs) = x :: dropLast xs
             in
-              findD1 0
+              dropLast allRealGens
             end
-          fun buildFactor (cIdx : int, pPow : IntInf.int) : IntPoly.t =
-            if pPow = twoI then
-              case genusC2 () of
-                SOME p2 => p2
-              | NONE => starkCyclicFactor (bnfK, d, idOne, bCl, cIdx, pPow, true)
-            else starkCyclicFactor (bnfK, d, idOne, bCl, cIdx, pPow, true)
-          val partPols = List.map buildFactor primFactors
+          val wideGenusDeg = powInf (twoI, List.length wideGenusGens)
+          fun mergePolList (pols : IntPoly.t list) : IntPoly.t =
+            case pols of
+              [] => IntPoly.x
+            | [p0] => p0
+            | p0 :: rest =>
+                let
+                  fun mergePols (pNext, pAcc) =
+                    let val cs = Nf.compositum (pAcc, pNext) in
+                      #poly (List.hd cs)
+                    end
+                  val merged = List.foldl mergePols p0 rest
+                in
+                  #1 (Nf.polRedBest (shrinkPolyCoeffs merged))
+                end
         in
-          case partPols of
-            [] => IntPoly.x
-          | [p0] => p0
-          | p0 :: rest =>
-              let
-                fun mergePols (pNext, pAcc) =
-                  let val cs = Nf.compositum (pAcc, pNext) in
-                    #poly (List.hd cs)
-                  end
-                val merged = List.foldl mergePols p0 rest
-              in
-                #1 (Nf.polRedBest (shrinkPolyCoeffs merged))
-              end
+          if h = wideGenusDeg then
+            mergePolList (List.map poly wideGenusGens)
+          else
+            let
+              val bnfK = Bnf.init {poly = poly d, prec = 128, tech = NONE}
+              val k = Bnf.nf bnfK
+              val idOne = Ideal.fromInt (k, oneI)
+              val bCl = rayClassGroup (bnfK, idOne, Vector.fromList [false, false])
+              val cycVec = #cyc bCl
+              val primFactors = primaryCyclicFactors cycVec
+              val uniqueC2Genus = (IntInf.rem (h, fourI) <> zeroI) andalso (List.length wideGenusGens = 1)
+              fun buildFactor (cIdx : int, pPow : IntInf.int) : IntPoly.t =
+                if pPow = twoI andalso uniqueC2Genus then
+                  poly (List.hd wideGenusGens)
+                else
+                  starkCyclicFactor (bnfK, d, idOne, bCl, cIdx, pPow, true)
+            in
+              mergePolList (List.map buildFactor primFactors)
+            end
         end
     end
 
@@ -2764,6 +2796,11 @@ struct
           else if IntInf.< (d, zeroI) then
             (* Imaginary quadratic CM ray class field via Weierstrass Weber invariant h(z; tau) *)
             let
+              val () =
+                if IntInf.> (conductor, IntInf.fromInt 500) orelse IntInf.> (hf, IntInf.fromInt 256) then
+                  MathError.raiseError (MathError.Budget, "QuadField.ray",
+                    "ray class field conductor or degree exceeds budget")
+                else ()
               val forms = enumNegReduced d
               val fInt = IntInf.toInt conductor
               val dFour = IntInf.fromInt ~4
@@ -2911,9 +2948,14 @@ struct
           else
             (* Real quadratic d > 0: cyclotomic fast path when exact, otherwise Rank-1 Stark + LSeries *)
             let
+              val () =
+                if IntInf.> (hf, IntInf.fromInt 256) then
+                  MathError.raiseError (MathError.Budget, "QuadField.ray",
+                    "ray class field degree exceeds budget")
+                else ()
               val hfInt = IntInf.toInt hf
               val cycSubPols =
-                if IntInf.<= (conductor, twoI) then []
+                if IntInf.<= (conductor, twoI) orelse IntInf.> (conductor, IntInf.fromInt 1000000) then []
                 else
                   let
                     val phiDeg = IntInf.toInt (ArithFn.eulerPhi conductor)

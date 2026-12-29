@@ -157,11 +157,24 @@ struct
         andalso List.exists (fn GV.HitLegendItem "Key2" => true | _ => false) qAll)
     end
 
+  fun testHitTestAndRegionSanitization () =
+    let
+      val nan : real = 0.0 / 0.0
+      val book = FontBook.default ()
+      val cg = GV.compile book (GV.chain () ["A", "B"])
+    in
+      check ("hitTestGraph and regionQuery return empty on NaN inputs or negative tolerance",
+        List.null (GV.hitTestGraph (cg, G.pt (nan, 0.0), 4.0))
+        andalso List.null (GV.hitTestGraph (cg, G.pt (50.0, 50.0), ~1.0))
+        andalso List.null (GV.regionQuery (cg, {minX = nan, minY = 0.0, maxX = 100.0, maxY = 100.0})))
+    end
+
   val tests =
     Test.describe "graphviz/picking_incremental"
       [Test.it "view-picking-and-region-query" testViewPickingAndRegionQuery,
        Test.it "cluster-collapse-warmstart-pinned" testClusterCollapseWarmStartAndPinned,
-       Test.it "extracted-panel-region-query" testExtractedPanelRegionQuery]
+       Test.it "extracted-panel-region-query" testExtractedPanelRegionQuery,
+       Test.it "hit-test-and-region-sanitization" testHitTestAndRegionSanitization]
 end
 
 structure GraphVizPickingIncrementalTestsMain =

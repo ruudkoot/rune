@@ -85,11 +85,59 @@ struct
              andalso not (String.isSubstring "x -> y" s3))
     end
 
+  fun testSubgraphEditsTrailingCommaAndInlineComment () =
+    let
+      (* Inline comment on last stmt must stay on that stmt when appending a node *)
+      val d0 = DotDoc.parse sample
+      val dAdd = DotDoc.addNode (d0, "z", [])
+      val sAdd = DotDoc.toString dAdd
+      (* setNodeAttr / removeNodeAttr / removeNode operate inside subgraphs *)
+      val dSubSet = DotDoc.setNodeAttr (d0, "a", DotAst.Ident "color", DotAst.Ident "purple")
+      val sSubSet = DotDoc.toString dSubSet
+      val dSubRemAttr = DotDoc.removeNodeAttr (dSubSet, "a", DotAst.Ident "color")
+      val sSubRemAttr = DotDoc.toString dSubRemAttr
+      val dSubRemNode = DotDoc.removeNode (d0, "b")
+      val sSubRemNode = DotDoc.toString dSubRemNode
+      (* Trailing comma inside attr list must not produce double comma *)
+      val trailCommaSrc = "digraph G {\n  a [color=red,];\n}\n"
+      val dTrail = DotDoc.setNodeAttr (DotDoc.parse trailCommaSrc, "a", DotAst.Ident "shape", DotAst.Ident "box")
+      val sTrail = DotDoc.toString dTrail
+      val _ = DotParse.parse sTrail
+      (* Removing nonexistent attribute leaves untouched block bytes 100% preserved *)
+      val dNoop = DotDoc.removeNodeAttr (DotDoc.parse trailCommaSrc, "a", DotAst.Ident "missing")
+      val stNoop = DotDoc.diffStats dNoop
+      (* Undirected edge matches in either endpoint order and inside subgraphs *)
+      val undirSrc = "graph U {\n  subgraph s {\n    u -- v;\n  }\n}\n"
+      val dUndir = DotDoc.setEdgeAttr (DotDoc.parse undirSrc, "v", "u", DotAst.Ident "color", DotAst.Ident "blue")
+      val sUndir = DotDoc.toString dUndir
+      val dUndirDel = DotDoc.removeEdge (dUndir, "v", "u")
+    in
+      check ("addNode keeps inline comment attached to previous statement",
+             String.isSubstring "a -> b [weight=1.5]; // main edge\r\n  z;" sAdd);
+      check ("setNodeAttr edits node inside subgraph in place",
+             String.isSubstring "a [label=\"Alpha\", color=purple]; // node a" sSubSet);
+      check ("removeNodeAttr removes attr inside subgraph",
+             String.isSubstring "a [label=\"Alpha\"]; // node a" sSubRemAttr);
+      check ("removeNode removes node inside subgraph and referencing edges",
+             not (String.isSubstring "b [label=\"Beta\"]" sSubRemNode)
+             andalso not (String.isSubstring "a -> b" sSubRemNode));
+      check ("setNodeAttr on trailing-comma block produces valid DOT without ',,'",
+             not (String.isSubstring ",," sTrail)
+             andalso String.isSubstring "a [color=red, shape=box];" sTrail);
+      check ("removeNodeAttr for absent attribute preserves 100% of bytes",
+             DotDoc.toString dNoop = trailCommaSrc
+             andalso #preservedBytes stNoop = #totalBytes stNoop);
+      check ("undirected edge inside subgraph matched in reversed order",
+             String.isSubstring "u -- v [color=blue];" sUndir
+             andalso not (String.isSubstring "u -- v" (DotDoc.toString dUndirDel)))
+    end
+
   val tests =
     Test.describe "dot/doc_cst"
       [Test.it "zero-edit-verbatim-identity" testZeroEditIdentity,
        Test.it "surgical-edits-preserve-comments" testSurgicalEditsPreserveCommentsAndFormatting,
-       Test.it "node-attr-remove-and-delete" testNodeAttrAddRemoveAndDelete]
+       Test.it "node-attr-remove-and-delete" testNodeAttrAddRemoveAndDelete,
+       Test.it "subgraph-edits-trailing-comma-and-inline-comment" testSubgraphEditsTrailingCommaAndInlineComment]
 end
 
 structure DotDocCstTestsMain =

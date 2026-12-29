@@ -21,9 +21,10 @@ structure Asn1Patch :> ASN1_PATCH
 | --- | --- | --- |
 | [`Asn1Patch`](../str/Asn1Patch.md) |  | [lib/asn1/asn1\_patch.sml](../../../../lib/asn1/asn1_patch.sml) |
 
-Structural ASN.1 diff and atomic patch engine over [`Asn1.tlv`](../sig/ASN1.md#type-tlv), [`Asn1.value`](../sig/ASN1.md#type-value),
-and lossless [`Asn1Doc.doc`](../sig/ASN1_DOC.md#type-doc) trees ([`Add`](#con-add), [`Remove`](#con-remove), [`Replace`](#con-replace), [`Move`](#con-move), [`Copy`](#con-copy),
-and [`Test`](#con-test)).
+Structural ASN.1 diff and atomic patch engine for TLV, value, and CST trees.
+
+Supports [`Add`](#con-add), [`Remove`](#con-remove), [`Replace`](#con-replace), [`Move`](#con-move), [`Copy`](#con-copy), and [`Test`](#con-test) over
+[`Asn1.tlv`](../sig/ASN1.md#type-tlv), [`Asn1.value`](../sig/ASN1.md#type-value), and lossless [`Asn1Doc.doc`](../sig/ASN1_DOC.md#type-doc) trees.
 
 ## Interface
 

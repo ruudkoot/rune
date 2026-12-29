@@ -11,20 +11,35 @@ struct
 
   fun wild c = c = #"*" orelse c = #"?"
 
-  (* whether `glob` matches the whole of `s`: * any characters, ? one *)
+  (* whether `glob` matches the whole of `s`: * any characters, ? one;
+     linear two-pointer backtracking avoids exponential ReDoS on repeated `*` *)
   fun matches (glob, s) =
     let
       val g = size glob
       val n = size s
-      fun go (i, j) =
-        if i = g then j = n
-        else case String.sub (glob, i) of
-               #"*" => go (i + 1, j) orelse (j < n andalso go (i, j + 1))
-             | #"?" => j < n andalso go (i + 1, j + 1)
-             | c => j < n andalso String.sub (s, j) = c andalso go (i + 1, j + 1)
-    in go (0, 0) end
+      fun allStars i = i >= g orelse (String.sub (glob, i) = #"*" andalso allStars (i + 1))
+      fun go (i, j, star) =
+        if j = n then allStars i
+        else if i < g andalso String.sub (glob, i) = #"*" then
+          go (i + 1, j, SOME (i + 1, j))
+        else if i < g andalso (String.sub (glob, i) = #"?" orelse String.sub (glob, i) = String.sub (s, j)) then
+          go (i + 1, j + 1, star)
+        else
+          case star of
+            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
+          | NONE => false
+    in go (0, 0, NONE) end
 
-  fun unique xs = List.foldr (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else x :: acc) [] xs
+  fun unique xs =
+    let
+      fun go ([], _, revAcc) = rev revAcc
+        | go (x :: rest, seen, revAcc) =
+            if StringSet.member (seen, x) then go (rest, seen, revAcc)
+            else go (rest, StringSet.add (seen, x), x :: revAcc)
+    in go (xs, StringSet.empty, []) end
+
+  fun shQuote s =
+    "'" ^ String.translate (fn #"'" => "'\\''" | c => str c) s ^ "'"
 
   fun parse text =
     let
@@ -57,7 +72,8 @@ struct
   fun read file =
     let
       val s = TextIO.openIn file handle IO.Io _ => raise Fail ("cannot read " ^ file)
-      val text = TextIO.inputAll s before TextIO.closeIn s
+      val text = TextIO.inputAll s handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
     in parse text handle Fail m => raise Fail (file ^ ":" ^ m) end
 
   fun names ({lines, ...} : map) = ListSort.sortUnique String.compare (List.map #component lines)
@@ -97,12 +113,17 @@ struct
     end
 
   fun ofTags tags =
-    List.foldr (fn (t, cs) =>
-                   if String.isPrefix "component:" t then
-                     let val c = String.extract (t, size "component:", NONE)
-                     in c :: List.filter (fn c' => c' <> c) cs end
-                   else cs)
-               [] tags
+    let
+      fun go ([], _, revAcc) = rev revAcc
+        | go (t :: rest, seen, revAcc) =
+            if String.isPrefix "component:" t then
+              let val c = String.extract (t, size "component:", NONE)
+              in
+                if StringSet.member (seen, c) then go (rest, seen, revAcc)
+                else go (rest, StringSet.add (seen, c), c :: revAcc)
+              end
+            else go (rest, seen, revAcc)
+    in go (tags, StringSet.empty, []) end
 
   fun tag names tree = List.foldl (fn (c, t) => Test.tag ("component:" ^ c) t) tree names
 
@@ -115,8 +136,11 @@ struct
     in up (OS.Path.dir path) end
 
   fun lines file =
-    let val s = TextIO.openIn file
-    in List.filter (fn l => l <> "") (String.tokens (fn c => c = #"\n") (TextIO.inputAll s)) before TextIO.closeIn s end
+    let
+      val s = TextIO.openIn file
+      val txt = TextIO.inputAll s handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
+    in List.filter (fn l => l <> "") (String.tokens (fn c => c = #"\n") txt) end
 
   (* the build files git tracks outside tests, eight at a time, each
      planned and what its plan reaches written after it, a file for each in
@@ -124,13 +148,16 @@ struct
      its units and the build files it reads; then the files put together in
      `out` *)
   fun script (dir, out) =
-    "rm -f " ^ dir ^ " && mkdir " ^ dir ^ " && git ls-files -- '*.build' | grep -v '^tests/' | "
-    ^ "xargs -P 8 -n 8 sh -c 'd=$0; for b; do bin/rune --plan \"$b\" 2>/dev/null | sed -n"
-    ^ " -e \"s|^library [^ ]* |$b |p\""
-    ^ " -e \"s|^ *unit [^ ]* \\([^ ]*\\) .*|$b \\1|p\""
-    ^ " -e \"s|^ *input \\([^ ]*\\) .*|$b \\1|p\""
-    ^ " > \"$d/$(printf %s \"$b\" | tr / %)\"; done' " ^ dir
-    ^ " && cat " ^ dir ^ "/* > " ^ out ^ "; s=$?; rm -rf " ^ dir ^ "; exit $s"
+    let val qd = shQuote dir and qo = shQuote out
+    in
+      "rm -rf " ^ qd ^ " && mkdir " ^ qd ^ " && git ls-files -- '*.build' | grep -v '^tests/' | "
+      ^ "xargs -P 8 -n 8 sh -c 'd=$0; for b; do bin/rune --plan \"$b\" 2>/dev/null | sed -n"
+      ^ " -e \"s|^library [^ ]* |$b |p\""
+      ^ " -e \"s|^ *unit [^ ]* \\([^ ]*\\) .*|$b \\1|p\""
+      ^ " -e \"s|^ *input \\([^ ]*\\) .*|$b \\1|p\""
+      ^ " > \"$d/$(printf %s \"$b\" | tr / %)\"; done' " ^ qd
+      ^ " && cat " ^ qd ^ "/* > " ^ qo ^ "; s=$?; rm -rf " ^ qd ^ "; exit $s"
+    end
 
   fun plans () =
     let
@@ -157,10 +184,10 @@ struct
 
   fun touched {map = m, changed, users = usersOf} =
     let
-      fun one (path, (components, unmapped)) =
+      fun one (path, (compRev, unmapped)) =
         case owners (m, path) of
-          [] => (components, path :: unmapped)
-        | cs => (components @ cs @ usersOf path, unmapped)
-      val (components, unmapped) = List.foldl one ([], []) changed
-    in {components = unique components, unmapped = rev unmapped} end
+          [] => (compRev, path :: unmapped)
+        | cs => (List.revAppend (usersOf path, List.revAppend (cs, compRev)), unmapped)
+      val (compRev, unmapped) = List.foldl one ([], []) changed
+    in {components = unique (rev compRev), unmapped = rev unmapped} end
 end

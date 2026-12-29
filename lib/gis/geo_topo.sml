@@ -8,7 +8,6 @@ struct
   structure G = GeoGeom
   structure E = GisError
   structure M = Geom2dMesh
-  structure S = Geom2dSpatial
 
   datatype dim_entry = DimF | Dim0 | Dim1 | Dim2
 
@@ -158,7 +157,7 @@ struct
         let
           val ext = ringToOpenPts exterior
         in
-          if Vector.length ext >= 3 then
+          if Vector.length ext >= 3 andalso not (Real.== (ringSignedArea2D ext, 0.0)) then
             let
               val hs =
                 Vector.fromList (List.filter (fn h => Vector.length h >= 3)
@@ -179,7 +178,7 @@ struct
             let val v = cleanLineCoords cs
             in
               if Vector.length v >= 2 then (lines := v :: !lines; bump 1)
-              else if Vector.length v = 1 then (pts := Vector.sub (v, 0) :: !pts; bump 1)
+              else if Vector.length v = 1 then (pts := Vector.sub (v, 0) :: !pts; bump 0)
               else ()
             end
         end
@@ -206,17 +205,19 @@ struct
        topDim = !maxDim}
     end
 
-  fun shiftPt (ox : real, oy : real) (p : Geom2d.point) : Geom2d.point =
-    {x = #x p - ox, y = #y p - oy}
+  fun memInt (_ : int, []) = false
+    | memInt (x, y :: ys) = x = y orelse memInt (x, ys)
 
-  fun shiftPoly (ox : real, oy : real) ({exterior, holes} : M.polygon_with_holes) : M.polygon_with_holes =
-    {exterior = Vector.map (shiftPt (ox, oy)) exterior,
-     holes = Vector.map (Vector.map (shiftPt (ox, oy))) holes}
+  fun addIntUniq (x : int, xs : int list) : int list =
+    if x < 0 orelse memInt (x, xs) then xs else x :: xs
 
-  fun shapeSegments (sh : shape) : ((Geom2d.point * Geom2d.point) * bool) list =
+  fun mergeIntUniq (xs : int list, ys : int list) : int list =
+    List.foldl addIntUniq ys xs
+
+  fun shapeSegments (sh : shape) : ((Geom2d.point * Geom2d.point) * int) list =
     let
-      val acc = ref ([] : ((Geom2d.point * Geom2d.point) * bool) list)
-      fun addRing ring =
+      val acc = ref ([] : ((Geom2d.point * Geom2d.point) * int) list)
+      fun addRing (owner : int) ring =
         let val n = Vector.length ring
         in
           if n < 2 then ()
@@ -229,15 +230,23 @@ struct
                     val p = Vector.sub (ring, i)
                     val q = Vector.sub (ring, (i + 1) mod n)
                   in
-                    if not (samePt (p, q)) then acc := ((p, q), true) :: !acc else ();
+                    if not (samePt (p, q)) then acc := ((p, q), owner) :: !acc else ();
                     go (i + 1)
                   end
             in
               go 0
             end
         end
-      val () = List.app (fn {exterior, holes} =>
-        (addRing exterior; Vector.app addRing holes)) (#polys sh)
+      val () =
+        let
+          fun walkPolys (_, []) = ()
+            | walkPolys (idx, {exterior, holes} :: rest) =
+                (addRing idx exterior;
+                 Vector.app (addRing idx) holes;
+                 walkPolys (idx + 1, rest))
+        in
+          walkPolys (0, #polys sh)
+        end
       val () = List.app (fn v =>
         let val n = Vector.length v
         in
@@ -249,7 +258,7 @@ struct
                   val p = Vector.sub (v, i)
                   val q = Vector.sub (v, i + 1)
                 in
-                  if not (samePt (p, q)) then acc := ((p, q), false) :: !acc else ();
+                  if not (samePt (p, q)) then acc := ((p, q), ~1) :: !acc else ();
                   go (i + 1)
                 end
           in
@@ -402,24 +411,6 @@ struct
         end
       else
         let
-          val ba = Option.valOf envA
-          val bb = Option.valOf envB
-          val uBox = G.bboxUnion (ba, bb)
-          val ox = #minX uBox
-          val oy = #minY uBox
-          val shA' = {
-            polys = List.map (shiftPoly (ox, oy)) (#polys shA),
-            lines = List.map (Vector.map (shiftPt (ox, oy))) (#lines shA),
-            pts = List.map (shiftPt (ox, oy)) (#pts shA),
-            topDim = #topDim shA
-          }
-          val shB' = {
-            polys = List.map (shiftPoly (ox, oy)) (#polys shB),
-            lines = List.map (Vector.map (shiftPt (ox, oy))) (#lines shB),
-            pts = List.map (shiftPt (ox, oy)) (#pts shB),
-            topDim = #topDim shB
-          }
-
           val mat = Array.array (9, DimF)
           fun bumpCell (la, lb, d) =
             let val idx = locIdx la * 3 + locIdx lb
@@ -429,7 +420,7 @@ struct
 
           (* 1. Exact 2D intersections using Geom2dMesh polygon booleans. *)
           val () =
-            case (#polys shA', #polys shB') of
+            case (#polys shA, #polys shB) of
               ([], []) => ()
             | (_ :: _, []) => bumpCell (LocI, LocE, Dim2)
             | ([], _ :: _) => bumpCell (LocE, LocI, Dim2)
@@ -442,32 +433,37 @@ struct
                    if not (List.null (M.polygonDiff (pb, pa))) then bumpCell (LocE, LocI, Dim2) else ())
 
           (* 2. Collect segments of A and B and compute all segment intersections. *)
-          val rawSegsA = shapeSegments shA'
-          val rawSegsB = shapeSegments shB'
-          val nSegA = List.length rawSegsA
+          val rawSegsA = shapeSegments shA
+          val rawSegsB = shapeSegments shB
           val segInfo = Vector.fromList (
-            List.map (fn (s, isPoly) => (s, true, isPoly)) rawSegsA
-            @ List.map (fn (s, isPoly) => (s, false, isPoly)) rawSegsB)
+            List.map (fn (s, owner) => (s, true, owner)) rawSegsA
+            @ List.map (fn (s, owner) => (s, false, owner)) rawSegsB)
           val nSeg = Vector.length segInfo
           val allSegs = Vector.map #1 segInfo
 
-          val lineBndA = Vector.fromList (mergeSort cmpPtLex (lineBoundaryPts (#lines shA')))
-          val lineBndB = Vector.fromList (mergeSort cmpPtLex (lineBoundaryPts (#lines shB')))
-          val ptsVecA = Vector.fromList (mergeSort cmpPtLex (#pts shA'))
-          val ptsVecB = Vector.fromList (mergeSort cmpPtLex (#pts shB'))
+          val polysVecA = Vector.fromList (#polys shA)
+          val polysVecB = Vector.fromList (#polys shB)
+          val lineBndA = Vector.fromList (mergeSort cmpPtLex (lineBoundaryPts (#lines shA)))
+          val lineBndB = Vector.fromList (mergeSort cmpPtLex (lineBoundaryPts (#lines shB)))
+          val ptsVecA = Vector.fromList (mergeSort cmpPtLex (#pts shA))
+          val ptsVecB = Vector.fromList (mergeSort cmpPtLex (#pts shB))
 
-          fun locOfPoint (isA : bool, pt : Geom2d.point, hitPoly : bool, hitLine : bool) : loc =
+          fun locOfPoint (isA : bool, pt : Geom2d.point, ownPolys : int list, hitLine : bool) : loc =
             let
-              val sh = if isA then shA' else shB'
+              val sh = if isA then shA else shB
+              val polysVec = if isA then polysVecA else polysVecB
+              val nPolys = Vector.length polysVec
               val lineBnd = if isA then lineBndA else lineBndB
               val ptsVec = if isA then ptsVecA else ptsVecB
-              fun checkPolys ([], inP, onPB) = (inP, onPB)
-                | checkPolys (poly :: rest, inP, onPB) =
-                    case M.pointInPolygonWithHoles (poly, pt) of
-                      M.Inside => (true, onPB)
-                    | M.Boundary => checkPolys (rest, inP, true)
-                    | M.Outside => checkPolys (rest, inP, onPB)
-              val (inPoly, onPolyB0) = checkPolys (#polys sh, false, hitPoly)
+              fun checkPolys (i, inP, onPB) =
+                if i >= nPolys then (inP, onPB)
+                else if memInt (i, ownPolys) then checkPolys (i + 1, inP, true)
+                else
+                  case M.pointInPolygonWithHoles (Vector.sub (polysVec, i), pt) of
+                    M.Inside => (true, onPB)
+                  | M.Boundary => checkPolys (i + 1, inP, true)
+                  | M.Outside => checkPolys (i + 1, inP, onPB)
+              val (inPoly, onPolyB0) = checkPolys (0, false, not (List.null ownPolys))
             in
               if inPoly then LocI
               else if hasPtInSorted (ptsVec, pt) then LocI
@@ -495,21 +491,32 @@ struct
             else M.segmentIntersections (allSegs, allSegs)
 
           val perSegSplits = Array.array (nSeg, [] : Geom2d.point list)
-          (* Node tags: (pt, hitPolyA, hitLineA, hitPolyB, hitLineB). *)
-          val rawNodes = ref ([] : (Geom2d.point * bool * bool * bool * bool) list)
+          (* Node tags: (pt, polyIdsA, hitLineA, polyIdsB, hitLineB). *)
+          val rawNodes = ref ([] : (Geom2d.point * int list * bool * int list * bool) list)
+
+          fun ownerTags (isA : bool, owner : int) =
+            let
+              val isPoly = owner >= 0
+              val pA = if isA andalso isPoly then [owner] else []
+              val lA = isA andalso not isPoly
+              val pB = if not isA andalso isPoly then [owner] else []
+              val lB = not isA andalso not isPoly
+            in
+              (pA, lA, pB, lB)
+            end
 
           fun addNodeFlag (pt, sid) =
             let
-              val (_, isA, isPoly) = Vector.sub (segInfo, sid)
+              val (_, isA, owner) = Vector.sub (segInfo, sid)
+              val (pA, lA, pB, lB) = ownerTags (isA, owner)
             in
-              rawNodes := (pt, isA andalso isPoly, isA andalso not isPoly,
-                           not isA andalso isPoly, not isA andalso not isPoly) :: !rawNodes
+              rawNodes := (pt, pA, lA, pB, lB) :: !rawNodes
             end
 
-          val () = Vector.appi (fn (sid, ((p0, p1), isA, isPoly)) =>
+          val () = Vector.appi (fn (sid, ((p0, p1), _, _)) =>
             (addNodeFlag (p0, sid); addNodeFlag (p1, sid))) segInfo
-          val () = List.app (fn p => rawNodes := (p, false, false, false, false) :: !rawNodes) (#pts shA')
-          val () = List.app (fn p => rawNodes := (p, false, false, false, false) :: !rawNodes) (#pts shB')
+          val () = List.app (fn p => rawNodes := (p, [], false, [], false) :: !rawNodes) (#pts shA)
+          val () = List.app (fn p => rawNodes := (p, [], false, [], false) :: !rawNodes) (#pts shB)
 
           val () = List.app (fn {point, segA, segB, ...} =>
             if segA = segB then ()
@@ -530,17 +537,21 @@ struct
                      addNodeFlag (pt, sid))
                   else ()) segInfo
             in
-              List.app splitByPt (#pts shA');
-              List.app splitByPt (#pts shB')
+              List.app splitByPt (#pts shA);
+              List.app splitByPt (#pts shB)
             end
 
           (* Build sub-segments for Dim1 cells. *)
-          val rawSubSegs = ref ([] : (Geom2d.point * Geom2d.point * bool * bool * bool * bool) list)
-          val () = Vector.appi (fn (sid, ((p0, p1), isA, isPoly)) =>
+          val rawSubSegs = ref ([] : (Geom2d.point * Geom2d.point * int list * bool * int list * bool) list)
+          val () = Vector.appi (fn (sid, ((p0, p1), isA, owner)) =>
             let
               val dx = #x p1 - #x p0
               val dy = #y p1 - #y p0
-              fun projT (p : Geom2d.point) = (#x p - #x p0) * dx + (#y p - #y p0) * dy
+              val sc = Real.max (Real.abs dx, Real.abs dy)
+              val ux = if sc > 0.0 then dx / sc else 0.0
+              val uy = if sc > 0.0 then dy / sc else 0.0
+              fun projT (p : Geom2d.point) = (#x p - #x p0) * ux + (#y p - #y p0) * uy
+              val (pA, lA, pB, lB) = ownerTags (isA, owner)
               val allPts = p0 :: p1 :: Array.sub (perSegSplits, sid)
               val sorted = mergeSort (fn (a, b) => Real.compare (projT a, projT b)) allPts
               fun emit [] = ()
@@ -549,8 +560,7 @@ struct
                     (if not (samePt (u, v)) then
                        let val (lo, hi) = if cmpPtLex (u, v) = LESS then (u, v) else (v, u)
                        in
-                         rawSubSegs := (lo, hi, isA andalso isPoly, isA andalso not isPoly,
-                                        not isA andalso isPoly, not isA andalso not isPoly) :: !rawSubSegs
+                         rawSubSegs := (lo, hi, pA, lA, pB, lB) :: !rawSubSegs
                        end
                      else ();
                      emit rest)
@@ -568,8 +578,8 @@ struct
                         ([], paAcc, laAcc, pbAcc, lbAcc)
                     | foldSame (all as ((u2, v2, pa2, la2, pb2, lb2) :: tail), paAcc, laAcc, pbAcc, lbAcc) =
                         if samePt (u, u2) andalso samePt (v, v2) then
-                          foldSame (tail, paAcc orelse pa2, laAcc orelse la2,
-                                    pbAcc orelse pb2, lbAcc orelse lb2)
+                          foldSame (tail, mergeIntUniq (pa2, paAcc), laAcc orelse la2,
+                                    mergeIntUniq (pb2, pbAcc), lbAcc orelse lb2)
                         else (all, paAcc, laAcc, pbAcc, lbAcc)
                   val (rem, hPA, hLA, hPB, hLB) = foldSame (rest, pa, la, pb, lb)
                   val mid = Geom2d.pt (0.5 * (#x u + #x v), 0.5 * (#y u + #y v))
@@ -592,8 +602,8 @@ struct
                         ([], paAcc, laAcc, pbAcc, lbAcc)
                     | foldSame (all as ((p2, pa2, la2, pb2, lb2) :: tail), paAcc, laAcc, pbAcc, lbAcc) =
                         if samePt (p, p2) then
-                          foldSame (tail, paAcc orelse pa2, laAcc orelse la2,
-                                    pbAcc orelse pb2, lbAcc orelse lb2)
+                          foldSame (tail, mergeIntUniq (pa2, paAcc), laAcc orelse la2,
+                                    mergeIntUniq (pb2, pbAcc), lbAcc orelse lb2)
                         else (all, paAcc, laAcc, pbAcc, lbAcc)
                   val (rem, hPA, hLA, hPB, hLB) = foldSame (rest, pa, la, pb, lb)
                   val locA = locOfPoint (true, p, hPA, hLA)
@@ -748,12 +758,15 @@ struct
     let
       val dx = #x b - #x a
       val dy = #y b - #y a
-      val lenSq = dx * dx + dy * dy
+      val sc = Real.max (Real.abs dx, Real.abs dy)
     in
-      if lenSq <= 1.0e~30 then (a, ptDist (p, a))
+      if not (Real.isFinite sc) orelse sc <= 1.0e~30 then (a, ptDist (p, a))
       else
         let
-          val t = ((#x p - #x a) * dx + (#y p - #y a) * dy) / lenSq
+          val sdx = dx / sc
+          val sdy = dy / sc
+          val sLenSq = sdx * sdx + sdy * sdy
+          val t = (((#x p - #x a) / sc) * sdx + ((#y p - #y a) / sc) * sdy) / sLenSq
           val tc = Real.max (0.0, Real.min (1.0, t))
           val q = Geom2d.pt (#x a + tc * dx, #y a + tc * dy)
         in
@@ -812,6 +825,30 @@ struct
       !acc
     end
 
+  fun nearestPairDisjoint (shA : shape, shB : shape,
+                           vertsA : Geom2d.point list, vertsB : Geom2d.point list)
+      : (real * Geom2d.point * Geom2d.point) option =
+    let
+      val segsA = List.map #1 (shapeSegments shA)
+      val segsB = List.map #1 (shapeSegments shB)
+      val best = ref (NONE : (real * Geom2d.point * Geom2d.point) option)
+      fun consider (d, pa, pb) =
+        case !best of
+          NONE => best := SOME (d, pa, pb)
+        | SOME (bd, _, _) => if d < bd then best := SOME (d, pa, pb) else ()
+      val () = List.app (fn pa =>
+        (List.app (fn pb => consider (ptDist (pa, pb), pa, pb)) vertsB;
+         List.app (fn (b0, b1) =>
+           let val (qb, d) = closestPtOnSeg (pa, b0, b1)
+           in consider (d, pa, qb) end) segsB)) vertsA
+      val () = List.app (fn pb =>
+        List.app (fn (a0, a1) =>
+          let val (qa, d) = closestPtOnSeg (pb, a0, a1)
+          in consider (d, qa, pb) end) segsA) vertsB
+    in
+      !best
+    end
+
   fun nearestPoints (a : G.t, b : G.t) : (G.coord * G.coord) option =
     let
       val _ = checkSrid (a, b)
@@ -828,47 +865,25 @@ struct
             let val p = hd vertsA
             in SOME (G.fromGeom2dPoint p, G.fromGeom2dPoint p) end
       else
-        let
-          val segsA = List.map #1 (shapeSegments shA)
-          val segsB = List.map #1 (shapeSegments shB)
-          val best = ref (NONE : (real * Geom2d.point * Geom2d.point) option)
-          fun consider (d, pa, pb) =
-            case !best of
-              NONE => best := SOME (d, pa, pb)
-            | SOME (bd, _, _) => if d < bd then best := SOME (d, pa, pb) else ()
-          (* Point-to-segment and point-to-point suffices when segments do not intersect. *)
-          val () = List.app (fn pa =>
-            (List.app (fn pb => consider (ptDist (pa, pb), pa, pb)) vertsB;
-             List.app (fn (b0, b1) =>
-               let val (qb, d) = closestPtOnSeg (pa, b0, b1)
-               in consider (d, pa, qb) end) segsB)) vertsA
-          val () = List.app (fn pb =>
-            List.app (fn (a0, a1) =>
-              let val (qa, d) = closestPtOnSeg (pb, a0, a1)
-              in consider (d, qa, pb) end) segsA) vertsB
-        in
-          case !best of
-            NONE => NONE
-          | SOME (_, pa, pb) => SOME (G.fromGeom2dPoint pa, G.fromGeom2dPoint pb)
-        end
+        case nearestPairDisjoint (shA, shB, vertsA, vertsB) of
+          NONE => NONE
+        | SOME (_, pa, pb) => SOME (G.fromGeom2dPoint pa, G.fromGeom2dPoint pb)
     end
 
   fun distance (a : G.t, b : G.t) : real =
     let
       val _ = checkSrid (a, b)
+      val shA = extractShape a
+      val shB = extractShape b
+      val vertsA = shapeVertices shA
+      val vertsB = shapeVertices shB
     in
-      if G.isEmpty a orelse G.isEmpty b then Real.posInf
+      if List.null vertsA orelse List.null vertsB then Real.posInf
       else if intersects (a, b) then 0.0
       else
-        case nearestPoints (a, b) of
+        case nearestPairDisjoint (shA, shB, vertsA, vertsB) of
           NONE => Real.posInf
-        | SOME (ca, cb) =>
-            let
-              val dx = #x cb - #x ca
-              val dy = #y cb - #y ca
-            in
-              Math.sqrt (dx * dx + dy * dy)
-            end
+        | SOME (d, _, _) => d
     end
 
   (* ---- Hausdorff and discrete Frechet distance ---- *)
@@ -901,7 +916,9 @@ struct
           NONE => acc := a :: b :: !acc
         | SOME frac =>
             let
-              val k = Int.max (1, Int.min (1024, Real.ceil (1.0 / frac)))
+              val k =
+                if frac <= 1.0 / 1024.0 then 1024
+                else Int.max (1, Int.min (1024, Real.ceil (1.0 / frac)))
               fun add i =
                 if i > k then ()
                 else (acc := Geom2d.lerpPt (Real.fromInt i / Real.fromInt k) (a, b) :: !acc; add (i + 1))
@@ -945,8 +962,11 @@ struct
   fun frechetDistance (a : G.t, b : G.t) : real =
     let
       val _ = checkSrid (a, b)
-      val ca = Vector.map G.toGeom2dPoint (G.toPoints a)
-      val cb = Vector.map G.toGeom2dPoint (G.toPoints b)
+      fun finitePts2d g =
+        Vector.fromList (List.map G.toGeom2dPoint
+          (List.filter G.isFiniteCoord (Vector.foldr (op ::) [] (G.toPoints g))))
+      val ca = finitePts2d a
+      val cb = finitePts2d b
       val n = Vector.length ca
       val m = Vector.length cb
     in
@@ -1127,9 +1147,11 @@ struct
           val (minX, minY, maxX, maxY) = bounds (1, #x p0, #y p0, #x p0, #y p0)
           val w = maxX - minX
           val h = maxY - minY
-          val cellSize = Real.min (w, h)
+          val minSide = Real.min (w, h)
+          val maxSide = Real.max (w, h)
+          val cellSize = Real.max (minSide, maxSide / 32.0)
         in
-          if cellSize <= 0.0 then SOME p0
+          if minSide <= 0.0 orelse cellSize <= 0.0 then SOME p0
           else
             let
               val sqrt2 = Math.sqrt 2.0
@@ -1185,18 +1207,23 @@ struct
                   SOME c => tryBest (mkCell (#x c, #y c, 0.0))
                 | NONE => ()
 
+              val nx = Int.max (1, Int.min (32, Real.ceil (w / cellSize)))
+              val ny = Int.max (1, Int.min (32, Real.ceil (h / cellSize)))
               val half0 = 0.5 * cellSize
-              fun seedY y =
-                if y >= maxY then ()
+              fun seedY iy =
+                if iy >= ny then ()
                 else
                   let
-                    fun seedX x =
-                      if x >= maxX then ()
-                      else (push (mkCell (x + half0, y + half0, half0)); seedX (x + cellSize))
+                    val cy = minY + (Real.fromInt iy + 0.5) * cellSize
+                    fun seedX ix =
+                      if ix >= nx then ()
+                      else
+                        let val cx = minX + (Real.fromInt ix + 0.5) * cellSize
+                        in push (mkCell (cx, cy, half0)); seedX (ix + 1) end
                   in
-                    seedX minX; seedY (y + cellSize)
+                    seedX 0; seedY (iy + 1)
                   end
-              val () = seedY minY
+              val () = seedY 0
 
               fun loop iters =
                 if !sz = 0 orelse iters >= 65536 then ()
@@ -1204,15 +1231,18 @@ struct
                   let val c = pop ()
                   in
                     tryBest c;
-                    if #maxD c - #d (!best) <= tol then loop (iters + 1)
+                    if #d (!best) > 0.0 andalso #maxD c - #d (!best) <= tol then loop (iters + 1)
+                    else if #d (!best) <= 0.0 andalso #maxD c <= 0.0 then loop (iters + 1)
                     else
                       let val nh = 0.5 * #h c
                       in
-                        push (mkCell (#x c - nh, #y c - nh, nh));
-                        push (mkCell (#x c + nh, #y c - nh, nh));
-                        push (mkCell (#x c - nh, #y c + nh, nh));
-                        push (mkCell (#x c + nh, #y c + nh, nh));
-                        loop (iters + 1)
+                        if nh <= 0.0 then loop (iters + 1)
+                        else
+                          (push (mkCell (#x c - nh, #y c - nh, nh));
+                           push (mkCell (#x c + nh, #y c - nh, nh));
+                           push (mkCell (#x c - nh, #y c + nh, nh));
+                           push (mkCell (#x c + nh, #y c + nh, nh));
+                           loop (iters + 1))
                       end
                   end
               val () = loop 0
@@ -1220,6 +1250,29 @@ struct
               SOME (Geom2d.pt (#x (!best), #y (!best)))
             end
         end
+    end
+
+  fun interiorTrianglePoint (poly : M.polygon_with_holes) : Geom2d.point option =
+    let
+      val {points, triangles} = M.triangulatePolygon poly
+      val nt = Vector.length triangles
+      fun pick (i, bestOpt) =
+        if i >= nt then bestOpt
+        else
+          let
+            val (ia, ib, ic) = Vector.sub (triangles, i)
+            val a = Vector.sub (points, ia)
+            val b = Vector.sub (points, ib)
+            val c = Vector.sub (points, ic)
+            val area2 = Real.abs (M.orient2d (a, b, c))
+            val cen = Geom2d.pt ((#x a + #x b + #x c) / 3.0, (#y a + #y b + #y c) / 3.0)
+          in
+            case bestOpt of
+              NONE => pick (i + 1, SOME (area2, cen))
+            | SOME (ba, _) => if area2 > ba then pick (i + 1, SOME (area2, cen)) else pick (i + 1, bestOpt)
+          end
+    in
+      Option.map #2 (pick (0, NONE))
     end
 
   fun polylabel (tol : real, g : G.t) : G.coord option =
@@ -1268,8 +1321,19 @@ struct
                 else
                   let
                     val tol = Real.max (1.0e~9, 0.01 * Math.sqrt a)
+                    val cand = polylabelPoly (tol, poly)
+                    val verified =
+                      case cand of
+                        SOME pt =>
+                          (case M.pointInPolygonWithHoles (poly, pt) of
+                             M.Inside => SOME pt
+                           | _ =>
+                               (case interiorTrianglePoint poly of
+                                  SOME tp => SOME tp
+                                | NONE => SOME pt))
+                      | NONE => interiorTrianglePoint poly
                   in
-                    Option.map G.fromGeom2dPoint (polylabelPoly (tol, poly))
+                    Option.map G.fromGeom2dPoint verified
                   end
           end
       | [] =>
@@ -1357,26 +1421,6 @@ struct
             else
               let
                 val target = f * tot
-                fun scanLines ([], lastC) = lastC
-                  | scanLines (cs :: rest, lastC) =
-                      let val n = Vector.length cs
-                          fun scanSegs (i, acc, lc) =
-                            if i >= n - 1 then (acc, lc, false, lc)
-                            else
-                              let
-                                val a = Vector.sub (cs, i)
-                                val b = Vector.sub (cs, i + 1)
-                                val l = coordSegLen (a, b)
-                              in
-                                if acc + l >= target then
-                                  let val t = if l <= 0.0 then 0.0 else (target - acc) / l
-                                  in (acc + l, b, true, interpCoord (t, a, b)) end
-                                else scanSegs (i + 1, acc + l, b)
-                              end
-                          val (_, lc', hit, pt) = scanSegs (0, 0.0, lastC)
-                      in
-                        if hit then pt else scanLines (rest, lc')
-                      end
                 fun findAt (dRem, []) = Vector.sub (cs0, 0)
                   | findAt (dRem, cs :: rest) =
                       let val n = Vector.length cs
@@ -1394,7 +1438,6 @@ struct
                                 else segs (i + 1, rem - l)
                               end
                       in segs (0, dRem) end
-                val _ = scanLines
                 val pt = findAt (target, nonEmpties)
               in
                 G.make (#srid line) (#dim line) (G.Point (SOME pt))
@@ -1407,7 +1450,9 @@ struct
       val _ = checkSrid (line, ptGeom)
       val pt =
         case #geom ptGeom of
-          G.Point (SOME c) => G.toGeom2dPoint c
+          G.Point (SOME c) =>
+            if G.isFiniteCoord c then G.toGeom2dPoint c
+            else E.fail (E.InvalidGeometry, "lineLocatePoint requires a finite Point")
         | _ => E.fail (E.InvalidGeometry, "lineLocatePoint requires a non-empty Point")
       val ls = extractLinesRaw line
       val tot = totalLinesLen ls
@@ -1415,66 +1460,42 @@ struct
       if tot <= 0.0 then 0.0
       else
         let
-          fun scan ([], _, _, bestDist) = bestDist
-            | scan (cs :: rest, accLen, bestPos, bestD) =
+          fun scan ([], _, bPos, _) = bPos
+            | scan (cs :: rest, accLen, bPos, bD) =
                 let
                   val n = Vector.length cs
-                  fun segs (i, curLen, bPos, bD) =
-                    if i >= n - 1 then scan (rest, curLen, bPos, bD)
+                  fun segs (i, curLen, bp, bd) =
+                    if i >= n - 1 then scan (rest, curLen, bp, bd)
                     else
                       let
                         val a = G.toGeom2dPoint (Vector.sub (cs, i))
                         val b = G.toGeom2dPoint (Vector.sub (cs, i + 1))
                         val dx = #x b - #x a
                         val dy = #y b - #y a
-                        val l2 = dx * dx + dy * dy
-                        val l = Math.sqrt l2
+                        val sc = Real.max (Real.abs dx, Real.abs dy)
+                        val l = ptDist (a, b)
                         val t =
-                          if l2 <= 1.0e~30 then 0.0
-                          else Real.max (0.0, Real.min (1.0, ((#x pt - #x a) * dx + (#y pt - #y a) * dy) / l2))
+                          if not (Real.isFinite sc) orelse sc <= 1.0e~30 then 0.0
+                          else
+                            let
+                              val sdx = dx / sc
+                              val sdy = dy / sc
+                              val sl2 = sdx * sdx + sdy * sdy
+                            in
+                              Real.max (0.0, Real.min (1.0,
+                                (((#x pt - #x a) / sc) * sdx + ((#y pt - #y a) / sc) * sdy) / sl2))
+                            end
                         val proj = Geom2d.pt (#x a + t * dx, #y a + t * dy)
                         val d = ptDist (pt, proj)
                         val pos = curLen + t * l
                       in
-                        if d < bD then segs (i + 1, curLen + l, pos, d)
-                        else segs (i + 1, curLen + l, bPos, bD)
+                        if d < bd then segs (i + 1, curLen + l, pos, d)
+                        else segs (i + 1, curLen + l, bp, bd)
                       end
                 in
-                  segs (0, accLen, bestPos, bestD)
+                  segs (0, accLen, bPos, bD)
                 end
-          val bestPos =
-            let
-              fun scan2 ([], _, bPos, _) = bPos
-                | scan2 (cs :: rest, accLen, bPos, bD) =
-                    let
-                      val n = Vector.length cs
-                      fun segs (i, curLen, bp, bd) =
-                        if i >= n - 1 then scan2 (rest, curLen, bp, bd)
-                        else
-                          let
-                            val a = G.toGeom2dPoint (Vector.sub (cs, i))
-                            val b = G.toGeom2dPoint (Vector.sub (cs, i + 1))
-                            val dx = #x b - #x a
-                            val dy = #y b - #y a
-                            val l2 = dx * dx + dy * dy
-                            val l = Math.sqrt l2
-                            val t =
-                              if l2 <= 1.0e~30 then 0.0
-                              else Real.max (0.0, Real.min (1.0, ((#x pt - #x a) * dx + (#y pt - #y a) * dy) / l2))
-                            val proj = Geom2d.pt (#x a + t * dx, #y a + t * dy)
-                            val d = ptDist (pt, proj)
-                            val pos = curLen + t * l
-                          in
-                            if d < bd then segs (i + 1, curLen + l, pos, d)
-                            else segs (i + 1, curLen + l, bp, bd)
-                          end
-                    in
-                      segs (0, accLen, bPos, bD)
-                    end
-            in
-              scan2 (ls, 0.0, 0.0, Real.posInf)
-            end
-          val _ = scan
+          val bestPos = scan (ls, 0.0, 0.0, Real.posInf)
         in
           Real.max (0.0, Real.min (1.0, bestPos / tot))
         end
@@ -1504,7 +1525,7 @@ struct
           fun pushCoord (c, acc) =
             case acc of
               [] => [c]
-            | prev :: _ => if G.coordApproxEqual 1.0e~12 (prev, c) then acc else c :: acc
+            | prev :: _ => if G.coordEqual (prev, c) then acc else c :: acc
           fun scan ([], _) = ()
             | scan (cs :: rest, curLen) =
                 let
@@ -1632,16 +1653,10 @@ struct
 
           val uniqueEdges = Vector.fromList (buildUniqueEdges (sortedERefs, []))
           val ne = Vector.length uniqueEdges
-          val adjTris = Array.array (np, [] : int list)
           val edgeByVert = Array.array (np, [] : int list)
-          val () = Vector.appi (fn (ei, (u, v, t1, t2Opt)) =>
+          val () = Vector.appi (fn (ei, (u, v, _, _)) =>
             (Array.update (edgeByVert, u, ei :: Array.sub (edgeByVert, u));
-             Array.update (edgeByVert, v, ei :: Array.sub (edgeByVert, v));
-             let val _ = (t1, t2Opt) in () end)) uniqueEdges
-          val () = Vector.appi (fn (ti, (a, b, c)) =>
-            (Array.update (adjTris, a, ti :: Array.sub (adjTris, a));
-             Array.update (adjTris, b, ti :: Array.sub (adjTris, b));
-             Array.update (adjTris, c, ti :: Array.sub (adjTris, c)))) tris
+             Array.update (edgeByVert, v, ei :: Array.sub (edgeByVert, v)))) uniqueEdges
 
           fun findEdgeId (u, v) =
             let val (x, y) = canon (u, v)
@@ -1765,7 +1780,10 @@ struct
                       else ()
                   | NONE => ()
               in
-                checkDir (a, b); checkDir (b, c); checkDir (c, a)
+                if M.orient2d (Vector.sub (pts, a), Vector.sub (pts, b), Vector.sub (pts, c)) >= 0.0 then
+                  (checkDir (a, b); checkDir (b, c); checkDir (c, a))
+                else
+                  (checkDir (a, c); checkDir (c, b); checkDir (b, a))
               end
             else ()) tris
 
@@ -1868,12 +1886,17 @@ struct
           if #area b <= 0.0 then
             let val c = #corners b
             in
-              if #width b <= 0.0 then
+              if #width b <= 0.0 andalso #height b <= 0.0 then
                 G.make srid G.XY (G.Point (SOME (G.fromGeom2dPoint (Vector.sub (c, 0)))))
-              else
+              else if #width b > 0.0 then
                 G.make srid G.XY (G.LineString (Vector.fromList [
                   G.fromGeom2dPoint (Vector.sub (c, 0)),
                   G.fromGeom2dPoint (Vector.sub (c, 1))
+                ]))
+              else
+                G.make srid G.XY (G.LineString (Vector.fromList [
+                  G.fromGeom2dPoint (Vector.sub (c, 0)),
+                  G.fromGeom2dPoint (Vector.sub (c, 3))
                 ]))
             end
           else

@@ -99,6 +99,78 @@ struct
           SOME (#value a)
         else findAttrXml (rest, target)
 
+  fun parseFiniteRealStrict (s : string) : real option =
+    let
+      val t = trimStr s
+      val n = String.size t
+      fun scanDigits i =
+        if i < n andalso Char.isDigit (String.sub (t, i)) then scanDigits (i + 1) else i
+    in
+      if n = 0 then NONE
+      else
+        let
+          val (neg, i1) =
+            case String.sub (t, 0) of
+              #"-" => (true, 1)
+            | #"+" => (false, 1)
+            | _ => (false, 0)
+          val i2 = scanDigits i1
+          val intCount = i2 - i1
+          val (hasDot, i3, fracStart, fracCount) =
+            if i2 < n andalso String.sub (t, i2) = #"." then
+              let val j = scanDigits (i2 + 1)
+              in (true, j, i2 + 1, j - (i2 + 1)) end
+            else (false, i2, i2, 0)
+        in
+          if intCount + fracCount = 0 then NONE
+          else
+            let
+              val (expOk, iEnd, expStr) =
+                if i3 < n andalso (String.sub (t, i3) = #"e" orelse String.sub (t, i3) = #"E") then
+                  let
+                    val (eNeg, i4) =
+                      if i3 + 1 < n andalso String.sub (t, i3 + 1) = #"-" then (true, i3 + 2)
+                      else if i3 + 1 < n andalso String.sub (t, i3 + 1) = #"+" then (false, i3 + 2)
+                      else (false, i3 + 1)
+                    val i5 = scanDigits i4
+                  in
+                    if i5 > i4 then
+                      (true, i5, "e" ^ (if eNeg then "~" else "") ^ String.substring (t, i4, i5 - i4))
+                    else (false, i5, "")
+                  end
+                else (true, i3, "")
+            in
+              if not expOk orelse iEnd <> n then NONE
+              else
+                let
+                  val intPart = if intCount > 0 then String.substring (t, i1, intCount) else "0"
+                  val fracPart =
+                    if hasDot andalso fracCount > 0 then "." ^ String.substring (t, fracStart, fracCount)
+                    else ""
+                  val norm = (if neg then "~" else "") ^ intPart ^ fracPart ^ expStr
+                in
+                  case Real.fromString norm of
+                    SOME v => if Real.isFinite v then SOME v else NONE
+                  | NONE => NONE
+                end
+            end
+        end
+    end
+
+  fun parseNonNegIntStrict (s : string) : int option =
+    let
+      val t = trimStr s
+      val n = String.size t
+      val i0 = if n > 0 andalso String.sub (t, 0) = #"+" then 1 else 0
+      fun allDig i =
+        if i >= n then true
+        else Char.isDigit (String.sub (t, i)) andalso allDig (i + 1)
+    in
+      if i0 >= n orelse not (allDig i0) then NONE
+      else
+        (Int.fromString (String.extract (t, i0, NONE)) handle Overflow => NONE)
+    end
+
   fun parseBreakTimeMs (s : string) : int =
     let
       val t = lowerStr (trimStr s)
@@ -106,7 +178,7 @@ struct
       if String.isSuffix "ms" t then
         let val num = String.substring (t, 0, String.size t - 2)
         in
-          case Real.fromString (trimStr num) of
+          case parseFiniteRealStrict num of
             SOME v => if v >= 0.0 andalso v <= 60000.0 then Real.round v
                       else failSyntax ("invalid <break time> duration: " ^ s)
           | NONE => failSyntax ("invalid <break time> value: " ^ s)
@@ -114,7 +186,7 @@ struct
       else if String.isSuffix "s" t then
         let val num = String.substring (t, 0, String.size t - 1)
         in
-          case Real.fromString (trimStr num) of
+          case parseFiniteRealStrict num of
             SOME v => if v >= 0.0 andalso v <= 60.0 then Real.round (v * 1000.0)
                       else failSyntax ("invalid <break time> duration: " ^ s)
           | NONE => failSyntax ("invalid <break time> value: " ^ s)
@@ -152,15 +224,15 @@ struct
       | "x-fast" => 1.6
       | _ =>
           if String.isSuffix "%" t then
-            let val num = trimStr (String.substring (t, 0, String.size t - 1))
+            let val num = String.substring (t, 0, String.size t - 1)
             in
-              case Real.fromString num of
+              case parseFiniteRealStrict num of
                 SOME v => if v > 0.0 andalso v <= 1000.0 then v / 100.0
                           else failSyntax ("invalid <prosody rate>: " ^ s)
               | NONE => failSyntax ("invalid <prosody rate>: " ^ s)
             end
           else
-            case Real.fromString t of
+            case parseFiniteRealStrict t of
               SOME v => if v > 0.0 andalso v <= 10.0 then v
                         else failSyntax ("invalid <prosody rate>: " ^ s)
             | NONE => failSyntax ("invalid <prosody rate>: " ^ s)
@@ -178,24 +250,26 @@ struct
       | "x-high" => (SOME 6.0, NONE)
       | _ =>
           if String.isSuffix "st" t then
-            let val num = trimStr (String.substring (t, 0, String.size t - 2))
+            let val num = String.substring (t, 0, String.size t - 2)
             in
-              case Real.fromString num of
-                SOME v => (SOME v, NONE)
+              case parseFiniteRealStrict num of
+                SOME v =>
+                  if v >= ~60.0 andalso v <= 60.0 then (SOME v, NONE)
+                  else failSyntax ("out-of-range <prosody pitch> semitones: " ^ s)
               | NONE => failSyntax ("invalid <prosody pitch>: " ^ s)
             end
           else if String.isSuffix "hz" t then
-            let val num = trimStr (String.substring (t, 0, String.size t - 2))
+            let val num = String.substring (t, 0, String.size t - 2)
             in
-              case Real.fromString num of
+              case parseFiniteRealStrict num of
                 SOME v => if v >= 30.0 andalso v <= 1000.0 then (NONE, SOME v)
                           else failSyntax ("out-of-range <prosody pitch> Hz: " ^ s)
               | NONE => failSyntax ("invalid <prosody pitch>: " ^ s)
             end
           else if String.isSuffix "%" t then
-            let val num = trimStr (String.substring (t, 0, String.size t - 1))
+            let val num = String.substring (t, 0, String.size t - 1)
             in
-              case Real.fromString num of
+              case parseFiniteRealStrict num of
                 SOME v =>
                   let val ratio = if String.isPrefix "+" t orelse String.isPrefix "-" t then 1.0 + v / 100.0
                                   else v / 100.0
@@ -222,23 +296,23 @@ struct
       | "x-loud" => 8.0
       | _ =>
           if String.isSuffix "db" t then
-            let val num = trimStr (String.substring (t, 0, String.size t - 2))
+            let val num = String.substring (t, 0, String.size t - 2)
             in
-              case Real.fromString num of
+              case parseFiniteRealStrict num of
                 SOME v => v
               | NONE => failSyntax ("invalid <prosody volume>: " ^ s)
             end
           else if String.isSuffix "%" t then
-            let val num = trimStr (String.substring (t, 0, String.size t - 1))
+            let val num = String.substring (t, 0, String.size t - 1)
             in
-              case Real.fromString num of
+              case parseFiniteRealStrict num of
                 SOME v =>
                   if v <= 0.0 then ~96.0
                   else 20.0 * Math.log10 (v / 100.0)
               | NONE => failSyntax ("invalid <prosody volume>: " ^ s)
             end
           else
-            case Real.fromString t of
+            case parseFiniteRealStrict t of
               SOME v => if v <= 0.0 then ~96.0 else 20.0 * Math.log10 (v / 100.0)
             | NONE => failSyntax ("invalid <prosody volume>: " ^ s)
     end
@@ -396,8 +470,8 @@ struct
               case findAttr (attrs, "age") of
                 NONE => NONE
               | SOME a =>
-                  case Int.fromString (trimStr a) of
-                    SOME n => if n >= 0 then SOME n else failSyntax ("invalid <voice age>: " ^ a)
+                  case parseNonNegIntStrict a of
+                    SOME n => SOME n
                   | NONE => failSyntax ("invalid <voice age>: " ^ a)
             val lang =
               case findAttrXml (attrs, "lang") of
@@ -510,13 +584,35 @@ struct
 
   fun parse xml = parseWithLimits SpeechLimits.default xml
 
+  fun parseSignedIntInfStrict (s : string) : IntInf.int option =
+    let
+      val n = String.size s
+      val (neg, i0) =
+        if n > 0 andalso String.sub (s, 0) = #"-" then (true, 1)
+        else if n > 0 andalso String.sub (s, 0) = #"+" then (false, 1)
+        else (false, 0)
+      fun allDig i =
+        if i >= n then true
+        else Char.isDigit (String.sub (s, i)) andalso allDig (i + 1)
+    in
+      if i0 >= n orelse not (allDig i0) then NONE
+      else
+        case IntInf.fromString (String.extract (s, i0, NONE)) of
+          SOME v => SOME (if neg then IntInf.~ v else v)
+        | NONE => NONE
+    end
+
   fun sayAsToText (kind : say_as_kind, txt : string) : string =
     let
       val clean = trimStr txt
     in
       case kind of
         Characters =>
-          String.concatWith " " (List.map String.str (List.filter (fn c => not (Char.isSpace c)) (String.explode clean)))
+          let
+            val cps = List.filter (fn cp => not (cp = 32 orelse cp = 9 orelse cp = 10 orelse cp = 13)) (Utf8.explode clean)
+          in
+            String.concatWith " " (List.map Utf8.encode cps)
+          end
       | Digits =>
           let
             val ds = List.filter Char.isDigit (String.explode clean)
@@ -525,7 +621,7 @@ struct
               SpeechG2p.numberToWords (IntInf.fromInt (Char.ord d - Char.ord #"0"))) ds)
           end
       | Cardinal =>
-          (case IntInf.fromString (String.translate (fn #"," => "" | c => String.str c) clean) of
+          (case parseSignedIntInfStrict (String.translate (fn #"," => "" | c => String.str c) clean) of
             SOME n => SpeechG2p.numberToWords n
           | NONE => SpeechG2p.normalizeSpoken clean)
       | Ordinal =>
@@ -551,8 +647,8 @@ struct
       and walkNode (n : node, acc : string list) : string list =
         case n of
           TextNode s => s :: acc
-        | Paragraph cs => " " :: walkNodes (cs, acc)
-        | Sentence cs => " " :: walkNodes (cs, acc)
+        | Paragraph cs => " " :: walkNodes (cs, " " :: acc)
+        | Sentence cs => " " :: walkNodes (cs, " " :: acc)
         | Break _ => " " :: acc
         | Prosody (_, cs) => walkNodes (cs, acc)
         | Emphasis (_, cs) => walkNodes (cs, acc)
@@ -600,7 +696,14 @@ struct
     | SayAsOther s => s
 
   fun fmtReal (x : real) : string =
-    Real.fmt (StringCvt.FIX (SOME 2)) x
+    if not (Real.isFinite x) then "0.00"
+    else if Real.== (x, 0.0) then "0.00"
+    else if x < 0.0 then "-" ^ Real.fmt (StringCvt.FIX (SOME 2)) (~x)
+    else Real.fmt (StringCvt.FIX (SOME 2)) x
+
+  fun fmtIntAscii (n : int) : string =
+    if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n))
+    else Int.toString n
 
   fun nodeToXml (n : node) : string =
     case n of
@@ -609,7 +712,7 @@ struct
     | Sentence cs => "<s>" ^ String.concat (List.map nodeToXml cs) ^ "</s>"
     | Break {timeMs, strength} =>
         let
-          val a1 = case timeMs of SOME ms => " time=\"" ^ Int.toString ms ^ "ms\"" | NONE => ""
+          val a1 = case timeMs of SOME ms => " time=\"" ^ fmtIntAscii (Int.max (0, ms)) ^ "ms\"" | NONE => ""
           val a2 = case strength of SOME s => " strength=\"" ^ breakStrengthToString s ^ "\"" | NONE => ""
         in
           "<break" ^ a1 ^ a2 ^ "/>"
@@ -648,7 +751,7 @@ struct
           val a1 = case name of SOME s => " name=\"" ^ escapeXmlText s ^ "\"" | NONE => ""
           val a2 = case gender of SOME s => " gender=\"" ^ escapeXmlText s ^ "\"" | NONE => ""
           val a3 = case language of SOME s => " xml:lang=\"" ^ escapeXmlText s ^ "\"" | NONE => ""
-          val a4 = case age of SOME n => " age=\"" ^ Int.toString n ^ "\"" | NONE => ""
+          val a4 = case age of SOME n => " age=\"" ^ fmtIntAscii (Int.max (0, n)) ^ "\"" | NONE => ""
         in
           "<voice" ^ a1 ^ a2 ^ a3 ^ a4 ^ ">" ^ String.concat (List.map nodeToXml cs) ^ "</voice>"
         end

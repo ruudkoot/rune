@@ -48,72 +48,209 @@ struct
       SOME lib => #idKindOf lib tyName
     | NONE => DT.IdNone
 
-  (* Lightweight matcher verifying a static `a:defaultValue` string is valid against an attribute's body pattern. *)
-  fun valueMatchesSimple (reg : DT.registry, p : S.simple_pat, v : string) : bool =
-    case S.spNode p of
-      S.SEmpty =>
-        let
-          val n = size v
-          fun allWs i =
-            i >= n orelse
-            let val c = String.sub (v, i)
-            in (c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") andalso allWs (i + 1) end
-        in allWs 0 end
-    | S.SNotAllowed => false
-    | S.SText => true
-    | S.SChoice (a, b) => valueMatchesSimple (reg, a, v) orelse valueMatchesSimple (reg, b, v)
-    | S.SData {libUri, typeName, params, except, inScopeNs, ...} =>
-        (case DT.find (reg, libUri) of
-           NONE => false
-         | SOME lib =>
-             let
-               val ctx : DT.context = {namespaces = inScopeNs, unparsedEntities = [], notations = []}
-               val ok =
-                 case #validate lib {typeName = typeName, params = params, context = ctx} v of
-                   Xsd.Ok () => true
-                 | Xsd.Err _ => false
-               val excluded =
-                 case except of
-                   NONE => false
-                 | SOME ep => valueMatchesSimple (reg, ep, v)
-             in
-               ok andalso not excluded
-             end)
-    | S.SValue {libUri, typeName, value, inScopeNs, ...} =>
-        (case DT.find (reg, libUri) of
-           NONE => false
-         | SOME lib =>
-             let val ctx : DT.context = {namespaces = inScopeNs, unparsedEntities = [], notations = []}
-             in #valueEqual lib {typeName = typeName, context1 = ctx, value1 = value, context2 = ctx, value2 = v} end)
-    | S.SList inner =>
-        let
-          fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
-          val toks = String.tokens isWs v
-          fun matchList (pat : S.simple_pat, ts : string list) : bool =
-            case (S.spNode pat, ts) of
-              (S.SEmpty, []) => true
-            | (S.SEmpty, _) => false
-            | (S.SNotAllowed, _) => false
-            | (S.SChoice (a, b), _) => matchList (a, ts) orelse matchList (b, ts)
-            | (S.SData _, [t]) => valueMatchesSimple (reg, pat, t)
-            | (S.SValue _, [t]) => valueMatchesSimple (reg, pat, t)
-            | (S.SOneOrMore a, t :: rest) =>
-                (valueMatchesSimple (reg, a, t) andalso (null rest orelse matchList (pat, rest)))
-                orelse matchList (a, ts)
-            | (S.SGroup (a, b), _) =>
-                let
-                  val len = List.length ts
-                  fun trySplit k =
-                    if k > len then false
-                    else
-                      (matchList (a, List.take (ts, k)) andalso matchList (b, List.drop (ts, k)))
-                      orelse trySplit (k + 1)
-                in trySplit 0 end
-            | _ => true (* Fallback for complex interleaved list defaults *)
+  fun isXmlWs (c : char) : bool =
+    c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
+
+  fun isAllWs (s : string) : bool =
+    let
+      val n = size s
+      fun loop i = i >= n orelse (isXmlWs (String.sub (s, i)) andalso loop (i + 1))
+    in loop 0 end
+
+  fun isSpNullable (p : S.simple_pat) : bool =
+    let
+      val memo = IntTable.new 32 : bool IntTable.table
+      fun go (pat : S.simple_pat) : bool =
+        let val id = S.spId pat
         in
-          matchList (inner, toks)
+          case IntTable.find (memo, id) of
+            SOME b => b
+          | NONE =>
+              let
+                val res =
+                  case S.spNode pat of
+                    S.SEmpty => true
+                  | S.SText => true
+                  | S.SChoice (a, b) => go a orelse go b
+                  | S.SGroup (a, b) => go a andalso go b
+                  | S.SInterleave (a, b) => go a andalso go b
+                  | S.SOneOrMore a => go a
+                  | _ => false
+              in
+                IntTable.insert (memo, id, res);
+                res
+              end
         end
-    | _ => true
+    in
+      go p
+    end
+
+  fun splitTokensBounded (s : string, maxToks : int) : string list option =
+    let
+      val n = size s
+      fun loop (i, cnt, acc) =
+        if i >= n then SOME (List.rev acc)
+        else if isXmlWs (String.sub (s, i)) then loop (i + 1, cnt, acc)
+        else if cnt >= maxToks then NONE
+        else
+          let
+            fun toEnd j = if j < n andalso not (isXmlWs (String.sub (s, j))) then toEnd (j + 1) else j
+            val j = toEnd (i + 1)
+          in
+            loop (j, cnt + 1, String.substring (s, i, j - i) :: acc)
+          end
+    in
+      loop (0, 0, [])
+    end
+
+  (* Exact matcher verifying a static `a:defaultValue` string is valid against an
+     attribute's body pattern, using a linear-time Thompson NFA for <list>. *)
+  fun valueMatchesSimple (reg : DT.registry, p : S.simple_pat, v : string) : bool =
+    let
+      fun matchListNfa (inner : S.simple_pat, str : string) : bool =
+        case splitTokensBounded (str, 100000) of
+          NONE => false
+        | SOME toks =>
+            let
+              val maxNfaStates = 10000
+              val eps = DynArray.new (32, [] : int list)
+              val trans = DynArray.new (32, [] : (S.simple_pat * int) list)
+              val overflow = ref false
+              fun newState () : int =
+                let val id = DynArray.length eps
+                in
+                  if id >= maxNfaStates then (overflow := true; 0)
+                  else (DynArray.push (eps, []); DynArray.push (trans, []); id)
+                end
+              fun addEps (u : int, w : int) =
+                if !overflow then ()
+                else DynArray.update (eps, u, w :: DynArray.sub (eps, u))
+              fun addTrans (u : int, pat : S.simple_pat, w : int) =
+                if !overflow then ()
+                else DynArray.update (trans, u, (pat, w) :: DynArray.sub (trans, u))
+              fun build (pat : S.simple_pat) : int * int =
+                if !overflow then (0, 0)
+                else
+                  case S.spNode pat of
+                    S.SEmpty =>
+                      let val s = newState ()
+                          val t = newState ()
+                      in addEps (s, t); (s, t) end
+                  | S.SNotAllowed =>
+                      let val s = newState ()
+                          val t = newState ()
+                      in (s, t) end
+                  | S.SData _ =>
+                      let val s = newState ()
+                          val t = newState ()
+                      in addTrans (s, pat, t); (s, t) end
+                  | S.SValue _ =>
+                      let val s = newState ()
+                          val t = newState ()
+                      in addTrans (s, pat, t); (s, t) end
+                  | S.SChoice (a, b) =>
+                      let val s = newState ()
+                          val t = newState ()
+                          val (sa, ta) = build a
+                          val (sb, tb) = build b
+                      in
+                        addEps (s, sa); addEps (s, sb);
+                        addEps (ta, t); addEps (tb, t);
+                        (s, t)
+                      end
+                  | S.SGroup (a, b) =>
+                      let val (sa, ta) = build a
+                          val (sb, tb) = build b
+                      in
+                        addEps (ta, sb);
+                        (sa, tb)
+                      end
+                  | S.SOneOrMore a =>
+                      let val (sa, ta) = build a
+                      in
+                        addEps (ta, sa);
+                        (sa, ta)
+                      end
+                  | _ =>
+                      let val s = newState ()
+                          val t = newState ()
+                      in (s, t) end
+              val (startSt, acceptSt) = build inner
+            in
+              if !overflow then false
+              else
+                let
+                  val numStates = DynArray.length eps
+                  fun epsClosure (seeds : int list) : int list =
+                    let
+                      val vis = Array.array (numStates, false)
+                      fun dfs ([], acc) = acc
+                        | dfs (u :: rest, acc) =
+                            if Array.sub (vis, u) then dfs (rest, acc)
+                            else
+                              (Array.update (vis, u, true);
+                               dfs (DynArray.sub (eps, u) @ rest, u :: acc))
+                    in
+                      dfs (seeds, [])
+                    end
+                  fun stepTok (cur : int list, tok : string) : int list =
+                    let
+                      val nextSeeds =
+                        List.foldl (fn (u, acc) =>
+                          List.foldl (fn ((pat, dst), a2) =>
+                            if valueMatchesSimple (reg, pat, tok) then dst :: a2 else a2)
+                            acc (DynArray.sub (trans, u))) [] cur
+                    in
+                      if null nextSeeds then [] else epsClosure nextSeeds
+                    end
+                  fun run (cur : int list, []) =
+                        List.exists (fn u => u = acceptSt) cur
+                    | run ([], _) = false
+                    | run (cur, tok :: rest) =
+                        run (stepTok (cur, tok), rest)
+                in
+                  run (epsClosure [startSt], toks)
+                end
+            end
+    in
+      case S.spNode p of
+        S.SEmpty => isAllWs v
+      | S.SNotAllowed => false
+      | S.SText => true
+      | S.SChoice (a, b) => valueMatchesSimple (reg, a, v) orelse valueMatchesSimple (reg, b, v)
+      | S.SGroup (a, b) =>
+          (isSpNullable a andalso valueMatchesSimple (reg, b, v))
+          orelse (isSpNullable b andalso valueMatchesSimple (reg, a, v))
+      | S.SInterleave (a, b) =>
+          (isSpNullable a andalso valueMatchesSimple (reg, b, v))
+          orelse (isSpNullable b andalso valueMatchesSimple (reg, a, v))
+      | S.SOneOrMore a => valueMatchesSimple (reg, a, v)
+      | S.SData {libUri, typeName, params, except, inScopeNs, ...} =>
+          (case DT.find (reg, libUri) of
+             NONE => false
+           | SOME lib =>
+               let
+                 val ctx : DT.context = {namespaces = inScopeNs, unparsedEntities = [], notations = []}
+                 val ok =
+                   case #validate lib {typeName = typeName, params = params, context = ctx} v of
+                     Xsd.Ok () => true
+                   | Xsd.Err _ => false
+                 val excluded =
+                   case except of
+                     NONE => false
+                   | SOME ep => valueMatchesSimple (reg, ep, v)
+               in
+                 ok andalso not excluded
+               end)
+      | S.SValue {libUri, typeName, value, inScopeNs, ...} =>
+          (case DT.find (reg, libUri) of
+             NONE => false
+           | SOME lib =>
+               let val ctx : DT.context = {namespaces = inScopeNs, unparsedEntities = [], notations = []}
+               in #valueEqual lib {typeName = typeName, context1 = ctx, value1 = value, context2 = ctx, value2 = v} end)
+      | S.SList inner => matchListNfa (inner, v)
+      | _ => false
+    end
 
   (* Inspect an attribute's body for DTD-Compatibility ID-type per section 4. *)
   fun inspectAttrIdKind (reg : DT.registry, p : S.simple_pat, errs : string list ref) : DT.id_kind =
@@ -164,12 +301,15 @@ struct
       val errs = ref ([] : string list)
       val defMap = ref (StringMap.empty : default_attr StringMap.map)
       val idMap = ref (StringMap.empty : DT.id_kind StringMap.map)
-      (* Track all (elem, attr) occurrences that exist WITHOUT default / WITHOUT idKind to catch conflicts *)
+      (* Track all element definitions with their attributes (to catch competing elements
+         that omit a defaulted attribute or declare conflicting defaultValue / ID-type). *)
       val allAttrDefs = ref ([] : (NC.name_class * NC.name_class * string option * DT.id_kind) list)
+      val allElemDefs = ref ([] : (NC.name_class * (NC.name_class * string option * DT.id_kind) list) list)
 
       fun checkElemBody (elemNc : NC.name_class, body : S.simple_pat) : unit =
         let
           val seen = IntTable.new 64 : unit IntTable.table
+          val elemAttrsRev = ref ([] : (NC.name_class * string option * DT.id_kind) list)
           fun walk (p : S.simple_pat) : unit =
             let val id = S.spId p
             in
@@ -196,6 +336,7 @@ struct
                      let
                        val ik = inspectAttrIdKind (reg, abody, errs)
                        val () = allAttrDefs := (elemNc, attrNc, defaultValue, ik) :: !allAttrDefs
+                       val () = elemAttrsRev := (attrNc, defaultValue, ik) :: !elemAttrsRev
                        (* Check a:defaultValue rules (section 3) *)
                        val () =
                          case defaultValue of
@@ -258,7 +399,8 @@ struct
                  | _ => ())
             end
         in
-          walk body
+          walk body;
+          allElemDefs := (elemNc, List.rev (!elemAttrsRev)) :: !allElemDefs
         end
 
       val () = Vector.app (fn ed => checkElemBody (#nc ed, #body ed)) defs
@@ -271,12 +413,25 @@ struct
             val eq = {uri = #elemUri da, localName = #elemLocal da}
             val aq = {uri = #attrUri da, localName = #attrLocal da}
           in
-            List.app (fn (enc, anc, dvOpt, _) =>
-              if NC.contains (enc, eq) andalso NC.contains (anc, aq) then
-                case dvOpt of
-                  SOME v => if v = #value da then () else errs := ("Competing a:defaultValue on <" ^ #elemLocal da ^ ">/@" ^ #attrLocal da) :: !errs
-                | NONE => errs := ("Competing element definition for <" ^ #elemLocal da ^ "> declares @" ^ #attrLocal da ^ " without matching a:defaultValue") :: !errs
-              else ()) (!allAttrDefs)
+            List.app (fn (enc, attrs) =>
+              if NC.contains (enc, eq) then
+                let
+                  val matchedDefault = ref false
+                in
+                  List.app (fn (anc, dvOpt, _) =>
+                    if NC.contains (anc, aq) then
+                      case dvOpt of
+                        SOME v =>
+                          if v = #value da then matchedDefault := true
+                          else errs := ("Competing a:defaultValue on <" ^ #elemLocal da ^ ">/@" ^ #attrLocal da) :: !errs
+                      | NONE =>
+                          errs := ("Competing element definition for <" ^ #elemLocal da ^ "> declares @" ^ #attrLocal da ^ " without matching a:defaultValue") :: !errs
+                    else ()) attrs;
+                  if not (!matchedDefault) then
+                    errs := ("Competing element definition for <" ^ #elemLocal da ^ "> omits @" ^ #attrLocal da ^ " with a:defaultValue") :: !errs
+                  else ()
+                end
+              else ()) (!allElemDefs)
           end) (!defMap)
 
       val () =
@@ -386,15 +541,31 @@ struct
                 in addedAttrsRev := a :: !addedAttrsRev end
               else
                 let
+                  fun prefixInUse (p : string) : bool =
+                    List.exists (fn (SOME p', _) => p' = p | _ => false) inScope
+                    orelse List.exists (fn ({prefix = SOME p', ...} : XmlStream.ns_decl) => p' = p | _ => false) (!extraNsRev)
+                  fun findExtraPrefix (u : string) : string option =
+                    case List.find (fn ({prefix = SOME _, uri = u'} : XmlStream.ns_decl) => u' = u | _ => false) (!extraNsRev) of
+                      SOME {prefix = SOME p, ...} => SOME p
+                    | _ => NONE
+                  fun freshPrefix () : string =
+                    let
+                      val p = "rngns" ^ Int.toString (!nsIdx)
+                      val () = nsIdx := !nsIdx + 1
+                    in
+                      if prefixInUse p then freshPrefix () else p
+                    end
                   val pref =
                     case findPrefixForUri (inScope, #attrUri da) of
                       SOME p => p
                     | NONE =>
-                        let
-                          val p = "rngns" ^ Int.toString (!nsIdx)
-                          val () = nsIdx := !nsIdx + 1
-                          val () = extraNsRev := {prefix = SOME p, uri = #attrUri da} :: !extraNsRev
-                        in p end
+                        (case findExtraPrefix (#attrUri da) of
+                           SOME p => p
+                         | NONE =>
+                             let
+                               val p = freshPrefix ()
+                               val () = extraNsRev := {prefix = SOME p, uri = #attrUri da} :: !extraNsRev
+                             in p end)
                   val a : Xml.attribute = {
                     name = {uri = SOME (#attrUri da), localName = #attrLocal da, prefix = SOME pref},
                     value = #value da,
@@ -403,14 +574,17 @@ struct
                   }
                 in addedAttrsRev := a :: !addedAttrsRev end
             val () = List.app addDef defs
+            val extraNs = List.rev (!extraNsRev)
+            val inScopeForChildren =
+              List.foldl (fn ({prefix, uri}, acc) => (prefix, uri) :: acc) inScope extraNs
             val newChildren = List.map (fn n =>
               case n of
-                Xml.Element ch => Xml.Element (augElem (inScope, ch))
+                Xml.Element ch => Xml.Element (augElem (inScopeForChildren, ch))
               | other => other) (#children el)
           in
             {
               name = #name el,
-              namespaces = #namespaces el @ List.rev (!extraNsRev),
+              namespaces = #namespaces el @ extraNs,
               attributes = #attributes el @ List.rev (!addedAttrsRev),
               children = newChildren
             }

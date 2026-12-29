@@ -10,11 +10,10 @@ struct
   (* ---- Numeric helpers ---- *)
 
   fun finiteOr0 (x : real) : real =
-    if Real.isFinite x then x else 0.0
+    if not (Real.isFinite x) orelse Real.== (x, 0.0) then 0.0 else x
 
   fun clamp01 (x : real) : real =
-    if not (Real.isFinite x) then 0.0
-    else if x <= 0.0 then 0.0
+    if Real.isNan x orelse x <= 0.0 then 0.0
     else if x >= 1.0 then 1.0
     else x
 
@@ -61,27 +60,58 @@ struct
       a20 * b01 + a21 * b11 + a22 * b21,
       a20 * b02 + a21 * b12 + a22 * b22))
 
-  fun mat3Invert (((a, b, c), (d, e, f), (g, h, k)) : mat3) : mat3 option =
+  fun mat3Invert (((a0, b0, c0), (d0, e0, f0), (g0, h0, k0)) : mat3) : mat3 option =
     let
-      val c00 = e * k - f * h
-      val c01 = ~(d * k - f * g)
-      val c02 = d * h - e * g
-      val det = a * c00 + b * c01 + c * c02
+      val allFinite =
+        Real.isFinite a0 andalso Real.isFinite b0 andalso Real.isFinite c0
+        andalso Real.isFinite d0 andalso Real.isFinite e0 andalso Real.isFinite f0
+        andalso Real.isFinite g0 andalso Real.isFinite h0 andalso Real.isFinite k0
     in
-      if not (Real.isFinite det) orelse Real.abs det < 1e~15 then NONE
+      if not allFinite then NONE
       else
         let
-          val inv = 1.0 / det
-          val c10 = ~(b * k - c * h)
-          val c11 = a * k - c * g
-          val c12 = ~(a * h - b * g)
-          val c20 = b * f - c * e
-          val c21 = ~(a * f - c * d)
-          val c22 = a * e - b * d
+          fun maxAbs (x, acc) = Real.max (Real.abs x, acc)
+          val scale =
+            maxAbs (a0, maxAbs (b0, maxAbs (c0,
+            maxAbs (d0, maxAbs (e0, maxAbs (f0,
+            maxAbs (g0, maxAbs (h0, Real.abs k0))))))))
         in
-          SOME ((c00 * inv, c10 * inv, c20 * inv),
-                (c01 * inv, c11 * inv, c21 * inv),
-                (c02 * inv, c12 * inv, c22 * inv))
+          if scale <= 0.0 then NONE
+          else
+            let
+              val invS = 1.0 / scale
+              val a = a0 * invS
+              val b = b0 * invS
+              val c = c0 * invS
+              val d = d0 * invS
+              val e = e0 * invS
+              val f = f0 * invS
+              val g = g0 * invS
+              val h = h0 * invS
+              val k = k0 * invS
+              val c00 = e * k - f * h
+              val c01 = ~(d * k - f * g)
+              val c02 = d * h - e * g
+              val det = a * c00 + b * c01 + c * c02
+            in
+              if not (Real.isFinite det) orelse Real.abs det < 1e~14 then NONE
+              else
+                let
+                  val inv = invS / det
+                  val c10 = ~(b * k - c * h)
+                  val c11 = a * k - c * g
+                  val c12 = ~(a * h - b * g)
+                  val c20 = b * f - c * e
+                  val c21 = ~(a * f - c * d)
+                  val c22 = a * e - b * d
+                in
+                  if not (Real.isFinite inv) then NONE
+                  else
+                    SOME ((c00 * inv, c10 * inv, c20 * inv),
+                          (c01 * inv, c11 * inv, c21 * inv),
+                          (c02 * inv, c12 * inv, c22 * inv))
+                end
+            end
         end
     end
 
@@ -98,17 +128,25 @@ struct
       SOME m => m
     | NONE => mBradford
 
+  fun safeRatio (num : real, den : real, fallback : real) : real =
+    if Real.isFinite num andalso Real.isFinite den andalso Real.abs den >= 1e~15 then
+      num / den
+    else fallback
+
   fun xyToXyz (x : real, y : real) : xyz =
-    (x / y, 1.0, (1.0 - x - y) / y)
+    if not (Real.isFinite x) orelse not (Real.isFinite y) orelse Real.abs y < 1e~15 then
+      (0.0, 0.0, 0.0)
+    else
+      (x / y, 1.0, (1.0 - x - y) / y)
 
   fun bradfordMatrix (srcWhite : xyz, dstWhite : xyz) : mat3 =
     let
       val (sr, sg, sb) = mat3MulVec (mBradford, srcWhite)
       val (dr, dg, db) = mat3MulVec (mBradford, dstWhite)
       val diag =
-        ((dr / sr, 0.0, 0.0),
-         (0.0, dg / sg, 0.0),
-         (0.0, 0.0, db / sb))
+        ((safeRatio (dr, sr, 1.0), 0.0, 0.0),
+         (0.0, safeRatio (dg, sg, 1.0), 0.0),
+         (0.0, 0.0, safeRatio (db, sb, 1.0)))
     in
       mat3MulMat (mBradfordInv, mat3MulMat (diag, mBradford))
     end
@@ -151,9 +189,9 @@ struct
 
   fun xyzToLab ((wx, wy, wz) : xyz) ((x, y, z) : xyz) : real * real * real =
     let
-      val fx = labFwdF (finiteOr0 x / wx)
-      val fy = labFwdF (finiteOr0 y / wy)
-      val fz = labFwdF (finiteOr0 z / wz)
+      val fx = labFwdF (safeRatio (finiteOr0 x, wx, 0.0))
+      val fy = labFwdF (safeRatio (finiteOr0 y, wy, 0.0))
+      val fz = labFwdF (safeRatio (finiteOr0 z, wz, 0.0))
     in
       (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
     end
@@ -168,7 +206,7 @@ struct
       val yr = if l' > 8.0 then fy * fy * fy else l' / labKappa
       val zr = labInvF fz
     in
-      (xr * wx, yr * wy, zr * wz)
+      (xr * finiteOr0 wx, yr * finiteOr0 wy, zr * finiteOr0 wz)
     end
 
   (* ---- IEC 61966-2-1 extended sRGB transfer functions & fast LUTs ---- *)
@@ -228,9 +266,12 @@ struct
 
   fun linSrgbToOklab (r : real, g : real, b : real) : real * real * real =
     let
-      val l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
-      val m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
-      val s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+      val r' = finiteOr0 r
+      val g' = finiteOr0 g
+      val b' = finiteOr0 b
+      val l = 0.4122214708 * r' + 0.5363325363 * g' + 0.0514459929 * b'
+      val m = 0.2119034982 * r' + 0.6806995451 * g' + 0.1073969566 * b'
+      val s = 0.0883024619 * r' + 0.2817188376 * g' + 0.6299787005 * b'
       val l' = cbrt l
       val m' = cbrt m
       val s' = cbrt s

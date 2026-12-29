@@ -66,10 +66,18 @@ struct
                   else SOME (NrpnRaw {channel = channel, msb = #msb c, lsb = #lsb c, dataMsb = #dataMsb c, dataLsb = #dataLsb c})
           in
             case controller of
-              101 => (upd {kind = SelRpn, msb = value, lsb = #lsb cur, dataMsb = 0, dataLsb = NONE}, NONE)
-            | 100 => (upd {kind = SelRpn, msb = #msb cur, lsb = value, dataMsb = 0, dataLsb = NONE}, NONE)
-            | 99  => (upd {kind = SelNrpn, msb = value, lsb = #lsb cur, dataMsb = 0, dataLsb = NONE}, NONE)
-            | 98  => (upd {kind = SelNrpn, msb = #msb cur, lsb = value, dataMsb = 0, dataLsb = NONE}, NONE)
+              101 =>
+                let val lsb0 = if #kind cur = SelRpn then #lsb cur else 127
+                in (upd {kind = SelRpn, msb = value, lsb = lsb0, dataMsb = 0, dataLsb = NONE}, NONE) end
+            | 100 =>
+                let val msb0 = if #kind cur = SelRpn then #msb cur else 127
+                in (upd {kind = SelRpn, msb = msb0, lsb = value, dataMsb = 0, dataLsb = NONE}, NONE) end
+            | 99  =>
+                let val lsb0 = if #kind cur = SelNrpn then #lsb cur else 127
+                in (upd {kind = SelNrpn, msb = value, lsb = lsb0, dataMsb = 0, dataLsb = NONE}, NONE) end
+            | 98  =>
+                let val msb0 = if #kind cur = SelNrpn then #msb cur else 127
+                in (upd {kind = SelNrpn, msb = msb0, lsb = value, dataMsb = 0, dataLsb = NONE}, NONE) end
             | 6 =>
                 let val c' = {kind = #kind cur, msb = #msb cur, lsb = #lsb cur, dataMsb = value, dataLsb = #dataLsb cur}
                 in (upd c', emitFor c') end
@@ -123,7 +131,8 @@ struct
   fun newMpe {lowerMembers, upperMembers} : mpe_state =
     let
       val lo = Int.max (0, Int.min (15, lowerMembers))
-      val hi = Int.max (0, Int.min (15 - lo, upperMembers))
+      val maxHi = if lo = 0 then 15 else Int.max (0, 14 - lo)
+      val hi = Int.max (0, Int.min (maxHi, upperMembers))
     in {lowerCount = lo, upperCount = hi, active = [], rrCursor = 0} end
 
   fun encodeMpeConfig (zone, memberCount) =
@@ -150,8 +159,9 @@ struct
             case List.find (not o isBusy) rotated of
               SOME c => c
             | NONE => hd rotated
+          val active' = (chosen, key) :: List.filter (fn (c, k) => not (c = chosen andalso k = key)) active
         in
-          ({lowerCount = lowerCount, upperCount = upperCount, active = (chosen, key) :: active, rrCursor = (rrCursor + 1) mod n},
+          ({lowerCount = lowerCount, upperCount = upperCount, active = active', rrCursor = (rrCursor + 1) mod n},
            SOME chosen)
         end
     end

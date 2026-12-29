@@ -189,12 +189,126 @@ struct
       ()
     end
 
+  fun testInjectionSecurityPathAndStreamFixes () =
+    let
+      fun raisesCat (cat : IniPos.error_category) (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle IniPos.IniError e => #category e = cat
+
+      (* 1. Emitter key/section/value injection defenses *)
+      val () = check ("rejects newline in key",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.default, Ini.sec "a", "k = 1\n[evil]\nadmin", "true"))))
+      val () = check ("rejects '[' prefix in key",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.default, Ini.sec "a", "[evil]", "true"))))
+      val () = check ("rejects '=' inside key",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.default, Ini.sec "a", "x=y", "1"))))
+      val () = check ("rejects ']' inside section name",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.default, Ini.sec "a] evil", "k", "1"))))
+      val () = check ("rejects raw newline value in Standard",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.default, Ini.sec "a", "k", "ok\n[evil]\nadmin=true"))))
+      val () = check ("rejects raw CR value in Git",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.git, Ini.sec "core", "k", "ok\r[evil]\radmin=true"))))
+      val () = check ("rejects raw CR value in Python",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.python, Ini.sec "s", "k", "ok\r[evil]\radmin=true"))))
+      val () = check ("rejects trailing backslash value in Systemd",
+        raisesCat IniPos.Serialization (fn () =>
+          Ini.encode (Ini.set (Ini.empty IniConfig.systemd, Ini.sec "Service", "ExecStart", "/bin/foo\\"))))
+      val () = check ("IniBuild multiline comment prefixes every line safely",
+        let
+          val txt = IniBuild.render IniConfig.defaultEmit [
+            IniBuild.sectionComment "line1\n[evil]\r\nadmin=true",
+            IniBuild.section ("ok", [IniBuild.entry ("a", "1")])
+          ]
+          val d = Ini.parse txt
+        in
+          Ini.sections d = [Ini.sec "ok"] andalso not (Ini.hasSection (d, Ini.sec "evil"))
+        end)
+      val () = check ("IniBuild rejects Freedesktop listEntry before first section",
+        raisesCat IniPos.Serialization (fn () =>
+          IniBuild.render (IniConfig.emitFor IniConfig.Freedesktop) [
+            IniBuild.root [IniBuild.listEntry #";" ("MimeType", ["text/plain"])]
+          ]))
+      val () = check ("IniBuild.build honors custom delimiter and comment prefix",
+        let
+          val cfg = IniConfig.withDelimiters [#":"] (IniConfig.withCommentPrefixes [#";"] IniConfig.default)
+          val d = IniBuild.build cfg [
+            IniBuild.sectionComment "custom comment",
+            IniBuild.section ("s", [IniBuild.entry ("k", "v")])
+          ]
+        in
+          Ini.get (d, Ini.sec "s", "k") = SOME "v"
+        end)
+
+      (* 2. IniStream.writer keeps inline comments on the same line *)
+      val icSrc = "[a] # sec note\nk = 1 # entry note\nm = 2\n"
+      val icCfg = IniConfig.withReportComments true IniConfig.git
+      val outRev = ref ([] : string list)
+      val w = IniStream.writerToSink (IniConfig.emitFor IniConfig.Git) (fn s => outRev := s :: !outRev)
+      val () = List.app (fn (ev, _) => IniStream.writeEvent (w, ev)) (IniStream.toList (IniStream.fromString icCfg icSrc))
+      val () = IniStream.finishWriter w
+      val icEmitted = String.concat (List.rev (!outRev))
+      val dIc = Ini.parseWith IniConfig.git icEmitted
+      val () = check ("IniStream writer inline comments round-trip cleanly",
+        Ini.get (dIc, Ini.sec "a", "k") = SOME "1"
+        andalso Ini.get (dIc, Ini.sec "a", "m") = SOME "2"
+        andalso String.isSubstring "[a] # sec note\n" icEmitted
+        andalso String.isSubstring "k = 1 # entry note\n" icEmitted)
+      val () = check ("IniStream writer rejects newline inside inline comment",
+        raisesCat IniPos.Serialization (fn () =>
+          let
+            val w2 = IniStream.writerToSink IniConfig.defaultEmit (fn _ => ())
+          in
+            IniStream.writeEvent (w2, IniStream.Comment {prefix = #"#", text = "bad\n[evil]", inline = true})
+          end))
+
+      (* 3. IniPath round-trip edge cases *)
+      val pathsToRoundTrip = [
+        IniPath.root,
+        IniPath.section Ini.Root,
+        IniPath.key (Ini.Root, "a.b"),
+        IniPath.index (Ini.Root, "a.b", 0),
+        IniPath.index (Ini.sec "s", "a.b", 1),
+        IniPath.index (Ini.subsec ("remote", "origin"), "a.b", ~1),
+        IniPath.key (Ini.sec "s", "k[0]"),
+        IniPath.key (Ini.sec "Desktop Entry", "Name[fr]")
+      ]
+      val () = check ("IniPath parse(toString p) = p for tricky root/quoted/indexed paths",
+        List.all (fn p => IniPath.equal (IniPath.parse (IniPath.toString p), p)) pathsToRoundTrip)
+
+      (* 4. 1-byte push invariance on long line & multi-line PHP quoted string *)
+      val longPhp =
+        "[s]\n"
+        ^ "big = \"" ^ String.concat (List.tabulate (80, fn i => "line-" ^ Int.toString i ^ "\n")) ^ "end\" ; tail\n"
+      val phpBytes = Byte.stringToBytes longPhp
+      val wholePhp = IniStream.toList (IniStream.fromBytes IniConfig.php phpBytes)
+      fun pushAll (i, dec, accRev) =
+        if i >= Word8Vector.length phpBytes then List.revAppend (accRev, IniStream.finishPush dec)
+        else
+          let
+            val (evs, dec1) = IniStream.feed (dec, Word8VectorSlice.slice (phpBytes, i, SOME 1))
+          in
+            pushAll (i + 1, dec1, List.revAppend (evs, accRev))
+          end
+      val () = check ("1-byte push invariance on 80-line PHP quoted string",
+        pushAll (0, IniStream.pushDecoder IniConfig.php, []) = wholePhp)
+    in
+      ()
+    end
+
   val suite =
     Test.describe "ini/combinators" [
       Test.it "build_and_pretty" testBuildAndPretty,
       Test.it "json_bridge_merge_diff" testJsonBridgeMergeDiff,
       Test.it "path_and_cursor" testPathAndCursor,
-      Test.it "stream_push_and_writer" testStreamPushAndWriter
+      Test.it "stream_push_and_writer" testStreamPushAndWriter,
+      Test.it "injection_security_path_stream_fixes" testInjectionSecurityPathAndStreamFixes
     ]
 end
 

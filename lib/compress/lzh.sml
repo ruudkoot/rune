@@ -112,27 +112,25 @@ struct
     | InfLzs l => LzhClassic.inflateLzsInto (l, sl, emit)
     | InfLz5 l => LzhClassic.inflateLz5Into (l, sl, emit)
     | InfPm2 pm =>
-        let
-          val n = Word8VectorSlice.length sl
-          val () = ByteBuf.pushSlice (#inBuf pm, sl)
-          val () = #totalIn pm := IntInf.+ (!(#totalIn pm), IntInf.fromInt n)
-        in
-          if !(#finished pm) then {consumed = n, finished = true}
-          else
-            let
-              val resOpt =
-                (SOME (LzhClassic.decodePm2Buffer (#expectedSize pm, #maxOutput pm, ByteBuf.toVector (#inBuf pm))))
-                handle Deflate.CompressError {code = "TRUNCATED", ...} => NONE
-            in
-              case resOpt of
-                NONE => {consumed = n, finished = false}
-              | SOME out =>
-                  (#totalOut pm := IntInf.fromInt (Word8Vector.length out);
-                   #finished pm := true;
-                   if Word8Vector.length out > 0 then emit (Word8VectorSlice.full out) else ();
-                   {consumed = n, finished = true})
-            end
-        end
+        if !(#finished pm) then {consumed = 0, finished = true}
+        else
+          let
+            val n = Word8VectorSlice.length sl
+            val () = ByteBuf.pushSlice (#inBuf pm, sl)
+            val () = #totalIn pm := IntInf.+ (!(#totalIn pm), IntInf.fromInt n)
+            val resOpt =
+              (SOME (LzhClassic.decodePm2Buffer (#expectedSize pm, #maxOutput pm, ByteBuf.toVector (#inBuf pm))))
+              handle Deflate.CompressError {code = "TRUNCATED", ...} => NONE
+          in
+            case resOpt of
+              NONE => {consumed = n, finished = false}
+            | SOME out =>
+                (#totalOut pm := IntInf.fromInt (Word8Vector.length out);
+                 #finished pm := true;
+                 ByteBuf.clear (#inBuf pm);
+                 if Word8Vector.length out > 0 then emit (Word8VectorSlice.full out) else ();
+                 {consumed = n, finished = true})
+          end
 
   fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
     let

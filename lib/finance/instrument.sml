@@ -666,6 +666,20 @@ struct
   fun addFxDep (b : Money.currency, q : Money.currency, acc : Money.market_id list) : Money.market_id list =
     if b = q then acc else Money.FxSpotId (b, q) :: acc
 
+  fun addFxVolDep (m : Market.t, c1 : Money.currency, c2 : Money.currency, acc : Money.market_id list) : Money.market_id list =
+    if c1 = c2 then acc
+    else
+      let
+        val cands = FinanceUtil.fxVolCandidates (Money.currencyCode c1, Money.currencyCode c2)
+        fun find [] = acc
+          | find ((sid, _) :: rest) =
+              (case FinanceUtil.tryOpt (fn () => Market.volSurface (m, sid)) of
+                 SOME _ => Money.VolSurfaceId sid :: acc
+               | NONE => find rest)
+      in
+        find cands
+      end
+
   fun dependencies (m : Market.t, inst : t) : Money.market_id_set =
     case inst of
       Cash {currency, ...} =>
@@ -741,7 +755,7 @@ struct
                     :: addCcyDiscountDep (m, eqCcy, acc)
                 in
                   if eqCcy <> currency then
-                    (addFxDep (eqCcy, currency, acc1), true)
+                    (addFxVolDep (m, eqCcy, currency, addFxDep (eqCcy, currency, acc1)), true)
                   else
                     (acc1, qFlag)
                 end)
@@ -810,9 +824,37 @@ struct
     | CustomContract {reportingCcy, contract, ...} =>
         let
           val cDeps = Contract.dependencies contract
-          val ccyDeps = Money.idsFromList (addCcyDiscountDeps (m, reportingCcy :: Contract.currencies contract, []))
+          val contractCcys = Contract.currencies contract
+          val d0 = addCcyDiscountDeps (m, reportingCcy :: contractCcys, [])
+          val d1 =
+            List.foldl
+              (fn (ccy, acc) =>
+                addFxVolDep (m, ccy, reportingCcy, addFxDep (ccy, reportingCcy, acc)))
+              d0
+              contractCcys
+          val d2 =
+            List.foldl
+              (fn (id, acc) =>
+                case id of
+                  Money.EquitySpotId tkr =>
+                    (case FinanceUtil.tryOpt (fn () => Market.equity (m, tkr)) of
+                       NONE => acc
+                     | SOME eq =>
+                         let
+                           val eqCcy = #currency eq
+                           val a1 =
+                             Money.DividendCurveId tkr
+                             :: Money.VolSurfaceId (#volSurfaceId eq)
+                             :: Money.YieldCurveId (#discountCurveId eq)
+                             :: addCcyDiscountDep (m, eqCcy, acc)
+                         in
+                           addFxVolDep (m, eqCcy, reportingCcy, addFxDep (eqCcy, reportingCcy, a1))
+                         end)
+                | _ => acc)
+              d1
+              (Money.idsToList cDeps)
         in
-          Money.unionIds (cDeps, ccyDeps)
+          Money.unionIds (cDeps, Money.idsFromList d2)
         end
 
   (* ---- Lowering Helpers for toContract ---- *)

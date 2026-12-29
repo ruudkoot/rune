@@ -439,12 +439,58 @@ struct
           end))
     end
 
+  fun testAuditHardening () =
+    let
+      (* 1. Graphics state stack (q/Q) depth cap: > 256 -> LimitExceeded, 256 -> OK *)
+      val tooDeepQ = Byte.stringToBytes (String.concat (List.tabulate (260, fn _ => "q ")))
+      val () = expectError ("260 nested q ops -> LimitExceeded", PdfCos.LimitExceeded,
+                            fn () => PdfContent.parse tooDeepQ)
+      val okQ = Byte.stringToBytes (
+        String.concat (List.tabulate (256, fn _ => "q "))
+        ^ String.concat (List.tabulate (256, fn _ => "Q ")))
+      val () = check ("256 balanced q/Q parses cleanly",
+                      List.length (PdfContent.parse okQ) = 512)
+
+      (* 2. Inline image huge dimensions / /L near Int.maxInt must not raise Overflow *)
+      val hugeImgDims = Byte.stringToBytes
+        "BI /W 1000000000 /H 1000000000 /BPC 8 /CS /RGB ID\nABC\nEI"
+      val () = check ("inline image huge W*H does not overflow",
+                      case PdfContent.parse hugeImgDims of
+                        [PdfContent.InlineImage {data, ...}] => Byte.bytesToString data = "ABC"
+                      | _ => false)
+      val hugeLen =
+        case Int.maxInt of
+          SOME m => Int.toString m
+        | NONE => "1073741823"
+      val hugeImgLen = Byte.stringToBytes ("BI /W 1 /H 1 /L " ^ hugeLen ^ " ID\nA\nEI")
+      val () = expectError ("inline image /L = Int.maxInt -> SyntaxError (no Overflow)",
+                            PdfCos.SyntaxError,
+                            fn () => PdfContent.parse hugeImgLen)
+
+      (* 3. RawOp content-stream injection attempts rejected on serialize *)
+      val () = expectError ("RawOp with whitespace/newline rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.RawOp ("Tj\n(pwn) Tj", [])])
+      val () = expectError ("RawOp empty name rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.RawOp ("", [])])
+      val () = expectError ("RawOp delimiter '/' rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.RawOp ("A/B", [])])
+      val () = expectError ("RawOp keyword 'true' rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.RawOp ("true", [])])
+      val () = expectError ("RawOp numeric token '123' rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.RawOp ("123", [])])
+      val () = expectError ("empty SetFillColorN rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.SetFillColorN ([], NONE)])
+      val () = expectError ("empty SetStrokeColorN rejected", PdfCos.SyntaxError,
+                            fn () => PdfContent.serialize [PdfContent.SetStrokeColorN ([], NONE)])
+    in () end
+
   val tests =
     Test.describe "pdf/content"
       [Test.it "all-operators-roundtrip" testAllOperatorsRoundTrip,
        Test.it "synonyms-compact-and-inline-images" testSynonymsCompactAndInlineImages,
        Test.it "geom2d-and-color-builders" testGeom2dAndColorBuilders,
        Test.it "syntax-errors" testSyntaxErrors,
+       Test.it "audit-hardening" testAuditHardening,
        Test.it "law-content-roundtrip" lawContentRoundTrip]
 end
 

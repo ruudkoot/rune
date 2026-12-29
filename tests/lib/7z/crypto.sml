@@ -78,11 +78,47 @@ struct
       check ("Bug #11: kdfCyclesPower=63 (64-bit KDF) archive roundtrip succeeds", p63 = msg)
     end
 
+  fun testCryptoInputValidation () =
+    let
+      fun expectCryptoCode (want : string, f) =
+        (ignore (f ()); false)
+        handle SevenZipCrypto.CryptoError {code, ...} => code = want
+      val zeroIv = Word8Vector.tabulate (16, fn _ => 0w0)
+      val p10 = SevenZipCrypto.makeRandomProps {cyclesPower = 4, saltLen = 0, ivLen = 16, seed = SOME 0w7}
+      val ct16 = SevenZipCrypto.encrypt {password = "pw", props = p10, data = Byte.stringToBytes "short"}
+    in
+      check ("decodeProps rejects trailing bytes when salt/IV flags are 0",
+             expectCryptoCode ("CRYPTO-PROPS", fn () =>
+               SevenZipCrypto.decodeProps (Word8Vector.fromList [0w19, 0w0])));
+      check ("decodeProps rejects trailing bytes after salt/IV",
+             expectCryptoCode ("CRYPTO-PROPS", fn () =>
+               SevenZipCrypto.decodeProps (Word8Vector.fromList [0wx53, 0w0, 0w1, 0w2])));
+      check ("deriveKey rejects negative numCyclesPower",
+             expectCryptoCode ("CRYPTO-PROPS", fn () =>
+               SevenZipCrypto.deriveKey {
+                 password = "pw", props = {numCyclesPower = ~1, salt = Word8Vector.fromList [], iv = zeroIv},
+                 maxCyclesPower = 24
+               }));
+      check ("deriveKey rejects numCyclesPower > 63",
+             expectCryptoCode ("CRYPTO-PROPS", fn () =>
+               SevenZipCrypto.deriveKey {
+                 password = "pw", props = {numCyclesPower = 64, salt = Word8Vector.fromList [], iv = zeroIv},
+                 maxCyclesPower = 64
+               }));
+      check ("decrypt rejects ciphertext shorter than unpackSize",
+             expectCryptoCode ("AES-TRUNCATED", fn () =>
+               SevenZipCrypto.decrypt {
+                 password = "pw", props = p10, maxCyclesPower = 24,
+                 unpackSize = IntInf.fromInt 32, data = ct16
+               }))
+    end
+
   val tests =
     Test.describe "7z/crypto" [
       Test.it "props-codec" testPropsCodec,
       Test.it "encrypt-decrypt-and-kdf-limit" testEncryptDecryptAndKdfLimit,
-      Test.it "default-aes-distinct-salts-and-64bit-kdf-bug11" testDefaultAesDistinctSaltsAnd64BitKdfBug11
+      Test.it "default-aes-distinct-salts-and-64bit-kdf-bug11" testDefaultAesDistinctSaltsAnd64BitKdfBug11,
+      Test.it "crypto-input-validation" testCryptoInputValidation
     ]
 end
 

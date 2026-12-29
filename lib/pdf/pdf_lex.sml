@@ -68,8 +68,25 @@ struct
       go (entries, [], false)
     end
 
+  val maxSafeObjNum : int =
+    case Int.maxInt of
+      SOME m => m - 65536
+    | NONE => 1000000000
+
   fun dictRemove (entries : (string * obj) list, key : string) : (string * obj) list =
     List.filter (fn (k, _) => k <> key) entries
+
+  (* Deduplicate a reversed dictionary entry list in O(N log N) preserving
+     last-occurrence value and position semantics. *)
+  fun dedupDictRev (revEntries : (string * obj) list) : (string * obj) list =
+    let
+      fun go ([], _, acc) = acc
+        | go ((k, v) :: rest, seen, acc) =
+            if StringSet.member (seen, k) then go (rest, seen, acc)
+            else go (rest, StringSet.add (seen, k), (k, v) :: acc)
+    in
+      go (revEntries, StringSet.empty, [])
+    end
 
   (* ---- Character classification (ISO 32000-2 section 7.2.3) ---- *)
 
@@ -685,7 +702,7 @@ struct
             fail TruncatedData (SOME p) "unterminated PDF dictionary"
           else if byteAt (v, p) = 0x3E (* '>' *) then
             if p + 1 < n andalso byteAt (v, p + 1) = 0x3E then
-              (List.rev acc, p + 2)
+              (dedupDictRev acc, p + 2)
             else
               fail SyntaxError (SOME p) "expected '>>' to close PDF dictionary"
           else if byteAt (v, p) <> 0x2F (* '/' *) then
@@ -694,13 +711,8 @@ struct
             let
               val (key, p1) = parseNameAt (v, p)
               val (value, p2) = parseAt (depth, p1, false)
-              val acc' =
-                if List.exists (fn (k, _) => k = key) acc then
-                  (key, value) :: List.filter (fn (k, _) => k <> key) acc
-                else
-                  (key, value) :: acc
             in
-              parseDict (depth, p2, acc')
+              parseDict (depth, p2, (key, value) :: acc)
             end
         end
 
@@ -735,7 +747,7 @@ struct
                 val () =
                   if lenVal < 0 then
                     fail SyntaxError (SOME p1) "negative stream /Length"
-                  else if dataStart + lenVal > n then
+                  else if lenVal > n - dataStart then
                     fail TruncatedData (SOME dataStart) "stream data truncated before /Length"
                   else ()
                 val rawData =
@@ -780,7 +792,10 @@ struct
       val (tokNum, p1) = readRegularToken (v, p0)
       val objNum =
         case parseNonNegIntToken tokNum of
-          SOME k => k
+          SOME k =>
+            if k <= 0 orelse k > maxSafeObjNum then
+              fail SyntaxError (SOME p0) ("invalid indirect object number: " ^ tokNum)
+            else k
         | NONE => fail SyntaxError (SOME p0) ("invalid indirect object number: " ^ tokNum)
       val p2 = skipWsAndComments (v, p1)
       val () =
@@ -790,7 +805,10 @@ struct
       val (tokGen, p3) = readRegularToken (v, p2)
       val gen =
         case parseNonNegIntToken tokGen of
-          SOME k => k
+          SOME k =>
+            if k > 65535 then
+              fail SyntaxError (SOME p2) ("invalid generation number: " ^ tokGen)
+            else k
         | NONE => fail SyntaxError (SOME p2) ("invalid generation number: " ^ tokGen)
       val p4 = skipWsAndComments (v, p3)
       val p5 =

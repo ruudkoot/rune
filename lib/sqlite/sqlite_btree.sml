@@ -179,12 +179,27 @@ struct
       else true
     end
 
-  fun cellPayloadAt (p : SqlitePager.pager, u : int, pg : Word32.word, idx : int) : Word8Vector.vector =
+  fun loadValidatedPage (p : SqlitePager.pager, u : int, pg : Word32.word)
+        : Word8Vector.vector * int * SqliteFormat.btree_page_header * int =
     let
+      val nPages = SqlitePager.pageCount p
+      val lbp = B.lockBytePage (SqlitePager.pageSize p)
+      val () =
+        if pg = 0w0 orelse Word32.> (pg, nPages) orelse pg = lbp then
+          raise BtreeError "corrupt B-tree page pointer"
+        else ()
       val page = SqlitePager.getPage (p, pg)
       val hOff = B.hdrOffset pg
       val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
+      val () = B.validateCellArray (page, hOff, u, bh)
       val hdrSz = B.headerSize (#kind bh)
+    in
+      (page, hOff, bh, hdrSz)
+    end
+
+  fun cellPayloadAt (p : SqlitePager.pager, u : int, pg : Word32.word, idx : int) : Word8Vector.vector =
+    let
+      val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, pg)
       val off = B.getCellPointer (page, hOff, hdrSz, idx)
       val (mc, _) = B.decodeMemCell (#kind bh, u, page, off)
     in
@@ -205,17 +220,10 @@ struct
 
   fun cellRowidAt (p : SqlitePager.pager, u : int, pg : Word32.word, idx : int) : Int64.int =
     let
-      val page = SqlitePager.getPage (p, pg)
-      val hOff = B.hdrOffset pg
-      val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
-      val hdrSz = B.headerSize (#kind bh)
+      val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, pg)
       val off = B.getCellPointer (page, hOff, hdrSz, idx)
-      val (mc, _) = B.decodeMemCell (#kind bh, u, page, off)
     in
-      case mc of
-        B.LeafTableCell r => #rowid r
-      | B.InteriorTableCell r => #rowid r
-      | _ => raise BtreeError "index cell has no rowid"
+      B.decodeCellRowid (#kind bh, u, page, off)
     end
 
   fun updateCachedPos (c : cursor, newPos : cursor_pos) : unit =
@@ -243,24 +251,20 @@ struct
     let
       val p = #pager (#bt c)
       val (_, u) = readHdrAndUsable p
-      fun descend (pg : Word32.word, parents : (Word32.word * int) list)
+      fun descend (pg : Word32.word, parents : (Word32.word * int) list,
+                   seen : SqliteJournal.PageSet.set, depth : int)
             : seek_result * (Word32.word * int) list * int =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, pg) then
+          raise BtreeError "B-tree cycle or excessive depth in seekRowid"
+        else
         let
-          val page = SqlitePager.getPage (p, pg)
-          val hOff = B.hdrOffset pg
-          val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
-          val hdrSz = B.headerSize (#kind bh)
+          val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, pg)
           val n = #cellCount bh
           val idx =
             BinarySearch.partitionPoint (fn mid =>
               let
                 val off = B.getCellPointer (page, hOff, hdrSz, mid)
-                val (mc, _) = B.decodeMemCell (#kind bh, u, page, off)
-                val k =
-                  case mc of
-                    B.LeafTableCell r => #rowid r
-                  | B.InteriorTableCell r => #rowid r
-                  | _ => raise BtreeError "unexpected index cell in TableTree"
+                val k = B.decodeCellRowid (#kind bh, u, page, off)
               in
                 Int64.< (k, target)
               end) (0, n)
@@ -270,7 +274,7 @@ struct
               let
                 val ch = B.getChildPgno (page, hOff, hdrSz, bh, idx)
               in
-                descend (ch, (pg, idx) :: parents)
+                descend (ch, (pg, idx) :: parents, SqliteJournal.PageSet.add (seen, pg), depth + 1)
               end
           | SqliteFormat.LeafTable =>
               if n = 0 then (Empty, (pg, 0) :: parents, 0)
@@ -287,7 +291,7 @@ struct
         end
     in
       if not (rootExists (p, #root c)) then (Empty, [], 0)
-      else descend (#root c, [])
+      else descend (#root c, [], SqliteJournal.PageSet.empty, 0)
     end
 
   fun seekIndexInternal (c : cursor, target : SqliteValue.value list)
@@ -296,13 +300,14 @@ struct
       val p = #pager (#bt c)
       val (hdr, u) = readHdrAndUsable p
       val cmpFn = #cmp c
-      fun descend (pg : Word32.word, parents : (Word32.word * int) list)
+      fun descend (pg : Word32.word, parents : (Word32.word * int) list,
+                   seen : SqliteJournal.PageSet.set, depth : int)
             : seek_result * (Word32.word * int) list * int =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, pg) then
+          raise BtreeError "B-tree cycle or excessive depth in seekIndex"
+        else
         let
-          val page = SqlitePager.getPage (p, pg)
-          val hOff = B.hdrOffset pg
-          val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
-          val hdrSz = B.headerSize (#kind bh)
+          val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, pg)
           val n = #cellCount bh
           val hitOpt = ref (NONE : int option)
           val idx =
@@ -322,7 +327,7 @@ struct
                  SOME eqIdx => (Exact, (pg, eqIdx) :: parents, eqIdx)
                | NONE =>
                    let val ch = B.getChildPgno (page, hOff, hdrSz, bh, idx)
-                   in descend (ch, (pg, idx) :: parents)
+                   in descend (ch, (pg, idx) :: parents, SqliteJournal.PageSet.add (seen, pg), depth + 1)
                    end)
           | SqliteFormat.LeafIndex =>
               if n = 0 then (Empty, (pg, 0) :: parents, 0)
@@ -336,7 +341,7 @@ struct
         end
     in
       if not (rootExists (p, #root c)) then (Empty, [], 0)
-      else descend (#root c, [])
+      else descend (#root c, [], SqliteJournal.PageSet.empty, 0)
     end
 
   fun syncCursor (c : cursor) : unit =
@@ -366,63 +371,85 @@ struct
   fun descendLeftMost (p : SqlitePager.pager, pg : Word32.word, parents : (Word32.word * int) list)
         : (Word32.word * int) list option =
     let
-      val page = SqlitePager.getPage (p, pg)
-      val hOff = B.hdrOffset pg
-      val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
-      val hdrSz = B.headerSize (#kind bh)
-      val n = #cellCount bh
-    in
-      if not (B.isInteriorKind (#kind bh)) then
-        if n = 0 then NONE else SOME ((pg, 0) :: parents)
-      else
-        let
-          fun tryChild i =
-            if i > n then NONE
+      val (_, u) = readHdrAndUsable p
+      fun go (cur : Word32.word, pars : (Word32.word * int) list,
+              seen : SqliteJournal.PageSet.set, depth : int) : (Word32.word * int) list option =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, cur) then
+          raise BtreeError "B-tree cycle or excessive depth in descendLeftMost"
+        else
+          let
+            val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, cur)
+            val n = #cellCount bh
+            val seen1 = SqliteJournal.PageSet.add (seen, cur)
+          in
+            if not (B.isInteriorKind (#kind bh)) then
+              if n = 0 then NONE else SOME ((cur, 0) :: pars)
             else
               let
-                val ch = B.getChildPgno (page, hOff, hdrSz, bh, i)
+                fun tryChild i =
+                  if i > n then NONE
+                  else
+                    let
+                      val ch = B.getChildPgno (page, hOff, hdrSz, bh, i)
+                    in
+                      case go (ch, (cur, i) :: pars, seen1, depth + 1) of
+                        SOME st => SOME st
+                      | NONE =>
+                          if #kind bh = SqliteFormat.InteriorIndex andalso i < n then
+                            SOME ((cur, i) :: pars)
+                          else tryChild (i + 1)
+                    end
               in
-                case descendLeftMost (p, ch, (pg, i) :: parents) of
-                  SOME st => SOME st
-                | NONE =>
-                    if #kind bh = SqliteFormat.InteriorIndex andalso i < n then
-                      SOME ((pg, i) :: parents)
-                    else tryChild (i + 1)
+                tryChild 0
               end
-        in
-          tryChild 0
-        end
+          end
+      val initSeen =
+        List.foldl (fn ((ancPg, _), s) => SqliteJournal.PageSet.add (s, ancPg))
+          SqliteJournal.PageSet.empty parents
+    in
+      go (pg, parents, initSeen, List.length parents)
     end
 
   fun descendRightMost (p : SqlitePager.pager, pg : Word32.word, parents : (Word32.word * int) list)
         : (Word32.word * int) list option =
     let
-      val page = SqlitePager.getPage (p, pg)
-      val hOff = B.hdrOffset pg
-      val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
-      val hdrSz = B.headerSize (#kind bh)
-      val n = #cellCount bh
-    in
-      if not (B.isInteriorKind (#kind bh)) then
-        if n = 0 then NONE else SOME ((pg, n - 1) :: parents)
-      else
-        let
-          fun tryChild i =
-            if i < 0 then NONE
+      val (_, u) = readHdrAndUsable p
+      fun go (cur : Word32.word, pars : (Word32.word * int) list,
+              seen : SqliteJournal.PageSet.set, depth : int) : (Word32.word * int) list option =
+        if depth > 64 orelse SqliteJournal.PageSet.member (seen, cur) then
+          raise BtreeError "B-tree cycle or excessive depth in descendRightMost"
+        else
+          let
+            val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, cur)
+            val n = #cellCount bh
+            val seen1 = SqliteJournal.PageSet.add (seen, cur)
+          in
+            if not (B.isInteriorKind (#kind bh)) then
+              if n = 0 then NONE else SOME ((cur, n - 1) :: pars)
             else
               let
-                val ch = B.getChildPgno (page, hOff, hdrSz, bh, i)
+                fun tryChild i =
+                  if i < 0 then NONE
+                  else
+                    let
+                      val ch = B.getChildPgno (page, hOff, hdrSz, bh, i)
+                    in
+                      case go (ch, (cur, i) :: pars, seen1, depth + 1) of
+                        SOME st => SOME st
+                      | NONE =>
+                          if #kind bh = SqliteFormat.InteriorIndex andalso i > 0 then
+                            SOME ((cur, i - 1) :: pars)
+                          else tryChild (i - 1)
+                    end
               in
-                case descendRightMost (p, ch, (pg, i) :: parents) of
-                  SOME st => SOME st
-                | NONE =>
-                    if #kind bh = SqliteFormat.InteriorIndex andalso i > 0 then
-                      SOME ((pg, i - 1) :: parents)
-                    else tryChild (i - 1)
+                tryChild n
               end
-        in
-          tryChild n
-        end
+          end
+      val initSeen =
+        List.foldl (fn ((ancPg, _), s) => SqliteJournal.PageSet.add (s, ancPg))
+          SqliteJournal.PageSet.empty parents
+    in
+      go (pg, parents, initSeen, List.length parents)
     end
 
   fun first (c : cursor) : bool =
@@ -871,14 +898,14 @@ struct
                            cmpFn : key_cmp, root : Word32.word, targetLeaf : Word32.word,
                            predKey : SqliteValue.value list) : (Word32.word * int) list =
     let
-      fun descend (pg : Word32.word, parents : (Word32.word * int) list) : (Word32.word * int) list =
+      fun descend (pg : Word32.word, parents : (Word32.word * int) list,
+                   seen : SqliteJournal.PageSet.set, depth : int) : (Word32.word * int) list =
         if pg = targetLeaf then parents
+        else if depth > 64 orelse SqliteJournal.PageSet.member (seen, pg) then
+          raise BtreeError "B-tree cycle or excessive depth in findPathToLeafByKey"
         else
           let
-            val page = SqlitePager.getPage (p, pg)
-            val hOff = B.hdrOffset pg
-            val bh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (page, hOff))
-            val hdrSz = B.headerSize (#kind bh)
+            val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, pg)
             val n = #cellCount bh
             val () = if not (B.isInteriorKind (#kind bh)) then raise BtreeError "lost predecessor leaf" else ()
             fun findSlot (lo : int, hi : int) : int =
@@ -895,10 +922,10 @@ struct
             val idx = findSlot (0, n)
             val ch = B.getChildPgno (page, hOff, hdrSz, bh, idx)
           in
-            descend (ch, (pg, idx) :: parents)
+            descend (ch, (pg, idx) :: parents, SqliteJournal.PageSet.add (seen, pg), depth + 1)
           end
     in
-      descend (root, [])
+      descend (root, [], SqliteJournal.PageSet.empty, 0)
     end
 
   fun deleteCurrent (c : cursor) : unit =
@@ -943,17 +970,19 @@ struct
                        case B.cellLeftChild targetCell of
                          SOME ch => ch
                        | NONE => raise BtreeError "InteriorIndex cell missing leftChild"
-                     fun findRightMostLeaf (curPg : Word32.word) : Word32.word * int =
-                       let
-                         val cp = SqlitePager.getPage (p, curPg)
-                         val chOff = B.hdrOffset curPg
-                         val cbh = B.wrapFormat (fn () => SqliteFormat.decodePageHeader (cp, chOff))
-                       in
-                         case #rightMostChild cbh of
-                           SOME rmc => findRightMostLeaf rmc
-                         | NONE => (curPg, #cellCount cbh - 1)
-                       end
-                     val (predLeaf, predIdx) = findRightMostLeaf leftCh
+                     fun findRightMostLeaf (curPg : Word32.word, seen : SqliteJournal.PageSet.set, depth : int)
+                           : Word32.word * int =
+                       if depth > 64 orelse SqliteJournal.PageSet.member (seen, curPg) then
+                         raise BtreeError "B-tree cycle or excessive depth in deleteCurrent"
+                       else
+                         let
+                           val (_, _, cbh, _) = loadValidatedPage (p, u, curPg)
+                         in
+                           case #rightMostChild cbh of
+                             SOME rmc => findRightMostLeaf (rmc, SqliteJournal.PageSet.add (seen, curPg), depth + 1)
+                           | NONE => (curPg, #cellCount cbh - 1)
+                         end
+                     val (predLeaf, predIdx) = findRightMostLeaf (leftCh, SqliteJournal.PageSet.singleton pg, 0)
                      val () = if predIdx < 0 then raise BtreeError "empty subtree in InteriorIndex" else ()
                      val predKey = cellRecordAt (p, hdr, u, predLeaf, predIdx)
                      val predPage = SqlitePager.getPage (p, predLeaf)
@@ -999,36 +1028,37 @@ struct
         else
           let
             val (_, u) = readHdrAndUsable p
-            fun countSub (pg : Word32.word, seen : SqliteJournal.PageSet.set)
+            fun countSub (pg : Word32.word, seen : SqliteJournal.PageSet.set, depth : int)
                   : Int64.int * SqliteJournal.PageSet.set =
-              if SqliteJournal.PageSet.member (seen, pg) then
-                raise BtreeError "cycle detected in countEntries"
+              if depth > 64 orelse SqliteJournal.PageSet.member (seen, pg) then
+                raise BtreeError "cycle or excessive depth detected in countEntries"
               else
                 let
                   val seen1 = SqliteJournal.PageSet.add (seen, pg)
-                  val page = SqlitePager.getPage (p, pg)
-                  val hOff = B.hdrOffset pg
-                  val (bh, cells) = B.readPageCells (page, hOff, u)
-                  val selfCount : Int64.int =
-                    if B.isTableKind (#kind bh) andalso B.isInteriorKind (#kind bh) then 0
-                    else Int64.fromInt (#cellCount bh)
-                  val (chSum, seen2) =
-                    List.foldl (fn (cell, (acc, s)) =>
-                      case B.cellLeftChild cell of
-                        SOME ch =>
-                          let val (subC, s') = countSub (ch, s)
-                          in (acc + subC, s')
-                          end
-                      | NONE => (acc, s)) (selfCount, seen1) cells
+                  val (page, hOff, bh, hdrSz) = loadValidatedPage (p, u, pg)
+                  val n = #cellCount bh
                 in
-                  case #rightMostChild bh of
-                    SOME rmc =>
-                      let val (rmcC, seen3) = countSub (rmc, seen2)
-                      in (chSum + rmcC, seen3)
-                      end
-                  | NONE => (chSum, seen2)
+                  if not (B.isInteriorKind (#kind bh)) then
+                    (Int64.fromInt n, seen1)
+                  else
+                    let
+                      val selfCount : Int64.int =
+                        if B.isTableKind (#kind bh) then 0 else Int64.fromInt n
+                      fun sumChildren (i : int, acc : Int64.int, s : SqliteJournal.PageSet.set)
+                            : Int64.int * SqliteJournal.PageSet.set =
+                        if i > n then (acc, s)
+                        else
+                          let
+                            val ch = B.getChildPgno (page, hOff, hdrSz, bh, i)
+                            val (subC, s') = countSub (ch, s, depth + 1)
+                          in
+                            sumChildren (i + 1, acc + subC, s')
+                          end
+                    in
+                      sumChildren (0, selfCount, seen1)
+                    end
                 end
-            val (total, _) = countSub (root, SqliteJournal.PageSet.empty)
+            val (total, _) = countSub (root, SqliteJournal.PageSet.empty, 0)
           in
             total
           end)

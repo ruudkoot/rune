@@ -191,10 +191,12 @@ struct
       countZeros (0, 0)
     end
 
-  fun clampByte (x : int) : Word8.word =
-    if x <= 0 then 0w0
-    else if x >= 255 then 0w255
-    else Word8.fromInt x
+  fun clampRealToByte (x : real) : Word8.word =
+    if not (Real.isFinite x) orelse x <= 0.0 then 0w0
+    else if x >= 255.0 then 0w255
+    else Word8.fromInt (Real.round x)
+
+  val maxSamplesPerPixel : int = 4096
 
   (* ---- Safe overflow-checked multiplication ---- *)
 
@@ -235,6 +237,22 @@ struct
       } : Word8Vector.vector * TiffIfd.byte_order =
     let
       val lsb = (fillOrder = 2)
+      val isCcitt =
+        case compression of
+          Ccitt1D => true | CcittGroup3 => true | CcittGroup4 => true | _ => false
+      val () =
+        if isCcitt then
+          if bpc <> 1 then
+            TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                          "CCITT compression requires 1-bit samples (BitsPerSample = 1)")
+          else if chunkColors <> 1 then
+            TiffIfd.fail (TiffIfd.EUnsupportedCompression, NONE,
+                          "CCITT compression requires 1 sample per strip/plane")
+          else if predictor <> PredNone then
+            TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                          "CCITT compression does not support row predictors")
+          else ()
+        else ()
       val decomp0 =
         case compression of
           Uncompressed =>
@@ -331,9 +349,6 @@ struct
         end
 
       (* For non-CCITT FillOrder = 2 sub-byte data, normalize bit order to MSB-first *)
-      val isCcitt =
-        case compression of
-          Ccitt1D => true | CcittGroup3 => true | CcittGroup4 => true | _ => false
       val decompNorm =
         if not isCcitt andalso lsb andalso bpc < 8 then reverseBitsVec decomp
         else decomp
@@ -1249,7 +1264,7 @@ struct
       val bf = yf + (2.0 - 2.0 * lb) * cbf
       val gf = (yf - lr * rf - lb * bf) / lg
     in
-      (clampByte (Real.round rf), clampByte (Real.round gf), clampByte (Real.round bf))
+      (clampRealToByte rf, clampRealToByte gf, clampRealToByte bf)
     end
 
   fun unpackYCbCrChunkySub {
@@ -1542,6 +1557,10 @@ struct
   fun allocBandArrays (spp : int, bpc : int, sampleFormat : int, nPixels : int) : band_arr vector =
     let
       val () = validateBandSpec (bpc, sampleFormat)
+      val () =
+        if nPixels < 0 orelse nPixels > Array.maxLen orelse nPixels > Word8Array.maxLen then
+          TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "band pixel count exceeds array limit")
+        else ()
       fun one _ =
         if sampleFormat = 1 then
           if bpc <= 8 then ArrU8 (Word8Array.array (nPixels, 0w0))
@@ -1851,7 +1870,7 @@ struct
           PredFloatingPoint => TiffIfd.BigEndian
         | PredHorizontal => if bpc >= 16 then TiffIfd.BigEndian else order
         | PredNone => order
-      val expectedLen = srcW * srcH
+      val expectedLen = mulChecked (srcW, srcH, "tile sample count overflow")
       val () =
         if Vector.length bands <> spp then
           TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
@@ -1929,7 +1948,12 @@ struct
       fun encodeOneChunk (chunkColors : int, planeOpt : int option) : Word8Vector.vector =
         let
           val rb = rowBytesChecked (tileW, chunkColors, bpc)
-          val arr = Word8Array.array (rb * tileH, 0w0)
+          val totalBytes = mulChecked (rb, tileH, "tile buffer byte size overflow")
+          val () =
+            if totalBytes > Word8Array.maxLen then
+              TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "tile buffer exceeds maximum array length")
+            else ()
+          val arr = Word8Array.array (totalBytes, 0w0)
           fun row dy =
             if dy >= srcH then ()
             else
@@ -2050,7 +2074,13 @@ struct
           val lay = Image.layout img
           val bpp = Image.bytesPerPixel lay
           val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes img
-          val dstArr = Word8Array.array (chunkW * chunkH * bpp, 0w0)
+          val totalBytes = mulChecked (mulChecked (chunkW, chunkH, "tile pixel count overflow"),
+                                       bpp, "tile buffer byte size overflow")
+          val () =
+            if totalBytes > Word8Array.maxLen then
+              TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "tile buffer exceeds maximum array length")
+            else ()
+          val dstArr = Word8Array.array (totalBytes, 0w0)
           fun row dy =
             if dy >= chunkH then ()
             else
@@ -2123,7 +2153,7 @@ struct
                   TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "Strips rowsPerStrip must be positive")
                 else ()
               val effRps = Int.min (reqRps, h)
-              val nStrips = (h + effRps - 1) div effRps
+              val nStrips = (h - 1) div effRps + 1
               val regs = List.tabulate (nStrips, fn s =>
                 let val y0 = s * effRps
                 in (0, y0, w, Int.min (effRps, h - y0)) end)
@@ -2136,8 +2166,9 @@ struct
                 if tileWidth <= 0 orelse tileHeight <= 0 then
                   TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "tileWidth and tileHeight must be positive")
                 else ()
-              val tilesX = (w + tileWidth - 1) div tileWidth
-              val tilesY = (h + tileHeight - 1) div tileHeight
+              val tilesX = (w - 1) div tileWidth + 1
+              val tilesY = (h - 1) div tileHeight + 1
+              val _ = mulChecked (tilesX, tilesY, "tile count overflow")
               val regs =
                 List.concat (List.tabulate (tilesY, fn ty =>
                   List.tabulate (tilesX, fn tx =>
@@ -2160,8 +2191,13 @@ struct
             val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes gImg
             fun encRegion (x0, y0, cw, ch) =
               let
-                val rb = (cw + 7) div 8
-                val rawArr = Word8Array.array (rb * ch, 0w0)
+                val rb = (cw - 1) div 8 + 1
+                val totalB = mulChecked (rb, ch, "CCITT region buffer overflow")
+                val () =
+                  if totalB > Word8Array.maxLen then
+                    TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "CCITT region buffer exceeds array limit")
+                  else ()
+                val rawArr = Word8Array.array (totalB, 0w0)
                 fun row dy =
                   if dy >= ch then ()
                   else if y0 + dy >= h then row (dy + 1)
@@ -2232,8 +2268,13 @@ struct
             val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes gImg
             fun encRegion (x0, y0, cw, ch) =
               let
-                val rb = (cw + 7) div 8
-                val rawArr = Word8Array.array (rb * ch, 0w0)
+                val rb = (cw - 1) div 8 + 1
+                val totalB = mulChecked (rb, ch, "CCITT region buffer overflow")
+                val () =
+                  if totalB > Word8Array.maxLen then
+                    TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "CCITT region buffer exceeds array limit")
+                  else ()
+                val rawArr = Word8Array.array (totalB, 0w0)
                 fun row dy =
                   if dy >= ch then ()
                   else if y0 + dy >= h then row (dy + 1)
@@ -2307,8 +2348,13 @@ struct
             val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes gImg
             fun encRegion (x0, y0, cw, ch) =
               let
-                val rb = (cw + 7) div 8
-                val rawArr = Word8Array.array (rb * ch, 0w0)
+                val rb = (cw - 1) div 8 + 1
+                val totalB = mulChecked (rb, ch, "CCITT region buffer overflow")
+                val () =
+                  if totalB > Word8Array.maxLen then
+                    TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "CCITT region buffer exceeds array limit")
+                  else ()
+                val rawArr = Word8Array.array (totalB, 0w0)
                 fun row dy =
                   if dy >= ch then ()
                   else if y0 + dy >= h then row (dy + 1)
@@ -2551,9 +2597,14 @@ struct
             fun packRegion (x0, y0, cw, ch) : Word8Vector.vector =
               let
                 val elemBytes = bps div 8
-                val pixBytes = spp * elemBytes
-                val dstRowBytes = cw * pixBytes
-                val arr = Word8Array.array (dstRowBytes * ch, 0w0)
+                val pixBytes = mulChecked (spp, elemBytes, "pixel byte width overflow")
+                val dstRowBytes = mulChecked (cw, pixBytes, "region row byte width overflow")
+                val totalBytes = mulChecked (dstRowBytes, ch, "region byte size overflow")
+                val () =
+                  if totalBytes > Word8Array.maxLen then
+                    TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "region buffer exceeds array limit")
+                  else ()
+                val arr = Word8Array.array (totalBytes, 0w0)
                 val copyW = Int.min (cw, w - x0)
                 val copyH = Int.min (ch, h - y0)
                 fun row dy =
@@ -2695,6 +2746,10 @@ struct
       val () =
         if spp <= 0 then
           TiffIfd.fail (TiffIfd.EInvalidIfd, NONE, "SamplesPerPixel must be positive")
+        else if spp > maxSamplesPerPixel then
+          TiffIfd.fail (TiffIfd.ELimitExceeded, NONE,
+                        "SamplesPerPixel " ^ Int.toString spp ^ " exceeds limit ("
+                        ^ Int.toString maxSamplesPerPixel ^ ")")
         else ()
       val bpsList0 =
         case TiffIfd.findTag (tags, TiffIfd.tagBitsPerSample) of

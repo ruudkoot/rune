@@ -117,6 +117,38 @@ struct
     andalso Rational.>= (pz, Rational.min (az, bz))
     andalso Rational.<= (pz, Rational.max (az, bz))
 
+  fun rSegParam2d ((px, py) : rpt2, (ax, ay) : rpt2, (bx, by) : rpt2) : Rational.t =
+    let
+      val dx = Rational.- (bx, ax)
+      val dy = Rational.- (by, ay)
+    in
+      if Rational.>= (Rational.abs dx, Rational.abs dy) then
+        if Rational.isZero dx then rZero else Rational./ (Rational.- (px, ax), dx)
+      else
+        if Rational.isZero dy then rZero else Rational./ (Rational.- (py, ay), dy)
+    end
+
+  fun safeDiag3 (dx : real, dy : real, dz : real) : real =
+    let
+      val ax = Real.abs dx
+      val ay = Real.abs dy
+      val az = Real.abs dz
+      val m = Real.max (ax, Real.max (ay, az))
+    in
+      if not (Real.isFinite m) orelse m <= 0.0 then 0.0
+      else
+        let
+          val sx = dx / m
+          val sy = dy / m
+          val sz = dz / m
+        in
+          m * Math.sqrt (sx * sx + sy * sy + sz * sz)
+        end
+    end
+
+  fun safeBoxDiag (b : Geom3d.box3) : real =
+    safeDiag3 (#maxX b - #minX b, #maxY b - #minY b, #maxZ b - #minZ b)
+
   fun rSegParam3d (p : rpt, a : rpt, b : rpt) : Rational.t =
     let
       val d as (dx, dy, dz) = rsub3 (b, a)
@@ -333,75 +365,76 @@ struct
             DynArray.toVector rawTris
           else
             let
-              (* Weld boundary vertices within 1e-12 * max(1, diag) to seal trigonometric seams. *)
+              (* Weld boundary vertices within 1e-12 * diag to seal trigonometric seams
+                 in a fully scale-invariant way without cell-grid overflow. *)
               val diag =
                 case Mesh.bounds m of
-                  Geom3d.EmptyBox3 => 1.0
-                | Geom3d.Box3 b =>
-                    Geom3d.norm3 {
-                      dx = #maxX b - #minX b,
-                      dy = #maxY b - #minY b,
-                      dz = #maxZ b - #minZ b
-                    }
-              val tol = 1.0e~12 * Real.max (1.0, diag)
-              val cellSize = Real.max (tol * 4.0, 1.0e~6)
-              val bndPts = Vector.tabulate (DynArray.length bndVertList, fn i =>
-                let val vid = DynArray.sub (bndVertList, i)
-                in (vid, fptOf (vt, vid)) end)
-              val grid = Geom3dSpatial.buildCellGrid cellSize bndPts
-              val remap : int IntTable.table = IntTable.new (DynArray.length bndVertList * 2)
+                  Geom3d.EmptyBox3 => 0.0
+                | Geom3d.Box3 b => safeBoxDiag b
+              val tol = 1.0e~12 * diag
+            in
+              if not (Real.isFinite tol) orelse tol <= 0.0 then
+                DynArray.toVector rawTris
+              else
+                let
+                  val bndPts = Vector.tabulate (DynArray.length bndVertList, fn i =>
+                    let val vid = DynArray.sub (bndVertList, i)
+                    in (vid, fptOf (vt, vid)) end)
+                  val kd = Geom3dSpatial.buildKdTree bndPts
+                  val remap : int IntTable.table = IntTable.new (DynArray.length bndVertList * 2)
 
-              fun buildWeld i =
-                if i >= Vector.length bndPts then ()
-                else
-                  let
-                    val (vid, pt) = Vector.sub (bndPts, i)
-                  in
-                    if IntTable.member (remap, vid) then buildWeld (i + 1)
+                  fun buildWeld i =
+                    if i >= Vector.length bndPts then ()
                     else
                       let
-                        val near = Geom3dSpatial.queryRadius (grid, pt, tol)
-                        val canon = List.foldl (fn ((j, _), best) =>
-                          if IntTable.member (remap, j) then best
-                          else if j < best then j else best) vid near
-                        val () = List.app (fn (j, _) =>
-                          if IntTable.member (remap, j) then ()
-                          else IntTable.insert (remap, j, canon)) near
+                        val (vid, pt) = Vector.sub (bndPts, i)
                       in
-                        buildWeld (i + 1)
+                        if IntTable.member (remap, vid) then buildWeld (i + 1)
+                        else
+                          let
+                            val near = Geom3dSpatial.kdQueryRadius (kd, pt, tol)
+                            val canon = List.foldl (fn ((j, _), best) =>
+                              if IntTable.member (remap, j) then best
+                              else if j < best then j else best) vid near
+                            val () = List.app (fn (j, _) =>
+                              if IntTable.member (remap, j) then ()
+                              else IntTable.insert (remap, j, canon)) near
+                          in
+                            buildWeld (i + 1)
+                          end
                       end
-                  end
-              val () = buildWeld 0
+                  val () = buildWeld 0
 
-              fun mapV v =
-                case IntTable.find (remap, v) of
-                  SOME c => c
-                | NONE => v
+                  fun mapV v =
+                    case IntTable.find (remap, v) of
+                      SOME c => c
+                    | NONE => v
 
-              val out = DynArray.new (nTris, (0, 0, 0))
-              fun filterOut i =
-                if i >= nTris then ()
-                else
-                  let
-                    val (a0, b0, c0) = DynArray.sub (rawTris, i)
-                    val a = mapV a0
-                    val b = mapV b0
-                    val c = mapV c0
-                  in
-                    if a <> b andalso b <> c andalso c <> a then
+                  val out = DynArray.new (nTris, (0, 0, 0))
+                  fun filterOut i =
+                    if i >= nTris then ()
+                    else
                       let
-                        val n = rcross3 (rsub3 (rptOf (vt, b), rptOf (vt, a)),
-                                         rsub3 (rptOf (vt, c), rptOf (vt, a)))
+                        val (a0, b0, c0) = DynArray.sub (rawTris, i)
+                        val a = mapV a0
+                        val b = mapV b0
+                        val c = mapV c0
                       in
-                        if not (rIsZero3 n) then DynArray.push (out, (a, b, c))
-                        else ()
+                        if a <> b andalso b <> c andalso c <> a then
+                          let
+                            val n = rcross3 (rsub3 (rptOf (vt, b), rptOf (vt, a)),
+                                             rsub3 (rptOf (vt, c), rptOf (vt, a)))
+                          in
+                            if not (rIsZero3 n) then DynArray.push (out, (a, b, c))
+                            else ()
+                          end
+                        else ();
+                        filterOut (i + 1)
                       end
-                    else ();
-                    filterOut (i + 1)
-                  end
-              val () = filterOut 0
-            in
-              DynArray.toVector out
+                  val () = filterOut 0
+                in
+                  DynArray.toVector out
+                end
             end
         end
     end
@@ -440,15 +473,10 @@ struct
               if #z p < !minZ then minZ := #z p else ();
               if #z p > !maxZ then maxZ := #z p else ()
             end) refVerts
-          val diag = Geom3d.norm3 {
-            dx = !maxX - !minX,
-            dy = !maxY - !minY,
-            dz = !maxZ - !minZ
-          }
-          val snapTol = if diag > 0.0 then 1.0e~12 * diag else 1.0e~12
-          val areaEps = Real.max (1.0e~24, 1.0e~20 * diag * diag)
+          val diag = safeDiag3 (!maxX - !minX, !maxY - !minY, !maxZ - !minZ)
+          val snapTol = if diag > 0.0 then 1.0e~12 * diag else 0.0
 
-          (* Transitive Union-Find vertex clustering within snapTol *)
+          (* Iterative transitive Union-Find vertex clustering within snapTol *)
           val vidToLocal : int IntTable.table = IntTable.new (Int.max (32, nV * 2))
           val () =
             let
@@ -460,12 +488,19 @@ struct
           val repVid = Array.tabulate (nV, fn i => DynArray.sub (refVerts, i))
           fun findLocal i =
             let
-              val p = Array.sub (parent, i)
+              fun findRoot cur =
+                let val p = Array.sub (parent, cur)
+                in if p = cur then cur else findRoot p end
+              val r = findRoot i
+              fun compress cur =
+                let val p = Array.sub (parent, cur)
+                in
+                  if p = r then ()
+                  else (Array.update (parent, cur, r); compress p)
+                end
             in
-              if p = i then i
-              else
-                let val r = findLocal p
-                in Array.update (parent, i, r); r end
+              compress i;
+              r
             end
           fun unionLocal (i, j) =
             let
@@ -479,23 +514,24 @@ struct
                 Array.update (parent, ri, rj)
             end
 
-          val cellSize = Real.max (snapTol * 4.0, 1.0e~6)
-          val gridPts = Vector.tabulate (nV, fn i =>
-            (i, fptOf (vt, DynArray.sub (refVerts, i))))
-          val grid = Geom3dSpatial.buildCellGrid cellSize gridPts
           val () =
-            let
-              fun scan i =
-                if i >= nV then ()
-                else
-                  let
-                    val (_, pt) = Vector.sub (gridPts, i)
-                    val near = Geom3dSpatial.queryRadius (grid, pt, snapTol)
-                  in
-                    List.app (fn (j, _) => unionLocal (i, j)) near;
-                    scan (i + 1)
-                  end
-            in scan 0 end
+            if snapTol > 0.0 andalso Real.isFinite snapTol then
+              let
+                val gridPts = Vector.tabulate (nV, fn i =>
+                  (i, fptOf (vt, DynArray.sub (refVerts, i))))
+                val kd = Geom3dSpatial.buildKdTree gridPts
+                fun scan i =
+                  if i >= nV then ()
+                  else
+                    let
+                      val (_, pt) = Vector.sub (gridPts, i)
+                      val near = Geom3dSpatial.kdQueryRadius (kd, pt, snapTol)
+                    in
+                      List.app (fn (j, _) => unionLocal (i, j)) near;
+                      scan (i + 1)
+                    end
+              in scan 0 end
+            else ()
 
           fun snapVid (vid : int) : int =
             case IntTable.find (vidToLocal, vid) of
@@ -576,11 +612,52 @@ struct
 
                   val () = cancelOppositeAndDups ()
 
-                  fun triAreaV (a, b, c) =
-                    Geom3d.triangleArea3 (fptOf (vt, a), fptOf (vt, b), fptOf (vt, c))
+                  fun isDegenerateTri (a, b, c) =
+                    if diag <= 0.0 then true
+                    else
+                      let
+                        val pa = fptOf (vt, a)
+                        val pb = fptOf (vt, b)
+                        val pc = fptOf (vt, c)
+                        val ux = (#x pb - #x pa) / diag
+                        val uy = (#y pb - #y pa) / diag
+                        val uz = (#z pb - #z pa) / diag
+                        val vx = (#x pc - #x pa) / diag
+                        val vy = (#y pc - #y pa) / diag
+                        val vz = (#z pc - #z pa) / diag
+                        val cx = uy * vz - uz * vy
+                        val cy = uz * vx - ux * vz
+                        val cz = ux * vy - uy * vx
+                        val area2Scaled = 0.25 * (cx * cx + cy * cy + cz * cz)
+                      in
+                        not (Real.isFinite area2Scaled) orelse area2Scaled <= 1.0e~40
+                      end
 
                   fun distV (u, v) =
-                    Geom3d.dist3 (fptOf (vt, u), fptOf (vt, v))
+                    let
+                      val pu = fptOf (vt, u)
+                      val pv = fptOf (vt, v)
+                    in
+                      safeDiag3 (#x pv - #x pu, #y pv - #y pu, #z pv - #z pu)
+                    end
+
+                  fun hasAliveEdge (u, v) =
+                    let
+                      val ek = edgeKey (u, v)
+                      val n = DynArray.length slots
+                      fun scan i =
+                        if i >= n then false
+                        else
+                          let val {a, b, c, alive} = DynArray.sub (slots, i)
+                          in
+                            if not alive then scan (i + 1)
+                            else if edgeKey (a, b) = ek orelse edgeKey (b, c) = ek orelse edgeKey (c, a) = ek then
+                              true
+                            else scan (i + 1)
+                          end
+                    in
+                      scan 0
+                    end
 
                   fun collapseEdge (uKeep : int, vDrop : int) : unit =
                     let
@@ -622,7 +699,7 @@ struct
                             let val {a, b, c, alive} = DynArray.sub (slots, i)
                             in
                               if not alive then findDegen (i + 1)
-                              else if triAreaV (a, b, c) <= areaEps then SOME (i, a, b, c)
+                              else if isDegenerateTri (a, b, c) then SOME (i, a, b, c)
                               else findDegen (i + 1)
                             end
                       in
@@ -664,8 +741,9 @@ struct
                                      in DynArray.update (slots, tid2, {a = x, b = y, c = z, alive = false}) end;
                                      repairDegens (iters + 1))
                                   else if d <> l0 andalso d <> l1
-                                          andalso triAreaV (l1, opp, d) > areaEps
-                                          andalso triAreaV (opp, l0, d) > areaEps then
+                                          andalso not (hasAliveEdge (opp, d))
+                                          andalso not (isDegenerateTri (l1, opp, d))
+                                          andalso not (isDegenerateTri (opp, l0, d)) then
                                     (DynArray.update (slots, tid, {a = l1, b = opp, c = d, alive = true});
                                      DynArray.update (slots, tid2, {a = opp, b = l0, c = d, alive = true});
                                      repairDegens (iters + 1))
@@ -737,7 +815,7 @@ struct
       [m] => m
     | _ => Mesh.empty
 
-  fun buildBvhFromVtabTris (vt : vtab, tris : (int * int * int) vector) : MeshBvh.t =
+  fun buildBvhFromVtabTris (limits : MeshLimits.limits, vt : vtab, tris : (int * int * int) vector) : MeshBvh.t =
     let
       val nT = Vector.length tris
       val vertMap : int IntTable.table = IntTable.new (Int.max (32, nT * 2))
@@ -785,7 +863,7 @@ struct
         customFaceAttrs = []
       }
     in
-      MeshBvh.build MeshBvh.defaultMode m
+      MeshBvh.buildWithLimits limits MeshBvh.defaultMode m
     end
 
   (* ---- 2D Projection & Lifting on a Triangle's Plane ---- *)
@@ -953,59 +1031,56 @@ struct
                     end))
     end
 
-  fun triPlaneSection (st : corefine_state,
-                       v0 : int, v1 : int, v2 : int,
+  fun triPlaneSection (v0 : int, v1 : int, v2 : int,
                        p0 : rpt, p1 : rpt, p2 : rpt,
                        d0 : Rational.t, d1 : Rational.t, d2 : Rational.t)
-      : (int * rpt * int * rpt) option =
+      : (int option * rpt * int option * rpt) option =
     let
       val s0 = Rational.sign d0
       val s1 = Rational.sign d1
       val s2 = Rational.sign d2
-      fun crossPt (ua, ub, pa, pb, da, db) =
+      fun crossPt (pa, pb, da, db) : int option * rpt =
         let
           val t = Rational./ (da, Rational.- (da, db))
           val q = rlerp3 (pa, pb, t)
-          val vid = internVtab (#vt st, q)
         in
-          registerEdgeSplit (st, ua, ub, vid);
-          (vid, q)
+          (NONE, q)
         end
     in
       if (s0 > 0 andalso s1 > 0 andalso s2 > 0) orelse
          (s0 < 0 andalso s1 < 0 andalso s2 < 0) then NONE
-      else if s0 = 0 andalso s1 = 0 then SOME (v0, p0, v1, p1)
-      else if s1 = 0 andalso s2 = 0 then SOME (v1, p1, v2, p2)
-      else if s2 = 0 andalso s0 = 0 then SOME (v2, p2, v0, p0)
+      else if s0 = 0 andalso s1 = 0 then SOME (SOME v0, p0, SOME v1, p1)
+      else if s1 = 0 andalso s2 = 0 then SOME (SOME v1, p1, SOME v2, p2)
+      else if s2 = 0 andalso s0 = 0 then SOME (SOME v2, p2, SOME v0, p0)
       else if s0 = 0 then
-        if s1 * s2 > 0 then SOME (v0, p0, v0, p0)
+        if s1 * s2 > 0 then SOME (SOME v0, p0, SOME v0, p0)
         else
-          let val (vq, q) = crossPt (v1, v2, p1, p2, d1, d2)
-          in SOME (v0, p0, vq, q) end
+          let val (vq, q) = crossPt (p1, p2, d1, d2)
+          in SOME (SOME v0, p0, vq, q) end
       else if s1 = 0 then
-        if s0 * s2 > 0 then SOME (v1, p1, v1, p1)
+        if s0 * s2 > 0 then SOME (SOME v1, p1, SOME v1, p1)
         else
-          let val (vq, q) = crossPt (v2, v0, p2, p0, d2, d0)
-          in SOME (v1, p1, vq, q) end
+          let val (vq, q) = crossPt (p2, p0, d2, d0)
+          in SOME (SOME v1, p1, vq, q) end
       else if s2 = 0 then
-        if s0 * s1 > 0 then SOME (v2, p2, v2, p2)
+        if s0 * s1 > 0 then SOME (SOME v2, p2, SOME v2, p2)
         else
-          let val (vq, q) = crossPt (v0, v1, p0, p1, d0, d1)
-          in SOME (v2, p2, vq, q) end
+          let val (vq, q) = crossPt (p0, p1, d0, d1)
+          in SOME (SOME v2, p2, vq, q) end
       else if s0 * s1 < 0 andalso s0 * s2 < 0 then
         let
-          val (vq1, q1) = crossPt (v0, v1, p0, p1, d0, d1)
-          val (vq2, q2) = crossPt (v0, v2, p0, p2, d0, d2)
+          val (vq1, q1) = crossPt (p0, p1, d0, d1)
+          val (vq2, q2) = crossPt (p0, p2, d0, d2)
         in SOME (vq1, q1, vq2, q2) end
       else if s1 * s0 < 0 andalso s1 * s2 < 0 then
         let
-          val (vq1, q1) = crossPt (v1, v0, p1, p0, d1, d0)
-          val (vq2, q2) = crossPt (v1, v2, p1, p2, d1, d2)
+          val (vq1, q1) = crossPt (p1, p0, d1, d0)
+          val (vq2, q2) = crossPt (p1, p2, d1, d2)
         in SOME (vq1, q1, vq2, q2) end
       else
         let
-          val (vq1, q1) = crossPt (v2, v0, p2, p0, d2, d0)
-          val (vq2, q2) = crossPt (v2, v1, p2, p1, d2, d1)
+          val (vq1, q1) = crossPt (p2, p0, d2, d0)
+          val (vq2, q2) = crossPt (p2, p1, d2, d1)
         in SOME (vq1, q1, vq2, q2) end
     end
 
@@ -1129,9 +1204,10 @@ struct
           ()
         end
       else
-        (* Non-coplanar intersection *)
-        case (triPlaneSection (st, a0, a1, a2, pa0, pa1, pa2, dA0, dA1, dA2),
-              triPlaneSection (st, b0, b1, b2, pb0, pb1, pb2, dB0, dB1, dB2)) of
+        (* Non-coplanar intersection: only intern vertices & register edge splits
+           when the two triangle-plane segments actually overlap. *)
+        case (triPlaneSection (a0, a1, a2, pa0, pa1, pa2, dA0, dA1, dA2),
+              triPlaneSection (b0, b1, b2, pb0, pb1, pb2, dB0, dB1, dB2)) of
           (SOME (va0, qA0, va1, qA1), SOME (vb0, qB0, vb1, qB1)) =>
             let
               val lineDir = rcross3 (nA, nB)
@@ -1141,32 +1217,42 @@ struct
                 else ((v1, p1), (v0, p0))
               val ((paLoV, paLoP), (paHiV, paHiP)) = orderPair ((va0, qA0), (va1, qA1))
               val ((pbLoV, pbLoP), (pbHiV, pbHiP)) = orderPair ((vb0, qB0), (vb1, qB1))
-              val (oLoV, oLoP) =
+              val (oLoVO, oLoP) =
                 if Rational.>= (rCoord3 (paLoP, axis), rCoord3 (pbLoP, axis)) then (paLoV, paLoP)
                 else (pbLoV, pbLoP)
-              val (oHiV, oHiP) =
+              val (oHiVO, oHiP) =
                 if Rational.<= (rCoord3 (paHiP, axis), rCoord3 (pbHiP, axis)) then (paHiV, paHiP)
                 else (pbHiV, pbHiP)
               val cmp = Rational.compare (rCoord3 (oLoP, axis), rCoord3 (oHiP, axis))
+              fun resolveV (SOME v, _) = v
+                | resolveV (NONE, p) = internVtab (vt, p)
             in
               case cmp of
                 GREATER => ()
               | EQUAL =>
-                  (checkPointOnTriEdges (st, a0, a1, a2, oLoV);
-                   checkPointOnTriEdges (st, b0, b1, b2, oLoV);
-                   addTriPoint (#consA st, tA, oLoV);
-                   addTriPoint (#consB st, tB, oLoV))
+                  let val oLoV = resolveV (oLoVO, oLoP)
+                  in
+                    checkPointOnTriEdges (st, a0, a1, a2, oLoV);
+                    checkPointOnTriEdges (st, b0, b1, b2, oLoV);
+                    addTriPoint (#consA st, tA, oLoV);
+                    addTriPoint (#consB st, tB, oLoV)
+                  end
               | LESS =>
-                  (checkPointOnTriEdges (st, a0, a1, a2, oLoV);
-                   checkPointOnTriEdges (st, a0, a1, a2, oHiV);
-                   checkPointOnTriEdges (st, b0, b1, b2, oLoV);
-                   checkPointOnTriEdges (st, b0, b1, b2, oHiV);
-                   addTriSeg (#consA st, tA, oLoV, oHiV);
-                   addTriSeg (#consB st, tB, oLoV, oHiV);
-                   let val ek = edgeKey (oLoV, oHiV)
-                   in
-                     if oLoV <> oHiV then #interSegs st := ek :: !(#interSegs st) else ()
-                   end)
+                  let
+                    val oLoV = resolveV (oLoVO, oLoP)
+                    val oHiV = resolveV (oHiVO, oHiP)
+                  in
+                    checkPointOnTriEdges (st, a0, a1, a2, oLoV);
+                    checkPointOnTriEdges (st, a0, a1, a2, oHiV);
+                    checkPointOnTriEdges (st, b0, b1, b2, oLoV);
+                    checkPointOnTriEdges (st, b0, b1, b2, oHiV);
+                    addTriSeg (#consA st, tA, oLoV, oHiV);
+                    addTriSeg (#consB st, tB, oLoV, oHiV);
+                    let val ek = edgeKey (oLoV, oHiV)
+                    in
+                      if oLoV <> oHiV then #interSegs st := ek :: !(#interSegs st) else ()
+                    end
+                  end
             end
         | _ => ()
     end
@@ -1262,99 +1348,130 @@ struct
 
           fun splitSegCrossings (segs : (int * int) list) : (int * int) list =
             let
-              val cur = DynArray.fromList (List.map edgeKey segs)
-              fun addPair (u, v) =
-                if u = v then ()
-                else
-                  let
-                    val k = edgeKey (u, v)
-                    val len = DynArray.length cur
-                    fun exists i =
-                      if i >= len then false
-                      else if DynArray.sub (cur, i) = k then true
-                      else exists (i + 1)
-                  in
-                    if exists 0 then () else DynArray.push (cur, k)
-                  end
-              fun splitPass iter =
-                if iter > 8 then ()
+              fun dedupSegs (xs : (int * int) list) : (int * int) DynArray.t =
+                let
+                  val seen : unit IntPairTable.table = IntPairTable.new (Int.max (16, List.length xs * 2))
+                  val out = DynArray.new (Int.max (16, List.length xs), (0, 0))
+                in
+                  List.app (fn (u, v) =>
+                    if u = v then ()
+                    else
+                      let val k = edgeKey (u, v)
+                      in
+                        if IntPairTable.member (seen, k) then ()
+                        else (IntPairTable.insert (seen, k, ()); DynArray.push (out, k))
+                      end) xs;
+                  out
+                end
+
+              val maxPasses = 256
+              fun splitPass (iter : int, cur : (int * int) DynArray.t) : (int * int) list =
+                if iter >= maxPasses then DynArray.toList cur
                 else
                   let
                     val n = DynArray.length cur
-                    val changed = ref false
-                    fun loopI i =
+                    val nV = DynArray.length allVerts
+                    val nextSet : unit IntPairTable.table = IntPairTable.new (Int.max (16, n * 2))
+                    val nextSegs = DynArray.new (Int.max (16, n), (0, 0))
+                    val splitAny = ref false
+
+                    fun emitSeg (a, b) =
+                      if a = b then ()
+                      else
+                        let val k = edgeKey (a, b)
+                        in
+                          if IntPairTable.member (nextSet, k) then ()
+                          else (IntPairTable.insert (nextSet, k, ()); DynArray.push (nextSegs, k))
+                        end
+
+                    (* Step A: split every segment at ALL interior collinear vertices in sorted order *)
+                    fun splitAllVerts i =
                       if i >= n then ()
                       else
                         let
                           val (u, v) = DynArray.sub (cur, i)
                           val pu = pt2 u
                           val pv = pt2 v
-                          (* Check vertices strictly on (u, v) *)
-                          val nV = DynArray.length allVerts
-                          fun findOnSeg j =
-                            if j >= nV then NONE
+                          fun collectOn (j, acc) =
+                            if j >= nV then acc
                             else
                               let val w = DynArray.sub (allVerts, j)
                               in
-                                if w <> u andalso w <> v andalso rOnSegment2d (pt2 w, pu, pv) then SOME w
-                                else findOnSeg (j + 1)
+                                if w <> u andalso w <> v andalso rOnSegment2d (pt2 w, pu, pv) then
+                                  collectOn (j + 1, (w, rSegParam2d (pt2 w, pu, pv)) :: acc)
+                                else collectOn (j + 1, acc)
+                              end
+                          val onPts = collectOn (0, [])
+                        in
+                          case onPts of
+                            [] => emitSeg (u, v)
+                          | _ =>
+                              let
+                                val sorted = ListSort.sort (fn ((_, t1), (_, t2)) => Rational.compare (t1, t2)) onPts
+                                fun chain (prev, []) = emitSeg (prev, v)
+                                  | chain (prev, (w, _) :: rest) =
+                                      if w = prev then chain (prev, rest)
+                                      else (emitSeg (prev, w); chain (w, rest))
+                              in
+                                splitAny := true;
+                                chain (u, sorted)
+                              end;
+                          splitAllVerts (i + 1)
+                        end
+                    val () = splitAllVerts 0
+
+                    (* Step B: discover all proper segment-segment crossings and add them to allVerts *)
+                    val m = DynArray.length nextSegs
+                    val foundCrossing = ref false
+                    fun findCrossI i =
+                      if i >= m then ()
+                      else
+                        let
+                          val (u, v) = DynArray.sub (nextSegs, i)
+                          val pu = pt2 u val pv = pt2 v
+                          fun findCrossJ j =
+                            if j >= m then ()
+                            else
+                              let val (a, b) = DynArray.sub (nextSegs, j)
+                              in
+                                if a = u orelse a = v orelse b = u orelse b = v then
+                                  findCrossJ (j + 1)
+                                else
+                                  let
+                                    val pa = pt2 a val pb = pt2 b
+                                    val o1 = rorient2d (pa, pb, pu)
+                                    val o2 = rorient2d (pa, pb, pv)
+                                    val o3 = rorient2d (pu, pv, pa)
+                                    val o4 = rorient2d (pu, pv, pb)
+                                  in
+                                    if Rational.sign o1 * Rational.sign o2 < 0
+                                       andalso Rational.sign o3 * Rational.sign o4 < 0 then
+                                      let
+                                        val t = Rational./ (o1, Rational.- (o1, o2))
+                                        val ix = (Rational.+ (#1 pu, Rational.* (t, Rational.- (#1 pv, #1 pu))),
+                                                  Rational.+ (#2 pu, Rational.* (t, Rational.- (#2 pv, #2 pu))))
+                                        val w = internVtab (vt, liftTo3d frame ix)
+                                      in
+                                        addVert w;
+                                        foundCrossing := true;
+                                        findCrossJ (j + 1)
+                                      end
+                                    else findCrossJ (j + 1)
+                                  end
                               end
                         in
-                          case findOnSeg 0 of
-                            SOME w =>
-                              (DynArray.update (cur, i, edgeKey (u, w));
-                               addPair (w, v);
-                               changed := true;
-                               loopI (i + 1))
-                          | NONE =>
-                              (* Check proper crossings with later segments *)
-                              let
-                                fun loopJ j =
-                                  if j >= n then ()
-                                  else
-                                    let
-                                      val (a, b) = DynArray.sub (cur, j)
-                                    in
-                                      if a = u orelse a = v orelse b = u orelse b = v then
-                                        loopJ (j + 1)
-                                      else
-                                        let
-                                          val pa = pt2 a val pb = pt2 b
-                                          val o1 = rorient2d (pa, pb, pu)
-                                          val o2 = rorient2d (pa, pb, pv)
-                                          val o3 = rorient2d (pu, pv, pa)
-                                          val o4 = rorient2d (pu, pv, pb)
-                                        in
-                                          if Rational.sign o1 * Rational.sign o2 < 0
-                                             andalso Rational.sign o3 * Rational.sign o4 < 0 then
-                                            let
-                                              val t = Rational./ (o1, Rational.- (o1, o2))
-                                              val ix = (Rational.+ (#1 pu, Rational.* (t, Rational.- (#1 pv, #1 pu))),
-                                                        Rational.+ (#2 pu, Rational.* (t, Rational.- (#2 pv, #2 pu))))
-                                              val w = internVtab (vt, liftTo3d frame ix)
-                                            in
-                                              addVert w;
-                                              DynArray.update (cur, i, edgeKey (u, w));
-                                              DynArray.update (cur, j, edgeKey (a, w));
-                                              addPair (w, v);
-                                              addPair (w, b);
-                                              changed := true
-                                            end
-                                          else loopJ (j + 1)
-                                        end
-                                    end
-                              in
-                                loopJ (i + 1);
-                                loopI (i + 1)
-                              end
+                          findCrossJ (i + 1);
+                          findCrossI (i + 1)
                         end
-                    val () = loopI 0
+                    val () = findCrossI 0
                   in
-                    if !changed then splitPass (iter + 1) else ()
+                    if !splitAny orelse !foundCrossing then
+                      splitPass (iter + 1, nextSegs)
+                    else
+                      DynArray.toList nextSegs
                   end
-              val () = splitPass 0
             in
-              DynArray.toList cur
+              splitPass (0, dedupSegs segs)
             end
 
           val finalSegs = splitSegCrossings initSegs
@@ -1778,13 +1895,60 @@ struct
     (Rational.make (IntInf.fromInt ~1, IntInf.fromInt 47), Rational.make (IntInf.fromInt 1, IntInf.fromInt 53), Rational.make (IntInf.fromInt 1, IntInf.fromInt 59))
   ]
 
-  fun rayHitsBox (orig : Geom3d.point3, dir : Geom3d.vec3, box : Geom3d.box3) : bool =
+  fun safeBoxPad (diag : real, b : Geom3d.box3) : Geom3d.box3 =
     let
-      val pad = 1.0e~7
-      val pBox = Geom3d.padBox3 pad box
-      val ray : Geom3d.ray3 = {origin = orig, dir = Geom3d.normalize3 dir}
+      val maxAbs =
+        Real.max (Real.max (Real.abs (#minX b), Real.abs (#maxX b)),
+        Real.max (Real.max (Real.abs (#minY b), Real.abs (#maxY b)),
+                  Real.max (Real.abs (#minZ b), Real.abs (#maxZ b))))
+      val p = Real.max (1.0e~7 * diag, 64.0 * 2.220446049250313e~16 * maxAbs)
+      val pad = if Real.isFinite p andalso p > 0.0 then p else 0.0
+      fun subLo v = let val r = v - pad in if Real.isFinite r then r else v end
+      fun addHi v = let val r = v + pad in if Real.isFinite r then r else v end
+    in {
+      minX = subLo (#minX b), minY = subLo (#minY b), minZ = subLo (#minZ b),
+      maxX = addHi (#maxX b), maxY = addHi (#maxY b), maxZ = addHi (#maxZ b)
+    } end
+
+  fun buildTriOctree (limits : MeshLimits.limits, vt : vtab, tris : (int * int * int) vector)
+      : Geom3dSpatial.octree * real =
+    let
+      val n = Vector.length tris
+      val maxD = Int.max (1, Int.min (12, #maxOctreeDepth limits))
     in
-      isSome (Geom3d.rayBox3 (ray, pBox, (0.0, 1.0e30)))
+      if n = 0 then
+        (Geom3dSpatial.buildOctree {maxDepth = maxD, maxLeafItems = 8} (Vector.fromList []), 0.0)
+      else
+        let
+          val rawBoxes = Vector.tabulate (n, fn ti =>
+            let
+              val (b0, b1, b2) = Vector.sub (tris, ti)
+              val f0 = fptOf (vt, b0) val f1 = fptOf (vt, b1) val f2 = fptOf (vt, b2)
+            in {
+              minX = Real.min (#x f0, Real.min (#x f1, #x f2)),
+              minY = Real.min (#y f0, Real.min (#y f1, #y f2)),
+              minZ = Real.min (#z f0, Real.min (#z f1, #z f2)),
+              maxX = Real.max (#x f0, Real.max (#x f1, #x f2)),
+              maxY = Real.max (#y f0, Real.max (#y f1, #y f2)),
+              maxZ = Real.max (#z f0, Real.max (#z f1, #z f2))
+            } end)
+          val b0 = Vector.sub (rawBoxes, 0)
+          val minX = ref (#minX b0) val maxX = ref (#maxX b0)
+          val minY = ref (#minY b0) val maxY = ref (#maxY b0)
+          val minZ = ref (#minZ b0) val maxZ = ref (#maxZ b0)
+          val () = Vector.app (fn b =>
+            (if #minX b < !minX then minX := #minX b else ();
+             if #maxX b > !maxX then maxX := #maxX b else ();
+             if #minY b < !minY then minY := #minY b else ();
+             if #maxY b > !maxY then maxY := #maxY b else ();
+             if #minZ b < !minZ then minZ := #minZ b else ();
+             if #maxZ b > !maxZ then maxZ := #maxZ b else ())) rawBoxes
+          val diag = safeDiag3 (!maxX - !minX, !maxY - !minY, !maxZ - !minZ)
+          val items = Vector.tabulate (n, fn ti =>
+            (ti, safeBoxPad (diag, Vector.sub (rawBoxes, ti))))
+        in
+          (Geom3dSpatial.buildOctree {maxDepth = maxD, maxLeafItems = 8} items, diag)
+        end
     end
 
   fun pointOnTri3dExact (p : rpt, p0 : rpt, p1 : rpt, p2 : rpt) : bool =
@@ -1810,6 +1974,8 @@ struct
                              tVerts as (a0, a1, a2) : int * int * int,
                              otherTris : (int * int * int) vector,
                              otherBvh : MeshBvh.t,
+                             otherOctree : Geom3dSpatial.octree,
+                             otherDiag : real,
                              otherTriMap : (int * int * int) IntTripleTable.table) : patch_class =
     let
       val sk = sortTriple tVerts
@@ -1826,98 +1992,96 @@ struct
             val third = Rational.make (IntInf.fromInt 1, IntInf.fromInt 3)
             val centroid = rscale3 (third, radd3 (p0, radd3 (p1, p2)))
             val cReal = toRealPt centroid
-            val nA = rcross3 (rsub3 (p1, p0), rsub3 (p2, p0))
-
-            (* Check if centroid lies on any triangle of otherTris (coplanar fallback) *)
-            val nearBox = {
-              minX = #x cReal - 1.0e~6, minY = #y cReal - 1.0e~6, minZ = #z cReal - 1.0e~6,
-              maxX = #x cReal + 1.0e~6, maxY = #y cReal + 1.0e~6, maxZ = #z cReal + 1.0e~6
-            }
-            val candCoplanar = MeshBvh.queryBox (otherBvh, nearBox)
-            fun findCoplanar [] = NONE
-              | findCoplanar (ti :: rest) =
-                  let
-                    val (b0, b1, b2) = Vector.sub (otherTris, ti)
-                    val qb0 = rptOf (vt, b0) val qb1 = rptOf (vt, b1) val qb2 = rptOf (vt, b2)
-                  in
-                    if pointOnTri3dExact (centroid, qb0, qb1, qb2) then
-                      let val nB = rcross3 (rsub3 (qb1, qb0), rsub3 (qb2, qb0))
-                      in
-                        if Rational.sign (rdot3 (nA, nB)) >= 0 then SOME ClassSame
-                        else SOME ClassOpp
-                      end
-                    else findCoplanar rest
-                  end
+            val outsideRoot =
+              case Geom3dSpatial.octreeBounds otherOctree of
+                NONE => true
+              | SOME b =>
+                  #x cReal < #minX b orelse #x cReal > #maxX b orelse
+                  #y cReal < #minY b orelse #y cReal > #maxY b orelse
+                  #z cReal < #minZ b orelse #z cReal > #maxZ b
           in
-            case findCoplanar candCoplanar of
-              SOME c => c
-            | NONE =>
-                let
-                  val nOther = Vector.length otherTris
-                  val triBounds = Array.tabulate (nOther, fn ti =>
-                    let
-                      val (b0, b1, b2) = Vector.sub (otherTris, ti)
-                      val f0 = fptOf (vt, b0) val f1 = fptOf (vt, b1) val f2 = fptOf (vt, b2)
-                    in {
-                      minX = Real.min (#x f0, Real.min (#x f1, #x f2)),
-                      minY = Real.min (#y f0, Real.min (#y f1, #y f2)),
-                      minZ = Real.min (#z f0, Real.min (#z f1, #z f2)),
-                      maxX = Real.max (#x f0, Real.max (#x f1, #x f2)),
-                      maxY = Real.max (#y f0, Real.max (#y f1, #y f2)),
-                      maxZ = Real.max (#z f0, Real.max (#z f1, #z f2))
-                    } end)
-
-                  fun tryDir (d : rpt) : int option =
-                    let
-                      val dReal : Geom3d.vec3 = {
-                        dx = Rational.toReal (#1 d),
-                        dy = Rational.toReal (#2 d),
-                        dz = Rational.toReal (#3 d)
-                      }
-                      fun scan (ti, hits) =
-                        if ti >= nOther then SOME hits
-                        else if not (rayHitsBox (cReal, dReal, Array.sub (triBounds, ti))) then
-                          scan (ti + 1, hits)
-                        else
-                          let
-                            val (b0, b1, b2) = Vector.sub (otherTris, ti)
-                            val va = rsub3 (rptOf (vt, b0), centroid)
-                            val vb = rsub3 (rptOf (vt, b1), centroid)
-                            val vc = rsub3 (rptOf (vt, b2), centroid)
-                            val u = Rational.sign (rdot3 (d, rcross3 (vb, vc)))
-                            val v = Rational.sign (rdot3 (d, rcross3 (vc, va)))
-                            val w = Rational.sign (rdot3 (d, rcross3 (va, vb)))
+            if outsideRoot then ClassOut
+            else
+              let
+                val nA = rcross3 (rsub3 (p1, p0), rsub3 (p2, p0))
+                (* Check if centroid lies on any triangle of otherTris (scale-aware coplanar fallback) *)
+                val cMax = Real.max (Real.abs (#x cReal), Real.max (Real.abs (#y cReal), Real.abs (#z cReal)))
+                val nearEps0 = Real.max (1.0e~9 * otherDiag, 64.0 * 2.220446049250313e~16 * cMax)
+                val nearEps = if Real.isFinite nearEps0 andalso nearEps0 > 0.0 then nearEps0 else 1.0e~300
+                val nearBox = {
+                  minX = #x cReal - nearEps, minY = #y cReal - nearEps, minZ = #z cReal - nearEps,
+                  maxX = #x cReal + nearEps, maxY = #y cReal + nearEps, maxZ = #z cReal + nearEps
+                }
+                val candCoplanar = MeshBvh.queryBox (otherBvh, nearBox)
+                fun findCoplanar [] = NONE
+                  | findCoplanar (ti :: rest) =
+                      let
+                        val (b0, b1, b2) = Vector.sub (otherTris, ti)
+                        val qb0 = rptOf (vt, b0) val qb1 = rptOf (vt, b1) val qb2 = rptOf (vt, b2)
+                      in
+                        if pointOnTri3dExact (centroid, qb0, qb1, qb2) then
+                          let val nB = rcross3 (rsub3 (qb1, qb0), rsub3 (qb2, qb0))
                           in
-                            if (u > 0 andalso v > 0 andalso w > 0) orelse
-                               (u < 0 andalso v < 0 andalso w < 0) then
-                              let
-                                val n = rcross3 (rsub3 (vb, va), rsub3 (vc, va))
-                                val num = Rational.sign (rdot3 (va, n))
-                                val den = Rational.sign (rdot3 (d, n))
-                              in
-                                if den = 0 then NONE
-                                else if num * den > 0 then scan (ti + 1, hits + 1)
-                                else scan (ti + 1, hits)
-                              end
-                            else if (u >= 0 andalso v >= 0 andalso w >= 0) orelse
-                                    (u <= 0 andalso v <= 0 andalso w <= 0) then
-                              (* Ray hits an edge or vertex of triangle: try another direction *)
-                              NONE
-                            else scan (ti + 1, hits)
+                            if Rational.sign (rdot3 (nA, nB)) >= 0 then SOME ClassSame
+                            else SOME ClassOpp
                           end
-                    in
-                      scan (0, 0)
-                    end
+                        else findCoplanar rest
+                      end
+              in
+                case findCoplanar candCoplanar of
+                  SOME c => c
+                | NONE =>
+                    let
+                      fun tryDir (d : rpt) : int option =
+                        let
+                          val dReal : Geom3d.vec3 = Geom3d.normalize3 {
+                            dx = Rational.toReal (#1 d),
+                            dy = Rational.toReal (#2 d),
+                            dz = Rational.toReal (#3 d)
+                          }
+                          val cands = Geom3dSpatial.octreeQueryRay (otherOctree, cReal, dReal, Real.posInf)
+                          fun scan ([], hits) = SOME hits
+                            | scan (ti :: rest, hits) =
+                                let
+                                  val (b0, b1, b2) = Vector.sub (otherTris, ti)
+                                  val va = rsub3 (rptOf (vt, b0), centroid)
+                                  val vb = rsub3 (rptOf (vt, b1), centroid)
+                                  val vc = rsub3 (rptOf (vt, b2), centroid)
+                                  val u = Rational.sign (rdot3 (d, rcross3 (vb, vc)))
+                                  val v = Rational.sign (rdot3 (d, rcross3 (vc, va)))
+                                  val w = Rational.sign (rdot3 (d, rcross3 (va, vb)))
+                                in
+                                  if (u > 0 andalso v > 0 andalso w > 0) orelse
+                                     (u < 0 andalso v < 0 andalso w < 0) then
+                                    let
+                                      val n = rcross3 (rsub3 (vb, va), rsub3 (vc, va))
+                                      val num = Rational.sign (rdot3 (va, n))
+                                      val den = Rational.sign (rdot3 (d, n))
+                                    in
+                                      if den = 0 then NONE
+                                      else if num * den > 0 then scan (rest, hits + 1)
+                                      else scan (rest, hits)
+                                    end
+                                  else if (u >= 0 andalso v >= 0 andalso w >= 0) orelse
+                                          (u <= 0 andalso v <= 0 andalso w <= 0) then
+                                    (* Ray hits an edge or vertex of triangle: try another direction *)
+                                    NONE
+                                  else scan (rest, hits)
+                                end
+                        in
+                          scan (cands, 0)
+                        end
 
-                  fun tryDirs [] =
-                        if MeshBvh.pointInMesh (otherBvh, cReal) then ClassIn else ClassOut
-                    | tryDirs (d :: rest) =
-                        case tryDir d of
-                          SOME hits => if hits mod 2 = 1 then ClassIn else ClassOut
-                        | NONE => tryDirs rest
-                in
-                  tryDirs rayDirs
-                end
+                      fun tryDirs [] =
+                            if MeshBvh.pointInMesh (otherBvh, cReal) then ClassIn else ClassOut
+                        | tryDirs (d :: rest) =
+                            case tryDir d of
+                              SOME hits => if hits mod 2 = 1 then ClassIn else ClassOut
+                            | NONE => tryDirs rest
+                    in
+                      tryDirs rayDirs
+                    end
+              end
           end
     end
 
@@ -1935,8 +2099,8 @@ struct
       if nA = 0 orelse nB = 0 then (vt, trisA, trisB, [])
       else
         let
-          val bvhA = buildBvhFromVtabTris (vt, trisA)
-          val bvhB = buildBvhFromVtabTris (vt, trisB)
+          val bvhA = buildBvhFromVtabTris (limits, vt, trisA)
+          val bvhB = buildBvhFromVtabTris (limits, vt, trisB)
           val pairs = MeshBvh.intersectBvh {bvhA = bvhA, bvhB = bvhB, bToA = Geom3d.identity4}
 
           val st : corefine_state = {
@@ -1960,6 +2124,7 @@ struct
                 val subTris = retriangulateTriangle (vt, #edgeSplits st, v0, v1, v2, !(#pts c), !(#segs c))
               in
                 List.app (fn t => DynArray.push (outA, t)) subTris;
+                MeshLimits.checkTriangles (limits, DynArray.length outA);
                 retriA (i + 1)
               end
           val () = retriA 0
@@ -1974,10 +2139,11 @@ struct
                 val subTris = retriangulateTriangle (vt, #edgeSplits st, v0, v1, v2, !(#pts c), !(#segs c))
               in
                 List.app (fn t => DynArray.push (outB, t)) subTris;
+                MeshLimits.checkTriangles (limits, DynArray.length outB);
                 retriB (i + 1)
               end
           val () = retriB 0
-          val _ = limits
+          val () = MeshLimits.checkVertices (limits, DynArray.length (#rpts vt))
         in
           (vt, DynArray.toVector outA, DynArray.toVector outB, !(#interSegs st))
         end
@@ -2010,7 +2176,8 @@ struct
       loop 0
     end
 
-  fun classifyPatches (vt : vtab,
+  fun classifyPatches (limits : MeshLimits.limits,
+                       vt : vtab,
                        tris : (int * int * int) vector,
                        otherTris : (int * int * int) vector,
                        otherBvh : MeshBvh.t,
@@ -2023,6 +2190,8 @@ struct
       if n = 0 then classes
       else
         let
+          val (otherOctree, otherDiag) = buildTriOctree (limits, vt, otherTris)
+
           (* Build undirected edge -> incident triangle list *)
           val edgeToTris : int list ref IntPairTable.table = IntPairTable.new (Int.max (16, 3 * n))
           fun addInc (u, v, tid) =
@@ -2055,7 +2224,7 @@ struct
             else if Array.sub (isCoplanarExact, i) then
               (Array.update (visited, i, true);
                Array.update (classes, i,
-                 classifyTriangleExact (vt, Vector.sub (tris, i), otherTris, otherBvh, otherTriMap));
+                 classifyTriangleExact (vt, Vector.sub (tris, i), otherTris, otherBvh, otherOctree, otherDiag, otherTriMap));
                flood (i + 1))
             else
               let
@@ -2098,7 +2267,7 @@ struct
                       #1 (List.foldl (fn (t, (bt, ba)) =>
                         let val ar = triAreaApprox t
                         in if ar > ba then (t, ar) else (bt, ba) end) (t0, triAreaApprox t0) rest)
-                val cls = classifyTriangleExact (vt, Vector.sub (tris, rep), otherTris, otherBvh, otherTriMap)
+                val cls = classifyTriangleExact (vt, Vector.sub (tris, rep), otherTris, otherBvh, otherOctree, otherDiag, otherTriMap)
               in
                 List.app (fn tid => Array.update (classes, tid, cls)) (!patch);
                 flood (i + 1)
@@ -2130,15 +2299,15 @@ struct
          | Xor => buildMeshFromVtabTris (vt, trisA))
       else
         let
-          val bvhA = buildBvhFromVtabTris (vt, trisA)
-          val bvhB = buildBvhFromVtabTris (vt, trisB)
+          val bvhA = buildBvhFromVtabTris (limits, vt, trisA)
+          val bvhB = buildBvhFromVtabTris (limits, vt, trisB)
           val edgesA = buildEdgeSet trisA
           val edgesB = buildEdgeSet trisB
           val mapA = buildTriTripleMap trisA
           val mapB = buildTriTripleMap trisB
 
-          val clsA = classifyPatches (vt, trisA, trisB, bvhB, edgesB, mapB)
-          val clsB = classifyPatches (vt, trisB, trisA, bvhA, edgesA, mapA)
+          val clsA = classifyPatches (limits, vt, trisA, trisB, bvhB, edgesB, mapB)
+          val clsB = classifyPatches (limits, vt, trisB, trisA, bvhA, edgesA, mapA)
 
           val out = DynArray.new (nA + nB, (0, 0, 0))
           fun flip (u, v, w) = (u, w, v)
@@ -2221,7 +2390,9 @@ struct
             | Geom3d.EmptyBox3 => {minX = ~1.0, minY = ~1.0, minZ = ~1.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}
           val span = Real.max (#maxX ub - #minX ub,
                      Real.max (#maxY ub - #minY ub, #maxZ ub - #minZ ub))
-          val pad = Real.max (1.0e~3, 2.0 * span / Real.fromInt (resolution - 1))
+          val pad = if span > 0.0 andalso Real.isFinite span then
+                      2.0 * span / Real.fromInt (resolution - 1)
+                    else 1.0e~3
           val box = Geom3d.padBox3 pad ub
           val bvhA = MeshBvh.buildWithLimits limits MeshBvh.defaultMode a
           val bvhB = MeshBvh.buildWithLimits limits MeshBvh.defaultMode b
@@ -2295,34 +2466,55 @@ struct
     } end
 
   fun evaluate {mode, limits} expr =
-    case expr of
-      CsgMesh m =>
-        (MeshLimits.checkTriangles (limits, Mesh.triangleCount m); m)
-    | CsgTransform (xform, sub) =>
-        Mesh.transform (xform, evaluate {mode = mode, limits = limits} sub)
-    | CsgOp (_, []) => Mesh.empty
-    | CsgOp (_, [e]) => evaluate {mode = mode, limits = limits} e
-    | CsgOp (opKind, e0 :: es) =>
-        let val init = evaluate {mode = mode, limits = limits} e0
+    let
+      val () = MeshLimits.validate limits
+      fun evalAt (depth : int, e : csg_expr) : Mesh.t =
+        let
+          val () = MeshLimits.checkSceneDepth (limits, depth)
         in
-          List.foldl (fn (e, acc) =>
-            boolean {operation = opKind, mode = mode, limits = limits}
-              (acc, evaluate {mode = mode, limits = limits} e)) init es
+          case e of
+            CsgMesh m =>
+              (MeshLimits.checkTriangles (limits, Mesh.triangleCount m); m)
+          | CsgTransform (xform, sub) =>
+              Mesh.transform (xform, evalAt (depth + 1, sub))
+          | CsgOp (_, []) => Mesh.empty
+          | CsgOp (_, [sub]) => evalAt (depth + 1, sub)
+          | CsgOp (opKind, e0 :: es) =>
+              let val init = evalAt (depth + 1, e0)
+              in
+                List.foldl (fn (child, acc) =>
+                  boolean {operation = opKind, mode = mode, limits = limits}
+                    (acc, evalAt (depth + 1, child))) init es
+              end
         end
+    in
+      evalAt (0, expr)
+    end
 
   (* ---- Watertight plane slicing and clipping ---- *)
 
   fun validatePlane ({normal, d} : Geom3d.plane3) : Geom3d.plane3 * rpt * Rational.t =
     let
-      val len = Geom3d.norm3 normal
+      val nx = #dx normal val ny = #dy normal val nz = #dz normal
+      val m = Real.max (Real.abs nx, Real.max (Real.abs ny, Real.abs nz))
     in
-      if not (Real.isFinite len) orelse not (Real.isFinite d) orelse len <= 1.0e~15 then
+      if not (Real.isFinite nx andalso Real.isFinite ny andalso Real.isFinite nz
+              andalso Real.isFinite d)
+         orelse not (Real.isFinite m) orelse m <= 0.0 then
         MeshError.fail (MeshError.Degenerate, "CSG_INVALID_PLANE",
           "plane normal must be finite and non-zero, and d must be finite")
       else
         let
-          val n = Geom3d.normalize3 normal
-          val dNorm = d / len
+          val sx = nx / m val sy = ny / m val sz = nz / m
+          val sLen = Math.sqrt (sx * sx + sy * sy + sz * sz)
+          val n = {dx = sx / sLen, dy = sy / sLen, dz = sz / sLen}
+          val dNorm = (d / m) / sLen
+          val () =
+            if Real.isFinite (#dx n) andalso Real.isFinite (#dy n)
+               andalso Real.isFinite (#dz n) andalso Real.isFinite dNorm then ()
+            else
+              MeshError.fail (MeshError.Degenerate, "CSG_INVALID_PLANE",
+                "plane normalization produced non-finite coefficients")
           val rn = fromRealPt {x = #dx n, y = #dy n, z = #dz n}
           val rd =
             case Rational.fromRealExact dNorm of
@@ -2553,7 +2745,7 @@ struct
                   let val d = Geom3d.diff3 (fptOf (vt, vid), origin)
                   in Geom2d.pt (Geom3d.dot3 (d, uAxis), Geom3d.dot3 (d, vAxis)) end
 
-                (* Extract closed loops of vertex IDs *)
+                (* Extract simple closed loops of vertex IDs, splitting figure-8 pinch vertices *)
                 val loops = ref ([] : int list list)
                 fun popNext u =
                   case IntTable.find (bndNext, u) of
@@ -2562,6 +2754,8 @@ struct
                       case !r of
                         [] => NONE
                       | v :: rest => (r := rest; SOME v)
+                fun emitLoop vs =
+                  if List.length vs >= 3 then loops := vs :: !loops else ()
                 fun traceLoops i =
                   if i >= DynArray.length bndStarts then ()
                   else
@@ -2573,15 +2767,37 @@ struct
                             NONE => ()
                           | SOME nxt =>
                               let
-                                fun walk (cur, acc) =
-                                  if cur = stV then List.rev acc
+                                val onPath : unit IntTable.table = IntTable.new 32
+                                val () = IntTable.insert (onPath, stV, ())
+                                fun splitAtPinch (target, path) =
+                                  let
+                                    fun go ([], subAcc) = (subAcc, [])
+                                      | go (x :: xs, subAcc) =
+                                          if x = target then (x :: subAcc, x :: xs)
+                                          else (ignore (IntTable.remove (onPath, x));
+                                                go (xs, x :: subAcc))
+                                  in
+                                    go (path, [])
+                                  end
+                                fun walk (cur, path) =
+                                  if cur = stV then
+                                    emitLoop (List.rev path)
+                                  else if IntTable.member (onPath, cur) then
+                                    let
+                                      val (subLoop, prefixFromCur) = splitAtPinch (cur, path)
+                                    in
+                                      emitLoop subLoop;
+                                      case popNext cur of
+                                        NONE => emitLoop (List.rev prefixFromCur)
+                                      | SOME nx => walk (nx, prefixFromCur)
+                                    end
                                   else
-                                    case popNext cur of
-                                      NONE => List.rev (cur :: acc)
-                                    | SOME nx => walk (nx, cur :: acc)
-                                val loopVs = walk (nxt, [stV])
+                                    (IntTable.insert (onPath, cur, ());
+                                     case popNext cur of
+                                       NONE => emitLoop (List.rev (cur :: path))
+                                     | SOME nx => walk (nx, cur :: path))
                               in
-                                if List.length loopVs >= 3 then loops := loopVs :: !loops else ();
+                                walk (nxt, [stV]);
                                 drain ()
                               end
                       in drain () end;
@@ -2676,12 +2892,17 @@ struct
                         if List.null sp then [(tA, tB, tC)]
                         else
                           let
-                            fun chain (curU, []) =
-                                  (case edgeIdx of
-                                     0 => [(curU, v, opp)]
-                                   | 1 => [(opp, curU, v)]
-                                   | _ => [(v, opp, curU)])
-                              | chain (curU, w :: ws) =
+                            fun chain (curU, [], acc) =
+                                  let
+                                    val lastTri =
+                                      case edgeIdx of
+                                        0 => (curU, v, opp)
+                                      | 1 => (opp, curU, v)
+                                      | _ => (v, opp, curU)
+                                  in
+                                    List.rev (lastTri :: acc)
+                                  end
+                              | chain (curU, w :: ws, acc) =
                                   let
                                     val tri =
                                       case edgeIdx of
@@ -2689,10 +2910,10 @@ struct
                                       | 1 => (opp, curU, w)
                                       | _ => (w, opp, curU)
                                   in
-                                    tri :: chain (w, ws)
+                                    chain (w, ws, tri :: acc)
                                   end
                           in
-                            chain (u, sp)
+                            chain (u, sp, [])
                           end
                       end
                     val s0 = splitOneEdge ((a, b, c), 0)
@@ -2723,25 +2944,52 @@ struct
                       val parent = Array.array (nL, ~1)
                       val depth = Array.array (nL, 0)
 
+                      fun loopInsidePoly (innerPts : Geom2d.point vector, outerPts : Geom2d.point vector) : bool =
+                        let
+                          val outerPoly = {exterior = outerPts, holes = Vector.fromList []}
+                          val m = Vector.length innerPts
+                          fun testVerts i =
+                            if i >= m then NONE
+                            else
+                              case Geom2dMesh.pointInPolygonWithHoles (outerPoly, Vector.sub (innerPts, i)) of
+                                Geom2dMesh.Inside => SOME true
+                              | Geom2dMesh.Outside => SOME false
+                              | Geom2dMesh.Boundary => testVerts (i + 1)
+                          fun testMids i =
+                            if i >= m then false
+                            else
+                              let
+                                val p0 = Vector.sub (innerPts, i)
+                                val p1 = Vector.sub (innerPts, (i + 1) mod m)
+                                val mid = Geom2d.pt (0.5 * (#x p0 + #x p1), 0.5 * (#y p0 + #y p1))
+                              in
+                                case Geom2dMesh.pointInPolygonWithHoles (outerPoly, mid) of
+                                  Geom2dMesh.Inside => true
+                                | Geom2dMesh.Outside => false
+                                | Geom2dMesh.Boundary => testMids (i + 1)
+                              end
+                        in
+                          case testVerts 0 of
+                            SOME b => b
+                          | NONE => testMids 0
+                        end
+
                       fun classifyLoop k =
                         if k >= nL then ()
                         else
                           let
                             val idx = Vector.sub (order, k)
                             val recK = Vector.sub (loopRecs, idx)
-                            val probe = Vector.sub (#pts2d recK, 0)
                             fun findContainer j =
                               if j < 0 then (~1, 0)
                               else
                                 let
                                   val pIdx = Vector.sub (order, j)
                                   val pRec = Vector.sub (loopRecs, pIdx)
-                                  val pip = Geom2dMesh.pointInPolygonWithHoles (
-                                    {exterior = #pts2d pRec, holes = Vector.fromList []}, probe)
                                 in
-                                  case pip of
-                                    Geom2dMesh.Inside => (pIdx, Array.sub (depth, pIdx) + 1)
-                                  | _ => findContainer (j - 1)
+                                  if loopInsidePoly (#pts2d recK, #pts2d pRec) then
+                                    (pIdx, Array.sub (depth, pIdx) + 1)
+                                  else findContainer (j - 1)
                                 end
                             val (par, d) = findContainer (k - 1)
                           in
@@ -2772,14 +3020,32 @@ struct
                             ListPair.zip (Vector.foldr (op ::) [] (#pts2d extRec), #vs extRec)
                             @ List.concat (List.map (fn hr =>
                                 ListPair.zip (Vector.foldr (op ::) [] (#pts2d hr), #vs hr)) holeRecs)
+                          fun cmpPt2 ((a : Geom2d.point, _), (b : Geom2d.point, _)) : order =
+                            case Real.compare (#x a, #x b) of
+                              EQUAL => Real.compare (#y a, #y b)
+                            | ord => ord
+                          val sortedAssoc = VectorSort.sort cmpPt2 (Vector.fromList allAssoc)
+                          val nAssoc = Vector.length sortedAssoc
                           fun findVid (p : Geom2d.point) : int =
                             let
-                              fun scan [] = ~1
-                                | scan ((q, vid) :: rest) =
-                                    if Real.== (#x p, #x q) andalso Real.== (#y p, #y q) then vid
-                                    else scan rest
+                              fun bsearch (lo, hi) =
+                                if lo >= hi then ~1
+                                else
+                                  let
+                                    val mid = lo + (hi - lo) div 2
+                                    val (q, vid) = Vector.sub (sortedAssoc, mid)
+                                  in
+                                    case Real.compare (#x p, #x q) of
+                                      LESS => bsearch (lo, mid)
+                                    | GREATER => bsearch (mid + 1, hi)
+                                    | EQUAL =>
+                                        (case Real.compare (#y p, #y q) of
+                                           LESS => bsearch (lo, mid)
+                                         | GREATER => bsearch (mid + 1, hi)
+                                         | EQUAL => vid)
+                                  end
                             in
-                              scan allAssoc
+                              bsearch (0, nAssoc)
                             end
                           val ptVids = Vector.map findVid triPts
                         in

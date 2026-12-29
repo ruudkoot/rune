@@ -34,6 +34,8 @@ struct
         val raw =
           if Real.== (eff, 0.0) then
             if p = 0 then "0" else "0." ^ CharVector.tabulate (p, fn _ => #"0")
+          else if ax >= 1.0e7 orelse (ax > 0.0 andalso ax < 1.0e~4) then
+            Real.fmt (StringCvt.SCI (SOME p)) eff
           else
             Real.fmt (StringCvt.FIX (SOME p)) eff
       in

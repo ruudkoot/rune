@@ -87,7 +87,9 @@ sig
      Raises: `SparseError.Error` (`DimensionMismatch` or `InvalidDtype`). *)
   val sub : 'a t * 'a t -> 'a t
 
-  (* `scale (alpha, m)` constructs the scalar-multiplied operator `alpha * m`. *)
+  (* `scale (alpha, m)` constructs the scalar-multiplied operator `alpha * m`.
+
+     Raises: `SparseError.Error` (`NonFiniteInput`) if `alpha` is non-finite. *)
   val scale : 'a * 'a t -> 'a t
 
   (* `neg m` constructs the negated operator `-m`. *)
@@ -98,10 +100,14 @@ sig
      Raises: `SparseError.Error` (`DimensionMismatch` or `InvalidDtype`). *)
   val compose : 'a t * 'a t -> 'a t
 
-  (* `transpose m` returns the transpose operator `m^T`. *)
+  (* `transpose m` returns the transpose operator `m^T`.
+
+     Raises: `SparseError.Error` (`UnsupportedOperation`) if `m` has no adjoint. *)
   val transpose : 'a t -> 'a t
 
-  (* `adjoint m` returns the conjugate-transpose operator `m^H` (`m^T` on real operators). *)
+  (* `adjoint m` returns the conjugate-transpose operator `m^H` (`m^T` on real operators).
+
+     Raises: `SparseError.Error` (`UnsupportedOperation`) if `m` has no adjoint. *)
   val adjoint : 'a t -> 'a t
 
   (* `pow (m, k)` constructs the `k`-th power `m^k` for square `m` and `k >= 0`.
@@ -111,7 +117,7 @@ sig
 
   (* `shift (m, sigma)` constructs the shifted square operator `m - sigma * I`.
 
-     Raises: `SparseError.Error` (`NotSquare`). *)
+     Raises: `SparseError.Error` (`NotSquare`, `InvalidDtype`, or `NonFiniteInput`). *)
   val shift : 'a t * 'a -> 'a t
 
   (* `normalEq m` constructs the Hermitian normal-equations operator `m^H * m`. *)

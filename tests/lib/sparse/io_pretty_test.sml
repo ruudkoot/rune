@@ -388,11 +388,225 @@ struct
         andalso isNonEmptyPretty pTen)
     end
 
+  fun testAuditIoPrettyRegressions () =
+    let
+      (* 1. Matrix Market strict real/int parsing (trailing dot, leading dot, scientific, reject garbage) *)
+      val mtxFloats = String.concat [
+        "%%MatrixMarket matrix coordinate real general\n",
+        "2 3 5\n",
+        "1 1 1.e5\n",
+        "1 2 1.\n",
+        "1 3 .5\n",
+        "2 1 -2.E-03\n",
+        "2 2 +3.e+02\n"
+      ]
+      val (_, dMtxF) = MTX.readSource SL.default {expandSymmetry = false}
+        (ByteSource.fromBytes (Byte.stringToBytes mtxFloats))
+      val mMtxF = DS.unpackExn D.f64 dMtxF
+
+      (* Matrix Market Array Symmetric & SkewSymmetric *)
+      val mtxArrSym = String.concat [
+        "%%MatrixMarket matrix array real symmetric\n",
+        "3 3\n",
+        "1.\n2.\n3.\n4.\n5.\n6.\n"
+      ]
+      val (_, dArrSym) = MTX.readSource SL.default {expandSymmetry = true}
+        (ByteSource.fromBytes (Byte.stringToBytes mtxArrSym))
+      val mArrSym = DS.unpackExn D.f64 dArrSym
+
+      val mtxArrSkew = String.concat [
+        "%%MatrixMarket matrix array real skew-symmetric\n",
+        "3 3\n",
+        "2.\n3.\n4.\n"
+      ]
+      val (_, dArrSkew) = MTX.readSource SL.default {expandSymmetry = true}
+        (ByteSource.fromBytes (Byte.stringToBytes mtxArrSkew))
+      val mArrSkew = DS.unpackExn D.f64 dArrSkew
+
+      val badMtxToks = [
+        "%%MatrixMarket matrix coordinate real general\n1 1 1\n1 1 1.5abc\n",
+        "%%MatrixMarket matrix coordinate real general\n1 1 1\n1 1 +-1.5\n",
+        "%%MatrixMarket matrix coordinate real general\n1 1 1\n1 1 ~1.5\n",
+        "%%MatrixMarket matrix coordinate real general\n1 1 1\n1 1 .\n",
+        "%%MatrixMarket matrix coordinate integer general\n1 1 1\n1 1 +-5\n",
+        "%%MatrixMarket matrix coordinate integer general\n1 1 1\n1 1 ~5\n"
+      ]
+      val mtxSkewMinInt = String.concat [
+        "%%MatrixMarket matrix coordinate integer skew-symmetric\n",
+        "2 2 1\n",
+        "2 1 -9223372036854775808\n"
+      ]
+      val maxI64 = Int64.fromLarge (IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w63), IntInf.fromInt 1))
+      val badSkewI64 = SM.fromTriplets D.i64 {
+        rows = 2, cols = 2,
+        entries = [(0, 1, maxI64), (1, 0, maxI64)]
+      }
+
+      (* 2. Harwell-Boeing Fortran floats (1.E+05, 1.D-03, 1.-04, -2.5-02, 1., .25) & RB Ee format *)
+      val hbFortran = String.concat [
+        "Fortran floats                                                          FTN1    \n",
+        "             5             1             1             3             0\n",
+        "RRA                        3             2             6             0\n",
+        "(3I2)           (6I2)           (2E16.8E3)\n",
+        " 1 4 7\n",
+        " 1 2 3 1 2 3\n",
+        "          1.E+05          1.D-03\n",
+        "           1.-04         -2.5-02\n",
+        "              1.             .25\n"
+      ]
+      val {mat = dHbFtn, ...} = HB.readSource SL.default {expandSymmetry = false}
+        (ByteSource.fromBytes (Byte.stringToBytes hbFortran))
+      val mHbFtn = DS.unpackExn D.f64 dHbFtn
+
+      (* HB writeSink sanitizes newlines in title/key *)
+      val (skTitle, getTitle) = ByteSink.toBytes ()
+      val () = HB.writeSink {title = "Line1\nLine2\rLine3", key = "K\n1", symmetry = HB.HbUnsymmetric}
+        (skTitle, DS.pack (SM.eye D.f64 2), NONE)
+      val {header = hdrTitle, mat = dTitle, ...} =
+        HB.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (getTitle ()))
+
+      val hbBadCases = [
+        (* Trailing garbage in float *)
+        String.concat [
+          "BadFlt                                                                  B1      \n",
+          "             4             1             1             1             0\n",
+          "RUA                        2             2             1             0\n",
+          "(3I2)           (1I2)           (1E10.2)\n",
+          " 1 2 2\n", " 1\n", "  1.5abc  \n"
+        ],
+        (* Double exponent sign *)
+        String.concat [
+          "BadExp                                                                  B2      \n",
+          "             4             1             1             1             0\n",
+          "RUA                        2             2             1             0\n",
+          "(3I2)           (1I2)           (1E16.2)\n",
+          " 1 2 2\n", " 1\n", "   1.23e-04-05  \n"
+        ],
+        (* Real Hermitian invalid *)
+        String.concat [
+          "BadRha                                                                  B3      \n",
+          "             4             1             1             1             0\n",
+          "RHA                        2             2             1             0\n",
+          "(3I2)           (1I2)           (1E10.2)\n",
+          " 1 2 2\n", " 1\n", "   1.0e+00\n"
+        ],
+        (* Upper triangle in RSA invalid *)
+        String.concat [
+          "BadUpper                                                                B4      \n",
+          "             4             1             1             1             0\n",
+          "RSA                        2             2             1             0\n",
+          "(3I2)           (1I2)           (1E10.2)\n",
+          " 1 1 2\n", " 1\n", "   1.0e+00\n"
+        ],
+        (* Mismatched VALFMT: I for RUA *)
+        String.concat [
+          "BadValFmt                                                               B5      \n",
+          "             4             1             1             1             0\n",
+          "RUA                        2             2             1             0\n",
+          "(3I2)           (1I2)           (1I10)\n",
+          " 1 2 2\n", " 1\n", "         1\n"
+        ]
+      ]
+
+      val hbSkewMinInt = String.concat [
+        "SkewMinI64                                                              B6      \n",
+        "             4             1             1             1             0\n",
+        "IZA                        2             2             1             0\n",
+        "(3I2)           (1I2)           (1I20)\n",
+        " 1 2 2\n", " 2\n", "-9223372036854775808\n"
+      ]
+
+      (* 3. SparsePretty edge cases: empty, 1x1, extreme width/edgeItems *)
+      val bigInt = case Int.maxInt of SOME m => m | NONE => 1073741823
+      val spyEmpty = SP.spyString {width = 10, height = 5} (SM.empty D.f64 (0, 5))
+      val spy1x1 = SP.spyString {width = bigInt, height = bigInt}
+        (SM.fromTriplets D.f64 {rows = 1, cols = 1, entries = [(0, 0, 1.0)]})
+      val mBigCsr = SM.fromTriplets D.f64 {
+        rows = 5, cols = 5,
+        entries = [(0, 0, 1.0), (1, 1, 2.0), (2, 2, 3.0), (3, 3, 4.0), (4, 4, 5.0)]
+      }
+      val fastTruncOpts : SP.print_options = {
+        precision = 2, threshold = 2, edgeItems = 2, lineWidth = 80,
+        spyWidth = 10, spyHeight = 5, showShape = true, showFormat = true,
+        showDtype = true, unicode = false
+      }
+      val hugeEdgeOpts : SP.print_options = {
+        precision = 2, threshold = 2, edgeItems = bigInt, lineWidth = 80,
+        spyWidth = 10, spyHeight = 5, showShape = true, showFormat = true,
+        showDtype = true, unicode = false
+      }
+      val sFastTrunc = SP.toStringWith fastTruncOpts mBigCsr
+      val sHugeEdge = SP.toStringWith hugeEdgeOpts mBigCsr
+    in
+      check ("MTX parses 1.e5, 1., .5, -2.E-03, +3.e+02 accurately",
+        approx (1.0e~9, SM.sub (mMtxF, 0, 0), 100000.0)
+        andalso approx (1.0e~12, SM.sub (mMtxF, 0, 1), 1.0)
+        andalso approx (1.0e~12, SM.sub (mMtxF, 0, 2), 0.5)
+        andalso approx (1.0e~12, SM.sub (mMtxF, 1, 0), ~0.002)
+        andalso approx (1.0e~12, SM.sub (mMtxF, 1, 1), 300.0));
+      check ("MTX array symmetric & skew-symmetric column-major lower triangle",
+        approx (1.0e~12, SM.sub (mArrSym, 0, 2), 3.0)
+        andalso approx (1.0e~12, SM.sub (mArrSym, 2, 1), 5.0)
+        andalso approx (1.0e~12, SM.sub (mArrSym, 1, 2), 5.0)
+        andalso approx (1.0e~12, SM.sub (mArrSkew, 1, 0), 2.0)
+        andalso approx (1.0e~12, SM.sub (mArrSkew, 0, 1), ~2.0)
+        andalso approx (1.0e~12, SM.sub (mArrSkew, 0, 2), ~3.0)
+        andalso approx (1.0e~12, SM.sub (mArrSkew, 1, 2), ~4.0));
+      List.app (fn txt =>
+        expectSparseErr ("MTX rejects malformed scalar token", E.InvalidFormat,
+          fn () => MTX.readSource SL.default {expandSymmetry = false}
+            (ByteSource.fromBytes (Byte.stringToBytes txt)))) badMtxToks;
+      expectSparseErr ("MTX skew-symmetric Int64.minInt negation raises LimitExceeded", E.LimitExceeded,
+        fn () => MTX.readSource SL.default {expandSymmetry = true}
+          (ByteSource.fromBytes (Byte.stringToBytes mtxSkewMinInt)));
+      expectSparseErr ("MTX writeSink skew-symmetric Int64.maxInt+maxInt raises NotSymmetric", E.NotSymmetric,
+        fn () =>
+          let val (sk, _) = ByteSink.toBytes ()
+          in MTX.writeSink {symmetry = MTX.SkewSymmetric, comments = []} (sk, DS.pack badSkewI64) end);
+
+      check ("HB parses Fortran 1.E+05, 1.D-03, 1.-04, -2.5-02, 1., .25 & (2E16.8E3)",
+        approx (1.0e~9, SM.sub (mHbFtn, 0, 0), 100000.0)
+        andalso approx (1.0e~12, SM.sub (mHbFtn, 1, 0), 0.001)
+        andalso approx (1.0e~12, SM.sub (mHbFtn, 2, 0), 0.0001)
+        andalso approx (1.0e~12, SM.sub (mHbFtn, 0, 1), ~0.025)
+        andalso approx (1.0e~12, SM.sub (mHbFtn, 1, 1), 1.0)
+        andalso approx (1.0e~12, SM.sub (mHbFtn, 2, 1), 0.25));
+      check ("HB writeSink sanitizes newlines in title/key",
+        #rows hdrTitle = 2 andalso #cols hdrTitle = 2
+        andalso tensorCloseF64 1.0e~12 (SM.toTensor (SM.eye D.f64 2), SM.toTensor (DS.unpackExn D.f64 dTitle)));
+      List.app (fn txt =>
+        expectSparseErr ("HB rejects malformed input", E.InvalidFormat,
+          fn () => HB.readSource SL.default {expandSymmetry = true}
+            (ByteSource.fromBytes (Byte.stringToBytes txt)))) hbBadCases;
+      expectSparseErr ("HB skew-symmetric Int64.minInt negation raises LimitExceeded", E.LimitExceeded,
+        fn () => HB.readSource SL.default {expandSymmetry = true}
+          (ByteSource.fromBytes (Byte.stringToBytes hbSkewMinInt)));
+      expectSparseErr ("HB writeSink integer RHS out-of-range IntInf raises LimitExceeded", E.LimitExceeded,
+        fn () =>
+          let
+            val (sk, _) = ByteSink.toBytes ()
+            val mI = SM.eye D.i64 2
+            val badRhs = T.fromList D.intInf ([2], [IntInf.<< (IntInf.fromInt 1, 0w70), IntInf.fromInt 0])
+          in
+            HB.writeSink {title = "T", key = "K", symmetry = HB.HbUnsymmetric}
+              (sk, DS.pack mI, SOME (DT.pack badRhs))
+          end);
+
+      check ("SparsePretty empty/1x1/extreme-width/fast-CSR-truncation",
+        String.isSubstring "(empty)" spyEmpty
+        andalso String.isSubstring "#" spy1x1
+        andalso String.isSubstring "(0, 0): 1.00" sFastTrunc
+        andalso String.isSubstring "..." sFastTrunc
+        andalso String.isSubstring "(4, 4): 5.00" sFastTrunc
+        andalso not (String.isSubstring "..." sHugeEdge))
+    end
+
   val tests =
     Test.describe "sparse/io_pretty"
       [Test.it "sparse-mtx" testSparseMtx,
        Test.it "sparse-hb" testSparseHb,
-       Test.it "sparse-pretty-and-repl" testSparsePrettyAndRepl]
+       Test.it "sparse-pretty-and-repl" testSparsePrettyAndRepl,
+       Test.it "audit-io-pretty-regressions" testAuditIoPrettyRegressions]
 end
 
 structure SparseIoPrettyTestsMain =

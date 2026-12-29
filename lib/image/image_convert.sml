@@ -486,11 +486,11 @@ struct
             let val (x, y, z) = ImageSpaces.labToXyzD50 (l, a, bv) in (x, y, z, 0.0) end)
       | (Image.CieXyzD65, Image.CieXyzD50) =>
           (fn (x, y, z, _) =>
-            let val (x50, y50, z50) = ImageSpaces.mat3MulVec (ImageSpaces.mXyzD65ToD50, (x, y, z))
+            let val (x50, y50, z50) = ImageSpaces.mat3MulVec (ImageSpaces.mXyzD65ToD50, (finiteOr0 x, finiteOr0 y, finiteOr0 z))
             in (x50, y50, z50, 0.0) end)
       | (Image.CieXyzD50, Image.CieXyzD65) =>
           (fn (x, y, z, _) =>
-            let val (x65, y65, z65) = ImageSpaces.mat3MulVec (ImageSpaces.mXyzD50ToD65, (x, y, z))
+            let val (x65, y65, z65) = ImageSpaces.mat3MulVec (ImageSpaces.mXyzD50ToD65, (finiteOr0 x, finiteOr0 y, finiteOr0 z))
             in (x65, y65, z65, 0.0) end)
       | _ =>
           let
@@ -524,6 +524,8 @@ struct
       val {bytes = src, offset = srcOff, pitch = srcPitch} = Image.rawBytes img
       val sameCs = sameColorSpace (srcCs, dstCs)
       val plainAlpha = noAlphaMath (srcLay, srcAlpha, dstAlpha)
+
+      val forceOpaqueAlpha = (srcAlpha = Image.Opaque orelse dstAlpha = Image.Opaque)
 
       fun finish (dLay, dCs, dAlpha, dArr) =
         SOME (Image.fromBytes {
@@ -602,7 +604,7 @@ struct
                           Word8Array.update (dst, dp + 1, Word8Vector.sub (src, sp + 1));
                           Word8Array.update (dst, dp + 2, Word8Vector.sub (src, sp));
                           Word8Array.update (dst, dp + 3,
-                            if srcAlpha = Image.Opaque then 0w255 else Word8Vector.sub (src, sp + 3));
+                            if forceOpaqueAlpha then 0w255 else Word8Vector.sub (src, sp + 3));
                           loopX (x + 1)
                         end
                   in loopX 0; loopY (y + 1) end
@@ -627,7 +629,7 @@ struct
                           Word8Array.update (dst, dp + 1, Word8Vector.sub (src, sp + 1));
                           Word8Array.update (dst, dp + 2, Word8Vector.sub (src, sp));
                           Word8Array.update (dst, dp + 3,
-                            if srcAlpha = Image.Opaque then 0w255 else Word8Vector.sub (src, sp + 3));
+                            if forceOpaqueAlpha then 0w255 else Word8Vector.sub (src, sp + 3));
                           loopX (x + 1)
                         end
                   in loopX 0; loopY (y + 1) end
@@ -739,7 +741,7 @@ struct
                           Word8Array.update (dst, dp, r);
                           Word8Array.update (dst, dp + 1, g);
                           Word8Array.update (dst, dp + 2, b);
-                          Word8Array.update (dst, dp + 3, if srcAlpha = Image.Opaque then 0w255 else a);
+                          Word8Array.update (dst, dp + 3, if forceOpaqueAlpha then 0w255 else a);
                           loopX (x + 1)
                         end
                   in loopX 0; loopY (y + 1) end
@@ -823,17 +825,17 @@ struct
               case (srcLay, dstLay) of
                 (Image.Gray8, Image.Gray16) => scale8To16 1
               | (Image.GrayAlpha8, Image.GrayAlpha16) =>
-                  if srcAlpha = Image.Opaque then NONE else scale8To16 2
+                  if forceOpaqueAlpha then NONE else scale8To16 2
               | (Image.Rgb8, Image.Rgb16) => scale8To16 3
               | (Image.Rgba8, Image.Rgba16) =>
-                  if srcAlpha = Image.Opaque then NONE else scale8To16 4
+                  if forceOpaqueAlpha then NONE else scale8To16 4
               | (Image.Cmyk8, Image.Cmyk16) => scale8To16 4
               | (Image.Gray16, Image.Gray8) => scale16To8 1
               | (Image.GrayAlpha16, Image.GrayAlpha8) =>
-                  if srcAlpha = Image.Opaque then NONE else scale16To8 2
+                  if forceOpaqueAlpha then NONE else scale16To8 2
               | (Image.Rgb16, Image.Rgb8) => scale16To8 3
               | (Image.Rgba16, Image.Rgba8) =>
-                  if srcAlpha = Image.Opaque then NONE else scale16To8 4
+                  if forceOpaqueAlpha then NONE else scale16To8 4
               | (Image.Cmyk16, Image.Cmyk8) => scale16To8 4
               | _ => NONE
             end
@@ -860,7 +862,7 @@ struct
                           Word8Array.update (dst, dp + 2, Vector.sub (lut, ImagePack.u8Vec (src, sp + 2)));
                           (if hasA then
                              Word8Array.update (dst, dp + 3,
-                               if srcAlpha = Image.Opaque then 0w255 else Word8Vector.sub (src, sp + 3))
+                               if forceOpaqueAlpha then 0w255 else Word8Vector.sub (src, sp + 3))
                            else ());
                           loopX (x + 1)
                         end
@@ -1041,7 +1043,7 @@ struct
                               Word8Array.update (dst, dp + 1, ImageSpaces.linearToSrgb8Fast (ImagePack.readF32LeVec (src, sp + 4)));
                               Word8Array.update (dst, dp + 2, ImageSpaces.linearToSrgb8Fast (ImagePack.readF32LeVec (src, sp + 8)));
                               Word8Array.update (dst, dp + 3,
-                                if srcAlpha = Image.Opaque then 0w255
+                                if forceOpaqueAlpha then 0w255
                                 else ImagePack.f64ToU8 (ImagePack.readF32LeVec (src, sp + 12)));
                               loopX (x + 1)
                             end
@@ -1145,6 +1147,19 @@ struct
                             intent, dither}) (img : Image.t) : Image.t =
     let
       val () = validateTarget {layout = dstLay, colorSpace = dstCs, alpha = dstAlpha}
+      val () =
+        let
+          val w = Image.width img
+          val h = Image.height img
+          val dstBpp = Image.bytesPerPixel dstLay
+        in
+          case ImagePack.safeRowBytes (w, h, dstBpp) of
+            NONE => fail (Image.InvalidDimensions, "convertWith: target row byte width overflows")
+          | SOME rb =>
+              (case ImagePack.safeCompactBytes (h, rb) of
+                 NONE => fail (Image.InvalidDimensions, "convertWith: target image byte size overflows")
+               | SOME _ => ())
+        end
       val srcLay = Image.layout img
       val srcCs = Image.colorSpace img
       val srcAlpha = Image.alphaMode img
@@ -1239,9 +1254,11 @@ struct
                              case dstAlpha of
                                Image.Unassociated => (d0, d1, d2, alphaVal)
                              | Image.Premultiplied =>
-                                 (d0 * alphaVal, d1 * alphaVal, d2 * alphaVal, alphaVal)
+                                 if alphaVal <= 1e~12 then (0.0, 0.0, 0.0, 0.0)
+                                 else (d0 * alphaVal, d1 * alphaVal, d2 * alphaVal, alphaVal)
                              | Image.Opaque =>
-                                 if alphaVal >= 1.0 - 1e~12 then (d0, d1, d2, 1.0)
+                                 if alphaVal <= 1e~12 then (0.0, 0.0, 0.0, 1.0)
+                                 else if alphaVal >= 1.0 - 1e~12 then (d0, d1, d2, 1.0)
                                  else (d0 * alphaVal, d1 * alphaVal, d2 * alphaVal, 1.0)
                          end
                      end
@@ -1549,11 +1566,12 @@ struct
       val (c1Img, c2Img, chans) =
         if directComparable then
           let
+            val bothOpaque = (a1 = Image.Opaque andalso a2 = Image.Opaque)
             val n =
               if isGrayLayout l1 andalso isGrayLayout l2 then
-                if Image.hasAlpha l1 orelse Image.hasAlpha l2 then 2 else 1
+                if not bothOpaque andalso (Image.hasAlpha l1 orelse Image.hasAlpha l2) then 2 else 1
               else if isCmykLayout l1 then 4
-              else if Image.hasAlpha l1 orelse Image.hasAlpha l2 then 4
+              else if not bothOpaque andalso (Image.hasAlpha l1 orelse Image.hasAlpha l2) then 4
               else 3
           in
             (img1, img2, n)
@@ -1561,7 +1579,7 @@ struct
         else
           let
             val useAlpha = a1 <> Image.Opaque orelse a2 <> Image.Opaque
-            val dstLay = if useAlpha then Image.Float64x4 else Image.Float64x4
+            val dstLay = Image.Float64x4
             val dstAlpha = if useAlpha then Image.Unassociated else Image.Opaque
             val p1 = convertWith {
               layout = dstLay, colorSpace = Image.SRgb, alpha = dstAlpha,
@@ -1612,7 +1630,8 @@ struct
       val totalSamples = Real.fromInt w * Real.fromInt h * Real.fromInt chans
       val mse = sumSq () / totalSamples
     in
-      if mse <= 0.0 then Real.posInf
+      if Real.isNan mse then mse
+      else if mse <= 0.0 then Real.posInf
       else ~10.0 * (Math.ln mse / Math.ln 10.0)
     end
 
@@ -1657,12 +1676,13 @@ struct
         in loopY (0, 0) end
       else
         let
+          val ignoreAlpha = (a1 = Image.Opaque andalso a2 = Image.Opaque)
           val (p1, p2) =
             if sameSpace andalso not (isCmykLayout l1) andalso not (isCmykLayout l2) then
               (img1, img2)
             else
               let
-                val useAlpha = a1 <> Image.Opaque orelse a2 <> Image.Opaque
+                val useAlpha = not ignoreAlpha
                 val dstLay = if useAlpha then Image.Rgba8 else Image.Rgb8
                 val dstAlpha = if useAlpha then Image.Unassociated else Image.Opaque
               in
@@ -1688,7 +1708,7 @@ struct
                       val d0 = Int.abs (Word8.toInt r1 - Word8.toInt r2)
                       val d1 = Int.abs (Word8.toInt g1 - Word8.toInt g2)
                       val d2 = Int.abs (Word8.toInt b1 - Word8.toInt b2)
-                      val d3 = Int.abs (Word8.toInt al1 - Word8.toInt al2)
+                      val d3 = if ignoreAlpha then 0 else Int.abs (Word8.toInt al1 - Word8.toInt al2)
                       val d = Int.max (Int.max (d0, d1), Int.max (d2, d3))
                     in
                       loopX (x + 1, Int.max (mxX, d))

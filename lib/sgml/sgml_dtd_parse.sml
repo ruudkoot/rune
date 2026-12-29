@@ -122,6 +122,7 @@ struct
     let
       val lims = SgmlConfig.limitsOf (#cfg env)
       val curFrames = !(#frames env)
+      val srcLen = String.size src
       val () =
         if List.exists (fn f => #name f = name) curFrames then
           dtdErr (env, SgmlPos.Entity, "ENTITY-CYCLE", "recursive parameter entity %" ^ name ^ ";")
@@ -131,9 +132,14 @@ struct
       val () = #expansions env := !(#expansions env) + 1
       val () = checkLimit (env, #maxEntityExpansions lims, !(#expansions env),
                            "MAX-ENTITY-EXPANSIONS", "parameter entity expansion count exceeded")
-      val () = #expandedBytes env := !(#expandedBytes env) + String.size src
-      val () = checkLimit (env, #maxExpandedBytes lims, !(#expandedBytes env),
-                           "MAX-EXPANDED-BYTES", "parameter entity expanded byte limit exceeded")
+      val () =
+        case #maxExpandedBytes lims of
+          SOME lim =>
+            if srcLen > lim - !(#expandedBytes env) then
+              dtdErr (env, SgmlPos.Limit, "MAX-EXPANDED-BYTES",
+                      "parameter entity expanded byte limit exceeded")
+            else #expandedBytes env := !(#expandedBytes env) + srcLen
+        | NONE => #expandedBytes env := !(#expandedBytes env) + srcLen
     in
       #frames env := {name = name, src = src, idx = 0, baseUri = baseUri} :: curFrames
     end
@@ -149,6 +155,12 @@ struct
   fun expandParameterEntity (env : parse_env, rawName : string) : unit =
     let
       val syn = #syn env
+      val feat = SgmlDecl.featuresOf (#decl env)
+      val () =
+        if #entitiesRef feat = SgmlDecl.EntRefNone then
+          dtdErr (env, SgmlPos.Entity, "ENT-REF-NONE",
+                  "entity references forbidden by ENTITIES REF NONE: %" ^ rawName ^ ";")
+        else ()
       val name = L.foldEntity (syn, rawName)
     in
       case StringMap.find (!(#parameterEntities env), name) of
@@ -160,6 +172,11 @@ struct
                pushEntityFrame (env, "%" ^ name, text, currentBaseUri env)
            | M.ExternalEntity {extId = {publicId, systemId}, ...} =>
                let
+                 val () =
+                   if #entitiesRef feat = SgmlDecl.EntRefInternal then
+                     dtdErr (env, SgmlPos.Entity, "ENT-REF-INTERNAL",
+                             "external entity references forbidden by ENTITIES REF INTERNAL: %" ^ name ^ ";")
+                   else ()
                  val req = {
                    kind = SgmlConfig.ParameterEntity,
                    name = SOME name,
@@ -290,7 +307,8 @@ struct
                     SOME (cp, j) =>
                       (#frames env := {name = name, src = src, idx = j, baseUri = baseUri} :: rest;
                        if Utf8.isScalar cp then CharBuf.pushString (buf, Utf8.encode cp)
-                       else ();
+                       else dtdErr (env, SgmlPos.Lexical, "BAD-CHARREF",
+                                    "invalid character reference code in DTD literal");
                        checkTok ();
                        loop ())
                   | NONE =>
@@ -426,9 +444,6 @@ struct
   fun readContentModel (env : parse_env, depth : int) : M.content_particle =
     let
       val syn = #syn env
-      val () =
-        if depth > 128 then dtdErr (env, SgmlPos.Limit, "MODEL-DEPTH", "content model group nesting too deep")
-        else ()
       fun applyOcc p =
         if consumeMatch (env, #opt syn) then M.OptCp p
         else if consumeMatch (env, #rep syn) then M.StarCp p
@@ -436,12 +451,17 @@ struct
           (ignore (consumeMatch (env, #plus syn)); M.PlusCp p)
         else p
 
-      fun readAtom () =
+      fun readAtom d =
+        let
+          val () =
+            if d > 128 then dtdErr (env, SgmlPos.Limit, "MODEL-DEPTH", "content model group nesting too deep")
+            else ()
+        in
         (skipDs (env, true);
          if consumeMatch (env, #grpo syn) then
            let
              val () = #capGrp env := !(#capGrp env) + 1
-             val first = readAtom ()
+             val first = readAtom (d + 1)
              fun loop (connOpt : string option, acc) =
                let
                  val () = skipDs (env, true)
@@ -471,7 +491,7 @@ struct
                        | SOME prev =>
                            if prev = thisConn then ()
                            else dtdErr (env, SgmlPos.Dtd, "MIXED-CONN", "cannot mix connectors in one content-model group")
-                     val nextItem = readAtom ()
+                     val nextItem = readAtom (d + 1)
                    in
                      loop (SOME thisConn, nextItem :: acc)
                    end
@@ -520,8 +540,9 @@ struct
            let val gi = L.foldGeneral (syn, readName env)
            in applyOcc (M.NameCp gi)
            end)
+        end
     in
-      readAtom ()
+      readAtom depth
     end
 
   fun parseElementDecl (env : parse_env) : unit =
@@ -633,9 +654,18 @@ struct
     end
 
   fun mergeAttlists (existing : M.attr_decl list, added : M.attr_decl list) : M.attr_decl list =
-    List.foldl (fn (a, acc) =>
-      if List.exists (fn b => #name b = #name a) acc then acc
-      else acc @ [a]) existing added
+    let
+      val seen0 =
+        List.foldl (fn (a : M.attr_decl, s) => StringSet.add (s, #name a)) StringSet.empty existing
+      fun loop ([], _, accRev) = existing @ List.rev accRev
+        | loop (a :: rest, seen, accRev) =
+            if StringSet.member (seen, #name a) then loop (rest, seen, accRev)
+            else loop (rest, StringSet.add (seen, #name a), a :: accRev)
+    in
+      if null added then existing
+      else if null existing then loop (added, StringSet.empty, [])
+      else loop (added, seen0, [])
+    end
 
   fun parseAttlistDecl (env : parse_env) : unit =
     let
@@ -798,13 +828,13 @@ struct
       val () = skipDs (env, true)
       val value =
         if matchHere (env, #lit syn) orelse matchHere (env, #lita syn) then
-          M.InternalEntity {kind = M.GeneralText, text = readParamLiteral (env, isParam)}
+          M.InternalEntity {kind = M.GeneralText, text = readParamLiteral (env, true)}
         else
           let
             val kw = L.canonReserved (syn, readName env)
             fun readIntKind k =
               (skipDs (env, true);
-               M.InternalEntity {kind = k, text = readParamLiteral (env, isParam)})
+               M.InternalEntity {kind = k, text = readParamLiteral (env, true)})
           in
             case kw of
               "CDATA" => readIntKind M.CDataEntity
@@ -955,7 +985,9 @@ struct
              val entName = L.foldEntity (syn, readName env)
            in loop ((delim, entName) :: acc)
            end)
-      val mappings = loop []
+      (* Pre-sort longest-first for greedy shortref matching in instance content. *)
+      val mappings =
+        ListSort.sort (fn ((a, _), (b, _)) => Int.compare (String.size b, String.size a)) (loop [])
       val () = #capMap env := !(#capMap env) + 1
     in
       #shortrefMaps env := StringMap.insert (!(#shortrefMaps env), mapName, {
@@ -982,16 +1014,27 @@ struct
         #useMaps env := StringMap.insert (!(#useMaps env), gi, mapName)) gis
     end
 
-  fun parseMarkedSectionDtd (env : parse_env, stopAtDsc : bool) : unit =
+  fun parseMarkedSectionDtd (env : parse_env, stopAtDsc : bool, msDepth : int) : unit =
     let
       val syn = #syn env
+      val maxMs = Option.getOpt (#maxElementDepth (SgmlConfig.limitsOf (#cfg env)), 256)
+      val () =
+        if msDepth >= maxMs then
+          dtdErr (env, SgmlPos.Limit, "MAX-MS-DEPTH", "marked section nesting depth exceeded in DTD")
+        else ()
+      fun isValidStatusKw k =
+        k = "INCLUDE" orelse k = "IGNORE" orelse k = "CDATA" orelse k = "RCDATA" orelse k = "TEMP"
       (* Collect status keywords (`INCLUDE`, `IGNORE`, `CDATA`, `RCDATA`, `TEMP`),
          expanding %pe; references! Precedence: IGNORE > CDATA > RCDATA > INCLUDE/TEMP. *)
       fun readStatus acc =
         (skipDs (env, false);
          if consumeMatch (env, #dso syn) then acc
          else
-           let val kw = L.canonReserved (syn, readName env)
+           let
+             val kw = L.canonReserved (syn, readName env)
+             val () =
+               if isValidStatusKw kw then ()
+               else dtdErr (env, SgmlPos.Dtd, "MS-STATUS", "invalid marked section status keyword: " ^ kw)
            in readStatus (kw :: acc)
            end)
       val kws = readStatus []
@@ -1007,10 +1050,10 @@ struct
           (ignore (bumpChar env); skipIgnored depth)
     in
       if isIgnore then skipIgnored 1
-      else parseDeclarations (env, stopAtDsc, true)
+      else parseDeclarationsDepth (env, stopAtDsc, true, msDepth + 1)
     end
 
-  and parseDeclarations (env : parse_env, stopAtDsc : bool, stopAtMsEnd : bool) : unit =
+  and parseDeclarationsDepth (env : parse_env, stopAtDsc : bool, stopAtMsEnd : bool, msDepth : int) : unit =
     let
       val syn = #syn env
       fun loop () =
@@ -1032,7 +1075,7 @@ struct
             end
           else if consumeMatch (env, #mdo syn) then
             if consumeMatch (env, #dso syn) then
-              (parseMarkedSectionDtd (env, stopAtDsc); loop ())
+              (parseMarkedSectionDtd (env, stopAtDsc, msDepth); loop ())
             else if consumeMatch (env, #mdc syn) then
               loop () (* Empty comment declaration `<!>` *)
             else if matchHere (env, #com syn) then
@@ -1073,6 +1116,9 @@ struct
     in
       loop ()
     end
+
+  and parseDeclarations (env : parse_env, stopAtDsc : bool, stopAtMsEnd : bool) : unit =
+    parseDeclarationsDepth (env, stopAtDsc, stopAtMsEnd, 0)
 
   and parseLinkRuleDecl (env : parse_env) : (string * M.link_rule list) =
     let
@@ -1176,9 +1222,9 @@ struct
         if matchHere (env, #dso syn) orelse matchHere (env, #mdc syn) then NONE
         else SOME (parseExternalId env)
 
-      val linkSetsRef = ref ([] : (string * M.link_rule list) list)
-      val idLinksRef = ref ([] : (string * M.link_rule list) list)
-      val attlistsRef = ref ([] : (string * M.attr_decl list) list)
+      val linkSetsRev = ref ([] : (string * M.link_rule list) list)
+      val idLinksRev = ref ([] : (string * M.link_rule list) list)
+      val attlistsRev = ref ([] : (string * M.attr_decl list) list)
 
       fun readLinkAttrsInline () =
         (skipDs (env, true);
@@ -1270,13 +1316,13 @@ struct
                               SOME k => "#" ^ k
                             | NONE => L.foldGeneral (syn, readName env)
                           val rules = readLpdRuleList isExplicit
-                        in linkSetsRef := !linkSetsRef @ [(setNm, rules)]
+                        in linkSetsRev := (setNm, rules) :: !linkSetsRev
                         end
                     | "IDLINK" =>
                         let
                           fun readIdLoop acc =
                             (skipDs (env, true);
-                             if consumeMatch (env, #mdc syn) then List.rev acc
+                             if consumeMatch (env, #mdc syn) then acc
                              else
                                let
                                  val idVal = L.foldGeneral (syn, readName env)
@@ -1286,7 +1332,7 @@ struct
                                in readIdLoop ((idVal, [{sourceGi = gi, resultGi = NONE,
                                                         linkAttrs = attrs, postLinkSet = NONE}]) :: acc)
                                end)
-                        in idLinksRef := !idLinksRef @ readIdLoop []
+                        in idLinksRev := readIdLoop (!idLinksRev)
                         end
                     | "ATTLIST" =>
                         let
@@ -1297,7 +1343,7 @@ struct
                             StringMap.appi (fn (k, v) =>
                               if not (StringMap.member (beforeMap, k)) orelse
                                  length v <> length (Option.getOpt (StringMap.find (beforeMap, k), [])) then
-                                attlistsRef := !attlistsRef @ [(k, v)]
+                                attlistsRev := (k, v) :: !attlistsRev
                               else ()) afterMap
                         in ()
                         end
@@ -1347,16 +1393,17 @@ struct
       val ldecl : M.linktype_decl = {
         name = lname,
         kind = kind,
-        linkSets = !linkSetsRef,
-        idLinks = !idLinksRef,
-        attlists = !attlistsRef
+        linkSets = List.rev (!linkSetsRev),
+        idLinks = List.rev (!idLinksRev),
+        attlists = List.rev (!attlistsRev)
       }
     in
       #linktypes env := StringMap.insert (!(#linktypes env), lname, ldecl);
       ldecl
     end
 
-  fun makeEnv (cfg : SgmlConfig.config, decl : SgmlDecl.decl, src : string, baseUri : string option) : parse_env =
+  fun makeEnvWithCounters (cfg : SgmlConfig.config, decl : SgmlDecl.decl, src : string,
+                           baseUri : string option, expansions : int ref, expandedBytes : int ref) : parse_env =
     let
       val syn = L.compileSyntax (SgmlDecl.syntaxOf decl)
       val preInc =
@@ -1385,8 +1432,8 @@ struct
         syn = syn,
         frames = ref [{name = Option.getOpt (SgmlConfig.sourceNameOf cfg, "<dtd>"),
                        src = src, idx = 0, baseUri = baseUri}],
-        expansions = ref 0,
-        expandedBytes = ref 0,
+        expansions = expansions,
+        expandedBytes = expandedBytes,
         elements = ref StringMap.empty,
         models = ref StringMap.empty,
         dataTags = ref StringMap.empty,
@@ -1414,6 +1461,9 @@ struct
         entityInventory = ref []
       }
     end
+
+  fun makeEnv (cfg : SgmlConfig.config, decl : SgmlDecl.decl, src : string, baseUri : string option) : parse_env =
+    makeEnvWithCounters (cfg, decl, src, baseUri, ref 0, ref 0)
 
   fun finalizeDtd (env : parse_env, doctypeOpt : string option) : M.dtd_data =
     let
@@ -1480,6 +1530,16 @@ struct
 
   fun parseStandaloneDtd (cfg : SgmlConfig.config, decl : SgmlDecl.decl, src : string) : M.dtd_data =
     let
+      val () =
+        case #maxInputBytes (SgmlConfig.limitsOf cfg) of
+          SOME lim =>
+            if String.size src > lim then
+              raise SgmlInput.mkError (SgmlPos.Limit, "LIMIT-INPUT-BYTES",
+                "SGML DTD input exceeded maxInputBytes limit",
+                SgmlConfig.sourceNameOf cfg,
+                {byteOffset = IntInf.fromInt (String.size src), bitOffset = 0, line = 0, column = 0}, [])
+            else ()
+        | NONE => ()
       val env = makeEnv (cfg, decl, src, SgmlConfig.baseUriOf cfg)
       val () = parseDeclarations (env, false, false)
     in

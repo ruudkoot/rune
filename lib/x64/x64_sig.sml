@@ -146,7 +146,7 @@ sig
      It chooses the forms GNU `as` chooses: the shortest immediate and
      displacement, the accumulator forms, `89` for a move between registers,
      `d1` for a shift by one. A `Jmp` or `Jcc` to a value is encoded as given
-     (`Near` five or six bytes, `Short` two); `X64Buffer.emit` relaxes jumps
+     (`Near` five or six bytes, `Short` two); `X64Buffer.jump` relaxes jumps
      to labels. *)
   val encode : ByteBuf.t * instr -> fixup list
 

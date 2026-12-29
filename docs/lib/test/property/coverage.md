@@ -21,11 +21,11 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 164 members, of which 127 (77%) are described by a signature.
+7 structures have a page, with 167 members, of which 127 (76%) are described by a signature.
 
 | Structure | Members | Described |  |
 | --- | --- | --- | --- |
-| [`PropertySource`](str/PropertySource.md) | 37 | 0 | 0% |
+| [`PropertySource`](str/PropertySource.md) | 40 | 0 | 0% |
 
 ## Examples that are run
 

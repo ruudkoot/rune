@@ -97,6 +97,10 @@ struct
         } [4, 4] 8);
       Expect.raises ("negative dim raises ShapeMismatch", isErr E.ShapeMismatch,
         fn () => L.validateTensorSize defLim [2, ~1] 8);
+      Expect.raises ("negative dim with large leading dim raises ShapeMismatch", isErr E.ShapeMismatch,
+        fn () => L.validateTensorSize strLim [1000000000, ~1] 8);
+      L.validateTensorSize strLim [1000000000, 0] 8;
+      L.validateTensorSize strLim [0, 1000000000] 8;
       Expect.raises ("non-positive elemBytes raises InvalidArgument", isErr E.InvalidArgument,
         fn () => L.validateTensorSize defLim [2, 3] 0)
     end
@@ -237,10 +241,14 @@ struct
       val (ku, g6) = I.kaimingUniform {mode = I.FanIn, nonlinearity = I.ReLU} D.f64 [200, 200] g5
       val (kn, g7) = I.kaimingNormal {mode = I.FanOut, nonlinearity = I.ReLU} D.f64 [200, 200] g6
       val (orth, g8) = I.orthogonal {gain = 1.5} D.f64 [5, 3] g7
-      val (sp, _) = I.sparse {sparsity = 0.5, std = 0.1} D.f64 [10, 8] g8
+      val (orthWide, g9) = I.orthogonal {gain = 2.0} D.f64 [3, 5] g8
+      val (sp, _) = I.sparse {sparsity = 0.5, std = 0.1} D.f64 [10, 8] g9
 
       val qtq = Blas.matmul (T.transpose orth, orth)
       val expOrth = T.mul (T.scalar D.f64 2.25, T.identity D.f64 3)
+      val qqtWide = Blas.matmul (orthWide, T.transpose orthWide)
+      val expOrthWide = T.mul (T.scalar D.f64 4.0, T.identity D.f64 3)
+      val gainHuge = I.calculateGain (I.LeakyReLU 1.0e200)
       val dir4 = I.dirac {groups = 2} D.f64 [4, 2, 3, 3]
       val dirSum = T.item (T.sum {axes = NONE, keepdims = false} dir4)
 
@@ -266,8 +274,17 @@ struct
         andalso approx (0.0015, empiricalVar xn, 0.005)
         andalso approx (0.0025, empiricalVar ku, 0.01)
         andalso approx (0.0025, empiricalVar kn, 0.01));
-      check ("orthogonal Q^T Q = gain^2 * I",
-        vecApprox (1.0e~12, qtq, expOrth));
+      check ("orthogonal Q^T Q = gain^2 * I & wide Q Q^T = gain^2 * I",
+        vecApprox (1.0e~12, qtq, expOrth)
+        andalso vecApprox (1.0e~12, qqtWide, expOrthWide));
+      check ("LeakyReLU gain at slope=1e200 does not underflow/overflow",
+        Real.isFinite gainHuge andalso gainHuge > 1.0e~201 andalso gainHuge < 2.0e~200);
+      Expect.raises ("calculateFans overflow raises LimitExceeded", isErr E.LimitExceeded,
+        fn () => ignore (I.calculateFans [1000000, 1000000, 1000000, 1000000, 1000000]));
+      Expect.raises ("zeros exceeding maxElements raises LimitExceeded", isErr E.LimitExceeded,
+        fn () => ignore (I.zeros D.f64 [1000000, 1000000]));
+      Expect.raises ("xavierUniform negative gain raises InvalidArgument", isErr E.InvalidArgument,
+        fn () => ignore (I.xavierUniform {gain = ~1.0} D.f64 [4, 4] g0));
       check ("dirac 4D groups=2 has 4 identity impulses",
         approx (1.0e~12, dirSum, 4.0)
         andalso approx (1.0e~12, T.get (dir4, [2, 0, 1, 1]), 1.0)
@@ -299,6 +316,17 @@ struct
       val (stepInf, ctxS3) = C.stepAmp ctxS2 infGrads (fn g => PT.lookup (g, "w"))
       val sc2 = Option.valOf (C.scaler ctxS2)
       val sc3 = Option.valOf (C.scaler ctxS3)
+
+      (* Extreme subnormal scale does not produce 0 * inf = NaN in unscaleTree *)
+      val scTiny = C.makeScaler {initScale = 1.0e~315, growthFactor = 2.0, backoffFactor = 0.5, growthInterval = 2}
+      val ctxTiny = C.withAmp NONE (SOME scTiny) ctx0
+      val zeroGrads = PT.fromList [("w", T.fromList D.f64 ([2], [0.0, 0.0]))]
+      val (unscTiny, okTiny) = C.unscaleTree ctxTiny zeroGrads
+      (* Huge F64 scale with F32 grads unscales accurately via F64 fallback *)
+      val scHuge = C.makeScaler {initScale = 1.0e38, growthFactor = 2.0, backoffFactor = 0.5, growthInterval = 2}
+      val ctxHuge = C.withAmp NONE (SOME scHuge) ctx0
+      val f32Grads = PT.fromList [("w", T.cast D.f32 (T.fromList D.f64 ([2], [2.0e38, ~1.0e38])))]
+      val (unscHuge, okHuge) = C.unscaleTree ctxHuge f32Grads
     in
       check ("mode, splitRng determinism, ampDtype",
         C.isTrain ctx0 andalso C.mode ctx0 = C.Train
@@ -314,6 +342,12 @@ struct
         andalso #growthTracker sc2 = 0
         andalso not (Option.isSome stepInf)
         andalso approx (1.0e~12, #scale sc3, 16.0));
+      check ("unscaleTree extreme subnormal & huge scales",
+        okTiny
+        andalso vecApprox (1.0e~12, PT.lookup (unscTiny, "w"), T.fromList D.f64 ([2], [0.0, 0.0]))
+        andalso okHuge
+        andalso vecApprox (1.0e~5, T.cast D.f64 (PT.lookup (unscHuge, "w")),
+                  T.fromList D.f64 ([2], [2.0, ~1.0])));
       Expect.raises ("makeScaler invalid scale raises InvalidArgument", isErr E.InvalidArgument,
         fn () => ignore (C.makeScaler {initScale = 0.0, growthFactor = 2.0, backoffFactor = 0.5, growthInterval = 2}))
     end

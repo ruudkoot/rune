@@ -18,10 +18,13 @@ struct
     raise SgmlInput.mkError (SgmlPos.Syntax, "SGML-PATH", msg, NONE, SgmlPos.start, [])
 
   fun parseIndex (s : string) : int =
-    (case Int.fromString s of
-       SOME n => if n >= 1 then n else pathErr ("1-based path index must be >= 1, got " ^ s)
-     | NONE => pathErr ("invalid integer path index: " ^ s))
-    handle Overflow => pathErr ("path index overflow: " ^ s)
+    if String.size s = 0 orelse not (CharVector.all Ascii.isDigit s) then
+      pathErr ("invalid integer path index: " ^ s)
+    else
+      ((case Int.fromString s of
+          SOME n => if n >= 1 then n else pathErr ("1-based path index must be >= 1, got " ^ s)
+        | NONE => pathErr ("invalid integer path index: " ^ s))
+       handle Overflow => pathErr ("path index overflow: " ^ s))
 
   fun parseSegment (seg : string) : step =
     if String.size seg = 0 then pathErr "empty path segment"
@@ -34,7 +37,9 @@ struct
       in if an = "" then pathErr "empty @attr step" else Attr an
       end
     else if String.isPrefix "^(" seg andalso String.isSuffix ")" seg then
-      Concur (String.substring (seg, 2, String.size seg - 3))
+      let val nm = String.substring (seg, 2, String.size seg - 3)
+      in if nm = "" then pathErr "empty ^(concur) step" else Concur nm
+      end
     else if String.sub (seg, 0) = #"[" andalso String.isSuffix "]" seg then
       ChildIndex (parseIndex (String.substring (seg, 1, String.size seg - 2)))
     else if String.isPrefix "text()[" seg andalso String.isSuffix "]" seg then

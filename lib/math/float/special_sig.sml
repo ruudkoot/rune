@@ -1,5 +1,9 @@
-(* Special mathematical functions: error functions, gamma/beta/polygamma families,
-   regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.
+(* Special mathematical functions: error, gamma/beta/polygamma, Bessel, and log-exp helpers.
+
+   Provides Cody `erf`/`erfc`/`erfcx`, `logNdtr`, `erfinv`, `gamma`/`lgamma`/
+   `clgamma`/`digamma`/`trigamma`/`polygamma`/`beta`/`lbeta`, regularized
+   incomplete gamma and beta, Owen's `T`, Bessel `J`/`I`/`Ie`/`K`/`Ke`,
+   `sinc`/`sincPi`, and overflow-safe log-exp utilities.
 
    Area: Mathematics *)
 signature SPECIAL =

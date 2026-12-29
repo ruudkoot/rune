@@ -1444,6 +1444,117 @@ struct
         fn () => Nf.splittingField (pCbrt2, SOME 4))
     end
 
+  (* ---- 6. Audit regression tests ---- *)
+  fun testAuditRegressions () =
+    let
+      val kSqrt2 = Nf.init {poly = pSqrt2, prec = 128, partialMaxOrder = false}
+      val kDed = Nf.init {poly = pDedekind, prec = 128, partialMaxOrder = false}
+      val reducible = intPoly [~1, 0, 1] (* x^2 - 1 *)
+      val sqFactor = intPoly [1, 0, 2, 0, 1] (* (x^2 + 1)^2 *)
+      val rng0 = Random.fromSeed 0w12345
+
+      (* Non-squarefree and reducible polynomial rejections *)
+      val () =
+        (expectMathError ("reg-basis-sqfactor", MathError.Domain,
+           fn () => Nf.basis {poly = sqFactor, maxPrimeOpt = NONE});
+         expectMathError ("reg-disc-sqfactor", MathError.Domain,
+           fn () => Nf.disc {poly = sqFactor, maxPrimeOpt = NONE});
+         expectMathError ("reg-polTschirnhaus-sqfactor", MathError.Domain,
+           fn () => Nf.polTschirnhaus (rng0, sqFactor));
+         expectMathError ("reg-compositum-sqfactor", MathError.Domain,
+           fn () => Nf.compositum (sqFactor, pSqrt2));
+         expectMathError ("reg-splittingField-const", MathError.Domain,
+           fn () => Nf.splittingField (intPoly [5], NONE));
+         expectMathError ("reg-polRedAbs-reducible", MathError.NotIrreducible,
+           fn () => Nf.polRedAbs reducible);
+         expectMathError ("reg-polRedBest-reducible", MathError.NotIrreducible,
+           fn () => Nf.polRedBest reducible))
+
+      (* Dimension mismatch and singular idealHnf checks *)
+      val badElt1 = Nf.fromCoords (Vector.fromList [R.one])
+      val singHnf = IntMat.fromRows (Vector.fromList [
+        Vector.fromList [z 2, z 0],
+        Vector.fromList [z 0, z 0]
+      ])
+      val () =
+        (expectMathError ("reg-eltMul-dim", MathError.DimensionMismatch,
+           fn () => Nf.eltMul (kSqrt2, badElt1, Nf.one kSqrt2));
+         expectMathError ("reg-eltTrace-dim", MathError.DimensionMismatch,
+           fn () => Nf.eltTrace (kSqrt2, badElt1));
+         expectMathError ("reg-eltReduce-dim", MathError.DimensionMismatch,
+           fn () => Nf.eltReduce (kSqrt2, badElt1, IntMat.identity 2));
+         expectMathError ("reg-eltReduce-singular", MathError.Singular,
+           fn () => Nf.eltReduce (kSqrt2, Nf.one kSqrt2, singHnf)))
+
+      (* eltPow fast paths *)
+      val hugeEven = IntInf.<< (z 1, 0w70)
+      val hugeOdd = IntInf.+ (hugeEven, z 1)
+      val negOneS2 = Nf.eltSub (kSqrt2, Nf.zero kSqrt2, Nf.one kSqrt2)
+      val () =
+        (Expect.that ("reg-eltPow-zero-pos", Nf.eltPow (kSqrt2, Nf.zero kSqrt2, z 5) = Nf.zero kSqrt2);
+         Expect.that ("reg-eltPow-one-huge", Nf.eltPow (kSqrt2, Nf.one kSqrt2, hugeOdd) = Nf.one kSqrt2);
+         Expect.that ("reg-eltPow-neg1-even", Nf.eltPow (kSqrt2, negOneS2, hugeEven) = Nf.one kSqrt2);
+         Expect.that ("reg-eltPow-neg1-odd", Nf.eltPow (kSqrt2, negOneS2, hugeOdd) = negOneS2))
+
+      (* eltIsPower on Dedekind's cubic (index 2, exercises fixed Nf.primeDec) & composite n *)
+      val aDed = algInt (kDed, [2, 1, ~1])
+      val aDed6 = Nf.eltPow (kDed, aDed, z 6)
+      val aDedNeg2 = Nf.eltPow (kDed, aDed, z ~2)
+      val uS2 = algInt (kSqrt2, [1, 1]) (* 1 + sqrt(2), norm -1 *)
+      val uS2Pow4 = Nf.eltPow (kSqrt2, uS2, z 4) (* (+(1+sqrt2)^2) is a square, -(1+sqrt2)^2 is not *)
+      val () =
+        (case Nf.eltIsPower (kDed, aDed6, 6) of
+           SOME r => Expect.that ("reg-eltIsPower-Dedekind-6", Nf.eltPow (kDed, r, z 6) = aDed6)
+         | NONE => Expect.that ("reg-eltIsPower-Dedekind-6-found", false);
+         case Nf.eltIsPower (kDed, aDedNeg2, ~2) of
+           SOME r => Expect.that ("reg-eltIsPower-Dedekind-neg2", Nf.eltPow (kDed, r, z ~2) = aDedNeg2)
+         | NONE => Expect.that ("reg-eltIsPower-Dedekind-neg2-found", false);
+         case Nf.eltIsPower (kSqrt2, uS2Pow4, 4) of
+           SOME r => Expect.that ("reg-eltIsPower-S2-4", Nf.eltPow (kSqrt2, r, z 4) = uS2Pow4)
+         | NONE => Expect.that ("reg-eltIsPower-S2-4-found", false);
+         Expect.that ("reg-eltIsPower-S2-non4",
+           not (Option.isSome (Nf.eltIsPower (kSqrt2, algInt (kSqrt2, [3, 1]), 4)))))
+
+      (* isLocalPower with large prime p = 1009 (exercises modular powModPrPow) *)
+      val pr1009 = hd (Ideal.primeDec (kSqrt2, z 1009, NONE))
+      val eltBase = algInt (kSqrt2, [3, 1])
+      val () =
+        (Expect.that ("reg-isLocalPower-1009-one",
+           Nf.isLocalPower (kSqrt2, pr1009, Nf.one kSqrt2, 1009));
+         Expect.that ("reg-isLocalPower-1009-nonpow",
+           not (Nf.isLocalPower (kSqrt2, pr1009, algInt (kSqrt2, [1010, 0]), 1009)));
+         Expect.that ("reg-isLocalPower-1009-pow",
+           Nf.isLocalPower (kSqrt2, pr1009, Nf.eltPow (kSqrt2, eltBase, z 1009), 1009)))
+
+      (* Int.minInt overflow safety in isLocalPower and eltIsPower *)
+      val () =
+        case Int.minInt of
+          NONE => ()
+        | SOME minI =>
+            (Expect.that ("reg-isLocalPower-minInt-one",
+               Nf.isLocalPower (kSqrt2, pr1009, Nf.one kSqrt2, minI));
+             Expect.that ("reg-eltIsPower-minInt-one",
+               Nf.eltIsPower (kSqrt2, Nf.one kSqrt2, minI) = SOME (Nf.one kSqrt2)))
+
+      (* rootsOf1 on composite & prime-power cyclotomic fields: Q(zeta_12), Q(zeta_9), Q(zeta_15) *)
+      fun checkRootsOf1 (tag : string, pol : IntPoly.t, expW : int, primesW : int list) =
+        let
+          val k = Nf.init {poly = pol, prec = 128, partialMaxOrder = false}
+          val (w, zeta) = Nf.rootsOf1 k
+        in
+          Expect.eq Int.toString (tag ^ "-w", expW, fn () => w);
+          Expect.that (tag ^ "-pow-w-is-1", Nf.eltPow (k, zeta, z w) = Nf.one k);
+          Expect.that (tag ^ "-primitive",
+            List.all (fn q => Nf.eltPow (k, zeta, z (w div q)) <> Nf.one k) primesW)
+        end
+      val () =
+        (checkRootsOf1 ("reg-rootsOf1-Z12", intPoly [1, 0, ~1, 0, 1], 12, [2, 3]);
+         checkRootsOf1 ("reg-rootsOf1-Z9", intPoly [1, 0, 0, 1, 0, 0, 1], 18, [2, 3]);
+         checkRootsOf1 ("reg-rootsOf1-Z15", intPoly [1, ~1, 0, 1, ~1, 1, 0, ~1, 1], 30, [2, 3, 5]))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "math/nf/nf_core"
       [Test.it "init-and-orders" testInitAndOrders,
@@ -1452,7 +1563,8 @@ struct
        Test.it "valuations-and-modpr" testValuationsAndModPr,
        Test.it "local-arithmetic" testLocalArithmetic,
        Test.it "poly-galois-subfields" testPolyGaloisSubfields,
-       Test.it "errors" testErrors]
+       Test.it "errors" testErrors,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure NfCoreTestMain =

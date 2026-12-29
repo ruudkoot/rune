@@ -83,15 +83,15 @@ val s = BigFloat.toDecimalString (20, BigFloat.ToNearestEven, b)
 | [`BALL_SERIES`](sig/BALL_SERIES.md) | Truncated power series (automatic differentiation jets) and dense polynomials over [`RealBall.t`](sig/REAL_BALL.md#type-t) and [`ComplexBall.t`](sig/COMPLEX_BALL.md#type-t). |
 | [`BIG_FLOAT`](sig/BIG_FLOAT.md) | Canonical arbitrary-precision dyadic floating-point numbers with explicit bit precision and all five IEEE-754 rounding modes. |
 | [`COMPLEX_BALL`](sig/COMPLEX_BALL.md) | Rigorous complex rectangular ball arithmetic `re + i * im`, modeled on Fredrik Johansson's Arb (`acb_t`). |
-| [`COMPLEX_ELEM`](sig/COMPLEX_ELEM.md) | Rigorous complex elementary functions on [`ComplexBall.t`](sig/COMPLEX_BALL.md#type-t) following NIST DLMF and Kahan (1987) principal branch cuts, with certified branch-cut crossing detection. |
+| [`COMPLEX_ELEM`](sig/COMPLEX_ELEM.md) | Rigorous complex elementary functions on [`ComplexBall.t`](sig/COMPLEX_BALL.md#type-t) following NIST DLMF and Kahan (1987) principal branch cuts, with branch-cut crossing detection. |
 | [`COMPLEX_INF`](sig/COMPLEX_INF.md) | Demand-driven arbitrary-precision exact complex numbers combining a Gaussian-rational fast-path, precision-cached ball evaluation, and branch cuts. |
-| [`L_SERIES`](sig/L_SERIES.md) | Pure analytic Dokchitser / Cohen-Molin functional-equation L-series engine sitting in `lib/math/realinf` so `lib/math/nf` (`bnrL1`), `lib/math/curve` (`ellL1`, `ellAnalyticRank`, `ellBsd`, `ellHeegner`), `lib/math/modform`, and `lib/math/lfun` share one cycle-free analytic L-series core. |
+| [`L_SERIES`](sig/L_SERIES.md) | Pure analytic Dokchitser / Cohen-Molin functional-equation L-series engine. |
 | [`MAG`](sig/MAG.md) | Fast unsigned error-radius bounds with 30-bit significand and unbounded exponent, modeled on Arb `mag_t`. |
 | [`REAL_BALL`](sig/REAL_BALL.md) | Rigorous real midpoint-radius ball arithmetic `[mid - rad, mid + rad]`, modeled on Fredrik Johansson's Arb (`arb_t`). |
-| [`REAL_CONST`](sig/REAL_CONST.md) | High-precision certified mathematical constants computed with asymptotically fast binary splitting and Brent-McMillan algorithms, cached monotonically by precision. |
+| [`REAL_CONST`](sig/REAL_CONST.md) | High-precision certified mathematical constants computed with fast binary splitting and Brent-McMillan algorithms, cached by precision. |
 | [`REAL_ELEM`](sig/REAL_ELEM.md) | Rigorous real elementary functions on [`RealBall.t`](sig/REAL_BALL.md#type-t) using range reduction, Paterson-Stockmeyer rectangular splitting, binary splitting, and AGM. |
 | [`REAL_INF`](sig/REAL_INF.md) | Demand-driven arbitrary-precision exact real numbers combining a `Rational.t` fast-path, precision-cached ball evaluation, and formatters. |
-| [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) | REPL display precision controls, canonical `print_options`, and `Compiler.addPrettyPrinter` hooks for [`BigFloat.t`](sig/BIG_FLOAT.md#type-t), [`RealBall.t`](sig/REAL_BALL.md#type-t), [`ComplexBall.t`](sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](sig/REAL_INF.md#type-t), and [`ComplexInf.t`](sig/COMPLEX_INF.md#type-t) backed by `PrettyRepl`. |
+| [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) | REPL display precision controls, `print_options`, and `Compiler.addPrettyPrinter` hooks for the five `realinf` numeric types. |
 | [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) | Rigorous real and complex special mathematical functions on [`RealBall.t`](sig/REAL_BALL.md#type-t) and [`ComplexBall.t`](sig/COMPLEX_BALL.md#type-t) with mathematically proven truncation and asymptotic bounds. |
 
 ---

@@ -21,9 +21,8 @@ structure Image :> IMAGE
 | --- | --- | --- |
 | [`Image`](../str/Image.md) |  | [lib/image/image.sml](../../../../lib/image/image.sml) |
 
-Immutable strided unboxed raster images, scoped mutable pixel buffers,
-orthogonal color-space and alpha-mode descriptors, and lossless discrete
-pixel-grid operations.
+Immutable strided unboxed raster images, scoped mutable buffers,
+orthogonal color-space/alpha descriptors, and discrete grid operations.
 
 Each [`Image.t`](#type-t) stores pixels in a contiguous unboxed [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector)
 with explicit byte `offset` and row [`pitch`](#val-pitch), enabling O(1) zero-copy

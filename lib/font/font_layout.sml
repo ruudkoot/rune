@@ -96,13 +96,15 @@ struct
     s = "\n" orelse s = "\r" orelse s = "\r\n"
 
   fun fontLineMetrics (font : OpenType.font, sizePt : real) : real * real =
-    let
-      val m = OpenType.metrics font
-      val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
-      val sc = sizePt / upm
-    in
-      (Real.fromInt (#ascender m) * sc, Real.abs (Real.fromInt (#descender m)) * sc)
-    end
+    if not (Real.isFinite sizePt) orelse sizePt <= 0.0 then (0.0, 0.0)
+    else
+      let
+        val m = OpenType.metrics font
+        val upm = Real.fromInt (Int.max (1, #unitsPerEm m))
+        val sc = sizePt / upm
+      in
+        (Real.fromInt (#ascender m) * sc, Real.abs (Real.fromInt (#descender m)) * sc)
+      end
 
   fun shapedToToken (shaped : FontShape.shaped_glyph list, isSpace : bool,
                      breakAfter : bool, bidiLevel : int,
@@ -157,7 +159,6 @@ struct
         let
           val bidiRes = FontBidi.itemize baseDir text
           val breaksVec = FontBidi.lineBreakOpportunities text
-          val nBrk = Vector.length breaksVec
 
           (* Lookup break kind at byte boundary `off` *)
           fun breakAt (off : int) : FontBidi.break_kind =
@@ -303,25 +304,30 @@ struct
         | dropSp (t :: r) = if #isSpace t then dropSp r else t :: r
     in List.rev (dropSp (List.rev toks)) end
 
-  fun stripLeadingSpaces (toks : token list) : token list =
-    case toks of
-      [] => []
-    | t :: r => if #isSpace t then stripLeadingSpaces r else toks
-
-  (* ---- Greedy Line Breaker ---- *)
+  (* ---- Greedy Line Breaker (O(n) via prefix width + prev-non-space tables) ---- *)
 
   fun breakGreedy (toks : token list, maxW : real) : token list list =
     let
       val tv = Vector.fromList toks
       val n = Vector.length tv
+      val prefW = Array.array (n + 1, 0.0)
+      val prevNonSp = Array.array (n + 1, 0)
+      fun buildPref i =
+        if i >= n then ()
+        else
+          let
+            val t = Vector.sub (tv, i)
+            val w = if Real.isFinite (#widthPt t) then #widthPt t else 0.0
+          in
+            Array.update (prefW, i + 1, Array.sub (prefW, i) + w);
+            Array.update (prevNonSp, i + 1, if #isSpace t then Array.sub (prevNonSp, i) else i + 1);
+            buildPref (i + 1)
+          end
+      val () = buildPref 0
+
       fun lineWidth (lo, hi) =
-        let
-          fun endNonSp k =
-            if k > lo andalso #isSpace (Vector.sub (tv, k - 1)) then endNonSp (k - 1)
-            else k
-          val e = endNonSp hi
-          fun sum (k, acc) = if k >= e then acc else sum (k + 1, acc + #widthPt (Vector.sub (tv, k)))
-        in sum (lo, 0.0) end
+        let val e = Int.max (lo, Array.sub (prevNonSp, hi))
+        in Array.sub (prefW, e) - Array.sub (prefW, lo) end
 
       fun buildLine (startIdx : int, accLines : token list list) : token list list =
         let
@@ -381,32 +387,43 @@ struct
             in collect (1, [0]) end
           val m = Vector.length bps
 
-          (* Prefix sums of width, stretch, shrink for O(1) line metric queries *)
+          (* Prefix sums of width, stretch, shrink plus O(1) space-trim index tables *)
           val prefW = Array.array (n + 1, 0.0)
           val prefSt = Array.array (n + 1, 0.0)
           val prefSh = Array.array (n + 1, 0.0)
+          val prevNonSp = Array.array (n + 1, 0)
+          val nextNonSp = Array.array (n + 1, n)
+          val allNonNeg = ref true
           fun buildPref i =
             if i >= n then ()
             else
-              let val t = Vector.sub (tv, i)
+              let
+                val t = Vector.sub (tv, i)
+                val w = if Real.isFinite (#widthPt t) then #widthPt t else 0.0
+                val st = if Real.isFinite (#stretchPt t) then #stretchPt t else 0.0
+                val sh = if Real.isFinite (#shrinkPt t) then #shrinkPt t else 0.0
               in
-                Array.update (prefW, i + 1, Array.sub (prefW, i) + #widthPt t);
-                Array.update (prefSt, i + 1, Array.sub (prefSt, i) + #stretchPt t);
-                Array.update (prefSh, i + 1, Array.sub (prefSh, i) + #shrinkPt t);
+                if w < 0.0 then allNonNeg := false else ();
+                Array.update (prefW, i + 1, Array.sub (prefW, i) + w);
+                Array.update (prefSt, i + 1, Array.sub (prefSt, i) + st);
+                Array.update (prefSh, i + 1, Array.sub (prefSh, i) + sh);
+                Array.update (prevNonSp, i + 1, if #isSpace t then Array.sub (prevNonSp, i) else i + 1);
                 buildPref (i + 1)
               end
           val () = buildPref 0
+          fun buildNext i =
+            if i < 0 then ()
+            else
+              (Array.update (nextNonSp, i,
+                 if #isSpace (Vector.sub (tv, i)) then Array.sub (nextNonSp, i + 1) else i);
+               buildNext (i - 1))
+          val () = buildNext (n - 1)
+          val monoWidths = !allNonNeg
 
           fun trimBounds (lo0 : int, hi0 : int) : int * int =
             let
-              fun skipL k =
-                if lo0 > 0 andalso k < hi0 andalso #isSpace (Vector.sub (tv, k)) then skipL (k + 1)
-                else k
-              val lo = skipL lo0
-              fun skipR k =
-                if k > lo andalso #isSpace (Vector.sub (tv, k - 1)) then skipR (k - 1)
-                else k
-              val hi = skipR hi0
+              val lo = if lo0 > 0 then Int.min (hi0, Array.sub (nextNonSp, lo0)) else lo0
+              val hi = Int.max (lo, Array.sub (prevNonSp, hi0))
             in (lo, hi) end
 
           val isJustified = (alignment = AlignJustify)
@@ -422,7 +439,9 @@ struct
               val sh = if isJustified then Array.sub (prefSh, hi) - Array.sub (prefSh, lo) else 0.0
               val diff = maxW - w
             in
-              if w > maxW + 1.0e~6 then
+              if not (Real.isFinite w) then
+                (1.0e13, 0)
+              else if w > maxW + 1.0e~6 then
                 if sh > 1.0e~6 andalso (~diff) <= sh then
                   let
                     val r = diff / sh (* negative in [-1, 0) *)
@@ -430,8 +449,8 @@ struct
                     val fc = if r < ~0.5 then 0 else 1
                   in ((1.0 + b) * (1.0 + b), fc) end
                 else
-                  (* Overfull line emergency cost *)
-                  let val over = w - maxW
+                  (* Overfull line emergency cost, capped well below inf to prevent DP unreachability *)
+                  let val over = Real.min (1.0e5, Real.max (0.0, w - maxW))
                   in (1.0e9 + over * over * 1000.0, 0) end
               else if isLastLine then
                 (* Mild orphan avoidance on last line while allowing natural shorter endings *)
@@ -465,15 +484,18 @@ struct
             else
               let
                 val isLast = (j = m - 1)
+                val maxSpanW = maxW * 1.5
+                (* Scan backward from j - 1 down to 0 so monotonic non-negative
+                   widths prune immediately once w > 1.5 * maxW -> O(m) DP! *)
                 fun tryPrev i =
-                  if i >= j then ()
+                  if i < 0 then ()
                   else
                     let
                       val (lo, hi) = trimBounds (Vector.sub (bps, i), Vector.sub (bps, j))
                       val w = Array.sub (prefW, hi) - Array.sub (prefW, lo)
+                      val withinPrune = (w <= maxSpanW)
                     in
-                      (* Prune huge overfull spans except single-step fallback *)
-                      if w <= maxW * 1.5 orelse j = i + 1 then
+                      if withinPrune orelse j = i + 1 then
                         let
                           val (lc, fc) = lineCost (i, j, isLast)
                           fun checkPrevFc pfc =
@@ -481,10 +503,10 @@ struct
                             else
                               let val prevC = Array.sub (dpCost, i * 4 + pfc)
                               in
-                                if prevC < inf * 0.5 then
+                                if prevC < inf then
                                   let
                                     val adjPen = if Int.abs (pfc - fc) > 1 then 3000.0 else 0.0
-                                    val cand = prevC + lc + adjPen
+                                    val cand = Real.min (inf * 0.99, prevC + lc + adjPen)
                                     val slot = j * 4 + fc
                                   in
                                     if cand < Array.sub (dpCost, slot) then
@@ -495,12 +517,16 @@ struct
                                 else ();
                                 checkPrevFc (pfc + 1)
                               end
-                        in checkPrevFc 0 end
-                      else ();
-                      tryPrev (i + 1)
+                        in
+                          checkPrevFc 0;
+                          if withinPrune orelse not monoWidths then tryPrev (i - 1)
+                          else ()
+                        end
+                      else if monoWidths then ()
+                      else tryPrev (i - 1)
                     end
               in
-                tryPrev 0;
+                tryPrev (j - 1);
                 runDp (j + 1)
               end
           val () = runDp 1
@@ -524,7 +550,6 @@ struct
               if bpIdx <= 0 orelse prevSlot < 0 then 0 :: accBps
               else backtrack (prevSlot, bpIdx :: accBps)
             end
-          val chosenBps = backtrack (endSlot, [])
 
           fun materialize ([], acc) = List.rev acc
             | materialize ([_], acc) = List.rev acc
@@ -536,7 +561,10 @@ struct
                   materialize (rest, lineToks :: acc)
                 end
         in
-          materialize (chosenBps, [])
+          if Array.sub (dpPrev, endSlot) < 0 then
+            breakGreedy (toks, maxW)
+          else
+            materialize (backtrack (endSlot, []), [])
         end
     end
 
@@ -591,17 +619,31 @@ struct
     defaultSizePt : real
   } (allTokens : token list) : paragraph =
     let
+      val effMaxWidthPt : real option =
+        case maxWidthPt of
+          NONE => NONE
+        | SOME mw =>
+            if Real.isNan mw then NONE
+            else if not (Real.isFinite mw) then
+              if mw > 0.0 then NONE else SOME 1.0
+            else SOME (Real.min (1.0e12, Real.max (1.0, mw)))
+      val effLhFactor =
+        if Real.isFinite lineHeightFactor andalso lineHeightFactor > 0.0 then lineHeightFactor
+        else 1.2
+      val effDefSizePt =
+        if Real.isFinite defaultSizePt andalso defaultSizePt > 0.0 then defaultSizePt
+        else 0.0
       val hardParas = splitHardParagraphs allTokens
       (* Break each hard paragraph into (tokens, isLastLineOfHardPara) *)
       val brokenLines : (token list * bool) list =
         List.concat (List.map (fn pToks =>
           let
             val rawLines =
-              case (wrap, maxWidthPt) of
+              case (wrap, effMaxWidthPt) of
                 (NoWrap, _) => [stripTrailingSpaces pToks]
               | (_, NONE) => [stripTrailingSpaces pToks]
-              | (GreedyWrap, SOME mw) => breakGreedy (pToks, Real.max (1.0, mw))
-              | (KnuthPlassOptimal, SOME mw) => breakKnuthPlass (pToks, Real.max (1.0, mw), align)
+              | (GreedyWrap, SOME mw) => breakGreedy (pToks, mw)
+              | (KnuthPlassOptimal, SOME mw) => breakKnuthPlass (pToks, mw, align)
             fun tagLast [] = []
               | tagLast [ln] = [(ln, true)]
               | tagLast (ln :: rest) = (ln, false) :: tagLast rest
@@ -613,32 +655,38 @@ struct
       val naturalWidths =
         List.map (fn (ts, _) => List.foldl (fn (t : token, s) => s + #widthPt t) 0.0 ts) brokenLines
       val maxNatW = List.foldl Real.max 0.0 naturalWidths
-      val targetMeasure = case maxWidthPt of SOME mw => mw | NONE => maxNatW
+      val targetMeasure = case effMaxWidthPt of SOME mw => mw | NONE => maxNatW
 
       (* Build each line's positioned glyphs and rules on its shared y = 0 baseline *)
       fun buildLine ((toks, isLast), natW) : {glyphs : positioned_glyph list, rules : rule_box list,
                                               widthPt : real, ascentPt : real, descentPt : real} =
         let
           val visToks = reorderTokensVisual toks
-          val spaceCount = List.length (List.filter (fn t : token => #isSpace t) visToks)
+          val (spaceCount, totalShrink) =
+            List.foldl (fn (t : token, (cnt, sh)) =>
+              if #isSpace t then (cnt + 1, sh + #shrinkPt t) else (cnt, sh)) (0, 0.0) visToks
+          val diffW = targetMeasure - natW
           val extraPerSpace =
             if align = AlignJustify andalso (not isLast) andalso spaceCount > 0
-               andalso Real.abs (targetMeasure - natW) > 1.0e~6
-            then (targetMeasure - natW) / Real.fromInt spaceCount
+               andalso Real.abs diffW > 1.0e~6
+            then
+              (* Never compress an overfull line past its shrink budget (would overlap words) *)
+              if diffW < 0.0 andalso (~diffW) > totalShrink + 1.0e~6 then 0.0
+              else diffW / Real.fromInt spaceCount
             else 0.0
-          val lineW = natW + extraPerSpace * Real.fromInt spaceCount
+          val prelimW = natW + extraPerSpace * Real.fromInt spaceCount
           val startX =
             case align of
               AlignLeft => 0.0
             | AlignJustify => 0.0
-            | AlignCenter => Real.max (0.0, (targetMeasure - lineW) * 0.5)
-            | AlignRight => Real.max (0.0, targetMeasure - lineW)
+            | AlignCenter => Real.max (0.0, (targetMeasure - prelimW) * 0.5)
+            | AlignRight => Real.max (0.0, targetMeasure - prelimW)
 
-          fun place ([], _, asc, desc, gsAcc, rsAcc) =
+          fun place ([], curX, asc, desc, gsAcc, rsAcc) =
                 {
                   glyphs = List.rev gsAcc,
                   rules = List.rev rsAcc,
-                  widthPt = lineW,
+                  widthPt = Real.max (0.0, curX - startX),
                   ascentPt = asc,
                   descentPt = desc
                 }
@@ -646,7 +694,11 @@ struct
                 let
                   val movedGs = List.map (shiftGlyph curX) (#glyphs t)
                   val movedRs = List.map (shiftRule curX) (#rules t)
-                  val adv = #widthPt t + (if #isSpace t then extraPerSpace else 0.0)
+                  val adv =
+                    if #isSpace t then
+                      if extraPerSpace < 0.0 then Real.max (0.0, #widthPt t + extraPerSpace)
+                      else #widthPt t + extraPerSpace
+                    else #widthPt t
                 in
                   place (rest, curX + adv,
                          Real.max (asc, #ascentPt t),
@@ -659,7 +711,7 @@ struct
         end
 
       val builtLines = ListPair.map buildLine (brokenLines, naturalWidths)
-      val minLineAdvance = defaultSizePt * lineHeightFactor
+      val minLineAdvance = effDefSizePt * effLhFactor
 
       fun stackLines ([], _, _, acc) = List.rev acc
         | stackLines (bl :: rest, prevBaseOpt, prevDesc, acc) =
@@ -668,7 +720,7 @@ struct
                 case prevBaseOpt of
                   NONE => #ascentPt bl
                 | SOME pb =>
-                    pb + Real.max (minLineAdvance, (prevDesc + #ascentPt bl) * Real.max (1.0, lineHeightFactor))
+                    pb + Real.max (minLineAdvance, (prevDesc + #ascentPt bl) * Real.max (1.0, effLhFactor))
               val ln : line = {
                 glyphs = #glyphs bl,
                 rules = #rules bl,
@@ -732,9 +784,14 @@ struct
   fun splitMixedMath (s : string) : mixed_seg list =
     let
       val n = String.size s
-      fun flushProse (charsRev, acc) =
-        if List.null charsRev then acc
-        else SegProse (String.concat (List.rev charsRev)) :: acc
+      fun pushSlice (segStart, i, chunksRev) =
+        if i > segStart then String.substring (s, segStart, i - segStart) :: chunksRev
+        else chunksRev
+      fun flushProse (chunksRev, acc) =
+        case chunksRev of
+          [] => acc
+        | [one] => SegProse one :: acc
+        | _ => SegProse (String.concat (List.rev chunksRev)) :: acc
 
       (* Search for matching closing $ (or $$ when isDisp) skipping \$ *)
       fun findClose (j : int, isDisp : bool) : int option =
@@ -748,13 +805,15 @@ struct
           else SOME j
         else findClose (j + 1, isDisp)
 
-      fun scan (i : int, proseAcc : string list, outAcc : mixed_seg list) : mixed_seg list =
-        if i >= n then List.rev (flushProse (proseAcc, outAcc))
+      fun scan (i : int, segStart : int, proseAcc : string list, outAcc : mixed_seg list) : mixed_seg list =
+        if i >= n then
+          List.rev (flushProse (pushSlice (segStart, n, proseAcc), outAcc))
         else
           let val c = String.sub (s, i)
           in
             if c = #"\\" andalso i + 1 < n andalso String.sub (s, i + 1) = #"$" then
-              scan (i + 2, "$" :: proseAcc, outAcc)
+              let val prose1 = "$" :: pushSlice (segStart, i, proseAcc)
+              in scan (i + 2, i + 2, prose1, outAcc) end
             else if c = #"$" then
               let
                 val isDisp = (i + 1 < n andalso String.sub (s, i + 1) = #"$")
@@ -762,25 +821,24 @@ struct
               in
                 case findClose (bodyStart, isDisp) of
                   NONE =>
-                    (* Unmatched literal dollar: keep as prose *)
-                    scan (i + 1, "$" :: proseAcc, outAcc)
+                    (* Unmatched literal dollar: keep inside current prose slice *)
+                    scan (i + 1, segStart, proseAcc, outAcc)
                 | SOME closePos =>
                     let
                       val latex = String.substring (s, bodyStart, closePos - bodyStart)
                       val nextPos = if isDisp then closePos + 2 else closePos + 1
                       val style = if isDisp then FontMath.DisplayStyle else FontMath.TextStyle
-                      val out1 = flushProse (proseAcc, outAcc)
+                      val out1 = flushProse (pushSlice (segStart, i, proseAcc), outAcc)
                     in
-                      if String.size latex = 0 then scan (nextPos, [], out1)
-                      else scan (nextPos, [], SegMath (latex, style) :: out1)
+                      if String.size latex = 0 then scan (nextPos, nextPos, [], out1)
+                      else scan (nextPos, nextPos, [], SegMath (latex, style) :: out1)
                     end
               end
             else
-              let val (cp, len) = Utf8.next (s, i)
-              in scan (i + len, Utf8.encode cp :: proseAcc, outAcc) end
+              scan (i + 1, segStart, proseAcc, outAcc)
           end
     in
-      scan (0, [], [])
+      scan (0, 0, [], [])
     end
 
   fun layoutMixedMath (opts : paragraph_options) (text : string) : paragraph =

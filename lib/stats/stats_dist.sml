@@ -150,10 +150,14 @@ struct
     Dist.sample (Dist.GammaDist {shape = shape, rate = 1.0}) g
 
   fun isIntVal (x : real) : int option =
-    if not (Real.isFinite x) then NONE
+    if not (Real.isFinite x) orelse Real.abs x > 1.0e15 then NONE
     else
       let val k = Real.round x
       in if Real.abs (x - Real.fromInt k) <= 1.0e~12 then SOME k else NONE end
+
+  fun safeFloorInt (x : real) : int option =
+    if not (Real.isFinite x) orelse Real.abs x > 1.0e15 then NONE
+    else SOME (Real.floor x)
 
   fun logChoose (n : int, k : int) : real =
     if k < 0 orelse k > n then Real.negInf
@@ -205,10 +209,11 @@ struct
     else
       let
         val k0 = Real.floor lam
+        val maxSteps = Int.max (4000, Real.ceil (12.0 * Math.sqrt lam) + 100)
         val p0 = Math.exp (~lam + Real.fromInt k0 * Math.ln lam - Special.lgamma (Real.fromInt k0 + 1.0))
         val init = p0 * termAt k0
         fun up (k, pk, acc) =
-          if k > k0 + 4000 then acc
+          if k > k0 + maxSteps then acc
           else
             let
               val pk' = pk * lam / Real.fromInt k
@@ -219,7 +224,7 @@ struct
               else up (k + 1, pk', acc')
             end
         fun down (k, pk, acc) =
-          if k < 0 then acc
+          if k < 0 orelse k < k0 - maxSteps then acc
           else
             let
               val pk' = pk * Real.fromInt (k + 1) / lam
@@ -249,12 +254,19 @@ struct
         if Real.isFinite ie andalso ie > 0.0 then
           let val d = Math.sqrt x - Math.sqrt ncp
           in ~lnTwo - 0.5 * d * d + 0.5 * nu * (Math.ln x - Math.ln ncp) + Math.ln ie end
-        else
+        else if ncp <= 2.0e5 then
           let
             val p = poissonModeSum (0.5 * ncp, fn k =>
               Dist.pdf (Dist.ChiSquare {df = df + 2.0 * Real.fromInt k}) x)
           in
             if p <= 0.0 then Real.negInf else Math.ln p
+          end
+        else
+          let
+            val m = df + ncp
+            val sd = Math.sqrt (2.0 * (df + 2.0 * ncp))
+          in
+            Dist.logPdf (Dist.Normal {mu = m, sigma = sd}) x
           end
       end
 
@@ -264,6 +276,22 @@ struct
       in (Dist.cdf d x, Dist.sf d x) end
     else if x <= 0.0 then (0.0, 1.0)
     else if not (Real.isFinite x) then (1.0, 0.0)
+    else if ncp > 2.0e5 then
+      (* Sankaran (1963) Wilson-Hilferty approximation, accurate to < 1e-9 for ncp > 2e5. *)
+      let
+        val a1 = df + ncp
+        val a2 = df + 2.0 * ncp
+        val a3 = df + 3.0 * ncp
+        val h = 1.0 - (2.0 * a1 * a3) / (3.0 * a2 * a2)
+        val p = a2 / (a1 * a1)
+        val mm = (h - 1.0) * (1.0 - 3.0 * h)
+        val z =
+          (Math.pow (x / a1, h) - (1.0 + h * p * (h - 1.0 - 0.5 * (2.0 - h) * mm * p)))
+          / (h * Math.sqrt (2.0 * p) * (1.0 + 0.5 * mm * p))
+        val stdN = Dist.Normal {mu = 0.0, sigma = 1.0}
+      in
+        (Dist.cdf stdN z, Dist.sf stdN z)
+      end
     else if x <= df + ncp then
       let
         val c = clampProb (poissonModeSum (0.5 * ncp, fn k =>
@@ -279,12 +307,81 @@ struct
         (1.0 - s, s)
       end
 
-  fun nctPdfNonNeg (df : real, ncp : real, t : real) : real =
+  (* Strictly-positive shifted-log-space integral for noncentral t log-density (zero cancellation). *)
+  fun nctLogPdfIntegral (df : real, ncp : real, t : real) : real =
+    let
+      val a = df + t * t
+      val b = t * ncp
+      val y0 = (b + Math.sqrt (b * b + 4.0 * a * df)) / (2.0 * a)
+      val sigma = 1.0 / Math.sqrt (df / (y0 * y0) + a)
+      val lo = Real.max (1.0e~15, y0 - 12.0 * sigma)
+      val hi = y0 + 12.0 * sigma
+      val logC = lnTwo + 0.5 * df * Math.ln (0.5 * df) - Special.lgamma (0.5 * df) - lnSqrtTwoPi
+      fun logG y =
+        let val diff = t * y - ncp
+        in df * Math.ln y - 0.5 * df * y * y - 0.5 * diff * diff end
+      val lg0 = logG y0
+      val res = Integrate.quad Integrate.defaultQuadOpts (fn y =>
+        safeExp (logG y - lg0), Integrate.Finite lo, Integrate.Finite hi)
+    in
+      if #value res <= 0.0 then Real.negInf
+      else logC + lg0 + Math.ln (#value res)
+    end
+
+  (* Strictly-positive shifted-log-space integral for P(T > t) when t > 0 and ncp < 0 (zero cancellation). *)
+  fun nctSfIntegralPosNeg (df : real, ncp : real, t : real) : real =
+    let
+      val a = df + t * t
+      val b = t * ncp
+      val y0 = (b + Math.sqrt (b * b + 4.0 * a * df)) / (2.0 * a)
+      val sigma = 1.0 / Math.sqrt (df / (y0 * y0) + a)
+      val lo = Real.max (1.0e~15, y0 - 12.0 * sigma)
+      val hi = y0 + 12.0 * sigma
+      val logCy = lnTwo + 0.5 * df * Math.ln (0.5 * df) - Special.lgamma (0.5 * df)
+      fun logH y =
+        (df - 1.0) * Math.ln y - 0.5 * df * y * y + Special.logNdtr (~(t * y - ncp))
+      val lh0 = logH y0
+      val res = Integrate.quad Integrate.defaultQuadOpts (fn y =>
+        safeExp (logH y - lh0), Integrate.Finite lo, Integrate.Finite hi)
+    in
+      if #value res <= 0.0 then 0.0
+      else clampProb (safeExp (logCy + lh0 + Math.ln (#value res)))
+    end
+
+  (* Strictly-positive integral for P(T <= t) when |ncp| is huge (> 1400) so series cannot overflow. *)
+  fun nctCdfSfHugeNcp (df : real, ncp : real, t : real) : real * real =
+    let
+      val dChi = Dist.ChiSquare {df = df}
+      val loChi = Real.max (1.0e~15, Dist.quantile dChi 1.0e~12)
+      val hiChi = Dist.quantile dChi (1.0 - 1.0e~12)
+      val lo = Math.sqrt (loChi / df)
+      val hi = Math.sqrt (hiChi / df)
+      val logCy = lnTwo + 0.5 * df * Math.ln (0.5 * df) - Special.lgamma (0.5 * df)
+      fun fCdf y =
+        safeExp (logCy + (df - 1.0) * Math.ln y - 0.5 * df * y * y + Special.logNdtr (t * y - ncp))
+      fun fSf y =
+        safeExp (logCy + (df - 1.0) * Math.ln y - 0.5 * df * y * y + Special.logNdtr (ncp - t * y))
+      val stdN = Dist.Normal {mu = 0.0, sigma = 1.0}
+      val pApprox = Dist.cdf stdN (t - ncp)
+    in
+      if pApprox <= 0.5 then
+        let
+          val c = clampProb (#value (Integrate.quad Integrate.defaultQuadOpts (fCdf, Integrate.Finite lo, Integrate.Finite hi)))
+        in (c, clampProb (1.0 - c)) end
+      else
+        let
+          val s = clampProb (#value (Integrate.quad Integrate.defaultQuadOpts (fSf, Integrate.Finite lo, Integrate.Finite hi)))
+        in (clampProb (1.0 - s), s) end
+    end
+
+  fun nctLogPdfNonNeg (df : real, ncp : real, t : real) : real =
     if Real.== (t, 0.0) then
-      Math.exp (~0.5 * ncp * ncp
-                + Special.lgamma (0.5 * (df + 1.0))
-                - Special.lgamma (0.5 * df)
-                - 0.5 * Math.ln (Math.pi * df))
+      ~0.5 * ncp * ncp
+      + Special.lgamma (0.5 * (df + 1.0))
+      - Special.lgamma (0.5 * df)
+      - 0.5 * Math.ln (Math.pi * df)
+    else if (ncp < ~4.0) orelse Real.abs ncp > 600.0 then
+      nctLogPdfIntegral (df, ncp, t)
     else
       let
         val t2 = t * t
@@ -300,16 +397,19 @@ struct
         fun termQ k =
           safeExp (Real.fromInt k * logY + b * log1mY - Special.lbeta (Real.fromInt k + 1.0, b))
       in
-        if Real.== (lam, 0.0) then fac * termP 0
+        if Real.== (lam, 0.0) then
+          let val p = fac * termP 0
+          in if p <= 0.0 then Real.negInf else Math.ln p end
         else
           let
             val k0 = Real.floor lam
+            val maxSteps = Int.max (4000, Real.ceil (12.0 * Math.sqrt lam) + 100)
             val lnLam = Math.ln lam
             val p0 = safeExp (~lam + Real.fromInt k0 * lnLam - Special.lgamma (Real.fromInt k0 + 1.0))
             val q0 = (ncp / sqrtTwo) * safeExp (~lam + Real.fromInt k0 * lnLam - Special.lgamma (Real.fromInt k0 + 1.5))
             val init = p0 * termP k0 + q0 * termQ k0
             fun up (k, pk, qk, acc) =
-              if k > k0 + 4000 then acc
+              if k > k0 + maxSteps then acc
               else
                 let
                   val fk = Real.fromInt k
@@ -322,7 +422,7 @@ struct
                   else up (k + 1, pk', qk', acc')
                 end
             fun down (k, pk, qk, acc) =
-              if k < 0 then acc
+              if k < 0 orelse k < k0 - maxSteps then acc
               else
                 let
                   val fk = Real.fromInt k
@@ -335,14 +435,23 @@ struct
                   else down (k - 1, pk', qk', acc')
                 end
             val total = down (k0 - 1, p0, q0, up (k0 + 1, p0, q0, init))
+            val p = fac * total
           in
-            Real.max (0.0, fac * total)
+            if p <= 0.0 then nctLogPdfIntegral (df, ncp, t)
+            else Math.ln p
           end
       end
 
-  fun nctCdfNonNeg (df : real, ncp : real, t : real) : real =
-    if Real.== (t, 0.0) then 0.5 * Special.erfc (ncp / sqrtTwo)
-    else if not (Real.isFinite t) then 1.0
+  fun nctCdfSfNonNeg (df : real, ncp : real, t : real) : real * real =
+    if Real.== (t, 0.0) then
+      let val c = 0.5 * Special.erfc (ncp / sqrtTwo)
+      in (c, clampProb (1.0 - c)) end
+    else if not (Real.isFinite t) then (1.0, 0.0)
+    else if ncp < ~4.0 then
+      let val s = nctSfIntegralPosNeg (df, ncp, t)
+      in (clampProb (1.0 - s), s) end
+    else if Real.abs ncp > 600.0 then
+      nctCdfSfHugeNcp (df, ncp, t)
     else
       let
         val t2 = t * t
@@ -351,20 +460,20 @@ struct
         val lam = 0.5 * ncp * ncp
         val base = 0.5 * Special.erfc (ncp / sqrtTwo)
       in
-        if Real.== (lam, 0.0) then clampProb (base + 0.5 * Special.regBetaI (0.5, b, y))
+        if Real.== (lam, 0.0) then
+          let val c = clampProb (base + 0.5 * Special.regBetaI (0.5, b, y))
+          in (c, clampProb (1.0 - c)) end
         else
           let
             val k0 = Real.floor lam
+            val maxSteps = Int.max (4000, Real.ceil (12.0 * Math.sqrt lam) + 100)
             val lnLam = Math.ln lam
             val p0 = safeExp (~lam + Real.fromInt k0 * lnLam - Special.lgamma (Real.fromInt k0 + 1.0))
             val q0 = (ncp / sqrtTwo) * safeExp (~lam + Real.fromInt k0 * lnLam - Special.lgamma (Real.fromInt k0 + 1.5))
-            fun termAt k =
-              p0 * 0.0 + 0.0 (* unused *)
-            val _ = termAt
             val init = p0 * Special.regBetaI (Real.fromInt k0 + 0.5, b, y)
                      + q0 * Special.regBetaI (Real.fromInt k0 + 1.0, b, y)
             fun up (k, pk, qk, acc) =
-              if k > k0 + 4000 then acc
+              if k > k0 + maxSteps then acc
               else
                 let
                   val fk = Real.fromInt k
@@ -378,7 +487,7 @@ struct
                   else up (k + 1, pk', qk', acc')
                 end
             fun down (k, pk, qk, acc) =
-              if k < 0 then acc
+              if k < 0 orelse k < k0 - maxSteps then acc
               else
                 let
                   val fk = Real.fromInt k
@@ -392,15 +501,16 @@ struct
                   else down (k - 1, pk', qk', acc')
                 end
             val s = down (k0 - 1, p0, q0, up (k0 + 1, p0, q0, init))
+            val c = clampProb (base + 0.5 * s)
           in
-            clampProb (base + 0.5 * s)
+            (c, clampProb (1.0 - c))
           end
       end
 
-  fun nctPdf (df : real, ncp : real, t : real) : real =
-    if not (Real.isFinite t) then 0.0
-    else if t < 0.0 then nctPdfNonNeg (df, ~ncp, ~t)
-    else nctPdfNonNeg (df, ncp, t)
+  fun nctLogPdf (df : real, ncp : real, t : real) : real =
+    if not (Real.isFinite t) then Real.negInf
+    else if t < 0.0 then nctLogPdfNonNeg (df, ~ncp, ~t)
+    else nctLogPdfNonNeg (df, ncp, t)
 
   fun nctCdfSf (df : real, ncp : real, t : real) : real * real =
     if Real.== (ncp, 0.0) then
@@ -409,11 +519,10 @@ struct
     else if not (Real.isFinite t) then
       if t > 0.0 then (1.0, 0.0) else (0.0, 1.0)
     else if t < 0.0 then
-      let val s = nctCdfNonNeg (df, ~ncp, ~t)
-      in (clampProb (1.0 - s), s) end
+      let val (s, c) = nctCdfSfNonNeg (df, ~ncp, ~t)
+      in (c, s) end
     else
-      let val c = nctCdfNonNeg (df, ncp, t)
-      in (c, clampProb (1.0 - c)) end
+      nctCdfSfNonNeg (df, ncp, t)
 
   fun ncfPdf (df1 : real, df2 : real, ncp : real, x : real) : real =
     if Real.== (ncp, 0.0) then Dist.pdf (Dist.FisherF {df1 = df1, df2 = df2}) x
@@ -422,6 +531,13 @@ struct
       if df1 < 2.0 then Real.posInf
       else if Real.== (df1, 2.0) then Math.exp (~0.5 * ncp)
       else 0.0
+    else if ncp > 2.0e5 then
+      let
+        val cFac = (df1 + ncp) / df1
+        val df1Star = ((df1 + ncp) * (df1 + ncp)) / (df1 + 2.0 * ncp)
+      in
+        Dist.pdf (Dist.FisherF {df1 = df1Star, df2 = df2}) (x / cFac) / cFac
+      end
     else
       let
         val y = (df1 * x) / (df2 + df1 * x)
@@ -441,6 +557,14 @@ struct
       in (Dist.cdf d x, Dist.sf d x) end
     else if x <= 0.0 then (0.0, 1.0)
     else if not (Real.isFinite x) then (1.0, 0.0)
+    else if ncp > 2.0e5 then
+      let
+        val cFac = (df1 + ncp) / df1
+        val df1Star = ((df1 + ncp) * (df1 + ncp)) / (df1 + 2.0 * ncp)
+        val dF = Dist.FisherF {df1 = df1Star, df2 = df2}
+      in
+        (Dist.cdf dF (x / cFac), Dist.sf dF (x / cFac))
+      end
     else
       let
         val y = (df1 * x) / (df2 + df1 * x)
@@ -617,9 +741,7 @@ struct
         else
           case d of
             NoncentralChiSquare {df, ncp} => ncx2LogPdf (df, ncp, x)
-          | NoncentralT {df, ncp} =>
-              let val p = nctPdf (df, ncp, x)
-              in if p <= 0.0 then Real.negInf else Math.ln p end
+          | NoncentralT {df, ncp} => nctLogPdf (df, ncp, x)
           | NoncentralF {df1, df2, ncp} =>
               let val p = ncfPdf (df1, df2, ncp, x)
               in if p <= 0.0 then Real.negInf else if not (Real.isFinite p) then Real.posInf else Math.ln p end
@@ -635,15 +757,15 @@ struct
                     let val u = ~z
                     in if u > 709.78 then Real.negInf else ~(Math.ln scale) + u - Math.exp u end
                   else
-                    let val t = 1.0 + shape * z
+                    let val sz = shape * z
                     in
-                      if t <= 0.0 then Real.negInf
+                      if 1.0 + sz <= 0.0 then Real.negInf
                       else
                         let
-                          val lnt = Math.ln t
+                          val lnt = Special.log1p sz
                           val power = ~(1.0 / shape)
                         in
-                          ~(Math.ln scale) - (1.0 + 1.0 / shape) * lnt - Math.exp (power * lnt)
+                          ~(Math.ln scale) - (1.0 + 1.0 / shape) * lnt - safeExp (power * lnt)
                         end
                     end
                 end
@@ -654,10 +776,10 @@ struct
                 in
                   if Real.abs shape < 1.0e~8 then ~(Math.ln scale) - z
                   else
-                    let val t = 1.0 + shape * z
+                    let val sz = shape * z
                     in
-                      if t <= 0.0 then Real.negInf
-                      else ~(Math.ln scale) - (1.0 + 1.0 / shape) * Math.ln t
+                      if 1.0 + sz <= 0.0 then Real.negInf
+                      else ~(Math.ln scale) - (1.0 + 1.0 / shape) * Special.log1p sz
                     end
                 end
           | SkewNormal {loc, scale, alpha} =>
@@ -707,46 +829,42 @@ struct
     | NoncentralT {df, ncp} => nctCdfSf (df, ncp, x)
     | NoncentralF {df1, df2, ncp} => ncfCdfSf (df1, df2, ncp, x)
     | BetaBinomial {n, alpha, beta} =>
-        let val k = Real.floor x
-        in
-          if k < 0 then (0.0, 1.0)
-          else if k >= n then (1.0, 0.0)
-          else
-            let
-              fun sumRange (i, hi, acc) =
-                if i > hi then acc
-                else sumRange (i + 1, hi, acc + safeExp (extLogPmfRaw (d, i)))
-            in
-              if k <= n div 2 then
-                let val c = clampProb (sumRange (0, k, 0.0))
-                in (c, 1.0 - c) end
-              else
-                let val s = clampProb (sumRange (k + 1, n, 0.0))
-                in (1.0 - s, s) end
-            end
-        end
+        if x < 0.0 then (0.0, 1.0)
+        else if x >= Real.fromInt n then (1.0, 0.0)
+        else
+          let
+            val k = Real.floor x
+            fun sumRange (i, hi, acc) =
+              if i > hi then acc
+              else sumRange (i + 1, hi, acc + safeExp (extLogPmfRaw (d, i)))
+          in
+            if k <= n div 2 then
+              let val c = clampProb (sumRange (0, k, 0.0))
+              in (c, 1.0 - c) end
+            else
+              let val s = clampProb (sumRange (k + 1, n, 0.0))
+              in (1.0 - s, s) end
+          end
     | ZeroInflatedPoisson {pi0, lambda} =>
-        let val k = Real.floor x
-        in
-          if k < 0 then (0.0, 1.0)
-          else
-            let
-              val s = (1.0 - pi0) * Dist.discreteSf (Dist.Poisson {lambda = lambda}) k
-            in
-              (clampProb (1.0 - s), clampProb s)
-            end
-        end
+        if x < 0.0 then (0.0, 1.0)
+        else if x > 1.0e15 then (1.0, 0.0)
+        else
+          let
+            val k = Real.floor x
+            val s = (1.0 - pi0) * Dist.discreteSf (Dist.Poisson {lambda = lambda}) k
+          in
+            (clampProb (1.0 - s), clampProb s)
+          end
     | ZeroInflatedNegBin {pi0, r, p} =>
-        let val k = Real.floor x
-        in
-          if k < 0 then (0.0, 1.0)
-          else
-            let
-              val s = (1.0 - pi0) * Dist.discreteSf (Dist.NegativeBinomial {r = r, p = p}) k
-            in
-              (clampProb (1.0 - s), clampProb s)
-            end
-        end
+        if x < 0.0 then (0.0, 1.0)
+        else if x > 1.0e15 then (1.0, 0.0)
+        else
+          let
+            val k = Real.floor x
+            val s = (1.0 - pi0) * Dist.discreteSf (Dist.NegativeBinomial {r = r, p = p}) k
+          in
+            (clampProb (1.0 - s), clampProb s)
+          end
     | GEV {loc, scale, shape} =>
         if not (Real.isFinite x) then (if x > 0.0 then (1.0, 0.0) else (0.0, 1.0))
         else
@@ -756,12 +874,12 @@ struct
               let val c = Dist.cdf (Dist.Gumbel {loc = loc, scale = scale}) x
               in (c, 1.0 - c) end
             else
-              let val t = 1.0 + shape * z
+              let val sz = shape * z
               in
-                if t <= 0.0 then (if shape > 0.0 then (0.0, 1.0) else (1.0, 0.0))
+                if 1.0 + sz <= 0.0 then (if shape > 0.0 then (0.0, 1.0) else (1.0, 0.0))
                 else
                   let
-                    val u = Math.exp (~(1.0 / shape) * Math.ln t)
+                    val u = safeExp (~(1.0 / shape) * Special.log1p sz)
                     val c = safeExp (~u)
                     val s = if u < 1.0e~4 then ~(Special.expm1 (~u)) else 1.0 - c
                   in
@@ -779,11 +897,11 @@ struct
               let val s = safeExp (~z)
               in (clampProb (~(Special.expm1 (~z))), s) end
             else
-              let val t = 1.0 + shape * z
+              let val sz = shape * z
               in
-                if t <= 0.0 then (1.0, 0.0)
+                if 1.0 + sz <= 0.0 then (1.0, 0.0)
                 else
-                  let val s = Math.exp (~(1.0 / shape) * Math.ln t)
+                  let val s = safeExp (~(1.0 / shape) * Special.log1p sz)
                   in (clampProb (1.0 - s), clampProb s) end
               end
           end
@@ -833,23 +951,29 @@ struct
 
   fun brentQuantile (cdfFn : real -> real, loInit : real, hiInit : real, loBound : real, hiBound : real, p : real) : real =
     let
-      fun expandLo l =
-        if cdfFn l <= p then l
+      fun expandLo (l, steps) =
+        if cdfFn l <= p orelse steps >= 200 then l
         else if Real.isFinite loBound then
           let val l' = 0.5 * (loBound + l)
-          in if Real.abs (l' - l) <= 1.0e~15 * Real.max (1.0, Real.abs l) then loBound else expandLo l' end
-        else expandLo (l - Real.max (1.0, Real.abs l) * 2.0)
-      fun expandHi h =
-        if cdfFn h >= p then h
+          in if Real.abs (l' - l) <= 1.0e~15 * Real.max (1.0, Real.abs l) then loBound else expandLo (l', steps + 1) end
+        else
+          let val l' = l - Real.max (1.0, Real.abs l) * 2.0
+          in if not (Real.isFinite l') then l else expandLo (l', steps + 1) end
+      fun expandHi (h, steps) =
+        if cdfFn h >= p orelse steps >= 200 then h
         else if Real.isFinite hiBound then
           let val h' = 0.5 * (h + hiBound)
-          in if Real.abs (h' - h) <= 1.0e~15 * Real.max (1.0, Real.abs h) then hiBound else expandHi h' end
-        else expandHi (h + Real.max (1.0, Real.abs h) * 2.0)
-      val lo = expandLo loInit
-      val hi = expandHi hiInit
+          in if Real.abs (h' - h) <= 1.0e~15 * Real.max (1.0, Real.abs h) then hiBound else expandHi (h', steps + 1) end
+        else
+          let val h' = h + Real.max (1.0, Real.abs h) * 2.0
+          in if not (Real.isFinite h') then h else expandHi (h', steps + 1) end
+      val lo = expandLo (loInit, 0)
+      val hi = expandHi (hiInit, 0)
+      val fLo = cdfFn lo - p
+      val fHi = cdfFn hi - p
     in
-      if Real.== (cdfFn lo, p) then lo
-      else if Real.== (cdfFn hi, p) then hi
+      if fLo >= 0.0 then lo
+      else if fHi <= 0.0 then hi
       else #root (Optimize.brent {
         f = fn x => cdfFn x - p,
         a = lo,
@@ -923,7 +1047,7 @@ struct
               if shape < 0.0 then loc - scale / shape else Real.posInf
             else
               let val negLp = ~(Math.ln p)
-              in loc + (scale / shape) * (Math.pow (negLp, ~shape) - 1.0) end
+              in loc + (scale / shape) * Special.expm1 (~shape * Math.ln negLp) end
         | GPD {loc, scale, shape} =>
             if Real.== (p, 0.0) then loc
             else if Real.== (p, 1.0) then
@@ -931,7 +1055,7 @@ struct
             else if Real.abs shape < 1.0e~8 then
               loc - scale * Special.log1p (~p)
             else
-              loc + (scale / shape) * (Math.exp (~shape * Special.log1p (~p)) - 1.0)
+              loc + (scale / shape) * Special.expm1 (~shape * Special.log1p (~p))
         | SkewNormal {loc, scale, alpha} =>
             if Real.== (p, 0.0) then Real.negInf
             else if Real.== (p, 1.0) then Real.posInf
@@ -976,7 +1100,8 @@ struct
         | ZeroInflatedNegBin {pi0, r, p} =>
             SOME ((1.0 - pi0) * r * (1.0 - p) / p)
         | GEV {loc, scale, shape} =>
-            if Real.abs shape < 1.0e~8 then SOME (loc + scale * eulerGamma)
+            if Real.abs shape < 1.0e~4 then
+              SOME (loc + scale * (eulerGamma + shape * (0.9890559953279725 + shape * (0.9074790760808863 + shape * (0.9817280868344 + shape * 0.9819950689031451)))))
             else if shape < 1.0 then
               SOME (loc + scale * (Special.gamma (1.0 - shape) - 1.0) / shape)
             else NONE
@@ -1033,8 +1158,8 @@ struct
               SOME ((1.0 - pi0) * (vNb + pi0 * mNb * mNb))
             end
         | GEV {scale, shape, ...} =>
-            if Real.abs shape < 1.0e~8 then
-              SOME (scale * scale * Math.pi * Math.pi / 6.0)
+            if Real.abs shape < 1.0e~4 then
+              SOME (scale * scale * (1.6449340668482262 + shape * (4.303077228549152 + shape * (11.71833917721888 + shape * (26.53141916464012 + shape * 57.67611285960973)))))
             else if shape < 0.5 then
               let
                 val g1 = Special.gamma (1.0 - shape)
@@ -1056,10 +1181,17 @@ struct
             if beta > 2.0 then
               let
                 val pb = Math.pi / beta
-                val b1 = pb / Math.sin pb
-                val b2 = (2.0 * pb) / Math.sin (2.0 * pb)
               in
-                SOME (alpha * alpha * (b2 - b1 * b1))
+                if pb < 1.0e~4 then
+                  let val pb2 = pb * pb
+                  in SOME (alpha * alpha * pb2 * (1.0 / 3.0 + pb2 * (7.0 / 30.0 + pb2 * (31.0 / 252.0)))) end
+                else
+                  let
+                    val b1 = pb / Math.sin pb
+                    val b2 = (2.0 * pb) / Math.sin (2.0 * pb)
+                  in
+                    SOME (alpha * alpha * (b2 - b1 * b1))
+                  end
               end
             else NONE
         | BetaPrime {alpha, beta} =>
@@ -1132,7 +1264,7 @@ struct
           if Real.abs shape < 1.0e~8 then
             (loc - scale * Math.ln e, g')
           else
-            (loc + (scale / shape) * (Math.pow (e, ~shape) - 1.0), g')
+            (loc + (scale / shape) * Special.expm1 (~shape * Math.ln e), g')
         end
     | GPD {loc, scale, shape} =>
         let
@@ -1141,7 +1273,7 @@ struct
           if Real.abs shape < 1.0e~8 then
             (loc - scale * Math.ln u, g')
           else
-            (loc + (scale / shape) * (Math.pow (u, ~shape) - 1.0), g')
+            (loc + (scale / shape) * Special.expm1 (~shape * Math.ln u), g')
         end
     | SkewNormal {loc, scale, alpha} =>
         let
@@ -1207,19 +1339,31 @@ struct
   fun uniCdf (u : uni_t) (x : real) : real =
     case u of
       BaseContinuous d => Dist.cdf d x
-    | BaseDiscrete d => Dist.discreteCdf d (Real.floor x)
+    | BaseDiscrete d =>
+        if Real.isNan x then nan
+        else if x < ~1.0e15 then 0.0
+        else if x > 1.0e15 then 1.0
+        else Dist.discreteCdf d (Real.floor x)
     | ExtDist d => extCdf d x
 
   fun uniSf (u : uni_t) (x : real) : real =
     case u of
       BaseContinuous d => Dist.sf d x
-    | BaseDiscrete d => Dist.discreteSf d (Real.floor x)
+    | BaseDiscrete d =>
+        if Real.isNan x then nan
+        else if x < ~1.0e15 then 1.0
+        else if x > 1.0e15 then 0.0
+        else Dist.discreteSf d (Real.floor x)
     | ExtDist d => extSf d x
 
   fun uniLogCdf (u : uni_t) (x : real) : real =
     case u of
       BaseContinuous d => Dist.logCdf d x
-    | BaseDiscrete d => Dist.discreteLogCdf d (Real.floor x)
+    | BaseDiscrete d =>
+        if Real.isNan x then nan
+        else if x < ~1.0e15 then Real.negInf
+        else if x > 1.0e15 then 0.0
+        else Dist.discreteLogCdf d (Real.floor x)
     | ExtDist d =>
         let val c = extCdf d x
         in if c <= 0.0 then Real.negInf else Math.ln c end
@@ -1227,7 +1371,11 @@ struct
   fun uniLogSf (u : uni_t) (x : real) : real =
     case u of
       BaseContinuous d => Dist.logSf d x
-    | BaseDiscrete d => Dist.discreteLogSf d (Real.floor x)
+    | BaseDiscrete d =>
+        if Real.isNan x then nan
+        else if x < ~1.0e15 then 0.0
+        else if x > 1.0e15 then Real.negInf
+        else Dist.discreteLogSf d (Real.floor x)
     | ExtDist d =>
         let val s = extSf d x
         in if s <= 0.0 then Real.negInf else Math.ln s end
@@ -1344,7 +1492,8 @@ struct
       val effLo =
         if Real.== (lo, Real.negInf) then Real.negInf
         else if isDiscreteUni dist then
-          Real.fromInt (Real.ceil lo - 1)
+          if Real.abs lo > 1.0e15 then lo - 1.0
+          else Real.fromInt (Real.ceil lo - 1)
         else lo
       val logMass = logIntervalMass (dist, effLo, hi)
       val () =
@@ -1449,7 +1598,8 @@ struct
         else
           let
             val xEff =
-              if isDiscreteUni dist then Real.fromInt (Real.floor x)
+              if isDiscreteUni dist then
+                (case safeFloorInt x of SOME k => Real.fromInt k | NONE => x)
               else x
             val lm = logIntervalMass (dist, xEff, hi)
           in
@@ -1931,7 +2081,28 @@ struct
               in
                 if #converged res then SOME (Real.max (0.0, #value res)) else NONE
               end))
-    | Censored _ => NONE
+    | Censored {dist, lower, upper} =>
+        (case combMean c of
+          NONE => NONE
+        | SOME m =>
+            translateBoundary (fn () =>
+              let
+                val (lo, hi, _, _) = validateBounds (dist, lower, upper, false)
+                val bLo = if Real.isFinite lo then Integrate.Finite lo else Integrate.NegInf
+                val bHi = if Real.isFinite hi then Integrate.Finite hi else Integrate.PosInf
+              in
+                if isDiscreteUni dist then NONE
+                else
+                  let
+                    val res = Integrate.quad Integrate.defaultQuadOpts (fn x =>
+                      let val p = uniPdf dist x
+                      in if p <= 0.0 then 0.0 else (x - m) * (x - m) * p end, bLo, bHi)
+                    val atomLo = if Real.isFinite lo then (lo - m) * (lo - m) * uniCdf dist lo else 0.0
+                    val atomHi = if Real.isFinite hi then (hi - m) * (hi - m) * uniSf dist hi else 0.0
+                  in
+                    if #converged res then SOME (Real.max (0.0, atomLo + #value res + atomHi)) else NONE
+                  end
+              end))
 
   fun combSample c g =
     case c of
@@ -2346,29 +2517,89 @@ struct
         | _ => StatsError.fail (StatsError.InvalidConfig, "unsupported distribution family for momFit: " ^ family)
       end)
 
-  fun numHessianDiagSe (nll : real vector -> real, theta : real vector) : real vector =
+  fun numHessianInvSe (nll : real vector -> real, theta : real vector) : real vector =
     let
       val d = Vector.length theta
-      val f0 = nll theta
-      val arr = RealArray.array (d, 0.0)
-      fun loop j =
+      fun evalNll v = (nll v) handle StatsError.Error _ => nan
+      val f0 = evalNll theta
+      val hs = Vector.tabulate (d, fn j =>
+        let val tj = Vector.sub (theta, j)
+        in
+          if tj > 0.0 then Real.min (1.0e~4 * Real.max (1.0e~4, tj), 0.1 * tj)
+          else 1.0e~4 * Real.max (1.0, Real.abs tj)
+        end)
+      fun shift1 (j, delta) =
+        Vector.tabulate (d, fn i => if i = j then Vector.sub (theta, i) + delta else Vector.sub (theta, i))
+      fun shift2 (j, dj, k, dk) =
+        Vector.tabulate (d, fn i =>
+          if i = j then Vector.sub (theta, i) + dj
+          else if i = k then Vector.sub (theta, i) + dk
+          else Vector.sub (theta, i))
+      val hMat = RealArray.array (d * d, 0.0)
+      fun fillDiag j =
         if j >= d then ()
         else
           let
-            val tj = Vector.sub (theta, j)
-            val h = 1.0e~5 * Real.max (1.0, Real.abs tj)
-            val tPlus = Vector.tabulate (d, fn i => if i = j then tj + h else Vector.sub (theta, i))
-            val tMinus = Vector.tabulate (d, fn i => if i = j then tj - h else Vector.sub (theta, i))
-            val d2 = (nll tPlus - 2.0 * f0 + nll tMinus) / (h * h)
-            val se = if Real.isFinite d2 andalso d2 > 0.0 then 1.0 / Math.sqrt d2 else nan
+            val h = Vector.sub (hs, j)
+            val d2 = (evalNll (shift1 (j, h)) - 2.0 * f0 + evalNll (shift1 (j, ~h))) / (h * h)
           in
-            RealArray.update (arr, j, se);
-            loop (j + 1)
+            RealArray.update (hMat, j * d + j, d2);
+            fillDiag (j + 1)
           end
-      val () = loop 0
+      fun fillOff (j, k) =
+        if j >= d then ()
+        else if k >= d then fillOff (j + 1, j + 2)
+        else
+          let
+            val hj = Vector.sub (hs, j)
+            val hk = Vector.sub (hs, k)
+            val fpp = evalNll (shift2 (j, hj, k, hk))
+            val fpm = evalNll (shift2 (j, hj, k, ~hk))
+            val fmp = evalNll (shift2 (j, ~hj, k, hk))
+            val fmm = evalNll (shift2 (j, ~hj, k, ~hk))
+            val d2 = (fpp - fpm - fmp + fmm) / (4.0 * hj * hk)
+          in
+            RealArray.update (hMat, j * d + k, d2);
+            RealArray.update (hMat, k * d + j, d2);
+            fillOff (j, k + 1)
+          end
+      val () = (fillDiag 0; fillOff (0, 1))
     in
-      Vector.tabulate (d, fn i => RealArray.sub (arr, i))
+      if d = 1 then
+        let val h00 = RealArray.sub (hMat, 0)
+        in Vector.fromList [if Real.isFinite h00 andalso h00 > 0.0 then 1.0 / Math.sqrt h00 else nan] end
+      else if d = 2 then
+        let
+          val h00 = RealArray.sub (hMat, 0)
+          val h01 = RealArray.sub (hMat, 1)
+          val h11 = RealArray.sub (hMat, 3)
+          val det = h00 * h11 - h01 * h01
+        in
+          if Real.isFinite det andalso det > 0.0 andalso h00 > 0.0 andalso h11 > 0.0 then
+            Vector.fromList [Math.sqrt (h11 / det), Math.sqrt (h00 / det)]
+          else
+            Vector.fromList [
+              if Real.isFinite h00 andalso h00 > 0.0 then 1.0 / Math.sqrt h00 else nan,
+              if Real.isFinite h11 andalso h11 > 0.0 then 1.0 / Math.sqrt h11 else nan
+            ]
+        end
+      else
+        let
+          val inv = Lapack.inv (Tensor.fromRealVector ([d, d], RealArray.vector hMat))
+          val iv = Tensor.toRealVector inv
+        in
+          Vector.tabulate (d, fn j =>
+            let val v = RealVector.sub (iv, j * d + j)
+            in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else nan end)
+        end
+        handle _ =>
+          Vector.tabulate (d, fn j =>
+            let val hjj = RealArray.sub (hMat, j * d + j)
+            in if Real.isFinite hjj andalso hjj > 0.0 then 1.0 / Math.sqrt hjj else nan end)
     end
+
+  fun clampedExp (u : real) : real =
+    Math.exp (Real.max (~50.0, Real.min (50.0, u)))
 
   fun fdGrad (f : real vector -> real, x : real vector) : real vector =
     let
@@ -2433,7 +2664,7 @@ struct
       val fk = Real.fromInt k
       val fnN = Real.fromInt n
       fun nllParams p = ~(sumLogPdf (mkDist, xs, p))
-      val se = numHessianDiagSe (nllParams, pHat)
+      val se = numHessianInvSe (nllParams, pHat)
     in
       {
         dist = dHat,
@@ -2537,33 +2768,46 @@ struct
              in
                optimizeMle (
                  fn p => Dist.GammaDist {shape = Vector.sub (p, 0), rate = Vector.sub (p, 1)},
-                 initUnc, Vector.map Math.exp, xs, n)
+                 initUnc, Vector.map clampedExp, xs, n)
              end)
         | "beta" =>
             (requireUnitData xs;
-             let
-               val init = #params (momFit "beta" xs)
-               val initUnc = Vector.map Math.ln init
-             in
-               optimizeMle (
-                 fn p => Dist.BetaDist {alpha = Vector.sub (p, 0), beta = Vector.sub (p, 1)},
-                 initUnc, Vector.map Math.exp, xs, n)
-             end)
+             if xMin >= xMax then StatsError.fail (StatsError.InvalidInput, "beta MLE requires non-constant data")
+             else
+               let
+                 val init =
+                   (#params (momFit "beta" xs))
+                   handle StatsError.Error _ => Vector.fromList [1.0, 1.0]
+                 val initUnc = Vector.map Math.ln init
+               in
+                 optimizeMle (
+                   fn p => Dist.BetaDist {alpha = Vector.sub (p, 0), beta = Vector.sub (p, 1)},
+                   initUnc, Vector.map clampedExp, xs, n)
+               end)
         | "weibull" =>
             (requirePositiveData xs;
-             let
-               val initUnc = Vector.fromList [0.0, Math.ln (Real.max (1.0e~6, mean))]
-             in
-               optimizeMle (
-                 fn p => Dist.Weibull {shape = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
-                 initUnc, Vector.map Math.exp, xs, n)
-             end)
+             if xMin >= xMax then StatsError.fail (StatsError.InvalidInput, "weibull MLE requires non-constant data")
+             else
+               let
+                 val initUnc = Vector.fromList [0.0, Math.ln (Real.max (1.0e~6, mean))]
+               in
+                 optimizeMle (
+                   fn p => Dist.Weibull {shape = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
+                   initUnc, Vector.map clampedExp, xs, n)
+               end)
         | "cauchy" =>
-            optimizeMle (
-              fn p => Dist.Cauchy {loc = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
-              Vector.fromList [mean, Math.ln (Real.max (1.0e~3, sdPop))],
-              fn u => Vector.fromList [Vector.sub (u, 0), Math.exp (Vector.sub (u, 1))],
-              xs, n)
+            if xMin >= xMax then StatsError.fail (StatsError.InvalidInput, "cauchy MLE requires non-constant data")
+            else
+              let
+                val s = Stats.summarize (StatsInternal.realVecToVec xs)
+                val initScale = Real.max (1.0e~3, if #iqr s > 0.0 then 0.5 * #iqr s else sdPop)
+              in
+                optimizeMle (
+                  fn p => Dist.Cauchy {loc = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
+                  Vector.fromList [#median s, Math.ln initScale],
+                  fn u => Vector.fromList [Vector.sub (u, 0), clampedExp (Vector.sub (u, 1))],
+                  xs, n)
+              end
         | "laplace" =>
             let
               (* Sort via Tensor.sort *)
@@ -2589,7 +2833,7 @@ struct
               optimizeMle (
                 fn p => Dist.Logistic {loc = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
                 initUnc,
-                fn u => Vector.fromList [Vector.sub (u, 0), Math.exp (Vector.sub (u, 1))],
+                fn u => Vector.fromList [Vector.sub (u, 0), clampedExp (Vector.sub (u, 1))],
                 xs, n)
             end
         | "gumbel" =>
@@ -2600,7 +2844,7 @@ struct
               optimizeMle (
                 fn p => Dist.Gumbel {loc = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
                 initUnc,
-                fn u => Vector.fromList [Vector.sub (u, 0), Math.exp (Vector.sub (u, 1))],
+                fn u => Vector.fromList [Vector.sub (u, 0), clampedExp (Vector.sub (u, 1))],
                 xs, n)
             end
         | "half_normal" =>
@@ -2625,13 +2869,13 @@ struct
              in
                optimizeMle (
                  fn p => Dist.InverseGamma {shape = Vector.sub (p, 0), scale = Vector.sub (p, 1)},
-                 initUnc, Vector.map Math.exp, xs, n)
+                 initUnc, Vector.map clampedExp, xs, n)
              end)
         | "student_t" =>
             optimizeMle (
               fn p => Dist.StudentT {df = Vector.sub (p, 0)},
               Vector.fromList [Math.ln 5.0],
-              Vector.map Math.exp, xs, n)
+              Vector.map clampedExp, xs, n)
         | _ => StatsError.fail (StatsError.InvalidConfig, "unsupported distribution family for mleFit: " ^ family)
       end)
 
@@ -2931,19 +3175,36 @@ struct
             (let
               val dim = Tensor.dim (scaleChol, 0)
               val () = if Tensor.shape x <> [dim, dim] then StatsError.fail (StatsError.ShapeMismatch, "Wishart x shape mismatch") else ()
-              val lx = Lapack.cholesky {uplo = Lapack.Lower} x
-              val w = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (scaleChol, lx)
-              val wv = Tensor.toRealVector w
-              val trVal = RealVector.foldl (fn (z, acc) => acc + z * z) 0.0 wv
-              val logDetX = cholLogDet (Tensor.toRealVector lx, dim)
-              val logDetS = cholLogDet (Tensor.toRealVector scaleChol, dim)
-              val fDim = Real.fromInt dim
+              val xv = Tensor.toRealVector x
+              fun isSym (i, j) =
+                if i >= dim then true
+                else if j >= dim then isSym (i + 1, i + 2)
+                else
+                  let
+                    val a = RealVector.sub (xv, i * dim + j)
+                    val b = RealVector.sub (xv, j * dim + i)
+                  in
+                    Real.abs (a - b) <= 1.0e~8 * Real.max (1.0, Real.max (Real.abs a, Real.abs b))
+                    andalso isSym (i, j + 1)
+                  end
             in
-              0.5 * (df - fDim - 1.0) * logDetX
-              - 0.5 * trVal
-              - 0.5 * df * fDim * lnTwo
-              - 0.5 * df * logDetS
-              - multiGammaLog (dim, 0.5 * df)
+              if not (isSym (0, 1)) then Real.negInf
+              else
+                let
+                  val lx = Lapack.cholesky {uplo = Lapack.Lower} x
+                  val w = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (scaleChol, lx)
+                  val wv = Tensor.toRealVector w
+                  val trVal = RealVector.foldl (fn (z, acc) => acc + z * z) 0.0 wv
+                  val logDetX = cholLogDet (Tensor.toRealVector lx, dim)
+                  val logDetS = cholLogDet (Tensor.toRealVector scaleChol, dim)
+                  val fDim = Real.fromInt dim
+                in
+                  0.5 * (df - fDim - 1.0) * logDetX
+                  - 0.5 * trVal
+                  - 0.5 * df * fDim * lnTwo
+                  - 0.5 * df * logDetS
+                  - multiGammaLog (dim, 0.5 * df)
+                end
             end
             handle TensorError.TensorError {code = TensorError.NotPositiveDefinite, ...} => Real.negInf
                  | TensorError.TensorError {code = TensorError.NotSymmetric, ...} => Real.negInf
@@ -2952,19 +3213,36 @@ struct
             (let
               val dim = Tensor.dim (scaleChol, 0)
               val () = if Tensor.shape x <> [dim, dim] then StatsError.fail (StatsError.ShapeMismatch, "InvWishart x shape mismatch") else ()
-              val lx = Lapack.cholesky {uplo = Lapack.Lower} x
-              val w = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (lx, scaleChol)
-              val wv = Tensor.toRealVector w
-              val trVal = RealVector.foldl (fn (z, acc) => acc + z * z) 0.0 wv
-              val logDetX = cholLogDet (Tensor.toRealVector lx, dim)
-              val logDetS = cholLogDet (Tensor.toRealVector scaleChol, dim)
-              val fDim = Real.fromInt dim
+              val xv = Tensor.toRealVector x
+              fun isSym (i, j) =
+                if i >= dim then true
+                else if j >= dim then isSym (i + 1, i + 2)
+                else
+                  let
+                    val a = RealVector.sub (xv, i * dim + j)
+                    val b = RealVector.sub (xv, j * dim + i)
+                  in
+                    Real.abs (a - b) <= 1.0e~8 * Real.max (1.0, Real.max (Real.abs a, Real.abs b))
+                    andalso isSym (i, j + 1)
+                  end
             in
-              0.5 * df * logDetS
-              - 0.5 * df * fDim * lnTwo
-              - multiGammaLog (dim, 0.5 * df)
-              - 0.5 * (df + fDim + 1.0) * logDetX
-              - 0.5 * trVal
+              if not (isSym (0, 1)) then Real.negInf
+              else
+                let
+                  val lx = Lapack.cholesky {uplo = Lapack.Lower} x
+                  val w = Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (lx, scaleChol)
+                  val wv = Tensor.toRealVector w
+                  val trVal = RealVector.foldl (fn (z, acc) => acc + z * z) 0.0 wv
+                  val logDetX = cholLogDet (Tensor.toRealVector lx, dim)
+                  val logDetS = cholLogDet (Tensor.toRealVector scaleChol, dim)
+                  val fDim = Real.fromInt dim
+                in
+                  0.5 * df * logDetS
+                  - 0.5 * df * fDim * lnTwo
+                  - multiGammaLog (dim, 0.5 * df)
+                  - 0.5 * (df + fDim + 1.0) * logDetX
+                  - 0.5 * trVal
+                end
             end
             handle TensorError.TensorError {code = TensorError.NotPositiveDefinite, ...} => Real.negInf
                  | TensorError.TensorError {code = TensorError.NotSymmetric, ...} => Real.negInf
@@ -3108,7 +3386,8 @@ struct
                 RealArray.update (arr, i, Real.fromInt c);
                 loop (i + 1, remN - c, remP - pi, g')
               end
-          val g' = loop (0, n, 1.0, g)
+          val pTotal = RealVector.foldl (op +) 0.0 pv
+          val g' = loop (0, n, pTotal, g)
         in
           (Tensor.fromRealVector ([k], RealArray.vector arr), g')
         end
@@ -3560,12 +3839,32 @@ struct
     let val lp = copulaLogPdf c u
     in if Real.== (lp, Real.negInf) then 0.0 else safeExp lp end
 
-  fun haltonPoint (idx : int, dim : int) : real vector =
+  fun nthPrime (idx : int) : int =
     let
-      val primes = Vector.fromList [
+      val small = Vector.fromList [
         2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
         73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131
       ]
+      fun isPrime k =
+        let
+          fun chk d =
+            if d * d > k then true
+            else if k mod d = 0 then false
+            else chk (d + 2)
+        in
+          k >= 2 andalso (k = 2 orelse (k mod 2 <> 0 andalso chk 3))
+        end
+      fun search (cand, count) =
+        if isPrime cand then
+          if count = idx then cand else search (cand + 2, count + 1)
+        else search (cand + 2, count)
+    in
+      if idx < Vector.length small then Vector.sub (small, idx)
+      else search (137, Vector.length small)
+    end
+
+  fun haltonPoint (idx : int, dim : int) : real vector =
+    let
       fun radicalInv (n, base) =
         let
           fun loop (k, f, r) =
@@ -3577,9 +3876,7 @@ struct
           loop (n, 1.0, 0.0)
         end
     in
-      Vector.tabulate (dim, fn j =>
-        let val p = if j < Vector.length primes then Vector.sub (primes, j) else 2 * j + 3
-        in radicalInv (idx + 1, p) end)
+      Vector.tabulate (dim, fn j => radicalInv (idx + 1, nthPrime j))
     end
 
   fun genzGaussianCdf (chol : Tensor.f64, b : RealVector.vector) : real =
@@ -3592,7 +3889,7 @@ struct
       fun evalPoint idx =
         let
           val h = haltonPoint (idx, d - 1)
-          fun step (i, ePrev, fProd) =
+          fun step (i, fProd) =
             if i >= d then fProd
             else
               let
@@ -3610,12 +3907,12 @@ struct
                     val yVal = if w <= 1.0e~15 then ~8.0 else if w >= 1.0 - 1.0e~15 then 8.0 else Dist.quantile stdNorm w
                   in
                     RealArray.update (yArr, i, yVal);
-                    step (i + 1, ei, fProd')
+                    step (i + 1, fProd')
                   end
                 else fProd'
               end
         in
-          step (0, 1.0, 1.0)
+          step (0, 1.0)
         end
       fun avgLoop (k, acc) =
         if k >= nPts then acc / Real.fromInt nPts
@@ -3658,7 +3955,6 @@ struct
       else
         (* Integrate over S ~ ChiSquare(df)/df via outer conditional bivariate normal *)
         let
-          val stdNorm = Dist.Normal {mu = 0.0, sigma = 1.0}
           val chi = Dist.ChiSquare {df = df}
           fun integrand u =
             if u <= 1.0e~12 orelse u >= 1.0 - 1.0e~12 then 0.0
@@ -3851,28 +4147,18 @@ struct
     if Real.>= (alpha, 1.0 - 1.0e~12) then (1.0, g)
     else
       let
-        (* Chambers-Mallows-Stuck for S(alpha, 1, (cos(pi*alpha/2))^(1/alpha), 0; 1) Laplace transform exp(-t^alpha) *)
+        (* Kanter (1975) / Chambers-Mallows-Stuck positive alpha-stable variate with Laplace transform exp(-t^alpha). *)
         val (u, g1) = randOpen01 g
         val (w, g2) = randOpen01 g1
         val phi = Math.pi * (u - 0.5)
         val e = ~(Math.ln w)
         val cPhi = Math.cos phi
-        val alphaPhi = alpha * phi
         val oma = 1.0 - alpha
-        val omaPhi = oma * phi
-        val t1 = Math.sin (alphaPhi + 0.5 * Math.pi * alpha) / Math.pow (cPhi, 1.0 / alpha)
-        val t2 = Math.pow (Math.cos (phi - alphaPhi - 0.5 * Math.pi * alpha) / e, oma / alpha)
+        val phiP = phi + 0.5 * Math.pi
+        val s = Math.sin (alpha * phiP) / Math.pow (cPhi, 1.0 / alpha)
+        val c = Math.pow (Math.cos (phi - alpha * phiP) / e, oma / alpha)
       in
-        (*Wait: check exact positive stable for Laplace transform exp(-t^alpha)!
-          Standard positive alpha-stable S_alpha has phi0 = pi/2:
-          V = sin(alpha*(phi + pi/2)) / (cos phi)^(1/alpha) * (cos(phi - alpha*(phi + pi/2)) / E)^((1-alpha)/alpha)! *)
-        let
-          val phiP = phi + 0.5 * Math.pi
-          val s = Math.sin (alpha * phiP) / Math.pow (cPhi, 1.0 / alpha)
-          val c = Math.pow (Math.cos (phi - alpha * phiP) / e, oma / alpha)
-        in
-          (s * c, g2)
-        end
+        (s * c, g2)
       end
 
   fun sampleCopula (c : copula_t) (n : int, g : Random.gen) : Tensor.f64 * Random.gen =
@@ -3884,6 +4170,11 @@ struct
           else if n > #maxSamples lim then StatsError.fail (StatsError.LimitExceeded, "sampleCopula: count exceeds maxSamples")
           else ()
         val d = copulaDim c
+        val bytes = IntInf.* (IntInf.* (IntInf.fromInt n, IntInf.fromInt d), IntInf.fromInt 8)
+        val () =
+          if bytes > #maxBytes lim then
+            StatsError.fail (StatsError.LimitExceeded, "sampleCopula: output allocation exceeds maxBytes")
+          else ()
         val arr = RealArray.array (n * d, 0.0)
       in
         case c of
@@ -3987,10 +4278,27 @@ struct
                 else
                   let
                     val (u1, g1) = randOpen01 curG
-                    val (w, g2) = randOpen01 g1
-                    val eu1 = Math.exp (~theta * u1)
-                    val et = Math.exp (~theta)
-                    val u2 = ~(1.0 / theta) * Math.ln (1.0 + (w * (1.0 - et)) / (w * (eu1 - 1.0) - eu1))
+                    val (wRaw, g2) = randOpen01 g1
+                    val w = Real.max (1.0e~15, Real.min (1.0 - 1.0e~15, wRaw))
+                    val u2 =
+                      if Real.abs theta < 1.0 then
+                        let
+                          val em1T = Special.expm1 (~theta)
+                          val em1Tu1 = Special.expm1 (~theta * u1)
+                          val eu1 = Math.exp (~theta * u1)
+                        in
+                          ~(1.0 / theta) * Special.log1p ((w * (~em1T)) / (w * em1Tu1 - eu1))
+                        end
+                      else
+                        let
+                          val log1mW = Special.log1p (~w)
+                          val logW = Math.ln w
+                          val aTerm = log1mW - theta * u1
+                          val logNum = logAddExp (aTerm, logW - theta)
+                          val logDen = logAddExp (aTerm, logW)
+                        in
+                          ~(logNum - logDen) / theta
+                        end
                   in
                     RealArray.update (arr, 2 * i, u1);
                     RealArray.update (arr, 2 * i + 1, Real.max (1.0e~15, Real.min (1.0 - 1.0e~15, u2)));
@@ -4049,11 +4357,17 @@ struct
               let
                 val (lo, hi) =
                   if tau > 0.0 then
-                    let fun expHi h = if frankTauFromTheta h >= tau then h else expHi (h * 2.0)
-                    in (1.0e~8, expHi 1.0) end
+                    let
+                      fun expHi (h, s) =
+                        if frankTauFromTheta h >= tau orelse s >= 120 then h
+                        else expHi (h * 2.0, s + 1)
+                    in (1.0e~8, expHi (1.0, 0)) end
                   else
-                    let fun expLo l = if frankTauFromTheta l <= tau then l else expLo (l * 2.0)
-                    in (expLo ~1.0, ~1.0e~8) end
+                    let
+                      fun expLo (l, s) =
+                        if frankTauFromTheta l <= tau orelse s >= 120 then l
+                        else expLo (l * 2.0, s + 1)
+                    in (expLo (~1.0, 0), ~1.0e~8) end
               in
                 #root (Optimize.brent {
                   f = fn th => frankTauFromTheta th - tau,
@@ -4077,7 +4391,7 @@ struct
         | Frank {theta} => frankTauFromTheta theta
       end)
 
-  (* Empirical pseudo-observations u_{ij} = rank(x_{ij}) / (n + 1) *)
+  (* Empirical pseudo-observations u_{ij} = midrank(x_{ij}) / (n + 1) *)
   fun pseudoObservations (x : Tensor.f64) : int * int * RealVector.vector =
     case Tensor.shape x of
       [n, d] =>
@@ -4089,7 +4403,7 @@ struct
           StatsError.fail (StatsError.LimitExceeded, "fitCopula input exceeds limits")
         else
           let
-            val _ = checkFiniteTensor ("fitCopula.u", x)
+            val xv = checkFiniteTensor ("fitCopula.u", x)
             val ranks = Tensor.argsort {axis = 0, descending = false} x
             val invRankMat = RealArray.array (n * d, 0.0)
             val denom = Real.fromInt (n + 1)
@@ -4100,10 +4414,26 @@ struct
                   fun putPos pos =
                     if pos >= n then ()
                     else
-                      let val rowIdx = Int64.toInt (Tensor.get (ranks, [pos, j]))
+                      let
+                        val r0 = Int64.toInt (Tensor.get (ranks, [pos, j]))
+                        val v0 = RealVector.sub (xv, r0 * d + j)
+                        fun findEnd p =
+                          if p < n andalso Real.== (RealVector.sub (xv, Int64.toInt (Tensor.get (ranks, [p, j])) * d + j), v0) then
+                            findEnd (p + 1)
+                          else p
+                        val stopPos = findEnd (pos + 1)
+                        val midRank = 0.5 * (Real.fromInt (pos + 1) + Real.fromInt stopPos) / denom
+                        fun assign k =
+                          if k >= stopPos then ()
+                          else
+                            let val rowIdx = Int64.toInt (Tensor.get (ranks, [k, j]))
+                            in
+                              RealArray.update (invRankMat, rowIdx * d + j, midRank);
+                              assign (k + 1)
+                            end
                       in
-                        RealArray.update (invRankMat, rowIdx * d + j, Real.fromInt (pos + 1) / denom);
-                        putPos (pos + 1)
+                        assign pos;
+                        putPos stopPos
                       end
                 in
                   putPos 0;
@@ -4115,34 +4445,89 @@ struct
           end
     | _ => StatsError.fail (StatsError.ShapeMismatch, "fitCopula expects rank-2 [n, d] tensor")
 
+  (* Knight (1966) O(n log n) Kendall's tau-b between columns c1 and c2. *)
   fun kendallTauPair (u : RealVector.vector, n : int, d : int, c1 : int, c2 : int) : real =
     let
-      fun outer (i, conc, disc) =
-        if i >= n - 1 then (conc, disc)
+      val pairs = Array.tabulate (n, fn i => (RealVector.sub (u, i * d + c1), RealVector.sub (u, i * d + c2)))
+      val () = ArraySort.sortInPlace (fn ((x1, y1), (x2, y2)) =>
+        case Real.compare (x1, x2) of
+          EQUAL => Real.compare (y1, y2)
+        | ord => ord) pairs
+      fun scanX (i, tx, txy) =
+        if i >= n then (tx, txy)
         else
           let
-            val x1 = RealVector.sub (u, i * d + c1)
-            val y1 = RealVector.sub (u, i * d + c2)
-            fun inner (j, cc, dc) =
-              if j >= n then (cc, dc)
+            val xi = #1 (Array.sub (pairs, i))
+            fun findEndX j =
+              if j < n andalso Real.== (#1 (Array.sub (pairs, j)), xi) then findEndX (j + 1) else j
+            val jEnd = findEndX (i + 1)
+            val m = jEnd - i
+            val tx' = tx + IntInf.fromInt m * IntInf.fromInt (m - 1) div 2
+            fun scanXY (k, accXY) =
+              if k >= jEnd then accXY
               else
                 let
-                  val dx = x1 - RealVector.sub (u, j * d + c1)
-                  val dy = y1 - RealVector.sub (u, j * d + c2)
-                  val prod = dx * dy
+                  val yk = #2 (Array.sub (pairs, k))
+                  fun findEndY l =
+                    if l < jEnd andalso Real.== (#2 (Array.sub (pairs, l)), yk) then findEndY (l + 1) else l
+                  val lEnd = findEndY (k + 1)
+                  val mxy = lEnd - k
                 in
-                  if prod > 0.0 then inner (j + 1, cc + 1, dc)
-                  else if prod < 0.0 then inner (j + 1, cc, dc + 1)
-                  else inner (j + 1, cc, dc)
+                  scanXY (lEnd, accXY + IntInf.fromInt mxy * IntInf.fromInt (mxy - 1) div 2)
                 end
-            val (cc', dc') = inner (i + 1, conc, disc)
           in
-            outer (i + 1, cc', dc')
+            scanX (jEnd, tx', if m > 1 then scanXY (i, txy) else txy)
           end
-      val (conc, disc) = outer (0, 0, 0)
-      val tot = conc + disc
+      val (tx, txy) = scanX (0, 0, 0)
+      val yArr = RealArray.tabulate (n, fn i => #2 (Array.sub (pairs, i)))
+      val tmp = RealArray.array (n, 0.0)
+      fun mergeSort (lo, hi) : IntInf.int =
+        if hi - lo <= 1 then 0
+        else
+          let
+            val mid = lo + (hi - lo) div 2
+            val invL = mergeSort (lo, mid)
+            val invR = mergeSort (mid, hi)
+            fun merge (i, j, k, inv) =
+              if i >= mid andalso j >= hi then inv
+              else if i >= mid then
+                (RealArray.update (tmp, k, RealArray.sub (yArr, j)); merge (i, j + 1, k + 1, inv))
+              else if j >= hi then
+                (RealArray.update (tmp, k, RealArray.sub (yArr, i)); merge (i + 1, j, k + 1, inv))
+              else if RealArray.sub (yArr, i) <= RealArray.sub (yArr, j) then
+                (RealArray.update (tmp, k, RealArray.sub (yArr, i)); merge (i + 1, j, k + 1, inv))
+              else
+                (RealArray.update (tmp, k, RealArray.sub (yArr, j));
+                 merge (i, j + 1, k + 1, inv + IntInf.fromInt (mid - i)))
+            val invM = merge (lo, mid, lo, invL + invR)
+            fun copyBack k =
+              if k >= hi then ()
+              else (RealArray.update (yArr, k, RealArray.sub (tmp, k)); copyBack (k + 1))
+          in
+            copyBack lo;
+            invM
+          end
+      val disc = mergeSort (0, n)
+      fun scanY (i, ty) =
+        if i >= n then ty
+        else
+          let
+            val yi = RealArray.sub (yArr, i)
+            fun findEndY j =
+              if j < n andalso Real.== (RealArray.sub (yArr, j), yi) then findEndY (j + 1) else j
+            val jEnd = findEndY (i + 1)
+            val m = jEnd - i
+          in
+            scanY (jEnd, ty + IntInf.fromInt m * IntInf.fromInt (m - 1) div 2)
+          end
+      val ty = scanY (0, 0)
+      val tot = IntInf.fromInt n * IntInf.fromInt (n - 1) div 2
+      val s = tot - tx - ty + txy - 2 * disc
+      val n1 = tot - tx
+      val n2 = tot - ty
     in
-      if tot = 0 then 0.0 else Real.fromInt (conc - disc) / Real.fromInt tot
+      if n1 <= 0 orelse n2 <= 0 then 0.0
+      else Real.fromLargeInt s / Math.sqrt (Real.fromLargeInt n1 * Real.fromLargeInt n2)
     end
 
   fun fitCorrFromPseudo (u : RealVector.vector, n : int, d : int) : Tensor.f64 =
@@ -4222,7 +4607,6 @@ struct
                 let
                   val eta = Vector.sub (v, 0)
                   val df = 2.0 + Math.exp (Real.max (~5.0, Real.min (6.0, eta)))
-                  val cop = TCopula {df = df, corr = corr}
                   val td = Dist.StudentT {df = df}
                   val sumLl = List.foldl (fn (ui, acc) =>
                     let

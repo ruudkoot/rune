@@ -1,0 +1,11 @@
+--- a/src/basemath/modsym.c
++++ b/src/basemath/modsym.c
+@@ -3757,7 +3757,7 @@
+   if (absequaliu(p,2))
+   {
+     n++; sqrtD = Zp_sqrt(D, p, n);
+-    if (mod4(sqrtD) != mod4(ap)) sqrtD = negi(sqrtD);
++    if (Mod4(sqrtD) != Mod4(ap)) sqrtD = negi(sqrtD);
+   }
+   else
+     sqrtD = Zp_sqrtlift(D, ap, p, n);

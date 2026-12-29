@@ -139,7 +139,10 @@ struct
         fn () => MlMatrix.takeRows (x, Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt ~1])));
       Expect.raises ("takeRows rejects out of range index",
         isMlErr MlError.InvalidInput,
-        fn () => MlMatrix.takeRows (x, Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt 4])))
+        fn () => MlMatrix.takeRows (x, Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt 4])));
+      Expect.raises ("validateWeights rejects overflowing weight sum",
+        isMlErr MlError.InvalidInput,
+        fn () => MlMatrix.validateWeights (2, SOME (Tensor.fromList TensorDtype.f64 ([2], [1.0e308, 1.0e308]))))
     end
 
   fun testBenchmarks () =
@@ -260,7 +263,72 @@ struct
         andalso Tensor.get (lowS, [4]) > Tensor.get (lowS, [9]));
       Expect.raises ("makeFriedman1 nFeatures < 5 raises",
         isMlErr MlError.InvalidConfig,
-        fn () => MlDataset.makeFriedman1 {nSamples = 10, nFeatures = 4, noise = 0.0, seed = 0w1})
+        fn () => MlDataset.makeFriedman1 {nSamples = 10, nFeatures = 4, noise = 0.0, seed = 0w1});
+      Expect.raises ("makeBlobs dense byte bomb rejected pre-allocation",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlDataset.makeBlobs {nSamples = 1000000, nFeatures = 1000, centers = 2, clusterStd = 1.0, seed = 0w1});
+      let
+        val clf64 = MlDataset.makeClassification {
+          nSamples = 12, nFeatures = 66, nInformative = 64, nRedundant = 0,
+          nClasses = 3, classSep = 1.0, flipY = 0.0, seed = 0w99
+        }
+      in
+        check ("makeClassification nInformative=64 succeeds cleanly",
+          Tensor.shape (#x clf64) = [12, 66] andalso Tensor.shape (#y clf64) = [12])
+      end
+    end
+
+  fun testSplitEdgeCases () =
+    let
+      (* Imbalanced minority class with count < nSplits must still produce non-empty balanced folds *)
+      val yImb = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 0, 0, 1])
+      val skf4 = MlSelect.stratifiedKFold {y = yImb, nSplits = 4, shuffle = false, seed = 0w1}
+      val allNonEmpty = Vector.all (fn {train, test} =>
+        Tensor.size test = 1 andalso Tensor.size train = 3) skf4
+      val seen = Array.array (4, 0)
+      val () = Vector.app (fn {test, ...} =>
+        List.app (fn idx =>
+          let val i = Int64.toInt idx
+          in Array.update (seen, i, Array.sub (seen, i) + 1) end) (Tensor.toList test)) skf4
+      val exactPartition =
+        Array.sub (seen, 0) = 1 andalso Array.sub (seen, 1) = 1
+        andalso Array.sub (seen, 2) = 1 andalso Array.sub (seen, 3) = 1
+
+      val yImb3 = Tensor.fromList TensorDtype.i64 ([15],
+        List.map Int64.fromInt [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2])
+      val skf3 = MlSelect.stratifiedKFold {y = yImb3, nSplits = 4, shuffle = true, seed = 0w7}
+      val sizesOk = Vector.all (fn {test, ...} =>
+        let val sz = Tensor.size test in sz = 3 orelse sz = 4 end) skf3
+
+      val ts = MlSelect.timeSeriesSplit {
+        nSamples = 12, nSplits = 3, maxTrainSize = SOME 4, gap = 2, testSize = SOME 2
+      }
+      val causalOk = Vector.all (fn {train, test} =>
+        let
+          val trL = List.map Int64.toInt (Tensor.toList train)
+          val teL = List.map Int64.toInt (Tensor.toList test)
+          val maxTr = List.foldl Int.max ~1 trL
+          val minTe = List.foldl Int.min 1000 teL
+        in
+          List.length trL >= 1 andalso List.length trL <= 4
+          andalso List.length teL = 2
+          andalso maxTr + 2 < minTe
+        end) ts
+    in
+      check ("stratifiedKFold minority count < nSplits yields non-empty exact partition",
+        Vector.length skf4 = 4 andalso allNonEmpty andalso exactPartition);
+      check ("stratifiedKFold imbalanced 3-class keeps balanced fold sizes",
+        Vector.length skf3 = 4 andalso sizesOk);
+      check ("timeSeriesSplit strictly causal with gap and maxTrainSize",
+        Vector.length ts = 3 andalso causalOk);
+      Expect.raises ("timeSeriesSplit huge testSize raises InvalidConfig not Overflow",
+        isMlErr MlError.InvalidConfig,
+        fn () => MlSelect.timeSeriesSplit {
+          nSamples = 100, nSplits = 50, maxTrainSize = NONE, gap = 0, testSize = SOME 1000000000
+        });
+      Expect.raises ("leaveOneOut oversized sample count rejected pre-allocation",
+        isMlErr MlError.LimitExceeded,
+        fn () => MlSelect.leaveOneOut 20000)
     end
 
   val tests =
@@ -268,7 +336,8 @@ struct
       [Test.it "ml-error" testMlError,
        Test.it "ml-matrix" testMlMatrix,
        Test.it "benchmarks-iris-wine" testBenchmarks,
-       Test.it "synthetic-generators" testSyntheticGenerators]
+       Test.it "synthetic-generators" testSyntheticGenerators,
+       Test.it "split-edge-cases" testSplitEdgeCases]
 end
 
 structure MlCoreTestsMain =

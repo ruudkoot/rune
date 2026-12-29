@@ -405,15 +405,22 @@ struct
 
   (* ---- Tensor Lookup & Packing Helpers ---- *)
 
-  fun findTensor (tbl : (string * DynTensor.t) list, name : string) : DynTensor.t =
-    case List.find (fn (k, _) => k = name) tbl of
-      SOME (_, t) => t
+  type tensor_table = DynTensor.t StringMap.map
+
+  fun buildTensorTable (tbl : (string * DynTensor.t) list) : tensor_table =
+    List.foldl (fn ((k, v), acc) =>
+      if StringMap.member (acc, k) then
+        StatsError.fail (StatsError.InvalidFormat, "duplicate tensor '" ^ k ^ "' in .rstat payload")
+      else
+        StringMap.insert (acc, k, v)) StringMap.empty tbl
+
+  fun findTensor (tbl : tensor_table, name : string) : DynTensor.t =
+    case StringMap.find (tbl, name) of
+      SOME t => t
     | NONE => StatsError.fail (StatsError.InvalidFormat, "missing tensor '" ^ name ^ "' in .rstat payload")
 
-  fun findOptTensor (tbl : (string * DynTensor.t) list, name : string) : DynTensor.t option =
-    case List.find (fn (k, _) => k = name) tbl of
-      SOME (_, t) => SOME t
-    | NONE => NONE
+  fun findOptTensor (tbl : tensor_table, name : string) : DynTensor.t option =
+    StringMap.find (tbl, name)
 
   fun getF64 (tbl, name) : Tensor.f64 =
     let
@@ -497,7 +504,7 @@ struct
     end
 
   fun unpackCoefTable (lim : StatsLimits.t, prefix : string, namesJson : Json.value,
-                       tbl : (string * DynTensor.t) list) : Regression.coef_row vector =
+                       tbl : tensor_table) : Regression.coef_row vector =
     let
       val names =
         case Json.toArray namesJson of
@@ -583,7 +590,7 @@ struct
     end
 
   fun unpackFixedEffects (lim : StatsLimits.t, prefix : string, namesJson : Json.value,
-                          tbl : (string * DynTensor.t) list) : MixedEffects.fixed_effect_row vector =
+                          tbl : tensor_table) : MixedEffects.fixed_effect_row vector =
     let
       val names =
         case Json.toArray namesJson of
@@ -678,7 +685,7 @@ struct
     end
 
   fun unpackMixedBlocks (lim : StatsLimits.t, reJson : Json.value, vcJson : Json.value,
-                         tbl : (string * DynTensor.t) list)
+                         tbl : tensor_table)
       : MixedEffects.random_effect_block vector * MixedEffects.var_comp_row vector =
     let
       val reList =
@@ -700,6 +707,7 @@ struct
           val ests = getF64 (tbl, pfx ^ "_estimates")
           val cv = getF64 (tbl, pfx ^ "_cond_var")
           val nG = case Tensor.shape lbls of [g] => g | _ => StatsError.fail (StatsError.ShapeMismatch, pfx ^ "_group_labels must be 1-D")
+          val () = checkIntRange (pfx ^ " group count", nG, 0, #maxGroups lim)
           val q = Vector.length cn
           val () = checkShape (pfx ^ "_estimates", ests, [nG, q])
           val () = checkShape (pfx ^ "_cond_var", cv, [nG, q])
@@ -1182,7 +1190,7 @@ struct
                 | go ((nm, t) :: rest, seen, tAcc, nAcc) =
                     let
                       val () =
-                        if nm = "" orelse List.exists (fn s => s = nm) seen then
+                        if nm = "" orelse StringSet.member (seen, nm) then
                           StatsError.fail (StatsError.InvalidInput, "invalid or duplicate InferenceData variable '" ^ nm ^ "'")
                         else ()
                       val () =
@@ -1195,10 +1203,10 @@ struct
                             "InferenceData variable '" ^ nm ^ "' must have rank >= 2")
                       val ft = checkFiniteF64 (pfx ^ "/" ^ nm, t)
                     in
-                      go (rest, nm :: seen, (pfx ^ "/" ^ nm, DynTensor.F64 ft) :: tAcc, Json.String nm :: nAcc)
+                      go (rest, StringSet.add (seen, nm), (pfx ^ "/" ^ nm, DynTensor.F64 ft) :: tAcc, Json.String nm :: nAcc)
                     end
             in
-              go (xs, [], [], [])
+              go (xs, StringSet.empty, [], [])
             end
           val (postT, postNames) = packNamed ("posterior", #posterior idata)
           val (ppT, ppNames) = packNamed ("posterior_predictive", #posteriorPredictive idata)
@@ -1283,23 +1291,20 @@ struct
 
   fun makeTensorLimits (lim : StatsLimits.t) : TensorError.limits =
     let
-      val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 64,
-        IntInf.min (IntInf.fromInt 67108864, #maxBytes lim)))
-      val maxDim = Int.max (#maxSamples lim,
-                    Int.max (#maxFeatures lim,
-                      Int.max (#maxGroups lim,
-                        Int.max (#maxChains lim, #maxDraws lim))))
-      val maxElems = IntInf.min (#maxBytes lim,
-                       IntInf.* (IntInf.fromInt (Int.max (1, maxDim)), IntInf.fromInt 4096))
+      val maxBytesPos = IntInf.max (IntInf.fromInt 1, #maxBytes lim)
+      val maxHdr = IntInf.toInt (IntInf.max (IntInf.fromInt 1,
+        IntInf.min (IntInf.fromInt 67108864, maxBytesPos)))
+      val maxEntInf = IntInf.min (IntInf.fromInt 65536,
+        IntInf.max (IntInf.fromInt 256, IntInf.* (IntInf.fromInt (#maxFeatures lim), IntInf.fromInt 4)))
     in
       {
         maxRank = 8,
-        maxElements = IntInf.max (IntInf.fromInt 1, maxElems),
-        maxBytes = #maxBytes lim,
+        maxElements = maxBytesPos,
+        maxBytes = maxBytesPos,
         maxHeaderBytes = maxHdr,
-        maxEntries = Int.max (256, #maxFeatures lim * 4),
+        maxEntries = IntInf.toInt maxEntInf,
         maxEinsumOperands = 8,
-        maxLapackIter = #maxIter lim
+        maxLapackIter = Int.max (1, #maxIter lim)
       }
     end
 
@@ -1309,7 +1314,62 @@ struct
       val maxDim = Int.max (#maxSamples lim,
                     Int.max (#maxFeatures lim,
                       Int.max (#maxGroups lim,
-                        Int.max (#maxChains lim, #maxDraws lim))))
+                        Int.max (#maxChains lim,
+                          Int.max (#maxDraws lim,
+                            Int.max (#maxLag lim, #maxOrder lim))))))
+      val maxCovDim =
+        if #maxFeatures lim > (case Int.maxInt of SOME m => m - 2 | NONE => 1073741821) then
+          #maxFeatures lim
+        else #maxFeatures lim + 2
+      fun checkSpecific (name : string, shape : int list) : unit =
+        if modelType = "InferenceData" then
+          case shape of
+            c :: d :: _ =>
+              (checkIntRange ("tensor '" ^ name ^ "' chains", c, 1, #maxChains lim);
+               checkIntRange ("tensor '" ^ name ^ "' draws", d, 1, #maxDraws lim))
+          | [c] =>
+              if name = "sample_stats/step_size" then
+                checkIntRange ("step_size chains", c, 1, #maxChains lim)
+              else ()
+          | [] => ()
+        else
+          case (name, shape) of
+            ("params", [p]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("cov_params", [r, c]) =>
+              let val cap = if modelType = "Aft" then maxCovDim else #maxFeatures lim
+              in
+                checkIntRange ("cov_params rows", r, 0, cap);
+                checkIntRange ("cov_params cols", c, 0, cap)
+              end
+          | ("fitted_values", [n]) => checkIntRange ("n_samples", n, 0, #maxSamples lim)
+          | ("fitted", [n]) => checkIntRange ("n_samples", n, 0, #maxSamples lim)
+          | ("residuals", [n]) => checkIntRange ("n_samples", n, 0, #maxSamples lim)
+          | ("residuals", [n, k]) =>
+              (checkIntRange ("n_obs", n, 0, #maxSamples lim);
+               checkIntRange ("k", k, 0, #maxFeatures lim))
+          | ("linear_predictors", [n]) => checkIntRange ("n_samples", n, 0, #maxSamples lim)
+          | ("volatility", [n]) => checkIntRange ("n_samples", n, 0, #maxSamples lim)
+          | ("std_residuals", [n]) => checkIntRange ("n_samples", n, 0, #maxSamples lim)
+          | ("coef_values", [p, _]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("coef_aliased", [p]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("qml_coef_values", [p, _]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("qml_coef_aliased", [p]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("fe_values", [p, _]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("fe_has_df", [p]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("fe_df", [p]) => checkIntRange ("n_features", p, 0, #maxFeatures lim)
+          | ("ar", [p]) => checkIntRange ("ar order", p, 0, #maxOrder lim)
+          | ("ma", [q]) => checkIntRange ("ma order", q, 0, #maxOrder lim)
+          | ("sar", [p]) => checkIntRange ("sar order", p, 0, #maxOrder lim)
+          | ("sma", [q]) => checkIntRange ("sma order", q, 0, #maxOrder lim)
+          | ("coefs", [l, k1, k2]) =>
+              (checkIntRange ("lags", l, 0, #maxLag lim);
+               checkIntRange ("k", k1, 0, #maxFeatures lim);
+               checkIntRange ("k", k2, 0, #maxFeatures lim))
+          | ("cov", [k1, k2]) =>
+              (checkIntRange ("k", k1, 0, #maxFeatures lim);
+               checkIntRange ("k", k2, 0, #maxFeatures lim))
+          | ("intercept", [k]) => checkIntRange ("k", k, 0, #maxFeatures lim)
+          | _ => ()
     in
       List.app (fn e =>
         (List.app (fn d =>
@@ -1319,23 +1379,13 @@ struct
              StatsError.fail (StatsError.LimitExceeded,
                "tensor '" ^ #name e ^ "' dimension " ^ Int.toString d ^ " exceeds resource limits")
            else ()) (#shape e);
-         if modelType = "InferenceData" then
-           case #shape e of
-             c :: d :: _ =>
-               (checkIntRange ("tensor '" ^ #name e ^ "' chains", c, 1, #maxChains lim);
-                checkIntRange ("tensor '" ^ #name e ^ "' draws", d, 1, #maxDraws lim))
-           | [c] =>
-               if #name e = "sample_stats/step_size" then
-                 checkIntRange ("step_size chains", c, 1, #maxChains lim)
-               else ()
-           | [] => ()
-         else ())) entries
+         checkSpecific (#name e, #shape e))) entries
     end
 
   (* ---- Model Reconstruction ---- *)
 
   fun reconstructModel (lim : StatsLimits.t, modelType : string, params : Json.value,
-                        tbl : (string * DynTensor.t) list) : model =
+                        tbl : tensor_table) : model =
     case modelType of
       "Ols" =>
         let
@@ -1652,6 +1702,13 @@ struct
           val sdOrd = reqInt (params, "sd")
           val sqOrd = reqInt (params, "sq")
           val sPer = reqInt (params, "s_period")
+          val () = checkIntRange ("Arima p", pOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Arima d", dOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Arima q", qOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Arima sp", spOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Arima sd", sdOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Arima sq", sqOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Arima s_period", sPer, 0, #maxLag lim)
           val nEff = reqInt (params, "n_eff")
           val () = checkIntRange ("n_eff", nEff, 1, n)
           val () =
@@ -1744,6 +1801,8 @@ struct
           val dKind = stringToGarchDist (reqString (params, "dist"))
           val pOrd = reqInt (params, "p")
           val qOrd = reqInt (params, "q")
+          val () = checkIntRange ("Garch p", pOrd, 0, #maxOrder lim)
+          val () = checkIntRange ("Garch q", qOrd, 0, #maxOrder lim)
           val n = reqInt (params, "n_samples")
           val pCoef = reqInt (params, "n_features")
           val () = checkIntRange ("n_samples", n, 1, #maxSamples lim)
@@ -1787,6 +1846,19 @@ struct
           val () = checkIntRange ("n_draws", nd, 1, #maxDraws lim)
           val postNames = reqStringVec (params, "posterior_names", #maxFeatures lim)
           val ppNames = reqStringVec (params, "posterior_predictive_names", #maxFeatures lim)
+          fun checkUniqueNonEmpty (ctx : string, names : string vector) : unit =
+            let
+              val _ = Vector.foldl (fn (nm, seen) =>
+                if nm = "" then
+                  StatsError.fail (StatsError.InvalidFormat, ctx ^ " contains empty variable name")
+                else if StringSet.member (seen, nm) then
+                  StatsError.fail (StatsError.InvalidFormat, ctx ^ " contains duplicate variable '" ^ nm ^ "'")
+                else StringSet.add (seen, nm)) StringSet.empty names
+            in
+              ()
+            end
+          val () = checkUniqueNonEmpty ("posterior_names", postNames)
+          val () = checkUniqueNonEmpty ("posterior_predictive_names", ppNames)
           val hasLl = reqBool (params, "has_log_likelihood")
           val hasSs = reqBool (params, "has_sample_stats")
           fun loadNamed (pfx : string, names : string vector) =
@@ -1872,7 +1944,8 @@ struct
         maxPatchCopyNodes = NONE
       }
     in
-      JsonConfig.withLimits jlim JsonConfig.default
+      JsonConfig.withDuplicateKeys JsonConfig.RejectDuplicate
+        (JsonConfig.withLimits jlim JsonConfig.default)
     end
 
   val bundleSpec : TensorBundle.format_spec = {
@@ -1893,6 +1966,13 @@ struct
       : {version : int, modelType : string, params : Json.value, metaLen : int, weightsLen : IntInf.int,
          stHdrOpt : TensorSafetensors.file_header option} =
     let
+      val () = StatsLimits.validate lim
+      val totalSize = ByteSource.size src
+      val () =
+        if IntInf.> (totalSize, #maxBytes lim) then
+          StatsError.fail (StatsError.LimitExceeded,
+            ".rstat payload size " ^ IntInf.toString totalSize ^ " exceeds maxBytes")
+        else ()
       val tLim = makeTensorLimits lim
       val hdr =
         TensorBundle.inspectSource bundleSpec tLim src
@@ -1929,7 +2009,7 @@ struct
         if weightsLenInf = IntInf.fromInt 0 then NONE
         else
           let
-            val baseOff = IntInf.fromInt (headerFixedBytes + metaLen)
+            val baseOff = IntInf.+ (IntInf.fromInt headerFixedBytes, metaLenInf)
             val subSrc = ByteSource.fromReader {
               size = weightsLenInf,
               readAt = fn (off, n) =>
@@ -2020,7 +2100,7 @@ struct
       val parsed = parseRstatHeaderAndMeta (lim, src)
       val wLenInf = #weightsLen parsed
       val tbl =
-        if wLenInf = IntInf.fromInt 0 then []
+        if wLenInf = IntInf.fromInt 0 then StringMap.empty
         else
           let
             val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
@@ -2029,7 +2109,7 @@ struct
                 StatsError.fail (StatsError.LimitExceeded, ".rstat weights section exceeds int range")
               else ()
             val wLen = IntInf.toInt wLenInf
-            val wOff = IntInf.fromInt (headerFixedBytes + #metaLen parsed)
+            val wOff = IntInf.+ (IntInf.fromInt headerFixedBytes, IntInf.fromInt (#metaLen parsed))
             val wBytes =
               ByteSource.readExact (src, wOff, wLen)
               handle IO.Io _ => StatsError.fail (StatsError.InvalidFormat, "truncated .rstat tensor payload")
@@ -2038,7 +2118,7 @@ struct
               TensorSafetensors.decode tLim wBytes
               handle ex as TensorError.TensorError _ => mapTensorErr ex
           in
-            #tensors decoded
+            buildTensorTable (#tensors decoded)
           end
     in
       reconstructModel (lim, #modelType parsed, #params parsed, tbl)
