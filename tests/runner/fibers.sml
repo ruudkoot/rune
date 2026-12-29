@@ -69,7 +69,7 @@ struct
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos", "shows"] @ ordered
-  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
+  val everywhere = ["sleeps", "asks", "lookups", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
   (* An interrupt of these ends a call of a helper's by a signal, which qemu does
      not send: there the helper is left in the call. leftlocks shows what that
      is on this machine, and begins itself again for it *)

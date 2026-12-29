@@ -1209,6 +1209,7 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `net_wait` | with a time of 0 | the event or the time |
 | `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
 | `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |
+| `posix_getpw`, `posix_getgr`, `posix_getlogin`, `netdb_proto_byname`, `netdb_proto_bynumber`, `netdb_serv_byname`, `netdb_serv_byport` | | the same: what a user or a service is may be a server's to say |
 | `os_system`, `posix_spawn`, `proc_spawn` | | first, what the standard output and error had not written ([The files](#the-files)) |
 | `posix_fork`, `posix_exec`, `posix_exece` | | first, what every file had taken and not written |
 | `foreign_blocking` (`RuneForeign.blocking`) | | the call, which a helper's thread makes |

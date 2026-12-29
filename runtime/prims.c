@@ -1728,14 +1728,18 @@ static int push_strings_and_ints(VM *vm, const char *packed, const int64_t *xs, 
     return ret(vm, arity, l);
 }
 
+/* The databases of users, of groups, of protocols and of services, whose
+   source may be a server: what prim returns at once, or 0, the entry (NULL,
+   and errno) and its numbers. name and service are arguments, -1 for none */
+enum { LOOK_USER, LOOK_GROUP, LOOK_LOGIN, LOOK_PROTOCOL, LOOK_PROTOCOL_NUMBER, LOOK_SERVICE, LOOK_PORT };
+static int looked_up(VM *vm, int prim, const char *called, int what, int name, int service, int64_t number,
+                     int64_t ids[2], char **packed);
 static int p_posix_getpw(VM *vm) {
-    char *name = c_string(vm, ARG(1), "posix_getpw");
     check_tag(vm, ARG(0), T_INT, "posix_getpw");
     int64_t ids[2];
-    int64_t a0 = val_imm(ARG(0));
     char *packed;
-    IN_C_LONG(vm, packed = sys_getpw(name[0] ? name : NULL, a0, ids));
-    free(name);
+    int w = looked_up(vm, PRIM_posix_getpw, "posix_getpw", LOOK_USER, 1, -1, val_imm(ARG(0)), ids, &packed);
+    if (w) return w;
     if (!packed) return push_int_list(vm, NULL, 0, 2);
     int r = push_strings_and_ints(vm, packed, ids, 2, 2);
     free(packed);
@@ -1743,13 +1747,11 @@ static int p_posix_getpw(VM *vm) {
 }
 
 static int p_posix_getgr(VM *vm) {
-    char *name = c_string(vm, ARG(1), "posix_getgr");
     check_tag(vm, ARG(0), T_INT, "posix_getgr");
-    int64_t id;
-    int64_t a0 = val_imm(ARG(0));
+    int64_t ids[2];
     char *packed;
-    IN_C_LONG(vm, packed = sys_getgr(name[0] ? name : NULL, a0, &id));
-    free(name);
+    int w = looked_up(vm, PRIM_posix_getgr, "posix_getgr", LOOK_GROUP, 1, -1, val_imm(ARG(0)), ids, &packed);
+    if (w) return w;
     if (!packed) return push_int_list(vm, NULL, 0, 2);
     /* the name, the number, then the members */
     const char *group_members = packed + strlen(packed) + 1;
@@ -1763,7 +1765,7 @@ static int p_posix_getgr(VM *vm) {
         vm_cons(vm);
     }
     char buffer[32];
-    snprintf(buffer, sizeof buffer, "%lld", (long long)id);
+    snprintf(buffer, sizeof buffer, "%lld", (long long)ids[0]);
     vm_push(vm, mk_ptr(vm_string_from(vm, buffer, (uint32_t)strlen(buffer))));
     vm_cons(vm);
     vm_push(vm, mk_ptr(vm_string_from(vm, packed, (uint32_t)strlen(packed))));
@@ -2146,7 +2148,7 @@ typedef struct {
     char *name, *service;    /* or the command, or a payload */
     char addr[NET_ADDR_MAX];
     int an, pn, family, kind, flags;
-    int64_t us;
+    int64_t us, ids[2];
     char out[5 + NET_ADDR_MAX];
     char *answer;
     int n;
@@ -2197,35 +2199,64 @@ static int netdb_host(VM *vm, int prim, int64_t (*call)(void *, int64_t), const 
 }
 static int p_netdb_host_byname(VM *vm) { return netdb_host(vm, PRIM_netdb_host_byname, asks_host_byname, "netdb_host_byname"); }
 static int p_netdb_host_byaddr(VM *vm) { return netdb_host(vm, PRIM_netdb_host_byaddr, asks_host_byaddr, "netdb_host_byaddr"); }
+static int64_t asks_looked_up(void *a, int64_t room) {
+    Asked *q = a;
+    (void)room;
+    switch (q->kind) {
+    case LOOK_USER: q->answer = sys_getpw(q->name[0] ? q->name : NULL, q->us, q->ids); break;
+    case LOOK_GROUP: q->answer = sys_getgr(q->name[0] ? q->name : NULL, q->us, q->ids); break;
+    case LOOK_LOGIN: q->answer = sys_getlogin(); break;
+    case LOOK_PROTOCOL: q->answer = sys_proto_byname(q->name); break;
+    case LOOK_PROTOCOL_NUMBER: q->answer = sys_proto_bynumber((int)q->us); break;
+    case LOOK_SERVICE: q->answer = sys_serv_byname(q->name, q->service); break;
+    default: q->answer = sys_serv_byport((int)q->us, q->service);
+    }
+    q->n = sys_errno();
+    return 0;
+}
+static int looked_up(VM *vm, int prim, const char *called, int what, int name, int service, int64_t number,
+                     int64_t ids[2], char **packed) {
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        memset(a, 0, sizeof *a);
+        a->kind = what;
+        a->us = number;
+        if (name >= 0) a->name = c_string(vm, ARG(name), called);
+        if (service >= 0) a->service = c_string(vm, ARG(service), called);
+        int r = asks(vm, prim, asks_looked_up, &a, &op);
+        if (r) return r;
+    }
+    *packed = taken(&a->answer);
+    if (ids) memcpy(ids, a->ids, sizeof a->ids);
+    int e = a->n;
+    answered(a, op);
+    sys_set_errno(e);
+    return 0;
+}
+static int looked_up_entry(VM *vm, int prim, const char *called, int what, int name, int service, int64_t number, int arity) {
+    char *packed;
+    int w = looked_up(vm, prim, called, what, name, service, number, NULL, &packed);
+    return w ? w : push_entry(vm, packed, arity);
+}
 static int p_netdb_proto_byname(VM *vm) {
-    char *name = c_string(vm, ARG(0), "netdb_proto_byname");
-    char *packed = sys_proto_byname(name);
-    free(name);
-    return push_entry(vm, packed, 1);
+    return looked_up_entry(vm, PRIM_netdb_proto_byname, "netdb_proto_byname", LOOK_PROTOCOL, 0, -1, 0, 1);
 }
 
 static int p_netdb_hostname(VM *vm) { return push_owned(vm, sys_hostname(), 1); }
 
 static int p_netdb_proto_bynumber(VM *vm) {
     INT1("netdb_proto_bynumber");
-    return push_entry(vm, sys_proto_bynumber((int)x), 1);
+    return looked_up_entry(vm, PRIM_netdb_proto_bynumber, "netdb_proto_bynumber", LOOK_PROTOCOL_NUMBER, -1, -1, x, 1);
 }
 
 static int p_netdb_serv_byname(VM *vm) {
-    char *name = c_string(vm, ARG(1), "netdb_serv_byname");
-    char *protocol = c_string(vm, ARG(0), "netdb_serv_byname");
-    char *packed = sys_serv_byname(name, protocol);
-    free(name);
-    free(protocol);
-    return push_entry(vm, packed, 2);
+    return looked_up_entry(vm, PRIM_netdb_serv_byname, "netdb_serv_byname", LOOK_SERVICE, 1, 0, 0, 2);
 }
 
 static int p_netdb_serv_byport(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "netdb_serv_byport");
-    char *protocol = c_string(vm, ARG(0), "netdb_serv_byport");
-    char *packed = sys_serv_byport((int)val_imm(ARG(1)), protocol);
-    free(protocol);
-    return push_entry(vm, packed, 2);
+    return looked_up_entry(vm, PRIM_netdb_serv_byport, "netdb_serv_byport", LOOK_PORT, -1, 0, val_imm(ARG(1)), 2);
 }
 
 static int64_t asks_system(void *a, int64_t room) {
@@ -3108,7 +3139,11 @@ static int p_posix_getgroups(VM *vm) {
     return push_int_list(vm, groups, n < 0 ? 0 : n, 1);
 }
 
-static int p_posix_getlogin(VM *vm) { return push_owned(vm, sys_getlogin(), 1); }
+static int p_posix_getlogin(VM *vm) {
+    char *name;
+    int w = looked_up(vm, PRIM_posix_getlogin, "posix_getlogin", LOOK_LOGIN, -1, -1, 0, NULL, &name);
+    return w ? w : push_owned(vm, name, 1);
+}
 
 static int p_posix_getpgrp(VM *vm) { return ret(vm, 1, mk_int(sys_getpgrp())); }
 static int p_posix_setsid(VM *vm) { return ret(vm, 1, mk_int(sys_setsid())); }
