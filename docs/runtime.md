@@ -1286,6 +1286,15 @@ the others go on with that one's fibers (*The watchdog*):
   several workers only a fiber with a thread of its own (`Fiber.bound`) can
   have one.
 
+And two hold up the other workers too, wherever those need the scheduler's
+lock, which a primitive that reads has except while it waits: a `posix_read` of
+what is cached, for as long as the bytes are copied, and the bytes that it
+reads in place after a fetch in vain, a megabyte at the most at a time.
+Measured on two workers, the median of 41 reads: beside a read of 1 MB a fiber
+of the other worker that only yields has no turn for 0.04 ms at the longest, as
+beside none, and beside one of 64 MB for 5 to 15 ms; one that needs the lock in
+every turn waits as long as the read takes, 1 to 2 ms and 135 ms.
+
 *Coming back.* The fiber leaves the primitive's arguments and the operation's
 record on its stack, in the state `FIBER_ASKS`. When the operation is over it
 is made ready, and as its turn comes the same primitive is called again, on
