@@ -1,16 +1,19 @@
-/* A test of the minor collection of several workers (runtime/gc/minor_many.c),
-   in C: what two collectors do to one object that both have found, that one
-   with nothing to do is given some of what another has, and how a program ends
-   where a collector finds no memory while the others are in the middle of their part.
+/* A test of the collections of several workers (runtime/gc/minor_many.c, of the
+   nursery, and runtime/gc/mark_many.c, of the whole heap), in C: what two
+   collectors do to one object that both have found, that one with nothing to
+   do is given some of what another has, and how a program ends where a
+   collector finds no memory while the others are in the middle of their part.
 
    The runtime is compiled with its places (RUNE_PLACES): world_at below holds
    a collector there until another is where the schedule has it, so that a
    schedule comes about every time, whatever the machine does meanwhile. A
    collection that never ends, ends the test after a minute.
 
-     collectors_test            the first two
-     collectors_test helper     a worker that was let in finds no memory
-     collectors_test stopper    the one that stopped the world does
+     collectors_test                 the first two
+     collectors_test helper          a worker that was let in finds no memory
+     collectors_test stopper         the one that stopped the world does
+     collectors_test full-helper     the same of a collection of the whole heap
+     collectors_test full-stopper
 
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
 #include "world.h"
@@ -28,11 +31,13 @@ static VM *vms[WORKERS];
 static int fails;
 static SysLock *lock;
 static SysCond *changed;
-enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER };
+#define LONG (8 * 4096)              /* eight parts of one (mark_many.c) */
+enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_GIFT, FULL_HELPER, FULL_STOPPER };
 static int schedule;                 /* the number of the last */
 static struct {
     int number;                      /* the schedule's; NOTHING: none is on */
     int came[WORKERS][AT__PLACES];   /* how often each worker came to each place */
+    int found;                       /* how many came to the one object */
     int refused;                     /* the one that has no memory has said so, or is about to */
     int over;
 } now;
@@ -53,12 +58,46 @@ static int times(int place, int least) {
 }
 static int came(int place) { return times(place, 1); }
 
+/* A collection of the whole heap begins with who stopped the world, which has
+   all there is: it waits at the first young object, until the others have
+   nothing, and gives them something as soon as it goes on. (Before that one
+   it marks what the VM has of its own.) */
+static void full_at(VM *vm, int me, int n, int place) {
+    int mine;
+    if (me == 0 && place == AT_COPIED && n == 1) { UNTIL(times(AT_STEPS, 2) >= WORKERS - 1); return; }
+    if (me == 0 && !now.came[0][AT_COPIED]) return;
+    switch (now.number) {
+    case FULL_OLD:     /* whoever finds the object without its mark waits until another has too */
+        if (place == AT_MARKS) { NOTE(now.found++); UNTIL(now.found >= 2); }
+        break;
+    case FULL_YOUNG:
+        if (place == AT_COPIED) { NOTE(now.found++); UNTIL(now.found >= 2); }
+        break;
+    case FULL_GIFT:
+        if (me == 0 && place == AT_MARKS && n == 100) UNTIL(came(AT_MARKS) >= 2);
+        break;
+    case FULL_HELPER:  /* the first of those let in that has anything has no memory */
+        if (place != AT_COPIED) break;
+        if (me == 0) { UNTIL(now.refused); break; }
+        NOTE(mine = !now.refused; now.refused = 1);
+        if (mine) vm_no_memory(vm, NULL);
+        break;
+    case FULL_STOPPER:
+        if (place != AT_COPIED) break;
+        if (me != 0) { UNTIL(now.refused); break; }
+        UNTIL(came(AT_COPIED) >= 2);
+        NOTE(now.refused = 1);
+        vm_no_memory(vm, NULL);
+        break;
+    }
+}
 void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
 void parking_at(void) { }
 void world_at(VM *vm, int place) {
     if (place < AT_JOINED || !now.number) return;
     int me = vm->own->number, first, n;
     NOTE(n = ++now.came[me][place]; first = place == AT_COPIED && came(AT_COPIED) == 1);
+    if (now.number >= FULL_OLD) { full_at(vm, me, n, place); return; }
     if (now.number == A_GIFT) {
         /* the only one that has anything waits until the others have nothing --
            twice they come by before they look for a gift, together.h -- and,
@@ -103,16 +142,41 @@ static Obj *pair(VM *vm, Value a, Value b) {   /* (neither in the nursery, or no
     obj_fill_field(o, 1, b);
     return o;
 }
-static void collects(int number) {
-    VM *vm = vms[0];
+static void begins(int number) {
     sys_lock_take(lock);
     memset(now.came, 0, sizeof now.came);
+    now.found = 0;
     now.number = schedule = number;
     sys_lock_give(lock);
+}
+static void collects(int number) {
+    VM *vm = vms[0];
+    begins(number);
     world_stopped(vm);
     collect_minor(vm);
     world_go(vm);
     NOTE(now.number = NOTHING);
+}
+/* the whole heap: how many objects it marked or copied */
+static uint64_t collects_all(int number) {
+    VM *vm = vms[0];
+    begins(number);
+    world_stopped(vm);
+    collect_pass(vm, vm->gc.size);
+    uint64_t objects = vm->gc_counts.objects;
+    world_go(vm);
+    NOTE(now.number = NOTHING);
+    return objects;
+}
+/* the same again by who stops the world alone, which finds what is there: as many, and as many bytes */
+static void each_once(uint64_t objects) {
+    VM *vm = vms[0];
+    size_t bytes = vm->gc.closed + vm->gc.los_bytes;
+    collectors_are(vm->shared->world->collectors, 0, (size_t)1 << 30);
+    uint64_t alone = collects_all(NOTHING);
+    collectors_are(vm->shared->world->collectors, 0, 0);
+    if (objects != alone) { printf("%llu objects by several, %llu by one\n", (unsigned long long)objects, (unsigned long long)alone); fail("an object is not marked once"); }
+    if (bytes != vm->gc.closed + vm->gc.los_bytes) fail("the bytes that live are others where several count them");
 }
 
 /* A large object of three pieces, each field of which is one and the same
@@ -179,6 +243,48 @@ static void cards(VM *vm) {
     vm_handle_free(vm, large);
 }
 
+/* The whole heap: a long object, most fields of which are one and the same
+   object, old or young, which two find before either has its mark set, or has
+   told where its copy is. The first is another, a young one, for who has all
+   to wait at, far enough before them for it to look around once it goes on;
+   it has no fields, so that it is no gift. */
+#define FROM 1024
+static Obj *long_object(VM *vm, size_t large, Value second) {
+    Obj *o = val_ptr(vm_handle_get(vm, large));
+    for (uint32_t i = 0; i < obj_len(o); i++) obj_fill_field(o, i, mk_unit());
+    obj_fill_field(o, 1, second);
+    collects(NOTHING);
+    o = val_ptr(vm_handle_get(vm, large));
+    obj_set_field(vm, o, 0, mk_ptr(vm_alloc_string(vm, 8)));
+    return o;
+}
+static void one_object_full(VM *vm, int young) {
+    size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, LONG)));
+    Obj *o = long_object(vm, large, mk_ptr(pair(vm, mk_int(41), mk_int(42))));
+    Value x = young ? mk_ptr(pair(vm, mk_int(41), mk_int(42))) : obj_field(o, 1);
+    if (heap_is_young(vm, val_ptr(x)) != young) fail("the object is not as old as it is to be");
+    obj_set_field(vm, o, 1, mk_unit());
+    for (uint32_t i = FROM; i < LONG; i++) obj_set_field(vm, o, i, x);
+    uint64_t objects = collects_all(young ? FULL_YOUNG : FULL_OLD);
+    if (now.found < 2) fail("one object was not found by two");
+    o = val_ptr(vm_handle_get(vm, large));
+    x = obj_field(o, FROM);
+    if (!right_pair(vm, x, 41) || val_int(obj_field(val_ptr(x), 1)) != 42) fail("the object is not what it was");
+    for (uint32_t i = FROM; i < LONG; i++)
+        if (val_ptr(obj_field(o, i)) != val_ptr(x)) { fail("one object is two after a full collection"); break; }
+    each_once(objects);
+    vm_handle_free(vm, large);
+}
+static void a_gift_full(VM *vm) {   /* (an object of one part: what is given is of the tree) */
+    size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, 4096)));
+    (void)long_object(vm, large, tree(vm, DEPTH, 1));
+    uint64_t objects = collects_all(FULL_GIFT);
+    if (came(AT_MARKS) < 2) fail("nobody was given anything by the one who had all");
+    if (!right(vm, obj_field(val_ptr(vm_handle_get(vm, large)), 1), DEPTH, 1)) fail("a tree is another after a full collection");
+    each_once(objects);
+    vm_handle_free(vm, large);
+}
+
 /* Every part of a large object has young objects of its own, so that each of the three copies. */
 static int over(void);
 #define SAID "said.txt"              /* the file, where the test runs, that stands for the standard error */
@@ -197,12 +303,18 @@ static void refused(VMHost *host, VM *vm, int status, int ended) {
 }
 static void no_room(VM *vm, int number) {
     static VMHost host = {NULL, refused};
-    size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, FIELDS)));
-    Obj *o = val_ptr(vm_handle_get(vm, large));
-    for (uint32_t i = 0; i < FIELDS; i++) obj_fill_field(o, i, i % 64 ? mk_unit() : mk_ptr(pair(vm, mk_int(1), mk_int(2))));
+    int full = number >= FULL_OLD;
+    size_t large = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, LONG)));
+    if (full) {
+        Obj *o = long_object(vm, large, mk_unit());
+        for (uint32_t i = FROM; i < LONG; i += 64) obj_set_field(vm, o, i, mk_ptr(pair(vm, mk_int(1), mk_int(2))));
+    } else {
+        Obj *o = val_ptr(vm_handle_get(vm, large));
+        for (uint32_t i = 0; i < LONG; i++) obj_fill_field(o, i, i % 64 ? mk_unit() : mk_ptr(pair(vm, mk_int(1), mk_int(2))));
+    }
     if (!freopen(SAID, "w", stderr)) { fail("no file for the standard error"); return; }
     vm->shared->host = &host;
-    collects(number);
+    if (full) (void)collects_all(number); else collects(number);
     fail("a collection comes to its end without the memory it needs");
 }
 
@@ -212,7 +324,7 @@ static void watch(SysThread *self, void *arg) {
         if (__atomic_load_n(&done, __ATOMIC_SEQ_CST)) return;
         sys_time_sleep(100000);
     }
-    printf("FAIL a minor collection that never ends (schedule %d)\n", schedule);
+    printf("FAIL a collection that never ends (schedule %d)\n", schedule);
     fflush(stdout);
     _Exit(1);
 }
@@ -243,8 +355,17 @@ int main(int argc, char **argv) {
     SysThread *t[WORKERS];
     for (int i = 0; i < WORKERS; i++) world_inside(vms[i]);
     for (int i = 1; i < WORKERS; i++) if (!(t[i] = sys_thread_start(polls, vms[i], (size_t)1 << 20))) { fail("no thread"); return over(); }
-    if (argc > 1) no_room(vm, strcmp(argv[1], "helper") == 0 ? HELPER : STOPPER);
-    else { one_object(vm); a_gift(vm); cards(vm); }
+    if (argc > 1) {
+        int whole = strncmp(argv[1], "full-", 5) == 0;
+        no_room(vm, strcmp(argv[1] + (whole ? 5 : 0), "helper") == 0 ? whole ? FULL_HELPER : HELPER : whole ? FULL_STOPPER : STOPPER);
+    } else {
+        one_object(vm);
+        a_gift(vm);
+        cards(vm);
+        one_object_full(vm, 0);
+        one_object_full(vm, 1);
+        a_gift_full(vm);
+    }
     NOTE(now.over = 1);
     world_outside(vm);
     for (int i = 1; i < WORKERS; i++) sys_thread_join(t[i]);

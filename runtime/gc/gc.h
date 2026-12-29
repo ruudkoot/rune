@@ -293,6 +293,7 @@ static inline int gc_select(Obj *o, Value *to) {
    last that waits: the fiber's stack is to be taken (fibers.c; with the
    rest of its functions, below) */
 void gc_fiber_reached(VM *vm, const Obj *o);
+void gc_fiber_by(VM *vm, uint16_t contag, Value name);   /* the same by its contag and its field 0 */
 static inline int gc_names_fiber(const Obj *o) {
     return thunk_state(o->contag) == THUNK_BLACKHOLE || o->contag == THUNK_FIBER || o->contag & THUNK_HELD;
 }
@@ -364,6 +365,7 @@ void chunk_cards_clear(Chunk *c);
 Obj *los_alloc(VM *vm, size_t size, int fields);   /* the place of an object of size bytes (fields: it has, chunk_take) */
 Obj *los_try(VM *vm, size_t size, int fields);     /* the same, NULL and nothing changed where its chunk cannot be had */
 void los_mark(VM *vm, Obj *o);              /* a full collection reached it: marked, its fields to scan */
+uint8_t *los_marks(const Obj *o);           /* where its mark is, for several that mark */
 void los_sweep(VM *vm);                     /* after a full collection: the runs not marked freed */
 void los_release(VM *vm);
 /* walking the large objects: los_first gives the first, los_next the one
@@ -408,6 +410,11 @@ void gc_fiber_shade(VM *vm, Fiber *f);
 void gc_fibers_each(VM *vm, void (*visit)(VM *, Value *));
 void gc_fibers_sweep(VM *vm, int full);
 void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *));
+/* one that is reached and not taken yet, in a VM that is another's or that
+   holds no fiber: its values and its stack; how many slots that has */
+size_t gc_fiber_take(VM *vm, Fiber *f, void (*visit)(VM *, Value *), int nothing_young, int cafs);
+/* mark_many.c: one that is reached for the first time, of several that mark */
+void mark_many_fiber(VM *vm, Fiber *f);
 void gc_shade_root(VM *vm, Value *v);         /* cycle.c: a root of the cycle's snapshot */
 /* the bytes of the slots of every stack that the last full collection found roots */
 static inline size_t gc_root_bytes(const VM *vm) { return vm->seen->root_bytes + vm->shared->sched.root_slots * sizeof(Value); }
@@ -476,11 +483,11 @@ static inline uint8_t *chunk_lines(Chunk *c) { return (uint8_t *)c + c->lines_at
 static inline IxBlock *chunk_blocks(Chunk *c) { return (IxBlock *)(void *)((char *)c + c->blocks_at); }
 Obj *immix_place(VM *vm, size_t size);
 void immix_adopted(VM *vm);                   /* after mark_adopt: lines, and the blocks free */
-void immix_full_begin(VM *vm);                /* before a full collection marks: the candidates, the lines cleared */
+void immix_full_begin(VM *vm, int moves);     /* before a full collection marks: the candidates, where it moves any, the lines cleared */
 Obj *immix_marked(VM *vm, Chunk *c, Obj *o, size_t size);   /* an object the marker reached: its lines, or its copy where its block is evacuated */
 void immix_sweep(VM *vm);
 /* the holes, for several collectors, each of which has its own
-   (minor_many.c): the next block with free lines (NULL: there is none), a
+   (collectors.c): the next block with free lines (NULL: there is none), a
    free block's first line and its end, both of them the caller's from then
    on; and the next run of free lines of a block at or after from (0: none) */
 char *immix_recycled(VM *vm);
@@ -538,9 +545,18 @@ void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
 /* minor_many.c: the part of a minor collection that several workers may do,
    in a program that has them; 0: nothing is done, and it is minor.c's. And
-   the holes of its collectors forgotten, whose blocks are listed anew or gone */
+   the holes of the collectors forgotten (collectors.c), whose blocks are listed anew or gone */
 int minor_many(VM *vm);
-void minor_many_forget(VM *vm);
+void collectors_forget(VM *vm);
+/* mark_many.c: the marking of a full collection by several workers, from its
+   roots to the fibers that nothing reaches, once its marks are clear; 0:
+   nothing is done, and it is mark.c's */
+int mark_many(VM *vm);
+/* What a full collection keeps while it lasts: by one, the program's; by
+   several, each its own (vm.h, Walker) */
+static inline GcRun *walker_run(const VM *vm) { return vm->walker ? &vm->walker->run : &vm->gc_run; }
+static inline GcCounts *walker_counts(const VM *vm) { return vm->walker ? &vm->walker->counts : &vm->gc_counts; }
+static inline StackSeen *walker_unseen(const VM *vm) { return vm->walker ? &vm->walker->unseen : &vm->shared->sched.unseen; }
 void minor_pass(VM *vm);         /* minor.c: a minor collection, logged, in a vm_gc call of its own or another's */
 void gc_after_cycle(VM *vm);     /* copy.c: after a cycle's end, the heap's size and the nursery's, as after a full collection */
 
@@ -607,6 +623,8 @@ int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *be
 const char *caf_stack_check(VM *vm, const FrameRef *f, size_t n, size_t from);
 void caf_back(VM *vm);
 int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
+int caf_late_of(VM *vm, GcRun *run, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));   /* what another collector set aside */
+void caf_end_of(VM *vm, GcRun *run);
 void caf_func(VM *vm, int64_t f, void (*visit)(VM *, Value *));
 void caf_roots(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *));

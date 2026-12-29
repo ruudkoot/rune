@@ -265,7 +265,7 @@ size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound) {
 #define SEEN_LEAST 512
 size_t gc_stack_seen(VM *vm, size_t rec) {
     if (rec > vm->sp) return 0;
-    if (vm->seen == &vm->shared->sched.unseen) {
+    if (vm->seen == walker_unseen(vm)) {
         StackSeen *seen = rec < SEEN_LEAST ? NULL : calloc(1, sizeof *seen);
         if (!seen) return 0;
         vm->fiber->seen = vm->seen = seen;
@@ -303,6 +303,7 @@ static size_t stack_replay(VM *vm, size_t from, size_t below, void (*visit)(VM *
 }
 
 void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
+    GcCounts *count = walker_counts(vm);
     size_t at = 0, live = 0, from = 0, nf = 0, below = 0;
     FrameRef *fr = NULL;
     int cafs = 0;
@@ -334,7 +335,7 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
                 if (rec) bits[at >> 6] |= (uint64_t)1 << (at & 63);   /* (a waiting frame's registers: below rec) */
             } else if (val_is_ptr(vm->stack[at])) vm->stack[at] = mk_unit();
         }
-        vm->gc_counts.frames++;
+        count->frames++;
     }
     if (nf && vm_frame_top_live(vm, &fr[nf - 1])) {
         /* the frame that runs, where runtime/register's compiled code said
@@ -354,8 +355,8 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
 #undef STACK_VISIT
     vm_clean_stack(vm);   /* above sp nothing is to point into what the collection leaves (M6) */
     if (vm->shared->frame_live) gc_stack_recorded(vm, rec);
-    vm->gc_counts.slots += vm->sp;
-    vm->gc_counts.live_slots += live;
+    count->slots += vm->sp;
+    count->live_slots += live;
     vm->seen->root_bytes = live * sizeof(Value);
 }
 

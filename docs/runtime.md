@@ -1520,7 +1520,8 @@ its own until its next poll.
 ### A minor collection by several
 
 A stop costs every worker what the collection in it lasts, so that a worker
-that stands there copies too (`runtime/gc/minor_many.c`). Who stopped the
+that stands there copies too (`runtime/gc/minor_many.c`; what a collector is
+and how the others are asked for, `runtime/gc/collectors.c`). Who stopped the
 world begins alone, on its own stack, the globals, the constants and the
 handles, and lets others in once they are worth their waking: when it has
 copied `--gc-share` bytes, 131,072 unless it is told otherwise, or at once
@@ -1551,11 +1552,44 @@ GenMC is asked about as it stands ([testing.md](testing.md), *GenMC*).
 
 A collector that finds no memory ends the program with the message that one
 alone gives, in the thread of who stopped the world, once the others have left
-off. A full collection is one worker's, and so is a minor one of an old space
-other than the default (`--old-space`). With `--gc-share=0` others are asked
-to every minor collection, and those that wait already are awaited before it
+off. A collection of an old space other than the default (`--old-space`) is one
+worker's. With `--gc-share=0` others are asked
+to every collection, and those that wait already are awaited before it
 goes on, as under `--gc-stress`: for tests, since where there is little to
 copy one has done it all before another is there.
+
+### A full collection by several
+
+A full collection is done by the same collectors in the same way
+(`runtime/gc/mark_many.c`), inside the stop: what is reached of the nursery is
+copied as in a minor one, and what is old is marked where it is. Its mark is
+a bit of a word that has the bits of 64, and an object is the collector's
+whose atomic or set it, which then scans it; a large object, a global, the table of a
+function's globals and the stack of a fiber are the one's who first exchanged
+the number that says that they have been seen. Beside objects a collector may
+have to scan the stack of a fiber, and a part of a long object, of 4,096 fields at most
+where others are there: both are given away as an object is.
+
+An atomic or takes the time of some twenty other instructions, about a quarter
+of what marking an object takes in all, so one that is alone sets the bits by plain stores. It
+is alone until it asks for the others, which it does before it marks
+anything where the last full collection left `--gc-share` bytes or more, or
+where they are asked for in any case, and otherwise as soon as it has marked and copied so many itself. From then on
+every mark is an atomic one, whether anybody came or not. A program of one
+worker has a marking loop of its own (`runtime/gc/mark.c`), with nothing of this in it.
+
+Where the globals are kept by the CAF tables ([The roots](#the-roots)) the closures that the
+frames hold come last, after
+everything else. So the marking has rounds: in the first every collector
+sets the closures that it finds in frames aside, and once nothing is left, and
+all who joined have come to the end, the first of them takes those whose
+function's table nothing else has taken and begins another round from them, until a round brings no more. Who joins
+late waits for the next round, or for the end. The one table that the
+collectors make together, of where in a function's code a frame waits, is
+under a lock of its own (`World.tables`), which nobody holds while it marks.
+
+One worker does the rest: it clears the marks before, and afterwards it sweeps
+the lines and the large objects, and lets go of the fibers that nothing names.
 
 ### In C
 
@@ -1912,12 +1946,12 @@ others were outside, in all and at most, and how long the world stood; and how
 often and how long the others waited for it; and what [the
 queues](#the-schedulers-queues) did. A worker that was outside when it was
 asked is not one that was waited for. Of [the minor
-collections](#a-minor-collection-by-several) it says to how many of them
+collections](#a-minor-collection-by-several), and in a line of its own of the full ones, it says to how many of them
 others were asked, to how many any came and how many in all, how many came too
 late, how many workers slept for want of work as others were asked; after what
 time the first came, in the mean and at most; how much of what was copied in
-those the others copied; and how often one gave another work, and copied an
-object that another had copied before.
+those, or marked, the others did; and how often one gave another work, and copied or
+came to mark an object that another had copied or marked before.
 
 `runevm --events FILE` writes what happens in each worker, and when, into a
 buffer of the worker's own, without a lock (`runtime/events.h`), and all of

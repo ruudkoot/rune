@@ -424,6 +424,13 @@ static inline int obj_kind_first(const Obj *o) { return __atomic_load_n(&o->kind
 static inline int obj_pad_has(const Obj *o, int mark) { return o->pad & mark; }
 static inline void obj_pad_add(Obj *o, int mark) { o->pad = (uint8_t)(o->pad | mark); }
 static inline void obj_pad_take(Obj *o, int mark) { o->pad = (uint8_t)(o->pad & ~mark); }
+/* the same where several ask of one object at once: whether it is there, and whether it was and the caller took it */
+#if UINTPTR_MAX != UINT32_MAX
+static inline int obj_pad_there(const Obj *o, int mark) { return __atomic_load_n(&o->pad, __ATOMIC_RELAXED) & mark; }
+static inline int obj_pad_taken(Obj *o, int mark) {
+    return obj_pad_there(o, mark) && (__atomic_fetch_and(&o->pad, (uint8_t)~mark, __ATOMIC_RELAXED) & mark);
+}
+#endif
 static inline int obj_gc_bits(const Obj *o) { return obj_pad_has(o, OBJ_GC_BITS); }
 #ifdef RUNE_GC_BITS
 static inline void obj_set_gc_bits(Obj *o, int bits) { obj_pad_take(o, OBJ_GC_BITS); obj_pad_add(o, bits & OBJ_GC_BITS); }

@@ -207,7 +207,7 @@ FFI_FLAGS := -DRUNE_FFI=$(FFI_ENABLED) $(if $(filter 1,$(FFI_ENABLED)),$(if $(FF
 FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib/libffi.a,$(shell pkg-config --libs libffi)) $(if $(filter posix,$(SYS)),-ldl))
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
-RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/minor_many.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/scheduler.c runtime/events.c runtime/monitor.c
+RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/minor_many.c runtime/gc/mark_many.c runtime/gc/collectors.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/scheduler.c runtime/events.c runtime/monitor.c
 # (runevm --copies is of the command-line VMs alone; operations that wait,
 # and the threads that help with them, are of a native executable's runtime
 # too, which starts none while its programs have one fiber alone)
@@ -220,7 +220,7 @@ WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
 SYS_ALONE       := runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c
 SYS_ALONE_LIBS   = $(if $(MINGW),$(WIN_LIBS),$(if $(filter posix,$(SYS)),-pthread))
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/parking.h runtime/world.h runtime/scheduler.h runtime/events.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/gc/minor_body.h runtime/gc/together.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/parking.h runtime/world.h runtime/scheduler.h runtime/events.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/gc/minor_body.h runtime/gc/collectors.h runtime/gc/together.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1351,9 +1351,9 @@ build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
 build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
-# those of the stop and of the minor collection by several, whose world.c and
-# minor_many.c have their places
-TSAN_PLACES := runtime/world.c runtime/gc/minor_many.c
+# those of the stop and of the collections by several, whose world.c and
+# collectors have their places
+TSAN_PLACES := runtime/world.c runtime/gc/collectors.c runtime/gc/minor_many.c runtime/gc/mark_many.c
 build/tsan/stop_test.o build/tsan/collectors_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<
@@ -2016,7 +2016,7 @@ build/heap_test-cards: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runt
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
 # The stop of several workers (runtime/world.h), and the minor collection that
-# they do together (runtime/gc/minor_many.c), on the runtime as built but for
+# they do together (runtime/gc/collectors.h), on the runtime as built but for
 # its places, where the test holds a worker (RUNE_PLACES)
 LOW_LEVEL_BINS += build/stop_test build/collectors_test
 build/stop_test build/collectors_test: build/%: tests/runtime/%.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile

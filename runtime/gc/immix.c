@@ -64,7 +64,7 @@ static int list_blocks(VM *vm, Chunk *c) {
 static void reset_holes(VM *vm) {
     vm->gc.ix_cursor = vm->gc.ix_limit = vm->gc.ix_block = NULL;
     vm->gc.ix_ocursor = vm->gc.ix_olimit = NULL;
-    minor_many_forget(vm);
+    collectors_forget(vm);
 }
 
 /* A chunk new to the space: its tables clear, every block free */
@@ -81,7 +81,7 @@ static void new_chunk(VM *vm) {
         push(vm, &vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
 }
 
-/* a free block, whole: its first line to its end (minor_many.c too, under
+/* a free block, whole: its first line to its end (collectors.c too, under
    the heap's lock) */
 char *immix_free_block(VM *vm, char **limit) {
     if (!vm->gc.ix_nfree) new_chunk(vm);
@@ -187,10 +187,10 @@ static int by_free(const void *a, const void *b) {
 
 /* Before a full collection marks: the candidates for evacuation -- the
    blocks with the most free lines, with live lines up to the nursery's
-   size in all -- then every line cleared, to be marked again; and the
+   size in all, where any are to be moved -- then every line cleared, to be marked again; and the
    holes forgotten, so that what is placed while it marks goes into the
    free blocks */
-void immix_full_begin(VM *vm) {
+void immix_full_begin(VM *vm, int moves) {
     size_t n = 0, cap = 0;
     IxBlock **cand = NULL;
     for (Chunk *c = vm->gc.first; c; c = c->next) {
@@ -211,7 +211,7 @@ void immix_full_begin(VM *vm) {
         }
     }
     if (n) qsort(cand, n, sizeof *cand, by_free);
-    size_t budget = vm->gc.nursery_size, moved = 0;
+    size_t budget = moves ? vm->gc.nursery_size : 0, moved = 0;
     for (size_t i = 0; i < n; i++) {
         size_t live = (size_t)cand[i]->live << IX_LINE_SHIFT;
         if (moved + live > budget) break;

@@ -140,7 +140,7 @@ typedef struct Worker {
     /* --gc-verify: its log (VM.log) as often as it was full since the last collection (gc/check.c, logs_kept) */
     Value *logged;
     size_t nlogged;
-    int collects;            /* it takes part in a minor collection (gc/minor_many.c): as the one that began it, or let in */
+    int collects;            /* it takes part in a collection (gc/collectors.h): as the one that began it, or let in */
 } Worker;
 enum { COLLECTS_NOT, COLLECTS_FIRST, COLLECTS_TOO };
 
@@ -158,6 +158,7 @@ typedef struct World {
     SysLock *sched;
     SysLock *foreign;
     SysLock *heap;
+    SysLock *tables;         /* of the CAF tables' lists and pool, while several collectors take them (gc/caf.c): nothing is taken with it */
     SysLock *lists;          /* of VMShared.fibers, for who puts one there, of Fibers.idle and of the handles: for a few instructions, and nothing else is taken with it */
     SysCond *filed;          /* a file that a worker waits for is nobody's again (world_file_waits): with the scheduler's lock */
     int filing;              /* how many wait for that */
@@ -173,14 +174,14 @@ typedef struct World {
     uint64_t *sets;          /* where each worker's thread stays, `words` words for each (world_bind); NULL: anywhere */
     size_t words;
     int watch;               /* that some worker is `stuck`: whoever comes by takes it back and hears for it. Atomic */
-    /* a minor collection's (world_invites). With the door: */
+    /* a collection's (world_invites). With the door: */
     int at_gate;             /* the workers that wait there until the stop is over, and could be let in */
     int invited;             /* so many more are let in: atomic, for who looks without the door */
     int came;                /* and so many were */
     int invitation;          /* which one it is: they are counted */
     void (*helps)(VM *vm, int number);   /* what they are let in for */
     int helping;             /* of whom so many are not done yet: atomic */
-    struct Collectors *collectors;   /* what those of a collection have between them (gc/minor_many.c) */
+    struct Collectors *collectors;   /* what those of a collection have between them (gc/collectors.h) */
 } World;
 
 /* n workers for the program of vm, which has not begun, each of which runs it
@@ -293,6 +294,8 @@ void world_foreign_give(VM *vm);
 /* whether f waits for that, and does nothing else until it has it. Told by who has it, of a fiber that another worker runs, it stays so */
 int world_calls(VM *vm, const Fiber *f);
 void world_heap_take(VM *vm);
+void world_tables_take(VM *vm);
+void world_tables_give(VM *vm);
 void world_heap_give(VM *vm);
 /* and in a worker that finds the program ended: it keeps to its context until
    the process is gone */
@@ -338,10 +341,11 @@ enum {
     AT_WENT,     /* the stop is over, for all */
     AT_RETIRES,  /* a worker came inside, and found that the program has ended */
     AT_LOCKS,    /* it is to take the scheduler's lock */
-    /* and those of a minor collection by several (gc/minor_many.c), whose vm is the one that the collector walks
+    /* and those of a collection by several (gc/collectors.h), whose vm is the one that the collector walks
        stacks in, with its worker's `own` */
     AT_JOINED,   /* one that was let in begins its part */
     AT_COPIED,   /* a collector has copied an object, and has not said where */
+    AT_MARKS,    /* it has found an old one without a mark, and has not set it */
     AT_STEPS,    /* it is between two steps of gc/together.h */
     AT__PLACES
 };
@@ -356,7 +360,7 @@ static inline int worlds(const VM *vm) { return vm->shared->world != NULL; }
 /* ... or the build does what several workers need where there is one (RUNE_SHARES, vm.h) */
 static inline int among(const VM *vm) { return RUNE_SHARES || worlds(vm); }
 
-/* gc/minor_many.c: what the collectors of a minor collection share, for at
+/* gc/collectors.c: what the collectors of a collection share, for at
    most so many; the options --gc-workers (0: as many as there are workers) and
    --gc-share (SIZE_MAX: as it is), --stats, and that all are to leave, since
    one ends the program */
@@ -364,7 +368,7 @@ struct Collectors *collectors_new(int most);
 void collectors_are(struct Collectors *all, size_t most, size_t from);
 void collectors_report(const struct Collectors *all, FILE *out);
 void collectors_leave(struct Collectors *all);
-/* Who takes part in a minor collection cannot go on, for want of memory or
+/* Who takes part in a collection cannot go on, for want of memory or
    by a fault: `what` it is to say. The VM of who stopped the world, where the
    caller is that one, in whichever VM it is at work; a worker that was let in does not
    come back from here. */

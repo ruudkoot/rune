@@ -3794,11 +3794,13 @@ that is full while its worker hears what came, a worker that comes back while wh
 watches it is about to rest. And of the parks, `runtime/parking.h` in
 `parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
 parks, as it leaves its wait for another and as it ends, its place then another's
-that nobody has interrupted. And of the minor collection by several, `runtime/gc/together.h`
+that nobody has interrupted. And of a collection by several, `runtime/gc/together.h`
 in `together_harness.c`: an object that two or three collectors reach at once, a
 field that one has promoted and another looks through, a card that is
 scanned while a copy is placed in its block, and the pieces, the gifts and the end, which nobody finds
-while anything is left.
+while anything is left; and of the whole heap's, two marks in one word, a copy that has its mark
+before anybody is told of it, a number that three claim, and a second round, which begins with what
+all have found in the first.
 `scenarios.tsv` lists the scenarios of all three, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built
@@ -4107,7 +4109,7 @@ are cheap and see most:
 |---|---|---|---|
 | 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers of the interpreter, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
 | 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
-| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the minor collection by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the collections by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
@@ -4131,8 +4133,8 @@ and to the figures of `--stats`, and a run of one worker with the trace to the
 counts of one without. `fibers/skew` has half of the fibers allocate four
 times more slowly, and as many collections as the nursery asks for and no
 more. `fibers/together-counts` holds the figures of `--stats` of a program
-with much live data to who may help with a minor collection: others are asked
-by default, come and copy where they are awaited (`--gc-share=0`), and are no
+with much live data to who may help with a collection, a minor and a full one: others are asked
+by default, come and copy or mark where they are awaited (`--gc-share=0`), and are no
 more than `--gc-workers` lets in. The collections of the runs with a small
 nursery are too short for others to be asked by themselves, and so these runs,
 half of them in the first tier, have `--gc-share=0`; under `--gc-stress`
@@ -4151,7 +4153,9 @@ moment in one of many runs.
 built so too, of three workers that collect together: two copy one object
 before either says so, one that has everything gives some of it to those who
 have nothing, and one of them finds no memory while the others are in the
-middle of their part (`no-memory-helper`, `no-memory-stopper`). It fails where
+middle of their part (`no-memory-helper`, `no-memory-stopper`). Of the whole heap
+too (`no-memory-full-helper`, `no-memory-full-stopper`), where two find one old object without its
+mark besides, and what they counted together is held to what one finds alone right after. It fails where
 nobody helped.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols

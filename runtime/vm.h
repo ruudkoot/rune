@@ -553,6 +553,19 @@ typedef struct StackSeen {
     size_t npend, cappend;
 } StackSeen;
 
+/* What a full collection keeps while it lasts, of each of several workers that
+   do it together (runtime/gc/mark_many.c), and else has once
+   (VMShared.gc_run, gc_counts, Fibers.unseen): walker_run and the others
+   below (gc.h) say which. met: the places whose CAF table this one has asked
+   for (runtime/gc/caf.c), each by a hash and with the collection's number */
+typedef struct Walker {
+    GcRun run;
+    GcCounts counts;
+    StackSeen unseen;
+    size_t root_slots, all_slots;   /* Fibers' */
+    struct { uint64_t key, epoch; } met[64];
+} Walker;
+
 /* the most frames a raise records for a REPL's :bt (VM.raise_frames) */
 #define RAISE_FRAMES 64
 
@@ -1029,9 +1042,10 @@ typedef struct VM {
     Frame *frames;
     size_t frames_cap;
 
-    /* ---- the worker's, while it takes part in a minor collection by several, and of a VM that stacks are
-       walked in there (runtime/gc/minor_many.c) */
+    /* ---- the worker's, while it takes part in a collection by several, and of a VM that stacks are
+       walked in there (runtime/gc/collectors.h); and, in a full one, what it keeps of it for itself. Else NULL */
     struct Collector *collector;
+    Walker *walker;
 } VM;
 
 typedef struct VMShared {

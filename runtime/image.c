@@ -1253,7 +1253,7 @@ int vm_become(VM *vm, const char *path) {
         collect_minor(vm);   /* what was made as the image was read, by one worker as yet */
         shared->workers = first;
         shared->world = world;
-        minor_many_forget(vm);   /* (blocks of the heap that went) */
+        collectors_forget(vm);   /* (blocks of the heap that went) */
         sched_holds(&fiber->task);
         vm->next_worker = after;
         FOR_WORKERS(vm, k) if (k != vm) for (int i = 0; i < VM_RETS; i++) k->rets[i] = mk_unit();   /* (roots, of the heap that went) */

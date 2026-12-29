@@ -51,6 +51,10 @@
    globals written since the last, as they always did. */
 #include "gc/gc.h"
 #include "sys/sys.h"
+#include "world.h"
+#if RUNE_WORKERS
+#include "gc/together.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -86,6 +90,22 @@ struct CafTables {
     uint64_t build_ns;
 };
 #define CAF_EMPTY UINT64_MAX
+
+/* ---- several collectors (gc/mark_many.c; vm->walker) ----
+   A global, a group and a frame's table are taken once in a collection,
+   whoever comes to them first (gc/together.h, CLAIMS). A frame's table has to be
+   looked up first, and made, in lists and a pool that grow: that is done
+   under a lock of its own (World.tables), with which nothing is visited and
+   nothing else taken; each collector asks once for a place that its stacks
+   come back to (Walker.met). */
+static void tables_take(VM *vm) { if (vm->walker) world_tables_take(vm); }
+static void tables_give(VM *vm) { if (vm->walker) world_tables_give(vm); }
+/* what --stats says, counted by several */
+#if RUNE_WORKERS
+#define COUNT_MORE(vm, n, k) ((vm)->walker ? (void)__atomic_fetch_add(&(n), (k), __ATOMIC_RELAXED) : (void)((n) += (k)))
+#else
+#define COUNT_MORE(vm, n, k) ((void)((n) += (k)))
+#endif
 
 static inline void bit_set(uint64_t *b, uint32_t i) { b[i >> 6] |= (uint64_t)1 << (i & 63); }
 static inline void bits_or(uint64_t *d, const uint64_t *s, uint32_t w) { for (uint32_t i = 0; i < w; i++) d[i] |= s[i]; }
@@ -209,6 +229,17 @@ static int build(VM *vm, CafTables *t) {
     return ok;
 }
 
+/* whether global g is reached for the first time in this collection; it is from here on */
+static inline int global_first(const VM *vm, CafTables *t, uint32_t g) {
+#if RUNE_WORKERS
+    if (vm->walker) return CLAIMS(&t->reached[g], 1);
+#else
+    (void)vm;
+#endif
+    if (t->reached[g]) return 0;
+    t->reached[g] = 1;
+    return 1;
+}
 /* the globals of bits not yet reached in this collection, visited: as
    they are, and as they were when the cycle began where one marks */
 static void take(VM *vm, CafTables *t, const uint64_t *bits, void (*visit)(VM *, Value *)) {
@@ -217,8 +248,7 @@ static void take(VM *vm, CafTables *t, const uint64_t *bits, void (*visit)(VM *,
         while (w) {
             uint32_t g = i * 64 + (uint32_t)__builtin_ctzll(w);
             w &= w - 1;
-            if (g < t->nglobals && !t->reached[g]) {
-                t->reached[g] = 1;
+            if (g < t->nglobals && global_first(vm, t, g)) {
                 visit(vm, &vm->shared->globals[g]);
                 if (t->snap) visit(vm, &t->snap[g]);
             }
@@ -318,9 +348,14 @@ int caf_begin(VM *vm) {
 static void take_func(VM *vm, CafTables *t, uint32_t f, void (*visit)(VM *, Value *)) {
     if (f >= t->nfuncs) return;
     uint32_t s = t->scc[f];
+#if RUNE_WORKERS
+    if (vm->walker) {   /* (CAF_EMPTY is never written over: it is there from the tables' making on) */
+        if (__atomic_load_n(&t->sccepoch[s], __ATOMIC_RELAXED) >= t->epoch || !CLAIMS(&t->sccepoch[s], t->epoch)) return;
+    } else
+#endif
     if (t->sccepoch[s] >= t->epoch) return;
-    t->sccepoch[s] = t->epoch;
-    t->code_taken++;
+    else t->sccepoch[s] = t->epoch;
+    COUNT_MORE(vm, t->code_taken, 1);
     take(vm, t, t->sccbits + (size_t)s * t->words, visit);
 }
 
@@ -336,8 +371,7 @@ void caf_roots(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj
     for (uint32_t i = 0; i < vm->nunit_exports; i++) {
         const UnitExport *e = &vm->unit_exports[i];
         if (e->kind == 1 && e->index < t->nglobals) {
-            if (!t->reached[e->index]) {
-                t->reached[e->index] = 1;
+            if (global_first(vm, t, e->index)) {
                 visit(vm, &vm->shared->globals[e->index]);
                 if (t->snap) visit(vm, &t->snap[e->index]);
             }
@@ -367,7 +401,7 @@ static PcTable *pc_table(VM *vm, CafTables *t, uint32_t func, uint32_t pc) {
     if (!b) return NULL;
     PcWalk w = {t, b};
     if (vm->prog.funcs[func].native_slots) pc_callee(&w, func);   /* (what is at pc is no instruction) */
-    else if (isa_caf_walk(&vm->prog, &vm->gc_run.caf_room, func, pc, pc_global, pc_callee, &w) < 0) { free(b); return NULL; }
+    else if (isa_caf_walk(&vm->prog, &walker_run(vm)->caf_room, func, pc, pc_global, pc_callee, &w) < 0) { free(b); return NULL; }
     PcTable *e = &t->pcs[t->npcs++];
     e->pc = pc; e->bits = b; e->next = t->pcfirst[func];
     e->fold = 0;
@@ -403,13 +437,13 @@ static int below_room(GcRun *run) {
     return 1;
 }
 int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *below) {
-    GcRun *run = &vm->gc_run;
+    GcRun *run = walker_run(vm);
     if (!run->reuse_on) return 0;
     run->reuse_on = 0;
     *out = run->reuse_f; *n = run->reuse_n; *from = run->reuse_from; *below = run->aside_below;
     return 1;
 }
-void caf_frames_forget(VM *vm) { vm->gc_run.reuse_on = 0; }
+void caf_frames_forget(VM *vm) { walker_run(vm)->reuse_on = 0; }
 /* each slot of a stack whose closure its summary's bits set aside */
 static inline uint64_t below_word(const CafBelow *b, size_t w) {
     uint64_t x = b->seen->aside[w];
@@ -476,12 +510,13 @@ void caf_record(VM *vm, const FrameRef *f, size_t n, size_t from, size_t rec) {
 /* The summary's tables and closures for the frames below slot from, at a
    full collection: of those pend has, the closures' bits, and the tables
    looked up and kept, each with the lowest frame that waits at it; the
-   tables kept of frames gone let go. 0 where a frame has no table (no
-   memory, or no walk of its code), whose function's whole table is taken
-   then (visit). */
+   tables kept of frames gone let go. 0 where a frame has no table that is
+   kept (no memory, or no walk of its code): the whole table of the function
+   of each frame that was pending is taken then (visit). */
 static int kept_fold(VM *vm, CafTables *t, size_t from, void (*visit)(VM *, Value *)) {
     StackSeen *s = vm->seen;
     pend_cut(s, from);
+    tables_take(vm);
     uint64_t fold = ++t->folds;
     uint32_t m = 0;
     for (uint32_t k = 0; k < s->nkept; k++) {
@@ -505,14 +540,60 @@ static int kept_fold(VM *vm, CafTables *t, size_t from, void (*visit)(VM *, Valu
         t->met[h].key = key;
         t->met[h].fold = fold;
         PcTable *pt = pc_table(vm, t, p->func, p->pc);
-        if (!pt) { whole = 0; take_func(vm, t, p->func, visit); continue; }
+        if (!pt) { whole = 0; continue; }
         if (pt->fold == fold) continue;   /* a lower frame waits there */
         pt->fold = fold;
         kept_add(s, (uint32_t)(pt - t->pcs), p->base, &whole);
     }
+    tables_give(vm);
+    if (!whole) for (size_t i = 0; i < s->npend; i++) take_func(vm, t, s->pend[i].func, visit);
     s->npend = 0;
     s->kept_to = from;
     return whole;
+}
+
+/* The table of the place where a frame waits, where it is still to be taken
+   in this collection, which is the caller's from here on; NULL where it is not, and
+   where there is none (*none) */
+static const uint64_t *place_due(VM *vm, CafTables *t, uint32_t func, uint32_t pc, int *none) {
+    const uint64_t *bits = NULL;
+    if (vm->walker) {
+        uint64_t key = ((uint64_t)func << 32) | pc;
+        unsigned h = (unsigned)((key * 0x9E3779B97F4A7C15u) >> 58);
+        if (vm->walker->met[h].epoch == t->epoch && vm->walker->met[h].key == key) return NULL;
+        vm->walker->met[h].key = key;
+        vm->walker->met[h].epoch = t->epoch;
+    }
+    tables_take(vm);
+    PcTable *pt = pc_table(vm, t, func, pc);
+    if (!pt) {
+        *none = 1;
+        if (vm->walker) vm->walker->met[(((((uint64_t)func << 32) | pc) * 0x9E3779B97F4A7C15u) >> 58)].epoch = 0;
+    } else if (pt->epoch < t->epoch) {
+        pt->epoch = t->epoch;
+        t->frames_taken++;
+        bits = pt->bits;   /* (which stay where they are, when the pool grows) */
+    }
+    tables_give(vm);
+    return bits;
+}
+/* ... and those of the places that the stack's summary keeps, visited */
+static void kept_taken(VM *vm, CafTables *t, void (*visit)(VM *, Value *)) {
+    const StackSeen *s = vm->seen;
+    for (uint32_t k = 0; k < s->nkept; ) {
+        const uint64_t *due[32];
+        int n = 0;
+        tables_take(vm);
+        for (; k < s->nkept && n < 32; k++) {
+            PcTable *pt = &t->pcs[s->kept[k].table];
+            if (pt->epoch >= t->epoch) continue;
+            pt->epoch = t->epoch;
+            t->frames_taken++;
+            due[n++] = pt->bits;
+        }
+        tables_give(vm);
+        for (int i = 0; i < n; i++) take(vm, t, due[i], visit);
+    }
 }
 
 /* where the bits of the summary's closures are made: below kept_to, the
@@ -535,23 +616,17 @@ size_t caf_aside_made(VM *vm) {
    of its bits. */
 void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer, int waits) {
     CafTables *t = vm->shared->caf;
-    GcRun *run = &vm->gc_run;
+    GcRun *run = walker_run(vm);
     size_t from;
     run->aside_below = 0;
     run->aside_from = run->naside;
     FrameRef *f; size_t n = gc_stack_frames(vm, &f, &from, vm->seen->aside_valid);
     run->reuse_f = f; run->reuse_n = n; run->reuse_from = from; run->reuse_on = 1;
-    t->frames_walked += n;
+    COUNT_MORE(vm, t->frames_walked, n);
     if (defer) aside_room(run, run->naside + n);
     int whole = kept_fold(vm, t, from, visit);
     if (from) {
-        for (uint32_t k = 0; k < vm->seen->nkept; k++) {
-            PcTable *pt = &t->pcs[vm->seen->kept[k].table];
-            if (pt->epoch >= t->epoch) continue;
-            pt->epoch = t->epoch;
-            t->frames_taken++;
-            take(vm, t, pt->bits, visit);
-        }
+        kept_taken(vm, t, visit);
         /* their closures set aside where they are, by the bits: the walk
            of the stack passes over them (gc_stack_roots), caf_late takes
            them last */
@@ -583,12 +658,10 @@ void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer, int waits) {
             if (recent[0] == key || recent[1] == key || recent[2] == key || recent[3] == key) continue;
             recent[next_recent++ & 3] = key;
         }
-        PcTable *pt = i + 1 < n || waits ? pc_table(vm, t, f[i].func, f[i].pc) : NULL;
-        if (!pt) { take_func(vm, t, f[i].func, visit); continue; }   /* the running frame, or no table: all of the function's */
-        if (pt->epoch >= t->epoch) continue;
-        pt->epoch = t->epoch;
-        t->frames_taken++;
-        take(vm, t, pt->bits, visit);
+        int none = !(i + 1 < n || waits);
+        const uint64_t *due = none ? NULL : place_due(vm, t, f[i].func, f[i].pc, &none);
+        if (none) take_func(vm, t, f[i].func, visit);   /* the running frame, or no table: all of the function's */
+        else if (due) take(vm, t, due, visit);
     }
     /* the summary's part made again, as gc_stack_roots makes its bits */
     if (vm->shared->frame_live) {
@@ -627,8 +700,9 @@ const char *caf_stack_check(VM *vm, const FrameRef *f, size_t n, size_t to) {
 /* the closures caf_frames set aside put back, the last first (a slot set
    aside twice keeps what it held first) */
 void caf_back(VM *vm) {
-    for (size_t i = vm->gc_run.naside; i > vm->gc_run.aside_from; i--) {
-        CafAside *a = &vm->gc_run.aside[i - 1];
+    const GcRun *run = walker_run(vm);
+    for (size_t i = run->naside; i > run->aside_from; i--) {
+        CafAside *a = &run->aside[i - 1];
         if (a->slot) *a->slot = a->was;
         else *a->root = val_ptr(a->was);
     }
@@ -638,8 +712,8 @@ void caf_back(VM *vm) {
    visited, and marked the frames' alone where its code may run; whether
    there was any. One that a reference has reached by now has its
    function's table taken, and the mark tells nothing of it. */
-int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **)) {
-    GcRun *run = &vm->gc_run;
+int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **)) { return caf_late_of(vm, &vm->gc_run, visit, visit_obj); }
+int caf_late_of(VM *vm, GcRun *run, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **)) {
     int any = run->aside_late < run->naside || run->below_late < run->nbelow;
     for (; run->aside_late < run->naside; run->aside_late++) {
         const CafAside *a = &run->aside[run->aside_late];
@@ -677,11 +751,11 @@ void caf_func(VM *vm, int64_t f, void (*visit)(VM *, Value *)) {
     if (f >= 0 && f <= UINT32_MAX) take_func(vm, vm->shared->caf, (uint32_t)f, visit);
 }
 
-/* after the marking: a global no live code reaches made unit, and the
-   header bit of the closures still the frames' alone cleared */
-void caf_end(VM *vm) {
+/* after the marking: the header bit of the closures still the frames'
+   alone cleared, of those that a collector set aside, and the globals that no live code
+   reaches made unit */
+void caf_end_of(VM *vm, GcRun *run) {
     CafTables *t = vm->shared->caf;
-    GcRun *run = &vm->gc_run;
     const CafAside *aside = run->aside;
     t->slots_deferred += run->naside;
     for (size_t i = 0; i < run->naside; i++) {
@@ -697,6 +771,10 @@ void caf_end(VM *vm) {
     run->nbelow = run->below_late = 0;
     run->aside_below = 0;
     run->reuse_on = 0;
+}
+void caf_end(VM *vm) {
+    CafTables *t = vm->shared->caf;
+    caf_end_of(vm, &vm->gc_run);
     for (uint32_t g = 0; g < t->nglobals; g++)
         if (!t->reached[g] && vm->shared->globals[g] != mk_unit()) {
             vm->shared->globals[g] = mk_unit(); t->dropped++;

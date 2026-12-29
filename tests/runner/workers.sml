@@ -430,7 +430,8 @@ struct
   (* together.sml with data enough for a minor collection to be worth the
      others' coming, and what --stats says of it: by default some are asked;
      where they are waited for (--gc-share=0) they come and copy; and with
-     --gc-workers no more come than that *)
+     --gc-workers no more come than that. And the same of its full
+     collections, which --gc-stress-full makes *)
   fun together (tier, n) =
     let
       val k = "together"
@@ -439,11 +440,11 @@ struct
       fun number l = List.mapPartial Int.fromString (String.tokens (not o Char.isDigit) l)
       fun judge (what, status, out, err) =
         (judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err);
-         case List.map number (List.filter (String.isSubstring " minor collections by the workers: ") (lines (read err))) of
+         case List.map number (List.filter (String.isSubstring (if String.isSubstring "full" what then " full collections by the workers: " else " minor collections by the workers: ")) (lines (read err))) of
            [[collections, asked, to, joined, _, asleep, _, _, theirs, bytes, _, _]] =>
              let
                fun need (c, s) = if c then () else fail (k, what ^ ": " ^ s ^ ": " ^ Int.toString collections ^ " collections, others asked to " ^ Int.toString asked
-                                                                  ^ " and came to " ^ Int.toString to ^ ", " ^ Int.toString joined ^ " in all, who copied "
+                                                                  ^ " and came to " ^ Int.toString to ^ ", " ^ Int.toString joined ^ " in all, who copied or marked "
                                                                   ^ Int.toString theirs ^ " of " ^ Int.toString bytes ^ " bytes")
                val way = hd (String.fields (fn c => c = #"-") (List.last (String.tokens (fn c => c = #" ") what)))
              in
@@ -462,7 +463,9 @@ struct
       case compiled (tier, k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
         SOME rbc => runsOf (tier, n, dir, rbc, ["5000"], "",
                             [("asked", small, 2), ("awaited", "--gc-share=0" :: small, 2), ("two", "--gc-share=0" :: "--gc-workers=2" :: small, 1),
-                             ("alone", "--gc-workers=1" :: small, 1)], judge)
+                             ("alone", "--gc-workers=1" :: small, 1),
+                             ("awaited-full", "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 2),
+                             ("two-full", "--gc-workers=2" :: "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 1)], judge)
       | NONE => ()
     end
 
@@ -644,9 +647,10 @@ struct
 
   (* the directed tests in C of what workers do under a stop: of the stop,
      each rule by the schedule of the seed that breaks it, and then workers
-     that stop one another (tests/runtime/stop_test.c); and of the minor
-     collection that they do together (tests/runtime/collectors_test.c), where
-     it ends too with a collector that has no memory *)
+     that stop one another (tests/runtime/stop_test.c); and of the
+     collections that they do together, of the nursery and of the whole heap
+     (tests/runtime/collectors_test.c), where one ends too with a collector
+     that has no memory *)
   fun directed tsan =
     let
       fun one (name, test, arguments) =
@@ -664,7 +668,8 @@ struct
       [one ("stop", "stop_test", []),
        Test.describe "collectors"
          [one ("copies", "collectors_test", []), one ("no-memory-helper", "collectors_test", ["helper"]),
-          one ("no-memory-stopper", "collectors_test", ["stopper"])]]
+          one ("no-memory-stopper", "collectors_test", ["stopper"]), one ("no-memory-full-helper", "collectors_test", ["full-helper"]),
+          one ("no-memory-full-stopper", "collectors_test", ["full-stopper"])]]
     end
 
   fun command ["workers-listed"] = SOME listed

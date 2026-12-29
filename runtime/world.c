@@ -291,6 +291,8 @@ void world_give(VM *vm) {
     sys_lock_give(vm->own->world->sched);
     if (vm->own->late) world_retires(vm);
 }
+void world_tables_take(VM *vm) { sys_lock_take(vm->shared->world->tables); }
+void world_tables_give(VM *vm) { sys_lock_give(vm->shared->world->tables); }
 void world_heap_take(VM *vm) {
     sys_lock_take(vm->shared->world->heap);
     vm->own->heap_held = 1;
@@ -522,6 +524,7 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->sched = sys_lock_new();
     w->foreign = sys_lock_new();
     w->heap = sys_lock_new();
+    w->tables = sys_lock_new();
     w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
@@ -529,7 +532,7 @@ const char *world_make(VM *vm, int n, int (*loop)(VM *vm)) {
     w->collectors = collectors_new(n);
     vm->own = calloc(1, sizeof *vm->own);
     if (!w->collectors) return "out of memory";
-    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) return "the system gives no threads";
+    if (!vm->own || !w->door || !w->sched || !w->foreign || !w->heap || !w->tables || !w->lists || !w->stopped || !w->go || !w->filed) return "the system gives no threads";
     vm->own->nobody = (Fiber){.object = mk_unit(), .local = mk_unit(), .value = mk_unit(), .wait = mk_unit()};
     VM *last = vm;
     for (int i = 1; i < n; i++) {
@@ -655,13 +658,14 @@ void world_forked(VM *vm) {
     if (!vm->own->held) w->sched = sys_lock_new();
     if (!vm->own->foreign) w->foreign = sys_lock_new();
     w->heap = sys_lock_new();
+    w->tables = sys_lock_new();
     w->lists = sys_lock_new();
     w->stopped = sys_cond_new();
     w->go = sys_cond_new();
     w->filed = sys_cond_new();
     w->filing = w->hears = w->watch = w->awake = w->at_gate = 0;
     files_alone(vm);
-    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
+    if (!w->door || !w->sched || !w->foreign || !w->heap || !w->tables || !w->lists || !w->stopped || !w->go || !w->filed) vm_fatal(vm, "workers: not to be had in the child of a fork");
     VM *was = vm->shared->workers, **last = &vm->shared->workers;
     int n = 1, catches = vm != was && vm->shared->sched.catches;
     /* the user's interrupt is the first worker's to hear of
@@ -824,6 +828,8 @@ void world_foreign_take(VM *vm) { (void)vm; }
 void world_foreign_give(VM *vm) { (void)vm; }
 int world_calls(VM *vm, const Fiber *f) { (void)vm; (void)f; return 0; }
 void world_heap_take(VM *vm) { (void)vm; }
+void world_tables_take(VM *vm) { (void)vm; }
+void world_tables_give(VM *vm) { (void)vm; }
 void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }
 VM *world_running(const VM *vm, const Fiber *f) { return vm->fiber == f ? vm->shared->workers : NULL; }

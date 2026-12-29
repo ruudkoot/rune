@@ -1,4 +1,4 @@
-/* What the collectors of one minor collection have between them, under the
+/* What the collectors of one collection have between them, under the
    memory models of C11 and of what lies below it, by GenMC (docs/testing.md,
    GenMC): runtime/gc/together.h as it stands, with every execution of a few steps
    of two or three collectors that a model allows. SCENARIO chooses the steps;
@@ -10,14 +10,16 @@
    word, a slot, a bit or a gift that does not bring along what was written before is a race,
    which GenMC tells of. In the scenarios of the pieces, the gifts and the end an
    object is a number, some of which lead to others; each is scanned exactly
-   once, and all are when a collector finds that nothing is left. */
+   once, and all are when a collector finds that nothing is left. In those of
+   the marks it is a bit of a word, and what scans it writes what is not
+   atomic, so that two who do are a race. */
 #include <assert.h>
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <genmc.h>
 
-#if SCENARIO <= 2
+#if SCENARIO <= 2 || SCENARIO == 8 || SCENARIO == 9 || SCENARIO == 11
 #define COLLECTORS 3
 #else
 #define COLLECTORS 2
@@ -26,7 +28,11 @@
 #define TOGETHER_MOST COLLECTORS
 /* It looks a second time and no third: whatever comes in between is found at
    one of the two in some execution, and one that would look on is cut off */
+#if SCENARIO == 10
+#define LOOKS 1                 /* (it waits four times: here only those are followed in which what it waits for is there) */
+#else
 #define LOOKS 2
+#endif
 #define TOGETHER_PAUSE(who, n) ((void)(who), __VERIFIER_assume((n) + 1 < LOOKS), 0)
 #include "gc/together.h"
 
@@ -97,6 +103,60 @@ static void *collector(void *arg) {
 }
 static void begins(void) { }
 static void ends(void) { assert(bits == 3); }
+#elif SCENARIO == 8             /* two old objects, whose marks are in one word, each of which leads to the other; all have found both */
+static uint64_t marks;
+static int scanned[2];
+static void *collector(void *arg) {
+    int me = (int)(intptr_t)arg;
+    for (int k = 0; k < 2; k++) {
+        int i = (me + k) % 2;
+        if (!mark_there(&marks, (uint64_t)1 << i) && mark_sets(&marks, (uint64_t)1 << i)) scanned[i]++;
+    }
+    return NULL;
+}
+static void begins(void) { }
+static void ends(void) { assert(marks == 3 && scanned[0] == 1 && scanned[1] == 1); }
+#elif SCENARIO == 11            /* what has a number of its own, and is claimed by three */
+static uint32_t claimed;
+static int had;
+static void *collector(void *arg) {
+    (void)arg;
+    if (CLAIMS(&claimed, 7)) had++;
+    return NULL;
+}
+static void begins(void) { claimed = 6; }
+static void ends(void) { assert(claimed == 7 && had == 1); }
+#elif SCENARIO == 9             /* a young object that two copy in a collection that marks: each stores where it is told that the copy is, and a third,
+                                   who comes to it there, finds it marked: it would scan it a second time */
+static uint64_t slots[2], marks[COLLECTORS];
+static void marked(void *at) {
+    looked(at);
+    assert(mark_there(&marks[((int)(uintptr_t)at - 1) / 2], 1));
+}
+static void *collector(void *arg) {
+    int me = (int)(intptr_t)arg;
+    if (me == 2) {
+        for (int k = 0; k < 2; k++) {
+            uint64_t v = SLOT_READ(&slots[k]);
+            if (v) marked((void *)(uintptr_t)v);
+        }
+        return NULL;
+    }
+    uint64_t was = forward_read(&young[0].header);
+    void *to;
+    if (forward_is(was)) to = forward_to(was);
+    else {
+        Thing *n = &old[me][0];
+        n->header = was;
+        n->field = young[0].field;
+        to = (void *)(uintptr_t)(me * 2 + 1);
+        if (!forward_marked(&young[0].header, &was, to, &marks[me], 1)) to = forward_to(was);
+    }
+    SLOT_WRITE(&slots[me], (uint64_t)(uintptr_t)to);
+    return NULL;
+}
+static void begins(void) { }
+static void ends(void) { assert(slots[0] == slots[1] && marks[0] + marks[1] == 1 && marks[(slots[0] - 1) / 2]); }
 #else
 /* ---- the pieces, the gifts and the end: a collector as minor_many.c's `collects` ---- */
 #define THINGS 5
@@ -112,7 +172,10 @@ static int wrote[THINGS];       /* by who found it, before anybody else can have
 static int scanned[THINGS];
 static int out[COLLECTORS];
 static int all_there, npieces;
-#if SCENARIO == 6
+#if SCENARIO == 10
+static int noted, told;         /* what the other notes for the first, and what that one makes of it between the two rounds: not atomic */
+#endif
+#if SCENARIO == 6 || SCENARIO == 10
 #define NO_GIFTS 1              /* only who has pieces makes any */
 #else
 #define NO_GIFTS 0
@@ -145,12 +208,40 @@ static void collects(int me) {
     for (int i = 0; i < all_there; i++) assert(__atomic_load_n(&scanned[i], __ATOMIC_RELAXED) == 1);
     out[me] = 1;
 }
+#if SCENARIO == 10              /* as mark_many.c has its rounds: one, and another that the first begins with what it found of the one */
+static void *collector(void *arg) {
+    int me = (int)(intptr_t)arg, round;
+    if (!me) {
+        collects(0);
+        assert(together_awaits(&t, NULL));
+        told = 1 + noted;
+        npieces = 1; all_there = 1;
+        scanned[0] = 0;
+        together_begin(&t, (size_t)npieces, COLLECTORS, &gifts[0]);
+        together_next(&t);
+        collects(0);
+        together_over(&t);
+        return NULL;
+    }
+    do {
+        round = together_round(&t);
+        if (round == TOGETHER_OVER) break;
+        if (!together_joins(&t, me, &gifts[me])) continue;
+        if (told) assert(told == 1 + noted);
+        noted++;
+        collects(me);
+        together_arrives(&t);
+    } while (together_waits(&t, round, NULL));
+    return NULL;
+}
+#else
 static void *collector(void *arg) {
     int me = (int)(intptr_t)arg;
     if (me && !together_joins(&t, me, &gifts[me])) return NULL;
     collects(me);
     return NULL;
 }
+#endif
 static void begins(void) {
 #if SCENARIO == 4               /* one object leads to two, of which the older is given to who has nothing */
     npieces = 1; all_there = 3;
@@ -164,6 +255,9 @@ static void begins(void) {
     for (int k = 0; k < 4; k++) leads[0][k] = k + 2;
 #elif SCENARIO == 6             /* three pieces, and one who comes when they may be gone */
     npieces = 3; all_there = 3;
+#elif SCENARIO == 10
+    npieces = 1; all_there = 1;
+    together_first(&t);
 #endif
     together_begin(&t, (size_t)npieces, COLLECTORS, &gifts[0]);
 }

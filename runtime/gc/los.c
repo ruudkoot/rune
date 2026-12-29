@@ -85,6 +85,10 @@ Obj *los_alloc(VM *vm, size_t size, int fields) { return los_make(vm, size, fiel
    cannot be had */
 Obj *los_try(VM *vm, size_t size, int fields) { return los_make(vm, size, fields, 1); }
 
+uint8_t *los_marks(const Obj *o) {
+    Chunk *c = chunk_of(o);
+    return &chunk_marks(c)[unit_of(c, o)];
+}
 void los_mark(VM *vm, Obj *o) {
     Chunk *c = chunk_of(o);
     size_t u = unit_of(c, o);

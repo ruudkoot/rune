@@ -9,6 +9,7 @@
    chunk again only when a full collection found nothing in it; the old
    spaces measured at the gate place into the holes of their chunks. */
 #include "gc/gc.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -313,21 +314,8 @@ static void mark_sweep(VM *vm) {
     g->last = last;
 }
 
-/* Every object reached marked, every young one promoted; then the old
-   space swept by its own sweep, the large objects not reached freed, and
-   the cards cleared: nothing young is left. */
-void mark_full(VM *vm) {
-    GcState *g = &vm->gc;
-    g->closed = 0;
-    g->to_used = 0;
-    g->to_boxes = 0;
-    g->nqueue = 0;
-    if (g->old_kind == OLD_IMMIX) immix_full_begin(vm);
-    if (g->old_kind == OLD_SEGFIT) segfit_full_begin(vm);
-    for (Chunk *c = g->first; c; c = c->next) {
-        bits_clear(c);
-        c->used = 0;
-    }
+/* everything that is reached marked, by one collector */
+static void mark_one(VM *vm) {
     gc_pin_running(vm, 1);
     gc_fibers_begin(vm);
     if (caf_begin(vm)) {
@@ -348,6 +336,24 @@ void mark_full(VM *vm) {
         do mark_queue(vm); while (gc_fibers_scan(vm, mark_value, 1, CAFS_NONE));
         gc_fibers_sweep(vm, 1);
     }
+}
+
+/* Every object reached marked, every young one promoted; then the old
+   space swept by its own sweep, the large objects not reached freed, and
+   the cards cleared: nothing young is left. */
+void mark_full(VM *vm) {
+    GcState *g = &vm->gc;
+    g->closed = 0;
+    g->to_used = 0;
+    g->to_boxes = 0;
+    g->nqueue = 0;
+    if (g->old_kind == OLD_IMMIX) immix_full_begin(vm, !worlds(vm));   /* (what several do in place of evacuating: mark_many.c) */
+    if (g->old_kind == OLD_SEGFIT) segfit_full_begin(vm);
+    for (Chunk *c = g->first; c; c = c->next) {
+        bits_clear(c);
+        c->used = 0;
+    }
+    if (!worlds(vm) || !mark_many(vm)) mark_one(vm);
 
     switch (g->old_kind) {
     case OLD_IMMIX:

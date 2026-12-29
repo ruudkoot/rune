@@ -1,6 +1,6 @@
-/* What the collectors of one minor collection have between them (minor_many.c;
+/* What the collectors of one collection have between them (collectors.h;
    docs/runtime.md, Workers): the word that says where an object's copy is,
-   the pieces that the roots are cut into, what one gives another that has
+   the mark that one of them sets, the pieces that the roots are cut into, what one gives another that has
    nothing to do, and how all find out that nobody has. Every atomic access of
    the collection by several is here or in a slot that is scanned, so that
    tests/concurrency/genmc/together_harness.c runs this file as it stands under
@@ -26,7 +26,7 @@
    acquire (forward_read does); who only stores the address needs no order,
    and gets it for nothing where a load is one anyway. */
 #ifndef FORWARD_KIND
-#define FORWARD_KIND 9                         /* K_FORWARD, which minor_many.c asserts */
+#define FORWARD_KIND 9                         /* K_FORWARD, which collectors.h asserts */
 #define FORWARD_PACK(to) ((uint64_t)(uintptr_t)(to))   /* (an address of a program's has 57 bits at most) */
 #define FORWARD_UNPACK(n) ((void *)(uintptr_t)(n))
 #endif
@@ -50,7 +50,7 @@ static inline void forward_tell(ForwardHeader *header, void *to) { __atomic_stor
 /* ---- a slot that may be read by one and written by another ----
    A field of an old object, or of a copy: two collectors may promote what one
    holds, and then both store the same address. Who loads from it may go on to
-   read the copy (minor_many.c lists where), so what the copier has written goes along with
+   read the copy (collectors.h lists where), so what the copier has written goes along with
    the store: on x86-64 these are plain moves. */
 #define SLOT_READ(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
 #define SLOT_WRITE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELEASE)
@@ -60,6 +60,35 @@ static inline void forward_tell(ForwardHeader *header, void *to) { __atomic_stor
    which scans a card of that block, finds objects by them. */
 static inline void begins_mark(uint64_t *word, uint64_t bit) { __atomic_store_n(word, *word | bit, __ATOMIC_RELEASE); }
 static inline uint64_t begins_read(const uint64_t *word) { return __atomic_load_n(word, __ATOMIC_ACQUIRE); }
+/* In a collection of the whole heap the same bit is a mark (below). So a copy
+   made in one has it before anybody can be told of the copy: who comes to it
+   by a field that another has changed would mark it otherwise, and scan it a
+   second time. If another's copy came first nothing begins there after all,
+   and nobody was told that it does. Otherwise as forward_swap */
+static inline int forward_marked(ForwardHeader *header, uint64_t *was, void *to, uint64_t *word, uint64_t bit) {
+    begins_mark(word, bit);
+    if (forward_swap(header, was, to)) return 1;
+    __atomic_store_n(word, *word & ~bit, __ATOMIC_RELAXED);
+    return 0;
+}
+
+/* ---- what one of them does, of all that come to it ----
+   An old object that stays where it is has a mark, the same bit, in a word
+   that has the marks of 64: a collector that finds it clear sets it by an
+   atomic or, which says whether another was first; and who set it scans the
+   object. So each is scanned once, and nobody's mark is lost with another's
+   store of the word. The mark tells nothing about the object, whose contents
+   were there before the collection, or were told of by who copied it, whose
+   mark was there before anybody could come to the copy: no order goes along.
+   The bit is looked at first, since most of what a field leads to is marked,
+   and a load costs nothing where an atomic or costs twenty times as much. */
+static inline int mark_there(const uint64_t *word, uint64_t bit) { return (__atomic_load_n(word, __ATOMIC_RELAXED) & bit) != 0; }
+static inline int mark_sets(uint64_t *word, uint64_t bit) { return !(__atomic_fetch_or(word, bit, __ATOMIC_RELAXED) & bit); }
+/* the same by one that is alone */
+static inline int mark_alone(uint64_t *word, uint64_t bit) { return __atomic_store_n(word, *word | bit, __ATOMIC_RELAXED), 1; }
+/* The same of what has a number of its own, which says `now` once somebody
+   has it: 1, it is the caller's; 0, it was another's */
+#define CLAIMS(p, now) (__atomic_load_n((p), __ATOMIC_RELAXED) != (now) && __atomic_exchange_n((p), (now), __ATOMIC_RELAXED) != (now))
 
 /* ---- the pieces, the gifts and the end ----
    The roots that are shared are cut into pieces, which are given out by a
@@ -70,7 +99,13 @@ static inline uint64_t begins_read(const uint64_t *word) { return __atomic_load_
    reach. `active` counts the collectors that may still make work: that have
    objects to scan, a piece of the roots, or a gift that nobody has taken yet.
    One that has nothing counts itself out, and in again before it takes a
-   gift; so once the count is 0 nothing is left, and nothing comes. */
+   gift; so once the count is 0 nothing is left, and nothing comes.
+
+   ROUNDS. A collection of the whole heap may have more to do once nothing is
+   left (mark_many.c): then the first, once the others have all come to that end too, does what it has to
+   do alone, and begins another round, for whose number they wait. A count of
+   the last round is not looked at in the next: whoever joined the one is
+   waited for (together_arrives) before the other is begun. */
 #ifndef GIFT_MOST
 #define GIFT_MOST 256
 #endif
@@ -91,6 +126,7 @@ typedef struct Gift {
     uint32_t n;              /* how many: this and the objects are the giver's while there is none, and the taker's once it has it */
     void *of[GIFT_MOST];
 } Gift;
+#define TOGETHER_OVER (-1)
 typedef struct Together {
     size_t next;             /* the first piece that nobody has taken: atomic */
     size_t npieces;          /* this and the next written before anybody joins */
@@ -98,8 +134,10 @@ typedef struct Together {
     char apart[104];
     int active;              /* atomic, as the next two */
     int hungry;              /* how many are not */
-    int joined;              /* how many there are, or were */
-    char apart_too[116];
+    int joined;              /* how many there are, or were, in this round */
+    int arrived;             /* of these all but the first: who has come to its end. Atomic */
+    int round;               /* its number; TOGETHER_OVER: there is none after it. Atomic */
+    char apart_too[108];
     Gift *gifts[TOGETHER_MOST];   /* by the collectors' numbers: atomic; NULL: nobody has it yet */
 } Together;
 
@@ -112,6 +150,7 @@ static inline void together_begin(Together *t, size_t npieces, int most, Gift *g
     for (int i = 0; i < most; i++) __atomic_store_n(&t->gifts[i], i ? NULL : gift, __ATOMIC_RELAXED);
     __atomic_store_n(&t->hungry, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&t->joined, 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&t->arrived, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&t->active, 1, __ATOMIC_RELEASE);
 }
 /* collector `me` joins: 0 where all is done already, or was never begun */
@@ -169,5 +208,31 @@ static inline Gift *together_more(Together *t, int me, void *who) {
         if (!__atomic_load_n(&t->active, __ATOMIC_ACQUIRE)) return NULL;
         if (TOGETHER_PAUSE(who, looks)) return NULL;
     }
+}
+
+/* ---- rounds ---- */
+/* the first of a collection: before anybody else is asked for, and before its together_begin */
+static inline void together_first(Together *t) { __atomic_store_n(&t->round, 0, __ATOMIC_RELAXED); }
+static inline int together_round(const Together *t) { return __atomic_load_n(&t->round, __ATOMIC_ACQUIRE); }
+/* one that had joined comes to the end of the round: what it did, and has written, is the first's to read */
+static inline void together_arrives(Together *t) { __atomic_fetch_add(&t->arrived, 1, __ATOMIC_RELEASE); }
+/* The first waits for all that joined, once it has found that nothing is
+   left, after which nobody joins. 0: it is to wait no more */
+static inline int together_awaits(Together *t, void *who) {
+    int others = __atomic_load_n(&t->joined, __ATOMIC_ACQUIRE) - 1;
+    for (unsigned looks = 0; __atomic_load_n(&t->arrived, __ATOMIC_ACQUIRE) < others; looks++)
+        if (TOGETHER_PAUSE(who, looks)) return 0;
+    return 1;
+}
+/* and has the others know of another round, which it has begun (together_begin), or that there is none */
+static inline void together_next(Together *t) { __atomic_store_n(&t->round, __atomic_load_n(&t->round, __ATOMIC_RELAXED) + 1, __ATOMIC_RELEASE); }
+static inline void together_over(Together *t) { __atomic_store_n(&t->round, TOGETHER_OVER, __ATOMIC_RELEASE); }
+/* Another waits for a round after the one that it saw: 0, there is none, or
+   it is to wait no more */
+static inline int together_waits(Together *t, int saw, void *who) {
+    int now;
+    for (unsigned looks = 0; (now = together_round(t)) == saw; looks++)
+        if (TOGETHER_PAUSE(who, looks)) return 0;
+    return now != TOGETHER_OVER;
 }
 #endif

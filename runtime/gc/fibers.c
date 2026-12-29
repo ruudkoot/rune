@@ -51,7 +51,7 @@ void fiber_walk_in(VM *vm, Fiber *f) {
     VM *k = f->state == FIBER_RUNS ? world_running(vm, f) : NULL;
     fiber_load(vm, f);
     vm->fiber = f;
-    vm->seen = f->seen ? f->seen : &vm->shared->sched.unseen;
+    vm->seen = f->seen ? f->seen : walker_unseen(vm);
     vm->top_frame = NULL;
     /* its topmost frame waits at a RESULT, as those below it do: a register
        not live there may hold what an earlier frame left. Not so one that
@@ -88,14 +88,16 @@ void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *)) {
 
 static void reached(VM *vm, Fiber *f) {
     Fibers *s = &vm->shared->sched;
+    if (vm->walker) { mark_many_fiber(vm, f); return; }
     if (f->epoch == s->epoch) return;
     f->epoch = s->epoch;
     fiber_list(vm, &s->reached, f);
 }
-void gc_fiber_reached(VM *vm, const Obj *o) {
-    Fiber *f = o->contag == THUNK_FIBER ? fiber_named(vm, o) : thunk_owner(obj_field(o, 0));
+void gc_fiber_by(VM *vm, uint16_t contag, Value name) {
+    Fiber *f = contag == THUNK_FIBER ? fiber_by(vm, name) : thunk_owner(name);
     if (f) reached(vm, f);
 }
+void gc_fiber_reached(VM *vm, const Obj *o) { gc_fiber_by(vm, o->contag, obj_field(o, 0)); }
 
 void gc_fibers_begin(VM *vm) {
     Fibers *s = &vm->shared->sched;
@@ -126,33 +128,35 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
         for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->state == FIBER_PAUSES || f->timed) reached(vm, f);
 }
 
+size_t gc_fiber_take(VM *vm, Fiber *f, void (*visit)(VM *, Value *), int nothing_young, int cafs) {
+    Fibers *s = &vm->shared->sched;
+    gc_fiber_values(vm, f, visit);
+    Value waits = f->state == FIBER_WAITS ? fiber_waits_word(f) : THUNK_NOBODY;
+    if (f->state == FIBER_WAITS && f->queue) reached(vm, f->queue);
+    if (thunk_owner(waits)) reached(vm, thunk_owner(waits));
+    fiber_walk_in(vm, f);
+    if (cafs) {
+        /* (one that another worker runs is stopped in the middle of an
+           instruction, whose call its pc is past) */
+        caf_frames(vm, visit, cafs == CAFS_LAST, f->state != FIBER_RUNS);
+        if (!(waits >> 63)) caf_func(vm, val_int(waits), visit);
+    }
+    gc_stack_roots(vm, visit);
+    if (cafs) { caf_frames_forget(vm); caf_back(vm); }
+    if (nothing_young) vm_frames_mark_low(vm, vm_frame_id(vm));
+    size_t slots = vm->sp;
+    *(vm->walker ? &vm->walker->root_slots : &s->root_slots) += vm->seen->root_bytes / sizeof(Value);
+    *(vm->walker ? &vm->walker->all_slots : &s->all_slots) += slots;
+    fiber_walk_out(vm, f);
+    return slots;
+}
 size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs) {
     Fibers *s = &vm->shared->sched;
     if (!s->reached.n) return 0;
     size_t slots = 0;
     FiberWalk w;
     fiber_walk_begin(vm, &w);
-    while (s->reached.n) {
-        Fiber *f = s->reached.of[--s->reached.n];
-        gc_fiber_values(vm, f, visit);
-        Value waits = f->state == FIBER_WAITS ? fiber_waits_word(f) : THUNK_NOBODY;
-        if (f->state == FIBER_WAITS && f->queue) reached(vm, f->queue);
-        if (thunk_owner(waits)) reached(vm, thunk_owner(waits));
-        fiber_walk_in(vm, f);
-        if (cafs) {
-            /* (one that another worker runs is stopped in the middle of an
-               instruction, whose call its pc is past) */
-            caf_frames(vm, visit, cafs == CAFS_LAST, f->state != FIBER_RUNS);
-            if (!(waits >> 63)) caf_func(vm, val_int(waits), visit);
-        }
-        gc_stack_roots(vm, visit);
-        if (cafs) { caf_frames_forget(vm); caf_back(vm); }
-        if (nothing_young) vm_frames_mark_low(vm, vm_frame_id(vm));
-        s->root_slots += vm->seen->root_bytes / sizeof(Value);
-        s->all_slots += vm->sp;
-        slots += vm->sp;
-        fiber_walk_out(vm, f);
-    }
+    while (s->reached.n) slots += gc_fiber_take(vm, s->reached.of[--s->reached.n], visit, nothing_young, cafs);
     fiber_walk_end(vm, &w);
     return slots;
 }
