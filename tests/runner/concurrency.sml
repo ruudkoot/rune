@@ -67,7 +67,7 @@ struct
 
   val tsan =
     Test.requires ["tsan"] (tagged ["test-tsan", "vm", "nightly"] (Test.describe "tsan"
-      [shell ("planted-race", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test concurrency-planted-race",
+      ([shell ("planted-race", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test concurrency-planted-race",
               ["bin/rune", "bin/runevm-tsan", "bin/runevm-tsan-race"], 600, failLines),
        (* the C test of the heap's hooks, on the runtime's objects *)
        shell ("heap", LangChecks.tsanOptions ^ inRoot ^ "exec build/heap_test-tsan", ["build/heap_test-tsan"], 600,
@@ -86,26 +86,33 @@ struct
        (* the scheduler's queues and its idle protocol *)
        SchedulerTests.tsan,
        (* fibers, whose turns another thread ends (Fibers) *)
-       Fibers.tsan (),
-       (* the stop, and programs on several workers (Workers) *)
-       Workers.stop ("stop", "build/stop_test-tsan", true),
-       Test.describe "workers" (Workers.tests ("tsan", 4))]))
+       Fibers.tsan ()]
+       (* the stop, the collection by several, and programs on several workers (Workers) *)
+       @ Workers.directed true @ [Test.describe "workers" (Workers.tests ("tsan", 4))])))
 
   (* ---- the tiers of tests for workers, in the order in which a change is
      held to them (docs/testing.md, The tiers of tests for workers) *)
   val tiers =
     [(* programs on 2, 4 and 8 workers, with a small nursery too, each output a property *)
      tagged ["vm", "nightly"] (Test.describe "workers" (List.map (Workers.at "workers") [2, 4, 8] @ [Workers.lists])),
+     (* a few of them once on each engine, for the level milestone *)
+     tagged ["vm", "nightly"] (Test.describe "slice" (List.map (fn t => Workers.thin t 4) ["workers", "jit", "native"])),
      (* the heap checked at every collection, under the collector's stress *)
      tagged ["vm", "nightly"] (Test.describe "heap" (List.map (Workers.at "heap") [2, 4])),
+     (* the same two of compiled code: the JIT's, and native code made ahead of time *)
+     tagged ["vm", "nightly"] (Test.describe "jit" (List.map (Workers.at "jit") [2, 4, 8])),
+     tagged ["vm", "nightly"] (Test.describe "jitheap" [Workers.at "jitheap" 4]),
+     tagged ["vm", "nightly"] (Test.describe "native" (List.map (Workers.at "native") [2, 4])),
+     tagged ["vm", "nightly"] (Test.describe "nativeheap" [Workers.at "nativeheap" 4]),
      tsan,
      tagged ["vm", "nightly"] (Test.describe "queues"
        SchedulerTests.queues),
      tagged ["vm", "nightly"] (Test.describe "directed"
-        [(* the counterexamples of models/Stop.tla, and threads that stop one another *)
-         Test.tag "check" (Workers.stop ("stop", "build/stop_test", false)),
-         (* those of models/Park.tla and Ring.tla *)
-         Test.tag "check" SchedulerTests.directed]),
+        (List.map (Test.tag "check")
+           ((* the counterexamples of models/Stop.tla, and threads that stop one another; and a minor collection by several *)
+            Workers.directed false
+            (* those of models/Park.tla and Ring.tla *)
+            @ [SchedulerTests.directed]))),
      (* beside the plain runs of workers/*, and counted by itself *)
      Test.tag "nightly" (Test.describe "knob"
        [SchedulerTests.knob,
@@ -122,7 +129,7 @@ struct
                      judge = failLines} : Run.command Test.tree)
   val models =
     Test.tag "nightly" (Test.describe "models"
-      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Ring", "Stop", "Thunk", "Owner"]
+      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Ring", "Stop", "Thunk", "Owner", "Claim"]
        @ [Test.requires ["spin", "cc"] (ourselves ("Suspend", ["concurrency-model", "Suspend"], 600, 1)),
           Test.requires ["herd7"] (ourselves ("litmus", ["concurrency-litmus"], 300, 1))]))
   val tables = Test.tag "check" (ourselves ("tables", ["concurrency-tables"], 100, 1))

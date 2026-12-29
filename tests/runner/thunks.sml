@@ -105,6 +105,12 @@ struct
        ("gcbits", "bin/runevm-gcbits", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]),
        ("gcbits2", "bin/runevm-gcbits", ["--jit=all", "--jit-tier=2", "--gc-stress", "7"]),
        ("census", "bin/runevm-census", ["--census-dir", "census", "--census-summary"])]
+  (* and those of several workers, though one runs: suspensions have owners from
+     the start there, and are claimed (runtime/fiber.c). Not among the first, which
+     Fibers takes with a --slice *)
+  val manyWays =
+    [("workers", "bin/runevm", ["--workers=2", "--jit=off", "--gc-verify", "--heap-size", "65536", "--nursery", "16384"]),
+     ("workers2", "bin/runevm", ["--workers=2", "--jit=all", "--jit-tier=2", "--gc-verify", "--heap-size", "65536", "--nursery", "16384"])]
   val stackWays =
     [("stack", "bin/runevm-stack", []), ("checked", "bin/runevm-stack", ["--checked"]),
      ("verify", "bin/runevm-stack", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]),
@@ -165,7 +171,7 @@ struct
       val dir = run ^ "/thunks/" ^ k
       val () = scratch dir
       fun build ws bs = List.mapPartial (fn b => Option.map (fn rbc => (#1 b, ways (k, dir, #1 b, rbc, ws))) (compile (k, dir, b, true))) bs
-      val r = build registerWays registerBuilds
+      val r = build (registerWays @ manyWays) registerBuilds
       val s = build stackWays stackBuilds
     in
       case (List.find (fn (b, _) => b = "O1") r, List.find (fn (b, _) => b = "S1") s) of
@@ -201,7 +207,7 @@ struct
                                                               "uncaught exception Loop", read (fromRoot "tests/thunks/reenter.expected")))
                                                  ws
                           | NONE => ()) bs
-    in build registerWays registerBuilds; build stackWays stackBuilds end
+    in build (registerWays @ manyWays) registerBuilds; build stackWays stackBuilds end
 
   (* saved from inside a suspension, on each VM, and restored there *)
   fun image () =
@@ -230,7 +236,8 @@ struct
           else ()
         end
       val rways = [("off", "bin/runevm", ["--jit=off"]), ("opt", "bin/runevm", ["--jit=all", "--jit-tier=2"]),
-                   ("verify", "bin/runevm", ["--gc-verify"]), ("gcbits", "bin/runevm-gcbits", [])]
+                   ("verify", "bin/runevm", ["--gc-verify"]), ("gcbits", "bin/runevm-gcbits", []),
+                   ("workers", "bin/runevm", ["--workers=2", "--gc-verify"])]
       val sways = [("stack", "bin/runevm-stack", []), ("verify", "bin/runevm-stack", ["--gc-verify"])]
     in
       List.app (fn b => case compile (k, dir, b, true) of SOME rbc => List.app (fn w => one (#1 b, rbc, w)) rways | NONE => ())

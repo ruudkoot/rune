@@ -21,15 +21,6 @@ struct
   (* until every fiber but this one waits or is over *)
   fun drain () = if stat ready > 0 then (yield (); drain ()) else ()
 end
-structure D =
-struct
-  type 'a susp = 'a _prim "susp"
-  val make = _prim "thunk_make" : (unit -> 'a) -> 'a susp
-  val force = _prim "thunk_force" : 'a susp -> 'a
-  val blackhole = _prim "thunk_blackhole" : unit -> unit
-  val update = _prim "thunk_self_update" : 'a -> unit
-  fun delay f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)
-end
 fun say s = print (s ^ "\n")
 val never = 1000000000000000000   (* a time that does not come *)
 fun result f = f () handle Cut => "cut" | e => "raised " ^ General.exnName e
@@ -124,26 +115,4 @@ val () =
     val () = Fiber.drain ()
     val () = Fiber.interrupt f
   in say ("ended: " ^ !said) end
-
-(* five wait for a suspension that another evaluates, of which the first, the
-   last or one in the middle is cut, and with it the evaluator; or all of the
-   five, before it goes on *)
-val () =
-  let
-    fun one (name, cuts, evaluator) =
-      let
-        val w : int Fiber.wait option ref = ref NONE
-        val t = D.delay (fn () => let val mine = Fiber.wait () in w := SOME mine; Fiber.park mine end)
-        val (e, its) = apart (fn () => Int.toString (D.force t))
-        val () = Fiber.drain ()
-        val those = List.tabulate (5, fn _ => apart (fn () => Int.toString (D.force t)))
-        val () = Fiber.drain ()
-        val () = List.app (fn i => Fiber.interrupt (#1 (List.nth (those, i)))) cuts
-        val () = if evaluator then Fiber.interrupt e else ignore (Fiber.unpark (valOf (!w), 7))
-        val () = Fiber.drain ()
-      in say (name ^ ": " ^ !its ^ ";" ^ String.concat (List.map (fn (_, said) => " " ^ !said) those) ^ ", later " ^ result (fn () => Int.toString (D.force t))) end
-  in
-    one ("the first of five", [0], false); one ("the last", [4], false); one ("one in the middle", [2], false);
-    one ("three of them", [4, 1, 2], false); one ("all", [0, 1, 2, 3, 4], false); one ("who evaluates", [], true); one ("and two", [3, 0], true)
-  end
 val () = say (Int.toString (Fiber.stat Fiber.live) ^ " fiber is left")

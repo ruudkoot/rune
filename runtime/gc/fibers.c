@@ -47,17 +47,20 @@ void fiber_walk_begin(VM *vm, FiberWalk *w) {
     vm_room_set(vm, 0);          /* the one that runs has it made again */
 }
 void fiber_walk_in(VM *vm, Fiber *f) {
+    /* (asked before this VM has f for the fiber that it runs, or it would be found first, where it comes before that worker) */
+    VM *k = f->state == FIBER_RUNS ? world_running(vm, f) : NULL;
     fiber_load(vm, f);
     vm->fiber = f;
     vm->seen = f->seen ? f->seen : &vm->shared->sched.unseen;
     vm->top_frame = NULL;
     /* its topmost frame waits at a RESULT, as those below it do: a register
        not live there may hold what an earlier frame left. Not so one that
-       another worker runs, stopped where it is: every slot of its stack is a
-       root, and C's frames of a callback may lie on it */
+       another worker runs, stopped where it is: what of its frame is live is
+       what its compiled code said last, as for the fiber that runs here, and
+       else every slot; and C's frames of a callback may lie on it */
     if (f->state == FIBER_RUNS) {
-        VM *k = world_running(vm, f);
         vm->callback_scope = k ? k->callback_scope : NULL;
+        if (k && k != vm) { vm->top_frame = k->top_frame; vm->top_live = k->top_live; }
     } else {
         vm->callback_scope = NULL;
         if (f->frames_active && vm->shared->frame_live) isa_fiber_top(vm);

@@ -1,5 +1,7 @@
 ------------------------------- MODULE Owner -------------------------------
-(* The claim of Thunk.tla in the form that keeps a suspension at its present size (D41 of
+(* The prototype's protocol, which the runtime's was made from: what is built is in Claim.tla.
+
+   The claim of Thunk.tla in the form that keeps a suspension at its present size (D41 of
    docs/plans/concurrent-runtime/concurrent-runtime.md; the configurations and their verdicts are in
    configurations.tsv): one evaluation, claimed by a compare-and-swap on contag alone; field 0 is the
    function's index, then the OWNER (so that a waiter finds whom to wait for), then the value.

@@ -77,6 +77,8 @@ void sys_lock_free(SysLock *l) { free(l); }
 void sys_lock_take(SysLock *l) { AcquireSRWLockExclusive(&l->l); }
 void sys_lock_give(SysLock *l) { ReleaseSRWLockExclusive(&l->l); }
 void sys_thread_rests(void) { (void)SwitchToThread(); }
+void sys_fence_others_asked(void) { }
+int sys_fence_others(void) { FlushProcessWriteBuffers(); return 1; }
 
 SysCond *sys_cond_new(void) {
     SysCond *c = malloc(sizeof *c);

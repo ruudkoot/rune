@@ -1173,7 +1173,8 @@ struct
       val () = linked c "reloads" ["next.sml", "live.sml", "reloads.sml"]
     in
       List.app (fn opts => output (program c "reloads-run" "" (opts @ ["reloads.rbc"])) "0 wrong, 61 61\n")
-        [["--slice=7"], ["--slice=50", "--jit=off"], [], ["--workers=2"], ["--workers=4"], ["--workers=4", "--heap-size", "65536", "--nursery", "65536"]]
+        [["--slice=7"], ["--slice=50", "--jit=off"], [], ["--workers=2", "--jit=off"], ["--workers=2"], ["--workers=4", "--jit=all"],
+         ["--workers=4", "--jit=off", "--heap-size", "65536", "--nursery", "65536"], ["--workers=4", "--jit=all", "--heap-size", "65536", "--nursery", "65536"]]
     end
   fun dynamic c which () =
     let val () = reset c

@@ -389,6 +389,7 @@ static void one_first(void) {
 static int all_sleep(void) { SAY(&now.rests, 1); return sched_asleep(s); }
 static void comes_back(void) {
     UNTIL(at_rest(A) && at_rest(B));
+    if (sched_sleepers(s) != 2) fail("two workers sleep, and they are not counted as two");
     completes(A, &t[0], 1);
     UNTIL(came(A, SCHED_AT_WOKE));
     int rests = all_sleep();
@@ -398,6 +399,7 @@ static void comes_back(void) {
     SAY(&now.rests, 0);
     sched_inject(s, -1, &t[1].task);
     if (all_sleep()) fail("a worker that has a message counts as one that sleeps");
+    if (sched_sleepers(s) > 1) fail("a worker that has a message is counted among those that sleep");
     NOTE(now.ready = 2);
     UNTIL(now.ran == 2);
     done_if(1, "");

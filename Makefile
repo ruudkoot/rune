@@ -207,7 +207,7 @@ FFI_FLAGS := -DRUNE_FFI=$(FFI_ENABLED) $(if $(filter 1,$(FFI_ENABLED)),$(if $(FF
 FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib/libffi.a,$(shell pkg-config --libs libffi)) $(if $(filter posix,$(SYS)),-ldl))
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
-RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/scheduler.c runtime/events.c runtime/monitor.c
+RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/nursery.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/minor_many.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c runtime/world.c runtime/scheduler.c runtime/events.c runtime/monitor.c
 # (runevm --copies is of the command-line VMs alone; operations that wait,
 # and the threads that help with them, are of a native executable's runtime
 # too, which starts none while its programs have one fiber alone)
@@ -220,7 +220,7 @@ WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
 SYS_ALONE       := runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c
 SYS_ALONE_LIBS   = $(if $(MINGW),$(WIN_LIBS),$(if $(filter posix,$(SYS)),-pthread))
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/parking.h runtime/world.h runtime/scheduler.h runtime/events.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/parking.h runtime/world.h runtime/scheduler.h runtime/events.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/gc/minor_body.h runtime/gc/together.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1331,7 +1331,7 @@ TSAN_CC ?= clang
 TSAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=thread -fno-omit-frame-pointer -pthread
 TSAN_OBJS = $(patsubst runtime/%.c,build/tsan/%.o,$(NEW_SRCS))
 .PHONY: vm-tsan test-tsan
-vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan build/stop_test-tsan build/io_test-tsan
+vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan build/stop_test-tsan build/collectors_test-tsan build/io_test-tsan
 vm-tsan: build/scheduler_test-tsan
 test-tsan: vm-tsan $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-tsan
@@ -1351,14 +1351,16 @@ build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
 build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
-# that of the stop, whose world.c has its places
-build/tsan/stop_test.o: tests/runtime/stop_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
+# those of the stop and of the minor collection by several, whose world.c and
+# minor_many.c have their places
+TSAN_PLACES := runtime/world.c runtime/gc/minor_many.c
+build/tsan/stop_test.o build/tsan/collectors_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<
-build/tsan/world-places.o: runtime/world.c $(RT_HDRS) Makefile | build/.doctor-tsan
+$(TSAN_PLACES:runtime/%.c=build/tsan/%-places.o): build/tsan/%-places.o: runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) -DRUNE_PLACES $(RT_INC) -c -o $@ $<
-build/stop_test-tsan: build/tsan/stop_test.o build/tsan/world-places.o $(patsubst runtime/%.c,build/tsan/%.o,$(filter-out runtime/world.c,$(RT_SRCS)) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
+build/stop_test-tsan build/collectors_test-tsan: build/%-tsan: build/tsan/%.o $(TSAN_PLACES:runtime/%.c=build/tsan/%-places.o) $(patsubst runtime/%.c,build/tsan/%.o,$(filter-out $(TSAN_PLACES),$(RT_SRCS)) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
 # and that of operations that wait (tests/runtime/io_test.c)
 build/tsan/io_test.o: tests/runtime/io_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
@@ -1389,8 +1391,8 @@ $(MUTANT)/runevm:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 $(MUTANT)/runevm-knob:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_PLACES $(MUTANT_FLAGS) -o $@ tests/runtime/knob.c $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
-$(MUTANT)/stop_test:
-	$(CC) $(CFLAGS) -DRUNE_PLACES -I$(MUTANT)/runtime -o $@ tests/runtime/stop_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(RT_TEST_SRCS)) $(VM_LIBS)
+$(MUTANT)/stop_test $(MUTANT)/collectors_test: $(MUTANT)/%:
+	$(CC) $(CFLAGS) -DRUNE_PLACES -I$(MUTANT)/runtime -o $@ tests/runtime/$*.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(RT_TEST_SRCS)) $(VM_LIBS)
 $(MUTANT)/io_test-asan:
 	$(CC) $(ASAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
 $(MUTANT)/io_test-tsan:
@@ -2013,12 +2015,13 @@ build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) run
 build/heap_test-cards: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
-# The stop of several workers (runtime/world.h), on the runtime as built but
-# for its places, where the test holds a worker (RUNE_PLACES)
-LOW_LEVEL_BINS += build/stop_test
-build/stop_test: tests/runtime/stop_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
+# The stop of several workers (runtime/world.h), and the minor collection that
+# they do together (runtime/gc/minor_many.c), on the runtime as built but for
+# its places, where the test holds a worker (RUNE_PLACES)
+LOW_LEVEL_BINS += build/stop_test build/collectors_test
+build/stop_test build/collectors_test: build/%: tests/runtime/%.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) -DRUNE_PLACES $(RT_INC) -o $@ tests/runtime/stop_test.c $(RT_TEST_SRCS) $(VM_LIBS)
+	$(CC) $(CFLAGS) -DRUNE_PLACES $(RT_INC) -o $@ tests/runtime/$*.c $(RT_TEST_SRCS) $(VM_LIBS)
 # The C tests of operations that wait and of the heap of timers
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
 # on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that

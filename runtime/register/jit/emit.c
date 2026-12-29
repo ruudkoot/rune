@@ -1020,6 +1020,12 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
        in one of these two words */
     case PRIM_rt_interrupt_mask:
         ms_check_tag(M, x, T_CON0, slow);
+        if (M->shares) {   /* the user's is the first worker's, till that gives it to whoever asked for it */
+            as_ld64(A, R_S0, VMR, OFF(shared));
+            as_ld64(A, R_S0, R_S0, (int32_t)offsetof(VMShared, workers));
+            as_cmp32_mi(A, R_S0, OFF(interrupt), 0);
+            as_jcc(A, CC_NE, slow);
+        }
         as_cmp32_mi(A, VMR, OFF(interrupt), 0);
         as_jcc(A, CC_NE, slow);
         ms_load_payload(M, R_S1, x);
@@ -1106,7 +1112,10 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     for (uint32_t i = 0; i < n; i++) ms_need_word(M, read_i32(L + 4 * i));   /* before anything is pushed */
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
-    ms_call(M, (MsHelper)prim_table[a]);
+    if (M->shares && !reg_prim_alone(a)) {   /* of a worker among several, with what it needs (many_loop.c) */
+        as_mov_ri(A, ms_arg(M, 1), a);
+        ms_call(M, (MsHelper)jit_h_prim_call);
+    } else ms_call(M, (MsHelper)prim_table[a]);
     as_cmp_ri(A, R_S0, 1);
     as_jcc(A, CC_E, &raised);
     ms_reload(M);
@@ -1760,15 +1769,17 @@ static void called(Jit *j, uint32_t pc) {
    line (compile.c, SLOW_ENTER). Of anything else -- one under evaluation,
    lazy ML's that a fiber holds, a value -- the interpreter's ENTER says
    what it is to do (runtime/fiber.c, vm_enter_slow), and the code leaves
-   for it. */
-static void suspension_to_enter(Jit *j, int32_t a, int obj) {
+   for it. The label is where it asks again: of several workers, another
+   may have changed what it is. */
+static AsmLabel *suspension_to_enter(Jit *j, int32_t a, int obj) {
     Slow *s = ms_slow(M, SLOW_ENTER, j->next);
-    if (!s) return;
+    if (!s) return NULL;
     s->a = obj;
     ms_load_bits(M, obj, a);
     ms_jump_if_immediate(M, obj, &s->here);
     ms_unless_unentered(M, obj, &s->here);
     as_bind(A, &s->back);
+    return &s->here;
 }
 /* obj := the closure in register a; r11 := the index of its function,
    checked; rcx := that Function */
@@ -1779,8 +1790,11 @@ static void suspension_to_enter(Jit *j, int32_t a, int obj) {
    roadmap's D8); rcx := the table of calls (CallInfo, M6), read from the
    VM, which a unit loaded grows and may move */
 static void closure_function(Jit *j, int32_t a, int obj, int kind, AsmLabel *general, uint32_t n) {
-    if (kind == K_THUNK) suspension_to_enter(j, a, obj);
-    else ms_load_obj(M, obj, a, kind, jit_fatal(j, FATAL_CALL, 0, 0, 0));
+    if (kind == K_THUNK) {
+        /* (its evaluator's name in field 0 is no function's index) */
+        AsmLabel *again = suspension_to_enter(j, a, obj);
+        if (M->shares) general = again;
+    } else ms_load_obj(M, obj, a, kind, jit_fatal(j, FATAL_CALL, 0, 0, 0));
     /* D15 C: a closure of another arity than the call gives, or a partial
        application, is the interpreter's general path's (SLOW_APPLY,
        reg_apply). A call of one argument tests no parameters (item 24):
@@ -2395,6 +2409,12 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     called(j, pc);
     ms_role(M, MR_ROOM);
     room_dynamic(j, grow, j->m.nlocals + MS_HEADER);
+    if (kind == K_THUNK && M->shares) {
+        /* the claim, after all that may have the instruction begin again
+           (compile.c, SLOW_CLAIM, for a selector, and where another was first) */
+        Slow *c = ms_slow(M, SLOW_CLAIM, j->next);
+        if (c) { c->a = R_S2; ms_claim(M, R_S2, R_S3, &c->here); as_bind(A, &c->back); }
+    }
     ms_role(M, MR_ARGS);
     /* the callee's registers above the frame and the header: register 0
        from register b (the last home read), the rest as the stack's clean
@@ -2462,7 +2482,7 @@ void emit_FORCE(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
     if (s) {
         s->a = b;
         s->b = !j->vm->prog.reruns;
-        ms_load_contag(M, R_S1, R_S0);
+        ms_load_state(M, R_S1, R_S0);
         as_cmp_ri(A, R_S1, THUNK_SELECTOR);
         as_jcc(A, CC_AE, &s->here);
         as_jmp(A, &enter);
@@ -2507,7 +2527,17 @@ static void suspension_or_ind(Jit *j, int what) {
    and UPDATE looks whether anyone waits, both out of line here (compile.c,
    SLOW_OWNED); while the low-pause collector's cycle marks, and where
    someone waits, the whole in C (SLOW_THUNK), which shades what the
-   suspension let go. */
+   suspension let go.
+     Of several workers the first is in line, for suspensions have owners there
+   from the beginning: BLACKHOLE of a suspension of the nursery, and UPDATE of
+   one that nobody waits for (runtime/fiber.c, Suspensions among several
+   workers). One comparison asks whether it is of the nursery and whether
+   nothing else is to be done (View.young_thunks), and what is of the nursery has
+   no barrier. Out of line, an old one's captures are logged and its value
+   goes through the barrier (SLOW_OLD). C has the rest: a log that is full, one
+   that somebody waits for, and all of both where suspensions run again, which take the lock.
+     It is asked as the code runs: a worker goes on in code that was made
+   before a unit brought the first that runs again. */
 static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     int c = M->nslow;
     Slow *s = ms_slow(M, SLOW_THUNK, j->next);
@@ -2521,9 +2551,36 @@ static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     if (a >= 0) as_bind(A, &o->back);   /* UPDATE goes on with its stores */
     return &s->back;
 }
+/* Of several workers: the slow path of a suspension that is not of the
+   nursery (SLOW_OLD), and that of C's behind it, its number the first's b.
+   What one of the nursery lets go is not logged, as gc_shade_old logs nothing for an
+   object there: a cycle begins with an empty nursery, so that whatever is in it was
+   made since, and is no part of the snapshot that the log is kept for. Nor
+   has its UPDATE a barrier: a minor collection scans what it finds of the nursery whole. */
+static Slow *unless_young_thunk(Jit *j, int32_t a) {
+    int c = M->nslow;
+    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
+    if (!s) return NULL;
+    s->a = a;
+    Slow *o = ms_slow(M, SLOW_OLD, j->next);
+    if (!o) return NULL;
+    o->a = a;
+    o->b = c;
+    ms_need_young_thunk(M, R_S0, R_S1, &o->here);
+    return o;
+}
 void emit_BLACKHOLE(Jit *j, uint32_t pc) {
     (void)pc;
     suspension(j, FATAL_BLACKHOLE);
+    tally(j, JIT_THUNKS, R_S1);
+    if (M->shares) {
+        Slow *o = unless_young_thunk(j, -1);
+        if (!o) return;
+        as_bind(A, &o->back);
+        ms_own_claimed(M, R_S0, R_S1);
+        as_bind(A, &M->slow[o->b]->back);
+        return;
+    }
     AsmLabel *done = owned_thunk(j, -1);
     if (!done) return;
     ms_blackhole(M, R_S0);
@@ -2533,6 +2590,21 @@ void emit_UPDATE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     ms_need_word(M, a);
     suspension_or_ind(j, FATAL_UPDATE);
+    tally(j, JIT_THUNKS, R_S1);
+    if (M->shares) {
+        int imm, v = ms_word_in(M, a, R_S2, &imm);
+        Slow *o = unless_young_thunk(j, a);
+        if (!o) return;
+        o->c = v;
+        o->d = imm;
+        AsmLabel *c = &M->slow[o->b]->here;
+        ms_settles(M, R_S0, c);
+        ms_store_field_reg(M, R_S0, 0, v);   /* (over the evaluator's name) */
+        ms_set_kind(M, R_S0, K_IND, R_S1);
+        as_bind(A, &o->back);
+        as_bind(A, &M->slow[o->b]->back);
+        return;
+    }
     AsmLabel *done = owned_thunk(j, a);
     if (!done) return;
     ms_set_kind(M, R_S0, K_IND, R_S1);
@@ -2819,7 +2891,8 @@ static void wait_park_in_line(Jit *j, int32_t w, AsmLabel *slow) {
 void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n) {
     (void)pc; (void)n;
     AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
-    int in_line = !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
+    int in_line = !M->shares         /* (there the queues are scheduler.h's) */
+        && !j->vm->prog.reruns   /* (there a fiber that leaves holds what it evaluates: fiber.c, hold_thunks) */
         && !j->vm->shared->native_code   /* (and native code's have a raw area each, which a switch in line does not move) */
         && !j->vm->events;               /* (and C says what happens: --events) */
     if (in_line && a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
@@ -2828,7 +2901,7 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
-    ms_call(M, (MsHelper)jit_h_primpush);
+    ms_call(M, M->shares ? (MsHelper)jit_h_primpush_many : (MsHelper)jit_h_primpush);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &back);
     ms_handback_rax(M);   /* the frame a handler's, another world's (Runtime.restore), or another fiber's: no home of this one's is to be loaded */

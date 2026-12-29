@@ -41,10 +41,15 @@ sig
      `ix` is the index's payload, and clobbered; an immediate needs no barrier. *)
   val setElementImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit
 
-  (* `needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.
+  (* `needUnmarked (a, slow)` goes to `slow` where a store leaves what it overwrites for a collector: while a cycle marks, and always of several workers.
 
-     A store is then the primitive's, in C. *)
+     There `log` comes before the store, or the store is the primitive's, in C. *)
   val needUnmarked : t * NativeAsm.label -> unit
+
+  (* `log (a, b, at, i, s, t, slow)` keeps what field `i` at `at` of the object in `b` holds in the worker's log, before a store into it.
+
+     Where `needUnmarked` has gone to its slow path. To `slow`, nothing kept, while a cycle marks and where the log is full: the store is then the primitive's, in C. `at` is `b`, or an element's address (`elementAddress`); `s` and `t` are clobbered, and `t` may be `at`. *)
+  val log : t * NativeAsm.reg * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit
 
   (* `elementAddress (a, r, b, ix)` sets `r` to where element `ix` of the array in `b` is field 0.
 

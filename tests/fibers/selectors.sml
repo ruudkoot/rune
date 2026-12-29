@@ -40,7 +40,8 @@ fun second (p : int list pair D.susp) : int list D.susp =
   in mark (s, p, 1); s end
 val runs = ref 0
 val sum = ref 0
-fun add l = let val s = List.foldl op + 0 l in sum := !sum + s end
+val atomicAdd = _prim "atomic_add" : int ref * int -> int   (* (the fibers of several workers add at once) *)
+fun add l = ignore (atomicAdd (sum, List.foldl op + 0 l))
 fun round k =
   let
     val p = D.delay (fn () => (runs := !runs + 1; Fiber.yield (); Fiber.yield ();

@@ -28,13 +28,13 @@ struct
      N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -62,13 +62,13 @@ struct
      N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -91,8 +91,32 @@ struct
     (N.leax (a, ix, b, ix, 8, 0);
      N.st64 (a, ix, 8, r))
   fun needUnmarked (a, slow) =
-    (N.cmp32MI (a, N.vm, 220, 0);
+    (N.cmp32MI (a, N.vm, 236, 0);
      N.jcc (a, N.NotEqual, slow))
+  fun log (a, b, at, i, s, t, slow) =
+    let
+      val l_a = N.label a
+      val l_b = N.label a
+    in
+    (N.cmp32MI (a, N.vm, 236, 2);
+     N.jcc (a, N.NotEqual, slow);
+     N.cmp32MI (a, N.vm, 2064, 256);
+     N.jcc (a, N.Equal, slow);
+     N.movRR (a, s, b);
+     N.subRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
+     N.jcc (a, N.AboveEq, l_a);
+     N.jmp (a, l_b);
+     N.bind (a, l_a);
+     N.ld64 (a, s, at, (8 + 8 * i));
+     N.testRI (a, s, 1);
+     N.jcc (a, N.NotEqual, l_b);
+     N.ld64 (a, t, N.vm, 2064);
+     N.leax (a, t, N.vm, t, 8, 2072);
+     N.st64 (a, t, 0, s);
+     N.addMI (a, N.vm, 2064, 1);
+     N.bind (a, l_b))
+    end
   fun elementAddress (a, r, b, ix) =
     (N.leax (a, r, b, ix, 8, 0))
   fun exchange (a, b, at, r, s, t, u) =
@@ -102,13 +126,13 @@ struct
     (N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -137,13 +161,13 @@ struct
     (N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);

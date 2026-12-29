@@ -26,10 +26,11 @@ struct
   fun delay f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)
 end
 val (nsusp, nfib) = (300, 8)
+val add = _prim "atomic_add" : int ref * int -> int   (* (the fibers of several workers count at once) *)
 val runs = ref 0
 fun work (i, 0, acc) = acc | work (i, k, acc) = work (i, k - 1, (acc * 31 + i + k) mod 1000003)
 val ts = Vector.tabulate (nsusp, fn i =>
-           D.delay (fn () => (runs := !runs + 1; if i mod 3 = 0 then Fiber.yield () else (); work (i, 5 + i mod 7, i))))
+           D.delay (fn () => (ignore (add (runs, 1)); if i mod 3 = 0 then Fiber.yield () else (); work (i, 5 + i mod 7, i))))
 val expect = Vector.foldl (fn (v, a) => (a + v) mod 1000003) 0 (Vector.tabulate (nsusp, fn i => work (i, 5 + i mod 7, i)))
 val sums = Array.array (nfib, ~1)
 val _ = List.tabulate (nfib, fn f => Fiber.spawn (fn () =>

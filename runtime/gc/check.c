@@ -14,12 +14,15 @@
    watermark holds a young pointer (D9), nor does any slot of a fiber that
    the next minor collection would not take; the fiber that a suspension
    under evaluation names is there (value.h, thunk_owned), and those that
-   wait for one are a chain from it (fiber.h); and the VM's copies of the shared
-   part are what they copy (vm.h, View). heap_check says what does not hold, or NULL
+   wait for one are a chain from it (fiber.h); the VM's copies of the shared
+   part are what they copy (vm.h, View); and of several workers every pointer that
+   was taken out of an old object since the last collection is in one's log
+   (logs_hold). heap_check says what does not hold, or NULL
    (tests/runtime/heap_test.c breaks a heap to see it); a collection under
    --gc-verify stops on it. */
 #include "gc/gc.h"
 #include "fiber.h"
+#include "world.h"
 #include <string.h>
 
 typedef struct Check {
@@ -252,6 +255,7 @@ const char *heap_check(VM *vm, const void **at) {
     nursery_settle(vm);
     size_t left = vm->gc.nursery ? vm->gc.left_used : 0;
     FOR_WORKERS(vm, w) {
+        if (among(vm) && w->names != thunk_owned(w->fiber)) check_fail(&c, "a worker that names its suspensions by another fiber than it runs", w->fiber);
         if (vm->gc.nursery && !w->piece) {
             if (w->alloc.from || w->alloc.size || w->alloc.used || w->alloc_room) check_fail(&c, "an alloc that is no piece of the nursery", w->alloc.from);
             continue;
@@ -352,10 +356,112 @@ const char *heap_overlap(const VM *vm, uintptr_t at, uint64_t length) {
     return NULL;
 }
 
+/* ---- The logs of several workers (cycle.c, gc_shade_old, MARKING_LOGS),
+   which nobody reads yet but this: what each old object held as a collection
+   ended, against what it holds as the next begins. ---- */
+typedef struct { Obj *o; uint64_t n, at; } SeenObj;   /* its n fields are values[at] and on */
+struct LogsSeen {
+    SeenObj *objs;
+    size_t nobjs, objs_cap;
+    Value *values;           /* first those of the objects, then the logs' as they are read */
+    size_t nvalues, values_cap;
+};
+static void seen_value(VM *vm, struct LogsSeen *s, Value v) {
+    if (s->nvalues == s->values_cap) {
+        size_t cap = s->values_cap ? 2 * s->values_cap : 4096;
+        Value *to = realloc(s->values, cap * sizeof *to);
+        if (!to) vm_no_memory(vm, NULL);
+        s->values = to;
+        s->values_cap = cap;
+    }
+    s->values[s->nvalues++] = v;
+}
+static void seen_object(VM *vm, struct LogsSeen *s, Obj *o) {
+    if (!obj_has_fields(o)) return;
+    uint64_t n = obj_scanned_fields_huge(o), i = 0;
+    while (i < n && !val_is_ptr(obj_field(o, i))) i++;
+    if (i == n) return;
+    if (s->nobjs == s->objs_cap) {
+        size_t cap = s->objs_cap ? 2 * s->objs_cap : 1024;
+        SeenObj *to = realloc(s->objs, cap * sizeof *to);
+        if (!to) vm_no_memory(vm, NULL);
+        s->objs = to;
+        s->objs_cap = cap;
+    }
+    s->objs[s->nobjs++] = (SeenObj){ o, n, s->nvalues };
+    for (i = 0; i < n; i++) seen_value(vm, s, obj_field(o, i));
+}
+/* as a collection ends: the logs are empty from here on */
+static void logs_begin(VM *vm) {
+    struct LogsSeen *s = vm->shared->logs_seen;
+    if (!s && !(s = vm->shared->logs_seen = calloc(1, sizeof *s))) vm_no_memory(vm, NULL);
+    s->nobjs = s->nvalues = 0;
+    FOR_WORKERS(vm, w) { w->log_used = 0; w->own->nlogged = 0; }
+    for (Chunk *k = heap_first(vm); k; k = k->next)
+        for (size_t a = chunk_object(vm, k, 0); a != CHUNK_END; ) {
+            Obj *o = (Obj *)(chunk_payload(k) + a);
+            seen_object(vm, s, o);
+            a = chunk_object(vm, k, a + obj_size_huge(o));
+        }
+    for (Obj *o = los_first(vm); o; o = los_next(vm, o)) seen_object(vm, s, o);
+}
+/* a log that is full, kept beside it for that (gc_shade_old) */
+void logs_kept(VM *vm) {
+    Worker *w = vm->own;
+    Value *to = realloc(w->logged, (w->nlogged + LOG_WORDS) * sizeof *to);
+    if (!to) vm_no_memory(vm, NULL);
+    w->logged = to;
+    memcpy(w->logged + w->nlogged, vm->log, sizeof vm->log);
+    w->nlogged += LOG_WORDS;
+}
+static int by_word(const void *a, const void *b) {
+    Value x = *(const Value *)a, y = *(const Value *)b;
+    return x < y ? -1 : x > y;
+}
+/* as one begins: NULL, or what does not hold. A suspension that has gone
+   under evaluation since, or was updated, has let go what it captured, though its fields
+   may be there as they were */
+static const char *logs_hold(VM *vm, const void **at) {
+    struct LogsSeen *s = vm->shared->logs_seen;
+    if (!s) return NULL;   /* (none has ended yet, or none since the equal were made one) */
+    size_t from = s->nvalues;
+    FOR_WORKERS(vm, w) {
+        for (size_t i = 0; i < w->own->nlogged; i++) seen_value(vm, s, w->own->logged[i]);
+        for (size_t i = 0; i < w->log_used; i++) seen_value(vm, s, w->log[i]);
+    }
+    qsort(s->values + from, s->nvalues - from, sizeof *s->values, by_word);
+    for (size_t k = 0; k < s->nobjs; k++) {
+        SeenObj *e = &s->objs[k];
+        uint64_t still = obj_scanned_fields_huge(e->o);
+        for (uint64_t i = 0; i < e->n; i++) {
+            Value was = s->values[e->at + i];
+            if (!val_is_ptr(was) || (i < still && obj_field(e->o, i) == was)) continue;
+            if (bsearch(&was, s->values + from, s->nvalues - from, sizeof was, by_word)) continue;
+            *at = &obj_fields(e->o)[i];
+            return "a pointer taken out of an old object, and in no worker's log";
+        }
+    }
+    s->nvalues = from;
+    return NULL;
+}
+void logs_release(VM *vm) {
+    struct LogsSeen *s = vm->shared->logs_seen;
+    if (!s) return;
+    free(s->objs);
+    free(s->values);
+    free(s);
+    vm->shared->logs_seen = NULL;
+}
+
 void heap_verify(VM *vm, const char *when) {
     const void *at;
+    int ends = strcmp(when, "after") == 0;
     const char *failed = heap_check(vm, &at);
-    if (!failed) return;
+    if (!failed && worlds(vm) && !ends) failed = logs_hold(vm, &at);
+    if (!failed) {
+        if (worlds(vm) && ends) logs_begin(vm);
+        return;
+    }
     fprintf(stderr, "runevm: --gc-verify: %s collection %zu: %s (%p)\n", when, vm->shared->gc_count + 1, failed, at);
     vm_stop(vm, 2);
 }

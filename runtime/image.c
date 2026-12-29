@@ -44,6 +44,7 @@
 #include "foreign.h"
 #include "sys/sys.h"
 #include "fiber.h"
+#include "world.h"
 #include <fenv.h>
 #include <errno.h>
 
@@ -163,10 +164,10 @@ static Value unscanned_field(VM *vm, const Obj *o) {
     if (obj_is_fiber(o)) return fiber_named(vm, o) == vm->fiber ? FIBER_FIRST : FIBER_GONE;
     return mk_unit();
 }
-/* and what a suspension's state says of the others: that one of them runs it */
+/* and what stands beside a suspension's state says of the others: that one of
+   them runs it, or waits for it */
 static uint16_t kept_contag(const Obj *o) {
-    unsigned c = obj_contag(o);
-    return (uint16_t)(obj_kind(o) == K_THUNK && c & THUNK_HELD ? c & ~(unsigned)THUNK_HELD : c);
+    return (uint16_t)(obj_kind(o) == K_THUNK ? thunk_state(obj_contag(o)) : obj_contag(o));
 }
 
 /* An object of the heap's run (heap_number), whose offsets the pointers
@@ -1152,6 +1153,8 @@ int vm_become(VM *vm, const char *path) {
     next->gc.stress_cycles = vm->gc.stress_cycles;
     next->gc.stress_full = vm->gc.stress_full;
     next->shared->caf_mode = vm->shared->caf_mode;   /* (its CAF tables made afresh, from the image's code: runtime/gc/caf.c) */
+    next->gc.heap_stack = vm->gc.heap_stack;
+    next->shared->checked = vm->shared->checked;
     next->shared->intinf_max_bits = vm->shared->intinf_max_bits;
     next->shared->intinf_gmp_memory = vm->shared->intinf_gmp_memory;
     next->shared->intinf_mode = vm->shared->intinf_mode;
@@ -1172,6 +1175,13 @@ int vm_become(VM *vm, const char *path) {
        and so are the collector's log and its check (runtime/gc/) */
     next->shared->jit = vm->shared->jit;
     next->callback_loop = vm->callback_loop; /* process-local engine entry */
+    /* and what tells the collector which registers of a frame that waits are
+       live, which a loop gives as it is entered, and this one goes on
+       (register/interp.c, vm_loop): without it all of them are, as they are
+       to a debugger, which goes with this world (debug.c, dbg_set_on) */
+    const struct Debugger *dbg = vm->shared->dbg;
+    next->shared->frame_live = dbg && dbg->on ? dbg->frame_live : vm->shared->frame_live;
+    next->shared->frame_more = vm->shared->frame_more;
     /* and so is runtime/register's return trampoline, where the frames of
        the image return when compiled code runs them (M6) */
     next->shared->ret_tramp = vm->shared->ret_tramp;
@@ -1230,7 +1240,7 @@ int vm_become(VM *vm, const char *path) {
     vm->shared = shared;
     shared->io_hub = io_hub;
     vm->io = io;
-    vm->fiber = fiber;
+    world_runs(vm, fiber);
     vm->own = worker;
     shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
     if (shared->sched.catches) shared->sched.catches = fiber;
@@ -1243,6 +1253,7 @@ int vm_become(VM *vm, const char *path) {
         collect_minor(vm);   /* what was made as the image was read, by one worker as yet */
         shared->workers = first;
         shared->world = world;
+        minor_many_forget(vm);   /* (blocks of the heap that went) */
         sched_holds(&fiber->task);
         vm->next_worker = after;
         FOR_WORKERS(vm, k) if (k != vm) for (int i = 0; i < VM_RETS; i++) k->rets[i] = mk_unit();   /* (roots, of the heap that went) */

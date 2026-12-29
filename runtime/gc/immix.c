@@ -64,6 +64,7 @@ static int list_blocks(VM *vm, Chunk *c) {
 static void reset_holes(VM *vm) {
     vm->gc.ix_cursor = vm->gc.ix_limit = vm->gc.ix_block = NULL;
     vm->gc.ix_ocursor = vm->gc.ix_olimit = NULL;
+    minor_many_forget(vm);
 }
 
 /* A chunk new to the space: its tables clear, every block free */
@@ -80,8 +81,9 @@ static void new_chunk(VM *vm) {
         push(vm, &vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
 }
 
-/* a free block, whole: its first line to its end */
-static char *free_block(VM *vm, char **limit) {
+/* a free block, whole: its first line to its end (minor_many.c too, under
+   the heap's lock) */
+char *immix_free_block(VM *vm, char **limit) {
     if (!vm->gc.ix_nfree) new_chunk(vm);
     char *block = vm->gc.ix_free[--vm->gc.ix_nfree];
     Chunk *c = chunk_of(block);
@@ -89,10 +91,15 @@ static char *free_block(VM *vm, char **limit) {
     *limit = block + ((size_t)1 << IX_BLOCK_SHIFT);
     return (char *)c + (first_line(c, b) << IX_LINE_SHIFT);
 }
-
-/* the next run of free lines of the block, at or after from */
-static int next_hole(VM *vm, char *block, char *from) {
+/* the next block with free lines, or NULL: every one has been taken since the
+   last sweep (the same) */
+char *immix_recycled(VM *vm) {
     GcState *g = &vm->gc;
+    return g->ix_recycle_at < g->ix_nrecycle ? g->ix_recycle[g->ix_recycle_at++] : NULL;
+}
+
+/* the next run of free lines of the block, at or after from: 0, there is none */
+int immix_hole(char *block, const char *from, char **cursor, char **limit) {
     Chunk *c = chunk_of(block);
     size_t b = (size_t)(block - (char *)c) >> IX_BLOCK_SHIFT, end = (b + 1) * LINES_PER_BLOCK;
     size_t l = (size_t)(from - (char *)c) >> IX_LINE_SHIFT;
@@ -102,9 +109,14 @@ static int next_hole(VM *vm, char *block, char *from) {
     if (l >= end) return 0;
     size_t e = l;
     while (e < end && !lines[e]) e++;
+    *cursor = (char *)c + (l << IX_LINE_SHIFT);
+    *limit = (char *)c + (e << IX_LINE_SHIFT);
+    return 1;
+}
+static int next_hole(VM *vm, char *block, char *from) {
+    GcState *g = &vm->gc;
+    if (!immix_hole(block, from, &g->ix_cursor, &g->ix_limit)) return 0;
     g->ix_block = block;
-    g->ix_cursor = (char *)c + (l << IX_LINE_SHIFT);
-    g->ix_limit = (char *)c + (e << IX_LINE_SHIFT);
     return 1;
 }
 
@@ -114,13 +126,10 @@ static void next(VM *vm) {
     GcState *g = &vm->gc;
     if (!g->ix_in_full) {
         if (g->ix_block && next_hole(vm, g->ix_block, g->ix_limit)) return;
-        while (g->ix_recycle_at < g->ix_nrecycle) {
-            char *block = g->ix_recycle[g->ix_recycle_at++];
-            if (next_hole(vm, block, block)) return;
-        }
+        for (char *block; (block = immix_recycled(vm)); ) if (next_hole(vm, block, block)) return;
     }
     char *limit;
-    char *start = free_block(vm, &limit);
+    char *start = immix_free_block(vm, &limit);
     g->ix_block = (char *)((uintptr_t)start & ~(((uintptr_t)1 << IX_BLOCK_SHIFT) - 1));
     g->ix_cursor = start;
     g->ix_limit = limit;
@@ -135,7 +144,7 @@ Obj *immix_place(VM *vm, size_t size) {
         if (size > IX_LINE) {
             /* a medium object: the overflow block, which a hole of a line or two does not waste */
             p = g->ix_ocursor;
-            if (!p || size > (size_t)(g->ix_olimit - p)) p = g->ix_ocursor = free_block(vm, &g->ix_olimit);
+            if (!p || size > (size_t)(g->ix_olimit - p)) p = g->ix_ocursor = immix_free_block(vm, &g->ix_olimit);
             g->ix_ocursor = p + size;
             goto placed;
         }

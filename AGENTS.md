@@ -231,7 +231,13 @@ keep these invariants:
   that each line of it keeps, and a change to one of them runs
   `concurrency/directed/*` and the mutants `stop-*`. The loop of a worker
   among several is `runtime/register/many_loop.c`, over the same bodies: a
-  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. A
+  body polls with `POLLED()` after it and calls a primitive by `CALL_PRIM`. Code
+  that the JIT makes for several workers is what `Masm.shares` adds
+  (`runtime/register/README.md`, *Several workers*): an emitter asks it, never
+  the VM as the code runs, so that one worker's code has no instruction more;
+  only who has `JitProgram.compiling` writes the JIT's tables, or who stopped
+  the world, and each is read without a lock, so an array of them grows by
+  `jit_grown` and an entry is written after what it names. A
   worker may be stopped, and every object moved, at a poll, in the slow path of
   an allocation and wherever it takes the scheduler's lock (`world_take`), so
   C holds no heap pointer in a local across any of the three. A primitive that
@@ -248,9 +254,16 @@ keep these invariants:
   with GenMC at hand, and `concurrency/knob/*`. What a worker counts is its own
   (`fibers_own`), and is summed where it is asked for. The locks are taken in one
   order: foreign code's (`world_foreign_take`), then the scheduler's, and
-  with `World.lists` none. What a worker does that a
-  trace should tell is an `EVENT` (`runtime/events.h`). A program of `tests/fibers` is in
-  one of the lists of `tests/runner/workers.sml`.
+  with `World.lists` none. A minor collection of theirs is the work of
+  several (`runtime/gc/minor_many.c`): a walk over frames, cards or fields is
+  written once, in `runtime/gc/minor_body.h`, for that and for `minor.c`, the
+  one worker's; what one collector writes and another reads meanwhile goes
+  through the calls of `runtime/gc/together.h`, which GenMC checks as they
+  stand; and a change to any of these runs `concurrency/directed/collectors/*`,
+  the mutants `young-*` and, with GenMC at hand, `concurrency/queues/genmc`.
+  What a worker does that a trace should tell is an `EVENT`
+  (`runtime/events.h`). A program of `tests/fibers` is in one of the lists of
+  `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,
@@ -279,8 +292,8 @@ keep these invariants:
   a change to the register instruction set is `make isa` and a test, as
   for the stack one; a change to `runtime/register` also runs `make test-register-asan`
   and `make test-stress`, and the Windows and portability rules below,
-  whose VMs it is built for too. `vm_loop` is a driver and no engine calls
-  another (`runtime/register/jit.h`): the interpreter hands the VM back, exact,
+  whose VMs it is built for too. `vm_loop` is a driver, as `loop_many` is
+  for several workers, and no engine calls another (`runtime/register/jit.h`): the interpreter hands the VM back, exact,
   where a frame's code is native (`HANDOVER`, `RETURN_NATIVE`, `RAISED`),
   native code hands it back where a frame is interpreted, and a helper
   native code calls never runs bytecode nor compiles any; `make

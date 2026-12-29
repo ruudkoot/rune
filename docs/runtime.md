@@ -1037,7 +1037,9 @@ by the structure `Fiber` of the Basis Library
   child of POSIX's has one thread. In the child the others are gone as if
   they had ended (`alone`): their waits are over, so that `unpark` is
   `false`, their stacks are freed, and what they were evaluating is
-  under evaluation by nobody, so that a force of that raises `Loop`. What
+  under evaluation by nobody, so that a force of that raises `Loop`; but one
+  that was claimed and whose code had not begun is as it was before, and a
+  force runs it (`tests/fibers/unbegun.sml`). What
   they held -- a lock of the program's own, which is only a cell -- stays
   held, but for the library's own locks, which are free where another had
   them. The child ends when that fiber does, by an exit with status 0
@@ -1064,7 +1066,7 @@ the machine's rounding mode where the two differ are made again
 
 **Suspensions** (M10, D41; `runtime/fiber.c`). A suspension under evaluation
 has its evaluator's name in its first field, a word no collector follows,
-from the first spawn on (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
+from the first spawn on, and from the beginning of a program that has several workers (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
 writes it, and so costs a program that has spawned a fiber one call into C
 for each suspension it evaluates, or a few instructions more in compiled
 code, and one that has not a test of a word (`View.thunks`), as it does
@@ -1083,7 +1085,8 @@ fiber that nobody has waited for (`Fiber.awaited`), through which no ring can
 close.
 Lazy ML's suspensions are not claimed; a fiber of such a program that
 gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
-only a force that meets the mark asks whose it is, of every stack.
+only a force that meets the mark asks whose it is, of every stack. Several
+workers do this as [What the workers share](#what-the-workers-share) says.
 
 **The collector** (D13, D40). No table keeps a fiber alive. The roots of a
 full collection and of a cycle are the running fiber, those that are ready,
@@ -1466,12 +1469,12 @@ them. A load and a store of a cell are of a whole value, and what an object
 held when its address was stored is there for whoever loads that address. Which fiber runs when is
 different in every run.
 
-**What runs so.** The interpreter alone, yet: with several workers the JIT is
-off. Refused at the start, by a line that names it and status 2, are `--jit`
-with another mode than `off`, native code, `--slice`, `--trace`, `--copies`,
-`--nursery 0`, the low-pause collector, `--resume`, and a program with
-suspensions; and the VMs that have no fibers. A unit with suspensions is not
-loaded into such a program (`Runtime.load`). It is x86-64's.
+**What runs so.** Every engine of `runevm`: the interpreter, the JIT with all
+its options ([Compiled code](#compiled-code)) and native code made ahead of
+time. Refused at the start, by a line that names it and status 2, are
+`--slice`, `--trace`, `--copies`, `--nursery 0`, the low-pause collector and
+`--resume`; and the VMs that have no fibers. It is x86-64's. The debugger of the
+REPL is not to be had, as in a run with native code: its loop is one worker's.
 
 ### The stop
 
@@ -1514,6 +1517,46 @@ Who stopped the world goes on as it lets it go and is not outside in
 between: what it made under its stop, a large object with no header yet, is
 its own until its next poll.
 
+### A minor collection by several
+
+A stop costs every worker what the collection in it lasts, so that a worker
+that stands there copies too (`runtime/gc/minor_many.c`). Who stopped the
+world begins alone, on its own stack, the globals, the constants and the
+handles, and lets others in once they are worth their waking: when it has
+copied `--gc-share` bytes, 131,072 unless it is told otherwise, or at once
+where the last minor collection copied as many. Let in are the workers that
+wait for the stop's end, `--gc-workers` at most with the one that began; the
+thread sleeps there, but for the first 50 microseconds, since a thread that
+has to be woken comes some 50 to 150 microseconds later, in which one alone
+copies 100 KB or so. Who comes when nothing is left goes back to sleep, and is
+not waited for. Nobody is let in who is in C or asleep in its context for want
+of work, since waking it would cost more than it brings, so that one fiber
+that works while all the others wait is collected by its own worker, as in a
+program of one; nor the thread that a fiber has for its own ([A fiber of one
+thread](#a-fiber-of-one-thread)); nor anybody once the program has ended.
+
+The rest of the roots are cut into pieces that each collector takes one of
+after another: the stacks of the fibers that ran since the last minor
+collection, a chunk's dirty cards, 4,096 fields of a large object that was
+made since. What a collector copies it scans itself, the last first, and when
+some other has nothing left it gives it the older half of what it has still to
+scan, 256 objects at most. An object that two of them reach is copied by both
+and is the copy of the one that is first to swap its address into the object's
+header; the other's room is used for its next copy. Each places its copies in
+blocks of its own, so that a program's memory has a hole and an overflow block
+more for each worker that ever helped, 64 KiB at most; blocks and large
+objects are had under the heap's lock. What of this one collector does and
+another reads, and how it is ordered, is in `runtime/gc/together.h`, which
+GenMC is asked about as it stands ([testing.md](testing.md), *GenMC*).
+
+A collector that finds no memory ends the program with the message that one
+alone gives, in the thread of who stopped the world, once the others have left
+off. A full collection is one worker's, and so is a minor one of an old space
+other than the default (`--old-space`). With `--gc-share=0` others are asked
+to every minor collection, and those that wait already are awaited before it
+goes on, as under `--gc-stress`: for tests, since where there is little to
+copy one has done it all before another is there.
+
 ### In C
 
 A stop does not wait for a worker that is *in C* (D14 of the
@@ -1553,6 +1596,41 @@ is.
 
 A program of one worker is never in C, and these cost it a question.
 
+### Compiled code
+
+There is one JIT for the program: one region of code, one table of what each
+function's code is, and code that is any worker's (`runtime/register/jit.h`;
+runtime/register/README.md, *Several workers*). What of it several may come to
+at once is little.
+
+* **A compile** is one worker's, by a lock that nobody waits for
+  (`JitProgram.compiling`): who comes to a function's threshold while another
+  compiles, that function or any, goes on in the interpreter, and asks again
+  at the next call. So a function is compiled once, however many come to its
+  threshold together. A compile has no place at which its worker may be stopped: in a stop
+  nobody has that lock, and every table is whole. It is the last of the locks, and who has it
+  takes no other, but where the code's pages are mapped once
+  (`--jit-region=once`, and Windows where it gives no second view): there who compiles
+  stops the world first, since the pages it writes are not executable meanwhile.
+* **What is read while a compile writes it** is written before it is counted
+  or named: the code before its entry, a place in a table before the number of
+  places. A table that is full is copied, and the old one kept until the
+  program's end, for who still reads it.
+* **The counters** by which a function comes to its threshold are plain words:
+  two workers that count at the same moment may count one.
+* **Code that is taken away** (`--jit-stress`, a unit that brings the first
+  suspensions) is taken away in a stop: every frame that returns into it
+  returns to the interpreter from then on, on every stack. A worker that was stopped in the
+  middle of it goes on in it, and in the code that it jumps to, until it returns to such a frame. So
+  the code itself stays, with what the collector asks of it, until the program's end.
+* **In a stop** a worker in compiled code is at a poll, at an allocation or in
+  a primitive, as an interpreted one, and what of its frame is live is what the code
+  said last (`VM.top_live`).
+
+The child of a fork has the code, which is its parent's until it writes some
+(`jit-fork-copy`), its tables and the lock, free: the world stands as a process forks, so that nobody
+compiles (`tests/fibers/forkers.sml`).
+
 ### What needs the world still
 
 Beside a collection, each of these stops the world, does its work and lets it
@@ -1566,7 +1644,8 @@ go, or does not come back:
   the others have no fiber and no context, and are outside, though one of them
   said otherwise as the fork was made: who comes back from C says that it is
   inside before it looks whether a stop stands. Their threads begin again with
-  the child's next spawn, as many as the parent had. The child of a fork by
+  the child's next spawn, as many as the parent had. The JIT's tables are whole
+  there and its lock is free ([Compiled code](#compiled-code)). The child of a fork by
   image (`--emulate-fork`) is another process, and has one worker;
 * **a program executed in place of this one** (`Posix.Process.exec`), whose
   system would else end the other threads in the middle of a write;
@@ -1615,6 +1694,44 @@ go, or does not come back:
   it, and it takes that as it comes back (`waited`, `runtime/fiber.c`), when it takes
   back its time too. A yield is the same without a wait. GenMC runs every order
   of these steps ([testing.md](testing.md)).
+* **Suspensions** (`runtime/fiber.c`, *Suspensions among several workers*;
+  `runtime/value.h`). The state of one is the low byte of its header's second half, and what is
+  beside it the high one. Who enters a suspension claims it, by one compare-and-swap
+  that puts `THUNK_HELD` beside its state, after everything that may have the
+  `ENTER` begin again; who fails begins it again. The index of its function, in
+  the first field, is read before that, and is one only if the claim is had: until
+  then it may have become a name or the value. Its `BLACKHOLE` writes the
+  evaluator's name into the first field, and then the state, held no more. A
+  fiber that finds it so takes the scheduler's lock, puts `THUNK_WAITED` beside the
+  state, has every other thread of the process do a fence (`world_fence`: `membarrier` on
+  Linux, `FlushProcessWriteBuffers` on Windows, else a stop), and looks at the state again before it waits. `UPDATE`,
+  and a raise that leaves the code, write another state (`THUNK_UPDATED`) and
+  then look at the high byte: one of the two sees what the other wrote. So an
+  evaluation that nobody waits for costs one locked instruction, its claim's, and takes no lock; and
+  who waits, seldom, pays a system call. `UPDATE` then writes the value, and
+  only then the kind that says it is there. The chain of those that wait, the
+  search for a ring and an interrupt that ends such a wait are the lock's.
+  Compiled code does in line all that needs no lock and no wait, for a suspension of the
+  nursery and for an old one, whose captures its `BLACKHOLE` puts in the worker's log
+  before it writes the state behind which no collection follows them
+  (`ms_log_captures`, [the register VM](../runtime/register/README.md), *Several workers*).
+  A fiber that is in a callback of foreign code cannot give its worker away:
+  it begins its `ENTER` again until the value is there, and that worker's processor is
+  busy for as long. On one worker, where nobody else could evaluate it, that is a loop;
+  and on several it is one where the evaluator comes to call C, since it waits for the
+  call that the callback is in (`world_calls`); where every other worker sleeps and nothing
+  is to come from outside, so that only this fiber could give the evaluator what it waits for
+  (`left_to_itself`); and where an interrupt is held back until the callback has returned.
+  An evaluator that runs on for ever, for a ref that this fiber is to write, is waited
+  for until then: Ctrl-C ends it.
+  Lazy ML's suspensions, which have no `BLACKHOLE`, stay held from the claim to the
+  `UPDATE`, which takes the lock; whose one is, is asked of the stacks in a
+  stop, and in a callback it is run again. A program with such suspensions may have others
+  that say `BLACKHOLE`, under the lock too: one that is about to (`Fiber.goes_under`), or whose code
+  has not begun, since its call came to compile it (`at_start`), is
+  not run again, but asked for again. A model has every order of these
+  steps (`tests/concurrency/models/Claim.tla`), and each rule a mutant
+  (`concurrency/mutants/claim-swap` and those beside it).
 * **Foreign code** is called by one worker at a time, under a lock of its own
   (`world_foreign_take`), whose thread is the owner of the foreign context for as long
   ([ffi/callbacks.md](ffi/callbacks.md)): a library that was written for one thread
@@ -1788,12 +1905,19 @@ anyway, and `Own` keeps no other fiber away. A `blocking` call of such a fiber i
 ### What is counted, and the events
 
 Each worker counts what it does; `--count`, `Runtime.stats` and the figures of
-GMP and of the general path of calls are the sums, taken while the world stands
-or once it has ended. `--stats` says beside them, for the stops of all the
-workers and of each: how many it made, how long it waited until all the others
-were outside, in all and at most, and how long the world stood; and how often
-and how long the others waited for it; and what [the queues](#the-schedulers-queues) did. A worker that was outside when it was
-asked is not one that was waited for.
+GMP and of the general path of calls are the sums, taken while the world
+stands or once it has ended. `--stats` says beside them, for the stops of all
+the workers and of each: how many it made, how long it waited until all the
+others were outside, in all and at most, and how long the world stood; and how
+often and how long the others waited for it; and what [the
+queues](#the-schedulers-queues) did. A worker that was outside when it was
+asked is not one that was waited for. Of [the minor
+collections](#a-minor-collection-by-several) it says to how many of them
+others were asked, to how many any came and how many in all, how many came too
+late, how many workers slept for want of work as others were asked; after what
+time the first came, in the mean and at most; how much of what was copied in
+those the others copied; and how often one gave another work, and copied an
+object that another had copied before.
 
 `runevm --events FILE` writes what happens in each worker, and when, into a
 buffer of the worker's own, without a lock (`runtime/events.h`), and all of
@@ -3437,7 +3561,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--slice`, `--quantum`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--slice`, `--quantum`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time

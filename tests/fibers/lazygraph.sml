@@ -26,6 +26,9 @@ struct
   fun delay f = make (fn () => let val v = f () val () = update v in v end)
 end
 exception Boom of int
+(* what the fibers count together, on several workers too *)
+val add = _prim "atomic_add" : int ref * int -> int
+fun count1 r = ignore (add (r, 1))
 val n = 60
 val fibers = 12
 fun churn (0, acc) = acc | churn (k, acc) = churn (k - 1, k :: acc)
@@ -51,7 +54,7 @@ fun reads f =
   let
     fun go 0 = true
       | go k = let val i = (k * (2 * f + 1) + f) mod n in node i = Array.sub (plain, i) andalso go (k - 1) end
-  in if go n then right := !right + 1 else () end
+  in if go n then count1 right else () end
 val _ = List.tabulate (fibers, fn f => Fiber.spawn (fn () => reads f))
 val () = Fiber.drain ()
 val () = print (Int.toString (!right) ^ " of " ^ Int.toString fibers ^ " fibers read every value; the bodies ran "
@@ -65,8 +68,8 @@ val booms = ref 0
 val values = ref 0
 fun count f =
   let
-    fun one i = if L.force (Vector.sub (bad, i)) = i then values := !values + 1 else ()
-    fun go 0 = () | go k = (one ((k * (2 * f + 1)) mod m) handle Boom _ => booms := !booms + 1; go (k - 1))
+    fun one i = if L.force (Vector.sub (bad, i)) = i then count1 values else ()
+    fun go 0 = () | go k = (one ((k * (2 * f + 1)) mod m) handle Boom _ => count1 booms; go (k - 1))
   in go m end
 val _ = List.tabulate (fibers, fn f => Fiber.spawn (fn () => count f))
 val () = Fiber.drain ()

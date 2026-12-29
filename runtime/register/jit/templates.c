@@ -239,6 +239,7 @@ static void sx_swap(const int64_t *p) { (void)p; ms_swap_field_reg(&M, R_S1, R_S
 static void sx_swap_imm(const int64_t *p) { (void)p; ms_swap_field_reg(&M, R_S1, R_S4, R_S5, 1); }
 static void sx_fetch_add(const int64_t *p) { (void)p; ms_add_field(&M, R_S1, R_S3, R_S0, R_S2, &slow_label); }
 static void sx_need_unmarked(const int64_t *p) { (void)p; ms_need_unmarked(&M, &slow_label); }
+static void sx_log(const int64_t *p) { ms_log_reg(&M, R_S0, R_S1, (uint32_t)p[0], R_S2, R_S3, &slow_label); }
 static void sx_load_field(const int64_t *p) { ms_load_field_bits(&M, R_S1, R_S0, (uint32_t)p[0]); }
 static void sx_load_len(const int64_t *p) { (void)p; ms_load_len(&M, R_S1, R_S0); }
 static void sx_load_contag(const int64_t *p) { (void)p; ms_load_contag(&M, R_S1, R_S0); }
@@ -266,7 +267,9 @@ static const Op ops[] = {
     { "setElementImm (a, b, ix, r)", sx_set_element_imm, {{0,0}}, 0, 0, "S0=b S1=ix S4=r",
       "stores the immediate `r` into element `ix` of the array in `b`|`ix` is the index's payload, and clobbered; an immediate needs no barrier." },
     { "needUnmarked (a, slow)", sx_need_unmarked, {{0,0}}, 0, 0, "",
-      "goes to `slow` while the low-pause collector marks|A store is then the primitive's, in C." },
+      "goes to `slow` where a store leaves what it overwrites for a collector: while a cycle marks, and always of several workers|There `log` comes before the store, or the store is the primitive's, in C." },
+    { "log (a, b, at, i, s, t, slow)", sx_log, {{"i", 2}}, 1, 0, "S0=b S1=at S2=s S3=t",
+      "keeps what field `i` at `at` of the object in `b` holds in the worker's log, before a store into it|Where `needUnmarked` has gone to its slow path. To `slow`, nothing kept, while a cycle marks and where the log is full: the store is then the primitive's, in C. `at` is `b`, or an element's address (`elementAddress`); `s` and `t` are clobbered, and `t` may be `at`." },
     { "elementAddress (a, r, b, ix)", sx_element_address, {{0,0}}, 0, 0, "S0=b S1=ix S2=r",
       "sets `r` to where element `ix` of the array in `b` is field 0|`ix` is the index's payload; `r` may be `ix`." },
     { "exchange (a, b, at, r, s, t, u)", sx_exchange, {{0,0}}, 0, 0, "S1=b S4=at S5=r S2=s S3=t S6=u",

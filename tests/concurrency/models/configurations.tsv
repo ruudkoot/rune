@@ -156,6 +156,55 @@ Owner	ow-today	other	OneWorker = TRUE; MayYield = TRUE; Today = TRUE	safety	viol
 Owner	ow-no-checks	other	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; TagCheck = FALSE; Validate = FALSE; Recheck = FALSE	safety	holds	463	one worker needs none of the three checks
 Owner	ow-no-checks-live	other	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; TagCheck = FALSE; Validate = FALSE; Recheck = FALSE	live AllSettled	holds	463	-
 Owner	ow-noyield-reach	other	OneWorker = TRUE	NeverParked	holds	31	nobody waits where the owner never leaves the worker
+Claim	defaults	defaults	Forcers = {a, b}; Shape = "one"; Reruns = FALSE; Says = FALSE; Calls = FALSE; MayDie = FALSE; MayCut = FALSE; Callback = FALSE; Bug = "none"	DEADLOCK ReadOK EnterOK OwnerOK BlackholeOK AtMostOnce NoLostWake LoopOnlyIfDue Agree NoUpdAtStop	-	-	-
+Claim	one	holds	Forcers = {a, b, c}	safety	holds	48158	three force one suspension together
+Claim	one-die-live	holds	Forcers = {a, b, c}; MayDie = TRUE	live AllDone	holds	92978	its code raises an exception
+Claim	one-die	holds	Forcers = {a, b, c}; MayDie = TRUE	safety	holds	92978	-
+Claim	one-cut	holds	Forcers = {a, b, c}; MayCut = TRUE	safety	holds	61334	an interrupt ends a wait
+Claim	one-callback	holds	Forcers = {a, b, c}; Callback = TRUE	safety	holds	44900	one of them in a foreign callback, which waits in its place
+Claim	one-callback-live	holds	Callback = TRUE	live AllDone	holds	1295	-
+Claim	self	holds	Shape = "self"	safety	holds	1126	one that needs its own value: Loop, for whoever forces it
+Claim	self-live	holds	Shape = "self"	live AllDone	holds	1126	-
+Claim	line	holds	Forcers = {a, b, c}; Shape = "line"	safety	holds	121610	one that forces another, which others force too: no Loop
+Claim	ring	holds	Forcers = {a, b, c}; Shape = "ring"	safety	holds	157088	two that need each other, begun by different fibers
+Claim	ring-live	holds	Forcers = {a, b, c}; Shape = "ring"	live AllDone	holds	157088	-
+Claim	reruns-one-die	holds	Forcers = {a, b, c}; Reruns = TRUE; MayDie = TRUE	safety	holds	9854	lazy ML's, whose code says no BLACKHOLE
+Claim	reruns-one-die-live	holds	Forcers = {a, b, c}; Reruns = TRUE; MayDie = TRUE	live AllDone	holds	9854	-
+Claim	reruns-one-cut	holds	Forcers = {a, b, c}; Reruns = TRUE; MayCut = TRUE	safety	holds	6938	-
+Claim	reruns-one-callback-live	holds	Forcers = {a, b, c}; Reruns = TRUE; Callback = TRUE	live AllDone	holds	6733	a callback runs it again rather than wait
+Claim	reruns-one-callback	holds	Forcers = {a, b, c}; Reruns = TRUE; Callback = TRUE	safety	holds	6733	-
+Claim	reruns-self	holds	Shape = "self"; Reruns = TRUE	safety	holds	809	-
+Claim	reruns-ring	holds	Forcers = {a, b, c}; Shape = "ring"; Reruns = TRUE	safety	holds	17712	-
+Claim	reruns-ring-live	holds	Shape = "ring"; Reruns = TRUE	live AllDone	holds	851	-
+Claim	calls	holds	Forcers = {a, b, c}; Callback = TRUE; Calls = TRUE	safety	holds	22542	its code calls C, which waits for the call that a callback is in: Loop there
+Claim	calls-live	holds	Forcers = {a, b, c}; Callback = TRUE; Calls = TRUE	live AllDone	holds	22542	-
+Claim	reruns-calls-live	holds	Forcers = {a, b, c}; Reruns = TRUE; Callback = TRUE; Calls = TRUE	live AllDone	holds	3418	and lazy ML's runs again
+Claim	says	holds	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; MayDie = TRUE	safety	holds	23261	a suspension that says BLACKHOLE, in a program with lazy ML's
+Claim	says-live	holds	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; MayDie = TRUE	live AllDone	holds	23261	-
+Claim	says-cut	holds	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; MayCut = TRUE	safety	holds	21037	-
+Claim	says-callback	holds	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; Callback = TRUE	safety	holds	12425	a force in a callback finds it held, and asks again: one run
+Claim	says-callback-live	holds	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; Callback = TRUE; Calls = TRUE	live AllDone	holds	9089	-
+Claim	says-ring	holds	Forcers = {a, b, c}; Shape = "ring"; Reruns = TRUE; Says = TRUE	safety	holds	41476	-
+Claim	says-ring-live	holds	Shape = "ring"; Reruns = TRUE; Says = TRUE	live AllDone	holds	1673	-
+Claim	reach-waited	target	-	NeverWaited	violated NeverWaited	-	a forcer waits
+Claim	reach-locked	target	-	NeverLocked	violated NeverLocked	-	an update finds that somebody waits
+Claim	reach-updated	target	-	NeverUpdSeen	violated NeverUpdSeen	-	a waiter meets the state between the look and the value
+Claim	reach-loop	target	Shape = "ring"	NeverLoop	violated NeverLoop	-	Loop is raised
+Claim	reach-two	target	Forcers = {a, b, c}	NeverTwoWait	violated NeverTwoWait	-	two wait for one owner
+Claim	no_claim	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "no_claim"	AtMostOnce	violated AtMostOnce	-	whoever finds it free runs it
+Claim	state_first	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "state_first"	OwnerOK	violated OwnerOK	-	BLACKHOLE says the state before the owner
+Claim	no_state	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "no_state"	NoLostWake	violated NoLostWake	-	an update looks at the flags and has not said that it is one
+Claim	no_look	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "no_look"	NoLostWake	violated NoLostWake	-	an update does not look at the flags
+Claim	kind_first	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "kind_first"	ReadOK	violated ReadOK	-	the kind before the value
+Claim	no_wake	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "no_wake"	NoLostWake	violated NoLostWake	-	a raise that leaves the code wakes nobody
+Claim	no_fence	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "no_fence"	NoLostWake	violated NoLostWake	-	a waiter does not have the others fence
+Claim	no_fence-ring	seed	Shape = "ring"; Bug = "no_fence"	NoLostWake	violated NoLostWake	-	the same
+Claim	no_recheck	seed	Forcers = {a, b, c}; MayDie = TRUE; Bug = "no_recheck"	OwnerOK	violated OwnerOK	-	nor looks again
+Claim	no_circle	seed	Shape = "ring"; Bug = "no_circle"	safety	deadlock	-	a ring of fibers that wait is not looked for
+Claim	no_judge	seed	Forcers = {a, b, c}; Bug = "no_judge"	EnterOK	violated EnterOK	-	an ENTER takes the word in field 0 for what it is before the claim says so
+Claim	callback_runs	seed	Forcers = {a, b, c}; Reruns = TRUE; Says = TRUE; Callback = TRUE; Bug = "callback_runs"	BlackholeOK	violated BlackholeOK	-	a callback runs a held one again whose code is about to say BLACKHOLE
+Claim	no_calls	seed	Callback = TRUE; Calls = TRUE; Bug = "no_calls"	live AllDone	unlive	-	a callback waits for code that waits for the callback's call
+Claim	always_locked	other	Forcers = {a, b, c}; Bug = "always_locked"	safety	holds	17950	every update under the lock: right as well, and dear
 Suspend	defaults	defaults	BUG = 0	-	-	-	-
 Suspend	park	holds	-	safety	holds	19680	a wait that parks again until its reason is there
 Suspend	park-live	holds	-	live	holds	39359	no execution without end

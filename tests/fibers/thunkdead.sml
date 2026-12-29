@@ -35,13 +35,14 @@ val collectOnce = _prim "rt_collect" : unit -> unit
 fun collect () = (collectOnce (); collectOnce ())
 val liveBytes = _prim "rt_live" : unit -> int
 val n = case CommandLine.arguments () of [s] => valOf (Int.fromString s) | _ => 20
+val add = _prim "atomic_add" : int ref * int -> int   (* (the fibers of several workers count at once) *)
 val woken = ref 0
 fun group (k, told : unit Fiber.wait option ref) =
   let
     val a : int list D.susp = D.delay (fn () =>
           let val w = Fiber.wait () in told := SOME w; Fiber.park w; List.tabulate (20, fn i => i + k) end)
     val b : int D.susp = D.delay (fn () => List.length (D.force a) + k)
-    fun forces s = ignore (Fiber.spawn (fn () => (ignore (D.force s); woken := !woken + 1)))
+    fun forces s = ignore (Fiber.spawn (fn () => (ignore (D.force s); ignore (add (woken, 1)))))
   in
     forces a; Fiber.yield (); forces b; Fiber.yield (); forces b; forces b; Fiber.drain (); b
   end

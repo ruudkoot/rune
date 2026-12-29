@@ -16,6 +16,10 @@
 #ifndef RUNE_JIT_H
 #define RUNE_JIT_H
 
+#ifndef RUNE_JIT   /* 0 builds the VM without it */
+#define RUNE_JIT 1
+#endif
+
 #include "vm.h"
 
 /* --jit=MODE (vm->shared->jit.mode): which tiers run. No option gives
@@ -75,7 +79,8 @@ enum { JIT_RET_DEFAULT = 0, JIT_RET_JMP, JIT_RET_CALL };
    target, a loop's head, a handler, the instruction after a call, the
    RESULT after a PRIMPUSH), where the interpreter may enter the code with
    the frame as it is (M6: jit_osr). An entry is published last, with one
-   store, so that a compiling thread could publish it too (D13). */
+   store, so that a compiling thread could publish it too (D13): of several
+   workers one compiles while the others run, and read it (jit_code). */
 typedef struct CodeObject {
     const void *entry;
     int dying;              /* its code is being invalidated: the walk of the stacks takes every address of it out (jit_invalidate) */
@@ -100,14 +105,6 @@ typedef struct CodeObject {
        code was emitted; NULL otherwise */
     uint32_t nsites;
     struct Site *sites;
-    /* the landings of its calls (native-frames.md, M4): where a callee
-       returns to, each the offset of its landing from the entry and the
-       pc of the call's RESULT, the offsets rising -- what a frame's return
-       word says of its caller, the frame's function and pc
-       (jit_landing_info) */
-    uint32_t nlands;
-    uint32_t *land_offs;
-    uint32_t *land_pcs;
     /* its arguments in registers (native-frames.md, M6): where tier 2's
        code may be entered with the parameters already in their homes --
        the first instruction's label, past the entry's landing, which
@@ -119,7 +116,12 @@ typedef struct CodeObject {
     int32_t reg_call;   /* under --jit-returns=call, the same entry for a call: the return address stored first (M7) */
     uint32_t nparams;
     int8_t *param_home;
+    void *fills;        /* nothing: it makes the struct 128 bytes. The loops find a function's in the table of them (JitProgram.codes) by a shift then; with
+                           120 bytes they multiply, and what GCC makes of the whole loop (loop_fast) runs up to 1.4% more instructions of an interpreted program */
 } CodeObject;
+#if UINTPTR_MAX > UINT32_MAX
+_Static_assert(sizeof(CodeObject) == 128, "a function's CodeObject is found by a shift");
+#endif
 enum { REG_ARG_SLOT = -1, REG_ARG_DEAD = -2 };
 
 /* Where compiled code's calls go (performance M6): per function, the
@@ -169,15 +171,15 @@ typedef struct JitFatalSite {
    concurrent runtime's M6, D56). Where the system refuses that -- a sandbox,
    a machine without it, a Windows executable's own region -- once, the
    pages a function's code lands on made writable for it and executable
-   again: code no other thread may be running meanwhile, so nothing is
-   compiled while the program has a second worker. And where it refuses
+   again: code no other thread may be running meanwhile, so that of several
+   workers the one that compiles stops the others. And where it refuses
    that too, not at all: every function is interpreted. --jit-region gives
    less than there is, for the tests. */
 typedef enum JitRegion { JIT_REGION_TWICE, JIT_REGION_ONCE, JIT_REGION_NONE } JitRegion;
 
 typedef struct JitProgram {
-    const uint8_t *code;    /* the program these belong to */
-    uint64_t epoch;         /* its VMShared.prog_epoch, the same while units are loaded into it */
+    uint64_t epoch;         /* the program these belong to: its VMShared.prog_epoch, the same while units are loaded
+                               into it, and when its bytecode moves (world_start, program_code_stays) */
     uint32_t nfuncs;
     CodeObject *codes;
     /* the code region (M4), where its code runs, and where it is written
@@ -236,6 +238,7 @@ typedef struct JitProgram {
        emit_RAISE, emit_FORCE): a unit that changes one takes it back
        (jit_grow) */
     int suspends, reruns;
+    int shares;                 /* several workers run the code there is, or are to (among, runtime/world.h) */
     /* per function, the lowest register a call must fill with unit, the
        ones below it being written before anything can collect or read
        them (M7, jit_fill_from); UINT32_MAX while not yet worked out */
@@ -250,9 +253,23 @@ typedef struct JitProgram {
     uint32_t deopt_stress;      /* --deopt-stress=N (M11): the code counts instruction boundaries (JitOwn.deopt_count) and leaves at every Nth */
     /* the code in the region by address (native-frames.md, M4): a range
        per function's code as it was compiled, in the order of the region
-       and so of address, its function UINT32_MAX once it is invalidated */
-    struct CodeRange { uintptr_t lo, hi; uint32_t func; } *ranges;
+       and so of address, its function UINT32_MAX once no frame returns into
+       it (range_dies); and the landings of its calls, where a callee returns
+       to, each the offset of its landing from lo and the pc of the call's
+       RESULT, the offsets rising -- what a frame's return word says of its
+       caller, the frame's function and pc (jit_landing_info) */
+    struct CodeRange { uintptr_t lo, hi; uint32_t func, nlands; uint32_t *land_offs, *land_pcs; } *ranges;
     uint32_t nranges, ranges_cap;
+    /* Of several workers one compiles at a time, whoever has this, and who
+       finds it taken goes on interpreting (jit_tier_up). A compile comes to
+       no place where the world may be stopped: within a stop nobody has it,
+       and what only a stop changes -- the tables that a unit or an image makes
+       again, what an invalidation takes away -- stays as it is for as long as
+       a compile takes. The arrays that a compile makes larger are read
+       without it: the old ones, for who may read them still, till the end */
+    int compiling;
+    void **kept;
+    uint32_t nkept, kept_cap;
     uint32_t *dying, ndying, dying_cap;   /* the functions an invalidation takes with it (jit_invalidate) */
     int native_loaded;          /* the native code made ahead of time was asked for (jit/aot.c), once */
     int apply_fast;             /* the general path's common cases compiled (jit/emit.c; RUNE_JIT_APPLY_FAST=0: not) */
@@ -270,6 +287,7 @@ enum JitCount {
     JIT_EQ_CALLS, JIT_EQ_WALKED,        /* poly_eq's calls from code, and those walked by values_equal in C (performance M5) */
     JIT_PUSHES, JIT_PUSHES_C,           /* handlers pushed by code, and of them by the helper (M5) */
     JIT_RAISES, JIT_RAISES_C,           /* RAISEs of code, and of them through the helper (M5) */
+    JIT_THUNKS, JIT_THUNKS_C,           /* BLACKHOLEs and UPDATEs of code, and of them in C */
     JIT_PRIMS
 };
 /* A worker's own part of the JIT made, its cache of return words reserved,
@@ -277,6 +295,23 @@ enum JitCount {
 void jit_worker(VM *vm);
 void jit_worker_release(VM *vm);
 
+/* What one worker writes and others read without a lock */
+#if defined(__GNUC__)
+#define JIT_SEES(x) __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
+#define JIT_SHOWS(x, v) __atomic_store_n(&(x), (v), __ATOMIC_RELEASE)
+#else
+#define JIT_SEES(x) (x)
+#define JIT_SHOWS(x, v) ((x) = (v))
+#endif
+/* the entry of a function's code, NULL for none: with it, what it was made with is there */
+static inline const void *jit_code(const CodeObject *co) { return JIT_SEES(co->entry); }
+/* The JIT for a program that is about to have several workers, or has another
+   one, or whose tables changed while the world is stopped: what one of them
+   would make as it first asks, made here (vm_isa_workers) */
+void jit_workers(VM *vm);
+/* old, of `had` bytes, as an array of `size`: with several workers another,
+   the old one kept for who reads it (JitProgram.kept). NULL: no memory */
+void *jit_grown(JitProgram *jit, void *old, size_t had, size_t size);
 /* The state of the VM's JIT (VMShared.jit_program), made of its program where it
    is not yet, or NULL where the VM is built without one (RUNE_JIT=0). */
 JitProgram *jit_program(VM *vm);
@@ -296,7 +331,9 @@ int jit_check(void);
 /* tier 1: function f compiled, or not (runtime/register/jit/compile.c) */
 int jit_compile(VM *vm, JitProgram *jit, uint32_t f);
 int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier);   /* at tier 1 or 2 (M9) */
-/* The policy's compile: f compiled and timed, unless the region is full. */
+/* The policy's compile: f compiled and timed, unless the region is full, or
+   another worker compiles. The VM exact: where the system maps the code's
+   region once (JitRegion) the world is stopped for it. */
 void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f);
 /* Where the code of co goes on at pc, or NULL where no run begins there. */
 const void *jit_osr(const CodeObject *co, uint32_t pc);
@@ -305,8 +342,18 @@ const void *jit_osr(const CodeObject *co, uint32_t pc);
    handler of every stack that would return into their code made to return
    to the interpreter instead, in one walk of the stacks however many die.
    Never called while native code runs: the driver's protocol has none on
-   the machine stack when the interpreter does. */
+   the machine stack when the interpreter does. Of several workers it is
+   with the world stopped, and another may stand in the middle of code that
+   dies, in what that called in C: it goes on there, for that code stays
+   where it is and is as right as it was, until it returns, or calls. */
 void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f);
+/* the same for --jit-stress, the VM exact: with the world stopped, where another may have been first */
+void jit_stress(VM *vm, JitProgram *jit, uint32_t f);
+/* A primitive called by a worker among several (runtime/register/many_loop.c):
+   with the scheduler's lock, or the world stopped, as it needs; and whether it
+   needs neither, so that compiled code calls its C itself */
+int reg_prim_many(VM *vm, int p);
+int reg_prim_alone(int p);
 /* caller's code jumps straight into callee's: said, for invalidation */
 void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller);
 /* what the return word w of a frame says of its caller where w is a
@@ -345,8 +392,9 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc);
 struct LandingSeen { Value word; uint32_t func, pc; size_t below; };   /* below: how far below the frame its caller's base is, the caller's registers and the header; word 0: empty */
 #define JIT_SEEN_BYTES (((size_t)JIT_SEEN * (sizeof(struct LandingSeen) + sizeof(uint32_t)) + JIT_SEEN_ALIGN - 1) & ~(size_t)(JIT_SEEN_ALIGN - 1))   /* with the list of the slots written */
 static inline uint32_t jit_seen_slot(Value w) { return (uint32_t)((w >> 1) * 0x9E3779B97F4A7C15u >> (64 - JIT_SEEN_BITS)); }
-/* function f's code is placed at at, size bytes: its range, for jit_landing_info */
-void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size);
+/* function f's code is placed at at, size bytes: its range, for
+   jit_landing_info, which has its landings from here on */
+void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size, uint32_t nlands, uint32_t *land_offs, uint32_t *land_pcs);
 /* The region's memory, cap bytes, at own where that is not NULL (an
    executable's bss, in reach of its text), mapped as JitRegion says: 1,
    with code_mem and code_write, or 0 where the system gives none; and

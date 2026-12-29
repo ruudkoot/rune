@@ -48,8 +48,15 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
     /* a fatal error met in telling of one -- frames found broken by the
        walk that names the function and prints the trace -- is told
        alone, without the frames */
-    int first = !vm->telling++;
     va_list ap;
+    if (vm->own && vm->own->collects) {   /* (in a collection by several: told in who stopped the world for it) */
+        char what[200];
+        va_start(ap, fmt);
+        vsnprintf(what, sizeof what, fmt, ap);
+        va_end(ap);
+        vm = world_fails(vm, FAILS_FATAL, what);
+    }
+    int first = !vm->telling++;
     world_ends(vm);
     files_flush_standard(vm);
     FrameRef top;
@@ -74,6 +81,7 @@ void vm_stop(VM *vm, int status) {
     exit(status);
 }
 void vm_no_memory(VM *vm, const char *what) {
+    vm = world_fails(vm, FAILS_MEMORY, what);
     world_ends(vm);
     files_forget_heap(vm);
     fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
@@ -112,6 +120,7 @@ static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, s
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
+    vm = world_fails(vm, FAILS_LIMIT, message);
     world_ends(vm);
     files_flush_standard(vm);
     fprintf(stderr, "runevm: %s\n", message);
@@ -874,8 +883,8 @@ int vm_raise(VM *vm, Value exn) {
             vm->raise_n++;
         }
     }
+    if (vm->view.thunks & THUNKS_OWNED) exn = vm_thunks_left(vm, vm->handlers[vm->hp - 1].fp, exn);
     Handler h = vm->handlers[--vm->hp];
-    if (vm->view.thunks & THUNKS_OWNED) vm_thunks_left(vm, h.fp);
     vm_frame_unwind(vm, h.fp, h.func);
     CENSUS_UNWIND(vm);
     vm->sp = h.sp;
@@ -968,7 +977,7 @@ VM *vm_new(void) {
     if (!made) return NULL;
     VM *vm = &made->vm;
     vm->shared = &made->shared;
-    vm->fiber = &made->fiber;
+    world_runs(vm, &made->fiber);
     vm->shared->workers = vm;
     vm->shared->fibers = vm->shared->sched.first = vm->fiber;
     vm->fiber->seen = vm->seen = &vm->shared->first_seen;
@@ -980,7 +989,10 @@ VM *vm_new(void) {
     return vm;
 }
 
-/* what a View is to hold */
+/* What a View is to hold. Whoever changes a thing that it is made of has every worker's made again (vm_view), the world stopped
+   where there is one. For young_thunks those are: the nursery made, resized or emptied for good (gc/nursery.c), a cycle of the
+   low-pause collector begun and ended (gc/cycle.c), the workers made (world.c, world_make), the first spawn (fiber.c,
+   own_thunks), a unit that brings the first suspension or the first that runs again (loader.c) and an image restored (image.c). */
 static void view_make(const VM *vm, View *v) {
     const VMShared *s = vm->shared;
     v->globals = s->globals;
@@ -995,7 +1007,9 @@ static void view_make(const VM *vm, View *v) {
     v->dbg = s->dbg;
     v->checked = s->checked;
     heap_view(vm, v);
-    v->thunks = (v->marking ? THUNKS_MARKING : 0) | (s->sched.bounded && vm->prog.suspends ? THUNKS_OWNED : 0);
+    v->thunks = (v->marking ? THUNKS_MARKING : 0) | ((s->sched.bounded || among(vm)) && vm->prog.suspends ? THUNKS_OWNED : 0)
+        | (among(vm) && vm->prog.reruns ? THUNKS_RERUNS : 0);
+    v->young_thunks = among(vm) && v->thunks == (THUNKS_OWNED | THUNKS_MARKING) && v->marking == MARKING_LOGS ? v->young_size : 0;
 }
 void vm_view(VM *vm) { FOR_WORKERS(vm, w) view_make(w, &w->view); }
 int vm_view_stale(const VM *vm) {

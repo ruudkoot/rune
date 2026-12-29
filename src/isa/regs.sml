@@ -532,14 +532,14 @@ struct
             "Where register s holds no unevaluated suspension, register d := its value -- what an indirection holds, else what s holds -- and jump to o; else on to the ENTER after it.")
        ["Value v = R(b);",
         "if (val_is_ptr(v)) {",
-        "  int k = obj_kind(val_ptr(v));",
+        "  int k = obj_kind_first(val_ptr(v));",
         "  if (k == K_THUNK && thunk_is_selector(obj_contag(val_ptr(v)))) {",
         "      /* a selector whose tuple is evaluated: its field, as the",
         "         collector would give it (vm_selected, D17's count) */",
         "      Value w = vm_selected(vm, v);",
         "      if (w != v) {",
         "          R(b) = v = w;",
-        "          k = val_is_ptr(v) ? obj_kind(val_ptr(v)) : -1;",
+        "          k = val_is_ptr(v) ? obj_kind_first(val_ptr(v)) : -1;",
         "      }",
         "  }",
         "  if (k == K_THUNK) NEXT;",
@@ -551,6 +551,7 @@ struct
        (rinst ("ENTER", [("f", Reads (Is RPtr)), ("x", Reads any)], Call,
                "Enter the suspension in register f, as CALL enters a closure, with register x; RESULT takes its value. One under evaluation by the fiber that forces it, or left so by a raise, is a loop: the exception Loop is raised; one that another fiber evaluates is waited for.")
           (["POLL(9);",
+            "int held = 0;",
             "if (!val_is_ptr(R(a)) || !(obj_is_unentered(val_ptr(R(a))) || obj_is_free_selector(val_ptr(R(a))))) {",
             "    /* no code to run as it is (runtime/fiber.c): a loop (D12),",
             "       raised from here as RAISE raises; another fiber's, and",
@@ -560,15 +561,19 @@ struct
             "    RELOAD();",
             "    if (r == PRIM_SWITCHED) FIBER_GOES_ON();",
             "    if (r == 1) RAISED();",
+            "    ENTERS_AGAIN(r);",
             "    if (r != ENTER_RUNS) NEXT;",
+            "    held = 1;",
             "}",
             "Value arg = R(b);",
             "Obj *c = val_ptr(R(a));",
-            "int64_t fidx = val_imm(obj_field(c, 0));",
+            "int64_t fidx = ENTERED(c, held);",
+            "TAKEN(c, fidx, held);",
             "if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL(\"bad function index\");",
             "Function *fn = &p->funcs[fidx];",
             "size_t top = (size_t)(sp - vm->stack) + FRAME_HEADER;",
             "ROOM(top, fn);",
+            "CLAIM(c, held);",
             "HEADER(top, pc, mk_ptr(c));",
             "vm->fp = top;",
             "vm->func = (uint32_t)fidx;"]
@@ -579,13 +584,17 @@ struct
                "The suspension running goes under evaluation: its code has read what it captured, which the collector no longer follows.")
           ["Value cv = CLOSURE();",
            "if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_THUNK) FATAL(\"BLACKHOLE outside a suspension\");",
-           "vm_blackhole(vm, val_ptr(cv));"]),
+           "THUNKS_SYNC();",
+           "vm_blackhole(vm, val_ptr(cv));",
+           "THUNKS_RELOAD();"]),
      implicitly [ReadsClosure]
        (rinst ("UPDATE", [("s", Reads any)], Next,
                "The suspension running becomes an indirection to register s; one that is an indirection already, lazy ML's that a force from inside it updated first, holds register s now.")
           ["Value cv = CLOSURE();",
            "if (!val_is_ptr(cv) || (obj_kind(val_ptr(cv)) != K_THUNK && obj_kind(val_ptr(cv)) != K_IND)) FATAL(\"UPDATE outside a suspension\");",
-           "vm_update(vm, val_ptr(cv), R(a));"]),
+           "THUNKS_SYNC();",
+           "vm_update(vm, val_ptr(cv), R(a));",
+           "THUNKS_RELOAD();"]),
      (* Eval/apply proper (the haskell98 roadmap's D15 C; impl/w/d15/design.md):
         a closure of a function of k parameters says k in its contag (0 for
         one, as every closure CLOSURE makes), and a call of n >= 2 arguments

@@ -55,6 +55,10 @@ sig
   val VM_YOUNG_SIZE : int
   (* `VM_GC_MARKING` is `offsetof(VM, view.marking)`. *)
   val VM_GC_MARKING : int
+  (* `VM_LOG_USED` is `offsetof(VM, log_used)`. *)
+  val VM_LOG_USED : int
+  (* `VM_LOG` is `offsetof(VM, log)`. *)
+  val VM_LOG : int
   (* `VM_BYTES_ALLOCATED` is `offsetof(VM, bytes_allocated)`. *)
   val VM_BYTES_ALLOCATED : int
   (* `VM_OBJECTS_ALLOCATED` is `offsetof(VM, objects_allocated)`. *)
@@ -244,51 +248,53 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 816112085
+  val layoutKey = 462242355
   val VM_STACK = 32
-  val VM_CHECKED = 224
+  val VM_CHECKED = 240
   val VM_SP = 40
   val VM_STACK_CAP = 48
-  val VM_FRAMES = 2048
+  val VM_FRAMES = 4120
   val VM_FP = 16
-  val VM_FRAMES_CAP = 2056
+  val VM_FRAMES_CAP = 4128
   val VM_FP_LOW = 104
-  val VM_HP = 272
-  val VM_CONSTS = 144
-  val VM_GLOBALS = 128
-  val VM_GLOBAL_SET = 136
+  val VM_HP = 288
+  val VM_CONSTS = 152
+  val VM_GLOBALS = 136
+  val VM_GLOBAL_SET = 144
   val VM_INSTRUCTIONS = 0
   val VM_PC = 8
   val VM_HEAP_FROM = 56
   val VM_HEAP_SIZE = 64
   val VM_HEAP_USED = 72
-  val VM_YOUNG_FROM = 168
-  val VM_YOUNG_SIZE = 176
-  val VM_GC_MARKING = 220
+  val VM_YOUNG_FROM = 176
+  val VM_YOUNG_SIZE = 184
+  val VM_GC_MARKING = 236
+  val VM_LOG_USED = 2064
+  val VM_LOG = 2072
   val VM_BYTES_ALLOCATED = 88
   val VM_OBJECTS_ALLOCATED = 96
-  val VM_GC_STRESS = 1168
+  val VM_GC_STRESS = 1184
   val VM_ALLOC_LIMIT = 80
   val VM_STACK_ROOM = 24
-  val VM_RAW = 240
-  val VM_RAW_DELTA = 248
-  val VM_INTERRUPT = 316
+  val VM_RAW = 256
+  val VM_RAW_DELTA = 264
+  val VM_INTERRUPT = 332
   val VM_FIBER = 120
-  val VM_TOP_LIVE = 320
-  val VM_TOP_FRAME = 328
+  val VM_TOP_LIVE = 336
+  val VM_TOP_FRAME = 344
   val VM_FUNC = 12
-  val VM_JIT_CALLS = 160
-  val VM_HANDLERS = 264
-  val VM_HANDLERS_CAP = 280
-  val VM_RETS = 888
-  val VM_FUNCS = 152
-  val VM_RET_WORD = 192
-  val VM_BARRIER_STUB = 200
-  val VM_BARRIER_WORD = 304
+  val VM_JIT_CALLS = 168
+  val VM_HANDLERS = 280
+  val VM_HANDLERS_CAP = 296
+  val VM_RETS = 904
+  val VM_FUNCS = 160
+  val VM_RET_WORD = 208
+  val VM_BARRIER_STUB = 216
+  val VM_BARRIER_WORD = 320
   val VM_SHARED = 112
-  val VM_DBG = 208
-  val VM_RAISE_MARK = 288
-  val VM_THUNKS = 228
+  val VM_DBG = 224
+  val VM_RAISE_MARK = 304
+  val VM_THUNKS = 244
   val SHARED_BUILTIN_EXNS = 1096
   val SHARED_REAL_BOXES = 1232
   val SHARED_LINKED = 1088

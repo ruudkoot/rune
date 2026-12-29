@@ -727,9 +727,10 @@ struct
           defValue (x, d)
         end
 
-      (* a store into field i of an object: while the low-pause collector
-         marks, the store in C (nat_h_store); else the store and the
-         generational barrier where v may be a pointer *)
+      (* a store into field i of an object, with the generational barrier
+         where v may be a pointer. What it overwrites goes to the log first
+         where there are several workers, out of line; and while a cycle of
+         the low-pause collector marks the store is C's (nat_h_store) *)
       fun storeField (oG, i, vG, vImm) =
         let val t = newG ()
         in
@@ -737,14 +738,21 @@ struct
                       clobAll = false, targets = [], exit = false, emit = fn env as Env e =>
             let
               val a = #seq e val ob = #r e oG val v = #r e vG
-              val back = #lab e ()
+              val back = #lab e () val stores = #lab e ()
               val sl = #slow e (fn () =>
-                         (#safe e {pre = fn _ => (parMoves ([(M.cArg 1, ob), (M.cArg 3, v)], fn (s, d) => movRR (env, s, d), s0);
-                                                  N.movRI (a (), M.cArg 2, IntInf.fromInt i)),
-                                   pushed = 0, helper = "store", sync = false, also = [], post = fn _ => ()};
-                          #jmp e back))
+                         let val c = #lab e ()
+                         in
+                           NS.log (a (), ob, ob, i, s0, s1, c);
+                           #jmp e stores;
+                           #bind e c;
+                           #safe e {pre = fn _ => (parMoves ([(M.cArg 1, ob), (M.cArg 3, v)], fn (s, d) => movRR (env, s, d), s0);
+                                                   N.movRI (a (), M.cArg 2, IntInf.fromInt i)),
+                                    pushed = 0, helper = "store", sync = false, also = [], post = fn _ => ()};
+                           #jmp e back
+                         end)
             in
               NS.needUnmarked (a (), sl);
+              #bind e stores;
               if vImm then NS.storeField (a (), ob, i, v)
               else NS.setField (a (), ob, i, v, s0, s1, #d e t);
               #bind e back
@@ -934,14 +942,16 @@ struct
                           early = true, clobAll = false, targets = [], exit = false, emit = fn env as Env e =>
                 let
                   val seq = #seq e val r = #r e cell val vr = #r e v val dr = #d e d
-                  val back = #lab e ()
+                  val back = #lab e () val stores = #lab e ()
                   val sl = #slow e (fn () =>
                              (primCall (env, p, List.map FV gs, if unit then NONE else SOME d, gs); #jmp e back))
                   val to = case ix of
                              SOME i => (indexCheck (env, r, #r e i, sl); NS.elementAddress (seq (), #d e at, r, s0); #d e at)
                            | NONE => r
+                  val logs = #slow e (fn () => (NS.log (seq (), r, to, 0, s0, s1, sl); #jmp e stores))
                 in
-                  NS.needUnmarked (seq (), sl);
+                  NS.needUnmarked (seq (), logs);
+                  #bind e stores;
                   case old of
                     SOME c =>
                       (movRR (env, #r e c, s0);
@@ -1631,17 +1641,27 @@ struct
                                  early = false, clobAll = false, targets = [], exit = false, emit = fn env as Env e =>
                        let
                          val seq = #seq e val ar = #r e a val ir = #r e i val vr = #r e v
-                         val back = #lab e ()
+                         val back = #lab e () val stores = #lab e ()
                          val gen = #slow e (fn () => (primCall (env, p, [FV a, FV i, FV v], NONE, []); #jmp e back))
                          val bar = #slow e (fn () =>
-                                     (#safe e {pre = fn _ => (parMoves ([(M.cArg 1, ar), (M.cArg 2, ir), (M.cArg 3, vr)],
-                                                                        fn (s, d) => movRR (env, s, d), s0);
-                                                              N.sarRI (seq (), M.cArg 2, 1)),
-                                               pushed = 0, helper = "store", sync = false, also = [], post = fn _ => ()};
-                                      #jmp e back))
+                                     let val c = #lab e ()
+                                     in
+                                       NS.elementAddress (seq (), s0, ar, s0);
+                                       NS.log (seq (), ar, s0, 0, s1, s0, c);
+                                       movRR (env, ir, s0);
+                                       NS.untagInt (seq (), s0);
+                                       #jmp e stores;
+                                       #bind e c;
+                                       #safe e {pre = fn _ => (parMoves ([(M.cArg 1, ar), (M.cArg 2, ir), (M.cArg 3, vr)],
+                                                                         fn (s, d) => movRR (env, s, d), s0);
+                                                               N.sarRI (seq (), M.cArg 2, 1)),
+                                                pushed = 0, helper = "store", sync = false, also = [], post = fn _ => ()};
+                                       #jmp e back
+                                     end)
                        in
                          indexCheck (env, ar, ir, gen);
                          NS.needUnmarked (seq (), bar);
+                         #bind e stores;
                          if vImm then NS.setElementImm (seq (), ar, s0, vr)
                          else NS.setElement (seq (), ar, s0, vr, s1, #d e t1, #d e t2);
                          #bind e back

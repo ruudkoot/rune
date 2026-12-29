@@ -44,22 +44,22 @@ val g13 = ref 8192 val s13 = L.delay (fn () => (Fiber.yield (); !g13))
 val g14 = ref 16384 val s14 = L.delay (fn () => (Fiber.yield (); !g14))
 val g15 = ref 32768 val s15 = L.delay (fn () => (Fiber.yield (); !g15))
 val left = ref [s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15]
-val got = ref ([] : int list) and made = ref 0
+val got = Array.array (32, ~1) and made = ref 0
 fun round k =
   case !left of
     [] => ()
   | s :: rest =>
       let
-        fun forces () = let val v = L.force s in got := v :: !got end
+        fun forces i () = Array.update (got, 2 * k + i, L.force s)
       in
         left := rest;
         made := !made + cells (k, []);
-        ignore (Fiber.spawn forces);
-        ignore (Fiber.spawn forces);
+        ignore (Fiber.spawn (forces 0));
+        ignore (Fiber.spawn (forces 1));
         Fiber.yield ();
         made := !made + cells (100, []);
         Fiber.drain ();
         round (k + 1)
       end
 val () = round 0
-val () = print (Int.toString (length (!got)) ^ " forced, sum " ^ Int.toString (List.foldl op + 0 (!got)) ^ ", cells " ^ Int.toString (!made) ^ "\n")
+val () = print (Int.toString (Array.foldl (fn (v, n) => if v < 0 then n else n + 1) 0 got) ^ " forced, sum " ^ Int.toString (Array.foldl op + 0 got) ^ ", cells " ^ Int.toString (!made) ^ "\n")

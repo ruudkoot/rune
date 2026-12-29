@@ -143,17 +143,31 @@ _Static_assert(K_IND < 16, "a kind fits four bits, which is what the header keep
    THUNK_HELD beside its state from where a fiber that runs its code gave
    the worker away: above the low byte, which stays the state.
 
+   Of several workers (runtime/fiber.c, Suspensions among several workers)
+   the low byte is the state still. THUNK_HELD is there from the ENTER on,
+   which puts it there by a compare-and-swap: that is the claim, of any
+   suspension, until its code says BLACKHOLE; lazy ML's says nothing, and
+   stays held. THUNK_WAITED is beside one under evaluation that some fiber
+   waits for, or did. And while the value is being written the state is
+   THUNK_UPDATED, which no collection ever sees: the number of a fiber's
+   object, which no suspension is, so that whatever asks of a state takes it
+   for one that is not to be run and has nothing to be followed.
+
    THUNK_FIBER is no suspension: it is a fiber's object (runtime/fiber.h),
    whose one field is an immediate that says which. It is a K_THUNK so that
    the comparison by which every collector already takes a suspension or an
    indirection aside finds it too, and a program without fibers pays
    nothing for them; no instruction is given one as a suspension, for the
    value has no type but the program's own abstract one. */
-enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_FIBER = 2, THUNK_SELECTOR = 3, THUNK_HELD = 256 };
-/* a suspension's state unevaluated: its code not yet run, a selector's too
-   (and lazy ML's held, whose code may run again) */
-static inline int thunk_unevaluated(unsigned contag) { return contag == THUNK_UNEVALUATED || contag >= THUNK_SELECTOR; }
-static inline int thunk_is_selector(unsigned contag) { return (contag & 255) >= THUNK_SELECTOR; }
+enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_FIBER = 2, THUNK_UPDATED = THUNK_FIBER, THUNK_SELECTOR = 3,
+       THUNK_HELD = 256, THUNK_WAITED = 512 };
+/* a suspension's state, without what is beside it */
+static inline unsigned thunk_state(unsigned contag) { return (uint8_t)contag; }
+/* its state unevaluated: its code not yet run, a selector's too (and one that
+   is held, whose code has yet to read what it captured, or may run again) */
+static inline int thunk_unevaluated(unsigned contag) { return (uint8_t)(contag - THUNK_BLACKHOLE) >= 2; }
+static inline int thunk_is_selector(unsigned contag) { return thunk_state(contag) >= THUNK_SELECTOR; }
+_Static_assert(THUNK_FIBER == THUNK_BLACKHOLE + 1 && THUNK_SELECTOR == THUNK_FIBER + 1, "what thunk_unevaluated tests in one comparison");
 /* What BLACKHOLE leaves in field 0 where suspensions have owners: an
    immediate, which the collector does not follow, below 0, which no
    function's index is: the address of the fiber's struct; or, once another
@@ -400,6 +414,13 @@ _Static_assert((OBJ_GC_AGE | OBJ_GC_REMEMBERED | OBJ_GC_PINNED) == OBJ_GC_BITS &
                "the collector's four bits: two of age, remembered, pinned");
 _Static_assert(K_IND <= OBJ_KIND_MASK, "every kind fits the four bits the header has for it");
 static inline int obj_kind(const Obj *o) { return o->kind; }
+/* the same of a suspension that another worker may be making an indirection:
+   whoever finds the kind finds the value (obj_is_ind) */
+#if defined(RUNE_ONE_WORKER) || UINTPTR_MAX == UINT32_MAX
+static inline int obj_kind_first(const Obj *o) { return o->kind; }
+#else
+static inline int obj_kind_first(const Obj *o) { return __atomic_load_n(&o->kind, __ATOMIC_ACQUIRE); }
+#endif
 static inline int obj_pad_has(const Obj *o, int mark) { return o->pad & mark; }
 static inline void obj_pad_add(Obj *o, int mark) { o->pad = (uint8_t)(o->pad | mark); }
 static inline void obj_pad_take(Obj *o, int mark) { o->pad = (uint8_t)(o->pad & ~mark); }
@@ -427,8 +448,8 @@ _Static_assert(LEN_ESCAPE >= (UINT32_C(1) << 21), "an escaped object must be alo
 #define CHUNK_LEN64_AT 16
 static inline uint64_t *obj_len64_at(const Obj *o) { return (uint64_t *)(void *)(((uintptr_t)o & ~OBJ_CHUNK_MASK) + CHUNK_LEN64_AT); }
 static inline uint64_t obj_length(const Obj *o) { return o->len < LEN_ESCAPE ? o->len : *obj_len64_at(o); }
-static inline uint16_t obj_contag(const Obj *o) { return o->contag; }
-static inline void obj_set_contag(Obj *o, uint16_t c) { o->contag = c; }
+static inline uint16_t obj_contag(const Obj *o) { return SHARED_READ(&o->contag); }
+static inline void obj_set_contag(Obj *o, uint16_t c) { SHARED_WRITE(&o->contag, c); }
 /* the header of a fresh object; the fields are the caller's to fill */
 static inline void obj_init(Obj *o, int kind, uint16_t contag, uint32_t len) {
     o->kind = (uint8_t)kind;
@@ -538,20 +559,20 @@ static inline int obj_has_fields(const Obj *o) { return kind_has_fields(obj_kind
 static inline uint32_t obj_scanned_fields(const Obj *o) {
     int k = obj_kind(o);
     if (k < K_THUNK) return o->len;
-    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE || o->contag == THUNK_FIBER ? 0 : o->len;
+    return k == K_IND ? 1 : thunk_unevaluated(o->contag) ? o->len : 0;
 }
 /* ... of any object, one of the length escape too (obj_size_huge,
    runtime/vm.h, says where) */
 static inline uint64_t obj_scanned_fields_huge(const Obj *o) {
     int k = obj_kind(o);
     if (k < K_THUNK) return obj_length(o);
-    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE || o->contag == THUNK_FIBER ? 0 : o->len;
+    return k == K_IND ? 1 : thunk_unevaluated(o->contag) ? o->len : 0;
 }
 /* whether a frame's closure has the environment its code reads (ENV): a
    closure's, or a suspension's until its code says BLACKHOLE */
 static inline int obj_has_env(const Obj *o) {
     int k = obj_kind(o);
-    return k == K_CLOSURE || (k == K_THUNK && thunk_unevaluated(o->contag));
+    return k == K_CLOSURE || (k == K_THUNK && thunk_unevaluated(obj_contag(o)));   /* (whose claim another worker may be failing at) */
 }
 /* whether ENTER may run o's code with no more ado: a suspension not yet
    evaluated and no selector, one comparison of the header's first four
@@ -560,7 +581,12 @@ static inline int obj_is_unentered(const Obj *o) {
     const Obj want = {.kind = K_THUNK, .contag = THUNK_UNEVALUATED};
     uint32_t w, h;
     memcpy(&w, &want, sizeof w);
+#if defined(RUNE_ONE_WORKER) || UINTPTR_MAX == UINT32_MAX
     memcpy(&h, o, sizeof h);
+#else
+    typedef uint32_t __attribute__((may_alias)) HeaderStart;
+    h = __atomic_load_n((const HeaderStart *)(const void *)o, __ATOMIC_RELAXED);
+#endif
 #ifdef RUNE_GC_BITS
     const Obj bits = {.kind = 0xff, .pad = (uint8_t)~OBJ_GC_BITS, .contag = 0xffff};
     uint32_t m;
@@ -570,7 +596,8 @@ static inline int obj_is_unentered(const Obj *o) {
     return h == w;
 }
 static inline int obj_is_free_selector(const Obj *o) {
-    return obj_kind(o) == K_THUNK && o->contag >= THUNK_SELECTOR && o->contag < THUNK_HELD;
+    unsigned c = SHARED_READ(&o->contag);
+    return obj_kind_first(o) == K_THUNK && c >= THUNK_SELECTOR && c < THUNK_HELD;
 }
 /* A fresh closure becomes a suspension of the same fields, in place
    (thunk_make): the kind rewritten, the bits beside it kept. */
@@ -583,7 +610,50 @@ static inline void obj_freeze(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_RAW_B
 /* A suspension goes under evaluation (BLACKHOLE): a header write. What it
    held is let go; while the low-pause collector's cycle marks, the caller
    shades it first, as a store over it would (vm_blackhole, runtime/vm.h). */
-static inline void obj_blackhole(Obj *o) { o->contag = THUNK_BLACKHOLE; }
+static inline void obj_blackhole(Obj *o) { SHARED_WRITE(&o->contag, THUNK_BLACKHOLE); }
+/* field 0 of one under evaluation, or held: whose it is (thunk_owned) */
+static inline void obj_name(Obj *o, Value w) { SHARED_WRITE(&OBJ_FIELDS(o)[0], w); }
+#if UINTPTR_MAX > UINT32_MAX
+/* What several workers do to a suspension's state (runtime/fiber.c).
+   The claim: o, which the caller found free (obj_is_unentered,
+   obj_is_free_selector), held, in one step; 0, another has had it since. A
+   state is never free again once it was claimed -- but lazy ML's, whose
+   field 0 is then its function still -- so that what was read of o before
+   is as it was. */
+static inline int obj_claim(Obj *o) {
+    uint16_t c = __atomic_load_n(&o->contag, __ATOMIC_RELAXED);
+    if (thunk_state(c) != c || !thunk_unevaluated(c)) return 0;
+    return __atomic_compare_exchange_n(&o->contag, &c, (uint16_t)(c | THUNK_HELD), 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+/* one under evaluation waited for: 0, it is so no more, or was waited for */
+static inline int obj_awaited(Obj *o) {
+    uint16_t c = THUNK_BLACKHOLE;
+    return __atomic_compare_exchange_n(&o->contag, &c, THUNK_BLACKHOLE | THUNK_WAITED, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+/* Its code, which has its value, or which a raise leaves, says that, and then
+   looks for THUNK_WAITED: 1, nobody waits, and whoever comes to finds
+   THUNK_UPDATED and looks again, so that field 0 is the caller's to write;
+   0, somebody may, and it is under evaluation as it was. That the word is
+   written before it is looked at is not this side's to see to, for it costs
+   ten times what the two do: who waits has every thread do so, once, between
+   its own two (sys_fence_others). The state's byte is the contag's low one. */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define CONTAG_STATE 1
+#else
+#define CONTAG_STATE 0
+#endif
+static inline int obj_settles(Obj *o) {
+    uint8_t *c = (uint8_t *)&o->contag;
+    __atomic_store_n(&c[CONTAG_STATE], THUNK_UPDATED, __ATOMIC_RELAXED);
+    __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    if (!(__atomic_load_n(&c[1 - CONTAG_STATE], __ATOMIC_RELAXED) & THUNK_WAITED >> 8)) return 1;
+    __atomic_store_n(&c[CONTAG_STATE], THUNK_BLACKHOLE, __ATOMIC_RELEASE);
+    return 0;
+}
+#else
+/* a machine of 32 bits has one worker: nobody else has it, and its loop of several (many_loop.c), which is built there too, never runs */
+static inline int obj_claim(Obj *o) { (void)o; return 1; }
+#endif
 /* An object becomes an indirection to a value, in place (obj_is_ind: the
    writes alone): the header's kind
    is rewritten and the first field is the value, which is what a lazy front
@@ -593,8 +663,9 @@ static inline void obj_blackhole(Obj *o) { o->contag = THUNK_BLACKHOLE; }
    follows the first field alone, the others being dead from here on.
    (vm_update, runtime/vm.h, is what an UPDATE does.) */
 static inline void obj_is_ind(Obj *o, Value v) {
-    o->kind = (uint8_t)((o->kind & OBJ_RAW_BITS) | K_IND);
-    OBJ_FIELDS(o)[0] = v;
+    /* the value first: another worker that finds the kind finds the value */
+    SHARED_WRITE(&OBJ_FIELDS(o)[0], v);
+    SHARED_WRITE(&o->kind, (uint8_t)((o->kind & OBJ_RAW_BITS) | K_IND));
 }
 static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
     /* the fields after the first that the collector followed are let go as
@@ -604,7 +675,7 @@ static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
        gone since. A suspension not yet evaluated, whose code may run, has
        that code's globals taken first (gc_barrier_code). */
     gc_barrier_code(vm, o);
-    uint32_t n = obj_scanned_fields(o);
+    uint32_t n = obj_kind(o) == K_THUNK && !thunk_unevaluated(obj_contag(o)) ? 0 : obj_scanned_fields(o);   /* (whose state another worker may ask about: obj_awaited) */
     for (uint32_t i = 1; i < n; i++) gc_barrier(vm, o, &OBJ_FIELDS(o)[i], mk_unit());
     gc_barrier(vm, o, &OBJ_FIELDS(o)[0], v);
     obj_is_ind(o, v);

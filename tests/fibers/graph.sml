@@ -27,6 +27,9 @@ struct
   fun delay f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)
 end
 exception Boom of int
+(* what the fibers count together, on several workers too *)
+val add = _prim "atomic_add" : int ref * int -> int
+fun count1 r = ignore (add (r, 1))
 val n = 60
 val fibers = 12
 fun churn (0, acc) = acc | churn (k, acc) = churn (k - 1, k :: acc)
@@ -52,7 +55,7 @@ fun reads f =
   let
     fun go 0 = true
       | go k = let val i = (k * (2 * f + 1) + f) mod n in node i = Array.sub (plain, i) andalso go (k - 1) end
-  in if go n then right := !right + 1 else () end
+  in if go n then count1 right else () end
 val _ = List.tabulate (fibers, fn f => Fiber.spawn (fn () => reads f))
 val () = Fiber.drain ()
 val () = print (Int.toString (!right) ^ " of " ^ Int.toString fibers ^ " fibers read every value; the bodies ran "
@@ -60,14 +63,14 @@ val () = print (Int.toString (!right) ^ " of " ^ Int.toString fibers ^ " fibers 
 (* those that raise *)
 val m = 40
 val began = ref 0
-val bad = Vector.tabulate (m, fn i => D.delay (fn () => (began := !began + 1; if length (churn (i, [])) = i then raise Boom i else i)))
+val bad = Vector.tabulate (m, fn i => D.delay (fn () => (count1 began; if length (churn (i, [])) = i then raise Boom i else i)))
 val booms = ref 0
 val loops = ref 0
 val others = ref 0
 fun count f =
   let
-    fun one i = (ignore (D.force (Vector.sub (bad, i))); others := !others + 1)
-                handle Boom _ => booms := !booms + 1 | e => if General.exnName e = "Loop" then loops := !loops + 1 else others := !others + 1
+    fun one i = (ignore (D.force (Vector.sub (bad, i))); count1 others)
+                handle Boom _ => count1 booms | e => if General.exnName e = "Loop" then count1 loops else count1 others
     fun go 0 = () | go k = (one ((k * (2 * f + 1)) mod m); go (k - 1))
   in go m end
 val _ = List.tabulate (fibers, fn f => Fiber.spawn (fn () => count f))
@@ -79,11 +82,11 @@ val pairs = ref 0
 val sums = ref 0
 fun selects (g : int) =
   let
-    val p = D.delay (fn () => (pairs := !pairs + 1; let val l = churn (30, []) in (g, length l) end))
+    val p = D.delay (fn () => (count1 pairs; let val l = churn (30, []) in (g, length l) end))
     val a = D.make (fn () => let val q = p val () = D.blackhole () val v = #1 (D.force q) val () = D.update v in v end)
     val b = D.make (fn () => let val q = p val () = D.blackhole () val v = #2 (D.force q) val () = D.update v in v end)
     val () = (mark (a, p, 0); mark (b, p, 1))
-  in List.app (fn s => ignore (Fiber.spawn (fn () => sums := (let val v = D.force s in !sums + v end)))) [a, b, a, b] end
+  in List.app (fn s => ignore (Fiber.spawn (fn () => let val v = D.force s in ignore (add (sums, v)) end))) [a, b, a, b] end
 val () = List.app selects [1, 2, 3, 4, 5, 6, 7, 8]
 val () = Fiber.drain ()
 val () = print ("selectors: the pairs' bodies ran " ^ Int.toString (!pairs) ^ ", the fields' sum " ^ Int.toString (!sums) ^ "\n")

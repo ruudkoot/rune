@@ -3794,13 +3794,17 @@ that is full while its worker hears what came, a worker that comes back while wh
 watches it is about to rest. And of the parks, `runtime/parking.h` in
 `parking_harness.c`: a value, an interrupt and a time that come to a fiber as it
 parks, as it leaves its wait for another and as it ends, its place then another's
-that nobody has interrupted.
-`scenarios.tsv` lists the scenarios of both, each with the number of executions, which
+that nobody has interrupted. And of the minor collection by several, `runtime/gc/together.h`
+in `together_harness.c`: an object that two or three collectors reach at once, a
+field that one has promoted and another looks through, a card that is
+scanned while a copy is placed in its block, and the pieces, the gifts and the end, which nobody finds
+while anything is left.
+`scenarios.tsv` lists the scenarios of all three, each with the number of executions, which
 tells one that has lost a step. What a relaxed store in the wrong place does is
 seen here and by no run on x86. The capability is `genmc`: GenMC 0.20.0, built
 from its source with an LLVM of versions 15 to 20 and found by `GENMC` or the
 `PATH`; no package has it, and the nightly of CI does without. By hand it is
-`bin/rune-test concurrency-genmc [scheduler|parking [SCENARIO...]]`.
+`bin/rune-test concurrency-genmc [scheduler|parking|together [SCENARIO...]]`.
 
 ### The protocol models
 
@@ -3809,7 +3813,8 @@ workers, written before their C and kept beside it: `Park.tla`, a pool of
 workers that sleep and are woken; `Ring.tla`, the same where a worker sleeps in
 the context of its operations, for a completion or a time; `Stop.tla`, the stop of every worker for a
 collection; `Thunk.tla` and `Owner.tla`, a suspension that several workers
-evaluate and who owns it; and `Suspend.pml`, a fiber's park and unpark. Each
+evaluate and who owns it, and `Claim.tla`, that protocol as the runtime has
+it, on a machine whose stores wait in a buffer; and `Suspend.pml`, a fiber's park and unpark. Each
 says at its head which of its forms the runtime takes.
 `configurations.tsv` lists what is asked of them, a line a configuration:
 the constants, what is checked and the verdict. A form that is right must
@@ -4093,29 +4098,43 @@ until `captured.sml`.
 ### The tiers of tests for workers
 
 A change to the scheduler, to the stop, to a protocol between workers or to
-a shared access in C is held to seven tiers, in this order, since the first
+a shared access in C is held to nine tiers, in this order, since the first
 are cheap and see most:
 
 | | Tier | What runs | When |
 |---|---|---|---|
-| 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
+| 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers of the interpreter, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
 | 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
-| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`) and the stop's test (`stop`) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the minor collection by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
-| 7 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
+| 7 | `concurrency/jit/N/*`, `concurrency/jitheap/4/*` | the first tier's programs compiled by the JIT, on 2, 4 and 8 workers: as it is where nobody says, all from the start by both tiers, by tier 1, with code taken away all the while (`--jit-stress`), with a region of code mapped once, and leaving for the interpreter at every fifth place; and with the heap checked | profile `vm`, nightly, and a change to `runtime/register/jit*` |
+| 8 | `concurrency/native/N/*`, `concurrency/nativeheap/4/*` | the same in native code made ahead of time, on 2 and 4 workers | profile `vm`, nightly, and a change to `runtime/register/jit/aot.c` or `lib/native` |
+| 9 | `concurrency/windows/N/*` | the first tier's on 2 and 4 workers of `runevm.exe`, but for the programs that are about POSIX | profile `vm`, nightly, and a change to `runtime/sys/io_win.c` or `sys_win.c` |
+
+`concurrency/slice/ENGINE` (`check`) is five of these programs once on 4 workers
+of the interpreter, the JIT and native code, for the level milestone.
+`concurrency/jit/N/compiles` brings each function of a program to its threshold on
+all workers at one moment, and asks `--jit-stats` that it was compiled once.
 
 A program of `tests/fibers` is in one of the lists of
 `tests/runner/workers.sml`: right on any number of workers, or why not, which
-`concurrency/workers/listed` holds to the folder. One that counts what its fibers did counts it by
-`Atomic`, and one that says what order they ran in says it of one worker.
-`fibers/events` holds what `runevm --events` writes of four programs to what can be
-(a worker answers after it is asked, the collector runs while the world stands, a
-fiber runs on one worker at a time) and to the figures of `--stats`, and a run of one
-worker with the trace to the counts of one without. `fibers/skew` has half of the
-fibers allocate four times more slowly, and as many collections as the nursery
-asks for and no more.
+`concurrency/workers/listed` holds to the folder. One that counts what its
+fibers did counts it by `Atomic`, and one that says what order they ran in
+says it of one worker. `fibers/events` holds what `runevm --events` writes of
+four programs to what can be (a worker answers after it is asked, the
+collector runs while the world stands, a fiber runs on one worker at a time)
+and to the figures of `--stats`, and a run of one worker with the trace to the
+counts of one without. `fibers/skew` has half of the fibers allocate four
+times more slowly, and as many collections as the nursery asks for and no
+more. `fibers/together-counts` holds the figures of `--stats` of a program
+with much live data to who may help with a minor collection: others are asked
+by default, come and copy where they are awaited (`--gc-share=0`), and are no
+more than `--gc-workers` lets in. The collections of the runs with a small
+nursery are too short for others to be asked by themselves, and so these runs,
+half of them in the first tier, have `--gc-share=0`; under `--gc-stress`
+others always are.
 
 `concurrency/directed/stop` is `tests/runtime/stop_test.c` on the runtime's own
 `world.c`, built with its places (`RUNE_PLACES`, `runtime/world.h`): a function of the
@@ -4126,6 +4145,12 @@ another does, never a time. A protocol that gets such a test names its places
 there, and a rule left out is a row of the tier `directed`. The last of its schedules is
 of the user's interrupt that two workers find at once, where `fibers/onceonly` meets the
 moment in one of many runs.
+`concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`,
+built so too, of three workers that collect together: two copy one object
+before either says so, one that has everything gives some of it to those who
+have nothing, and one of them finds no memory while the others are in the
+middle of their part (`no-memory-helper`, `no-memory-stopper`). It fails where
+nobody helped.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the

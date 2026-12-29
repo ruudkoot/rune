@@ -168,6 +168,7 @@ void as_ld16(Asm *a, int rd, int base, int32_t disp);       /* zero-extended */
 void as_ld8(Asm *a, int rd, int base, int32_t disp);        /* zero-extended */
 void as_st64(Asm *a, int base, int32_t disp, int rs);
 void as_st32(Asm *a, int base, int32_t disp, int rs);
+void as_st16(Asm *a, int base, int32_t disp, int rs);
 void as_st8(Asm *a, int base, int32_t disp, int rs);
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v);   /* sign-extended to 64 bits */
 void as_st32i(Asm *a, int base, int32_t disp, int32_t v);
@@ -223,9 +224,11 @@ void as_cmp_rm(Asm *a, int r, int base, int32_t disp);
    comparison (CC_E: stored). A load of a word (as_ld64) is one of them on
    x86-64, whose loads none of these passes. On aarch64 all are plain loads
    and stores, right while a VM there has one worker (D4). base and r are
-   not R_S0 in the second. */
+   not R_S0 in the second. The third is the second of 16 bits, R_S0 below
+   65,536 before it as after. */
 void as_xchg_mr(Asm *a, int base, int32_t disp, int r);
 void as_cas_mr(Asm *a, int base, int32_t disp, int r);
+void as_cas16_mr(Asm *a, int base, int32_t disp, int r);
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v);
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v);
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v);

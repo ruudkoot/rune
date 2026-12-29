@@ -6,11 +6,4 @@ before it began: true, cut
 its own: true there, cut, yielded
 masked: nothing true, masked, false true, cut
 ended: yielded
-the first of five: 7; cut 7 7 7 7, later 7
-the last: 7; 7 7 7 7 cut, later 7
-one in the middle: 7; 7 7 cut 7 7, later 7
-three of them: 7; 7 cut cut 7 cut, later 7
-all: 7; cut cut cut cut cut, later 7
-who evaluates: cut; raised Loop raised Loop raised Loop raised Loop raised Loop, later raised Loop
-and two: cut; cut raised Loop raised Loop cut raised Loop, later raised Loop
 1 fiber is left

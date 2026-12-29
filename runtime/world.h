@@ -54,7 +54,10 @@
    and the chunks, for a few instructions; who has it neither waits nor
    stops. So does who has that of the lists of fibers and of the handles
    (World.lists), with which no other is taken and nobody ends the program:
-   that stops the world, and gives back the heap's alone (world_ends). */
+   that stops the world, and gives back the heap's alone (world_ends). And the
+   JIT's (JitProgram.compiling), which nobody waits for: who has it compiles
+   one function, takes no other lock and comes to no safepoint, so that
+   nobody has it in a stop. */
 #ifndef RUNE_WORLD_H
 #define RUNE_WORLD_H
 
@@ -106,6 +109,7 @@ typedef struct Worker {
     volatile int rests;      /* its fiber waits in place for what any signal ends (fiber_rests): 2, and 3 once the user's interrupt has come
                                 for that fiber. Atomic */
     int in_context;          /* outside, and at work in its context or asleep there: atomic (world_quiet) */
+    Fiber *calls;            /* its fiber, which waits for foreign code that another is in; NULL: it does not. Atomic (world_calls) */
     struct IoOp **cut;       /* operations in its context that others want ended (world_cut_op) */
     size_t ncut, cut_cap;    /* (their number atomic, as the next, for the worker's look at whether there is anything: hear) */
     struct FiberTime *dead;  /* times in its context that nobody waits for any more */
@@ -133,7 +137,12 @@ typedef struct Worker {
     uint64_t alerted;        /* the signals that were sent to it: the monitor's, and under a stop */
     /* the nursery's pieces that are its home, and how many were drawn there, by anybody (gc/nursery.c) */
     uint32_t home, homes, drawn;
+    /* --gc-verify: its log (VM.log) as often as it was full since the last collection (gc/check.c, logs_kept) */
+    Value *logged;
+    size_t nlogged;
+    int collects;            /* it takes part in a minor collection (gc/minor_many.c): as the one that began it, or let in */
 } Worker;
+enum { COLLECTS_NOT, COLLECTS_FIRST, COLLECTS_TOO };
 
 typedef struct World {
     /* the stop's */
@@ -164,6 +173,14 @@ typedef struct World {
     uint64_t *sets;          /* where each worker's thread stays, `words` words for each (world_bind); NULL: anywhere */
     size_t words;
     int watch;               /* that some worker is `stuck`: whoever comes by takes it back and hears for it. Atomic */
+    /* a minor collection's (world_invites). With the door: */
+    int at_gate;             /* the workers that wait there until the stop is over, and could be let in */
+    int invited;             /* so many more are let in: atomic, for who looks without the door */
+    int came;                /* and so many were */
+    int invitation;          /* which one it is: they are counted */
+    void (*helps)(VM *vm, int number);   /* what they are let in for */
+    int helping;             /* of whom so many are not done yet: atomic */
+    struct Collectors *collectors;   /* what those of a collection have between them (gc/minor_many.c) */
 } World;
 
 /* n workers for the program of vm, which has not begun, each of which runs it
@@ -195,6 +212,17 @@ void world_stopped(VM *vm);
 /* the stop over, for all. The caller goes on: no other stop comes between it
    and its next poll or lock, so that it may hold what it made meanwhile */
 void world_go(VM *vm);
+/* Within a stop: at most so many of the workers that wait for its end are let
+   in, to call helps(vm, number), each in its own thread and with a number of its own
+   from 1 on. How many of them were there already, whose coming is only a
+   matter of time. One is let in as it comes to the gate or wakes there, if the
+   invitation still stands. Never let in are a worker that has retired, since the program has
+   ended, or any other once it has; a lone one, whose thread is one fiber's; and
+   whoever is in C or asleep in its context, which does not come to the gate.
+   world_dismisses takes the invitation back and returns once all those have
+   left: how many they were */
+int world_invites(VM *vm, int most, void (*helps)(VM *vm, int number));
+int world_dismisses(VM *vm);
 /* the program ends: nobody but the caller runs a fiber any more, and it has
    the scheduler's lock. What the files wait for still comes (fiber_hears) */
 void world_ends(VM *vm);
@@ -236,6 +264,10 @@ void world_file_over(VM *vm);
 /* until some file is nobody's again: the lock, which the caller has, given back
    for as long. The world may have been stopped, and any object moved */
 void world_file_waits(VM *vm);
+/* What sys_fence_others does, by a stop where the system has it not: every
+   other worker has written what it wrote before it looks at what the caller
+   wrote. An object may move */
+void world_fence(VM *vm);
 /* the world is stopped, by the caller */
 int world_mine(const VM *vm);
 /* in C, and called back: the worker comes to the program again. 1: it was in
@@ -258,6 +290,8 @@ void world_give(VM *vm);
    owner of that */
 void world_foreign_take(VM *vm);
 void world_foreign_give(VM *vm);
+/* whether f waits for that, and does nothing else until it has it. Told by who has it, of a fiber that another worker runs, it stays so */
+int world_calls(VM *vm, const Fiber *f);
 void world_heap_take(VM *vm);
 void world_heap_give(VM *vm);
 /* and in a worker that finds the program ended: it keeps to its context until
@@ -304,6 +338,11 @@ enum {
     AT_WENT,     /* the stop is over, for all */
     AT_RETIRES,  /* a worker came inside, and found that the program has ended */
     AT_LOCKS,    /* it is to take the scheduler's lock */
+    /* and those of a minor collection by several (gc/minor_many.c), whose vm is the one that the collector walks
+       stacks in, with its worker's `own` */
+    AT_JOINED,   /* one that was let in begins its part */
+    AT_COPIED,   /* a collector has copied an object, and has not said where */
+    AT_STEPS,    /* it is between two steps of gc/together.h */
     AT__PLACES
 };
 #ifdef RUNE_PLACES
@@ -314,8 +353,30 @@ void world_at(VM *vm, int place);
 #endif
 
 static inline int worlds(const VM *vm) { return vm->shared->world != NULL; }
-/* the fiber that a worker runs from here on, of which another may ask (world_running) */
+/* ... or the build does what several workers need where there is one (RUNE_SHARES, vm.h) */
+static inline int among(const VM *vm) { return RUNE_SHARES || worlds(vm); }
+
+/* gc/minor_many.c: what the collectors of a minor collection share, for at
+   most so many; the options --gc-workers (0: as many as there are workers) and
+   --gc-share (SIZE_MAX: as it is), --stats, and that all are to leave, since
+   one ends the program */
+struct Collectors *collectors_new(int most);
+void collectors_are(struct Collectors *all, size_t most, size_t from);
+void collectors_report(const struct Collectors *all, FILE *out);
+void collectors_leave(struct Collectors *all);
+/* Who takes part in a minor collection cannot go on, for want of memory or
+   by a fault: `what` it is to say. The VM of who stopped the world, where the
+   caller is that one, in whichever VM it is at work; a worker that was let in does not
+   come back from here. */
+enum { FAILS_MEMORY, FAILS_LIMIT, FAILS_FATAL };
+VM *collector_fails(VM *vm, int why, const char *what);
+static inline VM *world_fails(VM *vm, int why, const char *what) { return vm->own && vm->own->collects ? collector_fails(vm, why, what) : vm; }
+/* the fiber that a worker runs from here on, of which another may ask (world_running), and what it names its suspensions by,
+   which goes with it: whoever writes the one writes the other, but a walk over the stacks (runtime/gc/fibers.c), which puts the
+   first back, and a switch in compiled code (emit.c, switch_to_next), which is one worker's, whose suspensions are named from
+   the fiber itself */
 static inline void world_runs(VM *vm, Fiber *f) {
+    vm->names = thunk_owned(f);
 #if defined(__GNUC__)
     __atomic_store_n(&vm->fiber, f, __ATOMIC_RELAXED);
 #else

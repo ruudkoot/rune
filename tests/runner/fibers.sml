@@ -71,13 +71,13 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos", "shows"] @ ordered
+                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "cutwaits", "errnos", "shows"] @ ordered
   val everywhere = ["sleeps", "asks", "lookups", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
   (* An interrupt of these ends a call of a helper's by a signal, which qemu does
      not send: there the helper is left in the call. leftlocks shows what that
      is on this machine, and begins itself again for it *)
   val cut = ["cutcalls", "leftlocks", "terminals"]
-  val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
+  val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "forkers" :: "unbegun" :: "outside" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
   (* What waits for a disk: by the clock, since under the fixed schedule that is
      done in place, and one build, since each run takes the disk's time *)
   val disks = ["wholereads", "diskreads", "syncs"]
@@ -718,7 +718,7 @@ struct
               fun turned n =
                 let val runs = at n
                 in
-                  if n = 0 orelse member (ordered @ turning @ ["errnos", "cells", "selectors", "thunkdead", "cuts", "parked", "cycle", "deep"]) orelse itself
+                  if n = 0 orelse member (ordered @ turning @ ["errnos", "cells", "selectors", "thunkdead", "cuts", "cutwaits", "parked", "cycle", "deep"]) orelse itself
                   then List.app prints runs else ();
                   if outside orelse k = "naps" then () else alike runs
                 end

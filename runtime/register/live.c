@@ -10,6 +10,7 @@
 #include "live.h"
 #include "regvm.h"
 #include "fiber.h"
+#include "sys/sys.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -404,13 +405,35 @@ done:
 
 /* The function's return points and what is live at each (reg_frame_live),
    made the first time one of its frames is asked about; apart from what
-   looks in the table, which a collection does for every frame that waits. */
+   looks in the table, which a collection does for every frame that waits.
+   Several may ask at once -- the collectors of one minor collection, each of
+   them walking a stack (gc/minor_many.c): the first makes it, and the others
+   wait, since it does nothing else meanwhile, takes no lock but malloc's and
+   comes to its end in any case: where there is no memory it says that the
+   table is made as well, and it is an empty one, by which every register is
+   live. Whoever finds it made finds all of it. */
+enum { LIVE_NOT, LIVE_MADE, LIVE_BEGUN };   /* Function.live_made */
+#if defined(__GNUC__)
+#define LIVE_LOOK(fn) __atomic_load_n(&(fn)->live_made, __ATOMIC_ACQUIRE)
+#define LIVE_TELL(fn, v) __atomic_store_n(&(fn)->live_made, (v), __ATOMIC_RELEASE)
+static int live_claim(Function *fn) {
+    int was = LIVE_NOT;
+    return __atomic_compare_exchange_n(&fn->live_made, &was, LIVE_BEGUN, 0, __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE);
+}
+#else
+#define LIVE_LOOK(fn) ((fn)->live_made)
+#define LIVE_TELL(fn, v) ((void)((fn)->live_made = (v)))
+static int live_claim(Function *fn) { return !fn->live_made; }
+#endif
 #if defined(__GNUC__)
 __attribute__((noinline))
 #endif
 static void live_make(const Program *p, Function *fn) {
+    if (!live_claim(fn)) {
+        while (LIVE_LOOK(fn) != LIVE_MADE) sys_thread_rests();
+        return;
+    }
     uint32_t from = fn->code_offset, to = fn->code_end, n = 0;
-    fn->live_made = 1;
     for (uint32_t pc = from; pc < to; pc += length_at(p->code, pc))
         if (waits_after(p->code, pc)) n++;
     uint64_t *raised = n ? calloc((size_t)(to - from) + 1, sizeof *raised) : NULL;
@@ -434,6 +457,7 @@ static void live_make(const Program *p, Function *fn) {
         if (live_words(fn)) fn->live_more = far_liveness(p, fn, pcs, size);
     } else { free(pcs); free(at); }
     free(live); free(raised);
+    LIVE_TELL(fn, LIVE_MADE);
 }
 
 /* The registers of FUNC that are live while a frame of it waits for the
@@ -446,7 +470,7 @@ static void live_make(const Program *p, Function *fn) {
 uint64_t reg_frame_live(VM *vm, uint32_t func, uint32_t ret_pc) {
     if (func >= vm->view.nfuncs) return ~(uint64_t)0;
     Function *fn = &vm->view.funcs[func];
-    if (!fn->live_made) live_make(&vm->prog, fn);
+    if (LIVE_LOOK(fn) != LIVE_MADE) live_make(&vm->prog, fn);
     if (!fn->nlive) return ~(uint64_t)0;
     uint32_t i = live_slot(fn->live_pc, fn->nlive - 1, ret_pc);
     return fn->live_pc[i] == ret_pc ? fn->live_at[i] : ~(uint64_t)0;
@@ -483,6 +507,6 @@ void reg_frame_live_set(VM *vm, uint32_t func, uint32_t n, const uint32_t *pcs, 
         at[i] = masks[k];
         if (words) more_rows(fn->live_more)[i] = rows[k];
     }
-    fn->live_made = 1;
+    fn->live_made = LIVE_MADE;
     fn->nlive = size; fn->live_pc = t; fn->live_at = at;
 }

@@ -54,6 +54,7 @@ void x64_mov_mi(X64 *a, int base, int32_t disp, int32_t imm);   /* [base + disp]
 void x64_mov32_mi(X64 *a, int base, int32_t disp, int32_t imm); /* [base + disp] := imm, 32 bits */
 void x64_mov32_rm(X64 *a, int dst, int base, int32_t disp);     /* dst := [base + disp], 32 bits zero-extended */
 void x64_mov32_mr(X64 *a, int base, int32_t disp, int src);     /* [base + disp] := src, 32 bits */
+void x64_mov16_mr(X64 *a, int base, int32_t disp, int src);     /* [base + disp] := src, 16 bits */
 void x64_movzx8_rm(X64 *a, int dst, int base, int32_t disp);    /* dst := byte [base + disp], zero-extended */
 void x64_movzx16_rm(X64 *a, int dst, int base, int32_t disp);   /* dst := word [base + disp], zero-extended */
 void x64_mov8_mi(X64 *a, int base, int32_t disp, int imm8);     /* byte [base + disp] := imm8 */
@@ -111,6 +112,7 @@ void x64_cmp_mr(X64 *a, int base, int32_t disp, int src);       /* [base + disp]
 void x64_cmp_rm(X64 *a, int r, int base, int32_t disp);         /* r against [base + disp] */
 void x64_xchg_mr(X64 *a, int base, int32_t disp, int r);        /* r and [base + disp] exchanged, locked as it always is */
 void x64_lock_cmpxchg_mr(X64 *a, int base, int32_t disp, int r);  /* [base + disp] := r where it is rax (ZF), else rax := [base + disp] */
+void x64_lock_cmpxchg16_mr(X64 *a, int base, int32_t disp, int r);   /* the same of 16 bits, ax and r's low ones; the rest of rax stays */
 void x64_cmp_mi(X64 *a, int base, int32_t disp, int32_t imm);   /* 64-bit compare with a sign-extended imm */
 void x64_cmp8_mi(X64 *a, int base, int32_t disp, int imm8);     /* byte compare */
 void x64_cmp32_mi(X64 *a, int base, int32_t disp, int32_t imm);

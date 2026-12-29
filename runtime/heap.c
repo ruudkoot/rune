@@ -545,10 +545,10 @@ Value vm_selected(const VM *vm, Value v) {
     Value tortoise = v;
     while (val_is_ptr(v)) {
         Obj *o = val_ptr(v);
-        if (obj_kind(o) != K_THUNK || !thunk_is_selector(o->contag)) break;
+        if (obj_kind_first(o) != K_THUNK || !thunk_is_selector(obj_contag(o))) break;
         Value to;
         if (!gc_select(o, &to)) break;
-        if (guard && val_is_ptr(to) && (obj_kind(val_ptr(to)) == K_THUNK || obj_kind(val_ptr(to)) == K_IND)) break;
+        if (guard && val_is_ptr(to) && (obj_kind_first(val_ptr(to)) == K_THUNK || obj_kind_first(val_ptr(to)) == K_IND)) break;
         v = to;
         if (v == tortoise) break;   /* a cycle: its code, run, raises Loop */
         if (++lam == power) { tortoise = v; power <<= 1; lam = 0; }

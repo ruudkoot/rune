@@ -1,5 +1,6 @@
 # What GenMC is asked of the scheduler's queues and its wake (runtime/scheduler.c as it stands, in scheduler_harness.c), and of
-# the parks and what wakes them (runtime/parking.h, in parking_harness.c), which
+# the parks and what wakes them (runtime/parking.h, in parking_harness.c), and of what the collectors of a minor collection by
+# several have between them (runtime/gc/together.h, in together_harness.c), which
 # bin/rune-test run concurrency/queues/genmc checks (docs/testing.md, GenMC). A line: the harness; the scenario; the places of a queue
 # (SCHED_ROOM); the memory model; how many complete executions it allows, which tell a scenario that lost a step; and a word
 # on it. rc11 is the model of C11, imm the one below it to which the machines' models are held.
@@ -54,3 +55,17 @@ parking	13	-	rc11	7	it ends, and its place is another fiber's, while two interru
 parking	13	-	imm	7	-
 parking	14	-	rc11	131	it is interrupted by its name as it parks, and given a value, and ends on another worker
 parking	14	-	imm	131	-
+together	1	-	rc11	12	one young object that three collectors reach at once, each of which reads the copy that it is told of
+together	1	-	imm	12	-
+together	2	-	rc11	28	a field that two promote and a third looks through
+together	2	-	imm	28	-
+together	3	-	rc11	3	two copies placed in a block, of which a card is scanned meanwhile
+together	3	-	imm	3	-
+together	4	-	rc11	1009	an object that leads to two, of which one is given away, and the end
+together	4	-	imm	1009	-
+together	5	-	rc11	1009	the same where what was given leads on
+together	5	-	imm	1009	-
+together	6	-	rc11	1065	three pieces of the roots, and one who comes when they may be gone
+together	6	-	imm	1065	-
+together	7	-	rc11	6557	an object that leads to four, of which two are given, one after the other in one place
+together	7	-	imm	6557	-

@@ -194,7 +194,8 @@ struct
      compiled of a declaration; by the clock; and on several workers. It
      prints the same in each. No cache, so that all is compiled; and once with
      one, and again from what that has kept. A function that foreign code
-     called back (called) finds the session taken at some turns alone. *)
+     called back (called) finds the session taken at some turns alone. The
+     debugger (debugger) is not for several workers, and says so. *)
   fun together name =
     let
       val out = run ^ "/repl-together/" ^ name
@@ -202,7 +203,8 @@ struct
       val cache = out ^ "/cache"
       val expected = "tests/repl/together/" ^ name ^ ".expected"
       val slices = List.map (fn n => ("slice-" ^ n, ["--slice=" ^ n], "")) ["97", "1009", "20011"]
-      val ways = slices
+      val ways = if name = "debugger" then [("workers", ["--workers=2"], ""), ("compiled", ["--workers=2", "--jit=all"], "")] else
+                 slices
                  @ (if name = "called" then []
                     else [("clock", [], ""), ("workers", ["--workers=2"], ""),
                           ("cached", ["--slice=1009"], cache), ("again", ["--slice=1013"], cache)])

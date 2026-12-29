@@ -1,0 +1,6 @@
+- val f = fn : int -> int
+- error: the debugger is for a program of one worker (runevm --workers)
+- val it = 4 : int
+- no breakpoints
+- val w = [2, 3, 4] : int list
+- 

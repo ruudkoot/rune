@@ -118,10 +118,19 @@ static void shade_obj(VM *vm, Obj **o) {
 
 /* THE BARRIER's part while a cycle marks (vm.h, gc_barrier): the value a
    store into o overwrites, where o is not young and the value is an old
-   object */
+   object. Of several workers, in the log of the one that stores, whatever
+   object it is: compiled code does the same itself while the log has room
+   (jit/masm.c, logs), and the order of the two tests is its. */
 void gc_shade_old(VM *vm, Obj *o, Value old) {
-    if (!val_is_ptr(old) || heap_is_young(vm, o) || heap_is_young(vm, val_ptr(old))) return;
-    shade(vm, val_ptr(old));
+    if (!val_is_ptr(old) || heap_is_young(vm, o)) return;
+    if (vm->view.marking & MARKING_LOGS) {
+        if (vm->log_used == LOG_WORDS) {
+            if (vm->shared->gc_verify && vm->own) logs_kept(vm);
+            vm->log_used = 0;
+        }
+        vm->log[vm->log_used++] = old;
+    }
+    if (cycle_marks(vm) && !heap_is_young(vm, val_ptr(old))) shade(vm, val_ptr(old));
 }
 
 /* THE BARRIER's part for code (vm.h, gc_barrier_code), where the cycle

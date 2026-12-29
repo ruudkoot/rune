@@ -89,7 +89,7 @@ struct
   fun ensure () : unit =
     (if !installed then ()
      else if RuneRuntime.debugHook stopped then installed := true
-     else raise Fail "this VM has no debugger";
+     else raise Fail (if Fiber.workers () > 1 then "the debugger is for a program of one worker (runevm --workers)" else "this VM has no debugger");
      ReplSession.debugging := true;
      (* each entry a source of its own, stdIn#k, which a frame names *)
      ReplLoop.numbered := true)

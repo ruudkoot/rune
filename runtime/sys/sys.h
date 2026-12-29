@@ -767,6 +767,15 @@ void sys_lock_give(SysLock *l);
 /* The caller's processor given to another thread, if one is to run: for a wait
    of so few instructions of that one's that a lock is not worth it */
 void sys_thread_rests(void);
+/* Every other thread of the process has done, before this returns, a full
+   fence of its own, where it stood: whatever each had written before that is
+   seen by the caller now, and whatever each reads after it is of a memory
+   that has all the caller wrote before the call. So that the one side of a
+   pair of threads which each write a word and then look at the other's, the
+   one that does so often, needs no fence. 0: the system has no such thing, or
+   it was not asked for before there was another thread */
+int sys_fence_others(void);
+void sys_fence_others_asked(void);
 /* A condition: sys_cond_wait lets go of the lock, sleeps until another
    thread signals, or for no reason, and takes the lock again. */
 typedef struct SysCond SysCond;

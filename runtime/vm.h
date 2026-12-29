@@ -65,7 +65,7 @@ typedef struct Function {
        function of more than those the words for the rest, 64 to each
        (live.c, more_block; NULL where there are none: all live). Not in a
        file or an image; they go with the program (program_free_meta). */
-    int live_made;
+    int live_made;           /* (register/live.c, LIVE_NOT and the others: atomic, for several collectors ask) */
     uint32_t nlive;
     uint32_t *live_pc;
     uint64_t *live_at;
@@ -596,6 +596,7 @@ typedef struct Fiber {
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     uint8_t lined;           /* it is a line that it stands in (FiberLine) */
     uint8_t awaited;         /* another has waited for a suspension that it evaluates (runtime/fiber.c, circle) */
+    uint8_t goes_under;      /* it stands at a BLACKHOLE that waits for the scheduler's lock: read in a stop (enters_among) */
     uint16_t bound;          /* the thread that runs it and no other does (runtime/fiber.h, BOUND_MAIN); 0: any */
     /* while it is not 0, what is to be raised in it waits (pending, and
        the user's interrupt, VM.interrupt); an image keeps it. 0 or 1, which
@@ -723,17 +724,32 @@ typedef struct View {
        no nursery, so that no pointer is in it */
     const char *young_from;
     size_t young_size;
+    size_t young_thunks;     /* young_size where, among several workers, BLACKHOLE and UPDATE of a suspension of the nursery want
+                                nothing of C's: suspensions have owners, none runs again, and the stores are logged and no more.
+                                Else 0, so that no suspension is one of those. view_make alone writes it (runtime.c, which says
+                                who has it do so) */
     const uint8_t *code;
     Value ret_word, barrier_stub;
     struct Debugger *dbg;    /* which every raise asks for its raise_mode */
     uint32_t nfuncs;
-    int marking;             /* gc.marking: a cycle of the low-pause collector marks */
+    int marking;             /* MARKING_*: what a store does with what it overwrites, 0 for nothing */
     int checked;
     int thunks;              /* THUNKS_*: what BLACKHOLE and UPDATE do beside their store, 0 for nothing */
 } View;
-/* a cycle marks; and the program has suspensions and has spawned a fiber,
-   from when on each under evaluation says whose it is (runtime/fiber.c) */
-enum { THUNKS_MARKING = 1, THUNKS_OWNED = 2 };
+/* A cycle of the low-pause collector marks, and takes what a store
+   overwrites; and several workers have the heap: each keeps that in a log of its own (VM.log). */
+enum { MARKING_CYCLE = 1, MARKING_LOGS = 2 };
+/* what a suspension lets go is taken so (View.marking); and the program has suspensions and has spawned a fiber, or has
+   several workers, from when on each under evaluation says whose it is (runtime/fiber.c);
+   several workers have them, and lazy ML's are among them, which what is in
+   line in compiled code does not know (Program.reruns) */
+enum { THUNKS_MARKING = 1, THUNKS_OWNED = 2, THUNKS_RERUNS = 4 };
+/* A build that measures what the code for several workers costs where there
+   is one (docs/testing.md, The standing gate): -DRUNE_SHARES=1, all of it, on every program;
+   2, without the claim. */
+#ifndef RUNE_SHARES
+#define RUNE_SHARES 0
+#endif
 
 /* A file the program opened, by its handle (vm_file; runtime/files.c): a
    descriptor of the system, and what waits to be written to it or was read
@@ -830,6 +846,7 @@ typedef struct VM {
     /* ---- the other two structs */
     struct VMShared *shared;
     Fiber *fiber;            /* the one that runs */
+    Value names;             /* what it leaves in a suspension that it evaluates (thunk_owned), made as it is given the worker (world_runs) */
     View view;               /* the copies of the shared part's */
 
     /* ---- the running fiber's (FIBER_RUNNING), the rest */
@@ -999,10 +1016,22 @@ typedef struct VM {
        it Fiber.at); NULL while no such call is under way */
     const void *landing;
     uint32_t landing_pc;
+    uint32_t enters;         /* the function that vm_enter_slow found for an ENTER without a claim (ENTER_RUNS, of several workers) */
+
+    /* ---- the log of a worker among several (gc/cycle.c, gc_shade_old): the pointers that its stores took out of
+       objects outside the nursery, the first log_used of log; full at LOG_WORDS. What a cycle that marks beside the program will
+       read (the roadmap's M18, D38); no one does yet, and a full one begins again */
+    uint64_t log_used;
+#define LOG_WORDS 256
+    Value log[LOG_WORDS];
 
     /* ---- runevm-stack's, which runs no fibers */
     Frame *frames;
     size_t frames_cap;
+
+    /* ---- the worker's, while it takes part in a minor collection by several, and of a VM that stacks are
+       walked in there (runtime/gc/minor_many.c) */
+    struct Collector *collector;
 } VM;
 
 typedef struct VMShared {
@@ -1174,6 +1203,7 @@ typedef struct VMShared {
                                 else the number, read or --processors' */
     int checked;             /* --checked: DECON tests its tag (decision D14), for the test suites */
     int gc_verify;           /* --gc-verify: the heap checked before and after every collection (runtime/gc/check.c) */
+    struct LogsSeen *logs_seen;   /* and, of several workers, what the old objects held as the last one ended */
     int trace;
     int stats;
     int count;               /* --count: report the deterministic counters at exit */
@@ -1334,9 +1364,12 @@ static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
     rune_cards[((uintptr_t)f >> CARD_SHIFT) & (CARD_COUNT - 1)] = 1;
 #endif
     /* while the low-pause collector's cycle marks: the value overwritten,
-       which the snapshot it marks may reach by this field alone, marked
-       (runtime/gc/cycle.c) */
-    if (vm->view.marking) gc_shade_old(vm, o, *f);
+       which the snapshot it marks may reach by this field alone, marked;
+       of several workers, logged (runtime/gc/cycle.c). Read before the
+       store, that of an atomic operation too, though another worker's may
+       come between: what the snapshot reached by this field is lost to the
+       first who writes, and that one read it here, since nobody stops there */
+    if (vm->view.marking) gc_shade_old(vm, o, SHARED_READ(f));
     if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);
 }
 /* THE BARRIER's part for code, while a cycle of the low-pause collector
@@ -1347,24 +1380,27 @@ static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
    them; else the cycle's end makes unit a global the code goes on to read
    (D19's B under --gc low-pause). Every engine's BLACKHOLE and UPDATE come
    here while a cycle marks (the JIT's through SLOW_THUNK). */
+static inline int cycle_marks(const VM *vm) { return vm->view.marking & MARKING_CYCLE; }
 static inline void gc_barrier_code(VM *vm, Obj *o) {
     if (vm->view.marking && vm->gc.cycle_cafs) gc_shade_code(vm, o);
 }
 /* A suspension goes under evaluation (BLACKHOLE): what it captured is let
    go as if each field were overwritten, which the snapshot of the
    low-pause collector's cycle may reach by those fields alone; and the
-   globals its code reads taken (gc_barrier_code). */
-static inline void gc_blackhole(VM *vm, Obj *o) {
+   globals its code reads taken (gc_barrier_code). Before the header is
+   written (obj_blackhole). */
+static inline void gc_blackholes(VM *vm, Obj *o) {
     if (vm->view.marking) {
         gc_barrier_code(vm, o);
-        for (uint32_t i = 1; i < obj_scanned_fields(o); i++) gc_shade_old(vm, o, obj_field(o, i));
+        uint32_t n = thunk_unevaluated(obj_contag(o)) ? obj_len(o) : 0;
+        for (uint32_t i = 1; i < n; i++) gc_shade_old(vm, o, obj_field(o, i));
     }
-    obj_blackhole(o);
 }
 /* BLACKHOLE, and UPDATE with v, of the suspension o, whose code the running
    frame runs: a header write, and the write of an indirection past the
    nursery's barrier; or, where a cycle marks or suspensions have owners
-   (View.thunks), what fiber.c does. */
+   (View.thunks), what fiber.c does, for which the VM is exact where there are
+   several workers: an object may move. */
 void vm_blackhole_slow(VM *vm, Obj *o);
 void vm_update_slow(VM *vm, Obj *o, Value v);
 static inline void vm_blackhole(VM *vm, Obj *o) {
@@ -1386,12 +1422,15 @@ static inline void vm_update(VM *vm, Obj *o, Value v) {
    by another since a FORCE found it a suspension. The VM exact, its pc past
    the ENTER. ENTER_RUNS, its code is to run (lazy ML's); 1, Loop raised;
    PRIM_SWITCHED, another fiber runs; ENTER_VALUE, the value is on the
-   stack for the RESULT. (runtime/fiber.c) */
-enum { ENTER_RUNS = 0, ENTER_VALUE = 4 };
+   stack for the RESULT. Of several workers also ENTER_AGAIN, the instruction
+   is to begin again; and with ENTER_RUNS no claim is to be made, and the
+   function is VM.enters. (runtime/fiber.c) */
+enum { ENTER_RUNS = 0, ENTER_VALUE = 4, ENTER_AGAIN = 5 };
 int vm_enter_slow(VM *vm, Value v);
-/* the frames above the one named id left by a raise: the suspensions whose
-   code they run nobody's (vm_raise, where THUNKS_OWNED) */
-void vm_thunks_left(VM *vm, size_t id);
+/* the frames above the one named id left by a raise of exn: the suspensions
+   whose code they run nobody's (vm_raise, where THUNKS_OWNED). Gives exn,
+   which may have moved */
+Value vm_thunks_left(VM *vm, size_t id, Value exn);
 
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */

@@ -20,6 +20,7 @@
 #include <unistd.h>
 #if defined(__linux__)
 #include <sys/eventfd.h>
+#include <sys/syscall.h>
 #endif
 
 struct SysThread {
@@ -159,6 +160,26 @@ void sys_lock_free(SysLock *l) { if (l) { pthread_mutex_destroy(&l->m); free(l);
 void sys_lock_take(SysLock *l) { pthread_mutex_lock(&l->m); }
 void sys_lock_give(SysLock *l) { pthread_mutex_unlock(&l->m); }
 void sys_thread_rests(void) { (void)sched_yield(); }
+
+/* membarrier(2), of this process's threads alone (Linux 4.14), which costs an
+   interrupt of each processor that runs one of them */
+#if defined(__linux__) && defined(SYS_membarrier)
+enum { FENCE_EXPEDITED = 1 << 3, FENCE_EXPEDITED_ASKED = 1 << 4 };
+static int fences;   /* (written before there is a second thread) */
+void sys_fence_others_asked(void) {
+    int e = errno;
+    fences = syscall(SYS_membarrier, FENCE_EXPEDITED_ASKED, 0, 0) == 0;
+    errno = e;
+}
+int sys_fence_others(void) {
+    int e = errno, done = fences && syscall(SYS_membarrier, FENCE_EXPEDITED, 0, 0) == 0;
+    errno = e;
+    return done;
+}
+#else
+void sys_fence_others_asked(void) { }
+int sys_fence_others(void) { return 0; }
+#endif
 
 SysCond *sys_cond_new(void) {
     SysCond *c = malloc(sizeof *c);

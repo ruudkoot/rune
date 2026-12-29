@@ -13,10 +13,14 @@
 int loop_debug(VM *vm, JitProgram *jit);    /* runtime/register/debug_loop.c */
 int loop_sliced(VM *vm, JitProgram *jit);   /* runtime/register/slice_loop.c */
 int loop_many(VM *vm);                      /* runtime/register/many_loop.c */
+int loop_many_called(VM *vm);               /* ... in a foreign callback, interpreted (vm_callback_loop) */
 int reg_goes_on(VM *vm, JitProgram *jit);
 
-/* the frame on top handed to the driver, where function f has native code
-   (runtime/register/jit.h): the VM made exact first */
+/* The words of the JIT's counters and entries, which one worker writes and
+   reads as they are; many_loop.c has its own. The frame on top handed to the
+   driver, where function f has native code (runtime/register/jit.h): the VM
+   made exact first */
+#ifndef HANDOVER
 #define HANDOVER(f) \
     do { \
         if (jit) { \
@@ -47,6 +51,17 @@ int reg_goes_on(VM *vm, JitProgram *jit);
             } \
         } \
     } while (0)
+/* on at pc in the code of function f, where it has some and a run begins
+   there (M6): a return into a frame that kept no native address, a raise
+   into a handler that kept none */
+#define RESUME_NATIVE(f, at_pc) \
+    do { \
+        if (jit && jit->codes[(f)].entry) { \
+            const void *at_ = jit_osr(&jit->codes[(f)], (at_pc)); \
+            if (at_) { SYNC(); vm->jit_own.at = at_; vm->jit_own.osr_entries++; return RUN_NATIVE; } \
+        } \
+    } while (0)
+#endif
 /* The deterministic schedule (runevm --slice=N; runtime/fiber.h,
    fiber_turn): where the running fiber has had its slice, the instruction
    put off, its count taken back, and another fiber goes on where it was. In
@@ -95,16 +110,6 @@ int reg_goes_on(VM *vm, JitProgram *jit);
 /* a primitive put debug mode on (PRIMPUSH, PRIM_NEW_WORLD): the program to
    the driver, which runs the debug loop */
 #define DEBUG_BEGUN() do { if (vm->shared->dbg && vm->shared->dbg->on) { SYNC(); return RUN_INTERP; } } while (0)
-/* on at pc in the code of function f, where it has some and a run begins
-   there (M6): a return into a frame that kept no native address, a raise
-   into a handler that kept none */
-#define RESUME_NATIVE(f, at_pc) \
-    do { \
-        if (jit && jit->codes[(f)].entry) { \
-            const void *at_ = jit_osr(&jit->codes[(f)], (at_pc)); \
-            if (at_) { SYNC(); vm->jit_own.at = at_; vm->jit_own.osr_entries++; return RUN_NATIVE; } \
-        } \
-    } while (0)
 /* a return into native code, at the address the frame kept */
 #define RETURN_NATIVE(at_) do { SYNC(); vm->jit_own.at = (at_); vm->jit_own.handed_native++; return RUN_NATIVE; } while (0)
 /* another fiber in the running one's place, the VM reloaded: on where it left
