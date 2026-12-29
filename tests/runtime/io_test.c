@@ -1903,9 +1903,12 @@ static void closed_calls(void) {
    shell tells, since some let go of them all) */
 #if UNIX
 static sigset_t begins_with;
+static char begins_as[40];
 int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *files, const posix_spawnattr_t *how,
                 char *const argv[], char *const envp[]) {
-    (void)pid; (void)path; (void)files; (void)argv; (void)envp;
+    (void)pid; (void)path; (void)files; (void)envp;
+    begins_as[0] = 0;
+    for (int i = 0; argv[i]; i++) strcat(strcat(begins_as, argv[i]), "|");
     sigfillset(&begins_with);
     posix_spawnattr_getsigmask(how, &begins_with);
     return ENOENT;
@@ -1925,9 +1928,10 @@ static void commands(void) {
     io = context(h);
     for (int helped = 0; helped < 2; helped++) {
         IoOp *op = op_on(IO_CALL, -1, 8);
-        memcpy(op->data, "true", 5);
+        memcpy(op->data, "-x", 3);
         op->call = command;
         SAME("no shell", helped ? whole(op) : command(op->data, 0), 127);
+        CHECK("a command, not an option", strcmp(begins_as, "sh|-c|--|-x|") == 0);
         CHECK("what the program holds back", sigismember(&begins_with, SIGUSR1) == 1);
         CHECK("and nothing else", !sigismember(&begins_with, SIGTERM) && !sigismember(&begins_with, SIGPIPE) && !sigismember(&begins_with, SIGCHLD));
         io_op_free(op);
