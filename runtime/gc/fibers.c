@@ -28,7 +28,9 @@
 
    While a cycle marks, a parked stack is as it was when the cycle began,
    for it has not run: it is taken where its object is reached or, before
-   anything is written there, where it is made ready (fiber_wait_unpark). */
+   anything is written there, where it is made ready (fiber_wait_unpark). Among
+   several workers it is named there and taken in the next stop
+   (gc_fiber_shade), or by the worker that runs it before (gc_fiber_logged). */
 #include "gc/gc.h"
 #include "fiber.h"
 #include "world.h"
@@ -164,9 +166,36 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, i
 /* a stack a cycle has not taken yet, before it is written
    (fiber_wait_unpark, and a suspension's waiters) */
 void gc_fiber_shade(VM *vm, Fiber *f) {
+    if (worlds(vm)) { fiber_list(vm, &vm->own->named, f); return; }   /* (which the next stop takes, unless a worker runs f first: gc_fiber_logged) */
     reached(vm, f);
     (void)gc_fibers_scan(vm, gc_shade_root, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
 }
+
+/* The same of several workers, f being what this one is about to run, while a
+   cycle marks that has not taken it: all that its stack holds goes into the
+   log, as if this worker had written over every slot; with the CAF tables the
+   functions of its frames too, by their numbers, whose tables are taken whole,
+   where a frame's own is of its code from there on. Nobody else looks into the
+   stack meanwhile: it is claimed first, and what marks does so in a stop */
+static void logged(VM *vm, Value *v) { if (val_is_ptr(*v) && !heap_is_young(vm, val_ptr(*v))) gc_log(vm, *v); }
+void gc_fiber_logged(VM *vm, Fiber *f) {
+    f->epoch = vm->shared->sched.epoch;
+    if (!vm->own->walks && !(vm->own->walks = calloc(1, sizeof *vm->own->walks))) vm_no_memory(vm, "fibers");
+    vm->walker = vm->own->walks;
+    if (!f->seen) vm->seen = &vm->walker->unseen;
+    gc_fiber_values(vm, f, logged);
+    if (f->frames_active && vm->shared->frame_live) isa_fiber_top(vm);
+    if (vm->gc.cycle_cafs) {
+        FrameRef r;
+        for (int more = vm_frame_top(vm, &r); more; more = vm_frame_down(vm, &r)) gc_log(vm, mk_int((int64_t)r.func));
+    }
+    gc_stack_roots(vm, logged);
+    vm->walker = NULL;
+    vm->top_frame = NULL;
+    vm->seen = f->seen ? f->seen : &vm->shared->sched.unseen;
+}
+/* one that a worker logged by its name (gc_fiber_shade): over since, perhaps, or another's struct by now, newer than the snapshot */
+void gc_fiber_named(VM *vm, Fiber *f) { if (f->state < FIBER_ENDED) reached(vm, f); }
 
 /* every stack that waits and every fiber's values again, where the objects
    moved (compact.c) or became one (share.c) */

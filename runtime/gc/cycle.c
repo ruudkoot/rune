@@ -42,7 +42,18 @@
    freed. Where the heap reaches its size before that, the collection that
    would be a full one ends the cycle instead, all that is gray marked at
    once (cycle_complete, vm_gc), and is a full one only where that leaves
-   too little room. */
+   too little room.
+
+   OF SEVERAL WORKERS nothing is marked outside a stop: each logs what the
+   barrier would mark (VM.log), with the numbers of the functions whose code
+   the barrier for code would take, and a stack that waits and that the cycle
+   has not taken is logged by the worker that is to run its fiber, before it
+   does (fibers.c, gc_fiber_logged). The logs are read in the next stop, before
+   a minor collection copies (cycle_hears): a young object in one is newer than
+   the snapshot, and after the copying nobody could say which it was. A slice
+   is then marked in the stop of each minor collection, by one worker, and only
+   under --gc-stress-cycles; without it --gc low-pause makes full collections,
+   by all of them together (mark_many.c), which takes less of their time. */
 #include "gc/gc.h"
 #include "world.h"
 #include "sys/sys.h"
@@ -124,14 +135,29 @@ static void shade_obj(VM *vm, Obj **o) {
    (jit/masm.c, logs), and the order of the two tests is its. */
 void gc_shade_old(VM *vm, Obj *o, Value old) {
     if (!val_is_ptr(old) || heap_is_young(vm, o)) return;
-    if (vm->view.marking & MARKING_LOGS) {
-        if (vm->log_used == LOG_WORDS) {
-            if (vm->shared->gc_verify && vm->own) logs_kept(vm);
-            vm->log_used = 0;
+    if (vm->view.marking & MARKING_LOGS) gc_log(vm, old);
+    if (!worlds(vm) && cycle_marks(vm) && !heap_is_young(vm, val_ptr(old))) shade(vm, val_ptr(old));
+}
+/* a full log put by for the next stop, where a cycle marks */
+static void log_full(VM *vm) {
+    Worker *w = vm->own;
+    if (w && vm->shared->gc_verify) logs_kept(vm);
+    if (w && vm->gc.marking) {
+        if (w->nhanded + LOG_WORDS > w->handed_cap) {
+            size_t cap = w->handed_cap ? 2 * w->handed_cap : 4 * LOG_WORDS;
+            Value *to = realloc(w->handed, cap * sizeof *to);
+            if (!to) vm_no_memory(vm, NULL);
+            w->handed = to;
+            w->handed_cap = cap;
         }
-        vm->log[vm->log_used++] = old;
+        memcpy(w->handed + w->nhanded, vm->log, sizeof vm->log);
+        w->nhanded += LOG_WORDS;
     }
-    if (cycle_marks(vm) && !heap_is_young(vm, val_ptr(old))) shade(vm, val_ptr(old));
+    vm->log_used = 0;
+}
+void gc_log(VM *vm, Value v) {
+    if (vm->log_used == LOG_WORDS) log_full(vm);
+    vm->log[vm->log_used++] = v;
 }
 
 /* THE BARRIER's part for code (vm.h, gc_barrier_code), where the cycle
@@ -141,7 +167,9 @@ void gc_shade_old(VM *vm, Obj *o, Value old) {
    that made it was. */
 void gc_shade_code(VM *vm, Obj *o) {
     if (heap_is_young(vm, o) || !caf_runs(o)) return;
-    caf_code(vm, o, shade_value);
+    if (!worlds(vm)) { caf_code(vm, o, shade_value); return; }
+    const Value word = SHARED_READ(&obj_fields(o)[0]);
+    if (val_is_imm(word)) gc_log(vm, word);
 }
 
 /* Gray objects scanned until want bytes more are marked, or the work of
@@ -196,6 +224,26 @@ static size_t mark_some(VM *vm, size_t want, size_t most) {
     if (vm->prog.reruns && vm->shared->sched.used) return mark_some_as(vm, want, most, vm->gc.cycle_cafs, 1);
     return vm->gc.cycle_cafs ? mark_some_as(vm, want, most, 1, 0) : mark_some_as(vm, want, most, 0, 0);
 }
+
+/* what the workers have logged since the last stop that asked, marked: an
+   old object as if it had been reached, and the table of a function */
+static void heard(VM *vm, const Value *of, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        Value v = of[i];
+        if (val_is_ptr(v)) shade_value(vm, &v);
+        else if (vm->gc.cycle_cafs) caf_word(vm, v, shade_value);
+    }
+}
+static void logs_empty(VM *vm) { FOR_WORKERS(vm, k) k->log_used = k->own->nhanded = k->own->named.n = 0; }
+void cycle_hears(VM *vm) {
+    FOR_WORKERS(vm, k) {
+        heard(vm, k->own->handed, k->own->nhanded);
+        heard(vm, k->log, k->log_used);
+        for (size_t i = 0; i < k->own->named.n; i++) gc_fiber_named(vm, k->own->named.of[i]);
+    }
+    logs_empty(vm);
+    if (vm->shared->sched.used) (void)gc_fibers_scan(vm, shade_value, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
+}
 static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part; }
 
 /* the bytes the program has allocated since it began, the boxes among them */
@@ -210,12 +258,14 @@ static void cycle_begin(VM *vm) {
     vm->gc.cycle_work = USED_STOCK(vm);
     vm->gc.cycle_alloc = allocated_ever(vm);
     vm->gc.gray_part = NULL;
+    if (worlds(vm)) logs_empty(vm);
     for (Chunk *c = vm->gc.first; c; c = c->next) c->marked = 0;
     /* a program with suspensions: a global kept only where live code
        reaches it (caf.c), as it is and as it was now, the frames' tables
        taken now and their closures with the stack */
     gc_fibers_begin(vm);
     vm->gc.cycle_cafs = caf_cycle_begin(vm, shade_value);
+    if (worlds(vm)) vm_view(vm);   /* (which says so to compiled code: MARKING_CYCLE) */
     gc_stack_roots(vm, shade_value);
     caf_frames_forget(vm);
     if (vm->gc.cycle_cafs) caf_roots(vm, shade_value, shade_obj);
@@ -240,6 +290,7 @@ static void cycle_begin(VM *vm) {
    counted and the empty chunks given back (segfit.c); the large objects
    not marked freed */
 static void cycle_finish(VM *vm) {
+    if (vm->shared->gc_verify) snapshot_holds(vm);
     if (vm->gc.cycle_cafs) { caf_end(vm); vm->gc.cycle_cafs = 0; }   /* a global no live code reached let go */
     gc_fibers_sweep(vm, 0);   /* and a parked fiber nothing reached */
     for (Chunk *c = vm->gc.first; c; c = c->next) {
@@ -258,8 +309,10 @@ static void cycle_finish(VM *vm) {
     vm->gc.old_boxes = vm->gc.cycle_boxes;
     vm->gc.marking = 0;
     vm_view(vm);
-    vm->alloc.size = vm->alloc_room;   /* no slice point (slice_point) */
-    vm_alloc_limit(vm);
+    if (!worlds(vm)) {
+        vm->alloc.size = vm->alloc_room;   /* no slice point (slice_point) */
+        vm_alloc_limit(vm);
+    }
     vm->gc.cycles++;
     vm->shared->gc_count++;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
@@ -279,6 +332,7 @@ static size_t cycle_room(const VM *vm) {
    the slice (heap.c, alloc_young; cycle_slice); its room is still
    alloc_room bytes, and nothing young lies past alloc.used. */
 static void slice_point(VM *vm) {
+    if (worlds(vm)) return;   /* (a slice is marked in a stop) */
     size_t every = vm->gc.stress_cycles && vm->gc_stress ? CYCLE_STRESS_EVERY : vm->gc.slice_every;
     size_t room = vm->alloc_room - vm->alloc.used;
     vm->alloc.size = vm->gc.marking && gray_left(vm) && every < room ? vm->alloc.used + every : vm->alloc_room;
@@ -296,9 +350,9 @@ static void slice_point(VM *vm) {
    left of the heap's room. A pass of the log of its own, in the minor
    collection's vm_gc call, so that the two are one pause. */
 void cycle_step(VM *vm) {
-    if (vm->gc.old_kind != OLD_SEGFIT || !vm->gc.nursery || worlds(vm)) return;   /* (several workers have no cycle yet) */
-    pool_trim(vm, CYCLE_TRIM);
     int stress = vm->gc.stress_cycles && vm->gc_stress;
+    if (vm->gc.old_kind != OLD_SEGFIT || !vm->gc.nursery || (worlds(vm) && !stress)) return;
+    pool_trim(vm, CYCLE_TRIM);
     uint64_t now = allocated_ever(vm);
     size_t allocated = (size_t)(now - vm->gc.cycle_alloc), promoted = vm->gc_counts.promoted;
     vm->gc.cycle_alloc = now;
@@ -327,6 +381,7 @@ void cycle_step(VM *vm) {
         vm->gc.slices++;
     } else if (begins) {
         cycle_begin(vm);
+        if (vm->shared->gc_verify) snapshot_taken(vm);
         size_t left = vm->gc.cycle_work, room = cycle_room(vm);
         double survival = allocated ? (double)promoted / (double)allocated : 1.0;
         if (survival < 0.01) survival = 0.01;

@@ -16,6 +16,7 @@
      collectors_test full-helper     the same of a collection of the whole heap
      collectors_test full-stopper
      collectors_test segfit [...]    each of these in the segregated old space, --gc low-pause's
+     collectors_test cycle           what the logs of two workers hold is marked by a cycle
 
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
 #include "world.h"
@@ -68,6 +69,13 @@ static int came(int place) { return times(place, 1); }
    and gives them something as soon as it goes on. (Before that one it marks
    what the VM has of its own.) */
 static int at_any(int k) { return now.came[k][AT_COPIED] + now.came[k][AT_MARKS]; }
+/* The others have nothing, nor is there a gift for them: they wait for this
+   collector's next. Who is in the middle of one comes by a place before long,
+   and changed is signalled there. */
+static int hungry(VM *vm) {
+    const Together *t = &vm->shared->world->collectors->between;
+    return __atomic_load_n(&t->hungry, __ATOMIC_ACQUIRE) >= WORKERS - 1 && together_wants(t, &vm->collector->gift);
+}
 static void full_at(VM *vm, int me, int place) {
     int mine, begun;
     if (place != AT_COPIED && place != AT_MARKS) return;
@@ -81,7 +89,8 @@ static void full_at(VM *vm, int me, int place) {
         if (vm->collector->at == now.object && place == (now.number == FULL_OLD ? AT_MARKS : AT_COPIED)) { NOTE(now.found++); UNTIL(now.found >= 2); }
         break;
     case FULL_GIFT:
-        if (me == 0 && at_any(0) == 100) UNTIL(at_any(1) || at_any(2));
+        /* (what they were given before may have held nothing that had to be marked, and then they are to be given more) */
+        if (me == 0 && at_any(0) >= 100) UNTIL(at_any(1) || at_any(2) || hungry(vm));
         break;
     case FULL_HELPER:  /* the first of those let in that has anything has no memory */
         if (place != AT_COPIED) break;
@@ -108,9 +117,10 @@ void world_at(VM *vm, int place) {
     if (now.number == A_GIFT) {
         /* the only one that has anything waits until the others have nothing --
            twice they come by before they look for a gift, together.h -- and,
-           once it has given some of it, until another has copied */
+           once it has given some of it, until another has copied, or has
+           found nothing to copy in that */
         if (first && n == 1) UNTIL(times(AT_STEPS, 2) >= WORKERS - 1);
-        if (place == AT_COPIED && n == 100) UNTIL(came(AT_COPIED) >= 2);
+        if (place == AT_COPIED && n >= 100) UNTIL(came(AT_COPIED) >= 2 || hungry(vm));
     }
     if (n > 1) return;
     switch (now.number) {
@@ -352,6 +362,66 @@ static void cheaper(VM *vm) {
 }
 
 /* Every part of a large object has young objects of its own, so that each of the three copies. */
+/* A cycle of the low-pause collector, whose snapshot has 600 old objects that
+   the program reaches by two arrays alone. Before anything but the arrays has
+   its mark two workers write over every field of theirs, one of them more often
+   than its log has room for: the check of the snapshot (--gc-verify, check.c)
+   finds each of the 600 marked as the cycle ends. */
+enum { FIRST = 500, SECOND = 100 };
+static void forgets(VM *w, size_t array) {
+    Obj *o = val_ptr(vm_handle_get(w, array));
+    for (uint32_t i = 0; i < obj_len(o); i++) obj_set_field(w, o, i, mk_unit());
+}
+static size_t of_pairs(VM *vm, uint32_t n, int from) {   /* an array of n pairs, which hold the numbers from `from` on */
+    size_t h = vm_handle_new(vm, mk_ptr(vm_alloc_fields(vm, K_ARRAY, 0, n)));
+    for (uint32_t i = 0; i < n; i++) obj_fill_field(val_ptr(vm_handle_get(vm, h)), i, mk_unit());
+    for (uint32_t i = 0; i < n; i++) {
+        Value p = mk_ptr(pair(vm, mk_int(from + (int)i), mk_unit()));
+        obj_set_field(vm, val_ptr(vm_handle_get(vm, h)), i, p);
+    }
+    return h;
+}
+static void stresses(VM *vm, size_t every) {
+    FOR_WORKERS(vm, k) { k->gc_stress = every; vm_alloc_limit(k); }
+}
+static void a_cycle(VM *vm) {
+    size_t one = of_pairs(vm, FIRST, 0), two = of_pairs(vm, SECOND, 0);
+    collects(NOTHING);
+    vm->gc.stress_cycles = 1;
+    world_stopped(vm);
+    stresses(vm, 1);
+    collect_minor(vm);
+    if (!vm->gc.marking) fail("no cycle has begun");
+    forgets(vms[1], one);
+    forgets(vms[2], two);
+    uint64_t before = vm->gc.cycles;
+    for (int i = 0; i < 10000 && vm->gc.cycles == before; i++) collect_minor(vm);
+    if (vm->gc.cycles == before) fail("the cycle does not end");
+    stresses(vm, 0);
+    world_go(vm);
+    vm_handle_free(vm, one);
+    vm_handle_free(vm, two);
+}
+
+/* Old pairs with a free cell beside each, and as many young ones: what a
+   collection of the whole heap copies goes into none of those cells, for the
+   pairs beside them have no mark before they are found (gc/together.h,
+   forward_marked). */
+static void half_empty(VM *vm) {
+    enum { PAIRS = 1000 };
+    size_t h = of_pairs(vm, PAIRS, 0);
+    (void)collects_all(NOTHING);
+    for (uint32_t i = 1; i < PAIRS; i += 2) obj_set_field(vm, val_ptr(vm_handle_get(vm, h)), i, mk_unit());
+    (void)collects_all(NOTHING);
+    size_t young = of_pairs(vm, PAIRS / 2, PAIRS);
+    (void)collects_all(NOTHING);
+    for (uint32_t i = 0; i < PAIRS; i += 2)
+        if (!right_pair(vm, obj_field(val_ptr(vm_handle_get(vm, h)), i), (int)i)
+            || !right_pair(vm, obj_field(val_ptr(vm_handle_get(vm, young)), i / 2), (int)(PAIRS + i / 2))) { fail("a copy is where an old object was"); break; }
+    vm_handle_free(vm, young);
+    vm_handle_free(vm, h);
+}
+
 static int over(void);
 #define SAID "said.txt"              /* the file, where the test runs, that stands for the standard error */
 static void refused(VMHost *host, VM *vm, int status, int ended) {
@@ -406,13 +476,14 @@ int main(int argc, char **argv) {
     int segfit = argc > 1 && strcmp(argv[1], "segfit") == 0;
     argc -= segfit;
     argv += segfit;
+    int cycle = argc > 1 && strcmp(argv[1], "cycle") == 0;
     lock = sys_lock_new();
     changed = sys_cond_new();
     VM *vm = vm_new();
     if (!vm || !lock || !changed) return 2;
     vm_init(vm, (size_t)4 << 20);
     vm_grow_stack(vm, 64);
-    vm->gc.old_kind = segfit ? OLD_SEGFIT : OLD_IMMIX;
+    vm->gc.old_kind = segfit || cycle ? OLD_SEGFIT : OLD_IMMIX;
     const char *why = world_make(vm, WORKERS, NULL);
     if (why) { printf("FAIL %s\n", why); return 1; }
     heap_nursery(vm, (size_t)1 << 20);
@@ -424,7 +495,8 @@ int main(int argc, char **argv) {
     SysThread *t[WORKERS];
     for (int i = 0; i < WORKERS; i++) world_inside(vms[i]);
     for (int i = 1; i < WORKERS; i++) if (!(t[i] = sys_thread_start(polls, vms[i], (size_t)1 << 20))) { fail("no thread"); return over(); }
-    if (argc > 1) {
+    if (cycle) a_cycle(vm);
+    else if (argc > 1) {
         int whole = strncmp(argv[1], "full-", 5) == 0;
         no_room(vm, strcmp(argv[1] + (whole ? 5 : 0), "helper") == 0 ? whole ? FULL_HELPER : HELPER : whole ? FULL_STOPPER : STOPPER);
     } else {
@@ -435,6 +507,7 @@ int main(int argc, char **argv) {
         one_object_full(vm, FULL_YOUNG);
         if (!segfit) one_object_full(vm, FULL_MOVED);   /* (the segregated space moves nothing) */
         a_gift_full(vm);
+        half_empty(vm);
         if (!segfit) cheaper(vm);                       /* (nor is a full collection ever chosen there) */
     }
     NOTE(now.over = 1);

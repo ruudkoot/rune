@@ -15,7 +15,7 @@ struct
   fun fail (k, what) = say ("FAIL workers." ^ k ^ ": " ^ what ^ "\n")
 
   val programs =
-    ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
+    ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
      "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "swaps", "together", "arities"]
@@ -82,7 +82,8 @@ struct
   fun ways "workers" = [("plain", [], 2), ("small", small, 2), ("several", several, 2)]
     | ways "heap" = [("minor", ["--gc-verify", "--gc-stress", "5"], 2),
                      ("full", ["--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 2),
-                     ("low", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 1)]
+                     ("low", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "7", "--gc-stress-full"] @ small, 1),
+                     ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "5", "--gc-stress-cycles"], 1)]
     | ways "windows" = [("plain", [], 1), ("small", "--jit=off" :: several, 1)]
     (* compiled when the counters say so, all of it from the start, both tiers;
        code taken away all the while, and a region whose pages are never
@@ -97,7 +98,8 @@ struct
      collection at every fifth allocation for minutes, one with megabytes of
      live data (msort-list-fibers) at every hundredth *)
   fun suiteWays' "heap" = [("minor", ["--gc-verify", "--gc-stress", "997"], 2), ("full", ["--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 2),
-                           ("low", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "997"], 1)]
+                           ("low", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "9973", "--gc-stress-full"], 1),
+                           ("cycles", ["--gc", "low-pause", "--gc-verify", "--gc-stress", "997", "--gc-stress-cycles"], 1)]
     | suiteWays' tier = ways tier
   val suiteWays = onEngine suiteWays'
   (* written.sml, called.sml, locked.sml and aside.sml say themselves what a
@@ -672,7 +674,7 @@ struct
     in
       [one ("stop", "stop_test", []),
        Test.describe "collectors"
-         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("no-memory-helper", "collectors_test", ["helper"]),
+         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("no-memory-helper", "collectors_test", ["helper"]),
           one ("no-memory-stopper", "collectors_test", ["stopper"]), one ("no-memory-full-helper", "collectors_test", ["full-helper"]),
           one ("no-memory-full-stopper", "collectors_test", ["full-stopper"]), one ("no-memory-segregated", "collectors_test", ["segfit", "full-helper"])]]
     end

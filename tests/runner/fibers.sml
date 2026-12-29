@@ -70,7 +70,7 @@ struct
   open Sh
 
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
-  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
+  val programs = ["basic", "channel", "stacks", "slips", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "cutwaits", "errnos", "shows"] @ ordered
   val everywhere = ["sleeps", "asks", "lookups", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
   (* An interrupt of these ends a call of a helper's by a signal, which qemu does

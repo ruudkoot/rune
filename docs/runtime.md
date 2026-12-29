@@ -393,11 +393,13 @@ where that leaves too little room; `Runtime.collect ()` ends a cycle and
 then makes a full collection. Slices fall where the bytes allocated put
 them, so the same run makes the same slices.
 
-A program of several workers has no such cycle yet: under `--gc low-pause`
-its full collections, like its minor ones, are made by the workers together
-while the program stands still ([Workers](#workers)), and its nursery is as
-large as under the other collector. What is left of the choice there is an
-old space whose objects never move, and no shorter pause.
+A program of several workers has that cycle only where a test asks for it,
+with `--gc-stress-cycles` ([A cycle among several](#a-cycle-among-several)).
+Otherwise its full collections under `--gc low-pause`, like its minor ones,
+are made by the workers together while the program stands still
+([Workers](#workers)), and its nursery is as large as under the other
+collector. What is left of the choice there is an old space whose objects
+never move, and no shorter pause.
 
 Each chunk of the old space has a bit for every 8 bytes
 (`mark.c`), set
@@ -690,7 +692,7 @@ what `Runtime.stats` says is live.
   time that a worker goes into C ([In C](#in-c)); with `--gc-stress-cycles` too, under
   the low-pause collector, every such collection begins a cycle where none
   marks, and every slice marks a few hundred bytes, a slice coming every 64
-  bytes allocated, so that `make test-gc` and `make test-stress` run every
+  bytes allocated, or with several workers in every such collection, so that `make test-gc` and `make test-stress` run every
   store of the suites while a cycle marks; with `--gc-stress-full`, every
   such collection is a full one. Each leaves an error of its own in C's `errno`, as
   what a collection asks of the system may: an allocation puts back what was there,
@@ -1613,6 +1615,42 @@ a lock of its own (`World.tables`), which nobody holds while it marks.
 One worker does the rest: it chooses the blocks that are to be empty and clears
 the marks before, and afterwards it sweeps the lines and the large objects, and
 lets go of the fibers that nothing names.
+
+### A cycle among several
+
+A cycle of `--gc low-pause` has to know what stores take out of old objects
+while it marks. Every worker writes just that into a log of its own (`VM.log`,
+256 words), whether a cycle marks or not, so that compiled code has one form
+of the store. The marking itself is done inside stops, after a minor
+collection, by the worker that stopped the world, with the loop that a program
+of one worker has (`runtime/gc/cycle.c`). Outside a stop nobody marks
+anything, and what a worker does there for the cycle is to write down:
+
+* **What it stores over.** Before a minor collection copies, all logs are read,
+  and what they name of the old space is marked as if it had been reached; what
+  they name of the nursery is newer than the snapshot. A log that is full before
+  the next stop is put by in the worker's own memory (`Worker.handed`); without
+  a cycle it begins again.
+* **The stack of a fiber that it is to run** and that the cycle has not taken:
+  every slot goes into the log, as if the worker had stored over all of them, and
+  where the globals are kept by the CAF tables the number of each frame's
+  function, whose table is then taken whole. A fiber that is made ready is named
+  to the next stop besides (`Worker.named`), which takes the stack if the fiber
+  has not run by then. A cycle that ended before would find it neither parked
+  nor marked.
+* **The code of a suspension that goes**, where the globals are kept by the CAF
+  tables: the number of its function, which no pointer can be taken for. Such a
+  store compiled code leaves to C while a cycle marks, as with one worker.
+
+What several collectors promote while a cycle marks gets the cycle's mark as it
+is copied, each block's by the one collector that fills it. With `--gc-verify`
+all that the marked objects reach as the cycle begins is written down, and each
+of these must have its mark as it ends; not in a program with suspensions, where
+a collection need not follow a pointer that it takes a shortcut past.
+
+One worker that marks in a stop keeps the others waiting longer than a full
+collection that all of them make. So a cycle begins only under
+`--gc-stress-cycles`, until there is a marker beside the program.
 
 ### In C
 

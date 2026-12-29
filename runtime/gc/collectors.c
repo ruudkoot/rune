@@ -82,6 +82,7 @@ Hole *hole_next(VM *vm, Collector *c, size_t size) {
 static void cells_counted(Collector *c, Cells *of) {
     if (!of->bytes) return;
     __atomic_fetch_add(&chunk_of(of->block)->used, of->bytes, __ATOMIC_RELAXED);
+    if (c->black) __atomic_fetch_add(&chunk_of(of->block)->marked, of->bytes, __ATOMIC_RELAXED);
     c->closed += of->bytes;
     of->bytes = 0;
 }
@@ -174,6 +175,7 @@ void collectors_invite(VM *vm, Collector *c, void (*helps)(VM *, int)) {
         o->nqueue = o->oldest = 0;
         o->closed = o->old_boxes = o->copied = o->evacuated = 0;
         o->los_min = c->los_min;
+        o->black = c->black;
         memset(&o->counts, 0, sizeof o->counts);
     }
     c->alone = 0;
@@ -248,6 +250,7 @@ int collectors_begin(VM *vm, int kind, size_t likely) {
     c->closed = c->old_boxes = c->copied = c->evacuated = 0;
     memset(&c->counts, 0, sizeof c->counts);
     c->los_min = vm->gc.los_min;
+    c->black = vm->gc.marking != 0;
     c->alone = 1;
     all->kind = kind;
     all->collection++;
@@ -270,7 +273,10 @@ void collectors_end(VM *vm, int most) {
         hole_counted(o, &o->over);
         if (o->cells) cells_end(vm, o, i == 0 || all->kind == SAID_FULL);
         g->closed += o->closed;
-        if (all->kind == SAID_MINOR) g->old_boxes += o->old_boxes;
+        if (all->kind == SAID_MINOR) {
+            g->old_boxes += o->old_boxes;
+            if (g->marking) g->cycle_boxes += o->old_boxes;
+        }
         else {
             g->to_boxes += o->old_boxes;
             g->to_used += o->copied;

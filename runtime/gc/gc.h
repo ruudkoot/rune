@@ -292,6 +292,7 @@ static inline int gc_select(Obj *o, Value *to) {
    suspension that names one (value.h, thunk_owned), its evaluator or the
    last that waits: the fiber's stack is to be taken (fibers.c; with the
    rest of its functions, below) */
+void gc_fiber_named(VM *vm, Fiber *f);
 void gc_fiber_reached(VM *vm, const Obj *o);
 void gc_fiber_by(VM *vm, uint16_t contag, Value name);   /* the same by its contag and its field 0 */
 static inline int gc_names_fiber(const Obj *o) {
@@ -545,6 +546,12 @@ static inline void cycle_black(VM *vm, Obj *o, size_t size) {
     c->marked += size;
     if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.cycle_boxes += size;
 }
+/* the same of a copy that one of several collectors placed in a block of its own, which counts it with the others there (collectors.h) */
+static inline void cycle_blackens(Chunk *c, size_t off) {
+    chunk_cmarks(c)[off >> 9] |= (uint64_t)1 << (off >> 3 & 63);
+    chunk_sfblocks(c)[off >> SF_BLOCK_SHIFT].marked++;
+}
+void cycle_hears(VM *vm);        /* before a minor collection copies: what the workers' logs hold, marked where a cycle marks */
 void cycle_step(VM *vm);         /* after a minor collection: a cycle begun or ended, its pace made again */
 void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before the nursery's (heap.c) */
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
@@ -586,6 +593,8 @@ static inline Obj *segfit_place_fast(VM *vm, size_t size) {
 
 /* check.c: --gc-verify */
 void heap_verify(VM *vm, const char *when);
+void snapshot_taken(VM *vm);     /* a cycle has begun: what it is to mark at least, for --gc-verify; and whether it has, as it ends (check.c) */
+void snapshot_holds(VM *vm);
 void logs_kept(VM *vm);          /* a worker's log that is full, for heap_verify, before it begins again (cycle.c, gc_shade_old) */
 void logs_release(VM *vm);       /* what heap_verify saw as the last one ended, let go */
 
@@ -633,6 +642,7 @@ void caf_end_of(VM *vm, GcRun *run);
 void caf_func(VM *vm, int64_t f, void (*visit)(VM *, Value *));
 void caf_roots(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *));
+void caf_word(VM *vm, Value word, void (*visit)(VM *, Value *));   /* the same of the object's first word, which a worker has logged */
 void caf_end(VM *vm);
 int caf_cycle_begin(VM *vm, void (*shade)(VM *, Value *));
 void caf_note(VM *vm, uint32_t g);

@@ -204,6 +204,7 @@ static void ready_among(VM *vm, Fiber *f) {
     const Worker *own = vm->own;
     Sched *q = own->world->queues;
     if (own->retired) return;   /* (the program has ended, and it runs no more) */
+    if (vm->gc.marking && f->epoch != vm->shared->sched.epoch) gc_fiber_shade(vm, f);   /* (should it not run before the cycle that marks ends, which then finds it neither parked nor marked) */
     if (f->bound) ready_bound(vm, f);
     else if (own->lone) sched_inject(q, -1, &f->task);
     else if (own->hearing) sched_behind(q, own->number, &f->task); else sched_ready(q, own->number, &f->task);
@@ -306,6 +307,7 @@ static void fiber_on(VM *vm, Fiber *f) {
 #endif
     fiber_slice(vm);
     if (!vm->own) vm->shared->sched.polled = 0;
+    else if (vm->gc.marking && f->epoch != vm->shared->sched.epoch) gc_fiber_logged(vm, f);   /* (its stack as it was when the cycle began: gc/cycle.c) */
     if (vm_asked(vm) | fiber_pending(f)) polls_anew(vm);
     FIBER_COUNT(vm, switches, 1);
     EVENT(vm, EV_RUNS, f->serial, 0);

@@ -751,6 +751,10 @@ typedef struct View {
 } View;
 /* A cycle of the low-pause collector marks, and takes what a store
    overwrites; and several workers have the heap: each keeps that in a log of its own (VM.log). */
+/* Of several workers MARKING_LOGS always, and while a cycle marks MARKING_CYCLE
+   beside it only where the cycle keeps its globals by the CAF tables: compiled
+   code leaves a suspension to C then, whose function goes into the log too
+   (gc_shade_code) */
 enum { MARKING_CYCLE = 1, MARKING_LOGS = 2 };
 /* what a suspension lets go is taken so (View.marking); and the program has suspensions and has spawned a fiber, or has
    several workers, from when on each under evaluation says whose it is (runtime/fiber.c);
@@ -1032,8 +1036,9 @@ typedef struct VM {
     uint32_t enters;         /* the function that vm_enter_slow found for an ENTER without a claim (ENTER_RUNS, of several workers) */
 
     /* ---- the log of a worker among several (gc/cycle.c, gc_shade_old): the pointers that its stores took out of
-       objects outside the nursery, the first log_used of log; full at LOG_WORDS. What a cycle that marks beside the program will
-       read (the roadmap's M18, D38); no one does yet, and a full one begins again */
+       objects outside the nursery, the first log_used of log; full at LOG_WORDS. A cycle that marks reads it in the next stop,
+       and a full one is put by for that (Worker.handed); where none does it begins again. An immediate in it is the number of a
+       function whose code runs from there on (gc_shade_code) */
     uint64_t log_used;
 #define LOG_WORDS 256
     Value log[LOG_WORDS];
@@ -1217,6 +1222,7 @@ typedef struct VMShared {
                                 else the number, read or --processors' */
     int checked;             /* --checked: DECON tests its tag (decision D14), for the test suites */
     int gc_verify;           /* --gc-verify: the heap checked before and after every collection (runtime/gc/check.c) */
+    struct Snapshot *snapshot;    /* --gc-verify: what the cycle that marks is to mark at least (gc/check.c) */
     struct LogsSeen *logs_seen;   /* and, of several workers, what the old objects held as the last one ended */
     int trace;
     int stats;
@@ -1373,6 +1379,8 @@ static inline size_t heap_boxes(const VM *vm) {
 void gc_write(Obj *o, Value *f);
 void gc_shade_old(VM *vm, Obj *o, Value old);
 void gc_shade_code(VM *vm, Obj *o);
+void gc_log(VM *vm, Value v);
+void gc_fiber_logged(VM *vm, Fiber *f);
 static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
 #ifdef RUNE_BARRIER_CARDS
     rune_cards[((uintptr_t)f >> CARD_SHIFT) & (CARD_COUNT - 1)] = 1;
@@ -1394,7 +1402,7 @@ static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
    them; else the cycle's end makes unit a global the code goes on to read
    (D19's B under --gc low-pause). Every engine's BLACKHOLE and UPDATE come
    here while a cycle marks (the JIT's through SLOW_THUNK). */
-static inline int cycle_marks(const VM *vm) { return vm->view.marking & MARKING_CYCLE; }
+static inline int cycle_marks(const VM *vm) { return vm->view.marking && vm->gc.marking; }
 static inline void gc_barrier_code(VM *vm, Obj *o) {
     if (vm->view.marking && vm->gc.cycle_cafs) gc_shade_code(vm, o);
 }

@@ -101,6 +101,7 @@ struct Collector {
     Cells *cells;            /* in the segregated space, a block of each class (SF_CLASSES of them); NULL in the other */
     uint64_t classes;        /* those of which it has one, by a bit each */
     size_t los_min;
+    int black;               /* a cycle marks, and what is copied has its mark too (cycle.c) */
     int alone;               /* no other has been let in: nobody else copies, or has anything to give */
     int number;              /* 0: who stopped the world */
     size_t invite_at;        /* alone, and so many bytes done: the others are asked for */
@@ -279,6 +280,9 @@ static inline Obj *copied(VM *vm, Collector *c, Obj *o, uint64_t was, int why) {
     Chunk *k = chunk_of(p);
     size_t off = (size_t)(p - (char *)k);
     uint64_t *word = &chunk_bits(k)[off >> 9], bit = (uint64_t)1 << (off >> 3 & 63);
+#ifdef RUNE_PLACES
+    if (why != COPY_MINOR && begins_read(word) >= bit) vm_fatal(vm, "a copy is placed before what has its mark: the block was not free (forward_marked)");
+#endif
     *n = why == COPY_OLD ? h : header_kept(vm, h, size);
     fields_copied(n, o, size);
     AT_OBJECT(vm, c, AT_COPIED, o);
@@ -288,7 +292,10 @@ static inline Obj *copied(VM *vm, Collector *c, Obj *o, uint64_t was, int why) {
         c->lost++;
         return forward_to(was);
     }
-    if (cell) cell->bytes += size; else ix_lines_mark(k, off, size);
+    if (cell) {
+        cell->bytes += size;
+        if (c->black) cycle_blackens(k, off);
+    } else ix_lines_mark(k, off, size);
     if (why == COPY_MINOR && !c->alone) begins_mark(word, bit);   /* (by which who scans a card of the block finds it from here on) */
     counted(c, &h, size, why);
     if (obj_has_fields(&h)) queued(vm, c, n);

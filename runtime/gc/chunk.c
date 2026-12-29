@@ -284,7 +284,7 @@ void alloc_emptied(VM *vm) {
 void heap_view(const VM *vm, View *view) {
     view->young_from = vm->gc.nursery ? chunk_payload(vm->gc.nursery) : NULL;
     view->young_size = vm->gc.nursery ? vm->gc.nursery_size : 0;
-    view->marking = (vm->gc.marking ? MARKING_CYCLE : 0) | (among(vm) ? MARKING_LOGS : 0);
+    view->marking = (vm->gc.marking && (!worlds(vm) || vm->gc.cycle_cafs) ? MARKING_CYCLE : 0) | (among(vm) ? MARKING_LOGS : 0);
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {

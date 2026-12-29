@@ -444,6 +444,66 @@ static const char *logs_hold(VM *vm, const void **at) {
     s->nvalues = from;
     return NULL;
 }
+/* ---- The snapshot of the low-pause collector's cycle (cycle.c): what the
+   objects that its begin has marked lead to, through fields alone, each of
+   which has to have the cycle's mark as it ends, whatever the program has
+   written over since. Not of a program with suspensions, whose collections
+   pass over some of them (gc.h, the shortcuts), nor what a fiber's stack
+   leads to that was no root. ---- */
+struct Snapshot { Obj **of; size_t n, cap; uint8_t *there; };
+static int cycle_marked(const Obj *o) {
+    Chunk *k = chunk_of(o);
+    if (k->kind == CHUNK_LOS) return *los_marks(o) != 0;
+    size_t off = (size_t)((const char *)o - (char *)k);
+    return (int)(chunk_cmarks(k)[off >> 9] >> (off >> 3 & 63) & 1);
+}
+static void snapshot_of(VM *vm, struct Snapshot *s, Obj *o) {
+    uint64_t at = heap_offset_of(vm, o);
+    if (bit(s->there, at)) return;
+    set_bit(s->there, at);
+    if (s->n == s->cap) {
+        size_t cap = s->cap ? 2 * s->cap : 1024;
+        Obj **to = realloc(s->of, cap * sizeof *to);
+        if (!to) vm_no_memory(vm, NULL);
+        s->of = to;
+        s->cap = cap;
+    }
+    s->of[s->n++] = o;
+}
+void snapshot_taken(VM *vm) {
+    if (vm->prog.suspends) return;
+    struct Snapshot *s = vm->shared->snapshot;
+    if (!s && !(s = vm->shared->snapshot = calloc(1, sizeof *s))) vm_no_memory(vm, NULL);
+    s->n = 0;
+    heap_number(vm);
+    uint64_t total = 0;
+    for (Chunk *k = heap_first(vm); k; k = k->next) total += chunk_used(vm, k);
+    for (Obj *o = los_first(vm); o; o = los_next(vm, o)) total += obj_size_huge(o);
+    if (!(s->there = calloc((size_t)(total / 64 + 1), 1))) vm_no_memory(vm, NULL);
+    for (Chunk *k = heap_first(vm); k; k = k->next)
+        for (size_t a = chunk_object(vm, k, 0); a != CHUNK_END; ) {
+            Obj *o = (Obj *)(chunk_payload(k) + a);
+            if (cycle_marked(o)) snapshot_of(vm, s, o);
+            a = chunk_object(vm, k, a + obj_size_huge(o));
+        }
+    for (Obj *o = los_first(vm); o; o = los_next(vm, o)) if (cycle_marked(o)) snapshot_of(vm, s, o);
+    for (size_t i = 0; i < s->n; i++) {
+        Obj *o = s->of[i];
+        uint64_t n = obj_has_fields(o) ? obj_scanned_fields_huge(o) : 0;
+        for (uint64_t k = 0; k < n; k++) if (val_is_ptr(obj_field(o, k))) snapshot_of(vm, s, val_ptr(obj_field(o, k)));
+    }
+    free(s->there);
+    s->there = NULL;
+}
+void snapshot_holds(VM *vm) {
+    struct Snapshot *s = vm->shared->snapshot;
+    for (size_t i = 0; s && i < s->n; i++)
+        if (!cycle_marked(s->of[i])) {
+            fprintf(stderr, "runevm: --gc-verify: end of cycle %llu: an object that its begin reached is not marked (%p)\n", (unsigned long long)vm->gc.cycles + 1, (void *)s->of[i]);
+            vm_stop(vm, 2);
+        }
+    if (s) s->n = 0;
+}
 void logs_release(VM *vm) {
     struct LogsSeen *s = vm->shared->logs_seen;
     if (!s) return;

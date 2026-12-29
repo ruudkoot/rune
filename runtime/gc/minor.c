@@ -277,6 +277,7 @@ void minor_pass(VM *vm) {
     PassMark m;
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
+    if (worlds(vm) && vm->gc.marking) { cycle_hears(vm); memset(&vm->gc_counts, 0, sizeof vm->gc_counts); }
     minor_into(vm);
     int64_t pause = sys_clock_ns() - m.t0;
     vm->gc_ns += pause;

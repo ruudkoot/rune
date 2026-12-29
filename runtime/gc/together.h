@@ -64,7 +64,12 @@ static inline uint64_t begins_read(const uint64_t *word) { return __atomic_load_
    made in one has it before anybody can be told of the copy: who comes to it
    by a field that another has changed would mark it otherwise, and scan it a
    second time. If another's copy came first nothing begins there after all,
-   and nobody was told that it does. Otherwise as forward_swap */
+   and nobody was told that it does. Otherwise as forward_swap.
+   Both stores of the word are plain, beside others that set their marks by an
+   atomic or, since none of those is in this word: a copy made in a collection
+   of the whole heap goes into a block that was free when it began
+   (immix_full_begin, segfit_full_begin), where nobody comes to an old object.
+   In a block that has any, a mark set in between would be lost */
 static inline int forward_marked(ForwardHeader *header, uint64_t *was, void *to, uint64_t *word, uint64_t bit) {
     begins_mark(word, bit);
     if (forward_swap(header, was, to)) return 1;
