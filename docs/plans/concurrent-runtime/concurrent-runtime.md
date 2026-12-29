@@ -16508,10 +16508,13 @@ workers as `--workers` names. The default stays one until gate G2.
   own; all five are mended and pass on the tip, whose 525 tests of what was touched since pass. AddressSanitizer
   3,014, collections at nearly every allocation 4,537, the heap's checker 7,257, the JIT's 2,849 and ThreadSanitizer
   1,500 passed on a tree that has all of this part's C (M17's), and Windows 3,982 with three failures, all known and
-  mended. The full check on `03efb9818a`: 14,487 passed, 16 skipped, none failed. On 32-bit and big-endian machines,
-  and with sixteen workers, the suites are still running as this is written.
+  mended. On 32-bit and big-endian machines 6,159 passed of 6,159. The 96 programs of the suite are right with sixteen
+  workers and with one, run by hand on Linux, since the tests of the tree have 2, 4 and 8 there and 2 and 4 on Windows.
+  The full check on `03efb9818a`: 14,487 passed, 16 skipped, none failed.
 - *Left:* an idle worker runs no expired timer of a busy one, and on aarch64 there is one worker, both as planned
-  (M19, M20).
+  (M19, M20). A mutex that is given back in a function that C has called back stays held where the lock inside it
+  cannot be had in those 200 ms. A signal of the program's own that ends a wait together with SIGURG is taken for it,
+  and the wait goes on `[inferred]`.
 
 *Faults of milestones that had landed, found by M15, M17 and their tests, and mended with this part:*
 - M10: a program that had fibers before it linked its first unit with suspensions gave `Loop` to a fiber that had only
