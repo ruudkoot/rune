@@ -20317,6 +20317,15 @@ lost: every register was a root from then on, so that a list of 100,000 that a d
 result was wrong. `--heap-stack` and `--checked` were lost in the same way. **Mended** (b2e8aff901), with
 `tests/register/restored-roots.sml` in the four modes of the JIT. The two options have no test.
 
+**`restore-monitor`: the first spawn after `Runtime.restore` starts the monitor while another worker asks for it**
+(found 2026-12-29 by M15 with ThreadSanitizer; ours, on this branch since `f833e1e2ba`, and not master's). The place
+that says which monitor there is was written and read plainly. At a program's first spawn nobody can be there: a
+worker's thread begins with the scheduler's lock, which who spawns gives back once the monitor is told `[read]`, and
+none of 72 runs of such a program had a race `[run]`. After a restore the threads are there already. It was seen in 2
+of 50 runs of `tests/fibers/worlds.sml` before the change of D18, in 49 and 50 of 50 after it, and in none of 100 once
+mended `[run]`. On x86-64 nothing came of it; on AArch64 a worker might have read the monitor before it was whole
+`[inferred]`. **Mended** in a commit of its own: it is told once it is whole, and read once; mutant `monitor-told`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and

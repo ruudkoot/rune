@@ -983,7 +983,8 @@ static void lone_wakes(VM *vm, int awake) {
     if (vm->own->awake == awake) return;
     vm->own->awake = awake;
     __atomic_fetch_add(&vm->own->world->awake, awake ? 1 : -1, __ATOMIC_SEQ_CST);
-    if (awake && s->monitor) fiber_monitor_looks(s->monitor);
+    Monitor *m = fiber_monitor(s);
+    if (awake && m) fiber_monitor_looks(m);
 #else
     (void)vm; (void)awake;
 #endif
@@ -1048,7 +1049,8 @@ static Fiber *next_among(VM *vm) {
         }
         bound = 0;
         if (!t) t = sched_next(q, own->number, TIME_NEVER);   /* (NULL too where one that is bound was made ready: sched_tell) */
-        if (s->monitor) fiber_monitor_looks(s->monitor);
+        Monitor *m = fiber_monitor(s);
+        if (m) fiber_monitor_looks(m);
         if (t) return fiber_of(t);
         world_nobody(vm);
         hear(vm);
@@ -1070,11 +1072,12 @@ static Fiber *idle(VM *vm) {
         if ((f = next_ready(s))) return f;
         if (nothing_comes(vm)) deadlock(vm);
         if (!vm->io) { (void)fiber_io(vm); continue; }   /* (one that came before found nothing to wake) */
-        if (s->monitor) fiber_monitor_asleep(s->monitor);
+        Monitor *m = fiber_monitor(s);
+        if (m) fiber_monitor_asleep(m);
         EVENT(vm, EV_SLEEPS, 0, 0);
         (void)io_wait(vm->io, TIME_NEVER);
         EVENT(vm, EV_WAKES, 0, 0);
-        if (s->monitor) fiber_monitor_awake(s->monitor);
+        if (m) fiber_monitor_awake(m);
         hear(vm);
     }
 }
