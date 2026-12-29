@@ -48,7 +48,7 @@ enum { VMR = R_VM, BASEI = R_BASEI, BASER = R_BASER, COUNTR = R_COUNT };
 
 /* A slow path, emitted after the function's code: where it begins, where
    it goes back to, and what it is. */
-enum SlowKind { SLOW_FATAL, SLOW_ALLOC, SLOW_GROW, SLOW_PRIM, SLOW_GROW_RAX, SLOW_TAKEN, SLOW_DEOPT, SLOW_BOXREAL, SLOW_BOXNUM, SLOW_SETENV, SLOW_INTERRUPT, SLOW_THUNK, SLOW_OWNED, SLOW_ENTER, SLOW_APPLY, SLOW_SELECT, SLOW_SLICE, SLOW_CLAIM };
+enum SlowKind { SLOW_FATAL, SLOW_ALLOC, SLOW_GROW, SLOW_PRIM, SLOW_GROW_RAX, SLOW_TAKEN, SLOW_DEOPT, SLOW_BOXREAL, SLOW_BOXNUM, SLOW_SETENV, SLOW_INTERRUPT, SLOW_THUNK, SLOW_OWNED, SLOW_ENTER, SLOW_APPLY, SLOW_SELECT, SLOW_SLICE, SLOW_CLAIM, SLOW_OLD };
 /* the words of a frame's header below its registers (vm.h, isa_frame_header) */
 #define MS_HEADER 3
 typedef struct Slow {
@@ -424,6 +424,8 @@ void ms_set_element(Masm *m, int obj, int index, int32_t s);        /* the same 
    immediate whatever it holds (no barrier); index left holding the
    element's address; R_S2, R_S3 and R_S6 clobbered */
 void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm);
+/* the register that has R(s)'s word, for that: its home, or r, which it is loaded into; and into *imm, whether it is an immediate whatever it is */
+int ms_word_in(Masm *m, int32_t s, int r, int *imm);
 void ms_set_element_reg(Masm *m, int obj, int index, int r, int imm);
 /* A field that fibers share (value.h, obj_exchange_field and the others;
    the concurrent-runtime roadmap's D46 to D49): field 0 at `at`, the
@@ -500,15 +502,20 @@ void ms_need_plain_thunks(Masm *m, AsmLabel *slow);                  /* to slow 
 void ms_own_thunk(Masm *m, int obj, int r, int r2);                  /* the suspension in obj under evaluation by the running fiber (thunk_owned); r and r2 clobbered */
 void ms_if_waited(Masm *m, int obj, int r, AsmLabel *to);            /* to `to` where fibers wait for the suspension in obj (THUNK_WAITS), or its first field is a value's that looks so; r clobbered */
 /* Of several workers (runtime/fiber.c, Suspensions among several workers; value.h).
-   The claim: the suspension in obj, found free, held, where suspensions have
-   owners; else to `unclaimed`, with the contag that it has in R_S0. r is clobbered. */
+   The claim: the suspension in obj, found free, held; else to `unclaimed`, with
+   the contag that it has in R_S0. r is clobbered. */
 void ms_claim(Masm *m, int obj, int r, AsmLabel *unclaimed);
 /* a selector's, whose contag the claim left in R_S0: to `claimed`, or on where it is another's, or was no selector */
 void ms_claim_selector(Masm *m, int obj, int r, AsmLabel *claimed);
-/* to slow where the suspension in obj is not in the nursery, so that what it captured is to be logged (ms_need_unmarked); r clobbered */
-void ms_need_young(Masm *m, int obj, int r, AsmLabel *slow);
-/* it goes under evaluation by the running fiber: the name first, then the state, held no more; r and r2 clobbered */
-void ms_own_claimed(Masm *m, int obj, int r, int r2);
+/* to slow where the suspension in obj is not of the nursery, or BLACKHOLE and UPDATE are more than what is in line (View.young_thunks); r clobbered */
+void ms_need_young_thunk(Masm *m, int obj, int r, AsmLabel *slow);
+/* the second question alone, for a suspension that is not of the nursery: to slow where they are more than that */
+void ms_need_owned_thunks(Masm *m, AsmLabel *slow);
+/* what the suspension in obj captured, which is not of the nursery and is about to go under evaluation, in the worker's log; to slow,
+   with nothing logged, where that has not the room. R_S1, R_S2, R_S3 and R_S6 are clobbered. */
+void ms_log_captures(Masm *m, int obj, AsmLabel *slow);
+/* it goes under evaluation by the running fiber: the name first, then the state, held no more; r clobbered */
+void ms_own_claimed(Masm *m, int obj, int r);
 /* it is no more under evaluation, and nobody waits; else to `waited`, for obj_settles to say so again */
 void ms_settles(Masm *m, int obj, AsmLabel *waited);
 void ms_set_selector(Masm *m, int obj, int r);                       /* the unevaluated suspension in obj a selector: its contag := the byte in r, THUNK_SELECTOR + i (thunk_selector) */

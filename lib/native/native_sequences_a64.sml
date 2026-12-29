@@ -28,13 +28,13 @@ struct
      N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -62,13 +62,13 @@ struct
      N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -91,7 +91,7 @@ struct
     (N.leax (a, ix, b, ix, 8, 0);
      N.st64 (a, ix, 8, r))
   fun needUnmarked (a, slow) =
-    (N.cmp32MI (a, N.vm, 220, 0);
+    (N.cmp32MI (a, N.vm, 236, 0);
      N.jcc (a, N.NotEqual, slow))
   fun elementAddress (a, r, b, ix) =
     (N.leax (a, r, b, ix, 8, 0))
@@ -102,13 +102,13 @@ struct
     (N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -137,13 +137,13 @@ struct
     (N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 168);
+     N.ld64 (a, u, N.vm, 176);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 176);
+     N.cmpRM (a, s, N.vm, 184);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 176);
+     N.cmpRM (a, t, N.vm, 184);
      N.jcc (a, N.Below, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);

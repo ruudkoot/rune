@@ -1362,6 +1362,45 @@ struct
                          ("opt", ["--jit-calls=1", "--jit-work=1", "--jit-stress=5", "--gc-verify", "--nursery", "65536"])]
     end
 
+  (* several workers' suspensions are done with in compiled code, and that from
+     the program's first instruction, though it spawns nothing (runtime/runtime.c,
+     view_make): captured.sml, whose suspensions captured a list and are
+     of the old space when they are forced, with a nursery as small as this, takes none under evaluation in C and
+     updates none there, by what --jit-stats says, but where the log has no room
+     for what one captured, which is so once in 256 pointers. A program for which
+     C did it all would print the same. *)
+  fun jitSuspensions () =
+    let
+      val program = "tests/thunks/captured"
+      val dir = jitDir () ^ "/@suspensions"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL jit.@suspensions: " ^ why ^ "\n")
+      (* the numbers of the line `N times code took a suspension under evaluation or updated it, C of them in C` *)
+      fun counts l =
+        if String.isPrefix "runevm: jit: " l andalso String.isSubstring " times code took a suspension " l
+        then SOME (List.mapPartial Int.fromString (String.tokens Char.isSpace l))
+        else NONE
+      fun way (name, options) =
+        (ignore (exec {cmd = [jitVm (), "--jit-stats", "--workers=2"] @ options @ ["prog.rbc", "200", "3"], dir = SOME dir, stdin = "",
+                       stdout = f ("stdout." ^ name), stderr = f ("stderr." ^ name), timeout = 600});
+         if read (f ("stdout." ^ name)) <> "captured 310500\n" then
+           fail (name ^ ": prints " ^ firstLine (f ("stdout." ^ name)) ^ ": " ^ firstLine (f ("stderr." ^ name)))
+         else
+           case List.mapPartial counts (lines (read (f ("stderr." ^ name)))) of
+             [[all, inC]] =>
+               if all <> 1200 then fail (name ^ ": code took or updated suspensions " ^ Int.toString all ^ " times, not twice for each of 600")
+               else if inC > 12 then fail (name ^ ": " ^ Int.toString inC ^ " of " ^ Int.toString all ^ " times in C")
+               else ()
+           | _ => fail (name ^ ": --jit-stats says nothing of suspensions"))
+    in
+      if exec {cmd = ["bin/rune", "--allow-prim", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "",
+               stderr = f "cerr", timeout = 0} <> 0
+      then fail (program ^ ".sml does not compile: " ^ firstNonEmpty (f "cerr"))
+      else List.app (fn (name, tier) => way (name, ["--jit=all", tier, "--heap-size", "65536", "--nursery", "16384"]))
+                    [("tier1", "--jit-tier=1"), ("tier2", "--jit-tier=2")]
+    end
+
   (* the memory of the code (README.md, The region): code-memory.sml, which
      forks and goes on compiling on both sides of the fork, prints the same
      however that memory is made, and --jit-stats says how it was: mapped
@@ -2283,6 +2322,7 @@ struct
     | ["jit-probe"] => SOME jitProbe
     | ["jit-region"] => SOME jitRegion
     | ["jit-stress"] => SOME jitStress
+    | ["jit-suspensions"] => SOME jitSuspensions
     | ["aot-one", src] => SOME (fn () => aotOne (forHere, src, [("O1", [])]))
     | ["aot-one", "--levels", src] => SOME (fn () => aotOne (forHere, src, aotLevels))
     | ["aot-one", "--aarch64", src] => SOME (fn () => aotOne (forA64, src, [("O1", [])]))
@@ -2393,6 +2433,8 @@ struct
            (List.map (fn src => j (jitName src, ["jit-one", src], [], 600, 3600)) (langPerf @ ["tests/opt/prims.sml"])
             @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@stress", ["jit-stress"], [], 200, 600), j ("@region", ["jit-region"], [], 200, 600),
                j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
+            (* (other machines' VMs have one worker) *)
+            @ (if prefix = "" then [j ("@suspensions", ["jit-suspensions"], [], 200, 600)] else [])
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),

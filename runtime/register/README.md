@@ -1252,10 +1252,16 @@ asked as it runs. What it says where there are several:
 * **`ENTER`** claims (`ms_claim`): after the room and the poll, one locked
   compare-and-swap puts `THUNK_HELD` beside the state, and who fails begins the
   instruction again in the interpreter (`SLOW_CLAIM`), which waits where it has to.
-  `BLACKHOLE` writes the name and then the state (`ms_own_claimed`), and `UPDATE`
+  `BLACKHOLE` writes the name, which the VM keeps made (`VM.names`), and then the
+  state (`ms_own_claimed`), and `UPDATE`
   the state, looks at the byte beside it, and then the value before the kind
-  (`ms_settles`). Anything else -- a suspension of lazy ML's, one that a fiber
-  waits for, one in the old space -- is C's.
+  (`ms_settles`). One comparison comes before either: whether the suspension
+  is of the nursery, with a size that is 0 where that is not all there is to ask
+  (`View.young_thunks`, `ms_need_young_thunk`). One of the old space goes out of
+  line (`SLOW_OLD`), where `BLACKHOLE` logs what it captured (`ms_log_captures`) before it lets go of
+  it, and `UPDATE` has the barrier. Anything else -- a suspension of lazy ML's, one that a fiber
+  waits for, a log that is full -- is C's. `--jit-stats` counts them, and
+  `jit/@suspensions` holds that to be so from the program's first instruction.
 * **A store** into an object that exists leaves what it overwrites in the worker's
   log (`VM.log`, `ms_need_unmarked`), unless the object is in the nursery; where that is full, in C.
 * **An atomic operation** is what it is for one worker, whose instructions

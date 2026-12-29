@@ -499,7 +499,7 @@ static VM *worker_new(VM *first, int number) {
     own->outside = 1;
     own->nobody.state = FIBER_RUNS;
     own->nobody.object = own->nobody.local = own->nobody.value = own->nobody.wait = mk_unit();
-    vm->fiber = &own->nobody;
+    world_runs(vm, &own->nobody);
     vm->seen = &vm->shared->sched.unseen;
     vm->rounding = first->rounding;
     vm->slice_end = UINT64_MAX;

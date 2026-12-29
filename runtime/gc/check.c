@@ -255,6 +255,7 @@ const char *heap_check(VM *vm, const void **at) {
     nursery_settle(vm);
     size_t left = vm->gc.nursery ? vm->gc.left_used : 0;
     FOR_WORKERS(vm, w) {
+        if (among(vm) && w->names != thunk_owned(w->fiber)) check_fail(&c, "a worker that names its suspensions by another fiber than it runs", w->fiber);
         if (vm->gc.nursery && !w->piece) {
             if (w->alloc.from || w->alloc.size || w->alloc.used || w->alloc_room) check_fail(&c, "an alloc that is no piece of the nursery", w->alloc.from);
             continue;
@@ -422,7 +423,7 @@ static int by_word(const void *a, const void *b) {
    may be there as they were */
 static const char *logs_hold(VM *vm, const void **at) {
     struct LogsSeen *s = vm->shared->logs_seen;
-    if (!s) return NULL;   /* (none has ended yet) */
+    if (!s) return NULL;   /* (none has ended yet, or none since the equal were made one) */
     size_t from = s->nvalues;
     FOR_WORKERS(vm, w) {
         for (size_t i = 0; i < w->own->nlogged; i++) seen_value(vm, s, w->own->logged[i]);

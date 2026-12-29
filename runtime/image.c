@@ -44,6 +44,7 @@
 #include "foreign.h"
 #include "sys/sys.h"
 #include "fiber.h"
+#include "world.h"
 #include <fenv.h>
 #include <errno.h>
 
@@ -1239,7 +1240,7 @@ int vm_become(VM *vm, const char *path) {
     vm->shared = shared;
     shared->io_hub = io_hub;
     vm->io = io;
-    vm->fiber = fiber;
+    world_runs(vm, fiber);
     vm->own = worker;
     shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
     if (shared->sched.catches) shared->sched.catches = fiber;

@@ -1066,7 +1066,7 @@ the machine's rounding mode where the two differ are made again
 
 **Suspensions** (M10, D41; `runtime/fiber.c`). A suspension under evaluation
 has its evaluator's name in its first field, a word no collector follows,
-from the first spawn on (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
+from the first spawn on, and from the beginning of a program that has several workers (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
 writes it, and so costs a program that has spawned a fiber one call into C
 for each suspension it evaluates, or a few instructions more in compiled
 code, and one that has not a test of a word (`View.thunks`), as it does
@@ -1614,6 +1614,10 @@ go, or does not come back:
   who waits, seldom, pays a system call. `UPDATE` then writes the value, and
   only then the kind that says it is there. The chain of those that wait, the
   search for a ring and an interrupt that ends such a wait are the lock's.
+  Compiled code does in line all that needs no lock and no wait, for a suspension of the
+  nursery and for an old one, whose captures its `BLACKHOLE` puts in the worker's log
+  before it writes the state behind which no collection follows them
+  (`ms_log_captures`, [the register VM](../runtime/register/README.md), *Several workers*).
   A fiber that is in a callback of foreign code cannot give its worker away:
   it begins its `ENTER` again until the value is there, and that worker's processor is
   busy for as long. On one worker, where nobody else could evaluate it, that is a loop;

@@ -371,8 +371,12 @@ void collectors_leave(struct Collectors *all);
 enum { FAILS_MEMORY, FAILS_LIMIT, FAILS_FATAL };
 VM *collector_fails(VM *vm, int why, const char *what);
 static inline VM *world_fails(VM *vm, int why, const char *what) { return vm->own && vm->own->collects ? collector_fails(vm, why, what) : vm; }
-/* the fiber that a worker runs from here on, of which another may ask (world_running) */
+/* the fiber that a worker runs from here on, of which another may ask (world_running), and what it names its suspensions by,
+   which goes with it: whoever writes the one writes the other, but a walk over the stacks (runtime/gc/fibers.c), which puts the
+   first back, and a switch in compiled code (emit.c, switch_to_next), which is one worker's, whose suspensions are named from
+   the fiber itself */
 static inline void world_runs(VM *vm, Fiber *f) {
+    vm->names = thunk_owned(f);
 #if defined(__GNUC__)
     __atomic_store_n(&vm->fiber, f, __ATOMIC_RELAXED);
 #else

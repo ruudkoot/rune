@@ -717,6 +717,9 @@ void jit_print_stats(VM *vm) {
         fprintf(stderr, "runevm: jit: %llu handlers pushed by code, %llu of them in C; %llu raises, %llu of them in C\n",
                 (unsigned long long)counts[JIT_PUSHES], (unsigned long long)counts[JIT_PUSHES_C],
                 (unsigned long long)counts[JIT_RAISES], (unsigned long long)counts[JIT_RAISES_C]);
+    if (counts[JIT_THUNKS])
+        fprintf(stderr, "runevm: jit: %llu times code took a suspension under evaluation or updated it, %llu of them in C\n",
+                (unsigned long long)counts[JIT_THUNKS], (unsigned long long)counts[JIT_THUNKS_C]);
     /* the primitives called from code, most called first: what is not in
        line yet, or in line and out of its fast case */
     uint64_t *prims = &counts[JIT_PRIMS], total = 0;

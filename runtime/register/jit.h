@@ -287,6 +287,7 @@ enum JitCount {
     JIT_EQ_CALLS, JIT_EQ_WALKED,        /* poly_eq's calls from code, and those walked by values_equal in C (performance M5) */
     JIT_PUSHES, JIT_PUSHES_C,           /* handlers pushed by code, and of them by the helper (M5) */
     JIT_RAISES, JIT_RAISES_C,           /* RAISEs of code, and of them through the helper (M5) */
+    JIT_THUNKS, JIT_THUNKS_C,           /* BLACKHOLEs and UPDATEs of code, and of them in C */
     JIT_PRIMS
 };
 /* A worker's own part of the JIT made, its cache of return words reserved,

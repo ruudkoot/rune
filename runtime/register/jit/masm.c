@@ -1346,32 +1346,24 @@ void ms_need_plain_thunks(Masm *m, AsmLabel *slow) {
     as_cmp32_mi(&m->a, VMR, OFF(view.thunks), 0);
     as_jcc(&m->a, CC_NE, slow);
 }
-static void names_owner(Masm *m, int obj, int r, int r2) {
+void ms_own_thunk(Masm *m, int obj, int r, int r2) {
+    ms_blackhole(m, obj);
     as_mov_ri(&m->a, r, (int64_t)THUNK_NOBODY);
     as_ld64(&m->a, r2, VMR, OFF(fiber));
     as_or_rr(&m->a, r, r2);
     as_st64(&m->a, obj, (int32_t)FIELD_OFF(0), r);
 }
-void ms_own_thunk(Masm *m, int obj, int r, int r2) {
-    ms_blackhole(m, obj);
-    names_owner(m, obj, r, r2);
-}
 /* ---- the same of several workers (value.h, obj_claim, obj_settles), whose
    stores no other of the machine's passes (x86-64) ---- */
 void ms_claim(Masm *m, int obj, int r, AsmLabel *unclaimed) {
-    AsmLabel alone; as_label_init(&alone);
-    as_test8_mi(&m->a, VMR, OFF(view.thunks), THUNKS_OWNED);
-    as_jcc(&m->a, CC_E, &alone);
 #if RUNE_SHARES != 2   /* (a measuring build's: vm.h) */
     as_mov_ri(&m->a, R_S0, THUNK_UNEVALUATED);
     as_mov_ri(&m->a, r, THUNK_UNEVALUATED | THUNK_HELD);
     as_cas16_mr(&m->a, obj, (int32_t)offsetof(Obj, contag), r);
     as_jcc(&m->a, CC_NE, unclaimed);
 #else
-    (void)obj; (void)r; (void)unclaimed;
+    (void)m; (void)obj; (void)r; (void)unclaimed;
 #endif
-    as_bind(&m->a, &alone);
-    as_label_free(&alone);
 }
 void ms_claim_selector(Masm *m, int obj, int r, AsmLabel *claimed) {
     AsmLabel no; as_label_init(&no);
@@ -1384,8 +1376,9 @@ void ms_claim_selector(Masm *m, int obj, int r, AsmLabel *claimed) {
     as_bind(&m->a, &no);
     as_label_free(&no);
 }
-void ms_own_claimed(Masm *m, int obj, int r, int r2) {
-    names_owner(m, obj, r, r2);
+void ms_own_claimed(Masm *m, int obj, int r) {
+    as_ld64(&m->a, r, VMR, OFF(names));
+    as_st64(&m->a, obj, (int32_t)FIELD_OFF(0), r);
     as_mov_ri(&m->a, r, THUNK_BLACKHOLE);
     as_st16(&m->a, obj, (int32_t)offsetof(Obj, contag), r);
 }
@@ -1395,12 +1388,50 @@ void ms_settles(Masm *m, int obj, AsmLabel *waited) {
     as_test8_mi(&m->a, obj, (int32_t)offsetof(Obj, contag) + 1, THUNK_WAITED >> 8);
     as_jcc(&m->a, CC_NE, waited);
 }
-/* to where the object in obj is not one of the nursery (gc_barrier, heap_is_young); r is clobbered */
-void ms_need_young(Masm *m, int obj, int r, AsmLabel *slow) {
+/* to slow where the object in obj is not one of the first [VM + size] bytes of the nursery; r is clobbered */
+static void need_young(Masm *m, int obj, int r, int32_t size, AsmLabel *slow) {
     as_mov_rr(&m->a, r, obj);
     as_sub_rm(&m->a, r, VMR, OFF(view.young_from));
-    as_cmp_rm(&m->a, r, VMR, OFF(view.young_size));
+    as_cmp_rm(&m->a, r, VMR, size);
     as_jcc(&m->a, CC_AE, slow);
+}
+void ms_need_young_thunk(Masm *m, int obj, int r, AsmLabel *slow) { need_young(m, obj, r, OFF(view.young_thunks), slow); }
+void ms_need_owned_thunks(Masm *m, AsmLabel *slow) {
+    as_cmp32_mi(&m->a, VMR, OFF(view.thunks), THUNKS_OWNED | THUNKS_MARKING);
+    as_jcc(&m->a, CC_NE, slow);
+    as_cmp32_mi(&m->a, VMR, OFF(view.marking), MARKING_LOGS);
+    as_jcc(&m->a, CC_NE, slow);
+}
+/* What a suspension captured, but for the immediates, in the log (vm.h, gc_blackholes, whose order is the same): before the
+   name and the state that its BLACKHOLE writes, since who finds that state follows none of its fields (obj_scanned_fields) and has
+   to find in the log what they held; x86-64 lets no store pass an earlier one. Its claim, at the ENTER, came before and
+   lets go of nothing: a suspension that is held is followed as one that is not, and no other worker may let go of what it
+   captured. So a stop between the claim and here, as where the call of the ENTER came to compile the suspension's code,
+   finds the fields followed and nothing in the log. None falls between here and the state, there being no poll and no
+   call of C between them (slow is a BLACKHOLE of its own from its start), and one after it finds none followed and every
+   one in the log. */
+void ms_log_captures(Masm *m, int obj, AsmLabel *slow) {
+    enum { I = R_S1, USED = R_S2, V = R_S3, AT = R_S6 };
+    AsmLabel next, done, more; as_label_init(&next); as_label_init(&done); as_label_init(&more);
+    ms_load_len(m, I, obj);
+    as_ld32(&m->a, USED, VMR, OFF(log_used));
+    as_lea(&m->a, V, I, USED, 1, 0);
+    as_cmp_ri(&m->a, V, LOG_WORDS);
+    as_jcc(&m->a, CC_A, slow);   /* (as if field 0, the function's index, were one of them) */
+    as_sub_ri(&m->a, I, 1);
+    as_jcc(&m->a, CC_E, &done);
+    as_bind(&m->a, &more);
+    as_ld64x(&m->a, V, obj, I, VALUE_SIZE, FIELD_OFF(0));
+    ms_jump_if_immediate(m, V, &next);
+    as_lea(&m->a, AT, VMR, USED, VALUE_SIZE, OFF(log));
+    as_st64(&m->a, AT, 0, V);
+    as_add_ri(&m->a, USED, 1);
+    as_bind(&m->a, &next);
+    as_sub_ri(&m->a, I, 1);
+    as_jcc(&m->a, CC_NE, &more);
+    as_st32(&m->a, VMR, OFF(log_used), USED);
+    as_bind(&m->a, &done);
+    as_label_free(&next); as_label_free(&done); as_label_free(&more);
 }
 _Static_assert(THUNK_WAITS == (Value)1 << 62, "what ms_if_waited tests");
 void ms_if_waited(Masm *m, int obj, int r, AsmLabel *to) {
@@ -1975,10 +2006,14 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
 }
 /* R(s) stored at [at + off], and the register that it was stored from: its
    home, or R_S2 */
-static int store_kept(Masm *m, int at, int32_t off, int32_t s) {
+static int word_in(Masm *m, int32_t s, int r) {
     const Home *h = ms_home(m, s);
-    int r = h && !is_raw(h) ? h->reg : R_S2;
-    if (r == R_S2) ms_load_bits(m, r, s);
+    if (h && !is_raw(h)) return h->reg;
+    ms_load_bits(m, r, s);
+    return r;
+}
+static int store_kept(Masm *m, int at, int32_t off, int32_t s) {
+    int r = word_in(m, s, R_S2);
     as_st64(&m->a, at, off, r);
     return r;
 }
@@ -2005,7 +2040,7 @@ void ms_need_unmarked(Masm *m, AsmLabel *slow) {
 static void logs(Masm *m, int obj, int at, int32_t off) {
     if (!m->shares) return;
     AsmLabel old, done; as_label_init(&old); as_label_init(&done);
-    ms_need_young(m, obj, R_S3, &old);
+    need_young(m, obj, R_S3, OFF(view.young_size), &old);
     as_jmp(&m->a, &done);
     as_bind(&m->a, &old);
     as_ld64(&m->a, R_S2, at, off);
@@ -2031,6 +2066,10 @@ static int word_immediate(const Masm *m, int32_t s) {
     if (h->tag == T_INT || h->tag == T_WORD) return 0;
 #endif
     return h->tag == T_INT || h->tag == T_WORD || h->tag == T_CHAR || h->tag == T_CON0;
+}
+int ms_word_in(Masm *m, int32_t s, int r, int *imm) {
+    *imm = word_immediate(m, s);
+    return word_in(m, s, r);
 }
 void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s) {
     logs(m, obj, obj, FIELD_OFF(i));

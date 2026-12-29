@@ -724,6 +724,10 @@ typedef struct View {
        no nursery, so that no pointer is in it */
     const char *young_from;
     size_t young_size;
+    size_t young_thunks;     /* young_size where, among several workers, BLACKHOLE and UPDATE of a suspension of the nursery want
+                                nothing of C's: suspensions have owners, none runs again, and the stores are logged and no more.
+                                Else 0, so that no suspension is one of those. view_make alone writes it (runtime.c, which says
+                                who has it do so) */
     const uint8_t *code;
     Value ret_word, barrier_stub;
     struct Debugger *dbg;    /* which every raise asks for its raise_mode */
@@ -735,8 +739,8 @@ typedef struct View {
 /* A cycle of the low-pause collector marks, and takes what a store
    overwrites; and several workers have the heap: each keeps that in a log of its own (VM.log). */
 enum { MARKING_CYCLE = 1, MARKING_LOGS = 2 };
-/* what a suspension lets go is taken so (View.marking); and the program has suspensions and has spawned a fiber,
-   from when on each under evaluation says whose it is (runtime/fiber.c);
+/* what a suspension lets go is taken so (View.marking); and the program has suspensions and has spawned a fiber, or has
+   several workers, from when on each under evaluation says whose it is (runtime/fiber.c);
    several workers have them, and lazy ML's are among them, which what is in
    line in compiled code does not know (Program.reruns) */
 enum { THUNKS_MARKING = 1, THUNKS_OWNED = 2, THUNKS_RERUNS = 4 };
@@ -841,6 +845,7 @@ typedef struct VM {
     /* ---- the other two structs */
     struct VMShared *shared;
     Fiber *fiber;            /* the one that runs */
+    Value names;             /* what it leaves in a suspension that it evaluates (thunk_owned), made as it is given the worker (world_runs) */
     View view;               /* the copies of the shared part's */
 
     /* ---- the running fiber's (FIBER_RUNNING), the rest */

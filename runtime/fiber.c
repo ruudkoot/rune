@@ -1495,7 +1495,7 @@ void fibers_release(VM *vm) {
     if (vm->own) FOR_WORKERS(vm, k) { times_freed(&k->own->times); list_freed(&k->own->touched); }
     s->head = s->tail = NULL;
     s->nready = 0;
-    vm->fiber = s->first;
+    world_runs(vm, s->first);
     vm->seen = &vm->shared->first_seen;   /* (heap_chunks_release frees what it holds) */
 }
 
@@ -1504,7 +1504,7 @@ void fibers_release(VM *vm) {
    A suspension under evaluation is its evaluator's: BLACKHOLE leaves the
    fiber's name in field 0 (value.h, thunk_owned), from the program's first
    spawn on (THUNKS_OWNED; before it there was one fiber, whose suspensions
-   own_thunks gives it). A force of it by its owner is a loop, as in a
+   own_thunks gives it), or, of several workers, from its beginning. A force of it by its owner is a loop, as in a
    program of one fiber. By another it is a wait: the forcing fiber leaves
    the worker, and goes on at the RESULT after its ENTER with the value that
    the owner's UPDATE puts there. But where the owner itself waits for a
@@ -2761,7 +2761,7 @@ static void alone(VM *vm) {
         if (me->seen) { *seen = *me->seen; free(me->seen); }
         *first = *me;
         first->seen = vm->seen = seen;
-        vm->fiber = first;
+        world_runs(vm, first);
         free(me);
     }
     first->next = first->queue = NULL;

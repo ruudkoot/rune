@@ -296,8 +296,15 @@ static Obj *running_suspension(VM *vm) {
     if (!vm_frame_top(vm, &f)) vm_fatal(vm, "a suspension's code with no frame");
     return val_ptr(*f.closure_slot);
 }
-void jit_h_blackhole(VM *vm) { vm_blackhole(vm, running_suspension(vm)); }
-void jit_h_update(VM *vm, int32_t v) { vm_update(vm, running_suspension(vm), vm->stack[vm->fp + (size_t)v]); }
+static void thunk_in_c(VM *vm) { if (vm->jit_own.counts) vm->jit_own.counts[JIT_THUNKS_C]++; }   /* --jit-stats */
+void jit_h_blackhole(VM *vm) {
+    thunk_in_c(vm);
+    vm_blackhole(vm, running_suspension(vm));
+}
+void jit_h_update(VM *vm, int32_t v) {
+    thunk_in_c(vm);
+    vm_update(vm, running_suspension(vm), vm->stack[vm->fp + (size_t)v]);
+}
 
 /* FORCE of a selector (emit.c, emit_FORCE; D17's count): what register r,
    synced, is to be given -- the field the collector would give it where
@@ -1011,6 +1018,21 @@ static void emit_slow(Masm *m, Slow *sp) {
         as_jcc(&m->a, CC_NE, c);
         if (s.a < 0) { ms_own_thunk(m, R_S0, R_S1, R_S2); as_jmp(&m->a, &t->back); }
         else { ms_if_waited(m, R_S0, R_S1, c); as_jmp(&m->a, &s.back); }
+    } else if (s.kind == SLOW_OLD) {
+        /* BLACKHOLE (a = -1) or UPDATE a among several workers, the suspension
+           in rax and the value's word in register c, where it is not of
+           the nursery: what it captured logged, and back for the rest; or the
+           update with its barrier. By the slow path s.b, in C, where more is asked than that
+           (ms_need_owned_thunks), or the log has no room. */
+        Slow *t = m->slow[s.b];
+        ms_need_owned_thunks(m, &t->here);
+        if (s.a < 0) ms_log_captures(m, R_S0, &t->here);
+        else {
+            ms_settles(m, R_S0, &t->here);
+            ms_set_field_reg(m, R_S0, 0, s.c, s.d);
+            ms_set_kind(m, R_S0, K_IND, R_S1);
+        }
+        as_jmp(&m->a, &s.back);
     } else if (s.kind == SLOW_ENTER) {
         /* ENTER of what is no unevaluated suspension, or of a selector
            (emit.c, suspension_to_enter), which goes on; anything else is

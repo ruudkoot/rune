@@ -977,7 +977,7 @@ VM *vm_new(void) {
     if (!made) return NULL;
     VM *vm = &made->vm;
     vm->shared = &made->shared;
-    vm->fiber = &made->fiber;
+    world_runs(vm, &made->fiber);
     vm->shared->workers = vm;
     vm->shared->fibers = vm->shared->sched.first = vm->fiber;
     vm->fiber->seen = vm->seen = &vm->shared->first_seen;
@@ -989,7 +989,10 @@ VM *vm_new(void) {
     return vm;
 }
 
-/* what a View is to hold */
+/* What a View is to hold. Whoever changes a thing that it is made of has every worker's made again (vm_view), the world stopped
+   where there is one. For young_thunks those are: the nursery made, resized or emptied for good (gc/nursery.c), a cycle of the
+   low-pause collector begun and ended (gc/cycle.c), the workers made (world.c, world_make), the first spawn (fiber.c,
+   own_thunks), a unit that brings the first suspension or the first that runs again (loader.c) and an image restored (image.c). */
 static void view_make(const VM *vm, View *v) {
     const VMShared *s = vm->shared;
     v->globals = s->globals;
@@ -1004,8 +1007,9 @@ static void view_make(const VM *vm, View *v) {
     v->dbg = s->dbg;
     v->checked = s->checked;
     heap_view(vm, v);
-    v->thunks = (v->marking ? THUNKS_MARKING : 0) | ((s->sched.bounded || RUNE_SHARES) && vm->prog.suspends ? THUNKS_OWNED : 0)
+    v->thunks = (v->marking ? THUNKS_MARKING : 0) | ((s->sched.bounded || among(vm)) && vm->prog.suspends ? THUNKS_OWNED : 0)
         | (among(vm) && vm->prog.reruns ? THUNKS_RERUNS : 0);
+    v->young_thunks = among(vm) && v->thunks == (THUNKS_OWNED | THUNKS_MARKING) && v->marking == MARKING_LOGS ? v->young_size : 0;
 }
 void vm_view(VM *vm) { FOR_WORKERS(vm, w) view_make(w, &w->view); }
 int vm_view_stale(const VM *vm) {

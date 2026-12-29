@@ -2528,11 +2528,16 @@ static void suspension_or_ind(Jit *j, int what) {
    SLOW_OWNED); while the low-pause collector's cycle marks, and where
    someone waits, the whole in C (SLOW_THUNK), which shades what the
    suspension let go.
-     Of several workers the first is in line, since a program that has them
-   has spawned, or is about to: BLACKHOLE of a suspension of the nursery, and
-   UPDATE of one that nobody waits for (runtime/fiber.c, Suspensions among
-   several workers). The rest is C's: what an old one captured is to be
-   logged; and all of both where suspensions run again, which take the lock. */
+     Of several workers the first is in line, for suspensions have owners there
+   from the beginning: BLACKHOLE of a suspension of the nursery, and UPDATE of
+   one that nobody waits for (runtime/fiber.c, Suspensions among several
+   workers). One comparison asks whether it is of the nursery and whether
+   nothing else is to be done (View.young_thunks), and what is of the nursery has
+   no barrier. Out of line, an old one's captures are logged and its value
+   goes through the barrier (SLOW_OLD). C has the rest: a log that is full, one
+   that somebody waits for, and all of both where suspensions run again, which take the lock.
+     It is asked as the code runs: a worker goes on in code that was made
+   before a unit brought the first that runs again. */
 static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     int c = M->nslow;
     Slow *s = ms_slow(M, SLOW_THUNK, j->next);
@@ -2546,26 +2551,34 @@ static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     if (a >= 0) as_bind(A, &o->back);   /* UPDATE goes on with its stores */
     return &s->back;
 }
-/* of several workers: the slow path that does the whole in C, taken unless
-   they have owners and none runs again. (Asked as it runs: a worker goes on in
-   code that was made before a unit brought the first of these.) */
-static Slow *in_c_unless_owned(Jit *j, int32_t a) {
+/* Of several workers: the slow path of a suspension that is not of the
+   nursery (SLOW_OLD), and that of C's behind it, its number the first's b.
+   What one of the nursery lets go is not logged, as gc_shade_old logs nothing for an
+   object there: a cycle begins with an empty nursery, so that whatever is in it was
+   made since, and is no part of the snapshot that the log is kept for. Nor
+   has its UPDATE a barrier: a minor collection scans what it finds of the nursery whole. */
+static Slow *unless_young_thunk(Jit *j, int32_t a) {
+    int c = M->nslow;
     Slow *s = ms_slow(M, SLOW_THUNK, j->next);
     if (!s) return NULL;
     s->a = a;
-    as_cmp32_mi(A, VMR, OFF(view.thunks), THUNKS_OWNED | THUNKS_MARKING);
-    as_jcc(A, CC_NE, &s->here);
-    return s;
+    Slow *o = ms_slow(M, SLOW_OLD, j->next);
+    if (!o) return NULL;
+    o->a = a;
+    o->b = c;
+    ms_need_young_thunk(M, R_S0, R_S1, &o->here);
+    return o;
 }
 void emit_BLACKHOLE(Jit *j, uint32_t pc) {
     (void)pc;
     suspension(j, FATAL_BLACKHOLE);
+    tally(j, JIT_THUNKS, R_S1);
     if (M->shares) {
-        Slow *s = in_c_unless_owned(j, -1);
-        if (!s) return;
-        ms_need_young(M, R_S0, R_S1, &s->here);
-        ms_own_claimed(M, R_S0, R_S1, R_S2);
-        as_bind(A, &s->back);
+        Slow *o = unless_young_thunk(j, -1);
+        if (!o) return;
+        as_bind(A, &o->back);
+        ms_own_claimed(M, R_S0, R_S1);
+        as_bind(A, &M->slow[o->b]->back);
         return;
     }
     AsmLabel *done = owned_thunk(j, -1);
@@ -2577,13 +2590,19 @@ void emit_UPDATE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     ms_need_word(M, a);
     suspension_or_ind(j, FATAL_UPDATE);
+    tally(j, JIT_THUNKS, R_S1);
     if (M->shares) {
-        Slow *s = in_c_unless_owned(j, a);
-        if (!s) return;
-        ms_settles(M, R_S0, &s->here);
-        ms_set_dead_field(M, R_S0, 0, a);   /* (the evaluator's name) */
+        int imm, v = ms_word_in(M, a, R_S2, &imm);
+        Slow *o = unless_young_thunk(j, a);
+        if (!o) return;
+        o->c = v;
+        o->d = imm;
+        AsmLabel *c = &M->slow[o->b]->here;
+        ms_settles(M, R_S0, c);
+        ms_store_field_reg(M, R_S0, 0, v);   /* (over the evaluator's name) */
         ms_set_kind(M, R_S0, K_IND, R_S1);
-        as_bind(A, &s->back);
+        as_bind(A, &o->back);
+        as_bind(A, &M->slow[o->b]->back);
         return;
     }
     AsmLabel *done = owned_thunk(j, a);

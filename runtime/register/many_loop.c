@@ -60,8 +60,7 @@ static inline uint32_t counted(uint32_t *n) {
             if (there_) { pc = to_; ON_IN_CODE(there_, osr_entries); } \
         } \
     } while (0)
-/* Suspensions (runtime/fiber.c, Suspensions among several workers), from the
-   first spawn on, before which no worker runs but one. An ENTER begins again
+/* Suspensions (runtime/fiber.c, Suspensions among several workers). An ENTER begins again
    where another worker was first: found so by its slow path, or by the claim,
    or since field 0 is no function's any more but a fiber's name or the value.
    The claim says whether the word that was read is an index, since it sees the
@@ -72,7 +71,7 @@ static inline uint32_t counted(uint32_t *n) {
 #define ENTERS_AGAIN(r) if ((r) == ENTER_AGAIN) ENTER_BEGINS() else (void)0
 #define ENTERED(c, held) ((held) ? (int64_t)vm->enters : val_imm(obj_field((c), 0)))
 #define TAKEN(c, fidx, held) if (!(held) && (uint64_t)(fidx) >= p->nfuncs && !obj_claim(c)) ENTER_BEGINS() else (void)0
-#define CLAIM(c, held) if (!(held) && vm->view.thunks & THUNKS_OWNED && !obj_claim(c)) ENTER_BEGINS() else (void)0
+#define CLAIM(c, held) if (!(held) && !obj_claim(c)) ENTER_BEGINS() else (void)0
 #define THUNKS_SYNC() if (vm->view.thunks) SYNC(); else (void)0
 #define THUNKS_RELOAD() if (vm->view.thunks) RELOAD(); else (void)0
 #include "loop_words.h"

@@ -566,7 +566,7 @@ static inline Obj *segfit_place_fast(VM *vm, size_t size) {
 /* check.c: --gc-verify */
 void heap_verify(VM *vm, const char *when);
 void logs_kept(VM *vm);          /* a worker's log that is full, for heap_verify, before it begins again (cycle.c, gc_shade_old) */
-void logs_release(VM *vm);
+void logs_release(VM *vm);       /* what heap_verify saw as the last one ended, let go */
 
 /* log.c: --gc-log, one line for a pass */
 typedef struct PassMark {
