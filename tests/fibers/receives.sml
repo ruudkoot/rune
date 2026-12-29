@@ -101,7 +101,8 @@ val () = say ("closed: " ^ String.concatWith " " (List.map (fn get => get ()) ge
 (* Two fibers are ready at once. The first that runs closes what the second
    waited for and opens another, which has the number, and in which there is
    something: that is not the second's. `opened` gives something to receive
-   from: what receives, what gives and what closes it. *)
+   from: what receives, what gives and what closes it. What a second got that it
+   should not have is said, for that tells whose it was. *)
 fun again (what, opened) =
   let
     val (goes, go, over) = opened ()
@@ -116,7 +117,7 @@ fun again (what, opened) =
     val () = (go "go"; give "its own" handle OS.SysErr _ => ())
     val _ = first ()
     val got = second ()
-  in over (); !last (); all (what, got = "its own" orelse String.isPrefix "error" got) end
+  in over (); !last (); say (what ^ ": " ^ (if got = "its own" orelse String.isPrefix "error" got then "right" else "WRONG: " ^ got)) end
 (* (an array for each receive: on several workers both are filled at once) *)
 fun into receive =
   let val room = Word8Array.array (100, 0w0) val n = receive (Word8ArraySlice.full room)
@@ -128,9 +129,11 @@ val () = again ("and into an array", datagrams (fn s => into (fn room => #1 (S.r
 val () = again ("another's stream", streams (fn a => recv (a, 100)))
 val () = again ("and into an array", streams (fn a => into (fn room => S.recvArr (a, room))))
 val () = again ("another's pipe", fn () =>
-  let val {infd, outfd} = Posix.IO.pipe ()
+  let
+    val {infd, outfd} = Posix.IO.pipe ()
+    val other = Posix.IO.dup infd   (* (so that who gives as the first closes never writes to a pipe without a reader, by which SIGPIPE ends the program) *)
   in (fn () => text (Posix.IO.readVec (infd, 100)), fn t => ignore (Posix.IO.writeVec (outfd, Word8VectorSlice.full (bytes t))),
-      fn () => (Posix.IO.close infd; Posix.IO.close outfd)) end)
+      fn () => (Posix.IO.close infd; Posix.IO.close outfd; Posix.IO.close other)) end)
 
 (* a hundred that wait for 65536 bytes hold a little each, in the heap *)
 fun live () = (Runtime.collect (); #live (Runtime.stats ()))
