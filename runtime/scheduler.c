@@ -31,6 +31,15 @@ static int exchanged(int *p, int v) { int was = *p; *p = v; return was; }
 #define FENCE() ((void)0)
 #endif
 
+/* what a switch of fibers does each time */
+#if defined(__GNUC__)
+#define ALWAYS inline __attribute__((always_inline))
+#define NEVER __attribute__((noinline))
+#else
+#define ALWAYS inline
+#define NEVER
+#endif
+
 #ifdef RUNE_PLACES
 #define AT(s, me, place) sched_at((s), (me), SCHED_##place)
 #else
@@ -49,6 +58,16 @@ static int exchanged(int *p, int v) { int was = *p; *p = v; return was; }
 #define SCHED_LONG 32            /* from a deque with more than this a thief takes half, else one */
 #endif
 #define TRIES 4                  /* at one victim, where another thief was faster */
+/* those of the watch, which are options (SchedRule): what is measured on one machine */
+#ifndef SCHED_WATCH
+#define SCHED_WATCH 50000
+#endif
+#ifndef SCHED_WATCH_MOST
+#define SCHED_WATCH_MOST 400000
+#endif
+#ifndef SCHED_LOOKS
+#define SCHED_LOOKS 10
+#endif
 #define APART 128                /* bytes: two lines, which a processor may fetch together */
 
 /* ---- the state */
@@ -67,7 +86,8 @@ typedef struct {
     /* what others read of a worker, one line of memory: a probe costs no more */
     Ends ends[QUEUES];
     SchedTask *slot;
-    char apart[APART - (2 * QUEUES + 1) * sizeof(size_t)];
+    uint32_t fills;              /* how often it was filled */
+    char apart[APART - (2 * QUEUES + 1) * sizeof(size_t) - sizeof(uint32_t)];
     SchedTask *room[QUEUES][SCHED_ROOM];
     /* the owner's */
     int searching;               /* it is counted in the word as a searcher */
@@ -76,6 +96,8 @@ typedef struct {
     int owed;                    /* what became ready meanwhile was put in a queue of its own, and nobody was told */
     unsigned turn, row, overs;   /* the tasks it has had, how many of the last were the slot's, and the times that were over */
     uint32_t random;
+    uint32_t done;               /* what the others had done by its last search (`search`), and how many searches in a row found that unchanged */
+    int quiet;
     SchedCounts counts;          /* written by the owner */
     /* under the idle lock */
     int64_t until;               /* asleep: what it sleeps until, or an earlier time that a message was sent for */
@@ -85,10 +107,12 @@ typedef struct {
 typedef union { Own own; char size[(sizeof(Own) + APART - 1) / APART * APART]; } Place;
 
 /* The word: how many search and how many sleep, in one, so that who
-   registers as a sleeper leaves the searchers in the same instant */
+   registers as a sleeper leaves the searchers in the same instant; and
+   whether one of the sleepers watches (`rest`) */
 #define SEARCHER ((uint32_t)1)
 #define SLEEPER ((uint32_t)1 << 16)
-#define SEARCHERS(w) ((int)((w) & (SLEEPER - 1)))
+#define WATCHER ((uint32_t)1 << 15)
+#define SEARCHERS(w) ((int)((w) & (WATCHER - 1)))
 #define SLEEPERS(w) ((int)((w) >> 16))
 
 struct Sched {
@@ -96,8 +120,10 @@ struct Sched {
     uint32_t word;
     uint32_t asleep[SCHED_MOST / 32];   /* one bit a worker: it is registered as a sleeper, and its queues are empty */
     int over;
+    int watcher;                 /* the sleeper that watches, or -1 (under the idle lock) */
     char apart[APART];
-    /* the idle lock: `asleep`, the sleepers' half of the word, `over`, and a worker's `until` and `told` */
+    int64_t pace;                /* for how long the next that watches sleeps: twice as long each time, until a search finds something */
+    /* the idle lock: `asleep`, the sleepers' half of the word and WATCHER, `watcher`, `over`, and a worker's `until` and `told` */
     SysLock *idle;
     /* the injection queue: read without its lock for whether it is empty */
     size_t ninjected;
@@ -109,6 +135,7 @@ struct Sched {
     void *of;
     int n;
     int live;                    /* the workers there are: 1 before the others are started (sched_lives), and in the child of a fork */
+    SchedRule rule;
     int nsteps;
     short steps[SCHED_MOST];     /* the numbers below n that share no divisor with it: a search visits every worker in steps of one */
     void *block;
@@ -127,6 +154,16 @@ static void mark(Sched *s, int k, int sleeps) {   /* under the idle lock */
     uint32_t bit = (uint32_t)1 << (k % 32), was = LOAD(&s->asleep[k / 32], RELAXED);
     STORE(&s->asleep[k / 32], sleeps ? was | bit : was & ~bit, RELAXED);
 }
+
+/* under the idle lock: what the word has of k beside that it sleeps; and k sleeps no more, once the word says so */
+static uint32_t watcher(const Sched *s, int k) { return k == s->watcher ? WATCHER : 0; }
+static void gets_up(Sched *s, int k) {
+    mark(s, k, 0);
+    if (k == s->watcher) s->watcher = -1;
+}
+
+enum { NOTHING, SLOT, MORE };    /* what is told of: a task in a slot, or one that is anywhere else */
+static ALWAYS void notify(Sched *s, int from, int what);
 
 /* ---- a queue of a worker's own (Chase and Lev 2005; in C11 by Le, Pop,
    Cohen and Zappa Nardelli 2013, here with EVERY store to `bottom` a release
@@ -192,12 +229,14 @@ static SchedTask *steal(Sched *s, Own *o, int me, int q, int *lost) {
 static SchedTask *oldest(Sched *s, Own *o, int me, int q) {
     int lost;
     SchedTask *t;
+    if (!length(o, q)) return NULL;   /* (`top` never falls: where it is the end it is that until the owner puts) */
     do t = steal(s, o, me, q, &lost); while (!t && lost);
     return t;
 }
 
 /* ---- the slot: its owner alone fills it, and whoever wants the task takes it by an exchange */
-static SchedTask *fill(Own *o, SchedTask *t) {   /* what it held */
+static ALWAYS SchedTask *fill(Own *o, SchedTask *t) {   /* what it held */
+    STORE(&o->fills, o->fills + 1, RELAXED);
     if (LOAD(&o->slot, RELAXED)) return SWAP(&o->slot, t);
     STORE(&o->slot, t, RELEASE);                   /* empty, it stays so until the owner fills it */
     return NULL;
@@ -205,7 +244,7 @@ static SchedTask *fill(Own *o, SchedTask *t) {   /* what it held */
 static SchedTask *unfill(Own *o) { return LOAD(&o->slot, RELAXED) ? SWAP(&o->slot, NULL) : NULL; }
 
 /* whether another worker would find a task here */
-static int any(Own *o) { return LOAD(&o->slot, RELAXED) || length(o, READY) || length(o, LATER); }
+static int any(Own *o) { return length(o, READY) || length(o, LATER) ? MORE : LOAD(&o->slot, RELAXED) ? SLOT : NOTHING; }
 
 /* ---- the injection queue */
 static void inject(Sched *s, int from, SchedTask *first, SchedTask *last, size_t n) {
@@ -228,7 +267,6 @@ static void inject(Sched *s, int from, SchedTask *first, SchedTask *last, size_t
    its next task, and then of what is in its own queues (`run`). While the
    half was on its way others may have emptied those, looked for the last time
    and gone to sleep, and nobody would know of it */
-static void notify(Sched *s, int from);
 static void spill(Sched *s, int me, int q) {
     SchedTask *first = NULL, *last = NULL, *t;
     size_t n = 0;
@@ -241,7 +279,7 @@ static void spill(Sched *s, int me, int q) {
     AT(s, me, AT_SPILL);
     COUNT(&s->places[me].own.counts, spilled, n);
     inject(s, me, first, last, n);
-    notify(s, me);
+    notify(s, me, MORE);
 }
 /* Whoever puts notifies afterwards, once for all it has put (or `owed` says
    that it will): a task that is on its way from one queue to another is in
@@ -261,23 +299,36 @@ static void put(Sched *s, int me, int q, SchedTask *t) {
      The fence is Dekker's: here the task, then the word; in `rest` the word,
    then the queues. It is a fence and a plain read, and no write of a word
    that every worker writes: with nobody asleep a task made ready costs the
-   other workers nothing (D23). */
-static void notify(Sched *s, int from) {
+   other workers nothing (D23).
+     A task in a slot is its worker's next, mostly in less time than another
+   takes to wake: two fibers that wait for each other would wake one at each
+   turn, for nothing. So where one of the sleepers watches it is left to that
+   one, which comes by without a message (`rest`). A task anywhere else is
+   work for another at once. */
+static ALWAYS int watched(uint32_t w, int what) { return w & WATCHER && what == SLOT; }
+static void wake_one(Sched *s, int from, int what);
+static ALWAYS void notify(Sched *s, int from, int what) {
     FENCE();
     AT(s, from, AT_NOTIFY);
     uint32_t w = LOAD(&s->word, RELAXED);
-    if (SEARCHERS(w) || !SLEEPERS(w)) return;
+    if (!SEARCHERS(w) && SLEEPERS(w) && !watched(w, what)) wake_one(s, from, what);
+}
+static void wake_one(Sched *s, int from, int what) {
+    uint32_t w;
     int to = -1;
     sys_lock_take(s->idle);
     w = LOAD(&s->word, RELAXED);
-    while (!SEARCHERS(w) && SLEEPERS(w))
-        if (EXCHANGE(&s->word, &w, w - SLEEPER + SEARCHER)) {
-            /* the lowest number: so the workers that a small load needs are the same ones */
-            for (to = 0; !asleep(s, to); to++) ;
-            mark(s, to, 0);
+    while (!SEARCHERS(w) && SLEEPERS(w) && !watched(w, what)) {
+        /* the lowest number: so the workers that a small load needs are the same ones */
+        int k = 0;
+        while (!asleep(s, k)) k++;
+        if (EXCHANGE(&s->word, &w, w - SLEEPER + SEARCHER - watcher(s, k))) {
+            to = k;
+            gets_up(s, k);
             COUNT(counts_of(s, from), wakes, 1);
             break;
         }
+    }
     sys_lock_give(s->idle);
     if (to < 0) return;
     AT(s, from, AT_WAKE);
@@ -304,7 +355,7 @@ static SchedTask *uninject(Sched *s, int me, size_t most) {
     if (!n) return NULL;
     /* the newest is taken first there: so they run in the order they came in */
     for (size_t i = n; i > 1; i--) put(s, me, READY, some[i - 1]);
-    if (n > 1) notify(s, me);
+    if (n > 1) notify(s, me, MORE);
     return some[0];
 }
 
@@ -375,21 +426,28 @@ static SchedTask *rob(Sched *s, int me, Own *v) {
     return t;
 }
 
-/* Every other worker once, in an order drawn anew, and the injection queue
+/* Every other worker, in an order drawn anew, and the injection queue
    again. A worker that sleeps has nothing, which its bit says: its memory is
-   not looked at */
+   not looked at.
+     On its way it adds up how often a slot was filled and a queue put to: by
+   that a worker that watches sees whether the others are at anything */
 static SchedTask *search(Sched *s, int me) {
     Own *o = own(s, me);
     if (s->live > 1) {
         o->random ^= o->random << 13; o->random ^= o->random >> 17; o->random ^= o->random << 5;
         int k = (int)(o->random % (unsigned)s->n), step = s->steps[(o->random >> 16) % (unsigned)s->nsteps];
+        uint32_t done = 0;
         for (int i = 0; i < s->n; i++, k = (k + step) % s->n) {
             if (k == me || asleep(s, k)) continue;
+            Own *v = own(s, k);
             COUNT(&o->counts, probes, 1);
-            SchedTask *t = rob(s, me, own(s, k));
+            done += LOAD(&v->fills, RELAXED) + (uint32_t)LOAD(&v->ends[READY].bottom, RELAXED) + (uint32_t)LOAD(&v->ends[LATER].bottom, RELAXED);
+            SchedTask *t = rob(s, me, v);
             if (t && s->calls.stole) s->calls.stole(s->of, me, k, t);
             if (t) return t;
         }
+        o->quiet = done == o->done ? o->quiet + 1 : 0;
+        o->done = done;
     }
     return uninject(s, me, SCHED_ROOM / 2);
 }
@@ -397,12 +455,16 @@ static SchedTask *search(Sched *s, int me) {
 /* ---- the sleep */
 /* the same look by a worker that is registered, which takes nothing */
 static int look(Sched *s, int me) {
+    int found = NOTHING;
+    if (LOAD(&s->ninjected, RELAXED)) return MORE;
     for (int k = 0; s->live > 1 && k < s->n; k++) {
         if (k == me || asleep(s, k)) continue;
         COUNT(&s->places[me].own.counts, looks, 1);
-        if (any(own(s, k))) return 1;
+        int is = any(own(s, k));
+        if (is == MORE) return MORE;
+        if (is) found = is;
     }
-    return LOAD(&s->ninjected, RELAXED) != 0;
+    return found;
 }
 
 /* Under the idle lock: whether the worker is still registered. One that is
@@ -413,13 +475,42 @@ static int still_asleep(Sched *s, int me) {
     return 0;
 }
 
+/* It is back from its sleep. Its bit says that its queues are empty: it is
+   taken away before the worker hears what came. And the worker may have been
+   taken off meanwhile, whatever woke it: then it is a searcher, and the
+   message is still to come. One that watched is one from here on, whatever
+   woke it: it looks for what was left to it. (In one step: who fills a slot
+   between two would wake another for nothing) */
+static void is_up(Sched *s, int me) {
+    Own *o = own(s, me);
+    sys_lock_take(s->idle);
+    o->told = 0;
+    if (still_asleep(s, me)) {
+        o->searching = s->watcher == me;
+        ADD(&s->word, (o->searching ? SEARCHER : 0) - watcher(s, me) - SLEEPER);
+        gets_up(s, me);
+    }
+    sys_lock_give(s->idle);
+}
+
 /* Nothing is ready: the worker registers as a sleeper, looks once more, and
    sleeps. 1: there is something, and it searches again; 0: it is to hear its
    context.
      EVERY worker looks once more, not the last searcher alone: one that was
    not allowed to search registers too, and who then makes a task ready may
    have read the word before it did ("allcheck" of Park.tla; Tokio's rule,
-   the last searcher alone, strands a task there). */
+   the last searcher alone, strands a task there).
+     ONE OF THE SLEEPERS WATCHES, where another worker is at work: it sleeps
+   for so long at most, and then searches, as if it had been woken. As long as
+   there is one, the word says so, a task in a slot is told to nobody and the
+   last look passes over those: this one comes for it. So such a task waits
+   beside a sleeping worker for no longer than the watcher's sleep, a search,
+   and what the system takes to end a sleep. While nothing is found
+   it sleeps twice as long each time, up to `most`: a program whose fibers
+   only ever wait for each other keeps it for nothing. And where the others
+   have made nothing ready for `looks` searches they are at something long, or
+   at nothing: the worker goes to sleep without a watch, and what is put in a
+   slot after that wakes one again. */
 static int rest(Sched *s, int me, int64_t until) {
     Own *o = own(s, me);
     AT(s, me, AT_REST);
@@ -429,23 +520,34 @@ static int rest(Sched *s, int me, int64_t until) {
         sys_lock_give(s->idle);
         return 0;
     }
+    uint32_t w = LOAD(&s->word, RELAXED);
+    if (s->rule.watch && s->watcher < 0 && o->quiet < s->rule.looks && SLEEPERS(w) + 1 < s->live) {
+        int64_t pace = LOAD(&s->pace, RELAXED), then = sys_clock_ns() + pace;
+        STORE(&s->pace, 2 * pace < s->rule.most ? 2 * pace : s->rule.most, RELAXED);
+        if (then < until) until = then;
+        s->watcher = me;
+    }
     o->until = until;
     mark(s, me, 1);
-    uint32_t w = ADD(&s->word, o->searching ? SLEEPER - SEARCHER : SLEEPER);
+    w = ADD(&s->word, (o->searching ? SLEEPER - SEARCHER : SLEEPER) + watcher(s, me));
     o->searching = 0;
     sys_lock_give(s->idle);
     if (o->called) COUNT(&o->counts, futile, 1);
     o->called = 0;
     FENCE();   /* the word, then the queues: the other half of the fence in `notify` */
     AT(s, me, AT_LOOK);
-    if (look(s, me)) {
+    if (look(s, me) > (w & WATCHER ? SLOT : NOTHING)) {
         /* Somebody has to come for it. Who searches will, or looks once more after this. Where nobody does it is
            this worker, which needs no message */
         sys_lock_take(s->idle);
         if (still_asleep(s, me)) {
             w = LOAD(&s->word, RELAXED);
             while (!SEARCHERS(w))
-                if (EXCHANGE(&s->word, &w, w - SLEEPER + SEARCHER)) { mark(s, me, 0); o->searching = 1; break; }
+                if (EXCHANGE(&s->word, &w, w - SLEEPER + SEARCHER - watcher(s, me))) {
+                    gets_up(s, me);
+                    o->searching = 1;
+                    break;
+                }
         }
         sys_lock_give(s->idle);
         if (o->searching) return 1;
@@ -454,34 +556,37 @@ static int rest(Sched *s, int me, int64_t until) {
     COUNT(&o->counts, parks, 1);
     s->calls.sleep(s->of, me, until, SLEEPERS(w) == s->live);
     AT(s, me, AT_WOKE);
-    /* Its bit says that its queues are empty: it is taken away before the worker hears what came. And the worker may
-       have been taken off meanwhile, whatever woke it: then it is a searcher, and the message is still to come */
-    sys_lock_take(s->idle);
-    o->told = 0;
-    if (still_asleep(s, me)) {
-        mark(s, me, 0);
-        ADD(&s->word, 0 - SLEEPER);
-    }
-    sys_lock_give(s->idle);
+    is_up(s, me);
     return 0;
 }
 
-/* The worker has a task. The last who searched wakes the next, if any sleeps:
-   whoever made a task ready while it searched woke nobody. And one that heard
+/* The worker has a task. The last who searched wakes the next, if any sleeps
+   and there is anything for it: whoever made a task ready while it searched
+   woke nobody. It looks for that after it has left the searchers, and not
+   before: what is put anywhere after its look finds nobody who searches. (To
+   wake the next without a look costs a wake for nothing at each turn of a
+   program that has work for one more, and no more.) And one that heard
    of several between two tasks, and has taken one, says that there are more:
    those that are in its own queues still. What a thief has of them is the
    thief's to tell of, and what went to the injection queue was told of there
    (`spill`) */
 void sched_aside(Sched *s, int me) {
     Own *o = own(s, me);
-    int owed = o->owed && any(o);
+    int owed = o->owed ? any(o) : NOTHING;
     AT(s, me, AT_FOUND);
     o->between = o->owed = o->called = 0;
+    o->quiet = 0;
     if (o->searching) {
         o->searching = 0;
-        owed = SEARCHERS(ADD(&s->word, 0 - SEARCHER)) == 0;
+        uint32_t w = ADD(&s->word, 0 - SEARCHER);
+        if (!SEARCHERS(w) && SLEEPERS(w)) {
+            FENCE();   /* the word, then the queues, as in `rest` */
+            AT(s, me, AT_HANDS);
+            owed = any(o);
+            if (owed != MORE) { int is = look(s, me); if (is > owed) owed = is; }
+        }
     }
-    if (owed) notify(s, me);
+    if (owed) notify(s, me, owed);
 }
 static SchedTask *run(Sched *s, int me, SchedTask *t) {
     sched_aside(s, me);
@@ -492,24 +597,26 @@ static SchedTask *run(Sched *s, int me, SchedTask *t) {
 
 /* ---- the calls */
 void sched_holds(SchedTask *t) { STORE(&t->state, HELD, RELAXED); }
+void sched_lets(SchedTask *t) { STORE(&t->state, FREE, RELEASE); }
 
 /* The state of a task. READY is said by who wakes it, FREE by the worker that
    had it, each by one exchange of the word, and the second of the two puts it
    in a queue: so no task is in one while a worker still has it. A task that
    is made ready while it is READY has two that believe that it is theirs to
    wake: nothing that follows could be right */
-static int may_queue(SchedTask *t) {
+static ALWAYS int may_queue(SchedTask *t) {
+    if (LOAD(&t->state, ACQUIRE) == FREE) { STORE(&t->state, READY_NOW, RELAXED); return 1; }   /* its worker has let go: nobody but the caller says anything of it from there on */
     int was = EXCHANGED(&t->state, READY_NOW);
     if (was == READY_NOW) { fprintf(stderr, "rune: a task was made ready twice\n"); abort(); }
     return was == FREE;
 }
 /* a task is in a queue of the worker's own */
-static void tell(Sched *s, int me) { if (own(s, me)->between) own(s, me)->owed = 1; else notify(s, me); }
-static void slot(Sched *s, int me, SchedTask *t) {
+static ALWAYS void tell(Sched *s, int me, int what) { if (own(s, me)->between) own(s, me)->owed = 1; else notify(s, me, what); }
+static ALWAYS void slot(Sched *s, int me, SchedTask *t) {
     AT(s, me, AT_PUT);
     SchedTask *was = fill(own(s, me), t);
     if (was) put(s, me, READY, was);
-    tell(s, me);
+    tell(s, me, was ? MORE : SLOT);
 }
 
 void sched_ready(Sched *s, int me, SchedTask *t) { if (may_queue(t)) slot(s, me, t); }
@@ -517,20 +624,20 @@ void sched_ready(Sched *s, int me, SchedTask *t) { if (may_queue(t)) slot(s, me,
 void sched_behind(Sched *s, int me, SchedTask *t) {
     if (!may_queue(t)) return;
     put(s, me, LATER, t);
-    tell(s, me);
+    tell(s, me, MORE);
 }
 
 void sched_inject(Sched *s, int from, SchedTask *t) {
     if (!may_queue(t)) return;
     AT(s, from, AT_PUT);
     inject(s, from, t, t, 1);
-    notify(s, from);
+    notify(s, from, MORE);
 }
 
 void sched_yields(Sched *s, int me, SchedTask *t) {
     STORE(&t->state, READY_NOW, RELAXED);              /* it waits for nothing: nobody else has a word on it */
     put(s, me, LATER, t);
-    notify(s, me);
+    notify(s, me, MORE);
 }
 
 void sched_leaves(Sched *s, int me, SchedTask *t) {
@@ -545,13 +652,32 @@ SchedTask *sched_other(Sched *s, int me, int over) {
     return t ? run(s, me, t) : NULL;
 }
 
+static NEVER SchedTask *any_next(Sched *s, int me, int64_t until);
 SchedTask *sched_next(Sched *s, int me, int64_t until) {
+    Own *o = own(s, me);
+    /* what it mostly is, in few steps: the slot's, where nothing else has its turn (own_next) and nothing is to be told (sched_aside) */
+    SchedTask *mine;
+    if (o->row < SLOT_ROW && !(o->searching | o->between | o->owed | o->called) && o->turn % JUSTICE != JUSTICE / 3 && o->turn % JUSTICE != JUSTICE / 2
+        && !LOAD(&s->over, RELAXED) && (mine = unfill(o))) {
+        o->turn++;
+        o->row++;
+        STORE(&mine->state, HELD, RELAXED);
+        COUNT(&o->counts, slots, 1);
+        COUNT(&o->counts, runs, 1);
+        return mine;
+    }
+    return any_next(s, me, until);
+}
+static SchedTask *any_next(Sched *s, int me, int64_t until) {
     Own *o = own(s, me);
     while (!LOAD(&s->over, RELAXED)) {
         SchedTask *t = own_next(s, me, 0);
         if (!t) {
             if (!o->searching) o->searching = may_search(s);
-            if (o->searching) t = search(s, me);
+            if (o->searching) {
+                t = search(s, me);
+                if (t && LOAD(&s->pace, RELAXED) != s->rule.watch) STORE(&s->pace, s->rule.watch, RELAXED);
+            }
         }
         if (t) return run(s, me, t);
         int again = rest(s, me, until);
@@ -594,7 +720,7 @@ void sched_frees(Sched *s, int from, int of) {
     }
     if (!n) return;
     inject(s, from, first, last, n);
-    notify(s, from);
+    notify(s, from, MORE);
 }
 
 int sched_asleep(const Sched *s) {
@@ -635,10 +761,13 @@ static void begin(Sched *s) {
     s->first = s->last = NULL;
     s->ninjected = 0;
     s->over = 0;
+    s->watcher = -1;
+    s->pace = s->rule.watch;
     for (int k = 0; k < s->n; k++) {
         Own *o = own(s, k);
         memset(o->ends, 0, sizeof o->ends);
         o->slot = NULL;
+        o->quiet = 0;
         o->searching = o->called = o->between = o->owed = o->told = 0;
         o->turn = o->row = o->overs = 0;
     }
@@ -649,6 +778,7 @@ Sched *sched_new(int n, const SchedCalls *calls, void *of) {
     Sched *s = calloc(1, sizeof *s);
     if (!s) return NULL;
     s->n = n;
+    s->rule = sched_rules();
     s->calls = *calls;
     s->of = of;
     s->idle = sys_lock_new();
@@ -667,6 +797,12 @@ Sched *sched_new(int n, const SchedCalls *calls, void *of) {
     return s;
 }
 
+SchedRule sched_rules(void) { return (SchedRule){SCHED_WATCH, SCHED_WATCH_MOST, SCHED_LOOKS}; }
+void sched_rule(Sched *s, const SchedRule *r) {
+    s->rule = *r;
+    if (s->rule.most < s->rule.watch) s->rule.most = s->rule.watch;
+    s->pace = s->rule.watch;
+}
 void sched_lives(Sched *s, int n) { s->live = n; }
 
 void sched_free(Sched *s) {

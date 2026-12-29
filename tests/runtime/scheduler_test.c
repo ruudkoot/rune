@@ -3,8 +3,9 @@
 
      scheduler_test order      what one thread sees of it: who runs next, and what a queue gives away
      scheduler_test queues     a worker's queues and their thieves, each task got once
-     scheduler_test park       the counterexamples of the models tests/concurrency/models/Park.tla and Ring.tla, one for each
-                           rule that they leave out, each as a schedule that comes about every time
+     scheduler_test park [N]   the counterexamples of the models tests/concurrency/models/Park.tla and Ring.tla, one for each
+                           rule that they leave out, each as a schedule that comes about every time; with one of the
+                           sleepers that watches, and with none
      scheduler_test once N     N workers and thousands of tasks that make, wake, yield and wait for one another
      scheduler_test knob SEED  few tasks and three workers that are held up at random at the places of the protocol
      scheduler_test            all of it, with 2, 4 and 8 workers
@@ -12,10 +13,12 @@
    scheduler.c is compiled into this file with its places (RUNE_PLACES): sched_at
    below holds a worker there until the others are where the schedule has
    them. What a worker waits for is always something another does, never a
-   time. That a task is STRANDED is seen the moment it is: a task is in a
-   queue, a worker sleeps with no message, and every other sleeps too or is
-   in a task that ends only when others have run. What nobody foresaw ends
-   the test after a minute in which nothing happens.
+   time: that for which one watches is over when nothing else can happen
+   (`stranded`), or when the schedule says so. That a task is STRANDED is seen
+   the moment it is: a task is in a queue, a worker sleeps with no message, and
+   every other sleeps too or is in a task that ends only when others have run,
+   and none watches, or the task is not in a slot. What nobody foresaw ends the
+   test after a minute in which nothing happens.
 
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
 #define RUNE_PLACES 1
@@ -50,6 +53,7 @@ typedef struct {
     int rung;                    /* it came back, and who watches the workers rested */
     Task *inbox;
     int64_t until;               /* what its sleep was given */
+    int watches;                 /* ... which is a time of the scheduler's own */
     int64_t due, known;          /* the first time it was given by another, and what it knows of */
     int came[SCHED_AT__PLACES];
     uint32_t random;             /* its own */
@@ -96,17 +100,26 @@ static uint32_t draw(int me) {
 
 /* A task waits and nobody will come for it. Looked at whenever a worker
    becomes still: all are, so that nothing moves while this reads */
-static int left(void) {
-    for (int k = 0; k < now.n; k++) if (any(own(s, k)) || (seat[k].inbox && seat[k].asleep)) return 1;
-    return LOAD(&s->ninjected, RELAXED) != 0;
+static int left(void) {          /* NOTHING, a SLOT's or MORE */
+    int what = LOAD(&s->ninjected, RELAXED) ? MORE : NOTHING;
+    for (int k = 0; k < now.n; k++) {
+        int is = seat[k].inbox && seat[k].asleep ? MORE : any(own(s, k));
+        if (is > what) what = is;
+    }
+    return what;
 }
 static int at_rest(int k) { return seat[k].asleep && !seat[k].message && !seat[k].completed; }
+static void back(int k) { seat[k].completed = 1; sys_cond_signal(seat[k].cond, 1); }   /* its sleep ends by itself */
 static void stranded(void) {
-    int asleep = 0;
+    int asleep = 0, watches = -1;
     if (now.busy || now.gone) return;
     for (int k = 0; k < now.n; k++)
-        if (at_rest(k)) asleep++; else if (!seat[k].still) return;
-    if (asleep && left()) failed("a task waits, a worker sleeps, and nobody comes");
+        if (at_rest(k)) { asleep++; if (seat[k].watches) watches = k; } else if (!seat[k].still) return;
+    if (!asleep) return;
+    int what = left();
+    if (what == MORE) failed("a task waits, a worker sleeps, and nobody comes");
+    else if (watches >= 0) back(watches);
+    else if (what) failed("a task waits in a slot, a worker sleeps, and nobody comes");
 }
 
 /* ---- what the scheduler calls */
@@ -115,9 +128,10 @@ static void sleeps(void *of, int me, int64_t until, int alone) {
     (void)of;
     sys_lock_take(lock);
     if (alone) now.alones++;
-    if (now.number >= 0) {
+    k->until = until;
+    k->watches = until < k->known;
+    if (now.number >= 0 && !(knob && k->watches && draw(me) % 4 == 0)) {
         k->asleep = 1;
-        k->until = until;
         if (!k->message && !k->completed) {
             if (until > k->due) failed("a worker sleeps past a time that it was given");
             if (now.ended) failed("a worker sleeps when all is over");
@@ -176,6 +190,9 @@ static void worker(SysThread *self, void *arg) {
         else hears(me);
     }
 }
+/* one watches, for so long that only the test ends it; or none, and a slot's task wakes a worker as any other */
+static const SchedRule on = {1000000000000, 4000000000000, 3}, off = {0, 0, 0};
+static int one_watches;
 static void begin_part(int number, int n) {
     memset(&now, 0, sizeof now);
     now.number = number;
@@ -191,6 +208,7 @@ static void begin_part(int number, int n) {
     }
     s = sched_new(n, &calls, NULL);
     if (!s) { fail("no scheduler"); exit(1); }
+    sched_rule(s, one_watches ? &on : &off);
     if (number != ONE_FIRST) sched_lives(s, n);
 }
 static void run_part(void (*outside)(void)) {
@@ -210,6 +228,7 @@ static int came(int me, int place) { return seat[me].came[place]; }
 static void computes(int me) {
     sys_lock_take(lock);
     seat[me].still = 1;
+    sys_cond_signal(changed, 1);
     stranded();
     while (!now.gone) sys_cond_wait(changed, lock);
     seat[me].still = 0;
@@ -277,7 +296,7 @@ static void two_complete(int me) { UNTIL(at_rest(B) && at_rest(C)); completes(B,
 
 /* 9. A takes B off the sleepers, and before its message comes B's own context wakes it: B is a searcher all the same,
    and when it has found something else to do it has to wake C */
-static void both_ways(int me) { UNTIL(at_rest(B) && at_rest(C)); sched_ready(s, me, &t[0].task); computes(me); }
+static void both_ways(int me) { UNTIL(at_rest(B) && at_rest(C)); sched_behind(s, me, &t[0].task); computes(me); }
 
 /* 10. A takes two tasks from the injection queue at once, B looks while the second is on its way to A's deque, and A has
    to say that it is there */
@@ -417,18 +436,86 @@ static void finds_late(void) {
     done_if(rests && seat[B].rung, "a worker has found a task by its last look, and who rests while all sleep is not told");
 }
 
+/* 21. B has found the one task there was, and A has another while B leaves those that search: B has to look whether there
+   is any for C after it has left them, since A wakes nobody before that */
+static void looks_late(int me) {
+    UNTIL(at_rest(B) && at_rest(C));
+    sched_behind(s, me, &t[0].task);
+    UNTIL(came(B, SCHED_AT_HANDS));
+    sched_behind(s, me, &t[1].task);
+    NOTE(now.ready = 1);
+    computes(me);
+}
+
+/* 22. B watches, and C sleeps. What A has in its slot it tells nobody of, and B comes for it when its time is over; what
+   it has anywhere else wakes B at once */
+static void comes_by(int me) {
+    UNTIL(at_rest(B) && at_rest(C));
+    if (!seat[B].watches || seat[C].watches) fail("of two that sleep not the first watches, and it alone");
+    sched_ready(s, me, &t[0].task);
+    if (seat[B].messages || seat[C].messages) fail("a message for a task in a slot, where one watches");
+    computes(me);
+}
+static void at_once(int me) {
+    UNTIL(at_rest(B) && at_rest(C));
+    sched_behind(s, me, &t[0].task);
+    if (seat[B].messages != 1) fail("no message for a task that is not in a slot, where one watches");
+    computes(me);
+}
+
+/* 24. B watches, C sleeps, and A wakes B: nobody watches from there on, and C has to be told of a task in a slot */
+static void watched_no_more(int me) {
+    UNTIL(at_rest(B) && at_rest(C));
+    sched_behind(s, me, &t[0].task);
+    UNTIL(seat[B].still);
+    sched_ready(s, me, &t[1].task);
+    computes(me);
+}
+/* 25. The same where something of B's own wakes it */
+static void watches_no_more(int me) {
+    UNTIL(at_rest(B) && at_rest(C));
+    completes(B, &t[0], 1);
+    UNTIL(seat[B].still);
+    sched_ready(s, me, &t[1].task);
+    computes(me);
+}
+static void second(int me) { (void)me; UNTIL(at_rest(B)); }
+
+enum { BOTH, WATCHED, UNWATCHED };
 typedef struct {
     int n, want;
     void (*a)(int me), (*b)(int me);
     void (*outside)(void);
+    int rule;                    /* whether it is run where one of those that sleep watches, and where none does */
+    void (*c)(int me);
 } Schedule;
 static const Schedule schedules[] = {
-    {2, 1, last_look, NULL, NULL}, {2, 1, NULL, two_b, two_outside}, {2, 1, wakes_one, NULL, NULL}, {2, 1, yields, NULL, NULL},
-    {3, 2, hands_on, NULL, NULL}, {2, 1, puts_first, NULL, NULL}, {2, 1, message_first, NULL, NULL}, {3, 2, two_complete, NULL, NULL},
-    {3, 2, both_ways, NULL, NULL}, {2, 2, takes_two, NULL, takes_two_outside}, {2, 0, told, NULL, NULL}, {2, 0, sooner, NULL, NULL},
-    {2, 0, is_over, NULL, NULL}, {2, 0, NULL, NULL, all_asleep}, {2, 0, last_owner, last_thief, NULL},
-    {2, 1, leaves, wakes_early, NULL}, {2, SCHED_ROOM + 1, NULL, fills, NULL},
-    {2, 0, NULL, not_there, one_first}, {2, 0, NULL, NULL, comes_back}, {2, 0, NULL, NULL, finds_late}};
+    {2, 1, last_look, NULL, NULL, BOTH, NULL},
+    {2, 1, NULL, two_b, two_outside, BOTH, NULL},
+    {2, 1, wakes_one, NULL, NULL, BOTH, NULL},
+    {2, 1, yields, NULL, NULL, UNWATCHED, NULL},
+    {3, 2, hands_on, NULL, NULL, BOTH, NULL},
+    {2, 1, puts_first, NULL, NULL, BOTH, NULL},
+    {2, 1, message_first, NULL, NULL, BOTH, NULL},
+    {3, 2, two_complete, NULL, NULL, BOTH, NULL},
+    {3, 2, both_ways, NULL, NULL, BOTH, NULL},
+    {2, 2, takes_two, NULL, takes_two_outside, BOTH, NULL},
+    {2, 0, told, NULL, NULL, BOTH, NULL},
+    {2, 0, sooner, NULL, NULL, BOTH, NULL},
+    {2, 0, is_over, NULL, NULL, BOTH, NULL},
+    {2, 0, NULL, NULL, all_asleep, BOTH, NULL},
+    {2, 0, last_owner, last_thief, NULL, BOTH, NULL},
+    {2, 1, leaves, wakes_early, NULL, BOTH, NULL},
+    {2, SCHED_ROOM + 1, NULL, fills, NULL, BOTH, NULL},
+    {2, 0, NULL, not_there, one_first, BOTH, NULL},
+    {2, 0, NULL, NULL, comes_back, BOTH, NULL},
+    {2, 0, NULL, NULL, finds_late, BOTH, NULL},
+    {3, 2, looks_late, NULL, NULL, BOTH, NULL},
+    {3, 1, comes_by, NULL, NULL, WATCHED, second},
+    {3, 1, at_once, NULL, NULL, WATCHED, second},
+    {3, 2, watched_no_more, NULL, NULL, WATCHED, second},
+    {3, 2, watches_no_more, NULL, NULL, WATCHED, second}
+};
 
 static void hold(int me, int place) {
     int first = came(me, place) == 1;
@@ -458,6 +545,7 @@ static void hold(int me, int place) {
     case 17: if (me == A && place == SCHED_AT_SPILL && first) UNTIL(at_rest(B)); break;
     case 19: if (me == A && place == SCHED_AT_WOKE) UNTIL(now.ready >= came(A, place)); break;
     case 20: if (me == B && place == SCHED_AT_LOOK && first) UNTIL(now.ready); break;
+    case 21: if (me == B && place == SCHED_AT_HANDS && first) UNTIL(now.ready); break;
     }
 }
 
@@ -486,10 +574,11 @@ void sched_at(Sched *of, int me, int place) {
     hold(me, place);
 }
 
-static void park(void) {
+static void park(int only) {       /* one of the schedules, or 0: all of them */
     part_name = "schedule";
     for (int i = 0; i < (int)(sizeof schedules / sizeof *schedules) && !fails; i++) {
         const Schedule *k = &schedules[i];
+        if (k->rule == (one_watches ? UNWATCHED : WATCHED) || (only && only != i + 1)) continue;
         begin_part(i + 1, k->n);
         now.want = k->want;
         now.busy = k->outside != NULL;
@@ -497,10 +586,11 @@ static void park(void) {
         for (int j = 0; j < 4; j++) t[j].does = meets;
         scripts[A] = k->a;
         scripts[B] = k->b;
+        scripts[C] = k->c;
         if (i + 1 == 2) { t[0].does = two_makes; t[2].does = nothing; }
         if (i + 1 == 16) { let_go = 0; t[0].does = is_let_go; }
         if (i + 1 == ONE_FIRST) t[0].does = starts;
-        if (i + 1 > ONE_FIRST) t[0].does = t[1].does = counts;
+        if (i + 1 == 19 || i + 1 == 20) t[0].does = t[1].does = counts;
         if (i + 1 == 15) { lasts = 0; push(own(s, A), READY, &t[0].task); }
         if (i + 1 == 17) {
             memset(lot, 0, sizeof lot);
@@ -510,7 +600,7 @@ static void park(void) {
         run_part(k->outside);
         sched_free(s);
     }
-    printf("park: %d schedules\n", (int)(sizeof schedules / sizeof *schedules));
+    printf("park: %d schedules, %s\n", (int)(sizeof schedules / sizeof *schedules), one_watches ? "with one that watches" : "with none");
 }
 
 /* ==== order: one thread, which calls for every worker */
@@ -521,9 +611,17 @@ static void mark_task(void *of, SchedTask *task) { ++*(int *)of; ((Task *)task)-
 static SchedTask *next(int me) { return sched_next(s, me, INT64_MAX); }
 static SchedCounts counted(void) { SchedCounts c; sched_counts(s, &c); return c; }
 static void begin_order(int n) { begin_part(-1, n); memset(many, 0, sizeof many); }
+/* B looks for a task, and there is none: how many times `watch` it sleeps at most, or 0: without a time of its own */
+static int watches_for(void) {
+    int64_t from = sys_clock_ns();
+    EXPECT("a task where there is none", !next(B));
+    return seat[B].watches ? (int)((seat[B].until - from) / on.watch) : 0;
+}
+static void busy(void) { sched_ready(s, A, &many[0].task); EXPECT("its worker's next", next(A) == &many[0].task); memset(many, 0, sizeof *many); }
 
 static void order(void) {
     part_name = "order";
+    one_watches = 0;
     begin_order(2);
     for (int i = 0; i < 3; i++) sched_ready(s, A, &many[i].task);
     sched_behind(s, A, &many[3].task);
@@ -660,7 +758,9 @@ static void order(void) {
     /* the child of a fork */
     begin_order(3);
     for (int i = 0; i < 600; i++) sched_ready(s, i % 3, &many[i].task);
+    SysLock *parents[] = {s->idle, s->inject};   /* (which a child leaves) */
     sched_alone(s);
+    for (int i = 0; i < 2; i++) sys_lock_free(parents[i]);
     n = 0;
     sched_each(s, mark_task, &n);
     EXPECT("nothing is ready in the child of a fork", n == 0 && !next(C) && now.alones == 1);
@@ -671,6 +771,29 @@ static void order(void) {
     sched_lives(s, 3);
     EXPECT("and not once it has others", !next(C) && now.alones == 2);
     sched_free(s);
+
+    /* one that watches */
+    one_watches = 1;
+    begin_order(3);
+    EXPECT("the first watch is of another length than it is given", watches_for() == 1);
+    EXPECT("the second is not twice as long", watches_for() == 2);
+    EXPECT("nobody has done anything at three looks, and it still watches", watches_for() == 0 && watches_for() == 0);
+    busy();
+    EXPECT("somebody has, and it does not watch again, twice as long", watches_for() == 4);
+    busy();
+    EXPECT("a watch is longer than the longest, or it has given up", watches_for() == 4);
+    sched_ready(s, A, &many[1].task);
+    EXPECT("a task that stays in a slot is taken", next(B) == &many[1].task);
+    EXPECT("a watch is not short again after a search that found something", watches_for() == 1);
+    busy();
+    mark(s, A, 1);
+    ADD(&s->word, SLEEPER);
+    EXPECT("another is awake, and none watches", watches_for() == 2);
+    mark(s, C, 1);
+    ADD(&s->word, SLEEPER);
+    EXPECT("the last who sleeps watches", watches_for() == 0);
+    sched_free(s);
+    one_watches = 0;
 
     EXPECT("a scheduler of no workers, or of too many", !sched_new(0, &calls, NULL) && !sched_new(SCHED_MOST + 1, &calls, NULL));
     s = sched_new(SCHED_MOST, &calls, NULL);
@@ -929,6 +1052,7 @@ static void once(int n) {
             break;
         }
         knob = rounds % 2;
+        one_watches = rounds / 2 % 2;
         one_round(n, &c);
     }
     knob = 0;
@@ -950,6 +1074,7 @@ static void knobs(uint32_t seed) {
     clock_t began = clock();
     for (; !fails && (rounds < 300 || looks - (int)c.parks < 50); rounds++) {
         if (clock() - began > 60 * CLOCKS_PER_SEC) { now.gone = 0; fail("in a minute no fifty last looks found a task"); break; }
+        one_watches = rounds % 2;
         one_round(3, &c);
     }
     knob = waits_often = 0;
@@ -984,7 +1109,7 @@ int main(int argc, char **argv) {
     const char *what = argc > 1 ? argv[1] : "all";
     int all = !strcmp(what, "all");
     if (all || !strcmp(what, "order")) order();
-    if (all || !strcmp(what, "park")) park();
+    for (one_watches = 0; one_watches < 2; one_watches++) if (!fails && (all || !strcmp(what, "park"))) park(argc > 2 ? atoi(argv[2]) : 0);
     if (!fails && (all || !strcmp(what, "queues"))) queues();
     if (!fails && (all || !strcmp(what, "knob"))) knobs(argc > 2 ? (uint32_t)atoi(argv[2]) : 1);
     for (int n = 2; n <= 8 && all && !fails; n *= 2) once(n);

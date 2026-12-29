@@ -2901,9 +2901,23 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
-    ms_call(M, M->shares ? (MsHelper)jit_h_primpush_many : (MsHelper)jit_h_primpush);
+    int goes = M->shares && !j->vm->shared->native_code;
+    if (goes) as_lea_label(A, ms_arg(M, 3), jit_landing(j, j->next));
+    ms_call(M, goes ? (a == PRIM_fiber_wait_park ? (MsHelper)jit_h_parks : (MsHelper)jit_h_primpush_goes) : M->shares ? (MsHelper)jit_h_primpush_many : (MsHelper)jit_h_primpush);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &back);
+    if (goes) {   /* another fiber's compiled code, or a handler's: on there as the driver would (ms_emit_enter), and not by way of it */
+        AsmLabel hand; as_label_init(&hand);
+        as_cmp_ri(A, R_S0, RUN_NATIVE);
+        as_jcc(A, CC_NE, &hand);
+        ms_reload_frame(M);
+        as_ld64(A, COUNTR, VMR, OFF(instructions));
+        as_ld64(A, R_GO, VMR, OFF(jit_own.at));
+        as_ld64(A, R_S0, VMR, OFF(ret_value));
+        as_jmp_r(A, R_GO);
+        as_bind(A, &hand);
+        as_label_free(&hand);
+    }
     ms_handback_rax(M);   /* the frame a handler's, another world's (Runtime.restore), or another fiber's: no home of this one's is to be loaded */
     as_bind(A, &back);
     ms_reload(M);

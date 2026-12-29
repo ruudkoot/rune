@@ -27,7 +27,7 @@
    system's <pthread.h> would find it in place of its own.)
 
    The rule by which workers sleep and are woken is that of the models
-   tests/concurrency/models/Park.tla ("allcheck") and Ring.tla. */
+   tests/concurrency/models/Park.tla ("allcheck", with a watch) and Ring.tla. */
 #ifndef RUNE_SCHEDULER_H
 #define RUNE_SCHEDULER_H
 
@@ -67,6 +67,15 @@ typedef struct {
     void (*stole)(void *of, int me, int of_whom, SchedTask *t);
 } SchedCalls;
 
+/* How a worker that sleeps finds a task that is in another's slot
+   (scheduler.c, `rest`). Nanoseconds, but `looks` */
+typedef struct {
+    int64_t watch;               /* one of those that sleep looks for work after so long, while another worker is at work; 0: none
+                                    does, and a task in a slot wakes a worker at once */
+    int64_t most;                /* ... and after twice as long each time that it finds nothing, up to so long */
+    int looks;                   /* after so many looks at which nobody had made anything ready none watches */
+} SchedRule;
+
 typedef struct Sched Sched;
 
 /* Room for n workers, of which one is there, awake with nothing to do; `of` is
@@ -77,6 +86,9 @@ Sched *sched_new(int n, const SchedCalls *calls, void *of);
    says so before it starts the others. Until then it is `alone` whenever it
    sleeps */
 void sched_lives(Sched *s, int n);
+/* before that: other numbers than those of sched_rules, which it has else */
+void sched_rule(Sched *s, const SchedRule *r);
+SchedRule sched_rules(void);
 void sched_free(Sched *s);
 
 /* ---- a task is ready */
@@ -97,6 +109,9 @@ void sched_holds(SchedTask *t);
 void sched_yields(Sched *s, int me, SchedTask *t);
 /* it waits, for who knows of it to make it ready */
 void sched_leaves(Sched *s, int me, SchedTask *t);
+/* The same before anybody can have been told to wake it: who does so sees it
+   let go of. sched_holds takes that back, where it was not told after all */
+void sched_lets(SchedTask *t);
 
 /* ---- what to run */
 /* The next task of a worker that has none. NULL: it has slept, or was about
@@ -181,6 +196,7 @@ enum {
     SCHED_AT_LAST,               /* the owner has seen that the task is the last, and has not taken it */
     SCHED_AT_STEAL,              /* a thief has read what it will take, and has not taken it */
     SCHED_AT_FOUND,              /* a searcher has a task and is still counted */
+    SCHED_AT_HANDS,              /* it was the last, is counted no more, and has not looked whether there is anything for the next */
     SCHED_AT_REST,               /* nothing found; not registered yet */
     SCHED_AT_LOOK,               /* registered; the last look is to come */
     SCHED_AT_SLEEP,              /* before the sleep */

@@ -62,7 +62,7 @@ static void watch(SysThread *self, void *arg) {
 
 void fiber_monitor_start(VM *vm) {
     Fibers *s = &vm->shared->sched;
-    s->monitored = 1;   /* (or it could not be, which is not tried at every spawn) */
+    TELL(s->monitored, 1);   /* (or it could not be, which is not tried at every spawn) */
     if (vm->shared->sliced || vm->shared->quantum <= 0) return;
     Monitor *m = calloc(1, sizeof *m);
     if (!m) return;
@@ -71,7 +71,7 @@ void fiber_monitor_start(VM *vm) {
     m->queues = worlds(vm) ? vm->shared->world->queues : NULL;
     m->bell = sys_bell_new();
     if (m->bell) m->thread = sys_thread_start(watch, m, MONITOR_STACK);
-    if (m->thread) { s->monitor = m; return; }
+    if (m->thread) { TELL(s->monitor, m); return; }   /* (once it is whole: fiber_monitor) */
     sys_bell_free(m->bell);
     free(m);
 }

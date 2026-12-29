@@ -361,6 +361,14 @@ void fiber_monitor_awake(Monitor *m);
    all sleep (sched_asleep): called by each that sched_next has given anything,
    a fiber or NULL */
 void fiber_monitor_looks(Monitor *m);
+/* the monitor, NULL where there is none: whole where a worker finds it, though another's spawn starts it meanwhile, as the first one after a restore does */
+static inline Monitor *fiber_monitor(const Fibers *s) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&s->monitor, __ATOMIC_ACQUIRE);
+#else
+    return s->monitor;
+#endif
+}
 
 /* the primitives' bodies, for prims.c */
 int fiber_spawn(VM *vm);
@@ -375,6 +383,8 @@ int fiber_stat(VM *vm);
 int fiber_wait(VM *vm);
 int fiber_wait_park(VM *vm);
 int fiber_wait_unpark(VM *vm);
+/* fiber_wait_park of one of several workers, for compiled code: its wait not on the stack, and -1 where nothing is done, which the primitive then does */
+int fiber_parks(VM *vm, Value w);
 int fiber_wait_until(VM *vm);
 int fiber_interrupt(VM *vm);
 int fiber_lock_try(VM *vm);

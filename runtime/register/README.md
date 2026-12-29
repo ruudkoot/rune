@@ -1271,7 +1271,11 @@ asked as it runs. What it says where there are several:
   by `reg_prim_many`, with the scheduler's lock or in a stop, as the loop calls it
   (`jit_h_prim_many`, `jit_h_primpush_many`, `jit_h_prim_call`); of the others the C is called as ever
   (`reg_prim_alone`). What is done in line touches the heap or the worker's own; the switch between fibers,
-  which for one worker is in line, is not.
+  which for one worker is in line, is C's. It is called with the landing at which the fiber goes on
+  (`jit_h_primpush_goes`; `jit_h_parks` for `fiber_wait_park`, whose wait it reads in its register and which begins
+  with the general way only where the fiber does not park), and where the next fiber left compiled code too
+  (`Fiber.at`) the code jumps there from the call, and neither to the driver nor by a search for the pc. In a run
+  with native code it is `jit_h_primpush_many` and the driver.
 * **A poll** that finds `INTERRUPT_STOP` stops there (`jit_stops`) and goes on behind the
   poll where nothing else was asked: a call into C with the VM exact before it and everything read again after, as
   a poll that finds an interrupt masked. The homes are in the frame meanwhile, which another's

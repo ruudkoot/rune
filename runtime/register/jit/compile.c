@@ -551,6 +551,28 @@ static inline int h_primpush(VM *vm, int prim, uint32_t at, int many) {
 }
 int jit_h_primpush(VM *vm, int prim, uint32_t at) { return h_primpush(vm, prim, at, 0); }
 int jit_h_primpush_many(VM *vm, int prim, uint32_t at) { return h_primpush(vm, prim, at, 1); }
+/* of a worker among several, where what gives it to another fiber says in what code that goes on */
+int jit_h_primpush_goes(VM *vm, int prim, uint32_t at, const void *landing) {
+    vm->landing = landing;
+    vm->landing_pc = vm->pc;
+    int r = h_primpush(vm, prim, at, !reg_prim_alone(prim));
+    vm->landing = NULL;
+    return r;
+}
+int jit_h_parks(VM *vm, int prim, uint32_t at, const void *landing) {
+    const void *native = handler_native(vm);
+    vm->landing = landing;
+    vm->landing_pc = vm->pc;
+    int r = fiber_parks(vm, vm->stack[vm->fp + (size_t)read_i32(vm->prog.code + at)]);
+    vm->landing = NULL;
+    if (r == PRIM_SWITCHED) {
+        if (!vm->fiber->at) return RUN_INTERP;
+        vm->jit_own.at = vm->fiber->at;
+        return RUN_NATIVE;
+    }
+    if (r == 1) return after_raise(vm, native);
+    return r ? jit_h_primpush_goes(vm, prim, at, landing) : 0;
+}
 
 /* Whether tier 2's code takes its arguments in registers (native-frames.md,
    M6), and where: at its first instruction's label, past the entry's
@@ -1303,7 +1325,7 @@ static const MsHelper helpers[] = {
     (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
-    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_prim_call
+    (MsHelper)jit_h_selected, (MsHelper)jit_h_prim_many, (MsHelper)jit_h_primpush_many, (MsHelper)jit_h_primpush_goes, (MsHelper)jit_h_parks, (MsHelper)jit_h_prim_call
 };
 /* The region: the stubs that enter and leave compiled code, the stub of
    its fatal errors, and a trampoline for every call into C it makes

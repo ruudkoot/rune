@@ -9,7 +9,8 @@
    takes it out of the queue and runs it on. The task's word and the queue are
    those of runtime/scheduler.c, cut down to the exchange that decides who puts
    the task in a queue; what a fiber does around parking.h is what runtime/fiber.c
-   does (parks_among, waited, cut_among). What a word of parking.h guards is not
+   does (parks_at_once, or parks_among where the scenario is AFTERWARDS;
+   waited, cut_among). What a word of parking.h guards is not
    atomic here, so that GenMC tells of a race for it. What is asserted beside
    that is at `ends`. */
 #include <assert.h>
@@ -51,6 +52,16 @@ static int renamed(Name *n, int was, int now);
 #define PARKING_NAMES(cx, n, w) ((void)(cx), __atomic_store_n(&(n)->says, (w), __ATOMIC_RELEASE))
 #define PARKING_RENAMES(cx, n, was, w) ((void)(cx), renamed(n, was, w))
 static Fiber f, *says[2];     /* (by a table, which GenMC does not take for a constant) */
+/* under the model of x86 the file as that processor has it, whose exchange is a fence; and what holds the compiler
+   alone to an order is nothing here, since GenMC takes it for a fence too */
+#ifdef MODEL_tso
+#define __atomic_signal_fence(order) ((void)0)
+#else
+#define PARKING_FENCES
+#endif
+#if SCENARIO == 10 || SCENARIO == 11
+#define AFTERWARDS               /* its worker lets go of it once it is parked: it has the time to see to first */
+#endif
 #include "parking.h"
 
 #define GET(p) __atomic_load_n((p), __ATOMIC_RELAXED)
@@ -71,6 +82,7 @@ static int ended(Wait *w) { return __atomic_exchange_n(&w->fiber, NULL, __ATOMIC
 /* ---- the scheduler, as far as it matters */
 static void queue(void) { __atomic_store_n(&f.queued, 1, __ATOMIC_RELEASE); }
 static void ready(void) {
+    if (__atomic_load_n(&f.task, __ATOMIC_ACQUIRE) == FREE) { PUT(&f.task, READY); queue(); return; }
     int was = __atomic_exchange_n(&f.task, READY, __ATOMIC_ACQ_REL);
     assert(was != READY);        /* made ready twice */
     if (was == FREE) queue();
@@ -78,7 +90,20 @@ static void ready(void) {
 static void leaves(void) {
     f.context = 1;
     PUT(&f.runs, 0);
-    if (__atomic_exchange_n(&f.task, FREE, __ATOMIC_ACQ_REL) != HELD) queue();
+    if (__atomic_exchange_n(&f.task, FREE, __ATOMIC_ACQ_REL) != HELD) { PUT(&f.task, READY); queue(); }
+}
+/* ... before anybody can wake it; and back, where it does not park after all */
+static void lets(void) {
+    f.context = 1;
+    PUT(&f.runs, 0);
+    __atomic_store_n(&f.task, FREE, __ATOMIC_RELEASE);
+}
+static void holds(int me) {
+    f.context = 0;
+    PUT(&f.task, HELD);
+    PUT(&f.runs, me);
+    PARKING_FENCE();                   /* who runs it, then `pending`, as in runs_on */
+    if (GET(&f.pending)) PUT(&asked[me], 1);
 }
 
 /* ---- the others */
@@ -109,7 +134,16 @@ static void raises(int k) { PUT(&cut[k], 1); PUT(&f.pending, 0); parking_rests(&
 /* at its wait k: 1, it goes on; 0, it is parked, and its worker has let go of it */
 static int parks(int k, int me) {
     f.again = WAITS;
+#ifndef AFTERWARDS
+    PUT(&at, k + 1);
+    lets();
+#endif
     int r = parking_parks(me, &f);
+#ifndef AFTERWARDS
+    if (r == PARKING_PARKS) return 0;
+    holds(me);
+    PUT(&at, 0);
+#endif
     if (r == PARKING_GIVEN) { f.again = 0; takes(k); return 1; }
     if (r == PARKING_NONE) { f.again = 0; raises(k); return 1; }
     PUT(&at, k + 1);
@@ -257,7 +291,7 @@ THREAD(by_name_too, interrupts_named())
 #define WAITED 2
 #elif SCENARIO == 14   /* one interrupts it by its name as it parks, while a value is given; then it ends, on another worker */
 static void first(void) { parks(0, 1); }
-THREAD(second_ends, if (runs_on(0, 2)) { parking_over(2, &names[0], &f); f.pending = 0; PUT(&asked[2], 1); })
+THREAD(second_ends, if (runs_on(0, 2)) { parking_over(2, &names[0], &f); PUT(&f.pending, 0); PUT(&asked[2], 1); })
 THREAD(by_name, interrupts_named())
 #define OTHERS {second_ends, gives_0, by_name}
 #define WAITED 1

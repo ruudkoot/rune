@@ -125,6 +125,8 @@ int jit_h_prim_many(VM *vm, int prim, int32_t d, uint32_t at);   /* ... of a wor
 int jit_h_prim_call(VM *vm, int prim);
 int jit_stops(VM *vm);
 int jit_h_primpush_many(VM *vm, int prim, uint32_t at);
+int jit_h_primpush_goes(VM *vm, int prim, uint32_t at, const void *landing);
+int jit_h_parks(VM *vm, int prim, uint32_t at, const void *landing);
 int jit_prim_double(int32_t p, int k);   /* whether the code in line of p takes argument k, or gives its result (k < 0), as a double (emit.c) */
 Obj *jit_h_alloc(VM *vm, int kind, int contag, uint32_t n);
 void jit_h_setenv(VM *vm, int32_t c, int32_t e, int32_t v);

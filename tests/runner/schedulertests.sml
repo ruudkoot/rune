@@ -43,7 +43,7 @@ struct
       fun asked more =
         let
           val code = exec {cmd = [env ("GENMC", "genmc"), "--" ^ model, "--check-liveness", "--unroll=6", "--disable-estimation"] @ more
-                                 @ ["--", "-I" ^ runtime, "-DSCENARIO=" ^ n] @ (if room = "-" then [] else ["-DSCHED_ROOM=" ^ room]) @ [fromRoot (harness name)],
+                                 @ ["--", "-I" ^ runtime, "-DSCENARIO=" ^ n, "-DMODEL_" ^ model] @ (if room = "-" then [] else ["-DSCHED_ROOM=" ^ room]) @ [fromRoot (harness name)],
                            dir = SOME dir, stdin = "", stdout = out, stderr = out, timeout = 600}
         in (code, lines (read out)) end
       (* Where two writes to one place are in no order it may stop without a

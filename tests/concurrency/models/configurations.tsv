@@ -11,15 +11,27 @@
 #                model's fairness; or invariants by name. Spin: safety, or live for no execution without end
 #   verdict      holds; violated INVARIANT, or the assertion; deadlock; unlive, a property that does not come true
 model	configuration	what	constants	checked	verdict	states	note
-Park	defaults	defaults	Workers = {w1, w2, w3}; Ext = ext; MaxTasks = 3; ExtTasks = 1; Proto = "allcheck"; Lifo = "go"; Later = "seen"; Batch = TRUE; Bug = "none"	SYMMETRY TypeOK CountsOK SleepersEmpty TasksOK NoStranding	-	-	-
-Park	allcheck-3w	holds	-	safety	holds	1719223	the form taken: every worker that goes to sleep looks once more
-Park	allcheck-2w-4t2e	holds	Workers = {w1, w2}; MaxTasks = 4; ExtTasks = 2	safety	holds	130710	four tasks, two of them from outside
-Park	allcheck-2w-live	holds	Workers = {w1, w2}	live NeverStrandedForever	holds	54021	-
-Park	allcheck-3w-live	holds	MaxTasks = 1	live NeverStrandedForever	holds	394876	two tasks; with three it held in 2814052 states and a quarter of an hour, and the form with the flag in 2474134
-Park	go-3w	holds	Proto = "go"	safety	holds	1593776	a notify that finds nobody to wake leaves a flag, for the next worker that would sleep
-Park	go-2w-live	holds	Workers = {w1, w2}; Proto = "go"	live NeverStrandedForever	holds	55825	-
+Park	defaults	defaults	Workers = {w1, w2, w3}; Ext = ext; MaxTasks = 3; ExtTasks = 1; Proto = "allcheck"; Lifo = "go"; Later = "seen"; Batch = TRUE; Watch = FALSE; Bug = "none"	SYMMETRY TypeOK CountsOK SleepersEmpty TasksOK WatchOK NoStranding	-	-	-
+Park	allcheck-3w	holds	-	safety	holds	1757790	every worker that goes to sleep looks once more: the form taken, where none watches
+Park	allcheck-2w-4t2e	holds	Workers = {w1, w2}; MaxTasks = 4; ExtTasks = 2	safety	holds	131374	four tasks, two of them from outside
+Park	allcheck-2w-live	holds	Workers = {w1, w2}	live NeverStrandedForever NeverPassedForever	holds	54332	-
+Park	allcheck-3w-live	holds	MaxTasks = 1	live NeverStrandedForever	holds	403520	two tasks; with three it held in 2814052 states and a quarter of an hour, and the form with the flag in 2474134
+Park	go-3w	holds	Proto = "go"	safety	holds	1632343	a notify that finds nobody to wake leaves a flag, for the next worker that would sleep
+Park	go-2w-live	holds	Workers = {w1, w2}; Proto = "go"	live NeverStrandedForever	holds	56136	-
 Park	allcheck-3w-reach	target	-	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	every task taken and every worker asleep again
 Park	go-3w-reach	target	Proto = "go"	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	the same
+Park	watch-3w	holds	MaxTasks = 2; Watch = TRUE	safety	holds	1273757	the form taken: one of those that sleep watches; with a task more it held in 7199434 states and seven minutes
+Park	watch-2w-4t2e	holds	Workers = {w1, w2}; MaxTasks = 4; ExtTasks = 2; Watch = TRUE	safety	holds	300539	-
+Park	watch-2w-live	holds	Workers = {w1, w2}; Watch = TRUE	live NeverStrandedForever NeverPassedForever	holds	107248	a task that waits beside a worker with nothing to do is taken: the bound of the watch
+Park	watch-3w-live	holds	MaxTasks = 1; Watch = TRUE	live NeverStrandedForever NeverPassedForever	holds	643817	-
+Park	watch-3w-reach	target	MaxTasks = 2; Watch = TRUE	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	every task taken and every worker asleep again
+Park	watch-3w-left	target	MaxTasks = 2; Watch = TRUE	SYMMETRY NotLeftToOne	violated NotLeftToOne	-	a task in a slot that only the worker that watches will come for
+Park	watch-3w-early_look	seed	Watch = TRUE; Bug = "early_look"	safety	violated NoStranding	-	the last searcher looks whether there is a task for another before it has left the searchers
+Park	watch-3w-blind_rest	seed	MaxTasks = 2; Watch = TRUE; Bug = "blind_rest"	safety	violated NoStranding	-	the last look passes over the slots where nobody watches
+Park	watch-3w-kept_watch	seed	MaxTasks = 2; Watch = TRUE; Bug = "kept_watch"	safety	violated NoStranding	-	one that watches is woken, and the word still says that somebody watches
+Park	watch-3w-no_handoff	seed	Watch = TRUE; Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
+Park	watch-3w-no_final_check	seed	Watch = TRUE; Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
+Park	watch-2w-no_end	seed	Workers = {w1, w2}; MaxTasks = 2; Watch = TRUE; Bug = "no_end"	live NeverPassedForever	unlive	-	one that watches is told that nobody will wake it, and sleeps until somebody does
 Park	allcheck-3w-no_final_check	seed	Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
 Park	allcheck-3w-no_handoff	seed	Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
 Park	allcheck-3w-check_before_push	seed	Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push

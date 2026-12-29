@@ -78,7 +78,7 @@ struct
      that a run names; or, of them and of the parks, GenMC, on the scenarios
      that it names (SchedulerTests) *)
   val schedulerTest = "tests/runtime/scheduler_test"
-  val schedulerTiers = [("queues", ["queues", "once"]), ("directed", ["park"]), ("knob", ["knob"])]
+  val schedulerTiers = [("queues", ["order", "queues", "once"]), ("directed", ["park"]), ("knob", ["knob"])]
   fun ofScheduler (m : mutant) = #1 (program m) = schedulerTest
   fun genmcHarness (m : mutant) = if runnable m then SchedulerTests.harnessOf (#1 (program m)) else NONE
   val byGenmc = Option.isSome o genmcHarness
