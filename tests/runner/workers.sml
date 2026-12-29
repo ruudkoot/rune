@@ -27,10 +27,11 @@ struct
      runs (callbacks) *)
   val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks"]
   (* and those of `programs` that Windows does not run, on one worker either:
-     about POSIX's processes, signals, FIFOs and files that are cut; and looks,
-     in which a listener's queue is full, so that a connection waits: Windows
-     keeps no such promise, it takes one more in now and then *)
-  val notOnWindows = ["alone", "children", "closes", "cutcalls", "leftlocks", "cutfiles", "endcut", "endings", "exitcut", "fifo", "filelocks", "interrupts", "leavings", "looks", "namedpipes", "pins", "together"]
+     about POSIX's processes, signals, FIFOs, datagrams of Unix sockets (longer)
+     and files that are cut; and looks, in which a listener's queue is full, so
+     that a connection waits: Windows keeps no such promise, it takes one more
+     in now and then *)
+  val notOnWindows = ["alone", "children", "closes", "cutcalls", "leftlocks", "cutfiles", "endcut", "endings", "exitcut", "fifo", "filelocks", "interrupts", "leavings", "longer", "looks", "namedpipes", "pins", "together"]
   (* A program with suspensions has one worker until the concurrent-runtime
      roadmap's M17 *)
   val lazily = ["abandoned", "both", "cafs", "cuts", "forks", "graph", "held", "images", "lazy", "lazyagain", "lazygraph", "lazyrings", "linked_lazy",
