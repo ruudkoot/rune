@@ -576,7 +576,14 @@ struct
                                        [("quantum", ["--quantum=0"]), ("slice", [calm])]))
                  (tl builds)
         end
-    in List.app each anywhere end
+      (* an alarm in the child of a fork, which has a monitor for that alone *)
+      val k = "childalarm"
+    in
+      List.app each anywhere;
+      case compile (k, dir, (k, [])) of
+        NONE => ()
+      | SOME rbc => List.app (fn (w, wopts) => check k "own" (w, Thunks.runIn (dir, k ^ "-" ^ w, "bin/runevm", wopts, rbc, []))) engines
+    end
 
   (* what a turn that a poll ends looks at first, whose calls fail *)
   fun looks () =
