@@ -36,6 +36,10 @@ typedef struct IoJob IoJob;
 typedef struct IoUse IoUse;
 typedef struct HubDesc HubDesc;
 
+/* the calls that helpers make, by whether each ends by itself (after a time, or
+   with the disk) or may wait for what another of them is to do: so many of
+   either at once, or those that wait would keep out the one they wait for */
+enum { BRIEF, LONG, SORTS };
 /* a call for a helper. Once nobody waits for it any more (op NULL) it owns
    itself, and the helper frees it */
 struct IoJob {
@@ -43,11 +47,15 @@ struct IoJob {
     IoJob *next, **link;       /* in the queue */
     IoOp *op;
     enum { QUEUED, RUNNING, MADE } state;
-    int kind;
+    int sort, kind, flags, mode;
     int64_t (*call)(void *data, int64_t room);
     void (*drop)(int64_t result, void *data, int64_t room);
-    char *data;                /* a call's */
+    char *data;                /* a call's, an open's */
     int64_t room, result;
+    SysThread *by;             /* the helper that is in it */
+    int cuttable;
+    int cut;                   /* atomic: it is to end (io_cut) */
+    int rest;                  /* so many milliseconds after it was told so last it is told again */
 };
 
 /* that a context has used a descriptor */
@@ -77,11 +85,11 @@ struct IoHub {
     void (*waits)(void *with, Io *io);
     void *with;
     size_t op_size;            /* a backend's bytes in a record, room for each it may be */
-    int most;                  /* helpers */
+    int most[SORTS];           /* how many calls of each sort are made at once */
     int nhelpers, idle, ending;
-    SysThread **helpers;
-    IoJob *queue, **queue_last;
-    int queued;
+    SysThread **helpers;       /* room for the sum of those */
+    IoJob *queue[SORTS], **queue_last[SORTS];
+    int queued[SORTS], running[SORTS];
     HubDesc **descs;
     uint32_t ndescs, desc_size;
     uint64_t ids, closed_ever; /* the last id that was given; atomic: how many descriptors were closed */
@@ -362,76 +370,136 @@ int io_try(IoOp *op) {
 }
 
 /* ---------------------------------------------------------------- helpers */
-/* a call of its own, or the record's */
+/* what the calling thread, a helper, is in the middle of */
+static __thread IoJob *my_job;
+const volatile int *io_cut(void) { return my_job ? &my_job->cut : NULL; }
+static inline int cut_short(const IoJob *job) { return __atomic_load_n(&job->cut, __ATOMIC_SEQ_CST); }
+/* whether a call's own data is the job's: it goes on with them though its
+   record is gone */
+static inline int own_data(int kind) { return kind == IO_CALL || kind == IO_OPEN; }
+/* a call of its own, or the record's. An open may wait for whoever has the
+   other end of a pipe, until it is cut short (tells); any other signal,
+   one that was for the call before it too, it goes on after */
 static int64_t make(IoJob *job) {
-    return job->kind == IO_CALL ? job->call(job->data, job->room) : call_here(job->op);
+    if (job->kind == IO_CALL) return job->call(job->data, job->room);
+    if (job->kind != IO_OPEN) return call_here(job->op);
+    while (!cut_short(job)) {
+        int64_t r = or_error(sys_openf(job->data, job->flags, job->mode));
+        if (r != -EINTR) return r;
+    }
+    return -EINTR;
 }
 static void job_free(IoJob *job) {
-    if (job->kind == IO_CALL) {
-        if (job->result >= 0 && job->state == MADE && job->drop) job->drop(job->result, job->data, job->room);
+    if (own_data(job->kind)) {
+        if (job->result >= 0 && job->state == MADE) {
+            if (job->kind == IO_OPEN) sys_close_fd((int)job->result);
+            else if (job->drop) job->drop(job->result, job->data, job->room);
+        }
         free(job->data);
     }
     free(job);
 }
+/* how many of the jobs that wait could be made now, were there threads */
+static int ready(const IoHub *hub) {
+    int n = 0;
+    for (int s = 0; s < SORTS; s++) {
+        int room = hub->most[s] - hub->running[s];
+        n += hub->queued[s] < room ? hub->queued[s] : room;
+    }
+    return n;
+}
+static void unqueued(IoHub *hub, IoJob *job) {
+    *job->link = job->next;
+    if (job->next) job->next->link = job->link; else hub->queue_last[job->sort] = job->link;
+    hub->queued[job->sort]--;
+}
+static IoJob *next_job(IoHub *hub) {
+    for (int s = 0; s < SORTS; s++) {
+        IoJob *job = hub->running[s] < hub->most[s] ? hub->queue[s] : NULL;
+        if (job) { unqueued(hub, job); return job; }
+    }
+    return NULL;
+}
 static void helper(SysThread *self, void *arg) {
     IoHub *hub = arg;
-    (void)self;
     sys_lock_take(hub->lock);
     for (;;) {
-        while (!hub->queue && !hub->ending) {
+        IoJob *job;
+        while (!(job = next_job(hub))) {
+            if (hub->ending) { sys_lock_give(hub->lock); return; }
+            if (hub->idle >= hub->most[BRIEF]) {
+                /* more than those are for the calls that wait for each other, and go with them */
+                int i = 0;
+                while (hub->helpers[i] != self) i++;
+                hub->helpers[i] = hub->helpers[--hub->nhelpers];
+                sys_lock_give(hub->lock);
+                sys_thread_ends(self);
+            }
             hub->idle++;
             sys_cond_wait(hub->work, hub->lock);
             hub->idle--;
         }
-        IoJob *job = hub->queue;
-        if (!job) break;
-        hub->queue = job->next;
-        if (job->next) job->next->link = &hub->queue; else hub->queue_last = &hub->queue;
-        hub->queued--;
         job->state = RUNNING;
+        job->by = self;
+        hub->running[job->sort]++;
         sys_lock_give(hub->lock);
+        my_job = job;
+        if (job->cuttable) sys_thread_cuttable(1);   /* (what a call of the program's own is in ends for no signal of this) */
         int64_t r = make(job);
+        if (job->cuttable) sys_thread_cuttable(0);
+        my_job = NULL;
         sys_lock_take(hub->lock);
+        hub->running[job->sort]--;
         job->result = r;
         job->state = MADE;   /* and what job->op is, it stays */
         sys_lock_give(hub->lock);
         if (job->op) send(job->op->io, &job->note, NOTE_JOB, NULL); else job_free(job);
         sys_lock_take(hub->lock);
     }
-    sys_lock_give(hub->lock);
 }
+static inline int cuttable(const IoOp *op) { return op->kind == IO_OPEN || (op->how & IO_CUT); }
 /* foreign code may want as much stack as the main thread has: address space,
    of which a thread uses what it touches */
 #define HELPER_STACK ((size_t)(sizeof(void *) > 4 ? 8 : 1) << 20)
 
 /* op's call to the helpers: 1, or 0 where no thread is to be had, and it is
-   to be made here. -ENOMEM */
+   to be made here. -ENOMEM: where that is so of a call that may wait (LONG)
+   while every helper there is has one of those to make. Nothing says that any
+   of them ends, so it might wait in line for good, and here as well */
 static int to_helper(Io *io, IoOp *op) {
     IoHub *hub = io->hub;
     IoJob *job = calloc(1, sizeof *job);
-    if (!job) return -ENOMEM;
+    int sort = op->kind == IO_OPEN || (op->how & IO_LONG) ? LONG : BRIEF, all_wait = 0;
+    if (!job) return sort == LONG ? -ENOMEM : 0;
     job->op = op;
     job->kind = op->kind;
-    if (op->kind == IO_CALL) {
+    job->flags = op->flags;
+    job->mode = op->mode;
+    job->cuttable = cuttable(op);
+    job->sort = sort;
+    if (own_data(op->kind)) {
         job->call = op->call;
         job->drop = op->drop;
         job->data = op->data;
         job->room = op->room;
     }
     sys_lock_take(hub->lock);
-    if (hub->queued >= hub->idle && hub->nhelpers < hub->most) {
+    if (hub->queued[job->sort] < hub->most[job->sort] - hub->running[job->sort] && ready(hub) >= hub->idle &&
+        hub->nhelpers < hub->most[BRIEF] + hub->most[LONG]) {
         SysThread *t = sys_thread_start(helper, hub, HELPER_STACK);
         if (t) hub->helpers[hub->nhelpers++] = t;
+        else all_wait = hub->nhelpers <= hub->running[LONG] + hub->queued[LONG];
     }
-    if (!hub->nhelpers) {
+    if (!hub->nhelpers || all_wait) {
+        int refused = hub->nhelpers && sort == LONG;
         sys_lock_give(hub->lock);
         free(job);
-        return 0;
+        return refused ? -ENOMEM : 0;
     }
-    job->link = hub->queue_last;
-    *hub->queue_last = job;
-    hub->queue_last = &job->next;
-    hub->queued++;
+    job->link = hub->queue_last[job->sort];
+    *job->link = job;
+    hub->queue_last[job->sort] = &job->next;
+    hub->queued[job->sort]++;
     op->job = job;
     op->state = HELPED;
     int idle = hub->idle;
@@ -439,31 +507,49 @@ static int to_helper(Io *io, IoOp *op) {
     if (idle) sys_cond_signal(hub->work, 0);   /* the one that wakes finds the lock free */
     return 1;
 }
-/* op, HELPED, is given up: taken out of the queue; left to the helper, where
-   it may be, or in any case (all); or it ends as it ends. 1 where it is op's
-   no more */
+/* job, which a helper is in, is to end: its word says so, which the helper asks
+   before each call of the system's, and the call that it is in is ended. It may
+   have asked and be about to begin that call, so it is told again after a
+   millisecond, after two more, and so on up to a tenth of a second (job->rest),
+   for as long as it takes. 0: it cannot be told. Under the lock */
+static int tells(IoJob *job) {
+    __atomic_store_n(&job->cut, 1, __ATOMIC_SEQ_CST);
+    job->rest = !job->rest ? 1 : job->rest < 50 ? 2 * job->rest : 100;
+    return sys_thread_cut(job->by);
+}
+/* op, HELPED, is given up: taken out of the queue; its call told to end; left
+   to the helper, where that may be or nobody waits for it; or it ends as it
+   ends. 1 where it is op's no more. all: nobody waits for it (LEAVES), nor for
+   the end of what was told to end (LEAVES_ALL) */
+enum { LEAVES = 1, LEAVES_ALL = 2 };
 static int from_helper(Io *io, IoOp *op, int all) {
     IoHub *hub = io->hub;
     IoJob *job = op->job;
-    int mine = 1;
+    int gone = 1, rest = 0;
     sys_lock_take(hub->lock);
     if (job->state == QUEUED) {
-        *job->link = job->next;
-        if (job->next) job->next->link = job->link; else hub->queue_last = job->link;
-        hub->queued--;
+        unqueued(hub, job);
         sys_lock_give(hub->lock);
         free(job);
-    } else if (job->state == RUNNING && job->kind == IO_CALL && (all || (op->how & IO_MAY_LEAVE)) &&
+    } else if (job->state == RUNNING && cuttable(op) && timer_room(&io->timers) == 0 && tells(job) && all != LEAVES_ALL) {
+        gone = 0;
+        rest = job->rest;
+        sys_lock_give(hub->lock);
+    } else if (job->state == RUNNING && own_data(job->kind) && (all || cuttable(op) || (op->how & IO_MAY_LEAVE)) &&
                op->data == op->own_data) {   /* memory of the caller's is not the helper's to keep */
         job->op = NULL;
         sys_lock_give(hub->lock);
         op->data = op->own_data = NULL;
     } else {
-        mine = 0;
+        gone = 0;
         sys_lock_give(hub->lock);
     }
-    if (mine) op->job = NULL;
-    return mine;
+    if (gone) op->job = NULL;
+    if (rest) {
+        op->timer.what = RECORD;
+        timer_set(&io->timers, &op->timer, io_now(io) + (int64_t)rest * 1000000);
+    }
+    return gone;
 }
 
 /* ---------------------------------------------------------------- descriptors */
@@ -621,24 +707,27 @@ static void let_go(Io *io, IoDesc *d) {
 }
 
 /* ---------------------------------------------------------------- the end that is asked for */
-/* op is to end, for why; all: nobody waits for it, so that its call is left
-   to the helper that is in it, also where an earlier end was not to do that */
+/* op, whose end is asked for, is at a helper: for the first time, or once more */
+static void leave_helper(Io *io, IoOp *op, int all) {
+    if (!from_helper(io, op, all)) return;
+    given_up(op);
+    over(io, op);
+}
+/* op is to end, for why; all: nobody waits for it, so that its call is left to
+   the helper that is in it (from_helper), also where an earlier end was not to
+   do that */
 static void give_up(Io *io, IoOp *op, int why, int all) {
     if (op->state != BEGUN && op->state != HELPED) return;
     if (op->why && !(all && op->state == HELPED)) return;
     if (!op->why) op->why = why;
-    if (op->state == BEGUN) io->backend->cancel(io, op);
-    else if (from_helper(io, op, all)) {
-        given_up(op);
-        over(io, op);
-    }
+    if (op->state == BEGUN) io->backend->cancel(io, op); else leave_helper(io, op, all);
 }
 void io_cancel(Io *io, IoOp *op) { give_up(io, op, IO_CANCELLED, 0); }
 void io_abandon(Io *io, IoOp *op) {
     if (op->state == HELD) return;
     if (op->state != ENDED) {
         op->orphan = 1;
-        give_up(io, op, IO_CANCELLED, 1);
+        give_up(io, op, IO_CANCELLED, LEAVES);
         return;
     }
     IoOp **at = &io->over;
@@ -647,21 +736,21 @@ void io_abandon(Io *io, IoOp *op) {
     if (io->over_last == &op->after) io->over_last = at;
     nobody(op);
 }
-/* each of a list of operations in flight is to end, for why; orphan: nobody
-   waits for them. The end of one takes that one alone off the list */
-static void end_each(Io *io, IoOp *op, int why, int orphan) {
+/* each of a list of operations in flight is to end, for why; all: nobody
+   waits for them (give_up). The end of one takes that one alone off the list */
+static void end_each(Io *io, IoOp *op, int why, int all) {
     for (IoOp *next; op; op = next) {
         next = op->next;
-        op->orphan |= orphan;
-        give_up(io, op, why, orphan);
+        op->orphan |= all != 0;
+        give_up(io, op, why, all);
     }
 }
 /* the same for what is in flight on d, whose use ends with the last if the
    descriptor is being closed */
-static void end_on(Io *io, IoDesc *d, int why, int orphan) {
+static void end_on(Io *io, IoDesc *d, int why, int all) {
     int closing = d->closing || why == IO_CLOSED;
     d->closing = 2;   /* not to be let go of while its list is walked */
-    end_each(io, d->ops, why, orphan);
+    end_each(io, d->ops, why, all);
     d->closing = closing;
     if (closing && !d->ops) let_go(io, d);
 }
@@ -672,7 +761,7 @@ static void start(Io *io, IoOp *op) {
     for (;;) {
         op->state = STARTS;
         int64_t r = 0;
-        int s = op->kind == IO_CALL ? IO_TO_HELPER : io->backend->start(io, op);
+        int s = own_data(op->kind) ? IO_TO_HELPER : io->backend->start(io, op);
         if (s == IO_BEGUN) { op->state = BEGUN; return; }
         if (s == IO_HERE && (op->how & IO_SLOW)) s = IO_TO_HELPER;
         if (s != IO_ENDED) {
@@ -750,7 +839,7 @@ int io_submit(Io *io, IoOp *op) {
         if (op->deadline <= io_now(io)) { op->why = IO_TIMED_OUT; given_up(op); return 1; }
         if (timer_room(&io->timers) != 0) { op->result = -ENOMEM; return 1; }
     }
-    if (op->kind <= IO_CONNECT || op->kind == IO_SYNC || op->kind == IO_TRUNCATE || (op->kind == IO_STAT && op->h >= 0)) {
+    if (op->kind <= IO_CONNECT || op->kind == IO_SYNC || op->kind == IO_TRUNCATE || ((op->kind == IO_STAT || op->kind == IO_CALL) && op->h >= 0)) {
         op->desc = desc_of(io, op->h, &r);
         if (!op->desc) {
             op->result = r;
@@ -826,13 +915,20 @@ static void expire(Io *io, int64_t now) {
             continue;
         }
         IoOp *op = (IoOp *)(void *)((char *)t - offsetof(IoOp, timer));
-        if (op->deadline <= now) give_up(io, op, IO_TIMED_OUT, 0);
+        if (op->state == HELPED && op->why) leave_helper(io, op, op->orphan);   /* (told once more) */
+        else if (op->deadline <= now) give_up(io, op, IO_TIMED_OUT, 0);
         else {
             op->again = 0;
             if (op->deadline != TIME_NEVER) timer_set(&io->timers, t, op->deadline);
             start(io, op);
         }
     }
+}
+/* a look that sleeps for as long as it takes, but for what the timers have to do */
+static void looks_on(Io *io) {
+    int64_t first = timer_first(&io->timers), ns = first == TIME_NEVER ? -1 : first - io_now(io);
+    look(io, first != TIME_NEVER && ns < 0 ? 0 : ns);
+    if (timer_first(&io->timers) != TIME_NEVER) expire(io, io_now(io));
 }
 int io_wait(Io *io, int64_t until) {
     for (int looked = 0, got = 0;; looked = 1) {
@@ -924,7 +1020,7 @@ int io_close_now(Io *io, int h, int with, int64_t *result) {
         int called = 0;
         io->submitted = op;   /* (so its end is seen there and not on the list, which another may take meanwhile: io_look_for) */
         while (op->state != HELD) {
-            look(io, -1);
+            looks_on(io);
             if (op->state == HELD || !io->hub->waits) continue;
             called |= __atomic_exchange_n(&io->called, 0, __ATOMIC_SEQ_CST);   /* (or it would not sleep again) */
             io->hub->waits(io->hub->with, io);
@@ -942,6 +1038,11 @@ int io_waits(Io *io, int h) {
     if (ours) return 1;
     int r = sys_net_nonblocking(h, -1);
     return r < 0 ? r : !r;
+}
+int io_own_mode(Io *io, int h) {
+    int why;
+    IoDesc *d = desc_of(io, h, &why);
+    return d ? io_nonblocking(io, d) : why;
 }
 int io_mode(Io *io, int h, int on) {
     HubDesc *e = known_to_hub(io->hub, h);
@@ -1045,7 +1146,7 @@ static int place_start(Io *io, IoOp *op) {
 static void place_cancel(Io *io, IoOp *op) { io_finish(io, op, -ECANCELED); }
 static const IoBackend place = {
     "place", sizeof(Place), 0, place_open, place_close, place_close, place_start, place_cancel, place_wait, place_wake,
-    NULL, NULL, NULL, NULL, NULL
+    NULL, NULL, NULL, NULL, NULL, 0
 };
 
 /* ---------------------------------------------------------------- hubs and contexts */
@@ -1056,13 +1157,13 @@ const char *io_name(int i) {
 }
 IoHub *io_hub_new(const IoHubOptions *options) {
     const char *name = options ? options->backend : NULL;
-    int most = options && options->helpers ? options->helpers : IO_HELPERS;
+    int most = options && options->helpers ? options->helpers : IO_HELPERS, longs = options && options->longs ? options->longs : IO_LONGS;
     if (name && strcmp(name, place.name) != 0) {
         const IoBackend *const *b = io_backends;
         while (*b && strcmp((*b)->name, name) != 0) b++;
         if (!*b) { errno = EINVAL; return NULL; }
     }
-    if (most < 0) most = 0;
+    if (most < 0) most = longs = 0;
     IoHub *hub = calloc(1, sizeof *hub);
     if (!hub) return NULL;
     for (const IoBackend *const *b = io_backends; *b; b++)
@@ -1070,12 +1171,13 @@ IoHub *io_hub_new(const IoHubOptions *options) {
     hub->op_size = (hub->op_size + 15) & ~(size_t)15;
     hub->backend = name;
     if (options) { hub->asks = options->asks; hub->waits = options->waits; hub->with = options->with; }
-    hub->most = most;
-    hub->queue_last = &hub->queue;
+    hub->most[BRIEF] = most;
+    hub->most[LONG] = longs;
+    for (int s = 0; s < SORTS; s++) hub->queue_last[s] = &hub->queue[s];
     hub->lock = sys_lock_new();
     hub->work = sys_cond_new();
     hub->closed = sys_cond_new();
-    hub->helpers = calloc((size_t)(most ? most : 1), sizeof *hub->helpers);
+    hub->helpers = calloc((size_t)most + (size_t)longs + 1, sizeof *hub->helpers);
     if (hub->lock && hub->work && hub->closed && hub->helpers) return hub;
     sys_lock_free(hub->lock);
     sys_cond_free(hub->work);
@@ -1102,7 +1204,7 @@ void io_hub_free(IoHub *hub) {
 
 int io_hub_busy(IoHub *hub) {
     sys_lock_take(hub->lock);
-    int busy = hub->queue != NULL || hub->idle < hub->nhelpers;
+    int busy = hub->queue[BRIEF] || hub->queue[LONG] || hub->idle < hub->nhelpers;
     sys_lock_give(hub->lock);
     return busy;
 }
@@ -1141,6 +1243,7 @@ Io *io_new(IoHub *hub, const volatile int *interrupt) {
     return io;
 }
 const char *io_backend(const Io *io) { return io->backend->name; }
+int io_fetches(const Io *io) { return io->backend->fetches; }
 void io_belongs(Io *io, void *owner) { io->owner = owner; }
 void *io_owner(const Io *io) { return io->owner; }
 
@@ -1155,13 +1258,23 @@ static void free_context(Io *io) {
     free(io->own);
     free(io);
 }
+/* the same for all that is in flight, for which nobody waits */
+static void end_all(Io *io, int all) {
+    for (uint32_t i = 0; i < io->desc_size; i++)
+        for (IoDesc *d = io->descs[i], *next; d; d = next) { next = d->next; end_on(io, d, IO_CANCELLED, all); }
+    end_each(io, io->loose, IO_CANCELLED, all);
+}
+#define TOLD_NS INT64_C(100000000)   /* how long a call that was told to end is waited for */
 void io_free(Io *io) {
     if (!io) return;
     while (io->over) nobody(io_take(io));
-    for (uint32_t i = 0; i < io->desc_size; i++)
-        for (IoDesc *d = io->descs[i], *next; d; d = next) { next = d->next; end_on(io, d, IO_CANCELLED, 1); }
-    end_each(io, io->loose, IO_CANCELLED, 1);
-    while (io->in_flight) look(io, -1);
+    end_all(io, LEAVES);
+    /* a call that was told to end does so at once, or never: the first is waited
+       for, so that nothing is made for nobody once this is over */
+    for (int64_t until = io_now(io) + TOLD_NS; io->in_flight; ) {
+        looks_on(io);
+        if (io_now(io) >= until) end_all(io, LEAVES_ALL);
+    }
     for (uint32_t i = 0; i < io->desc_size; i++) while (io->descs[i]) let_go(io, io->descs[i]);
     sys_lock_take(io->hub->lock);
     forget_context(io);
@@ -1189,14 +1302,17 @@ static void free_records(Io *io, IoOp *op) {
 }
 int io_fork_child(IoHub *hub, Io *mine) {
     int r = 0;
-    for (IoJob *job = hub->queue, *next; job; job = next) {
-        next = job->next;
-        if (job->op) job->op->job = NULL;
-        free(job);
+    for (int s = 0; s < SORTS; s++) {
+        for (IoJob *job = hub->queue[s], *next; job; job = next) {
+            next = job->next;
+            if (job->op) job->op->job = NULL;
+            free(job);
+        }
+        hub->queue[s] = NULL;
+        hub->queue_last[s] = &hub->queue[s];
+        hub->queued[s] = hub->running[s] = 0;
     }
-    hub->queue = NULL;
-    hub->queue_last = &hub->queue;
-    hub->queued = hub->idle = hub->nhelpers = 0;
+    hub->idle = hub->nhelpers = 0;
     hub->work = sys_cond_new();   /* the old ones have waiters that are not here */
     hub->closed = sys_cond_new();
     for (Io *io = hub->contexts, *next; io; io = next) {

@@ -284,7 +284,7 @@ static int epoll_comes(const Io *io) {
 }
 static const IoBackend epoll = {
     "epoll", sizeof(Epoll), sizeof(EpollOp), epoll_open, epoll_close, epoll_close, epoll_start, epoll_cancel, epoll_sleep,
-    epoll_wake, NULL, NULL, NULL, epoll_comes, NULL
+    epoll_wake, NULL, NULL, NULL, epoll_comes, NULL, 0
 };
 const IoBackend *const io_backends[] = { &io_uring, &epoll, NULL };
 #else

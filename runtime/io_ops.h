@@ -65,7 +65,9 @@ enum {
     IO_TRUNCATE,                 /* h, to n bytes */
     IO_STAT,                     /* h, or the path in data where h is negative (`flags`: 1 follows a link). sys_stat_of's
                                     11 numbers take the path's place in data, whose room is IO_STAT_ROOM at least */
-    IO_OPEN,                     /* the path in data; `flags` and `mode` are sys_openf's; the result is the descriptor */
+    IO_OPEN,                     /* the path in data; `flags` and `mode` are sys_openf's; the result is the descriptor. It waits as
+                                    that does, for who has the other end of a pipe, and so it is always a helper's, as an IO_CALL
+                                    of IO_LONG and IO_CUT is */
     IO_UNLINK, IO_RMDIR,         /* the path in data */
     IO_MKDIR,
     IO_RENAME, IO_LINK, IO_SYMLINK,   /* two paths in data, one after the other, each with its zero */
@@ -75,7 +77,8 @@ enum {
     IO_CHILD,
     /* call(data, room) on a helper thread, whose result is the result. It
        touches nothing of the VM's: what it reads and what it gives are in
-       data */
+       data. With an h, where it is about a descriptor, which is then closed
+       only once it is over */
     IO_CALL,
     IO_KINDS
 };
@@ -100,9 +103,16 @@ enum {
     IO_REST = 64,        /* the caller's own note, which nothing here reads: this is what was left of something
                             larger, some of which had gone before */
     IO_GROUP = 128,      /* the same: it is never submitted, and stands for several that are (runtime/fiber.c) */
-    IO_OR_READY = 256    /* with IO_LAZY, and not IO_ALL: where the system has no buffer of its own to put the bytes in,
+    IO_OR_READY = 256,   /* with IO_LAZY, and not IO_ALL: where the system has no buffer of its own to put the bytes in,
                             it may also be over once there is something to take, as an IO_POLL is (io_only_ready), and its
-                            caller, who has a place for the bytes, takes them. So nobody makes a buffer */
+                            caller, who has a place for the bytes, takes them. So nobody makes a buffer.
+                            Without IO_LAZY: what is read is not what the caller takes (fiber_fetch), and it asks
+                            io_gone before it does, as after a wait */
+    IO_CUT = 512,        /* CALL: it can be ended while it is made, and answers -EINTR then (io_cut). It is over once that is so,
+                            or with its own result where that came first, but where the system has no way to end it:
+                            then it is as IO_MAY_LEAVE */
+    IO_LONG = 1024       /* CALL: it may wait for what another call is to do, so it is none of the few that are made at once
+                            (IoHubOptions) */
 };
 
 /* ---- how it ended: op->ended. The result says the same: -ETIMEDOUT,
@@ -167,7 +177,8 @@ struct IoOp {
 /* ---- the hub: what the contexts of a process share */
 typedef struct {
     const char *backend;   /* its name, which stays where it is; NULL: the first that this system lets a context have */
-    int helpers;           /* the most helper threads; 0: IO_HELPERS; negative: none, and their calls are made in place */
+    int helpers;           /* the most calls that helper threads make at once, but for those of IO_LONG; 0: IO_HELPERS; negative: none,
+                              and all of them are made in place */
     /* called, where it is there, with a context whose owner is to look at it
        soon (io_wait), though it may be asleep or not: another closes a
        descriptor that it uses, and waits until it has let go of that. In the
@@ -178,8 +189,10 @@ typedef struct {
        and has to wait on, with its own context, which is at rest: an owner that is
        to let go of the descriptor may be away for long (io_look_for) */
     void (*waits)(void *with, Io *io);
+    int longs;             /* the most of IO_LONG at once, beside those; 0: IO_LONGS. What comes past that waits in line for the end of
+                              one, though it be the one that they wait for */
 } IoHubOptions;
-enum { IO_HELPERS = 16 };
+enum { IO_HELPERS = 16, IO_LONGS = 256 };
 
 /* the name of the ith backend that this system has, NULL past the last: the
    order in which a context without a name tries them */
@@ -200,10 +213,14 @@ int io_hub_busy(IoHub *hub);
    no memory, or no backend can be had */
 Io *io_new(IoHub *hub, const volatile int *interrupt);
 /* cancels what is in flight, waits for what cannot be, and is gone. A call
-   of a helper is left to it. Records the caller holds are to be freed first */
+   of a helper is left to it, one of IO_CUT where it does not end within a
+   tenth of a second. Records the caller holds are to be freed first */
 void io_free(Io *io);
 /* which backend: "uring", "epoll", "place" */
 const char *io_backend(const Io *io);
+/* whether an IO_READ of a file at an offset leaves the thread free while the
+   disk is waited for, with no thread of the process's own in between */
+int io_fetches(const Io *io);
 /* what the caller knows it by, for whoever is told of it (IoHubOptions,
    IoOp.io): NULL until it is said, before it is given anything to do */
 void io_belongs(Io *io, void *owner);
@@ -257,6 +274,15 @@ int io_close_now(Io *io, int h, int with, int64_t *result);
    it was for the program (sys_net_nonblocking) */
 int io_waits(Io *io, int h);
 int io_mode(Io *io, int h, int on);
+/* makes a socket non-blocking for the interface's own use, before a call of
+   the system's that has no other way to be told not to wait: 0 or -errno */
+int io_own_mode(Io *io, int h);
+/* for a call of IO_CUT, on the helper's thread: its word, which is not 0 once
+   the call is to end. It is asked before each call of the system's that may
+   wait, and after each that a signal ended, which is made again where the word
+   is 0: that signal was not for this one. NULL where the call is made in place,
+   and nobody can end it */
+const volatile int *io_cut(void);
 /* the records in flight, those over and not taken left out */
 int64_t io_in_flight(const Io *io);
 

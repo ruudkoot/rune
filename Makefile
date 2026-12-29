@@ -215,6 +215,10 @@ IO_SRCS         := runtime/io.c runtime/timer.c runtime/sys/io_$(SYS).c $(if $(f
 WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
 WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
+# (the system layer where a tool or a test links nothing else of the runtime:
+# with its threads, since a command begins with the signals of one)
+SYS_ALONE       := runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c
+SYS_ALONE_LIBS   = $(if $(MINGW),$(WIN_LIBS),$(if $(filter posix,$(SYS)),-pthread))
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
 VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/fiber.h runtime/parking.h runtime/world.h runtime/scheduler.h runtime/events.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
@@ -1504,9 +1508,9 @@ heapsim: bin/heapsim bin/heapsim-gen bin/gcsim
 # machine), with the runtime's own reader and nothing else of it.
 TOPOLOGY_SRCS := tools/topology/main.c tools/topology/recording.c runtime/topology.c runtime/sys/sysfs.c
 TOPOLOGY_HDRS := tools/topology/recording.h runtime/topology.h runtime/sys/sys.h runtime/sys/glibc_floor.h
-bin/rune-topology: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_$(SYS).c | build/.doctor-vm
+bin/rune-topology: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) $(SYS_ALONE) | build/.doctor-vm
 	@mkdir -p bin
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_$(SYS).c $(if $(MINGW),$(WIN_LIBS))
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) $(SYS_ALONE) $(SYS_ALONE_LIBS)
 bin/rune-topology.exe: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_win.c runtime/sys/sys_win.h | build/.doctor-windows
 	@mkdir -p bin
 	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_win.c $(WIN_LIBS)
@@ -3443,9 +3447,9 @@ test-register: bin/runevm $(RUNE) vm bin/rune.stack.rbc bin/rune-test
 # and a recursion 200,000 deep under a machine stack of 1 MB, which holds
 # the driver to never nesting, compiled at load and while tiering up and
 # invalidating (M6).
-build/register/x64_test: tests/register/x64_test.c runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/sys/sys_$(SYS).c $(RT_HDRS) Makefile
+build/register/x64_test: tests/register/x64_test.c runtime/register/jit/x64.c runtime/register/jit/x64.h $(SYS_ALONE) $(RT_HDRS) Makefile
 	@mkdir -p build/register
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/x64_test.c runtime/register/jit/x64.c runtime/sys/sys_$(SYS).c
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/x64_test.c runtime/register/jit/x64.c $(SYS_ALONE) $(SYS_ALONE_LIBS)
 build/register/x64_fail_test: tests/register/x64_fail_test.c tests/register/allocation_probe.h tests/register/trampoline_probe.h runtime/register/jit/x64.c runtime/register/jit/x64.h runtime/register/jit/asm_x64.c runtime/register/jit/asm.h Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/x64_fail_test.c
@@ -3455,18 +3459,18 @@ build/register/a64_fail_test: tests/register/a64_fail_test.c tests/register/allo
 build/register/a64_test: tests/register/a64_test.c runtime/register/jit/a64.c runtime/register/jit/a64.h $(RT_HDRS) Makefile
 	@mkdir -p build/register
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/a64_test.c runtime/register/jit/a64.c
-build/register/masm_test: tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(RT_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
+build/register/masm_test: tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c $(SYS_ALONE) $(RT_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build/register
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/masm_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c $(SYS_ALONE) $(SYS_ALONE_LIBS)
 # division by a constant (functors-units M1): the plans' steps run against
 # C's division, on this machine and, built as the aarch64 VM is, under qemu
 # (make portability, make test-portability)
-build/register/divconst_test: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c $(RT_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
+build/register/divconst_test: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c $(SYS_ALONE) $(RT_HDRS) $(JIT_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build/register
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c runtime/sys/sys_$(SYS).c
-build/register/divconst_test-aarch64.bin: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c runtime/sys/sys_$(SYS).c $(RT_HDRS) Makefile | build/.doctor-portability
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/x64.c runtime/register/jit/asm_x64.c $(SYS_ALONE) $(SYS_ALONE_LIBS)
+build/register/divconst_test-aarch64.bin: tests/register/divconst_test.c runtime/register/jit/divplan.h runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c $(SYS_ALONE) $(RT_HDRS) Makefile | build/.doctor-portability
 	@mkdir -p build/register
-	$(A64CC) $(CFLAGS) $(A64FLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c runtime/sys/sys_$(SYS).c
+	$(A64CC) $(CFLAGS) $(A64FLAGS) $(RT_INC) -o $@ tests/register/divconst_test.c runtime/register/jit/masm.c runtime/register/jit/a64.c runtime/register/jit/asm_a64.c $(SYS_ALONE) -pthread
 build/register/divconst_test-aarch64: build/register/divconst_test-aarch64.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec %s "$$d/divconst_test-aarch64.bin" "$$@"\n' '$(QEMUA64) -L $(A64ROOT)' > $@
 	chmod +x $@

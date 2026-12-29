@@ -221,6 +221,23 @@ size_t fiber_hears_for(VM *vm, VM *k, int64_t *comes);
    disk alone and are read and written in place, nor where the program has
    asked the descriptor not to wait */
 int fiber_fd_waits(VM *vm, int fd);
+/* A read of a file for which the page cache has not all of the bytes would
+   hold the worker until the disk has brought them. Where there is a ring
+   that brings them (the roadmap's D30), the fiber gives it a read of the same
+   place, and what that reads nobody looks at. Once it is over the bytes are
+   cached, and the fiber reads them where the descriptor stands, as ever. So
+   two who read by one descriptor get each other's bytes no more than in
+   place, and a fiber that is interrupted meanwhile has taken nothing. Where
+   the bytes are not cached even then, they are read in place.
+     fiber_fetches: whether files are read so; not with another backend, nor
+   under --slice, where no turn may hang on what is cached. Of what is no file
+   (sys_desc_kind) nobody fetches anything: it would have been read.
+   fiber_fetch: the operation, for n bytes from `at` on, or FETCH_MOST where
+   those are more: of a file that is larger than what the system keeps the
+   first would be gone again before they were read */
+enum { FETCH_MOST = 1048576 };
+int fiber_fetches(VM *vm);
+struct IoOp *fiber_fetch(VM *vm, int fd, int64_t at, int64_t n);
 /* print's wait, which adds no instruction to it and no test: what it was
    given is the file's, and where the file is then more than a buffer behind,
    the fiber waits for room at its next poll (fiber_asked) */

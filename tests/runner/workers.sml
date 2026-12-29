@@ -16,22 +16,22 @@ struct
 
   val programs =
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
-     "alone", "asks", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
-     "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer",
-     "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers"]
+     "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
+     "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
+     "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
      lock first (locks); channels made of plain refs, as the fibers of one
-     worker may have them (channel); and callbacks between which no other fiber
-     runs (callbacks) *)
-  val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks"]
+     worker may have them (channel); callbacks between which no other fiber
+     runs (callbacks); and how many turns one has (fixedreads) *)
+  val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks", "fixedreads"]
   (* and those of `programs` that Windows does not run, on one worker either:
-     about POSIX's processes, signals, FIFOs, files that are cut and datagrams
-     of a Unix socket (longer); and looks,
-     in which a listener's queue is full, so that a connection waits: Windows
-     keeps no such promise, it takes one more in now and then *)
-  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "longer", "pins", "looks"]
+     about POSIX's processes, signals, FIFOs, datagrams of Unix sockets (longer)
+     and files that are cut; and looks, in which a listener's queue is full, so
+     that a connection waits: Windows keeps no such promise, it takes one more
+     in now and then *)
+  val notOnWindows = ["alone", "childalarm", "children", "closes", "comers", "cutcalls", "leftlocks", "cutfiles", "diskreads", "endcut", "endings", "exitcut", "fifo", "filelocks", "helpers", "interrupts", "leavings", "longer", "looks", "namedpipes", "pins", "sendfiles", "syncs", "terminals", "wholereads"]
   (* one that the thread sanitizer is not asked about: a fork takes it a second
      and more, and this one forks three hundred times *)
   val notUnderTsan = ["comers"]

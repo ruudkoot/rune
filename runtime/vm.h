@@ -758,6 +758,7 @@ typedef struct OpenFile {
                                 else looks at the file until that is over (runtime/files.c); NULL: none, as ever in a program of one */
     int writes;              /* it writes */
     uint32_t turn;           /* how often a reader took of what was read ahead, or another's read added to it */
+    int64_t fetched;         /* one more than where the last fetch began (fiber_fetch), so that what is still not cached there is read in place; negative: where the next is to begin */
 } OpenFile;
 #define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
 

@@ -780,7 +780,7 @@ static int port_wait(Io *io, int64_t ns) {
 static int port_comes(const Io *io) { (void)io; return IO_OVER; }
 static const IoBackend port = {
     "port", sizeof(Port), sizeof(PortOp), port_open, port_close, port_close, port_start, port_cancel, port_wait, port_wake,
-    NULL, NULL, port_forget, port_comes, NULL
+    NULL, NULL, port_forget, port_comes, NULL, 0
 };
 const IoBackend *const io_backends[] = { &port, NULL };
 #else

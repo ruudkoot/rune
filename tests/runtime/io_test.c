@@ -45,7 +45,10 @@
 #endif
 #if !defined(_WIN32) && !defined(NO_SIGNALS)
 #define UNIX 1
+#include <pthread.h>
 #include <signal.h>
+#include <spawn.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -1137,9 +1140,9 @@ static void positions(void) {
     /* a lock of this process's keeps none of its own reads out */
     int64_t lock[5];
     int set = (int)sys_const("F_SETLK");
-    SAME("locked", sys_lock(fd, set, (int)sys_const("F_WRLCK"), 0, 0, 1000, lock), 0);
+    SAME("locked", sys_lock(fd, set, (int)sys_const("F_WRLCK"), 0, 0, 1000, lock, NULL), 0);
     SAME("read all the same", whole(r[0]), 7);
-    SAME("unlocked", sys_lock(fd, set, (int)sys_const("F_UNLCK"), 0, 0, 1000, lock), 0);
+    SAME("unlocked", sys_lock(fd, set, (int)sys_const("F_UNLCK"), 0, 0, 1000, lock, NULL), 0);
     io_op_free(r[0]);
     SAME("closed", shut(fd), 0);
     SAME("gone", whole_free(path_op(IO_UNLINK, "io_test.p", NULL)), 0);
@@ -1570,6 +1573,454 @@ static void left_calls(void) {
     CHECK("until it is done", next() == d && d->result == 42 && mine[63] == 'z');
     io_op_free(d);
     quiet(1);
+}
+
+/* ---- opens, and calls that are cut short */
+#if defined(SIGRTMAX)
+static int64_t who_helps(void *data, int64_t room) {
+    uint64_t me = sys_thread_me();
+    memcpy(data, &me, (size_t)room);
+    return 1;
+}
+#endif
+/* until h's helpers are at rest */
+static void helpers_rest(IoHub *h) {
+    for (int i = 0; io_hub_busy(h) && i < 10000; i++) sys_time_sleep(1000);
+    SAME("no helper is in a call", io_hub_busy(h), 0);
+}
+#if UNIX
+static IoOp *opening(const char *name, const char *flags) {
+    IoOp *op = path_op(IO_OPEN, name, NULL);
+    op->flags = (int)sys_const(flags);
+    return op;
+}
+/* the other end of a pipe that somebody's open waits at, or -1 */
+static int writer_now(const char *name) { return sys_openf(name, (int)(sys_const("O_WRONLY") | sys_const("O_NONBLOCK")), 0); }
+static void nobody_reads(const char *what, const char *name) {
+    errno = 0;
+    int fd = writer_now(name);
+    if (fd >= 0 || errno != ENXIO) FAIL("%s: %s: somebody has the pipe open to read", running, what);
+    if (fd >= 0) sys_close_fd(fd);
+}
+static void not_ours(int sig) { (void)sig; }
+#endif
+/* whether the system has the signal that ends a helper's call: qemu, which gives
+   the program two signals fewer than it says, refuses to send it, and there the
+   calls are left */
+static int can_cut(void) {
+#if UNIX && defined(SIGRTMAX)
+    struct sigaction none, before;
+    memset(&none, 0, sizeof none);
+    none.sa_handler = SIG_IGN;
+    sigaction(SIGRTMAX - 2, &none, &before);
+    int can = pthread_kill(pthread_self(), SIGRTMAX - 2) == 0;
+    sigaction(SIGRTMAX - 2, &before, NULL);
+    return can;
+#else
+    return !UNIX;
+#endif
+}
+/* the open of a pipe waits for who opens the other end. Many wait at once, for
+   each other too, whatever the number of the calls that helpers make else,
+   and those are made meanwhile */
+static void opens(void) {
+#if UNIX
+    enum { N = 40 };
+    char name[N][32];
+    IoOp *r[N], *w[N];
+    IoHubOptions options = { .backend = backend, .helpers = 1 };
+    if (!flies()) return;
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = context(h);
+    for (int i = 0; i < N; i++) {
+        snprintf(name[i], sizeof name[i], "io_test.q%d", i);
+        SAME("a pipe with a name", sys_mkfifo(name[i], 0600), 0);
+        r[i] = opening(name[i], "O_RDONLY");
+        SAME("its open waits", io_submit(io, r[i]), 0);
+    }
+    quiet(20);
+    int64_t v = 21;
+    IoOp *c = op_on(IO_CALL, -1, 8);
+    memcpy(c->data, &v, 8);
+    c->call = doubled;
+    SAME("a call beside them", whole_free(c), 42);
+    for (int i = 0; i < N; i++) io_submit(io, w[i] = opening(name[i], "O_WRONLY"));
+    for (int i = 0; i < 2 * N; i++) { IoOp *o = next(); CHECK("each is open", o->ended == IO_RAN && o->result >= 0); }
+    for (int i = 0; i < N; i++) {
+        char b = (char)i, got = -1;
+        SAME("written", sys_write_fd((int)w[i]->result, &b, 1), 1);
+        CHECK("to its own reader", sys_read_fd((int)r[i]->result, &got, 1, NULL) == 1 && got == b);
+        sys_close_fd((int)w[i]->result); sys_close_fd((int)r[i]->result);
+        io_op_free(w[i]); io_op_free(r[i]);
+        if (i > 0) SAME("gone", sys_remove(name[i]), 0);
+    }
+    /* one that is given up leaves nobody at the pipe */
+    for (int i = 0; can_cut() && i < 20; i++) {
+        IoOp *o = opening(name[0], "O_RDONLY");
+        int64_t t = io_now(io);
+        if (i % 2) o->deadline = t + 10 * MS;
+        SAME("it waits", io_submit(io, o), 0);
+        if (i % 4 == 0) quiet(10);
+        if (i % 2 == 0) io_cancel(io, o);
+        CHECK("given up", next() == o);
+        SAME("for what", o->ended, i % 2 ? IO_TIMED_OUT : IO_CANCELLED);
+        SAME("so it says", o->result, i % 2 ? -ETIMEDOUT : -ECANCELED);
+        CHECK("soon", io_now(io) - t < 5000 * MS);
+        nobody_reads("given up", name[0]);
+        io_op_free(o);
+    }
+    IoOp *o;
+    if (can_cut()) {
+        o = opening(name[0], "O_RDONLY");
+        io_submit(io, o);
+        quiet(10);
+        io_abandon(io, o);
+        for (int i = 0; io_in_flight(io) && i < 1000; i++) io_wait(io, io_now(io) + 10 * MS);
+        settled();
+        nobody_reads("abandoned", name[0]);
+    }
+    /* one that was open first is the caller's */
+    o = opening(name[0], "O_RDONLY");
+    io_submit(io, o);
+    quiet(10);
+    int fd = writer_now(name[0]);
+    CHECK("the pipe has a reader", fd >= 0);
+    helpers_rest(h);
+    io_cancel(io, o);
+    CHECK("it was open before", next() == o && o->ended == IO_RAN && o->result >= 0);
+    sys_close_fd(fd); sys_close_fd((int)o->result);
+#if defined(SIGRTMAX)
+    /* a signal that was meant for the helper's call before is none of an open's */
+    uint64_t helper;
+    c = op_on(IO_CALL, -1, sizeof helper);
+    c->call = who_helps;
+    SAME("who helps", whole(c), 1);
+    memcpy(&helper, c->data, sizeof helper);
+    io_op_free(c);
+    helpers_rest(h);
+    SAME("it waits", io_submit(io, o), 0);
+    for (int i = 0; i < 5; i++) { quiet(4); pthread_kill((pthread_t)(uintptr_t)helper, SIGRTMAX - 2); }
+    quiet(4);
+    fd = writer_now(name[0]);
+    CHECK("it waits all the same", fd >= 0);
+    CHECK("and comes to its end", next() == o && o->ended == IO_RAN && o->result >= 0);
+    sys_close_fd(fd); sys_close_fd((int)o->result);
+    /* where the program has that signal for itself the open is left to the
+       helper, which closes what it gets */
+    struct sigaction mine, before;
+    memset(&mine, 0, sizeof mine);
+    mine.sa_handler = not_ours;
+    sigaction(SIGRTMAX - 2, &mine, &before);
+    io_submit(io, o);
+    quiet(10);
+    io_cancel(io, o);
+    CHECK("left, and over at once", io_take(io) == o && o->result == -ECANCELED && o->data == NULL);
+    fd = writer_now(name[0]);
+    CHECK("the helper is at the pipe still", fd >= 0);
+    int64_t n = 1;
+    for (int i = 0; i < 10000 && (n = sys_write_fd(fd, "x", 1)) == 1; i++) sys_time_sleep(1000);
+    CHECK("and lets go of it", n < 0 && errno == EPIPE);
+    sys_close_fd(fd);
+    sigaction(SIGRTMAX - 2, &before, NULL);
+#endif
+    io_op_free(o);
+    SAME("gone", sys_remove(name[0]), 0);
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+#endif
+}
+
+/* a read of one byte from a pipe, as a call that can be cut short is made */
+typedef struct {
+    int fd, began;   /* began: atomic */
+    int heeds;       /* it asks its word; not 0 and not 1: so many milliseconds before the read, and not again */
+    int cuts;        /* how often the read was ended for it */
+} Reads;
+static int64_t reads(void *data, int64_t room) {
+    Reads *r;
+    const volatile int *cut = io_cut();
+    (void)room;
+    memcpy(&r, data, sizeof r);
+    __atomic_store_n(&r->began, 1, __ATOMIC_SEQ_CST);
+    if (r->heeds > 1) {
+        while (!__atomic_load_n(cut, __ATOMIC_SEQ_CST)) sys_time_sleep(100);
+        for (int64_t until = sys_clock_ns() + r->heeds * MS; sys_clock_ns() < until;) sys_time_sleep(100);
+    }
+    while (r->heeds != 1 || !__atomic_load_n(cut, __ATOMIC_SEQ_CST)) {
+        char c = 0;
+        int ended;
+#if defined(_WIN32)
+        DWORD n = 0;
+        if (ReadFile((HANDLE)_get_osfhandle(r->fd), &c, 1, &n, NULL)) return c;
+        ended = GetLastError() == ERROR_OPERATION_ABORTED;
+        if (r->heeds == 0) sys_time_sleep(1000);   /* (who ends a call waits for one that follows at once: sys_thread_cut) */
+#elif UNIX
+        if (read(r->fd, &c, 1) >= 0) return c;
+        ended = errno == EINTR;
+#else
+        ended = 0;
+#endif
+        if (!ended) return -EIO;
+        r->cuts++;
+        if (r->heeds > 1) break;
+    }
+    return -EINTR;
+}
+static IoOp *reading(Io *c, Reads *r) {
+    IoOp *op = io_op(c, IO_CALL, 64);
+    memcpy(op->data, &r, sizeof r);
+    op->call = reads;
+    op->how = IO_CUT;
+    r->began = r->cuts = 0;
+    SAME("a call that reads", io_submit(c, op), 0);
+    for (int i = 0; i < 10000 && !__atomic_load_n(&r->began, __ATOMIC_SEQ_CST); i++) sys_time_sleep(1000);
+    return op;
+}
+static void cuts(void) {
+    int p[2];
+    if (!flies() || (!UNIX && strcmp(io_backend(io), "port") != 0)) return;
+    SAME("a pipe", sys_pipe(p), 0);
+    Reads r = { p[0], 0, 1, 0 };
+    if (!can_cut()) {
+        IoOp *op = reading(io, &r);
+        io_cancel(io, op);
+        CHECK("left, and over at once", io_take(io) == op && op->result == -ECANCELED && op->data == NULL);
+        io_op_free(op);
+        SAME("a byte", sys_write_fd(p[1], "-", 1), 1);
+        helpers_rest(hub);
+        sys_close_fd(p[0]); sys_close_fd(p[1]);
+        settled();
+        return;
+    }
+    /* it is over once the call is, which is soon */
+    for (int i = 0; i < 20; i++) {
+        int64_t t = io_now(io);
+        IoOp *op = reading(io, &r);
+        if (i & 1) quiet(3);
+        io_cancel(io, op);
+        CHECK("cut short", next() == op && op->result == -ECANCELED && op->ended == IO_CANCELLED && op->data);
+        CHECK("soon", io_now(io) - t < 5000 * MS);
+        io_op_free(op);
+    }
+    /* told between its look at the word and the call of the system's */
+    r.heeds = 20;
+    IoOp *op = reading(io, &r);
+    io_cancel(io, op);
+    CHECK("cut short all the same", next() == op && op->ended == IO_CANCELLED);
+    SAME("by one that came later", r.cuts, 1);
+    io_op_free(op);
+    /* one that no signal ends has its own result, and is told seldom meanwhile */
+    r.heeds = 0;
+    op = reading(io, &r);
+    io_cancel(io, op);
+    quiet(400);
+    SAME("it is in it still", io_in_flight(io), 1);
+    SAME("a byte", sys_write_fd(p[1], "*", 1), 1);
+    CHECK("it came to its end", next() == op && op->result == '*' && op->ended == IO_RAN);
+    if (r.cuts < 4 || r.cuts > 12) FAIL("%s: told %d times in 400 ms", running, r.cuts);
+    io_op_free(op);
+#if defined(SIGRTMAX)
+    /* and one that cannot be cut short hears nothing of what was sent late to
+       the helper it has */
+    IoHubOptions options = { .backend = backend, .helpers = 1 };
+    IoHub *h = io_hub_new(&options);
+    Io *one = context(h);
+    uint64_t helper;
+    r.heeds = 1;
+    op = reading(one, &r);
+    io_cancel(one, op);
+    CHECK("cut short", next_on(one) == op && op->ended == IO_CANCELLED);
+    op->call = who_helps;
+    op->room = sizeof helper;
+    helpers_rest(h);
+    if (!io_submit(one, op)) next_on(one);
+    memcpy(&helper, op->data, sizeof helper);
+    io_op_free(op);
+    helpers_rest(h);
+    r.heeds = 0;
+    op = io_op(one, IO_CALL, 64);
+    Reads *at = &r;
+    memcpy(op->data, &at, sizeof at);
+    op->call = reads;
+    r.began = r.cuts = 0;
+    io_submit(one, op);
+    for (int i = 0; i < 10000 && !__atomic_load_n(&r.began, __ATOMIC_SEQ_CST); i++) sys_time_sleep(1000);
+    for (int i = 0; i < 5; i++) { pthread_kill((pthread_t)(uintptr_t)helper, SIGRTMAX - 2); sys_time_sleep(2000); }
+    SAME("a byte", sys_write_fd(p[1], "/", 1), 1);
+    CHECK("not cut", next_on(one) == op && op->result == '/');
+    SAME("nor ended for it", r.cuts, 0);
+    io_op_free(op);
+    io_free(one);
+    io_hub_free(h);
+#endif
+    /* a context that goes waits for the one, and not for the other */
+    Io *mine = context(hub);
+    r.heeds = 1;
+    __atomic_store_n(&dropped, 0, __ATOMIC_SEQ_CST);
+    reading(mine, &r)->drop = count_drop;
+    io_free(mine);
+    helpers_rest(hub);
+    mine = context(hub);
+    r.heeds = 0;
+    op = reading(mine, &r);
+    io_free(mine);
+    SAME("in the call still", io_hub_busy(hub), 1);
+    SAME("a byte", sys_write_fd(p[1], "+", 1), 1);
+    helpers_rest(hub);
+    SAME("nothing to give back", __atomic_load_n(&dropped, __ATOMIC_SEQ_CST), 0);
+    settled();
+    sys_close_fd(p[0]); sys_close_fd(p[1]);
+}
+/* a descriptor that a call is about is closed once the call is over, which its
+   close brings about */
+static void closed_calls(void) {
+    if (!flies() || (!UNIX && strcmp(io_backend(io), "port") != 0)) return;
+    for (int way = 0; way < 2; way++) {
+        int p[2];
+        SAME("a pipe", sys_pipe(p), 0);
+        Reads r = { p[0], 0, 1, 0 }, *at = &r;
+        IoOp *op = op_on(IO_CALL, p[0], 64);
+        memcpy(op->data, &at, sizeof at);
+        op->call = reads;
+        op->how = IO_CUT;
+        SAME("a call about it", io_submit(io, op), 0);
+        for (int i = 0; i < 10000 && !__atomic_load_n(&r.began, __ATOMIC_SEQ_CST); i++) sys_time_sleep(1000);
+        int64_t closed = -1;
+        if (way == 0) closed = shut(p[0]);
+        else CHECK("known", io_close_now(io, p[0], -1, &closed));
+        SAME("closed", closed, 0);
+        CHECK("and the call over", next() == op && op->result == -EBADF && op->ended == IO_CLOSED);
+        SAME("it was cut short", __atomic_load_n(&r.began, __ATOMIC_SEQ_CST), 1);
+        io_op_free(op);
+        sys_close_fd(p[1]);
+        settled();
+    }
+}
+/* a command that a helper begins holds back the signals that the program does,
+   and not all of them, as the helper. (posix_spawn is this one: not every
+   shell tells, since some let go of them all) */
+#if UNIX
+static sigset_t begins_with;
+static char begins_as[40];
+int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *files, const posix_spawnattr_t *how,
+                char *const argv[], char *const envp[]) {
+    (void)pid; (void)path; (void)files; (void)envp;
+    begins_as[0] = 0;
+    for (int i = 0; argv[i]; i++) strcat(strcat(begins_as, argv[i]), "|");
+    sigfillset(&begins_with);
+    posix_spawnattr_getsigmask(how, &begins_with);
+    return ENOENT;
+}
+static int64_t command(void *data, int64_t room) { (void)room; return sys_system(data); }
+#endif
+static void commands(void) {
+#if UNIX
+    if (!flies()) return;
+    IoHubOptions options = { .backend = backend, .helpers = 1 };
+    sigset_t held, was_held;
+    sigemptyset(&held);
+    sigaddset(&held, SIGUSR1);
+    pthread_sigmask(SIG_BLOCK, &held, &was_held);
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = context(h);
+    for (int helped = 0; helped < 2; helped++) {
+        IoOp *op = op_on(IO_CALL, -1, 8);
+        memcpy(op->data, "-x", 3);
+        op->call = command;
+        SAME("no shell", helped ? whole(op) : command(op->data, 0), 127);
+        CHECK("a command, not an option", strcmp(begins_as, "sh|-c|--|-x|") == 0);
+        CHECK("what the program holds back", sigismember(&begins_with, SIGUSR1) == 1);
+        CHECK("and nothing else", !sigismember(&begins_with, SIGTERM) && !sigismember(&begins_with, SIGPIPE) && !sigismember(&begins_with, SIGCHLD));
+        io_op_free(op);
+    }
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+    pthread_sigmask(SIG_SETMASK, &was_held, NULL);
+#endif
+}
+/* calls that may wait for each other are counted apart */
+static void long_calls(void) {
+    enum { N = 5 };
+    IoHubOptions options = { .backend = backend, .helpers = 1, .longs = 3 };
+    if (!flies()) return;
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = context(h);
+    Gate g = { 0, 0, 0 }, b = { 0, 0, 0 };
+    IoOp *op[N], *c[2];
+    for (int i = 0; i < N; i++) { op[i] = gated(&g); op[i]->how = IO_LONG; SAME("a long one", io_submit(io, op[i]), 0); }
+    until_began(&g, 3);
+    for (int i = 0; i < 2; i++) { c[i] = gated(&b); SAME("one that is not", io_submit(io, c[i]), 0); }
+    until_began(&b, 1);
+    quiet(5);
+    SAME("as many of the one", __atomic_load_n(&g.began, __ATOMIC_SEQ_CST), 3);
+    SAME("and of the other", __atomic_load_n(&b.began, __ATOMIC_SEQ_CST), 1);
+    __atomic_store_n(&b.open, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 2; i++) SAME("those are over", next()->result, 42);
+    quiet(5);
+    SAME("which makes no room", __atomic_load_n(&g.began, __ATOMIC_SEQ_CST), 3);
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < N; i++) SAME("and those", next()->result, 42);
+    for (int i = 0; i < N; i++) io_op_free(op[i]);
+    for (int i = 0; i < 2; i++) io_op_free(c[i]);
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+}
+
+/* no thread is to be had for one more helper: a call that may wait is refused
+   while every helper is in one, and one that ends by itself is made here */
+#if UNIX && defined(RLIMIT_NPROC)
+static void *nothing(void *x) { return x; }
+#endif
+static void no_threads(void) {
+#if UNIX && defined(RLIMIT_NPROC)
+    IoHubOptions options = { .backend = backend, .helpers = 2, .longs = 3 };
+    if (!flies()) return;
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = context(h);
+    Gate g = { 0, 0, 0 };
+    IoOp *first = gated(&g), *second = gated(&g), *brief = op_on(IO_CALL, -1, 8);
+    first->how = second->how = IO_LONG;
+    SAME("a long one", io_submit(io, first), 0);
+    until_began(&g, 1);
+    struct rlimit limit, none;
+    getrlimit(RLIMIT_NPROC, &limit);
+    none = limit;
+    none.rlim_cur = 0;
+    pthread_t t;
+    if (setrlimit(RLIMIT_NPROC, &none) == 0) {
+        if (pthread_create(&t, NULL, nothing, NULL) == 0) pthread_join(t, NULL);   /* (who may do all has threads all the same) */
+        else {
+            int64_t n = 21;
+            SAME("no second", io_submit(io, second), 1);
+            SAME("which it is told", second->result, -ENOMEM);
+            SAME("and did not begin", __atomic_load_n(&g.began, __ATOMIC_SEQ_CST), 1);
+            memcpy(brief->data, &n, 8);
+            brief->call = doubled;
+            SAME("one that ends is made here", io_submit(io, brief), 1);
+            SAME("as anywhere", brief->result, 42);
+        }
+        setrlimit(RLIMIT_NPROC, &limit);
+    }
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    CHECK("the first is over", next() == first && first->result == 42);
+    io_op_free(first);
+    io_op_free(second);
+    io_op_free(brief);
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+#endif
 }
 
 /* ---- ends that are asked for */
@@ -3121,7 +3572,8 @@ static const Test tests[] = {
     { "connections", connections }, { "full-queue", full_queue }, { "readiness", readiness }, { "pipes", pipes },
     { "pipe-ends", pipe_ends }, { "files", files }, { "files-by-helpers", files_by_helpers }, { "positions", positions },
     { "devices", devices }, { "children", children }, { "inherited", inherited }, { "terminals", terminals },
-    { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls }, { "cancels", cancels },
+    { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls },
+    { "opens", opens }, { "cuts", cuts }, { "closed-calls", closed_calls }, { "long-calls", long_calls }, { "no-threads", no_threads }, { "commands", commands }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
     { "wakes-each-other", wakes_each_other }, { "looked-for", looked_for }, { "signals", signals_wake }, { "hundred", hundred },

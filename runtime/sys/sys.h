@@ -114,6 +114,9 @@ FILE *sys_fopen(const char *path, const char *mode);
    there. */
 enum { SYS_OPEN_READ = 0, SYS_OPEN_WRITE = 1, SYS_OPEN_APPEND = 2, SYS_OPEN_BOTH = 3, SYS_OPEN_UPDATE = 4 };
 int sys_open_file(const char *path, int mode);
+/* the flags of sys_openf that such a mode is made of, its permissions being
+   0666 */
+int sys_open_flags(int mode);
 /* Write to a descriptor of that table; the number of bytes, or -1. A reader
    that has gone ends the program by SIGPIPE, as it does one that writes
    through C's streams, where sys_write_fd says EPIPE for a socket. */
@@ -256,6 +259,12 @@ int64_t sys_sysconf(const char *name);
 /* Descriptors, as the numbers the system gives them rather than the handles
    of the VM's table. A call that fails gives -1. */
 int sys_openf(const char *path, int flags, int mode);
+/* The same and sys_open_file, for a thread that is not to wait for who opens
+   the other end of a pipe, nor for a device: -2 where they might, and nothing is
+   done then. Of a file, a directory and what is not there they are those two, and
+   everywhere on a system whose opens wait for nobody. */
+int sys_openf_now(const char *path, int flags, int mode);
+int sys_open_file_now(const char *path, int mode);
 int sys_close_fd(int fd);
 int sys_dup(int fd);
 int sys_dup2(int fd, int to);
@@ -290,14 +299,28 @@ int sys_fd_tells(int fd);
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence);
 int sys_fsync(int fd);
 int sys_fcntl(int fd, int command, int argument);
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]);
+/* fcntl with a struct flock, and what that is afterwards. While *cut (NULL: for
+   good) is 0 it goes on after a signal (io_ops.h, io_cut). And the same for a
+   thread that is not to wait for another process: -2 where that holds some of
+   the range, which out then has from the file's start on, where F_SETLKW is to
+   wait for it whatever becomes of the descriptor's place and the file's end. */
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut);
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]);
 int sys_pathconf(const char *path, int fd, const char *name, int64_t *out);
 int sys_utime(const char *path, int64_t access, int64_t modification);
 /* the terminal: sys_nccs () control characters; the arrays hold 6 + that */
 int sys_nccs(void);
 int sys_tcgetattr(int fd, int64_t *out);
-int sys_tcsetattr(int fd, int action, const int64_t *in);
-int64_t sys_tcop(int op, int fd, int64_t argument);
+/* sys_tcsetattr: with `drained` the caller has waited until what was written
+   to the terminal is out (sys_tcop's 0), and nothing waits here. sys_tcop: a
+   helper's `cut` (io_cut) ends it, EINTR; else NULL. sys_tty_waits: whether a
+   call on the terminal may wait for its output or for another's write to it,
+   and may be made by another thread: 0 where it cannot wait, or fails, or stops
+   the process, which is not of the terminal's foreground. The last is done by
+   then: a thread that holds the signal back would go on in it */
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained);
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut);
+int sys_tty_waits(int fd);
 /* sockets: SO_LINGER, FIONREAD and sockatmark */
 int sys_linger(int fd, int set, int *seconds);
 int sys_socket_query(int fd, int what);
@@ -375,7 +398,8 @@ char *sys_win_volume(const char *root, int64_t out[2]);
 char *sys_win_find_executable(const char *name);
 int sys_win_shell_execute(const char *file, const char *arg, int document);
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]);
-int sys_win_wait(int64_t pid, int64_t *code);
+/* 1, and the code the child ended with; 0: it has not, where nohang; -1 */
+int sys_win_wait(int64_t pid, int nohang, int64_t *code);
 int sys_win_dde_start(const char *service, const char *topic);
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms);
 int sys_win_dde_stop(int info);
@@ -496,14 +520,29 @@ int sys_random(void *out, size_t n);
    and put back in all the same ways. 0, or -1 and the error (ENOTTY;
    ENOTSUP from a console that has no VT input).
    sys_term_leave: the terminal as it was, and undo written; 0 or -1.
+   Both wait until what was written to the terminal is out, and to write undo.
+   For a caller that has another thread do that, sys_term_enter has `drained`,
+   as sys_tcsetattr has it; and sys_term_leaving says of a terminal that is to
+   be put back which it is and what is to be written where (1; 0: there is
+   none, or nothing waits), sys_term_undo writes it and waits, and `how` of
+   sys_term_leave is then TERM_WRITTEN. TERM_AT_ONCE waits for nothing: undo is
+   written if there is room for it (sys_term_undo was ended before its time).
    sys_term_read: at most n bytes typed, as UTF-8, waiting at most ms
    milliseconds (-1: as long as it takes); 0 when the time is up or a
    resize or the user's interrupt ended the wait, -2 at the end of the
-   input, -1 and the error. interrupt is as in sys_poll. */
+   input, -1 and the error. interrupt is as in sys_poll. With ms 0 a resize
+   is told from nothing: TERM_RESIZED.
+   sys_term_resize_fd: what can be read once the window has another size, for
+   who waits by itself for that and for in; -1 where no resizes are counted, -2
+   where only sys_term_read finds them. */
 int sys_term_size(int fd, int *cols, int *rows);
 int64_t sys_term_resizes(void);
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet);
-int sys_term_leave(void);
+enum { TERM_UNDO = 256, TERM_WAITS = 0, TERM_WRITTEN = 1, TERM_AT_ONCE = 2, TERM_RESIZED = -3 };
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained);
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n);
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut);
+int sys_term_leave(int how);
+int sys_term_resize_fd(void);
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt);
 
 /* Memory for the heap (runtime/gc/chunk.c): sys_mem_reserve gives size
@@ -705,6 +744,18 @@ int sys_alert(uint64_t thread, void (*f)(void));
 /* what that handler says of itself, for the calls of this layer that any
    signal ends (POSIX): the calling thread was in it */
 void sys_alerted(void);
+/* the signals that were held back where the calling thread was started, a
+   sigset_t of n bytes, put into mask; 0, and mask as it was, of the first thread
+   (POSIX) */
+int sys_thread_began_with(void *mask, size_t n);
+/* The system's call that the thread is in ends, as a signal ends one: -1 and
+   EINTR, or with what it had done. It may come too early, before that call, and
+   too late, in the next one. The thread has said that it may be done to it, on,
+   and says again when it may not: what comes from then on it has at the next
+   time that it may. 0: the program uses that signal itself, or the system has no
+   such thing */
+int sys_thread_cut(SysThread *t);
+void sys_thread_cuttable(int on);
 
 /* What threads wait for each other by. NULL where there is no memory. A
    lock is held by one thread at a time, which does not take it twice. */

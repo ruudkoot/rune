@@ -1166,9 +1166,11 @@ poll at which the fiber has run N instructions since it got the worker, or
 since a slice of its ended with nobody else ready. N is at least 2, since
 after one instruction a fiber would give way at the very poll it came back
 to, or 0, with which no turn ends so: fibers give way where they say so and
-nowhere else. The count begins at the program's first spawn. So a program
-that hears nothing from outside makes the same switches in every run and on
-every engine, and `--count` says how many, on a line of its own:
+nowhere else. The count begins at the program's first spawn. A file is not
+from outside here: it is read in place, whatever the page cache has of it
+(*What the page cache lacks*, below). So a program that hears nothing from
+outside makes the same switches in every run and on every engine, and
+`--count` says how many, on a line of its own:
 
     runevm: fibers: 56 made, 2992 switches, 2206 at the end of a slice
 
@@ -1198,15 +1200,23 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | The primitive | what is tried first | what its fiber then waits for |
 |---|---|---|
 | `time_sleep` | | a time |
+| `posix_openf`, `file_open` (`Posix.FileSys.openf`, `TextIO.openIn` and the others) | the open, of a file, a directory, a device of the memory's (`/dev/null`) and of what is not there | the open, which a helper's thread makes: of a pipe that has a name, which waits until somebody opens its other end, and of a device |
+| `posix_lock` (`Posix.IO.setlkw`) | the lock | the lock that another process holds, which a helper's thread waits for |
+| `posix_tcop` for all but a flush, `posix_tcsetattr` but for `TCSANOW` (`Posix.TTY.TC`), `term_enter`, `term_leave` ([The terminal](#the-terminal)) | whether it is a terminal that this process may change | that what was written to it is out, which a helper's thread waits for |
+| `term_read` | the keys that are there | that there are some, that the window has another size, or the time, and then the call again. A console of Windows is looked at every 50 ms |
 | `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
-| `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
-| `posix_waitpid`, `proc_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
+| `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file is written in place, and read there where the page cache has the bytes, or no ring fetches them (*What the page cache lacks*) |
+| `posix_fsync` | | that what was written to the file is on the disk: the ring waits for it, or a helper's thread. Under `--slice` it is waited for in place |
+| `posix_waitpid`, `proc_wait`, `win_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
 | `net_connect`, `net_accept` | | the operation |
 | `net_recv`, `net_recv_vec`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
 | `net_recvfrom`, `net_recvfrom_vec`, `net_recvmsg`, `net_recvmmsg`, `net_sendv`, `net_sendto`, `net_sendto_bytes`, `net_sendmsg`, `net_sendmmsg` | the call, as above | that the socket is ready, and then the call again |
+| `net_sendfile` | a part of the file, a megabyte at most, to the socket, which the interface has set not to wait | that the socket has room, and then the next part, until all has gone. An interrupt or a failure after the first gives what has |
 | `net_wait` | with a time of 0 | the event or the time |
 | `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
 | `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |
+| `win_shell_execute` | | the same: Windows may ask the user first |
+| `posix_getpw`, `posix_getgr`, `posix_getlogin`, `netdb_proto_byname`, `netdb_proto_bynumber`, `netdb_serv_byname`, `netdb_serv_byport` | | the same: what a user or a service is may be a server's to say |
 | `os_system`, `posix_spawn`, `proc_spawn` | | first, what the standard output and error had not written ([The files](#the-files)) |
 | `posix_fork`, `posix_exec`, `posix_exece` | | first, what every file had taken and not written |
 | `foreign_blocking` (`RuneForeign.blocking`) | | the call, which a helper's thread makes |
@@ -1228,12 +1238,62 @@ call after it are two steps: where another worker closes the descriptor just
 between them, that is the race of a program that closes what it is about to
 read, as it is at a first try.
 
-What is left that holds up all of them: `net_sendfile` on a socket that waits
-(`lib/net` has its sockets not to), `win_wait`, the tables of protocols,
-services and interfaces, which are files of the machine, the making of a
-`fork`'s child, and a write to
-C's `stdout`, through which the standard output goes in a program that may run C
-of its own.
+*What the page cache lacks.* A read of a file is tried first, as any other
+(`preadv2`, `RWF_NOWAIT`), and that gives what the system has cached. Where it
+lacks some of the bytes and the backend is a ring, the fiber gives the ring a
+read of the same place, of a megabyte at the most, and waits for it
+(`fiber_fetch`): for `posix_read`, and for the reads of `TextIO` and `BinIO`.
+What that reads nobody looks at. The bytes are cached then, which is what it
+was for, and the fiber reads them where the descriptor stands, by the call that
+it makes in place too; and fetches the next, if it was asked for more. Bytes
+that are not cached even then, for the system had no room for them or caches
+none of that file, are read in place. So a fiber that is interrupted meanwhile
+has taken nothing, or says how much it had before; of two that read by one
+descriptor each gets bytes of its own, in one piece; and `posix_read` gives all
+the bytes there are, up to as many as it was asked for, as it does in place. It
+gives fewer only where another fiber reads by the same descriptor before the
+rest is there. No other worker's fiber comes between a try and the question
+where it has ended, since a primitive that reads has the scheduler's lock
+except while it waits (`runtime/register/many_loop.c`, `prim_needs`). With
+`epoll` the read is made in place, its worker with it (D30 of the
+concurrent-runtime roadmap): a helper would leave the worker free too, for two
+switches of threads and a wake more to each read. On Windows it is made in
+place, since that system does not say what it has cached. And under
+`--slice=N` every file is read in place, with every backend, since the turns
+of a program would hang on what is cached.
+
+*What is left* waits in place, and its worker with it; where there are several
+the others go on with that one's fibers (*The watchdog*):
+
+* a call of foreign code that is not declared to wait
+  (`RuneForeign.blocking`), and the opening of a library, in which that
+  library's own code begins;
+* what a disk, or who serves one, takes: the writes of a file, its reads where
+  no ring fetches what the page cache lacks, and the calls that name a file or
+  a directory;
+* the last close of a socket that the program told to linger (`SO_LINGER`),
+  for the time that it said, and of a serial line, until what was written to it
+  is out;
+* a write to C's `stdout`, through which the standard output goes in a program
+  that may run C of its own. Where nobody reads it, it waits within C's
+  library, which keeps the stream from every other thread for as long;
+* the primitives `socket_*`, which none of the libraries here calls;
+* the making of `fork`'s child, and `Runtime.save` and `Runtime.restore`, for
+  which every worker stops: of a path that is a named pipe, until somebody
+  opens its other end;
+* on Windows a conversation by DDE (`Windows.DDE`), for the program's delay
+  times its retries. It is of the thread that began it, so where there are
+  several workers only a fiber with a thread of its own (`Fiber.bound`) can
+  have one.
+
+And two hold up the other workers too, wherever those need the scheduler's
+lock, which a primitive that reads has except while it waits: a `posix_read` of
+what is cached, for as long as the bytes are copied, and the bytes that it
+reads in place after a fetch in vain, a megabyte at the most at a time.
+Measured on two workers, the median of 41 reads: beside a read of 1 MB a fiber
+of the other worker that only yields has no turn for 0.04 ms at the longest, as
+beside none, and beside one of 64 MB for 5 to 15 ms; one that needs the lock in
+every turn waits as long as the read takes, 1 to 2 ms and 135 ms.
 
 *Coming back.* The fiber leaves the primitive's arguments and the operation's
 record on its stack, in the state `FIBER_ASKS`. When the operation is over it
@@ -1283,10 +1343,26 @@ are now, or hears `EBADF`, though the poller's number is another's by then.
 may take long and tells nobody of its end, so a helper's thread makes it
 ([Helpers](#helpers)), on copies of its arguments. A fiber that is
 interrupted leaves it there: the command runs on, and the answer is dropped
-as it comes. `system` waits for its child in the helper, so a `waitpid` of any
-child, in another fiber, may take that child's status from it, as it may from
-a thread of a C program; and while a command runs the process ignores the
-user's interrupt, as `system` has it.
+as it comes. An open and a lock are ended by the interrupt, or by a close of the
+lock's descriptor, and the fiber hears how: where the open file or the lock was there
+first it is the program's, and the interrupt is raised at the next poll; else nobody
+has opened anything, and no lock comes later. On a system without the signal
+for that ([Helpers](#helpers)) the call is left to its helper too, which closes the
+file as it opens and gives the lock back as it comes, and that takes with it whatever
+the program had locked of the same range before. An open first looks what is of the name, which costs a
+program with fibers three calls of the system more, and one without them none.
+
+*How many of them.* Of the calls that end by themselves -- a name, a ping -- helpers make 16
+at once, and of those that may wait for what another is to do -- opens, locks, commands,
+calls declared `RuneForeign.blocking` -- 256. The 257th waits in a line until one of
+those is over. Where they all wait for something that only it would bring, a
+program so made stands still, as it would with 256 threads. Where the system
+gives no thread for one more while every helper is in such a call, that one
+fails with `ENOMEM`, since nothing says that any of those ends; one that ends
+by itself is made in place then. `system` waits for its child in the helper,
+so a `waitpid` of any child, in another fiber, may take that child's status
+from it, as it may from a thread of a C program; and while a command runs the
+process ignores the user's interrupt, as `system` has it.
 
 *Standing in a line.* What a fiber waits for is not always an operation of
 its own: the reads and writes of a file are the file's, and several fibers
@@ -1634,6 +1710,15 @@ comes for the fibers of a worker that is away waits, with io_uring, until it is 
 The runtime's own waits that every signal ends, where a fiber makes one in place -- `pause`, a key of
 a terminal, what a line still has to send -- go on after this one (`poll_on`, `runtime/sys/sys_posix.c`),
 unless it was sent for the user's interrupt (*Interrupts and fibers*).
+The runtime has one more signal for itself, `SIGRTMAX - 2`, by which a helper hears that its call is
+to end ([Helpers](#helpers)); no other thread is sent it. From the first open
+or lock that a helper makes the signal does nothing, where it ended the
+process before. A program that handles it, from foreign code, or ignores it
+keeps that, and gets none from here. What it sees is that an interrupt does
+not end its opens and locks that wait, but leaves them to their helpers (*What
+a helper does*): it is raised at once; a file that is open after that is
+closed again, so that who has the other end of the pipe finds this one open
+for a moment; and a lock that comes after it is given back.
 
 What a program sees of all this: a call that waits in foreign code and is not declared
 `RuneForeign.blocking` leaves its processor idle for as long as it waits,
@@ -2081,6 +2166,17 @@ primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
   `write` alone, which a signal handler may. `SIGTSTP` puts the terminal
   back and stops; `SIGCONT` makes it raw again and counts a resize, since
   the screen may have changed meanwhile.
+* **Its output comes first.** To enter and to leave, and `tcsetattr` with
+  `TCSADRAIN` or `TCSAFLUSH`, wait until what was written to the terminal is
+  out, and for another process that is in the middle of a write to it: as
+  long as it is stopped, or as nobody reads its other side. A fiber has a
+  helper wait for that (`sys_tcop`), and then sets the terminal, for
+  `TCSAFLUSH` with the input discarded first, in the order that Linux has.
+  These are two steps: what another fiber writes between them comes before the
+  change and may be shown after it, and that is the program's race. An
+  interrupt ends the wait, and nothing was set; but one of `term_leave` puts
+  the terminal back at once, and writes the program's bytes if there is room
+  for them. A program without fibers waits in the one call of the system's.
 * **The window's size and its changes.** `term_size` is `TIOCGWINSZ`, and
   on Windows the window (`srWindow`, not the buffer) of
   `GetConsoleScreenBufferInfo`. `term_resizes` counts `SIGWINCH`, from its
@@ -2091,15 +2187,15 @@ primitives `term_size`, `term_resizes`, `term_enter`, `term_leave` and
   fork, and closed on exec. On Windows a
   size record that `term_read` reads is counted when the window's size has
   changed (the console sends them for its buffer too).
-* **Reading.** `term_read` waits in `poll` at most the time given, then
-  reads what is there; nothing in the time, a resize and the user's
-  interrupt end it with nothing (the interrupt is then raised, as in a
-  read of `TextIO`). On Windows it reads the console's records
-  (`ReadConsoleInputW`): the character of a key-down, repeated as the
-  record says (32 times at most), the character of an Alt key-up, which is
-  how a character typed on the numeric keypad or pasted from outside the
-  keyboard's layout comes, and a surrogate pair as one code point, given
-  out as UTF-8.
+* **Reading.** `term_read` waits at most the time given -- in `poll`, or as
+  a fiber, for the terminal and for that pipe -- then reads what is there;
+  nothing in the time, a resize and the user's interrupt end it with nothing
+  (the interrupt is then raised, as in a read of `TextIO`). On Windows it
+  reads the console's records (`ReadConsoleInputW`): the character of a
+  key-down, repeated as the record says (32 times at most), the character of
+  an Alt key-up, which is how a character typed on the numeric keypad or
+  pasted from outside the keyboard's layout comes, and a surrogate pair as one
+  code point, given out as UTF-8.
 
 At the start of every program on Windows the VM turns on VT processing
 for each of the standard output and error that is a console, and the
@@ -2305,7 +2401,7 @@ or primitive reads it, so that a program which prints a question and reads
 the answer has shown the question, on a terminal and through a pipe. A read
 that finds bytes, or the end, does not write it: the runtime tries the read
 without waiting first (`sys_try_fd`), and only where something waits to be
-written. A regular file is never waited for, and `Posix.IO`'s reads of
+written. A regular file has no such wait, and `Posix.IO`'s reads of
 descriptor 0 are the system's call and nothing more, as its writes of
 descriptor 1 pass what `print` has kept. The
 standard error is written at once, and what waits for the standard output
@@ -2832,7 +2928,9 @@ who submits an operation on that number waits until it is done, and has it on
 whatever the number then is. A close is over, then, once each of those
 contexts has looked at what it was sent, in `io_wait`; one whose caller need
 not know is submitted and abandoned. It has no deadline and cannot be
-cancelled. An operation a helper is in the middle of is waited for.
+cancelled. An operation a helper is in the middle of is waited for, a call
+that says which descriptor it is about included, and one that can be cut short
+is ended by it.
 
 An operation that only said that its descriptor is ready is over by then, and
 its caller may come to the descriptor after a close, when the number is
@@ -2857,13 +2955,43 @@ one exchange (its *inbox*).
 
 What the system has no other way for blocks a thread of the hub's pool
 instead: an `IO_CALL`, which is any C function on the record's buffer (a
-name lookup, a foreign call), and a file's operation that is said to take
-long (`IO_SLOW`). There are 16 at most (`IoHubOptions`), started as they are
-needed; what finds none waits in one queue, in order. A helper touches no
-VM. A call that has begun cannot be stopped. One that says so
-(`IO_MAY_LEAVE`) is over for its caller at the cancel or the deadline while
-the helper goes on; its buffer is then the helper's. Without helpers, and
+name lookup, a foreign call), an open (`IO_OPEN`), and a file's operation that
+is said to take long (`IO_SLOW`). A helper touches no VM. Without helpers, and
 where no thread can be had, the calls are made in place.
+
+*How many.* The threads are started as they are needed, and the calls are of
+two sorts (`IoHubOptions`). Those that end by themselves, after some time or
+with a disk, are made 16 at once. Those that may wait for what another of them
+is to do -- the open of a pipe for whoever opens its other end, a lock for who
+holds it -- are said to be so (`IO_LONG`) and are made 256 at once: were there 16 for them,
+16 readers of pipes would keep out the 16 writers that they wait for, for good.
+Each sort has its queue, in order. The threads beyond 16 end as they find
+nothing to do. Where the system gives no thread and every helper there is has
+a call of the second sort to make, one more of those is over at once with
+`-ENOMEM`, and one of the first is made in place.
+
+*How one ends.* A call that has begun goes on until it has its answer, and
+who cancelled it waits for that, but for two sorts. One that says so (`IO_MAY_LEAVE`) is
+over for its caller at the cancel or the deadline while the helper goes on;
+its buffer is then the helper's, and its answer is given to its `drop`. One
+that can be cut short (`IO_CUT`, and each open) is told to end. It has a word of
+its own for that (`io_cut`), which it asks before each call of the system's
+and after each that a signal ended; and the call that it is in is ended by a
+signal, `SIGRTMAX - 2`, whose handler does nothing and is installed without
+`SA_RESTART`. The record is over once the call is, some hundredths of a
+millisecond later: cancelled where it had nothing, and with its own answer
+where that came first, so that a caller knows whether it has the lock or the
+descriptor. The word and the signal are both needed. A signal
+that comes before the call has begun ends nothing, so it is sent again after a
+millisecond, after two more, four, and so on up to a tenth of a second, until the
+call is over; and one that comes late, when the helper is in its next call, finds
+that one's word unset, and it is made again.
+
+`SIGRTMAX - 2` is sent by the interface alone and to its helpers alone. It is
+taken only where nobody has it: a program that has a handler for it, by
+foreign code, or that was begun with it ignored, keeps that, and its calls are
+left to the helpers as those of `IO_MAY_LEAVE` are. What a program executes finds the signal as it was. On Windows
+`CancelSynchronousIo` does the same. Where the system has neither the calls are left.
 
 ### What each system does
 
@@ -2874,18 +3002,19 @@ where no thread can be had, the calls are made in place.
 | `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. Nothing is tried first, so a record is over at once only for a mistake. Of two that take from one stream, or write to it, the second is handed over when the first is over: the kernel would begin both | a receive into a buffer: overlapped, on a socket tied to this port. All else as `epoll` has it: a call that does not wait, and where it would, AFD's poll and the call again | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
 | `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
 | of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | a pipe: `READ`, `WRITE`. A terminal or a device: `POLL_ADD`, and then the call as with `epoll`, since a thread of the kernel's would wait in it | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
-| files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | `OPENAT`, `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
+| `IO_OPEN` | a helper, since it waits for the other end of a pipe, and is cut short as [Helpers](#helpers) says | a helper: the ring's own `OPENAT` does not wait for the other end where it is made at once, and has a few threads of the kernel's for all that do | a helper | a helper, or here where there is none |
+| files' and paths' other kinds (`IO_STAT`, ...) | as a file's read | `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
 | `IO_POLL` | the event | `POLL_ADD` | a socket's: AFD's poll. A pipe or a console is looked at every 10 ms | `sys_net_wait`, `sys_poll` |
 | `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, which leaves the child to be waited for; before Linux 6.7 a `POLL_ADD` of the process' descriptor, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
 | `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |
-| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`, handed over as the others are; the record comes with its completion. One that was not handed over yet is over at once | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
+| `io_cancel`, but of what a helper is in ([Helpers](#helpers)) | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`, handed over as the others are; the record comes with its completion. One that was not handed over yet is over at once | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
 | `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that hands over what was gathered and waits, with the time as its argument; none where something is over already and nothing is to be handed over | `GetQueuedCompletionStatusEx`; a time is a timer of high resolution | the bell |
 | `io_wake` | a write to the eventfd | `MSG_RING`, a completion put into the other ring, where the caller has a ring too (`from`); else, or where that fails, a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
 | `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, which the kernel chooses as the bytes come (`BUFFER_SELECT`; 256 of 16 KiB, made when a context first asks for one), given back when the record is submitted again or freed (`release`), by whichever thread. Where all are out, or more is wanted than one holds: `POLL_ADD`, then a buffer and the call | as `epoll` | a buffer |
 | `IO_OR_READY` | the event, and no try | a buffer of the ring's own; where that cannot be, `POLL_ADD` and no call after it | a receive: a call that does not wait, and then AFD's poll and none. Of `IO_READ` nothing, since the system has no read that does not wait | nothing |
 | `IO_REPEATS` | nothing: the descriptor stays in the set in any case | with `IO_LAZY`, a receive on a stream: one multishot `RECV` for the descriptor, which goes on for as long as somebody takes what it brings. An `ACCEPT` stays an operation each time, since a multishot one does not say who connected | nothing | nothing |
 | `IO_CLOSE` | the system takes it out of the set | the core cancels each. A multishot receive is given up, and the kernel called for it, before the descriptor is closed (`forget`): what the kernel receives from stays open | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
-| the end of a context (`io_free`) | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
+| the end of a context (`io_free`), which waits a tenth of a second for the calls that it cuts short and leaves what is not over then to its helper | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
 
 A context may be refused what the first one of the hub was given. Then it
 has the next backend on the list, and the contexts work together all the
@@ -2905,7 +3034,7 @@ must have, all of it in Linux 6.1:
 |---|---|
 | to be made with (`io_uring_setup`) | `SINGLE_ISSUER` and `DEFER_TASKRUN`, `TASKRUN_FLAG`, `SUBMIT_ALL` |
 | features | `SINGLE_MMAP`, `NODROP`, `SUBMIT_STABLE`, `RW_CUR_POS`, `FAST_POLL`, `POLL_32BITS`, `EXT_ARG`, `NATIVE_WORKERS`, `CQE_SKIP` |
-| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `OPENAT`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `MSG_RING` |
+| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `MSG_RING` |
 | to be entered | the first `io_uring_enter` hands over the poll of the context's eventfd |
 | used where it is there | `WAITID` (Linux 6.7), `FTRUNCATE` (6.9); a number of the thread's for the ring (`REGISTER_RING_FDS`), which saves each call a look-up and of which a thread has 16; buffers to choose from (`REGISTER_PBUF_RING`), when they are first wanted |
 
@@ -2922,8 +3051,8 @@ What a caller can tell from `epoll`:
 * A record is in flight when it was submitted, also where the socket had
   data. Who wants it at once tries first, by the calls that do not wait, and
   says so (`IO_TRIED`).
-* An operation on a path, and one at an offset of a file whose bytes are not
-  in memory, is made by a thread of the kernel's: the owner does not wait for
+* An operation on a path that opens nothing, and one at an offset of a file
+  whose bytes are not in memory, is made by a thread of the kernel's: the owner does not wait for
   a disk. Where a file's descriptor stands it is read and written by the calls
   of those names, in place or by a helper (`IO_SLOW`): they move that place
   under a lock, which a ring does not take, so that two contexts would read

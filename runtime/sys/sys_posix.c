@@ -26,6 +26,7 @@
 #include <sys/mman.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
 #else
 #include <sys/select.h>
 #endif
@@ -55,6 +56,7 @@ extern char **environ;
 #include <sys/uio.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <spawn.h>
 #include <pthread.h>
 #include <sys/times.h>
 #include <sys/utsname.h>
@@ -357,10 +359,53 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
    signal that ended it (Posix.Process.fromStatus tells them apart). */
 static void *set_free(size_t *words);
 static void set_again(void *set, size_t words);
+/* What system does (the C library's of today: a command that begins with "-" is
+   no option of the shell's), but that the command begins with the signals held back that
+   the program holds back. A helper's thread holds back all of them, system hands
+   that on, and not every shell lets go of them: its command would not end for a
+   signal. While any runs the process ignores the user's interrupt, as with
+   system */
+static int shell(const char *command) {
+    static int running;                  /* table_lock's, and as long as it is not 0 the next too */
+    static struct sigaction was[2];
+    static const int ignored[2] = {SIGINT, SIGQUIT};
+    char *argv[] = {(char *)"sh", (char *)"-c", (char *)"--", (char *)command, NULL};
+    struct sigaction ignore;
+    sigset_t child, before, mask, defaults;
+    posix_spawnattr_t how;
+    pid_t pid;
+    int status = -1;
+    if (posix_spawnattr_init(&how) != 0) return -1;
+    memset(&ignore, 0, sizeof ignore);
+    ignore.sa_handler = SIG_IGN;
+    TABLE_HOLD();
+    if (running++ == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &ignore, &was[i]);
+    TABLE_LET_GO();
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    pthread_sigmask(SIG_BLOCK, &child, &before);
+    mask = before;
+    (void)sys_thread_began_with(&mask, sizeof mask);
+    sigemptyset(&defaults);
+    for (int i = 0; i < 2; i++) if (was[i].sa_handler != SIG_IGN) sigaddset(&defaults, ignored[i]);
+    posix_spawnattr_setsigmask(&how, &mask);
+    posix_spawnattr_setsigdefault(&how, &defaults);
+    posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    if (posix_spawn(&pid, "/bin/sh", NULL, &how, argv, environ) != 0) status = 127 << 8;   /* (as a shell that finds nothing) */
+    else while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) { status = -1; break; }
+    int e = errno;
+    TABLE_HOLD();
+    if (--running == 0) for (int i = 0; i < 2; i++) sigaction(ignored[i], &was[i], NULL);
+    TABLE_LET_GO();
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    posix_spawnattr_destroy(&how);
+    errno = e;
+    return status;
+}
 int sys_system(const char *command) {
     size_t words = 0;
     void *set = set_free(&words);   /* (which the program would have too: sys_thread_stays) */
-    int status = system(command);
+    int status = shell(command);
     set_again(set, words);
     if (status == -1) return -1;
     if (WIFEXITED(status)) return WEXITSTATUS(status);
@@ -545,12 +590,16 @@ int sys_close_dir(int dir) {
 
 /* ---------------------------------------------------------------- descriptors */
 FILE *sys_fopen(const char *path, const char *mode) { return fopen(path, mode); }
-int sys_open_file(const char *path, int mode) {
+int sys_open_flags(int mode) {
     static const int flags[] = {O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND, O_RDWR | O_CREAT, O_RDWR};
-    int fd = open(path, flags[mode], 0666);
+    return flags[mode];
+}
+static int opened_file(int fd, int mode) {
     if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)lseek(fd, 0, SEEK_END); errno = e; }
     return fd;
 }
+int sys_open_file(const char *path, int mode) { return opened_file(open(path, sys_open_flags(mode), 0666), mode); }
+int sys_open_file_now(const char *path, int mode) { return opened_file(sys_openf_now(path, sys_open_flags(mode), 0666), mode); }
 int sys_out_mode(int fd) { return isatty(fd) ? SYS_OUT_LINES : SYS_OUT_BLOCKS; }
 void sys_stdin_back(void) { int e = errno; (void)fflush(stdin); errno = e; }   /* POSIX.1-2008, fflush: an input stream that seeks */
 int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
@@ -558,7 +607,7 @@ int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
 int sys_desc_kind(int fd) {
     struct stat st;
     if (fstat(fd, &st) != 0) return -1;
-    if (isatty(fd)) return 3;
+    if (S_ISCHR(st.st_mode) && isatty(fd)) return 3;
     if (S_ISREG(st.st_mode)) return 0;
     if (S_ISDIR(st.st_mode)) return 1;
     if (S_ISLNK(st.st_mode)) return 2;
@@ -1351,6 +1400,28 @@ int64_t sys_sysconf(const char *name) {
 
 /* ---------------------------------------------------------------- descriptors */
 int sys_openf(const char *path, int flags, int mode) { return open(path, flags, (mode_t)mode); }
+/* what an open need not wait for, whoever has it open: a file, a directory, and
+   on Linux the devices of memory, /dev/null among them */
+static int opens_at_once(const struct stat *st) {
+#if defined(__linux__)
+    if (S_ISCHR(st->st_mode) && major(st->st_rdev) == 1) return 1;
+#endif
+    return S_ISREG(st->st_mode) || S_ISDIR(st->st_mode);
+}
+/* A look comes first: with O_NONBLOCK alone the open would make a reader of this
+   thread for a moment, and a writer that waits for one would write to nobody. It
+   is asked for all the same, and taken off again, since the name may be
+   another's by the time of the open, or be one that somebody has a lease on */
+int sys_openf_now(const char *path, int flags, int mode) {
+    struct stat st;
+    if (flags & O_NONBLOCK) return sys_openf(path, flags, mode);
+    if (stat(path, &st) == 0 && !opens_at_once(&st)) return -2;
+    int fd = open(path, flags | O_NONBLOCK, (mode_t)mode);
+    if (fd < 0) return errno == ENXIO || errno == EAGAIN ? -2 : -1;
+    if (fstat(fd, &st) == 0 && opens_at_once(&st) && fcntl(fd, F_SETFL, flags) == 0) return fd;
+    close(fd);
+    return -2;
+}
 int sys_close_fd(int fd) { return close(fd); }
 int sys_dup(int fd) { return dup(fd); }
 int sys_dup2(int fd, int to) { return dup2(fd, to); }
@@ -1453,48 +1524,63 @@ int sys_tcgetattr(int fd, int64_t *out) {
 }
 
 /* The inverse, with the action TCSANOW, TCSADRAIN or TCSAFLUSH; in holds
-   6 + NCCS numbers. The fields the numbers do not describe stay as they are. */
-int sys_tcsetattr(int fd, int action, const int64_t *in) {
+   6 + NCCS numbers. The fields the numbers do not describe stay as they are.
+   Linux waits for the output, then discards the input, then sets: so does who
+   has waited for it already */
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) {
     struct termios t;
     if (tcgetattr(fd, &t) != 0) return -1;
     t.c_iflag = (tcflag_t)in[0]; t.c_oflag = (tcflag_t)in[1];
     t.c_cflag = (tcflag_t)in[2]; t.c_lflag = (tcflag_t)in[3];
     if (cfsetispeed(&t, (speed_t)in[4]) != 0 || cfsetospeed(&t, (speed_t)in[5]) != 0) return -1;
     for (int i = 0; i < NCCS; i++) t.c_cc[i] = (cc_t)in[6 + i];
-    return tcsetattr(fd, action, &t);
+    if (drained && action == TCSAFLUSH && tcflush(fd, TCIFLUSH) != 0) return -1;
+    return tcsetattr(fd, drained ? TCSANOW : action, &t);
 }
 
+/* whether a call on a terminal that a signal has ended is made again: where the
+   signal was the runtime's own (called), or, by a helper, until it is told */
+static int once_more(int r, const volatile int *cut) {
+    return r != 0 && errno == EINTR && (cut ? !interrupted(cut) : called);
+}
 /* The other calls on a terminal: 0 tcdrain, 1 tcflush (argument: the queue),
    2 tcflow (the action), 3 tcsendbreak (the duration), 4 tcgetpgrp (gives
    the group), 5 tcsetpgrp (the group). -1 on failure. */
-int64_t sys_tcop(int op, int fd, int64_t argument) {
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) {
     int r;
     switch (op) {
-    case 0: do { called = 0; r = tcdrain(fd); } while (r != 0 && errno == EINTR && called); return r;
+    case 0: do { called = 0; r = tcdrain(fd); } while (once_more(r, cut)); return r;
     case 1: return tcflush(fd, (int)argument);
-    case 2: return tcflow(fd, (int)argument);
-    case 3:   /* (one that SIGURG has cut short is sent again) */
-        do { called = 0; r = tcsendbreak(fd, (int)argument); } while (r != 0 && errno == EINTR && called);
-        return r;
+    case 2: do { called = 0; r = tcflow(fd, (int)argument); } while (once_more(r, cut)); return r;   /* (it writes a character) */
+    case 3: do { called = 0; r = tcsendbreak(fd, (int)argument); } while (once_more(r, cut)); return r;   /* (one that was cut short is sent again) */
     case 4: return (int64_t)tcgetpgrp(fd);
     case 5: return tcsetpgrp(fd, (pid_t)argument);
     default: errno = EINVAL; return -1;
     }
 }
 
+/* A flush of no queue does nothing, and does it as every call that changes a
+   terminal: from a process of the background it sends SIGTTOU first */
+int sys_tty_waits(int fd) {
+    int r;
+    do { called = 0; r = tcflush(fd, -1); } while (r != 0 && errno == EINTR && called);
+    return r == 0 || errno == EINVAL;
+}
+
 int sys_nccs(void) { return NCCS; }
 
 /* fcntl with a struct flock: F_GETLK, F_SETLK or F_SETLKW. out is the lock
    afterwards: type, whence, start, length, pid. */
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
     struct flock lock;
     memset(&lock, 0, sizeof lock);
     lock.l_type = (short)type;
     lock.l_whence = (short)whence;
     lock.l_start = (off_t)start;
     lock.l_len = (off_t)length;
-    int r;
-    do { r = fcntl(fd, command, &lock); } while (r < 0 && errno == EINTR);
+    int r = -1;
+    errno = EINTR;
+    while (r < 0 && errno == EINTR && !interrupted(cut)) r = fcntl(fd, command, &lock);
     if (r < 0) return -1;
     out[0] = lock.l_type;
     out[1] = lock.l_whence;
@@ -1502,6 +1588,18 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
     out[3] = (int64_t)lock.l_len;
     out[4] = (int64_t)lock.l_pid;
     return 0;
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    if (command != F_SETLKW || type == F_UNLCK) return sys_lock(fd, command, type, whence, start, length, out, NULL);
+    if (sys_lock(fd, F_SETLK, type, whence, start, length, out, NULL) == 0) return 0;
+    if (errno != EAGAIN && errno != EACCES) return -1;
+    struct stat st;
+    int64_t from = 0;
+    if (whence == SEEK_CUR) from = (int64_t)lseek(fd, 0, SEEK_CUR);
+    else if (whence == SEEK_END) from = fstat(fd, &st) == 0 ? (int64_t)st.st_size : -1;
+    if (from < 0) return -1;
+    out[0] = type; out[1] = SEEK_SET; out[2] = from + start; out[3] = length; out[4] = 0;
+    return -2;
 }
 
 /* pathconf of the path, or fpathconf of fd when path is NULL, for the name
@@ -3447,7 +3545,7 @@ char *sys_win_volume(const char *root, int64_t out[2]) { (void)root; (void)out; 
 char *sys_win_find_executable(const char *name) { (void)name; NOSYS_INT; return NULL; }
 int sys_win_shell_execute(const char *file, const char *arg, int document) { (void)file; (void)arg; (void)document; return NOSYS_INT; }
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) { (void)command; (void)arg; (void)fds; return NOSYS_INT; }
-int sys_win_wait(int64_t pid, int64_t *code) { (void)pid; (void)code; return NOSYS_INT; }
+int sys_win_wait(int64_t pid, int nohang, int64_t *code) { (void)pid; (void)nohang; (void)code; return NOSYS_INT; }
 int sys_win_dde_start(const char *service, const char *topic) { (void)service; (void)topic; return NOSYS_INT; }
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms) {
     (void)info; (void)command; (void)retries; (void)delay_ms; return NOSYS_INT;
@@ -3644,7 +3742,7 @@ typedef struct {
     struct termios before;
     int fd, out, quiet;        /* quiet: which mode it is put in again after a stop */
     size_t undo_n;
-    char undo[256];
+    char undo[TERM_UNDO];
 } Terminal;
 static Terminal terminal = { .fd = -1, .out = -1 };
 static int term_saved;
@@ -3707,8 +3805,9 @@ static void term_resize_drain(void) {
     term_resize_read_count = term_resizes();
 }
 
-/* raw, or quiet (sys_term_enter), from what it was before */
-static int term_raw(int fd, struct termios t, int quiet) {
+/* raw, or quiet (sys_term_enter), from what it was before; `action` as
+   tcsetattr's */
+static int term_raw(int fd, struct termios t, int quiet, int action) {
     if (quiet) {
         /* keys queued as they are typed, Enter a carriage return still,
            for the raw mode that reads them next */
@@ -3716,7 +3815,7 @@ static int term_raw(int fd, struct termios t, int quiet) {
         t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON);
         t.c_cc[VMIN] = 1;
         t.c_cc[VTIME] = 0;
-        return tcsetattr(fd, TCSADRAIN, &t);
+        return tcsetattr(fd, action, &t);
     }
     t.c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
     t.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
@@ -3724,7 +3823,7 @@ static int term_raw(int fd, struct termios t, int quiet) {
     t.c_cflag |= CS8;
     t.c_cc[VMIN] = 1;
     t.c_cc[VTIME] = 0;
-    return tcsetattr(fd, TCSADRAIN, &t);
+    return tcsetattr(fd, action, &t);
 }
 
 /* What the terminal is put back to, taken: whoever takes it, a handler or a
@@ -3737,13 +3836,16 @@ static Terminal term_take(void) {
     signals_let_go(&before);
     return t;
 }
-static void term_put_back(const Terminal *t) {
+static void term_put_back(const Terminal *t, int how) {
     if (t->fd < 0) return;
-    if (t->undo_n > 0 && t->out >= 0) {
-        ssize_t k = write(t->out, t->undo, t->undo_n);
-        (void)k;
+    if (t->undo_n > 0 && t->out >= 0 && how != TERM_WRITTEN) {
+        struct pollfd room = {t->out, POLLOUT, 0};
+        if (how == TERM_WAITS || (poll(&room, 1, 0) == 1 && (room.revents & POLLOUT))) {
+            ssize_t k = write(t->out, t->undo, t->undo_n);
+            (void)k;
+        }
     }
-    tcsetattr(t->fd, TCSADRAIN, &t->before);
+    tcsetattr(t->fd, how == TERM_WAITS ? TCSADRAIN : TCSANOW, &t->before);
 }
 static void term_give(const Terminal *t) {
     sigset_t before;
@@ -3753,7 +3855,7 @@ static void term_give(const Terminal *t) {
 }
 static void term_restore(void) {
     Terminal t = term_take();
-    term_put_back(&t);
+    term_put_back(&t, TERM_WAITS);
 }
 
 /* SIGTERM, SIGHUP and SIGQUIT: the terminal put back, then the signal's
@@ -3772,7 +3874,7 @@ static void term_catch(int sig) {
 static void on_term_signal(int sig) {
     int saved = errno;
     Terminal t = term_take();
-    term_put_back(&t);
+    term_put_back(&t, TERM_WAITS);
     signal(sig, SIG_DFL);
     /* the signal is blocked while its handler runs; let it in at once */
     sigset_t set;
@@ -3782,7 +3884,7 @@ static void on_term_signal(int sig) {
     raise(sig);
     /* only a stop comes back here, when the process is continued */
     term_catch(sig);
-    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet) == 0) {
+    if (t.fd >= 0 && term_raw(t.fd, t.before, t.quiet, TCSADRAIN) == 0) {
         term_give(&t);
         term_resized();
     }
@@ -3828,7 +3930,7 @@ int64_t sys_term_resizes(void) {
 #endif
 }
 
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
     if (n < 0 || (size_t)n > sizeof terminal.undo) { errno = EINVAL; return -1; }
     pthread_mutex_lock(&term_lock);
@@ -3853,7 +3955,7 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     t.undo_n = (size_t)n;
     t.out = out;
     t.quiet = quiet;
-    int r = term_raw(in, t.before, quiet);
+    int r = term_raw(in, t.before, quiet, drained ? TCSANOW : TCSADRAIN);
     int e = errno;
     if (r == 0) { t.fd = in; term_give(&t); }
     pthread_mutex_unlock(&term_lock);
@@ -3861,14 +3963,45 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     return r == 0 ? 0 : -1;
 }
 
-int sys_term_leave(void) {
+/* (Whoever puts it back meanwhile, a signal, writes the same bytes again,
+   which take back what was taken back) */
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) {
+    sigset_t before;
+    signals_hold(&before);
+    Terminal t = terminal;
+    signals_let_go(&before);
+    if (t.fd < 0) return 0;
+    *in = t.fd;
+    *out = t.out;
+    *n = (int64_t)t.undo_n;
+    memcpy(undo, t.undo, t.undo_n);
+    return 1;
+}
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) {
+    while (n > 0 && out >= 0) {
+        ssize_t k = write(out, undo, (size_t)n);
+        if (k < 0 && errno == EINTR && !interrupted(cut)) continue;
+        if (k < 0 && errno == EINTR) return -1;
+        if (k < 0) break;   /* (as sys_term_leave has it) */
+        undo += k;
+        n -= (int64_t)k;
+    }
+    return (int)sys_tcop(0, in, 0, cut);
+}
+int sys_term_leave(int how) {
     pthread_mutex_lock(&term_lock);
     Terminal t = term_take();
-    term_put_back(&t);
+    term_put_back(&t, how);
     pthread_mutex_unlock(&term_lock);
     return t.fd < 0 || isatty(t.fd) ? 0 : -1;
 }
 
+int sys_term_resize_fd(void) {
+    pthread_mutex_lock(&term_lock);
+    int r = term_resize_counting ? term_resize_reader : -1;
+    pthread_mutex_unlock(&term_lock);
+    return r;
+}
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) {
     if (!isatty(in)) { errno = ENOTTY; return -1; }
     /* Also covers a child's signal before it made a pipe of its own, and
@@ -3879,7 +4012,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
     if (resized) term_resize_drain();
     pthread_mutex_unlock(&term_lock);
     if (bad) { errno = e; return -1; }
-    if (resized) return 0;
+    if (resized) return ms == 0 ? TERM_RESIZED : 0;
     struct pollfd q[2] = {{in, POLLIN, 0}, {reader, POLLIN, 0}};
     int r = poll_on(q, 2, ms > INT_MAX ? INT_MAX : ms, interrupt);
     if (r < 0 && errno != EINTR) return -1;
@@ -3888,7 +4021,7 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
         pthread_mutex_lock(&term_lock);
         term_resize_drain();
         pthread_mutex_unlock(&term_lock);
-        return 0;
+        return ms == 0 && r > 0 ? TERM_RESIZED : 0;
     }
     ssize_t k = read(in, buf, (size_t)n);
     if (k < 0) return errno == EINTR || errno == EAGAIN ? 0 : -1;

@@ -256,17 +256,17 @@ struct
              (* ThreadSanitizer is clang's (Makefile, vm-tsan); a program with a report exits with 66 *)
              val cc=if mode="tsan" then String.tokens Char.isSpace (env ("TSAN_CC","clang")) else compiler "CC"
              val ()=ignore(command "compile-runtime-unit" (cc @ flags @ sanitize @
-               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
+               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_test.c","runtime/foreign.c","runtime/sys/sys_posix.c","runtime/sys/threads_posix.c",
                 "-Wl,--wrap=calloc","-Wl,--wrap=realloc","-o",unit,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "runtime-unit" [unit,library])
              val disposal=directory ^ "/disposal-unit"
              val ()=ignore(command "compile-disposal-unit" (cc @ flags @ sanitize @
-               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_dispose_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
+               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_dispose_test.c","runtime/foreign.c","runtime/sys/sys_posix.c","runtime/sys/threads_posix.c",
                 "-Wl,--wrap=calloc","-Wl,--wrap=realloc","-o",disposal,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "disposal-unit" [disposal,library])
              val callbackUnit=directory ^ "/callback-unit"
              val ()=ignore(command "compile-callback-unit" (cc @ flags @ sanitize @
-               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_callback_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
+               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_callback_test.c","runtime/foreign.c","runtime/sys/sys_posix.c","runtime/sys/threads_posix.c",
                 "-Wl,--wrap=calloc","-pthread","-o",callbackUnit,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "callback-unit" [callbackUnit,library])
              val shutdownLibrary=directory ^ "/shutdown-provider.so"
@@ -274,7 +274,7 @@ struct
                ["-shared","-fPIC","tests/runtime/foreign_shutdown_fixture.c","-o",shutdownLibrary]))
              val shutdownUnit=directory ^ "/shutdown-unit"
              val ()=ignore(command "compile-shutdown-unit" (cc @ flags @ sanitize @
-               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_shutdown_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
+               ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_shutdown_test.c","runtime/foreign.c","runtime/sys/sys_posix.c","runtime/sys/threads_posix.c",
                 "-pthread","-o",shutdownUnit,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "shutdown-unit" [shutdownUnit,shutdownLibrary])
              fun one(target,vm,options)=

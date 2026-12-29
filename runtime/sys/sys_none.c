@@ -173,6 +173,9 @@ int sys_isatty(int fd) { (void)fd; return fail(); }
 int64_t sys_sysconf(const char *name) { (void)name; return fail(); }
 
 int sys_openf(const char *path, int flags, int mode) { (void)path; (void)flags; (void)mode; return fail(); }
+int sys_openf_now(const char *path, int flags, int mode) { return sys_openf(path, flags, mode); }
+int sys_open_file_now(const char *path, int mode) { return sys_open_file(path, mode); }
+int sys_open_flags(int mode) { return mode; }
 int sys_close_fd(int fd) {
     FILE *f = fd > 2 ? file_of(fd) : NULL;
     if (!f) return fail();
@@ -212,15 +215,19 @@ int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
 }
 int sys_fsync(int fd) { (void)fd; return fail(); }
 int sys_fcntl(int fd, int command, int argument) { (void)fd; (void)command; (void)argument; return fail(); }
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
-    (void)fd; (void)command; (void)type; (void)whence; (void)start; (void)length; (void)out; return fail();
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
+    (void)fd; (void)command; (void)type; (void)whence; (void)start; (void)length; (void)out; (void)cut; return fail();
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    return sys_lock(fd, command, type, whence, start, length, out, NULL);
 }
 int sys_pathconf(const char *path, int fd, const char *name, int64_t *out) {
     (void)path; (void)fd; (void)name; (void)out; return fail();
 }
 int sys_tcgetattr(int fd, int64_t *out) { (void)fd; (void)out; return fail(); }
-int sys_tcsetattr(int fd, int action, const int64_t *in) { (void)fd; (void)action; (void)in; return fail(); }
-int64_t sys_tcop(int op, int fd, int64_t argument) { (void)op; (void)fd; (void)argument; return fail(); }
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) { (void)fd; (void)action; (void)in; (void)drained; return fail(); }
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) { (void)op; (void)fd; (void)argument; (void)cut; return fail(); }
+int sys_tty_waits(int fd) { (void)fd; return 0; }
 int sys_nccs(void) { return 0; }
 int sys_linger(int fd, int set, int *seconds) { (void)fd; (void)set; (void)seconds; return fail(); }
 int sys_socket_query(int fd, int what) { (void)fd; (void)what; return fail(); }
@@ -300,7 +307,7 @@ char *sys_win_volume(const char *root, int64_t out[2]) { (void)root; (void)out; 
 char *sys_win_find_executable(const char *name) { (void)name; NOSYS_INT; return NULL; }
 int sys_win_shell_execute(const char *file, const char *arg, int document) { (void)file; (void)arg; (void)document; return NOSYS_INT; }
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) { (void)command; (void)arg; (void)fds; return NOSYS_INT; }
-int sys_win_wait(int64_t pid, int64_t *code) { (void)pid; (void)code; return NOSYS_INT; }
+int sys_win_wait(int64_t pid, int nohang, int64_t *code) { (void)pid; (void)nohang; (void)code; return NOSYS_INT; }
 int sys_win_dde_start(const char *service, const char *topic) { (void)service; (void)topic; return NOSYS_INT; }
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms) {
     (void)info; (void)command; (void)retries; (void)delay_ms; return NOSYS_INT;
@@ -339,8 +346,11 @@ int sys_pty_close(int token) { (void)token; errno = ENOSYS; return -1; }
 int sys_random(void *out, size_t n) { (void)out; (void)n; errno = ENOSYS; return -1; }
 int sys_term_size(int fd, int *cols, int *rows) { (void)fd; (void)cols; (void)rows; errno = ENOSYS; return -1; }
 int64_t sys_term_resizes(void) { errno = ENOSYS; return -1; }
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) { (void)in; (void)out; (void)undo; (void)n; (void)quiet; errno = ENOSYS; return -1; }
-int sys_term_leave(void) { return 0; }
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) { (void)in; (void)out; (void)undo; (void)n; (void)quiet; (void)drained; errno = ENOSYS; return -1; }
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) { (void)in; (void)out; (void)undo; (void)n; return 0; }
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) { (void)in; (void)out; (void)undo; (void)n; (void)cut; return -1; }
+int sys_term_leave(int how) { (void)how; return 0; }
+int sys_term_resize_fd(void) { return -1; }
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile int *interrupt) { (void)in; (void)buf; (void)n; (void)ms; (void)interrupt; errno = ENOSYS; return -1; }
 
 /* the heap's memory from malloc, aligned by hand: the block malloc gave is

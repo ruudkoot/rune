@@ -368,7 +368,7 @@ static void io_waits_on(void *first, Io *io) {
 static Io *io_made(VM *vm) {
     VMShared *all = vm->shared;
     if (!all->io_hub) {
-        IoHubOptions o = {all->io_name, 0, io_asks, all->workers, io_waits_on};
+        IoHubOptions o = {all->io_name, 0, io_asks, all->workers, io_waits_on, 0};
         all->io_hub = io_hub_new(&o);
         if (!all->io_hub) return NULL;
     }
@@ -441,7 +441,11 @@ int fiber_close_known(VM *vm, int h, int with, int64_t *result) {
 }
 int fiber_close_fd(VM *vm, int fd) {
     int64_t r;
-    if (!fiber_close_known(vm, fd, -1, &r)) return sys_close_fd(fd);
+    if (!fiber_close_known(vm, fd, -1, &r)) {
+        int k;
+        IN_C_LONG(vm, k = sys_close_fd(fd));   /* (the last of a socket that lingers waits) */
+        return k;
+    }
     if (r >= 0) return (int)r;
     sys_set_errno((int)-r);
     return -1;
@@ -1166,6 +1170,7 @@ static int gives_way(VM *vm) {
 int fiber_waits(VM *vm, int prim, IoOp *op) {
     Fiber *me = vm->fiber;
     if (cut_first(vm)) {
+        op->result = -ECANCELED;           /* (nothing was asked, so its drop has nothing to undo) */
         if (op->how & IO_REST) return 0;   /* (some has gone, as the caller says; it is pending still) */
         if (op->drop) op->drop(op->result, op->data, op->room);
         fiber_op_free(vm, op);
@@ -1217,6 +1222,14 @@ int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, in
     vm->sp--;
     io_op_free(g);
     return 0;
+}
+int fiber_fetches(VM *vm) { return !vm->shared->sliced && io_fetches(fiber_io(vm)); }
+IoOp *fiber_fetch(VM *vm, int fd, int64_t at, int64_t n) {
+    IoOp *op = fiber_op(vm, IO_READ, n < FETCH_MOST ? n : FETCH_MOST);
+    op->h = fd;
+    op->offset = at;
+    op->how = IO_OR_READY;   /* (what is there is still to be read: io_gone) */
+    return op;
 }
 /* `who` of a fiber's operation is the fiber; of a file's the file, its low
    bit set */

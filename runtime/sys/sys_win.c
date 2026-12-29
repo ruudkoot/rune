@@ -1903,6 +1903,8 @@ static int open_fd(const char *path, int flags, int mode, int crt_append) {
     return fd;
 }
 int sys_openf(const char *path, int flags, int mode) { return open_fd(path, flags, mode, 0); }
+int sys_openf_now(const char *path, int flags, int mode) { return sys_openf(path, flags, mode); }   /* (a pipe of a name has its other end, or is not there) */
+int sys_open_file_now(const char *path, int mode) { return sys_open_file(path, mode); }
 /* fopen for the core (TextIO, BinIO, the loader): a descriptor of sys_openf
    and a stream on it, so that the paths and sharing are those above. The
    error is left in errno, where the core looks for it. */
@@ -1915,9 +1917,12 @@ FILE *sys_fopen(const char *path, const char *mode) {
     if (!f) { int e = errno; _close(fd); errno = e; }
     return f;
 }
-int sys_open_file(const char *path, int mode) {
+int sys_open_flags(int mode) {
     static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2};
-    int fd = open_fd(path, flags[mode], 0666, mode == SYS_OPEN_APPEND);
+    return flags[mode];
+}
+int sys_open_file(const char *path, int mode) {
+    int fd = open_fd(path, sys_open_flags(mode), 0666, mode == SYS_OPEN_APPEND);
     if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)sys_lseek_fd(fd, 0, SEEK_END); errno = e; }
     return fd;
 }
@@ -2286,7 +2291,10 @@ static int locked_here(int64_t start, int64_t end) {
     TABLE_LET_GO();
     return held;
 }
-int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+/* sys_lock, or for F_SETLKW -2 where that would wait and is not to, and out the
+   range from the file's start on */
+static int set_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], int waits,
+                    const volatile int *cut) {
     if (!on_disk(fd)) return -1;
     HANDLE h = (HANDLE)_get_osfhandle(fd);
     if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
@@ -2318,15 +2326,24 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
     if ((type == 0 && access == 1) || (type == 1 && access == 0)) { errno = EBADF; return -1; }
     release(fd, h, from, to);
     if (type == 2) return 0;                                     /* F_UNLCK */
-    if (lock_range(h, type, from, to, command == 7) != 0) {
-        errno = GetLastError() == ERROR_LOCK_VIOLATION || GetLastError() == ERROR_IO_PENDING ? EAGAIN
-             : errno_of_win(GetLastError());
-        return -1;
+    if (cut && __atomic_load_n(cut, __ATOMIC_SEQ_CST)) { errno = EINTR; return -1; }
+    if (lock_range(h, type, from, to, command == 7 && waits) != 0) {
+        DWORD e = GetLastError();
+        errno = e == ERROR_LOCK_VIOLATION || e == ERROR_IO_PENDING ? EAGAIN : e == ERROR_OPERATION_ABORTED ? EINTR : errno_of_win(e);
+        if (command != 7 || waits || errno != EAGAIN) return -1;
+        out[1] = 0; out[2] = from; out[3] = to == INT64_MAX ? 0 : to - from;
+        return -2;
     }
     if (keep_lock((Lock){ 1, fd, type, from, to })) return 0;
     unlock_range(h, from, to);
     errno = ENOLCK;
     return -1;
+}
+int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5], const volatile int *cut) {
+    return set_lock(fd, command, type, whence, start, length, out, 1, cut);
+}
+int sys_lock_now(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
+    return set_lock(fd, command, type, whence, start, length, out, 0, NULL);
 }
 /* The limits of pathconf, those of NTFS and of msvcrt; -1 is "no such
    property" (the options of synchronised, asynchronous and prioritised
@@ -2375,8 +2392,8 @@ int sys_tcgetattr(int fd, int64_t *out) {
     out[6 + 8] = 17; out[6 + 9] = 19; out[6 + 10] = 26;                    /* START STOP SUSP */
     return 0;
 }
-int sys_tcsetattr(int fd, int action, const int64_t *in) {
-    (void)action;
+int sys_tcsetattr(int fd, int action, const int64_t *in, int drained) {
+    (void)action; (void)drained;
     HANDLE h = console_of(fd);
     DWORD mode;
     if (!h || !GetConsoleMode(h, &mode)) { errno = ENOTTY; return -1; }
@@ -2388,7 +2405,9 @@ int sys_tcsetattr(int fd, int action, const int64_t *in) {
     return SetConsoleMode(h, mode) ? 0 : (errno = EIO, -1);
 }
 /* drain, flush, flow, break, get and set the group of the foreground */
-int64_t sys_tcop(int op, int fd, int64_t argument) {
+int sys_tty_waits(int fd) { (void)fd; return 0; }   /* (what is written to a console is on it) */
+int64_t sys_tcop(int op, int fd, int64_t argument, const volatile int *cut) {
+    (void)cut;
     HANDLE h = console_of(fd);
     if (!h) { errno = ENOTTY; return -1; }
     switch (op) {
@@ -5688,13 +5707,13 @@ int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) {
 }
 /* wait for a child and give the code it ended with, all 32 bits of it,
    which is what Windows.reap gives */
-int sys_win_wait(int64_t pid, int64_t *code) {
+int sys_win_wait(int64_t pid, int nohang, int64_t *code) {
     Child *c;
     int64_t out[3];
     if (pid <= 0) { errno = ECHILD; return -1; }
-    if (ended(pid, 0, &c) <= 0) return -1;
-    *code = (int64_t)reap_child(c, out);
-    return 0;
+    int r = ended(pid, nohang, &c);
+    if (r > 0) *code = (int64_t)reap_child(c, out);
+    return r;
 }
 
 /* DDE, as a client: a conversation with a service on a topic, in which
@@ -6031,7 +6050,8 @@ static int term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     InterlockedExchange(&term_raw_on, 1);
     return 0;
 }
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet, int drained) {
+    (void)drained;
     AcquireSRWLockExclusive(&term_lock);
     int e = term_enter(in, out, undo, n, quiet);
     ReleaseSRWLockExclusive(&term_lock);
@@ -6040,7 +6060,11 @@ int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     return -1;
 }
 
-int sys_term_leave(void) {
+int sys_term_leaving(int *in, int *out, char undo[TERM_UNDO], int64_t *n) { (void)in; (void)out; (void)undo; (void)n; return 0; }
+int sys_term_undo(int in, int out, const char *undo, int64_t n, const volatile int *cut) { (void)in; (void)out; (void)undo; (void)n; (void)cut; return -1; }
+int sys_term_resize_fd(void) { return -2; }
+int sys_term_leave(int how) {
+    (void)how;
     AcquireSRWLockExclusive(&term_lock);
     term_restore();
     ReleaseSRWLockExclusive(&term_lock);
@@ -6133,7 +6157,8 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms, const volatile i
         }
         int empty = term.head == term.tail;
         ReleaseSRWLockExclusive(&term_lock);
-        if (empty && (resized || (ms >= 0 && GetTickCount64() >= deadline))) return 0;
+        if (empty && resized) return ms == 0 ? TERM_RESIZED : 0;
+        if (empty && ms >= 0 && GetTickCount64() >= deadline) return 0;
     }
 }
 

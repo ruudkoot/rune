@@ -781,9 +781,15 @@ static int64_t read_now(VM *vm, OpenFile *f, char *buf, int64_t n, const uint32_
             if (f->nout) (void)file_send(vm, f);
             (void)settle(vm, f);
             if (others_at(vm, f) || is_ahead(f, turn)) continue;
+            if (vm->shared->sliced && sys_desc_kind(f->fd) == 0) return read_here(vm, f, buf, n, NULL, turn);
             int64_t k = sys_try_fd(f->fd, buf, n, 0);
             if (k >= 0) { errno = 0; return k; }
-            if (!would_wait(errno) || !fiber_fd_waits(vm, f->fd)) return read_here(vm, f, buf, n, NULL, turn);
+            int e = errno, kind = would_wait(e) ? sys_desc_kind(f->fd) : -1;
+            if (kind == 0 && e == EAGAIN && fiber_fetches(vm)) {
+                int64_t at = sys_lseek_fd(f->fd, 0, SEEK_CUR) + 1;
+                if (at > 0 && at != f->fetched) { f->fetched = -at; return FILE_WAITS; }
+            }
+            if (kind < 2 || io_waits(fiber_io(vm), f->fd) != 1) return read_here(vm, f, buf, n, NULL, turn);
         }
         if (told || !asked(vm, f)) return FILE_WAITS;
         (void)file_send(vm, file_standard(vm, 1));
@@ -807,16 +813,17 @@ static char *ahead_room(OpenFile *f, size_t n) {
     return f->in + f->nin;
 }
 /* the read that was under way is over, and what it brought is read ahead: 0,
-   as where it only says that there is something to read, which who waited for
-   it reads; or, where that is nothing, FILE_ENDS, but for a read that was
+   as where it only says that there is something to read, or has fetched it,
+   which who waited for it reads; or, where that is nothing, FILE_ENDS, but for a read that was
    taken back when nobody waited for it any more */
 static int read_over(VM *vm, OpenFile *f) {
     IoOp *op = f->ops->readers.op;
-    size_t k = (size_t)op->moved;
+    int fetched = op->offset >= 0;
+    size_t k = fetched ? 0 : (size_t)op->moved;
     char *to = k ? ahead_room(f, k) : NULL;
     if (to) { memcpy(to, op->data, k); f->nin += k; }
     f->turn++;
-    int ends = !to && op->ended != IO_CANCELLED && !io_only_ready(op);
+    int ends = !to && !fetched && op->ended != IO_CANCELLED && !io_only_ready(op);
     f->ops->readers.op = NULL;
     fiber_op_free(vm, op);
     return ends ? FILE_ENDS : 0;
@@ -824,10 +831,17 @@ static int read_over(VM *vm, OpenFile *f) {
 int file_reads(VM *vm, OpenFile *f, int prim, int64_t n) {
     struct FileOps *o = ops_of(vm, f);   /* (nobody else is at it: file_read_now, file_more) */
     if (!o->readers.op) {
-        IoOp *op = o->readers.op = fiber_op(vm, IO_READ, 0);
-        op->h = f->fd;
-        op->room = op->n = n;
-        op->how = IO_LAZY | IO_OR_READY;
+        IoOp *op;
+        if (f->fetched < 0) {
+            f->fetched = -f->fetched;
+            op = fiber_fetch(vm, f->fd, f->fetched - 1, n);
+        } else {
+            op = fiber_op(vm, IO_READ, 0);
+            op->h = f->fd;
+            op->room = op->n = n;
+            op->how = IO_LAZY | IO_OR_READY;
+        }
+        o->readers.op = op;
         if (fiber_file_submits(vm, f, op)) return read_over(vm, f);
     }
     return fiber_waits_in(vm, prim, &o->readers, 0);

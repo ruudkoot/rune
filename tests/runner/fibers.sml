@@ -28,7 +28,10 @@
    read, and `lines` for a file on the disk, so that one schedule is what each
    has in every engine, and they are of `slices` too, those of native code
    as well; but they are over Posix
-   and OS, which count at their start what the system has.
+   and OS, which count at their start what the system has. Those of `disks`
+   run at -O1 with each backend on each engine, where turns end by the clock;
+   and that no turn hangs on a disk under the fixed schedule is fixedreads's,
+   of `slices` alone.
 
    `native/NAME` is a program in native code (docs/native.md, Fibers), at
    each level and with half of its functions left to the JIT: as it is, and at
@@ -69,8 +72,16 @@ struct
   val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos", "shows"] @ ordered
-  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
-  val waiting = "children" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
+  val everywhere = ["sleeps", "asks", "lookups", "pipes", "child", "sockets", "receives", "behind", "lines", "inside"]   (* on Windows as well *)
+  (* An interrupt of these ends a call of a helper's by a signal, which qemu does
+     not send: there the helper is left in the call. leftlocks shows what that
+     is on this machine, and begins itself again for it *)
+  val cut = ["cutcalls", "leftlocks", "terminals"]
+  val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
+  (* What waits for a disk: by the clock, since under the fixed schedule that is
+     done in place, and one build, since each run takes the disk's time *)
+  val disks = ["wholereads", "diskreads", "syncs"]
+  val sent = List.filter (fn k => not (List.exists (fn c => c = k) cut))
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -840,6 +851,12 @@ struct
                           else List.map (fn (e, opts) => ("emulated-" ^ e, "bin/runevm", "--emulate-fork" :: opts)) modes)
                   @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
       end
+    else if List.exists (fn d => d = k) disks then
+      let
+        val dir = run ^ "/fibers/" ^ k
+        val () = scratch dir
+        fun on rbc b = List.app (fn (e, opts) => check k "O1" (b ^ "-" ^ e, Thunks.runIn (dir, b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts, rbc, []))) engines
+      in Option.app (fn rbc => List.app (on rbc) (backends dir)) (compile (k, dir, ("O1", []))) end
     else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "looks" => looks () | "deep" => deep () | _ => ordinary k
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
@@ -849,7 +866,7 @@ struct
      Windows' disk (WindowsDir). *)
   datatype machine = Runs of string list | Refuses of string list
   val machines =
-    [("aarch64", ("bin/runevm-aarch64", Runs (waiting @ ["interrupts"]))), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
+    [("aarch64", ("bin/runevm-aarch64", Runs (sent waiting @ ["interrupts"]))), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
      ("stack-ppc64", ("bin/runevm-stack-ppc64", Refuses ["--target=stack"])),
      ("windows", ("bin/runevm.exe", Runs everywhere)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
      ("windows-stack", ("bin/runevm-stack.exe", Refuses ["--target=stack"]))]
@@ -958,7 +975,7 @@ struct
                     (if List.exists (fn x => x = k) ["children", "forks", "leavings"] then "ASAN_OPTIONS=detect_leaks=0; export ASAN_OPTIONS; " else "")
                     ^ "d=$PWD; cd \"$RUNE_TEST_ROOT\" && bin/rune --allow-prim " ^ source k ^ " -o \"$d/" ^ k ^ ".rbc\" || exit 1; "
                     ^ "for o in --jit=off \"--jit=all --jit-tier=2\"; do "
-                    ^ "bin/runevm-asan --slice=0 $o \"$d/" ^ k ^ ".rbc\" > \"$d/out\" 2> \"$d/err\"; "
+                    ^ "bin/runevm-asan " ^ (if List.exists (fn d => d = k) disks then "" else calm ^ " ") ^ "$o \"$d/" ^ k ^ ".rbc\" > \"$d/out\" 2> \"$d/err\"; "
                     ^ "cmp \"$d/out\" tests/fibers/" ^ k ^ ".expected || echo \"FAIL fibers." ^ k ^ ": prints otherwise with $o\"; "
                     ^ "if grep Sanitizer \"$d/err\"; then echo \"FAIL fibers." ^ k ^ ": the sanitizer reports with $o\"; cat \"$d/err\" >&2; fi; done"],
                   env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 1000,
@@ -981,18 +998,18 @@ struct
       (Test.describe "fibers"
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
-              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "looks", "interrupts"])
-               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: "behind" :: "lines" :: programs))]
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ disks @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "looks", "interrupts"])
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: "behind" :: "lines" :: "fixedreads" :: programs))]
                @ [tagged ["test-register-native", "component:native"]
                     (Test.requires ["native-host"]
                        (Test.describe "native" (List.map (fn k => Oracles.job (k, ["fibers-native", k], [], 1, 1000, 3600)) nativePrograms)))]
                @ [Test.needs ["build/io_test", "build/librunevm.a", "build/native-link.txt"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
-         tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting))),
+         tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting @ disks))),
          tagged ["vm", "nightly", "portability", "test-portability"]
            (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])]
-                                @ [nativeOn ("aarch64-native", ["bin/runevm-aarch64"], ["qemu"], nativePrograms)])),
+                                @ [nativeOn ("aarch64-native", ["bin/runevm-aarch64"], ["qemu"], sent nativePrograms)])),
          tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
            (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]
                                 @ [nativeOn ("windows-native", ["build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"], ["windows"],
