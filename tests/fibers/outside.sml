@@ -44,14 +44,15 @@ val fibers = 8
 fun child () =
   let
     val () = List.app (fn k => ignore (Fiber.spawn (fn () => one k))) (List.tabulate (fibers, fn k => k))
-    fun waits 0 = false | waits n = get good = 20 * fibers orelse (Fiber.yield (); waits (n - 1))
-  in P.exit (if waits 1000000 then 0w0 else 0w1) end
+    (* (half a minute, on a machine that others have as well) *)
+    fun waits 0 = false | waits n = get good = 20 * fibers orelse (OS.Process.sleep (Time.fromMilliseconds 1); waits (n - 1))
+  in P.exit (if waits 30000 then 0w0 else 0w1) end
 fun forks 0 = 0
   | forks n =
       (drain ();
        case P.fork () of
          NONE => child ()
-       | SOME pid => (case #2 (P.waitpid (P.W_CHILD pid, [])) of P.W_EXITED => 1 | _ => 0) + forks (n - 1))
+       | SOME pid => (case #2 (P.waitpid (P.W_CHILD pid, [])) of P.W_EXITED => 1 + forks (n - 1) | _ => 0))
 val children = 10
 val () = print (Int.toString (forks children) ^ " of " ^ Int.toString children ^ " children were right\n")
 val () = List.app (fn w => ignore (Fiber.unpark (w, ()))) (!over)

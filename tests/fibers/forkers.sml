@@ -35,9 +35,10 @@ fun child () =
     val good = ref 0
     fun one () = if right () andalso right () then ignore (add (good, 1)) else ()
     val () = List.app (fn _ => ignore (Fiber.spawn one)) [1, 2, 3]
-    fun waits 0 = false | waits n = get good = 3 orelse (Fiber.yield (); waits (n - 1))
+    (* (half a minute, on a machine that others have as well) *)
+    fun waits 0 = false | waits n = get good = 3 orelse (OS.Process.sleep (Time.fromMilliseconds 1); waits (n - 1))
   in
-    P.exit (if right () andalso waits 1000000 then 0w0 else 0w1)
+    P.exit (if right () andalso waits 30000 then 0w0 else 0w1)
   end
 val children = 24
 fun forks 0 = 0
