@@ -2301,6 +2301,7 @@ static inline int prim_switches(int prim) {
   case PRIM_posix_openf:
   case PRIM_posix_read:
   case PRIM_posix_write:
+  case PRIM_posix_fsync:
   case PRIM_posix_getpw:
   case PRIM_posix_getgr:
   case PRIM_netdb_host_byname:

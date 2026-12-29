@@ -78,7 +78,7 @@ struct
   val waiting = cut @ "children" :: "namedpipes" :: "filelocks" :: "helpers" :: "sendfiles" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: "longer" :: "bound" :: everywhere
   (* What waits for a disk: by the clock, since under the fixed schedule that is
      done in place, and one build, since each run takes the disk's time *)
-  val disks = ["wholereads"]
+  val disks = ["wholereads", "syncs"]
   val sent = List.filter (fn k => not (List.exists (fn c => c = k) cut))
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")

@@ -760,6 +760,7 @@ struct
     "posix_openf",
     "posix_read",
     "posix_write",
+    "posix_fsync",
     "posix_getpw",
     "posix_getgr",
     "netdb_host_byname",

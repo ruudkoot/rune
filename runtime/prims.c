@@ -1478,7 +1478,20 @@ static int p_posix_lseek(VM *vm) {
     return ret(vm, 3, mk_int(sys_lseek_fd((int)val_imm(ARG(2)), val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_posix_fsync(VM *vm) { INT1("posix_fsync"); IN_C_LONG(vm, x = sys_fsync((int)x)); return ret(vm, 1, mk_int(x)); }
+/* (a ring's own, else a helper's. Under --slice nobody waits for a disk) */
+static int p_posix_fsync(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    INT1("posix_fsync");
+    if (!op && fiber_may_wait(vm) && !vm->shared->sliced) {
+        op = fiber_op(vm, IO_SYNC, 0);
+        op->h = (int)x;
+        op->how = IO_SLOW;
+        int r = fiber_waits(vm, PRIM_posix_fsync, op);
+        if (r) return r;
+    }
+    if (op) x = helped(vm, op); else IN_C_LONG(vm, x = sys_fsync((int)x));
+    return ret(vm, 1, mk_int(x));
+}
 
 static int p_posix_fcntl(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_fcntl");

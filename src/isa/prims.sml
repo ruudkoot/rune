@@ -449,7 +449,7 @@ struct
           doc = "Write the bytes; how many were written, or ~1."},
          {name = "posix_lseek", arity = 3, ty = "int * int * int -> int", effects = anything,
           doc = "Move the position; where it ends up, or ~1."},
-         {name = "posix_fsync", arity = 1, ty = "int -> int", effects = anything,
+         {name = "posix_fsync", arity = 1, ty = "int -> int", effects = Switches :: anything,
           doc = "Write what the system holds for the file to the disk."},
          {name = "posix_fcntl", arity = 3, ty = "int * int * int -> int", effects = anything,
           doc = "The fcntl of POSIX, for the commands of the flags of a handle."},
