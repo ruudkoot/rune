@@ -22,7 +22,8 @@ val path = "filelocks.file"
 val () = IO.close (FS.createf (path, FS.O_RDWR, FS.O.trunc, FS.S.irwxu))
 val told = IO.pipe () and answers = IO.pipe ()
 (* the child: l and u take and give back all but the first ten bytes; f and g
-   wait for the first ten and give them back; t says whether it can have all but
+   wait for the first ten and give them back, and where the system tells the
+   child of the deadlock it gives the others back and says e; t says whether it can have all but
    the first ten; h whether somebody has the byte 15 *)
 fun child fd =
   let
@@ -32,7 +33,7 @@ fun child fd =
     case read (#infd told, 1) of
       "l" => (ignore (IO.setlkw (fd, range (10, 0))); answer "l")
     | "u" => (ignore (IO.setlk (fd, none (10, 0))); answer "u")
-    | "f" => (ignore (IO.setlkw (fd, range (0, 10))); answer "f")
+    | "f" => answer ((ignore (IO.setlkw (fd, range (0, 10))); "f") handle OS.SysErr _ => (ignore (IO.setlk (fd, none (10, 0))); "e"))
     | "g" => (ignore (IO.setlk (fd, none (0, 10))); answer "g")
     | "t" => (case can (range (10, 0)) of "y" => (ignore (IO.setlk (fd, none (10, 0))); answer "y") | s => answer s)
     | "h" => answer (case IO.FLock.ltype (IO.getlk (fd, range (15, 1))) of IO.F_UNLCK => "n" | _ => "y")
@@ -118,16 +119,22 @@ val () =
     val s = got ()
   in say (s ^ ": " ^ ask "h"); ignore (IO.setlk (fd, none (0, 0))) end
 
-(* each waits for the other: the system says so *)
-val () =
+(* each waits for the other: the system says so to who asks last. That is to be
+   this program: where the child was slower it is all done again, with more time *)
+fun each ms =
   let
     val _ = ask "l"
     val _ = IO.setlk (fd, range (0, 10))
     val () = tell "f"
-    val () = nap 50
+    val () = nap ms
     val said = later (fn () => (ignore (IO.setlkw (fd, range (10, 0))); "locked"))
     val s = said ()
     val _ = IO.setlk (fd, none (0, 10))
-  in say ("each for the other: " ^ s ^ ", " ^ hear () ^ ask "g" ^ ask "u") end
+  in
+    case hear () of
+      "e" => (ignore (IO.setlk (fd, none (0, 0))); each (2 * ms + 1))
+    | c => say ("each for the other: " ^ s ^ ", " ^ c ^ ask "g" ^ ask "u")
+  end
+val () = each 50
 
 val () = (tell "x"; ignore (Posix.Process.waitpid (Posix.Process.W_CHILD pid, [])); OS.FileSys.remove path)

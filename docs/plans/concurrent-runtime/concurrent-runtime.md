@@ -116,8 +116,8 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M16, M21 and M23 have landed, but for
-M14's calls on files and paths (M14d), and gate G1 is passed. Written 28 November 2026 and decided on 25 December: the
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M17, M21 and M23 have landed, and gates
+G1 and G2 are passed. Written 28 November 2026 and decided on 25 December: the
 owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day
 (M13), and D58's rows over their limit were accepted on 27 December. The same day the owner settled what `par` does
 when a half raises (D59), had the two faults of master's native code that M23 mends land with this roadmap and not
@@ -125,7 +125,9 @@ before it (*Appendix: defects*), and raised the budget of `make check` to 13,000
 *Levels*), which a roadmap after this one is to balance again. The owner answered G1's questions as well: the build
 with fibers is the default build (D2), and fibers that wait for each other's suspensions in a ring have `Loop` raised
 as soon as the ring closes (D41, M10). So G1 asked nothing more, and was passed on 27 December when M23 landed with
-its figures within the standing gate. On 28 December the owner left the spare worker of D14 out of M15. What landed,
+its figures within the standing gate. On 28 December the owner left the spare worker of D14 out of M15, and on 29 December had
+the calls on a path made in place (D30) and both old spaces carried to several workers (D36); at gate G2,
+the same day, one worker stayed the default until M18 is done (D20), and what waits for each other is tuned on this machine (D18). What landed,
 and where it differs from what is planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
@@ -134,9 +136,9 @@ and where it differs from what is planned here, stands at the end of a milestone
 | T, tests and measurement | M1 to M3 | | done 2026-12-25; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | done 2026-12-27; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27, but for M14's calls on files and paths; prototypes in C outside Rune (E4) |
-| P, workers | M16, M15, M17 | G2 | M16 done 2026-12-28, M15 2026-12-29; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
-| G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27, and M14's calls on files 2026-12-29; prototypes in C outside Rune (E4) |
+| P, workers | M16, M15, M17 | G2 | G2 passed 2026-12-29; the wakes are being tuned since (D18); prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
+| G, the scalable collector | M18 | | designed 2026-12-29, being built; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
 | L, libraries and examples | M21, M22 | | M21 done 2026-12-27, M22's programs 2026-12-28; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
@@ -9096,6 +9098,10 @@ fibers wherever they are to be had, on 64-bit Linux, on Windows and on AArch64, 
 the tree run on is that one too. The builds that have none, for 32 bits, for the big-endian PowerPC and of the stack
 VM, stay as they are. G2 asks again for what workers add.
 
+**Decided for G2 (owner, 2026-12-29).** What workers add passes the standing gate on one worker, on all four engines,
+so `bin/runevm` stays the one build. How many workers a program has unless it says so was asked with it, and is asked
+again after M18: until then one (D20).
+
 #### D3. Which engines
 
 Rune has four engines: the stack interpreter, the register interpreter, the JIT's two tiers, and the native code
@@ -10614,6 +10620,15 @@ spin the default. Lands in M15.
 **Decided (owner, 2026-12-25).** B, as recommended, with the thresholds that ship "until GH" above as the thresholds: no
 timed spin, and searchers at most half of the workers that are not parked.
 
+**Changed (owner, 2026-12-29, at G2).** The thresholds are tuned on this machine now, and do not wait for the hardware
+gate: "do tune ring, prodcons on this vm - it might be a good worst case to tune for now". It is a bad case for a
+wake, since the hypervisor is in it: some 45 us of the run for each, by the time that two workers add to `ring` and
+the wakes they send `[inferred]`. What shows it: `ring` takes 0.42 s on one worker and 1.38 on two, `prodcons` 0.34
+and 1.85 `[timed, QUIET]`. On two workers `ring` runs 60,127 tasks, 59,599 of them from the slot, and sends 21,681
+wakes, of which 21,342 find nothing: the task has run where it was made ready before the woken worker is there
+`[counted]`. `prodcons` sends 48,695 for 2.0 million tasks, 26,861 of them for nothing. The numbers found stay
+settings, and GH measures them again where there is a machine.
+
 #### D19. Timers
 
 Where do deadlines live: a fiber's sleep, a timed park, the timeout of a poll, the deadline of an I/O operation
@@ -10767,6 +10782,17 @@ whose time grows with the workers by more than the second threads give (D35). Th
 E1's do. Lands in M2 (the count) and M15 (the workers); filling cores first becomes the scheduler's rule in M19.
 
 **Decided (owner, 2026-12-25).** A, as recommended. The default is not confirmed on a second machine first (D67).
+
+**Changed for now (owner, 2026-12-29, at G2).** One worker is the default until M18 is done, and the question is then
+asked again; `--workers=N` and `--workers=processors` give more. The suite at 8 and at 16 workers, unbound, as a
+speedup over one worker `[timed, QUIET; medians of three]`: `nqueens` 6.91 and 8.27, `fib` 5.30 and 6.32, `pipeline`
+3.48 and 8.62, `sieve` 4.43 and 4.46, `server` 3.16 and 3.01, `msort-array` 2.72 and 3.04, `hashtable` 2.52 and 2.24,
+`mapreduce` 2.11 and 1.72, `msort-list` 1.93 and 2.00, `election` 0.87 and 0.83, `bank` 0.82 and 0.66, `ring` 0.29 and
+0.29, `counter` 0.23 and 0.20, `prodcons` 0.12 and 0.11; none of 252 runs wrong. So sixteen are worth clearly more
+than eight to what computes and to `pipeline` alone; `mapreduce`, `msort-list` and `pipeline` stand still for 41 to
+65% of these runs, most of it full collections by one thread (M18); and what waits for each other loses (D18). Lazy
+programs pay for the claim on several workers (M17), and `--gc low-pause`, `--trace`, `--slice` and the REPL's
+debugger are refused there.
 
 #### D21. The topology model and its reader
 
@@ -14759,7 +14785,8 @@ turns out to be a guest. Lands after M19 and before M20; no milestone builds it.
 and no milestone waits for one. What it changes, here and wherever this roadmap says GH, "the hardware gate" or "until
 the gate":
 - *The defaults ship as they stand,* from this machine, the simulator and reading: D4, D17 with its bias at zero, D18
-  without a timed spin, D20, D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
+  without a timed spin (tuned here after all since 2026-12-29: D18, *Changed*), D20 (one worker until M18 is done, the
+  same day), D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
   one.
 - *M20 is not started.* Its outcome was to be taken on the gate's figures. The global stop stays, by D34, and the
   roadmap closes without M20.
@@ -14940,7 +14967,8 @@ G1   fibers and asynchronous I/O on one worker, deterministic; D2 asked
 
   P    M16 the stop, today's collector behind it -> M15 the scheduler -> M17 collection in parallel in the stop;
                                                                          thunks, atomics and the JIT under workers
-G2   workers behind a global stop, the suite green on this machine; D2 asked again
+G2   workers behind a global stop, the suite green on this machine; D2 asked again (2026-12-29: one worker the default
+     until M18 is done, then asked again)
 
   G    M18 the old space marked concurrently
 
@@ -16389,12 +16417,53 @@ session that several fibers may use.
   2,846. Three failed, all by M16's commits and mended there.
 - *Left:* a child that is forked while another fiber compiles in the REPL has that compile half done.
 
-**What is left of the milestone:**
-- *Left:* a call on a file or a path -- an open, a read of a regular file, `OS.FileSys`'s calls -- is made in place
-  and holds its worker as long as the system takes, where D14 and D30 have the ring or a helper make it. The
-  operations are there (M11 to M13) and nothing calls them. For a regular file that is short; an open of a named pipe
-  whose other end nobody has, and a wait for a file's lock (`Posix.IO.setlkw`), hold it without end `[run]`. A part of
-  its own mends that (M14d).
+**The fourth part is done** (2026-12-29, `2fc214987c` to `4e73d36637`): what may wait without end no longer holds a
+worker, and a file that has to come from the disk is waited for by its fiber alone where there is a ring.
+- *By a helper's thread:* the open of a named pipe or a device, a lock that another process holds
+  (`Posix.IO.setlkw`), what a terminal has still to send (`Posix.TTY.TC`, `term_enter`, `term_leave`), users, groups,
+  protocols and services, and Windows' `ShellExecute`; `posix_fsync` where there is no ring. An open
+  begins with a look at what the path is, since an open of a pipe only to see that it is one lets its writer through
+  for nothing; a file, a directory and a device of the memory's are opened in place.
+- *By a descriptor:* a key of a terminal, room in the socket that a file is copied to (`net_sendfile`), the end of a
+  child of Windows (`win_wait`).
+- *By the ring:* `posix_fsync`, and what the page cache lacks of a file (`posix_read`, `TextIO`, `BinIO`): the ring
+  reads the place, a megabyte at the most, into a buffer that nobody looks at, and the fiber then reads what is cached.
+  So an interrupted fiber has taken nothing, and two that share a descriptor get no byte twice.
+- *The end of a call in a helper* (`IO_CUT`): the job's word and a signal (`SIGRTMAX - 2`; `CancelSynchronousIo` on
+  Windows), sent again until the call is out. A lock that comes as the interrupt does is the program's, as is a
+  descriptor; where the signal is another's, the call is left and what it gets is given back.
+- **Wider than D30:** calls that wait for each other do not count among the 16 threads of the pool, for a pool with a
+  bound hangs where they do (17 opens for reading and then the 17 for writing: none ended `[run]`); 256 of them have a
+  thread each. Where the system gives no thread and every helper is in such a call, one more is refused (`ENOMEM`).
+- **In place, by decision:** the calls on a path (D30, Changed), the writes of a file, a file's reads on epoll and on
+  Windows, which does not say what it has cached, and every file under `--slice`. *In place for want of a way:* C's
+  `stdout`, a close that lingers, foreign code that is not declared to wait, DDE (docs/runtime.md, *What is left*).
+- *The reads,* beside a reader of 256 MiB that is not cached, on one worker: another fiber had 98 to 414 turns in all and has
+  15 to 74 million on io_uring; the reader makes 4,096 reads where it made 4,115 to 4,117 `[counted]`. On four workers the reads
+  in place were already not to be told from no reader. A cached read costs what it cost, a read of a
+  pipe that need not wait some 50 user instructions more.
+- *A short read,* a fault of this milestone's second part (`8b043c12a7`): a fiber's `Posix.IO.readVec` of a file gave only the part
+  that was cached. It gives all the bytes there are, up to as many as were asked for.
+- *Two commands' faults mended:* a command of `OS.Process.system` begins with the program's mask of signals, not with a
+  helper's, which holds all back; and an interrupt that came before a wait for a lock no longer takes away the lock
+  that the program had.
+- *The lock of the scheduler:* a `posix_read` of cached bytes copies them with it. On two workers, medians of 41 reads: 1 MB
+  holds a fiber that only yields for 0.04 ms, as no read does, 64 MB for 5 to 15 ms; one that takes the lock in every
+  turn for 1 to 2 ms and 135 ms, the length of the read `[measured, on a loaded machine]`. Left as it is.
+- *The gate* on `a1a3e434c1`, cumulative: medians of the strict programs 0.993, 0.9995, 1.0002 and 0.9998 (interpreter, tier 1,
+  tier 2, native), the compiler 0.996, 0.996, 0.995 and 0.991, a program's start 0.960, 0.960, 0.960 and 1.007; `logic-10` at
+  tier 2 1.010 `[counted]`. Nineteen primitives more have the effect `Switches`: a call of one is
+  an instruction more. That did not move the fingerprint of the instruction set, so that a program compiled before was
+  taken by the VM and stopped where it had to wait `[run]`: the fingerprint of the register set says now which primitives
+  are called so, and such a file is refused as it is loaded (`0d21da35fe`).
+- *The suites* `[run]`: on `a1a3e434c1` the tests of the fibers, of concurrency, of the concurrent libraries and of the network, 1,339 of 1,347
+  passed, 8 skipped (their tools are not here); on `718232abf1` 95 of 95 mutants, 36 of them this part's, AddressSanitizer 3,012 of 3,025 (13
+  skipped), collections at nearly every allocation 4,524 of 4,537 (13 skipped), the heap's checker 7,257 of 7,257, the JIT's 2,848 of 2,851;
+  on `7c6b83fd2e` the level milestone 14,505 of 14,523 (16 skipped); on `4e73d36637` Windows 3,994 of 3,998 (4 skipped: no Windows SDK).
+  32-bit, big-endian and AArch64: on the merged tree, below.
+- *What failed in them,* all of this part and mended in it: three of the JIT's tests did not link without the threads of the system layer
+  (`7c6b83fd2e`; then 33 of 33); in the milestone the census of the runtime's variables (`02407f5436`, `4e73d36637`) and the limit of
+  `file-inputAll`, 112.73 to 112.74 instructions, one a file opened (`06b7e488d4`; then 61 of 61).
 
 ### M15. The scheduler for workers (P; L, about 2,000 lines [estimate], the standalone prototype is 1,156 lines of scheduler and 174 of deque; after M16 and M2)
 
@@ -16841,6 +16910,106 @@ one heap, interpreted, on x86-64 Linux and Windows. One worker stays the default
   `runtime/register/fastprim.h`, `runtime/register/interp.c`, `runtime/register/jit.c`, `runtime/register/jit.h`,
   `runtime/register/jit/compile.c`, `runtime/register/jit/emit.c`, `runtime/register/jit/masm.c`, `src/isa/regs.sml`;
   `tests/thunks/`, new tests under `tests/runtime/`; `docs/runtime.md`, `runtime/register/README.md`.
+
+**Done** (2026-12-29, `a12ae6b6e4` to `ccfc00c754`). Compiled code, the JIT's and that made ahead of time, and lazy
+programs run on several workers, and the workers that wait in a stop do its minor collection together. One worker stays
+the default until M18 is done (G2, D20).
+- *One worker pays nothing.* The claim and the log are in the loop of several workers alone; the JIT compiles for one or
+  for several, decided once for a program (`JitProgram.shares`), and its code does not ask as it runs. Native code is
+  one for both: a store into an old object has the one test that it had, whether the collector marks, and the log behind
+  it. The minor collection has two instances of one source (`gc/minor_body.h`).
+- *A suspension is claimed* by a compare-and-swap on `contag` after the last place where an entry may begin again;
+  `BLACKHOLE` writes the owner's name and then the state; `UPDATE` stores the state and looks for a waiter, plainly. The
+  waiter pays: it registers under the scheduler's lock, makes every other worker's stores seen (membarrier,
+  `FlushProcessWriteBuffers`, or a stop) and looks again. The word read from field 0 before the claim is judged by the
+  claim: another may have claimed, evaluated and updated in between. A suspension of lazy ML is claimed in the same way,
+  but has no `BLACKHOLE` to say whose it is: its `UPDATE` takes the lock, and whose one is, is asked of the stacks in a
+  stop.
+- *What that costs a lazy program,* tier 2, one worker made to run the code of several, still machine `[timed, QUIET]`:
+  23 Haskell programs 1.109 of the user cycles in the median (0.977 to 1.519, `tak`), of which the claim alone is 1.085;
+  in instructions 1.031. As shipped, on one worker, the same programs take 0.960 of the base's cycles. All 26 programs
+  in instructions `[counted]`: 1.031 at tier 2, 1.028 at tier 1, 1.141 interpreted. Native code hands a function with a
+  suspension to the JIT, so that this is its price too. Programs without one pay in the log alone: twelve over
+  `examples/benchmarks/shared/lazy.sml`, whose suspensions are `ref`s, 1.009 interpreted, 1.025 at tier 1, 1.029 at tier
+  2 and 1.075 native `[counted]`, and in cycles 1.021 at tier 2 and 1.022 (0.980 to 1.069) native `[timed, QUIET]`.
+- *The log* of what a store overwrites is always armed among several workers, 256 values each, of old objects alone,
+  with the captures of an old suspension that `BLACKHOLE` lets go. Nothing but `--gc-verify`, which holds it to every
+  store, reads it before M18.
+- *The JIT:* one worker compiles at a time, under a try-lock beneath which the entry is looked at again; who does not
+  get it goes on interpreted and asks again at the function's next call. Counters are plain. Code goes at a stop alone;
+  where the region is mapped once, a compile is a stop too.
+- *Young collections by several.* The stopper begins alone and opens the collection to the others once it has copied 128
+  KiB and has work left, or at once where the last one copied as much; they wait awake for 50 us and sleep then. Let in
+  from the first byte (`--gc-share=1`), eight collectors against one at 8 workers `[timed, QUIET]`: a pause of 111 us
+  and 136 for 90 KB copied, 280 and 406 for 370 KB, 695 and 1,320 for 1.5 MB, 1,894 and 3,656 for 5 MB. So several are
+  quicker from some 47 KB on (60 and 71 us at 4 workers) on a still machine; under load they were slower at 90 to 110
+  KB, and the threshold stays at 128 KiB, which gives that little up. As shipped, on the merged tree `[timed, QUIET]`,
+  medians, one collector and as many as workers: at 8 workers 727 us and 463 for 0.7 MB copied, 1,537 and 716 for 1.5
+  MB, 4,233 and 2,142 for 5 MB; at 4 workers 393 and 268 for 0.4 MB, 2,007 and 1,188 for 2.7 MB. Below the threshold one
+  collects alone (142 us and 151 for 95 KB at 8 workers, where several from the first byte take 100): it gives up some
+  50 us there, and nothing that shows from 190 KB on. That two collectors settle an object by a compare-and-swap is held
+  by GenMC (the mutant `young-swap`); no program of the suite shows the fault. Room: 64 KiB more at most for each
+  collector.
+- *Only the default's old space is collected by several;* the others have one place for the next object, and are
+  collected by the stopper. So is every old space where a full collection is due: of 168 ms stopped in the tuning
+  program at 8 workers full ones took 112 `[timed, QUIET]`. M18's ground (D36, changed).
+- *The scaling,* as a ratio to the ceiling at 2, 4 and 8 workers `[timed, QUIET]`, interpreted: with live data 1.02,
+  1.00 and 1.02 (M16 0.64, 0.71, 0.70; E9 1.01, 0.92, 0.81), stopped for 7.0, 6.8 and 7.1% of the run (M16 12.2, 14.6,
+  12.0; E9 11.6, 20.5, 33.5); fork-join that allocates 1.05, 1.06, 1.04; that does not 0.92, 0.79, 0.64; messages 1.07,
+  0.98, 0.57. The last two are the programs' own limits: `fjc 16 30` works a part out alone at the end, `mp 32 16 40000`
+  has fewer than eight fibers with something to do. On the merged tree the messages of 32 fibers 0.99, 0.97 and 0.50,
+  and of 512 fibers 1.02, 1.05 and 0.96, stopped for 1.0 to 1.7% of the run. No output was wrong in 48 runs, nor in 48
+  of separate copies.
+- *Two collectors took nearly three times the processor time of one* (5.1 ms against 1.7 to 1.8) until each had its
+  cursor and counts on cache lines of its own: loads that met a line changed by another core went from some 20,000 a
+  collection to 10 `[counted]`.
+- *Refused on several workers:* `--gc low-pause` (M18), and by that name the segregated old space too, `--trace`,
+  `--slice`, `--resume`, `--copies`, `--nursery 0`, and the REPL's debugger, which would need a debug loop for several
+  workers and a stop's state for each `[inferred]`: from reading the code. An image of a program with native code stays
+  refused, with one worker as with several. A VM without a loop of several workers says so: the stack VM, 32 bits,
+  AArch64.
+- *A force in a function that C calls back* waits in place. It has `Loop` where the evaluator waits for that very call,
+  where nobody else is left to go on, and where an interrupt waits for C to return. An evaluator that never sleeps while
+  it needs the callback's fiber is waited for until Ctrl-C.
+- *Left for after M18:* entering a suspension without the lock where nobody else can have seen it. The suspension would
+  have to lie in the worker's own piece of the nursery above a mark below which others may have looked, and every store
+  that lets a pointer out would move the mark. It would help those that are made and forced within one evaluation
+  (`tak`, `rfib`, `exp3_8`, 1.29 to 1.52 in cycles) and not lists. The first step is a count of the `ENTER`s that it
+  would serve: under half in the median, it is dropped.
+- *The gate,* cumulative, against the base, on `183b6bd0e7` `[counted]`: strict medians 0.991 interpreted, 0.9994 at
+  tier 1, 0.9998 at tier 2, 0.9998 native; the compiler 0.995, 0.991, 0.990 and 0.982; a start 0.957, 0.958, 0.958 and
+  1.007. The most is `logic-10` at tier 2, 1.0097.
+- *The suites* `[run]`: on `1a32455cf7` (the collection by several) ThreadSanitizer 1,500, AddressSanitizer 3,014 (13
+  skipped), collections at nearly every allocation 4,537 (13), the heap's checker 7,257, the JIT's 2,849, native code's
+  1,524 (13), AArch64's 628, 32-bit and big-endian 6,083, sixteen workers 128 by hand, the rest of the milestone 4,658
+  (1): none failed. Windows 3,995 (10), of which three failed: one does not link and is mended with M15, two use what
+  Windows has not and are left out there since. The REPL's and the terminals' 132, of which one failed, mended with
+  M14's last part. Fibers, thunks and concurrency on `06420995a2`: 2,707, of which 2,664 passed and 33 were skipped. Of
+  the ten that did not pass one was a fault (below), six are set right (four mutants that had stopped biting, and a test
+  that collected too often for what it computes), two models were ended for want of memory and pass by themselves, and
+  one ran out of its time while the machine stood still. On `ccfc00c754` native code on several workers whole and what
+  had failed: 496 of 496, with the two models by themselves; and four lazy programs at sixteen workers under load right
+  in 480 runs of 480. Claim's 48 configurations: 30 hold, 13 seeded faults and 5 targets end as recorded. GenMC on
+  `gc/together.h` as it stands: seven scenarios without an error. Of the 23 mutants of the collection by several it
+  kills 16, `collectors_test` six and a program under the heap's checker one.
+- *Mended on the way:* a fiber's stack was walked for the worker that walks and not for the one that runs it (M16's,
+  `8b51ed1121`), which nothing could show before compiled code ran on several workers. And one of this milestone's own
+  that its last run found: native code's call of a closure with another number of arguments than it takes polled when
+  the closure and the arguments lay above the frame, where a collection by another worker leaves `unit` (`ccfc00c754`);
+  with a small nursery it was wrong in 21 of 40 runs. It was not found earlier because the run that has the tests for it
+  had been broken off and what it had not reached was not run, and because no program of the fibers' tests made such a
+  call. `tests/fibers/arities.sml` does, on every engine. The same run, the first with every mutant in it, showed that
+  four of them were killed no more, one since batch 9, and nobody had noticed.
+- *The merged tree,* `809e5fe5e2` `[run]`: the level milestone 14,522 of 14,540, 16 skipped, beside four other runs at a
+  load of 42. The two that failed were the tests' own faults, `filelocks` and `terminals`: each took a nap of 50 or 20
+  ms for the word of the other process that it waits. With no nap at all they fail in the same words; since `89004743fd`
+  they look at the other process, and are right in 192 runs of 192 by hand, the naps at 0 among them; and the runner has
+  them right in every way it runs them in, 50 of 50 with the eight mutants that they kill. AddressSanitizer 3,029 (13
+  skipped), ThreadSanitizer 1,540, the heap's checker 7,257, collections at nearly every allocation 4,537 (13), the
+  JIT's 2,850, native code's 3,391 (26): none failed. 32-bit and big-endian 6,168, Windows 4,046 (4, which want a
+  Windows SDK), AArch64 12 (1) beside those that are among the first, the REPL and the terminals 71: none failed. The
+  standing gate passes on it with all four engines (on `808c08bc0a`, before the fingerprint of the register set and a
+  flag of the system layer were mended) `[counted]`.
 
 ### M18. The old space marked concurrently (G; XL [estimate]; after G2)
 
@@ -17303,8 +17472,9 @@ to be asked, platform by platform, on the gate's figures for one worker: does th
 `runevm` on this platform now, stay beside it, or wait for G2? On the figures there are, it could for strict SML,
 whose programs the barrier's package leaves inside the noise in cycles. For lazy code only M10's wait is in the build
 at this gate, 1.0090 of the instructions of unoptimised Haskell `[counted]` (E2) with no locked instruction; the
-locked claim is M17's, and its price is known beforehand: 1.081 of the cycles of unoptimised Haskell in the median
-`[timed, QUIET]` (E5b).
+locked claim is M17's, and its price was known beforehand: 1.081 of the cycles of unoptimised Haskell in the median
+`[timed, QUIET]` (E5b); M17 measured 1.085 for the claim and 1.109 for all that several workers add, and nothing where
+one worker runs.
 
 **G2: workers behind a global stop, the parallel suite green on this machine, scaling stated against the ceiling.**
 It stands after M16, M15 and M17 and opens track G. Its exit:
@@ -20107,6 +20277,13 @@ them, at a debugger's stop, that went on without. **Mended** (fe4dbab575): they 
 2026-12-29, in a run of what the level campaign alone has). It wants the lists more than twice as quick as a look at
 every pair, and took both times from the clock, so that the one the machine put aside was the slower `[run]`.
 **Mended** (b19a60a9d4): it compares processor time.
+
+**`restore-keeps-dead`: after `Runtime.restore` a program keeps memory that nothing uses any more** (found 2026-12-28;
+on master since heap-layout M6, `7becfe9dab`). A loop of the VM tells the collector, as it is entered, how to ask which
+registers of a waiting frame are live. `Runtime.restore` puts another world under a loop that goes on, and there that was
+lost: every register was a root from then on, so that a list of 100,000 that a dead register named was kept `[run]`. No
+result was wrong. `--heap-stack` and `--checked` were lost in the same way. **Mended** (b2e8aff901), with
+`tests/register/restored-roots.sml` in the four modes of the JIT. The two options have no test.
 
 ## Appendix: prototypes
 
