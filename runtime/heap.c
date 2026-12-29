@@ -146,6 +146,11 @@ static int full_for(VM *vm, size_t needed, int may_fail) {
    promotes a nursery at most, costs an eighth at most: a program that makes
    its data, keeps it, and then makes garbage alone would mark the data at
    every nursery for ever (the ir-and-optimization roadmap's M10).
+   Among several workers a byte costs the same in both as well, where both
+   are done by one collector or both by several (gc/mark_many.c). Where the
+   last minor one promoted enough for several, and the last full one left
+   less than that, the minor one is done in about half the time that one
+   would take, and what it promotes counts half.
    Before the first full collection nothing is known of what lives, and
    the nursery is collected by minor collections. The low-pause collector,
    whose full collections are its long pauses, never chooses one.
@@ -157,6 +162,7 @@ __attribute__((noinline))
 static int full_cheaper(VM *vm) {
     size_t full = vm->live_last + gc_root_bytes(vm);
     if (vm->gc.old_kind == OLD_SEGFIT || !vm->gc.fulls || vm->gc.promoted_last <= full) return 0;
+    if (worlds(vm) && collectors_several(vm, vm->gc.promoted_last) && !collectors_several(vm, vm->live_last) && vm->gc.promoted_last / 2 <= full) return 0;
     if ((uint64_t)vm->gc.fulls_chosen * full >= 8 * (uint64_t)vm->gc.nursery_size) return 0;
     vm->gc.fulls_chosen++;
     return 1;

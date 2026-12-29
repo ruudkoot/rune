@@ -1,8 +1,9 @@
 /* A test of the collections of several workers (runtime/gc/minor_many.c, of the
    nursery, and runtime/gc/mark_many.c, of the whole heap), in C: what two
    collectors do to one object that both have found, that one with nothing to
-   do is given some of what another has, and how a program ends where a
-   collector finds no memory while the others are in the middle of their part.
+   do is given some of what another has, how a program ends where a
+   collector finds no memory while the others are in the middle of their part,
+   and which of the two kinds a full nursery is collected by.
 
    The runtime is compiled with its places (RUNE_PLACES): world_at below holds
    a collector there until another is where the schedule has it, so that a
@@ -307,6 +308,36 @@ static void a_gift_full(VM *vm) {   /* (an object of one part: what is given is 
     vm_handle_free(vm, large);
 }
 
+/* A full nursery is collected by a full collection where the last minor one
+   promoted more than the last full one left (heap.c, full_cheaper), and
+   more than twice as much where it promoted enough for several while the
+   full one would be one worker's: 100,000 bytes live, and in turn 160,000
+   and 320,000 promoted, at a share of 131,072. */
+static size_t pairs(VM *vm, size_t bytes) {
+    Value l = mk_unit();
+    for (size_t made = 0; made < bytes; made += OBJ_SIZE_FIELDS(2)) l = mk_ptr(pair(vm, mk_int(1), l));
+    return vm_handle_new(vm, l);
+}
+static int filled_by_full(VM *vm, size_t promotes) {
+    size_t h = pairs(vm, promotes);
+    collects(NOTHING);
+    vm_handle_free(vm, h);
+    uint64_t fulls = vm->gc.fulls;
+    size_t made = vm->shared->gc_count;
+    while (vm->shared->gc_count == made) (void)pair(vm, mk_int(1), mk_unit());
+    return vm->gc.fulls != fulls;
+}
+static void cheaper(VM *vm) {
+    collectors_are(vm->shared->world->collectors, 0, (size_t)1 << 17);
+    size_t h = pairs(vm, 100000);
+    vm_collect(vm);
+    if (filled_by_full(vm, 160000)) fail("a full collection by one in place of a minor one by several that costs less");
+    vm_collect(vm);
+    if (!filled_by_full(vm, 320000)) fail("a minor collection where a full one costs less");
+    vm_handle_free(vm, h);
+    collectors_are(vm->shared->world->collectors, 0, 0);
+}
+
 /* Every part of a large object has young objects of its own, so that each of the three copies. */
 static int over(void);
 #define SAID "said.txt"              /* the file, where the test runs, that stands for the standard error */
@@ -388,6 +419,7 @@ int main(int argc, char **argv) {
         one_object_full(vm, FULL_YOUNG);
         one_object_full(vm, FULL_MOVED);
         a_gift_full(vm);
+        cheaper(vm);
     }
     NOTE(now.over = 1);
     world_outside(vm);

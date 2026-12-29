@@ -545,9 +545,11 @@ void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
 /* minor_many.c: the part of a minor collection that several workers may do,
    in a program that has them; 0: nothing is done, and it is minor.c's. And
-   the holes of the collectors forgotten (collectors.c), whose blocks are listed anew or gone */
+   the holes of the collectors forgotten (collectors.c), whose blocks are listed anew or gone;
+   and whether several do, from its begin on, a collection that is likely to copy or mark so many bytes */
 int minor_many(VM *vm);
 void collectors_forget(VM *vm);
+int collectors_several(const VM *vm, size_t likely);
 /* mark_many.c: the marking of a full collection by several workers, from its
    roots to the fibers that nothing reaches, once its marks are clear; 0:
    nothing is done, and it is mark.c's */

@@ -355,6 +355,13 @@ bottom of a recursion 10^6 deep, which leaves 57 KB live and promotes
 263 KB a minor collection, is collected by minor ones: by full ones it
 took 2.5 times the instructions.
 
+Several workers do a collection of either kind together (*A minor collection
+by several*, *A full collection by several*), and a byte costs the same in both
+then too. But where the last minor one promoted as many bytes as others are
+asked for at once (`--gc-share`), and the last full one left fewer, the full
+one would be done by one worker alone, in about twice the time for a byte: what
+is promoted counts half there.
+
 What a minor collection would promote now is not known without making one,
 so the choice is not kept for ever: once the full collections chosen since
 the last minor one have cost as much as marking eight nurseries of live
