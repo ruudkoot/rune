@@ -16,7 +16,7 @@ file-bin-output1	tests/perf/operations/streams.sml	binOutput1 200000	binOutput1 
 file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	34.02	33.03	1
 file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	38.02	33.03	1
 file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	310.45	2341.32	12.03
-file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	112.73	8183.05	8.2
+file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	112.74	8183.05	8.2
 atomic-swap	tests/perf/operations/atomics.sml	swap 1000000	swap 2000000	1000000	a read and a compare-and-swap (Atomic), + 1	17	0	0
 atomic-add	tests/perf/operations/atomics.sml	add 1000000	add 2000000	1000000	Atomic.fetchAdd	9	0	0
 atomic-exchange	tests/perf/operations/atomics.sml	exchange 1000000	exchange 2000000	1000000	Atomic.exchange	8	0	0

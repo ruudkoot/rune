@@ -23,11 +23,15 @@ intinf.c	active	both?	thread	The VM whose primitive the thread runs: GMP's alloc
 intinf.c	gmp_state	both?	atomic	Whether the library linked can be used and its hooks are installed: the same whoever asks.
 # --- the workers
 world.c	here	both?	thread	The worker that the thread is, written as it begins: the handler of the signal that calls a thread out of its wait is passed nothing.
+# --- the operations that wait
+io.c	my_job	both	thread	The job that this helper's thread makes the call of, whose word the call looks at to hear that it is to end (io_cut).
 # --- the system layer, POSIX
 sys_posix.c	table_lock	linux	lock	The tables of the numbers the layer gives out.
 sys_posix.c	dirs	linux	under table_lock	Directory streams by number.
 sys_posix.c	ptys	linux	under table_lock	Pseudo-terminals by number.
 sys_posix.c	net_pollers	linux	under table_lock	Pollers by number.
+sys_posix.c	commands	linux	under table_lock	How many commands of OS.Process.system run: the first has the process ignore the user's interrupt, and after the last it is as it was.
+sys_posix.c	commands_before	linux	under table_lock	What SIGINT and SIGQUIT did before the first of them. Nobody writes it while one runs, which so reads it without the lock.
 sys_posix.c	signal_lock	linux	lock	What a signal's handler reads: a word that the handler takes too, the signals held back by its holder.
 sys_posix.c	catchers	linux	under signal_lock	Which VMs catch the user's interrupt, which the process is sent.
 sys_posix.c	interrupt_before	linux	under signal_lock	What SIGINT did before the first of them, put back after the last.
@@ -45,6 +49,7 @@ sys_posix.c	term_resize_read_count	linux	under term_lock	The changes the editor 
 sys_posix.c	whole	linux	once	The processors the process had as the first of its threads was held to some of them, before there is another; every thread and program begun later is given them back (sys_thread_stays).
 sys_posix.c	whole_words	linux	once	How many words that set is.
 threads_posix.c	alerts	linux	atomic	What the handler of that signal calls, written before the first is sent and the same whoever writes it (sys_alert).
+threads_posix.c	me	linux	thread	What this thread was started with, for the signals that its maker held back: a command begins with those (sys_thread_began_with).
 # --- the system layer, Windows
 sys_win.c	table_lock	windows	lock	The tables of the numbers the layer gives out, the children, the locks of files, the alarm.
 sys_win.c	socks	windows	under table_lock	Sockets by number.
