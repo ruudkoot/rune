@@ -539,7 +539,7 @@ static void time_over(VM *vm, Fiber *f) {
 /* f, parked until a time, is parked no more: v is what fiber_wait_until
    gives it */
 static void until_over(VM *vm, Fiber *f, int v) {
-    if (vm->view.marking) gc_fiber_shade(vm, f);
+    if (cycle_marks(vm)) gc_fiber_shade(vm, f);
     time_over(vm, f);
     f->stack[f->sp++] = mk_bool(v);
     ready(vm, f);
@@ -723,7 +723,7 @@ static void fiber_cut(VM *vm, Fiber *f, int kind) {
         if (!fiber_wait_close(vm, val_ptr(f->wait))) return;   /* (another's to wake) */
         f->wait = mk_unit();
     } else if (f->state != FIBER_ASKS && f->state != FIBER_WAITS) return;
-    if (vm->view.marking) gc_fiber_shade(vm, f);
+    if (cycle_marks(vm)) gc_fiber_shade(vm, f);
     if (f->state == FIBER_WAITS) waits_no_more(f);
     if (f->timed) time_over(vm, f);
     f->again = AGAIN_CUT;
@@ -1601,7 +1601,7 @@ static void woken(VM *vm, Fiber *last, const Value *v) {
     while (f) {
         Fiber *n = f->queue;
         /* a cycle that marks takes a stack as it was when the cycle began */
-        if (vm->view.marking) gc_fiber_shade(vm, f);
+        if (cycle_marks(vm)) gc_fiber_shade(vm, f);
         f->sp--;
         if (v) f->stack[f->sp - 1] = *v;
         else { f->sp--; isa_fiber_again(vm, f, f->stack[f->sp]); }
@@ -1620,7 +1620,7 @@ static int waits(VM *vm, Obj *o, Fiber *owner) {
        it was when the cycle began: who had the suspension, or, of one that is
        held, its code, which its fiber runs in a frame that the cycle has not
        seen, for the globals it reads */
-    if (vm->view.marking) {
+    if (cycle_marks(vm)) {
         if (thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));
         else gc_barrier_code(vm, o);
     }
@@ -1719,8 +1719,8 @@ void vm_blackhole_slow(VM *vm, Obj *o) {
 void vm_update_slow(VM *vm, Obj *o, Value v) {
     int owned = vm->view.thunks & THUNKS_OWNED, locks = 0;
 #if UINTPTR_MAX > UINT32_MAX
-    if (owned && worlds(vm)) {
-        locks = vm->prog.reruns || !obj_settles(o);
+    if (owned && among(vm)) {
+        locks = (vm->prog.reruns || !obj_settles(o)) && worlds(vm);
         if (locks) {
             vm_push(vm, v);
             vm_push(vm, mk_ptr(o));
@@ -2547,7 +2547,7 @@ int fiber_wait_unpark(VM *vm) {
     if (!f) return answer(vm, 2, mk_bool(0));
     if (f->state == FIBER_PARKED && !f->timed) {
         /* a cycle that marks takes a stack as it was when the cycle began */
-        if (vm->view.marking) gc_fiber_shade(vm, f);
+        if (cycle_marks(vm)) gc_fiber_shade(vm, f);
         f->stack[f->sp++] = v;
         f->wait = mk_unit();
         fiber_touch(vm, f);

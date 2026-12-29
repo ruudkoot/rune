@@ -986,6 +986,12 @@ static void emit_slow(Masm *m, Slow *sp) {
         as_bind(&m->a, &leave);
         as_label_free(&leave);
         ms_exit(m, s.cur, s.ahead + 1, RUN_STAY);
+    } else if (s.kind == SLOW_CLAIM) {
+        /* ENTER's claim (emit.c, call_object) of a selector, which goes on,
+           or of a suspension that another worker has had since this one found
+           it free: the interpreter's, from the instruction's start */
+        ms_claim_selector(m, s.a, R_S3, &s.back);
+        ms_exit(m, s.cur, s.ahead + 1, RUN_STAY);
     } else if (s.kind == SLOW_SLICE) {
         /* the fiber's slice is over (runtime/fiber.h, fiber_turn): the
            instruction the interpreter's from its start, whose poll finds it
@@ -1344,6 +1350,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     memset(&j, 0, sizeof j);
     ms_init(&j.m, fn->nlocals, fn->maxstack, JIT_WIN, jit->leave_at);
     j.m.func = f;
+    j.m.shares = jit->shares;
     j.m.alloc_reg = 1;   /* the allocation pointer in a register (native-frames.md, M8) */
     j.m.verify = vm->shared->gc_verify || vm->gc_stress;   /* the homes checked against their slots (ms_reload, M7) */
     j.m.home_fails = home_fails;

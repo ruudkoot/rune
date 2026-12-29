@@ -236,6 +236,7 @@ typedef struct JitProgram {
        emit_RAISE, emit_FORCE): a unit that changes one takes it back
        (jit_grow) */
     int suspends, reruns;
+    int shares;                 /* several workers run the code there is, or are to (among, runtime/world.h) */
     /* per function, the lowest register a call must fill with unit, the
        ones below it being written before anything can collect or read
        them (M7, jit_fill_from); UINT32_MAX while not yet worked out */

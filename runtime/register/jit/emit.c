@@ -1760,15 +1760,17 @@ static void called(Jit *j, uint32_t pc) {
    line (compile.c, SLOW_ENTER). Of anything else -- one under evaluation,
    lazy ML's that a fiber holds, a value -- the interpreter's ENTER says
    what it is to do (runtime/fiber.c, vm_enter_slow), and the code leaves
-   for it. */
-static void suspension_to_enter(Jit *j, int32_t a, int obj) {
+   for it. The label is where it asks again: of several workers, another
+   may have changed what it is. */
+static AsmLabel *suspension_to_enter(Jit *j, int32_t a, int obj) {
     Slow *s = ms_slow(M, SLOW_ENTER, j->next);
-    if (!s) return;
+    if (!s) return NULL;
     s->a = obj;
     ms_load_bits(M, obj, a);
     ms_jump_if_immediate(M, obj, &s->here);
     ms_unless_unentered(M, obj, &s->here);
     as_bind(A, &s->back);
+    return &s->here;
 }
 /* obj := the closure in register a; r11 := the index of its function,
    checked; rcx := that Function */
@@ -1779,8 +1781,11 @@ static void suspension_to_enter(Jit *j, int32_t a, int obj) {
    roadmap's D8); rcx := the table of calls (CallInfo, M6), read from the
    VM, which a unit loaded grows and may move */
 static void closure_function(Jit *j, int32_t a, int obj, int kind, AsmLabel *general, uint32_t n) {
-    if (kind == K_THUNK) suspension_to_enter(j, a, obj);
-    else ms_load_obj(M, obj, a, kind, jit_fatal(j, FATAL_CALL, 0, 0, 0));
+    if (kind == K_THUNK) {
+        /* (its evaluator's name in field 0 is no function's index) */
+        AsmLabel *again = suspension_to_enter(j, a, obj);
+        if (M->shares) general = again;
+    } else ms_load_obj(M, obj, a, kind, jit_fatal(j, FATAL_CALL, 0, 0, 0));
     /* D15 C: a closure of another arity than the call gives, or a partial
        application, is the interpreter's general path's (SLOW_APPLY,
        reg_apply). A call of one argument tests no parameters (item 24):
@@ -2395,6 +2400,12 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     called(j, pc);
     ms_role(M, MR_ROOM);
     room_dynamic(j, grow, j->m.nlocals + MS_HEADER);
+    if (kind == K_THUNK && M->shares) {
+        /* the claim, after all that may have the instruction begin again
+           (compile.c, SLOW_CLAIM, for a selector, and where another was first) */
+        Slow *c = ms_slow(M, SLOW_CLAIM, j->next);
+        if (c) { c->a = R_S2; ms_claim(M, R_S2, R_S3, &c->here); as_bind(A, &c->back); }
+    }
     ms_role(M, MR_ARGS);
     /* the callee's registers above the frame and the header: register 0
        from register b (the last home read), the rest as the stack's clean
@@ -2462,7 +2473,7 @@ void emit_FORCE(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
     if (s) {
         s->a = b;
         s->b = !j->vm->prog.reruns;
-        ms_load_contag(M, R_S1, R_S0);
+        ms_load_state(M, R_S1, R_S0);
         as_cmp_ri(A, R_S1, THUNK_SELECTOR);
         as_jcc(A, CC_AE, &s->here);
         as_jmp(A, &enter);
@@ -2507,7 +2518,12 @@ static void suspension_or_ind(Jit *j, int what) {
    and UPDATE looks whether anyone waits, both out of line here (compile.c,
    SLOW_OWNED); while the low-pause collector's cycle marks, and where
    someone waits, the whole in C (SLOW_THUNK), which shades what the
-   suspension let go. */
+   suspension let go.
+     Of several workers the first is in line, since a program that has them
+   has spawned, or is about to: BLACKHOLE of a suspension of the nursery, and
+   UPDATE of one that nobody waits for (runtime/fiber.c, Suspensions among
+   several workers). The rest is C's: what an old one captured is to be
+   logged; and all of both where suspensions run again, which take the lock. */
 static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     int c = M->nslow;
     Slow *s = ms_slow(M, SLOW_THUNK, j->next);
@@ -2521,9 +2537,29 @@ static AsmLabel *owned_thunk(Jit *j, int32_t a) {
     if (a >= 0) as_bind(A, &o->back);   /* UPDATE goes on with its stores */
     return &s->back;
 }
+/* of several workers: the slow path that does the whole in C, taken always
+   where suspensions run again (NULL: nothing is in line), and unless they
+   have owners */
+static Slow *in_c_unless_owned(Jit *j, int32_t a) {
+    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
+    if (!s) return NULL;
+    s->a = a;
+    if (j->vm->prog.reruns) { as_jmp(A, &s->here); as_bind(A, &s->back); return NULL; }
+    as_cmp32_mi(A, VMR, OFF(view.thunks), THUNKS_OWNED | THUNKS_MARKING);
+    as_jcc(A, CC_NE, &s->here);
+    return s;
+}
 void emit_BLACKHOLE(Jit *j, uint32_t pc) {
     (void)pc;
     suspension(j, FATAL_BLACKHOLE);
+    if (M->shares) {
+        Slow *s = in_c_unless_owned(j, -1);
+        if (!s) return;
+        ms_need_young(M, R_S0, R_S1, &s->here);
+        ms_own_claimed(M, R_S0, R_S1, R_S2);
+        as_bind(A, &s->back);
+        return;
+    }
     AsmLabel *done = owned_thunk(j, -1);
     if (!done) return;
     ms_blackhole(M, R_S0);
@@ -2533,6 +2569,15 @@ void emit_UPDATE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     ms_need_word(M, a);
     suspension_or_ind(j, FATAL_UPDATE);
+    if (M->shares) {
+        Slow *s = in_c_unless_owned(j, a);
+        if (!s) return;
+        ms_settles(M, R_S0, &s->here);
+        ms_set_dead_field(M, R_S0, 0, a);   /* (the evaluator's name) */
+        ms_set_kind(M, R_S0, K_IND, R_S1);
+        as_bind(A, &s->back);
+        return;
+    }
     AsmLabel *done = owned_thunk(j, a);
     if (!done) return;
     ms_set_kind(M, R_S0, K_IND, R_S1);

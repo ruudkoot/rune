@@ -92,6 +92,7 @@ void as_ld16(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.ld16 (a, %s, %
 void as_ld8(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.ld8 (a, %s, %s, %d)", reg(a, rd), reg(a, base), (int)disp); }
 void as_st64(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st64 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_st32(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st32 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
+void as_st16(Asm *a, int base, int32_t disp, int rs) { (void)base; (void)disp; (void)rs; NO("a store of 16 bits"); }
 void as_st8(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.st8 (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.st64i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
 void as_st32i(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.st32i (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
@@ -143,6 +144,7 @@ void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.subRM (a, %s
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { emit(a, "N.cmpRM (a, %s, %s, %d)", reg(a, r), reg(a, base), (int)disp); }
 void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { emit(a, "N.xchgMR (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, r)); }
 void as_cas_mr(Asm *a, int base, int32_t disp, int r) { emit(a, "N.casMR (a, %s, %d, %s, %s)", reg(a, base), (int)disp, reg(a, R_S0), reg(a, r)); }
+void as_cas16_mr(Asm *a, int base, int32_t disp, int r) { (void)base; (void)disp; (void)r; NO("a swap of 16 bits"); }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.cmpMI (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { emit(a, "N.cmp8MI (a, %s, %d, %d)", reg(a, base), (int)disp, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.cmp32MI (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }

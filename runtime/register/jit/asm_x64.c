@@ -29,6 +29,7 @@ void as_ld16(Asm *a, int rd, int base, int32_t disp) { x64_movzx16_rm(a, rd, bas
 void as_ld8(Asm *a, int rd, int base, int32_t disp) { x64_movzx8_rm(a, rd, base, disp); }
 void as_st64(Asm *a, int base, int32_t disp, int rs) { x64_mov_mr(a, base, disp, rs); }
 void as_st32(Asm *a, int base, int32_t disp, int rs) { x64_mov32_mr(a, base, disp, rs); }
+void as_st16(Asm *a, int base, int32_t disp, int rs) { x64_mov16_mr(a, base, disp, rs); }
 void as_st8(Asm *a, int base, int32_t disp, int rs) { x64_mov8_mr(a, base, disp, rs); }
 void as_st64i(Asm *a, int base, int32_t disp, int32_t v) { x64_mov_mi(a, base, disp, v); }
 void as_st32i(Asm *a, int base, int32_t disp, int32_t v) { x64_mov32_mi(a, base, disp, v); }
@@ -80,6 +81,7 @@ void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { x64_sub_rm(a, rd, base,
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { x64_cmp_rm(a, r, base, disp); }
 void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { x64_xchg_mr(a, base, disp, r); }
 void as_cas_mr(Asm *a, int base, int32_t disp, int r) { x64_lock_cmpxchg_mr(a, base, disp, r); }
+void as_cas16_mr(Asm *a, int base, int32_t disp, int r) { x64_lock_cmpxchg16_mr(a, base, disp, r); }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { x64_cmp_mi(a, base, disp, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { x64_cmp8_mi(a, base, disp, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { x64_cmp32_mi(a, base, disp, v); }

@@ -4,6 +4,7 @@
    the program is first seen; the rest stay interpreted. */
 #include "jit.h"
 #include "regvm.h"
+#include "world.h"
 #include "sys/sys.h"
 
 #include <stdio.h>
@@ -215,6 +216,7 @@ static void jit_make(VM *vm, JitProgram *jit) {
     jit->nfuncs = p->nfuncs;
     jit->suspends = p->suspends;
     jit->reruns = p->reruns;
+    jit->shares = among(vm);
     jit->compiled = 0;
     /* where calls go (M6): every function interpreted, its room */
     free(jit->calls);

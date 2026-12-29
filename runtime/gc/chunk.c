@@ -3,6 +3,7 @@
    that its pages are not faulted in again, as the semispace kept between
    collections once did), and listed in the order they were filled. */
 #include "gc/gc.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -196,6 +197,7 @@ void chunk_append(VM *vm, Chunk *c) {
 }
 
 void heap_chunks_release(VM *vm) {
+    logs_release(vm);
     /* (a slot goes with its range) */
     for (Chunk *c = vm->gc.first, *n; c; c = n) { n = c->next; free(c->lines); if (!c->slot) sys_mem_release(c, c->size); }
     for (Chunk *c = vm->gc.pool, *n; c; c = n) { n = c->next; if (!c->slot) sys_mem_release(c, c->size); }
@@ -282,7 +284,7 @@ void alloc_emptied(VM *vm) {
 void heap_view(const VM *vm, View *view) {
     view->young_from = vm->gc.nursery ? chunk_payload(vm->gc.nursery) : NULL;
     view->young_size = vm->gc.nursery ? vm->gc.nursery_size : 0;
-    view->marking = vm->gc.marking != 0;
+    view->marking = (vm->gc.marking ? MARKING_CYCLE : 0) | (among(vm) ? MARKING_LOGS : 0);
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {

@@ -48,7 +48,7 @@ enum { VMR = R_VM, BASEI = R_BASEI, BASER = R_BASER, COUNTR = R_COUNT };
 
 /* A slow path, emitted after the function's code: where it begins, where
    it goes back to, and what it is. */
-enum SlowKind { SLOW_FATAL, SLOW_ALLOC, SLOW_GROW, SLOW_PRIM, SLOW_GROW_RAX, SLOW_TAKEN, SLOW_DEOPT, SLOW_BOXREAL, SLOW_BOXNUM, SLOW_SETENV, SLOW_INTERRUPT, SLOW_THUNK, SLOW_OWNED, SLOW_ENTER, SLOW_APPLY, SLOW_SELECT, SLOW_SLICE };
+enum SlowKind { SLOW_FATAL, SLOW_ALLOC, SLOW_GROW, SLOW_PRIM, SLOW_GROW_RAX, SLOW_TAKEN, SLOW_DEOPT, SLOW_BOXREAL, SLOW_BOXNUM, SLOW_SETENV, SLOW_INTERRUPT, SLOW_THUNK, SLOW_OWNED, SLOW_ENTER, SLOW_APPLY, SLOW_SELECT, SLOW_SLICE, SLOW_CLAIM };
 /* the words of a frame's header below its registers (vm.h, isa_frame_header) */
 #define MS_HEADER 3
 typedef struct Slow {
@@ -134,6 +134,7 @@ typedef struct Home {
 typedef struct Masm {
     Asm a;
     int win;              /* the Windows convention for calls into C */
+    int shares;           /* the code is run by several workers at once (JitProgram.shares) */
     uint32_t func;        /* the function, which a sync tells the VM (VM.func) */
     /* the allocation pointer in R_BASEI (native-frames.md, M8): alloc's
        next byte, alloc.from + alloc.used, which a sync writes back (and
@@ -414,7 +415,8 @@ void ms_object_size(Masm *m, int r);
 void ms_set_kind_contag(Masm *m, int obj, int kind, int r);
 void ms_copy_words(Masm *m, int src, int dst, int end, int tmp);
 void ms_store_field(Masm *m, int obj, uint32_t i, int32_t s);       /* field i of the object in obj := R(s) */
-void ms_need_unmarked(Masm *m, AsmLabel *slow);                     /* to slow while the low-pause collector's cycle marks (the barrier's flag; before a store) */
+void ms_need_unmarked(Masm *m, AsmLabel *slow);                     /* to slow while the low-pause collector's cycle marks (the barrier's flag; before a store), or where the worker's log has no room */
+void ms_set_dead_field(Masm *m, int obj, uint32_t i, int32_t s);    /* ms_set_field where what the field held was no pointer: nothing to log */
 void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s);         /* a store into an object that exists, through the barrier: field i of the object in obj := R(s); obj is not kept; R_S2, R_S3 and R_S6 clobbered */
 void ms_set_element(Masm *m, int obj, int index, int32_t s);        /* the same for element index (a register, its payload) of the array in obj := R(s); neither is kept; R_S2, R_S3 and R_S6 clobbered */
 /* the native back end's (M13 of the ir-and-optimization roadmap): the
@@ -491,11 +493,24 @@ void ms_load_kind(Masm *m, int r, int obj);
 void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to);            /* to `to` where the word in r is an immediate, no object */
 void ms_set_kind(Masm *m, int obj, int kind, int r);                 /* the object in obj of that kind, the bits beside the kind kept (obj_become_thunk, obj_become_ind); r clobbered */
 void ms_blackhole(Masm *m, int obj);                                 /* the suspension in obj under evaluation (obj_blackhole) */
+void ms_load_state(Masm *m, int r, int obj);                        /* r := the state of the suspension in obj (thunk_state) */
 void ms_unless_unentered(Masm *m, int obj, AsmLabel *to);            /* to `to` where the object in obj is anything but an unevaluated suspension that is no selector (obj_is_unentered) */
 void ms_if_free_selector(Masm *m, int obj, int r, AsmLabel *to);     /* to `to` where it is an unevaluated selector that no fiber holds (obj_is_free_selector); r clobbered */
 void ms_need_plain_thunks(Masm *m, AsmLabel *slow);                  /* to slow where BLACKHOLE or UPDATE is more than its store (vm.h, View.thunks) */
 void ms_own_thunk(Masm *m, int obj, int r, int r2);                  /* the suspension in obj under evaluation by the running fiber (thunk_owned); r and r2 clobbered */
 void ms_if_waited(Masm *m, int obj, int r, AsmLabel *to);            /* to `to` where fibers wait for the suspension in obj (THUNK_WAITS), or its first field is a value's that looks so; r clobbered */
+/* Of several workers (runtime/fiber.c, Suspensions among several workers; value.h).
+   The claim: the suspension in obj, found free, held, where suspensions have
+   owners; else to `unclaimed`, with the contag that it has in R_S0. r is clobbered. */
+void ms_claim(Masm *m, int obj, int r, AsmLabel *unclaimed);
+/* a selector's, whose contag the claim left in R_S0: to `claimed`, or on where it is another's, or was no selector */
+void ms_claim_selector(Masm *m, int obj, int r, AsmLabel *claimed);
+/* to slow where the suspension in obj is not in the nursery, so that what it captured is to be logged (ms_need_unmarked); r clobbered */
+void ms_need_young(Masm *m, int obj, int r, AsmLabel *slow);
+/* it goes under evaluation by the running fiber: the name first, then the state, held no more; r and r2 clobbered */
+void ms_own_claimed(Masm *m, int obj, int r, int r2);
+/* it is no more under evaluation, and nobody waits; else to `waited`, for obj_settles to say so again */
+void ms_settles(Masm *m, int obj, AsmLabel *waited);
 void ms_set_selector(Masm *m, int obj, int r);                       /* the unevaluated suspension in obj a selector: its contag := the byte in r, THUNK_SELECTOR + i (thunk_selector) */
 
 /* arrays of values outside the heap's objects: the constants, the globals,

@@ -134,6 +134,9 @@ typedef struct Worker {
     uint64_t alerted;        /* the signals that were sent to it: the monitor's, and under a stop */
     /* the nursery's pieces that are its home, and how many were drawn there, by anybody (gc/nursery.c) */
     uint32_t home, homes, drawn;
+    /* --gc-verify: its log (VM.log) as often as it was full since the last collection (gc/check.c, logs_kept) */
+    Value *logged;
+    size_t nlogged;
     int collects;            /* it takes part in a minor collection (gc/minor_many.c): as the one that began it, or let in */
 } Worker;
 enum { COLLECTS_NOT, COLLECTS_FIRST, COLLECTS_TOO };
@@ -347,6 +350,8 @@ void world_at(VM *vm, int place);
 #endif
 
 static inline int worlds(const VM *vm) { return vm->shared->world != NULL; }
+/* ... or the build does what several workers need where there is one (RUNE_SHARES, vm.h) */
+static inline int among(const VM *vm) { return RUNE_SHARES || worlds(vm); }
 
 /* gc/minor_many.c: what the collectors of a minor collection share, for at
    most so many; the options --gc-workers (0: as many as there are workers) and

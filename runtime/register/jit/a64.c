@@ -166,6 +166,7 @@ void a64_str32(A64 *a, int rt, int rn, int32_t off) { mem(a, 0xB9000000, 0xB8000
 void a64_ldrsw(A64 *a, int rt, int rn, int32_t off) { mem(a, 0xB9800000, 0xB8800000, 0xB8A06800, 4, rt, rn, off); }
 void a64_ldrb(A64 *a, int rt, int rn, int32_t off) { mem(a, 0x39400000, 0x38400000, 0x38606800, 1, rt, rn, off); }
 void a64_strb(A64 *a, int rt, int rn, int32_t off) { mem(a, 0x39000000, 0x38000000, 0x38206800, 1, rt, rn, off); }
+void a64_strh(A64 *a, int rt, int rn, int32_t off) { mem(a, 0x79000000, 0x78000000, 0x78206800, 2, rt, rn, off); }
 void a64_ldrh(A64 *a, int rt, int rn, int32_t off) { mem(a, 0x79400000, 0x78400000, 0x78606800, 2, rt, rn, off); }
 void a64_ldr_rr(A64 *a, int rt, int rn, int rm, int scaled) { a64_word(a, 0xF8606800 | (scaled ? 1u << 12 : 0) | R(rm) << 16 | R(rn) << 5 | R(rt)); }
 void a64_str_rr(A64 *a, int rt, int rn, int rm, int scaled) { a64_word(a, 0xF8206800 | (scaled ? 1u << 12 : 0) | R(rm) << 16 | R(rn) << 5 | R(rt)); }

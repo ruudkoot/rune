@@ -1004,7 +1004,7 @@ static void view_make(const VM *vm, View *v) {
     v->dbg = s->dbg;
     v->checked = s->checked;
     heap_view(vm, v);
-    v->thunks = (v->marking ? THUNKS_MARKING : 0) | (s->sched.bounded && vm->prog.suspends ? THUNKS_OWNED : 0);
+    v->thunks = (v->marking ? THUNKS_MARKING : 0) | ((s->sched.bounded || RUNE_SHARES) && vm->prog.suspends ? THUNKS_OWNED : 0);
 }
 void vm_view(VM *vm) { FOR_WORKERS(vm, w) view_make(w, &w->view); }
 int vm_view_stale(const VM *vm) {

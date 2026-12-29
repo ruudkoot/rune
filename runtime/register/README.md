@@ -1810,9 +1810,10 @@ What the implementation gives:
   with its jump (`as_mul_jo`: `imul` and `jo`, or `mul`, `smulh` and a
   compare); a word that fibers share (`Atomic`) is exchanged with a
   register, and compared with `R_S0` and stored, in one step each
-  (`as_xchg_mr` and `as_cas_mr`: `xchg` and `lock cmpxchg`; on aarch64
-  plain loads and stores, right for the one worker a VM has there, and
-  `swpal`, `casal` and, for the loads, `ldar` are what several would
+  (`as_xchg_mr` and `as_cas_mr`: `xchg` and `lock cmpxchg`; and
+  `as_cas16_mr`, of the 16 bits of a header that say a suspension's state;
+  on aarch64 plain loads and stores, right for the one worker a VM has there, and
+  `swpal`, `casal`, `casalh` and, for the loads, `ldar` are what several would
   need: concurrent-runtime's D4 and D47); a divide gives the quotient in `R_S0` and the remainder in
   `R_S2` (`cqo` and `idiv`, or `sdiv` and `msub`), and the high half
   of a product `R_S2` too (`as_smulhi` and `as_umulhi`: the one-operand
