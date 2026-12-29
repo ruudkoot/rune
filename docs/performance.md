@@ -1519,7 +1519,12 @@ tier 2 and as native code:
   the base (`--budget PERCENT`); each program more than 1% above it is named.
 * A program that suspends, and a Haskell one, is reported and not judged; its
   cycles are reported too, with whether the machine was still.
-* What a run costs whatever it does -- `hello` -- is a line of its own.
+* What a run costs whatever it does -- `hello` -- is a line of its own. It moves
+  by up to 12,000 instructions with the number of names that the VM imports,
+  since the dynamic loader's `strcmp` costs more or less with where `.dynstr`
+  lies. Whether a difference is that or a change of Rune's, `perf stat -e
+  instructions:u` of `--version` on the two VMs tells: it is there as well
+  where it is the loader's.
 
 It ends with `PASS` and 0, or with `FAIL`, the reasons and 1. The records of
 both sides, each sample and each command are kept in the directory it names
