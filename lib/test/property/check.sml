@@ -378,10 +378,33 @@ struct
                    (pairs ints)
         end
       fun swaps (s : S.source) : (unit -> change list) list =
-        let val set = S.nodes s
-        in List.concat (List.map (fn q => List.map (fn i => fn () => [(swapped (set, q, i), #zeros s)])
-                                                   (upTo (elementsOf (set, q) - 1)))
-                                 (S.sequences s))
+        let
+          val set = S.nodes s
+          fun sameSubtree (base : Word64.word list, i : int, j : int) : bool =
+            let
+              val wi = Word64.fromInt i
+              val wj = Word64.fromInt j
+              val baseLen = List.length base
+              fun collect idx =
+                List.mapPartial (fn (n : S.node) =>
+                  if List.length (#path n) > baseLen andalso S.isPrefix (base, #path n) then
+                    case List.drop (#path n, baseLen) of
+                      k :: rest => if k = idx then SOME (rest, #kind n, #word n) else NONE
+                    | [] => NONE
+                  else NONE) set
+            in
+              collect wi = collect wj
+            end
+          fun sameElem (q : S.sequence, i : int) : bool =
+            sameSubtree (#parts q, i, i + 1)
+            andalso (case #marks q of NONE => true | SOME m => sameSubtree (m, i, i + 1))
+        in
+          List.concat (List.map (fn q =>
+            List.mapPartial (fn i =>
+              if sameElem (q, i) then NONE
+              else SOME (fn () => [(swapped (set, q, i), #zeros s)]))
+              (upTo (elementsOf (set, q) - 1)))
+            (S.sequences s))
         end
 
       (* a sweep of a pass from site i: caches `pass s` across non-shrinking

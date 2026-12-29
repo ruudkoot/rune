@@ -1716,7 +1716,7 @@ struct
                       case atoms of
                         [] => (NONE, cmp)
                       | [a] =>
-                          (* XQuery 3.1 §3.11.6: untypedAtomic grouping keys are cast to xs:string *)
+                          (* XQuery 3.1 section 3.11.6: untypedAtomic grouping keys are cast to xs:string *)
                           let val a1 = if #builtin a = XdmAtomic.UntypedAtomic then mkStr (XdmAtomic.canonicalString a) else a
                           in (SOME a1, cmp) end
                       | _ => fail ("XPTY0004", "Grouping variable '$" ^ XmlName.qualifiedName (#var sp) ^ "' must evaluate to at most one atomic value", NONE)

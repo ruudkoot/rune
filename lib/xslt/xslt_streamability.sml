@@ -770,7 +770,7 @@ struct
             (* fn:last() on streamed focus is roaming/free-ranging *)
             if callCtxP = Grounded then (Grounded, Motionless) else (Roaming, FreeRanging)
           else if loc = "current" then
-            (* XSLT 3.0 §19.8.8.7: fn:current() has outer context posture *)
+            (* XSLT 3.0 section 19.8.8.7: fn:current() has outer context posture *)
             (ctxP, Motionless)
           else if loc = "accumulator-before" orelse loc = "accumulator-after" then
             (Grounded, Motionless)

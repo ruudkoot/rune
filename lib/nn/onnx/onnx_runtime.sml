@@ -130,6 +130,9 @@ struct
     | D.I8 => 1
     | D.U8 => 1
     | D.Bool => 1
+    | D.IntInf => 8
+    | D.Rational => 16
+    | D.Boxed _ => 8
 
   fun validateShapeInf (opName : string, lim : L.limits, dimsInf : IntInf.int list, elemBytes : int) : int list =
     let

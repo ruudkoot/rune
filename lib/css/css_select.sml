@@ -306,7 +306,9 @@ struct
 
   (* ---- Main recursive-descent selector parser ---- *)
 
-  val maxSelectorDepth = 128
+  val maxSelectorDepth = 127
+
+  exception SelectorDepthExceeded
 
   fun isLegacyPseudoElement (lo : string) : bool =
     lo = "before" orelse lo = "after" orelse lo = "first-line" orelse lo = "first-letter"
@@ -317,7 +319,7 @@ struct
   fun parseSelectorListStrict (depth : int, allowPE : bool, inHas : bool, cvs : CssSyntax.component_value list)
       : selector_list =
     if depth > maxSelectorDepth then
-      raise SelectorError "selector nesting depth exceeded"
+      raise SelectorDepthExceeded
     else
       let
         val parts = splitTopCommas cvs
@@ -336,7 +338,7 @@ struct
   and parseSelectorListForgiving (depth : int, allowPE : bool, inHas : bool, cvs : CssSyntax.component_value list)
       : selector_list =
     if depth > maxSelectorDepth then
-      raise SelectorError "selector nesting depth exceeded"
+      raise SelectorDepthExceeded
     else if List.null (trimWs cvs) then []
     else
       let
@@ -364,7 +366,7 @@ struct
   and parseRelativeSelectorList (depth : int, cvs : CssSyntax.component_value list)
       : (combinator option * complex_selector) list =
     if depth > maxSelectorDepth then
-      raise SelectorError "selector nesting depth exceeded"
+      raise SelectorDepthExceeded
     else
       let
         val parts = splitTopCommas cvs
@@ -583,6 +585,7 @@ struct
 
   fun parseFromValues (cvs : CssSyntax.component_value list) : selector_list =
     parseSelectorListStrict (0, true, false, cvs)
+    handle SelectorDepthExceeded => raise SelectorError "selector nesting depth exceeded"
 
   fun parse (src : string) : selector_list =
     parseFromValues (CssSyntax.parseComponentValues src)

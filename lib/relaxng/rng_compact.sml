@@ -25,7 +25,7 @@ struct
   val maxNestingDepth : int = 512
 
   (* Pre-pass: normalize CR/CRLF -> LF, validate UTF-8 & XML 1.0 chars, and
-     decode Annex C §1 \x+{H+} escapes while recording whether each output
+     decode Annex C section 1 \x+{H+} escapes while recording whether each output
      byte originated from a \x{H+} escape. *)
   fun decodeStage0 (raw : string) : string * bool vector =
     let
@@ -90,7 +90,7 @@ struct
                          loop (afterEsc, line, col + (afterEsc - i)))
                     end
                   else
-                    (* Annex C §1: \xx...{H+} with k >= 2 'x's reduces to k-1 'x's as literal unescaped text *)
+                    (* Annex C section 1: \xx...{H+} with k >= 2 'x's reduces to k-1 'x's as literal unescaped text *)
                     let
                       fun scanHex (j, digits) =
                         if j >= n then NONE

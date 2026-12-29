@@ -2931,7 +2931,7 @@ struct
                  | _ => fail ("XTTE3210", "xsl:evaluate context-item must evaluate to at most one item", NONE))
             | NONE => NONE
 
-          (* Build dynamic context for evaluated expression with ONLY supplied params (XSLT 3.0 §10.4) *)
+          (* Build dynamic context for evaluated expression with ONLY supplied params (XSLT 3.0 section 10.4) *)
           val paramBindings0 : (XmlName.qname * Xdm.seq) list =
             case withParams of
               NONE => []

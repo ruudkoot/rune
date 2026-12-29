@@ -249,7 +249,7 @@ struct
       case level of
         "single" =>
           let
-            (* XSLT 3.0 §12.2: counted node must be a strict descendant of nearest matching 'from' *)
+            (* XSLT 3.0 section 12.2: counted node must be a strict descendant of nearest matching 'from' *)
             fun findTarget [] = NONE
               | findTarget (n :: rest) =
                   if matchesFrom n then NONE
@@ -263,7 +263,7 @@ struct
 
       | "multiple" =>
           let
-            (* XSLT 3.0 §12.2: collect matching ancestors strictly below nearest matching 'from' *)
+            (* XSLT 3.0 section 12.2: collect matching ancestors strictly below nearest matching 'from' *)
             fun collect ([], acc) = acc
               | collect (n :: rest, acc) =
                   if matchesFrom n then acc

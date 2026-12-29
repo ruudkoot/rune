@@ -1487,7 +1487,7 @@ struct
       val stepTypeOpt = Option.map (fn t => parseQName (nsCtx, t)) (attrOf (el, "type"))
       val kids = List.filter (fn c => checkUseWhen (cfg, c, nsCtx, baseUri)) (childElems el)
 
-      (* Process <p:import> elements first (deduplicated linearly — no exponential list doubling!) *)
+      (* Process <p:import> elements first (deduplicated linearly -- no exponential list doubling!) *)
       val importedDecls =
         List.foldl (fn (c, acc) =>
           if isPElem (c, "import") then

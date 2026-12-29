@@ -79,6 +79,10 @@ struct
 
   fun buildSparseDatasetText (nRows : int) : string =
     let
+      fun fmtInt (n : int) : string =
+        if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
+      fun fmtReal (x : real) : string =
+        String.translate (fn #"~" => "-" | c => String.str c) (Real.toString x)
       fun row i =
         let
           val cls = if i mod 2 = 0 then 1 else ~1
@@ -89,11 +93,11 @@ struct
           val f9 = Real.fromInt ((i * 13) mod 11 - 5) * 0.15
           val extraCol = 5 + (i mod 6)
         in
-          Int.toString cls
-          ^ " 1:" ^ Real.toString f1
-          ^ " 4:" ^ Real.toString f4
-          ^ " " ^ Int.toString extraCol ^ ":" ^ Real.toString (0.4 + 0.1 * sign)
-          ^ " 12:" ^ Real.toString f9
+          fmtInt cls
+          ^ " 1:" ^ fmtReal f1
+          ^ " 4:" ^ fmtReal f4
+          ^ " " ^ Int.toString extraCol ^ ":" ^ fmtReal (0.4 + 0.1 * sign)
+          ^ " 12:" ^ fmtReal f9
           ^ "\n"
         end
     in

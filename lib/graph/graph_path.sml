@@ -1423,7 +1423,7 @@ struct
           fun hashPath (ns : node_id list, es : edge_id list) : word =
             let
               val h1 = List.foldl (fn (x, h) =>
-                h * 0w1315423911 + Word.fromInt x + 0w1) 0w2166136261 ns
+                h * 0w1315423911 + Word.fromInt x + 0w1) 0wx011c9dc5 ns
             in
               List.foldl (fn (x, h) =>
                 h * 0w16777619 + Word.fromInt x + 0w3) h1 es
