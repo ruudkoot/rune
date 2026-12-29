@@ -107,9 +107,12 @@ val () =
   let
     val _ = ask "l"
     val _ = IO.lseek (fd, 10, IO.SEEK_SET)
-    val got = later (fn () => let val l = IO.setlkw (fd, IO.FLock.flock {ltype = IO.F_WRLCK, whence = IO.SEEK_CUR, start = 5, len = 1, pid = NONE})
+    val asks = Atomic.new false
+    val wanted = IO.FLock.flock {ltype = IO.F_WRLCK, whence = IO.SEEK_CUR, start = 5, len = 1, pid = NONE}
+    val got = later (fn () => let val l = (Atomic.set (asks, true); IO.setlkw (fd, wanted))
                                    in "locked from " ^ Position.toString (IO.FLock.start l) ^ (if IO.FLock.whence l = IO.SEEK_CUR then " on" else " WRONG") end)
-    val () = nap 5
+    fun begun () = if Atomic.get asks then () else (nap 1; begun ())
+    val () = (begun (); nap 20)   (* (nothing says that it waits; the descriptor is moved some time after it is about to) *)
     val _ = IO.lseek (fd, 0, IO.SEEK_SET)
     val _ = ask "u"
     val s = got ()
