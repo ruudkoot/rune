@@ -978,6 +978,14 @@ raised as noted.
   ([runtime.md](runtime.md), *The machine*). The environment variable
   `RUNEVM_PROCESSORS` gives the same where the option is not given. The option is
   this process's own: the child of an emulated fork has the variable alone;
+* `runevm --workers=N file.rbc` runs the program's fibers on N threads, 1 to
+  256 or `processors` for as many as `Runtime.processors` says, and
+  `--bind=KIND` holds each to one group of the machine's hardware threads. Of
+  those workers `--gc-workers=N` lets N at most do a minor collection
+  together, all of them where it is not given, and `--gc-share=N` has the
+  others come to one that copies N bytes or more, 131,072 where it is not
+  given; 0 has them come to each, and is for tests. The last three are refused
+  with one worker ([runtime.md](runtime.md), *Workers*);
 * `runevm --slice=N file.rbc` gives a program's fibers turns of N instructions,
   N being 2 or more, or with 0 none that they do not end themselves, so that
   the same program makes the same switches in every run. Without it a clock

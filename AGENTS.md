@@ -248,9 +248,16 @@ keep these invariants:
   with GenMC at hand, and `concurrency/knob/*`. What a worker counts is its own
   (`fibers_own`), and is summed where it is asked for. The locks are taken in one
   order: foreign code's (`world_foreign_take`), then the scheduler's, and
-  with `World.lists` none. What a worker does that a
-  trace should tell is an `EVENT` (`runtime/events.h`). A program of `tests/fibers` is in
-  one of the lists of `tests/runner/workers.sml`.
+  with `World.lists` none. A minor collection of theirs is the work of
+  several (`runtime/gc/minor_many.c`): a walk over frames, cards or fields is
+  written once, in `runtime/gc/minor_body.h`, for that and for `minor.c`, the
+  one worker's; what one collector writes and another reads meanwhile goes
+  through the calls of `runtime/gc/together.h`, which GenMC checks as they
+  stand; and a change to any of these runs `concurrency/directed/collectors/*`,
+  the mutants `young-*` and, with GenMC at hand, `concurrency/queues/genmc`.
+  What a worker does that a trace should tell is an `EVENT`
+  (`runtime/events.h`). A program of `tests/fibers` is in one of the lists of
+  `tests/runner/workers.sml`.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,

@@ -77,8 +77,10 @@ struct
   fun ofScheduler (m : mutant) = #1 (program m) = schedulerTest
   fun genmcHarness (m : mutant) = if runnable m then SchedulerTests.harnessOf (#1 (program m)) else NONE
   val byGenmc = Option.isSome o genmcHarness
-  val stopTest = "tests/runtime/stop_test"   (* the stop of several workers (Workers.stop) *)
-  fun inC (m : mutant) = ofScheduler m orelse List.exists (fn t => #1 (program m) = t) [ioTest, stopTest]
+  (* the stop of several workers, and the minor collection that they do together (Workers.directed) *)
+  val directedTests = ["tests/runtime/stop_test", "tests/runtime/collectors_test"]
+  fun directed (m : mutant) = List.exists (fn t => #1 (program m) = t) directedTests
+  fun inC (m : mutant) = ofScheduler m orelse directed m orelse #1 (program m) = ioTest
   fun inLibrary (m : mutant) = #tier m = "library"
   fun inRepl (m : mutant) = #tier m = "repl"
   (* one of the compiler: its native back end *)
@@ -88,7 +90,7 @@ struct
   fun built (m : mutant) =
     if inRepl m then "bin/rune-repl.img" else
     if byGenmc m then "bin/rune-test" else if ofScheduler m then "build/scheduler_test" else
-    if #1 (program m) = stopTest then "build/stop_test" else
+    if directed m then "build/" ^ OS.Path.file (#1 (program m)) else
     case (#tier m, inC m) of
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
@@ -145,7 +147,7 @@ struct
                   "not a part of its tier: " ^ #run m)
             else if #tier m = "io" orelse #tier m = "windows" orelse #1 (program m) = ioTest then
               ok (#1 (program m) = ioTest, "not the test of its tier: " ^ #run m)
-            else if #1 (program m) = stopTest then ok (#tier m = "directed", "not the tier of its test: " ^ #tier m)
+            else if directed m then ok (#tier m = "directed", "not the tier of its test: " ^ #tier m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
          else ok (unmade, "nothing runs it"))

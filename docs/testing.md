@@ -4104,7 +4104,7 @@ are cheap and see most:
 |---|---|---|---|
 | 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
 | 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
-| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`) and the stop's test (`stop`) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the minor collection by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
 | 6 | `concurrency/knob/*` | the queues' own test with the seeded knob (`scheduler/*`), and the programs of the first tier on 4 workers of `bin/runevm-knob` (`workers/*`) | nightly |
@@ -4112,14 +4112,21 @@ are cheap and see most:
 
 A program of `tests/fibers` is in one of the lists of
 `tests/runner/workers.sml`: right on any number of workers, or why not, which
-`concurrency/workers/listed` holds to the folder. One that counts what its fibers did counts it by
-`Atomic`, and one that says what order they ran in says it of one worker.
-`fibers/events` holds what `runevm --events` writes of four programs to what can be
-(a worker answers after it is asked, the collector runs while the world stands, a
-fiber runs on one worker at a time) and to the figures of `--stats`, and a run of one
-worker with the trace to the counts of one without. `fibers/skew` has half of the
-fibers allocate four times more slowly, and as many collections as the nursery
-asks for and no more.
+`concurrency/workers/listed` holds to the folder. One that counts what its
+fibers did counts it by `Atomic`, and one that says what order they ran in
+says it of one worker. `fibers/events` holds what `runevm --events` writes of
+four programs to what can be (a worker answers after it is asked, the
+collector runs while the world stands, a fiber runs on one worker at a time)
+and to the figures of `--stats`, and a run of one worker with the trace to the
+counts of one without. `fibers/skew` has half of the fibers allocate four
+times more slowly, and as many collections as the nursery asks for and no
+more. `fibers/together-counts` holds the figures of `--stats` of a program
+with much live data to who may help with a minor collection: others are asked
+by default, come and copy where they are awaited (`--gc-share=0`), and are no
+more than `--gc-workers` lets in. The collections of the runs with a small
+nursery are too short for others to be asked by themselves, and so these runs,
+half of them in the first tier, have `--gc-share=0`; under `--gc-stress`
+others always are.
 
 `concurrency/directed/stop` is `tests/runtime/stop_test.c` on the runtime's own
 `world.c`, built with its places (`RUNE_PLACES`, `runtime/world.h`): a function of the
@@ -4128,6 +4135,12 @@ the model's counterexample has them. So a schedule that would come about once in
 thousand runs comes about in every one, and what a worker waits for is what
 another does, never a time. A protocol that gets such a test names its places
 there, and a rule left out is a row of the tier `directed`.
+`concurrency/directed/collectors/*` is `tests/runtime/collectors_test.c`,
+built so too, of three workers that collect together: two copy one object
+before either says so, one that has everything gives some of it to those who
+have nothing, and one of them finds no memory while the others are in the
+middle of their part (`no-memory-helper`, `no-memory-stopper`). It fails where
+nobody helped.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the

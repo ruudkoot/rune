@@ -201,7 +201,8 @@ static void scan_huge(VM *vm, Obj *o, uint64_t n) {
     else for (uint64_t i = 0; i < n; i++) promote_field(vm, &f[i], 0);
 }
 
-static void minor_into(VM *vm) {
+/* everything that is reached copied out of the nursery, by one collector */
+static void minor_copy(VM *vm) {
     GcState *g = &vm->gc;
     Chunk *start = g->last;
     size_t start_at = start->used;
@@ -246,6 +247,11 @@ static void minor_into(VM *vm) {
         if (!g->nqueue) break;
         scan_object(vm, g->queue[--g->nqueue]);
     }
+}
+
+static void minor_into(VM *vm) {
+    GcState *g = &vm->gc;
+    if (!worlds(vm) || !minor_many(vm)) minor_copy(vm);
     /* --gc-verify: the nursery's old copies made garbage, so that a pointer
        to one left anywhere -- a home of compiled code not loaded again
        after the collection (performance M7) -- is no object's at once, and

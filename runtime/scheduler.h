@@ -149,6 +149,8 @@ void sched_alone(Sched *s);
    that sleeps until after that, and where its last look before the sleep finds
    a task it counted as one and has not slept */
 int sched_asleep(const Sched *s);
+/* how many sleep, as it is read: for a count */
+int sched_sleepers(const Sched *s);
 
 /* What was done, by all workers together, for who measures; exact while they
    all stand still. A count goes on from 0 where a size_t ends */

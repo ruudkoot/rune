@@ -48,8 +48,15 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
     /* a fatal error met in telling of one -- frames found broken by the
        walk that names the function and prints the trace -- is told
        alone, without the frames */
-    int first = !vm->telling++;
     va_list ap;
+    if (vm->own && vm->own->collects) {   /* (in a collection by several: told in who stopped the world for it) */
+        char what[200];
+        va_start(ap, fmt);
+        vsnprintf(what, sizeof what, fmt, ap);
+        va_end(ap);
+        vm = world_fails(vm, FAILS_FATAL, what);
+    }
+    int first = !vm->telling++;
     world_ends(vm);
     files_flush_standard(vm);
     FrameRef top;
@@ -74,6 +81,7 @@ void vm_stop(VM *vm, int status) {
     exit(status);
 }
 void vm_no_memory(VM *vm, const char *what) {
+    vm = world_fails(vm, FAILS_MEMORY, what);
     world_ends(vm);
     files_forget_heap(vm);
     fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
@@ -112,6 +120,7 @@ static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, s
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
+    vm = world_fails(vm, FAILS_LIMIT, message);
     world_ends(vm);
     files_flush_standard(vm);
     fprintf(stderr, "runevm: %s\n", message);

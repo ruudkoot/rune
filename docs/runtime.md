@@ -1413,6 +1413,46 @@ Who stopped the world goes on as it lets it go and is not outside in
 between: what it made under its stop, a large object with no header yet, is
 its own until its next poll.
 
+### A minor collection by several
+
+A stop costs every worker what the collection in it lasts, so that a worker
+that stands there copies too (`runtime/gc/minor_many.c`). Who stopped the
+world begins alone, on its own stack, the globals, the constants and the
+handles, and lets others in once they are worth their waking: when it has
+copied `--gc-share` bytes, 131,072 unless it is told otherwise, or at once
+where the last minor collection copied as many. Let in are the workers that
+wait for the stop's end, `--gc-workers` at most with the one that began; the
+thread sleeps there, but for the first 50 microseconds, since a thread that
+has to be woken comes some 50 to 150 microseconds later, in which one alone
+copies 100 KB or so. Who comes when nothing is left goes back to sleep, and is
+not waited for. Nobody is let in who is in C or asleep in its context for want
+of work, since waking it would cost more than it brings, so that one fiber
+that works while all the others wait is collected by its own worker, as in a
+program of one; nor the thread that a fiber has for its own ([A fiber of one
+thread](#a-fiber-of-one-thread)); nor anybody once the program has ended.
+
+The rest of the roots are cut into pieces that each collector takes one of
+after another: the stacks of the fibers that ran since the last minor
+collection, a chunk's dirty cards, 4,096 fields of a large object that was
+made since. What a collector copies it scans itself, the last first, and when
+some other has nothing left it gives it the older half of what it has still to
+scan, 256 objects at most. An object that two of them reach is copied by both
+and is the copy of the one that is first to swap its address into the object's
+header; the other's room is used for its next copy. Each places its copies in
+blocks of its own, so that a program's memory has a hole and an overflow block
+more for each worker that ever helped, 64 KiB at most; blocks and large
+objects are had under the heap's lock. What of this one collector does and
+another reads, and how it is ordered, is in `runtime/gc/together.h`, which
+GenMC is asked about as it stands ([testing.md](testing.md), *GenMC*).
+
+A collector that finds no memory ends the program with the message that one
+alone gives, in the thread of who stopped the world, once the others have left
+off. A full collection is one worker's, and so is a minor one of an old space
+other than the default (`--old-space`). With `--gc-share=0` others are asked
+to every minor collection, and those that wait already are awaited before it
+goes on, as under `--gc-stress`: for tests, since where there is little to
+copy one has done it all before another is there.
+
 ### In C
 
 A stop does not wait for a worker that is *in C* (D14 of the
@@ -1675,12 +1715,19 @@ anyway, and `Own` keeps no other fiber away. A `blocking` call of such a fiber i
 ### What is counted, and the events
 
 Each worker counts what it does; `--count`, `Runtime.stats` and the figures of
-GMP and of the general path of calls are the sums, taken while the world stands
-or once it has ended. `--stats` says beside them, for the stops of all the
-workers and of each: how many it made, how long it waited until all the others
-were outside, in all and at most, and how long the world stood; and how often
-and how long the others waited for it; and what [the queues](#the-schedulers-queues) did. A worker that was outside when it was
-asked is not one that was waited for.
+GMP and of the general path of calls are the sums, taken while the world
+stands or once it has ended. `--stats` says beside them, for the stops of all
+the workers and of each: how many it made, how long it waited until all the
+others were outside, in all and at most, and how long the world stood; and how
+often and how long the others waited for it; and what [the
+queues](#the-schedulers-queues) did. A worker that was outside when it was
+asked is not one that was waited for. Of [the minor
+collections](#a-minor-collection-by-several) it says to how many of them
+others were asked, to how many any came and how many in all, how many came too
+late, how many workers slept for want of work as others were asked; after what
+time the first came, in the mean and at most; how much of what was copied in
+those the others copied; and how often one gave another work, and copied an
+object that another had copied before.
 
 `runevm --events FILE` writes what happens in each worker, and when, into a
 buffer of the worker's own, without a lock (`runtime/events.h`), and all of
@@ -3279,7 +3326,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--slice`, `--quantum`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--workers`, `--bind`, `--gc-workers`, `--gc-share`, `--slice`, `--quantum`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time

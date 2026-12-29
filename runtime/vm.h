@@ -1002,6 +1002,10 @@ typedef struct VM {
     /* ---- runevm-stack's, which runs no fibers */
     Frame *frames;
     size_t frames_cap;
+
+    /* ---- the worker's, while it takes part in a minor collection by several, and of a VM that stacks are
+       walked in there (runtime/gc/minor_many.c) */
+    struct Collector *collector;
 } VM;
 
 typedef struct VMShared {

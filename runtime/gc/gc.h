@@ -479,6 +479,13 @@ void immix_adopted(VM *vm);                   /* after mark_adopt: lines, and th
 void immix_full_begin(VM *vm);                /* before a full collection marks: the candidates, the lines cleared */
 Obj *immix_marked(VM *vm, Chunk *c, Obj *o, size_t size);   /* an object the marker reached: its lines, or its copy where its block is evacuated */
 void immix_sweep(VM *vm);
+/* the holes, for several collectors, each of which has its own
+   (minor_many.c): the next block with free lines (NULL: there is none), a
+   free block's first line and its end, both of them the caller's from then
+   on; and the next run of free lines of a block at or after from (0: none) */
+char *immix_recycled(VM *vm);
+char *immix_free_block(VM *vm, char **limit);
+int immix_hole(char *block, const char *from, char **cursor, char **limit);
 /* an object's lines marked: its first and its last, and any between */
 static inline void ix_lines_mark(Chunk *c, size_t off, size_t size) {
     uint8_t *lines = chunk_lines(c);
@@ -529,6 +536,11 @@ static inline void cycle_black(VM *vm, Obj *o, size_t size) {
 void cycle_step(VM *vm);         /* after a minor collection: a cycle begun or ended, its pace made again */
 void cycle_slice(VM *vm);        /* at a slice point, alloc's room ending before the nursery's (heap.c) */
 int cycle_complete(VM *vm);      /* the cycle marked to its end and finished, the nursery promoted first; 1 where one was marking */
+/* minor_many.c: the part of a minor collection that several workers may do,
+   in a program that has them; 0: nothing is done, and it is minor.c's. And
+   the holes of its collectors forgotten, whose blocks are listed anew or gone */
+int minor_many(VM *vm);
+void minor_many_forget(VM *vm);
 void minor_pass(VM *vm);         /* minor.c: a minor collection, logged, in a vm_gc call of its own or another's */
 void gc_after_cycle(VM *vm);     /* copy.c: after a cycle's end, the heap's size and the nursery's, as after a full collection */
 
