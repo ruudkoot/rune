@@ -2039,10 +2039,11 @@ static int parks_at_once(VM *vm, Fiber *me, size_t n) {
     vm->sp -= n;
     fiber_leaves(vm, me);
     world_runs(vm, &own->nobody);
+    int64_t left_at = vm->events ? event_now() : 0;   /* (before another says that it runs it) */
     sched_lets(&me->task);
     int r = parking_parks(vm, me);
     if (r == PARKING_PARKS) {
-        EVENT(vm, EV_LEAVES, serial, FIBER_PARKED);
+        EVENT_AT(vm, EV_LEAVES, left_at, serial, FIBER_PARKED);
         r = fiber_run(vm, next_among(vm));
         return vm_fibers(vm) ? r : 1;   /* (fiber_wait_park) */
     }
