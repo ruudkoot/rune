@@ -8,8 +8,8 @@
 #define RBC_VERSION 6
 #define STACK_ISA_FINGERPRINT 0x00dbff48u
 #define STACK_ISA_FINGERPRINT_HEX "00dbff48"
-#define REG_ISA_FINGERPRINT 0x00edb6f3u
-#define REG_ISA_FINGERPRINT_HEX "00edb6f3"
+#define REG_ISA_FINGERPRINT 0x0017629du
+#define REG_ISA_FINGERPRINT_HEX "0017629d"
 
 /* Where control goes after an instruction (src/isa/isa.sml, flow): what
    each set's table says of its own (op_flow in runtime/stack/opcodes.h,
