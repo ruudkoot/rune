@@ -1290,10 +1290,23 @@ int fiber_fd_waits(VM *vm, int fd) { return sys_desc_kind(fd) > 1 && io_waits(fi
 /* the same of a socket whose call says -EAGAIN */
 static int socket_waits(VM *vm, int h) { return io_waits(fiber_io(vm), h) == 1; }
 
+/* whether a read that gave fewer bytes than it was asked for may have left some
+   of a file: the page cache lacks whole pages (PAGE divides the size of every
+   system's), and a file seldom ends where one does. A pipe has no such place */
+enum { PAGE = 4096 };
+static int page_ends(int fd) {
+    int64_t at = sys_lseek_fd(fd, 0, SEEK_CUR);
+    return at > 0 && at % PAGE == 0;
+}
 /* posix_read by a fiber (fiber_may_wait): -1 where nothing was read that
-   would wait, which is then to be read in place */
+   would wait, which is then to be read in place. A file gives all the bytes
+   there are, up to n, as it does in place, also where only the first of them
+   were cached (sys_try_fd gives those). That is a second call, before which
+   another worker's fiber may read by the descriptor, so where there are
+   several the one call in place reads it */
 static int fiber_read(VM *vm, int fd, int64_t n) {
     IoOp *op = fiber_answer(vm);
+    if (!op && worlds(vm) && sys_desc_kind(fd) == 0) return -1;
 again:
     if (op && io_only_ready(op)) {
         int gone = io_gone(op);
@@ -1309,6 +1322,10 @@ again:
         if (!buf) return raise_with(vm, 2, EXN_SIZE);
         int64_t got = sys_try_fd(fd, buf, n, 0);
         int e = got < 0 ? sys_errno() : 0;
+        if (got > 0 && got < n && page_ends(fd)) {   /* (no other fiber is between the two) */
+            int64_t k = sys_read_fd(fd, buf + got, n - got, NULL);
+            if (k > 0) got += k;
+        }
         if (e == EAGAIN || e == ENOSYS) {
             free(buf);
             if (!fiber_fd_waits(vm, fd)) return -1;

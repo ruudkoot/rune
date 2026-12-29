@@ -17,7 +17,7 @@ struct
   val programs =
     ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
-     "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles",
+     "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads",
      "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "leftover"]
   (* The order of one worker is what these are about, or count on: which of two
      fibers that are both ready prints first (basic, rounding, behind_end),
@@ -31,7 +31,7 @@ struct
      and files that are cut; and looks, in which a listener's queue is full, so
      that a connection waits: Windows keeps no such promise, it takes one more
      in now and then *)
-  val notOnWindows = ["alone", "children", "closes", "cutcalls", "leftlocks", "cutfiles", "endcut", "endings", "exitcut", "fifo", "filelocks", "helpers", "interrupts", "leavings", "longer", "looks", "namedpipes", "pins", "sendfiles", "terminals"]
+  val notOnWindows = ["alone", "children", "closes", "cutcalls", "leftlocks", "cutfiles", "endcut", "endings", "exitcut", "fifo", "filelocks", "helpers", "interrupts", "leavings", "longer", "looks", "namedpipes", "pins", "sendfiles", "terminals", "wholereads"]
   (* A program with suspensions has one worker until the concurrent-runtime
      roadmap's M17 *)
   val lazily = ["abandoned", "both", "cafs", "cuts", "forks", "graph", "held", "images", "lazy", "lazyagain", "lazygraph", "lazyrings", "linked_lazy",
