@@ -20050,6 +20050,11 @@ M14c). Its names were bound after the session had gone back, and a later entry e
 collected to false, whatever they had been, and forgot what was collected so far; where it ran inside another use of
 them, at a debugger's stop, that went on without. **Mended** (fe4dbab575): they are put back as they were.
 
+**`chem-bench-clock`: the smoke test of the chemistry library's neighbour lists fails on a busy machine** (found
+2026-12-29, in a run of what the level campaign alone has). It wants the lists more than twice as quick as a look at
+every pair, and took both times from the clock, so that the one the machine put aside was the slower `[run]`.
+**Mended** (b19a60a9d4): it compares processor time.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and
