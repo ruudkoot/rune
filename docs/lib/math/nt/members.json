@@ -863,7 +863,7 @@
      "kind": "type",
      "name": "group",
      "spec": "type group",
-     "doc": "Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, cyc, gens}`).\n\n",
+     "doc": "Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, invariants, gens}`).\n\n",
      "page": "sig/ZN_STAR.md#type-group"
     },
     {
@@ -898,7 +898,7 @@
      "kind": "val",
      "name": "gens",
      "spec": "val gens : group -> IntInf.int list",
-     "doc": "`gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`.\n\n",
+     "doc": "`gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`, aligned with ascending `AbelianGroup.invariants (abelianGroup g)`.\n\n",
      "page": "sig/ZN_STAR.md#val-gens"
     },
     {

@@ -51,6 +51,14 @@ struct
   val oneI : IntInf.int = IntInf.fromInt 1
   val twoI : IntInf.int = IntInf.fromInt 2
 
+  fun lllBallCols (prec : int) (opts : {delta : Rational.t}) (basisCols : BallLinAlg.real_mat) : IntMat.t =
+    IntMat.transpose (Lattice.lllBall prec opts (BallLinAlg.realTranspose basisCols))
+
+  fun subIndex (sub : AbelianGroup.subgroup) : IntInf.int =
+    case #index sub of
+      SOME idx => idx
+    | NONE => MathError.raiseError (MathError.Domain, "Rnf", "subgroup must have finite index")
+
   (* ---- Small integer, Nf.elt, PolyCtx, and matrix helpers ---- *)
 
   fun powInf (b : IntInf.int, e : int) : IntInf.int =
@@ -392,7 +400,7 @@ struct
           val aug = IntMat.tabulate (r, c + 1, fn (i, j) =>
             if j < c then IntMat.sub (aMat, i, j)
             else IntInf.~ (Vector.sub (bVec, i)))
-          val ker = IntMat.kerInt aug
+          val ker = IntMat.rightKerInt aug
           val kc = IntMat.cols ker
         in
           if kc = 0 then NONE
@@ -400,7 +408,7 @@ struct
             let
               val lastRow = Vector.tabulate (kc, fn j => IntMat.sub (ker, c, j))
               val rowMat = IntMat.fromRows (Vector.fromList [lastRow])
-              val {h, u} = IntMat.hnfWithTransform rowMat
+              val {h, u} = IntMat.colHnfWithTransform rowMat
             in
               if IntMat.cols h = 0 then NONE
               else
@@ -831,7 +839,7 @@ struct
                       val remCols = Vector.tabulate (r, fn i =>
                         Vector.tabulate (na - r, fn kIdx =>
                           Vector.sub (Vector.sub (mat, i), Array.sub (permCols, r + kIdx))))
-                      val coordsOpt = MatCtx.solveOpt fctx (pivMat, remCols)
+                      val coordsOpt = MatCtx.solveRightOpt fctx (pivMat, remCols)
                     in
                       case coordsOpt of
                         NONE => initD
@@ -2277,10 +2285,10 @@ struct
         else ()
       val bid = Ideal.star (k, modl)
       val bidGrp = Ideal.bidGroup bid
-      val bidCyc = AbelianGroup.cyc bidGrp
+      val bidCyc = AbelianGroup.invariants bidGrp
       val bidLen = List.length bidCyc
       val {group = clGrp, gens = clGens} = Bnf.classGroup baseBnf
-      val clCyc = AbelianGroup.cyc clGrp
+      val clCyc = AbelianGroup.invariants clGrp
       val s = List.length clCyc
       val fNormOne = isIntegralOneIdl fIdl
       val clGensCop = List.map (fn g =>
@@ -2312,7 +2320,7 @@ struct
           bnf = baseBnf, k = k, modl = modl, bid = bid,
           clGensCop = clGensCop, clCyc = clCyc, bidLen = bidLen,
           snfU = IntMat.zero (0, 0), keptRows = Vector.fromList [],
-          cyc = [], group = AbelianGroup.fromCyc []
+          cyc = [], group = AbelianGroup.fromInvariants (0, [])
         }
       else
         let
@@ -2327,7 +2335,7 @@ struct
             else
               if row < s then zeroI
               else List.nth (List.nth (unitLogs, col - s - bidLen), row - s))
-          val hFull = IntMat.hnf relMat
+          val hFull = IntMat.colHnf relMat
           val hCols = IntMat.cols hFull
           val hSq = IntMat.tabulate (totalRows, totalRows, fn (row, col) =>
             IntMat.sub (hFull, row, hCols - totalRows + col))
@@ -2348,7 +2356,7 @@ struct
             bnf = baseBnf, k = k, modl = modl, bid = bid,
             clGensCop = clGensCop, clCyc = clCyc, bidLen = bidLen,
             snfU = snfU, keptRows = keptRows, cyc = cycOut,
-            group = AbelianGroup.fromCyc cycOut
+            group = AbelianGroup.fromInvariants (0, cycOut)
           }
         end
     end
@@ -2392,23 +2400,24 @@ struct
         end
     end
 
-  fun hnfModDiag (cols : IntInf.int vector list, cyc : IntInf.int list) : AbelianGroup.subgroup =
+  fun hnfModDiag (rows : IntInf.int vector list, cyc : IntInf.int list) : AbelianGroup.subgroup =
     let
       val r = List.length cyc
     in
-      if r = 0 then {index = oneI, hnfCols = Vector.fromList []}
+      if r = 0 then {index = SOME oneI, hnfRows = Vector.fromList []}
       else
         let
-          val diagCols = List.tabulate (r, fn j =>
-            Vector.tabulate (r, fn i => if i = j then List.nth (cyc, i) else zeroI))
-          val allMat = IntMat.fromCols (Vector.fromList (cols @ diagCols))
+          val diagRows = List.tabulate (r, fn i =>
+            Vector.tabulate (r, fn j => if i = j then List.nth (cyc, i) else zeroI))
+          val allMat = IntMat.fromRows (Vector.fromList (rows @ diagRows))
           val h = IntMat.hnf allMat
-          val hCols = IntMat.toCols h
+          val hRows = Vector.tabulate (r, fn i =>
+            Vector.tabulate (r, fn j => IntMat.sub (h, i, j)))
           fun prodDiag (i, acc) =
             if i >= r then acc
             else prodDiag (i + 1, IntInf.* (acc, IntMat.sub (h, i, i)))
         in
-          {index = prodDiag (0, oneI), hnfCols = hCols}
+          {index = SOME (prodDiag (0, oneI)), hnfRows = hRows}
         end
     end
 
@@ -2419,7 +2428,7 @@ struct
       val cyc = #cyc rc
       val t = List.length cyc
     in
-      if t = 0 then {index = oneI, hnfCols = Vector.fromList []}
+      if t = 0 then {index = SOME oneI, hnfRows = Vector.fromList []}
       else
         let
           val m = #degRel r
@@ -2452,17 +2461,18 @@ struct
           fun primesLoop (pInt : int, curSub : AbelianGroup.subgroup, stableCount : int)
                 : AbelianGroup.subgroup =
             let
+              val curIdx = subIndex curSub
               val failedTarget =
                 case targetIndexOpt of
-                  SOME tgt => IntInf.< (#index curSub, tgt)
+                  SOME tgt => IntInf.< (curIdx, tgt)
                 | NONE => false
               val aboveTarget =
                 case targetIndexOpt of
-                  SOME tgt => IntInf.> (#index curSub, tgt)
+                  SOME tgt => IntInf.> (curIdx, tgt)
                 | NONE => false
               val hardCap = if aboveTarget then Int.max (primeBound, 3000) else primeBound
             in
-              if failedTarget orelse #index curSub = oneI orelse
+              if failedTarget orelse curIdx = oneI orelse
                  (pInt > hardCap andalso stableCount >= 12) then
                 curSub
               else
@@ -2505,7 +2515,7 @@ struct
                                   val prCoords = rayCoords (rc, prIdl)
                                   val fGcdInf = IntInf.fromInt fGcd
                                   val newCol = Vector.map (fn x => IntInf.* (x, fGcdInf)) prCoords
-                                  val existing = Vector.foldr (op ::) [] (#hnfCols sub)
+                                  val existing = Vector.foldr (op ::) [] (#hnfRows sub)
                                 in
                                   hnfModDiag (newCol :: existing, cyc)
                                 end
@@ -2513,7 +2523,7 @@ struct
                         end
                       val nextSub = List.foldl processPr curSub prs
                       val nextStable =
-                        if #index nextSub = #index curSub then stableCount + 1 else 0
+                        if subIndex nextSub = curIdx then stableCount + 1 else 0
                     in
                       primesLoop (pInt + 1, nextSub, nextStable)
                     end
@@ -2581,7 +2591,7 @@ struct
                     val rc = initRayCtx (baseBnf, (candIdl, Array.vector archInit))
                     val sub = normGroupCore (rc, r, SOME mInf)
                   in
-                    if #index sub = mInf then tryDown (e - 1) else e
+                    if subIndex sub = mInf then tryDown (e - 1) else e
                   end
             in
               tryDown maxE
@@ -3029,7 +3039,7 @@ struct
       if nPr = 0 then fus @ [tu]
       else
         let
-          val cyc = AbelianGroup.cyc (#group (Bnf.classGroup b))
+          val cyc = AbelianGroup.invariants (#group (Bnf.classGroup b))
           val sLen = List.length cyc
           val prIdls = Vector.fromList (List.map (fn pr => Ideal.fromPrime (kb, pr)) primes)
           val hnfS =
@@ -3042,11 +3052,11 @@ struct
                   if j < nPr then List.nth (List.nth (coordsList, j), i)
                   else if j - nPr = i then List.nth (cyc, i)
                   else zeroI)
-                val ker = IntMat.kerInt mat
+                val ker = IntMat.rightKerInt mat
                 val proj = IntMat.tabulate (nPr, IntMat.cols ker, fn (i, j) =>
                   IntMat.sub (ker, i, j))
               in
-                IntMat.hnf proj
+                IntMat.colHnf proj
               end
           val sGens = List.tabulate (nPr, fn colIdx =>
             let
@@ -3171,7 +3181,7 @@ struct
                 else RealBall.mul prec (sqrt2, ComplexBall.im z)
               end
           end)))
-      val u = Lattice.lllBall prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
+      val u = lllBallCols prec {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} minkMat
     in
       List.tabulate (nm, fn j =>
         Nf.fromCoords (Vector.tabulate (nm, fn i =>
@@ -3355,18 +3365,18 @@ struct
       val cyc = #cyc rc
       val tRank = List.length cyc
       val () =
-        if Vector.length (#hnfCols normSubgroup) <> tRank then
+        if Vector.length (#hnfRows normSubgroup) <> tRank then
           MathError.raiseError (MathError.DimensionMismatch, "Rnf.kummer",
             "norm subgroup dimension does not match ray class group")
         else
-          Vector.app (fn col =>
-            if Vector.length col <> tRank then
+          Vector.app (fn row =>
+            if Vector.length row <> tRank then
               MathError.raiseError (MathError.DimensionMismatch, "Rnf.kummer",
-                "norm subgroup column length does not match ray class group")
-            else ()) (#hnfCols normSubgroup)
-      val hColsRaw = Vector.foldr (op ::) [] (#hnfCols normSubgroup)
-      val normSub = hnfModDiag (hColsRaw, cyc)
-      val l = #index normSub
+                "norm subgroup row length does not match ray class group")
+            else ()) (#hnfRows normSubgroup)
+      val hRowsRaw = Vector.foldr (op ::) [] (#hnfRows normSubgroup)
+      val normSub = hnfModDiag (hRowsRaw, cyc)
+      val l = subIndex normSub
       val () =
         if IntInf.<= (l, oneI) then
           MathError.raiseError (MathError.Domain, "Rnf.kummer",
@@ -3375,8 +3385,8 @@ struct
           MathError.raiseError (MathError.NotPrime, "Rnf.kummer",
             "norm subgroup index must be prime")
         else ()
-      val hColsList = Vector.foldr (op ::) [] (#hnfCols normSub)
-      val chiVec = leftKernelModPrime (hColsList, l, tRank)
+      val hRowsList = Vector.foldr (op ::) [] (#hnfRows normSub)
+      val chiVec = leftKernelModPrime (hRowsList, l, tRank)
       fun chiOfIdeal (idl : Ideal.t) : IntInf.int =
         let
           val coords = rayCoords (rc, idl)
@@ -4032,7 +4042,7 @@ struct
           | NONE =>
               (* Reduce target modulo HNF of normMat to isolate minimal obstruction *)
               let
-                val h = IntMat.hnf normMat
+                val h = IntMat.colHnf normMat
                 val rH = IntMat.rows h
                 val cH = IntMat.cols h
                 val remArr = Array.tabulate (nK, fn i => Vector.sub (targetVec, i))

@@ -1,19 +1,28 @@
-(* Core algebraic hierarchy, runtime ring/field dictionaries, error taxonomy,
-   resource budgets, bit/root helpers, and
-   Z/nZ, F_{p^n}, finite abelian groups, and permutations
-   (docs/plans/math/pari.md, M3-M4). *)
-requires rational end
+(* Core algebraic hierarchy, runtime ring/field/group/module/algebra
+   dictionaries, first-class mathematical maps, error taxonomy, resource
+   budgets, bit/root helpers, Z/nZ, F_{p^n} (Conway default), Galois rings,
+   immutable dynamic algebraic closures, discrete valuation rings, finite
+   nearfields, finitely generated abelian groups, and right-action permutations
+   (docs/plans/math/pari.md M3-M4; docs/plans/math/magma.md P0.M3-P0.M4). *)
+requires rational random end
 exports (signature MATH_ERROR, structure MathError,
          signature MATH_BUDGET, structure MathBudget,
          signature EQ_TYPE, signature MONOID, signature GROUP,
          signature SEMI_RING, signature RING, signature COMM_RING,
-         signature INTEGRAL_DOMAIN, signature EUCLIDEAN_DOMAIN,
-         signature FIELD, signature ORDERED_FIELD,
+         signature INTEGRAL_DOMAIN, signature UFD, signature PID,
+         signature EUCLIDEAN_DOMAIN, signature DEDEKIND_DOMAIN,
+         signature LOCAL_RING, signature FIELD, signature ORDERED_FIELD,
          signature FINITE_FIELD, signature VALUED_FIELD,
+         signature NEAR_FIELD,
          signature MATH_ALG, structure MathAlg, functor MathPrimeFieldFn,
          signature RING_CTX, structure RingCtx,
+         signature MATH_MAP, structure MathMap,
          signature ZN, structure Zn,
          signature FINITE_FIELD_MOD, structure FiniteField,
+         signature GALOIS_RING, structure GaloisRing,
+         signature ALG_CLOSURE, structure AlgClosure,
+         signature VAL_RING, structure ValRing,
+         signature NEAR_FIELD_MOD, structure NearField,
          signature ABELIAN_GROUP, structure AbelianGroup,
          signature PERM, structure Perm,
          signature MATH_BITS, structure MathBits,
@@ -28,10 +37,20 @@ annotate "demand" in
   math_alg.sml
   ring_ctx_sig.sml
   ring_ctx.sml
+  math_map_sig.sml
+  math_map.sml
   zn_sig.sml
   zn.sml
   finite_field_sig.sml
   finite_field.sml
+  galois_ring_sig.sml
+  galois_ring.sml
+  alg_closure_sig.sml
+  alg_closure.sml
+  val_ring_sig.sml
+  val_ring.sml
+  near_field_sig.sml
+  near_field.sml
   abelian_group_sig.sml
   abelian_group.sml
   perm_sig.sml

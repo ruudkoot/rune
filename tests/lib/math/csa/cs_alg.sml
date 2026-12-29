@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/nt math/poly math/linalg math/nf math/csa *)
+(* libraries: test/unit rational random math/algebra math/nt math/poly math/linalg math/ncalg math/nf math/csa *)
 (* M22 black-box acceptance tests for lib/math/csa Part 2: CsAlg. *)
 
 structure CsAlgTest =
@@ -1353,6 +1353,102 @@ struct
       ()
     end
 
+  fun testRelQuatHook () : unit =
+    let
+      fun quatTables (a : int, b : int) : RatMat.t vector =
+        Vector.fromList [
+          ratMat [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]],
+          ratMat [[0,a,0,0], [1,0,0,0], [0,0,0,a], [0,0,1,0]],
+          ratMat [[0,0,b,0], [0,0,0,~b], [1,0,0,0], [0,~1,0,0]],
+          ratMat [[0,0,0,~a*b], [0,0,b,0], [0,~a,0,0], [1,0,0,0]]
+        ]
+      fun polyQuotTables (fCoeffs : int list) : RatMat.t vector =
+        let
+          val d = List.length fCoeffs - 1
+          val cVec = Vector.fromList fCoeffs
+          val mx = RatMat.fromRows (Vector.tabulate (d, fn k =>
+            Vector.tabulate (d, fn j =>
+              if j < d - 1 then (if k = j + 1 then R.one else R.zero)
+              else R.fromInt (~ (Vector.sub (cVec, k))))))
+          fun powMat (m : RatMat.t, k : int) : RatMat.t =
+            if k = 0 then RatMat.identity d else RatMat.mul (m, powMat (m, k - 1))
+        in
+          Vector.tabulate (d, fn i => powMat (mx, i))
+        end
+      val mat2Std = Vector.fromList [
+        ratMat [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]],
+        ratMat [[0,0,1,0], [1,0,0,1], [0,0,0,0], [0,0,~1,0]],
+        ratMat [[0,0,0,0], [0,0,0,0], [1,0,0,0], [0,1,0,0]],
+        ratMat [[0,0,0,0], [0,0,0,0], [0,0,1,0], [1,0,0,1]]
+      ]
+      fun applyMat (m : RatMat.t, x : AssocAlg.elt) : AssocAlg.elt =
+        let
+          val vx = AssocAlg.toCoords x
+          val rows = RatMat.rows m
+          val cols = RatMat.cols m
+        in
+          AssocAlg.fromCoords (Vector.tabulate (rows, fn i =>
+            let
+              fun loop (j, acc) =
+                if j >= cols then acc
+                else loop (j + 1, R.+ (acc, R.* (RatMat.sub (m, i, j), Vector.sub (vx, j))))
+            in
+              loop (0, R.zero)
+            end))
+        end
+      fun verifyHookIsom (label : string, al1 : AssocAlg.t, al2 : AssocAlg.t, isoOpt : RatMat.t option) : unit =
+        case isoOpt of
+          NONE => Expect.fail (label ^ ": expected SOME isomorphism, got NONE")
+        | SOME m =>
+            let
+              val d = AssocAlg.dim al1
+              val one1 = #one (AssocAlg.ringCtx al1)
+              val one2 = #one (AssocAlg.ringCtx al2)
+              val basis1 = List.tabulate (d, fn i =>
+                AssocAlg.fromCoords (Vector.tabulate (d, fn j => if i = j then R.one else R.zero)))
+            in
+              Expect.eq Int.toString (label ^ " full rank", d, fn () => RatMat.rank m);
+              Expect.that (label ^ " phi(1) = 1", applyMat (m, one1) = one2);
+              List.app (fn ei =>
+                List.app (fn ej =>
+                  let
+                    val lhs = applyMat (m, AssocAlg.mul (al1, ei, ej))
+                    val rhs = AssocAlg.mul (al2, applyMat (m, ei), applyMat (m, ej))
+                  in
+                    if lhs <> rhs then Expect.fail (label ^ " not multiplicative") else ()
+                  end) basis1) basis1;
+              Expect.that (label ^ " verified algebra isomorphism", true)
+            end
+
+      val aSqrt2 = AssocAlg.tableInit (polyQuotTables [~2, 0, 1], NONE)
+      val aSqrt8 = AssocAlg.tableInit (polyQuotTables [~8, 0, 1], NONE)
+      val aHm1m1 = AssocAlg.tableInit (quatTables (~1, ~1), NONE)
+      val aHm1m2 = AssocAlg.tableInit (quatTables (~1, ~2), NONE)
+      val aHm5m5 = AssocAlg.tableInit (quatTables (~5, ~5), NONE)
+      val aM2Q = AssocAlg.tableInit (mat2Std, NONE)
+
+      val qSqrt2H11 = AssocAlg.tensor (aSqrt2, aHm1m1)
+      val qSqrt8H12 = AssocAlg.tensor (aSqrt8, aHm1m2)
+      val qSqrt2H55 = AssocAlg.tensor (aSqrt2, aHm5m5)
+      val qSqrt2M2 = AssocAlg.tensor (aSqrt2, aM2Q)
+      val qSqrt8M2 = AssocAlg.tensor (aSqrt8, aM2Q)
+    in
+      Expect.that ("relQuatHook isDivision Q(sqrt2)(x)H(-1,-1) = true",
+        AssocAlg.isDivisionWithHook CsAlg.relQuatHook qSqrt2H11);
+      Expect.that ("relQuatHook isDivision Q(sqrt2)(x)M2(Q) = false",
+        not (AssocAlg.isDivisionWithHook CsAlg.relQuatHook qSqrt2M2));
+      Expect.that ("relQuatHook raw isDivision returns NONE on non-quat",
+        not (Option.isSome (#isDivision CsAlg.relQuatHook aSqrt2)));
+      verifyHookIsom ("relQuatHook Q(sqrt2)(x)H(-1,-1) ~= Q(sqrt8)(x)H(-1,-2)",
+        qSqrt2H11, qSqrt8H12, AssocAlg.isIsomWithHook CsAlg.relQuatHook (qSqrt2H11, qSqrt8H12));
+      verifyHookIsom ("relQuatHook Q(sqrt2)(x)H(-1,-1) ~= Q(sqrt2)(x)H(-5,-5)",
+        qSqrt2H11, qSqrt2H55, AssocAlg.isIsomWithHook CsAlg.relQuatHook (qSqrt2H11, qSqrt2H55));
+      Expect.that ("relQuatHook Q(sqrt2)(x)H(-1,-1) !~= Q(sqrt2)(x)M2(Q)",
+        not (Option.isSome (AssocAlg.isIsomWithHook CsAlg.relQuatHook (qSqrt2H11, qSqrt2M2))));
+      verifyHookIsom ("relQuatHook split Q(sqrt2)(x)M2(Q) ~= Q(sqrt8)(x)M2(Q)",
+        qSqrt2M2, qSqrt8M2, AssocAlg.isIsomWithHook CsAlg.relQuatHook (qSqrt2M2, qSqrt8M2))
+    end
+
   val tests =
     Test.describe "math/csa/cs_alg"
       [Test.it "init-bases-and-conversions" testInitBasesAndConversions,
@@ -1363,7 +1459,8 @@ struct
        Test.it "eichler-modpr-and-lattices" testEichlerModPrAndLattices,
        Test.it "errors-and-edge-cases" testErrorsAndEdgeCases,
        Test.it "gate2-regressions" testGate2Regressions,
-       Test.it "audit-regressions" testAuditRegressions]
+       Test.it "audit-regressions" testAuditRegressions,
+       Test.it "rel-quat-hook" testRelQuatHook]
 end
 
 structure CsAlgTestMain =

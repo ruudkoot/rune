@@ -2,6 +2,16 @@
 
 Parts: [1](PARI.md) &middot; [2](PARI-p1.md) &middot; [3](PARI-p2.md) &middot; **4**
 
+### <a name="val-derivnum"></a>`derivnum`
+
+```sml
+val derivnum : PariGen.ctx -> args -> PariGen.gen
+```
+
+`derivnum ctx args` invokes PARI/GP [`derivnum`](#val-derivnum) via `lib/math/realinf` `BallAnalysis (derivnum)`.
+
+**Equivalents** PARI/GP [`derivnum`](#val-derivnum).
+
 ### <a name="val-intcirc"></a>`intcirc`
 
 ```sml

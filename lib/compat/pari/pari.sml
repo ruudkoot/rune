@@ -294,8 +294,34 @@ struct
       | PG.GCol v => Perm.fromImages (Vector.map (asSmallInt oper) v)
       | _ => argErr (oper, "expected permutation vector")
 
+  fun ratInverseImageRight (a : RatMat.t, b : RatMat.t) : RatMat.t option =
+    Option.map RatMat.transpose (RatMat.inverseImage (RatMat.transpose a, RatMat.transpose b))
+
+  fun intMatRevBoth (m : IntMat.t) : IntMat.t =
+    let
+      val nr = IntMat.rows m
+      val nc = IntMat.cols m
+    in
+      IntMat.tabulate (nr, nc, fn (i, j) => IntMat.sub (m, nr - 1 - i, nc - 1 - j))
+    end
+
   fun subgroupToGen (sub : AbelianGroup.subgroup) : PG.gen =
-    PG.GMat (Vector.map (Vector.map PG.GInt) (#hnfCols sub))
+    let
+      val rows = #hnfRows sub
+      val m = Vector.length rows
+    in
+      if m = 0 then PG.GMat (Vector.fromList [])
+      else
+        let
+          val k = Vector.length (Vector.sub (rows, 0))
+        in
+          if k = 0 then PG.GMat (Vector.fromList [])
+          else
+            PG.GMat (Vector.tabulate (k, fn r =>
+              Vector.tabulate (m, fn c =>
+                PG.GInt (Vector.sub (Vector.sub (rows, m - 1 - c), k - 1 - r)))))
+        end
+    end
 
   fun genToSubgroup (oper : string) (g : PG.gen) : AbelianGroup.subgroup =
     case g of
@@ -304,26 +330,28 @@ struct
             val (nr, nc) = checkRectMat oper m
             val cols = Vector.map (Vector.map (asInt oper)) m
           in
-            if nr = 0 then {index = oneI, hnfCols = cols}
+            if nr = 0 orelse nc = 0 then {index = SOME oneI, hnfRows = Vector.fromList []}
             else
               let
+                val ascRows = Vector.tabulate (nc, fn i =>
+                  Vector.tabulate (nr, fn j => Vector.sub (Vector.sub (cols, nr - 1 - j), nc - 1 - i)))
                 val idx =
-                  if nr = nc then IntInf.abs (IntMat.det (IntMat.fromRows cols))
+                  if nr = nc then IntInf.abs (IntMat.det (IntMat.fromRows ascRows))
                   else oneI
               in
-                {index = idx, hnfCols = cols}
+                {index = SOME idx, hnfRows = ascRows}
               end
           end
       | PG.GVec v =>
-          if Vector.length v = 0 then {index = oneI, hnfCols = Vector.fromList []}
+          if Vector.length v = 0 then {index = SOME oneI, hnfRows = Vector.fromList []}
           else argErr (oper, "expected HNF subgroup matrix")
       | _ => argErr (oper, "expected HNF subgroup matrix")
 
   fun abGroupToGen (grp : AbelianGroup.t, gens : PG.gen list) : PG.gen =
     PG.GVec (Vector.fromList [
       PG.GInt (AbelianGroup.order grp),
-      PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp))),
-      PG.GVec (Vector.fromList gens)
+      PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp)))),
+      PG.GVec (Vector.fromList (List.rev gens))
     ])
 
   fun sl2ToGen (m : Qfb.sl2) : PG.gen =
@@ -771,7 +799,7 @@ struct
             SOME gs => abGroupToGen (grp, List.map idealToGen gs)
           | NONE => PG.GVec (Vector.fromList [
                       PG.GInt (AbelianGroup.order grp),
-                      PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
+                      PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp))))
                     ])
     in
       wrapVec ([
@@ -1354,29 +1382,29 @@ struct
   fun m_cyc (c : PG.ctx) (x : PG.gen) : PG.gen =
     case unwrapOpt x of
         SOME (HBnf b) =>
-          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (#group (Bnf.classGroup b)))))
+          PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants (#group (Bnf.classGroup b))))))
       | SOME (HBnr (r, _)) =>
-          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (Bnr.group r))))
+          PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants (Bnr.group r)))))
       | SOME (HBid (_, _, bid)) =>
-          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (Ideal.bidGroup bid))))
+          PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants (Ideal.bidGroup bid)))))
       | SOME (HQuadClassUnit cu) =>
-          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (#group cu))))
+          PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants (#group cu)))))
       | SOME (HEllFf (_, e, _)) =>
-          PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc (#group (Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e))))))
+          PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants (#group (Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e)))))))
       | _ => PP.m_cyc c x
 
   fun m_gen (c : PG.ctx) (x : PG.gen) : PG.gen =
     case unwrapOpt x of
         SOME (HBnf b) =>
-          PG.GVec (Vector.fromList (List.map idealToGen (#gens (Bnf.classGroup b))))
+          PG.GVec (Vector.fromList (List.map idealToGen (List.rev (#gens (Bnf.classGroup b)))))
       | SOME (HBnr (_, SOME gs)) =>
-          PG.GVec (Vector.fromList (List.map idealToGen gs))
+          PG.GVec (Vector.fromList (List.map idealToGen (List.rev gs)))
       | SOME (HBnr (_, NONE)) =>
           argErr ("m_gen", "bnrinit called without generators (flag=0)")
       | SOME (HBid (_, _, bid)) =>
-          PG.GVec (Vector.fromList (List.map nfEltToCol (Ideal.bidGens bid)))
+          PG.GVec (Vector.fromList (List.map nfEltToCol (List.rev (Ideal.bidGens bid))))
       | SOME (HQuadClassUnit cu) =>
-          PG.GVec (Vector.fromList (List.map PG.GQfb (#gens cu)))
+          PG.GVec (Vector.fromList (List.map PG.GQfb (List.rev (#gens cu))))
       | SOME (HGalois (g, _)) =>
           PG.GVec (Vector.fromList (List.map permToGen (Galois.group g)))
       | SOME (HEllQ e) =>
@@ -1389,7 +1417,7 @@ struct
           let
             val {gens, ...} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e)
           in
-            PG.GVec (Vector.fromList (List.map (ellPointToGen (fn a => PG.GFfElt (f, a))) gens))
+            PG.GVec (Vector.fromList (List.map (ellPointToGen (fn a => PG.GFfElt (f, a))) (List.rev gens)))
           end
       | _ => PP.m_gen c x
 
@@ -1404,7 +1432,7 @@ struct
           let val grp = Bnr.group r
           in PG.GVec (Vector.fromList [
                PG.GInt (AbelianGroup.order grp),
-               PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
+               PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp))))
              ])
           end
       | SOME (HBid (_, _, bid)) =>
@@ -1825,7 +1853,7 @@ struct
                    val p = Perm.fromImages (Vector.tabulate (m, fn i => ((i + 1) mod m) + 1))
                    fun pows (k, cur, acc) =
                      if k >= m then List.rev acc
-                     else pows (k + 1, Perm.compose (cur, p), cur :: acc)
+                     else pows (k + 1, Perm.composeLeft (cur, p), cur :: acc)
                  in
                    pows (0, Perm.identity m, [])
                  end
@@ -2100,7 +2128,7 @@ struct
                       val lx = csLeftMulMat (al, ex)
                       val rhs = RatMat.fromRows (Vector.map (fn r => Vector.fromList [r]) (CsAlg.algToBasis (al, ey)))
                     in
-                      case RatMat.inverseImage (lx, rhs) of
+                      case ratInverseImageRight (lx, rhs) of
                           SOME sol =>
                             let
                               val cs = Vector.tabulate (RatMat.rows sol, fn i => RatMat.sub (sol, i, 0))
@@ -2132,7 +2160,7 @@ struct
                       val lx = csLeftMulMat (al, ex)
                       val rhs = RatMat.fromRows (Vector.map (fn r => Vector.fromList [r]) (CsAlg.algToBasis (al, ey)))
                     in
-                      boolToGen (Option.isSome (RatMat.inverseImage (lx, rhs)))
+                      boolToGen (Option.isSome (ratInverseImageRight (lx, rhs)))
                     end
             end
         | _ => argErr ("algisdivl", "expected algebra")
@@ -2160,7 +2188,7 @@ struct
                       val ry = csRightMulMat (al, ey)
                       val rhs = RatMat.fromRows (Vector.map (fn r => Vector.fromList [r]) (CsAlg.algToBasis (al, ex)))
                     in
-                      case RatMat.inverseImage (ry, rhs) of
+                      case ratInverseImageRight (ry, rhs) of
                           SOME sol =>
                             let
                               val cs = Vector.tabulate (RatMat.rows sol, fn i => RatMat.sub (sol, i, 0))
@@ -2468,14 +2496,14 @@ struct
     let val gal = expect1 "algisdivision" xs
     in
       case unwrapOpt gal of
-          SOME (HAssocAlg al) => boolToGen (AssocAlg.isDivision al)
+          SOME (HAssocAlg al) => boolToGen (AssocAlg.isDivisionWithHook CsAlg.relQuatHook al)
         | SOME (HCsAlg al) => boolToGen (CsAlg.index (al, NONE) = CsAlg.degree al)
         | _ => argErr ("algisdivision", "expected algebra")
     end
 
   fun algradical (_ : PG.ctx) (xs : args) : PG.gen =
     let val al = unwrapAssocAlg "algradical" (expect1 "algradical" xs)
-    in ratMatToGen (AssocAlg.radical al) end
+    in ratMatToGen (RatMat.transpose (AssocAlg.radical al)) end
 
   fun algcenter (_ : PG.ctx) (xs : args) : PG.gen =
     let val gal = expect1 "algcenter" xs
@@ -2495,7 +2523,7 @@ struct
       val facVec = PG.GVec (Vector.fromList (List.map (fn (fAl, proj) =>
         PG.GVec (Vector.fromList [wrapAssocAlg fAl, ratMatToGen proj])) facs))
     in
-      PG.GVec (Vector.fromList [ratMatToGen rad, facVec])
+      PG.GVec (Vector.fromList [ratMatToGen (RatMat.transpose rad), facVec])
     end
 
   fun algcentralproj (_ : PG.ctx) (xs : args) : PG.gen =
@@ -2513,7 +2541,7 @@ struct
     let
       val (gal, gb) = expect2 "algsubalg" xs
       val al = unwrapAssocAlg "algsubalg" gal
-      val (sub, inc) = AssocAlg.subAlg (al, genToRatMat "algsubalg" gb)
+      val (sub, inc) = AssocAlg.subAlg (al, RatMat.transpose (genToRatMat "algsubalg" gb))
     in
       PG.GVec (Vector.fromList [wrapAssocAlg sub, ratMatToGen inc])
     end
@@ -2522,7 +2550,7 @@ struct
     let
       val (gal, gi) = expect2 "algquotient" xs
       val al = unwrapAssocAlg "algquotient" gal
-      val (qAl, proj) = AssocAlg.quotient (al, genToRatMat "algquotient" gi)
+      val (qAl, proj) = AssocAlg.quotient (al, RatMat.transpose (genToRatMat "algquotient" gi))
     in
       PG.GVec (Vector.fromList [wrapAssocAlg qAl, ratMatToGen proj])
     end
@@ -2550,7 +2578,7 @@ struct
       val a1 = unwrapAssocAlg "algisisom" g1
       val a2 = unwrapAssocAlg "algisisom" g2
     in
-      case AssocAlg.isIsom (a1, a2) of
+      case AssocAlg.isIsomWithHook CsAlg.relQuatHook (a1, a2) of
           SOME m => ratMatToGen m
         | NONE => PG.GInt zeroI
     end
@@ -4388,7 +4416,7 @@ struct
       val k = unwrapNf "ideallog" gk
       val (_, _, bid) = unwrapBid "ideallog" gbid
     in
-      PG.GCol (Vector.fromList (List.map PG.GInt (Ideal.log (k, genToNfElt "ideallog" k gx, bid))))
+      PG.GCol (Vector.fromList (List.map PG.GInt (List.rev (Ideal.log (k, genToNfElt "ideallog" k gx, bid)))))
     end
 
   fun idealprincipalunits (_ : PG.ctx) (xs : args) : PG.gen =
@@ -4537,7 +4565,7 @@ struct
       val k = Bnf.nf b
       val idl = genToIdeal "bnfisprincipal" k gx
       val {classCoords, generator} = Bnf.isPrincipal (b, idl)
-      val coordsCol = PG.GCol (Vector.fromList (List.map PG.GInt classCoords))
+      val coordsCol = PG.GCol (Vector.fromList (List.map PG.GInt (List.rev classCoords)))
     in
       if IntInf.andb (flag, oneI) = zeroI then coordsCol
       else
@@ -4661,7 +4689,7 @@ struct
       val (gb, gl) = expect2 "bnflog" xs
       val grp = Bnf.logClassGroup (unwrapBnf "bnflog" gb, asInt "bnflog" gl)
     in
-      PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
+      PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp))))
     end
 
   fun bnflogdegree (_ : PG.ctx) (xs : args) : PG.gen =
@@ -4815,8 +4843,8 @@ struct
     in
       wrapVec ([
         PG.GInt (AbelianGroup.order grp),
-        PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp))),
-        PG.GVec (Vector.fromList (List.map PG.GQfb (#gens cu))),
+        PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp)))),
+        PG.GVec (Vector.fromList (List.map PG.GQfb (List.rev (#gens cu)))),
         PG.GReal (#regulator cu)
       ], HQuadClassUnit cu)
     end
@@ -4847,7 +4875,7 @@ struct
       val k = Bnf.nf b
       val (fIdl, _) = Bnr.modulus r
       val grp = Bnr.group r
-      val cyc = AbelianGroup.cyc grp
+      val cyc = AbelianGroup.invariants grp
       val m = List.length cyc
     in
       if m = 0 then []
@@ -4978,12 +5006,12 @@ struct
 
   fun trivSubgroupOf (grp : AbelianGroup.t) : AbelianGroup.subgroup =
     let
-      val cyc = Vector.fromList (AbelianGroup.cyc grp)
+      val cyc = Vector.fromList (AbelianGroup.invariants grp)
       val rk = Vector.length cyc
     in
-      {index = AbelianGroup.order grp,
-       hnfCols = Vector.tabulate (rk, fn j =>
-         Vector.tabulate (rk, fn i => if i = j then Vector.sub (cyc, i) else zeroI))}
+      {index = SOME (AbelianGroup.order grp),
+       hnfRows = Vector.tabulate (rk, fn i =>
+         Vector.tabulate (rk, fn j => if i = j then Vector.sub (cyc, i) else zeroI))}
     end
 
   fun parseBnrSubFlag (oper : string) (xs : args) : string * Bnr.t * AbelianGroup.subgroup option * IntInf.int =
@@ -5081,7 +5109,7 @@ struct
       val k = Bnf.nf (Bnr.bnf r)
       val idl = genToIdeal "bnrisprincipal" k gx
       val {coords, generator} = Bnr.isPrincipal (r, idl)
-      val coordsCol = PG.GCol (Vector.fromList (List.map PG.GInt coords))
+      val coordsCol = PG.GCol (Vector.fromList (List.map PG.GInt (List.rev coords)))
     in
       if flag = 0 then coordsCol
       else
@@ -5106,47 +5134,47 @@ struct
           val b = Bnr.bnf r
           val rc = Bnr.init (b, cond, false)
           val gc = Bnr.group rc
-          val cycC = Vector.fromList (AbelianGroup.cyc gc)
+          val cycC = Vector.fromList (AbelianGroup.invariants gc)
           val r2 = Vector.length cycC
           val subC =
             case subOpt of
                 NONE => trivSubgroupOf gc
               | SOME sub =>
-                  if r2 = 0 then {index = oneI, hnfCols = Vector.fromList []}
+                  if r2 = 0 then {index = SOME oneI, hnfRows = Vector.fromList []}
                   else
                     let
                       val proj = Bnr.map (r, rc)
                       val r1 = IntMat.cols proj
-                      val sCols = #hnfCols sub
-                      val mCols = Vector.length sCols
+                      val sRows = #hnfRows sub
+                      val mRows = Vector.length sRows
                       val () =
-                        if Vector.exists (fn col => Vector.length col <> r1) sCols then
+                        if Vector.exists (fn row => Vector.length row <> r1) sRows then
                           argErr ("bnrconductor", "subgroup rank mismatch")
                         else ()
-                      val imgCols = Vector.tabulate (mCols, fn j =>
-                        let val col = Vector.sub (sCols, j)
+                      val imgRows = Vector.tabulate (mRows, fn j =>
+                        let val row = Vector.sub (sRows, j)
                         in Vector.tabulate (r2, fn i =>
                              let
                                fun dot k acc =
                                  if k >= r1 then acc
-                                 else dot (k + 1) (acc + IntMat.sub (proj, i, k) * Vector.sub (col, k))
+                                 else dot (k + 1) (acc + IntMat.sub (proj, i, k) * Vector.sub (row, k))
                              in
                                dot 0 zeroI
                              end)
                         end)
-                      val allCols = Vector.tabulate (mCols + r2, fn j =>
-                        if j < mCols then Vector.sub (imgCols, j)
+                      val allRows = Vector.tabulate (mRows + r2, fn j =>
+                        if j < mRows then Vector.sub (imgRows, j)
                         else
-                          let val idx = j - mCols
+                          let val idx = j - mRows
                           in Vector.tabulate (r2, fn i => if i = idx then Vector.sub (cycC, i) else zeroI) end)
-                      val h = IntMat.hnf (IntMat.fromCols allCols)
-                      val hCols = Vector.tabulate (r2, fn j =>
-                        Vector.tabulate (r2, fn i => IntMat.sub (h, i, j)))
+                      val h = IntMat.hnf (IntMat.fromRows allRows)
+                      val hRows = Vector.tabulate (r2, fn i =>
+                        Vector.tabulate (r2, fn j => IntMat.sub (h, i, j)))
                       fun prodDiag i acc =
                         if i >= r2 then acc
                         else prodDiag (i + 1) (acc * IntInf.abs (IntMat.sub (h, i, i)))
                     in
-                      {index = prodDiag 0 oneI, hnfCols = hCols}
+                      {index = SOME (prodDiag 0 oneI), hnfRows = hRows}
                     end
         in
           if flag = oneI then
@@ -5154,7 +5182,7 @@ struct
               modulusToGen cond,
               PG.GVec (Vector.fromList [
                 PG.GInt (AbelianGroup.order gc),
-                PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc gc)))
+                PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants gc))))
               ]),
               subgroupToGen subC
             ])
@@ -5172,7 +5200,7 @@ struct
     let
       val (gr, gchi) = expect2 "bnrconductorofchar" xs
       val r = unwrapBnr "bnrconductorofchar" gr
-      val chi = List.map (asInt "bnrconductorofchar") (asVecList "bnrconductorofchar" gchi)
+      val chi = List.rev (List.map (asInt "bnrconductorofchar") (asVecList "bnrconductorofchar" gchi))
     in
       modulusToGen (Bnr.conductorOfChar (r, chi))
     end
@@ -5266,7 +5294,7 @@ struct
       val chars = Bnr.charList (r, sub, parsedVals)
     in
       PG.GVec (Vector.fromList (List.map (fn chi =>
-        PG.GCol (Vector.fromList (List.map PG.GInt chi))) chars))
+        PG.GCol (Vector.fromList (List.map PG.GInt (List.rev chi)))) chars))
     end
 
   fun bnrgaloisapply (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5277,7 +5305,7 @@ struct
       val (_, autP) = genToRatPoly "bnrgaloisapply" gmat
       val idl = genToIdeal "bnrgaloisapply" k gx
     in
-      PG.GCol (Vector.fromList (List.map PG.GInt (Bnr.galoisApply (r, autP, idl))))
+      PG.GCol (Vector.fromList (List.map PG.GInt (List.rev (Bnr.galoisApply (r, autP, idl)))))
     end
 
   fun bnrgaloismatrix (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5286,7 +5314,7 @@ struct
       val r = unwrapBnr "bnrgaloismatrix" gr
       val (_, autP) = genToRatPoly "bnrgaloismatrix" gmat
     in
-      intMatToGen (Bnr.galoisMatrix (r, autP))
+      intMatToGen (intMatRevBoth (Bnr.galoisMatrix (r, autP)))
     end
 
   fun bnrisgalois (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5303,7 +5331,7 @@ struct
       val r1 = unwrapBnr "bnrmap" g1
       val r2 = unwrapBnr "bnrmap" g2
     in
-      intMatToGen (Bnr.map (r1, r2))
+      intMatToGen (intMatRevBoth (Bnr.map (r1, r2)))
     end
 
   fun bnrcompositum (_ : PG.ctx) (xs : args) : PG.gen =
@@ -5342,7 +5370,7 @@ struct
       val res = Bnr.l1 (#bitPrec c) (r, subOpt)
     in
       PG.GVec (Vector.fromList (List.map (fn (chi, v) =>
-        PG.GVec (Vector.fromList [PG.GCol (Vector.fromList (List.map PG.GInt chi)), cballToGen v])) res))
+        PG.GVec (Vector.fromList [PG.GCol (Vector.fromList (List.map PG.GInt (List.rev chi))), cballToGen v])) res))
     end
 
   fun bnrrootnumber (c : PG.ctx) (xs : args) : PG.gen =
@@ -5353,7 +5381,7 @@ struct
           | [r, chi, _] => (r, chi)
           | _ => argErr ("bnrrootnumber", "expected (bnr, chi, [flag])")
       val r = unwrapBnr "bnrrootnumber" gr
-      val chi = List.map (asInt "bnrrootnumber") (asVecList "bnrrootnumber" gchi)
+      val chi = List.rev (List.map (asInt "bnrrootnumber") (asVecList "bnrrootnumber" gchi))
     in
       cballToGen (Bnr.rootNumber (#bitPrec c) (r, chi))
     end
@@ -5574,7 +5602,7 @@ struct
             end
           val pPowers = List.foldl forPrime [] factors
         in
-          AbelianGroup.cyc (AbelianGroup.fromCyc pPowers)
+          List.rev (AbelianGroup.invariants (AbelianGroup.fromInvariants (0, pPowers)))
         end
     end
 
@@ -5706,19 +5734,19 @@ struct
   fun znResiduesToSubgroup (oper : string) (zn : ZnStar.group) (elems : IntInf.int list) : AbelianGroup.subgroup =
     let
       val n = ZnStar.modulus zn
-      val cyc = Vector.fromList (AbelianGroup.cyc (ZnStar.abelianGroup zn))
+      val cyc = Vector.fromList (AbelianGroup.invariants (ZnStar.abelianGroup zn))
       val rk = Vector.length cyc
       val () = List.app (fn a =>
         if FactorInt.gcd (a, n) <> oneI then
           argErr (oper, "subgroup generator must be coprime to modulus")
         else ()) elems
     in
-      if rk = 0 then {index = oneI, hnfCols = Vector.fromList []}
+      if rk = 0 then {index = SOME oneI, hnfRows = Vector.fromList []}
       else
         let
           val basisChars = Vector.tabulate (rk, fn i =>
             ZnStar.charFromVec (zn, List.tabulate (rk, fn j => if j = i then oneI else zeroI)))
-          fun elemCol (a : IntInf.int) : IntInf.int vector =
+          fun elemRow (a : IntInf.int) : IntInf.int vector =
             Vector.tabulate (rk, fn i =>
               let
                 val di = Vector.sub (cyc, i)
@@ -5727,17 +5755,17 @@ struct
               in
                 IntInf.mod (Rational.num q, di)
               end)
-          val genCols = List.map elemCol elems
-          val relCols = List.tabulate (rk, fn j =>
-            Vector.tabulate (rk, fn i => if i = j then Vector.sub (cyc, i) else zeroI))
-          val h = IntMat.hnf (IntMat.fromCols (Vector.fromList (genCols @ relCols)))
-          val hCols = Vector.tabulate (rk, fn j =>
-            Vector.tabulate (rk, fn i => IntMat.sub (h, i, j)))
+          val genRows = List.map elemRow elems
+          val relRows = List.tabulate (rk, fn i =>
+            Vector.tabulate (rk, fn j => if i = j then Vector.sub (cyc, i) else zeroI))
+          val h = IntMat.hnf (IntMat.fromRows (Vector.fromList (genRows @ relRows)))
+          val hRows = Vector.tabulate (rk, fn i =>
+            Vector.tabulate (rk, fn j => IntMat.sub (h, i, j)))
           fun prodDiag i acc =
             if i >= rk then acc
             else prodDiag (i + 1) (acc * IntInf.abs (IntMat.sub (h, i, i)))
         in
-          {index = prodDiag 0 oneI, hnfCols = hCols}
+          {index = SOME (prodDiag 0 oneI), hnfRows = hRows}
         end
     end
 
@@ -6106,7 +6134,7 @@ struct
       val (gp, gn, gH) = expect3 "subcyclopclgp" xs
       val grp = NfTables.subcycloPClGp (asInt "subcyclopclgp" gp, asInt "subcyclopclgp" gn, genToSubgroup "subcyclopclgp" gH)
     in
-      PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
+      PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp))))
     end
 
   (* ---- Relative Number Fields & Pseudo-matrices (`nfhnf`..`rnf*`, 45 functions) ---- *)
@@ -6761,7 +6789,7 @@ struct
 
   fun qCurveToFf (oper : string) (e : Ell.curve_q) (p : IntInf.int) : FiniteField.field * Ell.curve_ff * FiniteField.elt Ell.weierstrass =
     let
-      val f = FiniteField.init (p, 1)
+      val f = FiniteField.initSparse (p, 1)
       val wq = Ell.modelQ e
       val wff : FiniteField.elt Ell.weierstrass = {
         a1 = ratToFiniteField oper f (#a1 wq),
@@ -6809,7 +6837,7 @@ struct
                 in wrapEllFf (f, Ell.initFf (f, w), w) end
             | SOME (PG.GIntMod (r, _)) =>
                 let
-                  val f = FiniteField.init (Zn.modulus r, 1)
+                  val f = FiniteField.initSparse (Zn.modulus r, 1)
                   val w = weierstrassFromVec "ellinit" (genToFfElt "ellinit" f) (FiniteField.zero f) v
                 in
                   wrapEllFf (f, Ell.initFf (f, w), w)
@@ -6835,7 +6863,7 @@ struct
                   in wrapEllQ (Ell.initQ {model = w, prec = prec}) end
                 else if IntInf.>= (n, twoI) andalso Prime.isPrime n then
                   let
-                    val f = FiniteField.init (n, 1)
+                    val f = FiniteField.initSparse (n, 1)
                     val w = weierstrassFromVec "ellinit" (genToFfElt "ellinit" f) (FiniteField.zero f) v
                   in
                     wrapEllFf (f, Ell.initFf (f, w), w)
@@ -6866,7 +6894,7 @@ struct
                 else if hasIntMod () then
                   let
                     val r = Option.valOf (findIntMod ())
-                    val f = FiniteField.init (Zn.modulus r, 1)
+                    val f = FiniteField.initSparse (Zn.modulus r, 1)
                     val w = weierstrassFromVec "ellinit" (genToFfElt "ellinit" f) (FiniteField.zero f) v
                   in
                     wrapEllFf (f, Ell.initFf (f, w), w)
@@ -6930,7 +6958,7 @@ struct
             in wrapEllFf (f, Ell.initFf (f, w), w) end
         | PG.GIntMod (r, e) =>
             let
-              val f = FiniteField.init (Zn.modulus r, 1)
+              val f = FiniteField.initSparse (Zn.modulus r, 1)
               val j = FiniteField.ofInt (f, Zn.lift e)
               val w = Ell.fromJCtx (FiniteField.fieldCtx f) j
             in
@@ -7383,7 +7411,7 @@ struct
                     let
                       val {group = grp, ...} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), e)
                       val fCtx = FiniteField.fieldCtx f
-                      val cyc = AbelianGroup.cyc grp
+                      val cyc = List.rev (AbelianGroup.invariants grp)
                       val ordBound =
                         case cyc of
                             [] => AbelianGroup.order grp
@@ -7783,7 +7811,7 @@ struct
               in (f, e) end
           | _ => argErr ("ellgroup", "expected finite-field curve or (E, p)")
       val {group = grp, gens} = Ell.groupFf (SOME (MathTables.seaHook (#dataCfg c)), eFf)
-      val cycG = PG.GVec (Vector.fromList (List.map PG.GInt (AbelianGroup.cyc grp)))
+      val cycG = PG.GVec (Vector.fromList (List.map PG.GInt (List.rev (AbelianGroup.invariants grp))))
     in
       if flag = 0 then cycG
       else if flag = 1 then
@@ -8817,7 +8845,7 @@ struct
       val f = IntInf.abs disc
       val g = ZnStar.init f
       val gens = ZnStar.gens g
-      val cycs = AbelianGroup.cyc (ZnStar.abelianGroup g)
+      val cycs = AbelianGroup.invariants (ZnStar.abelianGroup g)
       val exps = ListPair.map (fn (gi, cy) =>
         if ArithFn.kronecker (disc, gi) < 0 then IntInf.quot (cy, twoI) else zeroI) (gens, cycs)
     in
@@ -8849,7 +8877,7 @@ struct
                      val chi =
                        case Vector.sub (v, 1) of
                            PG.GInt m => ZnStar.conreyChar (grp, m)
-                         | gvec => ZnStar.charFromVec (grp, List.map (asInt oper) (asVecList oper gvec))
+                         | gvec => ZnStar.charFromVec (grp, List.rev (List.map (asInt oper) (asVecList oper gvec)))
                    in
                      ZnStar.charToPrimitive (grp, chi)
                    end
@@ -8900,7 +8928,7 @@ struct
                        val chi =
                          case Vector.sub (v, 1) of
                              PG.GInt m => ZnStar.conreyChar (grp, m)
-                           | gvec => ZnStar.charFromVec (grp, List.map (asInt oper) (asVecList oper gvec))
+                           | gvec => ZnStar.charFromVec (grp, List.rev (List.map (asInt oper) (asVecList oper gvec)))
                        val (gp, cp) = ZnStar.charToPrimitive (grp, chi)
                        val f = ZnStar.modulus gp
                      in
@@ -10378,7 +10406,7 @@ struct
                      val chi =
                        case gchi of
                            PG.GInt m => ZnStar.conreyChar (grp, m)
-                         | _ => ZnStar.charFromVec (grp, List.map (asInt oper) (asVecList oper gchi))
+                         | _ => ZnStar.charFromVec (grp, List.rev (List.map (asInt oper) (asVecList oper gchi)))
                      val (g0, chi0) = ZnStar.charToPrimitive (grp, chi)
                      val cond = ZnStar.modulus g0
                      val oddBit = if ZnStar.charIsOdd (g0, chi0) then 1 else 0

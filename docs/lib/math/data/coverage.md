@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`MATH_DATA`](sig/MATH_DATA.md) | 11 | 11 | 100% | 7 | 7 |
-| [`MATH_TABLES`](sig/MATH_TABLES.md) | 9 | 9 | 100% | 4 | 4 |
-| **all** | 20 | 20 | 100% | 11 | 11 |
+| [`MATH_DATA`](sig/MATH_DATA.md) | 13 | 13 | 100% | 9 | 9 |
+| [`MATH_TABLES`](sig/MATH_TABLES.md) | 22 | 22 | 100% | 11 | 11 |
+| **all** | 35 | 35 | 100% | 20 | 20 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 20 members, of which 20 (100%) are described by a signature.
+2 structures have a page, with 35 members, of which 35 (100%) are described by a signature.
 
 ---
 

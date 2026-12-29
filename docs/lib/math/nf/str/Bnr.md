@@ -25,29 +25,29 @@ What each means is on [`BNR`](../sig/BNR.md); the types are this structure's own
 | type | [`ray_char`](../sig/BNR.md#type-ray_char) | `IntInf.int list` |
 | type | [`t`](../sig/BNR.md#type-t) | *a type of its own* |
 | val | [`bnf`](../sig/BNR.md#val-bnf) | `t -> Bnf.t` |
-| val | [`charList`](../sig/BNR.md#val-charlist) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} * (Nf.elt * Rational.t) list option -> ray_char list` |
-| val | [`classField`](../sig/BNR.md#val-classfield) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> Nf.elt vector list` |
-| val | [`classNo`](../sig/BNR.md#val-classno) | `Bnf.t * (Ideal.t * bool vector) * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> IntInf.int` |
+| val | [`charList`](../sig/BNR.md#val-charlist) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} * (Nf.elt * Rational.t) list option -> ray_char list` |
+| val | [`classField`](../sig/BNR.md#val-classfield) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> Nf.elt vector list` |
+| val | [`classNo`](../sig/BNR.md#val-classno) | `Bnf.t * (Ideal.t * bool vector) * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> IntInf.int` |
 | val | [`classNoList`](../sig/BNR.md#val-classnolist) | `Bnf.t * (Ideal.t * Ideal.bid) list vector -> ray_char vector` |
-| val | [`compositum`](../sig/BNR.md#val-compositum) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} * t * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> t * {hnfCols : IntInf.int vector vector, index : IntInf.int}` |
-| val | [`conductor`](../sig/BNR.md#val-conductor) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> Ideal.t * bool vector` |
+| val | [`compositum`](../sig/BNR.md#val-compositum) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} * t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> t * {hnfRows : IntInf.int vector vector, index : IntInf.int option}` |
+| val | [`conductor`](../sig/BNR.md#val-conductor) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> Ideal.t * bool vector` |
 | val | [`conductorOfChar`](../sig/BNR.md#val-conductorofchar) | `t * ray_char -> Ideal.t * bool vector` |
-| val | [`disc`](../sig/BNR.md#val-disc) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> {absDisc : IntInf.int, degree : IntInf.int, r1 : int}` |
+| val | [`disc`](../sig/BNR.md#val-disc) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> {absDisc : IntInf.int, degree : IntInf.int, r1 : int}` |
 | val | [`discList`](../sig/BNR.md#val-disclist) | `Bnf.t * int * bool vector option -> {absDisc : IntInf.int, degree : IntInf.int, modulus : Ideal.t * bool vector} list` |
 | val | [`galoisApply`](../sig/BNR.md#val-galoisapply) | `t * RatPoly.t * Ideal.t -> ray_char` |
 | val | [`galoisMatrix`](../sig/BNR.md#val-galoismatrix) | `t * RatPoly.t -> IntMat.t` |
-| val | [`group`](../sig/BNR.md#val-group) | `t -> {cyc : ray_char, order : IntInf.int}` |
+| val | [`group`](../sig/BNR.md#val-group) | `t -> {freeRank : int, invariants : ray_char}` |
 | val | [`grunwaldWang`](../sig/BNR.md#val-grunwaldwang) | `{baseNf : Nf.t, degree : int, localExps : ({antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} * int) list} -> Nf.elt vector` |
 | val | [`init`](../sig/BNR.md#val-init) | `Bnf.t * (Ideal.t * bool vector) * bool -> t` |
-| val | [`isConductor`](../sig/BNR.md#val-isconductor) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> bool` |
-| val | [`isGalois`](../sig/BNR.md#val-isgalois) | `t * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> bool` |
+| val | [`isConductor`](../sig/BNR.md#val-isconductor) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> bool` |
+| val | [`isGalois`](../sig/BNR.md#val-isgalois) | `t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} -> bool` |
 | val | [`isPrincipal`](../sig/BNR.md#val-isprincipal) | `t * Ideal.t -> {coords : ray_char, generator : Nf.elt option}` |
-| val | [`l1`](../sig/BNR.md#val-l1) | `int -> t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> (ray_char * ComplexBall.t) list` |
+| val | [`l1`](../sig/BNR.md#val-l1) | `int -> t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> (ray_char * ComplexBall.t) list` |
 | val | [`map`](../sig/BNR.md#val-map) | `t * t -> IntMat.t` |
 | val | [`modulus`](../sig/BNR.md#val-modulus) | `t -> Ideal.t * bool vector` |
 | val | [`rootNumber`](../sig/BNR.md#val-rootnumber) | `int -> t * ray_char -> ComplexBall.t` |
-| val | [`stark`](../sig/BNR.md#val-stark) | `int -> t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> IntPoly.t list` |
-| val | [`starkUnit`](../sig/BNR.md#val-starkunit) | `int -> t * {hnfCols : IntInf.int vector vector, index : IntInf.int} option -> RealBall.t list` |
+| val | [`stark`](../sig/BNR.md#val-stark) | `int -> t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> IntPoly.t list` |
+| val | [`starkUnit`](../sig/BNR.md#val-starkunit) | `int -> t * {hnfRows : IntInf.int vector vector, index : IntInf.int option} option -> RealBall.t list` |
 
 ---
 

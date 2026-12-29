@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathError.Error`: [`parseDatum`](sig/MATH_DATA.md#val-parsedatum) of MATH_DATA, [`readPackageText`](sig/MATH_DATA.md#val-readpackagetext) of MATH_DATA, [`loadPackageFile`](sig/MATH_DATA.md#val-loadpackagefile) of MATH_DATA, [`loadPackageLines`](sig/MATH_DATA.md#val-loadpackagelines) of MATH_DATA
+- `MathError.Error`: [`parseDatum`](sig/MATH_DATA.md#val-parsedatum) of MATH_DATA, [`parseTsvLines`](sig/MATH_DATA.md#val-parsetsvlines) of MATH_DATA, [`readPackageText`](sig/MATH_DATA.md#val-readpackagetext) of MATH_DATA, [`readPackageBytes`](sig/MATH_DATA.md#val-readpackagebytes) of MATH_DATA, [`loadPackageFile`](sig/MATH_DATA.md#val-loadpackagefile) of MATH_DATA, [`loadPackageLines`](sig/MATH_DATA.md#val-loadpackagelines) of MATH_DATA
 
 ---
 

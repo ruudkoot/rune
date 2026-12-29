@@ -571,7 +571,7 @@ struct
     let
       (* Group structures for N = 1, 8, 15, 24, 360 *)
       val () = List.app
-        (fn (n, expOrder, expCyc) =>
+        (fn (n, expOrder, expInvs) =>
           let
             val g = ZnStar.init n
             val ab = ZnStar.abelianGroup g
@@ -580,18 +580,20 @@ struct
           in
             Expect.eq IntInf.toString ("znstar-mod-" ^ tag, n, fn () => ZnStar.modulus g);
             Expect.eq IntInf.toString ("znstar-ord-" ^ tag, expOrder, fn () => AbelianGroup.order ab);
-            Expect.equal (fn (a, b) => a = b, intListShow) ("znstar-cyc-" ^ tag,
-              expCyc, fn () => AbelianGroup.cyc ab);
-            Expect.eq Int.toString ("znstar-gens-len-" ^ tag, List.length expCyc, fn () => List.length gs);
+            Expect.equal (fn (a, b) => a = b, intListShow) ("znstar-invariants-" ^ tag,
+              expInvs, fn () => AbelianGroup.invariants ab);
+            Expect.eq Int.toString ("znstar-gens-len-" ^ tag, List.length expInvs, fn () => List.length gs);
+            Expect.that ("znstar-gens-orders-" ^ tag,
+              ListPair.all (fn (x, d) => ZnStar.elemOrder (x, n, NONE) = d) (gs, expInvs));
             Expect.that ("znstar-gens-coprime-" ^ tag,
               List.all (fn x => FactorInt.gcd (x, n) = z 1 andalso
                                 IntInf.>= (x, z 0) andalso IntInf.< (x, n)) gs)
           end)
         [(z 1, z 1, []),
          (z 8, z 4, [z 2, z 2]),
-         (z 15, z 8, [z 4, z 2]),
+         (z 15, z 8, [z 2, z 4]),
          (z 24, z 8, [z 2, z 2, z 2]),
-         (z 360, z 96, [z 12, z 2, z 2, z 2])]
+         (z 360, z 96, [z 2, z 2, z 2, z 12])]
 
       val () = expectMathError ("znstar-init-0", MathError.Domain, fn () => ZnStar.init (z 0))
 
@@ -792,7 +794,7 @@ struct
           fn () => ZnStar.conreyFromLog (g24, [z 0, z 1]));
         let
           val g15Gens = ZnStar.gens g15
-          val g15Cyc = AbelianGroup.cyc (ZnStar.abelianGroup g15)
+          val g15Invs = AbelianGroup.invariants (ZnStar.abelianGroup g15)
           val cVec = ZnStar.charFromVec (g15, [z 1, z 1])
           val chi7Exps = ZnStar.charExps (g15, chi7)
         in
@@ -805,9 +807,10 @@ struct
             fn () => ZnStar.charExps (g24, chi7));
           Expect.that ("charFromVec-15-eval-gen0",
             CB.overlaps (ZnStar.charEval prec (g15, cVec, List.nth (g15Gens, 0)),
-              if List.nth (g15Cyc, 0) = z 4 then CB.i else CB.fromInt ~1));
+              if List.nth (g15Invs, 0) = z 4 then CB.i else CB.fromInt ~1));
           Expect.that ("charFromVec-15-eval-gen1",
-            CB.overlaps (ZnStar.charEval prec (g15, cVec, List.nth (g15Gens, 1)), CB.fromInt ~1))
+            CB.overlaps (ZnStar.charEval prec (g15, cVec, List.nth (g15Gens, 1)),
+              if List.nth (g15Invs, 1) = z 4 then CB.i else CB.fromInt ~1))
         end;
 
         (* Decomposition check: chi = chi_3 * chi_5 *)
@@ -878,9 +881,52 @@ struct
           ZnStar.conreyExp (g15, cConj), fn () => ZnStar.conreyExp (g15, cPow3));
         Expect.eq IntInf.toString ("charPow-4-is-1", z 1,
           fn () => ZnStar.conreyExp (g15, ZnStar.charPow (g15, chi7, z 4)));
-        Expect.eq IntInf.toString ("charKer-index=order", z 4, fn () => #index ker7);
+        Expect.that ("charKer-index=order", #index ker7 = SOME (z 4));
         Expect.that ("charKer-gens-eval-to-1",
           List.all (fn x => CB.overlaps (ZnStar.charEval prec (g15, chi7, x), CB.one)) kerGens);
+        let
+          fun subgroupSize (nMod : IntInf.int, gensH : IntInf.int list) : int =
+            let
+              fun bfs ([], seen) = List.length seen
+                | bfs (u :: q, seen) =
+                    let
+                      val (q', seen') =
+                        List.foldl
+                          (fn (gh, (qa, sa)) =>
+                            let val v = IntInf.mod (IntInf.* (u, gh), nMod)
+                            in
+                              if List.exists (fn y => y = v) sa then (qa, sa)
+                              else (v :: qa, v :: sa)
+                            end)
+                          (q, seen) gensH
+                    in
+                      bfs (q', seen')
+                    end
+            in
+              bfs ([z 1], [z 1])
+            end
+          val allSubs15 =
+            AbelianGroup.subgroupList {bound = NONE, exactIndex = false} (ZnStar.abelianGroup g15)
+          val g360 = ZnStar.init (z 360)
+          val chi360 = ZnStar.conreyChar (g360, z 7)
+          val ker360 = ZnStar.charKer (g360, chi360)
+          val kerGens360 = ZnStar.subgroupGenerators (g360, ker360)
+          val ord360 = ZnStar.charOrder (g360, chi360)
+        in
+          Expect.eq Int.toString ("znstar-15-subgroup-count", 8, fn () => List.length allSubs15);
+          Expect.that ("znstar-15-subgroupGenerators-exact-orders",
+            List.all (fn sub =>
+              case #index sub of
+                NONE => false
+              | SOME idx =>
+                  IntInf.* (IntInf.fromInt (subgroupSize (z 15, ZnStar.subgroupGenerators (g15, sub))), idx) = z 8)
+              allSubs15);
+          Expect.that ("znstar-360-charKer-index", #index ker360 = SOME ord360);
+          Expect.eq IntInf.toString ("znstar-360-charKer-size",
+            IntInf.quot (z 96, ord360), fn () => IntInf.fromInt (subgroupSize (z 360, kerGens360)));
+          Expect.that ("znstar-360-charKer-eval-1",
+            List.all (fn x => ZnStar.charEvalRat (g360, chi360, x) = R.zero) kerGens360)
+        end;
         Expect.eq Int.toString ("charGalois-size=phi(4)=2", 2, fn () => List.length galois7);
         expectMathError ("conreyChar-noncoprime", MathError.Domain,
           fn () => ZnStar.conreyChar (g15, z 5));
@@ -1006,7 +1052,7 @@ struct
       val perms3 = MathIter.take (100, MathIter.perms 3)
       val sub42 = MathIter.take (100, MathIter.subsets (4, SOME 2))
       val subAll3 = MathIter.take (100, MathIter.subsets (3, NONE))
-      val ab = AbelianGroup.fromCyc [z 4, z 2]
+      val ab = AbelianGroup.fromInvariants (0, [z 2, z 4])
       val subsStream = MathIter.take (100, MathIter.subgroups {bound = NONE, exactIndex = false} ab)
       val subsList = AbelianGroup.subgroupList {bound = NONE, exactIndex = false} ab
       val bnds0 = Vector.fromList [(z 0, z 1), (z 1, z 2)]

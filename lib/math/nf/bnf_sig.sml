@@ -38,7 +38,7 @@ sig
      Equivalents: PARI/GP `.nf`. *)
   val nf : t -> Nf.t
 
-  (* `classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `cyc`) and generator ideals.
+  (* `classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `invariants`) and generator ideals.
 
      Equivalents: PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`. *)
   val classGroup : t -> {group : AbelianGroup.t, gens : Ideal.t list}

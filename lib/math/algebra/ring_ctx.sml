@@ -1,5 +1,4 @@
-(* First-class immutable runtime algebraic domain dictionaries (`ring_ctx`,
-   `euclidean_ctx`, `field_ctx`, `finite_field_ctx`, `valued_field_ctx`). *)
+(* First-class immutable runtime algebraic domain dictionaries (`RingCtx` v2). *)
 
 structure RingCtx :> RING_CTX =
 struct
@@ -21,6 +20,36 @@ struct
     invOpt : 'a -> 'a option
   }
 
+  type 'a ring_caps = {
+    isField : bool,
+    isIntegralDomain : bool,
+    isUfd : bool,
+    isFinite : bool,
+    orderOpt : IntInf.int option,
+    exactDivOpt : ('a * 'a -> 'a option) option,
+    gcdOpt : ('a * 'a -> 'a) option,
+    factorOpt : ('a -> {unitPart : 'a, factors : ('a * int) list}) option,
+    randomOpt : (Random.gen -> 'a * Random.gen) option
+  }
+
+  type 'a integral_domain_ctx = {
+    ring : 'a ring_ctx,
+    exactDiv : 'a * 'a -> 'a option,
+    unitNormal : 'a -> {unitPart : 'a, canonical : 'a}
+  }
+
+  type 'a ufd_ctx = {
+    domain : 'a integral_domain_ctx,
+    gcd : 'a * 'a -> 'a,
+    lcm : 'a * 'a -> 'a,
+    factor : 'a -> {unitPart : 'a, factors : ('a * int) list}
+  }
+
+  type 'a pid_ctx = {
+    ufd : 'a ufd_ctx,
+    gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}
+  }
+
   type 'a euclidean_ctx = {
     ring : 'a ring_ctx,
     exactDiv : 'a * 'a -> 'a option,
@@ -30,11 +59,26 @@ struct
     gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}
   }
 
+  type ('a, 'i) dedekind_ctx = {
+    domain : 'a integral_domain_ctx,
+    idealFromGens : 'a list -> 'i,
+    idealAdd : 'i * 'i -> 'i,
+    idealMul : 'i * 'i -> 'i,
+    idealFactor : 'i -> ('i * int) list,
+    isPrincipal : 'i -> 'a option
+  }
+
   type 'a field_ctx = {
     ring : 'a ring_ctx,
     inv : 'a -> 'a,
     divF : 'a * 'a -> 'a,
     fromRational : Rational.t -> 'a
+  }
+
+  type 'a ordered_field_ctx = {
+    field : 'a field_ctx,
+    sign : 'a -> int,
+    abs : 'a -> 'a
   }
 
   type 'a finite_field_ctx = {
@@ -50,6 +94,46 @@ struct
     field : 'a field_ctx,
     valuation : 'a -> int option,
     precision : 'a -> int option
+  }
+
+  type 'g group_ctx = {
+    name : string,
+    isAbelian : bool,
+    identity : 'g,
+    isIdentity : 'g -> bool,
+    equal : 'g * 'g -> bool,
+    compare : 'g * 'g -> order,
+    toString : 'g -> string,
+    mul : 'g * 'g -> 'g,
+    inv : 'g -> 'g,
+    pow : 'g * IntInf.int -> 'g,
+    orderOpt : IntInf.int option,
+    randomOpt : (Random.gen -> 'g * Random.gen) option
+  }
+
+  type ('r, 'm) module_ctx = {
+    name : string,
+    ring : 'r ring_ctx,
+    zero : 'm,
+    isZero : 'm -> bool,
+    equal : 'm * 'm -> bool,
+    compare : 'm * 'm -> order,
+    toString : 'm -> string,
+    add : 'm * 'm -> 'm,
+    sub : 'm * 'm -> 'm,
+    neg : 'm -> 'm,
+    scale : 'r * 'm -> 'm,
+    isFree : bool,
+    rankOpt : int option
+  }
+
+  type ('r, 'a) algebra_ctx = {
+    moduleCtx : ('r, 'a) module_ctx,
+    oneOpt : 'a option,
+    mul : 'a * 'a -> 'a,
+    isAssociative : bool,
+    isCommutative : bool,
+    dimOpt : int option
   }
 
   val zeroI : IntInf.int = IntInf.fromInt 0
@@ -107,6 +191,12 @@ struct
     fromRational = MathAlg.RatField.fromRational
   }
 
+  val ratOrderedFieldCtx : Rational.t ordered_field_ctx = {
+    field = ratFieldCtx,
+    sign = MathAlg.RatField.sign,
+    abs = MathAlg.RatField.abs
+  }
+
   val gf2RingCtx : bool ring_ctx = {
     name = "F_2",
     isCommutative = true,
@@ -162,6 +252,66 @@ struct
         binPow (a, n, #one ctx)
     end
 
+  fun defaultCaps (_ : 'a ring_ctx) : 'a ring_caps = {
+    isField = false,
+    isIntegralDomain = false,
+    isUfd = false,
+    isFinite = false,
+    orderOpt = NONE,
+    exactDivOpt = NONE,
+    gcdOpt = NONE,
+    factorOpt = NONE,
+    randomOpt = NONE
+  }
+
+  fun fieldCaps (fctx : 'a field_ctx) : 'a ring_caps =
+    let
+      val r = #ring fctx
+    in
+      {
+        isField = true,
+        isIntegralDomain = true,
+        isUfd = true,
+        isFinite = false,
+        orderOpt = NONE,
+        exactDivOpt = SOME (fn (a, b) => if #isZero r b then NONE else SOME (#divF fctx (a, b))),
+        gcdOpt = SOME (fn (a, b) => if #isZero r a andalso #isZero r b then #zero r else #one r),
+        factorOpt = SOME (fn a =>
+          if #isZero r a then
+            MathError.raiseError (MathError.Domain, "RingCtx.fieldCaps.factor", "cannot factor zero")
+          else
+            {unitPart = a, factors = []}),
+        randomOpt = NONE
+      }
+    end
+
+  fun finiteFieldCaps (ffctx : 'a finite_field_ctx) : 'a ring_caps =
+    let
+      val base = fieldCaps (#field ffctx)
+      val r = #ring (#field ffctx)
+      val q = #order ffctx
+      val g = #primRoot ffctx
+      fun drawElem (rng : Random.gen) : 'a * Random.gen =
+        let
+          val (u, rng') = MathAlgNtInternal.randomBelowInf (q, rng)
+        in
+          if u = zeroI then (#zero r, rng')
+          else (pow r (g, IntInf.- (u, oneI)), rng')
+        end
+    in
+      {
+        isField = #isField base,
+        isIntegralDomain = #isIntegralDomain base,
+        isUfd = #isUfd base,
+        isFinite = true,
+        orderOpt = SOME q,
+        exactDivOpt = #exactDivOpt base,
+        gcdOpt = #gcdOpt base,
+        factorOpt = #factorOpt base,
+        randomOpt = SOME drawElem
+      }
+    end
+
   fun sum (ctx : 'a ring_ctx) (xs : 'a list) : 'a =
     List.foldl (fn (x, acc) => #add ctx (acc, x)) (#zero ctx) xs
 
@@ -183,6 +333,12 @@ struct
         end
     end
 
+  fun euclideanToDomain (ctx : 'a euclidean_ctx) : 'a integral_domain_ctx = {
+    ring = #ring ctx,
+    exactDiv = #exactDiv ctx,
+    unitNormal = #unitNormal ctx
+  }
+
   fun fieldToEuclidean (fctx : 'a field_ctx) : 'a euclidean_ctx =
     let
       val r = #ring fctx
@@ -199,6 +355,34 @@ struct
           if not (#isZero r a) then {g = #one r, u = #inv fctx a, v = #zero r}
           else if not (#isZero r b) then {g = #one r, u = #zero r, v = #inv fctx b}
           else {g = #zero r, u = #zero r, v = #zero r}
+      }
+    end
+
+  fun ringToAlgebra (ctx : 'a ring_ctx) : ('a, 'a) algebra_ctx =
+    let
+      val modCtx : ('a, 'a) module_ctx = {
+        name = #name ctx,
+        ring = ctx,
+        zero = #zero ctx,
+        isZero = #isZero ctx,
+        equal = #equal ctx,
+        compare = #compare ctx,
+        toString = #toString ctx,
+        add = #add ctx,
+        sub = #sub ctx,
+        neg = #neg ctx,
+        scale = #mul ctx,
+        isFree = true,
+        rankOpt = SOME 1
+      }
+    in
+      {
+        moduleCtx = modCtx,
+        oneOpt = SOME (#one ctx),
+        mul = #mul ctx,
+        isAssociative = true,
+        isCommutative = #isCommutative ctx,
+        dimOpt = SOME 1
       }
     end
 

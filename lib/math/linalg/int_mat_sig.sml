@@ -1,19 +1,19 @@
-(* Exact dense integer linear algebra over `Z`: Bareiss/modular determinant,
-   Hermite Normal Form (HNF), Smith Normal Form (SNF), integer kernels,
-   images, linear solving, permanents, characteristic/minimal polynomials,
-   Frobenius normal form, and `matrixqz`.
+(* Exact dense integer linear algebra over `Z` following Rune's global Magma/GAP
+   row-vector convention: row Hermite Normal Form (`T * A = H`), ascending
+   Smith Normal Form (`d_1 | d_2 | ... | d_k`), left integer kernel
+   (`{v in Z^m : v * A = 0}`), row space, Bareiss/modular determinant,
+   permanent, characteristic/minimal polynomials, Kronecker/direct-sum/Pfaffian,
+   and explicit column-oriented helpers for PARI compatibility.
 
    Area: Mathematics
 
-   Equivalents: PARI/GP `Mat`, `matid`, `matsize`, `mattranspose`, `matconcat`,
-   `matdiagonal`, `matisdiagonal`, `matmuldiagonal`, `matmultodiagonal`,
-   `matdet`, `matdetint`, `matkerint`, `mathnf`, `mathnfmod`, `mathnfmodid`,
-   `matsnf`, `snfrank`, `matrank`, `matindexrank`, `matadjoint`, `matpermanent`,
-   `matpascal`, `matcompanion`, `charpoly`, `minpoly`, `matfrobenius`, `trace`,
-   `matrixqz`; FLINT `fmpz_mat.h`; SageMath `MatrixSpace(ZZ)`. *)
+   Equivalents: Magma `HermiteForm`, `SmithForm`, `ElementaryDivisors`,
+   `Kernel`, `NullspaceMatrix`, `Determinant`, `Pfaffian`, `KroneckerProduct`;
+   PARI/GP `Mat`, `matdet`, `mathnf`, `matsnf`, `matkerint`, `matrixqz`;
+   FLINT `fmpz_mat.h`; SageMath `MatrixSpace(ZZ)`. *)
 signature INT_MAT =
 sig
-  (* Immutable exact `m`-by-`n` integer matrix stored row-major. *)
+  (* Immutable exact `m`-by-`n` integer matrix stored row-major (0-based indexing). *)
   eqtype t
 
   (* ---- Construction and inspection ---- *)
@@ -34,12 +34,12 @@ sig
 
   (* `identity n` returns the `n`-by-`n` identity matrix.
 
-     Equivalents: PARI/GP `matid`. *)
+     Equivalents: Magma `IdentityMatrix`; PARI/GP `matid`. *)
   val identity : int -> t
 
   (* `diagonal ds` builds a square diagonal matrix from `ds`.
 
-     Equivalents: PARI/GP `matdiagonal`. *)
+     Equivalents: Magma `DiagonalMatrix`; PARI/GP `matdiagonal`. *)
   val diagonal : IntInf.int vector -> t
 
   (* `pascal (n, qOpt)` returns the `(n+1)`-by-`(n+1)` Pascal triangle matrix (with `q`-binomial entries when `SOME q`).
@@ -49,7 +49,7 @@ sig
 
   (* `companion p` returns the companion matrix of monic integer polynomial `p`.
 
-     Equivalents: PARI/GP `matcompanion`. *)
+     Equivalents: Magma `CompanionMatrix`; PARI/GP `matcompanion`. *)
   val companion : IntPoly.t -> t
 
   (* `rows m` returns the row count of `m`. *)
@@ -74,20 +74,30 @@ sig
 
   (* `isDiagonal m` returns `true` iff `m` is square and all off-diagonal entries are zero.
 
-     Equivalents: PARI/GP `matisdiagonal`. *)
+     Equivalents: Magma `IsDiagonal`; PARI/GP `matisdiagonal`. *)
   val isDiagonal : t -> bool
 
   (* ---- Basic arithmetic and block assembly ---- *)
 
   (* `transpose m` returns `m^T`.
 
-     Equivalents: PARI/GP `mattranspose`. *)
+     Equivalents: Magma `Transpose`; PARI/GP `mattranspose`. *)
   val transpose : t -> t
 
   (* `concatBlocks blocks` assembles a block matrix from a 2D grid of matrices.
 
-     Equivalents: PARI/GP `matconcat`. *)
+     Equivalents: Magma `BlockMatrix`; PARI/GP `matconcat`. *)
   val concatBlocks : t vector vector -> t
+
+  (* `directSum mats` forms the block-diagonal direct sum of `mats`.
+
+     Equivalents: Magma `DiagonalJoin`. *)
+  val directSum : t list -> t
+
+  (* `kronecker (a, b)` computes the Kronecker tensor product `a (x) b`.
+
+     Equivalents: Magma `KroneckerProduct`. *)
+  val kronecker : t * t -> t
 
   (* `add (a, b)` returns `a + b`. *)
   val add : t * t -> t
@@ -119,15 +129,22 @@ sig
 
   (* `trace a` returns the trace of square matrix `a`.
 
-     Equivalents: PARI/GP `trace`. *)
+     Equivalents: Magma `Trace`; PARI/GP `trace`. *)
   val trace : t -> IntInf.int
 
-  (* ---- Exact determinants, adjoint, permanent, rank, and polynomials ---- *)
+  (* ---- Exact determinants, Pfaffian, adjoint, permanent, rank, and polynomials ---- *)
 
   (* `det a` computes exact `det(a)` via fraction-free Bareiss / CRT modular algorithm.
 
-     Equivalents: PARI/GP `matdet`; FLINT `fmpz_mat_det`. *)
+     Equivalents: Magma `Determinant`; PARI/GP `matdet`; FLINT `fmpz_mat_det`. *)
   val det : t -> IntInf.int
+
+  (* `pfaffian a` computes the exact Pfaffian of skew-symmetric square integer matrix `a`.
+
+     Raises: `MathError.Error` with `Domain` if `a` is not skew-symmetric.
+
+     Equivalents: Magma `Pfaffian`. *)
+  val pfaffian : t -> IntInf.int
 
   (* `detInt a` computes a multiple of the lattice determinant of `a` via Gauss-Bareiss.
 
@@ -136,7 +153,7 @@ sig
 
   (* `adjoint a` computes the classical adjugate matrix `adj(a)` with `a * adj(a) = det(a) * I`.
 
-     Equivalents: PARI/GP `matadjoint`. *)
+     Equivalents: Magma `Adjoint`; PARI/GP `matadjoint`. *)
   val adjoint : t -> t
 
   (* `permanent a` computes the matrix permanent via Ryser's Gray-code algorithm.
@@ -146,7 +163,7 @@ sig
 
   (* `rank a` returns the exact rank of `a` over `Q`.
 
-     Equivalents: PARI/GP `matrank`. *)
+     Equivalents: Magma `Rank`; PARI/GP `matrank`. *)
   val rank : t -> int
 
   (* `indexRank a` returns `(rowIndices, colIndices)` of a maximal nonsingular submatrix of `a`.
@@ -156,44 +173,55 @@ sig
 
   (* `charPoly a` computes `det(x * I - a)` in `Z[x]`.
 
-     Equivalents: PARI/GP `charpoly`; FLINT `fmpz_mat_charpoly`. *)
+     Equivalents: Magma `CharacteristicPolynomial`; PARI/GP `charpoly`; FLINT `fmpz_mat_charpoly`. *)
   val charPoly : t -> IntPoly.t
 
   (* `minPoly a` computes the monic minimal polynomial of `a` in `Z[x]`.
 
-     Equivalents: PARI/GP `minpoly`. *)
+     Equivalents: Magma `MinimalPolynomial`; PARI/GP `minpoly`. *)
   val minPoly : t -> IntPoly.t
 
-  (* ---- Hermite Normal Form, Smith Normal Form, integer kernel, and `matrixqz` ---- *)
+  (* ---- Row Hermite Normal Form, Ascending Smith Normal Form, Left Kernel, and Saturation ---- *)
 
-  (* `hnf a` computes the upper-triangular column Hermite Normal Form `H` of `a` (PARI convention: columns generate the lattice).
+  (* `hnf a` computes the canonical upper-triangular row Hermite Normal Form `H` of `a` (`T * a = H`, Magma convention).
 
-     Equivalents: PARI/GP `mathnf`; FLINT `fmpz_mat_hnf`; SymPy `hermite_normal_form`. *)
+     Equivalents: Magma `HermiteForm`; FLINT `fmpz_mat_hnf`. *)
   val hnf : t -> t
 
-  (* `hnfWithTransform a` computes `{h, u}` where `a * u = h`, `u` unimodular, and `h` is in column HNF.
+  (* `hnfWithTransform a` computes `{h, t}` where `t * a = h`, `t` unimodular, and `h` is in row HNF.
 
-     Equivalents: PARI/GP `mathnf(a, 1)`. *)
-  val hnfWithTransform : t -> {h : t, u : t}
+     Equivalents: Magma `HermiteForm`. *)
+  val hnfWithTransform : t -> {h : t, t : t}
 
-  (* `hnfMod (a, detMultiple)` computes column HNF of full-rank `a` using modular HNF modulo `detMultiple`.
-
-     Equivalents: PARI/GP `mathnfmod`. *)
+  (* `hnfMod (a, detMultiple)` computes row HNF of full-rank `a` modulo `detMultiple`. *)
   val hnfMod : t * IntInf.int -> t
 
-  (* `hnfModId (a, d)` computes column HNF of `[a | d * I]` efficiently.
-
-     Equivalents: PARI/GP `mathnfmodid`. *)
+  (* `hnfModId (a, d)` computes row HNF of `[a; d * I]` efficiently. *)
   val hnfModId : t * IntInf.int -> t
 
-  (* `snf a` returns the invariant factors `[d_1, ..., d_n]` (with `d_{i+1} | d_i`, matching PARI's `matsnf`).
+  (* `colHnf a` computes the column Hermite Normal Form `H` (`a * U = H`, explicit helper for PARI compatibility).
 
-     Equivalents: PARI/GP `matsnf`; FLINT `fmpz_mat_snf`. *)
+     Equivalents: PARI/GP `mathnf`. *)
+  val colHnf : t -> t
+
+  (* `colHnfWithTransform a` returns `{h, u}` with `a * u = h`, `u` unimodular, and `h` in column HNF.
+
+     Equivalents: PARI/GP `mathnf(a, 1)`. *)
+  val colHnfWithTransform : t -> {h : t, u : t}
+
+  (* `snf a` returns the canonical ascending Smith diagonal `[d_1, ..., d_k, 0, ...]` with `d_1 | d_2 | ... | d_k` (`d_i > 0`, Magma convention).
+
+     Equivalents: Magma `SmithForm`; FLINT `fmpz_mat_snf`. *)
   val snf : t -> IntInf.int vector
 
-  (* `snfWithTransforms a` returns `{u, v, d}` with unimodular `u, v` satisfying `u * a * v = diag(d)`.
+  (* `elementaryDivisors a` returns the strictly positive ascending invariant factors `[d_1, ..., d_k]` (`d_1 | ... | d_k`).
 
-     Equivalents: PARI/GP `matsnf(a, 1)`. *)
+     Equivalents: Magma `ElementaryDivisors`. *)
+  val elementaryDivisors : t -> IntInf.int list
+
+  (* `snfWithTransforms a` returns `{u, v, d}` with unimodular `u, v` satisfying `u * a * v = diag(d)` and `d` ascending.
+
+     Equivalents: Magma `SmithForm`. *)
   val snfWithTransforms : t -> {u : t, v : t, d : IntInf.int vector}
 
   (* `snfRank (d, rankOpt)` computes the rank/structure summary from SNF diagonal `d`.
@@ -201,15 +229,18 @@ sig
      Equivalents: PARI/GP `snfrank`. *)
   val snfRank : IntInf.int vector * int option -> int
 
-  (* `kerInt a` computes an LLL-reduced Z-basis of the integer right kernel `{x in Z^n : a * x = 0}`.
+  (* `kerInt a` computes an LLL-reduced Z-basis (as rows) of the left integer kernel `{v in Z^m : v * a = 0}`.
 
-     Equivalents: PARI/GP `matkerint`; FLINT `fmpz_mat_nullspace`. *)
+     Equivalents: Magma `NullspaceMatrix`, `KernelMatrix`. *)
   val kerInt : t -> t
 
-  (* `matrixQz (a, p)` modifies integer matrix `a` (`rows >= cols`) so its columns have prime-`p` content saturated.
+  (* `rightKerInt a` computes an LLL-reduced Z-basis (as columns) of the right integer kernel `{x in Z^n : a * x = 0}` (explicit PARI helper).
 
-     Modes: `p = 0` saturates all primes; `p = ~1` gives a Z-basis of intersection with `Z^m`; `p = ~2` gives a Z-basis of `Q^m cap Z^m`.
+     Equivalents: PARI/GP `matkerint`. *)
+  val rightKerInt : t -> t
 
-     Equivalents: PARI/GP `matrixqz`. *)
-  val matrixQz : t * IntInf.int -> t
+  (* `saturate (a, p)` saturates the row lattice of `a` at prime `p` (`p = 0` saturates all primes; `p = ~1`/`~2` match PARI `matrixqz` modes on rows).
+
+     Equivalents: Magma `Saturation`; PARI/GP `matrixqz`. *)
+  val saturate : t * IntInf.int -> t
 end

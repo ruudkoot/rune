@@ -977,7 +977,7 @@ struct
     ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt", "binfmt/obj"], "tests/runner/binfmt-bomb-bound.sml"),
     ("lib-lisp-bomb-bound", "language/lisp", false, ["collections", "binary", "sexpr", "language/lisp"], "tests/runner/lisp-bomb-bound.sml"),
     ("lib-simplex-bomb-bound", "simplex", false, ["collections", "rational", "simplex"], "tests/runner/simplex-bomb-bound.sml"),
-    ("lib-math-bomb-bound", "math", false, ["collections", "rational", "random", "color", "geom2d", "opentype", "image", "png", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "viz", "plot", "math/algebra", "math/data", "math/float", "stats/core", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot"], "tests/runner/math-bomb-bound.sml"),
+    ("lib-math-bomb-bound", "math", false, ["collections", "rational", "random", "color", "geom2d", "opentype", "image", "png", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "viz", "plot", "math/algebra", "math/data", "math/float", "stats/core", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/ncalg", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "sparse/exact"], "tests/runner/math-bomb-bound.sml"),
     ("lib-math-data-bomb-bound", "math/data", false, ["collections", "rational", "io", "compress", "math/algebra", "math/data"], "tests/runner/math-data-bomb-bound.sml"),
     ("lib-protobuf-bomb-bound", "protobuf", false, ["collections", "binary", "io", "protobuf"], "tests/runner/protobuf-bomb-bound.sml"),
     ("lib-tensor-io-bomb-bound", "tensor/io", false, ["collections", "binary", "io", "zip", "json", "rational", "math/float", "pretty", "pretty/repl", "tensor", "tensor/io"], "tests/runner/tensor-io-bomb-bound.sml"),
@@ -2545,18 +2545,19 @@ struct
     | "xproc" => ["collections", "unicode", "regex", "binary", "digest", "encoding", "uri", "json", "xml", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt"]
     | "color" => ["unicode", "collections"]
     | "geom3d" => ["geom2d"]
-    | "math/algebra" => ["rational"]
+    | "math/algebra" => ["rational", "random"]
     | "math/data" => ["io", "compress", "rational", "math/algebra"]
     | "math/nt" => ["rational", "random", "math/algebra", "math/realinf"]
     | "math/poly" => ["rational", "math/algebra", "math/nt", "math/realinf"]
     | "math/padic" => ["rational", "math/algebra", "math/nt", "math/poly"]
     | "math/linalg" => ["rational", "math/algebra", "math/nt", "math/poly", "math/realinf"]
     | "math/nf" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/realinf"]
-    | "math/csa" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/nf"]
+    | "math/ncalg" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg"]
+    | "math/csa" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/ncalg", "math/nf"]
     | "math/curve" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/padic", "math/linalg", "math/realinf", "math/nf"]
     | "math/modform" => ["rational", "math/algebra", "math/nt", "math/poly", "math/padic", "math/linalg", "math/realinf", "math/nf", "math/curve"]
     | "math/lfun" => ["rational", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/realinf", "math/nf", "math/curve", "math/modform"]
-    | "compat/pari" => ["rational", "random", "math/algebra", "math/data", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"]
+    | "compat/pari" => ["rational", "random", "math/algebra", "math/data", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/ncalg", "math/csa", "math/curve", "math/modform", "math/lfun"]
     | "compat/pari/plot" => ["collections", "color", "geom2d", "opentype", "font", "draw", "plot", "svg", "svg/draw", "png", "pdf/draw", "math/algebra", "math/realinf", "compat/pari"]
     | "math/float" => ["collections", "math/algebra"]
     | "stats/core" => ["collections", "random", "math/float"]
@@ -2577,6 +2578,7 @@ struct
     | "calendar/plot" => ["color", "viz", "calendar", "plot"]
     | "graphviz" => ["collections", "random", "color", "geom2d", "geom3d", "tensor", "sparse", "font", "image", "draw", "viz", "graph"]
     | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/algebra", "math/float", "stats/core", "tensor", "calendar", "pretty", "pretty/repl"]
+    | "logic/rewrite" => ["collections", "digest"]
     | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "bdd"]
     | "graph" => ["collections", "random"]
     | "graph/exact" => ["collections", "graph", "simplex", "fd"]
@@ -2633,7 +2635,8 @@ struct
     | "protobuf" => ["binary", "io"]
     | "suffix" => ["collections", "unicode"]
     | "pretty/repl" => ["unicode", "pretty"]
-    | "sparse" => ["binary", "collections", "unicode", "rational", "random", "pretty", "pretty/repl", "io", "tensor"]
+    | "sparse/exact" => ["collections", "random", "rational", "math/algebra"]
+    | "sparse" => ["binary", "collections", "unicode", "rational", "random", "pretty", "pretty/repl", "io", "tensor", "math/algebra", "sparse/exact"]
     | "sparse/io" => ["binary", "collections", "unicode", "io", "compress", "zip", "tensor", "tensor/io", "sparse"]
     | "sparse/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "sparse"]
     | "autograd" => ["collections", "random", "pretty", "pretty/repl", "math/float", "tensor"]
@@ -2771,7 +2774,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "suffix", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "pretty/repl", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math/float", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "calendar/plot", "graphviz", "finance", "logic", "graph", "dot", "dot/graph", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "protobuf", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/data", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "tensor/image", "tensor/audio", "tensor/relation", "tensor/realinf", "sparse", "sparse/io", "sparse/plot", "autograd", "fft", "fft/autograd", "fft/plot", "nn", "nn/onnx", "nn/llm", "nn/whisper", "ml", "ml/io", "ml/relation", "ml/plot", "stats/core", "stats", "stats/relation", "stats/io", "stats/plot", "bdd", "simplex", "fd", "graph/exact", "graph/sparse", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/io", "astro/ephem", "astro/healpix", "astro/plot", "astro/relation", "bio", "bio/io", "bio/plot", "bio/graph", "bio/relation", "chem", "chem/io", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "gis/network/io", "nlp", "nlp/tokenizers", "nlp/morph", "nlp/speech", "nlp/draw", "nlp/relation", "mesh", "mesh/csg", "mesh/geom", "mesh/io", "mesh/draw", "units", "units/tensor", "units/realinf", "units/relation", "units/plot"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "suffix", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "pretty/repl", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math/float", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "calendar/plot", "graphviz", "finance", "logic/rewrite", "logic", "graph", "dot", "dot/graph", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "protobuf", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/data", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/ncalg", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "tensor/image", "tensor/audio", "tensor/relation", "tensor/realinf", "sparse/exact", "sparse", "sparse/io", "sparse/plot", "autograd", "fft", "fft/autograd", "fft/plot", "nn", "nn/onnx", "nn/llm", "nn/whisper", "ml", "ml/io", "ml/relation", "ml/plot", "stats/core", "stats", "stats/relation", "stats/io", "stats/plot", "bdd", "simplex", "fd", "graph/exact", "graph/sparse", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/io", "astro/ephem", "astro/healpix", "astro/plot", "astro/relation", "bio", "bio/io", "bio/plot", "bio/graph", "bio/relation", "chem", "chem/io", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "gis/network/io", "nlp", "nlp/tokenizers", "nlp/morph", "nlp/speech", "nlp/draw", "nlp/relation", "mesh", "mesh/csg", "mesh/geom", "mesh/io", "mesh/draw", "units", "units/tensor", "units/realinf", "units/relation", "units/plot"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2842,8 +2845,8 @@ struct
                 Components.tag ["compiler"] (job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600)),
                 Components.tag ["ffi"] (job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600)),
                 Components.tag ["compiler"] (job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600)),
-                Components.tag ["compat/pari", "math/data", "math/nt", "math/poly", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"] (job ("math/@bomb-bound", ["lib-math-bomb-bound"], [], 300, 600)),
-                Components.tag ["compat/pari", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"] (job ("math/bench", ["lib-check", "passes", "math-bench", "test/unit rational random math/algebra math/float stats/core math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari", "tests/lib/math/bench.sml"], [], 500, 600))]
+                Components.tag ["compat/pari", "math/algebra", "math/data", "math/nt", "math/poly", "math/linalg", "math/nf", "math/ncalg", "math/csa", "math/curve", "math/modform", "math/lfun", "sparse/exact"] (job ("math/@bomb-bound", ["lib-math-bomb-bound"], [], 300, 600)),
+                Components.tag ["compat/pari", "math/algebra", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/ncalg", "math/csa", "math/curve", "math/modform", "math/lfun"] (job ("math/bench", ["lib-check", "passes", "math-bench", "test/unit rational random math/algebra math/float stats/core math/realinf math/nt math/poly math/padic math/linalg math/nf math/ncalg math/csa math/curve math/modform math/lfun compat/pari", "tests/lib/math/bench.sml"], [], 500, 600))]
              @ List.concat (List.map (fn lib => let val t = String.translate (fn #"/" => "-" | c => str c) lib
                                                 in List.map (Components.tag [libComponent lib])
                                                      [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),

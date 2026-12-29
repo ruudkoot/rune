@@ -22,7 +22,7 @@ What each means is on [`QUAD_FIELD`](../sig/QUAD_FIELD.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`class_unit`](../sig/QUAD_FIELD.md#type-class_unit) | `{disc : IntInf.int, gens : Qfb.t list, group : {cyc : IntInf.int list, order : IntInf.int}, regulator : RealBall.t, status : MathError.grh_status}` |
+| type | [`class_unit`](../sig/QUAD_FIELD.md#type-class_unit) | `{disc : IntInf.int, gens : Qfb.t list, group : {freeRank : int, invariants : IntInf.int list}, regulator : RealBall.t, status : MathError.grh_status}` |
 | type | [`quad_elt`](../sig/QUAD_FIELD.md#type-quad_elt) | *a type of its own* |
 | val | [`classUnit`](../sig/QUAD_FIELD.md#val-classunit) | `int -> IntInf.int -> class_unit` |
 | val | [`disc`](../sig/QUAD_FIELD.md#val-disc) | `Rational.t -> IntInf.int` |

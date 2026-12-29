@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 multi-format sparse matrices, N-D sparse tensors,
    SuiteSparse-class direct solvers, Krylov and AMG iterative solvers, spectral
    solvers, matrix functions, and exact sparse algebra (docs/plans/lib/sparse.md). *)
-requires collections random binary rational pretty pretty/repl io tensor end
+requires collections random binary rational pretty pretty/repl io tensor math/algebra sparse/exact end
 exports (signature SPARSE_ERROR, structure SparseError,
          signature SPARSE_LIMITS, structure SparseLimits,
          signature SPARSE_BACKEND, structure SparseBackend,

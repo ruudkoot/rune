@@ -48,6 +48,9 @@ struct
   val threeI : IntInf.int = IntInf.fromInt 3
   val fourI : IntInf.int = IntInf.fromInt 4
 
+  fun lllCols (opts : {delta : Rational.t, removeDeps : bool}) (basisCols : IntMat.t) : IntMat.t =
+    IntMat.transpose (Lattice.lll opts (IntMat.transpose basisCols))
+
   (* ---- Small integer, matrix, and RealBall helpers ---- *)
 
   fun powInf (b : IntInf.int, e : int) : IntInf.int =
@@ -190,7 +193,7 @@ struct
       else if c < m then (fn _ => NONE)
       else
         let
-          val {h, u} = IntMat.hnfWithTransform mMat
+          val {h, u} = IntMat.colHnfWithTransform mMat
           val kRank = c - m
           val hSq = IntMat.tabulate (m, m, fn (i, j) => IntMat.sub (h, i, kRank + j))
           val kCols =
@@ -200,8 +203,8 @@ struct
                 val kerRaw = IntMat.tabulate (c, kRank, fn (i, j) => IntMat.sub (u, i, j))
                 val kerRed =
                   if kRank <= 1 then kerRaw
-                  else IntMat.mul (kerRaw, Lattice.lll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
-                                                        removeDeps = false} kerRaw)
+                  else IntMat.mul (kerRaw, lllCols {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
+                                                    removeDeps = false} kerRaw)
               in
                 Array.tabulate (kRank, fn j => Vector.tabulate (c, fn i => IntMat.sub (kerRed, i, j)))
               end
@@ -981,7 +984,7 @@ struct
           if IntMat.rank mMat < m then NONE
           else
             let
-              val {h, u} = IntMat.hnfWithTransform mMat
+              val {h, u} = IntMat.colHnfWithTransform mMat
               val kRank = c - m
               val hSq = IntMat.tabulate (m, m, fn (i, j) => IntMat.sub (h, i, kRank + j))
               fun prodDiag (i, acc) =
@@ -993,8 +996,8 @@ struct
                 if kRank <= 1 then kerRaw
                 else
                   let
-                    val lllU = Lattice.lll {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
-                                            removeDeps = false} kerRaw
+                    val lllU = lllCols {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100),
+                                        removeDeps = false} kerRaw
                   in
                     IntMat.mul (kerRaw, lllU)
                   end
@@ -1035,25 +1038,30 @@ struct
                     let
                       val {u = snfU, d = snfD, ...} = IntMat.snfWithTransforms hSq
                       val snfUInv = invUnimodular snfU
-                      val cycList =
+                      val keptPairs =
                         let
                           fun collect (i, acc) =
                             if i >= m then List.rev acc
                             else
                               let val di = Vector.sub (snfD, i) in
-                                if IntInf.> (di, oneI) then collect (i + 1, di :: acc)
-                                else List.rev acc
+                                if IntInf.> (di, oneI) then collect (i + 1, (i, di) :: acc)
+                                else collect (i + 1, acc)
                               end
                         in
                           collect (0, [])
                         end
-                      val clGroup = AbelianGroup.fromCyc cycList
+                      val keptIdx = Vector.fromList (List.map #1 keptPairs)
+                      val cycList = List.map #2 keptPairs
+                      val clGroup = AbelianGroup.fromInvariants (0, cycList)
                       val tRank = List.length cycList
+                      val snfUSliced = IntMat.tabulate (tRank, m, fn (rIdx, j) =>
+                        IntMat.sub (snfU, Vector.sub (keptIdx, rIdx), j))
                       val ok = Ideal.fromInt (k, oneI)
                       val fbIdls = Vector.map (fn pr => Ideal.fromPrime (k, pr)) fb
-                      val expCl = case cycList of d0 :: _ => d0 | [] => oneI
-                      val clGens = List.tabulate (tRank, fn colIdx =>
+                      val expCl = if List.null cycList then oneI else List.last cycList
+                      val clGens = List.tabulate (tRank, fn cIdx =>
                         let
+                          val colIdx = Vector.sub (keptIdx, cIdx)
                           fun mulRow (i, acc) =
                             if i >= m then acc
                             else
@@ -1240,7 +1248,7 @@ struct
                         kerBasis = kerRed,
                         clGroup = clGroup,
                         clGens = clGens,
-                        snfU = snfU,
+                        snfU = snfUSliced,
                         reg = regClean,
                         tuOrder = tuOrder,
                         tuGen = tuGen,
@@ -1281,7 +1289,7 @@ struct
           hnfMat = IntMat.zero (0, 0),
           relations = Vector.fromList [],
           kerBasis = IntMat.zero (0, 0),
-          clGroup = AbelianGroup.fromCyc [],
+          clGroup = AbelianGroup.fromInvariants (0, []),
           clGens = [],
           snfU = IntMat.zero (0, 0),
           reg = RealBall.one,
@@ -1712,7 +1720,7 @@ struct
     let
       val k = #nf b
       val n = Nf.degree k
-      val cyc = AbelianGroup.cyc (#clGroup b)
+      val cyc = AbelianGroup.invariants (#clGroup b)
       val (hIdl, _) = Ideal.toMatrix idl
       val () =
         if IntMat.rows hIdl <> n then
@@ -1883,7 +1891,7 @@ struct
               List.foldl add xs ys
             end
           val checkPrimes = mergeSortedUnique (hPrimes, unitPrimes)
-          val cyc = AbelianGroup.cyc (#clGroup b)
+          val cyc = AbelianGroup.invariants (#clGroup b)
           val gens = #clGens b
           val fus = #fu b
           val w = #tuOrder b
@@ -1895,7 +1903,7 @@ struct
               val curW = #tuOrder curB
               val curZeta = #tuGen curB
               val curFus = #fu curB
-              val curCyc = AbelianGroup.cyc (#clGroup curB)
+              val curCyc = AbelianGroup.invariants (#clGroup curB)
               val curGens = #clGens curB
               val pInt = IntInf.toInt p
               val pTor = if IntInf.rem (IntInf.fromInt curW, p) = zeroI then [curZeta] else []
@@ -2303,7 +2311,7 @@ struct
         {nf = k, primes = [], hnfS = IntMat.zero (0, 0), sGens = []}
       else
         let
-          val cyc = AbelianGroup.cyc (#clGroup b)
+          val cyc = AbelianGroup.invariants (#clGroup b)
           val sLen = List.length cyc
           val hnfS =
             if sLen = 0 then IntMat.identity kLen
@@ -2315,10 +2323,10 @@ struct
                   if j < kLen then List.nth (List.nth (coordsList, j), i)
                   else if j - kLen = i then List.nth (cyc, i)
                   else zeroI)
-                val ker = IntMat.kerInt mat
+                val ker = IntMat.rightKerInt mat
                 val proj = IntMat.tabulate (kLen, IntMat.cols ker, fn (i, j) => IntMat.sub (ker, i, j))
               in
-                IntMat.hnf proj
+                IntMat.colHnf proj
               end
           val prIdls = Vector.fromList (List.map (fn pr => Ideal.fromPrime (k, pr)) primes)
           val sGens = List.tabulate (kLen, fn colIdx =>
@@ -2415,7 +2423,7 @@ struct
       if r1 = 0 then {group = clGrp, gens = clGens}
       else
         let
-          val cyc = AbelianGroup.cyc clGrp
+          val cyc = AbelianGroup.invariants clGrp
           val s = List.length cyc
           val fus = #fu b
           val allUnits = #tuGen b :: fus
@@ -2448,18 +2456,20 @@ struct
               end)
           val {u = snfU, d = snfD, ...} = IntMat.snfWithTransforms relMat
           val snfUInv = invUnimodular snfU
-          val cycPlus =
+          val keptPairs =
             let
               fun collect (i, acc) =
                 if i >= Vector.length snfD then List.rev acc
                 else
                   let val di = Vector.sub (snfD, i) in
-                    if IntInf.> (di, oneI) then collect (i + 1, di :: acc)
-                    else List.rev acc
+                    if IntInf.> (di, oneI) then collect (i + 1, (i, di) :: acc)
+                    else collect (i + 1, acc)
                   end
             in
               collect (0, [])
             end
+          val keptIdx = Vector.fromList (List.map #1 keptPairs)
+          val cycPlus = List.map #2 keptPairs
           val ok = Ideal.fromInt (k, oneI)
           val archIdls = Vector.tabulate (r1, fn j =>
             let
@@ -2531,9 +2541,10 @@ struct
                 end
             end
           val clGensVec = Vector.fromList clGens
-          val expPlus = case cycPlus of d0 :: _ => d0 | [] => oneI
-          val gensPlus = List.tabulate (List.length cycPlus, fn colIdx =>
+          val expPlus = if List.null cycPlus then oneI else List.last cycPlus
+          val gensPlus = List.tabulate (List.length cycPlus, fn cIdx =>
             let
+              val colIdx = Vector.sub (keptIdx, cIdx)
               fun mulRows (i, acc) =
                 if i >= s + r1 then acc
                 else
@@ -2552,7 +2563,7 @@ struct
               narrowRed (mulRows (0, ok))
             end)
         in
-          {group = AbelianGroup.fromCyc cycPlus, gens = gensPlus}
+          {group = AbelianGroup.fromInvariants (0, cycPlus), gens = gensPlus}
         end
     end
 
@@ -2651,7 +2662,7 @@ struct
                 | NONE =>
                     (* Reduce target modulo upper-triangular column HNF of normMatNoSign *)
                     let
-                      val h = IntMat.hnf normMatNoSign
+                      val h = IntMat.colHnf normMatNoSign
                       val rH = IntMat.rows h
                       val cH = IntMat.cols h
                       val remArr = Array.tabulate (nP, fn r => Vector.sub (targetNoSign, r))
@@ -3044,7 +3055,7 @@ struct
       val k = #nf b
       val n = Nf.degree k
     in
-      if n = 1 then AbelianGroup.fromCyc []
+      if n = 1 then AbelianGroup.fromInvariants (0, [])
       else
         let
           val prsL = Ideal.primeDec (k, l, NONE)
@@ -3053,7 +3064,7 @@ struct
           val su = sUnits (b, prsL)
           val sElts = #fu b @ #sGens su
           val {group = clGrp, gens = clGens} = classGroup b
-          val cyc = AbelianGroup.cyc clGrp
+          val cyc = AbelianGroup.invariants clGrp
           fun lcmInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
             if a = zeroI orelse b = zeroI then zeroI
             else IntInf.* (IntInf.quot (a, FactorInt.gcd (a, b)), b)
@@ -3115,7 +3126,7 @@ struct
             end) prsL
           val totalDim = gCount + tCount
         in
-          if totalDim <= 1 then AbelianGroup.fromCyc []
+          if totalDim <= 1 then AbelianGroup.fromInvariants (0, [])
           else
             let
               val maxKF = Vector.foldl (fn (ft, acc) =>
@@ -3232,7 +3243,7 @@ struct
                       end)) allRelCols
                   val relInD0 =
                     if List.null projCols then IntMat.scale (mPow, IntMat.identity d0Dim)
-                    else IntMat.hnfModId (IntMat.fromCols (Vector.fromList projCols), mPow)
+                    else IntMat.hnfModId (IntMat.fromRows (Vector.fromList projCols), mPow)
                   val snfD = IntMat.snf relInD0
                   val thresh = powInf (l, mPrec - 2)
                   val cycOut =
@@ -3251,7 +3262,7 @@ struct
                   val hasTruncated = Vector.exists (fn di => IntInf.>= (di, thresh)) snfD
                 in
                   if hasTruncated andalso mPrec < 36 then tryPrec (mPrec + 12)
-                  else AbelianGroup.fromCyc cycOut
+                  else AbelianGroup.fromInvariants (0, cycOut)
                 end
             in
               tryPrec 14

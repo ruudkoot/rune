@@ -1,5 +1,5 @@
 - = - marked: :reload! comes back here
-- loaded lib/rational, lib/random, lib/math/algebra, lib/binary, lib/io, lib/collections, lib/digest, lib/checksum, lib/compress, lib/math/data, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly, lib/math/padic, lib/math/linalg, lib/math/nf, lib/math/csa, lib/math/curve, lib/math/modform, lib/math/lfun, lib/compat/pari
+- loaded lib/rational, lib/random, lib/math/algebra, lib/binary, lib/io, lib/collections, lib/digest, lib/checksum, lib/compress, lib/math/data, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly, lib/math/padic, lib/math/linalg, lib/math/nf, lib/math/ncalg, lib/math/csa, lib/math/curve, lib/math/modform, lib/math/lfun, lib/compat/pari
 - already loaded compat/pari
 - val it = 42 : PariGen.gen
 - val it = 3/7 : PariGen.gen

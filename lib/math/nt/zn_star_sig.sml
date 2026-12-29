@@ -14,7 +14,7 @@ signature ZN_STAR =
 sig
   (* ---- Types ---- *)
 
-  (* Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, cyc, gens}`). *)
+  (* Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, invariants, gens}`). *)
   type group
 
   (* Dirichlet character modulo `N` in canonical `group` coordinates. *)
@@ -35,7 +35,7 @@ sig
   (* `abelianGroup g` returns the abstract finite abelian group invariants of `g`. *)
   val abelianGroup : group -> AbelianGroup.t
 
-  (* `gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`. *)
+  (* `gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`, aligned with ascending `AbelianGroup.invariants (abelianGroup g)`. *)
   val gens : group -> IntInf.int list
 
   (* `primRoot n` returns the smallest primitive root modulo `n`, or `NONE` if `(Z/nZ)^*` is not cyclic.

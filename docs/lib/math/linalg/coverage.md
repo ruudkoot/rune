@@ -6,14 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`INT_MAT`](sig/INT_MAT.md) | 44 | 44 | 100% | 43 | 43 |
-| [`LATTICE`](sig/LATTICE.md) | 19 | 19 | 100% | 15 | 15 |
+| [`INT_MAT`](sig/INT_MAT.md) | 51 | 51 | 100% | 50 | 50 |
+| [`LATTICE`](sig/LATTICE.md) | 24 | 24 | 100% | 20 | 20 |
 | [`MATH_LINALG_REPL`](sig/MATH_LINALG_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`MATRIX`](sig/MATRIX.md) | 12 | 12 | 100% | 10 | 10 |
-| [`MAT_CTX`](sig/MAT_CTX.md) | 24 | 24 | 100% | 23 | 23 |
+| [`MAT_CTX`](sig/MAT_CTX.md) | 35 | 35 | 100% | 34 | 34 |
 | [`QUAD_FORM`](sig/QUAD_FORM.md) | 9 | 9 | 100% | 8 | 8 |
-| [`RAT_MAT`](sig/RAT_MAT.md) | 29 | 29 | 100% | 28 | 28 |
-| **all** | 145 | 145 | 100% | 132 | 132 |
+| [`RAT_MAT`](sig/RAT_MAT.md) | 38 | 38 | 100% | 37 | 37 |
+| **all** | 177 | 177 | 100% | 164 | 164 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 133 members, of which 133 (100%) are described by a signature.
+6 structures have a page, with 165 members, of which 165 (100%) are described by a signature.
 
 ---
 

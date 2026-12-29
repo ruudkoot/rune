@@ -575,7 +575,7 @@ struct
       if k = 0 orelse s = 0 then
         RatMat.fromRows (Vector.tabulate (k, fn _ => Vector.tabulate (s, fn _ => r0)))
       else
-        case RatMat.inverseImage (b, w) of
+        case Option.map RatMat.transpose (RatMat.inverseImage (RatMat.transpose b, RatMat.transpose w)) of
           SOME x => x
         | NONE => MathError.raiseError (MathError.DimensionMismatch, "ModSym.expressInBasis", "subspace mismatch")
     end
@@ -618,7 +618,7 @@ struct
   (* Complementary subspace of E inside M given operator A that is 0 on E and invertible on S *)
   fun matImageRat (a : RatMat.t) : RatMat.t =
     if RatMat.rows a = 0 orelse RatMat.cols a = 0 then a
-    else RatMat.image a
+    else RatMat.colSpace a
 
   (* ---- P^1(Z/NZ) Coset Table ---- *)
 
@@ -1932,7 +1932,7 @@ struct
               val stMat = starMatrixOnBasis (ct, w, basisM0)
               val sId = RatMat.scale (Rational.fromInt sign, RatMat.identity d0)
             in
-              RatMat.ker (RatMat.subMat (stMat, sId))
+              RatMat.rightKer (RatMat.subMat (stMat, sId))
             end
         val basisFull =
           if RatMat.cols basisSignInM0 = 0 then
@@ -2521,7 +2521,7 @@ struct
                     val tp = heckePrimeOnSpace (m, p1)
                     val eigE = Rational.fromIntInf (IntInf.+ (powInf (IntInf.fromInt p1, k - 1), i1))
                     val aMat = RatMat.subMat (tp, RatMat.scale (eigE, RatMat.identity d))
-                    val eis = RatMat.ker aMat
+                    val eis = RatMat.rightKer aMat
                     val cusp = matImageRat aMat
                   in
                     (eis, cusp)
@@ -2571,7 +2571,7 @@ struct
                         val eigE = Rational.fromIntInf (IntInf.+ (powInf (IntInf.fromInt p1, k - 1), i1))
                         val aMat = RatMat.subMat (tp, RatMat.scale (eigE, RatMat.identity d))
                       in
-                        (RatMat.ker aMat, matImageRat aMat)
+                        (RatMat.rightKer aMat, matImageRat aMat)
                       end
                   end
             in
@@ -2768,8 +2768,8 @@ struct
               let
                 val stB = restrictOp (star (m, NONE), b)
                 val idK = RatMat.identity k0
-                val pPlus = RatMat.ker (RatMat.subMat (stB, idK))
-                val pMinus = RatMat.ker (RatMat.add (stB, idK))
+                val pPlus = RatMat.rightKer (RatMat.subMat (stB, idK))
+                val pMinus = RatMat.rightKer (RatMat.add (stB, idK))
                 val outPlus = if RatMat.cols pPlus > 0 then [RatMat.mul (b, pPlus)] else []
                 val outMinus = if RatMat.cols pMinus > 0 then [RatMat.mul (b, pMinus)] else []
               in
@@ -2809,7 +2809,7 @@ struct
                                 List.foldr (fn ((irred, mult), acc) =>
                                   let
                                     val polyPow = RatPoly.pow (irred, mult)
-                                    val matKer = RatMat.ker (evalPolyMat (polyPow, tv))
+                                    val matKer = RatMat.rightKer (evalPolyMat (polyPow, tv))
                                   in
                                     if RatMat.cols matKer > 0 then RatMat.mul (v, matKer) :: acc
                                     else acc
@@ -2850,10 +2850,10 @@ struct
       if bCols = 0 then IntMat.zero (bRows, 0)
       else
         let
-          val bIndep = RatMat.image b
+          val bIndep = RatMat.colSpace b
           val (bInt, _) = RatMat.clearDenom bIndep
         in
-          IntMat.matrixQz (bInt, i0)
+          IntMat.transpose (IntMat.saturate (IntMat.transpose bInt, i0))
         end
     end
 
@@ -2871,7 +2871,7 @@ struct
               let
                 val tp = hecke (m, p, SOME {level = #level m, weight = #weight m, sign = #sign m, basis = v})
                 val pRat = RatPoly.fromIntPoly poly
-                val ker = RatMat.ker (evalPolyMat (pRat, tp))
+                val ker = RatMat.rightKer (evalPolyMat (pRat, tp))
                 val v' = if RatMat.cols ker = 0 then
                            RatMat.fromRows (Vector.tabulate (d, fn _ => Vector.fromList []))
                          else RatMat.mul (v, ker)
@@ -3219,7 +3219,7 @@ struct
               let
                 val ap = Rational.fromIntInf (Ell.ap (eMin, pInf))
                 val tp = restrictOp (heckePrimeOnSpace (m, pInt), v)
-                val ker = RatMat.ker (RatMat.subMat (tp, RatMat.scale (ap, RatMat.identity (RatMat.cols v))))
+                val ker = RatMat.rightKer (RatMat.subMat (tp, RatMat.scale (ap, RatMat.identity (RatMat.cols v))))
               in
                 refine (pInt + 1, if RatMat.cols ker = 0 then
                   RatMat.fromRows (Vector.tabulate (dim m, fn _ => Vector.fromList []))
@@ -3463,7 +3463,7 @@ struct
           else ()
         end) genEdges
       val bndMat = IntMat.fromRows (Vector.tabulate (numCuspsN, fn r => Array.vector (Array.sub (bndRows, r))))
-      val h1Ker = IntMat.kerInt bndMat (* numG x rankH1 *)
+      val h1Ker = IntMat.rightKerInt bndMat (* numG x rankH1 *)
       val rankH1 = IntMat.cols h1Ker
       (* Evaluate (phiPlus, phiMinus) on each generator *)
       val genPlus = Vector.tabulate (numG, fn gi =>

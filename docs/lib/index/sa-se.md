@@ -132,6 +132,7 @@
 - `satOne` (val): [BDD](../bdd/sig/BDD.md#val-satone) (`bdd`)
 - `satRupToRocq` (val): [PROOF_EXPORT](../logic/sig/PROOF_EXPORT.md#val-satruptorocq) (`logic`)
 - `SAttach` (con): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#con-sattach) (`sqlite`)
+- `saturate` (val): [INT_MAT](../math/linalg/sig/INT_MAT.md#val-saturate) (`math/linalg`)
 - `Saturated` (con): [FOL](../logic/sig/FOL.md#con-saturated) (`logic`)
 - `Saturation` (con): [ICC](../icc/sig/ICC.md#con-saturation) (`icc`)
 - `saturation` (val): [ELL](../math/curve/sig/ELL.md#val-saturation) (`math/curve`)
@@ -181,7 +182,7 @@
 - `scalarLayout` (type): [FOREIGN_MODEL](../ffi/model/sig/FOREIGN_MODEL.md#type-scalarlayout) (`ffi/model`)
 - `Scale` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-scale) (`finance`), [CRS](../gis/sig/CRS.md#con-scale) (`gis`), [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-scale) (`mathml`), [SVG_TRANSFORM](../svg/sig/SVG_TRANSFORM.md#con-scale) (`svg`)
 - `scale` (type): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#type-scale) (`astro`), [UNIT](../units/sig/UNIT.md#type-scale) (`units`)
-- `scale` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-scale) (`autograd`), [COMPLEX](../math/float/sig/COMPLEX.md#val-scale) (`math/float`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-scale) (`math/realinf`), [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-scale) (`math/realinf`), [DRAW](../draw/sig/DRAW.md#val-scale) (`draw`), [DUAL](../autograd/sig/DUAL.md#val-scale) (`autograd`), [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#val-scale) (`fd`), [GEOM2D](../geom2d/sig/GEOM2D.md#val-scale) (`geom2d`), [INT_MAT](../math/linalg/sig/INT_MAT.md#val-scale) (`math/linalg`), [INT_POLY](../math/poly/sig/INT_POLY.md#val-scale) (`math/poly`), [LINEAR_OP](../sparse/sig/LINEAR_OP.md#val-scale) (`sparse`), [MONEY](../finance/sig/MONEY.md#val-scale) (`finance`), [NN_OPTIM](../nn/sig/NN_OPTIM.md#val-scale) (`nn`), [QUANTITY_POLY](../units/sig/QUANTITY_POLY.md#val-scale) (`units`), [QUANTITY_VEC](../units/sig/QUANTITY_VEC.md#val-scale) (`units`), [RAT_MAT](../math/linalg/sig/RAT_MAT.md#val-scale) (`math/linalg`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-scale) (`math/poly`), [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-scale) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-scale) (`sparse`), [STATIC_DIM_QTY](../units/sig/STATIC_DIM_QTY.md#val-scale) (`units`), [STATIC_QTY](../units/sig/STATIC_QTY.md#val-scale) (`units`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-scale) (`svg`), [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-scale) (`autograd`), [UNCERTAIN_QUANTITY](../units/sig/UNCERTAIN_QUANTITY.md#val-scale) (`units`), [UNIT](../units/sig/UNIT.md#val-scale) (`units`), [UNIT_TENSOR](../units-tensor/sig/UNIT_TENSOR.md#val-scale) (`units/tensor`)
+- `scale` (val): [ABELIAN_GROUP](../math/algebra/sig/ABELIAN_GROUP.md#val-scale) (`math/algebra`), [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-scale) (`autograd`), [COMPLEX](../math/float/sig/COMPLEX.md#val-scale) (`math/float`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-scale) (`math/realinf`), [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-scale) (`math/realinf`), [DRAW](../draw/sig/DRAW.md#val-scale) (`draw`), [DUAL](../autograd/sig/DUAL.md#val-scale) (`autograd`), [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#val-scale) (`fd`), [GEOM2D](../geom2d/sig/GEOM2D.md#val-scale) (`geom2d`), [INT_MAT](../math/linalg/sig/INT_MAT.md#val-scale) (`math/linalg`), [INT_POLY](../math/poly/sig/INT_POLY.md#val-scale) (`math/poly`), [LINEAR_OP](../sparse/sig/LINEAR_OP.md#val-scale) (`sparse`), [MONEY](../finance/sig/MONEY.md#val-scale) (`finance`), [NN_OPTIM](../nn/sig/NN_OPTIM.md#val-scale) (`nn`), [QUANTITY_POLY](../units/sig/QUANTITY_POLY.md#val-scale) (`units`), [QUANTITY_VEC](../units/sig/QUANTITY_VEC.md#val-scale) (`units`), [RAT_MAT](../math/linalg/sig/RAT_MAT.md#val-scale) (`math/linalg`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-scale) (`math/poly`), [SPARSE_EXACT_CORE](../sparse-exact/sig/SPARSE_EXACT_CORE.md#val-scale) (`sparse/exact`), [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-scale) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-scale) (`sparse`), [STATIC_DIM_QTY](../units/sig/STATIC_DIM_QTY.md#val-scale) (`units`), [STATIC_QTY](../units/sig/STATIC_QTY.md#val-scale) (`units`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-scale) (`svg`), [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-scale) (`autograd`), [UNCERTAIN_QUANTITY](../units/sig/UNCERTAIN_QUANTITY.md#val-scale) (`units`), [UNIT](../units/sig/UNIT.md#val-scale) (`units`), [UNIT_TENSOR](../units-tensor/sig/UNIT_TENSOR.md#val-scale) (`units/tensor`)
 - `scale14To32` (val): [MIDI2](../midi/sig/MIDI2.md#val-scale14to32) (`midi`)
 - `scale3` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-scale3) (`geom3d`)
 - `scale4` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-scale4) (`geom3d`)
@@ -277,6 +278,7 @@
 - `scheme_handler` (type): [XINCLUDE](../xinclude/sig/XINCLUDE.md#type-scheme_handler) (`xinclude`)
 - `scheme_slot` (type): [OOXML_COLOR](../ooxml/sig/OOXML_COLOR.md#type-scheme_slot) (`ooxml`)
 - `schemeFromLdid` (val): [DBF](../gis-io/sig/DBF.md#val-schemefromldid) (`gis/io`)
+- `SchemeMap` (con): [MATH_MAP](../math/algebra/sig/MATH_MAP.md#con-schememap) (`math/algebra`)
 - `schemeToLdid` (val): [DBF](../gis-io/sig/DBF.md#val-schemetoldid) (`gis/io`)
 - `Schoenfeld` (con): [SURVIVAL](../stats/sig/SURVIVAL.md#con-schoenfeld) (`stats`)
 - `schoenfeldPlot` (val): [STATS_PLOT](../stats-plot/sig/STATS_PLOT.md#val-schoenfeldplot) (`stats/plot`)
@@ -1145,7 +1147,7 @@
 - `setSymbolValue` (val): [CL_SYM](../language/lisp/sig/CL_SYM.md#val-setsymbolvalue) (`language/lisp`)
 - `setSymbolValueInit` (val): [CL_SYM](../language/lisp/sig/CL_SYM.md#val-setsymbolvalueinit) (`language/lisp`)
 - `setSynchronous` (val): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#val-setsynchronous) (`sqlite`)
-- `setSyntax` (val): [SIGNATURE](../logic/sig/SIGNATURE.md#val-setsyntax) (`logic`)
+- `setSyntax` (val): [SIGNATURE](../logic-rewrite/sig/SIGNATURE.md#val-setsyntax) (`logic/rewrite`)
 - `setSyntaxFromChar` (val): [CL_READTABLE](../language/lisp/sig/CL_READTABLE.md#val-setsyntaxfromchar) (`language/lisp`)
 - `setTableCell` (val): [MD_DOC](../markdown/sig/MD_DOC.md#val-settablecell) (`markdown`)
 - `setTableCellText` (val): [ODF_ODT](../odf/sig/ODF_ODT.md#val-settablecelltext) (`odf`), [OOXML_DOCX](../ooxml/sig/OOXML_DOCX.md#val-settablecelltext) (`ooxml`)
@@ -1238,6 +1240,7 @@
 - `SExplain` (con): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#con-sexplain) (`sqlite`)
 - `SEXPR` (sig): [`sexpr`](../sexpr/sig/SEXPR.md)
 - `Sexpr` (str): [`sexpr`](../sexpr/str/Sexpr.md)
+- `seysen` (val): [LATTICE](../math/linalg/sig/LATTICE.md#val-seysen) (`math/linalg`)
 
 ---
 

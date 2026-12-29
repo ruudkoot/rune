@@ -1467,6 +1467,11 @@ struct
           ["lib/language/lisp/library/library.build", "lib/language/scheme/library/scm_library.build"]
 
         val builds = collectAllBuilds ()
+        val reexportPairs = [
+          ("logic", "logic/rewrite")
+        ]
+        fun isAllowedReexport (a, b) =
+          List.exists (fn (x, y) => (x = a andalso y = b) orelse (x = b andalso y = a)) reexportPairs
         val symbolOwners = ref StringMap.empty
         fun checkBuild (path, name, info : build_info) =
           let
@@ -1495,7 +1500,8 @@ struct
                     case StringMap.find (!symbolOwners, key) of
                       NONE => symbolOwners := StringMap.insert (!symbolOwners, key, name)
                     | SOME prev =>
-                        fail ("cross-library export collision on " ^ kind ^ " " ^ sym ^ ": " ^ prev ^ " and " ^ name)
+                        if isAllowedReexport (prev, name) then ()
+                        else fail ("cross-library export collision on " ^ kind ^ " " ^ sym ^ ": " ^ prev ^ " and " ^ name)
                   end) (#exports info)
               end
           end
@@ -1650,7 +1656,8 @@ struct
           ("midi/net", "Networking and protocols"),
           ("rdf/sqlite", "Databases"),
           ("dot/viz", "Graphics"),
-          ("graphio/viz", "Graphics")
+          ("graphio/viz", "Graphics"),
+          ("sparse/exact", "Mathematics")
         ]
         fun isAllowlisted (lib, area) =
           List.exists (fn (aLib, aArea) => aLib = lib andalso aArea = area) allowlist

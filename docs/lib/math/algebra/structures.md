@@ -15,7 +15,9 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`AbelianGroup`](str/AbelianGroup.md) | :> | [`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md) |  |  | [lib/math/algebra/abelian\_group.sml](../../../../lib/math/algebra/abelian_group.sml) |
+| [`AlgClosure`](str/AlgClosure.md) | :> | [`ALG_CLOSURE`](sig/ALG_CLOSURE.md) |  |  | [lib/math/algebra/alg\_closure.sml](../../../../lib/math/algebra/alg_closure.sml) |
 | [`FiniteField`](str/FiniteField.md) | :> | [`FINITE_FIELD_MOD`](sig/FINITE_FIELD_MOD.md) |  |  | [lib/math/algebra/finite\_field.sml](../../../../lib/math/algebra/finite_field.sml) |
+| [`GaloisRing`](str/GaloisRing.md) | :> | [`GALOIS_RING`](sig/GALOIS_RING.md) |  |  | [lib/math/algebra/galois\_ring.sml](../../../../lib/math/algebra/galois_ring.sml) |
 | [`MathAlg`](str/MathAlg.md) | :> | [`MATH_ALG`](sig/MATH_ALG.md) |  |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
 | [`MathAlg.Gf2Field`](str/MathAlg.Gf2Field.md) | : | [`FINITE_FIELD`](sig/FINITE_FIELD.md) | `where type t = bool` |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
 | [`MathAlg.IntRing`](str/MathAlg.IntRing.md) | : | [`EUCLIDEAN_DOMAIN`](sig/EUCLIDEAN_DOMAIN.md) | `where type t = IntInf.int` |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
@@ -24,8 +26,11 @@ the signature names and no others.
 | [`MathBits`](str/MathBits.md) | :> | [`MATH_BITS`](sig/MATH_BITS.md) |  |  | [lib/math/algebra/math\_bits.sml](../../../../lib/math/algebra/math_bits.sml) |
 | [`MathBudget`](str/MathBudget.md) | :> | [`MATH_BUDGET`](sig/MATH_BUDGET.md) |  |  | [lib/math/algebra/math\_budget.sml](../../../../lib/math/algebra/math_budget.sml) |
 | [`MathError`](str/MathError.md) | :> | [`MATH_ERROR`](sig/MATH_ERROR.md) |  |  | [lib/math/algebra/math\_error.sml](../../../../lib/math/algebra/math_error.sml) |
+| [`MathMap`](str/MathMap.md) | :> | [`MATH_MAP`](sig/MATH_MAP.md) |  |  | [lib/math/algebra/math\_map.sml](../../../../lib/math/algebra/math_map.sml) |
+| [`NearField`](str/NearField.md) | :> | [`NEAR_FIELD_MOD`](sig/NEAR_FIELD_MOD.md) |  |  | [lib/math/algebra/near\_field.sml](../../../../lib/math/algebra/near_field.sml) |
 | [`Perm`](str/Perm.md) | :> | [`PERM`](sig/PERM.md) |  |  | [lib/math/algebra/perm.sml](../../../../lib/math/algebra/perm.sml) |
 | [`RingCtx`](str/RingCtx.md) | :> | [`RING_CTX`](sig/RING_CTX.md) |  |  | [lib/math/algebra/ring\_ctx.sml](../../../../lib/math/algebra/ring_ctx.sml) |
+| [`ValRing`](str/ValRing.md) | :> | [`VAL_RING`](sig/VAL_RING.md) |  |  | [lib/math/algebra/val\_ring.sml](../../../../lib/math/algebra/val_ring.sml) |
 | [`Zn`](str/Zn.md) | :> | [`ZN`](sig/ZN.md) |  |  | [lib/math/algebra/zn.sml](../../../../lib/math/algebra/zn.sml) |
 
 ---

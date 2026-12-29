@@ -437,7 +437,7 @@ struct
             val g = ZnStar.init nInf
             val gs = ZnStar.gens g
             val ab = ZnStar.abelianGroup g
-            val cyc = AbelianGroup.cyc ab
+            val cyc = AbelianGroup.invariants ab
             val exps = ListPair.map (fn (gen, ord) =>
               if ArithFn.kronecker (fundD, gen) < 0 then IntInf.div (ord, i2) else i0) (gs, cyc)
           in
@@ -524,7 +524,7 @@ struct
     let
       val g = ZnStar.init (IntInf.fromInt n)
       val gs = ZnStar.gens g
-      val cyc = AbelianGroup.cyc (ZnStar.abelianGroup g)
+      val cyc = AbelianGroup.invariants (ZnStar.abelianGroup g)
       fun enum ([], []) = [[]]
         | enum (ord :: ords, _ :: rest) =
             let
@@ -1124,6 +1124,35 @@ struct
     in
       RatMat.fromRows (Vector.tabulate (rows, fn r =>
         Vector.tabulate (nc, fn c => Vector.sub (Vector.sub (colVec, c), r))))
+    end
+
+  (* Solve A * X = B for rectangular rational matrices via Magma row-convention inverseImage. *)
+  fun ratSolveRectRight (a : RatMat.t, b : RatMat.t) : RatMat.t option =
+    Option.map RatMat.transpose (RatMat.inverseImage (RatMat.transpose a, RatMat.transpose b))
+
+  (* Solve A * X = B for rectangular MatCtx matrices via Magma row-convention inverseImage. *)
+  fun matCtxSolveRectRight (ctx : 'a RingCtx.field_ctx) (a : 'a MatCtx.mat, b : 'a MatCtx.mat) : 'a MatCtx.mat option =
+    let
+      val ma = Vector.length a
+      val na = if ma = 0 then 0 else Vector.length (Vector.sub (a, 0))
+      val mb = Vector.length b
+      val nb = if mb = 0 then 0 else Vector.length (Vector.sub (b, 0))
+    in
+      if ma <> mb then
+        MathError.raiseError (MathError.DimensionMismatch, "ModForm.matCtxSolveRectRight", "row counts differ")
+      else if ma = 0 then
+        SOME (Vector.tabulate (na, fn _ => Vector.tabulate (nb, fn _ => #zero (#ring ctx))))
+      else if nb = 0 then
+        SOME (Vector.tabulate (na, fn _ => Vector.fromList []))
+      else if na = 0 then
+        let
+          val isZ = #isZero (#ring ctx)
+          val allZero = Vector.all (fn row => Vector.all isZ row) b
+        in
+          if allZero then SOME (Vector.fromList []) else NONE
+        end
+      else
+        Option.map MatCtx.transpose (MatCtx.inverseImage ctx (MatCtx.transpose a, MatCtx.transpose b))
     end
 
   (* Incremental row-echelon filter on candidate rows over K_chi *)
@@ -3268,7 +3297,7 @@ struct
                     in Vector.tabulate (phiBig, fn a => RatPoly.coeff (pj, a)) end), phiBig)
                   val eT = RatMat.transpose eMat
                   val eTe = RatMat.mul (eT, eMat)
-                  val eTeInv = Option.valOf (RatMat.inverseImage (eTe, RatMat.identity phiChi))
+                  val eTeInv = Option.valOf (RatMat.solveRightOpt (eTe, RatMat.identity phiChi))
                   val leftInv = RatMat.mul (eTeInv, eT)
                   val hElems = List.filter (fn u => gcdInt (u, ordBig) = 1 andalso (u - 1) mod ordChi = 0)
                                  (List.tabulate (ordBig, fn u => u))
@@ -3657,7 +3686,7 @@ struct
                 SOME ans => ans
               | NONE =>
                   (case ps of
-                    [] => RatMat.ker mat
+                    [] => RatMat.rightKer mat
                   | pNext :: rest =>
                       let
                         val (pivN, _, kerN) = kerModP pNext
@@ -5764,7 +5793,7 @@ struct
               val mat = ratMatFromColVecs (List.map (fn bi =>
                 Vector.map (fn rp => RatPoly.coeff (rp, 0)) (ensureCoefs (bi, b))) bs, b + 1)
             in
-              case RatMat.inverseImage (mat, rhs) of
+              case ratSolveRectRight (mat, rhs) of
                 NONE => NONE
               | SOME sol => SOME (Vector.tabulate (#dimVal s, fn r => RatMat.sub (sol, r, 0)))
             end
@@ -5788,7 +5817,7 @@ struct
                   val rhs = ratMatFromColVecs ([vfFlat], nRows)
                   val mat = ratMatFromColVecs (List.map (fn bi => flattenVec (ensureCoefs (bi, b))) bs, nRows)
                 in
-                  case RatMat.inverseImage (mat, rhs) of
+                  case ratSolveRectRight (mat, rhs) of
                     NONE => NONE
                   | SOME sol => SOME (Vector.tabulate (#dimVal s, fn r => RatMat.sub (sol, r, 0)))
                 end
@@ -5937,7 +5966,7 @@ struct
             val tMat = ratMatFromColVecs (List.map (fn f =>
               Vector.map (fn q => RatPoly.coeff (q, 0)) (ensureCoefs (f, b))) tf, b + 1)
           in
-            case RatMat.inverseImage (bMat, tMat) of
+            case ratSolveRectRight (bMat, tMat) of
               SOME sol => sol
             | NONE =>
                 MathError.raiseError (MathError.Singular, "ModForm.heckeMat",
@@ -7813,9 +7842,9 @@ struct
                 val cuspColVecs = List.map (fn f => ensureCoefs (f, b1)) allCusp
                 val cuspMat = matFromColPolys (cuspColVecs, b1 + 1)
                 val oldMat = matFromColPolys (oldColVecs, b1 + 1)
-                val oldCoordsOpt = MatCtx.inverseImage ctx (cuspMat, oldMat)
-                val oldCoords = case oldCoordsOpt of SOME m => m | NONE => MatCtx.ker ctx (MatCtx.transpose cuspMat)
-                val oldBasis = MatCtx.image ctx oldCoords
+                val oldCoordsOpt = matCtxSolveRectRight ctx (cuspMat, oldMat)
+                val oldCoords = case oldCoordsOpt of SOME m => m | NONE => MatCtx.rightKer ctx (MatCtx.transpose cuspMat)
+                val oldBasis = MatCtx.colSpace ctx oldCoords
                 fun collectGoodPrimes (pCur, acc, limit) =
                   if List.length acc >= limit then List.rev acc
                   else if n mod pCur <> 0 andalso Prime.isPrime (IntInf.fromInt pCur) then
@@ -7832,7 +7861,7 @@ struct
                         val tpCols = List.map (fn f =>
                           let val big = ensureCoefs (f, pInt * b1)
                           in applyHeckeIntegralToVec (n, 1, g, chi, cf, big, pInt, b1) end) allCusp
-                        val m = Option.valOf (MatCtx.inverseImage ctx (cuspMat, matFromColPolys (tpCols, b1 + 1)))
+                        val m = Option.valOf (matCtxSolveRectRight ctx (cuspMat, matFromColPolys (tpCols, b1 + 1)))
                       in
                         Array.update (tpCache, idx, SOME m);
                         m
@@ -7851,7 +7880,7 @@ struct
                           Vector.tabulate (RatMat.cols a + RatMat.cols b, fn c =>
                             if c < RatMat.cols a then RatMat.sub (a, r, c)
                             else RatMat.sub (b, r, c - RatMat.cols a))))
-                      fun interDimR wMat = RatMat.cols (RatMat.ker (concatR (wMat, negOldR)))
+                      fun interDimR wMat = RatMat.cols (RatMat.rightKer (concatR (wMat, negOldR)))
                       fun evalPolyR (poly : RatPoly.t, m : RatMat.t) : RatMat.t =
                         let
                           val sz = RatMat.rows m
@@ -7873,7 +7902,7 @@ struct
                           else if opIdx < Vector.length primesW1 then
                             let
                               val mOp = toRat (getTpCF opIdx)
-                              val mW = Option.valOf (RatMat.inverseImage (wMat, RatMat.mul (mOp, wMat)))
+                              val mW = Option.valOf (ratSolveRectRight (wMat, RatMat.mul (mOp, wMat)))
                               val (_, facs) = PolyFactor.factorRatPoly (RatMat.charPoly mW)
                             in
                               case facs of
@@ -7881,7 +7910,7 @@ struct
                               | _ =>
                                   List.concat (List.map (fn (gi, ei) =>
                                     let
-                                      val kerM = RatMat.ker (evalPolyR (RatPoly.pow (gi, ei), mW))
+                                      val kerM = RatMat.rightKer (evalPolyR (RatPoly.pow (gi, ei), mW))
                                       val wSub = RatMat.mul (wMat, kerM)
                                     in
                                       decomposeR (wSub, opIdx + 1)
@@ -7898,7 +7927,7 @@ struct
                                       let val wt = Rational.fromInt ((c + 1) * (i + 1) + (if i mod 2 = 0 then 1 else ~1))
                                       in RatMat.add (acc, RatMat.scale (wt, toRat (getTpCF i))) end)
                                       (RatMat.scale (Rational.zero, RatMat.identity dAll)) (List.tabulate (nOps, fn i => i))
-                                    val mW = Option.valOf (RatMat.inverseImage (wMat, RatMat.mul (mCombo, wMat)))
+                                    val mW = Option.valOf (ratSolveRectRight (wMat, RatMat.mul (mCombo, wMat)))
                                     val (_, facs) = PolyFactor.factorRatPoly (RatMat.charPoly mW)
                                   in
                                     case facs of
@@ -7906,7 +7935,7 @@ struct
                                     | _ =>
                                         List.concat (List.map (fn (gi, ei) =>
                                           let
-                                            val kerM = RatMat.ker (evalPolyR (RatPoly.pow (gi, ei), mW))
+                                            val kerM = RatMat.rightKer (evalPolyR (RatPoly.pow (gi, ei), mW))
                                           in
                                             decomposeR (RatMat.mul (wMat, kerM), opIdx)
                                           end) facs)
@@ -7933,7 +7962,7 @@ struct
                       val negOld = Vector.map (Vector.map (#neg ring)) oldBasis
                       fun concatCF (a, b) = Vector.tabulate (Vector.length a, fn i => Vector.concat [Vector.sub (a, i), Vector.sub (b, i)])
                       fun ncolsCF m = if Vector.length m = 0 then 0 else Vector.length (Vector.sub (m, 0))
-                      fun interDimCF wMat = ncolsCF (MatCtx.ker ctx (concatCF (wMat, negOld)))
+                      fun interDimCF wMat = ncolsCF (MatCtx.rightKer ctx (concatCF (wMat, negOld)))
                       fun evalPolyNf (poly, m) =
                         let
                           val sz = Vector.length m
@@ -7967,7 +7996,7 @@ struct
                           else if opIdx < Vector.length primesW1 then
                             let
                               val mOp = getTpCF opIdx
-                              val mW = Option.valOf (MatCtx.inverseImage ctx (wMat, polyMatMul (ctx, mOp, wMat)))
+                              val mW = Option.valOf (matCtxSolveRectRight ctx (wMat, polyMatMul (ctx, mOp, wMat)))
                               val mWNf = toNfMat mW
                               val cp = MatCtx.charPoly nfCtx mWNf
                               val (_, facs) = Nf.factorPoly (nf, cp)
@@ -7980,7 +8009,7 @@ struct
                                       fun powP (0, acc) = acc
                                         | powP (e, acc) = powP (e - 1, PolyCtx.mul nfRing (acc, gi))
                                       val geExact = powP (ei, Vector.fromList [#one nfRing])
-                                      val kerNf = MatCtx.ker nfCtx (evalPolyNf (geExact, mWNf))
+                                      val kerNf = MatCtx.rightKer nfCtx (evalPolyNf (geExact, mWNf))
                                       val wSub = polyMatMul (ctx, wMat, fromNfMat kerNf)
                                     in
                                       decomposeCF (wSub, opIdx + 1)
@@ -8259,7 +8288,7 @@ struct
                   let
                     val rhs = matFromColPolys ([ensureCoefs (gForm, bNext)], bNext + 1)
                   in
-                    case MatCtx.inverseImage ctx (mat, rhs) of
+                    case matCtxSolveRectRight ctx (mat, rhs) of
                       NONE => Vector.tabulate (dE, fn _ => RatPoly.zero)
                     | SOME sol => Vector.tabulate (dE, fn r => Vector.sub (Vector.sub (sol, dC + r), 0))
                   end
@@ -8298,7 +8327,7 @@ struct
                   else
                     (List.map (fn f => eisCoordsOf (mul (f, th0))) fullForms, dENext)
                 val eqMat = matFromColPolys (eqCols, nEqRows)
-                val kerMat = MatCtx.ker ctx eqMat
+                val kerMat = MatCtx.rightKer ctx eqMat
                 val dKer = if Vector.length kerMat = 0 then 0 else Vector.length (Vector.sub (kerMat, 0))
                 val fullVec = Vector.fromList fullForms
                 val nFull = Vector.length fullVec
@@ -8446,7 +8475,7 @@ struct
                     Vector.tabulate (r, fn j =>
                       let val v = RatPoly.const (RatMat.sub (mW, i, j))
                       in if i = j then subK (v, revMap) else v end))
-                  val kerK = MatCtx.ker kCtx mWPoly
+                  val kerK = MatCtx.rightKer kCtx mWPoly
                   val uVec = Vector.tabulate (r, fn i => Vector.sub (Vector.sub (kerK, i), 0))
                   val cCoords = Vector.tabulate (d, fn i =>
                     List.foldl (fn (j, acc) =>
@@ -8503,14 +8532,14 @@ struct
               else if r = 1 then
                 let
                   val m0 = getOpMat 0
-                  val mW = Option.valOf (RatMat.inverseImage (wBasis, RatMat.mul (m0, wBasis)))
+                  val mW = Option.valOf (ratSolveRectRight (wBasis, RatMat.mul (m0, wBasis)))
                 in
                   [buildEigenformOnOrbit (wBasis, mW, RatMat.charPoly mW)]
                 end
               else if opIdx < Vector.length candVec then
                 let
                   val mOp = getOpMat opIdx
-                  val mW = Option.valOf (RatMat.inverseImage (wBasis, RatMat.mul (mOp, wBasis)))
+                  val mW = Option.valOf (ratSolveRectRight (wBasis, RatMat.mul (mOp, wBasis)))
                   val cp = RatMat.charPoly mW
                   val (_, facs) = PolyFactor.factorRatPoly cp
                 in
@@ -8521,7 +8550,7 @@ struct
                       List.concat (List.map (fn (gi, ei) =>
                         let
                           val ge = RatPoly.pow (gi, ei)
-                          val kerM = RatMat.ker (evalPolyAtMat (ge, mW))
+                          val kerM = RatMat.rightKer (evalPolyAtMat (ge, mW))
                           val wSub = RatMat.mul (wBasis, kerM)
                         in
                           splitWork (wSub, opIdx + 1)
@@ -8548,7 +8577,7 @@ struct
                           in
                             RatMat.add (acc, RatMat.scale (wt, mi))
                           end) (RatMat.scale (Rational.zero, RatMat.identity d)) (List.tabulate (nOps, fn i => i))
-                        val mW = Option.valOf (RatMat.inverseImage (wBasis, RatMat.mul (mCombo, wBasis)))
+                        val mW = Option.valOf (ratSolveRectRight (wBasis, RatMat.mul (mCombo, wBasis)))
                         val cp = RatMat.charPoly mW
                         val (_, facs) = PolyFactor.factorRatPoly cp
                       in
@@ -8559,7 +8588,7 @@ struct
                             List.concat (List.map (fn (gi, ei) =>
                               let
                                 val ge = RatPoly.pow (gi, ei)
-                                val kerM = RatMat.ker (evalPolyAtMat (ge, mW))
+                                val kerM = RatMat.rightKer (evalPolyAtMat (ge, mW))
                                 val wSub = RatMat.mul (wBasis, kerM)
                               in
                                 splitWork (wSub, opIdx)
@@ -8593,7 +8622,7 @@ struct
               val tf = List.map (fn f => hecke (Space s, f, m)) bs
               val tMat = matFromColPolys (List.map (fn f => ensureCoefs (f, bSturm)) tf, bSturm + 1)
             in
-              Option.valOf (MatCtx.inverseImage ctx (bMat, tMat))
+              Option.valOf (matCtxSolveRectRight ctx (bMat, tMat))
             end
           fun toNfMat m =
             Vector.map (Vector.map (fn rp => Nf.algToBasis (nf, rp))) m
@@ -8664,7 +8693,7 @@ struct
                     Vector.tabulate (r, fn j =>
                       let val v = Vector.sub (Vector.sub (mW, i), j)
                       in if i = j then #sub ring (v, rootCF) else v end))
-                  val kerCF = MatCtx.ker ctx mSub
+                  val kerCF = MatCtx.rightKer ctx mSub
                   val uVec = Vector.tabulate (r, fn i => Vector.sub (Vector.sub (kerCF, i), 0))
                   val cCoords = Vector.tabulate (d, fn i =>
                     List.foldl (fn (j, acc) =>
@@ -8947,7 +8976,7 @@ struct
                     fun powPoly (0, acc) = acc
                       | powPoly (e, acc) = powPoly (e - 1, PolyCtx.mul (#ring nfCtx) (acc, gi))
                     val geExact = powPoly (ei, Vector.fromList [#one (#ring nfCtx)])
-                    val kerNf = MatCtx.ker nfCtx (evalPolyMat (geExact, mWNf))
+                    val kerNf = MatCtx.rightKer nfCtx (evalPolyMat (geExact, mWNf))
                     val kerCF = fromNfMat kerNf
                     val wSub = polyMatMul (ctx, wBasis, kerCF)
                   in
@@ -8972,7 +9001,7 @@ struct
                               #add ring (Vector.sub (Vector.sub (acc, rIdx), cIdx),
                                          RatPoly.scale (wt, Vector.sub (Vector.sub (mi, rIdx), cIdx)))))
                         end) zeroM (List.tabulate (nOps, fn i => i))
-                      val mW = Option.valOf (MatCtx.inverseImage ctx (wBasis, polyMatMul (ctx, mCombo, wBasis)))
+                      val mW = Option.valOf (matCtxSolveRectRight ctx (wBasis, polyMatMul (ctx, mCombo, wBasis)))
                       val mWNf = toNfMat mW
                       val cp = MatCtx.charPoly nfCtx mWNf
                       val (_, facs) = Nf.factorPoly (nf, cp)
@@ -8988,7 +9017,7 @@ struct
               else if r = 1 then
                 let
                   val m0 = getOpMatCF 0
-                  val mW = Option.valOf (MatCtx.inverseImage ctx (wBasis, polyMatMul (ctx, m0, wBasis)))
+                  val mW = Option.valOf (matCtxSolveRectRight ctx (wBasis, polyMatMul (ctx, m0, wBasis)))
                   val cp = MatCtx.charPoly nfCtx (toNfMat mW)
                 in
                   [buildOrbitCF (wBasis, mW, cp)]
@@ -8996,7 +9025,7 @@ struct
               else if opIdx < Vector.length psVec then
                 let
                   val mOp = getOpMatCF opIdx
-                  val mW = Option.valOf (MatCtx.inverseImage ctx (wBasis, polyMatMul (ctx, mOp, wBasis)))
+                  val mW = Option.valOf (matCtxSolveRectRight ctx (wBasis, polyMatMul (ctx, mOp, wBasis)))
                   val mWNf = toNfMat mW
                   val cp = MatCtx.charPoly nfCtx mWNf
                   val (_, facs) = Nf.factorPoly (nf, cp)
@@ -9404,7 +9433,7 @@ struct
         val qInf = IntInf.fromInt q
         val nDivQ = IntInf.fromInt (n div q)
         val gs = ZnStar.gens g
-        val cyc = AbelianGroup.cyc (ZnStar.abelianGroup g)
+        val cyc = AbelianGroup.invariants (ZnStar.abelianGroup g)
         val exps = ListPair.map (fn (gen, ord) =>
           let
             val {u = genInvQ, ...} = FactorInt.gcdExt (gen, qInf)
@@ -9422,7 +9451,7 @@ struct
     let
       val gQ = ZnStar.init (IntInf.fromInt q)
       val gsQ = ZnStar.gens gQ
-      val cycQ = AbelianGroup.cyc (ZnStar.abelianGroup gQ)
+      val cycQ = AbelianGroup.invariants (ZnStar.abelianGroup gQ)
       val qInf = IntInf.fromInt q
       val nDivQ = IntInf.fromInt (n div q)
       val expsQ = ListPair.map (fn (gen, ord) =>
@@ -9880,10 +9909,9 @@ struct
                       end) eigs)
                     val eMatM = ratMatFromColVecs (List.map #1 wMCols, bM + 1)
                     val eImgMatM = ratMatFromColVecs (List.map #2 wMCols, bM + 1)
-                    val cE = Option.valOf (RatMat.inverseImage (fMatM, eMatM))
-                    val cImg = Option.valOf (RatMat.inverseImage (fMatM, eImgMatM))
-                    val wMatM = Option.valOf (RatMat.solveOpt (RatMat.transpose cE, RatMat.transpose cImg))
-                    val wMatMT = RatMat.transpose wMatM
+                    val cE = Option.valOf (ratSolveRectRight (fMatM, eMatM))
+                    val cImg = Option.valOf (ratSolveRectRight (fMatM, eImgMatM))
+                    val wMatMT = Option.valOf (RatMat.solveOpt (cE, cImg))
                   in
                     List.tabulate (List.length formsM, fn colIdx =>
                       linear (formsM, List.tabulate (List.length formsM, fn rIdx => RatMat.sub (wMatMT, rIdx, colIdx))))
@@ -9913,7 +9941,7 @@ struct
                         Vector.map (fn c => RatPoly.coeff (c, 0)) (ensureCoefs (f, bM))) nfM, bM + 1)
                       val iMat = ratMatFromColVecs (List.map (fn f =>
                         Vector.map (fn c => RatPoly.coeff (c, 0)) (ensureCoefs (f, bM))) imgsM, bM + 1)
-                      val wM = Option.valOf (RatMat.inverseImage (mMat, iMat))
+                      val wM = Option.valOf (ratSolveRectRight (mMat, iMat))
                     in
                       (m, wM)
                     end) (uniqM (fullOld, []))
@@ -9947,9 +9975,9 @@ struct
             Vector.map (fn c => RatPoly.coeff (c, 0)) (ensureCoefs (f, bSturm))) fullCols, bSturm + 1)
           val fullImgMat = ratMatFromColVecs (List.map (fn (_, fImg) =>
             Vector.map (fn c => RatPoly.coeff (c, 0)) (ensureCoefs (fImg, bSturm))) fullCols, bSturm + 1)
-          val fullWMat = Option.valOf (RatMat.inverseImage (fullMat, fullImgMat))
-          val sInFull = Option.valOf (RatMat.inverseImage (fullMat, bMat))
-          val wOnS = Option.valOf (RatMat.inverseImage (bMat, RatMat.mul (fullMat, RatMat.mul (fullWMat, sInFull))))
+          val fullWMat = Option.valOf (ratSolveRectRight (fullMat, fullImgMat))
+          val sInFull = Option.valOf (ratSolveRectRight (fullMat, bMat))
+          val wOnS = Option.valOf (ratSolveRectRight (bMat, RatMat.mul (fullMat, RatMat.mul (fullWMat, sInFull))))
         in
           Atkin {space = Space s, targetSpace = Space s, q = q, matQ = SOME wOnS, matPoly = NONE, scaleInv = NONE}
         end
@@ -10157,7 +10185,7 @@ struct
                     Vector.tabulate (bSturm + 1, fn r => RatPoly.coeff (Vector.sub (fCoefs, r), j)))
                   val rhs = ratMatFromColVecs (cols, bSturm + 1)
                 in
-                  case RatMat.inverseImage (bMat, rhs) of
+                  case ratSolveRectRight (bMat, rhs) of
                     SOME cMat =>
                       let
                         val wC = RatMat.mul (wMat, cMat)
@@ -10197,7 +10225,7 @@ struct
                               val rhsF = ratMatFromColVecs ([Vector.map (fn qv => RatPoly.coeff (qv, 0))
                                                               (ensureCoefs (f, bFloor))], bFloor + 1)
                             in
-                              RatMat.solveOpt (bMatF, rhsF)
+                              RatMat.solveRightOpt (bMatF, rhsF)
                             end
                       in
                         case tryFloor () of
@@ -10234,7 +10262,7 @@ struct
                 MathError.raiseError (MathError.Unsupported, "ModForm.atkin",
                   "form coefficient field strictly extends character field")
               else
-                case MatCtx.inverseImage ctx (bMatCF, rhsCF) of
+                case matCtxSolveRectRight ctx (bMatCF, rhsCF) of
                   SOME sol =>
                     let
                       val coeffs = List.tabulate (d, fn r =>
@@ -10333,7 +10361,7 @@ struct
               val vf = ensureCoefs (f, bSturm)
               val rhs = ratMatFromColVecs ([Vector.map (fn c => RatPoly.coeff (c, 0)) vf], bSturm + 1)
             in
-              case RatMat.inverseImage (mat, rhs) of
+              case ratSolveRectRight (mat, rhs) of
                 NONE =>
                   MathError.raiseError (MathError.Domain, "ModForm.toNew",
                     "form is not in the cuspidal space")
@@ -10378,7 +10406,7 @@ struct
                 MathError.raiseError (MathError.Unsupported, "ModForm.toNew",
                   "form coefficient field strictly extends character field")
               else
-                case MatCtx.inverseImage ctx (matCF, rhsCF) of
+                case matCtxSolveRectRight ctx (matCF, rhsCF) of
                   NONE =>
                     MathError.raiseError (MathError.Domain, "ModForm.toNew",
                       "form is not in the cuspidal space")
@@ -10452,7 +10480,7 @@ struct
                       val matM = ratMatFromColVecs (List.map (fn bi =>
                         Vector.map (fn q => RatPoly.coeff (q, 0)) (ensureCoefs (bi, bN))) bsM, bN + 1)
                     in
-                      Option.isSome (RatMat.inverseImage (matM, rhs))
+                      Option.isSome (ratSolveRectRight (matM, rhs))
                     end
                   else if fpCheck = #poly cfCheck orelse IntPoly.degree fpCheck <= 1 then
                     let
@@ -10461,7 +10489,7 @@ struct
                       val vfCF = if IntPoly.degree fpCheck <= 1 then Vector.map (fn qv => RatPoly.const (RatPoly.coeff (qv, 0))) vfCheck else vfCheck
                       val rhsCF = matFromColPolys ([vfCF], bN + 1)
                     in
-                      Option.isSome (MatCtx.inverseImage ctx (matCF, rhsCF))
+                      Option.isSome (matCtxSolveRectRight ctx (matCF, rhsCF))
                     end
                   else
                     let
@@ -10470,7 +10498,7 @@ struct
                       val matU = matFromColPolys (List.map (fn bi => Vector.map embChi (ensureCoefs (bi, bN))) bsM, bN + 1)
                       val rhsU = matFromColPolys ([Vector.map embF vfCheck], bN + 1)
                     in
-                      Option.isSome (MatCtx.inverseImage ctxU (matU, rhsU))
+                      Option.isSome (matCtxSolveRectRight ctxU (matU, rhsU))
                     end
               in
                 if inM then m else tryDiv (i + 1)
@@ -11968,7 +11996,7 @@ struct
           List.tabulate (dimV, fn r => Vector.tabulate (dimV, fn c => RatMat.sub (eq2, r, c))) @
           parRows
         val sysMat = RatMat.fromRows (Vector.fromList allRows)
-        val kerMat = RatMat.ker sysMat
+        val kerMat = RatMat.rightKer sysMat
         val nCols = RatMat.cols kerMat
       in
         List.tabulate (nCols, fn c =>
@@ -13290,7 +13318,7 @@ struct
                       Vector.tabulate (bSturm, fn i => RatPoly.coeff (Vector.sub (targetB, i + 1), j)))
                     val rhsMat = ratMatFromColVecs (rhsCols, bSturm)
                   in
-                    case RatMat.inverseImage (bMat, rhsMat) of
+                    case ratSolveRectRight (bMat, rhsMat) of
                       SOME sol =>
                         if degU = 1 then
                           linear (bs2, List.tabulate (d2, fn r => RatMat.sub (sol, r, 0)))
@@ -13332,7 +13360,7 @@ struct
                     val rhsCol = Vector.tabulate (bSturm, fn i => embUAll (Vector.sub (targetB, i + 1)))
                     val rhsCF = matFromColPolys ([rhsCol], bSturm)
                   in
-                    case MatCtx.inverseImage ctxAll (bMatCF, rhsCF) of
+                    case matCtxSolveRectRight ctxAll (bMatCF, rhsCF) of
                       SOME sol =>
                         let
                           val coords = Vector.tabulate (d2, fn r => Vector.sub (Vector.sub (sol, r), 0))
@@ -13424,7 +13452,7 @@ struct
                   if List.null badRows then bs
                   else
                     let
-                      val ker = RatMat.ker (RatMat.fromRows (Vector.fromList badRows))
+                      val ker = RatMat.rightKer (RatMat.fromRows (Vector.fromList badRows))
                       val nCols = RatMat.cols ker
                     in
                       List.tabulate (nCols, fn c =>
@@ -13540,7 +13568,7 @@ struct
                         end) kPlus
                       val rhs = ratMatFromColVecs (cols, bSturm)
                     in
-                      RatMat.inverseImage (bs2Mat, rhs)
+                      ratSolveRectRight (bs2Mat, rhs)
                     end
                   fun findInvertible (t, accMatOpt, wIdx) =
                     if t > 50 then
@@ -13560,7 +13588,7 @@ struct
                               | SOME prev => RatMat.add (prev, RatMat.scale (Rational.fromInt (wIdx + 1), mT))
                           in
                             if not (Rational.isZero (RatMat.det comb)) then
-                              Option.valOf (RatMat.inverseImage (comb, RatMat.identity r))
+                              Option.valOf (RatMat.solveRightOpt (comb, RatMat.identity r))
                             else findInvertible (t + 1, SOME comb, wIdx + 1)
                           end
                 in
@@ -13609,7 +13637,7 @@ struct
                 val efCs = ensureCoefs (ef, b2Sturm)
                 val rhs = ratMatFromColVecs (List.tabulate (deg, fn j =>
                   Vector.tabulate (b2Sturm + 1, fn i => RatPoly.coeff (Vector.sub (efCs, i), j))), b2Sturm + 1)
-                val v2 = Option.valOf (RatMat.inverseImage (bs2Mat, rhs))
+                val v2 = Option.valOf (ratSolveRectRight (bs2Mat, rhs))
                 val vK = RatMat.mul (bij, v2)
                 fun gen (maxOut : int) : RatPoly.t vector =
                   let
@@ -13770,26 +13798,24 @@ struct
           val gType = galoisType (Space s, f)
           val maxP = Int.max (sturmBoundRaw (n, Rational.one) + 24, 110)
           val orders = weight1ProjectiveOrders (prec, p, f, maxP)
-          (* Check order of ray class element `coords` modulo HNF subgroup `sub` *)
+          (* Check order of ray class element `coords` modulo row-HNF subgroup `sub` *)
           fun elementOrderModSub (rBnr : Bnr.t, sub : AbelianGroup.subgroup, coords : IntInf.int list) : int =
             let
-              val hCols = #hnfCols sub
-              val rLen = Vector.length hCols
+              val hRows = #hnfRows sub
+              val rLen = Vector.length hRows
             in
               if rLen = 0 then 1
               else
                 let
-                  val hMat = RatMat.fromRows (Vector.tabulate (rLen, fn i =>
-                    Vector.tabulate (rLen, fn j => Rational.fromIntInf (Vector.sub (Vector.sub (hCols, j), i)))))
-                  val cVec = RatMat.fromRows (Vector.fromList (List.map (fn x =>
-                    Vector.fromList [Rational.fromIntInf x]) coords))
+                  val hMat = RatMat.fromRows (Vector.map (Vector.map Rational.fromIntInf) hRows)
+                  val cRow = RatMat.fromRows (Vector.fromList [Vector.fromList (List.map Rational.fromIntInf coords)])
                 in
-                  case RatMat.inverseImage (hMat, cVec) of
+                  case RatMat.inverseImage (hMat, cRow) of
                     NONE => 0
                   | SOME sol =>
                       let
-                        val lcmD = List.foldl (fn (i, acc) =>
-                          FactorInt.lcm (acc, Rational.den (RatMat.sub (sol, i, 0)))) i1 (List.tabulate (rLen, fn i => i))
+                        val lcmD = List.foldl (fn (j, acc) =>
+                          FactorInt.lcm (acc, Rational.den (RatMat.sub (sol, 0, j)))) i1 (List.tabulate (rLen, fn j => j))
                       in
                         IntInf.toInt lcmD
                       end
@@ -13810,11 +13836,11 @@ struct
                       val r = Bnr.init (bnfK, (idl, arch), true)
                       val clGrp = Bnr.group r
                     in
-                      if IntInf.mod (#order clGrp, degSub) <> i0 then tryPair rest
+                      if IntInf.mod (AbelianGroup.order clGrp, degSub) <> i0 then tryPair rest
                       else
                         let
                           val subs = AbelianGroup.subgroupList {bound = SOME degSub, exactIndex = true} clGrp
-                          val rLen = List.length (#cyc clGrp)
+                          val rLen = List.length (AbelianGroup.invariants clGrp)
                           fun okSub sub =
                             if not (Bnr.isGalois (r, sub)) then false
                             else if checkCyclic then
@@ -14672,7 +14698,7 @@ struct
                         val (condIdl, _) = Bnr.conductor (r, SOME sub)
                         val isHilbert = IntInf.< (dQuad, i0) andalso
                                         Ideal.norm (nfK, condIdl) = Rational.one andalso
-                                        IntInf.fromInt nDih = #order (Bnr.group r)
+                                        IntInf.fromInt nDih = AbelianGroup.order (Bnr.group r)
                       in
                         if isHilbert then
                           let

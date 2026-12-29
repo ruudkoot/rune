@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[Associative &amp; Central Simple Algebras](README.md)
+[Central Simple Algebras](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

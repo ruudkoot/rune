@@ -1237,7 +1237,7 @@ struct
             if IntMat.det subK = zeroI then
               let val ker = IntMat.kerInt subK in
                 SOME (normalizePrimVec (Vector.tabulate (n, fn i =>
-                  if i < k then IntMat.sub (ker, i, 0) else zeroI)))
+                  if i < k then IntMat.sub (ker, 0, i) else zeroI)))
               end
             else leadSing (k + 1)
           end
@@ -1293,7 +1293,7 @@ struct
         else LocalObstruction negOneI
       else if IntMat.det g = zeroI then
         let val ker = IntMat.kerInt g in
-          Isotropic (normalizePrimVec (Vector.tabulate (n, fn i => IntMat.sub (ker, i, 0))))
+          Isotropic (normalizePrimVec (Vector.tabulate (n, fn i => IntMat.sub (ker, 0, i))))
         end
       else
         let
@@ -1583,7 +1583,8 @@ struct
             if detBin = zeroI then (pMat, a, b, c, d, e)
             else
               let
-                val u2 = Lattice.lllGram {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} binGram
+                val t2 = Lattice.lllGram {delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)} binGram
+                val u2 = IntMat.transpose t2
                 val pFull = IntMat.tabulate (3, 3, fn (i, j) =>
                   if i = 0 andalso j = 0 then oneI
                   else if i >= 1 andalso j >= 1 then IntMat.sub (u2, i - 1, j - 1)

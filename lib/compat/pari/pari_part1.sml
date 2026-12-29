@@ -5292,7 +5292,7 @@ struct
   fun m_cyc (_ : PariGen.ctx) (x : PariGen.gen) : PariGen.gen =
     case x of
         PariGen.GZnStar g =>
-          PariGen.GVec (Vector.fromList (List.map PariGen.GInt (AbelianGroup.cyc (ZnStar.abelianGroup g))))
+          PariGen.GVec (Vector.fromList (List.map PariGen.GInt (List.rev (AbelianGroup.invariants (ZnStar.abelianGroup g)))))
       | _ => argErr ("m_cyc", "object has no .cyc member")
 
   fun m_gen (_ : PariGen.ctx) (x : PariGen.gen) : PariGen.gen =
@@ -5301,7 +5301,7 @@ struct
           let
             val r = Zn.make (ZnStar.modulus g)
           in
-            PariGen.GVec (Vector.fromList (List.map (fn gi => PariGen.GIntMod (r, Zn.ofInt (r, gi))) (ZnStar.gens g)))
+            PariGen.GVec (Vector.fromList (List.map (fn gi => PariGen.GIntMod (r, Zn.ofInt (r, gi))) (List.rev (ZnStar.gens g))))
           end
       | _ => argErr ("m_gen", "object has no .gen member")
 
@@ -5313,7 +5313,7 @@ struct
   fun m_orders (_ : PariGen.ctx) (x : PariGen.gen) : PariGen.gen =
     case x of
         PariGen.GZnStar g =>
-          PariGen.GVec (Vector.fromList (List.map PariGen.GInt (AbelianGroup.cyc (ZnStar.abelianGroup g))))
+          PariGen.GVec (Vector.fromList (List.map PariGen.GInt (List.rev (AbelianGroup.invariants (ZnStar.abelianGroup g)))))
       | _ => argErr ("m_orders", "object has no .orders member")
 
   fun m_group (c : PariGen.ctx) (x : PariGen.gen) : PariGen.gen =
@@ -6505,9 +6505,9 @@ struct
   fun ffgen (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
         [PariGen.GInt p] =>
-          let val f = FiniteField.init (p, 1) in PariGen.GFfElt (f, FiniteField.gen f) end
+          let val f = FiniteField.initSparse (p, 1) in PariGen.GFfElt (f, FiniteField.gen f) end
       | [PariGen.GInt p, gn as PariGen.GInt _] =>
-          let val f = FiniteField.init (p, asSmallInt "ffgen" gn) in PariGen.GFfElt (f, FiniteField.gen f) end
+          let val f = FiniteField.initSparse (p, asSmallInt "ffgen" gn) in PariGen.GFfElt (f, FiniteField.gen f) end
       | [PariGen.GPol (_, cs)] =>
           let
             fun extract (PariGen.GIntMod (r, e)) = (SOME (Zn.modulus r), Zn.lift e)
@@ -6532,7 +6532,7 @@ struct
           | _ => argErr ("ffinit", "expected (p, n) or (p, n, var)")
       val p = asInt "ffinit" gp
       val n = asSmallInt "ffinit" gn
-      val f = FiniteField.init (p, n)
+      val f = FiniteField.initSparse (p, n)
       val r = Zn.make p
     in
       PariGen.GPol (v, Vector.map (fn c0 => PariGen.GIntMod (r, Zn.ofInt (r, c0))) (FiniteField.modulusPoly f))
@@ -6736,7 +6736,7 @@ struct
                         val rhsVec = padCoeffs (FiniteField.toCoeffs (fDst, FiniteField.gen fDst))
                         val rhs = Vector.tabulate (d, fn i => Vector.fromList [Vector.sub (rhsVec, i)])
                       in
-                        case MatCtx.solveOpt fc (mat, rhs) of
+                        case MatCtx.solveRightOpt fc (mat, rhs) of
                             NONE => argErr ("ffinvmap", "morphism is not invertible")
                           | SOME sol =>
                               let
@@ -7091,10 +7091,25 @@ struct
   fun abGrpFromGen (oper : string) (g : PariGen.gen) : AbelianGroup.t =
     case g of
         PariGen.GZnStar zs => ZnStar.abelianGroup zs
-      | _ => AbelianGroup.fromCyc (List.map (asInt oper) (asVecList oper g))
+      | _ => AbelianGroup.fromInvariants (0, List.map (asInt oper) (asVecList oper g))
 
   fun subgroupToGen (sub : AbelianGroup.subgroup) : PariGen.gen =
-    PariGen.GMat (Vector.map (Vector.map PariGen.GInt) (#hnfCols sub))
+    let
+      val rows = #hnfRows sub
+      val m = Vector.length rows
+    in
+      if m = 0 then PariGen.GMat (Vector.fromList [])
+      else
+        let
+          val k = Vector.length (Vector.sub (rows, 0))
+        in
+          if k = 0 then PariGen.GMat (Vector.fromList [])
+          else
+            PariGen.GMat (Vector.tabulate (k, fn r =>
+              Vector.tabulate (m, fn c =>
+                PariGen.GInt (Vector.sub (Vector.sub (rows, m - 1 - c), k - 1 - r)))))
+        end
+    end
 
   fun forsubgroup (_ : PariGen.ctx) (xs : args) (body : PariGen.gen -> unit) : unit =
     let
@@ -7277,12 +7292,12 @@ struct
       | _ => argErr (oper, "expected znstar group or integer modulus")
 
   fun dcharToCol (g : ZnStar.group, chi : ZnStar.dchar) : PariGen.gen =
-    PariGen.GVec (Vector.fromList (List.map PariGen.GInt (ZnStar.charExps (g, chi))))
+    PariGen.GVec (Vector.fromList (List.map PariGen.GInt (List.rev (ZnStar.charExps (g, chi)))))
 
   fun asZnChar (oper : string) (g : ZnStar.group, chiG : PariGen.gen) : ZnStar.dchar =
     case chiG of
         PariGen.GInt m => ZnStar.conreyChar (g, m)
-      | PariGen.GCol v => ZnStar.charFromVec (g, Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v)
+      | PariGen.GCol v => ZnStar.charFromVec (g, List.rev (Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v))
       | PariGen.GVec v =>
           if Vector.length v = 2 then
             case Vector.sub (v, 0) of
@@ -7290,8 +7305,8 @@ struct
                   if ZnStar.modulus g2 <> ZnStar.modulus g then
                     MathError.raiseError (MathError.RingMismatch, "PariPart1." ^ oper, "character modulus mismatch")
                   else asZnChar oper (g2, Vector.sub (v, 1))
-              | _ => ZnStar.charFromVec (g, Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v)
-          else ZnStar.charFromVec (g, Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v)
+              | _ => ZnStar.charFromVec (g, List.rev (Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v))
+          else ZnStar.charFromVec (g, List.rev (Vector.foldr (fn (x, acc) => asInt oper x :: acc) [] v))
       | _ => argErr (oper, "expected character vector or Conrey integer")
 
   fun unpackGroupChar (oper : string) (xs : args) : ZnStar.group * ZnStar.dchar =
@@ -7383,11 +7398,16 @@ struct
       val (gg, gsub) = expect2 "znsubgroupgenerators" xs
       val g = asZnStarGroup "znsubgroupgenerators" gg
       val cols = genToIntMat "znsubgroupgenerators" gsub
+      val nr = IntMat.rows cols
+      val nc = IntMat.cols cols
       val _ =
-        if IntMat.rows cols <> IntMat.cols cols then
+        if nr <> nc then
           MathError.raiseError (MathError.DimensionMismatch, "PariPart1.znsubgroupgenerators", "subgroup HNF matrix must be square")
         else ()
-      val sub : AbelianGroup.subgroup = {index = IntMat.det cols, hnfCols = IntMat.toRows cols}
+      val ascRows = Vector.tabulate (nc, fn i =>
+        Vector.tabulate (nr, fn j => IntMat.sub (cols, nr - 1 - j, nc - 1 - i)))
+      val idx = if nr = 0 then IntInf.fromInt 1 else IntInf.abs (IntMat.det cols)
+      val sub : AbelianGroup.subgroup = {index = SOME idx, hnfRows = ascRows}
       val r = Zn.make (ZnStar.modulus g)
     in
       PariGen.GVec (Vector.fromList (List.map (fn x => PariGen.GIntMod (r, Zn.ofInt (r, x)))
@@ -7408,7 +7428,7 @@ struct
               else ()
             val n = IntInf.abs d
             val g = ZnStar.init n
-            val cycs = AbelianGroup.cyc (ZnStar.abelianGroup g)
+            val cycs = AbelianGroup.invariants (ZnStar.abelianGroup g)
             val gens = ZnStar.gens g
             val exps =
               ListPair.map (fn (genI, cycI) =>
@@ -9617,23 +9637,55 @@ struct
           | _ => argErr ("minpoly", "expected t_MAT")
     end
 
+  fun intMatColRev (m : IntMat.t) : IntMat.t =
+    let
+      val nr = IntMat.rows m
+      val nc = IntMat.cols m
+    in
+      IntMat.tabulate (nr, nc, fn (i, j) => IntMat.sub (m, i, nc - 1 - j))
+    end
+
+  fun intMatRowRev (m : IntMat.t) : IntMat.t =
+    let
+      val nr = IntMat.rows m
+      val nc = IntMat.cols m
+    in
+      IntMat.tabulate (nr, nc, fn (i, j) => IntMat.sub (m, nr - 1 - i, j))
+    end
+
+  fun intMatAntiTranspose (m : IntMat.t) : IntMat.t =
+    let
+      val nr = IntMat.rows m
+      val nc = IntMat.cols m
+    in
+      IntMat.tabulate (nc, nr, fn (i, j) => IntMat.sub (m, nr - 1 - j, nc - 1 - i))
+    end
+
   fun mathnf (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
-        [gm] => intMatToGen (IntMat.hnf (genToIntMat "mathnf" gm))
+        [gm] => intMatToGen (IntMat.colHnf (genToIntMat "mathnf" gm))
       | [gm, gf] =>
           if asSmallInt "mathnf" gf = 1 orelse asSmallInt "mathnf" gf = 4 then
-            let val {h, u} = IntMat.hnfWithTransform (genToIntMat "mathnf" gm)
+            let val {h, u} = IntMat.colHnfWithTransform (genToIntMat "mathnf" gm)
             in PariGen.GVec (Vector.fromList [intMatToGen h, intMatToGen u]) end
-          else intMatToGen (IntMat.hnf (genToIntMat "mathnf" gm))
+          else intMatToGen (IntMat.colHnf (genToIntMat "mathnf" gm))
       | _ => argErr ("mathnf", "expected (x) or (x, flag)")
 
   fun mathnfmod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val (gm, gd) = expect2 "mathnfmod" xs
-    in intMatToGen (IntMat.hnfMod (genToIntMat "mathnfmod" gm, asInt "mathnfmod" gd)) end
+    let
+      val (gm, gd) = expect2 "mathnfmod" xs
+      val im = genToIntMat "mathnfmod" gm
+    in
+      intMatToGen (intMatAntiTranspose (IntMat.hnfMod (intMatColRev (IntMat.transpose im), asInt "mathnfmod" gd)))
+    end
 
   fun mathnfmodid (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val (gm, gd) = expect2 "mathnfmodid" xs
-    in intMatToGen (IntMat.hnfModId (genToIntMat "mathnfmodid" gm, asInt "mathnfmodid" gd)) end
+    let
+      val (gm, gd) = expect2 "mathnfmodid" xs
+      val im = genToIntMat "mathnfmodid" gm
+    in
+      intMatToGen (intMatAntiTranspose (IntMat.hnfModId (intMatColRev (IntMat.transpose im), asInt "mathnfmodid" gd)))
+    end
 
   fun matsnf (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -9653,21 +9705,30 @@ struct
           val nr = IntMat.rows im
           val nc = IntMat.cols im
           val {u, v, d} = IntMat.snfWithTransforms im
+          val uPari = intMatRowRev u
+          val vPari = intMatColRev v
           val lenD = Vector.length d
           val dMat = PariGen.GMat (Vector.tabulate (nr, fn i =>
             Vector.tabulate (nc, fn j =>
-              if i = j andalso i < lenD then PariGen.GInt (Vector.sub (d, i))
-              else PariGen.GInt (IntInf.fromInt 0))))
+              let
+                val ri = nr - 1 - i
+                val cj = nc - 1 - j
+              in
+                if ri = cj andalso ri < lenD then PariGen.GInt (Vector.sub (d, ri))
+                else PariGen.GInt (IntInf.fromInt 0)
+              end)))
         in
-          PariGen.GVec (Vector.fromList [intMatToGen u, intMatToGen v, dMat])
+          PariGen.GVec (Vector.fromList [intMatToGen uPari, intMatToGen vPari, dMat])
         end
       else
         let
-          val d = IntMat.snf im
+          val dAsc = IntMat.snf im
+          val k = Vector.length dAsc
+          val dDesc = Vector.tabulate (k, fn i => Vector.sub (dAsc, k - 1 - i))
           val out =
             if dropOnes then
-              Vector.fromList (List.filter (fn x => x <> IntInf.fromInt 1) (Vector.foldr op :: [] d))
-            else d
+              Vector.fromList (List.filter (fn x => x <> IntInf.fromInt 1) (Vector.foldr op :: [] dDesc))
+            else dDesc
         in
           PariGen.GVec (Vector.map PariGen.GInt out)
         end
@@ -9680,9 +9741,11 @@ struct
             [a] => (a, NONE)
           | [a, gr] => (a, SOME (asSmallInt "snfrank" gr))
           | _ => argErr ("snfrank", "expected (d) or (d, r)")
-      val d = Vector.map (asInt "snfrank") (asVec "snfrank" gd)
+      val dPari = Vector.map (asInt "snfrank") (asVec "snfrank" gd)
+      val len = Vector.length dPari
+      val dAsc = Vector.tabulate (len, fn i => Vector.sub (dPari, len - 1 - i))
     in
-      PariGen.GInt (IntInf.fromInt (IntMat.snfRank (d, rOpt)))
+      PariGen.GInt (IntInf.fromInt (IntMat.snfRank (dAsc, rOpt)))
     end
 
   fun matker (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9693,24 +9756,24 @@ struct
           | [a, gf] => (a, asSmallInt "matker" gf)
           | _ => argErr ("matker", "expected (x) or (x, flag)")
     in
-      if flag = 1 andalso isIntMatGen gm then intMatToGen (IntMat.kerInt (genToIntMat "matker" gm))
-      else if isRatMatGen gm then ratMatToGen (RatMat.ker (genToRatMat "matker" gm))
+      if flag = 1 andalso isIntMatGen gm then intMatToGen (IntMat.rightKerInt (genToIntMat "matker" gm))
+      else if isRatMatGen gm then ratMatToGen (RatMat.rightKer (genToRatMat "matker" gm))
       else
         case gm of
-            PariGen.GMat m => PariGen.GMat (MatCtx.ker (genFieldCtx c) m)
+            PariGen.GMat m => PariGen.GMat (MatCtx.rightKer (genFieldCtx c) m)
           | _ => argErr ("matker", "expected t_MAT")
     end
 
   fun matkerint (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    intMatToGen (IntMat.kerInt (genToIntMat "matkerint" (expect1 "matkerint" xs)))
+    intMatToGen (IntMat.rightKerInt (genToIntMat "matkerint" (expect1 "matkerint" xs)))
 
   fun matimage (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let val gm = expect1 "matimage" xs
     in
-      if isRatMatGen gm then ratMatToGen (RatMat.image (genToRatMat "matimage" gm))
+      if isRatMatGen gm then ratMatToGen (RatMat.colSpace (genToRatMat "matimage" gm))
       else
         case gm of
-            PariGen.GMat m => PariGen.GMat (MatCtx.image (genFieldCtx c) m)
+            PariGen.GMat m => PariGen.GMat (MatCtx.colSpace (genFieldCtx c) m)
           | _ => argErr ("matimage", "expected t_MAT")
     end
 
@@ -9725,20 +9788,46 @@ struct
     let val (ga, gb) = expect2 "matintersect" xs
     in
       if isRatMatGen ga andalso isRatMatGen gb then
-        ratMatToGen (RatMat.intersect (genToRatMat "matintersect" ga, genToRatMat "matintersect" gb))
+        ratMatToGen (RatMat.transpose
+          (RatMat.intersect (RatMat.transpose (genToRatMat "matintersect" ga),
+                             RatMat.transpose (genToRatMat "matintersect" gb))))
       else
         case (ga, gb) of
-            (PariGen.GMat ma, PariGen.GMat mb) => PariGen.GMat (MatCtx.intersect (genFieldCtx c) (ma, mb))
+            (PariGen.GMat ma, PariGen.GMat mb) =>
+              let
+                val (ra, ca) = matDims ("matintersect", ma)
+                val (rb, cb) = matDims ("matintersect", mb)
+              in
+                if ra <> rb then
+                  MathError.raiseError (MathError.DimensionMismatch, "PariPart1.matintersect", "row counts differ")
+                else if ra = 0 orelse ca = 0 orelse cb = 0 then
+                  PariGen.GMat (Vector.fromList [])
+                else
+                  PariGen.GMat (MatCtx.transpose
+                    (MatCtx.intersect (genFieldCtx c) (MatCtx.transpose ma, MatCtx.transpose mb)))
+              end
           | _ => argErr ("matintersect", "expected two t_MAT")
     end
 
   fun matsupplement (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let val gm = expect1 "matsupplement" xs
     in
-      if isRatMatGen gm then ratMatToGen (RatMat.supplement (genToRatMat "matsupplement" gm))
+      if isRatMatGen gm then
+        ratMatToGen (RatMat.transpose (RatMat.supplement (RatMat.transpose (genToRatMat "matsupplement" gm))))
       else
         case gm of
-            PariGen.GMat m => PariGen.GMat (MatCtx.supplement (genFieldCtx c) m)
+            PariGen.GMat m =>
+              let
+                val (nr, nc) = matDims ("matsupplement", m)
+              in
+                if nr = 0 then PariGen.GMat (Vector.fromList [])
+                else if nc = 0 then
+                  PariGen.GMat (Vector.tabulate (nr, fn i =>
+                    Vector.tabulate (nr, fn j =>
+                      PariGen.GInt (IntInf.fromInt (if i = j then 1 else 0)))))
+                else
+                  PariGen.GMat (MatCtx.transpose (MatCtx.supplement (genFieldCtx c) (MatCtx.transpose m)))
+              end
           | _ => argErr ("matsupplement", "expected t_MAT")
     end
 
@@ -9752,7 +9841,7 @@ struct
           | _ => gb
     in
       if isRatMatGen ga andalso isRatMatGen rhsMat then
-        case RatMat.solveOpt (genToRatMat "matsolve" ga, genToRatMat "matsolve" rhsMat) of
+        case RatMat.solveRightOpt (genToRatMat "matsolve" ga, genToRatMat "matsolve" rhsMat) of
             SOME sol =>
               if rhsIsCol then
                 PariGen.GCol (Vector.map (fn row => ratToGen (Vector.sub (row, 0))) (RatMat.toRows sol))
@@ -9761,7 +9850,7 @@ struct
       else
         case (ga, rhsMat) of
             (PariGen.GMat ma, PariGen.GMat mb) =>
-              (case MatCtx.solveOpt (genFieldCtx c) (ma, mb) of
+              (case MatCtx.solveRightOpt (genFieldCtx c) (ma, mb) of
                    SOME sol =>
                      if rhsIsCol then PariGen.GCol (Vector.map (fn row => Vector.sub (row, 0)) sol)
                      else PariGen.GMat sol
@@ -9780,20 +9869,45 @@ struct
           | _ => gb
     in
       if isRatMatGen ga andalso isRatMatGen rhsMat then
-        case RatMat.inverseImage (genToRatMat "matinverseimage" ga, genToRatMat "matinverseimage" rhsMat) of
-            SOME sol =>
-              if rhsIsCol then
-                PariGen.GCol (Vector.map (fn row => ratToGen (Vector.sub (row, 0))) (RatMat.toRows sol))
-              else ratMatToGen sol
-          | NONE => emptyResult
+        let
+          val ra = genToRatMat "matinverseimage" ga
+          val rb = genToRatMat "matinverseimage" rhsMat
+        in
+          case Option.map RatMat.transpose (RatMat.inverseImage (RatMat.transpose ra, RatMat.transpose rb)) of
+              SOME sol =>
+                if rhsIsCol then
+                  PariGen.GCol (Vector.map (fn row => ratToGen (Vector.sub (row, 0))) (RatMat.toRows sol))
+                else ratMatToGen sol
+            | NONE => emptyResult
+        end
       else
         case (ga, rhsMat) of
             (PariGen.GMat ma, PariGen.GMat mb) =>
-              (case MatCtx.inverseImage (genFieldCtx c) (ma, mb) of
-                   SOME sol =>
-                     if rhsIsCol then PariGen.GCol (Vector.map (fn row => Vector.sub (row, 0)) sol)
-                     else PariGen.GMat sol
-                 | NONE => emptyResult)
+              let
+                val (ra, ca) = matDims ("matinverseimage", ma)
+                val (rb, cb) = matDims ("matinverseimage", mb)
+                val solOpt =
+                  if ra <> rb then
+                    MathError.raiseError (MathError.DimensionMismatch, "PariPart1.matinverseimage", "row counts differ")
+                  else if cb = 0 then SOME (Vector.fromList [])
+                  else if ra = 0 then
+                    SOME (Vector.tabulate (ca, fn _ => Vector.tabulate (cb, fn _ => PariGen.GInt (IntInf.fromInt 0))))
+                  else if ca = 0 then
+                    let
+                      val allZero = Vector.all (Vector.all isZeroGen) mb
+                    in
+                      if allZero then SOME (Vector.fromList []) else NONE
+                    end
+                  else
+                    Option.map MatCtx.transpose
+                      (MatCtx.inverseImage (genFieldCtx c) (MatCtx.transpose ma, MatCtx.transpose mb))
+              in
+                case solOpt of
+                    SOME sol =>
+                      if rhsIsCol then PariGen.GCol (Vector.map (fn row => Vector.sub (row, 0)) sol)
+                      else PariGen.GMat sol
+                  | NONE => emptyResult
+              end
           | _ => argErr ("matinverseimage", "expected matrix and rhs")
     end
 
@@ -9805,11 +9919,21 @@ struct
           | [a, gf] => (a, asSmallInt "matfrobenius" gf, "x")
           | [a, gf, gv] => (a, asSmallInt "matfrobenius" gf, optVarName "matfrobenius" gv)
           | _ => argErr ("matfrobenius", "expected (M), (M, flag), or (M, flag, v)")
-      val {form, basis, invariantFactors} = RatMat.frobenius (genToRatMat "matfrobenius" gm)
+      val rm = genToRatMat "matfrobenius" gm
+      val {form = fRow, basis = bRow, invariantFactors} = RatMat.frobenius (RatMat.transpose rm)
+      val form = RatMat.transpose fRow
     in
       if flag = 0 then ratMatToGen form
       else if flag = 1 then PariGen.GVec (Vector.fromList (List.map (fn p => ratPolyToGen (vName, p)) invariantFactors))
-      else if flag = 2 then PariGen.GVec (Vector.fromList [ratMatToGen form, ratMatToGen basis])
+      else if flag = 2 then
+        let
+          val basis =
+            case RatMat.invOpt (RatMat.transpose bRow) of
+                SOME p => p
+              | NONE => MathError.raiseError (MathError.Singular, "PariPart1.matfrobenius", "singular Frobenius basis")
+        in
+          PariGen.GVec (Vector.fromList [ratMatToGen form, ratMatToGen basis])
+        end
       else MathError.raiseError (MathError.Domain, "PariPart1.matfrobenius", "flag must be 0, 1, or 2")
     end
 
@@ -9823,8 +9947,9 @@ struct
             [a] => (a, IntInf.fromInt 0)
           | [a, gp] => (a, asInt "matrixqz" gp)
           | _ => argErr ("matrixqz", "expected (A) or (A, p)")
+      val im = genToIntMat "matrixqz" gm
     in
-      intMatToGen (IntMat.matrixQz (genToIntMat "matrixqz" gm, p))
+      intMatToGen (IntMat.colHnf (IntMat.transpose (IntMat.saturate (IntMat.transpose im, p))))
     end
 
   fun matdetmod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9832,12 +9957,20 @@ struct
     in PariGen.GInt (MatCtx.detMod (genToIntMat "matdetmod" ga, asInt "matdetmod" gd)) end
 
   fun matkermod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val (ga, gd) = expect2 "matkermod" xs
-    in intMatToGen (MatCtx.kerMod (genToIntMat "matkermod" ga, asInt "matkermod" gd)) end
+    let
+      val (ga, gd) = expect2 "matkermod" xs
+      val im = genToIntMat "matkermod" ga
+    in
+      intMatToGen (intMatAntiTranspose (MatCtx.kerMod (intMatRowRev (IntMat.transpose im), asInt "matkermod" gd)))
+    end
 
   fun matimagemod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val (ga, gd) = expect2 "matimagemod" xs
-    in intMatToGen (MatCtx.imageMod (genToIntMat "matimagemod" ga, asInt "matimagemod" gd)) end
+    let
+      val (ga, gd) = expect2 "matimagemod" xs
+      val im = genToIntMat "matimagemod" ga
+    in
+      intMatToGen (intMatAntiTranspose (MatCtx.imageMod (intMatColRev (IntMat.transpose im), asInt "matimagemod" gd)))
+    end
 
   fun matinvmod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let val (ga, gd) = expect2 "matinvmod" xs
@@ -9848,8 +9981,12 @@ struct
     end
 
   fun matmodhnf (_ : PariGen.ctx) (xs : args) : PariGen.gen =
-    let val (ga, gd) = expect2 "matmodhnf" xs
-    in intMatToGen (MatCtx.modHnf (genToIntMat "matmodhnf" ga, asInt "matmodhnf" gd)) end
+    let
+      val (ga, gd) = expect2 "matmodhnf" xs
+      val im = genToIntMat "matmodhnf" ga
+    in
+      intMatToGen (intMatAntiTranspose (MatCtx.modHnf (intMatColRev (IntMat.transpose im), asInt "matmodhnf" gd)))
+    end
 
   fun matsolvemod (_ : PariGen.ctx) (xs : args) : PariGen.gen =
     let
@@ -9865,11 +10002,17 @@ struct
           | _ => Vector.map (asInt "matsolvemod") (asVec "matsolvemod" gd)
       val yVec = Vector.map (asInt "matsolvemod") (asVec "matsolvemod" gb)
     in
-      case MatCtx.solveMod (m, dVec, yVec, flag) of
+      case MatCtx.solveMod (intMatRowRev (IntMat.transpose m), dVec, yVec, flag) of
           NONE => PariGen.GInt (IntInf.fromInt 0)
-        | SOME (x0, kerB) =>
-            let val xCol = PariGen.GCol (Vector.map PariGen.GInt x0)
-            in if flag then PariGen.GVec (Vector.fromList [xCol, intMatToGen kerB]) else xCol end
+        | SOME (w0, kerRowB) =>
+            let
+              val cLen = Vector.length w0
+              val x0 = Vector.tabulate (cLen, fn i => Vector.sub (w0, cLen - 1 - i))
+              val xCol = PariGen.GCol (Vector.map PariGen.GInt x0)
+            in
+              if flag then PariGen.GVec (Vector.fromList [xCol, intMatToGen (intMatAntiTranspose kerRowB)])
+              else xCol
+            end
     end
 
   fun matreduce (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9977,9 +10120,21 @@ struct
       val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
     in
       if isIntMatGen gx then
-        intMatToGen (Lattice.lll {delta = delta, removeDeps = (flag = 1 orelse flag = 8)} (genToIntMat "qflll" gx))
+        intMatToGen (IntMat.transpose
+          (Lattice.lll {delta = delta, removeDeps = (flag = 1 orelse flag = 8)}
+             (IntMat.transpose (genToIntMat "qflll" gx))))
       else
-        intMatToGen (Lattice.lllBall (#bitPrec c) {delta = delta} (genToRealMat c "qflll" gx))
+        case gx of
+            PariGen.GMat m =>
+              let
+                val (nr, nc) = matDims ("qflll", m)
+                val rmT =
+                  BallLinAlg.realFromRows (Vector.tabulate (nc, fn j =>
+                    Vector.tabulate (nr, fn i => PariGen.toRealBall (c, Vector.sub (Vector.sub (m, i), j)))))
+              in
+                intMatToGen (IntMat.transpose (Lattice.lllBall (#bitPrec c) {delta = delta} rmT))
+              end
+          | _ => argErr ("qflll", "expected real or integer matrix")
     end
 
   fun qflllgram (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -9987,7 +10142,7 @@ struct
       val gx = case xs of [a] => a | [a, _] => a | _ => argErr ("qflllgram", "expected (G) or (G, flag)")
       val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
     in
-      intMatToGen (Lattice.lllGram {delta = delta} (genToIntMat "qflllgram" gx))
+      intMatToGen (IntMat.transpose (Lattice.lllGram {delta = delta} (genToIntMat "qflllgram" gx)))
     end
 
   fun lindep (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -10115,7 +10270,10 @@ struct
           | _ => argErr ("qfauto", "expected (G) or (G, fl)")
       val {order, generators} = Lattice.qfAuto (gram, extra)
     in
-      PariGen.GVec (Vector.fromList [PariGen.GInt order, PariGen.GVec (Vector.fromList (List.map intMatToGen generators))])
+      PariGen.GVec (Vector.fromList [
+        PariGen.GInt order,
+        PariGen.GVec (Vector.fromList (List.map (intMatToGen o IntMat.transpose) generators))
+      ])
     end
 
   fun qfautoexport (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -10164,7 +10322,7 @@ struct
           | _ => Lattice.qfIsomInit (genToIntMat "qfisom" g1, NONE)
     in
       case Lattice.qfIsom (data, genToIntMat "qfisom" g2) of
-          SOME u => intMatToGen u
+          SOME t => intMatToGen (IntMat.transpose t)
         | NONE => PariGen.GInt (IntInf.fromInt 0)
     end
 
@@ -10176,7 +10334,7 @@ struct
             PariGen.GVec v =>
               if Vector.length v = 2 then
                 {order = asInt "qforbits" (Vector.sub (v, 0)),
-                 generators = List.map (genToIntMat "qforbits") (asVecList "qforbits" (Vector.sub (v, 1)))}
+                 generators = List.map (IntMat.transpose o genToIntMat "qforbits") (asVecList "qforbits" (Vector.sub (v, 1)))}
               else argErr ("qforbits", "expected [order, gens]")
           | _ => argErr ("qforbits", "expected qfauto group")
       val vecs = List.map (fn v => Vector.map (asInt "qforbits") (asVec "qforbits" v)) (asVecList "qforbits" gvs)

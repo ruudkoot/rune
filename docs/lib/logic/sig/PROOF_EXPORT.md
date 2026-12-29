@@ -100,7 +100,7 @@ val rewriteToRocq : {
 } -> string
 ```
 
-`rewriteToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a [`Rewrite.rewrite_proof`](../sig/REWRITE.md#type-rewrite_proof).
+`rewriteToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a [`Rewrite.rewrite_proof`](../../logic-rewrite/sig/REWRITE.md#type-rewrite_proof).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -120,7 +120,7 @@ val eqProofToRocq : {
 } -> string
 ```
 
-`eqProofToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a [`Completion.eq_proof`](../sig/COMPLETION.md#type-eq_proof).
+`eqProofToRocq spec` emits a Rocq/Coq 9.3.0 `.v` proof checking a [`Completion.eq_proof`](../../logic-rewrite/sig/COMPLETION.md#type-eq_proof).
 
 | Field | Type | Description |
 | --- | --- | --- |

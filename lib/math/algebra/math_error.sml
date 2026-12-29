@@ -1,5 +1,6 @@
-(* Structured error taxonomy, mathematical rigor markers, and proof-status
-   types shared across all `lib/math/*` libraries. *)
+(* Structured error taxonomy, mathematical rigor markers, randomized algorithm
+   modes, and semi-decidable outcome types shared across all `lib/math/*`
+   libraries. *)
 
 structure MathError :> MATH_ERROR =
 struct
@@ -29,6 +30,19 @@ struct
   datatype rigor =
       Certified
     | Heuristic
+
+  datatype rand_mode =
+      LasVegas
+    | MonteCarlo of {errorBound : Rational.t}
+
+  datatype ('a, 'p) decision =
+      Decided of 'a
+    | Undetermined of {reason : string, partial : 'p}
+
+  type 'a verified = {
+    value : 'a,
+    provenance : provenance
+  }
 
   fun raiseError (kind : kind, oper : string, msg : string) : 'a =
     raise Error {kind = kind, oper = oper, msg = msg}

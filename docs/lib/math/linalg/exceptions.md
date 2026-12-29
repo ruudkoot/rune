@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathError.Error`: [`fromRows`](sig/INT_MAT.md#val-fromrows) of INT_MAT, [`qfMinim`](sig/LATTICE.md#val-qfminim) of LATTICE
+- `MathError.Error`: [`fromRows`](sig/INT_MAT.md#val-fromrows) of INT_MAT, [`pfaffian`](sig/INT_MAT.md#val-pfaffian) of INT_MAT, [`bkz`](sig/LATTICE.md#val-bkz) of LATTICE, [`qfMinim`](sig/LATTICE.md#val-qfminim) of LATTICE, [`dualGram`](sig/LATTICE.md#val-dualgram) of LATTICE, [`pfaffian`](sig/MAT_CTX.md#val-pfaffian) of MAT_CTX, [`pfaffian`](sig/RAT_MAT.md#val-pfaffian) of RAT_MAT
 
 ---
 

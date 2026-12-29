@@ -1,4 +1,4 @@
-(* libraries: test/unit rational collections math/algebra *)
+(* libraries: test/unit rational random collections math/algebra *)
 (* Unit tests for MathAlgebraRepl: print_options, setPrintOptions/getPrintOptions,
    and prettyZnRing/prettyZnElem/prettyFiniteField/prettyFiniteFieldElt. *)
 structure MathAlgebraReplTest =

@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/binary, lib/collections, lib/unicode, lib/rational, lib/math/algebra, lib/math/float, lib/random, lib/stats/core, lib/pretty, lib/pretty/repl, lib/tensor, lib/suffix, lib/bio
+- loaded lib/binary, lib/collections, lib/unicode, lib/rational, lib/random, lib/math/algebra, lib/math/float, lib/stats/core, lib/pretty, lib/pretty/repl, lib/tensor, lib/suffix, lib/bio
 - already loaded bio
 - val p = Pos(0-based=42, 1-based=43) : BioCoord.pos
 - val sp = Span[10, 50) (40 bp) : BioCoord.span

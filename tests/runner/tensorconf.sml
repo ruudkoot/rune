@@ -1130,8 +1130,8 @@ struct
 
       val aQ = rMat (3, 4, [(1,1),(2,3),(~1,2),(3,1), (2,1),(4,3),(0,1),(7,1), (1,2),(1,3),(~1,4),(3,2)])
       val rk = RM.rank aQ
-      val nulMat = RM.ker aQ
-      val colspMat = RM.image aQ
+      val nulMat = RM.rightKer aQ
+      val colspMat = RM.colSpace aQ
       val nulCols = ratMatCols nulMat
       val colspCols = ratMatCols colspMat
       val bCons = RM.fromRows (Vector.fromList [
@@ -1219,10 +1219,10 @@ struct
         in loop (0, Vector.foldr op:: [] cpQ, RM.fromIntMat (IM.zero (3, 3)), RM.identity 3) end
 
       val solveOk =
-        (case RM.inverseImage (aQ, bCons) of
-           SOME particular => isZeroRM (RM.subMat (RM.mul (aQ, particular), bCons))
+        (case RM.inverseImage (RM.transpose aQ, RM.transpose bCons) of
+           SOME particularT => isZeroRM (RM.subMat (RM.mul (aQ, RM.transpose particularT), bCons))
          | NONE => false)
-        andalso (case RM.inverseImage (aQ, bIncons) of NONE => true | SOME _ => false)
+        andalso (case RM.inverseImage (RM.transpose aQ, RM.transpose bIncons) of NONE => true | SOME _ => false)
 
       val offlineOk =
         rk = 2
@@ -1283,7 +1283,7 @@ struct
         [("pari+sympy", #pariSympy (#oracles c))], runLive)
     end
 
-  (* ---- Case 8: Exact Integer Det, Solve, HNF, SNF, Kernel, matrixQz vs PARI/GP + SymPy ---- *)
+  (* ---- Case 8: Exact Integer Det, Solve, HNF, SNF, Kernel, saturate vs PARI/GP + SymPy ---- *)
 
   fun case8ExactInt (c : ctx) : unit =
     let
@@ -1303,21 +1303,19 @@ struct
       val sq = zMat (4, 4, [2, ~1, 3, 1, 4, 2, ~1, 5, ~3, 1, 4, 2, 1, 3, ~2, 6])
       val bDet = IM.det sq
       val bRhs = zMat (4, 1, [5, ~2, 7, 3])
-      val bSolQ = valOf (RM.solveOpt (RM.fromIntMat sq, RM.fromIntMat bRhs))
+      val bSolQ = valOf (RM.solveRightOpt (RM.fromIntMat sq, RM.fromIntMat bRhs))
       val (bNum, bDen) = RM.clearDenom bSolQ
 
       (* Rank-deficient & rectangular integer matrices *)
       val rect = zMat (3, 4, [2, 4, 6, 8, 1, 3, 5, 7, 3, 7, 11, 15]) (* rank 2 *)
-      val hColFull = IM.hnf rect
-      val {h = hCol, u = uCol} = IM.hnfWithTransform rect
-      val {h = hRowT, u = uRowT} = IM.hnfWithTransform (IM.transpose rect)
-      val hRow = IM.transpose hRowT
-      val uRow = IM.transpose uRowT
+      val hColFull = IM.colHnf rect
+      val {h = hCol, u = uCol} = IM.colHnfWithTransform rect
+      val {h = hRow, t = uRow} = IM.hnfWithTransform rect
       val {u = snfU, v = snfV, d = snfD} = IM.snfWithTransforms rect
       val invF = List.filter (fn x => x > 0) (Vector.foldr op:: [] snfD)
-      val ker = IM.kerInt rect
+      val ker = IM.rightKerInt rect
       val satSrc = zMat (2, 4, [2, 4, 6, 8, 0, 2, 4, 6])
-      val sat = IM.transpose (IM.matrixQz (IM.transpose satSrc, IntInf.fromInt 0))
+      val sat = IM.saturate (satSrc, IntInf.fromInt 0)
 
       (* Full-rank square SNF/HNF *)
       val {u = sqU, v = sqV, d = sqD} = IM.snfWithTransforms sq
@@ -1326,14 +1324,14 @@ struct
       (* Adversarial large-entry integer matrix *)
       val adv = zMat (3, 3, [1234567, 2345678, 3456789, 4567891, 5678912, 6789123, 7891234, 8912345, 9123458])
       val advDet = IM.det adv
-      val {h = advH, u = advU} = IM.hnfWithTransform adv
+      val {h = advH, u = advU} = IM.colHnfWithTransform adv
       val {u = advSU, v = advSV, d = advD} = IM.snfWithTransforms adv
       val advInv = Vector.foldr op:: [] advD
 
-      (* Descending divisibility: d_{i+1} | d_i (PARI matsnf convention) *)
+      (* Ascending divisibility: d_i | d_{i+1} (Magma / IntMat.snf convention) *)
       fun checkDivisible [] = true
         | checkDivisible [_] = true
-        | checkDivisible (a :: b :: rest) = b > 0 andalso (a mod b = 0) andalso checkDivisible (b :: rest)
+        | checkDivisible (a :: b :: rest) = a > 0 andalso (b mod a = 0) andalso checkDivisible (b :: rest)
 
       val offlineOk =
         bDen > 0
@@ -1382,11 +1380,11 @@ struct
             "HCOL = " ^ fmtGpMat hCol ^ ";",
             "if(HCOL[,3..4] != mathnf(RECT), error(\"rect mathnf\"));",
             "if(" ^ fmtGpMat hColFull ^ " != mathnf(RECT), error(\"rect hnf\"));",
-            (* PARI matsnf returns descending d_r..d_1 matching IntMat.snf *)
+            (* PARI matsnf returns descending d_r..d_1, the reverse of ascending IntMat.snf *)
             "snf_p = select(x->x>0, matsnf(RECT));",
-            "if(snf_p != " ^ fmtGpVec invF ^ ", error(\"rect matsnf\"));",
+            "if(snf_p != " ^ fmtGpVec (List.rev invF) ^ ", error(\"rect matsnf\"));",
             "snf_sq = select(x->x>0, matsnf(SQ));",
-            "if(snf_sq != " ^ fmtGpVec sqInv ^ ", error(\"sq matsnf\"));",
+            "if(snf_sq != " ^ fmtGpVec (List.rev sqInv) ^ ", error(\"sq matsnf\"));",
             (* Integer kernel Z-lattice matches matker(RECT, 1) via mathnf! *)
             "K = " ^ fmtGpMat ker ^ ";",
             "if(mathnf(K) != mathnf(matker(RECT, 1)), error(\"intKernel lattice\"));",
@@ -1394,14 +1392,14 @@ struct
             "ADV = " ^ fmtGpMat adv ^ ";",
             "if(matdet(ADV) != " ^ fmtIntInf advDet ^ ", error(\"adv det\"));",
             "if(" ^ fmtGpMat advH ^ " != mathnf(ADV), error(\"adv mathnf\"));",
-            "if(select(x->x>0, matsnf(ADV)) != " ^ fmtGpVec advInv ^ ", error(\"adv matsnf\"));",
+            "if(select(x->x>0, matsnf(ADV)) != " ^ fmtGpVec (List.rev advInv) ^ ", error(\"adv matsnf\"));",
             "print(\"GP_OK mathnf/matsnf/matdet/matker\")"
           ]
           val (gpOk, gpOut) = runGpScript (c, "case8", gpLines)
 
           val pyData = [
             "hrow|" ^ String.concatWith "," (List.map fmtIntInf (zMatFlat hRow)),
-            "snf_sq_asc|" ^ String.concatWith "," (List.map fmtIntInf (List.rev sqInv)),
+            "snf_sq_asc|" ^ String.concatWith "," (List.map fmtIntInf sqInv),
             "sat|" ^ String.concatWith "," (List.map fmtIntInf (zMatFlat sat))
           ]
           val pyScript = [
@@ -1409,8 +1407,8 @@ struct
             "from sympy.matrices.normalforms import hermite_normal_form, smith_normal_form",
             "raw = {k: [int(x) for x in v.split(',')] for k, v in (ln.strip().split('|') for ln in open(sys.argv[1]))}",
             "RECT = sp.Matrix([[2,4,6,8],[1,3,5,7],[3,7,11,15]])",
-            "hrow_nz = sp.Matrix(2, 4, raw['hrow'][4:])",
-            "assert raw['hrow'][:4] == [0,0,0,0]",
+            "hrow_nz = sp.Matrix(2, 4, raw['hrow'][:8])",
+            "assert raw['hrow'][8:] == [0,0,0,0]",
             "assert hermite_normal_form(hrow_nz.T) == hermite_normal_form(RECT.T)",
             "SQ = sp.Matrix([[2,-1,3,1],[4,2,-1,5],[-3,1,4,2],[1,3,-2,6]])",
             "sm_sq = smith_normal_form(SQ)",
@@ -1421,7 +1419,7 @@ struct
             "assert hermite_normal_form(sat_mat.T) == hermite_normal_form(sp.Matrix([[1,0,-1,-2],[0,1,2,3]]).T)",
             "sm_sat = smith_normal_form(sat_mat)",
             "assert [abs(int(sm_sat[i, i])) for i in range(2)] == [1, 1]",
-            "print('PY_OK sympy HNF/SNF/matrixQz')"
+            "print('PY_OK sympy HNF/SNF/saturate')"
           ]
           val (pyOk, pyMsg) = runPythonScript (c, "case8", pyData, pyScript)
         in
@@ -1429,7 +1427,7 @@ struct
         end
     in
       finishCase (c, name, offlineOk,
-        "IntMat det/hnf/snf/kerInt/matrixQz, RatMat solveOpt unimodular certificates",
+        "IntMat det/hnf/snf/kerInt/saturate, RatMat solveRightOpt unimodular certificates",
         [("pari+sympy", #pariSympy (#oracles c))], runLive)
     end
 

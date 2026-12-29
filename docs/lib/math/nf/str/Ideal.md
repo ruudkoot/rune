@@ -29,7 +29,7 @@ What each means is on [`IDEAL`](../sig/IDEAL.md); the types are this structure's
 | val | [`addToOne`](../sig/IDEAL.md#val-addtoone) | `Nf.t * t list -> Nf.elt list` |
 | val | [`appr`](../sig/IDEAL.md#val-appr) | `Nf.t * t -> Nf.elt` |
 | val | [`bidGens`](../sig/IDEAL.md#val-bidgens) | `bid -> Nf.elt list` |
-| val | [`bidGroup`](../sig/IDEAL.md#val-bidgroup) | `bid -> {cyc : IntInf.int list, order : IntInf.int}` |
+| val | [`bidGroup`](../sig/IDEAL.md#val-bidgroup) | `bid -> {freeRank : int, invariants : IntInf.int list}` |
 | val | [`chinese`](../sig/IDEAL.md#val-chinese) | `Nf.t * ({antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} * int * Nf.elt) list * int vector option -> Nf.elt` |
 | val | [`coprime`](../sig/IDEAL.md#val-coprime) | `Nf.t * t * t -> Nf.elt` |
 | val | [`divI`](../sig/IDEAL.md#val-divi) | `Nf.t * t * t -> t` |
@@ -55,7 +55,7 @@ What each means is on [`IDEAL`](../sig/IDEAL.md); the types are this structure's
 | val | [`numDen`](../sig/IDEAL.md#val-numden) | `Nf.t * t -> t * t` |
 | val | [`pow`](../sig/IDEAL.md#val-pow) | `Nf.t * t * IntInf.int -> t` |
 | val | [`primeDec`](../sig/IDEAL.md#val-primedec) | `Nf.t * IntInf.int * int option -> {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} list` |
-| val | [`principalUnits`](../sig/IDEAL.md#val-principalunits) | `Nf.t * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} * int -> {cyc : IntInf.int list, order : IntInf.int} * Nf.elt list` |
+| val | [`principalUnits`](../sig/IDEAL.md#val-principalunits) | `Nf.t * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} * int -> {freeRank : int, invariants : IntInf.int list} * Nf.elt list` |
 | val | [`ramGroups`](../sig/IDEAL.md#val-ramgroups) | `Nf.t * RatPoly.t list * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} -> Perm.t list list` |
 | val | [`red`](../sig/IDEAL.md#val-red) | `Nf.t * t * RealBall.t vector option -> t * Nf.elt` |
 | val | [`redModPower`](../sig/IDEAL.md#val-redmodpower) | `Nf.t * t * int -> Nf.elt` |

@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/realinf compat/pari *)
+(* libraries: test/unit rational random math/algebra math/realinf math/ncalg compat/pari *)
 (* M31 Part A black-box acceptance tests for lib/compat/pari:
    Complete Pari facade across all upper-domain families (algebras, number
    fields & CFT, elliptic & hyperelliptic curves, modular forms & symbols,
@@ -199,6 +199,25 @@ struct
          ("alg-center", fn () => expectParsed ("alg-center", "[2, 2]", P.matsize ctx0 [P.algcenter ctx0 [alQi]])),
          ("alg-dual-not-ss", fn () => expectGen ("alg-dual-not-ss", gi 0, P.algissemisimple ctx0 [alDual])),
          ("alg-dual-rad", fn () => expectParsed ("alg-dual-rad", "[0; 1]", P.algradical ctx0 [alDual])),
+         ("alg-dual-subalg", fn () =>
+           let val sa = P.algsubalg ctx0 [alDual, gp "[0; 1]"]
+           in
+             expectGen ("alg-dual-subalg-dim", gi 2, P.algdim ctx0 [P.component ctx0 [sa, gi 1]]);
+             expectParsed ("alg-dual-subalg-inc", "[2, 2]", P.matsize ctx0 [P.component ctx0 [sa, gi 2]])
+           end),
+         ("alg-dual-quotient", fn () =>
+           let val qa = P.algquotient ctx0 [alDual, gp "[0; 1]"]
+           in
+             expectGen ("alg-dual-quotient-dim", gi 1, P.algdim ctx0 [P.component ctx0 [qa, gi 1]]);
+             expectParsed ("alg-dual-quotient-proj", "[1, 2]", P.matsize ctx0 [P.component ctx0 [qa, gi 2]])
+           end),
+         ("alg-dual-simpledec", fn () =>
+           let val sd = P.algsimpledec ctx0 [alDual]
+           in
+             expectParsed ("alg-dual-simpledec-rad", "[0; 1]", P.component ctx0 [sd, gi 1]);
+             expectGen ("alg-dual-simpledec-facs", gi 1, P.length ctx0 [P.component ctx0 [sd, gi 2]])
+           end),
+         ("alg-qi-isisom", fn () => expectParsed ("alg-qi-isisom", "[2, 2]", P.matsize ctx0 [P.algisisom ctx0 [alQi, alQi]])),
          ("alg-group-dim", fn () => expectGen ("alg-group-dim", gi 3, P.algdim ctx0 [algC3])),
          ("alg-groupcenter", fn () => expectGen ("alg-groupcenter-dim", gi 3,
            P.algdim ctx0 [P.alggroupcenter ctx0 [galC3]])),

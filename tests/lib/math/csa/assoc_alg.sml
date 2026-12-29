@@ -1,5 +1,5 @@
-(* libraries: test/unit rational random math/algebra math/nt math/poly math/linalg math/nf math/csa *)
-(* M21 black-box acceptance tests for lib/math/csa Part 1: AssocAlg. *)
+(* libraries: test/unit rational random math/algebra math/nt math/poly math/linalg math/ncalg *)
+(* M21 / P0.M5 black-box acceptance tests for lib/math/ncalg: AssocAlg. *)
 
 structure AssocAlgTest =
 struct
@@ -187,18 +187,18 @@ struct
         MatCtx.rank fctx rows
       end
 
-  fun matColsAsElts (m : RatMat.t) : AssocAlg.elt list =
-    List.tabulate (RatMat.cols m, fn j =>
-      AssocAlg.fromCoords (Vector.tabulate (RatMat.rows m, fn i => RatMat.sub (m, i, j))))
+  fun matRowsAsElts (m : RatMat.t) : AssocAlg.elt list =
+    List.tabulate (RatMat.rows m, fn i =>
+      AssocAlg.fromCoords (Vector.tabulate (RatMat.cols m, fn j => RatMat.sub (m, i, j))))
 
-  fun inColSpan (p : IntInf.int, basis : RatMat.t, v : AssocAlg.elt) : bool =
+  fun inRowSpan (p : IntInf.int, basis : RatMat.t, v : AssocAlg.elt) : bool =
     let
       val r = RatMat.rows basis
       val c = RatMat.cols basis
       val vv = AssocAlg.toCoords v
-      val aug = RatMat.fromRows (Vector.tabulate (r, fn i =>
-        Vector.tabulate (c + 1, fn j =>
-          if j < c then RatMat.sub (basis, i, j) else Vector.sub (vv, i))))
+      val aug = RatMat.fromRows (Vector.tabulate (r + 1, fn i =>
+        if i < r then Vector.tabulate (c, fn j => RatMat.sub (basis, i, j))
+        else Vector.tabulate (c, fn j => Vector.sub (vv, j))))
     in
       matRankOverChar (p, aug) = matRankOverChar (p, basis)
     end
@@ -705,17 +705,17 @@ struct
       Expect.that ("Z(F5[S4]) comm", AssocAlg.isCommutative zF5S4);
 
       (* PARI-checked radical & simple decomposition dimensions *)
-      Expect.eq Int.toString ("rad Q[S3]", 0, fn () => RatMat.cols radQS3);
+      Expect.eq Int.toString ("rad Q[S3]", 0, fn () => RatMat.rows radQS3);
       Expect.that ("Q[S3] factor dims = [1,1,4]", sortedDims decQS3 = [1, 1, 4]);
-      Expect.eq Int.toString ("rad F2[S3]", 1, fn () => RatMat.cols radF2S3);
+      Expect.eq Int.toString ("rad F2[S3]", 1, fn () => RatMat.rows radF2S3);
       Expect.that ("F2[S3] factor dims = [1,4]", sortedDims decF2S3 = [1, 4]);
-      Expect.eq Int.toString ("rad F3[S3]", 4, fn () => RatMat.cols radF3S3);
+      Expect.eq Int.toString ("rad F3[S3]", 4, fn () => RatMat.rows radF3S3);
       Expect.that ("F3[S3] factor dims = [1,1]", sortedDims decF3S3 = [1, 1]);
-      Expect.eq Int.toString ("rad Q[D4]", 0, fn () => RatMat.cols radQD4);
+      Expect.eq Int.toString ("rad Q[D4]", 0, fn () => RatMat.rows radQD4);
       Expect.that ("Q[D4] factor dims = [1,1,1,1,4]", sortedDims decQD4 = [1, 1, 1, 1, 4]);
-      Expect.eq Int.toString ("rad F2[D4]", 7, fn () => RatMat.cols radF2D4);
+      Expect.eq Int.toString ("rad F2[D4]", 7, fn () => RatMat.rows radF2D4);
       Expect.that ("F2[D4] factor dims = [1]", sortedDims decF2D4 = [1]);
-      Expect.eq Int.toString ("rad F5[S4]", 0, fn () => RatMat.cols radF5S4);
+      Expect.eq Int.toString ("rad F5[S4]", 0, fn () => RatMat.rows radF5S4);
       Expect.that ("F5[S4] factor dims = [1,1,4,9,9]", sortedDims decF5S4 = [1, 1, 4, 9, 9]);
 
       (* groupCenter isomorphic to #1 (center (groupAlg)) *)
@@ -785,21 +785,22 @@ struct
       fun verifyRadical (label : string, al : AssocAlg.t, expectedDim : int) : unit =
         let
           val rad = AssocAlg.radical al
-          val rDim = RatMat.cols rad
+          val rDim = RatMat.rows rad
           val p = AssocAlg.char al
           val d = AssocAlg.dim al
-          val radElts = matColsAsElts rad
+          val radElts = matRowsAsElts rad
           val basis = allBasisElts al
         in
           Expect.eq Int.toString (label ^ ": rad dim", expectedDim, fn () => rDim);
+          Expect.eq Int.toString (label ^ ": rad cols = dim", d, fn () => RatMat.cols rad);
           Expect.eq Int.toString (label ^ ": rad rank", expectedDim, fn () => matRankOverChar (p, rad));
           List.app (fn r =>
             (if not (eltIsZero (al, AssocAlg.pow (al, r, IntInf.fromInt (d + 1)))) then
                Expect.fail (label ^ ": radical elt not nilpotent")
              else ();
              List.app (fn e =>
-               (if not (inColSpan (p, rad, AssocAlg.mul (al, e, r))) orelse
-                   not (inColSpan (p, rad, AssocAlg.mul (al, r, e))) then
+               (if not (inRowSpan (p, rad, AssocAlg.mul (al, e, r))) orelse
+                   not (inRowSpan (p, rad, AssocAlg.mul (al, r, e))) then
                   Expect.fail (label ^ ": radical not two-sided ideal")
                 else ())) basis)) radElts;
           if rDim > 0 andalso rDim < d then
@@ -835,12 +836,12 @@ struct
       fun verifySimpleDec (label : string, al : AssocAlg.t, expectedRadDim : int, expectedFactorDims : int list) : unit =
         let
           val (rad, facs) = AssocAlg.simpleDec al
-          val radElts = matColsAsElts rad
+          val radElts = matRowsAsElts rad
           val sumFac = List.foldl (fn ((f, _), acc) => acc + AssocAlg.dim f) 0 facs
         in
-          Expect.eq Int.toString (label ^ ": rad dim", expectedRadDim, fn () => RatMat.cols rad);
+          Expect.eq Int.toString (label ^ ": rad dim", expectedRadDim, fn () => RatMat.rows rad);
           Expect.eq Int.toString (label ^ ": Wedderburn-Malcev dim sum",
-            AssocAlg.dim al, fn () => RatMat.cols rad + sumFac);
+            AssocAlg.dim al, fn () => RatMat.rows rad + sumFac);
           Expect.eq Int.toString (label ^ ": num simple factors",
             List.length expectedFactorDims, fn () => List.length facs);
           List.app (fn (f, proj) =>
@@ -884,11 +885,11 @@ struct
            verifyAlgHom ("centralProj", aSplit2, fac, pMat))) projs
       end;
 
-      (* subAlg: subalgebra generated by diag(1,2) in M2(Q) has dim 2; subAlg of 1+i in H has dim 2 *)
+      (* subAlg: subalgebra generated by row vectors (diag(1,2) in M2(Q), 1+i in H) *)
       let
-        val genM = ratMat [[1], [0], [0], [2]] (* in [I, E12, E21, E22]: I + E22 = diag(1, 2) *)
+        val genM = ratMat [[1, 0, 0, 2]] (* in [I, E12, E21, E22]: I + 2*E22 = diag(1, 3) *)
         val (subM, incM) = AssocAlg.subAlg (aM2Q, genM)
-        val (subH, incH) = AssocAlg.subAlg (aHm1m1, ratMat [[1], [1], [0], [0]])
+        val (subH, incH) = AssocAlg.subAlg (aHm1m1, ratMat [[1, 1, 0, 0]])
       in
         Expect.eq Int.toString ("subAlg diag in M2(Q) dim", 2, fn () => AssocAlg.dim subM);
         Expect.that ("subAlg diag commutative", AssocAlg.isCommutative subM);
@@ -903,10 +904,10 @@ struct
       (* quotient: Q[x]/(x^3 - x) mod (x^2 + x) ~= Q[x]/(x^2 + x), and mod (x - 1) ~= Q *)
       let
         val qx3mx = AssocAlg.tableInit (polyQuotTables [0, ~1, 0, 1], NONE)
-        val idealGen2 = ratMat [[0], [1], [1]] (* x^2 + x *)
+        val idealGen2 = ratMat [[0, 1, 1]] (* x^2 + x as row vector *)
         val (qAlg2, proj2) = AssocAlg.quotient (qx3mx, idealGen2)
         val expectedQ2 = AssocAlg.tableInit (polyQuotTables [0, 1, 1], NONE)
-        val idealGen1 = ratMat [[~1], [1], [0]] (* x - 1 *)
+        val idealGen1 = ratMat [[~1, 1, 0]] (* x - 1 as row vector *)
         val (qAlg1, proj1) = AssocAlg.quotient (qx3mx, idealGen1)
       in
         Expect.eq Int.toString ("quotient dim 2", 2, fn () => AssocAlg.dim qAlg2);
@@ -1042,13 +1043,13 @@ struct
 
       (* Structural errors *)
       expectMathError ("quotient by ideal containing 1", MathError.Domain,
-        fn () => AssocAlg.quotient (aM2Q, ratMat [[1],[0],[0],[0]]));
+        fn () => AssocAlg.quotient (aM2Q, ratMat [[1, 0, 0, 0]]));
       expectMathError ("quotient by non-ideal generating 1 in M2(Q)", MathError.Domain,
-        fn () => AssocAlg.quotient (aM2Q, ratMat [[0],[1],[0],[0]])); (* E12 generates M2(Q) as 2-sided ideal! *)
-      expectMathError ("quotient row mismatch", MathError.DimensionMismatch,
-        fn () => AssocAlg.quotient (aM2Q, ratMat [[1],[0]]));
-      expectMathError ("subAlg row mismatch", MathError.DimensionMismatch,
-        fn () => AssocAlg.subAlg (aM2Q, ratMat [[1],[0]]));
+        fn () => AssocAlg.quotient (aM2Q, ratMat [[0, 1, 0, 0]])); (* E12 generates M2(Q) as 2-sided ideal! *)
+      expectMathError ("quotient col mismatch", MathError.DimensionMismatch,
+        fn () => AssocAlg.quotient (aM2Q, ratMat [[1, 0]]));
+      expectMathError ("subAlg col mismatch", MathError.DimensionMismatch,
+        fn () => AssocAlg.subAlg (aM2Q, ratMat [[1, 0]]));
       expectMathError ("centralProj non-idempotent", MathError.Domain,
         fn () => AssocAlg.centralProj (aM2Q, [eltInt [0, 1, 0, 0]]));
       expectMathError ("centralProj non-central idempotent", MathError.Domain,
@@ -1254,11 +1255,10 @@ struct
       val aQS4Scrambled = AssocAlg.tableInit (scrambleTables (aQS4, p24), NONE)
       val aSqrt2 = AssocAlg.tableInit (polyQuotTables [~2, 0, 1], NONE)
       val aSqrt8 = AssocAlg.tableInit (polyQuotTables [~8, 0, 1], NONE)
-      val aHm1m2 = AssocAlg.tableInit (quatTables (~1, ~2), NONE)
       val aM2Q = AssocAlg.tableInit (mat2StdTables (), NONE)
       val qSqrt2H11 = AssocAlg.tensor (aSqrt2, aHm1m1)
-      val qSqrt8H12 = AssocAlg.tensor (aSqrt8, aHm1m2)
       val qSqrt2M2 = AssocAlg.tensor (aSqrt2, aM2Q)
+      val qSqrt8M2 = AssocAlg.tensor (aSqrt8, aM2Q)
 
       (* 2. Deterministic isDivision on dim > 4 simple Q-algebras *)
       (* Construct 9 linearly independent invertible 3x3 matrices with irreducible charpoly t^3 - 2 or shifts *)
@@ -1348,7 +1348,7 @@ struct
       verifyIsom ("M3(Q) ~= scrambled M3(Q)", aM3Q, aM3QScrambled, AssocAlg.isIsom (aM3Q, aM3QScrambled));
       verifyIsom ("H(-1,-1)(x)H(-1,-1) ~= M4(Q)", tHH, aM4Q, AssocAlg.isIsom (tHH, aM4Q));
       verifyIsom ("Q[S4] ~= scrambled Q[S4]", aQS4, aQS4Scrambled, AssocAlg.isIsom (aQS4, aQS4Scrambled));
-      verifyIsom ("Q(sqrt2)(x)H(-1,-1) ~= Q(sqrt8)(x)H(-1,-2)", qSqrt2H11, qSqrt8H12, AssocAlg.isIsom (qSqrt2H11, qSqrt8H12));
+      verifyIsom ("Q(sqrt2)(x)M2(Q) ~= Q(sqrt8)(x)M2(Q)", qSqrt2M2, qSqrt8M2, AssocAlg.isIsom (qSqrt2M2, qSqrt8M2));
       Expect.that ("Q(sqrt2)(x)H(-1,-1) !~= Q(sqrt2)(x)M2(Q)", not (isSome (AssocAlg.isIsom (qSqrt2H11, qSqrt2M2))));
 
       (* 2. Deterministic isDivision *)
@@ -1450,9 +1450,7 @@ struct
       val aM2F4 = AssocAlg.tensor (aF4, aM2F2)
       val aSqrt2 = AssocAlg.tableInit (polyQuotTables [~2, 0, 1], NONE)
       val aHm1m1 = AssocAlg.tableInit (quatTables (~1, ~1), NONE)
-      val aHm5m5 = AssocAlg.tableInit (quatTables (~5, ~5), NONE)
       val qSqrt2H11 = AssocAlg.tensor (aSqrt2, aHm1m1)
-      val qSqrt2H55 = AssocAlg.tensor (aSqrt2, aHm5m5)
       val () =
         (verifyInvolLaws ("M2(F2)", aM2F2, [eltInt [1, 1, 0, 0], eltInt [0, 1, 1, 0], eltInt [1, 1, 1, 0]]);
          (* Explicit adjugate check in M2(F2): [[a,b],[c,d]] -> [[d,b],[c,a]] *)
@@ -1476,8 +1474,6 @@ struct
            AssocAlg.isIsom (aDim1TwoQ, aDim1StdQ));
          verifyIsom ("dim1 [[2]] ~= [[1]] over F5", aDim1TwoF5, aDim1StdF5,
            AssocAlg.isIsom (aDim1TwoF5, aDim1StdF5));
-         verifyIsom ("Q(sqrt2)(x)H(-1,-1) ~= Q(sqrt2)(x)H(-5,-5)", qSqrt2H11, qSqrt2H55,
-           AssocAlg.isIsom (qSqrt2H11, qSqrt2H55));
          verifyIsom ("cyc9 ~= cyc9 (self-isom)", aCyc9, aCyc9,
            AssocAlg.isIsom (aCyc9, aCyc9)))
 
@@ -1499,17 +1495,199 @@ struct
       checkBound ("random Q bound 2^127-1 (topBits=64)", r3, b127m1)
     end
 
+  (* ---- Test 8: Generic runtime-field algebras (`genInit`, `genMul`, `genAlgebraCtx`) & hooks ---- *)
+  fun testGenAlgAndHooks () =
+    let
+      (* 1. Over GF(5): M_2(GF(5)) with non-standard identity, GF(5)[x]/(x^2), and non-unital nilpotent *)
+      val gf5 = FiniteField.init (z 5, 1)
+      val gf5Ctx = FiniteField.fieldCtx gf5
+      fun f5 n = FiniteField.ofInt (gf5, z n)
+      fun f5Mat (rows : int list list) : FiniteField.elt MatCtx.mat =
+        Vector.fromList (List.map (fn r => Vector.fromList (List.map f5 r)) rows)
+      fun f5Vec (xs : int list) : FiniteField.elt vector =
+        Vector.fromList (List.map f5 xs)
+
+      val m2Gf5Tables = Vector.fromList [
+        f5Mat [[1,0,0,0], [0,1,0,0], [0,0,0,0], [0,0,0,0]],
+        f5Mat [[0,0,1,0], [0,0,0,1], [0,0,0,0], [0,0,0,0]],
+        f5Mat [[0,0,0,0], [0,0,0,0], [1,0,0,0], [0,1,0,0]],
+        f5Mat [[0,0,0,0], [0,0,0,0], [0,0,1,0], [0,0,0,1]]
+      ]
+      val gM2F5 = AssocAlg.genInit (gf5Ctx, m2Gf5Tables)
+      val ctxM2F5 = AssocAlg.genAlgebraCtx gM2F5
+      val modM2F5 = #moduleCtx ctxM2F5
+      val oneM2F5 = f5Vec [1, 0, 0, 1]
+      val x5 = f5Vec [2, 1, 3, 4]
+      val y5 = f5Vec [1, 2, 0, 3]
+      val z5 = f5Vec [4, 1, 2, 1]
+
+      (* Commutative dual numbers GF(5)[x]/(x^2) *)
+      val dualGf5Tables = Vector.fromList [
+        f5Mat [[1, 0], [0, 1]],
+        f5Mat [[0, 0], [1, 0]]
+      ]
+      val gDualF5 = AssocAlg.genInit (gf5Ctx, dualGf5Tables)
+      val ctxDualF5 = AssocAlg.genAlgebraCtx gDualF5
+
+      (* Non-unital associative 2-dim algebra over GF(5): e0*e0 = e1, all other products 0 *)
+      val nonUnitalF5Tables = Vector.fromList [
+        f5Mat [[0, 0], [1, 0]],
+        f5Mat [[0, 0], [0, 0]]
+      ]
+      val gNonUnitF5 = AssocAlg.genInit (gf5Ctx, nonUnitalF5Tables)
+      val ctxNonUnitF5 = AssocAlg.genAlgebraCtx gNonUnitF5
+
+      (* 2. Over non-prime finite field GF(9) = F_{3^2}: GF(9)[y]/(y^2 - alpha) *)
+      val gf9 = FiniteField.init (z 3, 2)
+      val gf9Ctx = FiniteField.fieldCtx gf9
+      val z9 = FiniteField.zero gf9
+      val o9 = FiniteField.one gf9
+      val alpha9 = FiniteField.gen gf9
+      val gf9AlgTables = Vector.fromList [
+        Vector.fromList [Vector.fromList [o9, z9], Vector.fromList [z9, o9]],
+        Vector.fromList [Vector.fromList [z9, alpha9], Vector.fromList [o9, z9]]
+      ]
+      val gGf9 = AssocAlg.genInit (gf9Ctx, gf9AlgTables)
+      val ctxGf9 = AssocAlg.genAlgebraCtx gGf9
+      val yGf9 = Vector.fromList [z9, o9]
+
+      (* 3. Over Q: Hurwitz quaternions H(-1,-1)_Q and non-standard M_2(Q) *)
+      val qCtx = RingCtx.ratFieldCtx
+      fun qMat (rows : int list list) : R.t MatCtx.mat =
+        Vector.fromList (List.map (fn r => Vector.fromList (List.map R.fromInt r)) rows)
+      val quatQTables = Vector.fromList [
+        qMat [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]],
+        qMat [[0,~1,0,0], [1,0,0,0], [0,0,0,~1], [0,0,1,0]],
+        qMat [[0,0,~1,0], [0,0,0,1], [1,0,0,0], [0,~1,0,0]],
+        qMat [[0,0,0,~1], [0,0,~1,0], [0,1,0,0], [1,0,0,0]]
+      ]
+      val gQuatQ = AssocAlg.genInit (qCtx, quatQTables)
+      val ctxQuatQ = AssocAlg.genAlgebraCtx gQuatQ
+      val modQuatQ = #moduleCtx ctxQuatQ
+      val qi = intVec [0, 1, 0, 0]
+      val qj = intVec [0, 0, 1, 0]
+      val qk = intVec [0, 0, 0, 1]
+      val qx = intVec [1, 2, ~1, 3]
+      val qy = intVec [2, ~1, 4, 1]
+      val qz = intVec [~1, 3, 2, ~2]
+
+      val m2QNonStd = Vector.fromList [
+        qMat [[1,0,0,0], [0,1,0,0], [0,0,0,0], [0,0,0,0]],
+        qMat [[0,0,1,0], [0,0,0,1], [0,0,0,0], [0,0,0,0]],
+        qMat [[0,0,0,0], [0,0,0,0], [1,0,0,0], [0,1,0,0]],
+        qMat [[0,0,0,0], [0,0,0,0], [0,0,1,0], [0,0,0,1]]
+      ]
+      val gM2Q = AssocAlg.genInit (qCtx, m2QNonStd)
+
+      (* Non-associative 3-dim tables over GF(5) and Q *)
+      val nonAssocF5 = Vector.fromList [
+        f5Mat [[1,0,0], [0,1,0], [0,0,1]],
+        f5Mat [[0,0,0], [1,0,1], [0,1,0]],
+        f5Mat [[0,0,0], [0,0,1], [1,1,0]]
+      ]
+      val nonAssocQ = Vector.fromList [
+        qMat [[1,0,0], [0,1,0], [0,0,1]],
+        qMat [[0,0,0], [1,0,1], [0,1,0]],
+        qMat [[0,0,0], [0,0,1], [1,1,0]]
+      ]
+
+      (* 4. Hook dispatch checks on relative quaternion algebra over Q(sqrt2) *)
+      val aSqrt2 = AssocAlg.tableInit (polyQuotTables [~2, 0, 1], NONE)
+      val aHm1m1 = AssocAlg.tableInit (quatTables (~1, ~1), NONE)
+      val aM2Q = AssocAlg.tableInit (mat2StdTables (), NONE)
+      val qSqrt2H11 = AssocAlg.tensor (aSqrt2, aHm1m1)
+      val qSqrt2M2 = AssocAlg.tensor (aSqrt2, aM2Q)
+      val dummyHookFalse : AssocAlg.rel_quat_hook = {
+        isDivision = fn _ => SOME false,
+        isIsom = fn _ => NONE
+      }
+      val dummyHookId : AssocAlg.rel_quat_hook = {
+        isDivision = fn _ => SOME true,
+        isIsom = fn (a, _) => SOME (RatMat.identity (AssocAlg.dim a))
+      }
+    in
+      (* GF(5) M_2 checks *)
+      Expect.eq Int.toString ("genInit M2(GF5) dim", 4, fn () => #dim gM2F5);
+      Expect.that ("genInit M2(GF5) non-std oneOpt",
+        case #oneOpt gM2F5 of SOME u => #equal modM2F5 (u, oneM2F5) | NONE => false);
+      Expect.that ("genAlgebraCtx M2(GF5) assoc & non-comm",
+        #isAssociative ctxM2F5 andalso not (#isCommutative ctxM2F5) andalso #dimOpt ctxM2F5 = SOME 4);
+      Expect.that ("genMul M2(GF5) 1*x = x", #equal modM2F5 (AssocAlg.genMul (gM2F5, oneM2F5, x5), x5));
+      Expect.that ("genMul M2(GF5) x*1 = x", #equal modM2F5 (AssocAlg.genMul (gM2F5, x5, oneM2F5), x5));
+      Expect.that ("genMul M2(GF5) associative",
+        #equal modM2F5 (AssocAlg.genMul (gM2F5, AssocAlg.genMul (gM2F5, x5, y5), z5),
+                        AssocAlg.genMul (gM2F5, x5, AssocAlg.genMul (gM2F5, y5, z5))));
+      Expect.that ("genMul M2(GF5) non-commutative",
+        not (#equal modM2F5 (AssocAlg.genMul (gM2F5, x5, y5), AssocAlg.genMul (gM2F5, y5, x5))));
+      Expect.that ("genAlgebraCtx moduleCtx add/sub/scale",
+        #equal modM2F5 (#sub modM2F5 (#add modM2F5 (x5, y5), y5), x5) andalso
+        #isZero modM2F5 (#add modM2F5 (x5, #neg modM2F5 x5)) andalso
+        #equal modM2F5 (#scale modM2F5 (f5 3, x5), #add modM2F5 (#add modM2F5 (x5, x5), x5)));
+
+      (* GF(5) dual & non-unital checks *)
+      Expect.that ("genAlgebraCtx dual GF(5) comm & unital",
+        #isCommutative ctxDualF5 andalso Option.isSome (#oneOpt ctxDualF5));
+      Expect.that ("genMul dual GF(5) x^2 = 0",
+        #isZero (#moduleCtx ctxDualF5) (AssocAlg.genMul (gDualF5, f5Vec [0, 1], f5Vec [0, 1])));
+      Expect.that ("genInit non-unital GF(5) oneOpt = NONE", not (Option.isSome (#oneOpt gNonUnitF5)));
+      Expect.that ("genAlgebraCtx non-unital GF(5) assoc & comm",
+        #isAssociative ctxNonUnitF5 andalso #isCommutative ctxNonUnitF5);
+      Expect.that ("genMul non-unital GF(5) e0*e0 = e1",
+        #equal (#moduleCtx ctxNonUnitF5) (AssocAlg.genMul (gNonUnitF5, f5Vec [1, 0], f5Vec [1, 0]), f5Vec [0, 1]));
+
+      (* GF(9) checks *)
+      Expect.that ("genAlgebraCtx GF(9)[y]/(y^2-a) comm & unital",
+        #isCommutative ctxGf9 andalso Option.isSome (#oneOpt ctxGf9));
+      Expect.that ("genMul GF(9) y^2 = alpha",
+        #equal (#moduleCtx ctxGf9) (AssocAlg.genMul (gGf9, yGf9, yGf9), Vector.fromList [alpha9, z9]));
+
+      (* Q Hurwitz quaternion & M_2(Q) checks *)
+      Expect.eq Int.toString ("genInit H(Q) dim", 4, fn () => #dim gQuatQ);
+      Expect.that ("genInit H(Q) oneOpt",
+        case #oneOpt gQuatQ of SOME u => #equal modQuatQ (u, intVec [1, 0, 0, 0]) | NONE => false);
+      Expect.that ("genAlgebraCtx H(Q) non-comm",
+        #isAssociative ctxQuatQ andalso not (#isCommutative ctxQuatQ));
+      Expect.that ("genMul H(Q) i*j = k", #equal modQuatQ (AssocAlg.genMul (gQuatQ, qi, qj), qk));
+      Expect.that ("genMul H(Q) j*i = -k", #equal modQuatQ (AssocAlg.genMul (gQuatQ, qj, qi), #neg modQuatQ qk));
+      Expect.that ("genMul H(Q) associative",
+        #equal modQuatQ (AssocAlg.genMul (gQuatQ, AssocAlg.genMul (gQuatQ, qx, qy), qz),
+                         AssocAlg.genMul (gQuatQ, qx, AssocAlg.genMul (gQuatQ, qy, qz))));
+      Expect.that ("genInit M2(Q) non-std oneOpt",
+        case #oneOpt gM2Q of SOME u => u = intVec [1, 0, 0, 1] | NONE => false);
+
+      (* genInit / genMul errors *)
+      expectMathError ("genInit empty", MathError.Domain,
+        fn () => AssocAlg.genInit (gf5Ctx, Vector.fromList []));
+      expectMathError ("genInit bad dims", MathError.DimensionMismatch,
+        fn () => AssocAlg.genInit (gf5Ctx, Vector.fromList [f5Mat [[1, 0]]]));
+      expectMathError ("genInit non-associative GF(5)", MathError.Domain,
+        fn () => AssocAlg.genInit (gf5Ctx, nonAssocF5));
+      expectMathError ("genInit non-associative Q", MathError.Domain,
+        fn () => AssocAlg.genInit (qCtx, nonAssocQ));
+      expectMathError ("genMul dim mismatch", MathError.DimensionMismatch,
+        fn () => AssocAlg.genMul (gM2F5, f5Vec [1, 0], f5Vec [1, 0, 0, 0]));
+
+      (* Hook invocation tests *)
+      Expect.that ("isDivisionWithHook invokes hook on rel quat",
+        not (AssocAlg.isDivisionWithHook dummyHookFalse qSqrt2H11));
+      Expect.that ("isDivisionWithHook ignores hook on dim=4 over Q",
+        AssocAlg.isDivisionWithHook dummyHookFalse aHm1m1);
+      Expect.that ("isIsomWithHook invokes hook on rel quat",
+        Option.isSome (AssocAlg.isIsomWithHook dummyHookId (qSqrt2H11, qSqrt2M2)))
+    end
+
   val tests =
-    Test.describe "math/csa/assoc_alg"
+    Test.describe "math/ncalg/assoc_alg"
       [Test.it "table-init-and-associativity" testTableInitAndAssociativity,
        Test.it "element-ops-matrices-invol-ringctx" testElementOpsAndLaws,
        Test.it "group-algebras-and-maschke" testGroupAlgebrasAndMaschke,
        Test.it "structural-decomposition-and-isom" testStructuralAndIsom,
        Test.it "errors-and-edge-cases" testErrorsAndEdgeCases,
        Test.it "gate2-regressions" testGate2Regressions,
-       Test.it "audit-regressions" testAuditRegressions]
+       Test.it "audit-regressions" testAuditRegressions,
+       Test.it "gen-alg-and-hooks" testGenAlgAndHooks]
 end
 
 structure AssocAlgTestMain =
-  Main (struct val name = "math/csa/assoc_alg" val tests = AssocAlgTest.tests end)
+  Main (struct val name = "math/ncalg/assoc_alg" val tests = AssocAlgTest.tests end)
 val () = AssocAlgTestMain.main ()

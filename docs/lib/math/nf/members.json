@@ -50,7 +50,7 @@
      "kind": "val",
      "name": "classGroup",
      "spec": "val classGroup : t -> {group : AbelianGroup.t, gens : Ideal.t list}",
-     "doc": "`classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `cyc`) and generator ideals.\n\n**Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.\n\n",
+     "doc": "`classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `invariants`) and generator ideals.\n\n**Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.\n\n",
      "page": "sig/BNF.md#val-classgroup"
     },
     {

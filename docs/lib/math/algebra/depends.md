@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 28 requirements across 20 files become 11 nodes and 10 arrows.
+that what is left is the shape of the library and not a wall of lines: the 62 requirements across 30 files become 16 nodes and 19 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics<br>(11)"]
+  a0["Mathematics<br>(16)"]
 ```
 
 ## Mathematics
@@ -32,25 +32,39 @@ flowchart LR
 flowchart TD
   n0["MathError : MATH_ERROR"]
   n1["MathBudget : MATH_BUDGET"]
-  n2(["EQ_TYPE<br>MONOID<br>GROUP<br>SEMI_RING<br>RING<br>COMM_RING<br>INTEGRAL_DOMAIN<br>EUCLIDEAN_DOMAIN<br>FIELD<br>ORDERED_FIELD<br>FINITE_FIELD<br>VALUED_FIELD<br>MATH_ALG"])
+  n2(["EQ_TYPE<br>MONOID<br>GROUP<br>SEMI_RING<br>RING<br>COMM_RING<br>INTEGRAL_DOMAIN<br>UFD<br>PID<br>EUCLIDEAN_DOMAIN<br>DEDEKIND_DOMAIN<br>LOCAL_RING<br>FIELD<br>ORDERED_FIELD<br>FINITE_FIELD<br>VALUED_FIELD<br>NEAR_FIELD<br>MATH_ALG"])
   n3["MathAlg<br>MathPrimeFieldFn"]
   n4["RingCtx : RING_CTX"]
-  n5["Zn : ZN"]
-  n6["FiniteField : FINITE_FIELD_MOD"]
-  n7["AbelianGroup : ABELIAN_GROUP"]
-  n8["Perm : PERM"]
-  n9["MathBits : MATH_BITS"]
-  n10["MathAlgebraRepl : MATH_ALGEBRA_REPL"]
+  n5["MathMap : MATH_MAP"]
+  n6["Zn : ZN"]
+  n7["FiniteField : FINITE_FIELD_MOD"]
+  n8["GaloisRing : GALOIS_RING"]
+  n9["AlgClosure : ALG_CLOSURE"]
+  n10["ValRing : VAL_RING"]
+  n11["NearField : NEAR_FIELD_MOD"]
+  n12["AbelianGroup : ABELIAN_GROUP"]
+  n13["Perm : PERM"]
+  n14["MathBits : MATH_BITS"]
+  n15["MathAlgebraRepl : MATH_ALGEBRA_REPL"]
   n1 --> n0
   n3 --> n2
   n3 --> n0
   n4 --> n3
-  n5 --> n4
-  n6 --> n5
-  n7 --> n0
-  n8 --> n0
-  n9 --> n0
-  n10 --> n6
+  n5 --> n0
+  n6 --> n4
+  n7 --> n5
+  n7 --> n6
+  n8 --> n7
+  n9 --> n1
+  n9 --> n4
+  n10 --> n7
+  n11 --> n7
+  n11 --> n1
+  n12 --> n5
+  n12 --> n4
+  n13 --> n4
+  n14 --> n0
+  n15 --> n7
 ```
 
 ---

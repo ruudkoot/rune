@@ -2,6 +2,16 @@
 
 Parts: [1](PARI.md) &middot; **2** &middot; [3](PARI-p2.md) &middot; [4](PARI-p3.md)
 
+### <a name="val-bernvec"></a>`bernvec`
+
+```sml
+val bernvec : PariGen.ctx -> args -> PariGen.gen
+```
+
+`bernvec ctx args` invokes PARI/GP [`bernvec`](#val-bernvec) via `lib/math/nt` `Comb (bernvec)`.
+
+**Equivalents** PARI/GP [`bernvec`](#val-bernvec).
+
 ### <a name="val-binomial"></a>`binomial`
 
 ```sml
@@ -4459,16 +4469,6 @@ val msatkinlehner : PariGen.ctx -> args -> PariGen.gen
 `msatkinlehner ctx args` invokes PARI/GP [`msatkinlehner`](#val-msatkinlehner) via `lib/math/modform` `ModSym (msatkinlehner)`.
 
 **Equivalents** PARI/GP [`msatkinlehner`](#val-msatkinlehner).
-
-### <a name="val-mscosets"></a>`mscosets`
-
-```sml
-val mscosets : PariGen.ctx -> args -> PariGen.gen
-```
-
-`mscosets ctx args` invokes PARI/GP [`mscosets`](#val-mscosets) via `lib/math/modform` `ModSym (mscosets)`.
-
-**Equivalents** PARI/GP [`mscosets`](#val-mscosets).
 
 ---
 

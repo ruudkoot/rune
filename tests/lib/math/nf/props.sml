@@ -160,7 +160,7 @@ struct
                    Ideal.hnf (k, [g]) = princIdl andalso
                    Option.isSome (Bnf.isUnit (b, Nf.eltDiv (k, g, alpha))))
             val {group = clGrp, gens = clGens} = Bnf.classGroup b
-            val cyc = AbelianGroup.cyc clGrp
+            val cyc = AbelianGroup.invariants clGrp
             val nonPrincOk =
               case (clGens, cyc) of
                 (g0 :: _, c0 :: _) =>

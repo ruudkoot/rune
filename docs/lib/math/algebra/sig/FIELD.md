@@ -18,7 +18,8 @@ signature FIELD
 
 Exact field with total multiplicative inversion on nonzero elements.
 
-**Equivalents** `lib/logic` `COEFF_FIELD`; SageMath `Field`; FLINT `gr_ctx`.
+**Equivalents** `lib/logic` `COEFF_FIELD`; SageMath `Field`; FLINT `gr_ctx`;
+Magma `Fld`.
 
 ## Interface
 

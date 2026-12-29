@@ -639,7 +639,7 @@
 - `forwardSurvival` (val): [CREDIT_CURVE](../finance/sig/CREDIT_CURVE.md#val-forwardsurvival) (`finance`)
 - `forwardVar` (val): [BIJECTOR](../stats/sig/BIJECTOR.md#val-forwardvar) (`stats`)
 - `ForwardWord` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-forwardword) (`terminal`)
-- `foSig` (val): [HO_TERM](../logic/sig/HO_TERM.md#val-fosig) (`logic`)
+- `foSig` (val): [HO_TERM](../logic-rewrite/sig/HO_TERM.md#val-fosig) (`logic/rewrite`)
 - `fourcc` (val): [BINARY](../binary/sig/BINARY.md#val-fourcc) (`binary`)
 - `fourGiB` (val): [ARCHIVE_LIMITS](../archive/sig/ARCHIVE_LIMITS.md#val-fourgib) (`archive`)
 - `fourViewCameras` (val): [MESH_DRAW](../mesh-draw/sig/MESH_DRAW.md#val-fourviewcameras) (`mesh/draw`)

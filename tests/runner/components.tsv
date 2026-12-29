@@ -504,6 +504,7 @@ lib/lha/*	lha
 tests/lib/lha/*	lha
 examples/lha/*	lha
 tests/runner/lha*	lha
+lib/logic/rewrite/*	logic/rewrite
 lib/logic/*	logic
 tests/lib/logic/*	logic
 examples/logic/*	logic
@@ -530,6 +531,7 @@ tests/repl/library_math*	math/linalg
 lib/math/nf/*	math/nf
 tests/lib/math/nf/*	math/nf
 examples/math/number_fields_and_class_groups*	math/nf
+lib/math/ncalg/*	math/ncalg
 lib/math/csa/*	math/csa
 tests/lib/math/csa/*	math/csa
 lib/math/curve/*	math/curve
@@ -681,6 +683,7 @@ tests/lib/tensor/*	tensor
 examples/tensor/*	tensor
 tests/runner/tensor*	tensor
 tests/repl/library_tensor*	tensor
+lib/sparse/exact/*	sparse/exact
 lib/sparse/io/*	sparse/io
 tests/lib/sparse/io/*	sparse/io
 lib/sparse/plot/*	sparse/plot

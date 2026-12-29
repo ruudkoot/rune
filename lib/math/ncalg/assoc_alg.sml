@@ -1,8 +1,9 @@
-(* Finite-dimensional associative algebras over `Q` and `F_p` specified by
-   left-multiplication tables: arithmetic, regular representations, group
-   algebras and centers, Dickson/Ronyai Jacobson radical, Wedderburn-Malcev
-   simple decomposition, central projections, subalgebras, quotients, tensor
-   products, prime subalgebras, and isomorphism testing.
+(* Finite-dimensional associative algebras over `Q`, `F_p`, and arbitrary
+   runtime `RingCtx.field_ctx` specified by multiplication tables: arithmetic,
+   regular representations, group algebras and centers, Dickson/Ronyai Jacobson
+   radical, Wedderburn-Malcev simple decomposition, central projections,
+   subalgebras, quotients, tensor products, prime subalgebras, and isomorphism
+   testing.
 
    Implements: ASSOC_ALG *)
 
@@ -21,6 +22,23 @@ struct
     mulTable : RatMat.t vector,
     kind : alg_kind,
     traces : Rational.t vector
+  }
+
+  type 'k gen_alg = {
+    field : 'k RingCtx.field_ctx,
+    dim : int,
+    oneOpt : 'k vector option,
+    mulTables : 'k MatCtx.mat vector
+  }
+
+  type rel_quat_hook = {
+    isDivision : t -> bool option,
+    isIsom : t * t -> RatMat.t option
+  }
+
+  val defaultRelQuatHook : rel_quat_hook = {
+    isDivision = fn _ => NONE,
+    isIsom = fn _ => NONE
   }
 
   val zeroI : IntInf.int = IntInf.fromInt 0
@@ -287,12 +305,53 @@ struct
       go (a, e, idMatCtx fctx n)
     end
 
+  fun matIsZeroCtx (fctx : 'a RingCtx.field_ctx, m : 'a MatCtx.mat) : bool =
+    let val iz = #isZero (#ring fctx) in
+      Vector.all (Vector.all iz) m
+    end
+
+  (* Solve a * X = b over fctx (right-action adapter over left-action MatCtx.inverseImage). *)
+  fun inverseImageRightCtx (fctx : 'a RingCtx.field_ctx)
+        (a : 'a MatCtx.mat, b : 'a MatCtx.mat) : 'a MatCtx.mat option =
+    let
+      val rA = Vector.length a
+      val cA = if rA = 0 then 0 else Vector.length (Vector.sub (a, 0))
+      val rB = Vector.length b
+      val cB = if rB = 0 then 0 else Vector.length (Vector.sub (b, 0))
+    in
+      if rA = 0 andalso rB = 0 then SOME (zeroMatCtx fctx (cA, cB))
+      else if cB = 0 then SOME (zeroMatCtx fctx (cA, 0))
+      else if cA = 0 then
+        if matIsZeroCtx (fctx, b) then SOME (Vector.fromList [])
+        else NONE
+      else
+        Option.map MatCtx.transpose
+          (MatCtx.inverseImage fctx (MatCtx.transpose a, MatCtx.transpose b))
+    end
+
+  (* Extend linearly independent columns of r x c matrix a to an r x r invertible matrix. *)
+  fun supplementColsCtx (fctx : 'a RingCtx.field_ctx) (r : int, a : 'a MatCtx.mat) : 'a MatCtx.mat =
+    if r = 0 then Vector.fromList []
+    else
+      let val c = Vector.length (Vector.sub (a, 0)) in
+        if c = 0 then idMatCtx fctx r
+        else MatCtx.transpose (MatCtx.supplement fctx (MatCtx.transpose a))
+      end
+
+  (* Solve a * X = b over Q (right-action adapter over left-action RatMat.inverseImage). *)
+  fun ratInverseImageRight (a : RatMat.t, b : RatMat.t) : RatMat.t option =
+    Option.map RatMat.transpose (RatMat.inverseImage (RatMat.transpose a, RatMat.transpose b))
+
+  (* Extend linearly independent columns of a to a square invertible rational matrix. *)
+  fun ratSupplementCols (a : RatMat.t) : RatMat.t =
+    RatMat.transpose (RatMat.supplement (RatMat.transpose a))
+
   fun kerSafe (fctx : 'a RingCtx.field_ctx) (r : int, c : int, a : 'a MatCtx.mat) : 'a MatCtx.mat * int =
     if c = 0 then (Vector.fromList [], 0)
     else if r = 0 then (idMatCtx fctx c, c)
     else if r <= 256 then
       let
-        val k = MatCtx.ker fctx a
+        val k = MatCtx.rightKer fctx a
         val kCols = if Vector.length k = 0 then 0 else Vector.length (Vector.sub (k, 0))
       in
         (k, kCols)
@@ -307,7 +366,7 @@ struct
               val take = Int.min (128, r - startIdx)
               val chunk = Vector.tabulate (take, fn i => Vector.sub (a, startIdx + i))
               val sys = MatCtx.mul rCtx (chunk, curBasis)
-              val k = MatCtx.ker fctx sys
+              val k = MatCtx.rightKer fctx sys
               val kCols = if Vector.length k = 0 then 0 else Vector.length (Vector.sub (k, 0))
               val nextBasis =
                 if kCols = 0 then zeroMatCtx fctx (c, 0)
@@ -323,7 +382,7 @@ struct
     if r = 0 orelse c = 0 then (zeroMatCtx fctx (r, 0), 0)
     else if c <= 256 then
       let
-        val im = MatCtx.image fctx a
+        val im = MatCtx.colSpace fctx a
         val imCols = if Vector.length im = 0 then 0 else Vector.length (Vector.sub (im, 0))
       in
         (im, imCols)
@@ -340,7 +399,7 @@ struct
               val curVecs = if curCols = 0 then Vector.fromList [] else matCols (r, curMat)
               val sliceVecs = Vector.tabulate (take, fn k => Vector.sub (allCols, startIdx + k))
               val combined = colsToMat (r, Vector.concat [curVecs, sliceVecs])
-              val nextIm = MatCtx.image fctx combined
+              val nextIm = MatCtx.colSpace fctx combined
               val nextCols = if Vector.length nextIm = 0 then 0 else Vector.length (Vector.sub (nextIm, 0))
             in
               processBatch (startIdx + take, nextIm, nextCols)
@@ -400,7 +459,7 @@ struct
         (r : int, firstCol : 'a vector, candidates : 'a vector list) : 'a MatCtx.mat * int =
     let
       fun addIfIndep (curMat, curCols, v) =
-        case MatCtx.inverseImage fctx (curMat, vecToColMat v) of
+        case inverseImageRightCtx fctx (curMat, vecToColMat v) of
           SOME _ => (curMat, curCols)
         | NONE =>
             let
@@ -541,7 +600,7 @@ struct
               let
                 val sys = MatCtx.mul rCtx (eqMat, curBasis)
               in
-                case MatCtx.inverseImage fctx (sys, vecToColMat effRhs) of
+                case inverseImageRightCtx fctx (sys, vecToColMat effRhs) of
                   NONE => NONE
                 | SOME z0Mat =>
                     let
@@ -632,6 +691,237 @@ struct
           | SOME oneVec =>
               buildAlg (d, p, Vector.map fpToRat oneVec, normTables, TableAlg)
         end
+    end
+
+  (* ---- Generic associative algebras over arbitrary runtime `RingCtx.field_ctx` ---- *)
+
+  fun genInit (ctx : 'k RingCtx.field_ctx, mulTables : 'k MatCtx.mat vector) : 'k gen_alg =
+    let
+      val d = Vector.length mulTables
+      val () =
+        if d <= 0 then
+          MathError.raiseError (MathError.Domain, "AssocAlg.genInit",
+            "algebra dimension must be >= 1")
+        else ()
+      val () = MathBudget.checkMatrixDim (MathBudget.default, "AssocAlg.genInit", d, d)
+      val () =
+        Vector.app (fn m =>
+          if Vector.length m <> d orelse
+             Vector.exists (fn row => Vector.length row <> d) m then
+            MathError.raiseError (MathError.DimensionMismatch, "AssocAlg.genInit",
+              "multiplication matrix must be " ^ Int.toString d ^ "x" ^ Int.toString d)
+          else ()) mulTables
+      val rCtx = #ring ctx
+      val z = #zero rCtx
+      val isZ = #isZero rCtx
+      val addK = #add rCtx
+      val mulK = #mul rCtx
+      val eqK = #equal rCtx
+      fun checkAssocIJ (i, j) =
+        if i >= d then true
+        else if j >= d then checkAssocIJ (i + 1, 0)
+        else
+          let
+            val mi = Vector.sub (mulTables, i)
+            val mj = Vector.sub (mulTables, j)
+            fun checkKC (k, c) =
+              if k >= d then true
+              else if c >= d then checkKC (k + 1, 0)
+              else
+                let
+                  val miRowK = Vector.sub (mi, k)
+                  fun sumLhs (l, acc) =
+                    if l >= d then acc
+                    else
+                      let val a = Vector.sub (miRowK, l) in
+                        if isZ a then sumLhs (l + 1, acc)
+                        else
+                          let val b = Vector.sub (Vector.sub (mj, l), c) in
+                            if isZ b then sumLhs (l + 1, acc)
+                            else sumLhs (l + 1, addK (acc, mulK (a, b)))
+                          end
+                      end
+                  fun sumRhs (l, acc) =
+                    if l >= d then acc
+                    else
+                      let val coef = Vector.sub (Vector.sub (mi, l), j) in
+                        if isZ coef then sumRhs (l + 1, acc)
+                        else
+                          let val v = Vector.sub (Vector.sub (Vector.sub (mulTables, l), k), c) in
+                            if isZ v then sumRhs (l + 1, acc)
+                            else sumRhs (l + 1, addK (acc, mulK (coef, v)))
+                          end
+                      end
+                in
+                  if eqK (sumLhs (0, z), sumRhs (0, z)) then checkKC (k, c + 1)
+                  else false
+                end
+          in
+            if checkKC (0, 0) then checkAssocIJ (i, j + 1) else false
+          end
+      val () =
+        if not (checkAssocIJ (0, 0)) then
+          MathError.raiseError (MathError.Domain, "AssocAlg.genInit",
+            "multiplication table is not associative")
+        else ()
+      val oneOpt = findIdentityCtx ctx (d, mulTables)
+    in
+      {
+        field = ctx,
+        dim = d,
+        oneOpt = oneOpt,
+        mulTables = mulTables
+      }
+    end
+
+  fun genMul (al : 'k gen_alg, x : 'k vector, y : 'k vector) : 'k vector =
+    let
+      val d = #dim al
+      val () =
+        if Vector.length x <> d orelse Vector.length y <> d then
+          MathError.raiseError (MathError.DimensionMismatch, "AssocAlg.genMul",
+            "coordinate vector length mismatch: expected " ^ Int.toString d)
+        else ()
+      val rCtx = #ring (#field al)
+      val z = #zero rCtx
+      val isZ = #isZero rCtx
+      val addK = #add rCtx
+      val mulK = #mul rCtx
+      val tables = #mulTables al
+      val out = Array.array (d, z)
+      fun outer i =
+        if i >= d then ()
+        else
+          let val xi = Vector.sub (x, i) in
+            if isZ xi then outer (i + 1)
+            else
+              let
+                val mi = Vector.sub (tables, i)
+                fun rowLoop k =
+                  if k >= d then ()
+                  else
+                    let
+                      val rowK = Vector.sub (mi, k)
+                      fun colLoop (j, acc) =
+                        if j >= d then acc
+                        else
+                          let val yj = Vector.sub (y, j) in
+                            if isZ yj then colLoop (j + 1, acc)
+                            else
+                              let val c = Vector.sub (rowK, j) in
+                                if isZ c then colLoop (j + 1, acc)
+                                else colLoop (j + 1, addK (acc, mulK (c, yj)))
+                              end
+                          end
+                      val s = colLoop (0, z)
+                    in
+                      if not (isZ s) then
+                        Array.update (out, k, addK (Array.sub (out, k), mulK (xi, s)))
+                      else ();
+                      rowLoop (k + 1)
+                    end
+              in
+                rowLoop 0;
+                outer (i + 1)
+              end
+          end
+      val () = outer 0
+    in
+      Array.vector out
+    end
+
+  fun genAlgebraCtx (al : 'k gen_alg) : ('k, 'k vector) RingCtx.algebra_ctx =
+    let
+      val d = #dim al
+      val fctx = #field al
+      val rCtx = #ring fctx
+      val z = #zero rCtx
+      val tables = #mulTables al
+      val zeroVec = Vector.tabulate (d, fn _ => z)
+      fun checkVec (oper, v) =
+        if Vector.length v <> d then
+          MathError.raiseError (MathError.DimensionMismatch, oper,
+            "coordinate vector length mismatch: expected " ^ Int.toString d)
+        else ()
+      val isComm =
+        let
+          fun chkIJ (i, j) =
+            if i >= d then true
+            else if j >= d then chkIJ (i + 1, i + 2)
+            else
+              let
+                val mi = Vector.sub (tables, i)
+                val mj = Vector.sub (tables, j)
+                fun chkK k =
+                  if k >= d then true
+                  else if #equal rCtx (Vector.sub (Vector.sub (mi, k), j),
+                                       Vector.sub (Vector.sub (mj, k), i)) then
+                    chkK (k + 1)
+                  else false
+              in
+                if chkK 0 then chkIJ (i, j + 1) else false
+              end
+        in
+          chkIJ (0, 1)
+        end
+      val modCtx : ('k, 'k vector) RingCtx.module_ctx = {
+        name = "GenAlg(" ^ #name rCtx ^ ", dim=" ^ Int.toString d ^ ")",
+        ring = rCtx,
+        zero = zeroVec,
+        isZero = fn v => (checkVec ("AssocAlg.genAlgebraCtx.isZero", v); vecIsZeroCtx fctx v),
+        equal = fn (u, v) =>
+          let
+            val () = checkVec ("AssocAlg.genAlgebraCtx.equal", u)
+            val () = checkVec ("AssocAlg.genAlgebraCtx.equal", v)
+            fun go i =
+              if i >= d then true
+              else if #equal rCtx (Vector.sub (u, i), Vector.sub (v, i)) then go (i + 1)
+              else false
+          in
+            go 0
+          end,
+        compare = fn (u, v) =>
+          let
+            val () = checkVec ("AssocAlg.genAlgebraCtx.compare", u)
+            val () = checkVec ("AssocAlg.genAlgebraCtx.compare", v)
+            fun go i =
+              if i >= d then EQUAL
+              else
+                case #compare rCtx (Vector.sub (u, i), Vector.sub (v, i)) of
+                  EQUAL => go (i + 1)
+                | ord => ord
+          in
+            go 0
+          end,
+        toString = fn v =>
+          "[" ^ String.concatWith ", " (List.tabulate (Vector.length v, fn i =>
+            #toString rCtx (Vector.sub (v, i)))) ^ "]",
+        add = fn (u, v) =>
+          (checkVec ("AssocAlg.genAlgebraCtx.add", u);
+           checkVec ("AssocAlg.genAlgebraCtx.add", v);
+           Vector.tabulate (d, fn i => #add rCtx (Vector.sub (u, i), Vector.sub (v, i)))),
+        sub = fn (u, v) =>
+          (checkVec ("AssocAlg.genAlgebraCtx.sub", u);
+           checkVec ("AssocAlg.genAlgebraCtx.sub", v);
+           Vector.tabulate (d, fn i => #sub rCtx (Vector.sub (u, i), Vector.sub (v, i)))),
+        neg = fn u =>
+          (checkVec ("AssocAlg.genAlgebraCtx.neg", u);
+           Vector.map (#neg rCtx) u),
+        scale = fn (c, u) =>
+          (checkVec ("AssocAlg.genAlgebraCtx.scale", u);
+           Vector.map (fn ui => #mul rCtx (c, ui)) u),
+        isFree = true,
+        rankOpt = SOME d
+      }
+    in
+      {
+        moduleCtx = modCtx,
+        oneOpt = #oneOpt al,
+        mul = fn (x, y) => genMul (al, x, y),
+        isAssociative = true,
+        isCommutative = isComm,
+        dimOpt = SOME d
+      }
     end
 
   (* ---- Permutation group closure & indexing ---- *)
@@ -1104,7 +1394,7 @@ struct
         let
           val rhs = RatMat.fromRows (Vector.map (fn c => Vector.fromList [c]) (#one al))
         in
-          case RatMat.solveOpt (lx, rhs) of
+          case RatMat.solveRightOpt (lx, rhs) of
             NONE => NONE
           | SOME sol => SOME (Elt (Vector.tabulate (d, fn i => RatMat.sub (sol, i, 0))))
         end
@@ -1114,7 +1404,7 @@ struct
           val lxFp = ratMatToFpMat ("AssocAlg.isInv", p, lx)
           val rhsFp = vecToColMat (Vector.map Rational.num (#one al))
         in
-          case MatCtx.solveOpt fctx (lxFp, rhsFp) of
+          case MatCtx.solveRightOpt fctx (lxFp, rhsFp) of
             NONE => NONE
           | SOME sol => SOME (Elt (Vector.map (fn v => fpToRat (modPos (v, p))) (colMatToVec (d, sol))))
         end
@@ -1154,7 +1444,7 @@ struct
           val vy = coordsToQ ("AssocAlg.isDivL", d, y)
           val rhs = RatMat.fromRows (Vector.map (fn c => Vector.fromList [c]) vy)
         in
-          case RatMat.inverseImage (lx, rhs) of
+          case ratInverseImageRight (lx, rhs) of
             NONE => NONE
           | SOME sol => SOME (Elt (Vector.tabulate (d, fn i => RatMat.sub (sol, i, 0))))
         end
@@ -1165,7 +1455,7 @@ struct
           val lxFp = ratMatToFpMat ("AssocAlg.isDivL", p, lx)
           val rhsFp = vecToColMat vy
         in
-          case MatCtx.inverseImage fctx (lxFp, rhsFp) of
+          case inverseImageRightCtx fctx (lxFp, rhsFp) of
             NONE => NONE
           | SOME sol => SOME (Elt (Vector.map (fn v => fpToRat (modPos (v, p))) (colMatToVec (d, sol))))
         end
@@ -1182,7 +1472,7 @@ struct
           val vx = coordsToQ ("AssocAlg.divR", d, x)
           val rhs = RatMat.fromRows (Vector.map (fn c => Vector.fromList [c]) vx)
         in
-          case RatMat.inverseImage (ry, rhs) of
+          case ratInverseImageRight (ry, rhs) of
             NONE => NONE
           | SOME sol => SOME (Elt (Vector.tabulate (d, fn i => RatMat.sub (sol, i, 0))))
         end
@@ -1193,7 +1483,7 @@ struct
           val ryFp = ratMatToFpMat ("AssocAlg.divR", p, ry)
           val rhsFp = vecToColMat vx
         in
-          case MatCtx.inverseImage fctx (ryFp, rhsFp) of
+          case inverseImageRightCtx fctx (ryFp, rhsFp) of
             NONE => NONE
           | SOME sol => SOME (Elt (Vector.map (fn v => fpToRat (modPos (v, p))) (colMatToVec (d, sol))))
         end
@@ -1514,7 +1804,7 @@ struct
 
   (* ---- Jacobson radical (Dickson trace form & Ronyai characteristic-p criterion) ---- *)
 
-  fun radical (al : t) : RatMat.t =
+  fun radicalCols (al : t) : RatMat.t =
     let
       val d = #dim al
       val p = #char al
@@ -1604,7 +1894,7 @@ struct
               (* Complement basis S of [A, A] and projection P : A -> A/[A, A] *)
               val fullBasis =
                 if cCols = 0 then idMatCtx fctx d
-                else MatCtx.supplement fctx cMat
+                else supplementColsCtx fctx (d, cMat)
               val fullCols = matCols (d, fullBasis)
               val sCols = Vector.tabulate (m, fn j => Vector.sub (fullCols, cCols + j))
               val invFull =
@@ -1647,12 +1937,15 @@ struct
         end
     end
 
+  fun radical (al : t) : RatMat.t =
+    RatMat.transpose (radicalCols al)
+
   fun isSemisimple (al : t) : bool =
-    RatMat.cols (radical al) = 0
+    RatMat.cols (radicalCols al) = 0
 
   (* ---- Subalgebras, centers, quotients, central projections ---- *)
 
-  fun subAlg (al : t, basisMat : RatMat.t) : t * RatMat.t =
+  fun subAlgCols (al : t, basisMat : RatMat.t) : t * RatMat.t =
     let
       val d = #dim al
       val p = #char al
@@ -1709,7 +2002,7 @@ struct
                 end)
               val rhsMat = colsToMat (d, prodCols)
             in
-              case MatCtx.inverseImage fctx (subB, rhsMat) of
+              case inverseImageRightCtx fctx (subB, rhsMat) of
                 SOME sol => qMatToRatMat (subDim, subDim, sol)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.subAlg", "subalgebra closure failure")
             end)
@@ -1768,7 +2061,7 @@ struct
                 end)
               val rhsMat = colsToMat (d, prodCols)
             in
-              case MatCtx.inverseImage fctx (subB, rhsMat) of
+              case inverseImageRightCtx fctx (subB, rhsMat) of
                 SOME sol => fpMatToRatMat (p, subDim, subDim, sol)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.subAlg", "subalgebra closure failure")
             end)
@@ -1776,6 +2069,13 @@ struct
           (tableInit (subTables, SOME p), fpMatToRatMat (p, d, subDim, subB))
         end
     end
+
+  fun subAlg (al : t, basisMat : RatMat.t) : t * RatMat.t =
+    if RatMat.cols basisMat <> #dim al then
+      MathError.raiseError (MathError.DimensionMismatch, "AssocAlg.subAlg",
+        "basis matrix column count mismatch")
+    else
+      subAlgCols (al, RatMat.transpose basisMat)
 
   fun center (al : t) : t * RatMat.t =
     let
@@ -1813,7 +2113,7 @@ struct
                 end)
               val rhsMat = colsToMat (d, prodCols)
             in
-              case MatCtx.inverseImage fctx (zB, rhsMat) of
+              case inverseImageRightCtx fctx (zB, rhsMat) of
                 SOME sol => qMatToRatMat (zCols, zCols, sol)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.center", "internal center failure")
             end)
@@ -1855,7 +2155,7 @@ struct
                 end)
               val rhsMat = colsToMat (d, prodCols)
             in
-              case MatCtx.inverseImage fctx (zB, rhsMat) of
+              case inverseImageRightCtx fctx (zB, rhsMat) of
                 SOME sol => fpMatToRatMat (p, zCols, zCols, sol)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.center", "internal center failure")
             end)
@@ -1864,7 +2164,7 @@ struct
         end
     end
 
-  fun quotient (al : t, idealBasis : RatMat.t) : t * RatMat.t =
+  fun quotientCols (al : t, idealBasis : RatMat.t) : t * RatMat.t =
     let
       val d = #dim al
       val p = #char al
@@ -1956,7 +2256,7 @@ struct
                   MathError.raiseError (MathError.Domain, "AssocAlg.quotient",
                     "ideal contains identity element")
                 else ()
-              val fullMat = MatCtx.supplement fctx withOne
+              val fullMat = supplementColsCtx fctx (d, withOne)
               val fullCols = matCols (d, fullMat)
               (* Reorder as [oneVec, comp_1, ..., comp_{q-1}, ideal_0, ..., ideal_{m-1}] *)
               val compCols = Vector.tabulate (qDim, fn j => Vector.sub (fullCols, idealDim + j))
@@ -1993,6 +2293,13 @@ struct
             SOME p)
         end
     end
+
+  fun quotient (al : t, idealBasis : RatMat.t) : t * RatMat.t =
+    if RatMat.cols idealBasis <> #dim al then
+      MathError.raiseError (MathError.DimensionMismatch, "AssocAlg.quotient",
+        "ideal basis column count mismatch")
+    else
+      quotientCols (al, RatMat.transpose idealBasis)
 
   fun centralProjWithLifts (al : t, idempotents : elt list) : (t * RatMat.t * RatMat.t) list =
     let
@@ -2047,7 +2354,7 @@ struct
             val Elt zVec = z
             val (vMat, vDim) = basisWithFirst fctx (d, zVec, imRaw, imCols)
             val pMat =
-              case MatCtx.inverseImage fctx (vMat, lz) of
+              case inverseImageRightCtx fctx (vMat, lz) of
                 SOME m => m
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.centralProj", "projection solve failed")
             val vCols = matCols (d, vMat)
@@ -2073,7 +2380,7 @@ struct
             val zVec = Vector.map Rational.num zVecR
             val (vMat, vDim) = basisWithFirst fctx (d, zVec, imRaw, imCols)
             val pMat =
-              case MatCtx.inverseImage fctx (vMat, lz) of
+              case inverseImageRightCtx fctx (vMat, lz) of
                 SOME m => m
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.centralProj", "projection solve failed")
             val vCols = matCols (d, vMat)
@@ -2158,7 +2465,7 @@ struct
                           MathError.raiseError (MathError.Singular, "AssocAlg.simpleDec", "no non-scalar element in prime subalgebra")
                         else
                           let val cand = Vector.sub (pColVecs, idx) in
-                            case MatCtx.inverseImage fctx (vecToColMat oneCur, vecToColMat cand) of
+                            case inverseImageRightCtx fctx (vecToColMat oneCur, vecToColMat cand) of
                               NONE => Elt (Vector.map fpToRat cand)
                             | SOME _ => findNonScalar (idx + 1)
                           end
@@ -2201,7 +2508,7 @@ struct
                       MathError.raiseError (MathError.Singular, "AssocAlg.simpleDec", "unexpected trivial center")
                     else
                       let val ei = Vector.tabulate (k, fn i => if i = idx then Rational.one else Rational.zero) in
-                        case MatCtx.inverseImage fctx (vecToColMat oneCur, vecToColMat ei) of
+                        case inverseImageRightCtx fctx (vecToColMat oneCur, vecToColMat ei) of
                           NONE => Elt ei
                         | SOME _ => firstNonScalar (idx + 1)
                       end
@@ -2236,7 +2543,7 @@ struct
                                     MathError.raiseError (MathError.Singular, "AssocAlg.simpleDec", "cannot extend subalgebra")
                                   else
                                     let val ej = Vector.tabulate (k, fn i => if i = j then Rational.one else Rational.zero) in
-                                      case MatCtx.inverseImage fctx (spanMat, vecToColMat ej) of
+                                      case inverseImageRightCtx fctx (spanMat, vecToColMat ej) of
                                         SOME _ => findOutside (j + 1)
                                       | NONE => Elt ej
                                     end
@@ -2302,23 +2609,23 @@ struct
           val incZMat = colsToMat (d, incZCols)
           val basisInAl = fpMatToRatMat (p, d, pCols, MatCtx.mul (#ring fctx) (incZMat, pMat))
         in
-          subAlg (al, basisInAl)
+          subAlgCols (al, basisInAl)
         end
       else
         (* Over Q: subalgebra generated by the primitive central idempotents of Z(al)/rad(Z(al)) lifted to Z(al) *)
         let
           val (zAlg, incZ) = center al
-          val radZ = radical zAlg
+          val radZ = radicalCols zAlg
           val zQuot =
             if RatMat.cols radZ = 0 then (zAlg, RatMat.identity (#dim zAlg))
-            else quotient (zAlg, radZ)
+            else quotientCols (zAlg, radZ)
           val (zSemi, projZ) = zQuot
           val idemsSemi = splitEtaleIdempotents zSemi
           (* Lift idempotents from zSemi to zAlg via Newton iteration u <- 3u^2 - 2u^3 *)
           val zSemiDim = #dim zSemi
           val zDim = #dim zAlg
           val liftSection =
-            case RatMat.inverseImage (projZ, RatMat.identity zSemiDim) of
+            case ratInverseImageRight (projZ, RatMat.identity zSemiDim) of
               SOME s => s
             | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.primeSubAlg", "projection lift failure")
           fun liftIdem (Elt vSemi) : Rational.t vector =
@@ -2350,7 +2657,7 @@ struct
           val alIdemCols = Vector.fromList (List.map (fn v => matVecMulCtx RingCtx.ratFieldCtx (incZQ, v)) zIdemVecs)
           val basisInAl = qMatToRatMat (d, List.length zIdemVecs, colsToMat (d, alIdemCols))
         in
-          subAlg (al, basisInAl)
+          subAlgCols (al, basisInAl)
         end
     end
 
@@ -2388,11 +2695,11 @@ struct
     let
       val d = #dim al
       val p = #char al
-      val rad = radical al
+      val rad = radicalCols al
       val radCols = RatMat.cols rad
       val (semiAlg, projFromAl) =
         if radCols = 0 then (al, RatMat.identity d)
-        else quotient (al, rad)
+        else quotientCols (al, rad)
       val (zAlg, incZ) = center semiAlg
       val sDim = #dim semiAlg
       val zDim = #dim zAlg
@@ -2402,7 +2709,7 @@ struct
           val liftMat =
             if radCols = 0 then RatMat.identity d
             else if p = zeroI then
-              case RatMat.inverseImage (projFromAl, RatMat.identity sDim) of
+              case ratInverseImageRight (projFromAl, RatMat.identity sDim) of
                 SOME m => m
               | NONE => RatMat.identity d
             else
@@ -2410,7 +2717,7 @@ struct
                 val fctx = mkFpFieldCtx p
                 val pFp = ratMatToFpMat ("AssocAlg.simpleDec", p, projFromAl)
               in
-                case MatCtx.inverseImage fctx (pFp, idMatCtx fctx sDim) of
+                case inverseImageRightCtx fctx (pFp, idMatCtx fctx sDim) of
                   SOME m => fpMatToRatMat (p, d, sDim, m)
                 | NONE => RatMat.identity d
               end
@@ -2439,14 +2746,14 @@ struct
             if radCols = 0 then RatMat.identity d
             else
               case (if p = zeroI then
-                      RatMat.inverseImage (projFromAl, RatMat.identity sDim)
+                      ratInverseImageRight (projFromAl, RatMat.identity sDim)
                     else
                       let
                         val fctx = mkFpFieldCtx p
                         val pFp = ratMatToFpMat ("AssocAlg.simpleDec", p, projFromAl)
                       in
                         Option.map (fn m => fpMatToRatMat (p, d, sDim, m))
-                          (MatCtx.inverseImage fctx (pFp, idMatCtx fctx sDim))
+                          (inverseImageRightCtx fctx (pFp, idMatCtx fctx sDim))
                       end) of
                 SOME m => m
               | NONE => RatMat.identity d
@@ -2508,7 +2815,7 @@ struct
     let
       val (rad, dec) = simpleDecWithLifts al
     in
-      (rad, sortSimpleFactors (List.map (fn (f, proj, _) => (f, proj)) dec))
+      (RatMat.transpose rad, sortSimpleFactors (List.map (fn (f, proj, _) => (f, proj)) dec))
     end
 
   fun isSimple (al : t) : bool =
@@ -2635,7 +2942,7 @@ struct
             fun findNonZeroI [] = NONE
               | findNonZeroI (cand :: rest) =
                   let val Elt c2Vec = sqr (al, cand) in
-                    case MatCtx.inverseImage fctx (vecToColMat oneQ, vecToColMat c2Vec) of
+                    case inverseImageRightCtx fctx (vecToColMat oneQ, vecToColMat c2Vec) of
                       NONE => findNonZeroI rest
                     | SOME aMat =>
                         let val a = RatMat.sub (qMatToRatMat (1, 1, aMat), 0, 0) in
@@ -2669,7 +2976,7 @@ struct
                       fun findNonZeroJ [] = NONE
                         | findNonZeroJ (cand :: rest) =
                             let val Elt j2Vec = sqr (al, cand) in
-                              case MatCtx.inverseImage fctx (vecToColMat oneQ, vecToColMat j2Vec) of
+                              case inverseImageRightCtx fctx (vecToColMat oneQ, vecToColMat j2Vec) of
                                 NONE => findNonZeroJ rest
                               | SOME bMat =>
                                   let val b = RatMat.sub (qMatToRatMat (1, 1, bMat), 0, 0) in
@@ -2804,7 +3111,7 @@ struct
                     val fctx = RingCtx.ratFieldCtx
                     val incZQ = ratMatToQMat incZ
                   in
-                    case MatCtx.inverseImage fctx (incZQ, vecToColMat vx) of
+                    case inverseImageRightCtx fctx (incZQ, vecToColMat vx) of
                       SOME _ => Elt vx
                     | NONE =>
                         let
@@ -2814,7 +3121,7 @@ struct
                           val sysMat = colsToMat (d, Vector.concat [zCols, zxCols])
                           val Elt x2Vec = sqr (al, Elt vx)
                         in
-                          case MatCtx.inverseImage fctx (sysMat, vecToColMat x2Vec) of
+                          case inverseImageRightCtx fctx (sysMat, vecToColMat x2Vec) of
                             NONE =>
                               MathError.raiseError (MathError.Unsupported, "AssocAlg.invol",
                                 "canonical involution not defined for this non-commutative table algebra")
@@ -2834,7 +3141,7 @@ struct
                     val incZFp = ratMatToFpMat ("AssocAlg.invol", p, incZ)
                     val vxFp = Vector.map Rational.num vx
                   in
-                    case MatCtx.inverseImage fctx (incZFp, vecToColMat vxFp) of
+                    case inverseImageRightCtx fctx (incZFp, vecToColMat vxFp) of
                       SOME _ => Elt vx
                     | NONE =>
                         let
@@ -2850,7 +3157,7 @@ struct
                           val Elt x2R = sqr (al, Elt vx)
                           val x2Fp = Vector.map Rational.num x2R
                         in
-                          case MatCtx.inverseImage fctx (sysMat, vecToColMat x2Fp) of
+                          case inverseImageRightCtx fctx (sysMat, vecToColMat x2Fp) of
                             NONE =>
                               MathError.raiseError (MathError.Unsupported, "AssocAlg.invol",
                                 "canonical involution not defined for this non-commutative table algebra")
@@ -2941,7 +3248,7 @@ struct
                   MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "field generator search failed")
                 else
                   let val ej = Vector.tabulate (d, fn i => if i = j then Rational.one else Rational.zero) in
-                    case MatCtx.inverseImage fctx (spanMat, vecToColMat ej) of
+                    case inverseImageRightCtx fctx (spanMat, vecToColMat ej) of
                       SOME _ => findOutside (j + 1)
                     | NONE => Elt ej
                   end
@@ -2988,7 +3295,7 @@ struct
                   MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "finite field generator search failed")
                 else
                   let val ej = Vector.tabulate (d, fn i => if i = j then oneI else zeroI) in
-                    case MatCtx.inverseImage fctx (spanMat, vecToColMat ej) of
+                    case inverseImageRightCtx fctx (spanMat, vecToColMat ej) of
                       SOME _ => findOutside (j + 1)
                     | NONE => Elt (Vector.map fpToRat ej)
                   end
@@ -3272,7 +3579,7 @@ struct
               else random (rng, sAlg, IntInf.- (p, oneI))
             val lx = ratMatToFpMat ("AssocAlg.isIsom", p, toMatrix (sAlg, xElt, false))
             val xOnW =
-              case MatCtx.inverseImage fctx (wMat, MatCtx.mul rCtx (lx, wMat)) of
+              case inverseImageRightCtx fctx (wMat, MatCtx.mul rCtx (lx, wMat)) of
                 SOME m => m
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "ideal restriction failed")
             val mp = MatCtx.minPoly fctx xOnW
@@ -3325,7 +3632,7 @@ struct
                       (* Compute P in End_S(W) commuting with L_{e_i}|_W *)
                       let
                         val actW = List.tabulate (d, fn i =>
-                          case MatCtx.inverseImage fctx (wMat, MatCtx.mul rCtx (Vector.sub (sTables, i), wMat)) of
+                          case inverseImageRightCtx fctx (wMat, MatCtx.mul rCtx (Vector.sub (sTables, i), wMat)) of
                             SOME m => m
                           | NONE => zeroMatCtx fctx (wDim, wDim))
                         (* Linear equations for P (wDim*wDim unknowns): A_i * P - P * A_i = 0 *)
@@ -3462,7 +3769,7 @@ struct
           MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "Z-basis extraction failed")
         else
           let val cand = Vector.sub (minWCols, idx) in
-            if spanCols > 0 andalso Option.isSome (MatCtx.inverseImage fctx (spanMat, vecToColMat cand)) then
+            if spanCols > 0 andalso Option.isSome (inverseImageRightCtx fctx (spanMat, vecToColMat cand)) then
               pickZBasis (idx + 1, zBasisRev, spanMat, spanCols)
             else
               let
@@ -3487,7 +3794,7 @@ struct
           val si = Vector.sub (sTables, i)
           val rhs = colsToMat (d, Vector.tabulate (k, fn b => matVecMulCtx fctx (si, Vector.sub (wBasisVec, b))))
         in
-          case MatCtx.inverseImage fctx (wFullMat, rhs) of
+          case inverseImageRightCtx fctx (wFullMat, rhs) of
             NONE => MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "representation solve failed")
           | SOME m =>
               (* Flatten k columns (each of length k * c) into a single d-vector *)
@@ -3670,14 +3977,14 @@ struct
         end
       val zeroDiv = add (al, add (al, scaleElt (al, z, e1), scaleElt (al, x, ii)), scaleElt (al, y, jj))
       val lz = toMatrix (al, zeroDiv, false)
-      val kMat = RatMat.ker lz
+      val kMat = RatMat.rightKer lz
       val v0 = Elt (Vector.tabulate (4, fn r => RatMat.sub (kMat, r, 0)))
       (* Spin v0 under al to get 2-dim minimal left ideal *)
       val sElts = Vector.tabulate (4, fn i =>
         Elt (Vector.tabulate (4, fn r => if r = i then Rational.one else Rational.zero)))
       val colsMat = mkMatFromCols (4, 4, Vector.tabulate (4, fn i =>
         let val Elt prod = mul (al, Vector.sub (sElts, i), v0) in prod end))
-      val minIdeal = RatMat.image colsMat
+      val minIdeal = RatMat.colSpace colsMat
       val vA = Elt (Vector.tabulate (4, fn r => RatMat.sub (minIdeal, r, 0)))
       val vB = Elt (Vector.tabulate (4, fn r => RatMat.sub (minIdeal, r, 1)))
       val rhoCols = Vector.tabulate (4, fn i =>
@@ -3687,7 +3994,7 @@ struct
           val Elt pB = mul (al, si, vB)
           val rhs = mkMatFromCols (4, 2, Vector.fromList [pA, pB])
         in
-          case RatMat.inverseImage (minIdeal, rhs) of
+          case ratInverseImageRight (minIdeal, rhs) of
             NONE => MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "split quaternion ideal solve failed")
           | SOME m =>
               Vector.fromList [RatMat.sub (m, 0, 0), RatMat.sub (m, 1, 0),
@@ -3753,11 +4060,11 @@ struct
                     (* Find 2-dim anti-commuting space {y : x*y + y*x = 0} in tAlg *)
                     val lx = toMatrix (tAlg, xElt, false)
                     val rx = toMatrix (tAlg, xElt, true)
-                    val antiK = RatMat.ker (RatMat.add (lx, rx))
+                    val antiK = RatMat.rightKer (RatMat.add (lx, rx))
                     val y0 = Elt (Vector.tabulate (4, fn r => RatMat.sub (antiK, r, 0)))
                     val y1Raw = Elt (Vector.tabulate (4, fn r => RatMat.sub (antiK, r, 1)))
                     fun extractScalar (Elt v) =
-                      case RatMat.inverseImage (mkMatFromCols (4, 1, Vector.fromList [#one tAlg]),
+                      case ratInverseImageRight (mkMatFromCols (4, 1, Vector.fromList [#one tAlg]),
                                                 mkMatFromCols (4, 1, Vector.fromList [v])) of
                         SOME m => RatMat.sub (m, 0, 0)
                       | NONE => Rational.zero
@@ -3842,7 +4149,7 @@ struct
             end) 1 decList
         end
       val oneCol = mkMatFromCols (d, 1, Vector.fromList [#one al])
-      val b0 = RatMat.supplement oneCol
+      val b0 = ratSupplementCols oneCol
       val invB0 =
         case RatMat.invOpt b0 of
           SOME m => m
@@ -3941,7 +4248,7 @@ struct
                 Vector.tabulate (d, fn c => fpToRat (modPos (IntMat.sub (mi, r, c), p)))))
             end)
           val ap = tableInit (fpTables, SOME p)
-          val jp = radical ap
+          val jp = radicalCols ap
           val jCols = RatMat.cols jp
           fun tryEnlargeByIdeal (idealFpMat : RatMat.t) : (RatMat.t * IntMat.t vector) option =
             let
@@ -3957,7 +4264,7 @@ struct
                     Vector.tabulate (d, fn j =>
                       Vector.tabulate (d, fn i => IntMat.sub (pId, i, j)))
                   ]
-                  val hFull = IntMat.hnf (IntMat.fromCols augCols)
+                  val hFull = IntMat.colHnf (IntMat.fromCols augCols)
                   val hI = IntMat.fromCols (Vector.tabulate (d, fn j =>
                     Vector.tabulate (d, fn i => IntMat.sub (hFull, i, j))))
                   val invHI =
@@ -3995,7 +4302,7 @@ struct
                             Vector.tabulate (d, fn j => Vector.tabulate (d, fn i => if i = j then p else zeroI)),
                             kColsVec
                           ])
-                          val hOrdFull = IntMat.hnf augOrd
+                          val hOrdFull = IntMat.colHnf augOrd
                           val hOrd = IntMat.fromCols (Vector.tabulate (d, fn j =>
                             Vector.tabulate (d, fn i => IntMat.sub (hOrdFull, i, j))))
                           val detOrd = IntInf.abs (IntMat.det hOrd)
@@ -4022,7 +4329,7 @@ struct
             SOME (nb, nt) => enlargeAtP (p, nb, nt)
           | NONE =>
               let
-                val (qp, projQ) = if jCols = 0 then (ap, RatMat.identity d) else quotient (ap, jp)
+                val (qp, projQ) = if jCols = 0 then (ap, RatMat.identity d) else quotientCols (ap, jp)
                 val (_, decQ) = simpleDec qp
               in
                 case decQ of
@@ -4175,7 +4482,7 @@ struct
                         end)
                     end))
                   val delta34 = Rational.make (threeI, IntInf.fromInt 4)
-                  val uMat = Lattice.lllGram {delta = delta34} gramO
+                  val uMat = IntMat.transpose (Lattice.lllGram {delta = delta34} gramO)
                   val uRat = RatMat.fromIntMat uMat
                   val lllQBasis = RatMat.mul (qBasis, uRat)
                   val lllCols = List.tabulate (d, fn j =>
@@ -4248,11 +4555,11 @@ struct
                                             vColsFp,
                                             Vector.tabulate (d, fn j => Vector.tabulate (d, fn i => if i = j then pCand else zeroI))
                                           ])
-                                          val lvFull = IntMat.hnf augL
+                                          val lvFull = IntMat.colHnf augL
                                           val lvMat = IntMat.fromCols (Vector.tabulate (d, fn j =>
                                             Vector.tabulate (d, fn i => IntMat.sub (lvFull, i, j))))
                                           val gV = IntMat.mul (IntMat.transpose lvMat, IntMat.mul (gramLll, lvMat))
-                                          val uv = Lattice.lllGram {delta = delta34} gV
+                                          val uv = IntMat.transpose (Lattice.lllGram {delta = delta34} gV)
                                           val shortInLll = IntMat.mul (lvMat, uv)
                                           val shortRat = RatMat.mul (lllQBasis, RatMat.fromIntMat shortInLll)
                                           val shortElts = List.tabulate (d, fn j =>
@@ -4295,7 +4602,7 @@ struct
                         else random (rng, sAlg, IntInf.fromInt 4)
                       val lx = ratMatToQMat (toMatrix (sAlg, xElt, false))
                       val xOnW =
-                        case MatCtx.inverseImage fctx (wMat, MatCtx.mul rCtx (lx, wMat)) of
+                        case inverseImageRightCtx fctx (wMat, MatCtx.mul rCtx (lx, wMat)) of
                           SOME mat => mat
                         | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.splitSimpleQ", "ideal restriction failed")
                       val mp = RatPoly.fromCoeffs (MatCtx.minPoly fctx xOnW)
@@ -4345,7 +4652,7 @@ struct
                               else
                                 let
                                   val actW = List.tabulate (d, fn i =>
-                                    case MatCtx.inverseImage fctx (wMat, MatCtx.mul rCtx (Vector.sub (sTables, i), wMat)) of
+                                    case inverseImageRightCtx fctx (wMat, MatCtx.mul rCtx (Vector.sub (sTables, i), wMat)) of
                                       SOME mat => mat
                                     | NONE => zeroMatCtx fctx (wDim, wDim))
                                   fun buildEqs ([], curBasis, curDim) = (curBasis, curDim)
@@ -4471,7 +4778,7 @@ struct
                         MathError.raiseError (MathError.Singular, "AssocAlg.splitSimpleQ", "Z-basis extraction failed")
                       else
                         let val cand = Vector.sub (minWCols, idx) in
-                          if spanCols > 0 andalso Option.isSome (MatCtx.inverseImage fctx (spanMat, vecToColMat cand)) then
+                          if spanCols > 0 andalso Option.isSome (inverseImageRightCtx fctx (spanMat, vecToColMat cand)) then
                             pickZBasis (idx + 1, zBasisRev, spanMat, spanCols)
                           else
                             let
@@ -4496,7 +4803,7 @@ struct
                         val si = Vector.sub (sTables, i)
                         val rhs = colsToMat (d, Vector.tabulate (m, fn b => matVecMulCtx fctx (si, Vector.sub (wBasisVec, b))))
                       in
-                        case MatCtx.inverseImage fctx (wFullMat, rhs) of
+                        case inverseImageRightCtx fctx (wFullMat, rhs) of
                           NONE => MathError.raiseError (MathError.Singular, "AssocAlg.splitSimpleQ", "matrix representation solve failed")
                         | SOME mat =>
                             Vector.tabulate (d, fn idx =>
@@ -4515,7 +4822,7 @@ struct
                   let
                     val nBlocks = d div minWDim
                     val actW = List.tabulate (d, fn i =>
-                      case MatCtx.inverseImage fctx (minW, MatCtx.mul rCtx (Vector.sub (sTables, i), minW)) of
+                      case inverseImageRightCtx fctx (minW, MatCtx.mul rCtx (Vector.sub (sTables, i), minW)) of
                         SOME mat => mat
                       | NONE => zeroMatCtx fctx (minWDim, minWDim))
                     fun buildEqs ([], curBasis, curDim) = (curBasis, curDim)
@@ -4567,7 +4874,7 @@ struct
                             prod
                           end)
                       in
-                        case MatCtx.inverseImage fctx (dBasisMat, colsToMat (minWDim * minWDim, prodCols)) of
+                        case inverseImageRightCtx fctx (dBasisMat, colsToMat (minWDim * minWDim, prodCols)) of
                           SOME sol => qMatToRatMat (dDim, dDim, sol)
                         | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.splitSimpleQ", "endomorphism algebra table failed")
                       end)
@@ -4579,11 +4886,11 @@ struct
                         MathError.raiseError (MathError.Singular, "AssocAlg.splitSimpleQ", "D-basis extraction failed")
                       else
                         let val cand = Vector.sub (minWCols, idx) in
-                          if spanCols > 0 andalso Option.isSome (MatCtx.inverseImage fctx (spanMat, vecToColMat cand)) then
+                          if spanCols > 0 andalso Option.isSome (inverseImageRightCtx fctx (spanMat, vecToColMat cand)) then
                             pickDBasis (idx + 1, dBasisRev, spanMat, spanCols)
                           else
                             let
-                              val candWCoords = colMatToVec (minWDim, valOf (MatCtx.inverseImage fctx (minW, vecToColMat cand)))
+                              val candWCoords = colMatToVec (minWDim, valOf (inverseImageRightCtx fctx (minW, vecToColMat cand)))
                               val newDCols = List.tabulate (dDim, fn u =>
                                 let
                                   val dMat = vecToM (Vector.sub (dCols, u))
@@ -4604,7 +4911,7 @@ struct
                         val si = Vector.sub (sTables, i)
                         val rhs = colsToMat (d, Vector.tabulate (nBlocks, fn b => matVecMulCtx fctx (si, Vector.sub (wBasisVec, b))))
                       in
-                        case MatCtx.inverseImage fctx (wFullMat, rhs) of
+                        case inverseImageRightCtx fctx (wFullMat, rhs) of
                           NONE => MathError.raiseError (MathError.Singular, "AssocAlg.splitSimpleQ", "div-block matrix solve failed")
                         | SOME mat =>
                             Vector.tabulate (d, fn idx =>
@@ -4623,271 +4930,7 @@ struct
         end
     end
 
-  (* ---- Relative quaternion algebras over number field Z (c > 1, d = 4*c) ---- *)
-
-  fun quaternionNormalFormZ (sAlg : t) : {
-        zAlg : t,
-        incZ : RatMat.t,
-        zGen : elt,
-        zPoly : RatPoly.t,
-        nf : Nf.t,
-        thetaScale : IntInf.int,
-        a : Nf.elt,
-        b : Nf.elt,
-        aCoordsZ : Rational.t vector,
-        bCoordsZ : Rational.t vector,
-        iElt : elt,
-        jElt : elt,
-        kElt : elt
-      } option =
-    let
-      val d = #dim sAlg
-      val (zAlg, incZ) = center sAlg
-      val c = #dim zAlg
-    in
-      if #char sAlg <> zeroI orelse d <> 4 * c orelse c <= 1 then NONE
-      else
-        let
-          val fctx = RingCtx.ratFieldCtx
-          val rCtx = #ring fctx
-          val (zGenInZ, zPoly) = fieldFindGenQ zAlg
-          val Elt zGenZVec = zGenInZ
-          val zGenVec = matVecMulCtx fctx (ratMatToQMat incZ, zGenZVec)
-          val zGen = Elt zGenVec
-          (* Build monic integer polynomial for theta = D * zGen *)
-          val zPolyCs = RatPoly.toCoeffs zPoly
-          val denScale = Vector.foldl (fn (r, acc) => Rational.lcm (acc, Rational.den r)) oneI zPolyCs
-          val intCoeffs = Vector.tabulate (c + 1, fn k =>
-            let
-              val ck = RatPoly.coeff (zPoly, k)
-              val powD = powInf (denScale, c - k)
-            in
-              Rational.num (Rational.* (ck, Rational.fromIntInf powD))
-            end)
-          val intPoly = IntPoly.fromCoeffs intCoeffs
-          val nf = Nf.init {poly = intPoly, prec = 128, partialMaxOrder = false}
-          (* Pick Z-basis [1, b1, b2, b3] of sAlg *)
-          val incZQ = ratMatToQMat incZ
-          val zCols = matCols (d, incZQ)
-          fun buildZBasis (idx, bsRev, spanMat, spanCols) =
-            if List.length bsRev >= 4 then (List.rev bsRev, spanMat)
-            else if idx >= d then
-              MathError.raiseError (MathError.Singular, "AssocAlg.quaternionNormalFormZ", "Z-basis failed")
-            else
-              let val ei = Vector.tabulate (d, fn k => if k = idx then Rational.one else Rational.zero) in
-                if Option.isSome (MatCtx.inverseImage fctx (spanMat, vecToColMat ei)) then
-                  buildZBasis (idx + 1, bsRev, spanMat, spanCols)
-                else
-                  let
-                    val newCols = List.tabulate (c, fn a =>
-                      let val Elt prod = mul (sAlg, Elt (Vector.sub (zCols, a)), Elt ei) in prod end)
-                    val allCols = Vector.concat [matCols (d, spanMat), Vector.fromList newCols]
-                  in
-                    buildZBasis (idx + 1, Elt ei :: bsRev, colsToMat (d, allCols), spanCols + c)
-                  end
-              end
-          val (zBasisElts, zFullMat) = buildZBasis (0, [Elt (#one sAlg)], incZQ, c)
-          (* Trace-0 elements in sAlg over Z: Tr(L_x) = 2 * Tr_{Z/Q}(Tr_{S/Z}(x)), or directly Z-trace *)
-          val zRingCtx = RingCtx.polyQuotientRing RingCtx.ratFieldCtx (zPolyCs, "s")
-          val zFieldCtx : Rational.t vector RingCtx.field_ctx = {
-            ring = zRingCtx,
-            inv = fn v =>
-              let
-                val {u, ...} = RatPoly.gcdExt (RatPoly.fromCoeffs v, zPoly)
-                val (_, rem) = RatPoly.divRem (u, zPoly)
-              in
-                Vector.tabulate (c, fn i => RatPoly.coeff (rem, i))
-              end,
-            divF = fn (a, b) =>
-              let
-                val {u, ...} = RatPoly.gcdExt (RatPoly.fromCoeffs b, zPoly)
-                val (_, rem) = RatPoly.divRem (RatPoly.mul (RatPoly.fromCoeffs a, u), zPoly)
-              in
-                Vector.tabulate (c, fn i => RatPoly.coeff (rem, i))
-              end,
-            fromRational = fn r => Vector.tabulate (c, fn i => if i = 0 then r else Rational.zero)
-          }
-          fun elemToZGenBasis (x : elt) : Rational.t vector =
-            let
-              fun go (cur, j, colsRev) =
-                if j >= c then
-                  let val mat = colsToMat (d, Vector.fromList (List.rev colsRev)) in
-                    case MatCtx.inverseImage fctx (mat, vecToColMat (#1 (let val Elt v = x in (v, ()) end))) of
-                      SOME sol => colMatToVec (c, sol)
-                    | NONE => Vector.tabulate (c, fn _ => Rational.zero)
-                  end
-                else
-                  let val Elt cv = cur in
-                    go (mul (sAlg, cur, zGen), j + 1, cv :: colsRev)
-                  end
-            in
-              go (Elt (#one sAlg), 0, [])
-            end
-          val zGenPowMat =
-            let
-              fun go (cur, j, colsRev) =
-                if j >= c then colsToMat (d, Vector.fromList (List.rev colsRev))
-                else
-                  let val Elt cv = cur in
-                    go (mul (sAlg, cur, zGen), j + 1, cv :: colsRev)
-                  end
-            in
-              go (Elt (#one sAlg), 0, [])
-            end
-          fun inZToS (v : Rational.t vector) : elt =
-            Elt (matVecMulCtx fctx (zGenPowMat, v))
-          fun zBasisCoords (x : elt) : Rational.t vector vector =
-            let
-              val Elt xv = x
-              val raw =
-                case MatCtx.inverseImage fctx (zFullMat, vecToColMat xv) of
-                  SOME sol => colMatToVec (d, sol)
-                | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.quaternionNormalFormZ", "coord solve failed")
-              (* Convert each c-chunk from incZ basis to zGen power basis *)
-              val zToGenPow =
-                case MatCtx.inverseImage fctx (zGenPowMat, incZQ) of
-                  SOME mat => mat
-                | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.quaternionNormalFormZ", "zGen map failed")
-            in
-              Vector.tabulate (4, fn blk =>
-                let val chunk = Vector.tabulate (c, fn i => Vector.sub (raw, blk * c + i)) in
-                  matVecMulCtx fctx (zToGenPow, chunk)
-                end)
-            end
-          val _ = (zBasisElts, elemToZGenBasis, zFieldCtx)
-          (* Pure trace-0 over Z: x in S has Tr_{S/Z}(x) = 0 iff Tr(L_{z_a * x}) = 0 for all a = 0..c-1 *)
-          val basisS = List.tabulate (d, fn j =>
-            Elt (Vector.tabulate (d, fn k => if k = j then Rational.one else Rational.zero)))
-          val trEqs = Vector.tabulate (c, fn a =>
-            let val za = Elt (Vector.sub (zCols, a)) in
-              Vector.tabulate (d, fn j => trace (sAlg, mul (sAlg, za, List.nth (basisS, j))))
-            end)
-          val (v0Mat, v0Cols) = kerSafe fctx (c, d, trEqs)
-        in
-          if v0Cols < 3 * c then NONE
-          else
-            let
-              val v0Vecs = matCols (d, v0Mat)
-              fun extractZIfInZ (Elt xv) : Rational.t vector option =
-                case MatCtx.inverseImage fctx (zGenPowMat, vecToColMat xv) of
-                  SOME sol => SOME (colMatToVec (c, sol))
-                | NONE => NONE
-              val pCands =
-                let
-                  val singles = List.tabulate (v0Cols, fn idx => Elt (Vector.sub (v0Vecs, idx)))
-                  val v0First = Elt (Vector.sub (v0Vecs, 0))
-                  val sums = List.tabulate (v0Cols - 1, fn off =>
-                    add (sAlg, v0First, Elt (Vector.sub (v0Vecs, off + 1))))
-                in
-                  singles @ sums
-                end
-              fun isZeroZ v =
-                Vector.foldl (fn (r, ok) => ok andalso Rational.isZero r) true v
-              fun findI [] = NONE
-                | findI (cand :: rest) =
-                    case extractZIfInZ (sqr (sAlg, cand)) of
-                      NONE => findI rest
-                    | SOME aZ =>
-                        if isZeroZ aZ then findI rest else SOME (cand, aZ)
-            in
-              case findI pCands of
-                NONE => NONE
-              | SOME (iElt, aZ) =>
-                  let
-                    val li = ratMatToQMat (toMatrix (sAlg, iElt, false))
-                    val ri = ratMatToQMat (toMatrix (sAlg, iElt, true))
-                    val antiSys = MatCtx.add rCtx (li, ri)
-                    val (antiKer, antiCols) = kerSafe fctx (d, d, antiSys)
-                  in
-                    if antiCols < 2 * c then NONE
-                    else
-                      let
-                        val aCols = matCols (d, antiKer)
-                        val jCands =
-                          let
-                            val singles = List.tabulate (antiCols, fn idx => Elt (Vector.sub (aCols, idx)))
-                            val aFirst = Elt (Vector.sub (aCols, 0))
-                            val sums = List.tabulate (antiCols - 1, fn off =>
-                              add (sAlg, aFirst, Elt (Vector.sub (aCols, off + 1))))
-                          in
-                            singles @ sums
-                          end
-                        fun findJ [] = NONE
-                          | findJ (cand :: rest) =
-                              case extractZIfInZ (sqr (sAlg, cand)) of
-                                NONE => findJ rest
-                              | SOME bZ =>
-                                  if isZeroZ bZ then findJ rest else SOME (cand, bZ)
-                        val _ = (zBasisCoords, inZToS)
-                      in
-                        case findJ jCands of
-                          NONE => NONE
-                        | SOME (jElt, bZ) =>
-                            let
-                              val kElt = mul (sAlg, iElt, jElt)
-                              fun zVecToNf (v : Rational.t vector) : Nf.elt =
-                                let
-                                  (* P(zGen) = 0, theta = denScale * zGen => zGen^k = (theta / denScale)^k *)
-                                  val scaledPoly = RatPoly.fromCoeffs (Vector.tabulate (c, fn k =>
-                                    Rational./ (Vector.sub (v, k), Rational.fromIntInf (powInf (denScale, k)))))
-                                in
-                                  Nf.algToBasis (nf, scaledPoly)
-                                end
-                            in
-                              SOME {
-                                zAlg = zAlg,
-                                incZ = incZ,
-                                zGen = zGen,
-                                zPoly = zPoly,
-                                nf = nf,
-                                thetaScale = denScale,
-                                a = zVecToNf aZ,
-                                b = zVecToNf bZ,
-                                aCoordsZ = aZ,
-                                bCoordsZ = bZ,
-                                iElt = iElt,
-                                jElt = jElt,
-                                kElt = kElt
-                              }
-                            end
-                      end
-                  end
-            end
-        end
-    end
-
-  fun ramifiedPlacesNf (nf : Nf.t, a : Nf.elt, b : Nf.elt) : int list * Nf.prime_ideal list =
-    let
-      val sa = Nf.eltSign (nf, a)
-      val sb = Nf.eltSign (nf, b)
-      val r1 = #1 (Nf.sign nf)
-      fun collectReal (i, acc) =
-        if i >= r1 then List.rev acc
-        else if Vector.sub (sa, i) = ~1 andalso Vector.sub (sb, i) = ~1 then
-          collectReal (i + 1, i :: acc)
-        else collectReal (i + 1, acc)
-      val realPlaces = collectReal (0, [])
-      val na = Nf.eltNorm (nf, a)
-      val nb = Nf.eltNorm (nf, b)
-      val prodInt = IntInf.* (twoI,
-        IntInf.* (IntInf.* (IntInf.abs (Rational.num na), Rational.den na),
-                  IntInf.* (IntInf.abs (Rational.num nb), Rational.den nb)))
-      val primes = List.map #1 (#factors (FactorInt.factorInt prodInt))
-      val primeIdeals = List.concat (List.map (fn pr => Ideal.primeDec (nf, pr, NONE)) primes)
-      val ramIdeals = List.filter (fn pr => Nf.hilbert (nf, a, b, SOME pr) < 0) primeIdeals
-    in
-      (realPlaces, ramIdeals)
-    end
-
-  fun isDivisionZ (sAlg : t) : bool =
-    case quaternionNormalFormZ sAlg of
-      NONE => false
-    | SOME {nf, a, b, ...} =>
-        let val (rPlaces, fPlaces) = ramifiedPlacesNf (nf, a, b) in
-          not (null rPlaces andalso null fPlaces)
-        end
-
-  fun isDivision (al : t) : bool =
+  fun isDivisionWithHook (hook : rel_quat_hook) (al : t) : bool =
     if not (isSimple al) then false
     else
       let
@@ -4907,7 +4950,12 @@ struct
               if Rational.isZero a orelse Rational.isZero b then false
               else hilbertSymbolQ (a, b) < 0
         else if c > 1 andalso d = 4 * c then
-          isDivisionZ al
+          (case (#isDivision hook) al of
+             SOME b => b
+           | NONE =>
+               (case splitSimpleQ al of
+                  QDivision => true
+                | _ => false))
         else if c = 1 orelse m mod 2 = 1 orelse m mod 4 = 0 then
           let
             val {ramCenters, ...} = maximalOrderQ al
@@ -4928,396 +4976,10 @@ struct
           | _ => false
       end
 
-  fun isoQuatZ (sAlg : t, tAlg : t) : RatMat.t option =
-    case (quaternionNormalFormZ sAlg, quaternionNormalFormZ tAlg) of
-      (SOME q1, SOME q2) =>
-        let
-          val isosZ = Nf.isIsom (#nf q1, #nf q2)
-          val fctx = RingCtx.ratFieldCtx
-          val rCtx = #ring fctx
-          val d = #dim sAlg
-          val c = #dim (#zAlg q1)
-          fun evalPolyInAlg (al : t, gen : elt, poly : RatPoly.t) : elt =
-            polEval (al, poly, gen)
-          fun tryZIso [] = NONE
-            | tryZIso (embPoly :: restIsos) =
-                let
-                  (* embPoly maps theta_1 -> theta_2 in K_2; zGen_1 = theta_1 / scale1 -> emb(zGen_1) in K_2 *)
-                  val embZGen1InT =
-                    let
-                      val scaledEmb = RatPoly.scale (Rational.make (oneI, #thetaScale q1),
-                        RatPoly.subst (embPoly, RatPoly.scale (Rational.fromIntInf (#thetaScale q2), RatPoly.x)))
-                    in
-                      evalPolyInAlg (tAlg, #zGen q2, scaledEmb)
-                    end
-                  (* Map aCoordsZ from K_1 into K_2 (both as Nf.elt and as element of tAlg) *)
-                  val a1Poly = RatPoly.fromCoeffs (#aCoordsZ q1)
-                  val b1Poly = RatPoly.fromCoeffs (#bCoordsZ q1)
-                  val a1InTAlg = evalPolyInAlg (tAlg, embZGen1InT, a1Poly)
-                  val b1InTAlg = evalPolyInAlg (tAlg, embZGen1InT, b1Poly)
-                  val embZGen1NfPoly = RatPoly.scale (Rational.make (oneI, #thetaScale q1),
-                    RatPoly.subst (embPoly, RatPoly.scale (Rational.fromIntInf (#thetaScale q2), RatPoly.x)))
-                  val zGen1AsNf2 = Nf.algToBasis (#nf q2,
-                    RatPoly.subst (embZGen1NfPoly, RatPoly.scale (Rational.make (oneI, #thetaScale q2), RatPoly.x)))
-                  fun evalPolyNf (k : Nf.t, x : Nf.elt, p : RatPoly.t) : Nf.elt =
-                    let
-                      val deg = RatPoly.degree p
-                      fun go (j, acc) =
-                        if j < 0 then acc
-                        else
-                          let
-                            val cj = Nf.algToBasis (k, RatPoly.const (RatPoly.coeff (p, j)))
-                          in
-                            if j = deg then go (j - 1, cj)
-                            else go (j - 1, Nf.eltAdd (k, Nf.eltMul (k, acc, x), cj))
-                          end
-                    in
-                      if deg < 0 then Nf.zero k else go (deg, Nf.zero k)
-                    end
-                  val a1Nf2 = evalPolyNf (#nf q2, zGen1AsNf2, a1Poly)
-                  val b1Nf2 = evalPolyNf (#nf q2, zGen1AsNf2, b1Poly)
-                  val (r1, f1) = ramifiedPlacesNf (#nf q2, a1Nf2, b1Nf2)
-                  val (r2, f2) = ramifiedPlacesNf (#nf q2, #a q2, #b q2)
-                  fun samePrimes (l1 : Nf.prime_ideal list, l2 : Nf.prime_ideal list) =
-                    List.length l1 = List.length l2 andalso
-                    List.all (fn p1 => List.exists (fn p2 =>
-                      #p p1 = #p p2 andalso #e p1 = #e p2 andalso #f p1 = #f p2 andalso
-                      Ideal.fromPrime (#nf q2, p1) = Ideal.fromPrime (#nf q2, p2)) l2) l1
-                in
-                  if r1 <> r2 orelse not (samePrimes (f1, f2)) then tryZIso restIsos
-                  else
-                    (* Check if split (M_2(Z)) *)
-                    if null r2 andalso null f2 then
-                      case (splitSimpleQ sAlg, splitSimpleQ tAlg) of
-                        (QSplitMatrix {k = k1, rho = rho1, ...}, QSplitMatrix {k = k2, rho = rho2, ...}) =>
-                          if k1 <> k2 then tryZIso restIsos
-                          else
-                            (* Build Z_1 -> Z_2 map in incZ coordinates *)
-                            let
-                              fun zGenPowMat (alg : t, gen : elt) =
-                                let
-                                  fun go (cur, j, colsRev) =
-                                    if j >= c then colsToMat (d, Vector.fromList (List.rev colsRev))
-                                    else
-                                      let val Elt cv = cur in
-                                        go (mul (alg, cur, gen), j + 1, cv :: colsRev)
-                                      end
-                                in
-                                  go (Elt (#one alg), 0, [])
-                                end
-                              val incZ1 = ratMatToQMat (#incZ q1)
-                              val incZ2 = ratMatToQMat (#incZ q2)
-                              val zPow1 = zGenPowMat (sAlg, #zGen q1)
-                              val zPow2 = zGenPowMat (tAlg, embZGen1InT)
-                              val z1ToZPow = valOf (MatCtx.inverseImage fctx (zPow1, incZ1))
-                              val zPow2InZ2 = valOf (MatCtx.inverseImage fctx (incZ2, zPow2))
-                              val phiZ = MatCtx.mul rCtx (zPow2InZ2, z1ToZPow)
-                              val r1Q = ratMatToQMat rho1
-                              val r2Q = ratMatToQMat rho2
-                              val blockPhi = Vector.tabulate (d, fn r =>
-                                let
-                                  val blk = r div c
-                                  val rIn = r mod c
-                                  val phiRow = Vector.sub (phiZ, rIn)
-                                in
-                                  Vector.tabulate (d, fn col =>
-                                    if col div c = blk then Vector.sub (phiRow, col mod c) else Rational.zero)
-                                end)
-                            in
-                              case MatCtx.invOpt fctx r2Q of
-                                NONE => tryZIso restIsos
-                              | SOME invR2 =>
-                                  SOME (qMatToRatMat (d, d, MatCtx.mul rCtx (invR2, MatCtx.mul rCtx (blockPhi, r1Q))))
-                            end
-                      | _ => tryZIso restIsos
-                    else
-                      (* Division quaternion algebra over Z: search x in span{i2, j2, k2} with x^2 = a1InTAlg *)
-                      let
-                        val nf2 = #nf q2
-                        val zK2 = Nf.zero nf2
-                        val oK2 = Nf.one nf2
-                        fun nfEltToTAlg (e : Nf.elt) : elt =
-                          let
-                            val rp = Nf.basisToAlg (nf2, e)
-                            val zGen2Poly = RatPoly.subst (rp, RatPoly.scale (Rational.fromIntInf (#thetaScale q2), RatPoly.x))
-                          in
-                            evalPolyInAlg (tAlg, #zGen q2, zGen2Poly)
-                          end
-                        fun asRatNf (e : Nf.elt) : Rational.t option =
-                          let val rp = Nf.basisToAlg (nf2, e) in
-                            if RatPoly.degree rp <= 0 then SOME (RatPoly.coeff (rp, 0))
-                            else NONE
-                          end
-                        fun solveBinaryQuadNf (pCoef : Nf.elt, qCoef : Nf.elt, rCoef : Nf.elt)
-                              : (Nf.elt * Nf.elt) option =
-                          if rCoef = zK2 then SOME (zK2, zK2)
-                          else
-                            case Nf.eltIsSquare (nf2, Nf.eltDiv (nf2, rCoef, pCoef)) of
-                              SOME u => SOME (u, zK2)
-                            | NONE =>
-                                case Nf.eltIsSquare (nf2, Nf.eltDiv (nf2, rCoef, qCoef)) of
-                                  SOME v => SOME (zK2, v)
-                                | NONE =>
-                                    let
-                                      val delta = Nf.eltDiv (nf2, Nf.eltSub (nf2, zK2, qCoef), pCoef)
-                                      val rhs = Nf.eltDiv (nf2, rCoef, pCoef)
-                                    in
-                                      case Nf.eltIsSquare (nf2, delta) of
-                                        SOME s =>
-                                          let
-                                            val twoK = Nf.algToBasis (nf2, RatPoly.const (Rational.fromInt 2))
-                                            val u = Nf.eltDiv (nf2, Nf.eltAdd (nf2, rhs, oK2), twoK)
-                                            val v = Nf.eltDiv (nf2, Nf.eltSub (nf2, rhs, oK2), Nf.eltMul (nf2, twoK, s))
-                                          in
-                                            SOME (u, v)
-                                          end
-                                      | NONE =>
-                                          let
-                                            val relP = Vector.fromList [Nf.eltSub (nf2, zK2, delta), zK2, oK2]
-                                            val rnf = Rnf.init (nf2, relP)
-                                            val nCtx = Rnf.isNormInit (nf2, relP, false)
-                                            val (solRel, obs) = Rnf.isNorm (nCtx, rhs)
-                                          in
-                                            if obs <> oK2 then NONE
-                                            else
-                                              let
-                                                val pSol = Rnf.basisToAlg (rnf, solRel)
-                                                val u = if Vector.length pSol > 0 then Vector.sub (pSol, 0) else zK2
-                                                val v = if Vector.length pSol > 1 then Vector.sub (pSol, 1) else zK2
-                                              in
-                                                SOME (u, v)
-                                              end
-                                          end
-                                    end
-                        fun findX () : elt option =
-                          let
-                            val ratio1 = Nf.eltDiv (nf2, a1Nf2, #a q2)
-                            val ratio2 = Nf.eltDiv (nf2, a1Nf2, #b q2)
-                            val ratio3 = Nf.eltDiv (nf2, a1Nf2, Nf.eltSub (nf2, zK2, Nf.eltMul (nf2, #a q2, #b q2)))
-                            fun tryQuadQ () =
-                              case (asRatNf a1Nf2, asRatNf (#a q2), asRatNf (#b q2)) of
-                                (SOME a1Q, SOME a2Q, SOME b2Q) =>
-                                  let
-                                    val denLcm = Rational.lcm (Rational.lcm (Rational.den a2Q, Rational.den b2Q),
-                                                   Rational.lcm (Rational.den (Rational.* (a2Q, b2Q)), Rational.den a1Q))
-                                    val c1 = Rational.num (Rational.* (a2Q, Rational.fromIntInf denLcm))
-                                    val c2 = Rational.num (Rational.* (b2Q, Rational.fromIntInf denLcm))
-                                    val c3 = Rational.num (Rational.* (Rational.~ (Rational.* (a2Q, b2Q)), Rational.fromIntInf denLcm))
-                                    val c4 = Rational.num (Rational.* (Rational.~ a1Q, Rational.fromIntInf denLcm))
-                                  in
-                                    case QuadForm.solve (IntMat.diagonal (Vector.fromList [c1, c2, c3, c4])) of
-                                      QuadForm.Isotropic vec =>
-                                        let val tv = Vector.sub (vec, 3) in
-                                          if tv = zeroI then NONE
-                                          else
-                                            let
-                                              val uq = Rational.make (Vector.sub (vec, 0), tv)
-                                              val vq = Rational.make (Vector.sub (vec, 1), tv)
-                                              val wq = Rational.make (Vector.sub (vec, 2), tv)
-                                            in
-                                              SOME (add (tAlg, add (tAlg,
-                                                scaleElt (tAlg, uq, #iElt q2),
-                                                scaleElt (tAlg, vq, #jElt q2)),
-                                                scaleElt (tAlg, wq, #kElt q2)))
-                                            end
-                                        end
-                                    | QuadForm.LocalObstruction _ => NONE
-                                  end
-                              | _ => NONE
-                            fun trySmall (v : int, w : int) =
-                              if v > 3 then NONE
-                              else if w > 3 then trySmall (v + 1, ~3)
-                              else
-                                let
-                                  val vNf = Nf.algToBasis (nf2, RatPoly.const (Rational.fromInt v))
-                                  val wNf = Nf.algToBasis (nf2, RatPoly.const (Rational.fromInt w))
-                                  val rhsNf = Nf.eltAdd (nf2,
-                                    Nf.eltSub (nf2, a1Nf2, Nf.eltMul (nf2, #b q2, Nf.eltMul (nf2, vNf, vNf))),
-                                    Nf.eltMul (nf2, Nf.eltMul (nf2, #a q2, #b q2), Nf.eltMul (nf2, wNf, wNf)))
-                                  val uSq = Nf.eltDiv (nf2, rhsNf, #a q2)
-                                in
-                                  case Nf.eltIsSquare (nf2, uSq) of
-                                    SOME uNf =>
-                                      SOME (add (tAlg, add (tAlg,
-                                        mul (tAlg, nfEltToTAlg uNf, #iElt q2),
-                                        scaleElt (tAlg, Rational.fromInt v, #jElt q2)),
-                                        scaleElt (tAlg, Rational.fromInt w, #kElt q2)))
-                                  | NONE => trySmall (v, w + 1)
-                                end
-                            fun tryNormW () =
-                              let
-                                val ab2 = Nf.eltMul (nf2, #a q2, #b q2)
-                                val delta = Nf.eltDiv (nf2, Nf.eltSub (nf2, zK2, #b q2), #a q2)
-                                val okBasis = List.tabulate (c, fn i =>
-                                  Nf.fromCoords (Vector.tabulate (c, fn j => if i = j then Rational.one else Rational.zero)))
-                                val intWs = List.map (fn wInt => Nf.algToBasis (nf2, RatPoly.const (Rational.fromInt wInt))) [0, 1, 2, 3, 4, 5]
-                                val basisWs =
-                                  okBasis @
-                                  List.map (fn b => Nf.eltAdd (nf2, oK2, b)) okBasis @
-                                  List.map (fn b => Nf.eltSub (nf2, oK2, b)) okBasis
-                                val wCands = intWs @ basisWs
-                              in
-                                case Nf.eltIsSquare (nf2, delta) of
-                                  SOME _ =>
-                                    (case solveBinaryQuadNf (#a q2, #b q2, a1Nf2) of
-                                       SOME (uNf, vNf) =>
-                                         SOME (add (tAlg, mul (tAlg, nfEltToTAlg uNf, #iElt q2),
-                                                          mul (tAlg, nfEltToTAlg vNf, #jElt q2)))
-                                     | NONE => NONE)
-                                | NONE =>
-                                    let
-                                      val relP = Vector.fromList [Nf.eltSub (nf2, zK2, delta), zK2, oK2]
-                                      val rnf = Rnf.init (nf2, relP)
-                                      val nCtx = Rnf.isNormInit (nf2, relP, false)
-                                      fun scanW [] = NONE
-                                        | scanW (wNf :: restW) =
-                                            let
-                                              val rTarget = Nf.eltAdd (nf2, a1Nf2, Nf.eltMul (nf2, ab2, Nf.eltMul (nf2, wNf, wNf)))
-                                            in
-                                              if rTarget = zK2 then
-                                                SOME (mul (tAlg, nfEltToTAlg wNf, #kElt q2))
-                                              else
-                                                let
-                                                  val rhs = Nf.eltDiv (nf2, rTarget, #a q2)
-                                                  val (solRel, obs) = Rnf.isNorm (nCtx, rhs)
-                                                in
-                                                  if obs <> oK2 then scanW restW
-                                                  else
-                                                    let
-                                                      val pSol = Rnf.basisToAlg (rnf, solRel)
-                                                      val uNf = if Vector.length pSol > 0 then Vector.sub (pSol, 0) else zK2
-                                                      val vNf = if Vector.length pSol > 1 then Vector.sub (pSol, 1) else zK2
-                                                    in
-                                                      SOME (add (tAlg, add (tAlg,
-                                                        mul (tAlg, nfEltToTAlg uNf, #iElt q2),
-                                                        mul (tAlg, nfEltToTAlg vNf, #jElt q2)),
-                                                        mul (tAlg, nfEltToTAlg wNf, #kElt q2)))
-                                                    end
-                                                end
-                                            end
-                                    in
-                                      scanW wCands
-                                    end
-                              end
-                          in
-                            case Nf.eltIsSquare (nf2, ratio1) of
-                              SOME s => SOME (mul (tAlg, nfEltToTAlg s, #iElt q2))
-                            | NONE =>
-                                case Nf.eltIsSquare (nf2, ratio2) of
-                                  SOME s => SOME (mul (tAlg, nfEltToTAlg s, #jElt q2))
-                                | NONE =>
-                                    case Nf.eltIsSquare (nf2, ratio3) of
-                                      SOME s => SOME (mul (tAlg, nfEltToTAlg s, #kElt q2))
-                                    | NONE =>
-                                        (case tryQuadQ () of
-                                           SOME x => SOME x
-                                         | NONE =>
-                                             case trySmall (0, ~3) of
-                                               SOME x => SOME x
-                                             | NONE => tryNormW ())
-                          end
-                      in
-                        case findX () of
-                          NONE => tryZIso restIsos
-                        | SOME xElt =>
-                            let
-                              val lx = ratMatToQMat (toMatrix (tAlg, xElt, false))
-                              val rx = ratMatToQMat (toMatrix (tAlg, xElt, true))
-                              val (antiKer, antiCols) = kerSafe fctx (d, d, MatCtx.add rCtx (lx, rx))
-                              val aCols = matCols (d, antiKer)
-                              val y0 = Elt (Vector.sub (aCols, 0))
-                              (* Check y in antiKer with y^2 = b1InTAlg *)
-                              fun nfFromZInT (Elt y2Vec) : Nf.elt option =
-                                let
-                                  val zPow2 =
-                                    let
-                                      fun go (cur, j, colsRev) =
-                                        if j >= c then colsToMat (d, Vector.fromList (List.rev colsRev))
-                                        else
-                                          let val Elt cv = cur in
-                                            go (mul (tAlg, cur, #zGen q2), j + 1, cv :: colsRev)
-                                          end
-                                    in go (Elt (#one tAlg), 0, []) end
-                                in
-                                  case MatCtx.inverseImage fctx (zPow2, vecToColMat y2Vec) of
-                                    NONE => NONE
-                                  | SOME sol =>
-                                      let
-                                        val v = colMatToVec (c, sol)
-                                        val scaledPoly = RatPoly.fromCoeffs (Vector.tabulate (c, fn k =>
-                                          Rational./ (Vector.sub (v, k), Rational.fromIntInf (powInf (#thetaScale q2, k)))))
-                                      in
-                                        SOME (Nf.algToBasis (nf2, scaledPoly))
-                                      end
-                                end
-                              fun findY () =
-                                if antiCols < 2 then NONE
-                                else
-                                  case nfFromZInT (sqr (tAlg, y0)) of
-                                    NONE => NONE
-                                  | SOME y0Sq =>
-                                      let
-                                        (* Find y1 in antiKer orthogonal to y0: y0*y1 + y1*y0 = 0 *)
-                                        val ly0 = ratMatToQMat (toMatrix (tAlg, y0, false))
-                                        val ry0 = ratMatToQMat (toMatrix (tAlg, y0, true))
-                                        val orthSys = MatCtx.mul rCtx (MatCtx.add rCtx (ly0, ry0), antiKer)
-                                        val (oKer, oCols) = kerSafe fctx (d, antiCols, orthSys)
-                                      in
-                                        if oCols < 1 then NONE
-                                        else
-                                          let
-                                            val y1Vec = matVecMulCtx fctx (antiKer, Vector.tabulate (antiCols, fn i => Vector.sub (Vector.sub (oKer, i), 0)))
-                                            val y1 = Elt y1Vec
-                                          in
-                                            case nfFromZInT (sqr (tAlg, y1)) of
-                                              NONE => NONE
-                                            | SOME y1Sq =>
-                                                case solveBinaryQuadNf (y0Sq, y1Sq, b1Nf2) of
-                                                  SOME (aNf, bNf) =>
-                                                    SOME (add (tAlg, mul (tAlg, nfEltToTAlg aNf, y0), mul (tAlg, nfEltToTAlg bNf, y1)))
-                                                | NONE => NONE
-                                          end
-                                      end
-                            in
-                              case findY () of
-                                NONE => tryZIso restIsos
-                              | SOME yElt =>
-                                  let
-                                    val zElt = mul (tAlg, xElt, yElt)
-                                    fun buildQBas (alg : t, zG : elt, iE : elt, jE : elt, kE : elt) =
-                                      let
-                                        val gens = [Elt (#one alg), iE, jE, kE]
-                                        val cols = List.concat (List.map (fn g =>
-                                          let
-                                            fun powZ (curZ, a, accRev) =
-                                              if a >= c then List.rev accRev
-                                              else
-                                                let val Elt pv = mul (alg, curZ, g) in
-                                                  powZ (mul (alg, curZ, zG), a + 1, pv :: accRev)
-                                                end
-                                          in
-                                            powZ (Elt (#one alg), 0, [])
-                                          end) gens)
-                                      in
-                                        colsToMat (d, Vector.fromList cols)
-                                      end
-                                    val b1Mat = buildQBas (sAlg, #zGen q1, #iElt q1, #jElt q1, #kElt q1)
-                                    val b2Mat = buildQBas (tAlg, embZGen1InT, xElt, yElt, zElt)
-                                    val _ = (a1InTAlg, b1InTAlg)
-                                  in
-                                    case MatCtx.invOpt fctx b1Mat of
-                                      NONE => tryZIso restIsos
-                                    | SOME invB1 => SOME (qMatToRatMat (d, d, MatCtx.mul rCtx (b2Mat, invB1)))
-                                  end
-                            end
-                      end
-                end
-        in
-          tryZIso isosZ
-        end
-    | _ => NONE
+  fun isDivision (al : t) : bool =
+    isDivisionWithHook defaultRelQuatHook al
 
-  fun isoSimple (sAlg : t, tAlg : t) : RatMat.t option =
+  fun isoSimple (hook : rel_quat_hook) (sAlg : t, tAlg : t) : RatMat.t option =
     if #dim sAlg <> #dim tAlg orelse #char sAlg <> #char tAlg then NONE
     else if #dim sAlg = 1 then SOME (isoDim1 (sAlg, tAlg))
     else if #mulTable sAlg = #mulTable tAlg andalso #one sAlg = #one tAlg then
@@ -5330,11 +4992,7 @@ struct
         val (zs, _) = center sAlg
         val (zt, _) = center tAlg
         val c = #dim zs
-      in
-        if c <> #dim zt then NONE
-        else if d = 4 andalso c = 1 then isoQuatQ (sAlg, tAlg)
-        else if d = 4 * c andalso c > 1 then isoQuatZ (sAlg, tAlg)
-        else
+        fun isoViaSplit () =
           case (splitSimpleQ sAlg, splitSimpleQ tAlg) of
             (QSplitMatrix {zAlg = z1, incZ = iz1, k = k1, rho = rho1},
              QSplitMatrix {zAlg = z2, incZ = iz2, k = k2, rho = rho2}) =>
@@ -5372,7 +5030,7 @@ struct
              QSplitDivBlock {n = n2, divAlg = d2, rhoDiv = rho2}) =>
               if n1 <> n2 then NONE
               else
-                (case isoSimple (d1, d2) of
+                (case isoSimple hook (d1, d2) of
                    NONE => NONE
                  | SOME phiDRat =>
                      let
@@ -5397,6 +5055,19 @@ struct
                        | SOME inv2 => SOME (qMatToRatMat (d, d, MatCtx.mul rCtx (inv2, MatCtx.mul rCtx (blockPhi, r1Q))))
                      end)
           | _ => NONE
+      in
+        if c <> #dim zt then NONE
+        else if d = 4 andalso c = 1 then isoQuatQ (sAlg, tAlg)
+        else if d = 4 * c andalso c > 1 then
+          (case (#isIsom hook) (sAlg, tAlg) of
+             SOME m => SOME m
+           | NONE =>
+               (case ((#isDivision hook) sAlg, (#isDivision hook) tAlg) of
+                  (SOME true, _) => NONE
+                | (_, SOME true) => NONE
+                | _ => isoViaSplit ()))
+        else
+          isoViaSplit ()
       end
 
   fun isMonogenic (al : t) : (elt * RatPoly.t) option =
@@ -5477,7 +5148,7 @@ struct
               val prodCols = Vector.tabulate (bDim, fn j =>
                 let val Elt pv = mul (al, bi, Elt (Vector.sub (bCols, j))) in pv end)
             in
-              case MatCtx.inverseImage fctx (bMat, colsToMat (d, prodCols)) of
+              case inverseImageRightCtx fctx (bMat, colsToMat (d, prodCols)) of
                 SOME sol => qMatToRatMat (bDim, bDim, sol)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.cornerSubAlg", "corner solve failed")
             end)
@@ -5502,7 +5173,7 @@ struct
                   Vector.map (fn r => ratToFp ("AssocAlg.cornerSubAlg", p, r)) pv
                 end)
             in
-              case MatCtx.inverseImage fctx (bMat, colsToMat (d, prodCols)) of
+              case inverseImageRightCtx fctx (bMat, colsToMat (d, prodCols)) of
                 SOME sol => fpMatToRatMat (p, bDim, bDim, sol)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.cornerSubAlg", "corner solve failed")
             end)
@@ -5527,7 +5198,7 @@ struct
             val col = Vector.sub (supCols, j)
             val inSub =
               if curCols = 0 then false
-              else Option.isSome (MatCtx.inverseImage fctx (curMat, vecToColMat col))
+              else Option.isSome (inverseImageRightCtx fctx (curMat, vecToColMat col))
           in
             if inSub then go (j + 1, curMat, curCols, accRev)
             else
@@ -5550,11 +5221,6 @@ struct
   fun addVecCtx (fctx : 'a RingCtx.field_ctx, u : 'a vector, v : 'a vector) : 'a vector =
     let val rCtx = #ring fctx in
       Vector.tabulate (Vector.length u, fn i => #add rCtx (Vector.sub (u, i), Vector.sub (v, i)))
-    end
-
-  fun matIsZeroCtx (fctx : 'a RingCtx.field_ctx, m : 'a MatCtx.mat) : bool =
-    let val iz = #isZero (#ring fctx) in
-      Vector.all (Vector.all iz) m
     end
 
   fun takeChunk (xs : 'a list, n : int, accRev : 'a list) : 'a list * 'a list =
@@ -5609,7 +5275,7 @@ struct
               let
                 val sys = MatCtx.mul rCtx (chunkMat, curBasis)
               in
-                case MatCtx.inverseImage fctx (sys, vecToColMat effRhs) of
+                case inverseImageRightCtx fctx (sys, vecToColMat effRhs) of
                   NONE => NONE
                 | SOME z0Mat =>
                     let
@@ -5671,7 +5337,7 @@ struct
       val cDim = #dim cAlg
       val fDim = #dim fac
       val p = #char cAlg
-      val radC = radical cAlg
+      val radC = radicalCols cAlg
       val rCols = RatMat.cols radC
       fun applyRatVec (m : RatMat.t, v : Rational.t vector) : Rational.t vector =
         let
@@ -5722,7 +5388,7 @@ struct
                 let val bi = Vector.sub (bCols, i) in
                   Vector.tabulate (fDim, fn j =>
                     let val prod = mulFacF (bi, Vector.sub (bCols, j)) in
-                      colMatToVec (fDim, valOf (MatCtx.inverseImage fctx (bMat, vecToColMat prod)))
+                      colMatToVec (fDim, valOf (inverseImageRightCtx fctx (bMat, vecToColMat prod)))
                     end)
                 end)
               fun scaleVec (sc : 'a, v : 'a vector) : 'a vector =
@@ -5884,14 +5550,14 @@ struct
     let
       val d = #dim al
       val p = #char al
-      val rad = radical al
+      val rad = radicalCols al
       val rCols = RatMat.cols rad
-      val (semi, proj) = quotient (al, rad)
+      val (semi, proj) = quotientCols (al, rad)
       val (_, dec) = simpleDecWithLifts semi
       fun liftSec (m : RatMat.t) : RatMat.t =
         let val rows = RatMat.rows m in
           if p = zeroI then
-            case RatMat.inverseImage (m, RatMat.identity rows) of
+            case ratInverseImageRight (m, RatMat.identity rows) of
               SOME s => s
             | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.wedderburn", "section solve failed")
           else
@@ -5899,7 +5565,7 @@ struct
               val fctx = mkFpFieldCtx p
               val mFp = ratMatToFpMat ("AssocAlg.wedderburn", p, m)
             in
-              case MatCtx.inverseImage fctx (mFp, idMatCtx fctx rows) of
+              case inverseImageRightCtx fctx (mFp, idMatCtx fctx rows) of
                 SOME s => fpMatToRatMat (p, RatMat.cols m, rows, s)
               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.wedderburn", "section solve failed")
             end
@@ -6080,13 +5746,13 @@ struct
                               val Elt xyVec = xy
                               val xy00 =
                                 if p = zeroI then
-                                  let val m = valOf (RatMat.inverseImage (inc00, mkMatFromCols (cDim, 1, Vector.fromList [xyVec]))) in
+                                  let val m = valOf (ratInverseImageRight (inc00, mkMatFromCols (cDim, 1, Vector.fromList [xyVec]))) in
                                     Elt (Vector.tabulate (#dim e00Alg, fn i => RatMat.sub (m, i, 0)))
                                   end
                                 else
                                   let
                                     val fctx = mkFpFieldCtx p
-                                    val m = valOf (MatCtx.inverseImage fctx (ratMatToFpMat ("AssocAlg.wedderburn", p, inc00),
+                                    val m = valOf (inverseImageRightCtx fctx (ratMatToFpMat ("AssocAlg.wedderburn", p, inc00),
                                       vecToColMat (Vector.map (fn r => ratToFp ("AssocAlg.wedderburn", p, r)) xyVec)))
                                   in
                                     Elt (Vector.map fpToRat (colMatToVec (#dim e00Alg, m)))
@@ -6133,13 +5799,13 @@ struct
                               val Elt gCV = gCorner
                               val g00 =
                                 if p = zeroI then
-                                  let val m = valOf (RatMat.inverseImage (inc00, mkMatFromCols (cDim, 1, Vector.fromList [gCV]))) in
+                                  let val m = valOf (ratInverseImageRight (inc00, mkMatFromCols (cDim, 1, Vector.fromList [gCV]))) in
                                     Elt (Vector.tabulate (#dim e00Alg, fn i => RatMat.sub (m, i, 0)))
                                   end
                                 else
                                   let
                                     val fctx = mkFpFieldCtx p
-                                    val m = valOf (MatCtx.inverseImage fctx (ratMatToFpMat ("AssocAlg.wedderburn", p, inc00),
+                                    val m = valOf (inverseImageRightCtx fctx (ratMatToFpMat ("AssocAlg.wedderburn", p, inc00),
                                       vecToColMat (Vector.map (fn r => ratToFp ("AssocAlg.wedderburn", p, r)) gCV)))
                                   in
                                     Elt (Vector.map fpToRat (colMatToVec (#dim e00Alg, m)))
@@ -6161,13 +5827,13 @@ struct
                                   val Elt cornV = corn
                                 in
                                   if p = zeroI then
-                                    let val m = valOf (RatMat.inverseImage (inc00, mkMatFromCols (cDim, 1, Vector.fromList [cornV]))) in
+                                    let val m = valOf (ratInverseImageRight (inc00, mkMatFromCols (cDim, 1, Vector.fromList [cornV]))) in
                                       Vector.tabulate (#dim e00Alg, fn i => RatMat.sub (m, i, 0))
                                     end
                                   else
                                     let
                                       val fctx = mkFpFieldCtx p
-                                      val m = valOf (MatCtx.inverseImage fctx (ratMatToFpMat ("AssocAlg.wedderburn", p, inc00),
+                                      val m = valOf (inverseImageRightCtx fctx (ratMatToFpMat ("AssocAlg.wedderburn", p, inc00),
                                         vecToColMat (Vector.map (fn r => ratToFp ("AssocAlg.wedderburn", p, r)) cornV)))
                                     in
                                       Vector.map fpToRat (colMatToVec (#dim e00Alg, m))
@@ -6344,12 +6010,12 @@ struct
             val mulR1 = Vector.tabulate (rDim, fn i =>
               let val vi = Vector.sub (r1Cols, i) in
                 Vector.tabulate (rDim, fn j =>
-                  colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r1F, vecToColMat (mul1 (vi, Vector.sub (r1Cols, j)))))))
+                  colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r1F, vecToColMat (mul1 (vi, Vector.sub (r1Cols, j)))))))
               end)
             val mulR2 = Vector.tabulate (rDim, fn a =>
               let val va = Vector.sub (r2Cols, a) in
                 Vector.tabulate (rDim, fn b =>
-                  colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r2F, vecToColMat (mul2 (va, Vector.sub (r2Cols, b)))))))
+                  colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r2F, vecToColMat (mul2 (va, Vector.sub (r2Cols, b)))))))
               end)
             fun mulR2Vec (u : 'a vector, v : 'a vector) : 'a vector =
               let
@@ -6401,13 +6067,13 @@ struct
                   else if kCols >= rDim then (zeroMatCtx fctx (0, rDim), 0)
                   else
                     let
-                      val rkInR2 = valOf (MatCtx.inverseImage fctx (r2F, rkMat))
+                      val rkInR2 = valOf (inverseImageRightCtx fctx (r2F, rkMat))
                       val (perp, qDim) = kerSafe fctx (kCols, rDim, MatCtx.transpose rkInR2)
                     in
                       (MatCtx.transpose perp, qDim)
                     end
                 end)
-            val r1SqInR1 = valOf (MatCtx.inverseImage fctx (r1F, List.nth (rp1F, 1)))
+            val r1SqInR1 = valOf (inverseImageRightCtx fctx (r1F, List.nth (rp1F, 1)))
             val r1SqCols = if Vector.length r1SqInR1 = 0 then 0 else Vector.length (Vector.sub (r1SqInR1, 0))
             val vIndices =
               let
@@ -6418,7 +6084,7 @@ struct
                       val ei = Vector.tabulate (rDim, fn r => if r = i then #one rCtx else #zero rCtx)
                       val inSpan =
                         if curCols = 0 then false
-                        else Option.isSome (MatCtx.inverseImage fctx (curMat, vecToColMat ei))
+                        else Option.isSome (inverseImageRightCtx fctx (curMat, vecToColMat ei))
                     in
                       if inSpan then go (i + 1, curMat, curCols, accRev)
                       else
@@ -6779,7 +6445,7 @@ struct
           end
       end
 
-  fun isoNonSemisimple (al1 : t, al2 : t) : RatMat.t option =
+  fun isoNonSemisimple (hook : rel_quat_hook) (al1 : t, al2 : t) : RatMat.t option =
     let
       val d = #dim al1
       val p = #char al1
@@ -6918,10 +6584,10 @@ struct
                               else
                                 let
                                   val Elt lhsEl = mul (al1, s1, List.nth (r1Basis, b))
-                                  val lhsC = colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r1Q, vecToColMat lhsEl)))
+                                  val lhsC = colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r1Q, vecToColMat lhsEl)))
                                   val rhsActs = Vector.tabulate (rDim, fn a =>
                                     let val Elt pEl = mul (al2, s2, List.nth (r2Basis, a)) in
-                                      colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r2Q, vecToColMat pEl)))
+                                      colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r2Q, vecToColMat pEl)))
                                     end)
                                   fun emitRow k =
                                     if k >= rDim then ()
@@ -6949,10 +6615,10 @@ struct
                               else
                                 let
                                   val Elt lhsEl = mul (al1, List.nth (r1Basis, b), s1)
-                                  val lhsC = colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r1Q, vecToColMat lhsEl)))
+                                  val lhsC = colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r1Q, vecToColMat lhsEl)))
                                   val rhsActs = Vector.tabulate (rDim, fn a =>
                                     let val Elt pEl = mul (al2, List.nth (r2Basis, a), s2) in
-                                      colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r2Q, vecToColMat pEl)))
+                                      colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r2Q, vecToColMat pEl)))
                                     end)
                                   fun emitRow k =
                                     if k >= rDim then ()
@@ -6988,9 +6654,9 @@ struct
                             if k1 = rDim orelse k1 = 0 then ()
                             else
                               let
-                                val rk1InR1 = valOf (MatCtx.inverseImage fctx (r1Q, ratMatToQMat rk1))
-                                val rk2InR2 = valOf (MatCtx.inverseImage fctx (r2Q, ratMatToQMat rk2))
-                                val perp2 = MatCtx.ker fctx (MatCtx.transpose rk2InR2) (* rDim x (rDim - k2) *)
+                                val rk1InR1 = valOf (inverseImageRightCtx fctx (r1Q, ratMatToQMat rk1))
+                                val rk2InR2 = valOf (inverseImageRightCtx fctx (r2Q, ratMatToQMat rk2))
+                                val perp2 = MatCtx.rightKer fctx (MatCtx.transpose rk2InR2) (* rDim x (rDim - k2) *)
                                 val perpCols = RatMat.cols (qMatToRatMat (rDim, rDim - k2, perp2))
                                 fun loopU u =
                                   if u >= k1 then ()
@@ -7079,7 +6745,7 @@ struct
                             val (p3, s2Dim) = projMod3
                             val _ = (s2Dim)
                             val mPowers = List.length rp1
-                            val rp1InR1 = List.map (fn rk => valOf (MatCtx.inverseImage fctx (r1Q, ratMatToQMat rk))) rp1
+                            val rp1InR1 = List.map (fn rk => valOf (inverseImageRightCtx fctx (r1Q, ratMatToQMat rk))) rp1
                             val (p1_3, s1Dim) =
                               if mPowers < 3 then (idMatCtx fctx rDim, rDim)
                               else
@@ -7193,7 +6859,7 @@ struct
                                 val vBasis = List.map (fn idx =>
                                   Vector.tabulate (rDim, fn r => if r = idx then Rational.one else Rational.zero)) vIndices
                                 val vRoots = solveBinSquareZero (vBasis, fn (x, y) => mulTabVec (mulR1, x, y), p1_3)
-                                val wSecOpt = MatCtx.inverseImage fctx (p2, idMatCtx fctx 2)
+                                val wSecOpt = inverseImageRightCtx fctx (p2, idMatCtx fctx 2)
                               in
                                 case wSecOpt of
                                   NONE => []
@@ -7279,10 +6945,10 @@ struct
                               else
                                 let
                                   val Elt lhsEl = mul (al1, s1, List.nth (r1Basis, b))
-                                  val lhsC = colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r1Fp, vecToColMat (Vector.map Rational.num lhsEl))))
+                                  val lhsC = colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r1Fp, vecToColMat (Vector.map Rational.num lhsEl))))
                                   val rhsActs = Vector.tabulate (rDim, fn a =>
                                     let val Elt pEl = mul (al2, s2, List.nth (r2Basis, a)) in
-                                      colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r2Fp, vecToColMat (Vector.map Rational.num pEl))))
+                                      colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r2Fp, vecToColMat (Vector.map Rational.num pEl))))
                                     end)
                                   fun emitRow k =
                                     if k >= rDim then ()
@@ -7310,10 +6976,10 @@ struct
                               else
                                 let
                                   val Elt lhsEl = mul (al1, List.nth (r1Basis, b), s1)
-                                  val lhsC = colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r1Fp, vecToColMat (Vector.map Rational.num lhsEl))))
+                                  val lhsC = colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r1Fp, vecToColMat (Vector.map Rational.num lhsEl))))
                                   val rhsActs = Vector.tabulate (rDim, fn a =>
                                     let val Elt pEl = mul (al2, List.nth (r2Basis, a), s2) in
-                                      colMatToVec (rDim, valOf (MatCtx.inverseImage fctx (r2Fp, vecToColMat (Vector.map Rational.num pEl))))
+                                      colMatToVec (rDim, valOf (inverseImageRightCtx fctx (r2Fp, vecToColMat (Vector.map Rational.num pEl))))
                                     end)
                                   fun emitRow k =
                                     if k >= rDim then ()
@@ -7348,9 +7014,9 @@ struct
                             if k1 = rDim orelse k1 = 0 then ()
                             else
                               let
-                                val rk1InR1 = valOf (MatCtx.inverseImage fctx (r1Fp, ratMatToFpMat ("AssocAlg.isIsom", p, rk1)))
-                                val rk2InR2 = valOf (MatCtx.inverseImage fctx (r2Fp, ratMatToFpMat ("AssocAlg.isIsom", p, rk2)))
-                                val perp2 = MatCtx.ker fctx (MatCtx.transpose rk2InR2)
+                                val rk1InR1 = valOf (inverseImageRightCtx fctx (r1Fp, ratMatToFpMat ("AssocAlg.isIsom", p, rk1)))
+                                val rk2InR2 = valOf (inverseImageRightCtx fctx (r2Fp, ratMatToFpMat ("AssocAlg.isIsom", p, rk2)))
+                                val perp2 = MatCtx.rightKer fctx (MatCtx.transpose rk2InR2)
                                 val perpCols = if Vector.length perp2 = 0 then 0 else Vector.length (Vector.sub (perp2, 0))
                                 fun loopU u =
                                   if u >= k1 then ()
@@ -7461,7 +7127,7 @@ struct
                     let val s2 = #simpleAlg (Vector.sub (fac2Arr, j)) in
                       if #dim s1 <> #dim s2 then tryJ (j + 1)
                       else
-                        case isoSimple (s1, s2) of
+                        case isoSimple hook (s1, s2) of
                           NONE => tryJ (j + 1)
                         | SOME phi =>
                             (Array.update (used2, j, true);
@@ -7477,7 +7143,7 @@ struct
         end
     end
 
-  fun isIsom (al1 : t, al2 : t) : RatMat.t option =
+  fun isIsomWithHook (hook : rel_quat_hook) (al1 : t, al2 : t) : RatMat.t option =
     let
       val d1 = #dim al1
       val d2 = #dim al2
@@ -7491,8 +7157,8 @@ struct
       else if isCommutative al1 <> isCommutative al2 then NONE
       else
         let
-          val rad1 = radical al1
-          val rad2 = radical al2
+          val rad1 = radicalCols al1
+          val rad2 = radicalCols al2
           val rDim1 = RatMat.cols rad1
           val rDim2 = RatMat.cols rad2
         in
@@ -7521,7 +7187,7 @@ struct
                               let val (s2, _, _) = Vector.sub (dec2Arr, j) in
                                 if #dim s1 <> #dim s2 then tryJ (j + 1)
                                 else
-                                  case isoSimple (s1, s2) of
+                                  case isoSimple hook (s1, s2) of
                                     NONE => tryJ (j + 1)
                                   | SOME phi =>
                                       (Array.update (used, j, true);
@@ -7639,12 +7305,12 @@ struct
                       let
                         val d = d1
                         val p = p1
-                        val (semi2, proj2) = quotient (al2, rad2)
+                        val (semi2, proj2) = quotientCols (al2, rad2)
                         val s2Idems = splitEtaleIdempotents semi2
                         val s2Dim = #dim semi2
                         val liftSec2 =
                           if p = zeroI then
-                            case RatMat.inverseImage (proj2, RatMat.identity s2Dim) of
+                            case ratInverseImageRight (proj2, RatMat.identity s2Dim) of
                               SOME m => m
                             | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "lift failed")
                           else
@@ -7652,7 +7318,7 @@ struct
                               val fctx = mkFpFieldCtx p
                               val pFp = ratMatToFpMat ("AssocAlg.isIsom", p, proj2)
                             in
-                              case MatCtx.inverseImage fctx (pFp, idMatCtx fctx s2Dim) of
+                              case inverseImageRightCtx fctx (pFp, idMatCtx fctx s2Dim) of
                                 SOME m => fpMatToRatMat (p, d, s2Dim, m)
                               | NONE => MathError.raiseError (MathError.Singular, "AssocAlg.isIsom", "lift failed")
                             end
@@ -7699,7 +7365,7 @@ struct
                                 if db <> degF * eMult then NONE
                                 else
                                   let
-                                    val radB = radical blk
+                                    val radB = radicalCols blk
                                     val rDimB = RatMat.cols radB
                                   in
                                     if rDimB <> degF * (eMult - 1) then NONE
@@ -7707,7 +7373,7 @@ struct
                                       let
                                         val (resField, projB) =
                                           if rDimB = 0 then (blk, RatMat.identity db)
-                                          else quotient (blk, radB)
+                                          else quotientCols (blk, radB)
                                         val fAlg = tableInit (Vector.tabulate (degF, fn i =>
                                           let
                                             val fCs = RatPoly.toCoeffs fPoly
@@ -7764,13 +7430,13 @@ struct
                                                   let
                                                     val sec =
                                                       if p = zeroI then
-                                                        valOf (RatMat.inverseImage (projB, RatMat.identity degF))
+                                                        valOf (ratInverseImageRight (projB, RatMat.identity degF))
                                                       else
                                                         let
                                                           val fctx = mkFpFieldCtx p
                                                           val pFp = ratMatToFpMat ("AssocAlg.isIsom", p, projB)
                                                         in
-                                                          fpMatToRatMat (p, db, degF, valOf (MatCtx.inverseImage fctx (pFp, idMatCtx fctx degF)))
+                                                          fpMatToRatMat (p, db, degF, valOf (inverseImageRightCtx fctx (pFp, idMatCtx fctx degF)))
                                                         end
                                                     val v = Vector.tabulate (db, fn i =>
                                                       let
@@ -7812,10 +7478,10 @@ struct
                                                       case rad2BasisOpt of
                                                         NONE => isZeroInBlk (blk, Elt cand)
                                                       | SOME r2Mat =>
-                                                          if p = zeroI then Option.isSome (RatMat.inverseImage (r2Mat, mkMatFromCols (db, 1, Vector.fromList [cand])))
+                                                          if p = zeroI then Option.isSome (ratInverseImageRight (r2Mat, mkMatFromCols (db, 1, Vector.fromList [cand])))
                                                           else
                                                             let val fctx = mkFpFieldCtx p in
-                                                              Option.isSome (MatCtx.inverseImage fctx (ratMatToFpMat ("AssocAlg.isIsom", p, r2Mat), vecToColMat (Vector.map Rational.num cand)))
+                                                              Option.isSome (inverseImageRightCtx fctx (ratMatToFpMat ("AssocAlg.isIsom", p, r2Mat), vecToColMat (Vector.map Rational.num cand)))
                                                             end
                                                     val fr = polEval (blk, fPoly, rLift)
                                                   in
@@ -7913,10 +7579,13 @@ struct
             in
               case tryMonogenic () of
                 SOME res => SOME res
-              | NONE => isoNonSemisimple (al1, al2)
+              | NONE => isoNonSemisimple hook (al1, al2)
             end
         end
     end
+
+  fun isIsom (al1 : t, al2 : t) : RatMat.t option =
+    isIsomWithHook defaultRelQuatHook (al1, al2)
 
   (* ---- Runtime algebraic context ---- *)
 

@@ -1470,6 +1470,7 @@ slow	lib/math/algebra/core	5.1
 slow	lib/math/algebra/props	7.5
 slow	lib/math/algebra/repl_test	5.1
 slow	lib/math/algebra/rings_fields_groups	5.0
+slow	lib/math/algebra/v2_structures	8.0
 slow	lib/math/bench	48.8
 slow	lib/math/csa/assoc_alg	20.5
 slow	lib/math/csa/cs_alg	296.3
@@ -1789,6 +1790,7 @@ slow	lib/simplex/simplex	4.2
 slow	lib/sparse/@bomb-bound	30.8
 slow	lib/sparse/direct_solvers_test	20.2
 slow	lib/sparse/eigen_func_test	25.3
+slow	lib/sparse/exact_core_test	12.0
 slow	lib/sparse/exact_test	11.9
 slow	lib/sparse/io/@check	4.2
 slow	lib/sparse/io/@examples	4.5

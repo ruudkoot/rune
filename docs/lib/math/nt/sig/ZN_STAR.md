@@ -88,7 +88,7 @@ end
 type group
 ```
 
-Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, cyc, gens}`).
+Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, invariants, gens}`).
 
 ### <a name="type-dchar"></a>`dchar`
 
@@ -134,7 +134,7 @@ val abelianGroup : group -> AbelianGroup.t
 val gens : group -> IntInf.int list
 ```
 
-`gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`.
+`gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`, aligned with ascending `AbelianGroup.invariants (abelianGroup g)`.
 
 ### <a name="val-primroot"></a>`primRoot`
 

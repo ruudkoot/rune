@@ -1,14 +1,14 @@
 # structure AssocAlg
 
-[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **AssocAlg**
+[Non-Commutative &amp; Finite-Dimensional Algebras](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **AssocAlg**
 
 |  |  |
 | --- | --- |
 | Signature | [`ASSOC_ALG`](../sig/ASSOC_ALG.md) |
 | Status | required |
-| Members | 43 |
+| Members | 50 |
 | Tests | not listed |
-| Source | [lib/math/csa/assoc\_alg.sml](../../../../../lib/math/csa/assoc_alg.sml) |
+| Source | [lib/math/ncalg/assoc\_alg.sml](../../../../../lib/math/ncalg/assoc_alg.sml) |
 
 ## Synopsis
 
@@ -24,6 +24,8 @@ What each means is on [`ASSOC_ALG`](../sig/ASSOC_ALG.md); the types are this str
 | --- | --- | --- |
 | datatype | [`alg_kind`](../sig/ASSOC_ALG.md#type-alg_kind) | `TableAlg` &#124; `CyclicAlg` &#124; `QuatAlg` |
 | type | [`elt`](../sig/ASSOC_ALG.md#type-elt) | *a type of its own* |
+| type | [`gen_alg`](../sig/ASSOC_ALG.md#type-gen_alg) | `{dim : int, field : {divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}}, mulTables : 'a vector vector vector, oneOpt : 'a vector option}` |
+| type | [`rel_quat_hook`](../sig/ASSOC_ALG.md#type-rel_quat_hook) | `{isDivision : t -> bool option, isIsom : t * t -> RatMat.t option}` |
 | type | [`t`](../sig/ASSOC_ALG.md#type-t) | *a type of its own* |
 | val | [`add`](../sig/ASSOC_ALG.md#val-add) | `t * elt * elt -> elt` |
 | val | [`algType`](../sig/ASSOC_ALG.md#val-algtype) | `t -> alg_kind` |
@@ -34,6 +36,9 @@ What each means is on [`ASSOC_ALG`](../sig/ASSOC_ALG.md); the types are this str
 | val | [`dim`](../sig/ASSOC_ALG.md#val-dim) | `t -> int` |
 | val | [`divR`](../sig/ASSOC_ALG.md#val-divr) | `t * elt * elt -> elt option` |
 | val | [`fromCoords`](../sig/ASSOC_ALG.md#val-fromcoords) | `Rational.t vector -> elt` |
+| val | [`genAlgebraCtx`](../sig/ASSOC_ALG.md#val-genalgebractx) | `'a gen_alg -> {dimOpt : int option, isAssociative : bool, isCommutative : bool, moduleCtx : {add : 'a vector * 'a vector -> 'a vector, compare : 'a vector * 'a vector -> order, equal : 'a vector * 'a vector -> bool, isFree : bool, isZero : 'a vector -> bool, name : string, neg : 'a vector -> 'a vector, rankOpt : int option, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}, scale : 'a * 'a vector -> 'a vector, sub : 'a vector * 'a vector -> 'a vector, toString : 'a vector -> string, zero : 'a vector}, mul : 'a vector * 'a vector -> 'a vector, oneOpt : 'a vector option}` |
+| val | [`genInit`](../sig/ASSOC_ALG.md#val-geninit) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} * 'a vector vector vector -> 'a gen_alg` |
+| val | [`genMul`](../sig/ASSOC_ALG.md#val-genmul) | `'a gen_alg * 'a vector * 'a vector -> 'a vector` |
 | val | [`groupAlg`](../sig/ASSOC_ALG.md#val-groupalg) | `Perm.t list * IntInf.int option -> t` |
 | val | [`groupCenter`](../sig/ASSOC_ALG.md#val-groupcenter) | `Perm.t list * IntInf.int option -> t` |
 | val | [`invol`](../sig/ASSOC_ALG.md#val-invol) | `t * elt -> elt` |
@@ -41,8 +46,10 @@ What each means is on [`ASSOC_ALG`](../sig/ASSOC_ALG.md); the types are this str
 | val | [`isCommutative`](../sig/ASSOC_ALG.md#val-iscommutative) | `t -> bool` |
 | val | [`isDivL`](../sig/ASSOC_ALG.md#val-isdivl) | `t * elt * elt -> elt option` |
 | val | [`isDivision`](../sig/ASSOC_ALG.md#val-isdivision) | `t -> bool` |
+| val | [`isDivisionWithHook`](../sig/ASSOC_ALG.md#val-isdivisionwithhook) | `rel_quat_hook -> t -> bool` |
 | val | [`isInv`](../sig/ASSOC_ALG.md#val-isinv) | `t * elt -> elt option` |
 | val | [`isIsom`](../sig/ASSOC_ALG.md#val-isisom) | `t * t -> RatMat.t option` |
+| val | [`isIsomWithHook`](../sig/ASSOC_ALG.md#val-isisomwithhook) | `rel_quat_hook -> t * t -> RatMat.t option` |
 | val | [`isSemisimple`](../sig/ASSOC_ALG.md#val-issemisimple) | `t -> bool` |
 | val | [`isSimple`](../sig/ASSOC_ALG.md#val-issimple) | `t -> bool` |
 | val | [`mul`](../sig/ASSOC_ALG.md#val-mul) | `t * elt * elt -> elt` |
@@ -68,4 +75,4 @@ What each means is on [`ASSOC_ALG`](../sig/ASSOC_ALG.md); the types are this str
 
 ---
 
-<sub>Generated by runedoc from lib/math/csa/assoc\_alg.sml; do not edit.</sub>
+<sub>Generated by runedoc from lib/math/ncalg/assoc\_alg.sml; do not edit.</sub>

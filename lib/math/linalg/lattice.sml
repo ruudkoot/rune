@@ -1,8 +1,11 @@
-(* Lattice reduction (exact and Gram LLL), integer relation detection
-   (`linDep`, `algDep`), Fincke-Pohst short/closest vector enumeration
-   (`qfMinim`, `qfCvp`, `qfRep`, `forQfVec`), Plesken-Souvignier lattice
-   automorphisms and isomorphisms (`qfAuto`, `qfAutoExport`, `qfIsomInit`,
-   `qfIsom`, `qfOrbits`), and perfection rank (`qfPerfection`).
+(* Lattice reduction (exact and Gram LLL, Schnorr-Euchner BKZ, Seysen
+   simultaneous primal-dual reduction), integer relation detection (`linDep`,
+   `algDep`), Fincke-Pohst short/closest vector enumeration (`qfMinim`,
+   `qfCvp`, `qfRep`, `thetaSeries`, `successiveMinima`, `dualGram`,
+   `forQfVec`), Plesken-Souvignier lattice automorphisms and isomorphisms
+   (`qfAuto`, `qfAutoExport`, `qfIsomInit`, `qfIsom`, `qfOrbits`), and
+   perfection rank (`qfPerfection`), all in Rune's global Magma/GAP row-basis
+   convention (`G = B * B^T`, `T * B`, `T * G * T^T`, `U * G * U^T = G`).
 
    Implements: LATTICE *)
 
@@ -20,7 +23,7 @@ struct
   type isom_data = {
     dim : int,
     origGram : IntMat.t,
-    lllU : IntMat.t,
+    lllT : IntMat.t,
     redGram : IntMat.t,
     detGram : IntInf.int,
     snfGram : IntInf.int vector,
@@ -90,6 +93,21 @@ struct
           fun go (j, acc) =
             if j >= c then acc
             else go (j + 1, IntInf.+ (acc, IntInf.* (IntMat.sub (m, i, j), Vector.sub (v, j))))
+        in
+          go (0, zeroI)
+        end)
+    end
+
+  fun vecMatMul (v : IntInf.int vector, m : IntMat.t) : IntInf.int vector =
+    let
+      val r = IntMat.rows m
+      val c = IntMat.cols m
+    in
+      Vector.tabulate (c, fn j =>
+        let
+          fun go (i, acc) =
+            if i >= r then acc
+            else go (i + 1, IntInf.+ (acc, IntInf.* (Vector.sub (v, i), IntMat.sub (m, i, j))))
         in
           go (0, zeroI)
         end)
@@ -223,16 +241,16 @@ struct
         | LESS => vmBalance (k, v, vmInsert (l, key, value), r)
         | GREATER => vmBalance (k, v, l, vmInsert (r, key, value))
 
-  (* ---- Exact integer Gram LLL (delegated to ArithFn.lllGramCore) ---- *)
+  (* ---- Exact integer Gram LLL (row-action `T * gram * T^T`, delegated to ArithFn.lllGramCore) ---- *)
 
   fun lllGramCoreMat (oper : string, delta : Rational.t, gram : IntMat.t)
-      : {u : IntMat.t, zeroCount : int} =
+      : {t : IntMat.t, zeroCount : int} =
     let
       val _ = checkDelta (oper, delta)
       val n = checkSymmetricSquare (oper, gram)
     in
       if n = 0 then
-        {u = IntMat.zero (0, 0), zeroCount = 0}
+        {t = IntMat.zero (0, 0), zeroCount = 0}
       else
         let
           val rowsV = IntMat.toRows gram
@@ -244,58 +262,58 @@ struct
             ArithFn.lllGramCore {delta = delta} gramArr
             handle MathError.Error {kind, msg, ...} =>
               MathError.raiseError (kind, oper, msg)
-          val uMat = IntMat.fromRows (Vector.tabulate (n, fn i =>
-            Array.vector (Array.sub (uArr, i))))
+          (* ArithFn.lllGramCore returns column transform U with U^T * gram * U reduced;
+             row transform T = U^T satisfies T * gram * T^T = U^T * gram * U. *)
+          val tMat = IntMat.tabulate (n, n, fn (i, j) => Array.sub (Array.sub (uArr, j), i))
         in
-          {u = uMat, zeroCount = zeroCount}
+          {t = tMat, zeroCount = zeroCount}
         end
     end
 
   fun lllGramInternal (oper : string, delta : Rational.t, gram : IntMat.t)
-      : {u : IntMat.t, zeroCount : int, redGram : IntMat.t} =
+      : {t : IntMat.t, zeroCount : int, redGram : IntMat.t} =
     let
-      val {u, zeroCount} = lllGramCoreMat (oper, delta, gram)
+      val {t, zeroCount} = lllGramCoreMat (oper, delta, gram)
       val redGram =
         if IntMat.rows gram = 0 then IntMat.zero (0, 0)
-        else IntMat.mul (IntMat.transpose u, IntMat.mul (gram, u))
+        else IntMat.mul (t, IntMat.mul (gram, IntMat.transpose t))
     in
-      {u = u, zeroCount = zeroCount, redGram = redGram}
+      {t = t, zeroCount = zeroCount, redGram = redGram}
     end
 
-  fun lll {delta : Rational.t, removeDeps : bool} (basisCols : IntMat.t) : IntMat.t =
+  fun lll {delta : Rational.t, removeDeps : bool} (basisRows : IntMat.t) : IntMat.t =
     let
       val _ = checkDelta ("Lattice.lll", delta)
-      val m = IntMat.rows basisCols
-      val n = IntMat.cols basisCols
+      val m = IntMat.rows basisRows
+      val n = IntMat.cols basisRows
     in
-      if n = 0 then IntMat.zero (0, 0)
-      else if m = 0 then
-        if removeDeps then IntMat.zero (n, 0) else IntMat.identity n
+      if m = 0 then IntMat.zero (0, 0)
+      else if n = 0 then
+        if removeDeps then IntMat.zero (0, m) else IntMat.identity m
       else
         let
-          val gram = IntMat.mul (IntMat.transpose basisCols, basisCols)
-          val {u, zeroCount} = lllGramCoreMat ("Lattice.lll", delta, gram)
+          val gram = IntMat.mul (basisRows, IntMat.transpose basisRows)
+          val {t, zeroCount} = lllGramCoreMat ("Lattice.lll", delta, gram)
         in
-          if not removeDeps then u
-          else if zeroCount >= n then IntMat.zero (n, 0)
+          if not removeDeps then t
+          else if zeroCount >= m then IntMat.zero (0, m)
           else
-            IntMat.fromCols (Vector.tabulate (n - zeroCount, fn j =>
-              Vector.tabulate (n, fn i => IntMat.sub (u, i, zeroCount + j))))
+            IntMat.tabulate (m - zeroCount, m, fn (i, j) => IntMat.sub (t, zeroCount + i, j))
         end
     end
 
   fun lllGram {delta : Rational.t} (gram : IntMat.t) : IntMat.t =
-    #u (lllGramCoreMat ("Lattice.lllGram", delta, gram))
+    #t (lllGramCoreMat ("Lattice.lllGram", delta, gram))
 
-  fun lllBall (prec : int) {delta : Rational.t} (basisCols : BallLinAlg.real_mat) : IntMat.t =
+  fun lllBall (prec : int) {delta : Rational.t} (basisRows : BallLinAlg.real_mat) : IntMat.t =
     let
       val _ = checkDelta ("Lattice.lllBall", delta)
       val () =
         if prec < 1 then
           MathError.raiseError (MathError.Domain, "Lattice.lllBall", "prec must be positive")
         else ()
-      val m = BallLinAlg.realRows basisCols
-      val n = BallLinAlg.realCols basisCols
+      val m = BallLinAlg.realRows basisRows
+      val n = BallLinAlg.realCols basisRows
       fun checkFinite () =
         let
           fun loop (i, j, maxPosOpt : IntInf.int option) =
@@ -303,7 +321,7 @@ struct
             else if j >= n then loop (i + 1, 0, maxPosOpt)
             else
               let
-                val b = BallLinAlg.realSub (basisCols, i, j)
+                val b = BallLinAlg.realSub (basisRows, i, j)
               in
                 if not (RealBall.isFinite b) then
                   MathError.raiseError (MathError.Precision, "Lattice.lllBall", "non-finite ball entry")
@@ -329,16 +347,16 @@ struct
           loop (0, 0, NONE)
         end
     in
-      if n = 0 then IntMat.zero (0, 0)
+      if m = 0 then IntMat.zero (0, 0)
       else
         case checkFinite () of
-          NONE => IntMat.identity n
+          NONE => IntMat.identity m
         | SOME maxTop =>
             let
               val shift = IntInf.- (IntInf.fromInt (Int.max (prec, 64)), maxTop)
               val intMat = IntMat.tabulate (m, n, fn (i, j) =>
                 let
-                  val mid = RealBall.mid (BallLinAlg.realSub (basisCols, i, j))
+                  val mid = RealBall.mid (BallLinAlg.realSub (basisRows, i, j))
                 in
                   BigFloat.roundInt (BigFloat.mul2Exp (mid, shift))
                 end)
@@ -453,41 +471,41 @@ struct
                   | NONE => Int.max (4, availBits div 10)
                 val effBits = Int.max (16, availBits - drop)
                 val shift = IntInf.- (IntInf.fromInt effBits, maxTop)
-                val extraRows = if hasImag then 2 else 1
-                val rows = n + extraRows
-                val mat = IntMat.tabulate (rows, n, fn (i, j) =>
-                  if i < n then
+                val extraCols = if hasImag then 2 else 1
+                val cols = n + extraCols
+                val mat = IntMat.tabulate (n, cols, fn (i, j) =>
+                  if j < n then
                     if i = j then oneI else zeroI
-                  else if i = n then
-                    BigFloat.roundInt (BigFloat.mul2Exp (RealBall.mid (ComplexBall.re (Vector.sub (xs, j))), shift))
+                  else if j = n then
+                    BigFloat.roundInt (BigFloat.mul2Exp (RealBall.mid (ComplexBall.re (Vector.sub (xs, i))), shift))
                   else
-                    BigFloat.roundInt (BigFloat.mul2Exp (RealBall.mid (ComplexBall.im (Vector.sub (xs, j))), shift)))
+                    BigFloat.roundInt (BigFloat.mul2Exp (RealBall.mid (ComplexBall.im (Vector.sub (xs, i))), shift)))
                 val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-                val u = lll {delta = delta, removeDeps = false} mat
-                (* Pick the shortest relation across all reduced columns *)
-                fun colVec j = Vector.tabulate (n, fn i => IntMat.sub (u, i, j))
-                val matU = IntMat.mul (mat, u)
-                fun colNormSq j =
+                val t = lll {delta = delta, removeDeps = false} mat
+                (* Pick the shortest relation across all reduced rows *)
+                fun rowVec i = Vector.tabulate (n, fn j => IntMat.sub (t, i, j))
+                val tMat = IntMat.mul (t, mat)
+                fun rowNormSq i =
                   let
-                    fun go (i, acc) =
-                      if i >= rows then acc
+                    fun go (j, acc) =
+                      if j >= cols then acc
                       else
-                        let val x = IntMat.sub (matU, i, j) in
-                          go (i + 1, IntInf.+ (acc, IntInf.* (x, x)))
+                        let val x = IntMat.sub (tMat, i, j) in
+                          go (j + 1, IntInf.+ (acc, IntInf.* (x, x)))
                         end
                   in
                     go (0, zeroI)
                   end
-                fun bestCol (j, bIdx, bNorm) =
-                  if j >= n then bIdx
+                fun bestRow (i, bIdx, bNorm) =
+                  if i >= n then bIdx
                   else
-                    let val nj = colNormSq j in
-                      if IntInf.< (nj, bNorm) then bestCol (j + 1, j, nj)
-                      else bestCol (j + 1, bIdx, bNorm)
+                    let val ni = rowNormSq i in
+                      if IntInf.< (ni, bNorm) then bestRow (i + 1, i, ni)
+                      else bestRow (i + 1, bIdx, bNorm)
                     end
-                val chosen = bestCol (1, 0, colNormSq 0)
+                val chosen = bestRow (1, 0, rowNormSq 0)
               in
-                normalizeSignAndContent (colVec chosen)
+                normalizeSignAndContent (rowVec chosen)
               end
         end
     end
@@ -811,6 +829,434 @@ struct
         go (zeroI, true, true)
       end
 
+  (* ---- Genuine BKZ (Schnorr-Euchner with projected SVP oracle) and Seysen reduction ---- *)
+
+  fun extendPrimitiveRow (c : IntInf.int vector) : IntMat.t =
+    let
+      val rowMat = IntMat.fromRows (Vector.fromList [c])
+      val {u, v, ...} = IntMat.snfWithTransforms rowMat
+      val vInv = invUnimodular v
+    in
+      if IntMat.sub (u, 0, 0) = oneI then vInv else IntMat.neg vInv
+    end
+
+  fun ratSliceWorkPrec (dRat : Rational.t array, qRat : Rational.t array array, j : int, d : int) : int =
+    let
+      fun ratBits q =
+        Int.max (MathBits.bitLength (IntInf.abs (Rational.num q)),
+                 MathBits.bitLength (Rational.den q))
+      fun scanS (s, mx) =
+        if s >= d then mx
+        else
+          let
+            val mx1 = Int.max (mx, ratBits (Array.sub (dRat, j + s)))
+            val qRow = Array.sub (qRat, j + s)
+            fun scanT (t, m) =
+              if t >= d then m
+              else scanT (t + 1, Int.max (m, ratBits (Array.sub (qRow, j + t))))
+          in
+            scanS (s + 1, scanT (s + 1, mx1))
+          end
+      val mb = scanS (0, 0)
+    in
+      Int.max (128, 2 * mb + 64)
+    end
+
+  fun enumProjectedSvp (dRat : Rational.t array, qRat : Rational.t array array, j : int, k : int)
+      : Rational.t * IntInf.int vector =
+    let
+      val d = k - j + 1
+      val wp = ratSliceWorkPrec (dRat, qRat, j, d)
+      val dSliceR = Array.tabulate (d, fn s => Array.sub (dRat, j + s))
+      val qSliceR = Array.tabulate (d, fn s =>
+        Array.tabulate (d, fn t => Array.sub (Array.sub (qRat, j + s), j + t)))
+      val dBall = Array.tabulate (d, fn s => RealBall.fromRational wp (Array.sub (dSliceR, s)))
+      val qBall = Array.tabulate (d, fn s =>
+        Array.tabulate (d, fn t => RealBall.fromRational wp (Array.sub (Array.sub (qSliceR, s), t))))
+      val bestNorm = ref (Array.sub (dSliceR, 0))
+      val bestC = ref (Vector.tabulate (d, fn s => if s = 0 then oneI else zeroI))
+      val cArr = Array.array (d, zeroI)
+
+      fun evalProjRat () : Rational.t =
+        let
+          fun loopS (s, acc) =
+            if s >= d then acc
+            else
+              let
+                val qRow = Array.sub (qSliceR, s)
+                fun sumT (t, sm) =
+                  if t >= d then sm
+                  else
+                    let val ct = Array.sub (cArr, t) in
+                      if ct = zeroI then sumT (t + 1, sm)
+                      else sumT (t + 1, Rational.+ (sm, Rational.* (Array.sub (qRow, t), Rational.fromIntInf ct)))
+                    end
+                val u = Rational.+ (Rational.fromIntInf (Array.sub (cArr, s)), sumT (s + 1, Rational.zero))
+              in
+                loopS (s + 1, Rational.+ (acc, Rational.* (Array.sub (dSliceR, s), Rational.* (u, u))))
+              end
+        in
+          loopS (0, Rational.zero)
+        end
+
+      fun search (s : int, usedNorm : RealBall.t, allZero : bool) : unit =
+        let
+          val curB = RealBall.fromRational wp (!bestNorm)
+          val remBudget = RealBall.sub wp (curB, usedNorm)
+        in
+          if s < 0 then
+            if allZero then ()
+            else
+              let val norm = evalProjRat () in
+                if Rational.> (norm, Rational.zero) andalso Rational.< (norm, !bestNorm) then
+                  (bestNorm := norm;
+                   bestC := Array.vector cArr)
+                else ()
+              end
+          else if RealBall.isNegative remBudget then ()
+          else
+            let
+              val qRow = Array.sub (qBall, s)
+              fun sumQ (t, acc) =
+                if t >= d then acc
+                else
+                  let val ct = Array.sub (cArr, t) in
+                    if ct = zeroI then sumQ (t + 1, acc)
+                    else sumQ (t + 1, RealBall.add wp (acc, RealBall.mul wp (Array.sub (qRow, t), RealBall.fromIntInf ct)))
+                  end
+              val sk = sumQ (s + 1, RealBall.zero)
+              val ds = Array.sub (dBall, s)
+              val (lo, hi) = boundInterval (wp, sk, ds, remBudget)
+              val center = BigFloat.roundInt (RealBall.mid (RealBall.neg sk))
+              fun tryVal cs =
+                let
+                  val curBnd = RealBall.fromRational wp (!bestNorm)
+                  val curRem = RealBall.sub wp (curBnd, usedNorm)
+                in
+                  if RealBall.isNegative curRem then false
+                  else
+                    let
+                      val () = Array.update (cArr, s, cs)
+                      val term = RealBall.mul wp (ds, RealBall.sqr wp (RealBall.add wp (RealBall.fromIntInf cs, sk)))
+                      val nextUsed = RealBall.add wp (usedNorm, term)
+                    in
+                      if not (RealBall.provablyGt (nextUsed, curBnd)) then
+                        (search (s - 1, nextUsed, allZero andalso cs = zeroI); true)
+                      else false
+                    end
+                end
+            in
+              if allZero then
+                (if IntInf.<= (lo, zeroI) andalso IntInf.<= (zeroI, hi) then ignore (tryVal zeroI) else ();
+                 appSchnorrPruned (center, oneI, hi, wp, sk, tryVal))
+              else
+                appSchnorrPruned (center, lo, hi, wp, sk, tryVal)
+            end
+        end
+    in
+      search (d - 1, RealBall.zero, true);
+      (!bestNorm, !bestC)
+    end
+
+  fun sizeReduceRows (b : IntMat.t) : IntMat.t =
+    let
+      val r = IntMat.rows b
+      val n = IntMat.cols b
+    in
+      if r <= 1 then IntMat.identity r
+      else
+        let
+          val g = IntMat.mul (b, IntMat.transpose b)
+          val {qRat, ...} = exactCholeskyRat ("Lattice.sizeReduceRows", g)
+          val tArr = Array.tabulate (r, fn i =>
+            Array.tabulate (r, fn j => if i = j then oneI else zeroI))
+          fun loopI i =
+            if i >= r then ()
+            else
+              let
+                fun loopL l =
+                  if l < 0 then ()
+                  else
+                    let
+                      val muIL = Array.sub (Array.sub (qRat, l), i)
+                      val q = Rational.round muIL
+                    in
+                      if q <> zeroI then
+                        let
+                          val qRatVal = Rational.fromIntInf q
+                          val ti = Array.sub (tArr, i)
+                          val tl = Array.sub (tArr, l)
+                          fun updT c =
+                            if c >= r then ()
+                            else (Array.update (ti, c, IntInf.- (Array.sub (ti, c), IntInf.* (q, Array.sub (tl, c))));
+                                  updT (c + 1))
+                          fun updMu s =
+                            if s > l then ()
+                            else
+                              let val qRow = Array.sub (qRat, s) in
+                                Array.update (qRow, i,
+                                  Rational.- (Array.sub (qRow, i), Rational.* (qRatVal, Array.sub (qRow, l))));
+                                updMu (s + 1)
+                              end
+                        in
+                          updT 0;
+                          updMu 0
+                        end
+                      else ();
+                      loopL (l - 1)
+                    end
+              in
+                loopL (i - 1);
+                loopI (i + 1)
+              end
+          val () = loopI 1
+        in
+          IntMat.fromRows (Vector.tabulate (r, fn i => Array.vector (Array.sub (tArr, i))))
+        end
+    end
+
+  fun bkz {blockSize : int, delta : Rational.t} (basisRows : IntMat.t) : IntMat.t =
+    let
+      val () =
+        if blockSize < 2 then
+          MathError.raiseError (MathError.Domain, "Lattice.bkz", "blockSize must be >= 2")
+        else ()
+      val _ = checkDelta ("Lattice.bkz", delta)
+      val m = IntMat.rows basisRows
+      val n = IntMat.cols basisRows
+    in
+      if m = 0 then IntMat.zero (0, 0)
+      else if m = 1 orelse n = 0 then IntMat.identity m
+      else
+        let
+          val gram0 = IntMat.mul (basisRows, IntMat.transpose basisRows)
+          val {t = t0, zeroCount = z0} = lllGramCoreMat ("Lattice.bkz", delta, gram0)
+          val r = m - z0
+        in
+          if blockSize = 2 orelse r <= 2 then t0
+          else
+            let
+              val b0 = IntMat.mul (t0, basisRows)
+              val bInd = IntMat.tabulate (r, n, fn (i, j) => IntMat.sub (b0, z0 + i, j))
+              val beta = Int.min (blockSize, r)
+              val maxTours = 500
+
+              fun embedBlock (off : int, blk : IntMat.t) : IntMat.t =
+                let val d = IntMat.rows blk in
+                  IntMat.tabulate (r, r, fn (i, j) =>
+                    if i >= off andalso i < off + d andalso j >= off andalso j < off + d then
+                      IntMat.sub (blk, i - off, j - off)
+                    else if i = j then oneI else zeroI)
+                end
+
+              fun loop (j : int, zCount : int, tours : int, bCur : IntMat.t, tCur : IntMat.t) : IntMat.t =
+                if zCount >= r - 1 orelse tours >= maxTours then
+                  let val tSr = sizeReduceRows bCur in
+                    IntMat.mul (tSr, tCur)
+                  end
+                else
+                  let
+                    val k = Int.min (j + beta - 1, r - 1)
+                    val gCur = IntMat.mul (bCur, IntMat.transpose bCur)
+                    val {dRat, qRat} = exactCholeskyRat ("Lattice.bkz", gCur)
+                    val (bestNorm, bestC) = enumProjectedSvp (dRat, qRat, j, k)
+                    val thresh = Rational.* (delta, Array.sub (dRat, j))
+                    val nextJ = if j + 1 >= r - 1 then 0 else j + 1
+                    val nextTours = if j + 1 >= r - 1 then tours + 1 else tours
+                  in
+                    if Rational.< (bestNorm, thresh) then
+                      let
+                        val primC = normalizeSignAndContent bestC
+                        val uBlk = extendPrimitiveRow primC
+                        val uFull = embedBlock (j, uBlk)
+                        val b1 = IntMat.mul (uFull, bCur)
+                        val t1 = IntMat.mul (uFull, tCur)
+                        val hLen = Int.min (k + 2, r)
+                        val bPref = IntMat.tabulate (hLen, n, fn (pi, pj) => IntMat.sub (b1, pi, pj))
+                        val gPref = IntMat.mul (bPref, IntMat.transpose bPref)
+                        val {t = tLllPref, ...} = lllGramCoreMat ("Lattice.bkz", delta, gPref)
+                        val tLllFull = embedBlock (0, tLllPref)
+                        val b2 = IntMat.mul (tLllFull, b1)
+                        val t2 = IntMat.mul (tLllFull, t1)
+                      in
+                        loop (nextJ, 0, nextTours, b2, t2)
+                      end
+                    else
+                      loop (nextJ, zCount + 1, nextTours, bCur, tCur)
+                  end
+
+              val tBkz = loop (0, 0, 0, bInd, IntMat.identity r)
+              val tFull =
+                if z0 = 0 then tBkz
+                else
+                  IntMat.tabulate (m, m, fn (i, j) =>
+                    if i >= z0 andalso j >= z0 then IntMat.sub (tBkz, i - z0, j - z0)
+                    else if i = j then oneI else zeroI)
+            in
+              IntMat.mul (tFull, t0)
+            end
+        end
+    end
+
+  fun seysen (basisRows : IntMat.t) : IntMat.t =
+    let
+      val m = IntMat.rows basisRows
+      val n = IntMat.cols basisRows
+    in
+      if m = 0 then IntMat.zero (0, 0)
+      else if m = 1 orelse n = 0 then IntMat.identity m
+      else
+        let
+          val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
+          val gram0 = IntMat.mul (basisRows, IntMat.transpose basisRows)
+          val {t = t0, zeroCount = z0} = lllGramCoreMat ("Lattice.seysen", delta, gram0)
+          val r = m - z0
+        in
+          if r <= 1 then t0
+          else
+            let
+              val b0 = IntMat.mul (t0, basisRows)
+              val bInd = IntMat.tabulate (r, n, fn (i, j) => IntMat.sub (b0, z0 + i, j))
+              val g0 = IntMat.mul (bInd, IntMat.transpose bInd)
+              val h0 =
+                case RatMat.invOpt (RatMat.fromIntMat g0) of
+                  SOME invM => invM
+                | NONE => MathError.raiseError (MathError.Singular, "Lattice.seysen", "Gram inversion failed")
+              val gArr = Array.tabulate (r, fn i =>
+                Array.tabulate (r, fn j => Rational.fromIntInf (IntMat.sub (g0, i, j))))
+              val hArr = Array.tabulate (r, fn i =>
+                Array.tabulate (r, fn j => RatMat.sub (h0, i, j)))
+              val tArr = Array.tabulate (r, fn i =>
+                Array.tabulate (r, fn j => if i = j then oneI else zeroI))
+              val halfQ = Rational.make (oneI, twoI)
+              val twoQ = Rational.fromInt 2
+              val maxSteps = 10000
+
+              fun gSub (i, j) = Array.sub (Array.sub (gArr, i), j)
+              fun gSet (i, j, v) = Array.update (Array.sub (gArr, i), j, v)
+              fun hSub (i, j) = Array.sub (Array.sub (hArr, i), j)
+              fun hSet (i, j, v) = Array.update (Array.sub (hArr, i), j, v)
+
+              fun findBest () : (int * int * IntInf.int) option =
+                let
+                  fun scanI (i, best) =
+                    if i >= r then best
+                    else
+                      let
+                        val hii = hSub (i, i)
+                        fun scanJ (j, b) =
+                          if j >= r then scanI (i + 1, b)
+                          else if j = i then scanJ (j + 1, b)
+                          else
+                            let
+                              val gjj = gSub (j, j)
+                              val gij = gSub (i, j)
+                              val hij = hSub (i, j)
+                              val lamStar = Rational.* (halfQ, Rational.- (Rational./ (hij, hii), Rational./ (gij, gjj)))
+                              val lam = Rational.round lamStar
+                            in
+                              if lam = zeroI then scanJ (j + 1, b)
+                              else
+                                let
+                                  val lamQ = Rational.fromIntInf lam
+                                  val term1 = Rational.* (twoQ, Rational.* (Rational.* (lamQ, lamQ), Rational.* (gjj, hii)))
+                                  val term2 = Rational.* (twoQ, Rational.* (lamQ, Rational.- (Rational.* (gij, hii), Rational.* (gjj, hij))))
+                                  val dS = Rational.+ (term1, term2)
+                                in
+                                  if Rational.< (dS, Rational.zero) then
+                                    case b of
+                                      NONE => scanJ (j + 1, SOME (i, j, lam, dS))
+                                    | SOME (_, _, _, bd) =>
+                                        if Rational.< (dS, bd) then scanJ (j + 1, SOME (i, j, lam, dS))
+                                        else scanJ (j + 1, b)
+                                  else scanJ (j + 1, b)
+                                end
+                            end
+                      in
+                        scanJ (0, best)
+                      end
+                in
+                  case scanI (0, NONE) of
+                    NONE => NONE
+                  | SOME (i, j, lam, _) => SOME (i, j, lam)
+                end
+
+              fun applyUpdate (i : int, j : int, lam : IntInf.int) : unit =
+                let
+                  val lamQ = Rational.fromIntInf lam
+                  val lamSq = Rational.* (lamQ, lamQ)
+                  val ti = Array.sub (tArr, i)
+                  val tj = Array.sub (tArr, j)
+                  fun updT k =
+                    if k >= r then ()
+                    else (Array.update (ti, k, IntInf.+ (Array.sub (ti, k), IntInf.* (lam, Array.sub (tj, k))));
+                          updT (k + 1))
+                  val gii = gSub (i, i)
+                  val gjj = gSub (j, j)
+                  val gij = gSub (i, j)
+                  val hii = hSub (i, i)
+                  val hjj = hSub (j, j)
+                  val hij = hSub (i, j)
+                  fun updG k =
+                    if k >= r then ()
+                    else if k = i then updG (k + 1)
+                    else
+                      let val nv = Rational.+ (gSub (i, k), Rational.* (lamQ, gSub (j, k))) in
+                        gSet (i, k, nv);
+                        gSet (k, i, nv);
+                        updG (k + 1)
+                      end
+                  fun updH k =
+                    if k >= r then ()
+                    else if k = j then updH (k + 1)
+                    else
+                      let val nv = Rational.- (hSub (j, k), Rational.* (lamQ, hSub (i, k))) in
+                        hSet (j, k, nv);
+                        hSet (k, j, nv);
+                        updH (k + 1)
+                      end
+                in
+                  updT 0;
+                  updG 0;
+                  gSet (i, i, Rational.+ (Rational.+ (gii, Rational.* (twoQ, Rational.* (lamQ, gij))),
+                                          Rational.* (lamSq, gjj)));
+                  updH 0;
+                  hSet (j, j, Rational.+ (Rational.- (hjj, Rational.* (twoQ, Rational.* (lamQ, hij))),
+                                          Rational.* (lamSq, hii)))
+                end
+
+              fun descend step =
+                if step >= maxSteps then ()
+                else
+                  case findBest () of
+                    NONE => ()
+                  | SOME (i, j, lam) => (applyUpdate (i, j, lam); descend (step + 1))
+
+              val () = descend 0
+              val tSeysen = IntMat.fromRows (Vector.tabulate (r, fn i => Array.vector (Array.sub (tArr, i))))
+              val tFull =
+                if z0 = 0 then tSeysen
+                else
+                  IntMat.tabulate (m, m, fn (i, j) =>
+                    if i >= z0 andalso j >= z0 then IntMat.sub (tSeysen, i - z0, j - z0)
+                    else if i = j then oneI else zeroI)
+            in
+              IntMat.mul (tFull, t0)
+            end
+        end
+    end
+
+  fun dualGram (gram : IntMat.t) : RatMat.t =
+    let
+      val n = checkSymmetricSquare ("Lattice.dualGram", gram)
+    in
+      if n = 0 then RatMat.identity 0
+      else
+        case RatMat.invOpt (RatMat.fromIntMat gram) of
+          SOME inv => inv
+        | NONE => MathError.raiseError (MathError.Singular, "Lattice.dualGram", "gram matrix is singular")
+    end
+
   fun qfMinim {gram : IntMat.t, boundOpt : IntInf.int option, maxVecsOpt : int option} : minim_result =
     let
       val n = checkSymmetricSquare ("Lattice.qfMinim", gram)
@@ -830,7 +1276,7 @@ struct
             else
               let
                 val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-                val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfMinim", delta, gram)
+                val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.qfMinim", delta, gram)
                 val wp = Int.max (gramWorkPrec gRed, 2 * MathBits.bitLength b + 64)
                 val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfMinim", wp, gRed)
                 val xArr = Array.array (n, zeroI)
@@ -852,7 +1298,7 @@ struct
                           (count := IntInf.+ (!count, twoI);
                            if IntInf.> (norm, !maxFound) then maxFound := norm else ();
                            if maxVecs < 0 orelse !vecCount < maxVecs then
-                             (vecs := matVecMul (lllU, xVec) :: !vecs;
+                             (vecs := vecMatMul (xVec, lllT) :: !vecs;
                               vecCount := !vecCount + 1)
                            else ())
                         else ()
@@ -905,7 +1351,7 @@ struct
         | NONE =>
             let
               val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-              val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfMinim", delta, gram)
+              val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.qfMinim", delta, gram)
               val wp = gramWorkPrec gRed
               val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.qfMinim", wp, gRed)
               fun minDiag (i, cur) =
@@ -937,11 +1383,11 @@ struct
                             (bestNorm := norm;
                              count := twoI;
                              if maxVecs = 0 then (vecs := []; vecCount := 0)
-                             else (vecs := [matVecMul (lllU, xVec)]; vecCount := 1))
+                             else (vecs := [vecMatMul (xVec, lllT)]; vecCount := 1))
                           else
                             (count := IntInf.+ (!count, twoI);
                              if maxVecs < 0 orelse !vecCount < maxVecs then
-                               (vecs := matVecMul (lllU, xVec) :: !vecs;
+                               (vecs := vecMatMul (xVec, lllT) :: !vecs;
                                 vecCount := !vecCount + 1)
                              else ())
                         else ()
@@ -1014,7 +1460,7 @@ struct
       else
         let
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-          val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.forQfVec", delta, gram)
+          val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.forQfVec", delta, gram)
           val wp = Int.max (gramWorkPrec gRed, 2 * MathBits.bitLength bound + 64)
           val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.forQfVec", wp, gRed)
 
@@ -1088,7 +1534,7 @@ struct
                           else
                             let val norm = evalQuadVec (gRed, xVec') in
                               if IntInf.> (norm, zeroI) andalso IntInf.<= (norm, bound) then
-                                MathIter.Cons (matVecMul (lllU, xVec'), fn () => stepStack rest')
+                                MathIter.Cons (vecMatMul (xVec', lllT), fn () => stepStack rest')
                               else stepStack rest'
                             end
                         else
@@ -1161,6 +1607,182 @@ struct
         end
     end
 
+  fun thetaSeries {gram : IntMat.t, prec : int} : IntInf.int vector =
+    let
+      val n = checkSymmetricSquare ("Lattice.thetaSeries", gram)
+      val () =
+        if prec < 0 then
+          MathError.raiseError (MathError.Domain, "Lattice.thetaSeries", "prec must be non-negative")
+        else ()
+      val _ = exactCholeskyRat ("Lattice.thetaSeries", gram)
+    in
+      if prec = 0 then Vector.fromList [oneI]
+      else if n = 0 then Vector.tabulate (prec + 1, fn k => if k = 0 then oneI else zeroI)
+      else
+        let
+          val half = qfRep {gram = gram, bound = prec, oddOnly = true}
+        in
+          Vector.tabulate (prec + 1, fn k =>
+            if k = 0 then oneI
+            else IntInf.* (twoI, Vector.sub (half, k - 1)))
+        end
+    end
+
+  fun successiveMinima (gram : IntMat.t) : (IntInf.int * IntInf.int vector) list =
+    let
+      val n = checkSymmetricSquare ("Lattice.successiveMinima", gram)
+      val _ = exactCholeskyRat ("Lattice.successiveMinima", gram)
+    in
+      if n = 0 then []
+      else
+        let
+          val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
+          val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.successiveMinima", delta, gram)
+          val pivots : (int * Rational.t vector) list ref = ref []
+
+          fun tryInsertPivot (v : IntInf.int vector) : (int * Rational.t vector) option =
+            let
+              val row = Array.tabulate (n, fn j => Rational.fromIntInf (Vector.sub (v, j)))
+              fun reduce [] = ()
+                | reduce ((pCol, pRow) :: rest) =
+                    let val f = Array.sub (row, pCol) in
+                      if Rational.isZero f then reduce rest
+                      else
+                        let
+                          fun upd j =
+                            if j >= n then ()
+                            else (Array.update (row, j, Rational.- (Array.sub (row, j), Rational.* (f, Vector.sub (pRow, j))));
+                                  upd (j + 1))
+                        in
+                          upd pCol;
+                          reduce rest
+                        end
+                    end
+              val () = reduce (!pivots)
+              fun findPiv j =
+                if j >= n then NONE
+                else if not (Rational.isZero (Array.sub (row, j))) then SOME j
+                else findPiv (j + 1)
+            in
+              case findPiv 0 of
+                NONE => NONE
+              | SOME pCol =>
+                  let
+                    val invP = Rational.inv (Array.sub (row, pCol))
+                    val normRow = Vector.tabulate (n, fn j =>
+                      if j < pCol then Rational.zero
+                      else Rational.* (invP, Array.sub (row, j)))
+                  in
+                    SOME (pCol, normRow)
+                  end
+            end
+
+          (* Sort standard basis indices by diagonal norm ascending *)
+          val stdSorted =
+            let
+              val pairs = List.tabulate (n, fn i => (i, IntMat.sub (gRed, i, i)))
+              fun ins ((i, ni), []) = [(i, ni)]
+                | ins ((i, ni), (j, nj) :: rest) =
+                    if IntInf.<= (ni, nj) then (i, ni) :: (j, nj) :: rest
+                    else (j, nj) :: ins ((i, ni), rest)
+            in
+              List.foldl ins [] pairs
+            end
+
+          fun findStep (stepIdx : int, acc : (IntInf.int * IntInf.int vector) list)
+              : (IntInf.int * IntInf.int vector) list =
+            if stepIdx >= n then List.rev acc
+            else
+              let
+                fun pickInit [] =
+                      MathError.raiseError (MathError.Singular, "Lattice.successiveMinima", "basis completion failed")
+                  | pickInit ((idx, normI) :: rest) =
+                      let
+                        val ei = Vector.tabulate (n, fn j => if j = idx then oneI else zeroI)
+                      in
+                        case tryInsertPivot ei of
+                          SOME _ => (normI, ei)
+                        | NONE => pickInit rest
+                      end
+                val (initNorm, initVec) = pickInit stdSorted
+                val wp = Int.max (gramWorkPrec gRed, 2 * MathBits.bitLength initNorm + 64)
+                val {dBall, qBall, ...} = exactCholeskyLDL ("Lattice.successiveMinima", wp, gRed)
+                val bestNorm = ref initNorm
+                val bestVec = ref initVec
+                val xArr = Array.array (n, zeroI)
+
+                fun search (k : int, usedNorm : RealBall.t, allZero : bool) : unit =
+                  let
+                    val curB = RealBall.fromIntInf (!bestNorm)
+                    val remBudget = RealBall.sub wp (curB, usedNorm)
+                  in
+                    if k < 0 then
+                      if allZero then ()
+                      else
+                        let
+                          val xVec = Array.vector xArr
+                          val norm = evalQuadVec (gRed, xVec)
+                        in
+                          if IntInf.> (norm, zeroI) andalso IntInf.< (norm, !bestNorm) then
+                            case tryInsertPivot xVec of
+                              SOME _ => (bestNorm := norm; bestVec := xVec)
+                            | NONE => ()
+                          else ()
+                        end
+                    else if RealBall.isNegative remBudget then ()
+                    else
+                      let
+                        val qRow = Array.sub (qBall, k)
+                        fun sumQ (j, accQ) =
+                          if j >= n then accQ
+                          else
+                            let val xj = Array.sub (xArr, j) in
+                              if xj = zeroI then sumQ (j + 1, accQ)
+                              else sumQ (j + 1, RealBall.add wp (accQ, RealBall.mul wp (Array.sub (qRow, j), RealBall.fromIntInf xj)))
+                            end
+                        val sk = sumQ (k + 1, RealBall.zero)
+                        val dk = Array.sub (dBall, k)
+                        val (lo, hi) = boundInterval (wp, sk, dk, remBudget)
+                        val center = BigFloat.roundInt (RealBall.mid (RealBall.neg sk))
+                        fun tryVal xk =
+                          let
+                            val curRem = RealBall.sub wp (RealBall.fromIntInf (!bestNorm), usedNorm)
+                          in
+                            if RealBall.isNegative curRem then false
+                            else
+                              let
+                                val () = Array.update (xArr, k, xk)
+                                val term = RealBall.mul wp (dk, RealBall.sqr wp (RealBall.add wp (RealBall.fromIntInf xk, sk)))
+                                val nextUsed = RealBall.add wp (usedNorm, term)
+                              in
+                                if not (RealBall.provablyGt (nextUsed, RealBall.fromIntInf (!bestNorm))) then
+                                  (search (k - 1, nextUsed, allZero andalso xk = zeroI); true)
+                                else false
+                              end
+                          end
+                      in
+                        if allZero then
+                          (if IntInf.<= (lo, zeroI) andalso IntInf.<= (zeroI, hi) then ignore (tryVal zeroI) else ();
+                           appSchnorrPruned (center, oneI, hi, wp, sk, tryVal))
+                        else
+                          appSchnorrPruned (center, lo, hi, wp, sk, tryVal)
+                      end
+                  end
+                val () = search (n - 1, RealBall.zero, true)
+                val chosenRed = !bestVec
+                val () =
+                  case tryInsertPivot chosenRed of
+                    SOME piv => pivots := !pivots @ [piv]
+                  | NONE => MathError.raiseError (MathError.Singular, "Lattice.successiveMinima", "pivot insert failed")
+                val origVec = vecMatMul (chosenRed, lllT)
+              in
+                findStep (stepIdx + 1, (!bestNorm, origVec) :: acc)
+              end
+        in
+          findStep (0, [])
+        end
+    end
+
   (* ---- Closest vector problem (`qfCvp`) ---- *)
 
   fun qfCvp (prec : int) {gram : IntMat.t, target : RealBall.t vector,
@@ -1204,17 +1826,18 @@ struct
       else
         let
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-          val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfCvp", delta, gram)
+          val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.qfCvp", delta, gram)
           val wp = Int.max (Int.max (prec + 64, 128), gramWorkPrec gRed)
-          val lllUInv = invUnimodular lllU
-          val targetRed = Vector.tabulate (n, fn i =>
+          val lllTInv = invUnimodular lllT
+          (* Row-vector conversion: x = y * lllT => targetRed = target * lllT^-1 *)
+          val targetRed = Vector.tabulate (n, fn j =>
             let
-              fun dot (j, acc) =
-                if j >= n then acc
+              fun dot (i, acc) =
+                if i >= n then acc
                 else
-                  let val c = IntMat.sub (lllUInv, i, j) in
-                    if c = zeroI then dot (j + 1, acc)
-                    else dot (j + 1, RealBall.add wp (acc, RealBall.mul wp (RealBall.fromIntInf c, Vector.sub (target, j))))
+                  let val c = IntMat.sub (lllTInv, i, j) in
+                    if c = zeroI then dot (i + 1, acc)
+                    else dot (i + 1, RealBall.add wp (acc, RealBall.mul wp (Vector.sub (target, i), RealBall.fromIntInf c)))
                   end
             in
               dot (0, RealBall.zero)
@@ -1298,7 +1921,7 @@ struct
                              else if RealBall.overlaps (dist, !maxDist) then maxDist := RealBall.union wp (!maxDist, dist)
                              else ();
                              if maxVecs < 0 orelse !vecCount < maxVecs then
-                               (vecs := matVecMul (lllU, yVec) :: !vecs;
+                               (vecs := vecMatMul (yVec, lllT) :: !vecs;
                                 vecCount := !vecCount + 1)
                              else ())
                           else ()
@@ -1354,7 +1977,7 @@ struct
                            pruneBound := dist;
                            count := oneI;
                            if maxVecs = 0 then (vecs := []; vecCount := 0)
-                           else (vecs := [matVecMul (lllU, yVec)]; vecCount := 1))
+                           else (vecs := [vecMatMul (yVec, lllT)]; vecCount := 1))
                         else if not (RealBall.provablyGt (dist, !pruneBound)) then
                           (if BigFloat.lt (RealBall.upper wp dist, RealBall.upper wp (!pruneBound)) then
                              pruneBound := dist
@@ -1362,7 +1985,7 @@ struct
                            bestDist := RealBall.union wp (!bestDist, dist);
                            count := IntInf.+ (!count, oneI);
                            if maxVecs < 0 orelse !vecCount < maxVecs then
-                             (vecs := matVecMul (lllU, yVec) :: !vecs;
+                             (vecs := vecMatMul (yVec, lllT) :: !vecs;
                               vecCount := !vecCount + 1)
                            else ())
                         else ()
@@ -1479,7 +2102,7 @@ struct
         end
       fun hasFullRank (vecs : IntInf.int vector list) : bool =
         if List.length vecs < n then false
-        else IntMat.rank (IntMat.fromCols (Vector.fromList vecs)) = n
+        else IntMat.rank (IntMat.fromRows (Vector.fromList vecs)) = n
     in
       case maxNormOpt of
         SOME b => (enumUpTo b, b)
@@ -1542,14 +2165,14 @@ struct
                   if List.length chosen = n then List.rev chosen
                   else
                     let
-                      val cols = Vector.fromList (List.map (fn k => Array.sub (vecArr, k)) (chosen @ [idx]))
-                      val r = IntMat.rank (IntMat.fromCols cols)
+                      val rowsV = Vector.fromList (List.map (fn k => Array.sub (vecArr, k)) (chosen @ [idx]))
+                      val r = IntMat.rank (IntMat.fromRows rowsV)
                     in
                       if r > List.length chosen then greedy (rest, idx :: chosen)
                       else greedy (rest, chosen)
                     end
             val chosen = greedy (sorted, [])
-            val bMat = IntMat.fromCols (Vector.fromList (List.map (fn k => Array.sub (vecArr, k)) chosen))
+            val bMat = IntMat.fromRows (Vector.fromList (List.map (fn k => Array.sub (vecArr, k)) chosen))
             val detB = IntMat.det bMat
             val adjB = IntMat.adjoint bMat
           in
@@ -1572,10 +2195,10 @@ struct
       else
         let
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-          val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfAuto", delta, gram)
-          val lllUInv = invUnimodular lllU
-          val lllUT = IntMat.transpose lllU
-          val extraRed = List.map (fn eg => IntMat.mul (lllUT, IntMat.mul (eg, lllU))) extraGrams
+          val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.qfAuto", delta, gram)
+          val lllTInv = invUnimodular lllT
+          val lllTT = IntMat.transpose lllT
+          val extraRed = List.map (fn eg => IntMat.mul (lllT, IntMat.mul (eg, lllTT))) extraGrams
 
           val (allVecs, _) = collectSpanningVecs (gRed, NONE)
           val numV = List.length allVecs
@@ -1668,14 +2291,15 @@ struct
               loop eProds
             end
 
-          fun checkMatFromW (wCols : int array) : IntMat.t option =
+          fun checkMatFromW (wRows : int array) : IntMat.t option =
             let
-              val wMat = IntMat.fromCols (Vector.tabulate (n, fn j => Array.sub (vecArr, Array.sub (wCols, j))))
+              val wMat = IntMat.fromRows (Vector.tabulate (n, fn i => Array.sub (vecArr, Array.sub (wRows, i))))
               val mOpt =
                 if isStdBase then SOME wMat
                 else
                   let
-                    val numMat = IntMat.mul (wMat, adjBase)
+                    (* Row action B * M = W => M = (adj(B) * W) / det(B) *)
+                    val numMat = IntMat.mul (adjBase, wMat)
                     fun allDiv (i, j) =
                       if i >= n then true
                       else if j >= n then allDiv (i + 1, 0)
@@ -1692,8 +2316,8 @@ struct
               | SOME m =>
                   let
                     val mt = IntMat.transpose m
-                    val okG = IntMat.mul (mt, IntMat.mul (gRed, m)) = gRed
-                    val okE = List.all (fn er => IntMat.mul (mt, IntMat.mul (er, m)) = er) extraRed
+                    val okG = IntMat.mul (m, IntMat.mul (gRed, mt)) = gRed
+                    val okE = List.all (fn er => IntMat.mul (m, IntMat.mul (er, mt)) = er) extraRed
                   in
                     if okG andalso okE then SOME m else NONE
                   end
@@ -1701,7 +2325,7 @@ struct
 
           fun makePerm (m : IntMat.t) : int array =
             Array.tabulate (numV, fn i =>
-              let val mv = matVecMul (m, Array.sub (vecArr, i)) in
+              let val mv = vecMatMul (Array.sub (vecArr, i), m) in
                 case vmLookup (vecMap, mv) of
                   SOME idx => idx
                 | NONE => MathError.raiseError (MathError.Domain, "Lattice.qfAuto", "internal permutation miss")
@@ -1853,7 +2477,8 @@ struct
               end
 
           val () = solveLevel (n - 1)
-          val origGens = List.map (fn (m, _) => IntMat.mul (lllU, IntMat.mul (m, lllUInv))) (List.rev (!gens))
+          (* U = lllT^-1 * M * lllT satisfies U * gram * U^T = gram *)
+          val origGens = List.map (fn (m, _) => IntMat.mul (lllTInv, IntMat.mul (m, lllT))) (List.rev (!gens))
         in
           {order = !order, generators = origGens}
         end
@@ -1919,18 +2544,18 @@ struct
       val snfG = IntMat.snf gram
     in
       if n = 0 then
-        {dim = 0, origGram = gram, lllU = IntMat.zero (0, 0), redGram = gram,
+        {dim = 0, origGram = gram, lllT = IntMat.zero (0, 0), redGram = gram,
          detGram = oneI, snfGram = Vector.fromList [], maxNorm = zeroI,
          vecs = Array.fromList [], gProd = Array.fromList [], fps = Array.fromList [],
          baseIdx = Array.fromList [], adjBase = IntMat.zero (0, 0), detBase = oneI}
       else
         let
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-          val {u = lllU, redGram = gRed, ...} = lllGramInternal ("Lattice.qfIsomInit", delta, gram)
+          val {t = lllT, redGram = gRed, ...} = lllGramInternal ("Lattice.qfIsomInit", delta, gram)
           val (allVecs, maxN) = collectSpanningVecs (gRed, maxNormOpt)
           val () =
             if List.length allVecs < n orelse
-               IntMat.rank (IntMat.fromCols (Vector.fromList allVecs)) < n then
+               IntMat.rank (IntMat.fromRows (Vector.fromList allVecs)) < n then
               MathError.raiseError (MathError.Domain, "Lattice.qfIsomInit",
                 "vectors up to maxNormOpt do not span the lattice")
             else ()
@@ -1951,7 +2576,7 @@ struct
               (Array.sub (Array.sub (gProd, j), j), Array.sub (Array.sub (gProd, i), j))))))
           val (baseIdx, adjBase, detBase) = pickBase (n, vecArr, vecMap, gRed)
         in
-          {dim = n, origGram = gram, lllU = lllU, redGram = gRed,
+          {dim = n, origGram = gram, lllT = lllT, redGram = gRed,
            detGram = detG, snfGram = snfG, maxNorm = maxN,
            vecs = vecArr, gProd = gProd, fps = fps,
            baseIdx = baseIdx, adjBase = adjBase, detBase = detBase}
@@ -1971,7 +2596,7 @@ struct
       else
         let
           val delta = Rational.make (IntInf.fromInt 99, IntInf.fromInt 100)
-          val {u = u2, redGram = g2Red, ...} = lllGramInternal ("Lattice.qfIsom", delta, g2)
+          val {t = t2, redGram = g2Red, ...} = lllGramInternal ("Lattice.qfIsom", delta, g2)
           val {vectors = half2, ...} = qfMinim {gram = g2Red, boundOpt = SOME (#maxNorm data), maxVecsOpt = NONE}
           val allVecs2 = List.foldr (fn (v, acc) => v :: negVec v :: acc) [] half2
           val numV = Array.length (#vecs data)
@@ -2018,8 +2643,8 @@ struct
                   val adjBase = #adjBase data
                   val detBase = #detBase data
                   val g1Red = #redGram data
-                  val u1 = #lllU data
-                  val u2Inv = invUnimodular u2
+                  val t1 = #lllT data
+                  val t2Inv = invUnimodular t2
 
                   fun gP1 (i, j) = Array.sub (Array.sub (gProd1, i), j)
                   fun gP2 (i, j) = Array.sub (Array.sub (gProd2, i), j)
@@ -2059,8 +2684,9 @@ struct
 
                   fun checkLeaf () : IntMat.t option =
                     let
-                      val wMat = IntMat.fromCols (Vector.tabulate (n, fn j => Array.sub (vecArr2, Array.sub (wArr, j))))
-                      val numMat = IntMat.mul (wMat, adjBase)
+                      val wMat = IntMat.fromRows (Vector.tabulate (n, fn i => Array.sub (vecArr2, Array.sub (wArr, i))))
+                      (* Row action: B * P = W => P = (adj(B) * W) / det(B) satisfies P * g2Red * P^T = g1Red *)
+                      val numMat = IntMat.mul (adjBase, wMat)
                       fun allDiv (i, j) =
                         if i >= n then true
                         else if j >= n then allDiv (i + 1, 0)
@@ -2075,14 +2701,15 @@ struct
                           val detP = IntMat.det pMat
                         in
                           if IntInf.abs detP <> oneI then NONE
-                          else if IntMat.mul (IntMat.transpose pMat, IntMat.mul (g2Red, pMat)) <> g1Red then NONE
+                          else if IntMat.mul (pMat, IntMat.mul (g2Red, IntMat.transpose pMat)) <> g1Red then NONE
                           else
                             let
                               val mMat = invUnimodular pMat
-                              val uTotal = IntMat.mul (u1, IntMat.mul (mMat, u2Inv))
+                              (* T = t2^-1 * M * t1 satisfies T * g1 * T^T = g2 *)
+                              val tTotal = IntMat.mul (t2Inv, IntMat.mul (mMat, t1))
                             in
-                              if IntMat.mul (IntMat.transpose uTotal, IntMat.mul (#origGram data, uTotal)) = g2 then
-                                SOME uTotal
+                              if IntMat.mul (tTotal, IntMat.mul (#origGram data, IntMat.transpose tTotal)) = g2 then
+                                SOME tTotal
                               else NONE
                             end
                         end
@@ -2154,7 +2781,7 @@ struct
                         fun step ([], lSeen, nq) = (lSeen, nq)
                           | step (g :: gs, lSeen, nq) =
                               let
-                                val nxt = matVecMul (g, q)
+                                val nxt = vecMatMul (q, g)
                               in
                                 case vmLookup (lSeen, nxt) of
                                   SOME _ => step (gs, lSeen, nq)

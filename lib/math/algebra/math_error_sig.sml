@@ -1,9 +1,11 @@
-(* Structured error taxonomy, mathematical rigor markers, and proof-status
-   types shared across all `lib/math/*` libraries.
+(* Structured error taxonomy, mathematical rigor markers, randomized algorithm
+   modes, and semi-decidable outcome types shared across all `lib/math/*`
+   libraries.
 
    Area: Mathematics
 
-   Equivalents: PARI/GP `errname`, `factor_proven`; FLINT `truth_t`. *)
+   Equivalents: PARI/GP `errname`, `factor_proven`; FLINT `truth_t`; Magma
+   `Proof`, `Verify`. *)
 signature MATH_ERROR =
 sig
   (* ---- Error classification ---- *)
@@ -19,18 +21,18 @@ sig
     | RingMismatch        (* Elements belong to incompatible rings, fields, or curves. *)
     | Precision           (* Insufficient bit, p-adic, or power-series precision. *)
     | Budget              (* Operation exceeded an explicit time, size, or degree budget. *)
-    | DataMissing         (* Optional external mathematical table (elldata/seadata/...) absent. *)
+    | DataMissing         (* Optional external mathematical table (elldata/seadata/smallgrp/...) absent. *)
     | Unsupported         (* Operation not defined for the requested parameter regime. *)
 
   (* Uniform structured exception raised by `lib/math/*` on precondition or budget failure. *)
   exception Error of {kind : kind, oper : string, msg : string}
 
-  (* ---- Rigor and proof provenance ---- *)
+  (* ---- Rigor, proof provenance, randomness, and semi-decidability ---- *)
 
-  (* Distinguishes unconditionally proved primality/factorization from probable results. *)
+  (* Distinguishes unconditionally proved results from probabilistic/unverified results. *)
   datatype provenance =
-      Proven              (* Unconditionally proved (APR-CL, ECPP, or trial bound). *)
-    | Probable            (* Strong pseudoprime (BPSW); no unconditional proof computed. *)
+      Proven              (* Unconditionally proved (APR-CL, ECPP, Sims verify, or deterministic bound). *)
+    | Probable            (* Probabilistic or unverified Monte Carlo witness (e.g. BPSW or unverified BSGS). *)
 
   (* Distinguishes unconditional class-group/unit results from GRH-conditional ones. *)
   datatype grh_status =
@@ -41,6 +43,22 @@ sig
   datatype rigor =
       Certified           (* Enclosing ball carries a rigorous mathematical error proof. *)
     | Heuristic           (* Numerical acceleration/extrapolation without a formal tail proof. *)
+
+  (* Verification mode for randomized algebraic algorithms (Schreier-Sims, MeatAxe, Composition Tree). *)
+  datatype rand_mode =
+      LasVegas                                   (* Default: randomized search followed by exact verification (`Proven`). *)
+    | MonteCarlo of {errorBound : Rational.t}    (* Opt-in probabilistic bound `<= errorBound` (`Probable`). *)
+
+  (* Explicit bounded outcome for semi-decidable procedures (Todd-Coxeter, Knuth-Bendix, descent, integral points). *)
+  datatype ('a, 'p) decision =
+      Decided of 'a                                   (* Procedure terminated with a complete exact answer. *)
+    | Undetermined of {reason : string, partial : 'p} (* Stopped cleanly at `MathBudget` with partial witness. *)
+
+  (* Value paired with explicit mathematical proof provenance. *)
+  type 'a verified = {
+    value : 'a,
+    provenance : provenance
+  }
 
   (* ---- Helpers ---- *)
 

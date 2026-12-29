@@ -1,0 +1,9 @@
+(* Finite-dimensional associative algebras over Q, F_p, and arbitrary runtime
+   RingCtx.field_ctx (AssocAlg) extracted from lib/math/csa with zero math/nf
+   dependency (docs/plans/math/magma.md, P0.M5). *)
+requires rational random math/algebra math/nt math/poly math/linalg end
+exports (signature ASSOC_ALG, structure AssocAlg)
+annotate "demand" in
+  assoc_alg_sig.sml
+  assoc_alg.sml
+end

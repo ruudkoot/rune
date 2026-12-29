@@ -1,6 +1,6 @@
 - = = - marked: :reload! comes back here
-- loaded lib/rational, lib/math/algebra
-- loaded lib/random, lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly
+- loaded lib/rational, lib/random, lib/math/algebra
+- loaded lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly
 - loaded lib/math/padic
 - loaded lib/math/linalg
 - val r = Z/13Z : Zn.ring

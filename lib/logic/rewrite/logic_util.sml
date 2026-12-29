@@ -1,6 +1,7 @@
 (* Private shared ordered maps/sets, budget validators, term/substitution
    helpers, variant/canonicalization utilities, and AC/C rewriting and
-   Peterson-Stickel extended-rule helpers for lib/logic (not exported). *)
+   Peterson-Stickel extended-rule helpers for lib/logic/rewrite and its
+   friend lib/logic (not exported). *)
 
 structure LogicUtil =
 struct

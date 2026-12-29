@@ -1,6 +1,6 @@
-(* libraries: test/unit rational math/algebra math/nt math/poly math/realinf math/linalg *)
-(* M14 black-box acceptance tests for lib/math/linalg Part 2:
-   Lattice and QuadForm. *)
+(* libraries: test/unit rational random math/algebra math/nt math/poly math/realinf math/linalg *)
+(* M14 / P0.M4a black-box acceptance tests for lib/math/linalg Part 2:
+   Lattice (row-basis Magma/GAP convention) and QuadForm. *)
 
 structure LatticeQFormTest =
 struct
@@ -17,6 +17,8 @@ struct
       MathError.Domain => "Domain"
     | MathError.DimensionMismatch => "DimensionMismatch"
     | MathError.DivByZero => "DivByZero"
+    | MathError.Singular => "Singular"
+    | MathError.Precision => "Precision"
     | MathError.RingMismatch => "RingMismatch"
     | MathError.Budget => "Budget"
     | _ => "Other"
@@ -85,12 +87,12 @@ struct
     Vector.tabulate (Vector.length u, fn i =>
       R.- (Vector.sub (u, i), R.* (c, Vector.sub (v, i))))
 
-  (* Check that columns of B (all nonzero) satisfy size-reduction |mu_{i,j}| <= 1/2
+  (* Check that rows of B (all nonzero) satisfy size-reduction |mu_{i,j}| <= 1/2
      and Lovasz condition with parameter delta. *)
-  fun isLllReducedCols (delta : R.t, cols : IntInf.int vector list) : bool =
+  fun isLllReducedRows (delta : R.t, rows : IntInf.int vector list) : bool =
     let
-      val m = List.length cols
-      val bVecs = Array.fromList (List.map (fn c => Vector.map (fn x => R.make (x, z 1)) c) cols)
+      val m = List.length rows
+      val bVecs = Array.fromList (List.map (fn r => Vector.map (fn x => R.make (x, z 1)) r) rows)
       val bStar = Array.array (m, Vector.fromList [])
       val norms = Array.array (m, R.zero)
       val mu = Array.tabulate (m, fn _ => Array.array (m, R.zero))
@@ -217,6 +219,27 @@ struct
   fun symCongruence (u : IntMat.t, g : IntMat.t) : IntMat.t =
     IntMat.mul (IntMat.transpose u, IntMat.mul (g, u))
 
+  fun rowCongruence (t : IntMat.t, g : IntMat.t) : IntMat.t =
+    IntMat.mul (t, IntMat.mul (g, IntMat.transpose t))
+
+  fun seysenDefect (bRows : IntMat.t) : R.t =
+    let
+      val g = IntMat.mul (bRows, IntMat.transpose bRows)
+      val gInv = Lattice.dualGram g
+      val n = IntMat.rows g
+      fun loop (i, acc) =
+        if i >= n then acc
+        else
+          let
+            val gii = R.fromIntInf (IntMat.sub (g, i, i))
+            val hii = RatMat.sub (gInv, i, i)
+          in
+            loop (i + 1, R.+ (acc, R.* (gii, hii)))
+          end
+    in
+      loop (0, R.zero)
+    end
+
   (* Canonical root lattices *)
   val a3Gram : IntMat.t =
     intMatFromList [[2, ~1, 0], [~1, 2, ~1], [0, ~1, 2]]
@@ -283,81 +306,82 @@ struct
           Vector.tabulate (c, fn j => CB.fromRealBall (BallLinAlg.realSub (m, i, j)))))
     end
 
-  (* ---- 1. Lattice: LLL, lllGram, lllBall ---- *)
+  (* ---- 1. Lattice: LLL, lllGram, lllBall (row-basis convention: T * B, T * G * T^T) ---- *)
   fun testLatticeLll () =
     let
       val delta34 = q (3, 4)
       val delta99 = q (99, 100)
-      (* Full-rank skewed basis *)
+      (* Full-rank skewed row basis *)
       val bGood = intMatFromList [[1, 0, 0], [0, 2, 0], [0, 0, 3]]
       val mUnimod = makeUnimodular (3, [(0, 1, 17), (1, 2, ~23), (2, 0, 11), (0, 2, 41)])
-      val bSkew = IntMat.mul (bGood, mUnimod)
-      val u34 = Lattice.lll {delta = delta34, removeDeps = false} bSkew
-      val r34 = IntMat.mul (bSkew, u34)
-      val u99 = Lattice.lll {delta = delta99, removeDeps = true} bSkew
-      val r99 = IntMat.mul (bSkew, u99)
-      val u1 = Lattice.lll {delta = R.one, removeDeps = false} bSkew
-      val r1 = IntMat.mul (bSkew, u1)
+      val bSkew = IntMat.mul (mUnimod, bGood)
+      val t34 = Lattice.lll {delta = delta34, removeDeps = false} bSkew
+      val r34 = IntMat.mul (t34, bSkew)
+      val t99 = Lattice.lll {delta = delta99, removeDeps = true} bSkew
+      val r99 = IntMat.mul (t99, bSkew)
+      val t1 = Lattice.lll {delta = R.one, removeDeps = false} bSkew
+      val r1 = IntMat.mul (t1, bSkew)
 
       (* lllGram on scrambled D4 *)
       val m4 = makeUnimodular (4, [(0, 1, 5), (1, 2, ~7), (2, 3, 4), (3, 0, ~3), (1, 3, 6)])
-      val d4Scram = symCongruence (m4, d4Gram)
-      val uGram = Lattice.lllGram {delta = delta99} d4Scram
-      val d4Red = symCongruence (uGram, d4Scram)
+      val d4Scram = rowCongruence (m4, d4Gram)
+      val tGram = Lattice.lllGram {delta = delta99} d4Scram
+      val d4Red = rowCongruence (tGram, d4Scram)
 
-      (* lllBall on scrambled real matrix and near-rational matrix *)
+      (* lllBall on scrambled real row-basis matrix and near-rational matrix *)
       val bBall = realBallMatFromIntMat (128, bSkew)
-      val uBall = Lattice.lllBall 128 {delta = delta99} bBall
-      val rBall = IntMat.mul (bSkew, uBall)
+      val tBall = Lattice.lllBall 128 {delta = delta99} bBall
+      val rBall = IntMat.mul (tBall, bSkew)
       val bTransRat = ratMatFromList
         [[R.one, R.zero, q (314159, 100000)],
          [R.zero, R.one, q (271828, 100000)],
          [R.zero, R.zero, q (1, 10000)]]
-      val uBall2 = Lattice.lllBall 128 {delta = delta99} (realBallMatFromRatMat (128, bTransRat))
+      val tBall2 = Lattice.lllBall 128 {delta = delta99} (realBallMatFromRatMat (128, bTransRat))
     in
       (* Full rank lll *)
-      Expect.eq IntInf.toString ("lll-unimod-34", z 1, fn () => IntInf.abs (IntMat.det u34));
-      Expect.that ("lll-reduced-34", isLllReducedCols (delta34, vecToList (IntMat.toCols r34)));
-      Expect.eq IntInf.toString ("lll-unimod-99", z 1, fn () => IntInf.abs (IntMat.det u99));
-      Expect.that ("lll-reduced-99", isLllReducedCols (delta99, vecToList (IntMat.toCols r99)));
-      Expect.eq IntInf.toString ("lll-unimod-delta1", z 1, fn () => IntInf.abs (IntMat.det u1));
-      Expect.that ("lll-reduced-delta1", isLllReducedCols (R.one, vecToList (IntMat.toCols r1)));
+      Expect.eq IntInf.toString ("lll-unimod-34", z 1, fn () => IntInf.abs (IntMat.det t34));
+      Expect.that ("lll-reduced-34", isLllReducedRows (delta34, vecToList (IntMat.toRows r34)));
+      Expect.eq IntInf.toString ("lll-unimod-99", z 1, fn () => IntInf.abs (IntMat.det t99));
+      Expect.that ("lll-reduced-99", isLllReducedRows (delta99, vecToList (IntMat.toRows r99)));
+      Expect.eq IntInf.toString ("lll-unimod-delta1", z 1, fn () => IntInf.abs (IntMat.det t1));
+      Expect.that ("lll-reduced-delta1", isLllReducedRows (R.one, vecToList (IntMat.toRows r1)));
       Expect.eq (fn s => s) ("lll-same-hnf-delta1",
         intMatShow (IntMat.hnf bSkew), fn () => intMatShow (IntMat.hnf r1));
       Expect.eq (fn s => s) ("lll-same-hnf",
         intMatShow (IntMat.hnf bSkew), fn () => intMatShow (IntMat.hnf r99));
 
       (* lllGram *)
-      Expect.eq IntInf.toString ("lllGram-unimod", z 1, fn () => IntInf.abs (IntMat.det uGram));
+      Expect.eq IntInf.toString ("lllGram-unimod", z 1, fn () => IntInf.abs (IntMat.det tGram));
       Expect.that ("lllGram-reduced", isLllReducedGram (delta99, d4Red));
       Expect.that ("lllGram-shrank-diag",
         IntMat.sub (d4Red, 0, 0) < IntMat.sub (d4Scram, 0, 0));
 
       (* lllBall *)
-      Expect.eq IntInf.toString ("lllBall-unimod", z 1, fn () => IntInf.abs (IntMat.det uBall));
-      Expect.that ("lllBall-reduced", isLllReducedCols (delta99, vecToList (IntMat.toCols rBall)));
-      Expect.eq IntInf.toString ("lllBall-rat-unimod", z 1, fn () => IntInf.abs (IntMat.det uBall2))
+      Expect.eq IntInf.toString ("lllBall-unimod", z 1, fn () => IntInf.abs (IntMat.det tBall));
+      Expect.that ("lllBall-reduced", isLllReducedRows (delta99, vecToList (IntMat.toRows rBall)));
+      Expect.eq IntInf.toString ("lllBall-rat-unimod", z 1, fn () => IntInf.abs (IntMat.det tBall2))
     end
 
   fun testLatticeLllDepKeep () =
     (let
        val delta99 = q (99, 100)
-       (* Linearly dependent 3x4 basis (rank 2): c2 = 3*c0 + 2*c1, c3 = c0 - c1 *)
+       (* Linearly dependent 4x3 row basis (rank 2): r2 = 3*r0 + 2*r1, r3 = r0 - r1 *)
        val bDep = intMatFromList
-         [[2, 1, 8, 1],
-          [1, 3, 9, ~2],
-          [0, 1, 2, ~1]]
-       val uDepKeep = Lattice.lll {delta = delta99, removeDeps = false} bDep
-       val rDepKeep = IntMat.mul (bDep, uDepKeep)
-       val keepCols = vecToList (IntMat.toCols rDepKeep)
-       val keepZeroCols = List.filter isZeroIntVec keepCols
-       val keepNonzeroCols = List.filter (fn c => not (isZeroIntVec c)) keepCols
+         [[2, 1, 0],
+          [1, 3, 1],
+          [8, 9, 2],
+          [1, ~2, ~1]]
+       val tDepKeep = Lattice.lll {delta = delta99, removeDeps = false} bDep
+       val rDepKeep = IntMat.mul (tDepKeep, bDep)
+       val keepRows = vecToList (IntMat.toRows rDepKeep)
+       val keepZeroRows = List.filter isZeroIntVec keepRows
+       val keepNonzeroRows = List.filter (fn r => not (isZeroIntVec r)) keepRows
      in
-       Expect.eq Int.toString ("lll-dep-keep-dim", 4, fn () => IntMat.cols uDepKeep);
-       Expect.eq IntInf.toString ("lll-dep-keep-unimod", z 1, fn () => IntInf.abs (IntMat.det uDepKeep));
-       Expect.eq Int.toString ("lll-dep-keep-ker-count", 2, fn () => List.length keepZeroCols);
-       Expect.eq Int.toString ("lll-dep-keep-basis-count", 2, fn () => List.length keepNonzeroCols);
-       Expect.that ("lll-dep-keep-reduced", isLllReducedCols (delta99, keepNonzeroCols));
+       Expect.eq Int.toString ("lll-dep-keep-dim", 4, fn () => IntMat.rows tDepKeep);
+       Expect.eq IntInf.toString ("lll-dep-keep-unimod", z 1, fn () => IntInf.abs (IntMat.det tDepKeep));
+       Expect.eq Int.toString ("lll-dep-keep-ker-count", 2, fn () => List.length keepZeroRows);
+       Expect.eq Int.toString ("lll-dep-keep-basis-count", 2, fn () => List.length keepNonzeroRows);
+       Expect.that ("lll-dep-keep-reduced", isLllReducedRows (delta99, keepNonzeroRows));
        Expect.eq (fn s => s) ("lll-dep-keep-same-hnf",
          intMatShow (IntMat.hnf bDep), fn () => intMatShow (IntMat.hnf rDepKeep))
      end)
@@ -368,18 +392,19 @@ struct
     (let
        val delta99 = q (99, 100)
        val bDep = intMatFromList
-         [[2, 1, 8, 1],
-          [1, 3, 9, ~2],
-          [0, 1, 2, ~1]]
-       val uDepRem = Lattice.lll {delta = delta99, removeDeps = true} bDep
-       val rDepRem = IntMat.mul (bDep, uDepRem)
-       val remCols = vecToList (IntMat.toCols rDepRem)
+         [[2, 1, 0],
+          [1, 3, 1],
+          [8, 9, 2],
+          [1, ~2, ~1]]
+       val tDepRem = Lattice.lll {delta = delta99, removeDeps = true} bDep
+       val rDepRem = IntMat.mul (tDepRem, bDep)
+       val remRows = vecToList (IntMat.toRows rDepRem)
      in
-       Expect.eq Int.toString ("lll-dep-rem-cols", 2, fn () => IntMat.cols uDepRem);
-       Expect.that ("lll-dep-rem-all-nonzero", List.all (fn c => not (isZeroIntVec c)) remCols);
-       Expect.that ("lll-dep-rem-reduced", isLllReducedCols (delta99, remCols));
+       Expect.eq Int.toString ("lll-dep-rem-rows", 2, fn () => IntMat.rows tDepRem);
+       Expect.that ("lll-dep-rem-all-nonzero", List.all (fn r => not (isZeroIntVec r)) remRows);
+       Expect.that ("lll-dep-rem-reduced", isLllReducedRows (delta99, remRows));
        Expect.eq (fn s => s) ("lll-dep-rem-same-hnf",
-         intMatShow (IntMat.hnf (IntMat.fromCols (Vector.fromList (List.take (vecToList (IntMat.toCols bDep), 2))))),
+         intMatShow (IntMat.hnf (IntMat.fromRows (Vector.fromList (List.take (vecToList (IntMat.toRows bDep), 2))))),
          fn () => intMatShow (IntMat.hnf rDepRem))
      end)
     handle MathError.Error {kind, oper, msg} =>
@@ -389,45 +414,233 @@ struct
     let
       val delta34 = q (3, 4)
       val bSing = intMatFromList [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
-      val uKeep = Lattice.lll {delta = delta34, removeDeps = false} bSing
-      val rKeep = IntMat.mul (bSing, uKeep)
-      val keepCols = vecToList (IntMat.toCols rKeep)
-      val keepZero = List.filter isZeroIntVec keepCols
-      val keepNz = List.filter (fn c => not (isZeroIntVec c)) keepCols
-      val uRem = Lattice.lll {delta = delta34, removeDeps = true} bSing
-      val rRem = IntMat.mul (bSing, uRem)
+      val tKeep = Lattice.lll {delta = delta34, removeDeps = false} bSing
+      val rKeep = IntMat.mul (tKeep, bSing)
+      val keepRows = vecToList (IntMat.toRows rKeep)
+      val keepZero = List.filter isZeroIntVec keepRows
+      val keepNz = List.filter (fn r => not (isZeroIntVec r)) keepRows
+      val tRem = Lattice.lll {delta = delta34, removeDeps = true} bSing
+      val rRem = IntMat.mul (tRem, bSing)
 
-      (* 3x4 rank 3 (1 dependent column) *)
-      val b3x4r3 = intMatFromList [[1, 0, 0, 1], [0, 1, 0, 1], [0, 0, 1, 1]]
-      val u3x4Keep = Lattice.lll {delta = delta34, removeDeps = false} b3x4r3
-      val r3x4Keep = IntMat.mul (b3x4r3, u3x4Keep)
-      val cols3x4Keep = vecToList (IntMat.toCols r3x4Keep)
-      val u3x4Rem = Lattice.lll {delta = delta34, removeDeps = true} b3x4r3
-      val r3x4Rem = IntMat.mul (b3x4r3, u3x4Rem)
+      (* 4x3 rank 3 (1 dependent row) *)
+      val b4x3r3 = intMatFromList [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]]
+      val t4x3Keep = Lattice.lll {delta = delta34, removeDeps = false} b4x3r3
+      val r4x3Keep = IntMat.mul (t4x3Keep, b4x3r3)
+      val rows4x3Keep = vecToList (IntMat.toRows r4x3Keep)
+      val t4x3Rem = Lattice.lll {delta = delta34, removeDeps = true} b4x3r3
+      val r4x3Rem = IntMat.mul (t4x3Rem, b4x3r3)
 
-      (* lllGram on rank-2 PSD 3x3 Gram matrix *)
-      val gPsd = IntMat.mul (IntMat.transpose bSing, bSing)
-      val uPsd = Lattice.lllGram {delta = delta34} gPsd
-      val gPsdRed = symCongruence (uPsd, gPsd)
+      (* lllGram on rank-2 PSD 3x3 Gram matrix B * B^T *)
+      val gPsd = IntMat.mul (bSing, IntMat.transpose bSing)
+      val tPsd = Lattice.lllGram {delta = delta34} gPsd
+      val gPsdRed = rowCongruence (tPsd, gPsd)
     in
-      Expect.eq Int.toString ("lll-dep-sq-keep-cols", 3, fn () => IntMat.cols uKeep);
-      Expect.eq IntInf.toString ("lll-dep-sq-keep-unimod", z 1, fn () => IntInf.abs (IntMat.det uKeep));
+      Expect.eq Int.toString ("lll-dep-sq-keep-rows", 3, fn () => IntMat.rows tKeep);
+      Expect.eq IntInf.toString ("lll-dep-sq-keep-unimod", z 1, fn () => IntInf.abs (IntMat.det tKeep));
       Expect.eq Int.toString ("lll-dep-sq-keep-ker", 1, fn () => List.length keepZero);
-      Expect.that ("lll-dep-sq-keep-red", isLllReducedCols (delta34, keepNz));
-      Expect.eq Int.toString ("lll-dep-sq-rem-cols", 2, fn () => IntMat.cols uRem);
-      Expect.that ("lll-dep-sq-rem-red", isLllReducedCols (delta34, vecToList (IntMat.toCols rRem)));
+      Expect.that ("lll-dep-sq-keep-red", isLllReducedRows (delta34, keepNz));
+      Expect.eq Int.toString ("lll-dep-sq-rem-rows", 2, fn () => IntMat.rows tRem);
+      Expect.that ("lll-dep-sq-rem-red", isLllReducedRows (delta34, vecToList (IntMat.toRows rRem)));
 
-      Expect.eq Int.toString ("lll-3x4-r3-keep-cols", 4, fn () => IntMat.cols u3x4Keep);
-      Expect.eq IntInf.toString ("lll-3x4-r3-keep-unimod", z 1, fn () => IntInf.abs (IntMat.det u3x4Keep));
-      Expect.eq Int.toString ("lll-3x4-r3-keep-ker", 1,
-        fn () => List.length (List.filter isZeroIntVec cols3x4Keep));
-      Expect.that ("lll-3x4-r3-keep-red",
-        isLllReducedCols (delta34, List.filter (fn c => not (isZeroIntVec c)) cols3x4Keep));
-      Expect.eq Int.toString ("lll-3x4-r3-rem-cols", 3, fn () => IntMat.cols u3x4Rem);
-      Expect.that ("lll-3x4-r3-rem-red", isLllReducedCols (delta34, vecToList (IntMat.toCols r3x4Rem)));
+      Expect.eq Int.toString ("lll-4x3-r3-keep-rows", 4, fn () => IntMat.rows t4x3Keep);
+      Expect.eq IntInf.toString ("lll-4x3-r3-keep-unimod", z 1, fn () => IntInf.abs (IntMat.det t4x3Keep));
+      Expect.eq Int.toString ("lll-4x3-r3-keep-ker", 1,
+        fn () => List.length (List.filter isZeroIntVec rows4x3Keep));
+      Expect.that ("lll-4x3-r3-keep-red",
+        isLllReducedRows (delta34, List.filter (fn r => not (isZeroIntVec r)) rows4x3Keep));
+      Expect.eq Int.toString ("lll-4x3-r3-rem-rows", 3, fn () => IntMat.rows t4x3Rem);
+      Expect.that ("lll-4x3-r3-rem-red", isLllReducedRows (delta34, vecToList (IntMat.toRows r4x3Rem)));
 
-      Expect.eq IntInf.toString ("lllGram-psd-unimod", z 1, fn () => IntInf.abs (IntMat.det uPsd));
+      Expect.eq IntInf.toString ("lllGram-psd-unimod", z 1, fn () => IntInf.abs (IntMat.det tPsd));
       Expect.that ("lllGram-psd-reduced-diag0", IntMat.sub (gPsdRed, 0, 0) = z 0)
+    end
+
+  (* ---- 1b. Lattice: BKZ and Seysen reduction ---- *)
+  fun testLatticeBkzSeysen () =
+    let
+      val delta99 = q (99, 100)
+      (* Row basis of D4 lattice in Z^4 (Gram det = 4, shortest norm = 2) *)
+      val d4Basis = intMatFromList
+        [[1, 1, 0, 0],
+         [1, ~1, 0, 0],
+         [0, 1, ~1, 0],
+         [0, 0, 1, ~1]]
+      val m4 = makeUnimodular (4, [(0, 1, 7), (1, 2, ~5), (2, 3, 9), (3, 0, ~4), (0, 3, 6)])
+      val bD4Skew = IntMat.mul (m4, d4Basis)
+
+      val tBkz2 = Lattice.bkz {blockSize = 2, delta = delta99} bD4Skew
+      val rBkz2 = IntMat.mul (tBkz2, bD4Skew)
+      val tBkz4 = Lattice.bkz {blockSize = 4, delta = delta99} bD4Skew
+      val rBkz4 = IntMat.mul (tBkz4, bD4Skew)
+      val gBkz4 = IntMat.mul (rBkz4, IntMat.transpose rBkz4)
+
+      (* 5D skewed basis: BKZ with blockSize = 5 finds exact shortest vector *)
+      val b5Base = intMatFromList
+        [[2, 1, 0, 0, 0],
+         [0, 2, 1, 0, 0],
+         [0, 0, 2, 1, 0],
+         [0, 0, 0, 2, 1],
+         [1, 0, 1, 0, 3]]
+      val m5 = makeUnimodular (5, [(0, 2, 5), (2, 4, ~4), (4, 1, 3), (1, 3, ~6), (3, 0, 2)])
+      val b5Skew = IntMat.mul (m5, b5Base)
+      val tBkz5 = Lattice.bkz {blockSize = 5, delta = delta99} b5Skew
+      val rBkz5 = IntMat.mul (tBkz5, b5Skew)
+      val g5 = IntMat.mul (b5Skew, IntMat.transpose b5Skew)
+      val gBkz5 = IntMat.mul (rBkz5, IntMat.transpose rBkz5)
+      val min5 = Lattice.qfMinim {gram = g5, boundOpt = NONE, maxVecsOpt = SOME 1}
+
+      (* Rank-deficient 4x3 row basis *)
+      val bDep = intMatFromList [[2, 1, 0], [1, 3, 1], [8, 9, 2], [1, ~2, ~1]]
+      val tBkzDep = Lattice.bkz {blockSize = 3, delta = delta99} bDep
+      val rBkzDep = IntMat.mul (tBkzDep, bDep)
+
+      (* Seysen reduction *)
+      val tSey4 = Lattice.seysen bD4Skew
+      val rSey4 = IntMat.mul (tSey4, bD4Skew)
+      val tSey5 = Lattice.seysen b5Skew
+      val rSey5 = IntMat.mul (tSey5, b5Skew)
+      val tSeyDep = Lattice.seysen bDep
+      val rSeyDep = IntMat.mul (tSeyDep, bDep)
+
+      fun isLocallySeysenOptimal (b : IntMat.t) : bool =
+        let
+          val n = IntMat.rows b
+          val s0 = seysenDefect b
+          fun tryPair (i, j) =
+            if i >= n then true
+            else if j >= n then tryPair (i + 1, 0)
+            else if i = j then tryPair (i, j + 1)
+            else
+              let
+                fun shearSign sgn =
+                  let
+                    val u = makeUnimodular (n, [(i, j, sgn)])
+                  in
+                    R.<= (s0, seysenDefect (IntMat.mul (u, b)))
+                  end
+              in
+                shearSign 1 andalso shearSign ~1 andalso tryPair (i, j + 1)
+              end
+        in
+          tryPair (0, 0)
+        end
+    in
+      (* BKZ *)
+      Expect.eq IntInf.toString ("bkz-D4-b2-unimod", z 1, fn () => IntInf.abs (IntMat.det tBkz2));
+      Expect.eq (fn s => s) ("bkz-D4-b2-same-hnf",
+        intMatShow (IntMat.hnf bD4Skew), fn () => intMatShow (IntMat.hnf rBkz2));
+      Expect.that ("bkz-D4-b2-lll-reduced", isLllReducedRows (delta99, vecToList (IntMat.toRows rBkz2)));
+
+      Expect.eq IntInf.toString ("bkz-D4-b4-unimod", z 1, fn () => IntInf.abs (IntMat.det tBkz4));
+      Expect.eq (fn s => s) ("bkz-D4-b4-same-hnf",
+        intMatShow (IntMat.hnf bD4Skew), fn () => intMatShow (IntMat.hnf rBkz4));
+      Expect.eq IntInf.toString ("bkz-D4-b4-shortest-norm-2", z 2, fn () => IntMat.sub (gBkz4, 0, 0));
+
+      Expect.eq IntInf.toString ("bkz-5d-unimod", z 1, fn () => IntInf.abs (IntMat.det tBkz5));
+      Expect.eq (fn s => s) ("bkz-5d-same-hnf",
+        intMatShow (IntMat.hnf b5Skew), fn () => intMatShow (IntMat.hnf rBkz5));
+      Expect.eq R.toString ("bkz-5d-matches-qfMinim-lambda1",
+        #maxNorm min5, fn () => R.fromIntInf (IntMat.sub (gBkz5, 0, 0)));
+
+      Expect.eq IntInf.toString ("bkz-dep-unimod", z 1, fn () => IntInf.abs (IntMat.det tBkzDep));
+      Expect.eq (fn s => s) ("bkz-dep-same-hnf",
+        intMatShow (IntMat.hnf bDep), fn () => intMatShow (IntMat.hnf rBkzDep));
+      Expect.eq (fn s => s) ("bkz-0x0",
+        intMatShow (IntMat.zero (0, 0)),
+        fn () => intMatShow (Lattice.bkz {blockSize = 2, delta = delta99} (IntMat.zero (0, 0))));
+      Expect.eq (fn s => s) ("bkz-1x3",
+        intMatShow (IntMat.identity 1),
+        fn () => intMatShow (Lattice.bkz {blockSize = 2, delta = delta99} (intMatFromList [[3, ~2, 5]])));
+
+      (* Seysen *)
+      Expect.eq IntInf.toString ("seysen-D4-unimod", z 1, fn () => IntInf.abs (IntMat.det tSey4));
+      Expect.eq (fn s => s) ("seysen-D4-same-hnf",
+        intMatShow (IntMat.hnf bD4Skew), fn () => intMatShow (IntMat.hnf rSey4));
+      Expect.that ("seysen-D4-defect-drops", R.< (seysenDefect rSey4, seysenDefect bD4Skew));
+      Expect.that ("seysen-D4-local-opt", isLocallySeysenOptimal rSey4);
+
+      Expect.eq IntInf.toString ("seysen-5d-unimod", z 1, fn () => IntInf.abs (IntMat.det tSey5));
+      Expect.eq (fn s => s) ("seysen-5d-same-hnf",
+        intMatShow (IntMat.hnf b5Skew), fn () => intMatShow (IntMat.hnf rSey5));
+      Expect.that ("seysen-5d-defect-drops", R.< (seysenDefect rSey5, seysenDefect b5Skew));
+      Expect.that ("seysen-5d-local-opt", isLocallySeysenOptimal rSey5);
+
+      Expect.eq IntInf.toString ("seysen-dep-unimod", z 1, fn () => IntInf.abs (IntMat.det tSeyDep));
+      Expect.eq (fn s => s) ("seysen-dep-same-hnf",
+        intMatShow (IntMat.hnf bDep), fn () => intMatShow (IntMat.hnf rSeyDep));
+      Expect.eq (fn s => s) ("seysen-0x0",
+        intMatShow (IntMat.zero (0, 0)), fn () => intMatShow (Lattice.seysen (IntMat.zero (0, 0))))
+    end
+
+  (* ---- 1c. Lattice: thetaSeries, successiveMinima, dualGram ---- *)
+  fun testLatticeThetaMinimaDual () =
+    let
+      val z2 = IntMat.identity 2
+      val thZ2 = Lattice.thetaSeries {gram = z2, prec = 10}
+      val thD4 = Lattice.thetaSeries {gram = d4Gram, prec = 6}
+      val thE8 = Lattice.thetaSeries {gram = e8Gram, prec = 4}
+      val thP0 = Lattice.thetaSeries {gram = d4Gram, prec = 0}
+      val th0d = Lattice.thetaSeries {gram = IntMat.zero (0, 0), prec = 3}
+
+      val diag914 = IntMat.diagonal (infVecFromList [9, 1, 4])
+      val m3 = makeUnimodular (3, [(0, 1, 3), (1, 2, ~4), (2, 0, 2)])
+      val scram2511 = rowCongruence (m3, IntMat.diagonal (infVecFromList [2, 5, 11]))
+
+      fun checkSuccessiveMinima (tag : string, g : IntMat.t, expectedNorms : int list) =
+        let
+          val sm = Lattice.successiveMinima g
+          val norms = List.map #1 sm
+          val vecs = List.map #2 sm
+          val n = IntMat.rows g
+        in
+          Expect.eq Int.toString (tag ^ "-len", n, fn () => List.length sm);
+          Expect.that (tag ^ "-norms-exact", norms = List.map z expectedNorms);
+          Expect.that (tag ^ "-vecs-achieve-norms",
+            List.all (fn (lam, v) => evalQuadInt (g, v) = lam) sm);
+          if n > 0 then
+            Expect.eq Int.toString (tag ^ "-vecs-full-rank", n,
+              fn () => IntMat.rank (IntMat.fromRows (Vector.fromList vecs)))
+          else ()
+        end
+
+      val dualI3 = Lattice.dualGram (IntMat.identity 3)
+      val dualA3 = Lattice.dualGram a3Gram
+      val dualE8 = Lattice.dualGram e8Gram
+      val (_, e8DualDen) = RatMat.clearDenom dualE8
+    in
+      (* thetaSeries *)
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("thetaSeries-Z2-10",
+        infVecFromList [1, 4, 4, 0, 4, 8, 0, 0, 4, 4, 8], fn () => thZ2);
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("thetaSeries-D4-6",
+        infVecFromList [1, 0, 24, 0, 24, 0, 96], fn () => thD4);
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("thetaSeries-E8-4",
+        infVecFromList [1, 0, 240, 0, 2160], fn () => thE8);
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("thetaSeries-prec0",
+        infVecFromList [1], fn () => thP0);
+      Expect.equal (fn (a, b) => a = b, infVecShow) ("thetaSeries-0d",
+        infVecFromList [1, 0, 0, 0], fn () => th0d);
+
+      (* successiveMinima *)
+      checkSuccessiveMinima ("succMin-diag914", diag914, [1, 4, 9]);
+      checkSuccessiveMinima ("succMin-scram2511", scram2511, [2, 5, 11]);
+      checkSuccessiveMinima ("succMin-A3", a3Gram, [2, 2, 2]);
+      checkSuccessiveMinima ("succMin-D4", d4Gram, [2, 2, 2, 2]);
+      checkSuccessiveMinima ("succMin-E8", e8Gram, [2, 2, 2, 2, 2, 2, 2, 2]);
+      checkSuccessiveMinima ("succMin-0d", IntMat.zero (0, 0), []);
+
+      (* dualGram *)
+      Expect.eq (fn s => s) ("dualGram-I3", ratMatShow (RatMat.identity 3), fn () => ratMatShow dualI3);
+      Expect.eq (fn s => s) ("dualGram-A3-inv",
+        ratMatShow (RatMat.identity 3),
+        fn () => ratMatShow (RatMat.mul (RatMat.fromIntMat a3Gram, dualA3)));
+      Expect.eq (fn s => s) ("dualGram-A3-sym", ratMatShow dualA3, fn () => ratMatShow (RatMat.transpose dualA3));
+      Expect.eq R.toString ("dualGram-A3-det", q (1, 4), fn () => RatMat.det dualA3);
+      Expect.eq (fn s => s) ("dualGram-E8-inv",
+        ratMatShow (RatMat.identity 8),
+        fn () => ratMatShow (RatMat.mul (RatMat.fromIntMat e8Gram, dualE8)));
+      Expect.eq IntInf.toString ("dualGram-E8-unimodular-den1", z 1, fn () => e8DualDen);
+      Expect.eq (fn s => s) ("dualGram-0x0",
+        ratMatShow (RatMat.identity 0), fn () => ratMatShow (Lattice.dualGram (IntMat.zero (0, 0))))
     end
 
   (* ---- 2. Lattice: linDep and algDep ---- *)
@@ -751,9 +964,9 @@ struct
       val gapStr = Lattice.qfAutoExport (d4Auto, "gap")
       val magmaStr = Lattice.qfAutoExport (d4Auto, "magma")
 
-      (* Scrambling for qfIsom *)
+      (* Scrambling for qfIsom (row-basis convention: T * g1 * T^T = g2) *)
       val m4 = makeUnimodular (4, [(0, 1, 3), (1, 2, ~4), (2, 3, 2), (3, 0, ~5)])
-      val d4Scram = symCongruence (m4, d4Gram)
+      val d4Scram = rowCongruence (m4, d4Gram)
       val d4Init = Lattice.qfIsomInit (d4Gram, NONE)
       val d4InitBounded = Lattice.qfIsomInit (d4Gram, SOME (z 2))
       val d4Iso = Lattice.qfIsom (d4Init, d4Scram)
@@ -761,7 +974,7 @@ struct
       val d4NonIso = Lattice.qfIsom (d4Init, IntMat.identity 4)
 
       val m8 = makeUnimodular (8, [(0, 3, 2), (3, 7, ~3), (7, 1, 2), (2, 5, ~1), (4, 0, 3)])
-      val e8Scram = symCongruence (m8, e8Gram)
+      val e8Scram = rowCongruence (m8, e8Gram)
       val e8Init = Lattice.qfIsomInit (e8Gram, NONE)
       val e8Iso = Lattice.qfIsom (e8Init, e8Scram)
       val e8NonIso = Lattice.qfIsom (e8Init, IntMat.identity 8)
@@ -776,7 +989,7 @@ struct
       fun checkGens (gram, gens) =
         List.all (fn g =>
           IntInf.abs (IntMat.det g) = z 1 andalso
-          symCongruence (g, gram) = gram) gens
+          rowCongruence (g, gram) = gram) gens
     in
       (* qfAuto *)
       Expect.eq IntInf.toString ("qfAuto-A3-order", z 48, fn () => #order a3Auto);
@@ -799,24 +1012,24 @@ struct
       (* qfIsom *)
       (case d4Iso of
          NONE => Expect.fail "qfIsom-D4-scram"
-       | SOME u =>
-           (Expect.eq IntInf.toString ("qfIsom-D4-unimod", z 1, fn () => IntInf.abs (IntMat.det u));
+       | SOME t =>
+           (Expect.eq IntInf.toString ("qfIsom-D4-unimod", z 1, fn () => IntInf.abs (IntMat.det t));
             Expect.eq (fn s => s) ("qfIsom-D4-congruence",
-              intMatShow d4Scram, fn () => intMatShow (symCongruence (u, d4Gram)))));
+              intMatShow d4Scram, fn () => intMatShow (rowCongruence (t, d4Gram)))));
       (case d4IsoBounded of
          NONE => Expect.fail "qfIsom-D4-bounded"
-       | SOME u =>
-           (Expect.eq IntInf.toString ("qfIsom-D4-bounded-unimod", z 1, fn () => IntInf.abs (IntMat.det u));
+       | SOME t =>
+           (Expect.eq IntInf.toString ("qfIsom-D4-bounded-unimod", z 1, fn () => IntInf.abs (IntMat.det t));
             Expect.eq (fn s => s) ("qfIsom-D4-bounded-congruence",
-              intMatShow d4Scram, fn () => intMatShow (symCongruence (u, d4Gram)))));
+              intMatShow d4Scram, fn () => intMatShow (rowCongruence (t, d4Gram)))));
       Expect.that ("qfIsom-D4-I4-NONE", d4NonIso = NONE);
 
       (case e8Iso of
          NONE => Expect.fail "qfIsom-E8-scram"
-       | SOME u =>
-           (Expect.eq IntInf.toString ("qfIsom-E8-unimod", z 1, fn () => IntInf.abs (IntMat.det u));
+       | SOME t =>
+           (Expect.eq IntInf.toString ("qfIsom-E8-unimod", z 1, fn () => IntInf.abs (IntMat.det t));
             Expect.eq (fn s => s) ("qfIsom-E8-congruence",
-              intMatShow e8Scram, fn () => intMatShow (symCongruence (u, e8Gram)))));
+              intMatShow e8Scram, fn () => intMatShow (rowCongruence (t, e8Gram)))));
       Expect.that ("qfIsom-E8-I8-NONE", e8NonIso = NONE);
 
       (* qfOrbits *)
@@ -1209,6 +1422,18 @@ struct
     in
       expectDomainOrDim ("err-lllGram-rect", fn () => Lattice.lllGram {delta = q (3, 4)} r23);
       expectDomainOrDim ("err-lllGram-nonsym", fn () => Lattice.lllGram {delta = q (3, 4)} nonsym2);
+      expectMathError ("err-bkz-blocksize1", MathError.Domain,
+        fn () => Lattice.bkz {blockSize = 1, delta = q (99, 100)} (IntMat.identity 3));
+      expectMathError ("err-thetaSeries-negPrec", MathError.Domain,
+        fn () => Lattice.thetaSeries {gram = IntMat.identity 2, prec = ~1});
+      expectMathError ("err-thetaSeries-indef", MathError.Domain,
+        fn () => Lattice.thetaSeries {gram = indef2, prec = 4});
+      expectMathError ("err-successiveMinima-indef", MathError.Domain,
+        fn () => Lattice.successiveMinima indef2);
+      expectMathError ("err-dualGram-sing", MathError.Singular,
+        fn () => Lattice.dualGram sing2);
+      expectDomainOrDim ("err-dualGram-nonsym", fn () => Lattice.dualGram nonsym2);
+      expectDomainOrDim ("err-dualGram-rect", fn () => Lattice.dualGram r23);
       expectMathError ("err-qfMinim-indef", MathError.Domain,
         fn () => Lattice.qfMinim {gram = indef2, boundOpt = NONE, maxVecsOpt = NONE});
       expectMathError ("err-qfMinim-sing", MathError.Domain,
@@ -1361,6 +1586,8 @@ struct
        Test.it "lattice-lll-dep-1" testLatticeLllDep1,
        Test.it "lattice-lll-dep-keep" testLatticeLllDepKeep,
        Test.it "lattice-lll-dep-rem" testLatticeLllDepRem,
+       Test.it "lattice-bkz-seysen" testLatticeBkzSeysen,
+       Test.it "lattice-theta-minima-dual" testLatticeThetaMinimaDual,
        Test.it "lattice-lindep-algdep" testLatticeLinDepAlgDep,
        Test.it "lattice-enumeration" testLatticeEnumeration,
        Test.it "lattice-symmetries" testLatticeSymmetries,

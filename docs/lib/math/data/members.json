@@ -1,21 +1,21 @@
 {
  "signatures": {
   "MATH_DATA": {
-   "doc": "Bounded pure-SML loader for optional external PARI/GP math data packages.\n\nSupports `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, and\n`nftables` in plain-text and pre-allocation bounded `.gz` formats with zero\nhardcoded host paths. Moved out of `lib/math/algebra` into `lib/math/data` so\nall core `lib/math/*` libraries remain free of `lib/io` and `lib/compress`\ndependencies.\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,\n`galdata`, `galpol`, `nflistdata`, `nftables`.\n\n",
+   "doc": "Bounded pure-SML loader for optional external mathematical data packages\ncovering both PARI/GP packages (`elldata`, `seadata`, `galdata`, `galpol`,\n`nflistdata`, `nftables`) and open public datasets for Magma-ported domains\n(Conway polynomials, GAP `smallgrp`/`transgrp`/`primgrp`/`perfgrp`, BKLC\nlinear-code bounds, PALP/Kreuzer-Skarke reflexive polytopes, and LMFDB\nJSON/TSV tables) in plain-text, binary, and pre-allocation bounded `.gz`\nformats with zero hardcoded host paths.\n\n**Equivalents** Magma `SmallGroupDatabase`, `TransitiveGroupDatabase`,\n`PrimitiveGroupDatabase`, `BKLC`, `ReflexivePolytopes`, `ModularCurveDatabase`;\nPARI/GP `datadir`, `elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`,\n`nftables`.\n\n",
    "page": "sig/MATH_DATA.md",
    "members": [
     {
      "kind": "datatype",
      "name": "datum",
      "spec": "datatype datum =\n    DInt of IntInf.int\n  | DRat of Rational.t\n  | DStr of string\n  | DVec of datum vector\n  | DVecSmall of int vector\n  | DVar of string\n  | DAdd of datum * datum\n  | DSub of datum * datum\n  | DMul of datum * datum\n  | DPow of datum * int\n  | DNeg of datum",
-     "doc": "Minimal AST for plain-text GP literal expressions used across external math tables.\n\n",
+     "doc": "Minimal AST for plain-text GP/GAP-style nested literal expressions used across external math tables.\n\n",
      "page": "sig/MATH_DATA.md#type-datum"
     },
     {
      "kind": "datatype",
      "name": "package",
-     "spec": "datatype package =\n    EllData\n  | SeaData\n  | GalData\n  | GalPol\n  | NfListData\n  | NfTables",
-     "doc": "Named optional external mathematical dataset packages.\n\n",
+     "spec": "datatype package =\n    EllData\n  | SeaData\n  | GalData\n  | GalPol\n  | NfListData\n  | NfTables\n  | ConwayPolys\n  | SmallGroups\n  | TransGroups\n  | PrimGroups\n  | PerfectGroups\n  | BklcCodes\n  | ReflexivePolytopes\n  | LmfdbTables\n  | CustomPkg of string",
+     "doc": "Named optional external mathematical dataset packages (PARI + Magma open formats).\n\n",
      "page": "sig/MATH_DATA.md#type-package"
     },
     {
@@ -43,7 +43,7 @@
      "kind": "val",
      "name": "packageName",
      "spec": "val packageName : package -> string",
-     "doc": "`packageName pkg` returns the package subdirectory name (`\"elldata\"`, `\"seadata\"`, etc.).\n\n",
+     "doc": "`packageName pkg` returns the package subdirectory name (`\"elldata\"`, `\"conway\"`, `\"smallgrp\"`, etc.).\n\n",
      "page": "sig/MATH_DATA.md#val-packagename"
     },
     {
@@ -57,8 +57,15 @@
      "kind": "val",
      "name": "parseDatum",
      "spec": "val parseDatum : MathBudget.t * string -> datum",
-     "doc": "`parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on syntax or size violation.\n\n",
+     "doc": "`parseDatum (bdg, text)` parses a single GP/GAP literal expression under `bdg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on syntax or size violation.\n\n",
      "page": "sig/MATH_DATA.md#val-parsedatum"
+    },
+    {
+     "kind": "val",
+     "name": "parseTsvLines",
+     "spec": "val parseTsvLines : MathBudget.t * string -> string vector list",
+     "doc": "`parseTsvLines (bdg, text)` parses tab-separated non-comment lines under `bdg`.\n\n**Raises** `MathError.Error` with `Budget` if total size exceeds `#maxDataBytes bdg`.\n\n",
+     "page": "sig/MATH_DATA.md#val-parsetsvlines"
     },
     {
      "kind": "val",
@@ -66,6 +73,13 @@
      "spec": "val readPackageText : config * package * string -> string",
      "doc": "`readPackageText (cfg, pkg, relPath)` reads raw UTF-8/ASCII text from `<dataDir>/<pkg>/<relPath>`.\n\nTransparently decompresses `.gz` files bounded by `#maxDataBytes (#budget cfg)` before allocation.\n\n**Raises** `MathError.Error` with `DataMissing` if absent or `Budget` if compressed or uncompressed size exceeds budget.\n\n",
      "page": "sig/MATH_DATA.md#val-readpackagetext"
+    },
+    {
+     "kind": "val",
+     "name": "readPackageBytes",
+     "spec": "val readPackageBytes : config * package * string -> Word8Vector.vector",
+     "doc": "`readPackageBytes (cfg, pkg, relPath)` reads raw bytes from `<dataDir>/<pkg>/<relPath>` (plain or `.gz`) bounded by `#maxDataBytes`.\n\n**Raises** `MathError.Error` with `DataMissing` or `Budget`.\n\n",
+     "page": "sig/MATH_DATA.md#val-readpackagebytes"
     },
     {
      "kind": "val",
@@ -84,7 +98,7 @@
    ]
   },
   "MATH_TABLES": {
-   "doc": "Consolidated pure-lookup hooks for external PARI/GP math data packages.\n\nBridges `MathData` (`lib/math/data`) to pure `lib/math/{poly,nf,curve}` for\n`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, and `nftables`.\n\n**Equivalents** PARI/GP `datadir`, `seadata`, `elldata`, `galdata`, `galpol`,\n`nflistdata`, `nftables`.\n\n",
+   "doc": "Consolidated pure-lookup hooks for external mathematical data packages\n(PARI/GP `seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, `nftables`\nplus Magma-domain open datasets for Conway polynomials, GAP group libraries,\nBKLC code tables, PALP reflexive polytopes, and LMFDB records).\n\nBridges `MathData` (`lib/math/data`) to pure `lib/math/*` libraries so every\nLayer 1 mathematical library remains 100% free of `lib/io` and `lib/compress`.\n\n**Equivalents** Magma `ConwayPolynomial`, `SmallGroupDatabase`,\n`TransitiveGroupDatabase`, `PrimitiveGroupDatabase`, `BKLC`,\n`ReflexivePolytopes`; PARI/GP `seadata`, `elldata`, `galdata`, `galpol`,\n`nflistdata`, `nftables`.\n\n",
    "page": "sig/MATH_TABLES.md",
    "members": [
     {
@@ -123,6 +137,48 @@
      "page": "sig/MATH_TABLES.md#type-nf_hook"
     },
     {
+     "kind": "type",
+     "name": "conway_hook",
+     "spec": "type conway_hook = IntInf.int * int -> IntInf.int vector option",
+     "doc": "Pure Conway polynomial lookup hook mapping `(p, n)` to ascending `F_p` coefficients of `C_{p,n}(t)`.\n\n",
+     "page": "sig/MATH_TABLES.md#type-conway_hook"
+    },
+    {
+     "kind": "type",
+     "name": "small_group_hook",
+     "spec": "type small_group_hook = {\n  countOfOrder : int -> int option,\n  loadSpec : int * int -> MathData.datum option\n}",
+     "doc": "Pure SmallGroups lookup hook mapping `(order, id)` to a PC/permutation group presentation payload.\n\n",
+     "page": "sig/MATH_TABLES.md#type-small_group_hook"
+    },
+    {
+     "kind": "type",
+     "name": "perm_db_hook",
+     "spec": "type perm_db_hook = {\n  countOfDegree : int -> int option,\n  loadGens : int * int -> {name : string, order : IntInf.int, gens : int vector list} option\n}",
+     "doc": "Pure TransitiveGroups / PrimitiveGroups lookup hook mapping `(degree, id)` to permutation generator images.\n\n",
+     "page": "sig/MATH_TABLES.md#type-perm_db_hook"
+    },
+    {
+     "kind": "type",
+     "name": "bklc_hook",
+     "spec": "type bklc_hook = IntInf.int * int * int -> {\n  lowerBound : int,\n  upperBound : int,\n  genRowsOpt : IntInf.int vector vector option\n} option",
+     "doc": "Pure BKLC linear-code table hook mapping `(q, n, k)` to `(lowerDist, upperDist, generatorRowsOpt)`.\n\n",
+     "page": "sig/MATH_TABLES.md#type-bklc_hook"
+    },
+    {
+     "kind": "type",
+     "name": "polytope_hook",
+     "spec": "type polytope_hook = int * int -> IntInf.int vector vector option",
+     "doc": "Pure PALP / Kreuzer-Skarke reflexive polytope lookup hook mapping `(dim, id)` to integer vertex rows.\n\n",
+     "page": "sig/MATH_TABLES.md#type-polytope_hook"
+    },
+    {
+     "kind": "type",
+     "name": "lmfdb_hook",
+     "spec": "type lmfdb_hook = string * string -> (string * string) list option",
+     "doc": "Pure LMFDB record lookup hook mapping `(collection, label)` to parsed TSV/key-value fields.\n\n",
+     "page": "sig/MATH_TABLES.md#type-lmfdb_hook"
+    },
+    {
      "kind": "val",
      "name": "seaHook",
      "spec": "val seaHook : MathData.config -> sea_hook",
@@ -149,6 +205,55 @@
      "spec": "val nfHook : MathData.config -> nf_hook",
      "doc": "`nfHook cfg` returns a bounded `nflistdata`/`nftables` lookup hook backed by `cfg`.\n\n",
      "page": "sig/MATH_TABLES.md#val-nfhook"
+    },
+    {
+     "kind": "val",
+     "name": "conwayHook",
+     "spec": "val conwayHook : MathData.config -> conway_hook",
+     "doc": "`conwayHook cfg` returns a bounded Conway-polynomial lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-conwayhook"
+    },
+    {
+     "kind": "val",
+     "name": "smallGroupHook",
+     "spec": "val smallGroupHook : MathData.config -> small_group_hook",
+     "doc": "`smallGroupHook cfg` returns a bounded GAP-format `smallgrp` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-smallgrouphook"
+    },
+    {
+     "kind": "val",
+     "name": "transGroupHook",
+     "spec": "val transGroupHook : MathData.config -> perm_db_hook",
+     "doc": "`transGroupHook cfg` returns a bounded GAP-format `transgrp` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-transgrouphook"
+    },
+    {
+     "kind": "val",
+     "name": "primGroupHook",
+     "spec": "val primGroupHook : MathData.config -> perm_db_hook",
+     "doc": "`primGroupHook cfg` returns a bounded GAP-format `primgrp` lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-primgrouphook"
+    },
+    {
+     "kind": "val",
+     "name": "bklcHook",
+     "spec": "val bklcHook : MathData.config -> bklc_hook",
+     "doc": "`bklcHook cfg` returns a bounded BKLC code-table lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-bklchook"
+    },
+    {
+     "kind": "val",
+     "name": "polytopeHook",
+     "spec": "val polytopeHook : MathData.config -> polytope_hook",
+     "doc": "`polytopeHook cfg` returns a bounded PALP reflexive-polytope lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-polytopehook"
+    },
+    {
+     "kind": "val",
+     "name": "lmfdbHook",
+     "spec": "val lmfdbHook : MathData.config -> lmfdb_hook",
+     "doc": "`lmfdbHook cfg` returns a bounded LMFDB table lookup hook backed by `cfg`.\n\n",
+     "page": "sig/MATH_TABLES.md#val-lmfdbhook"
     }
    ]
   }

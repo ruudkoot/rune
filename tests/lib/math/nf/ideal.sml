@@ -716,8 +716,8 @@ struct
           val (idl, archMask) = modl
           val b = Ideal.star (k, modl)
           val grp = Ideal.bidGroup b
-          val cyc = #cyc grp
-          val ord = #order grp
+          val cyc = AbelianGroup.invariants grp
+          val ord = AbelianGroup.order grp
           val gens = Ideal.bidGens b
           val expOrd = IntInf.* (idealPhi (k, idl), powIntInf (z 2, countTrue archMask))
           val r = List.length cyc
@@ -824,8 +824,8 @@ struct
       fun checkPrincipalUnits (tag : string, k : Nf.t, pr : Nf.prime_ideal, e : int) =
         let
           val (grp, gens) = Ideal.principalUnits (k, pr, e)
-          val cyc = #cyc grp
-          val ord = #order grp
+          val cyc = AbelianGroup.invariants grp
+          val ord = AbelianGroup.order grp
           val expOrd = powIntInf (powIntInf (#p pr, #f pr), e - 1)
           val pr1 = Ideal.fromPrime (k, pr)
           val prE = Ideal.pow (k, pr1, z e)
@@ -1000,8 +1000,8 @@ struct
             List.length origs = List.length pairs andalso
             ListPair.all (fn (idl, (idl2, b)) =>
               idl = idl2 andalso
-              #order (Ideal.bidGroup b) =
-              #order (Ideal.bidGroup (Ideal.star (kS5, (idl, archMaskS5))))) (origs, pairs)
+              AbelianGroup.order (Ideal.bidGroup b) =
+              AbelianGroup.order (Ideal.bidGroup (Ideal.star (kS5, (idl, archMaskS5))))) (origs, pairs)
           end) (List.tabulate (Vector.length listS5, fn i => i)))
     end
 
@@ -1132,7 +1132,7 @@ struct
             val b = Ideal.star (k, modl)
             val _ = step := "bidGroup"
             val grp = Ideal.bidGroup b
-            val cyc = #cyc grp
+            val cyc = AbelianGroup.invariants grp
             val _ = step := "bidGens"
             val gens = Ideal.bidGens b
             val r = List.length cyc
@@ -1141,7 +1141,7 @@ struct
               (List.tabulate (r1, fn i => i))
             val expOrd = IntInf.* (idealPhi (k, idl), powIntInf (z 2, countTrue archMask))
           in
-            Expect.eq IntInf.toString (tag ^ "-order", expOrd, fn () => #order grp);
+            Expect.eq IntInf.toString (tag ^ "-order", expOrd, fn () => AbelianGroup.order grp);
             Expect.eq Int.toString (tag ^ "-gens-len", r, fn () => List.length gens);
             step := "log-basis";
             Expect.that (tag ^ "-gens-log-basis",

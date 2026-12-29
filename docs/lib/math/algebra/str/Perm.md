@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PERM`](../sig/PERM.md) |
 | Status | required |
-| Members | 13 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/math/algebra/perm.sml](../../../../../lib/math/algebra/perm.sml) |
 
@@ -24,16 +24,24 @@ What each means is on [`PERM`](../sig/PERM.md); the types are this structure's o
 | --- | --- | --- |
 | type | [`t`](../sig/PERM.md#type-t) | *a type of its own* |
 | val | [`apply`](../sig/PERM.md#val-apply) | `t * int -> int` |
+| val | [`commutator`](../sig/PERM.md#val-commutator) | `t * t -> t` |
 | val | [`compose`](../sig/PERM.md#val-compose) | `t * t -> t` |
+| val | [`composeLeft`](../sig/PERM.md#val-composeleft) | `t * t -> t` |
+| val | [`conjugate`](../sig/PERM.md#val-conjugate) | `t * t -> t` |
 | val | [`cycles`](../sig/PERM.md#val-cycles) | `t -> int list list` |
 | val | [`degree`](../sig/PERM.md#val-degree) | `t -> int` |
+| val | [`fromCycles`](../sig/PERM.md#val-fromcycles) | `int * int list list -> t` |
 | val | [`fromImages`](../sig/PERM.md#val-fromimages) | `int vector -> t` |
+| val | [`groupCtx`](../sig/PERM.md#val-groupctx) | `int -> {compare : t * t -> order, equal : t * t -> bool, identity : t, inv : t -> t, isAbelian : bool, isIdentity : t -> bool, mul : t * t -> t, name : string, orderOpt : IntInf.int option, pow : t * IntInf.int -> t, randomOpt : (Random.gen -> t * Random.gen) option, toString : t -> string}` |
 | val | [`identity`](../sig/PERM.md#val-identity) | `int -> t` |
 | val | [`inv`](../sig/PERM.md#val-inv) | `t -> t` |
+| val | [`isIdentity`](../sig/PERM.md#val-isidentity) | `t -> bool` |
 | val | [`numToPerm`](../sig/PERM.md#val-numtoperm) | `int * IntInf.int -> t` |
 | val | [`order`](../sig/PERM.md#val-order) | `t -> IntInf.int` |
 | val | [`permToNum`](../sig/PERM.md#val-permtonum) | `t -> IntInf.int` |
+| val | [`pow`](../sig/PERM.md#val-pow) | `t * IntInf.int -> t` |
 | val | [`sign`](../sig/PERM.md#val-sign) | `t -> int` |
+| val | [`support`](../sig/PERM.md#val-support) | `t -> int list` |
 | val | [`toImages`](../sig/PERM.md#val-toimages) | `t -> int vector` |
 
 ---

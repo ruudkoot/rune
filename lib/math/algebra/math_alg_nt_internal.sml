@@ -357,5 +357,42 @@ struct
 
     fun distinctPrimes (n0 : IntInf.int) : IntInf.int list =
       List.map #1 (factorInt n0)
+
+    fun randomBelowInf (bound : IntInf.int, g : Random.gen) : IntInf.int * Random.gen =
+      if IntInf.<= (bound, oneI) then (zeroI, g)
+      else
+        let
+          val bits = bitLen (IntInf.- (bound, oneI))
+          val fullWords = bits div 64
+          val remBits = bits mod 64
+          val topMask : Word64.word =
+            if remBits = 0 then Word64.notb 0w0
+            else Word64.- (Word64.<< (0w1, Word.fromInt remBits), 0w1)
+          fun drawWords (0, acc, g0) = (acc, g0)
+            | drawWords (k, acc, g0) =
+                let
+                  val (w, g1) = Random.word64 g0
+                  val acc' = IntInf.+ (IntInf.<< (acc, 0w64), IntInf.fromLarge (Word64.toLargeInt w))
+                in
+                  drawWords (k - 1, acc', g1)
+                end
+          fun attempt g0 =
+            let
+              val (cand, g1) =
+                if remBits = 0 then drawWords (fullWords, zeroI, g0)
+                else
+                  let
+                    val (wTop, gA) = Random.word64 g0
+                    val masked = Word64.andb (wTop, topMask)
+                  in
+                    drawWords (fullWords, IntInf.fromLarge (Word64.toLargeInt masked), gA)
+                  end
+            in
+              if IntInf.< (cand, bound) then (cand, g1)
+              else attempt g1
+            end
+        in
+          attempt g
+        end
   end
 end

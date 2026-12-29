@@ -2357,7 +2357,7 @@ struct
               let
                 val c = String.sub (lbl, i)
               in
-                if Ascii.isDigit c then
+                if c >= #"0" andalso c <= #"9" then
                   let
                     val d = Char.ord c - Char.ord #"0"
                     val next = if acc > maxCap then maxCap + 1 else acc * 10 + d

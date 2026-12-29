@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MATH_ERROR`](../sig/MATH_ERROR.md) |
 | Status | required |
-| Members | 8 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/math/algebra/math\_error.sml](../../../../../lib/math/algebra/math_error.sml) |
 
@@ -22,10 +22,13 @@ What each means is on [`MATH_ERROR`](../sig/MATH_ERROR.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`decision`](../sig/MATH_ERROR.md#type-decision) | `Decided` &#124; `Undetermined` |
 | datatype | [`grh_status`](../sig/MATH_ERROR.md#type-grh_status) | `Unconditional` &#124; `AssumedGRH` |
 | datatype | [`kind`](../sig/MATH_ERROR.md#type-kind) | `Domain` &#124; `DivByZero` &#124; `Singular` &#124; `NotPrime` &#124; `NotIrreducible` &#124; `DimensionMismatch` &#124; `RingMismatch` &#124; `Precision` &#124; `Budget` &#124; `DataMissing` &#124; `Unsupported` |
 | datatype | [`provenance`](../sig/MATH_ERROR.md#type-provenance) | `Proven` &#124; `Probable` |
+| datatype | [`rand_mode`](../sig/MATH_ERROR.md#type-rand_mode) | `LasVegas` &#124; `MonteCarlo` |
 | datatype | [`rigor`](../sig/MATH_ERROR.md#type-rigor) | `Certified` &#124; `Heuristic` |
+| type | [`verified`](../sig/MATH_ERROR.md#type-verified) | `{provenance : provenance, value : 'a}` |
 | exception | [`Error`](../sig/MATH_ERROR.md#exn-error) | `of {kind : kind, msg : string, oper : string}` |
 | val | [`format`](../sig/MATH_ERROR.md#val-format) | `{kind : kind, msg : string, oper : string} -> string` |
 | val | [`kindToString`](../sig/MATH_ERROR.md#val-kindtostring) | `kind -> string` |

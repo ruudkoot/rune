@@ -1,6 +1,7 @@
-(* M33 16 MiB fixed-heap bomb-resistance proof: verifies all 10 adversarial
-   bomb classes across lib/math/* and lib/compat/pari/plot are cleanly rejected
-   (MathError.Error / DrawRaster.RasterLimitError) or strictly bounded inside
+(* M33 / Pillar 0 16 MiB fixed-heap bomb-resistance proof: verifies all 11
+   adversarial bomb classes across lib/math/*, lib/sparse/exact, and
+   lib/compat/pari/plot are cleanly rejected (MathError.Error /
+   DrawRaster.RasterLimitError) or strictly bounded inside
    --heap-size 16777216 --heap-limit 16777216 without OOM or stack overflow:
      1. Giant-exponent factoring / ECPP / MathBudget exhaustion bomb
      2. Degree-10,000 polynomial / oversized matrix DoS bomb
@@ -11,7 +12,8 @@
      7. High-level / high-weight ModForm / ModSym dimension bomb
      8. Unseparated BallAnalysis / LSeries / LFun divergence bomb
      9. Huge Ideal.list / NfTables enumeration cap bomb
-    10. PariPlot extreme-sample / huge-dimension graphic bomb *)
+    10. PariPlot extreme-sample / huge-dimension graphic bomb
+    11. Pillar 0 GaloisRing / AlgClosure tower / SparseExactCore fill-limit bomb *)
 structure MathBombBound =
 struct
   structure R = Rational
@@ -377,7 +379,7 @@ struct
         onlyReal = NONE,
         dataHook = SOME (MathTables.nfHook cfgMissing)
       }
-      val trivSub : AbelianGroup.subgroup = {index = z 1, hnfCols = Vector.fromList []}
+      val trivSub : AbelianGroup.subgroup = {index = SOME (z 1), hnfRows = Vector.fromList []}
       val g5 = ZnStar.abelianGroup (ZnStar.init (z 5))
       val subs5 = AbelianGroup.subgroupList {bound = SOME (z 4), exactIndex = true} g5
       val sub5 = List.hd subs5
@@ -451,6 +453,112 @@ struct
                   {ymin = NONE, ymax = NONE, width = 40, height = 12}))
     end
 
+  (* ---- Bomb 11: Pillar 0 GaloisRing / AlgClosure / SparseExactCore fill-limit bomb ---- *)
+
+  fun testBomb11Pillar0GaloisClosureSparseExact () : bool =
+    let
+      (* 11a. GaloisRing domain, irreducibility, and zero-divisor negative power bombs *)
+      val gr25 = GaloisRing.init (z 5, 2, 2)
+      val zd5 = GaloisRing.ofInt (gr25, z 5)
+
+      (* 11b. AlgClosure degree cap and exponential tower-degree explosion bombs *)
+      val ac0 = AlgClosure.init (MathBudget.strict16MiB, RingCtx.ratFieldCtx)
+      val deg300Poly =
+        Vector.tabulate (301, fn i =>
+          if i = 0 then AlgClosure.fromBase (ac0, R.fromInt ~2)
+          else if i = 300 then AlgClosure.one ac0
+          else AlgClosure.zero ac0)
+      val tightAcBudget : MathBudget.t = {
+        maxBits = 65536,
+        maxDegree = 8,
+        maxMatrixDim = 128,
+        maxSeriesTerms = 256,
+        maxIters = 100000,
+        maxFactorWork = 64,
+        maxDataBytes = 524288
+      }
+      val acT0 = AlgClosure.init (tightAcBudget, RingCtx.ratFieldCtx)
+      fun quadPoly (ac, n) =
+        Vector.fromList [AlgClosure.fromBase (ac, R.fromInt (~n)), AlgClosure.zero ac, AlgClosure.one ac]
+      val (acT1, _) = AlgClosure.adjoinRoot (acT0, quadPoly (acT0, 2))
+      val (acT2, _) = AlgClosure.adjoinRoot (acT1, quadPoly (acT1, 3))
+      val (acT3, _) = AlgClosure.adjoinRoot (acT2, quadPoly (acT2, 5))
+
+      (* 11c. SparseExactCore dimension, fill-limit, and iteration budget bombs *)
+      val dense10Entries =
+        let
+          fun loopI (i, acc) =
+            if i >= 10 then acc
+            else
+              let
+                fun loopJ (j, a) =
+                  if j >= 10 then a
+                  else
+                    let val v = 2 * (i + 1) * (j + 1) + (if i = j then 11 else 0)
+                    in loopJ (j + 1, (i, j, q (v, 1)) :: a) end
+              in
+                loopI (i + 1, loopJ (0, acc))
+              end
+        in
+          loopI (0, [])
+        end
+      val dense10Q = SparseExactCore.fromTriplets (#ring RingCtx.ratFieldCtx) {
+        rows = 10, cols = 10, entries = dense10Entries
+      }
+      val dense10Z = SparseExactCore.fromTriplets RingCtx.intRingCtx {
+        rows = 10, cols = 10,
+        entries = List.map (fn (r, c, qv) => (r, c, R.num qv)) dense10Entries
+      }
+      val rhs10Q = Vector.tabulate (10, fn i => q (i + 1, 1))
+      val tightFill : SparseExactCore.budget = {maxNnz = 8, maxFillFactor = 1, maxIters = 10000}
+      val tightIter : SparseExactCore.budget = {maxNnz = 100000, maxFillFactor = 100, maxIters = 2}
+      val negBdg : SparseExactCore.budget = {maxNnz = ~1, maxFillFactor = 10, maxIters = 10}
+    in
+      raisesMathKind ("galoisring-nonprime", MathError.NotPrime,
+        fn () => GaloisRing.init (z 4, 2, 2))
+      andalso raisesMathKind ("galoisring-k0", MathError.Domain,
+        fn () => GaloisRing.init (z 5, 0, 2))
+      andalso raisesMathKind ("galoisring-r0", MathError.Domain,
+        fn () => GaloisRing.init (z 5, 2, 0))
+      andalso raisesMathKind ("galoisring-nonunit-lc", MathError.Domain,
+        fn () => GaloisRing.fromPoly (z 5, 2, Vector.fromList [z 1, z 0, z 5]))
+      andalso raisesMathKind ("galoisring-reducible", MathError.NotIrreducible,
+        fn () => GaloisRing.fromPoly (z 5, 2, Vector.fromList [z 4, z 0, z 1]))
+      andalso raisesMathKind ("galoisring-zerodiv-negpow", MathError.DivByZero,
+        fn () => GaloisRing.pow (gr25, zd5, z ~1))
+      andalso raisesMathKind ("algclosure-const-poly", MathError.Domain,
+        fn () => AlgClosure.adjoinRoot (ac0, Vector.fromList [AlgClosure.one ac0]))
+      andalso raisesMathKind ("algclosure-zero-roots", MathError.Domain,
+        fn () => AlgClosure.roots (ac0, Vector.fromList []))
+      andalso raisesMathKind ("algclosure-inv-zero", MathError.DivByZero,
+        fn () => AlgClosure.inv (ac0, AlgClosure.zero ac0))
+      andalso raisesMathKind ("algclosure-deg300-budget", MathError.Budget,
+        fn () => AlgClosure.adjoinRoot (ac0, deg300Poly))
+      andalso raisesMathKind ("algclosure-tower-explosion-budget", MathError.Budget,
+        fn () => AlgClosure.adjoinRoot (acT3, quadPoly (acT3, 7)))
+      andalso raisesMathKind ("sparse-exact-dim-budget", MathError.Budget,
+        fn () => SparseExactCore.fromTriplets RingCtx.intRingCtx {
+          rows = 100000001, cols = 100000001, entries = []
+        })
+      andalso raisesMathKind ("sparse-exact-neg-dim", MathError.Domain,
+        fn () => SparseExactCore.fromTriplets RingCtx.intRingCtx {
+          rows = ~1, cols = 4, entries = []
+        })
+      andalso raisesMathKind ("sparse-exact-neg-budget", MathError.Domain,
+        fn () => SparseExactCore.rank negBdg RingCtx.ratFieldCtx dense10Q)
+      andalso raisesMathKind ("sparse-exact-lu-fill-bomb", MathError.Budget,
+        fn () => SparseExactCore.markowitzLu tightFill RingCtx.ratFieldCtx dense10Q)
+      andalso raisesMathKind ("sparse-exact-rref-fill-bomb", MathError.Budget,
+        fn () => SparseExactCore.echelonForm tightFill RingCtx.ratFieldCtx dense10Q)
+      andalso raisesMathKind ("sparse-exact-hnf-fill-bomb", MathError.Budget,
+        fn () => SparseExactCore.sparseHnfInt tightFill dense10Z)
+      andalso raisesMathKind ("sparse-exact-snf-iter-bomb", MathError.Budget,
+        fn () => SparseExactCore.sparseSnfInt tightIter dense10Z)
+      andalso raisesMathKind ("sparse-exact-wiedemann-iter-bomb", MathError.Budget,
+        fn () => SparseExactCore.wiedemannSolveLeft tightIter RingCtx.ratFieldCtx
+          (Random.fromSeed 0w1, dense10Q, rhs10Q))
+    end
+
   fun main () : unit =
     BombHarness.runSuite {
       suite = "math-bomb-bound",
@@ -464,7 +572,8 @@ struct
         ("modform-modsym-dim-bomb", testBomb7ModFormAndModSym),
         ("analysis-lseries-lfun-div", testBomb8AnalysisAndLFunDivergence),
         ("ideal-list-nftables-cap", testBomb9IdealListAndNfTables),
-        ("pariplot-extreme-bomb", testBomb10PariPlotBombs)
+        ("pariplot-extreme-bomb", testBomb10PariPlotBombs),
+        ("pillar0-galoisring-algclosure-sparse-exact", testBomb11Pillar0GaloisClosureSparseExact)
       ]
     }
 end

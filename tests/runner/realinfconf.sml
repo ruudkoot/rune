@@ -2307,9 +2307,9 @@ struct
         [z 0, z 0, z 1, z 30013],
         [z 0, z 0, z 0, z 40009]
       ]
-      val basisCols = IntMat.transpose (IntMat.fromRows (Vector.fromList (List.map Vector.fromList lllBasis)))
-      val uLll = Lattice.lll {delta = q (3, 4), removeDeps = false} basisCols
-      val redRows = IntMat.transpose (IntMat.mul (basisCols, uLll))
+      val basisRows = IntMat.fromRows (Vector.fromList (List.map Vector.fromList lllBasis))
+      val uLll = Lattice.lll {delta = q (3, 4), removeDeps = false} basisRows
+      val redRows = IntMat.mul (uLll, basisRows)
       val lllRed = Vector.foldr (fn (row, acc) => Vector.foldr op :: [] row :: acc) [] (IntMat.toRows redRows)
 
       (* PSLQ: Machin + plastic number x^3 - x - 1 = 0 *)

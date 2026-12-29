@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FINITE_FIELD_MOD`](../sig/FINITE_FIELD_MOD.md) |
 | Status | required |
-| Members | 42 |
+| Members | 47 |
 | Tests | not listed |
 | Source | [lib/math/algebra/finite\_field.sml](../../../../../lib/math/algebra/finite_field.sml) |
 
@@ -22,6 +22,7 @@ What each means is on [`FINITE_FIELD_MOD`](../sig/FINITE_FIELD_MOD.md); the type
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`conway_hook`](../sig/FINITE_FIELD_MOD.md#type-conway_hook) | `IntInf.int * int -> IntInf.int vector option` |
 | type | [`elt`](../sig/FINITE_FIELD_MOD.md#type-elt) | *a type of its own* |
 | type | [`field`](../sig/FINITE_FIELD_MOD.md#type-field) | *a type of its own* |
 | type | [`morphism`](../sig/FINITE_FIELD_MOD.md#type-morphism) | *a type of its own* |
@@ -42,8 +43,11 @@ What each means is on [`FINITE_FIELD_MOD`](../sig/FINITE_FIELD_MOD.md); the type
 | val | [`fromPoly`](../sig/FINITE_FIELD_MOD.md#val-frompoly) | `IntInf.int * IntInf.int vector -> field` |
 | val | [`gen`](../sig/FINITE_FIELD_MOD.md#val-gen) | `field -> elt` |
 | val | [`init`](../sig/FINITE_FIELD_MOD.md#val-init) | `IntInf.int * int -> field` |
+| val | [`initSparse`](../sig/FINITE_FIELD_MOD.md#val-initsparse) | `IntInf.int * int -> field` |
+| val | [`initWithHook`](../sig/FINITE_FIELD_MOD.md#val-initwithhook) | `conway_hook -> IntInf.int * int -> field` |
 | val | [`inv`](../sig/FINITE_FIELD_MOD.md#val-inv) | `field * elt -> elt` |
 | val | [`invMap`](../sig/FINITE_FIELD_MOD.md#val-invmap) | `morphism -> morphism` |
+| val | [`isConway`](../sig/FINITE_FIELD_MOD.md#val-isconway) | `field -> bool` |
 | val | [`isZero`](../sig/FINITE_FIELD_MOD.md#val-iszero) | `elt -> bool` |
 | val | [`mapRel`](../sig/FINITE_FIELD_MOD.md#val-maprel) | `morphism * elt vector -> elt vector` |
 | val | [`minPoly`](../sig/FINITE_FIELD_MOD.md#val-minpoly) | `field * elt -> IntInf.int vector` |
@@ -61,6 +65,7 @@ What each means is on [`FINITE_FIELD_MOD`](../sig/FINITE_FIELD_MOD.md); the type
 | val | [`sqrtOpt`](../sig/FINITE_FIELD_MOD.md#val-sqrtopt) | `field * elt -> elt option` |
 | val | [`sub`](../sig/FINITE_FIELD_MOD.md#val-sub) | `field * elt * elt -> elt` |
 | val | [`toCoeffs`](../sig/FINITE_FIELD_MOD.md#val-tocoeffs) | `field * elt -> IntInf.int vector` |
+| val | [`toMathHom`](../sig/FINITE_FIELD_MOD.md#val-tomathhom) | `morphism -> {imageGensOpt : elt list option, isInjectiveOpt : bool option, isSurjectiveOpt : bool option, kernelGensOpt : elt list option, kind : MathMap.hom_kind, map : {applyOpt : elt -> elt option, codomainName : string, domainName : string, preimageOpt : (elt -> elt option) option}}` |
 | val | [`toString`](../sig/FINITE_FIELD_MOD.md#val-tostring) | `field * string * elt -> string` |
 | val | [`trace`](../sig/FINITE_FIELD_MOD.md#val-trace) | `field * elt -> IntInf.int` |
 | val | [`zero`](../sig/FINITE_FIELD_MOD.md#val-zero) | `field -> elt` |

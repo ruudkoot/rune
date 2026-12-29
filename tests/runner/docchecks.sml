@@ -495,26 +495,70 @@ struct
                 else []
               end)
            (sort (entries dir)))
+    val compatPrefix = "lib/compat/"
+
+    fun compatVendor (relPath : string) : string option =
+      if not (String.isPrefix compatPrefix relPath) then NONE
+      else
+        let
+          val rest = String.extract (relPath, String.size compatPrefix, NONE)
+        in
+          case String.fields (fn c => c = #"/") rest of
+            vendor :: _ :: _ => if vendor = "" then NONE else SOME vendor
+          | _ => NONE
+        end
+
+    fun isCompatDep (libName : string) : bool =
+      libName = "compat" orelse String.isPrefix "compat/" libName
+
+    fun isAllowedVendorDep (vendor : string, libName : string) : bool =
+      case String.fields (fn c => c = #"/") libName of
+        "compat" :: depVendor :: rest =>
+          depVendor = vendor
+          andalso not (List.exists (fn seg => seg = "" orelse seg = "." orelse seg = "..") rest)
+      | _ => false
   in
     fun compatIsolation () =
       let
         val files = buildFilesUnder (fromRoot "lib", "lib")
-        val nonCompat = List.filter (fn relPath => not (String.isPrefix "lib/compat/" relPath)) files
+        val nonCompat = List.filter (fn relPath => not (String.isPrefix compatPrefix relPath)) files
+        val compatFiles = List.filter (fn relPath => String.isPrefix compatPrefix relPath) files
         val errors = ref [] : string list ref
-        fun isCompatDep libName = libName = "compat" orelse String.isPrefix "compat/" libName
         val () = List.app (fn relPath =>
-          let val deps = buildDeps (relPath, read (fromRoot relPath))
+          let
+            val inCompat = String.isPrefix compatPrefix relPath
+            val vendorOpt = compatVendor relPath
+            val deps = buildDeps (relPath, read (fromRoot relPath))
           in
             List.app (fn (kind, dep) =>
-              if isCompatDep dep then
-                errors := (relPath ^ " (" ^ kind ^ " `" ^ dep ^ "`)") :: !errors
-              else ()) deps
-          end) nonCompat
+              if not (isCompatDep dep) then ()
+              else if not inCompat then
+                errors := ("library outside lib/compat/ depends on `" ^ dep ^ "`: "
+                           ^ relPath ^ " (" ^ kind ^ " `" ^ dep ^ "`)") :: !errors
+              else
+                (case vendorOpt of
+                   NONE =>
+                     errors := ("compat build file outside lib/compat/<vendor>/ depends on `"
+                                ^ dep ^ "`: " ^ relPath ^ " (" ^ kind ^ " `" ^ dep ^ "`)") :: !errors
+                 | SOME vendor =>
+                     if isAllowedVendorDep (vendor, dep) then ()
+                     else if dep = "compat" then
+                       errors := ("compat library for vendor `" ^ vendor
+                                  ^ "` depends on bare `compat`: " ^ relPath
+                                  ^ " (" ^ kind ^ " `" ^ dep ^ "`)") :: !errors
+                     else
+                       errors := ("cross-vendor compat dependency (vendor `" ^ vendor
+                                  ^ "`): " ^ relPath ^ " (" ^ kind ^ " `" ^ dep ^ "`)") :: !errors))
+              deps
+          end) files
       in
-        List.app (fn msg => say ("FAIL documentation compat-isolation: library outside lib/compat/ depends on " ^ msg ^ "\n"))
+        List.app (fn msg => say ("FAIL documentation compat-isolation: " ^ msg ^ "\n"))
                  (List.rev (!errors));
         if null (!errors) then
-          say ("check-compat-isolation: OK (" ^ Int.toString (length nonCompat) ^ " build files outside lib/compat/ checked)\n")
+          say ("check-compat-isolation: OK (" ^ Int.toString (length files)
+               ^ " build files checked: " ^ Int.toString (length nonCompat)
+               ^ " outside lib/compat/, " ^ Int.toString (length compatFiles)
+               ^ " inside lib/compat/)\n")
         else raise Failed "compat isolation violation"
       end
   end

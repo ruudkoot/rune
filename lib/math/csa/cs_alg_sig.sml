@@ -320,4 +320,11 @@ sig
 
      Equivalents: PARI/GP `alglatrighttransporter`. *)
   val latRightTransporter : t * lattice * lattice -> lattice
+
+  (* ---- Relative quaternion hook for `AssocAlg` ---- *)
+
+  (* Pure number-field hook for `AssocAlg.isDivisionWithHook` and `AssocAlg.isIsomWithHook` on relative quaternion algebras.
+
+     Handles algebras with number-field center (`dim Z > 1`, `d = 4 * dim Z`). *)
+  val relQuatHook : AssocAlg.rel_quat_hook
 end

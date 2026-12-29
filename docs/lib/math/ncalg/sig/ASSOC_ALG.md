@@ -1,14 +1,14 @@
 # signature ASSOC_ALG
 
-[Associative &amp; Central Simple Algebras](../README.md) &rsaquo; Mathematics &rsaquo; **ASSOC_ALG**
+[Non-Commutative &amp; Finite-Dimensional Algebras](../README.md) &rsaquo; Mathematics &rsaquo; **ASSOC_ALG**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 50 of 50 entries documented |
 | Tests | not listed |
-| Source | [lib/math/csa/assoc\_alg\_sig.sml](../../../../../lib/math/csa/assoc_alg_sig.sml) |
+| Source | [lib/math/ncalg/assoc\_alg\_sig.sml](../../../../../lib/math/ncalg/assoc_alg_sig.sml) |
 
 ## Synopsis
 
@@ -19,21 +19,23 @@ structure AssocAlg :> ASSOC_ALG
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`AssocAlg`](../str/AssocAlg.md) |  | [lib/math/csa/assoc\_alg.sml](../../../../../lib/math/csa/assoc_alg.sml) |
+| [`AssocAlg`](../str/AssocAlg.md) |  | [lib/math/ncalg/assoc\_alg.sml](../../../../../lib/math/ncalg/assoc_alg.sml) |
 
-Finite-dimensional associative algebras over `Q`, `F_p`, or a number field
-given by multiplication tables: Wedderburn-Malcev radical and simple
-decomposition, center, subalgebras, quotients, tensor products, group
-algebras, and isomorphism testing.
+Finite-dimensional associative algebras over `Q`, `F_p`, or arbitrary runtime
+[`RingCtx.field_ctx`](../../algebra/sig/RING_CTX.md#type-field_ctx) given by multiplication tables: Wedderburn-Malcev radical
+and simple decomposition, center, subalgebras, quotients, tensor products,
+group algebras, and isomorphism testing.
 
-**Equivalents** PARI/GP `algtableinit`, `algadd`, `algsub`, `algneg`, `algmul`,
-`algsqr`, `algpow`, `alginv`, `algdivl`, `algdivr`, `algpoleval`, `algdim`,
-`algchar`, `algcharpoly`, `algnorm`, `algtrace`, `algtomatrix`, `algcenter`,
-`algradical`, `algisassociative`, `algiscommutative`, `algissimple`,
-`algissemisimple`, `algisdivision`, `algisinv`, `algisdivl`, `algisisom`,
-`algsimpledec`, `algcentralproj`, `algsubalg`, `algquotient`, `algtensor`,
-`algprimesubalg`, `alggroup`, `alggroupcenter`, `algrandom`, `alginvol`,
-`algtype`, `algmultable`.
+Extracted from `lib/math/csa` into `lib/math/ncalg` in Pillar 0 with zero
+`lib/math/nf` dependency (relative quaternion algebras over number-field
+centers plug in via explicit pure hook [`rel_quat_hook`](#type-rel_quat_hook) supplied by
+`lib/math/csa`), enabling `lib/math/rep` and `lib/math/lie` to build cleanly
+on [`AssocAlg`](../str/AssocAlg.md) without dependency cycles.
+
+**Equivalents** Magma `AssociativeAlgebra`, `JacobsonRadical`, `Centre`,
+`DirectSumDecomposition`, `WedderburnDecomposition`; PARI/GP `algtableinit`,
+`algradical`, `algsimpledec`, `algcenter`, `algsubalg`, `algquotient`,
+`algtensor`, `alggroup`, `algisisom`.
 
 ## Contents
 
@@ -49,11 +51,24 @@ signature ASSOC_ALG =
 sig
   type <a href="#type-t">t</a>
   eqtype <a href="#type-elt">elt</a>
+  type 'k <a href="#type-gen_alg">gen_alg</a> = {
+    <a href="#fld-gen_alg.field">field</a> : 'k RingCtx.field_ctx,
+    <a href="#fld-gen_alg.dim">dim</a> : int,
+    <a href="#fld-gen_alg.oneopt">oneOpt</a> : 'k vector option,
+    <a href="#fld-gen_alg.multables">mulTables</a> : 'k MatCtx.mat vector
+  }
   datatype <a href="#type-alg_kind">alg_kind</a> =
       <a href="#con-tablealg">TableAlg</a>
     | <a href="#con-cyclicalg">CyclicAlg</a>
     | <a href="#con-quatalg">QuatAlg</a>
+  type <a href="#type-rel_quat_hook">rel_quat_hook</a> = {
+    <a href="#fld-rel_quat_hook.isdivision">isDivision</a> : t -&gt; bool option,
+    <a href="#fld-rel_quat_hook.isisom">isIsom</a> : t * t -&gt; RatMat.t option
+  }
   val <a href="#val-tableinit">tableInit</a> : RatMat.t vector * IntInf.int option -&gt; t
+  val <a href="#val-geninit">genInit</a> : 'k RingCtx.field_ctx * 'k MatCtx.mat vector -&gt; 'k gen_alg
+  val <a href="#val-genmul">genMul</a> : 'k gen_alg * 'k vector * 'k vector -&gt; 'k vector
+  val <a href="#val-genalgebractx">genAlgebraCtx</a> : 'k gen_alg -&gt; ('k, 'k vector) RingCtx.algebra_ctx
   val <a href="#val-groupalg">groupAlg</a> : Perm.t list * IntInf.int option -&gt; t
   val <a href="#val-groupcenter">groupCenter</a> : Perm.t list * IntInf.int option -&gt; t
   val <a href="#val-dim">dim</a> : t -&gt; int
@@ -83,6 +98,7 @@ sig
   val <a href="#val-issimple">isSimple</a> : t -&gt; bool
   val <a href="#val-issemisimple">isSemisimple</a> : t -&gt; bool
   val <a href="#val-isdivision">isDivision</a> : t -&gt; bool
+  val <a href="#val-isdivisionwithhook">isDivisionWithHook</a> : rel_quat_hook -&gt; t -&gt; bool
   val <a href="#val-radical">radical</a> : t -&gt; RatMat.t
   val <a href="#val-center">center</a> : t -&gt; t * RatMat.t
   val <a href="#val-simpledec">simpleDec</a> : t -&gt; RatMat.t * (t * RatMat.t) list
@@ -92,6 +108,7 @@ sig
   val <a href="#val-tensor">tensor</a> : t * t -&gt; t
   val <a href="#val-primesubalg">primeSubAlg</a> : t -&gt; t * RatMat.t
   val <a href="#val-isisom">isIsom</a> : t * t -&gt; RatMat.t option
+  val <a href="#val-isisomwithhook">isIsomWithHook</a> : rel_quat_hook -&gt; t * t -&gt; RatMat.t option
   val <a href="#val-ringctx">ringCtx</a> : t -&gt; elt RingCtx.ring_ctx
 end
 </pre>
@@ -104,7 +121,7 @@ end
 type t
 ```
 
-Finite-dimensional associative algebra over `Q` or `F_p` specified by left-multiplication matrices `[M_1, ..., M_d]`.
+Finite-dimensional associative algebra over `Q` or `F_p` specified by multiplication matrices `[M_1, ..., M_d]`.
 
 ### <a name="type-elt"></a>`elt`
 
@@ -112,7 +129,27 @@ Finite-dimensional associative algebra over `Q` or `F_p` specified by left-multi
 eqtype elt
 ```
 
-Element represented as a coordinate vector in the algebra's basis.
+Element represented as a row coordinate vector in the algebra's basis.
+
+### <a name="type-gen_alg"></a>`gen_alg`
+
+```sml
+type 'k gen_alg = {
+  field : 'k RingCtx.field_ctx,
+  dim : int,
+  oneOpt : 'k vector option,
+  mulTables : 'k MatCtx.mat vector
+}
+```
+
+Generic structure-constant associative algebra over an arbitrary runtime [`RingCtx.field_ctx`](../../algebra/sig/RING_CTX.md#type-field_ctx).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gen_alg.field"></a>`field` | `'k RingCtx.field_ctx` |  |
+| <a name="fld-gen_alg.dim"></a>`dim` | `int` |  |
+| <a name="fld-gen_alg.oneopt"></a>`oneOpt` | `'k vector option` |  |
+| <a name="fld-gen_alg.multables"></a>`mulTables` | `'k MatCtx.mat vector` |  |
 
 ### <a name="type-alg_kind"></a>`alg_kind`
 
@@ -131,6 +168,22 @@ Algebra representation kind matching PARI `algtype`.
 | <a name="con-cyclicalg"></a>`CyclicAlg` |  | Cyclic algebra `(L/K, sigma, b)`. |
 | <a name="con-quatalg"></a>`QuatAlg` |  | Quaternion algebra `(a, b)_K`. |
 
+### <a name="type-rel_quat_hook"></a>`rel_quat_hook`
+
+```sml
+type rel_quat_hook = {
+  isDivision : t -> bool option,
+  isIsom : t * t -> RatMat.t option
+}
+```
+
+Optional pure hook supplied by `lib/math/csa` for relative quaternion algebras over a number-field center (`dim Z > 1`, `d = 4 * dim Z`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rel_quat_hook.isdivision"></a>`isDivision` | `t -> bool option` |  |
+| <a name="fld-rel_quat_hook.isisom"></a>`isIsom` | `t * t -> RatMat.t option` |  |
+
 ## Construction and inspection
 
 ### <a name="val-tableinit"></a>`tableInit`
@@ -139,9 +192,37 @@ Algebra representation kind matching PARI `algtype`.
 val tableInit : RatMat.t vector * IntInf.int option -> t
 ```
 
-`tableInit (mulTables, primeOpt)` builds an associative algebra from left-multiplication matrices over `Q` (`NONE`) or `F_p` (`SOME p`).
+`tableInit (mulTables, primeOpt)` builds an associative algebra from multiplication matrices over `Q` (`NONE`) or `F_p` (`SOME p`).
 
-**Equivalents** PARI/GP `algtableinit`.
+**Equivalents** Magma `AssociativeAlgebra`; PARI/GP `algtableinit`.
+
+### <a name="val-geninit"></a>`genInit`
+
+```sml
+val genInit : 'k RingCtx.field_ctx * 'k MatCtx.mat vector -> 'k gen_alg
+```
+
+`genInit (ctx, mulTables)` validates and constructs a generic associative algebra over runtime field `ctx`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` or [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if tables are malformed or non-associative.
+
+**Equivalents** Magma `AssociativeAlgebra<K, n | ...>`.
+
+### <a name="val-genmul"></a>`genMul`
+
+```sml
+val genMul : 'k gen_alg * 'k vector * 'k vector -> 'k vector
+```
+
+`genMul (al, x, y)` multiplies coordinate vectors `x` and `y` in generic algebra `al`.
+
+### <a name="val-genalgebractx"></a>`genAlgebraCtx`
+
+```sml
+val genAlgebraCtx : 'k gen_alg -> ('k, 'k vector) RingCtx.algebra_ctx
+```
+
+`genAlgebraCtx al` exposes generic algebra `al` as a first-class [`RingCtx.algebra_ctx`](../../algebra/sig/RING_CTX.md#type-algebra_ctx).
 
 ### <a name="val-groupalg"></a>`groupAlg`
 
@@ -151,7 +232,7 @@ val groupAlg : Perm.t list * IntInf.int option -> t
 
 `groupAlg (group, primeOpt)` builds the group algebra `K[G]` of finite permutation group `group`.
 
-**Equivalents** PARI/GP `alggroup`.
+**Equivalents** Magma `GroupAlgebra`; PARI/GP `alggroup`.
 
 ### <a name="val-groupcenter"></a>`groupCenter`
 
@@ -171,7 +252,7 @@ val dim : t -> int
 
 `dim al` returns the dimension `d` of `al` over its base field.
 
-**Equivalents** PARI/GP `algdim`.
+**Equivalents** Magma `Dimension`; PARI/GP `algdim`.
 
 ### <a name="val-char"></a>`char`
 
@@ -181,7 +262,7 @@ val char : t -> IntInf.int
 
 `char al` returns the characteristic `p` (`0` for `Q`).
 
-**Equivalents** PARI/GP `algchar`.
+**Equivalents** Magma `Characteristic`; PARI/GP `algchar`.
 
 ### <a name="val-algtype"></a>`algType`
 
@@ -199,7 +280,7 @@ val algType : t -> alg_kind
 val mulTable : t -> RatMat.t vector
 ```
 
-`mulTable al` returns the left-multiplication matrices `[M_1, ..., M_d]`.
+`mulTable al` returns the multiplication matrices `[M_1, ..., M_d]`.
 
 **Equivalents** PARI/GP `algmultable`.
 
@@ -289,7 +370,7 @@ val isInv : t * elt -> elt option
 
 `isInv (al, x)` returns `SOME (x^-1)` if `x` is invertible, else `NONE`.
 
-**Equivalents** PARI/GP `algisinv`, `alginv`.
+**Equivalents** Magma `IsUnit`; PARI/GP `algisinv`, `alginv`.
 
 ### <a name="val-isdivl"></a>`isDivL`
 
@@ -327,9 +408,9 @@ val polEval : t * RatPoly.t * elt -> elt
 val toMatrix : t * elt * bool -> RatMat.t
 ```
 
-`toMatrix (al, x, rightMul)` returns the matrix of left (or right when `rightMul = true`) multiplication by `x`.
+`toMatrix (al, x, rightMul)` returns the matrix of multiplication by `x` (`rightMul = true` for right multiplication).
 
-**Equivalents** PARI/GP `algtomatrix`.
+**Equivalents** Magma `RepresentationMatrix`; PARI/GP `algtomatrix`.
 
 ### <a name="val-charpoly"></a>`charPoly`
 
@@ -339,7 +420,7 @@ val charPoly : t * elt -> RatPoly.t
 
 `charPoly (al, x)` returns the reduced/regular characteristic polynomial of `x`.
 
-**Equivalents** PARI/GP `algcharpoly`.
+**Equivalents** Magma `CharacteristicPolynomial`; PARI/GP `algcharpoly`.
 
 ### <a name="val-norm"></a>`norm`
 
@@ -347,9 +428,9 @@ val charPoly : t * elt -> RatPoly.t
 val norm : t * elt -> Rational.t
 ```
 
-`norm (al, x)` returns the norm `det(L_x)` of `x`.
+`norm (al, x)` returns the norm of `x`.
 
-**Equivalents** PARI/GP `algnorm`.
+**Equivalents** Magma `Norm`; PARI/GP `algnorm`.
 
 ### <a name="val-trace"></a>`trace`
 
@@ -357,9 +438,9 @@ val norm : t * elt -> Rational.t
 val trace : t * elt -> Rational.t
 ```
 
-`trace (al, x)` returns the trace `Tr(L_x)` of `x`.
+`trace (al, x)` returns the trace of `x`.
 
-**Equivalents** PARI/GP `algtrace`.
+**Equivalents** Magma `Trace`; PARI/GP `algtrace`.
 
 ### <a name="val-invol"></a>`invol`
 
@@ -391,7 +472,7 @@ val isAssociative : RatMat.t vector * IntInf.int option -> bool
 
 `isAssociative (mulTables, primeOpt)` checks whether multiplication tables define an associative algebra.
 
-**Equivalents** PARI/GP `algisassociative`.
+**Equivalents** Magma `IsAssociative`; PARI/GP `algisassociative`.
 
 ### <a name="val-iscommutative"></a>`isCommutative`
 
@@ -401,7 +482,7 @@ val isCommutative : t -> bool
 
 `isCommutative al` checks whether `al` is commutative.
 
-**Equivalents** PARI/GP `algiscommutative`.
+**Equivalents** Magma `IsCommutative`; PARI/GP `algiscommutative`.
 
 ### <a name="val-issimple"></a>`isSimple`
 
@@ -411,7 +492,7 @@ val isSimple : t -> bool
 
 `isSimple al` checks whether `al` is a simple algebra.
 
-**Equivalents** PARI/GP `algissimple`.
+**Equivalents** Magma `IsSimple`; PARI/GP `algissimple`.
 
 ### <a name="val-issemisimple"></a>`isSemisimple`
 
@@ -421,7 +502,7 @@ val isSemisimple : t -> bool
 
 `isSemisimple al` checks whether the Jacobson radical of `al` is zero.
 
-**Equivalents** PARI/GP `algissemisimple`.
+**Equivalents** Magma `IsSemisimple`; PARI/GP `algissemisimple`.
 
 ### <a name="val-isdivision"></a>`isDivision`
 
@@ -429,9 +510,17 @@ val isSemisimple : t -> bool
 val isDivision : t -> bool
 ```
 
-`isDivision al` checks whether `al` is a division algebra.
+`isDivision al` checks whether `al` is a division algebra over `Q` or `F_p` (use [`isDivisionWithHook`](#val-isdivisionwithhook) when center is a number field of degree `> 1`).
 
 **Equivalents** PARI/GP `algisdivision`.
+
+### <a name="val-isdivisionwithhook"></a>`isDivisionWithHook`
+
+```sml
+val isDivisionWithHook : rel_quat_hook -> t -> bool
+```
+
+`isDivisionWithHook hook al` tests division algebra using `hook` for relative quaternion algebras over number fields.
 
 ### <a name="val-radical"></a>`radical`
 
@@ -439,9 +528,9 @@ val isDivision : t -> bool
 val radical : t -> RatMat.t
 ```
 
-`radical al` returns a basis matrix of the Jacobson radical `rad(al)`.
+`radical al` returns a row-basis matrix of the Jacobson radical `rad(al)`.
 
-**Equivalents** PARI/GP `algradical`.
+**Equivalents** Magma `JacobsonRadical`; PARI/GP `algradical`.
 
 ### <a name="val-center"></a>`center`
 
@@ -451,7 +540,7 @@ val center : t -> t * RatMat.t
 
 `center al` returns `(centerAlg, inclusionMat)` for the center `Z(al)`.
 
-**Equivalents** PARI/GP `algcenter`.
+**Equivalents** Magma `Centre`; PARI/GP `algcenter`.
 
 ### <a name="val-simpledec"></a>`simpleDec`
 
@@ -461,7 +550,7 @@ val simpleDec : t -> RatMat.t * (t * RatMat.t) list
 
 `simpleDec al` computes `(radicalBasis, [(simpleFactor, projMat)])` via Wedderburn-Malcev decomposition.
 
-**Equivalents** PARI/GP `algsimpledec`.
+**Equivalents** Magma `DirectSumDecomposition`; PARI/GP `algsimpledec`.
 
 ### <a name="val-centralproj"></a>`centralProj`
 
@@ -479,9 +568,9 @@ val centralProj : t * elt list -> (t * RatMat.t) list
 val subAlg : t * RatMat.t -> t * RatMat.t
 ```
 
-`subAlg (al, basisMat)` constructs the subalgebra generated by the columns of `basisMat`.
+`subAlg (al, basisMat)` constructs the subalgebra generated by the rows of `basisMat`.
 
-**Equivalents** PARI/GP `algsubalg`.
+**Equivalents** Magma `sub<al | ...>`; PARI/GP `algsubalg`.
 
 ### <a name="val-quotient"></a>`quotient`
 
@@ -489,9 +578,9 @@ val subAlg : t * RatMat.t -> t * RatMat.t
 val quotient : t * RatMat.t -> t * RatMat.t
 ```
 
-`quotient (al, idealBasis)` constructs the quotient algebra `al / I`.
+`quotient (al, idealBasis)` constructs the quotient algebra `al / I` (row basis `idealBasis`).
 
-**Equivalents** PARI/GP `algquotient`.
+**Equivalents** Magma `quo<al | I>`; PARI/GP `algquotient`.
 
 ### <a name="val-tensor"></a>`tensor`
 
@@ -501,7 +590,7 @@ val tensor : t * t -> t
 
 `tensor (al1, al2)` constructs the tensor product algebra `al1 (x) al2`.
 
-**Equivalents** PARI/GP `algtensor`.
+**Equivalents** Magma `TensorProduct`; PARI/GP `algtensor`.
 
 ### <a name="val-primesubalg"></a>`primeSubAlg`
 
@@ -521,7 +610,15 @@ val isIsom : t * t -> RatMat.t option
 
 `isIsom (al1, al2)` returns `SOME isoMat` if `al1` and `al2` are isomorphic algebras, else `NONE`.
 
-**Equivalents** PARI/GP `algisisom`.
+**Equivalents** Magma `IsIsomorphic`; PARI/GP `algisisom`.
+
+### <a name="val-isisomwithhook"></a>`isIsomWithHook`
+
+```sml
+val isIsomWithHook : rel_quat_hook -> t * t -> RatMat.t option
+```
+
+`isIsomWithHook hook (al1, al2)` tests algebra isomorphism using `hook` for relative quaternion algebras over number fields.
 
 ### <a name="val-ringctx"></a>`ringCtx`
 
@@ -533,4 +630,4 @@ val ringCtx : t -> elt RingCtx.ring_ctx
 
 ---
 
-<sub>Generated by runedoc from lib/math/csa/assoc\_alg\_sig.sml; do not edit.</sub>
+<sub>Generated by runedoc from lib/math/ncalg/assoc\_alg\_sig.sml; do not edit.</sub>
