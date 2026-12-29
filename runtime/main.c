@@ -140,7 +140,6 @@ static void usage(void) {
         "                  waits beside one that runs (50 is the default); 0: none does, and each fiber that is\n"
         "                  made ready wakes a worker (docs/runtime.md, The scheduler's queues)\n"
         "  --watch-most=N  ... each time after twice as long, to N microseconds, while it finds none (400)\n"
-        "  --watch-young=N ... and leaves alone one that waits for less than N microseconds (5)\n"
         "  --watch-looks=N ... and gives up after N looks at which no other had been made ready (10)\n"
         "  --bind=KIND     each of several workers stays in one group of the machine's: pu, core, l2, l3, die, node,\n"
         "                  package or another kind that bin/rune-topology names (docs/runtime.md, Workers)\n"
@@ -262,14 +261,13 @@ static const char *workers_with(int resumed, int trace, int sliced, int low_paus
          : low_pause ? "--gc low-pause" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
 }
 
-/* --watch and the three that go with it, their microseconds: whether it is one of them */
+/* --watch and the two that go with it, their microseconds: whether it is one of them */
 static int watch_arg(const char *text, SchedRule *r) {
     size_t n;
     const char *is = strchr(text, '=');
     if (!is || !size_arg(is + 1, &n) || n > 1000000000) return 0;
     if (is == text) r->watch = (int64_t)n * 1000;
     else if (strncmp(text, "-most=", 6) == 0) r->most = (int64_t)n * 1000;
-    else if (strncmp(text, "-young=", 7) == 0) r->young = (int64_t)n * 1000;
     else if (strncmp(text, "-looks=", 7) == 0) r->looks = (int)n;
     else return 0;
     return 1;

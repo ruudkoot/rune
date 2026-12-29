@@ -248,7 +248,8 @@ keep these invariants:
   for a file of the VM's table, which is the worker's meanwhile; docs/runtime.md,
   *In C*), with no value and nothing of the `VM` touched inside; and one that
   needs every worker still says so in `prim_needs`. A fiber is made ready
-  through `ready` alone (`runtime/fiber.c`), let go of in `next_among` alone,
+  through `ready` alone (`runtime/fiber.c`), let go of in `next_among` alone, or
+  in `parks_at_once` before it says that it parks, after which it is another's,
   and its wait ended by the calls of `runtime/parking.h` alone, whose steps GenMC
   checks as they stand there: a change to them runs `concurrency/queues/genmc`
   with GenMC at hand, and `concurrency/knob/*`. What a worker counts is its own

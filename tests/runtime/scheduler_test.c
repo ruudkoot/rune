@@ -191,7 +191,7 @@ static void worker(SysThread *self, void *arg) {
     }
 }
 /* one watches, for so long that only the test ends it; or none, and a slot's task wakes a worker as any other */
-static const SchedRule on = {1000000000000, 4000000000000, 1, 3}, off = {0, 0, 0, 0};
+static const SchedRule on = {1000000000000, 4000000000000, 3}, off = {0, 0, 0};
 static int one_watches;
 static void begin_part(int number, int n) {
     memset(&now, 0, sizeof now);
@@ -481,21 +481,6 @@ static void watches_no_more(int me) {
 }
 static void second(int me) { (void)me; UNTIL(at_rest(B)); }
 
-/* 26. A search finds a task in A's slot, and leaves it alone. A runs it, and puts another there: the search leaves that
-   alone too, and B comes for it when it has watched once more */
-static void leaves_young(int me) {
-    UNTIL(at_rest(B));
-    sched_ready(s, me, &t[0].task);
-    completes(B, NULL, 0);                              /* its time is over */
-    UNTIL(came(B, SCHED_AT_YOUNG) || now.ran);
-    if (sched_next(s, me, INT64_MAX) != &t[0].task) fail("a search takes at its first look what is in a slot");
-    sched_ready(s, me, &t[1].task);
-    NOTE(now.ready = 1);
-    UNTIL(at_rest(B) || now.ran);
-    if (now.ran) fail("a search takes a task that was put in a slot while it looked");
-    computes(me);
-}
-
 enum { BOTH, WATCHED, UNWATCHED };
 typedef struct {
     int n, want;
@@ -529,8 +514,7 @@ static const Schedule schedules[] = {
     {3, 1, comes_by, NULL, NULL, WATCHED, second},
     {3, 1, at_once, NULL, NULL, WATCHED, second},
     {3, 2, watched_no_more, NULL, NULL, WATCHED, second},
-    {3, 2, watches_no_more, NULL, NULL, WATCHED, second},
-    {2, 1, leaves_young, NULL, NULL, WATCHED, NULL}
+    {3, 2, watches_no_more, NULL, NULL, WATCHED, second}
 };
 
 static void hold(int me, int place) {
@@ -562,7 +546,6 @@ static void hold(int me, int place) {
     case 19: if (me == A && place == SCHED_AT_WOKE) UNTIL(now.ready >= came(A, place)); break;
     case 20: if (me == B && place == SCHED_AT_LOOK && first) UNTIL(now.ready); break;
     case 21: if (me == B && place == SCHED_AT_HANDS && first) UNTIL(now.ready); break;
-    case 26: if (me == B && place == SCHED_AT_YOUNG && first) UNTIL(now.ready); break;
     }
 }
 

@@ -68,12 +68,11 @@ typedef struct {
 } SchedCalls;
 
 /* How a worker that sleeps finds a task that is in another's slot
-   (scheduler.c, `rest` and `search`). Nanoseconds, but `looks` */
+   (scheduler.c, `rest`). Nanoseconds, but `looks` */
 typedef struct {
     int64_t watch;               /* one of those that sleep looks for work after so long, while another worker is at work; 0: none
                                     does, and a task in a slot wakes a worker at once */
     int64_t most;                /* ... and after twice as long each time that it finds nothing, up to so long */
-    int64_t young;               /* a task is another's to take once it has been in a slot for so long */
     int looks;                   /* after so many looks at which nobody had made anything ready none watches */
 } SchedRule;
 
@@ -198,7 +197,6 @@ enum {
     SCHED_AT_STEAL,              /* a thief has read what it will take, and has not taken it */
     SCHED_AT_FOUND,              /* a searcher has a task and is still counted */
     SCHED_AT_HANDS,              /* it was the last, is counted no more, and has not looked whether there is anything for the next */
-    SCHED_AT_YOUNG,              /* a searcher has found nothing but what is in a slot, and has not looked again */
     SCHED_AT_REST,               /* nothing found; not registered yet */
     SCHED_AT_LOOK,               /* registered; the last look is to come */
     SCHED_AT_SLEEP,              /* before the sleep */

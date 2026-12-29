@@ -33,11 +33,10 @@
    another has woken, so a fill of an empty slot tells nobody while one of the sleepers WATCHES: that one
    sleeps for a time at most (Timeout, which is fair: that is the bound), and is then a searcher, in the same
    step in which the word says that nobody watches. The last look before a sleep passes over what is in a slot
-   for as long as somebody watches. A search passes a slot's task by at its first look and takes it at its
-   second if it is the same (seen: `young` of the runtime). And the last searcher that finds a task looks, after
-   it has left the searchers, whether there is anything for another before it wakes one. Whether a worker
-   that goes to sleep watches, where none does, is left open here: the runtime has one give up after some looks
-   at which nothing was done, and whatever is chosen may strand no task.
+   for as long as somebody watches. And the last searcher that finds a task looks, after it has left
+   the searchers, whether there is anything for another before it wakes one. Whether a worker that goes to
+   sleep watches, where none does, is left open here: the runtime has one give up after some looks at which
+   nothing was done, and whatever is chosen may strand no task.
 
    A task may run forever: Finish is not fair. That is what makes "stranded" meaningful: a task in the
    queue of a worker that never comes back for it must be taken by somebody else if anybody sleeps. *)
@@ -57,16 +56,16 @@ CONSTANTS Workers,   \* the worker threads
           Later,     \* the first-in first-out queue of a worker, for its tasks that gave up their turn. "off": no
                      \* task yields. "seen": thieves and the final look see it. "hidden": its owner alone does
           Batch,     \* BOOLEAN: more than one task is taken from the inject queue and from a victim with several
-          Watch,     \* BOOLEAN: a sleeper may watch, a searcher looks at a slot twice, and the hand-on looks first
+          Watch,     \* BOOLEAN: a sleeper may watch, and the hand-on looks first
           Bug        \* "none" | "no_final_check" | "no_handoff" | "check_before_push" | "no_permit" | "quiet_batch"
-                     \* | "quiet_yield" | "early_look" | "blind_rest" | "kept_watch" | "always_young"
+                     \* | "quiet_yield" | "early_look" | "blind_rest" | "kept_watch" | "no_end"
 
 ASSUME Proto \in {"tokio", "allcheck", "go"}
 ASSUME Lifo \in {"off", "tokio", "go"}
 ASSUME Later \in {"off", "seen", "hidden"}
 ASSUME Batch \in BOOLEAN /\ Watch \in BOOLEAN /\ (Watch => Proto = "allcheck" /\ Lifo = "go" /\ Later # "hidden")
 ASSUME Bug \in {"none", "no_final_check", "no_handoff", "check_before_push", "no_permit", "quiet_batch", "quiet_yield",
-               "early_look", "blind_rest", "kept_watch", "always_young"}
+               "early_look", "blind_rest", "kept_watch", "no_end"}
 
 N == Cardinality(Workers)
 Procs == Workers \cup {Ext}
@@ -90,14 +89,12 @@ VARIABLES
   watcher,   \* the sleeper that watches, or None: under the lock, and whether there is one in the counter word too
   timed,     \* the workers whose present sleep, or the one they are about to begin, ends by itself
   tells,     \* [Procs -> {"slot", "more"}]: what the notify in progress is about; at Hands: what was found so far
-  round,     \* [Workers -> 1..2]: which look of its search a worker is at
-  seen,      \* [Workers -> SUBSET Workers]: who has seen this task in the worker's slot at the first look of its search
   needspin,  \* BOOLEAN: (Proto = go) a notify found work and nobody to wake
   created    \* tasks created so far
 
 queues == <<local, slot, later, inject>>
 word == <<nsearch, nsleep>>
-watch == <<watcher, timed, tells, round, seen>>
+watch == <<watcher, timed, tells>>
 vars == <<queues, word, sleepers, permit, pc, srch, scan, ret, target, chk, watch, needspin, created>>
 
 Init ==
@@ -118,8 +115,6 @@ Init ==
   /\ watcher = None
   /\ timed = {}
   /\ tells = [p \in Procs |-> "more"]
-  /\ round = [w \in Workers |-> 1]
-  /\ seen = [w \in Workers |-> {}]
   /\ needspin = FALSE
   /\ created = 0
 
@@ -142,7 +137,7 @@ Locked == \E p \in Procs: pc[p] \in {"N2b", "Park2"}
 N1(p) ==  \* the unlocked look at the counter word
   /\ pc[p] = "N1"
   /\ IF Wakes(p) \/ (Proto = "go" /\ nsearch = 0) THEN Goto(p, "N2") /\ UNCHANGED tells ELSE Return(p)
-  /\ UNCHANGED <<queues, word, sleepers, permit, srch, scan, ret, target, chk, watcher, timed, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, word, sleepers, permit, srch, scan, ret, target, chk, watcher, timed, needspin, created>>
 
 N2(p) ==  \* under the lock: look again, count one sleeper as a searcher, who is the watcher no more if it was
   /\ pc[p] = "N2"
@@ -158,7 +153,7 @@ N2(p) ==  \* under the lock: look again, count one sleeper as a searcher, who is
        ELSE /\ Return(p)
             /\ needspin' = (needspin \/ (Proto = "go" /\ nsearch = 0))   \* pidlegetSpinning found no idle P
             /\ UNCHANGED <<word, target, watcher>>
-  /\ UNCHANGED <<queues, sleepers, permit, srch, scan, ret, chk, timed, round, seen, created>>
+  /\ UNCHANGED <<queues, sleepers, permit, srch, scan, ret, chk, timed, created>>
 
 N2b(p) ==  \* take it off the bitmap, and leave the lock
   /\ pc[p] = "N2b"
@@ -174,7 +169,7 @@ N3(p) ==  \* unpark it: its token is set whether or not it sleeps yet
        \* no_permit: a bare signal, lost unless the sleeper already waits
   /\ target' = [target EXCEPT ![p] = None]
   /\ Return(p)
-  /\ UNCHANGED <<queues, word, sleepers, srch, scan, ret, chk, watcher, timed, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, word, sleepers, srch, scan, ret, chk, watcher, timed, needspin, created>>
 
 -----------------------------------------------------------------------------
 (* the external submitter: push_remote_task; notify_parked_remote (worker.rs:1341-1361) *)
@@ -206,12 +201,12 @@ ExtPush ==  \* ... the push after it
 \* bound of the slot change it (next_task: worker.rs:1078-1143); a worker looks at the inject queue whether or not
 \* it may become a searcher (Go: findRunnable, the same). `one`: where it goes on, with the task in hand
 TakeOwn(w, one) ==
-  \/ /\ slot[w] = 1 /\ slot' = [slot EXCEPT ![w] = 0] /\ seen' = [seen EXCEPT ![w] = {}]
+  \/ /\ slot[w] = 1 /\ slot' = [slot EXCEPT ![w] = 0]
      /\ UNCHANGED <<local, later, inject>> /\ Goto(w, one)
-  \/ /\ local[w] > 0 /\ local' = [local EXCEPT ![w] = @ - 1] /\ UNCHANGED <<slot, later, inject, seen>> /\ Goto(w, one)
-  \/ /\ later[w] > 0 /\ later' = [later EXCEPT ![w] = @ - 1] /\ UNCHANGED <<slot, local, inject, seen>> /\ Goto(w, one)
+  \/ /\ local[w] > 0 /\ local' = [local EXCEPT ![w] = @ - 1] /\ UNCHANGED <<slot, later, inject>> /\ Goto(w, one)
+  \/ /\ later[w] > 0 /\ later' = [later EXCEPT ![w] = @ - 1] /\ UNCHANGED <<slot, local, inject>> /\ Goto(w, one)
   \/ /\ inject > 0
-     /\ UNCHANGED <<slot, local, later, seen>>
+     /\ UNCHANGED <<slot, local, later>>
      /\ IF Batch /\ inject > 1 /\ one = "StartRun"
           THEN inject' = inject - 2 /\ Goto(w, "BPush")         \* one to run and one for the own queue
           ELSE inject' = inject - 1 /\ Goto(w, one)
@@ -220,8 +215,8 @@ NoOwn(w) == slot[w] = 0 /\ local[w] = 0 /\ later[w] = 0 /\ inject = 0
 Top(w) ==
   /\ pc[w] = "Top"
   /\ \/ TakeOwn(w, "StartRun")
-     \/ NoOwn(w) /\ UNCHANGED <<queues, seen>> /\ Goto(w, "TrySearch")
-  /\ UNCHANGED <<word, sleepers, permit, srch, scan, ret, target, chk, watcher, timed, tells, round, needspin, created>>
+     \/ NoOwn(w) /\ UNCHANGED queues /\ Goto(w, "TrySearch")
+  /\ UNCHANGED <<word, sleepers, permit, srch, scan, ret, target, chk, watch, needspin, created>>
 
 BPush(w) ==  \* the rest of a batch of the inject queue: it was seen by nobody on its way, so it notifies
   /\ pc[w] = "BPush"
@@ -254,12 +249,12 @@ Hands(w) ==  \* it was the last: whether there is anything for one more, a worke
          ELSE /\ scan' = [scan EXCEPT ![w] = @ \ {v}]
               /\ Told(w, IF v \notin sleepers /\ slot[v] = 1 THEN "slot" ELSE IF scan[w] = Workers THEN "none" ELSE tells[w])
               /\ Goto(w, IF scan[w] = {v} THEN "HandsInj" ELSE "Hands")
-  /\ UNCHANGED <<queues, word, sleepers, permit, srch, ret, target, chk, watcher, timed, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, word, sleepers, permit, srch, ret, target, chk, watcher, timed, needspin, created>>
 
 HandsInj(w) ==
   /\ pc[w] = "HandsInj"
   /\ IF inject > 0 THEN Told(w, "more") /\ Goto(w, "HandsN") ELSE UNCHANGED tells /\ Goto(w, "HandsN")
-  /\ UNCHANGED <<queues, word, sleepers, permit, srch, scan, ret, target, chk, watcher, timed, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, word, sleepers, permit, srch, scan, ret, target, chk, watcher, timed, needspin, created>>
 
 HandsN(w) ==
   /\ pc[w] = "HandsN"
@@ -267,17 +262,16 @@ HandsN(w) ==
   /\ nsearch' = IF srch[w] THEN nsearch - 1 ELSE nsearch
   /\ IF tells[w] = "none" THEN Told(w, "more") /\ Goto(w, "Run") /\ UNCHANGED ret
                           ELSE UNCHANGED tells /\ Call(w, "Run")
-  /\ UNCHANGED <<queues, nsleep, sleepers, permit, scan, target, chk, watcher, timed, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, nsleep, sleepers, permit, scan, target, chk, watcher, timed, needspin, created>>
 
 \* the push of a spawned task and whether it notifies (schedule_local, worker.rs:1373-1405); the task that the
 \* slot held goes to the deque, a step later
 PushNotifies(w) == Lifo # "tokio" \/ slot[w] = 1
 PushLocal(w, wake, back) ==
   IF Lifo = "off"
-    THEN /\ local' = [local EXCEPT ![w] = @ + 1] /\ UNCHANGED <<slot, tells, seen>>
+    THEN /\ local' = [local EXCEPT ![w] = @ + 1] /\ UNCHANGED <<slot, tells>>
          /\ pc' = [pc EXCEPT ![w] = wake] /\ ret' = [ret EXCEPT ![w] = back]
     ELSE /\ slot' = [slot EXCEPT ![w] = 1] /\ UNCHANGED local
-         /\ seen' = [seen EXCEPT ![w] = {}]                 \* another task: nobody has seen it there
          /\ Told(w, IF Watch /\ slot[w] = 0 THEN "slot" ELSE "more")
          /\ pc' = [pc EXCEPT ![w] = IF slot[w] = 1 THEN "SOld" ELSE IF PushNotifies(w) THEN wake ELSE back]
          /\ ret' = [ret EXCEPT ![w] = back]
@@ -289,15 +283,15 @@ Spawn(w) ==  \* the running task makes another runnable
   /\ IF Bug = "check_before_push"
        THEN /\ chk' = [chk EXCEPT ![w] = ShouldWake /\ PushNotifies(w)]
             /\ Goto(w, "SPush")
-            /\ UNCHANGED <<local, slot, ret, tells, seen>>
+            /\ UNCHANGED <<local, slot, ret, tells>>
        ELSE /\ PushLocal(w, "N1", "Run")
             /\ UNCHANGED chk
-  /\ UNCHANGED <<later, inject, word, sleepers, permit, srch, scan, target, watcher, timed, round, needspin>>
+  /\ UNCHANGED <<later, inject, word, sleepers, permit, srch, scan, target, watcher, timed, needspin>>
 
 SpawnPush(w) ==
   /\ pc[w] = "SPush"
   /\ PushLocal(w, IF chk[w] THEN "N2" ELSE "Run", "Run")
-  /\ UNCHANGED <<later, inject, word, sleepers, permit, srch, scan, target, chk, watcher, timed, round, needspin, created>>
+  /\ UNCHANGED <<later, inject, word, sleepers, permit, srch, scan, target, chk, watcher, timed, needspin, created>>
 
 SOld(w) ==
   /\ pc[w] = "SOld"
@@ -314,7 +308,7 @@ Yield(w) ==  \* the task gives up its turn: the worker takes another, if it has 
   /\ pc[w] = "Run"
   /\ Later # "off"
   /\ TakeOwn(w, "YPush")
-  /\ UNCHANGED <<word, sleepers, permit, srch, scan, ret, target, chk, watcher, timed, tells, round, needspin, created>>
+  /\ UNCHANGED <<word, sleepers, permit, srch, scan, ret, target, chk, watch, needspin, created>>
 
 YPush(w) ==
   /\ pc[w] = "YPush"
@@ -345,30 +339,20 @@ Seen(v) == \/ local[v] > 0
 Steal(w) ==  \* one victim per step, in any order (worker.rs:1155-1183); a sleeper's queues are not looked at
   /\ pc[w] = "Steal"
   /\ \E v \in scan[w]:
-       LET young == Watch /\ ~(round[w] = 2 /\ w \in seen[v] /\ Bug # "always_young")
-           passed == IF round[w] = 1 /\ v \notin sleepers /\ slot[v] = 1 THEN [seen EXCEPT ![v] = @ \cup {w}] ELSE seen
-           last == scan[w] = {v}
-           again == Watch /\ round[w] = 1 /\ \E x \in Workers: w \in passed[x]
-           ends == round' = [round EXCEPT ![w] = 1] /\ seen' = [x \in Workers |-> seen[x] \ {w}] IN
-       IF v \in sleepers \/ ~Seen(v) \/ (~Behind(v) /\ young)
-         THEN /\ UNCHANGED <<local, slot, later>>
-              /\ IF ~last THEN /\ scan' = [scan EXCEPT ![w] = @ \ {v}] /\ Goto(w, "Steal")
-                              /\ seen' = (IF Watch THEN passed ELSE seen) /\ UNCHANGED round
-                 ELSE IF again THEN /\ scan' = [scan EXCEPT ![w] = Workers \ {w}] /\ Goto(w, "Steal")
-                                    /\ seen' = passed /\ round' = [round EXCEPT ![w] = 2]
-                 ELSE scan' = [scan EXCEPT ![w] = {}] /\ Goto(w, "ChkInject") /\ ends
+       IF v \in sleepers \/ ~Seen(v)
+         THEN /\ scan' = [scan EXCEPT ![w] = @ \ {v}]
+              /\ Goto(w, IF scan[w] = {v} THEN "ChkInject" ELSE "Steal")
+              /\ UNCHANGED <<local, slot, later>>
          ELSE IF local[v] > 0
-           THEN /\ local' = [local EXCEPT ![v] = @ - 1] /\ UNCHANGED <<slot, later>> /\ ends
+           THEN /\ local' = [local EXCEPT ![v] = @ - 1] /\ UNCHANGED <<slot, later>>
                 /\ IF Batch /\ local[v] > 1
                      THEN scan' = [scan EXCEPT ![w] = {v}] /\ Goto(w, "Half")
                      ELSE scan' = [scan EXCEPT ![w] = {}] /\ Goto(w, "StartRun")
            ELSE /\ scan' = [scan EXCEPT ![w] = {}] /\ Goto(w, "StartRun") /\ UNCHANGED local
                 /\ IF Later = "seen" /\ later[v] > 0
-                     THEN later' = [later EXCEPT ![v] = @ - 1] /\ UNCHANGED slot /\ ends
-                     ELSE /\ slot' = [slot EXCEPT ![v] = 0] /\ UNCHANGED later
-                          /\ round' = [round EXCEPT ![w] = 1]
-                          /\ seen' = [x \in Workers |-> IF x = v THEN {} ELSE seen[x] \ {w}]
-  /\ UNCHANGED <<inject, word, sleepers, permit, srch, ret, target, chk, watcher, timed, tells, needspin, created>>
+                     THEN later' = [later EXCEPT ![v] = @ - 1] /\ UNCHANGED slot
+                     ELSE slot' = [slot EXCEPT ![v] = 0] /\ UNCHANGED later
+  /\ UNCHANGED <<inject, word, sleepers, permit, srch, ret, target, chk, watch, needspin, created>>
 
 Half(w) ==  \* a second task of the same victim, if it is still there ...
   /\ pc[w] = "Half"
@@ -411,7 +395,7 @@ Park2(w) ==  \* ... and the word, in one write of it; with it, that the worker w
   /\ nsearch' = IF srch[w] THEN nsearch - 1 ELSE nsearch
   /\ srch' = [srch EXCEPT ![w] = FALSE]
   /\ \/ UNCHANGED <<watcher, timed>>
-     \/ Watch /\ watcher = None /\ nsleep + 1 < N /\ watcher' = w /\ timed' = timed \cup {w}
+     \/ Watch /\ watcher = None /\ nsleep + 1 < N /\ watcher' = w /\ timed' = (IF Bug = "no_end" THEN timed ELSE timed \cup {w})
   /\ IF /\ Bug # "no_final_check"
         /\ \/ srch[w] /\ nsearch = 1                  \* the last searcher
            \/ srch[w] /\ Proto = "go"                  \* Go: every searcher (golang.org/issue/43997)
@@ -419,7 +403,7 @@ Park2(w) ==  \* ... and the word, in one write of it; with it, that the worker w
        THEN /\ scan' = [scan EXCEPT ![w] = Workers \ {w}] /\ Goto(w, "Final")
             /\ Told(w, IF watcher' # None \/ Bug = "blind_rest" THEN "more" ELSE "slot")   \* what the look is for
        ELSE /\ UNCHANGED <<scan, tells>> /\ Goto(w, "Sleep")
-  /\ UNCHANGED <<queues, sleepers, permit, ret, target, chk, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, sleepers, permit, ret, target, chk, needspin, created>>
 
 Final(w) ==  \* notify_if_work_pending: every queue once more, one per step (worker.rs:1471-1483)
   /\ pc[w] = "Final"
@@ -429,7 +413,7 @@ Final(w) ==  \* notify_if_work_pending: every queue once more, one per step (wor
          ELSE /\ scan' = [scan EXCEPT ![w] = @ \ {v}]
               /\ Goto(w, IF scan[w] = {v} THEN "FinalInj" ELSE "Final")
               /\ Told(w, IF scan[w] = {v} THEN "more" ELSE tells[w])
-  /\ UNCHANGED <<queues, word, sleepers, permit, srch, ret, target, chk, watcher, timed, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, word, sleepers, permit, srch, ret, target, chk, watcher, timed, needspin, created>>
 
 FinalInj(w) ==
   /\ pc[w] = "FinalInj"
@@ -454,7 +438,7 @@ Found(w) ==  \* the final look found a task. Somebody who searches will too, or 
        THEN /\ srch' = [srch EXCEPT ![w] = TRUE] /\ Goto(w, "Top") /\ timed' = timed \ {w} /\ UNCHANGED <<sleepers, word, watcher>>
        ELSE IF nsearch = 0 THEN Leave(w, TRUE)
        ELSE Goto(w, "Sleep") /\ UNCHANGED <<sleepers, word, srch, watcher, timed>>
-  /\ UNCHANGED <<queues, permit, scan, ret, target, chk, tells, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, permit, scan, ret, target, chk, tells, needspin, created>>
 
 Sleep(w) ==  \* park: returns when the token is set, and takes it
   /\ pc[w] = "Sleep"
@@ -476,7 +460,7 @@ Woke(w) ==  \* transition_from_parked: who was taken off the bitmap is a searche
   /\ IF w \in sleepers
        THEN Leave(w, watcher = w)              \* the watcher searches, whatever woke it
        ELSE /\ srch' = [srch EXCEPT ![w] = TRUE] /\ Goto(w, "Top") /\ timed' = timed \ {w} /\ UNCHANGED <<sleepers, word, watcher>>
-  /\ UNCHANGED <<queues, permit, scan, ret, target, chk, tells, round, seen, needspin, created>>
+  /\ UNCHANGED <<queues, permit, scan, ret, target, chk, tells, needspin, created>>
 
 \* what a worker does by itself, the running task's own steps (Spawn, Finish, Yield) apart
 Sched(w) == \/ Top(w) \/ BPush(w) \/ StartRun(w) \/ SpawnPush(w) \/ SOld(w) \/ YPush(w)
@@ -506,7 +490,6 @@ TypeOK ==
   /\ srch \in [Workers -> BOOLEAN] /\ scan \in [Workers -> SUBSET Workers]
   /\ created \in 0..MaxTasks /\ needspin \in BOOLEAN
   /\ watcher \in Workers \cup {None, "nobody"} /\ timed \subseteq Workers /\ tells \in [Procs -> {"slot", "more", "none"}]
-  /\ round \in [Workers -> 1..2] /\ seen \in [Workers -> SUBSET Workers]
 
 \* the counter word agrees with what it counts: the searchers, and the sleepers taken off the bitmap by a notify and
 \* not yet running again; and those on the bitmap, but between the two writes of the lock's
@@ -551,7 +534,7 @@ NeverStrandedForever == []<>(~(Work /\ SomeSleeps))
 (* THE BOUND, as liveness: the same of a worker that has nothing to do, whether it sleeps or looks around. A task
    that waits is taken in a step of a worker that searches, which one that watches becomes when its time is over;
    so one that searches and searches and passes over the task is as bad here as one that sleeps. In the runtime
-   the time is SchedRule's `most` and `young`, and what the system takes to end a sleep. *)
+   the time is SchedRule's `most`, and what the system takes to end a sleep. *)
 Free(w) == \/ pc[w] = "Top" /\ NoOwn(w)
            \/ pc[w] \in {"TrySearch", "Steal", "ChkInject", "Park", "Park2", "Final", "FinalInj", "Found", "Sleep", "Woke"}
 NeverPassedForever == []<>(~(Work /\ \E w \in Workers: Free(w)))

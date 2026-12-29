@@ -3434,15 +3434,12 @@ ready, which cannot fail, and the old one would have to be kept until no thief
 reads it, while a worker with 256 tasks waiting has enough for all. The half is
 told of (below) as soon as it is there.
 
-**Finding work.** A worker with nothing of its own looks at every other
-worker once, in an order drawn anew, and at the injection queue, and takes one
-task; from a deque with more than 32 it takes half. Workers that sleep are
-passed over by a word of bits, without a look at their memory. At most half
-of the workers that are awake search at once. Nobody looks around in a loop
-for work to come: after one round the worker goes to sleep. What it finds in
-another's slot it leaves alone at first, since that one is about to run it; if
-there was nothing else it looks once more 5 microseconds later, and takes what
-is there still.
+**Finding work.** A worker with nothing of its own looks at every other worker
+once, in an order drawn anew, and at the injection queue, and takes one task;
+from a deque with more than 32 it takes half. Workers that sleep are passed
+over by a word of bits, without a look at their memory. At most half of the
+workers that are awake search at once. Nobody looks around in a loop for work
+to come: after one round the worker goes to sleep.
 
 **Sleeping and waking.** Whoever puts a task in a queue then sees to it that
 a worker comes by: if one searches, that is enough; if none does and one
@@ -3479,13 +3476,17 @@ program that waits, or whose fibers all sleep, has no worker that wakes by
 itself.
 
 How long a task that is ready may wait beside a worker that sleeps has a bound,
-therefore: in a slot the longest watch, a search and what the system takes to
-end a sleep, about half a millisecond on Linux, and about two on Windows, which
-ends a worker's sleep 0.1 to 1.3 ms late; anywhere else what a message takes.
-The four numbers were measured on one machine, and another may want others:
-`runevm --watch=N`, `--watch-most=N` and `--watch-young=N` in microseconds, and
-`--watch-looks=N`. With `--watch=0` nobody watches, and a task in a slot wakes
-a worker as any other does.
+therefore: in a slot the longest watch, a search, and what the system adds to a
+timed sleep; anywhere else what a message takes. On the machine that the
+numbers were measured on, a virtual one with Linux, a watch of 50 microseconds
+was over after 80 at the median and after 180 in 99 of 100, and one of 400
+after 450 and 510: half a millisecond. Where the workers wait by `epoll` each
+is 50 longer, by which Linux puts such a sleep off. Windows ends any sleep as
+short as these half a millisecond late, and up to 1.3: there it is two. The
+three numbers are settings, since another machine may want others: `runevm
+--watch=N` and `--watch-most=N` in microseconds, and `--watch-looks=N`. With
+`--watch=0` nobody watches, and a task in a slot wakes a worker as any other
+does.
 
 A worker sleeps in the context of its operations
 ([Operations that wait](#operations-that-wait)), so what wakes it may be a

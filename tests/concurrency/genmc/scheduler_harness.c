@@ -13,7 +13,6 @@
 #include <pthread.h>
 #include <stdlib.h>
 #define calloc(n, size) malloc((n) * (size))   /* GenMC has no calloc; the state here is static */
-#define __builtin_ia32_pause() ((void)0)       /* ... nor this */
 
 /* small, so that a queue is full and its places are used again */
 #ifndef SCHED_ROOM
@@ -57,8 +56,8 @@ static void sleeps(void *of, int me, int64_t until, int alone) {
 }
 static void wakes(void *of, int from, int to) { (void)of; (void)from; STORE(&message[to], 1, RELAXED); }
 
-/* one of those that sleep watches; a task is taken out of a slot where a search sees it there twice */
-static const SchedRule on = {1, 1, -1, 1};
+/* one of those that sleep watches */
+static const SchedRule on = {1, 1, 1};
 static void begins(int n) {
     pthread_mutex_init(&locks[0].m, NULL);
     pthread_mutex_init(&locks[1].m, NULL);
