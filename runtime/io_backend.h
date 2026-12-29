@@ -101,7 +101,7 @@ struct Io {
     int asleep;                      /* atomic: the owner sleeps in the system, or is about to */
     int others;                      /* the caller is not the owner (io_look_for) */
     /* the rest is io.c's */
-    int rung, called, ringing;       /* atomic */
+    int rung, called, asked, ringing;   /* atomic */
     struct IoNote *inbox;            /* atomic */
     int64_t in_flight;
     TimerHeap timers;

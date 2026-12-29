@@ -15,7 +15,7 @@ struct
   fun fail (k, what) = say ("FAIL workers." ^ k ^ ": " ^ what ^ "\n")
 
   val programs =
-    ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "waits", "errnos", "handed",
+    ["cells", "cycle", "dead", "deep", "parked", "results", "stacks", "slips", "lent", "waits", "errnos", "handed",
      "alone", "asks", "lookups", "behind", "child", "cutfiles", "early", "endcut", "endings", "exitcut", "inside", "interrupts", "lines", "looks",
      "naps", "pipes", "shared", "shows", "sleeps", "sockets", "receives", "longer", "sendfiles", "wholereads", "diskreads", "syncs",
      "namedpipes", "filelocks", "cutcalls", "leftlocks", "terminals", "helpers", "children", "leavings", "pins", "raised", "closes", "fifo", "filetable", "worlds", "written", "called", "moves", "parks", "polled", "last", "born", "locked", "keeps", "masked", "foreigns", "aside", "passed", "watched", "bound", "paused", "onceonly", "childalarm", "leftover", "globals", "paths", "newlocks", "comers", "forkers", "swaps", "together", "arities"]
@@ -118,6 +118,9 @@ struct
     | waysOf' ("written", tier) = keptWays tier
     | waysOf' ("locked", tier) = keptWays tier
     | waysOf' ("aside", tier) = keptWays tier
+    (* a large collection before the first spawn begins the workers' threads: here some of it lives when one comes *)
+    | waysOf' ("lent", tier) =
+        (if tier = "heap" then waysOf' ("together", tier) else ways tier) @ [("early", ["--gc-share=0", "--nursery", "16384", "--nursery-max", "0"], 1)]
     (* with epoll a socket that a fiber connected is one that does not wait,
        and a call in place waits for it before it is made again *)
     | waysOf' ("called", tier) =
@@ -448,7 +451,7 @@ struct
       fun judge (what, status, out, err) =
         (judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected")) (what, status, out, err);
          case List.map number (List.filter (String.isSubstring (if String.isSubstring "full" what then " full collections by the workers: " else " minor collections by the workers: ")) (lines (read err))) of
-           [[collections, asked, to, joined, _, asleep, _, _, theirs, bytes, _, _]] =>
+           [[collections, asked, to, joined, _, asleep, woken, _, _, theirs, bytes, _, _]] =>
              let
                fun need (c, s) = if c then () else fail (k, what ^ ": " ^ s ^ ": " ^ Int.toString collections ^ " collections, others asked to " ^ Int.toString asked
                                                                   ^ " and came to " ^ Int.toString to ^ ", " ^ Int.toString joined ^ " in all, who copied or marked "
@@ -457,7 +460,7 @@ struct
              in
                need (collections > 4, "few collections");
                need (theirs <= bytes andalso to <= joined andalso to <= asked andalso joined <= to * (n - 1), "it counts wrong");
-               need (asleep <= asked * (n - 1), Int.toString asleep ^ " asleep");
+               need (asleep <= asked * (n - 1) andalso woken <= asked * (n - 1), Int.toString asleep ^ " asleep, " ^ Int.toString woken ^ " woken");
                case way of
                  "asked" => need (asked > 0, "nobody is asked")
                | "awaited" => need (asked = collections andalso to > 0 andalso theirs > 0, "nobody helps")
@@ -471,7 +474,7 @@ struct
         SOME rbc => runsOf (tier, n, dir, rbc, ["5000"], "",
                             [("asked", small, 2), ("awaited", "--gc-share=0" :: small, 2), ("two", "--gc-share=0" :: "--gc-workers=2" :: small, 1),
                              ("alone", "--gc-workers=1" :: small, 1),
-                             ("awaited-full", "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 2),
+                             ("awaited-full", "--gc-share=0" :: "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 2),
                              ("two-full", "--gc-workers=2" :: "--gc-stress" :: "9973" :: "--gc-stress-full" :: small, 1)], judge)
       | NONE => ()
     end
@@ -674,7 +677,7 @@ struct
     in
       [one ("stop", "stop_test", []),
        Test.describe "collectors"
-         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("no-memory-helper", "collectors_test", ["helper"]),
+         [one ("copies", "collectors_test", []), one ("segregated", "collectors_test", ["segfit"]), one ("cycle", "collectors_test", ["cycle"]), one ("asked", "collectors_test", ["asked"]), one ("early", "collectors_test", ["early"]), one ("no-memory-helper", "collectors_test", ["helper"]),
           one ("no-memory-stopper", "collectors_test", ["stopper"]), one ("no-memory-full-helper", "collectors_test", ["full-helper"]),
           one ("no-memory-full-stopper", "collectors_test", ["full-stopper"]), one ("no-memory-segregated", "collectors_test", ["segfit", "full-helper"])]]
     end

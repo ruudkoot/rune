@@ -1461,7 +1461,9 @@ as many as `Runtime.processors` says ([The machine](#the-machine)), and at
 most 256; with `--processors=cores` beside it, one for each core. Without the option,
 or with 1, there is one worker and none of what follows: no thread is started,
 no lock is taken, and the loops are others (below). The threads begin at the
-program's first spawn.
+program's first spawn, or before it at the first collection that is large
+enough for them to help with ([A minor collection by
+several](#a-minor-collection-by-several)).
 
 The system puts a worker's thread where it likes and moves it. `--bind=KIND`
 holds each to one group of the machine's instead, of a kind that
@@ -1548,11 +1550,31 @@ wait for the stop's end, `--gc-workers` at most with the one that began; the
 thread sleeps there, but for the first 50 microseconds, since a thread that
 has to be woken comes some 50 to 150 microseconds later, in which one alone
 copies 100 KB or so. Who comes when nothing is left goes back to sleep, and is
-not waited for. Nobody is let in who is in C or asleep in its context for want
-of work, since waking it would cost more than it brings, so that one fiber
-that works while all the others wait is collected by its own worker, as in a
-program of one; nor the thread that a fiber has for its own ([A fiber of one
-thread](#a-fiber-of-one-thread)); nor anybody once the program has ended.
+not waited for. Nobody is let in who is in C; nor the thread that a fiber has
+for its own ([A fiber of one thread](#a-fiber-of-one-thread)); nor anybody once
+the program has ended.
+
+A worker that sleeps in its context for want of work does not come to the
+gate, and to wake it costs the one that does it a call of the system for each.
+It is let in as well where there is eight times as much to do (`WAKES_FROM`),
+1 MiB unless `--gc-share` says otherwise: its context is asked for its thread
+(`io_ask`), which copies as the others do and sleeps on, until the time it
+slept to before (`world_rests`). The scheduler has it among those who sleep
+all the while and hears nothing of it, and what is sent to it meanwhile, or
+becomes ready for it, it finds as it comes back from the collection. Where
+nobody else could come at all the one that began stays alone until then. So
+the small collections of one fiber that works while all the others wait are
+its own worker's, as in a program of one, and its large ones are everybody's.
+
+A program that has spawned nothing has large collections too, a compiler's for
+one. The first of them begins the threads of the workers that it may let in,
+which wait for the next such collection, or for the first spawn, after which
+they are workers as they would have been. Until then they hold every signal
+back, so that the program's own thread hears what is sent to the process; and
+what the program sets of a thread before its first spawn, the rounding of
+reals, they take over then. Where the system gives no thread the collection
+does without, and none is asked for again before the first spawn, which needs
+them.
 
 The rest of the roots are cut into pieces that each collector takes one of
 after another: the stacks of the fibers that ran since the last minor
@@ -1598,7 +1620,8 @@ of what marking an object takes in all, so one that is alone sets the bits by
 plain stores. It is alone until it asks for the others, which it does before it
 marks anything where the last full collection left `--gc-share` bytes or more,
 or where they are asked for in any case, and otherwise as soon as it has marked
-and copied so many itself. From then on every mark is an atomic one, whether
+and copied so many itself; and of those who sleep for want of work from eight
+times as many on, as in a minor collection. From then on every mark is an atomic one, whether
 anybody came or not. A program of one worker has a marking loop of its own
 (`runtime/gc/mark.c`), with nothing of this in it.
 
@@ -2009,8 +2032,9 @@ queues](#the-schedulers-queues) did. A worker that was outside when it was
 asked is not one that was waited for. Of [the minor
 collections](#a-minor-collection-by-several), and in a line of its own of the full ones, it says to how many of them
 others were asked, to how many any came and how many in all, how many came too
-late, how many workers slept for want of work as others were asked; after what
-time the first came, in the mean and at most; how much of what was copied in
+late, how many workers slept for want of work as others were asked, and how
+many of them were woken for it, the threads among them that wait for the first
+spawn; after what time the first came, in the mean and at most; how much of what was copied in
 those, or marked, the others did; and how often one gave another work, and copied or
 came to mark an object that another had copied or marked before.
 

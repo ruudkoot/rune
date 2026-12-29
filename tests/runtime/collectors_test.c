@@ -18,8 +18,14 @@
      collectors_test segfit [...]    each of these in the segregated old space, --gc low-pause's
      collectors_test cycle           what the logs of two workers hold is marked by a cycle
 
+     collectors_test asked           one that sleeps for want of work is woken for a large collection, and sleeps on
+     collectors_test early           the threads of a program that has spawned nothing yet
+
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
 #include "world.h"
+#include "fiber.h"
+#include "io_ops.h"
+#include "scheduler.h"
 #include "gc/gc.h"
 #include "gc/collectors.h"
 
@@ -36,7 +42,7 @@ static int fails;
 static SysLock *lock;
 static SysCond *changed;
 #define LONG (8 * 4096)              /* eight parts of one (mark_many.c) */
-enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER };
+enum { NOTHING, ONE_OBJECT, A_GIFT, CARDS, HELPER, STOPPER, FULL_OLD, FULL_YOUNG, FULL_MOVED, FULL_GIFT, FULL_HELPER, FULL_STOPPER, ASKED, ASKED_TOO, ASKED_SOON };
 static int schedule;                 /* the number of the last */
 static struct {
     int number;                      /* the schedule's; NOTHING: none is on */
@@ -46,6 +52,8 @@ static struct {
     int found;                       /* how many came to the one object */
     int refused;                     /* the one that has no memory has said so, or is about to */
     int over;
+    int sleeps, woke;                /* the worker that sleeps for want of work: how often it was about to, and has woken */
+    int asked;                       /* ... and it has been asked */
 } now;
 #define NOTE(e) do { sys_lock_take(lock); e; sys_cond_signal(changed, 1); sys_lock_give(lock); } while (0)
 #define UNTIL(e) do { sys_lock_take(lock); while (!(e)) sys_cond_wait(changed, lock); sys_lock_give(lock); } while (0)
@@ -110,6 +118,15 @@ static void full_at(VM *vm, int me, int place) {
 void sched_at(Sched *s, int me, int place) { (void)s; (void)me; (void)place; }
 void parking_at(void) { }
 void world_at(VM *vm, int place) {
+    if (place == AT_ASKS) NOTE(now.asked = now.number);
+    if (place == AT_RESTS) {
+        /* the second time it goes back to sleep; the third it is held here until it has been both asked and
+           sent something, and the fourth until it has been asked */
+        NOTE(now.sleeps++);
+        if (now.sleeps == 3) UNTIL(now.asked == ASKED_TOO && now.begun);
+        if (now.sleeps == 4) UNTIL(now.asked == ASKED_SOON);
+        return;
+    }
     if (place < AT_JOINED || !now.number) return;
     int me = vm->own->number, first, n;
     NOTE(n = ++now.came[me][place]; first = place == AT_COPIED && came(AT_COPIED) == 1);
@@ -422,6 +439,75 @@ static void half_empty(VM *vm) {
     vm_handle_free(vm, h);
 }
 
+/* A worker that sleeps in its context for want of work (fiber.c, rests) */
+static void rests(SysThread *self, void *arg) {
+    VM *vm = arg;
+    (void)self;
+    world_inside(vm);
+    (void)fiber_io(vm);
+    for (int i = 0; i < 3; i++) {
+        world_rests(vm, INT64_MAX);
+        NOTE(now.woke++);
+    }
+    world_outside(vm);
+}
+static const SharedCounts *said_minor(void) { return &vms[0]->shared->world->collectors->said[SAID_MINOR]; }
+static size_t a_list(VM *vm, int64_t n) {
+    size_t h = vm_handle_new(vm, mk_unit());
+    for (int64_t i = 0; i < n; i++) {
+        Value p = mk_ptr(pair(vm, mk_int(i), mk_unit()));
+        obj_set_field(vm, val_ptr(p), 1, vm_handle_get(vm, h));
+        vm_handle_set(vm, h, p);
+    }
+    return h;
+}
+static void asked(VM *vm) {
+    UNTIL(now.sleeps == 1);
+    /* it alone can help: the others of this test are told to go first */
+    size_t h = a_list(vm, 1000);
+    collects(ASKED);
+    if (said_minor()->woken != 1 || said_minor()->joined != 1) fail("one that sleeps is not asked, or does not come");
+    UNTIL(now.sleeps == 2);
+    if (now.woke) fail("one that was asked to help goes on as if there were work for it");
+    vm_handle_free(vm, h);
+    io_wake(vms[1]->io, NULL);
+    UNTIL(now.sleeps == 3);
+    if (now.woke != 1) fail("one that was sent something sleeps on");
+    /* the same at once: what it was sent must not be lost among it */
+    collectors_are(vm->shared->world->collectors, 0, 1);
+    h = a_list(vm, 1000);
+    begins(ASKED_TOO);
+    world_stopped(vm);
+    io_wake(vms[1]->io, NULL);
+    collect_minor(vm);
+    world_go(vm);
+    if (said_minor()->woken != 2) fail("one that is about to sleep is not asked");
+    NOTE(now.begun = 1);
+    UNTIL(now.sleeps == 4);
+    if (now.woke != 2) fail("it does not hear what it was sent as it was asked");
+    vm_handle_free(vm, h);
+    /* asked before it sleeps, which it looks for once it has said that it does: who asked waits for it here */
+    collectors_are(vm->shared->world->collectors, 0, 0);
+    h = a_list(vm, 1000);
+    collects(ASKED_SOON);
+    UNTIL(now.sleeps == 5);
+    if (said_minor()->woken != 3 || now.woke != 2) fail("one that is asked before it sleeps does not come, or goes on");
+    vm_handle_free(vm, h);
+    io_wake(vms[1]->io, NULL);
+    UNTIL(now.woke == 3);
+}
+/* The program has one thread, and a collection that is large begins the others' */
+static void early(VM *vm) {
+    const World *w = vm->shared->world;
+    for (int i = 0; i < 3; i++) {
+        size_t h = a_list(vm, 1000);
+        collects(NOTHING);
+        vm_handle_free(vm, h);
+    }
+    if (w->early != WORKERS - 1 || said_minor()->woken != 3 * (WORKERS - 1) || said_minor()->joined != 3 * (WORKERS - 1)) fail("a large collection does not begin the others' threads, each once");
+    if (w->started || w->begun || sched_sleepers(w->queues) != 0) fail("they are taken for workers of the program");
+}
+
 static int over(void);
 #define SAID "said.txt"              /* the file, where the test runs, that stands for the standard error */
 static void refused(VMHost *host, VM *vm, int status, int ended) {
@@ -476,7 +562,7 @@ int main(int argc, char **argv) {
     int segfit = argc > 1 && strcmp(argv[1], "segfit") == 0;
     argc -= segfit;
     argv += segfit;
-    int cycle = argc > 1 && strcmp(argv[1], "cycle") == 0;
+    int cycle = argc > 1 && strcmp(argv[1], "cycle") == 0, sleeper = argc > 1 && strcmp(argv[1], "asked") == 0, alone = argc > 1 && strcmp(argv[1], "early") == 0;
     lock = sys_lock_new();
     changed = sys_cond_new();
     VM *vm = vm_new();
@@ -493,7 +579,17 @@ int main(int argc, char **argv) {
     vm->shared->gc_verify = 1;
     watcher = sys_thread_start(watch, NULL, (size_t)1 << 20);
     SysThread *t[WORKERS];
-    for (int i = 0; i < WORKERS; i++) world_inside(vms[i]);
+    world_inside(vm);
+    if (alone) { early(vm); return over(); }
+    vm->shared->world->started = 1;   /* (the threads are the test's own: no collection is to begin any) */
+    if (sleeper) {
+        if (!(t[1] = sys_thread_start(rests, vms[1], (size_t)1 << 20))) { fail("no thread"); return over(); }
+        asked(vm);
+        world_outside(vm);
+        sys_thread_join(t[1]);
+        return over();
+    }
+    for (int i = 1; i < WORKERS; i++) world_inside(vms[i]);
     for (int i = 1; i < WORKERS; i++) if (!(t[i] = sys_thread_start(polls, vms[i], (size_t)1 << 20))) { fail("no thread"); return over(); }
     if (cycle) a_cycle(vm);
     else if (argc > 1) {

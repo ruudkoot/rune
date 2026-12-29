@@ -165,26 +165,38 @@ Obj *promote_large(VM *vm, Collector *c, Obj *o, size_t size, int why) {
 /* The others asked for: from here on the one that began is not alone, its
    copies are swapped into their objects' headers and its marks set by an
    atomic or. */
-void collectors_invite(VM *vm, Collector *c, void (*helps)(VM *, int)) {
+void collectors_invite(VM *vm, Collector *c, void (*helps)(VM *, int), size_t done) {
     Collectors *all = c->all;
-    int want = all->between.most - 1;
-    c->invite_at = SIZE_MAX;
+    SharedCounts *said = &all->said[all->kind];
+    int want = all->between.most - 1, sure = 0;
+    const size_t from = WAKES_FROM * all->from;
+    /* (under --gc-stress they wait for a sleeper each sixteenth time, since each takes a thread's waking) */
+    const int wakes = done >= from || all->likely >= from || (all->always && all->collection % 16 == 0);
+    c->invite_at = wakes || all->always || want < 1 ? SIZE_MAX : from;
     if (want < 1) return;
+    if (!c->alone) {   /* (the gate was told before) */
+        said->woken += (uint64_t)world_asks(vm, want - __atomic_load_n(&all->came, __ATOMIC_RELAXED), &sure);
+        return;
+    }
+    if (!wakes && !world_may_come(vm)) return;
     for (int i = 1; i <= want; i++) {
         Collector *o = all->of[i];
         o->nqueue = o->oldest = 0;
         o->closed = o->old_boxes = o->copied = o->evacuated = 0;
         o->los_min = c->los_min;
         o->black = c->black;
+        o->invite_at = SIZE_MAX;
         memset(&o->counts, 0, sizeof o->counts);
     }
     c->alone = 0;
     __atomic_store_n(&all->came, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&all->came_at, 0, __ATOMIC_RELAXED);
-    all->said[all->kind].asleep += (uint64_t)sched_sleepers(vm->shared->world->queues);
+    said->asleep += (uint64_t)sched_sleepers(vm->shared->world->queues);
     all->asked_at = sys_clock_ns();
     int certain = world_invites(vm, want, helps);
-    /* (for a test: whoever sleeps at the gate is here before there is anything to do) */
+    if (wakes) said->woken += (uint64_t)world_asks(vm, want - certain, &sure);
+    certain += sure;
+    /* (for a test: whoever sleeps at the gate, or was woken, is here before there is anything to do) */
     for (unsigned n = 0; all->always && __atomic_load_n(&all->came, __ATOMIC_ACQUIRE) < certain; n++) (void)collector_awaits(c, n);
 }
 int collector_joins(Collector *c) {
@@ -255,6 +267,7 @@ int collectors_begin(VM *vm, int kind, size_t likely) {
     all->kind = kind;
     all->collection++;
     all->always = vm->gc_stress || !all->from;
+    all->likely = likely;
     c->invite_at = all->always || likely >= all->from ? 0 : all->from;
     all->runs = vm->fiber;
     return most;
@@ -317,10 +330,10 @@ void collectors_are(Collectors *all, size_t most, size_t from) {
     if (from != SIZE_MAX) all->from = from;
 }
 static void said_of(const SharedCounts *s, const char *what, const char *did, const char *twice, FILE *out) {
-    fprintf(out, "runevm: %llu %s collections by the workers: others were asked to %llu and came to %llu, %llu in all, and %llu too late, while %llu slept for want of work; "
+    fprintf(out, "runevm: %llu %s collections by the workers: others were asked to %llu and came to %llu, %llu in all, and %llu too late, while %llu slept for want of work, %llu of whom were woken; "
             "the first came after %lld ns, %lld ns at most; they %s %llu of %llu bytes there; %llu gifts, %llu %s for nothing\n",
             (unsigned long long)s->collections, what, (unsigned long long)s->asked, (unsigned long long)s->together, (unsigned long long)s->joined, (unsigned long long)s->late,
-            (unsigned long long)s->asleep, (long long)(s->together ? s->came_ns / (int64_t)s->together : 0), (long long)s->latest_ns, did,
+            (unsigned long long)s->asleep, (unsigned long long)s->woken, (long long)(s->together ? s->came_ns / (int64_t)s->together : 0), (long long)s->latest_ns, did,
             (unsigned long long)s->theirs, (unsigned long long)s->bytes, (unsigned long long)s->gifts, (unsigned long long)s->lost, twice);
 }
 void collectors_report(const Collectors *all, FILE *out) {

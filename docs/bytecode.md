@@ -985,7 +985,8 @@ raised as noted.
   `--bind=KIND` holds each to one group of the machine's hardware threads. Of
   those workers `--gc-workers=N` lets N at most do a collection together,
   all of them where it is not given, and `--gc-share=N` has the others come to
-  one that copies or marks N bytes or more, 131,072 where it is not given; 0 has
+  one that copies or marks N bytes or more, 131,072 where it is not given, and
+  those that sleep for want of work to one of eight times as many; 0 has
   them come to each, and is for tests. One of the workers that sleep watches while
   another works: after `--watch=N` microseconds (50; 0: none watches) and then
   after twice as long each time, `--watch-most=N` at most (400), it looks for a

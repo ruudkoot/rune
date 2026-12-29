@@ -206,7 +206,7 @@ int minor_many(VM *vm) {
     cut(vm, all, c, most);
     together_begin(&all->between, all->npieces, most, &c->gift);
     walks_begin(c, vm);
-    if (!c->invite_at) collectors_invite(vm, c, helps);
+    if (!c->invite_at) collectors_invite(vm, c, helps, 0);
     collects(c->walks, c);
     walks_end(c, vm);
 

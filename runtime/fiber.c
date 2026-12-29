@@ -958,9 +958,7 @@ static void rests(VM *vm, int64_t until, int alone) {
         if (nothing && all_over(vm, 0)) deadlock(vm);
     }
     EVENT(vm, EV_SLEEPS, 0, 0);
-    world_to_context(vm);
-    (void)io_wait(vm->io, until);
-    world_from_context(vm);
+    world_rests(vm, until);
     EVENT(vm, EV_WAKES, 0, 0);
 }
 static void sleeps(void *world, int me, int64_t until, int alone) {

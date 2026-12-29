@@ -4167,7 +4167,10 @@ after. It fails where nobody helped. `segregated` and `no-memory-segregated`
 are the same in the old space of `--gc low-pause`. In `cycle` two workers store
 over the only pointers to 600 old objects, one of them more often than its log
 has room for, after a cycle has begun and before it has come to any of them; as
-it ends each must have its mark.
+it ends each must have its mark. In `asked` one sleeps for want of work, is
+woken for a collection and sleeps on, then is asked and sent something at
+once, which must end its sleep, and is asked just before it sleeps; in `early` a program that has spawned nothing
+begins the others' threads, once.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the

@@ -104,7 +104,7 @@ struct Collector {
     int black;               /* a cycle marks, and what is copied has its mark too (cycle.c) */
     int alone;               /* no other has been let in: nobody else copies, or has anything to give */
     int number;              /* 0: who stopped the world */
-    size_t invite_at;        /* alone, and so many bytes done: the others are asked for */
+    size_t invite_at;        /* so many bytes done: others are asked for (of who stopped the world; SIZE_MAX: no more) */
     Obj **queue;             /* what it has still to scan: [oldest, nqueue), of which it takes the last and gives away the oldest */
     size_t nqueue, oldest, queue_cap;
     size_t closed, old_boxes;    /* what GcState counts by these names */
@@ -131,7 +131,7 @@ struct Collector {
 typedef struct SharedCounts {
     uint64_t collections, asked, together;   /* the collections; those for which others were asked; and those in which any joined */
     uint64_t joined, late;   /* those who joined, in all; and those who came when all was done */
-    uint64_t asleep;         /* the workers that slept for want of work when others were asked for, in all */
+    uint64_t asleep, woken;  /* the workers that slept for want of work when others were asked for, in all; and those that were woken for it */
     uint64_t bytes, theirs;  /* what those copied, or marked too, in which any joined, and what of it who joined did */
     uint64_t gifts, lost;
     int64_t came_ns, latest_ns;  /* from the asking until the first had joined, in all and at most */
@@ -143,6 +143,7 @@ struct Collectors {
     int most;                /* --gc-workers: as many at most */
     size_t from;             /* --gc-share: a collection that copies, or marks, so many bytes is worth the others' waking */
     int always;              /* they are asked in any case, and awaited: a test's */
+    size_t likely;           /* the bytes that this collection is likely to do */
     int kind;                /* the collection's (SAID_), */
     uint64_t collection;     /* and which one it is: they are counted */
     int mode;                /* mark_many.c's: what is done with an object; written before a round begins */
@@ -166,8 +167,12 @@ struct Collectors {
 int collectors_begin(VM *vm, int kind, size_t likely);
 /* and over: the others gone, and what each has counted added to what the heap and --stats have */
 void collectors_end(VM *vm, int most);
-/* the others asked for, each to call helps with its number, by the first, which is alone until then */
-void collectors_invite(VM *vm, Collector *c, void (*helps)(VM *, int));
+/* The others asked for, each to call helps with its number, by the first, once
+   it has done so much: those who wait for the stop's end, from --gc-share on;
+   and from WAKES_FROM times as much on those who sleep, too, for whom the
+   first stays alone until then where no other could come */
+#define WAKES_FROM 8
+void collectors_invite(VM *vm, Collector *c, void (*helps)(VM *, int), size_t done);
 int collector_joins(Collector *c);   /* one that was let in takes part from here on: 0, nothing is left */
 void collector_gives(Collector *c);
 void walks_begin(Collector *c, const VM *vm);
@@ -196,8 +201,8 @@ static inline void queued(VM *vm, Collector *c, Obj *o) {
 }
 /* between two objects, or two parts of a long one, and so many bytes done: whether anybody is wanted, or wants anything */
 static inline void looks(VM *vm, Collector *c, size_t done, void (*helps)(VM *, int)) {
-    if (c->alone) { if (done >= c->invite_at) collectors_invite(vm, c, helps); }
-    else if (together_wants(&c->all->between, &c->gift)) collector_gives(c);
+    if (done >= c->invite_at) collectors_invite(vm, c, helps, done);
+    if (!c->alone && together_wants(&c->all->between, &c->gift)) collector_gives(c);
 }
 
 /* ---- an object copied ---- */

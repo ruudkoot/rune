@@ -292,6 +292,7 @@ enum {
     IO_DUE = 2,          /* io_due has something */
     IO_WOKEN = 4,        /* io_wake was called since io_wait last said so */
     IO_ELAPSED = 8,      /* `until` has come */
+    IO_ASKED = 32,       /* io_ask was called since io_wait last said so */
     IO_SIGNAL = 16       /* a signal ended the wait: look at what its handler left. Not in place without threads,
                             where only an io_wake of the handler's ends it */
 };
@@ -319,6 +320,11 @@ IoOp *io_take(Io *io);
    owner's io_wait returns, the one it is in or the next. from: the context
    the calling thread owns, or NULL, which it is for a signal's handler */
 void io_wake(Io *io, Io *from);
+/* the same for something of its owner's that is no matter of what it waits for:
+   it sleeps again after it. A word of its own, so that nothing that is sent
+   meanwhile is taken for this; io_unasked, the owner's, takes it back */
+void io_ask(Io *io, Io *from);
+void io_unasked(Io *io);
 
 /* ---- timers of the caller's, in the heap of the deadlines */
 /* sets it, or moves it: 0, or -1 for want of memory */
