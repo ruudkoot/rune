@@ -144,7 +144,7 @@ int main(void) {
 }
 
 #elif SCENARIO == 5    /* the slot, filled twice, its owner and a thief of slot and deque */
-static void *thief(void *none) { (void)none; got(rob(&s, 1, own(&s, 0), 1)); return NULL; }
+static void *thief(void *none) { (void)none; got(rob(&s, 1, own(&s, 0))); return NULL; }
 int main(void) {
     pthread_t a;
     begins(2);
@@ -205,8 +205,8 @@ int main(void) {
 static void *wakes_it(void *none) { (void)none; STORE(&items[1].value, 42, RELAXED); sched_ready(&s, 1, &items[0].task); return NULL; }
 static void *thief(void *none) {
     (void)none;
-    SchedTask *t = rob(&s, 2, own(&s, 0), 1);
-    if (!t) t = rob(&s, 2, own(&s, 1), 1);
+    SchedTask *t = rob(&s, 2, own(&s, 0));
+    if (!t) t = rob(&s, 2, own(&s, 1));
     if (t) { got(t); assert(LOAD(&items[1].value, RELAXED) == 42); }   /* what its last worker kept of it, and what it was woken with */
     return NULL;
 }

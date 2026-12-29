@@ -28,8 +28,8 @@ scheduler	10	2	rc11	119	a worker that hears has a full queue, while another take
 scheduler	10	2	imm	119	-
 scheduler	11	4	rc11	184	a worker is back from its sleep, or finds a task instead, while a thread that watches it is to rest
 scheduler	11	4	imm	184	-
-scheduler	12	4	rc11	258	a watch is over while a task is put in a slot and another worker goes to sleep
-scheduler	12	4	imm	258	-
+scheduler	12	4	rc11	966	a watch is over while a task is put in a slot and another worker goes to sleep
+scheduler	12	4	imm	966	-
 parking	1	-	rc11	10	two give a value for one wait, at which the fiber parks
 parking	1	-	imm	10	-
 parking	1	-	tso	10	-
