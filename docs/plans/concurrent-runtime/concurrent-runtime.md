@@ -116,26 +116,26 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M14, M16, M21 and M23 have landed, with
-the first part of M15, and gate G1 is passed. Written 28 November 2026 and decided on 25 December: the owner took
-every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and
-D58's rows over their limit were accepted on 27 December. The same day the owner settled what `par` does when a half
-raises (D59), had the two faults of master's native code that M23 mends land with this roadmap and not before it
-(*Appendix: defects*), and raised the budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*),
-which a roadmap after this one is to balance again. The owner answered G1's questions as well: the build with fibers
-is the default build (D2), and fibers that wait for each other's suspensions in a ring have `Loop` raised as soon as
-the ring closes (D41, M10). So G1 asked nothing more, and was passed on 27 December when M23 landed with its figures
-within the standing gate. On 28 December the owner left the spare worker of D14 out of M15. What landed, and where it
-differs from what is planned here, stands at the end of a milestone's section, under **Done**.
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M16, M21 and M23 have landed, but for
+M14's calls on files and paths (M14d), and gate G1 is passed. Written 28 November 2026 and decided on 25 December: the
+owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day
+(M13), and D58's rows over their limit were accepted on 27 December. The same day the owner settled what `par` does
+when a half raises (D59), had the two faults of master's native code that M23 mends land with this roadmap and not
+before it (*Appendix: defects*), and raised the budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`,
+*Levels*), which a roadmap after this one is to balance again. The owner answered G1's questions as well: the build
+with fibers is the default build (D2), and fibers that wait for each other's suspensions in a ring have `Loop` raised
+as soon as the ring closes (D41, M10). So G1 asked nothing more, and was passed on 27 December when M23 landed with
+its figures within the standing gate. On 28 December the owner left the spare worker of D14 out of M15. What landed,
+and where it differs from what is planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
-| T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
+| T, tests and measurement | M1 to M3 | | done 2026-12-25; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | done 2026-12-27; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27; prototypes in C outside Rune (E4) |
-| P, workers | M16, M15, M17 | G2 | M16 done 2026-12-28, but for its figures on an idle machine, and M15's first part, the queues; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27, but for M14's calls on files and paths; prototypes in C outside Rune (E4) |
+| P, workers | M16, M15, M17 | G2 | M16 done 2026-12-28, M15 2026-12-29; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
 | L, libraries and examples | M21, M22 | | M21 done 2026-12-27, M22's programs 2026-12-28; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
@@ -15024,8 +15024,12 @@ sections below are in the order of their numbers.
 * **Touches:** `examples/benchmarks/manifest.tsv` and new programs beside it, `tests/perf/`, new files in
   `tests/runner/`, `tools/measure/`, `Makefile`, `docs/testing.md`, `docs/performance.md`.
 
-**Done** (2026-12-25, `d636ec4aab` to `b465e1e02d`), but for the ceiling's figures on an idle machine, which are still to
-be taken.
+**Done** (2026-12-25, `d636ec4aab` to `b465e1e02d`).
+- *The ceiling* of the machine, tier 2, two rounds, the total over one copy's by user cycles and by seconds, at 2, 4,
+  8 and 16 copies `[timed, QUIET]` (2026-12-29): `zebra-500` 1.89, 3.35, 5.12 and 7.83 by cycles and 1.92, 3.33, 4.81
+  and 5.43 by seconds; `logic-10` 1.83, 3.30, 5.32 and 8.40, and 1.83, 3.29, 4.95 and 5.37; `binary-trees-18` 2.02,
+  3.56, 5.50 and 8.94, and 1.96, 3.47, 5.39 and 6.86. So eight copies that share nothing, each on a core of its own,
+  deliver five times one.
 - *Where it is:* `bin/rune-measure standing-gate`, `operations`, `ceiling` and `suspensions`; `docs/performance.md`.
 - *The gate* compares two built trees, or a tree with a record, over 105 programs of which 25 are the quick set, on the
   interpreter, both tiers and native code. It judges the median of five runs, not the least, and names each program more
@@ -16032,8 +16036,10 @@ and the suite's fiber programs are the second, below.
   with one entry and 616 with 1,024, against the prototype's 337. A sleep of 1,000 fibers is 923 a turn on the ring
   and 913 on epoll, a yield beside it 128 `[counted]`.
 - *The pool:* a cached read of 4 KiB by a helper takes 4.2 to 6.0 system calls, as E4 had it, and one in line
-  `[counted]`. *The copy* a waiting write makes is 14% of the operation at 64 KiB `[timed, load 47]`: an indication,
-  the machine was never still.
+  `[counted]`.
+- *The copy* that a waiting write makes, on a still machine, as a share of the same write without it: 17% at 64 KiB,
+  13% at 256 KiB and 13% at 1 MiB on the ring, 15, 27 and 59% on epoll `[timed, QUIET]`. A write of 64 KiB takes 34.4
+  microseconds with it on the ring and 29.4 without.
 - *The gate* of this milestone alone: strict medians 0.998, 1.000, 1.000 and 1.000 (interpreter, tier 1, tier 2,
   native). An executable's start is 29,294 instructions dearer, since the archive holds the operations now (M23).
 - *The gate* of the merged tree (this and M10), cumulative: medians of the strict programs 1.003, 1.000, 1.000 and
@@ -16306,6 +16312,34 @@ processes wait as their fiber alone.
 - *The suites,* run over the part's last three commits `[run]`: AddressSanitizer 2,971 passed, collections at nearly every allocation 4,497, the
   heap's checker 6,759, Windows 3,736, 32-bit and big-endian 6,037, ThreadSanitizer 1,382, the JIT's and native code's
   5,452, none failed; and the outside corpora.
+
+**The third part is done** (2026-12-28, `fe4dbab575` to `fc5d8baa23`): receives that hold no buffer, and a REPL
+session that several fibers may use.
+- *A receive of a vector* holds its operation's record while it waits, and makes its string of what came
+  (`net_recv_vec`, `net_recvfrom_vec`). With 10,000 fibers that wait in `recvVec (s, 65536)`, a fiber held 65,584 live
+  bytes of the heap and holds 40, on io_uring and epoll; resident memory went from 709 to 26.7 MB `[counted]`. A
+  receive into an array keeps the array, which is the program's.
+- *There is no free list of lent buffers,* which this milestone planned: where the system has no buffer of its own it
+  is asked only whether bytes are there, and the primitive then reads them. On Windows a receive of a pipe or a
+  console still lends one, since the system writes into it.
+- *A message of the echo server* costs, in user instructions with 1,000 connections, 11,156 and then 5,521
+  interpreted, 8,782 and 3,058 at tier 2, 8,017 and 2,654 in native code on io_uring; 11,746 and 5,469, 9,427 and
+  2,985, 8,656 and 2,571 on epoll `[counted]`. C's allocator was called about once a message (on epoll twice) and is
+  called once in a thousand.
+- *Who is told that a socket is ready* asks, before it reads, whether that was closed since: a datagram of another
+  socket that had been given the number could be taken else, a fault of this milestone's second part.
+- *The REPL:* one fiber at a time has the session, while it parses, compiles and binds; it is free while the program's
+  own code runs. Two `use`s at once had damaged each other's compile. What was compiled before a `:reset` or
+  `:reload!` binds nothing after it.
+- *The gate,* cumulative: medians of the strict programs 0.993, 0.9990, 0.9986 and 0.9998 (interpreter, tier 1, tier
+  2, native), the compiler 0.996, 0.996, 0.995 and 0.990, a program's start 0.951, 0.951, 0.951 and 1.001; `logic-10`
+  at tier 2 1.010 `[counted]`.
+- *The suites,* on `fc5d8baa23` `[run]`: the level milestone 14,476 passed, AddressSanitizer 2,994, collections at
+  nearly every allocation 4,515, the heap's checker 7,241, Windows 3,817, 32-bit and big-endian 6,070, the JIT's
+  2,846. Three failed, all by M16's commits and mended there.
+- *Left:* a child that is forked while another fiber compiles in the REPL has that compile half done.
+
+**What is left of the milestone:**
 - *Left:* a call on a file or a path -- an open, a read of a regular file, `OS.FileSys`'s calls -- is made in place
   and holds its worker as long as the system takes, where D14 and D30 have the ring or a helper make it. The
   operations are there (M11 to M13) and nothing calls them. For a regular file that is short; an open of a named pipe
@@ -16419,6 +16453,99 @@ processes wait as their fiber alone.
 - *A notify written as a read-modify-write* makes that tree of tasks 5.7 times slower at eight workers and 6.5 at
   sixteen; the prototype's own 1.9 and 2.2.
 
+**The second part is done** (2026-12-29, `8e4cf565c0` to `b3dea4dade`): the VM's fibers run by that module, on as many
+workers as `--workers` names. The default stays one until gate G2.
+- *How many:* `--workers=N` or `--workers=processors`, which is what the process may use: its affinity, a quota of the
+  control group rounded up, a Windows job. `--bind=KIND` ties each worker to one group of the machine's, of the kind
+  that is named: a hardware thread, a core, the processors of one cache, a node. It is off unless it is asked for, and
+  refused where the system cannot do it, where the machine is not divided by that kind, and with one worker.
+- *An unpark's value* goes to the fiber through `runtime/parking.h` alone, which GenMC judged before the VM used it;
+  it has fourteen scenarios now, under the C11 and the IMM models. That an interrupt could end two waits it had not
+  found: a test did, which hung in one run of a hundred at two workers `[run]`, and the scenario that shows it was
+  written then.
+- *The scheduler's lock is given back* around what may take long: calls on files, directories and processes, a socket
+  that is made, a sleep outside a fiber, a call into C. Large integers are computed aside. A foreign call that is not
+  declared `blocking` keeps other foreign calls out, as before, and nothing else.
+- *The watchdog:* the signal is SIGURG, sent only where the stuck worker's ring says that it has something. The other
+  workers take that worker's completions and the fibers in its queue. So a foreign call that is not declared
+  `blocking` may come back early with EINTR on several workers (docs/ffi/contracts.md). A core whose worker waits in C
+  stays idle, as decided on 2026-12-28.
+- *`Fiber.bound`* ties a fiber to the main thread or to a thread of its own. A `blocking` call of such a fiber is made
+  on its thread.
+- *A turn that comes to its end under a mask* ends as the mask goes, and not a quantum later.
+- *Windows* lets one thread at a time ask a pipe's end that is not overlapped, whatever is asked, and by the file and
+  not by the descriptor. Two workers could wait there for ever. A program that reads and writes one such end looks
+  every 10 ms.
+- *A lock wanted in a function that C has called back,* which may not wait, is looked for up to 200 ms on several
+  workers before `Fail` is raised, since another worker may hold it for a few instructions. On one worker it raises at
+  once.
+- *A lock whose fiber the collector drops* stays held, said in docs/runtime.md.
+- *The gate,* cumulative, on `5cf7ec6477`: medians of the strict programs 0.993, 0.9997, 1.0003 and 0.9998
+  (interpreter, tier 1, tier 2, native), the compiler 0.996, 0.996, 0.996 and 0.991, a program's start 0.967, 0.967,
+  0.967 and 1.010; `logic-10` at tier 2 1.010 `[counted]`.
+- *Where one fiber at a time can run,* interpreted, medians of five at 1, 2, 4 and 8 workers `[timed, QUIET]`: a fiber
+  that gives way 27, 48, 47 and 51 nanoseconds; one that is spawned and joined 237, 952, 1,368 and 1,357; two that
+  wake each other 604, 1,980, 2,601 and 2,680; one token in a ring, 200,000 hops, 562, 1,440, 1,424 and 1,432
+  milliseconds. So two to six times slower than on one worker, where one locked queue, the prototype's and M16's
+  scaffold, was 25 to 80 times slower on eight (E9).
+- *Sixteen tokens in one ring* are not serialised: 320,000 hops take 3,104 milliseconds on one worker, 885 on 4, 519
+  on 8 and 494 on 16 `[timed, QUIET]`.
+- *Two programs stay below the ceiling at eight workers,* and it is their own limit. Fork-join that allocates nothing
+  works out its last step on one worker: with no cost of a scheduler at all that gives 1.75, 2.61 and 3.1 to 3.6 at 2,
+  4 and 8 workers `[inferred]`, where 1.77, 2.57 and 3.35 were measured. Messages go round in bunches, since a fiber
+  empties its whole box: 3 to 4 of the 32 fibers have one at a time `[counted, load 26 to 37]`, and the other workers
+  sleep and are woken, 10,200 times. With 512 boxes and 64 tokens the work spreads over 6.9 of eight workers; no time
+  was taken of that.
+- *A wake for nothing:* one token in a ring at sixteen workers, 200,000 hops, wakes a worker 62,700 times, 59,300 of
+  them for nothing `[counted]`; the prototype 34,049 and 32,542 without its slot, and none with it. The prototype's
+  slot cannot be stolen from, and so its fill wakes nobody. Ours can be, which is what keeps sixteen tokens from being
+  serialised, and this is its price.
+- *The bursty load* at sixteen workers: 16,985 looks at another's queue, 1,058 sleeps, 887 wakes of which 253 for
+  nothing `[counted]`; the prototype 18,309 looks without its bitmap and 4,417 with it. They are not like for like:
+  its bursts come from another thread, and ours from a fiber, so that they lie at one worker and are stolen.
+- *The suites* `[run]`: the closing run, 9,937 tests, with 5 that failed. One was a mutant that its test met too
+  rarely, one a test of images that M9 had left behind, two a Unix program in Windows' list, one a race of the test's
+  own; all five are mended and pass on the tip, whose 525 tests of what was touched since pass. AddressSanitizer
+  3,014, collections at nearly every allocation 4,537, the heap's checker 7,257, the JIT's 2,849 and ThreadSanitizer
+  1,500 passed on a tree that has all of this part's C (M17's), and Windows 3,982 with three failures, all known and
+  mended. The full check on `03efb9818a`: 14,487 passed, 16 skipped, none failed. On 32-bit and big-endian machines,
+  and with sixteen workers, the suites are still running as this is written.
+- *Left:* an idle worker runs no expired timer of a busy one, and on aarch64 there is one worker, both as planned
+  (M19, M20).
+
+*Faults of milestones that had landed, found by M15, M17 and their tests, and mended with this part:*
+- M10: a program that had fibers before it linked its first unit with suspensions gave `Loop` to a fiber that had only
+  to wait, where nothing made the View again (the JIT does at each link): interpreted, under the debugger, on the
+  stack VM. e560cca101, tests/fibers/linked.
+- M16: with `--caf-tables=on`, a full collection took of a fiber that another worker was running only the globals
+  behind its pc, and one that stopped just before a call lost some. ff3d86da9f, tests/fibers/globals.sml, mutant
+  caf-running.
+- M16: `Runtime.restore` read its path again after it had waited for the world, where another worker may have moved
+  it: SysErr in 1 of 6 runs under the collector's stress. 3f0fedf36a, tests/fibers/paths.sml, mutant path-read-again.
+- M16: the child of a fork could wait for ever for a worker that it does not have: one that comes back from C says
+  that it is inside before it looks whether a stop stands, and a fork made in that moment copied what it had said.
+  With the knob 3 of 12 runs hung at 2 and at 4 workers and 8 of 12 at 8; with the mend 0 of 40 at 8 `[run]`.
+  983cdffec1, tests/fibers/comers.sml, mutant fork-outside, the first of the tier knob whose run is a program.
+- M9 and M10 (bbfd95b396; not on master): in the child of a fork of a program that had spawned a fiber,
+  `Posix.Process.alarm` did not interrupt the child's one fiber while that computed, with one worker as with several:
+  the alarm is a time of the worker's context then, and the monitor, which asks for a look at it, was there again only
+  from the child's first spawn. Two of five children were still at it after a minute `[run]`. The alarm begins it now.
+  With `--quantum=0` or `--slice=0` a fiber that computes hears of its alarm where it next waits or gives way, as
+  docs/runtime.md says. 6994c43510 (7617f795d5 in cr-m17a), tests/fibers/childalarm.sml, mutant child-alarm.
+- M16: the fiber that another worker was running as the program ended was no root any more, so that a collection while
+  the files are written left it with stale addresses. `--gc-verify` said so and ended the end in the middle of a
+  write; without it nothing was seen to go wrong `[run]`. fcf9051ba7, tests/fibers/leftover.sml, mutant left-root.
+- M15 (never pushed): a poll's slow path moved to a file of its own lost its `cold` for the loops, 2 to 3.5% of the
+  interpreter's instructions `[counted]`. 0da9447fa5.
+- Tests of the level campaign alone that nobody had run since: intinf/faults planted image format 19 as one to be
+  refused, which is valid since M9 (5cc8751c43); fibers/longer, which wants datagrams of a Unix socket, stood in
+  Windows' list for several workers (ccf599571d). fibers/receives had one array for the receives of two fibers, and
+  wrote to a pipe that the other fiber was closing end by end: on 8 workers "gos own" in 6 of 1,118 runs and SIGPIPE
+  in 2, none in 1,982 since `[run]` (5cf7ec6477, b3dea4dade). windows/text's helper did not link since topology.c
+  calls topo_read, of sysfs.c (82ef9423ae, M15, never pushed): found by M17b's run, 03efb9818a. And fibers/sockets
+  closed its listener while the last accept could still wait: seen once, the cause inferred from the trace
+  (e717379ebb's text).
+
 ### M16. The stop, and today's collector behind it (P; L, about 1,500 lines [estimate], the prototype is +476 -70 in 18 files over a whole VM per worker; first of track P, after G1)
 
 * **What:**
@@ -16528,9 +16655,8 @@ processes wait as their fiber alone.
   `runtime/register/interp.c`, `runtime/register/jit/masm.c`, `runtime/sys/sys.h` and its three layers; new tests
   under `tests/runtime/`; `docs/runtime.md`, `docs/native.md`, `AGENTS.md`.
 
-**Done** (2026-12-28, `cf5a9de980` to `9e431e654d`), but for the scaling's figures on an idle machine, which are still
-to be taken. `runevm --workers=N` runs a program's fibers on N workers over one heap, interpreted, on x86-64 Linux and
-Windows. One worker stays the default until M17.
+**Done** (2026-12-28, `cf5a9de980` to `9e431e654d`). `runevm --workers=N` runs a program's fibers on N workers over
+one heap, interpreted, on x86-64 Linux and Windows. One worker stays the default until M17.
 - *One worker pays nothing.* The loops that only a program of one worker runs read and write as before; the loop of
   several is an instance of its own, with the shared accesses.
 - *How a worker hears of a stop:* by its own poll word, which who stops the world sets for each. A second read of the
@@ -16550,14 +16676,21 @@ Windows. One worker stays the default until M17.
   it longer by moving it, wrong in 2 to 4 runs of 100 `[run]`.
 - *The trace* is `runevm --events FILE`, written as the run ends, not on demand. `--stats` has each worker's stops,
   and agrees with the trace to the nanosecond. With it off every count is the same.
+- *The scaling,* interpreted, as a ratio to the ceiling of the same program at 2, 4 and 8 workers `[timed, QUIET]`:
+  fork-join that allocates 1.21, 1.26 and 1.14; fork-join that does not 0.87, 0.74 and 0.64; with live data 0.64, 0.71
+  and 0.70, and stopped for 12, 15 and 12% of its time; messages 0.51, 0.58 and 0.10. The last was slower on eight
+  workers than on one, 2.38 s and 2.00: the one locked queue. No output was wrong in 96 runs. With M15's queues and
+  M17's collection the same programs are at 1.05, 1.06 and 1.04; 0.92, 0.79 and 0.64; 1.02, 1.00 and 1.02; and 1.07,
+  0.98 and 0.57.
 - *Refused on several workers, each by name:* the JIT, native code, suspensions, `--gc low-pause`, `--slice` and an
   image made in the middle of a run. `--gc low-pause` waits for M18: a slice inside the stop would mean 8 to 128 times
   as many stops, and M18 would take it out again.
 - *A foreign call runs under the scheduler's lock,* one at a time. A library that is to be called by several fibers at
   once declares its calls `blocking`.
-- *Left open until M15's second part:* on several workers, a wait for a `Condition` inside a function that C calls
-  back can lose its mutex; a `Lock` taken there raises at once where another worker's fiber has it; and on Windows a
-  pipe's end that is not overlapped, as a child's standard streams are, can hang. One worker has none of the three.
+- *Left open until M15's second part, which mended all three:* on several workers, a wait for a `Condition` inside a
+  function that C calls back can lose its mutex; a `Lock` taken there raises at once where another worker's fiber has
+  it; and on Windows a pipe's end that is not overlapped, as a child's standard streams are, can hang. One worker has
+  none of the three.
 - *Left:* in such a function a send of more than the socket takes, or a receive with `WAITALL`, holds up a stop.
   `Runtime.stats` reads its numbers one after another, so that they need not add up. The one lock is unfair: a yield
   waited 43 ms for a fiber that read files.
@@ -19895,6 +20028,24 @@ variables had names that a session may give to a constructor: after `datatype t 
 constructor, and every value of `t` was answered by "constructor d expects an argument" in place of itself `[run]`.
 **Mended** in a commit of its own (d0d6575f62): the text's names are such that no program can write them; test
 `tests/repl/names.in`.
+
+**`long-datagram`: a Unix datagram of more than 65,536 bytes is cut there** (found 2026-12-28 by M14c). Where it came
+while `Socket.recvVecFrom (s, 200000)` waited, 65,536 of 100,000 bytes were given `[run]`. **Mended** (361be8c53f):
+the room is what the program asked for; test `tests/fibers/longer.sml`.
+
+**`repl-positions`: a trace in the REPL names the wrong line** (found 2026-12-28 by M14c). Every entry was the source
+`stdIn`, and a place in an older entry, or in an earlier part of a file that was used again, was looked up in the text
+of the newest: the raise of an inlined function stood at `stdIn:2:17` for line 1 `[run]`. So it has been since the
+REPL is there. **Mended** (fc5d8baa23): each text has a name of its own in its spans; test `tests/repl/positions`.
+
+**`repl-reset-declared`: a declaration that runs `:reset` or `:reload!` breaks the session** (found 2026-12-28 by
+M14c). Its names were bound after the session had gone back, and a later entry ended with "lint after prelower"
+`[run]`. **Mended** (fe4dbab575); test `tests/repl/together/reload`, mutant `repl-restarts`.
+
+**`check-switches`: a check of the REPL's engine turns errors loud that whoever called it had silenced** (found
+2026-12-28 by M14c, read in the source). As it ended, `check` put the two switches that keep errors silent and
+collected to false, whatever they had been, and forgot what was collected so far; where it ran inside another use of
+them, at a debugger's stop, that went on without. **Mended** (fe4dbab575): they are put back as they were.
 
 ## Appendix: prototypes
 
