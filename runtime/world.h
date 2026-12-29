@@ -106,6 +106,7 @@ typedef struct Worker {
     volatile int rests;      /* its fiber waits in place for what any signal ends (fiber_rests): 2, and 3 once the user's interrupt has come
                                 for that fiber. Atomic */
     int in_context;          /* outside, and at work in its context or asleep there: atomic (world_quiet) */
+    Fiber *calls;            /* its fiber, which waits for foreign code that another is in; NULL: it does not. Atomic (world_calls) */
     struct IoOp **cut;       /* operations in its context that others want ended (world_cut_op) */
     size_t ncut, cut_cap;    /* (their number atomic, as the next, for the worker's look at whether there is anything: hear) */
     struct FiberTime *dead;  /* times in its context that nobody waits for any more */
@@ -236,6 +237,10 @@ void world_file_over(VM *vm);
 /* until some file is nobody's again: the lock, which the caller has, given back
    for as long. The world may have been stopped, and any object moved */
 void world_file_waits(VM *vm);
+/* What sys_fence_others does, by a stop where the system has it not: every
+   other worker has written what it wrote before it looks at what the caller
+   wrote. An object may move */
+void world_fence(VM *vm);
 /* the world is stopped, by the caller */
 int world_mine(const VM *vm);
 /* in C, and called back: the worker comes to the program again. 1: it was in
@@ -258,6 +263,8 @@ void world_give(VM *vm);
    owner of that */
 void world_foreign_take(VM *vm);
 void world_foreign_give(VM *vm);
+/* whether f waits for that, and does nothing else until it has it. Told by who has it, of a fiber that another worker runs, it stays so */
+int world_calls(VM *vm, const Fiber *f);
 void world_heap_take(VM *vm);
 void world_heap_give(VM *vm);
 /* and in a worker that finds the program ended: it keeps to its context until

@@ -115,7 +115,11 @@ suspension and `UPDATE` looks whether anyone waits for it, and while the
 low-pause collector's cycle marks (`THUNKS_MARKING`) `BLACKHOLE` shades the
 fields it lets go and `UPDATE` stores through the barrier (`vm_blackhole`,
 `vm_update`). Compiled code does the first two out of line (`SLOW_OWNED`)
-and the rest in C (`SLOW_THUNK`). Its `ENTER` compares the first four bytes
+and the rest in C (`SLOW_THUNK`). In the loop of several workers `ENTER` claims
+the suspension once all is done that may have it begin again (`CLAIM`,
+`many_loop.c`), and `vm_enter_slow` may also say that it is to begin again
+(`ENTER_AGAIN`), and both instructions of its code make the VM exact, since they
+may wait for a lock (docs/runtime.md, *What the workers share*). Compiled `ENTER` compares the first four bytes
 of the header with an unevaluated suspension's, once
 (`ms_unless_unentered`); a selector no fiber holds goes on out of line, and
 for everything else the code leaves for the interpreter at the start of the

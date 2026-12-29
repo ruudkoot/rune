@@ -1083,7 +1083,8 @@ fiber that nobody has waited for (`Fiber.awaited`), through which no ring can
 close.
 Lazy ML's suspensions are not claimed; a fiber of such a program that
 gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
-only a force that meets the mark asks whose it is, of every stack.
+only a force that meets the mark asks whose it is, of every stack. Several
+workers do this as [What the workers share](#what-the-workers-share) says.
 
 **The collector** (D13, D40). No table keeps a fiber alive. The roots of a
 full collection and of a cycle are the running fiber, those that are ready,
@@ -1371,9 +1372,8 @@ different in every run.
 **What runs so.** The interpreter alone, yet: with several workers the JIT is
 off. Refused at the start, by a line that names it and status 2, are `--jit`
 with another mode than `off`, native code, `--slice`, `--trace`, `--copies`,
-`--nursery 0`, the low-pause collector, `--resume`, and a program with
-suspensions; and the VMs that have no fibers. A unit with suspensions is not
-loaded into such a program (`Runtime.load`). It is x86-64's.
+`--nursery 0`, the low-pause collector and `--resume`; and the VMs that have
+no fibers. It is x86-64's.
 
 ### The stop
 
@@ -1515,6 +1515,39 @@ go, or does not come back:
   it, and it takes that as it comes back (`waited`, `runtime/fiber.c`), when it takes
   back its time too. A yield is the same without a wait. GenMC runs every order
   of these steps ([testing.md](testing.md)).
+* **Suspensions** (`runtime/fiber.c`, *Suspensions among several workers*;
+  `runtime/value.h`). The state of one is the low byte of its header's second half, and what is
+  beside it the high one. Who enters a suspension claims it, by one compare-and-swap
+  that puts `THUNK_HELD` beside its state, after everything that may have the
+  `ENTER` begin again; who fails begins it again. The index of its function, in
+  the first field, is read before that, and is one only if the claim is had: until
+  then it may have become a name or the value. Its `BLACKHOLE` writes the
+  evaluator's name into the first field, and then the state, held no more. A
+  fiber that finds it so takes the scheduler's lock, puts `THUNK_WAITED` beside the
+  state, has every other thread of the process do a fence (`world_fence`: `membarrier` on
+  Linux, `FlushProcessWriteBuffers` on Windows, else a stop), and looks at the state again before it waits. `UPDATE`,
+  and a raise that leaves the code, write another state (`THUNK_UPDATED`) and
+  then look at the high byte: one of the two sees what the other wrote. So an
+  evaluation that nobody waits for costs one locked instruction, its claim's, and takes no lock; and
+  who waits, seldom, pays a system call. `UPDATE` then writes the value, and
+  only then the kind that says it is there. The chain of those that wait, the
+  search for a ring and an interrupt that ends such a wait are the lock's.
+  A fiber that is in a callback of foreign code cannot give its worker away:
+  it begins its `ENTER` again until the value is there, and that worker's processor is
+  busy for as long. On one worker, where nobody else could evaluate it, that is a loop;
+  and on several it is one where the evaluator comes to call C, since it waits for the
+  call that the callback is in (`world_calls`); where every other worker sleeps and nothing
+  is to come from outside, so that only this fiber could give the evaluator what it waits for
+  (`left_to_itself`); and where an interrupt is held back until the callback has returned.
+  An evaluator that runs on for ever, for a ref that this fiber is to write, is waited
+  for until then: Ctrl-C ends it.
+  Lazy ML's suspensions, which have no `BLACKHOLE`, stay held from the claim to the
+  `UPDATE`, which takes the lock; whose one is, is asked of the stacks in a
+  stop, and in a callback it is run again. A program with such suspensions may have others
+  that say `BLACKHOLE`, under the lock too: one that is about to (`Fiber.goes_under`) is
+  not run again, but asked for again. A model has every order of these
+  steps (`tests/concurrency/models/Claim.tla`), and each rule a mutant
+  (`concurrency/mutants/claim-swap` and those beside it).
 * **Foreign code** is called by one worker at a time, under a lock of its own
   (`world_foreign_take`), whose thread is the owner of the foreign context for as long
   ([ffi/callbacks.md](ffi/callbacks.md)): a library that was written for one thread

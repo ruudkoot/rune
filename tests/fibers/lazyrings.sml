@@ -22,6 +22,7 @@ struct
   (* Haskell's *)
   fun once f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)
 end
+val add = _prim "atomic_add" : int ref * int -> int   (* (the fibers of several workers count at once) *)
 fun say s = print (s ^ "\n")
 fun until f = if f () then () else (Fiber.yield (); until f)
 fun showl l = String.concatWith "," (List.map Int.toString l)
@@ -42,7 +43,7 @@ fun ring (n, alone) =
     val () = Array.modifyi (fn (i, _) => SOME (L.delay (body i))) cells
     val lengths = Array.array (n, 0)
     val over = ref 0
-    fun force i = (Array.update (lengths, i, length (L.force (cell i))); over := !over + 1)
+    fun force i = (Array.update (lengths, i, length (L.force (cell i))); ignore (add (over, 1)))
   in
     if alone then ignore (List.tabulate (n, force)) else (ignore (List.tabulate (n - 1, fn i => Fiber.spawn (fn () => force (i + 1)))); force 0; until (fn () => !over = n));
     "the bodies ran " ^ Int.toString (total ()) ^ " times and gave lists of " ^ showl (sorted (Array.foldr op :: [] lengths))
@@ -61,7 +62,7 @@ val () =
     val b : int L.susp option ref = ref NONE
     val begun = ref 0
     val ran = ref 0
-    fun all () = (begun := !begun + 1; until (fn () => !begun >= 2))
+    fun all () = (ignore (add (begun, 1)); until (fn () => !begun >= 2))
     val () = a := SOME (L.once (fn () => (all (); L.force (valOf (!b)) + 1)))
     val () = b := SOME (L.delay (fn () => (ran := !ran + 1; if !ran > 1 then 7 else (all (); L.force (valOf (!a)) + 10))))
     val ra = ref "" and rb = ref ""

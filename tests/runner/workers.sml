@@ -6,7 +6,7 @@
    The benchmark suite's programs with fibers are such, on every argument line
    (examples/benchmarks/README.md); so are the suites of lib/concurrent and the
    programs of examples/concurrent; and of
-   tests/fibers those in `programs`. The others there wait for a later milestone, or say in which order the
+   tests/fibers those in `programs` and `lazily`. The others there say in which order the
    fibers of one worker run: `listed` holds the lists to the folder, so that a
    new program is put into one of them. *)
 structure Workers =
@@ -23,33 +23,35 @@ struct
      fibers that are both ready prints first (basic, rounding, behind_end),
      reads first what comes to both (ready, polls, streams) or has a stream's
      lock first (locks); channels made of plain refs, as the fibers of one
-     worker may have them (channel); and callbacks between which no other fiber
-     runs (callbacks) *)
-  val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks"]
+     worker may have them (channel); callbacks between which no other fiber
+     runs (callbacks); an interrupt for a fiber that has given way and does
+     not go on before it comes (cuts); and how often fibers waited for a suspension, or which
+     of them evaluated it (lazy, thunks, both) *)
+  val ofOneWorker = ["basic", "rounding", "behind_end", "ready", "polls", "streams", "locks", "channel", "callbacks", "cuts", "lazy", "thunks", "both"]
   (* and those of `programs` that Windows does not run, on one worker either:
      about POSIX's processes, signals, FIFOs and files that are cut; and looks,
      in which a listener's queue is full, so that a connection waits: Windows
      keeps no such promise, it takes one more in now and then *)
-  val notOnWindows = ["alone", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "pins", "looks"]
-  (* A program with suspensions has one worker until the concurrent-runtime
-     roadmap's M17 *)
-  val lazily = ["abandoned", "both", "cafs", "cuts", "forks", "graph", "held", "images", "lazy", "lazyagain", "lazygraph", "lazyrings", "linked_lazy",
-                "rings", "selectors", "spins", "thunkdead", "thunkfirst", "thunkorder", "thunks"]
+  val notOnWindows = ["alone", "children", "closes", "cutfiles", "endcut", "endings", "exitcut", "fifo", "interrupts", "leavings", "pins", "looks", "forks", "lazystops"]
+  (* Programs with suspensions, which several workers force at once
+     (runtime/fiber.c, Suspensions among several workers) *)
+  val lazily = ["claimed", "abandoned", "cafs", "cutwaits", "forks", "graph", "held", "images", "lazyagain", "lazycalls", "lazychain", "lazygraph", "lazyrings", "lazystops", "rings", "selectors",
+                "spins", "thunkdead", "thunkfirst", "thunkorder"]
   (* a program that grows, by the units of another (grows, below), and one
      whose collections are counted (skewed); one whose heap has a limit
      (limited); one that ends as it cannot go on (stuck), and one that an
      exception ends (uncaught); a --slice of their own; and what the tests of one worker give options and arguments *)
-  val otherwise = ["grows", "skew", "room", "alone_waits"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked"]
+  val otherwise = ["grows", "skew", "room", "alone_waits"] @ ["caught", "full", "numbers"] @ ["backend", "damaged", "ends", "engines", "linked", "linked_lazy"]
 
   fun listed () =
     let
       val there = List.mapPartial (fn f => if String.isSuffix ".sml" f then SOME (OS.Path.base f) else NONE) (entries (fromRoot "tests/fibers"))
-      val lists = programs @ ofOneWorker @ lazily @ otherwise
+      val lists = programs @ lazily @ ofOneWorker @ otherwise
       fun times k = length (List.filter (fn x => x = k) lists)
     in
       List.app (fn k => if times k = 1 then () else fail (k, "in " ^ Int.toString (times k) ^ " of the lists of tests/runner/workers.sml, and not in one")) there;
       List.app (fn k => if List.exists (fn x => x = k) there then () else fail (k, "listed, and not in tests/fibers")) lists;
-      List.app (fn k => if List.exists (fn x => x = k) programs then () else fail (k, "not on Windows, and not of the programs that are right anywhere")) notOnWindows
+      List.app (fn k => if List.exists (fn x => x = k) (programs @ lazily) then () else fail (k, "not on Windows, and not of the programs that are right anywhere")) notOnWindows
     end
 
   (* the collections of a tier: a name, the options, how many runs *)
@@ -89,6 +91,10 @@ struct
     (* a lock has to be young still as it is given back *)
     | waysOf ("newlocks", "heap") = [("minor", ["--gc-stress", "23"], 2), ("fewer", ["--gc-stress", "47"], 1), ("checked", ["--gc-verify", "--gc-stress", "97"], 1),
                                      ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 1)]
+    (* a third of a million allocations *)
+    | waysOf ("claimed", "heap") = [("minor", ["--gc-verify", "--gc-stress", "47"], 2),
+                                    ("full", ["--gc-verify", "--gc-stress", "97", "--gc-stress-full", "--heap-size", "65536", "--nursery", "65536"], 2)]
+    | waysOf ("lazycalls", "heap") = waysOf ("claimed", "heap")
     (* the CAF tables, which a program with suspensions has, of this one too *)
     | waysOf ("globals", tier) = List.map (fn (w, opts, n) => (w, "--caf-tables" :: "on" :: opts, n)) (ways tier)
     | waysOf (_, tier) = ways tier
@@ -150,34 +156,41 @@ struct
     else if not (same (out, expected)) then fail (k, what ^ ": prints otherwise: " ^ difference (expected, out))
     else ()
 
+  (* (a program whose figures are of an order has what it prints in every one: Fibers.clocked) *)
   fun one (tier, n) k =
     let
       val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
       val () = scratch dir
-      val judge = judged (k, fromRoot ("tests/fibers/" ^ k ^ ".expected"))
+      val (expected, args) = Fibers.clocked k
     in
       case compiled (k, dir, ["--allow-prim", "tests/fibers/" ^ k ^ ".sml"]) of
-        SOME rbc => runs (tier, n, dir, rbc, "", waysOf (k, tier), judge)
+        SOME rbc => runsOf (tier, n, dir, rbc, args, "", waysOf (k, tier), judged (k, fromRoot ("tests/fibers/" ^ expected)))
       | NONE => ()
     end
 
   (* The units of cells.sml, the library's among them, loaded one after another
      and run while two fibers read the program's code, its constants and its
      globals, each of which a unit makes longer: what cells.sml prints, and
-     then what the two have seen *)
+     then what the two have seen; and those of claimed.sml, whose own is the
+     first with suspensions that the program has *)
   fun grows (tier, n) =
     let
       val k = "grows"
       val dir = run ^ "/workers/" ^ tier ^ "-" ^ Int.toString n ^ "-" ^ k
       val () = scratch dir
-      val expected = dir ^ "/expected"
-      val () = write (expected, read (fromRoot "tests/fibers/cells.expected") ^ "the others: 0 wrong\n")
+      fun by rbc what =
+        let
+          val expected = dir ^ "/" ^ what ^ ".expected" and units = dir ^ "/" ^ what ^ ".units"
+          val () = write (expected, read (fromRoot ("tests/fibers/" ^ what ^ ".expected")) ^ "the others: 0 wrong\n")
+        in
+          case compiled (what, dir, ["--allow-prim", "--units", "--no-cache", "--emit-units", units, "tests/fibers/" ^ what ^ ".sml"]) of
+            SOME _ => runsOf (tier, n, dir ^ "/" ^ what, rbc, List.map fromRoot (lines (read (units ^ "/units"))), "", waysOf (what, tier), judged (k ^ " by " ^ what, expected))
+          | NONE => ()
+        end
     in
-      case (compiled (k, dir, ["--allow-prim", "tests/fibers/grows.sml"]),
-            compiled ("cells", dir, ["--allow-prim", "--units", "--no-cache", "--emit-units", dir ^ "/units", "tests/fibers/cells.sml"])) of
-        (SOME rbc, SOME _) =>
-          runsOf (tier, n, dir, rbc, List.map fromRoot (lines (read (dir ^ "/units/units"))), "", ways tier, judged (k, expected))
-      | _ => ()
+      case compiled (k, dir, ["--allow-prim", "tests/fibers/grows.sml"]) of
+        SOME rbc => List.app (by rbc) ["cells", "claimed"]
+      | NONE => ()
     end
 
   (* a suite of lib/concurrent, PART-NAME: what it checks holds on several
@@ -495,7 +508,7 @@ struct
     let
       fun each what k = job (tier = "tsan") (k, ["workers-" ^ what, tier, Int.toString n, k], vmOf tier, n)
       val windows = tier = "windows"
-      val programs = if windows then List.filter (fn k => not (List.exists (fn x => x = k) notOnWindows)) programs else programs
+      val programs = List.filter (fn k => not windows orelse not (List.exists (fn x => x = k) notOnWindows)) (programs @ lazily)
       (* (it has the C library of Linux call it back) *)
       val suites = if windows then List.filter (fn k => k <> "sync-called") librarySuites else librarySuites
     in

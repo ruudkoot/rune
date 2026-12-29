@@ -26,6 +26,7 @@ struct
   val update = _prim "thunk_self_update" : 'a -> unit
   fun delay f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)
 end
+val add = _prim "atomic_add" : int ref * int -> int   (* (the fibers of several workers count at once) *)
 fun say s = print (s ^ "\n")
 fun until f = if f () then () else (Fiber.yield (); until f)
 fun forced s = Int.toString (D.force s) handle e => General.exnName e
@@ -41,7 +42,7 @@ fun fibers (n, f) =
   let
     val a = Array.array (n, "none")
     val over = ref 0
-    val _ = List.tabulate (n, fn i => Fiber.spawn (fn () => (Array.update (a, i, f i); over := !over + 1)))
+    val _ = List.tabulate (n, fn i => Fiber.spawn (fn () => (Array.update (a, i, f i); ignore (add (over, 1)))))
   in until (fn () => !over = n); a end
 
 (* the first fiber's own, which it evaluates as it spawns the program's first other *)
@@ -68,7 +69,7 @@ fun ring (n, after) =
     val cells : int D.susp option array = Array.array (n, NONE)
     val begun = ref 0
     fun next i = D.force (valOf (Array.sub (cells, (i + 1) mod n)))
-    val () = Array.modifyi (fn (i, _) => SOME (D.delay (fn () => (begun := !begun + 1; until (fn () => !begun = n); after (fn () => next i))))) cells
+    val () = Array.modifyi (fn (i, _) => SOME (D.delay (fn () => (ignore (add (begun, 1)); until (fn () => !begun = n); after (fn () => next i))))) cells
   in (fn i => valOf (Array.sub (cells, i)), begun) end
 fun plain n =
   let
@@ -96,8 +97,8 @@ fun chain (n, order) =
     val cells : int D.susp option array = Array.array (n, NONE)
     val begun = ref 0
     val turn = ref 0
-    fun body 0 () = (begun := !begun + 1; until (fn () => !begun = n); let val w' = Fiber.wait () in w := SOME w'; Fiber.park w' end)
-      | body i () = (begun := !begun + 1; until (fn () => !begun = n andalso !turn = order i); turn := !turn + 1;
+    fun body 0 () = (ignore (add (begun, 1)); until (fn () => !begun = n); let val w' = Fiber.wait () in w := SOME w'; Fiber.park w' end)
+      | body i () = (ignore (add (begun, 1)); until (fn () => !begun = n andalso !turn = order i); turn := !turn + 1;
                      D.force (valOf (Array.sub (cells, i - 1))) + 1)
     val () = Array.modifyi (fn (i, _) => SOME (D.delay (body i))) cells
     val _ = Fiber.spawn (fn () => (until (fn () => !turn = n - 1 andalso isSome (!w)); ignore (Fiber.unpark (valOf (!w), 1))))

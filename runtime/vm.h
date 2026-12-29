@@ -596,6 +596,7 @@ typedef struct Fiber {
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     uint8_t lined;           /* it is a line that it stands in (FiberLine) */
     uint8_t awaited;         /* another has waited for a suspension that it evaluates (runtime/fiber.c, circle) */
+    uint8_t goes_under;      /* it stands at a BLACKHOLE that waits for the scheduler's lock: read in a stop (enters_among) */
     uint16_t bound;          /* the thread that runs it and no other does (runtime/fiber.h, BOUND_MAIN); 0: any */
     /* while it is not 0, what is to be raised in it waits (pending, and
        the user's interrupt, VM.interrupt); an image keeps it. 0 or 1, which
@@ -998,6 +999,7 @@ typedef struct VM {
        it Fiber.at); NULL while no such call is under way */
     const void *landing;
     uint32_t landing_pc;
+    uint32_t enters;         /* the function that vm_enter_slow found for an ENTER without a claim (ENTER_RUNS, of several workers) */
 
     /* ---- runevm-stack's, which runs no fibers */
     Frame *frames;
@@ -1352,18 +1354,20 @@ static inline void gc_barrier_code(VM *vm, Obj *o) {
 /* A suspension goes under evaluation (BLACKHOLE): what it captured is let
    go as if each field were overwritten, which the snapshot of the
    low-pause collector's cycle may reach by those fields alone; and the
-   globals its code reads taken (gc_barrier_code). */
-static inline void gc_blackhole(VM *vm, Obj *o) {
+   globals its code reads taken (gc_barrier_code). Before the header is
+   written (obj_blackhole). */
+static inline void gc_blackholes(VM *vm, Obj *o) {
     if (vm->view.marking) {
         gc_barrier_code(vm, o);
-        for (uint32_t i = 1; i < obj_scanned_fields(o); i++) gc_shade_old(vm, o, obj_field(o, i));
+        uint32_t n = thunk_unevaluated(obj_contag(o)) ? obj_len(o) : 0;
+        for (uint32_t i = 1; i < n; i++) gc_shade_old(vm, o, obj_field(o, i));
     }
-    obj_blackhole(o);
 }
 /* BLACKHOLE, and UPDATE with v, of the suspension o, whose code the running
    frame runs: a header write, and the write of an indirection past the
    nursery's barrier; or, where a cycle marks or suspensions have owners
-   (View.thunks), what fiber.c does. */
+   (View.thunks), what fiber.c does, for which the VM is exact where there are
+   several workers: an object may move. */
 void vm_blackhole_slow(VM *vm, Obj *o);
 void vm_update_slow(VM *vm, Obj *o, Value v);
 static inline void vm_blackhole(VM *vm, Obj *o) {
@@ -1385,12 +1389,15 @@ static inline void vm_update(VM *vm, Obj *o, Value v) {
    by another since a FORCE found it a suspension. The VM exact, its pc past
    the ENTER. ENTER_RUNS, its code is to run (lazy ML's); 1, Loop raised;
    PRIM_SWITCHED, another fiber runs; ENTER_VALUE, the value is on the
-   stack for the RESULT. (runtime/fiber.c) */
-enum { ENTER_RUNS = 0, ENTER_VALUE = 4 };
+   stack for the RESULT. Of several workers also ENTER_AGAIN, the instruction
+   is to begin again; and with ENTER_RUNS no claim is to be made, and the
+   function is VM.enters. (runtime/fiber.c) */
+enum { ENTER_RUNS = 0, ENTER_VALUE = 4, ENTER_AGAIN = 5 };
 int vm_enter_slow(VM *vm, Value v);
-/* the frames above the one named id left by a raise: the suspensions whose
-   code they run nobody's (vm_raise, where THUNKS_OWNED) */
-void vm_thunks_left(VM *vm, size_t id);
+/* the frames above the one named id left by a raise of exn: the suspensions
+   whose code they run nobody's (vm_raise, where THUNKS_OWNED). Gives exn,
+   which may have moved */
+Value vm_thunks_left(VM *vm, size_t id, Value exn);
 
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */

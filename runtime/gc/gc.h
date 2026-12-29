@@ -278,13 +278,13 @@ static inline int gc_select(Obj *o, Value *to) {
     Value p = obj_fields(o)[1];
     if (!val_is_ptr(p)) return 0;
     Obj *t = val_ptr(p);
-    if (obj_kind(t) == K_IND) {
-        p = obj_fields(t)[0];
+    if (obj_kind_first(t) == K_IND) {   /* (FORCE asks this too, beside other workers: vm_selected) */
+        p = obj_field(t, 0);
         if (!val_is_ptr(p)) return 0;
         t = val_ptr(p);
     }
-    uint32_t i = (uint32_t)((o->contag & 255) - THUNK_SELECTOR);
-    if (obj_kind(t) != K_CON || t->contag != 0 || i >= obj_len(t)) return 0;
+    uint32_t i = (uint32_t)(thunk_state(obj_contag(o)) - THUNK_SELECTOR);
+    if (obj_kind_first(t) != K_CON || t->contag != 0 || i >= obj_len(t)) return 0;   /* (or a suspension, which another evaluates) */
     *to = obj_fields(t)[i];
     return 1;
 }
@@ -294,7 +294,7 @@ static inline int gc_select(Obj *o, Value *to) {
    rest of its functions, below) */
 void gc_fiber_reached(VM *vm, const Obj *o);
 static inline int gc_names_fiber(const Obj *o) {
-    return o->contag == THUNK_BLACKHOLE || o->contag == THUNK_FIBER || o->contag >= THUNK_HELD;
+    return thunk_state(o->contag) == THUNK_BLACKHOLE || o->contag == THUNK_FIBER || o->contag & THUNK_HELD;
 }
 /* The shortcut of the field *v, which points to a suspension or an
    indirection (the last two kinds: each collector tests that first, one

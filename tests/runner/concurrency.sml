@@ -122,7 +122,7 @@ struct
                      judge = failLines} : Run.command Test.tree)
   val models =
     Test.tag "nightly" (Test.describe "models"
-      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Ring", "Stop", "Thunk", "Owner"]
+      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Ring", "Stop", "Thunk", "Owner", "Claim"]
        @ [Test.requires ["spin", "cc"] (ourselves ("Suspend", ["concurrency-model", "Suspend"], 600, 1)),
           Test.requires ["herd7"] (ourselves ("litmus", ["concurrency-litmus"], 300, 1))]))
   val tables = Test.tag "check" (ourselves ("tables", ["concurrency-tables"], 100, 1))

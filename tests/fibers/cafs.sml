@@ -47,7 +47,8 @@ val zs = D.delay (fn () => from (1, n))
 val ks = D.delay (fn () => from (1, n))
 val ws = D.delay (fn () => from (1, n))
 val total = ref 0
-fun add k = total := !total + k
+val atomicAdd = _prim "atomic_add" : int ref * int -> int   (* (the fibers of several workers add at once) *)
+fun add k = ignore (atomicAdd (total, k))
 fun live k = if k = 0 then (collect (); liveBytes ()) else live (k - 1)
 val before' = live 2
 (* what a list costs, of the same cells and suspensions, held whole *)

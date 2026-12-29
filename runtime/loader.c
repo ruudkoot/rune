@@ -936,11 +936,6 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
         uint8_t *starts = validate_program_from(p, func_base, err, errlen);
         if (!starts) { undo(vm, m); goto done; }
         free(starts);
-        if (worlds(vm) && p->suspends) {   /* (as main refuses a program, until M17 of the concurrent-runtime roadmap) */
-            p->suspends = p->reruns = 0;
-            undo(vm, m);
-            FAIL("a unit with suspensions, for a program that has several workers (--workers)");
-        }
         vm_view(vm);     /* the program's first suspensions may be this unit's, for a program that has fibers (THUNKS_OWNED) */
         caf_reset(vm);   /* the CAF tables made again, with its code and globals (runtime/gc/caf.c) */
     }

@@ -601,6 +601,7 @@ int sched_asleep(const Sched *s) {
     FENCE();   /* what the caller has said, then the word */
     return SLEEPERS(LOAD(&s->word, RELAXED)) == s->live;
 }
+int sched_but_one(const Sched *s) { return SLEEPERS(LOAD(&s->word, RELAXED)) == s->live - 1; }
 
 void sched_each(Sched *s, void (*each)(void *of, SchedTask *t), void *of) {
     for (SchedTask *t = s->first, *next; t; t = next) { next = t->next; each(of, t); }

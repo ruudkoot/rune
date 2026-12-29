@@ -15,6 +15,21 @@ static int prim_many(VM *vm, int p);
 #define REG_POLL reg_poll_many
 #define POLLED() RELOAD(); break
 #define CALL_PRIM(p) prim_many(vm, (p))
+/* Suspensions (runtime/fiber.c, Suspensions among several workers), from the
+   first spawn on, before which no worker runs but one. An ENTER begins again
+   where another worker was first: found so by its slow path, or by the claim,
+   or since field 0 is no function's any more but a fiber's name or the value.
+   The claim says whether the word that was read is an index, since it sees the
+   state as it is by now: where it can be had, field 0 was the function's all
+   along, and one that is no index is a bad one; where it cannot, the word may
+   be a name or a value, as one that looks like an index may, a small integer. */
+#define ENTER_BEGINS() { pc -= 9; count--; NEXT; }
+#define ENTERS_AGAIN(r) if ((r) == ENTER_AGAIN) ENTER_BEGINS() else (void)0
+#define ENTERED(c, held) ((held) ? (int64_t)vm->enters : val_imm(obj_field((c), 0)))
+#define TAKEN(c, fidx, held) if (!(held) && (uint64_t)(fidx) >= p->nfuncs && !obj_claim(c)) ENTER_BEGINS() else (void)0
+#define CLAIM(c, held) if (!(held) && vm->view.thunks & THUNKS_OWNED && !obj_claim(c)) ENTER_BEGINS() else (void)0
+#define THUNKS_SYNC() if (vm->view.thunks) SYNC(); else (void)0
+#define THUNKS_RELOAD() if (vm->view.thunks) RELOAD(); else (void)0
 #include "loop_words.h"
 
 /* what reg_poll_slow says, after a stop where one was asked for. The

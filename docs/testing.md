@@ -3809,7 +3809,8 @@ workers, written before their C and kept beside it: `Park.tla`, a pool of
 workers that sleep and are woken; `Ring.tla`, the same where a worker sleeps in
 the context of its operations, for a completion or a time; `Stop.tla`, the stop of every worker for a
 collection; `Thunk.tla` and `Owner.tla`, a suspension that several workers
-evaluate and who owns it; and `Suspend.pml`, a fiber's park and unpark. Each
+evaluate and who owns it, and `Claim.tla`, that protocol as the runtime has
+it, on a machine whose stores wait in a buffer; and `Suspend.pml`, a fiber's park and unpark. Each
 says at its head which of its forms the runtime takes.
 `configurations.tsv` lists what is asked of them, a line a configuration:
 the constants, what is checked and the verdict. A form that is right must

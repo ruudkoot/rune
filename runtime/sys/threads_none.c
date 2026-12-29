@@ -24,6 +24,8 @@ void sys_lock_free(SysLock *l) { free(l); }
 void sys_lock_take(SysLock *l) { (void)l; }
 void sys_lock_give(SysLock *l) { (void)l; }
 void sys_thread_rests(void) { }
+void sys_fence_others_asked(void) { }
+int sys_fence_others(void) { return 1; }   /* (there is no other) */
 SysCond *sys_cond_new(void) { return malloc(1); }
 void sys_cond_free(SysCond *c) { free(c); }
 void sys_cond_wait(SysCond *c, SysLock *l) { (void)c; (void)l; }

@@ -163,10 +163,10 @@ static Value unscanned_field(VM *vm, const Obj *o) {
     if (obj_is_fiber(o)) return fiber_named(vm, o) == vm->fiber ? FIBER_FIRST : FIBER_GONE;
     return mk_unit();
 }
-/* and what a suspension's state says of the others: that one of them runs it */
+/* and what stands beside a suspension's state says of the others: that one of
+   them runs it, or waits for it */
 static uint16_t kept_contag(const Obj *o) {
-    unsigned c = obj_contag(o);
-    return (uint16_t)(obj_kind(o) == K_THUNK && c & THUNK_HELD ? c & ~(unsigned)THUNK_HELD : c);
+    return (uint16_t)(obj_kind(o) == K_THUNK ? thunk_state(obj_contag(o)) : obj_contag(o));
 }
 
 /* An object of the heap's run (heap_number), whose offsets the pointers

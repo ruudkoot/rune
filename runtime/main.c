@@ -263,11 +263,6 @@ static int with_workers(VM *vm, size_t n, int bind, size_t *nursery, size_t *mos
     if (*most <= SIZE_MAX / 4 / n) *most *= n;
     return 1;
 }
-static int suspends(const VM *vm, size_t workers) {
-    if (workers < 2 || !vm->prog.suspends) return 0;
-    fprintf(stderr, "runevm: --workers: a program with suspensions runs on one worker\n");
-    return 1;
-}
 
 /* The VM's command line, argv[0] its name: its options, then the program's
    file and the program's arguments; or, for a native executable, the
@@ -512,7 +507,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         vm->shared->count = count;
         if (workers > 1) {
             heap_nursery_empty(vm);   /* (what was made as the image was read) */
-            if (suspends(vm, workers) || !with_workers(vm, workers, bind, &nursery, &nursery_max)) return 2;
+            if (!with_workers(vm, workers, bind, &nursery, &nursery_max)) return 2;
             vm->gc.nursery_max = nursery_max;
             heap_nursery(vm, nursery);
         }
@@ -645,7 +640,6 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         vm_destroy(vm);
         return 2;
     }
-    if (suspends(vm, workers)) return 2;
     if (disasm) { disassemble(&vm->prog, stdout); vm_destroy(vm); return 0; }
 #ifdef RUNE_CENSUS
     if (census_static_mode) { census_static(&vm->prog, argv[i], stdout); vm_destroy(vm); return 0; }

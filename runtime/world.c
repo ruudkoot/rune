@@ -167,6 +167,12 @@ void world_stopped(VM *vm) {
     while (!world_stop(vm)) { }
 }
 
+void world_fence(VM *vm) {
+    if (sys_fence_others()) return;
+    world_stopped(vm);
+    world_go(vm);
+}
+
 void world_go(VM *vm) {
     World *w = vm->shared->world;
     if (!w || --w->depth > 0) return;
@@ -223,13 +229,20 @@ void world_heap_give(VM *vm) {
 void world_foreign_take(VM *vm) {
     Worker *own = vm->own;
     if (own->foreign++ || (LOOK(own->world->ended) && own->world->ender == vm)) return;   /* (whoever has it as the program ends has it for good) */
+    TELL(own->calls, vm->fiber);
     IN_C_LONG(vm, sys_lock_take(own->world->foreign));
+    TELL(own->calls, NULL);
     foreign_owned(vm->shared->foreign);
     vm->shared->foreign_by = vm;
 }
 void world_foreign_give(VM *vm) {
     Worker *own = vm->own;
     if (--own->foreign == 0 && !(LOOK(own->world->ended) && own->world->ender == vm)) sys_lock_give(own->world->foreign);
+}
+
+int world_calls(VM *vm, const Fiber *f) {
+    FOR_WORKERS(vm, k) if (LOOK(k->own->calls) == f) return 1;
+    return 0;
 }
 
 static inline int gives(const VM *vm) { return vm->own->held != 0; }
@@ -474,6 +487,7 @@ void world_start(VM *vm) {
     w->started = 1;
     here = vm->shared->workers;   /* (whose thread this is, before there is another) */
     stays(here);
+    sys_fence_others_asked();
     here->own->me = sys_thread_me();
     if (!program_code_stays(&vm->prog)) vm_limit(vm, "the system has no range of addresses for the program's code (--workers)");
     vm_view(vm);
@@ -596,6 +610,7 @@ void world_forked(VM *vm) {
         own->held = own->heap_held = own->foreign = own->keeps = own->late = 0;
         own->ncut = own->ndead = 0;
         own->dead = NULL;
+        own->calls = NULL;
         if (own->thread) sys_thread_forget(own->thread);
         own->thread = NULL;
         k->io = NULL;
@@ -697,6 +712,7 @@ void world_start(VM *vm) { (void)vm; }
 int world_stop(VM *vm) { (void)vm; return 1; }
 void world_stopped(VM *vm) { (void)vm; }
 void world_go(VM *vm) { (void)vm; }
+void world_fence(VM *vm) { (void)vm; }
 void world_ends(VM *vm) { (void)vm; }
 void world_retires(VM *vm) { for (;;) vm_exit(vm, 2); }
 VM *world_lone(VM *vm) { (void)vm; return NULL; }
@@ -719,6 +735,7 @@ void world_take(VM *vm) { (void)vm; }
 void world_give(VM *vm) { (void)vm; }
 void world_foreign_take(VM *vm) { (void)vm; }
 void world_foreign_give(VM *vm) { (void)vm; }
+int world_calls(VM *vm, const Fiber *f) { (void)vm; (void)f; return 0; }
 void world_heap_take(VM *vm) { (void)vm; }
 void world_heap_give(VM *vm) { (void)vm; }
 void world_heard(VM *vm) { (void)vm; }

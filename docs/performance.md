@@ -1519,6 +1519,10 @@ tier 2 and as native code:
   the base (`--budget PERCENT`); each program more than 1% above it is named.
 * A program that suspends, and a Haskell one, is reported and not judged; its
   cycles are reported too, with whether the machine was still.
+  The twelve of the group `lazy` suspend by `examples/benchmarks/shared/lazy.sml`,
+  which is made of refs: none has a suspension of the runtime's, and what they
+  show is the price of a store. That of a suspension's claim, its owner and its
+  update shows in the group `haskell` alone.
 * What a run costs whatever it does -- `hello` -- is a line of its own.
 
 It ends with `PASS` and 0, or with `FAIL`, the reasons and 1. The records of

@@ -103,6 +103,19 @@
 #define APPLY(fv, n, args, tail) { const Value *apply_args_ = (args); APPLY_FROM((fv), (n), APPLY_ARG_AT_, (tail)) }
 #define APPLY_LIST_ARG_(i) (R(LIST(i)))
 #define APPLY_LIST(fv, n, tail) APPLY_FROM((fv), (n), APPLY_LIST_ARG_, (tail))
+/* The words of suspensions, which say something where there are several workers
+   (many_loop.c): an ENTER begun again; the function of the suspension c, and
+   whether the word that was read is no function any more; the claim of c, the
+   last thing that may have the ENTER begin again; and the VM exact around a
+   BLACKHOLE or an UPDATE that may take a lock */
+#ifndef CLAIM
+#define ENTERS_AGAIN(r) ((void)0)
+#define ENTERED(c, held) ((void)(held), val_imm(obj_field((c), 0)))
+#define TAKEN(c, fidx, held) ((void)0)
+#define CLAIM(c, held) ((void)0)
+#define THUNKS_SYNC() ((void)0)
+#define THUNKS_RELOAD() ((void)0)
+#endif
 #define FATAL(...) (SYNC(), vm_fatal(vm, __VA_ARGS__))
 #define EXPECT(v, kind, what) expect_obj(vm, (v), (kind), (what), sp, pc, count)
 /* The object v points to, which must be of that kind; the program stops

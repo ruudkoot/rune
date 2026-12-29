@@ -874,8 +874,8 @@ int vm_raise(VM *vm, Value exn) {
             vm->raise_n++;
         }
     }
+    if (vm->view.thunks & THUNKS_OWNED) exn = vm_thunks_left(vm, vm->handlers[vm->hp - 1].fp, exn);
     Handler h = vm->handlers[--vm->hp];
-    if (vm->view.thunks & THUNKS_OWNED) vm_thunks_left(vm, h.fp);
     vm_frame_unwind(vm, h.fp, h.func);
     CENSUS_UNWIND(vm);
     vm->sp = h.sp;

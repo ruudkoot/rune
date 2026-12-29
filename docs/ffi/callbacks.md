@@ -51,7 +51,9 @@ state changes while a callback scope is active. Save, restore and fork
 already reject live foreign resources before changing state. User interrupts
 are deferred until native control returns: `Runtime.maskInterrupt` is on when
 a callback starts, and says again what it said before the callback once the
-callback has returned, whatever the callback set it to.
+callback has returned, whatever the callback set it to. A force that waits in
+a callback for a suspension that another fiber evaluates gives up with `Loop`
+once an interrupt is held back so ([runtime.md](../runtime.md), Suspensions).
 
 The parked frames remain on the VM value stack. Each callback scope saves
 the suspended native frame's precise live mask by stable frame identity.

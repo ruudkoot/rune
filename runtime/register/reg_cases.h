@@ -611,14 +611,14 @@ CASE(FORCE) {
     count++;
     Value v = R(b);
     if (val_is_ptr(v)) {
-      int k = obj_kind(val_ptr(v));
+      int k = obj_kind_first(val_ptr(v));
       if (k == K_THUNK && thunk_is_selector(obj_contag(val_ptr(v)))) {
           /* a selector whose tuple is evaluated: its field, as the
              collector would give it (vm_selected, D17's count) */
           Value w = vm_selected(vm, v);
           if (w != v) {
               R(b) = v = w;
-              k = val_is_ptr(v) ? obj_kind(val_ptr(v)) : -1;
+              k = val_is_ptr(v) ? obj_kind_first(val_ptr(v)) : -1;
           }
       }
       if (k == K_THUNK) NEXT;
@@ -635,6 +635,7 @@ CASE(ENTER) {
     pc += 9;
     count++;
     POLL(9);
+    int held = 0;
     if (!val_is_ptr(R(a)) || !(obj_is_unentered(val_ptr(R(a))) || obj_is_free_selector(val_ptr(R(a))))) {
         /* no code to run as it is (runtime/fiber.c): a loop (D12),
            raised from here as RAISE raises; another fiber's, and
@@ -644,15 +645,19 @@ CASE(ENTER) {
         RELOAD();
         if (r == PRIM_SWITCHED) FIBER_GOES_ON();
         if (r == 1) RAISED();
+        ENTERS_AGAIN(r);
         if (r != ENTER_RUNS) NEXT;
+        held = 1;
     }
     Value arg = R(b);
     Obj *c = val_ptr(R(a));
-    int64_t fidx = val_imm(obj_field(c, 0));
+    int64_t fidx = ENTERED(c, held);
+    TAKEN(c, fidx, held);
     if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
     size_t top = (size_t)(sp - vm->stack) + FRAME_HEADER;
     ROOM(top, fn);
+    CLAIM(c, held);
     HEADER(top, pc, mk_ptr(c));
     vm->fp = top;
     vm->func = (uint32_t)fidx;
@@ -669,7 +674,9 @@ CASE(BLACKHOLE) {
     count++;
     Value cv = CLOSURE();
     if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_THUNK) FATAL("BLACKHOLE outside a suspension");
+    THUNKS_SYNC();
     vm_blackhole(vm, val_ptr(cv));
+    THUNKS_RELOAD();
     NEXT;
 }
 CASE(UPDATE) {
@@ -679,7 +686,9 @@ CASE(UPDATE) {
     count++;
     Value cv = CLOSURE();
     if (!val_is_ptr(cv) || (obj_kind(val_ptr(cv)) != K_THUNK && obj_kind(val_ptr(cv)) != K_IND)) FATAL("UPDATE outside a suspension");
+    THUNKS_SYNC();
     vm_update(vm, val_ptr(cv), R(a));
+    THUNKS_RELOAD();
     NEXT;
 }
 CASE(CLOSUREN) {
