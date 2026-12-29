@@ -1201,7 +1201,7 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `term_read` | the keys that are there | that there are some, that the window has another size, or the time, and then the call again. A console of Windows is looked at every 50 ms |
 | `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
 | `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
-| `posix_waitpid`, `proc_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
+| `posix_waitpid`, `proc_wait`, `win_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
 | `net_connect`, `net_accept` | | the operation |
 | `net_recv`, `net_recv_vec`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
 | `net_recvfrom`, `net_recvfrom_vec`, `net_recvmsg`, `net_recvmmsg`, `net_sendv`, `net_sendto`, `net_sendto_bytes`, `net_sendmsg`, `net_sendmmsg` | the call, as above | that the socket is ready, and then the call again |
@@ -1209,6 +1209,7 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `net_wait` | with a time of 0 | the event or the time |
 | `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
 | `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |
+| `win_shell_execute` | | the same: Windows may ask the user first |
 | `posix_getpw`, `posix_getgr`, `posix_getlogin`, `netdb_proto_byname`, `netdb_proto_bynumber`, `netdb_serv_byname`, `netdb_serv_byport` | | the same: what a user or a service is may be a server's to say |
 | `os_system`, `posix_spawn`, `proc_spawn` | | first, what the standard output and error had not written ([The files](#the-files)) |
 | `posix_fork`, `posix_exec`, `posix_exece` | | first, what every file had taken and not written |

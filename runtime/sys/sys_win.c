@@ -5707,13 +5707,13 @@ int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) {
 }
 /* wait for a child and give the code it ended with, all 32 bits of it,
    which is what Windows.reap gives */
-int sys_win_wait(int64_t pid, int64_t *code) {
+int sys_win_wait(int64_t pid, int nohang, int64_t *code) {
     Child *c;
     int64_t out[3];
     if (pid <= 0) { errno = ECHILD; return -1; }
-    if (ended(pid, 0, &c) <= 0) return -1;
-    *code = (int64_t)reap_child(c, out);
-    return 0;
+    int r = ended(pid, nohang, &c);
+    if (r > 0) *code = (int64_t)reap_child(c, out);
+    return r;
 }
 
 /* DDE, as a client: a conversation with a service on a topic, in which

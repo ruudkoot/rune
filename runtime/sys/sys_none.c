@@ -307,7 +307,7 @@ char *sys_win_volume(const char *root, int64_t out[2]) { (void)root; (void)out; 
 char *sys_win_find_executable(const char *name) { (void)name; NOSYS_INT; return NULL; }
 int sys_win_shell_execute(const char *file, const char *arg, int document) { (void)file; (void)arg; (void)document; return NOSYS_INT; }
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) { (void)command; (void)arg; (void)fds; return NOSYS_INT; }
-int sys_win_wait(int64_t pid, int64_t *code) { (void)pid; (void)code; return NOSYS_INT; }
+int sys_win_wait(int64_t pid, int nohang, int64_t *code) { (void)pid; (void)nohang; (void)code; return NOSYS_INT; }
 int sys_win_dde_start(const char *service, const char *topic) { (void)service; (void)topic; return NOSYS_INT; }
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms) {
     (void)info; (void)command; (void)retries; (void)delay_ms; return NOSYS_INT;

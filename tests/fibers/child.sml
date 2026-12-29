@@ -41,3 +41,20 @@ val _ = IO.writeVec (outfd, Word8VectorSlice.full (Byte.stringToBytes "go\n"))
 val () = until (fn () => String.isSubstring "told" (!heard))
 val () = say (!heard)
 val () = List.app IO.close [infd, outfd]
+(* the wait of Windows' own (Windows.reap), which gives all of the code that a
+   child ended with; elsewhere the one of POSIX in its place *)
+val reap = _prim "win_wait" : int -> int list
+fun reaped pid =
+  if posix then ended pid
+  else case reap (SysWord.toInt (P.pidToWord pid)) of [n] => Int.toString n | _ => "otherwise"
+val {infd, outfd} = IO.pipe ()
+val () = IO.setfd (outfd, IO.FD.cloexec)
+val told = child (if posix then "read line; exit 4" else "set /p line= & exit 4", SysWord.toInt (Posix.FileSys.fdToWord infd))
+val heard = ref ""
+val _ = Fiber.spawn (fn () => heard := reaped told)
+val () = drain ()
+val () = say (Int.toString (stat outside) ^ " waits")
+val _ = IO.writeVec (outfd, Word8VectorSlice.full (Byte.stringToBytes "go\n"))
+val () = until (fn () => !heard <> "")
+val () = say ("and by Windows' own: " ^ !heard)
+val () = List.app IO.close [infd, outfd]

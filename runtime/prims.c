@@ -1882,15 +1882,8 @@ static int p_win_find_executable(VM *vm) {
     free(name);
     return push_owned_list(vm, path, 1);
 }
-static int p_win_shell_execute(VM *vm) {
-    check_tag(vm, ARG(0), T_INT, "win_shell_execute");
-    char *file = c_string(vm, ARG(2), "win_shell_execute");
-    char *arg = c_string(vm, ARG(1), "win_shell_execute");
-    int r = sys_win_shell_execute(file, arg, (int)val_imm(ARG(0)));
-    free(file);
-    free(arg);
-    return ret(vm, 3, mk_int(r));
-}
+static int win_shell_execute(VM *vm);
+static int p_win_shell_execute(VM *vm) { return win_shell_execute(vm); }   /* (below, with what else a helper is asked) */
 static int p_win_spawn(VM *vm) {
     int32_t given[3];
     if (int_list(ARG(0), given, 3) != 3) vm_fatal(vm, "primitive win_spawn: malformed descriptors");
@@ -1903,16 +1896,24 @@ static int p_win_spawn(VM *vm) {
     free(arg);
     return ret(vm, 3, mk_int(pid));
 }
+static int child_untold(VM *vm);
+static int child_waits(VM *vm, int prim, int64_t pid, int flags, int *untold);
 static int p_win_wait(VM *vm) {
     INT1("win_wait");
     int64_t code = 0;
-    int r = sys_win_wait(x, &code);
-    return push_int_list(vm, &code, r == 0 ? 1 : 0, 1);
+    int untold = child_untold(vm), r;
+    if (!fiber_may_wait(vm)) IN_C_LONG(vm, r = sys_win_wait(x, 0, &code));
+    else while ((r = sys_win_wait(x, 1, &code)) == 0) {
+        int w = child_waits(vm, PRIM_win_wait, x, 0, &untold);
+        if (w) return w;
+    }
+    return push_int_list(vm, &code, r > 0 ? 1 : 0, 1);
 }
 static int p_win_dde_start(VM *vm) {
     char *service = c_string(vm, ARG(1), "win_dde_start");
     char *topic = c_string(vm, ARG(0), "win_dde_start");
-    int r = sys_win_dde_start(service, topic);
+    int r;
+    IN_C_LONG(vm, r = sys_win_dde_start(service, topic));
     free(service);
     free(topic);
     return ret(vm, 2, mk_int(r));
@@ -1922,11 +1923,13 @@ static int p_win_dde_execute(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "win_dde_execute");
     check_tag(vm, ARG(0), T_INT, "win_dde_execute");
     char *command = c_string(vm, ARG(2), "win_dde_execute");
-    int r = sys_win_dde_execute((int)val_imm(ARG(3)), command, (int)val_imm(ARG(1)), val_imm(ARG(0)));
+    int talk = (int)val_imm(ARG(3)), retries = (int)val_imm(ARG(1)), r;
+    int64_t delay = val_imm(ARG(0));
+    IN_C_LONG(vm, r = sys_win_dde_execute(talk, command, retries, delay));
     free(command);
     return ret(vm, 4, mk_int(r));
 }
-static int p_win_dde_stop(VM *vm) { INT1("win_dde_stop"); return ret(vm, 1, mk_int(sys_win_dde_stop((int)x))); }
+static int p_win_dde_stop(VM *vm) { INT1("win_dde_stop"); int r; IN_C_LONG(vm, r = sys_win_dde_stop((int)x)); return ret(vm, 1, mk_int(r)); }
 
 /* ================================================================ sockets */
 /* the address a call gave, "" where it failed */
@@ -2182,6 +2185,30 @@ static void answered(Asked *a, IoOp *op) {
 /* a string of a call's, which nobody frees after it */
 static char *taken(char **p) { char *r = *p; *p = NULL; return r; }
 
+/* (Windows may ask the user first) */
+static int64_t asks_shell_execute(void *a, int64_t room) {
+    Asked *q = a;
+    (void)room;
+    q->n = sys_win_shell_execute(q->name, q->service, q->kind) == 0 ? 0 : sys_errno();
+    return 0;
+}
+static int win_shell_execute(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        memset(a, 0, sizeof *a);
+        check_tag(vm, ARG(0), T_INT, "win_shell_execute");
+        a->kind = (int)val_imm(ARG(0));
+        a->name = c_string(vm, ARG(2), "win_shell_execute");
+        a->service = c_string(vm, ARG(1), "win_shell_execute");
+        int r = asks(vm, PRIM_win_shell_execute, asks_shell_execute, &a, &op);
+        if (r) return r;
+    }
+    int e = a->n;
+    answered(a, op);
+    if (e) sys_set_errno(e);
+    return ret(vm, 3, mk_int(e ? -1 : 0));
+}
 static int64_t asks_host_byname(void *a, int64_t room) { (void)room; ((Asked *)a)->answer = sys_host_byname(((Asked *)a)->name); return 0; }
 static int64_t asks_host_byaddr(void *a, int64_t room) { (void)room; ((Asked *)a)->answer = sys_host_byaddr(((Asked *)a)->name); return 0; }
 static int netdb_host(VM *vm, int prim, int64_t (*call)(void *, int64_t), const char *name) {

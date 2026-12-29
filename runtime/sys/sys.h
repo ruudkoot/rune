@@ -398,7 +398,8 @@ char *sys_win_volume(const char *root, int64_t out[2]);
 char *sys_win_find_executable(const char *name);
 int sys_win_shell_execute(const char *file, const char *arg, int document);
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]);
-int sys_win_wait(int64_t pid, int64_t *code);
+/* 1, and the code the child ended with; 0: it has not, where nohang; -1 */
+int sys_win_wait(int64_t pid, int nohang, int64_t *code);
 int sys_win_dde_start(const char *service, const char *topic);
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms);
 int sys_win_dde_stop(int info);
