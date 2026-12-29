@@ -77,6 +77,40 @@ Hole *hole_next(VM *vm, Collector *c, size_t size) {
     } while (size > hole_room(h));
     return h;
 }
+/* The same of a block of cells: the next one of class k, with free cells
+   perhaps, since what a sweep counted free may be taken by now */
+static void cells_counted(Collector *c, Cells *of) {
+    if (!of->bytes) return;
+    __atomic_fetch_add(&chunk_of(of->block)->used, of->bytes, __ATOMIC_RELAXED);
+    c->closed += of->bytes;
+    of->bytes = 0;
+}
+void cells_next(VM *vm, Collector *c, int k) {
+    Cells *of = &c->cells[k];
+    cells_counted(c, of);
+    of->cells = of->next = 0;   /* (should there be no memory for another) */
+    world_heap_take(vm);
+    of->block = segfit_block(vm, k);
+    world_heap_give(vm);
+    of->size = vm->gc.sf_size[k];
+    of->first = segfit_cells(of->block, of->size, &of->cells);
+    c->classes |= (uint64_t)1 << k;
+}
+/* A collection is over: what c placed is counted. The blocks of who was let
+   in go back to their classes, or each worker that ever helped would keep one
+   of each, half empty, of 32 KiB; not those of a full one, after which the
+   sweep lists all blocks anew */
+static void cells_end(VM *vm, Collector *c, int kept) {
+    for (uint64_t left = c->classes; left; left &= left - 1) {
+        int k = __builtin_ctzll(left);
+        Cells *of = &c->cells[k];
+        cells_counted(c, of);
+        if (kept) continue;
+        if (of->next < of->cells) segfit_block_back(vm, k, of->block);
+        *of = (Cells){0};
+    }
+    if (!kept) c->classes = 0;
+}
 void collectors_forget(VM *vm) {
     if (!worlds(vm)) return;
     Collectors *all = vm->shared->world->collectors;
@@ -85,6 +119,8 @@ void collectors_forget(VM *vm) {
         if (!c) continue;
         c->hole = c->over = (Hole){0};
         c->block = NULL;
+        if (c->cells) memset(c->cells, 0, SF_CLASSES * sizeof *c->cells);
+        c->classes = 0;
     }
 }
 void queue_grows(VM *vm, Collector *c) {
@@ -201,7 +237,11 @@ static Collector *collector_new(Collectors *all, int number) {
 int collectors_begin(VM *vm, int kind, size_t likely) {
     Collectors *all = vm->shared->world->collectors;
     int most = 0;
-    while (most < all->most && (all->of[most] || (all->of[most] = collector_new(all, most)))) most++;
+    while (most < all->most && (all->of[most] || (all->of[most] = collector_new(all, most)))) {
+        Collector *c = all->of[most];
+        if (vm->gc.old_kind == OLD_SEGFIT && !c->cells && !(c->cells = calloc(SF_CLASSES, sizeof *c->cells))) break;
+        most++;
+    }
     if (!most) return 0;
     Collector *c = all->of[0];
     c->nqueue = c->oldest = 0;
@@ -228,6 +268,7 @@ void collectors_end(VM *vm, int most) {
         Collector *o = all->of[i];
         hole_counted(o, &o->hole);
         hole_counted(o, &o->over);
+        if (o->cells) cells_end(vm, o, i == 0 || all->kind == SAID_FULL);
         g->closed += o->closed;
         if (all->kind == SAID_MINOR) g->old_boxes += o->old_boxes;
         else {

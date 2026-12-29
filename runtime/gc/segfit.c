@@ -80,6 +80,30 @@ static void new_chunk(VM *vm) {
         push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
 }
 
+/* The next block of class k with free cells, or a free block, which is the
+   caller's alone from here on (collectors.c too, under the heap's lock) */
+char *segfit_block(VM *vm, int k) {
+    GcState *g = &vm->gc;
+    SfClass *cl = &g->sf[k];
+    if (!g->sf_in_full && cl->at < cl->n) return cl->list[cl->at++];
+    if (!g->sf_nfree) new_chunk(vm);
+    char *block = g->sf_free[--g->sf_nfree];
+    descriptor(block)->cls = (uint8_t)(k + 1);
+    return block;
+}
+/* one that has free cells still given back, and the next to be had (the same).
+   In the place of one that was taken, where there was any: a list grows with
+   the blocks of its class and not with the collections */
+void segfit_block_back(VM *vm, int k, char *block) {
+    SfClass *cl = &vm->gc.sf[k];
+    if (cl->at) cl->list[--cl->at] = block;
+    else push(vm, &cl->list, &cl->n, &cl->cap, block);
+}
+char *segfit_cells(char *block, uint32_t size, uint32_t *cells) {
+    *cells = cells_of(block, size);
+    return block_first(block);
+}
+
 Obj *segfit_place(VM *vm, size_t size) {
     GcState *g = &vm->gc;
     int k = g->sf_class_of[size >> 3];
@@ -99,14 +123,7 @@ Obj *segfit_place(VM *vm, size_t size) {
                 return (Obj *)cell;
             }
         }
-        /* the class's next block with free cells, or a free block */
-        char *block;
-        if (!g->sf_in_full && cl->at < cl->n) block = cl->list[cl->at++];
-        else {
-            if (!g->sf_nfree) new_chunk(vm);
-            block = g->sf_free[--g->sf_nfree];
-            descriptor(block)->cls = (uint8_t)(k + 1);
-        }
+        char *block = segfit_block(vm, k);
         cl->block = block;
         cl->first = block_first(block);
         cl->size = cs;
@@ -142,6 +159,7 @@ static void forget_blocks(VM *vm) {
         vm->gc.sf[k].block = NULL;
         vm->gc.sf[k].n = vm->gc.sf[k].at = 0;
     }
+    collectors_forget(vm);
 }
 
 /* After mark_adopt: the classes, and the adopted chunks' blocks -- of no

@@ -519,6 +519,11 @@ static inline Obj *immix_place_fast(VM *vm, size_t size) {
 typedef struct SfBlock { uint8_t cls, pad; uint16_t free, marked; } SfBlock;   /* its class (0: free, or not the space's), its free cells at the last sweep, its objects a cycle marked (cycle.c) */
 static inline SfBlock *chunk_sfblocks(Chunk *c) { return (SfBlock *)(void *)((char *)c + c->blocks_at); }
 Obj *segfit_place(VM *vm, size_t size);
+/* for each of several collectors (collectors.c), which has a block of each class to itself: the next block, one
+   given back that has free cells, and a block's first cell and how many there are of that size */
+char *segfit_block(VM *vm, int k);
+void segfit_block_back(VM *vm, int k, char *block);
+char *segfit_cells(char *block, uint32_t size, uint32_t *cells);
 Obj *segfit_bump(VM *vm, size_t size);        /* an object read from an image, in blocks of no class */
 void segfit_adopted(VM *vm);
 void segfit_full_begin(VM *vm);

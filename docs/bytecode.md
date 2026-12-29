@@ -930,7 +930,7 @@ raised as noted.
   most P percent of it is in use (1 to 100, 50 by default);
 * `runevm-stack --nursery N file.rbc` makes the nursery, where objects are
   made and which a minor collection empties, N bytes at first and at least
-  (at least 4096; by default 4 MiB, 1 MiB under `--gc low-pause`), and
+  (at least 4096; by default 4 MiB, 1 MiB under `--gc low-pause` with one worker), and
   `--nursery-max N` at most (8 MiB; 0 keeps it at N): after a full collection it is half the heap's room; `--nursery 0` makes none, and every collection a full one
   ([runtime.md](runtime.md), *The heap*);
 * `runevm-stack --gc G file.rbc` chooses the collector: `throughput`, the

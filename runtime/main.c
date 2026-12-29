@@ -76,7 +76,7 @@ static void usage(void) {
         "  --gc-stress-cycles  make --gc-stress's collection a minor one, which begins the low-pause\n"
         "                  collector's cycle or marks a little of it (testing the collector)\n"
         "  --nursery N     a nursery of N bytes, at least 4096, before the old space (default 4194304,\n"
-        "                  1048576 under --gc low-pause; 0: none, every object made in the old space as\n"
+        "                  1048576 under --gc low-pause of one worker; 0: none, every object made in the old space as\n"
         "                  the copier had it); after a\n"
         "                  full collection the nursery is half the room the heap has, from N to\n"
         "  --nursery-max N the most (default 8388608; 0: the nursery stays N)\n"
@@ -249,11 +249,9 @@ static int io_begun(VM *vm, const char *name, const char *from) {
     return 0;
 }
 
-/* What one worker alone does as yet (the concurrent-runtime roadmap's M18), or
-   for good: that name, or NULL */
-static const char *workers_with(int resumed, int trace, int sliced, int low_pause, int copies, size_t nursery) {
-    return resumed ? "--resume" : trace ? "--trace" : sliced ? "--slice"
-         : low_pause ? "--gc low-pause" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
+/* What one worker alone does: that name, or NULL */
+static const char *workers_with(int resumed, int trace, int sliced, int copies, size_t nursery) {
+    return resumed ? "--resume" : trace ? "--trace" : sliced ? "--slice" : copies ? "--copies" : nursery == 0 ? "--nursery 0" : NULL;
 }
 
 /* The workers of vm made, whose program is read: 1, or 0, said why not. The
@@ -468,7 +466,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     if (workers < 2 && (gc_workers || gc_share != SIZE_MAX)) { fprintf(stderr, "runevm: --gc-%s: not with one worker (--workers)\n", gc_workers ? "workers" : "share"); return 2; }
     if (workers > 1) {
         if (!vm_isa_many()) { fputs("runevm: --workers: this VM runs one worker\n", stderr); return 2; }
-        const char *with = workers_with(resume != NULL, trace, sliced, low_pause || old_kind == OLD_SEGFIT, host != NULL, nursery);
+        const char *with = workers_with(resume != NULL, trace, sliced, host != NULL, nursery);
         if (with) { fprintf(stderr, "runevm: --workers: not with %s\n", with); return 2; }
     }
     VM arithmetic = {0};
@@ -479,9 +477,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     if (jit_check) return vm_jit_check();
     /* the low-pause collector's nursery stays --nursery N, 1 MiB unless it
        is given: a minor collection's pause is in proportion to it
-       (docs/runtime.md) */
-    if (low_pause && !nursery_max_set) nursery_max = 0;
-    if (low_pause && !nursery_set) nursery = NURSERY_LOW_PAUSE;
+       (docs/runtime.md). Of several workers it is what it is with the other
+       collector: a small one promotes more, and all of them stop for that */
+    if (low_pause && workers < 2 && !nursery_max_set) nursery_max = 0;
+    if (low_pause && workers < 2 && !nursery_set) nursery = NURSERY_LOW_PAUSE;
     if (restore) {
         /* a world Runtime.save wrote: it carries on from that call, which
            gives it `Restored` */

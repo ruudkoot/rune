@@ -15,6 +15,7 @@
      collectors_test stopper         the one that stopped the world does
      collectors_test full-helper     the same of a collection of the whole heap
      collectors_test full-stopper
+     collectors_test segfit [...]    each of these in the segregated old space, --gc low-pause's
 
    Exit status 0 where all holds; a FAIL line and 1 where something does not. */
 #include "world.h"
@@ -155,11 +156,23 @@ static void begins(int number) {
     now.number = schedule = number;
     sys_lock_give(lock);
 }
+/* a block of the segregated space is nobody's once the sweep has listed them
+   all, and after a collection of the nursery that of who stopped the world
+   alone (collectors.c, cells_end). What is counted is held to what is there
+   by --gc-verify's check, which is on */
+static void none_kept(VM *vm, int from) {
+    for (int i = from; i < WORKERS; i++) {
+        const Collector *c = vm->shared->world->collectors->of[i];
+        for (int k = 0; c && c->cells && k < SF_CLASSES; k++)
+            if (c->cells[k].block) { fail("a collector keeps a block that others are given"); return; }
+    }
+}
 static void collects(int number) {
     VM *vm = vms[0];
     begins(number);
     world_stopped(vm);
     collect_minor(vm);
+    none_kept(vm, 1);
     world_go(vm);
     NOTE(now.number = NOTHING);
 }
@@ -170,6 +183,7 @@ static uint64_t collects_all(int number) {
     world_stopped(vm);
     collect_pass(vm, vm->gc.size);
     uint64_t objects = vm->gc_counts.objects;
+    none_kept(vm, 0);
     world_go(vm);
     NOTE(now.number = NOTHING);
     return objects;
@@ -389,13 +403,16 @@ static int over(void) {
 }
 
 int main(int argc, char **argv) {
+    int segfit = argc > 1 && strcmp(argv[1], "segfit") == 0;
+    argc -= segfit;
+    argv += segfit;
     lock = sys_lock_new();
     changed = sys_cond_new();
     VM *vm = vm_new();
     if (!vm || !lock || !changed) return 2;
     vm_init(vm, (size_t)4 << 20);
     vm_grow_stack(vm, 64);
-    vm->gc.old_kind = OLD_IMMIX;
+    vm->gc.old_kind = segfit ? OLD_SEGFIT : OLD_IMMIX;
     const char *why = world_make(vm, WORKERS, NULL);
     if (why) { printf("FAIL %s\n", why); return 1; }
     heap_nursery(vm, (size_t)1 << 20);
@@ -416,9 +433,9 @@ int main(int argc, char **argv) {
         cards(vm);
         one_object_full(vm, FULL_OLD);
         one_object_full(vm, FULL_YOUNG);
-        one_object_full(vm, FULL_MOVED);
+        if (!segfit) one_object_full(vm, FULL_MOVED);   /* (the segregated space moves nothing) */
         a_gift_full(vm);
-        cheaper(vm);
+        if (!segfit) cheaper(vm);                       /* (nor is a full collection ever chosen there) */
     }
     NOTE(now.over = 1);
     world_outside(vm);

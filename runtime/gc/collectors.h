@@ -8,8 +8,9 @@
    collectors.c has what is seldom done.
 
    What each has of its own is a Collector: the VM that a stack is walked in,
-   the objects it has still to scan, its counts, and a hole and an overflow
-   block of the old space (immix.c), whose bits and lines it alone writes, since no
+   the objects it has still to scan, its counts, and where it places its copies
+   in the old space: a hole and an overflow block (immix.c), or a block of each
+   size class (segfit.c), whose bits and lines it alone writes, since no
    object lies in two blocks. Blocks, chunks and large objects are had from
    the space under the heap's lock. An object that has been copied stays as
    it is but for its first word (together.h), so that anybody may look at one
@@ -64,6 +65,16 @@ typedef struct RootPiece {
    which the chunk does not count yet what is from `from` to the cursor */
 typedef struct Hole { char *cursor, *limit, *from; } Hole;
 
+/* A block of one size class of the segregated space (segfit.c), in whose free
+   cells copies are placed: the next cell to look at, and the bytes placed that
+   the chunk does not count yet. A cell is free where its bit is clear */
+typedef struct Cells {
+    char *block, *first;
+    uint32_t next, cells, size;
+    size_t bytes;
+} Cells;
+_Static_assert(SF_CLASSES <= 64, "a bit for each class (Collector.classes)");
+
 /* What is still to scan is mostly an object. In a collection of the whole heap
    it may be the stack of a fiber, or a part of a long object, which the low
    bits of the word say */
@@ -87,6 +98,8 @@ struct Collector {
        kept from one collection to the next (collectors_forget) */
     Hole hole, over;
     char *block;             /* the hole's */
+    Cells *cells;            /* in the segregated space, a block of each class (SF_CLASSES of them); NULL in the other */
+    uint64_t classes;        /* those of which it has one, by a bit each */
     size_t los_min;
     int alone;               /* no other has been let in: nobody else copies, or has anything to give */
     int number;              /* 0: who stopped the world */
@@ -159,6 +172,9 @@ void collector_gives(Collector *c);
 void walks_begin(Collector *c, const VM *vm);
 void walks_end(Collector *c, VM *vm);
 Hole *hole_next(VM *vm, Collector *c, size_t size);
+void cells_next(VM *vm, Collector *c, int k);
+/* whether several collect this old space at all: the two that programs are given (--gc) */
+static inline int collects_many(const VM *vm) { return vm->gc.old_kind == OLD_IMMIX || vm->gc.old_kind == OLD_SEGFIT; }
 void queue_grows(VM *vm, Collector *c);
 
 #ifdef RUNE_PLACES
@@ -229,6 +245,17 @@ static inline void lines_marked(Chunk *k, size_t off, size_t size) {
     __atomic_store_n(&lines[last], 1, __ATOMIC_RELAXED);
     for (l++; l < last; l++) __atomic_store_n(&lines[l], 1, __ATOMIC_RELAXED);
 }
+/* the next free cell of a class, which is taken: nobody else places in the block */
+static inline char *cell_free(VM *vm, Collector *c, Cells *of, int class) {
+    for (;;) {
+        while (of->next < of->cells) {
+            char *cell = of->first + (size_t)of->next++ * of->size;
+            Chunk *k = chunk_of(cell);
+            if (!chunk_bit(k, (size_t)(cell - (char *)k))) return cell;
+        }
+        cells_next(vm, c, class);
+    }
+}
 /* o, whose header was `was` and is no forwarding: where its copy is. The copy
    is whole before the object says where it is; if another collector's is
    there by then, this one never was, and its room is the next one's */
@@ -236,9 +263,18 @@ static inline Obj *copied(VM *vm, Collector *c, Obj *o, uint64_t was, int why) {
     const Obj h = header_of(was);
     size_t size = obj_size(&h);
     if (why != COPY_OLD && size >= c->los_min) return promote_large(vm, c, o, size, why);
-    Hole *in = size <= hole_room(&c->hole) ? &c->hole : hole_next(vm, c, size);
-    char *p = in->cursor;
-    in->cursor = p + size;
+    Hole *in = NULL;
+    Cells *cell = NULL;
+    char *p;
+    if (c->cells) {
+        const int class = vm->gc.sf_class_of[size >> 3];
+        cell = &c->cells[class];
+        p = cell_free(vm, c, cell, class);
+    } else {
+        in = size <= hole_room(&c->hole) ? &c->hole : hole_next(vm, c, size);
+        p = in->cursor;
+        in->cursor = p + size;
+    }
     Obj *n = (Obj *)(void *)p;
     Chunk *k = chunk_of(p);
     size_t off = (size_t)(p - (char *)k);
@@ -248,11 +284,11 @@ static inline Obj *copied(VM *vm, Collector *c, Obj *o, uint64_t was, int why) {
     AT_OBJECT(vm, c, AT_COPIED, o);
     if (c->alone) { begins_mark(word, bit); forward_tell(header(o), n); }
     else if (!(why == COPY_MINOR ? forward_swap(header(o), &was, n) : forward_marked(header(o), &was, n, word, bit))) {
-        in->cursor = p;
+        if (cell) cell->next--; else in->cursor = p;
         c->lost++;
         return forward_to(was);
     }
-    ix_lines_mark(k, off, size);
+    if (cell) cell->bytes += size; else ix_lines_mark(k, off, size);
     if (why == COPY_MINOR && !c->alone) begins_mark(word, bit);   /* (by which who scans a card of the block finds it from here on) */
     counted(c, &h, size, why);
     if (obj_has_fields(&h)) queued(vm, c, n);

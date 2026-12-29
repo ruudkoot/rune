@@ -58,7 +58,7 @@ static void large_reached(VM *vm, Collector *c, Obj *o) {
     if (CLAIMS(los_marks(o), 1) && obj_has_fields(o)) queued(vm, c, o);
 }
 /* o, whose header was `was`: where it is from here on. An old object of a
-   block that is to be empty is copied as a young one is. Its own mark is
+   block that is to be empty (Immix's alone) is copied as a young one is. Its own mark is
    never set, so whoever comes to it again finds by its header where it went;
    its fields stay as they were, for who copies it too and is late */
 static inline Obj *reached(VM *vm, Collector *c, Obj *o, uint64_t was) {
@@ -68,12 +68,12 @@ static inline Obj *reached(VM *vm, Collector *c, Obj *o, uint64_t was) {
     size_t off = (size_t)((char *)o - (char *)k);
     uint64_t *word = &chunk_bits(k)[off >> 9], bit = (uint64_t)1 << (off >> 3 & 63);
     if (mark_there(word, bit)) return o;
-    if (chunk_blocks(k)[off >> IX_BLOCK_SHIFT].candidate) return forward_is(was) ? forward_to(was) : copied(vm, c, o, was, COPY_OLD);
+    if (!c->cells && chunk_blocks(k)[off >> IX_BLOCK_SHIFT].candidate) return forward_is(was) ? forward_to(was) : copied(vm, c, o, was, COPY_OLD);
     AT_OBJECT(vm, c, AT_MARKS, o);
     if (!(c->alone ? mark_alone(word, bit) : mark_sets(word, bit))) { c->lost++; return o; }
     const Obj h = header_of(was);
     size_t size = obj_size(&h);
-    lines_marked(k, off, size);
+    if (!c->cells) lines_marked(k, off, size);
     tallied(c, k, size);
     c->closed += size;
     c->counts.objects++;
@@ -279,7 +279,7 @@ static void told(VM *vm, Collector *c) {
 }
 
 int mark_many(VM *vm) {
-    if (vm->gc.old_kind != OLD_IMMIX) return 0;
+    if (!collects_many(vm)) return 0;
     Collectors *all = vm->shared->world->collectors;
     int most = collectors_begin(vm, SAID_FULL, vm->live_last);
     if (!most) return 0;

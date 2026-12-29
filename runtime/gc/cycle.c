@@ -44,6 +44,7 @@
    once (cycle_complete, vm_gc), and is a full one only where that leaves
    too little room. */
 #include "gc/gc.h"
+#include "world.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -295,7 +296,7 @@ static void slice_point(VM *vm) {
    left of the heap's room. A pass of the log of its own, in the minor
    collection's vm_gc call, so that the two are one pause. */
 void cycle_step(VM *vm) {
-    if (vm->gc.old_kind != OLD_SEGFIT || !vm->gc.nursery) return;
+    if (vm->gc.old_kind != OLD_SEGFIT || !vm->gc.nursery || worlds(vm)) return;   /* (several workers have no cycle yet) */
     pool_trim(vm, CYCLE_TRIM);
     int stress = vm->gc.stress_cycles && vm->gc_stress;
     uint64_t now = allocated_ever(vm);

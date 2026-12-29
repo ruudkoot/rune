@@ -3,9 +3,10 @@
    done by the collectors of gc/collectors.h. The walks over stacks, cards and
    objects are gc/minor_body.h's, as one collector's are (minor.c).
 
-   Only the mark-region old space (OLD_IMMIX), which is the default, is
-   collected so: the others have one place where the next object goes, and
-   with them, as with one worker, minor.c is the whole collection. What stays
+   The mark-region old space (OLD_IMMIX), which is the default, and the
+   segregated one (OLD_SEGFIT), --gc low-pause's, are collected so: the others
+   have one place where the next object goes, and with them, as with one
+   worker, minor.c is the whole collection. What stays
    with who stopped the world: the pins of lazy ML's indirections, the notes
    of the globals that are CAFs, the stack it was running, the globals,
    constants and handles; and before and after, the check, the log, and the
@@ -181,7 +182,7 @@ static void cut(VM *vm, Collectors *all, Collector *c, int most) {
 int minor_many(VM *vm) {
     Collectors *all = vm->shared->world->collectors;
     GcState *g = &vm->gc;
-    if (g->old_kind != OLD_IMMIX) return 0;
+    if (!collects_many(vm)) return 0;
     int most = collectors_begin(vm, SAID_MINOR, g->promoted_last);
     if (!most) return 0;
     Collector *c = all->of[0];

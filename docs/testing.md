@@ -4108,7 +4108,7 @@ are cheap and see most:
 | | Tier | What runs | When |
 |---|---|---|---|
 | 1 | `concurrency/workers/N/*` | the suite's programs with fibers, those of `tests/fibers` that no order changes and the suites of `lib/concurrent`, on 2, 4 and 8 workers of the interpreter, with a small nursery too, several times each, each output a property that no schedule changes | profile `vm`, nightly |
-| 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
+| 2 | `concurrency/heap/N/*` | the same programs with the heap checked before and after every collection, under the stress of the default collector and once of `--gc low-pause`, on 2 and 4 workers | profile `vm`, nightly |
 | 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above), and on it the same programs on 4 workers (`workers/*`), the stop's test (`stop`) and that of the collections by several (`collectors/*`) | profile `vm`, nightly, and a change to the C of `runtime/` |
 | 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own queues ([above](#the-schedulers-queues)) | profile `vm`, nightly |
 | 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
@@ -4157,7 +4157,8 @@ their part (`no-memory-helper`, `no-memory-stopper`). Of the whole heap too
 (`no-memory-full-helper`, `no-memory-full-stopper`), where two find one old
 object without its mark besides, or both copy one out of a block that is to be
 empty, and what they counted together is held to what one finds alone right
-after. It fails where nobody helped.
+after. It fails where nobody helped. `segregated` and `no-memory-segregated`
+are the same in the old space of `--gc low-pause`.
 
 `bin/runevm-knob` is the register VM with a call at each place of the protocols
 between workers: of the queues and the sleep (`runtime/scheduler.h`), of the

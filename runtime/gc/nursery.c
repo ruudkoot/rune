@@ -153,8 +153,8 @@ static void nursery_cut(VM *vm) {
     GcState *g = &vm->gc;
     size_t bytes = g->nursery_size, piece = bytes;
     /* a piece asked for (--nursery-piece): never under 4 KiB; the low-pause
-       collector's slices are paced over a nursery of one (cycle.c) */
-    if (g->piece_want && g->old_kind != OLD_SEGFIT) piece = g->piece_want < 4096 ? 4096 : g->piece_want & ~(size_t)7;
+       collector's slices are paced over a nursery of one, of one worker (cycle.c) */
+    if (g->piece_want && (g->old_kind != OLD_SEGFIT || worlds(vm))) piece = g->piece_want < 4096 ? 4096 : g->piece_want & ~(size_t)7;
     else if (worlds(vm)) {
         /* of several workers: a sixteenth of what is one worker's share */
         piece = bytes / (size_t)vm->shared->world->n / 16 & ~(size_t)4095;

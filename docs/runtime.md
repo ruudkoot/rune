@@ -214,7 +214,8 @@ the program's code are not in the heap.
   room the heap has left, within the two, so that a program whose
   short-lived data is large has a nursery large enough not to promote it
   (`--nursery-max 0` keeps it at its first size, as `--gc low-pause` does
-  unless `--nursery-max` is given, at 1 MiB unless `--nursery` is: a
+  with one worker unless `--nursery-max` is given, at 1 MiB unless
+  `--nursery` is: a
   minor collection's pause is in proportion to the nursery). Its size follows the
   heap's, so the same run makes the same nurseries. A nursery smaller than
   32 KiB takes objects of a quarter of its size and more to the
@@ -391,6 +392,12 @@ ends, the collection that comes ends it at once, and is a full one only
 where that leaves too little room; `Runtime.collect ()` ends a cycle and
 then makes a full collection. Slices fall where the bytes allocated put
 them, so the same run makes the same slices.
+
+A program of several workers has no such cycle yet: under `--gc low-pause`
+its full collections, like its minor ones, are made by the workers together
+while the program stands still ([Workers](#workers)), and its nursery is as
+large as under the other collector. What is left of the choice there is an
+old space whose objects never move, and no shorter pause.
 
 Each chunk of the old space has a bit for every 8 bytes
 (`mark.c`), set
@@ -677,7 +684,7 @@ what `Runtime.stats` says is live.
   but the last is left with a little room at its end, and the walks over the
   young objects, the count of the heap's bytes and the young test meet what
   several workers make of a nursery. An object of a quarter of a piece is a
-  large one. The low-pause collector's nursery stays whole.
+  large one. The low-pause collector's nursery stays whole with one worker.
 * `runevm --gc-stress N` collects before every *N*th allocation, a minor
   collection where there is a nursery, and among several workers each *N*th
   time that a worker goes into C ([In C](#in-c)); with `--gc-stress-cycles` too, under
@@ -1481,7 +1488,7 @@ different in every run.
 **What runs so.** Every engine of `runevm`: the interpreter, the JIT with all
 its options ([Compiled code](#compiled-code)) and native code made ahead of
 time. Refused at the start, by a line that names it and status 2, are
-`--slice`, `--trace`, `--copies`, `--nursery 0`, the low-pause collector and
+`--slice`, `--trace`, `--copies`, `--nursery 0` and
 `--resume`; and the VMs that have no fibers. It is x86-64's. The debugger of the
 REPL is not to be had, as in a run with native code: its loop is one worker's.
 
@@ -1561,8 +1568,11 @@ GenMC is asked about as it stands ([testing.md](testing.md), *GenMC*).
 
 A collector that finds no memory ends the program with the message that one
 alone gives, in the thread of who stopped the world, once the others have left
-off. A collection of an old space other than the default (`--old-space`) is one
-worker's. With `--gc-share=0` others are asked
+off. In the old space of `--gc low-pause`, which has no holes, each has a block of
+32 KiB of every size class it copies to; at the end those who were let in give
+theirs back to the class, or a program would keep that many blocks half empty
+for each worker that ever helped. A collection of any other old space
+(`--old-space`) is one worker's. With `--gc-share=0` others are asked
 to every collection, and those that wait already are awaited before it
 goes on, as under `--gc-stress`: for tests, since where there is little to
 copy one has done it all before another is there.
