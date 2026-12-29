@@ -24,7 +24,7 @@ fun both (first, second) =
 
 val () =
   let
-    fun name i = "together." ^ Int.toString i
+    fun name i = "helpers." ^ Int.toString i
     fun run s = if OS.Process.isSuccess (OS.Process.system s) then "" else "failed: " ^ s
     val () = List.app (fn i => FS.mkfifo (name i, FS.S.irwxu)) all
     val k = both (fn i => run ("read x < " ^ name i), fn i => run ("echo x > " ^ name i))
