@@ -758,7 +758,9 @@ static void order(void) {
     /* the child of a fork */
     begin_order(3);
     for (int i = 0; i < 600; i++) sched_ready(s, i % 3, &many[i].task);
+    SysLock *parents[] = {s->idle, s->inject};   /* (which a child leaves) */
     sched_alone(s);
+    for (int i = 0; i < 2; i++) sys_lock_free(parents[i]);
     n = 0;
     sched_each(s, mark_task, &n);
     EXPECT("nothing is ready in the child of a fork", n == 0 && !next(C) && now.alones == 1);

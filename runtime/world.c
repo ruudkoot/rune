@@ -617,6 +617,7 @@ void world_over(VM *vm) {
     SysThread *thread = own->thread;
     Io *io = vm->io;
     own->thread = NULL;
+    vm->landing = NULL;   /* (compiled code may have called what does not come back here, and the next one's fiber leaves from elsewhere) */
     world_nobody(vm);
     sys_lock_take(own->world->lists);
     __atomic_store_n(&vm->io, NULL, __ATOMIC_SEQ_CST);

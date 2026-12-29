@@ -20,7 +20,7 @@ Park	go-3w	holds	Proto = "go"	safety	holds	1632343	a notify that finds nobody to
 Park	go-2w-live	holds	Workers = {w1, w2}; Proto = "go"	live NeverStrandedForever	holds	56136	-
 Park	allcheck-3w-reach	target	-	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	every task taken and every worker asleep again
 Park	go-3w-reach	target	Proto = "go"	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	the same
-Park	watch-3w	holds	MaxTasks = 2; Watch = TRUE	safety	holds	1273757	the form taken: one of those that sleep watches; with a task more it held in 8020795 states and a quarter of an hour
+Park	watch-3w	holds	MaxTasks = 2; Watch = TRUE	safety	holds	1273757	the form taken: one of those that sleep watches; with a task more it held in 7199434 states and seven minutes
 Park	watch-2w-4t2e	holds	Workers = {w1, w2}; MaxTasks = 4; ExtTasks = 2; Watch = TRUE	safety	holds	300539	-
 Park	watch-2w-live	holds	Workers = {w1, w2}; Watch = TRUE	live NeverStrandedForever NeverPassedForever	holds	107248	a task that waits beside a worker with nothing to do is taken: the bound of the watch
 Park	watch-3w-live	holds	MaxTasks = 1; Watch = TRUE	live NeverStrandedForever NeverPassedForever	holds	643817	-
