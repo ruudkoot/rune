@@ -1,0 +1,5 @@
+computes: ended by the alarm
+sleeps: ended by the alarm
+computes, and catches: interrupted
+sleeps, and catches: interrupted
+spawns, and catches: interrupted
