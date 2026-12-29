@@ -1465,7 +1465,9 @@ go, or does not come back:
 * **a fork.** The other workers are asked out of their contexts too, asleep or
   at work there, since a fork copies those as they are (`world_quiet`). In the
   child of a system's fork the worker that called it is the program's first;
-  the others have no fiber and no context, and their threads begin again with
+  the others have no fiber and no context, and are outside, though one of them
+  said otherwise as the fork was made: who comes back from C says that it is
+  inside before it looks whether a stop stands. Their threads begin again with
   the child's next spawn, as many as the parent had. The child of a fork by
   image (`--emulate-fork`) is another process, and has one worker;
 * **a program executed in place of this one** (`Posix.Process.exec`), whose

@@ -599,6 +599,8 @@ void world_forked(VM *vm) {
         own->dead = NULL;
         if (own->thread) sys_thread_forget(own->thread);
         own->thread = NULL;
+        /* whatever it said as the fork was made: one that comes back from C says that it is inside before it looks (pass) */
+        TELL(own->outside, 1);
         k->io = NULL;
         k->interrupt = 0;
         world_nobody(k);

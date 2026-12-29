@@ -4133,6 +4133,8 @@ stop (`runtime/world.h`) and of a fiber that parks and is woken
 (`runtime/parking.h`). There `tests/runtime/knob.c` holds the thread up now
 and then, for a turn of the system's at the most, as the seed in `RUNE_KNOB`
 draws it. The seed makes another run, and none that can be had again.
+A mutant of the tier `knob` whose run is a program is built so too, and the
+number of the run is the seed.
 The knob's runs are beside those of the first tier and counted by
 themselves, never in their place: a delay hides some schedules as it shows
 others. A tier or a test that has nothing to run yet is skipped, with the
