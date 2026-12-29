@@ -81,8 +81,9 @@ it does under `runevm`.
   worker stands while another collects, a slot of a primitive that touches more
   than the heap holds C that takes the scheduler's lock for it (`nat_many`,
   `runtime/register/jit/aot.c`), the switch between fibers is made in C, and
-  a store into an object that exists has its barrier in C, which keeps what is
-  overwritten for the collector's cycle.
+  a store into an object that exists keeps what it overwrites in the worker's log
+  first, out of line (`NS.log`), behind the one test that every such store has
+  (`NS.needUnmarked`); while a cycle marks, and where the log is full, the store is C's.
 * **Cells that fibers share** (`Atomic`, [ir.md](ir.md), *What fibers share*)
   are read by one load and written by one locked instruction (`xchg`,
   `lock cmpxchg`), the barrier before it, as at tier 2; on AArch64 by plain

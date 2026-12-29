@@ -415,6 +415,7 @@ void ms_object_size(Masm *m, int r);
 void ms_set_kind_contag(Masm *m, int obj, int kind, int r);
 void ms_copy_words(Masm *m, int src, int dst, int end, int tmp);
 void ms_store_field(Masm *m, int obj, uint32_t i, int32_t s);       /* field i of the object in obj := R(s) */
+void ms_log_reg(Masm *m, int obj, int at, uint32_t i, int r, int r2, AsmLabel *slow);   /* native code's log of field i of what is at `at` in the object in obj, which a store is about to overwrite; r and r2 clobbered (r2 may be at) */
 void ms_need_unmarked(Masm *m, AsmLabel *slow);                     /* to slow while the low-pause collector's cycle marks (the barrier's flag; before a store), or where the worker's log has no room */
 void ms_set_dead_field(Masm *m, int obj, uint32_t i, int32_t s);    /* ms_set_field where what the field held was no pointer: nothing to log */
 void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s);         /* a store into an object that exists, through the barrier: field i of the object in obj := R(s); obj is not kept; R_S2, R_S3 and R_S6 clobbered */

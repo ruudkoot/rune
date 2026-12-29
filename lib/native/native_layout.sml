@@ -55,6 +55,10 @@ sig
   val VM_YOUNG_SIZE : int
   (* `VM_GC_MARKING` is `offsetof(VM, view.marking)`. *)
   val VM_GC_MARKING : int
+  (* `VM_LOG_USED` is `offsetof(VM, log_used)`. *)
+  val VM_LOG_USED : int
+  (* `VM_LOG` is `offsetof(VM, log)`. *)
+  val VM_LOG : int
   (* `VM_BYTES_ALLOCATED` is `offsetof(VM, bytes_allocated)`. *)
   val VM_BYTES_ALLOCATED : int
   (* `VM_OBJECTS_ALLOCATED` is `offsetof(VM, objects_allocated)`. *)
@@ -244,7 +248,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 661881713
+  val layoutKey = 462242355
   val VM_STACK = 32
   val VM_CHECKED = 240
   val VM_SP = 40
@@ -265,6 +269,8 @@ struct
   val VM_YOUNG_FROM = 176
   val VM_YOUNG_SIZE = 184
   val VM_GC_MARKING = 236
+  val VM_LOG_USED = 2064
+  val VM_LOG = 2072
   val VM_BYTES_ALLOCATED = 88
   val VM_OBJECTS_ALLOCATED = 96
   val VM_GC_STRESS = 1184

@@ -1414,7 +1414,7 @@ void ms_log_captures(Masm *m, int obj, AsmLabel *slow) {
     enum { I = R_S1, USED = R_S2, V = R_S3, AT = R_S6 };
     AsmLabel next, done, more; as_label_init(&next); as_label_init(&done); as_label_init(&more);
     ms_load_len(m, I, obj);
-    as_ld32(&m->a, USED, VMR, OFF(log_used));
+    as_ld64(&m->a, USED, VMR, OFF(log_used));
     as_lea(&m->a, V, I, USED, 1, 0);
     as_cmp_ri(&m->a, V, LOG_WORDS);
     as_jcc(&m->a, CC_A, slow);   /* (as if field 0, the function's index, were one of them) */
@@ -1429,7 +1429,7 @@ void ms_log_captures(Masm *m, int obj, AsmLabel *slow) {
     as_bind(&m->a, &next);
     as_sub_ri(&m->a, I, 1);
     as_jcc(&m->a, CC_NE, &more);
-    as_st32(&m->a, VMR, OFF(log_used), USED);
+    as_st64(&m->a, VMR, OFF(log_used), USED);
     as_bind(&m->a, &done);
     as_label_free(&next); as_label_free(&done); as_label_free(&more);
 }
@@ -2036,22 +2036,32 @@ void ms_need_unmarked(Masm *m, AsmLabel *slow) {
    marked (cycle.c, gc_shade_old, MARKING_LOGS): the word at [at + off], about to
    be overwritten, in the worker's log, which has room (ms_need_unmarked),
    where it is a pointer and obj is not of the nursery, as few objects that are
-   stored into are. R_S2, R_S3 and R_S6 are clobbered. */
-static void logs(Masm *m, int obj, int at, int32_t off) {
-    if (!m->shares) return;
+   stored into are. r and r2 are clobbered; r2 may be `at`. */
+static void logs_in(Masm *m, int obj, int at, int32_t off, int r, int r2) {
     AsmLabel old, done; as_label_init(&old); as_label_init(&done);
-    need_young(m, obj, R_S3, OFF(view.young_size), &old);
+    need_young(m, obj, r, OFF(view.young_size), &old);
     as_jmp(&m->a, &done);
     as_bind(&m->a, &old);
-    as_ld64(&m->a, R_S2, at, off);
-    ms_jump_if_immediate(m, R_S2, &done);
-    as_ld32(&m->a, R_S6, VMR, OFF(log_used));
-    as_lea(&m->a, R_S3, VMR, R_S6, VALUE_SIZE, OFF(log));
-    as_st64(&m->a, R_S3, 0, R_S2);
-    as_add_ri(&m->a, R_S6, 1);
-    as_st32(&m->a, VMR, OFF(log_used), R_S6);
+    as_ld64(&m->a, r, at, off);
+    ms_jump_if_immediate(m, r, &done);
+    as_ld64(&m->a, r2, VMR, OFF(log_used));
+    as_lea(&m->a, r2, VMR, r2, VALUE_SIZE, OFF(log));
+    as_st64(&m->a, r2, 0, r);
+    as_add_mi(&m->a, VMR, OFF(log_used), 1);
     as_bind(&m->a, &done);
     as_label_free(&old); as_label_free(&done);
+}
+/* R_S2, R_S3 and R_S6 are clobbered */
+static void logs(Masm *m, int obj, int at, int32_t off) { if (m->shares) logs_in(m, obj, at, off, R_S2, R_S3); }
+/* The same of native code, which one worker runs as well as several: out of
+   line, where ms_need_unmarked has found that something marks. To slow, for
+   the store in C, where a cycle does, or the log has no room. */
+void ms_log_reg(Masm *m, int obj, int at, uint32_t i, int r, int r2, AsmLabel *slow) {
+    as_cmp32_mi(&m->a, VMR, OFF(view.marking), MARKING_LOGS);
+    as_jcc(&m->a, CC_NE, slow);
+    as_cmp32_mi(&m->a, VMR, OFF(log_used), LOG_WORDS);
+    as_jcc(&m->a, CC_E, slow);
+    logs_in(m, obj, at, FIELD_OFF(i), r, r2);
 }
 /* whether the word stored from R(s) is an immediate whatever R(s) holds,
    so that the barrier has nothing to remember (D15 B, M7): a home's int or

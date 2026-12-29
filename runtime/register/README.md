@@ -1264,6 +1264,7 @@ asked as it runs. What it says where there are several:
   `jit/@suspensions` holds that to be so from the program's first instruction.
 * **A store** into an object that exists leaves what it overwrites in the worker's
   log (`VM.log`, `ms_need_unmarked`), unless the object is in the nursery; where that is full, in C.
+  Native code's sequence for it is made of the same (`ms_log_reg`).
 * **An atomic operation** is what it is for one worker, whose instructions
   are locked already (`as_cas_mr`); so is a load or a store of a cell.
 * **A primitive** that touches more than the heap and the worker's own is called

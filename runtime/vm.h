@@ -1020,7 +1020,7 @@ typedef struct VM {
     /* ---- the log of a worker among several (gc/cycle.c, gc_shade_old): the pointers that its stores took out of
        objects outside the nursery, the first log_used of log; full at LOG_WORDS. What a cycle that marks beside the program will
        read (the roadmap's M18, D38); no one does yet, and a full one begins again */
-    uint32_t log_used;
+    uint64_t log_used;
 #define LOG_WORDS 256
     Value log[LOG_WORDS];
 

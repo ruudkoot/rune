@@ -32,6 +32,8 @@
     X("VM_YOUNG_FROM", offsetof(VM, view.young_from)) \
     X("VM_YOUNG_SIZE", offsetof(VM, view.young_size)) \
     X("VM_GC_MARKING", offsetof(VM, view.marking)) \
+    X("VM_LOG_USED", offsetof(VM, log_used)) \
+    X("VM_LOG", offsetof(VM, log)) \
     X("VM_BYTES_ALLOCATED", offsetof(VM, bytes_allocated)) \
     X("VM_OBJECTS_ALLOCATED", offsetof(VM, objects_allocated)) \
     X("VM_GC_STRESS", offsetof(VM, gc_stress)) \
