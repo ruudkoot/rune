@@ -3478,15 +3478,14 @@ itself.
 How long a task that is ready may wait beside a worker that sleeps has a bound,
 therefore: in a slot the longest watch, a search, and what the system adds to a
 timed sleep; anywhere else what a message takes. On the machine that the
-numbers were measured on, a virtual one with Linux, a watch of 50 microseconds
-was over after 80 at the median and after 180 in 99 of 100, and one of 400
-after 450 and 510: half a millisecond. Where the workers wait by `epoll` each
-is 50 longer, by which Linux puts such a sleep off. Windows ends any sleep as
-short as these half a millisecond late, and up to 1.3: there it is two. The
-three numbers are settings, since another machine may want others: `runevm
---watch=N` and `--watch-most=N` in microseconds, and `--watch-looks=N`. With
-`--watch=0` nobody watches, and a task in a slot wakes a worker as any other
-does.
+numbers were measured on, a virtual one with Linux, a sleep of 50 microseconds
+took 77 at the median and 151 in 99 of 100, and one of 400 took 481 and 568:
+some half a millisecond. Where the workers wait by `epoll` it is 50 more, by
+which Linux puts such a sleep off. Windows ends any sleep as short as these
+half a millisecond late, and up to 1.3: there it is two. The three numbers are
+settings, since another machine may want others: `runevm --watch=N` and
+`--watch-most=N` in microseconds, and `--watch-looks=N`. With `--watch=0`
+nobody watches, and a task in a slot wakes a worker as any other does.
 
 A worker sleeps in the context of its operations
 ([Operations that wait](#operations-that-wait)), so what wakes it may be a

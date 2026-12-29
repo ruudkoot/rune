@@ -10629,6 +10629,38 @@ wakes, of which 21,342 find nothing: the task has run where it was made ready be
 `[counted]`. `prodcons` sends 48,695 for 2.0 million tasks, 26,861 of them for nothing. The numbers found stay
 settings, and GH measures them again where there is a machine.
 
+**As built for that (M15, 2026-12-29).** While another worker is awake one of those that sleep *watches*: it sleeps
+for 50 µs and then searches, sleeps twice as long each time that it finds nothing, up to 400, and gives up after ten
+searches at which nobody else had made anything ready. As long as there is one, a task that is put in an empty slot
+wakes nobody; one that is put anywhere else wakes a worker at once, as before. The last searcher that finds a task
+leaves the searchers and then looks whether there is one for another, and wakes nobody where there is none. And a
+fiber that parks is let go of before it says that it does, which leaves four of the nine locked instructions that a
+switch among several workers had beside one worker's `[counted]`. So a task in a slot may wait beside a sleeping
+worker for about half a millisecond, `most` and what the system adds; `Park.tla` holds that it is always taken,
+`runevm --watch`, `--watch-most` and `--watch-looks` are the numbers, and `--watch=0` is the rule from before.
+
+Speedup over one worker at 4, 8 and 16, before and after `[timed, QUIET; medians of five, in turn]`: `ring` 0.29,
+0.26, 0.27 and 0.95, 0.93, 0.85; `prodcons` 0.15, 0.13, 0.12 and 0.71, 0.70, 0.70 (0.63 against the 0.322 s that one
+worker took before, which were 0.360 after, in ranges that overlap: 0.293 to 0.372 and 0.291 to 0.374); sixteen tokens
+in one ring 1.10, 0.71, 0.72 and 2.81, 2.99, 3.46. `election` at 2 to 16 went from between 0.78 and 0.90 to between
+1.38 and 1.54 (medians of three). `pipeline`, `bank`, `fib`, `nqueens` and `msort-list` are within each other's ranges
+at each count. 25, 50 and 100 µs are the same to every load. A rule that left alone what had been in a slot for less
+than 5 µs was tried and taken out: it cost the sixteen tokens 0.176 s against 0.082 at eight workers, and gave
+nothing. What a program that waits burns is what it was, 5 ms of processor in four seconds; `ring` on two workers
+burns 0.48 s where it burnt 1.66.
+
+What `prodcons` still pays is the switch itself `[counted; user instructions]`: on one worker compiled code makes it
+in line, and among several it goes through C, some 480 instructions more and four locked ones for each of 2.0 million
+switches. No line of memory travels for it (loads that another core's cache answered: 0.009 million of 18 million
+locked ones, where it was 0.25 to 0.84). A switch in line among several workers is what would take most of it away
+`[inferred]`.
+
+*The evidence on Windows above is of another wait.* A worker sleeps in its completion port, and not by
+`WaitOnAddress`: the port ends a timed wait 0.18 to 0.67 ms late at the median and 1.34 at most `[timed, QUIET; the
+host; 300 sleeps each of 50, 100, 400 and 1,000 µs]`, and not a system tick. So a worker watches there too, with a
+bound of about 2 ms, and two fibers that wake each other on two workers take 296 to 318 ns a switch where they took
+739 to 887.
+
 #### D19. Timers
 
 Where do deadlines live: a fiber's sleep, a timed park, the timeout of a poll, the deadline of an I/O operation
@@ -10662,8 +10694,8 @@ Where do deadlines live: a fiber's sleep, a timed park, the timeout of a poll, t
 - *In the scheduler prototype* `[counted]` (`results/E3/micro/linux-fence.txt`): to set a timer and fire it costs 337
   instructions with one entry in the heap, two clock reads being 200 of them, and 661 with 1,024 entries.
 - *The wait must be able to keep the time.* The prototype's timed park on the host, through `WaitOnAddress`, fires
-  13.0 to 13.7 ms late, a system tick, which the guest does not show `[timed, QUIET; the host]` (D18). What the
-  timeout of a completion port's wait gives was not measured (D26).
+  13.0 to 13.7 ms late, a system tick, which the guest does not show `[timed, QUIET; the host]` (D18). The
+  timeout of a completion port's wait, which a worker of Rune's sleeps by, is 1.34 ms late at most (D18, *As built*).
 - *Not established:* how late timers fire under load; the timers of a worker that is descheduled or stuck (the
   running of another worker's expired timers was not built); heap against wheel, which nothing read settles: both
   are in production.
