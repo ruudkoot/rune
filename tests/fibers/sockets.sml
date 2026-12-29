@@ -36,7 +36,7 @@ val (l, port) = listener ()
 fun serve c = case recv (c, 100000) of "" => S.close c | s => (ignore (send (c, s)); serve c)
 fun accepts 0 = ()
   | accepts n = let val (c, _) = S.accept l in ignore (Fiber.spawn (fn () => serve c)); accepts (n - 1) end
-val _ = Fiber.spawn (fn () => accepts 32)
+val accepted = later (fn () => (accepts 32; "every one"))
 fun session i () =
   let
     val c = client port
@@ -145,6 +145,9 @@ val () =
     val _ = send (c, "late")
     val a = get ()
   in List.app S.close [c, d]; S.close l4; say ("by itself: " ^ Bool.toString nb ^ ", waited for: " ^ a) end
+(* a client is connected before its server hears of it: the last accept may
+   still wait, and a close would end it *)
+val _ = accepted ()
 val () = S.close l
 
 (* a poller of either sort that is closed while a fiber waits for it, its
