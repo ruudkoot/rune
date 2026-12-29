@@ -666,10 +666,11 @@ struct
          which allocates the most, and where a clock ends the turns; more
          again for those that wait, which do so for longer the longer they
          take, and many more for those of `turning`, which compute for as long
-         as their turns are; and `rarer` times that where the machine is
-         another, which qemu may be *)
+         as their turns are, and for forkers, whose fibers do for as long as its
+         children take; and `rarer` times that where the machine is another,
+         which qemu may be *)
       fun alone n =
-        let val n = if member turning then 997 else if outside then 3 * n else n
+        let val n = if member ("forkers" :: turning) then 997 else if outside then 3 * n else n
         in List.map (fn (c, opts) => (c, "--gc-verify" :: fewer (rarer * n) opts)) collections end
       fun build (b, env, opts) =
         let val part = String.size b > 2   (* (a half of its functions is native) *)
@@ -835,7 +836,9 @@ struct
         val dir = run ^ "/fibers/" ^ k ^ "-has"
         val () = scratch dir
       in
-        waits (k, ways @ (if k <> "forks" then []
+        (* (the other fibers of forkers compute for as long as its children take) *)
+        waits (k, (if k = "forkers" then List.map (fn (w, vm, opts) => (w, vm, fewer 997 opts)) ways else ways)
+                  @ (if k <> "forks" then []
                           (* where the system has no fork the child is an image's *)
                           else List.map (fn (e, opts) => ("emulated-" ^ e, "bin/runevm", "--emulate-fork" :: opts)) modes)
                   @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
