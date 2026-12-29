@@ -30,8 +30,8 @@ sys_posix.c	table_lock	linux	lock	The tables of the numbers the layer gives out.
 sys_posix.c	dirs	linux	under table_lock	Directory streams by number.
 sys_posix.c	ptys	linux	under table_lock	Pseudo-terminals by number.
 sys_posix.c	net_pollers	linux	under table_lock	Pollers by number.
-sys_posix.c	running	linux	under table_lock	How many commands of OS.Process.system run: the first has the process ignore the user's interrupt, and after the last it is as it was.
-sys_posix.c	was	linux	under table_lock	What SIGINT and SIGQUIT did before the first of them. Nobody writes it while one runs, which so reads it without the lock.
+sys_posix.c	commands	linux	under table_lock	How many commands of OS.Process.system run: the first has the process ignore the user's interrupt, and after the last it is as it was.
+sys_posix.c	commands_before	linux	under table_lock	What SIGINT and SIGQUIT did before the first of them. Nobody writes it while one runs, which so reads it without the lock.
 sys_posix.c	signal_lock	linux	lock	What a signal's handler reads: a word that the handler takes too, the signals held back by its holder.
 sys_posix.c	catchers	linux	under signal_lock	Which VMs catch the user's interrupt, which the process is sent.
 sys_posix.c	interrupt_before	linux	under signal_lock	What SIGINT did before the first of them, put back after the last.
