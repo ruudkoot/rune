@@ -1384,7 +1384,10 @@ its fiber the same way, whether that runs, is ready or waits.
 
 *In a child of `fork`* there is the fiber that called it, which waits for
 nothing, and none of the operations, which the parent has. An alarm is not
-inherited, as POSIX has it.
+inherited, as POSIX has it. The monitor, and the other workers, are there again from the
+child's first spawn or alarm on (`begins`): an alarm of its one fiber interrupts that though it
+computes (`tests/fibers/childalarm.sml`). Where no turn ends by itself (`--quantum=0`,
+`--slice=0`) a fiber that computes hears of its alarm where it next waits or gives way.
 
 *Which backend.* The first that the system gives of `runtime/io_ops.h`'s
 list, or the one that `runevm --io=NAME` or, where that is not said, the

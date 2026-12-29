@@ -1719,7 +1719,8 @@ static inline int is_monitored(const Fibers *s) {
 }
 /* A fiber may leave the worker from here on, and there may be others: at the
    program's first spawn, or first fiber that is bound to a thread, and at the
-   first after a fork, with the scheduler's lock */
+   first after a fork, or the first alarm there (fiber_alarm), with the
+   scheduler's lock */
 static void begins(VM *vm) {
     Fibers *s = &vm->shared->sched;
     int first = worlds(vm) && !(s->bounded && is_monitored(s));
@@ -2334,7 +2335,9 @@ int fiber_pause(VM *vm) {
 
 /* posix_alarm: the program's one alarm, in so many seconds, 0 for none; the
    seconds the one before still had. The system's, until there are fibers;
-   then the running one's, whom it interrupts (alarm_rings) */
+   then the running one's, whom it interrupts (alarm_rings). In the child of a
+   fork the monitor is there again for it (begins), as at a spawn: else nobody
+   would ask its one fiber, while that computes, to look at the time */
 int64_t fiber_alarm(VM *vm, int64_t seconds) {
     Fibers *s = &vm->shared->sched;
     if (!s->bounded) return sys_alarm((int)seconds);
@@ -2348,6 +2351,7 @@ int64_t fiber_alarm(VM *vm, int64_t seconds) {
         fiber_tells(&s->alarm_of, NULL);
     }
     if (seconds > 0) {
+        if (!is_monitored(s)) begins(vm);
         s->alarm = time_new(vm, NULL);
         if (io_timer_set(fiber_io(vm), &s->alarm->timer, now + 1000000000 * seconds) != 0) vm_no_memory(vm, "timers");
         fiber_tells(&s->alarm_of, vm->fiber);
