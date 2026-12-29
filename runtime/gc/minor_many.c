@@ -281,7 +281,7 @@ static inline Obj header_kept(const VM *vm, Obj h, size_t size) {
 static inline void counted(Collector *c, const Obj *h, size_t size) {
     c->counts.objects++;
     c->counts.promoted += size;
-    if (h->kind == K_REAL || h->kind == K_BOX) c->old_boxes += size;
+    if (obj_kind(h) == K_REAL || obj_kind(h) == K_BOX) c->old_boxes += size;
 }
 /* A large object made in the nursery (by compiled code, which knows no
    large-object space): under the lock its place is asked for with, where it is
@@ -352,7 +352,8 @@ static Obj *promote(VM *vm, Obj *o) {
 static int kind_beyond(Value w) {
     uint64_t h = forward_read(header(val_ptr(w)));
     if (forward_is(h)) h = forward_read(header(forward_to(h)));
-    return header_of(h).kind;
+    const Obj o = header_of(h);
+    return obj_kind(&o);
 }
 static int may_shortcut(Obj *o, const Obj *h) {
     if (obj_pad_has(h, PAD_RUNNING)) return 0;
@@ -367,14 +368,14 @@ static int selected(Obj *o, const Obj *h, Value *to) {
     if (!val_is_ptr(p)) return 0;
     Obj *t = val_ptr(p);
     Obj of = header_of(forward_read(header(t)));
-    if (of.kind == K_IND) {
+    if (obj_kind(&of) == K_IND) {
         p = SLOT_READ(&obj_fields(t)[0]);
         if (!val_is_ptr(p)) return 0;
         t = val_ptr(p);
         of = header_of(forward_read(header(t)));
     }
-    uint32_t i = (uint32_t)((h->contag & 255) - THUNK_SELECTOR);
-    if (of.kind != K_CON || of.contag != 0 || i >= obj_len(&of)) return 0;
+    uint32_t i = (uint32_t)((obj_contag(h) & 255) - THUNK_SELECTOR);
+    if (obj_kind(&of) != K_CON || obj_contag(&of) != 0 || i >= obj_len(&of)) return 0;
     *to = SLOT_READ(&obj_fields(t)[i]);
     return 1;
 }
@@ -388,12 +389,12 @@ static Value shortcut(VM *vm, Value v, int guard) {
         if (!heap_is_young(vm, o)) return v;
         const Obj h = header_of(forward_read(header(o)));
         Value to;
-        if (h.kind == K_IND) {
+        if (obj_kind(&h) == K_IND) {
             if (hops >= IND_HOPS || (guard && !may_shortcut(o, &h))) return v;
             to = SLOT_READ(&obj_fields(o)[0]);
             hops++;
         } else {
-            if (h.kind != K_THUNK || !thunk_is_selector(h.contag) || !selected(o, &h, &to)) return v;
+            if (obj_kind(&h) != K_THUNK || !thunk_is_selector(obj_contag(&h)) || !selected(o, &h, &to)) return v;
             if (guard && val_is_ptr(to)) {
                 int k = kind_beyond(to);
                 if (k == K_THUNK || k == K_IND) return v;
@@ -410,7 +411,8 @@ __attribute__((always_inline))
 static inline int promote_field(VM *vm, Value *v, int guard) {
     Value was = SLOT_READ(v);
     if (!val_is_ptr(was) || !heap_is_young(vm, val_ptr(was))) return 0;
-    if (header_of(forward_read(header(val_ptr(was)))).kind >= K_THUNK) {
+    const Obj h = header_of(forward_read(header(val_ptr(was))));
+    if (obj_kind(&h) >= K_THUNK) {
         was = shortcut(vm, was, guard);
         if (!val_is_ptr(was) || !heap_is_young(vm, val_ptr(was))) { SLOT_WRITE(v, was); return 0; }
     }
