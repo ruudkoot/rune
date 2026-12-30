@@ -2423,7 +2423,7 @@ struct
           (* 2. Drop redundant components: Q_i redundant if cap_{j <> i} Q_j subseteq Q_i *)
           let
             fun prune ([], keptRev) = MathError.Decided (List.rev keptRev)
-              | prune (c :: rest, keptRev) =
+              | prune ((c : 'a primary_component) :: rest, keptRev) =
                   let val others = List.revAppend (keptRev, rest) in
                     if List.null others then MathError.Decided [c]
                     else

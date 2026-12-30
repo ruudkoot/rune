@@ -1,0 +1,11 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/random, lib/rational, lib/math/algebra, lib/unicode, lib/pretty, lib/pretty/repl, lib/math/realinf, lib/math/nt, lib/math/poly, lib/sparse/exact, lib/math/linalg, lib/math/group
+- val it = 24 : IntInf.int
+- loaded lib/binary, lib/io, lib/digest, lib/checksum, lib/compress, lib/math/data, lib/compat/magma/group
+- already loaded compat/magma/group
+- val it = 24 : IntInf.int
+- val it = true : bool
+- val it = true : bool
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: MagmaGrpPerm.SymmetricGroup
+- 

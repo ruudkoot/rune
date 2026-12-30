@@ -938,7 +938,7 @@ struct
           fun liftSingleLocal (placeIdx : int, localSer : 'a P.res_elt vector) : AbelianGroup.elt =
             let
               fun buildTargets ([], _) = []
-                | buildTargets (lug :: rest, idx) =
+                | buildTargets ((lug : 'a local_unit_group) :: rest, idx) =
                     if idx = placeIdx then localSer :: buildTargets (rest, idx + 1)
                     else
                       let

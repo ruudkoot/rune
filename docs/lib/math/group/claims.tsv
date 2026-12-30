@@ -1,0 +1,61 @@
+name	kind	signature	realisations	status	origin	source
+ALMOST_SIMPLE	signature			required	declared	lib/math/group/almost_simple_sig.sml
+AUTO_GROUP	signature			required	declared	lib/math/group/auto_group_sig.sml
+AUTO_HYP_GROUP	signature			required	declared	lib/math/group/auto_hyp_group_sig.sml
+BLACK_BOX_GROUP	signature			required	declared	lib/math/group/black_box_group_sig.sml
+BRAID_GROUP	signature			required	declared	lib/math/group/braid_group_sig.sml
+BSGS	signature			required	declared	lib/math/group/bsgs_sig.sml
+COMP_TREE	signature			required	declared	lib/math/group/comp_tree_sig.sml
+FP_GROUP	signature			required	declared	lib/math/group/fp_group_sig.sml
+FP_QUOTIENTS	signature			required	declared	lib/math/group/fp_quotients_sig.sml
+FP_SEMIGROUP	signature			required	declared	lib/math/group/fp_semigroup_sig.sml
+FREE_GROUP	signature			required	declared	lib/math/group/free_group_sig.sml
+GPC_GROUP	signature			required	declared	lib/math/group/gpc_group_sig.sml
+GROUP_BUDGET	signature			required	declared	lib/math/group/group_budget_sig.sml
+GROUP_COHOM	signature			required	declared	lib/math/group/group_cohom_sig.sml
+GROUP_DB	signature			required	declared	lib/math/group/group_db_sig.sml
+GROUP_OPS	signature			required	declared	lib/math/group/group_ops_sig.sml
+MAT_GROUP	signature			required	declared	lib/math/group/mat_group_sig.sml
+MAT_GROUP_FF	signature			required	declared	lib/math/group/mat_group_ff_sig.sml
+MAT_GROUP_INF	signature			required	declared	lib/math/group/mat_group_inf_sig.sml
+MAT_GROUP_QZ	signature			required	declared	lib/math/group/mat_group_qz_sig.sml
+PC_COLLECTOR	signature			required	declared	lib/math/group/pc_collector_sig.sml
+PC_GROUP	signature			required	declared	lib/math/group/pc_group_sig.sml
+PERM_BACKTRACK	signature			required	declared	lib/math/group/perm_backtrack_sig.sml
+PERM_GROUP	signature			required	declared	lib/math/group/perm_group_sig.sml
+PERM_SUBGROUPS	signature			required	declared	lib/math/group/perm_subgroups_sig.sml
+RWS_GROUP	signature			required	declared	lib/math/group/rws_group_sig.sml
+RWS_MONOID	signature			required	declared	lib/math/group/rws_monoid_sig.sml
+SLP_GROUP	signature			required	declared	lib/math/group/slp_group_sig.sml
+SPIN_BASIS	signature			required	declared	lib/math/group/spin_basis_sig.sml
+TODD_COXETER	signature			required	declared	lib/math/group/todd_coxeter_sig.sml
+AlmostSimple	structure	ALMOST_SIMPLE	where type perm_group = PermGroup.t	required	claimed	lib/math/group/almost_simple.sml
+AutoGroup	structure	AUTO_GROUP	where type perm_group = PermGroup.t and type pc_group = PcGroup.t and type pc_elt = PcGroup.elt	required	claimed	lib/math/group/auto_group.sml
+AutoHypGroup	structure	AUTO_HYP_GROUP	where type fp_group = FpGroup.t and type rws_group = RwsGroup.t	required	claimed	lib/math/group/auto_hyp_group.sml
+BlackBoxGroup	structure	BLACK_BOX_GROUP	where type slp = SlpGroup.slp	required	claimed	lib/math/group/black_box_group.sml
+BraidGroup	structure	BRAID_GROUP		required	claimed	lib/math/group/braid_group.sml
+Bsgs	structure	BSGS		required	claimed	lib/math/group/bsgs.sml
+CompTree	structure	COMP_TREE	where type slp = SlpGroup.slp and type perm_group = PermGroup.t	required	claimed	lib/math/group/comp_tree.sml
+FpGroup	structure	FP_GROUP	where type free_group = FreeGroup.t and type word = FreeGroup.word and type perm_group = PermGroup.t	required	claimed	lib/math/group/fp_group.sml
+FpQuotients	structure	FP_QUOTIENTS	where type fp_group = FpGroup.t and type word = FreeGroup.word and type pc_group = PcGroup.t and type pc_elt = PcGroup.elt and type gpc_group = GpcGroup.t and type gpc_elt = GpcGroup.elt and type perm_group = PermGroup.t	required	claimed	lib/math/group/fp_quotients.sml
+FpSemigroup	structure	FP_SEMIGROUP	where type perm_group = PermGroup.t	required	claimed	lib/math/group/fp_semigroup.sml
+FreeGroup	structure	FREE_GROUP		required	claimed	lib/math/group/free_group.sml
+GpcGroup	structure	GPC_GROUP	where type pc_group = PcGroup.t	required	claimed	lib/math/group/gpc_group.sml
+GroupBudget	structure	GROUP_BUDGET		required	claimed	lib/math/group/group_budget.sml
+GroupCohom	structure	GROUP_COHOM	where type perm_group = PermGroup.t and type pc_group = PcGroup.t and type fp_group = FpGroup.t	required	claimed	lib/math/group/group_cohom.sml
+GroupDb	structure	GROUP_DB	where type perm_group = PermGroup.t and type pc_group = PcGroup.t	required	claimed	lib/math/group/group_db.sml
+GroupOps	structure	GROUP_OPS		required	claimed	lib/math/group/group_ops.sml
+MatGroup	structure	MAT_GROUP	where type perm_group = PermGroup.t	required	claimed	lib/math/group/mat_group.sml
+MatGroupFF	structure	MAT_GROUP_FF	where type 'a comp_tree = 'a CompTree.node and type slp = SlpGroup.slp and type perm_group = PermGroup.t and type pc_group = PcGroup.t	required	claimed	lib/math/group/mat_group_ff.sml
+MatGroupInf	structure	MAT_GROUP_INF	where type gpc_group = GpcGroup.t and type perm_group = PermGroup.t	required	claimed	lib/math/group/mat_group_inf.sml
+MatGroupQZ	structure	MAT_GROUP_QZ	where type perm_group = PermGroup.t	required	claimed	lib/math/group/mat_group_qz.sml
+PcCollector	structure	PC_COLLECTOR		required	claimed	lib/math/group/pc_collector.sml
+PcGroup	structure	PC_GROUP	where type collector = PcCollector.t and type perm_group = PermGroup.t	required	claimed	lib/math/group/pc_group.sml
+PermBacktrack	structure	PERM_BACKTRACK	where type perm_group = PermGroup.t	required	claimed	lib/math/group/perm_backtrack.sml
+PermGroup	structure	PERM_GROUP	where type bsgs = Bsgs.t	required	claimed	lib/math/group/perm_group.sml
+PermSubgroups	structure	PERM_SUBGROUPS	where type perm_group = PermGroup.t	required	claimed	lib/math/group/perm_subgroups.sml
+RwsGroup	structure	RWS_GROUP	where type fp_group = FpGroup.t	required	claimed	lib/math/group/rws_group.sml
+RwsMonoid	structure	RWS_MONOID		required	claimed	lib/math/group/rws_monoid.sml
+SlpGroup	structure	SLP_GROUP		required	claimed	lib/math/group/slp_group.sml
+SpinBasis	structure	SPIN_BASIS		required	claimed	lib/math/group/spin_basis.sml
+ToddCoxeter	structure	TODD_COXETER	where type fp_group = FpGroup.t and type word = FreeGroup.word and type perm_group = PermGroup.t	required	claimed	lib/math/group/todd_coxeter.sml

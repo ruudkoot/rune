@@ -4,7 +4,7 @@
    `lib/io`, and zero `compat/*` dependencies
    (docs/plans/math/magma/algebras-rep.md, P2.M6b;
    docs/plans/math/magma/lattices-comb-code.md, P8.M2b). *)
-requires collections random rational math/algebra math/nt math/poly math/padic math/linalg sparse/exact math/group math/ncalg end
+requires collections random rational math/algebra math/nt math/poly math/padic math/linalg sparse/exact math/group end
 exports (signature MOD_ALG, structure ModAlg,
          signature MEATAXE, structure MeatAxe,
          signature CHAR_TABLE, structure CharTable,

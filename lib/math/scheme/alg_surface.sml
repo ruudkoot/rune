@@ -1029,7 +1029,7 @@ struct
       let
         val negComps = List.filter (fn c => #canonicalOrder c < 0) (#components des)
         fun applyComp ([], curLs) = E.Decided curLs
-          | applyComp (comp :: rest, curLs) =
+          | applyComp ((comp : 'a formal_component) :: rest, curLs) =
               let
                 val reqMult = m * (~(#canonicalOrder comp))
                 val centerSch = SC.fromPolys (amb, #centerIdeal comp)

@@ -1,0 +1,25 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_SRF	signature			required	declared	lib/compat/magma/geom/magma_alg_srf_sig.sml
+MAGMA_CRV	signature			required	declared	lib/compat/magma/geom/magma_crv_sig.sml
+MAGMA_GRD_RNG	signature			required	declared	lib/compat/magma/geom/magma_grd_rng_sig.sml
+MAGMA_GRPH_RES	signature			required	declared	lib/compat/magma/geom/magma_grph_res_sig.sml
+MAGMA_INC_GEOM	signature			required	declared	lib/compat/magma/geom/magma_inc_geom_sig.sml
+MAGMA_PLANE	signature			required	declared	lib/compat/magma/geom/magma_plane_sig.sml
+MAGMA_POLYHEDRA	signature			required	declared	lib/compat/magma/geom/magma_polyhedra_sig.sml
+MAGMA_RIE_SRF	signature			required	declared	lib/compat/magma/geom/magma_rie_srf_sig.sml
+MAGMA_SCHEME	signature			required	declared	lib/compat/magma/geom/magma_scheme_sig.sml
+MAGMA_SHEAF	signature			required	declared	lib/compat/magma/geom/magma_sheaf_sig.sml
+MAGMA_SMP_CPX	signature			required	declared	lib/compat/magma/geom/magma_smp_cpx_sig.sml
+MAGMA_TORIC	signature			required	declared	lib/compat/magma/geom/magma_toric_sig.sml
+MagmaAlgSrf	structure	MAGMA_ALG_SRF	where type 'a sch = 'a Scheme.scheme and type 'a map_sch = 'a SchemeMap.scheme_map and type 'a lin_sys = 'a LinearSystem.linear_system and type 'a srf = 'a AlgSurface.surface and type 'a formal_desing = 'a AlgSurface.formal_desing	required	claimed	lib/compat/magma/geom/magma_alg_srf.sml
+MagmaCrv	structure	MAGMA_CRV	where type 'a amb = 'a Scheme.ambient and type 'a crv = 'a AlgCurve.curve and type 'a map_sch = 'a SchemeMap.scheme_map	required	claimed	lib/compat/magma/geom/magma_crv.sml
+MagmaGrdRng	structure	MAGMA_GRD_RNG	where type grd_rng = PolarisedVar.polarised_var	required	claimed	lib/compat/magma/geom/magma_grd_rng.sml
+MagmaGrphRes	structure	MAGMA_GRPH_RES	where type grph_res = ResGraph.res_graph and type grph_spl = ResGraph.splice_diagram	required	claimed	lib/compat/magma/geom/magma_grph_res.sml
+MagmaIncGeom	structure	MAGMA_INC_GEOM		required	claimed	lib/compat/magma/geom/magma_inc_geom.sml
+MagmaPlane	structure	MAGMA_PLANE		required	claimed	lib/compat/magma/geom/magma_plane.sml
+MagmaPolyhedra	structure	MAGMA_POLYHEDRA		required	claimed	lib/compat/magma/geom/magma_polyhedra.sml
+MagmaRieSrf	structure	MAGMA_RIE_SRF	where type rie_srf = RiemannSurf.riemann_surf and type rie_srf_pt = RiemannSurf.rs_point	required	claimed	lib/compat/magma/geom/magma_rie_srf.sml
+MagmaScheme	structure	MAGMA_SCHEME	where type 'a amb = 'a Scheme.ambient and type 'a sch = 'a Scheme.scheme and type 'a map_sch = 'a SchemeMap.scheme_map and type 'a lin_sys = 'a LinearSystem.linear_system	required	claimed	lib/compat/magma/geom/magma_scheme.sml
+MagmaSheaf	structure	MAGMA_SHEAF	where type 'a sch = 'a Scheme.scheme and type 'a mod_mpol = 'a PModule.pmodule and type 'a shf_coh = 'a Sheaf.sheaf	required	claimed	lib/compat/magma/geom/magma_sheaf.sml
+MagmaSmpCpx	structure	MAGMA_SMP_CPX		required	claimed	lib/compat/magma/geom/magma_smp_cpx.sml
+MagmaToric	structure	MAGMA_TORIC	where type tor_var = ToricVar.toric_var and type tor_div = ToricVar.toric_divisor and type tor_map = ToricVar.toric_map	required	claimed	lib/compat/magma/geom/magma_toric.sml

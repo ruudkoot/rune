@@ -2,7 +2,7 @@
    covering all 23 group and semigroup chapters (`H64`-`H75`, `H77`-`H87`)
    strictly isolated from `lib/compat/pari*` (docs/plans/math/magma/groups.md,
    P1.M7). *)
-requires collections random rational math/algebra math/data math/linalg math/group end
+requires random rational math/algebra math/data math/linalg math/group end
 exports (signature MAGMA_GRP, structure MagmaGrp,
          signature MAGMA_GRP_AB, structure MagmaGrpAb,
          signature MAGMA_GRP_SLP, structure MagmaGrpSLP,

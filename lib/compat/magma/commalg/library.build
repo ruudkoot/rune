@@ -2,7 +2,7 @@
    invariant theory, and differential ring facades covering all 13 chapters
    of Pillar 4 (H24-H25 ext, H51-H53, H56, H115-H121)
    (docs/plans/math/magma/commalg.md, P4.M0). *)
-requires collections random rational math/algebra math/poly math/linalg math/commalg end
+requires random rational math/algebra math/poly math/linalg math/commalg end
 exports (signature MAGMA_RNG_POL, structure MagmaRngPol,
          signature MAGMA_RNG_MPOL, structure MagmaRngMPol,
          signature MAGMA_RNG_SER, structure MagmaRngSer,

@@ -6,14 +6,22 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`CHAIN_COMPLEX`](sig/CHAIN_COMPLEX.md) | 38 | 38 | 100% | 34 | 34 |
 | [`INT_MAT`](sig/INT_MAT.md) | 51 | 51 | 100% | 50 | 50 |
 | [`LATTICE`](sig/LATTICE.md) | 24 | 24 | 100% | 20 | 20 |
+| [`LATTICE_EXT`](sig/LATTICE_EXT.md) | 47 | 47 | 100% | 37 | 37 |
 | [`MATH_LINALG_REPL`](sig/MATH_LINALG_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`MATRIX`](sig/MATRIX.md) | 12 | 12 | 100% | 10 | 10 |
 | [`MAT_CTX`](sig/MAT_CTX.md) | 35 | 35 | 100% | 34 | 34 |
+| [`MOD_RNG`](sig/MOD_RNG.md) | 49 | 49 | 100% | 45 | 45 |
+| [`MULTILINEAR`](sig/MULTILINEAR.md) | 44 | 44 | 100% | 38 | 38 |
+| [`POLAR_SPACE`](sig/POLAR_SPACE.md) | 39 | 39 | 100% | 35 | 35 |
 | [`QUAD_FORM`](sig/QUAD_FORM.md) | 9 | 9 | 100% | 8 | 8 |
+| [`QUAD_FORM_EXT`](sig/QUAD_FORM_EXT.md) | 20 | 20 | 100% | 17 | 17 |
 | [`RAT_MAT`](sig/RAT_MAT.md) | 38 | 38 | 100% | 37 | 37 |
-| **all** | 177 | 177 | 100% | 164 | 164 |
+| [`SPARSE_MAT_BRIDGE`](sig/SPARSE_MAT_BRIDGE.md) | 30 | 30 | 100% | 30 | 30 |
+| [`VEC_SPACE`](sig/VEC_SPACE.md) | 38 | 38 | 100% | 36 | 36 |
+| **all** | 482 | 482 | 100% | 436 | 436 |
 
 ## Members a signature describes
 
@@ -22,7 +30,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 165 members, of which 165 (100%) are described by a signature.
+14 structures have a page, with 470 members, of which 470 (100%) are described by a signature.
 
 ---
 

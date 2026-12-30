@@ -1061,7 +1061,7 @@ struct
         end
 
       fun foldBlocks ([], g, acc) = (List.rev acc, g)
-        | foldBlocks (blk :: rest, g, acc) =
+        | foldBlocks ((blk : 'k wedderburn_block) :: rest, g, acc) =
             let val (ps, g') = splitSimpleCorner (#fieldDeg blk, #basis blk, #idempotent blk, g) in
               foldBlocks (rest, g', List.revAppend (ps, acc))
             end

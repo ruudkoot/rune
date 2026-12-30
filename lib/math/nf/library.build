@@ -6,7 +6,7 @@
    Buchmann class/unit groups, unconditional bnfcertify, quadratic field specializations,
    narrow class group, norm equations, quadratic fields, Thue equations,
    and relative extensions/pseudo-matrices (docs/plans/math/pari.md, M15-M18). *)
-requires collections rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group end
+requires rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group end
 exports (signature NF, structure Nf,
          signature IDEAL, structure Ideal,
          signature BNF, structure Bnf,

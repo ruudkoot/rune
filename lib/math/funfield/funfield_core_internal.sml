@@ -1530,8 +1530,15 @@ struct
         in
           loopI 0
         end
-      fun insertSorted (x, []) = [x]
-        | insertSorted (x, y :: ys) =
+      type prime_fac =
+        {hnf : 'a PolyCtx.poly MatCtx.mat,
+         basePoly : 'a PolyCtx.poly,
+         ramIndex : int,
+         inertiaDeg : int,
+         uniformizerPow : 'a RatFunc.rfrac vector,
+         antiUniformizerPow : 'a RatFunc.rfrac vector}
+      fun insertSorted (x : prime_fac, []) = [x]
+        | insertSorted (x : prime_fac, (y : prime_fac) :: ys) =
             (case cmpHnf (#hnf x, #hnf y) of
                GREATER => y :: insertSorted (x, ys)
              | _ => x :: y :: ys)

@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `MathError.Error`: [`tamePrimes`](sig/HGM_EXT.md#val-tameprimes) of HGM_EXT, [`badPrimes`](sig/HGM_EXT.md#val-badprimes) of HGM_EXT, [`wildLocalData`](sig/HGM_EXT.md#val-wildlocaldata) of HGM_EXT, [`identifyEllipticCurveOpt`](sig/HGM_EXT.md#val-identifyellipticcurveopt) of HGM_EXT, [`identifyArtinRepOpt`](sig/HGM_EXT.md#val-identifyartinrepopt) of HGM_EXT, [`lFunctionWithWildPrimes`](sig/HGM_EXT.md#val-lfunctionwithwildprimes) of HGM_EXT, [`eulerFactorTable`](sig/HGM_EXT.md#val-eulerfactortable) of HGM_EXT, [`fromEllFun`](sig/LFUN_EXT.md#val-fromellfun) of LFUN_EXT, [`fromHilbertNewform`](sig/LFUN_EXT.md#val-fromhilbertnewform) of LFUN_EXT, [`fromBianchiNewform`](sig/LFUN_EXT.md#val-frombianchinewform) of LFUN_EXT, [`fromAlgNewform`](sig/LFUN_EXT.md#val-fromalgnewform) of LFUN_EXT, [`fromModAbVar`](sig/LFUN_EXT.md#val-frommodabvar) of LFUN_EXT, [`tensorProduct`](sig/LFUN_EXT.md#val-tensorproduct) of LFUN_EXT, [`symmetricPower`](sig/LFUN_EXT.md#val-symmetricpower) of LFUN_EXT, [`exteriorPower`](sig/LFUN_EXT.md#val-exteriorpower) of LFUN_EXT, [`twistByQuadratic`](sig/LFUN_EXT.md#val-twistbyquadratic) of LFUN_EXT, [`taylorExpansion`](sig/LFUN_EXT.md#val-taylorexpansion) of LFUN_EXT, [`analyticOrderOfVanishing`](sig/LFUN_EXT.md#val-analyticorderofvanishing) of LFUN_EXT, [`leadingCoefficient`](sig/LFUN_EXT.md#val-leadingcoefficient) of LFUN_EXT, [`verifyFunctionalEquation`](sig/LFUN_EXT.md#val-verifyfunctionalequation) of LFUN_EXT, [`zerosUpTo`](sig/LFUN_EXT.md#val-zerosupto) of LFUN_EXT
 
 ---
 

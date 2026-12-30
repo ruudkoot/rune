@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+AFFINE_ALG	signature			required	declared	lib/math/commalg/affine_alg_sig.sml
+COMM_ALG_BUDGET	signature			required	declared	lib/math/commalg/commalg_budget_sig.sml
+DIFF_RING	signature			required	declared	lib/math/commalg/diff_ring_sig.sml
+F4	signature			required	declared	lib/math/commalg/f4_sig.sml
+FGLM	signature			required	declared	lib/math/commalg/fglm_sig.sml
+GB_WALK	signature			required	declared	lib/math/commalg/gb_walk_sig.sml
+HILBERT_GB	signature			required	declared	lib/math/commalg/hilbert_gb_sig.sml
+INVAR_RING	signature			required	declared	lib/math/commalg/invar_ring_sig.sml
+LOCAL_POLY	signature			required	declared	lib/math/commalg/local_poly_sig.sml
+POLY_IDEAL	signature			required	declared	lib/math/commalg/poly_ideal_sig.sml
+P_MODULE	signature			required	declared	lib/math/commalg/pmodule_sig.sml
+AffineAlg	structure	AFFINE_ALG		required	ascribed	lib/math/commalg/affine_alg.sml
+CommAlgBudget	structure	COMM_ALG_BUDGET		required	ascribed	lib/math/commalg/commalg_budget.sml
+DiffRing	structure	DIFF_RING		required	ascribed	lib/math/commalg/diff_ring.sml
+F4	structure	F4		required	ascribed	lib/math/commalg/f4.sml
+Fglm	structure	FGLM		required	ascribed	lib/math/commalg/fglm.sml
+GbWalk	structure	GB_WALK		required	ascribed	lib/math/commalg/gb_walk.sml
+HilbertGb	structure	HILBERT_GB		required	ascribed	lib/math/commalg/hilbert_gb.sml
+InvarRing	structure	INVAR_RING		required	ascribed	lib/math/commalg/invar_ring.sml
+LocalPoly	structure	LOCAL_POLY		required	ascribed	lib/math/commalg/local_poly.sml
+PModule	structure	P_MODULE		required	ascribed	lib/math/commalg/pmodule.sml
+PolyIdeal	structure	POLY_IDEAL		required	ascribed	lib/math/commalg/poly_ideal.sml

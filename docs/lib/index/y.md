@@ -1,6 +1,6 @@
 # Index: Y
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [ba-bk](ba-bk.md) [bl-bz](bl-bz.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [c-4](c-4.md) [d-1](d-1.md) [d-2](d-2.md) [d-3](d-3.md) [ea-em](ea-em.md) [en-er](en-er.md) [es-ez](es-ez.md) [fa-fi](fa-fi.md) [fj-fp](fj-fp.md) [fq-fr](fq-fr.md) [fs-fz](fs-fz.md) [ga-ge](ga-ge.md) [gf-gz](gf-gz.md) [h](h.md) [i-1](i-1.md) [i-2](i-2.md) [i-3](i-3.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma](ma.md) [mb-mf](mb-mf.md) [mg-mz](mg-mz.md) [na-nn](na-nn.md) [no-nz](no-nz.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [r-3](r-3.md) [sa-sd](sa-sd.md) [se-sh](se-sh.md) [si-sp](si-sp.md) [sq-st](sq-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [wa-wi](wa-wi.md) [wj-wz](wj-wz.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
 
 - `YamahaXgSystemOn` (con): [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#con-yamahaxgsystemon) (`midi`)
 - `YAML` (sig): [`yaml`](../yaml/sig/YAML.md)
@@ -59,6 +59,10 @@
 - `YifanHuSfdp` (con): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#con-yifanhusfdp) (`graphviz`)
 - `ymd` (type): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#type-ymd) (`calendar`)
 - `Young1994` (con): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#con-young1994) (`astro`)
+- `young_form` (type): [SYM_REP](../math/rep/sig/SYM_REP.md#type-young_form) (`math/rep`)
+- `youngNatural` (val): [SYM_REP](../math/rep/sig/SYM_REP.md#val-youngnatural) (`math/rep`)
+- `youngOrthogonal` (val): [SYM_REP](../math/rep/sig/SYM_REP.md#val-youngorthogonal) (`math/rep`)
+- `youngSeminormal` (val): [SYM_REP](../math/rep/sig/SYM_REP.md#val-youngseminormal) (`math/rep`)
 - `ytd` (val): [CUBE_QUERY](../cube/sig/CUBE_QUERY.md#val-ytd) (`cube`)
 - `YUpLeftHanded` (con): [MESH](../mesh/sig/MESH.md#con-yuplefthanded) (`mesh`)
 - `YUpRightHanded` (con): [MESH](../mesh/sig/MESH.md#con-yuprighthanded) (`mesh`)

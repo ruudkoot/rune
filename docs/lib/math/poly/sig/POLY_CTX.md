@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/math/poly/poly\_sig.sml](../../../../../lib/math/poly/poly_sig.sml) |
 
@@ -42,17 +42,23 @@ sig
   val <a href="#val-neg">neg</a> : 'a RingCtx.ring_ctx -&gt; 'a poly -&gt; 'a poly
   val <a href="#val-mul">mul</a> : 'a RingCtx.ring_ctx -&gt; 'a poly * 'a poly -&gt; 'a poly
   val <a href="#val-divrem">divRem</a> : 'a RingCtx.field_ctx -&gt; 'a poly * 'a poly -&gt; 'a poly * 'a poly
+  val <a href="#val-makemonic">makeMonic</a> : 'a RingCtx.field_ctx -&gt; 'a poly -&gt; 'a poly
+  val <a href="#val-exactdiv">exactDiv</a> : 'a RingCtx.field_ctx -&gt; 'a poly * 'a poly -&gt; 'a poly option
   val <a href="#val-gcd">gcd</a> : 'a RingCtx.field_ctx -&gt; 'a poly * 'a poly -&gt; 'a poly
+  val <a href="#val-lcm">lcm</a> : 'a RingCtx.field_ctx -&gt; 'a poly * 'a poly -&gt; 'a poly
   val <a href="#val-gcdext">gcdExt</a> : 'a RingCtx.field_ctx -&gt; 'a poly * 'a poly -&gt; {<a href="#fld-gcdext.g">g</a> : 'a poly, <a href="#fld-gcdext.u">u</a> : 'a poly, <a href="#fld-gcdext.v">v</a> : 'a poly}
   val <a href="#val-powmod">powMod</a> : 'a RingCtx.field_ctx -&gt; 'a poly * IntInf.int * 'a poly -&gt; 'a poly
   val <a href="#val-resultant">resultant</a> : 'a RingCtx.field_ctx -&gt; 'a poly * 'a poly -&gt; 'a
   val <a href="#val-disc">disc</a> : 'a RingCtx.field_ctx -&gt; 'a poly -&gt; 'a
   val <a href="#val-deriv">deriv</a> : 'a RingCtx.ring_ctx -&gt; 'a poly -&gt; 'a poly
   val <a href="#val-eval">eval</a> : 'a RingCtx.ring_ctx -&gt; 'a poly * 'a -&gt; 'a
+  val <a href="#val-compose">compose</a> : 'a RingCtx.ring_ctx -&gt; 'a poly * 'a poly -&gt; 'a poly
   val <a href="#val-interpolate">interpolate</a> : 'a RingCtx.field_ctx -&gt; 'a vector * 'a vector -&gt; 'a poly
   val <a href="#val-fromroots">fromRoots</a> : 'a RingCtx.ring_ctx -&gt; 'a list -&gt; 'a poly
+  val <a href="#val-factorsqffield">factorSqfField</a> : 'a RingCtx.field_ctx -&gt; 'a poly -&gt; ('a poly * int) list
   val <a href="#val-polyringctx">polyRingCtx</a> : 'a RingCtx.ring_ctx -&gt; 'a poly RingCtx.ring_ctx
   val <a href="#val-polyeuclideanctx">polyEuclideanCtx</a> : 'a RingCtx.field_ctx -&gt; 'a poly RingCtx.euclidean_ctx
+  val <a href="#val-algextfieldctx">algExtFieldCtx</a> : 'a RingCtx.field_ctx -&gt; 'a poly * string -&gt; 'a poly RingCtx.field_ctx
   val <a href="#val-factorsqf">factorSqf</a> : 'a RingCtx.finite_field_ctx -&gt; 'a poly -&gt; ('a poly * int) list
   val <a href="#val-factorddf">factorDdf</a> : 'a RingCtx.finite_field_ctx -&gt; 'a poly -&gt; ('a poly * int) list
   val <a href="#val-factorcantor">factorCantor</a> : 'a RingCtx.finite_field_ctx -&gt; 'a poly * int -&gt; 'a poly list
@@ -133,6 +139,22 @@ val divRem : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly * 'a poly
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DivByZero` if `b` is zero.
 
+### <a name="val-makemonic"></a>`makeMonic`
+
+```sml
+val makeMonic : 'a RingCtx.field_ctx -> 'a poly -> 'a poly
+```
+
+`makeMonic ctx p` scales nonzero `p` to be monic over field `ctx`.
+
+### <a name="val-exactdiv"></a>`exactDiv`
+
+```sml
+val exactDiv : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly option
+```
+
+`exactDiv ctx (a, b)` returns `SOME q` with `a = q * b` in `K[x]`, or `NONE`.
+
 ### <a name="val-gcd"></a>`gcd`
 
 ```sml
@@ -140,6 +162,14 @@ val gcd : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly
 ```
 
 `gcd ctx (a, b)` computes the monic GCD in `K[x]`.
+
+### <a name="val-lcm"></a>`lcm`
+
+```sml
+val lcm : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly
+```
+
+`lcm ctx (a, b)` computes the monic LCM in `K[x]`.
 
 ### <a name="val-gcdext"></a>`gcdExt`
 
@@ -195,6 +225,14 @@ val eval : 'a RingCtx.ring_ctx -> 'a poly * 'a -> 'a
 
 `eval ctx (p, v)` evaluates `p(v)` in `R`.
 
+### <a name="val-compose"></a>`compose`
+
+```sml
+val compose : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly
+```
+
+`compose ctx (p, q)` computes polynomial composition `p(q(x))` in `R[x]`.
+
 ### <a name="val-interpolate"></a>`interpolate`
 
 ```sml
@@ -211,6 +249,16 @@ val fromRoots : 'a RingCtx.ring_ctx -> 'a list -> 'a poly
 
 `fromRoots ctx rs` returns `prod (x - r_i)` in `R[x]`.
 
+### <a name="val-factorsqffield"></a>`factorSqfField`
+
+```sml
+val factorSqfField : 'a RingCtx.field_ctx -> 'a poly -> ('a poly * int) list
+```
+
+`factorSqfField ctx p` computes monic square-free decomposition `[(g_i, e_i)]` in `K[x]` over exact field `ctx`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `p` is zero.
+
 ### <a name="val-polyringctx"></a>`polyRingCtx`
 
 ```sml
@@ -226,6 +274,16 @@ val polyEuclideanCtx : 'a RingCtx.field_ctx -> 'a poly RingCtx.euclidean_ctx
 ```
 
 `polyEuclideanCtx ctx` lifts field `K` to a [`RingCtx.euclidean_ctx`](../../algebra/sig/RING_CTX.md#type-euclidean_ctx) for `K[x]`.
+
+### <a name="val-algextfieldctx"></a>`algExtFieldCtx`
+
+```sml
+val algExtFieldCtx : 'a RingCtx.field_ctx -> 'a poly * string -> 'a poly RingCtx.field_ctx
+```
+
+`algExtFieldCtx ctx (modulus, varName)` constructs the algebraic extension field `K[t]/(modulus)` as a [`RingCtx.field_ctx`](../../algebra/sig/RING_CTX.md#type-field_ctx).
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `degree modulus < 1`.
 
 ## Factorization and roots over finite fields \`F\_p\` and \`F\_{p^n}\`
 

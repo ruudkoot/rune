@@ -1,0 +1,138 @@
+# signature MAGMA_GRP_ASIM
+
+[Magma V2.30 Group Theory Compatibility Facade](../README.md) &rsaquo; Mathematics &rsaquo; **MAGMA_GRP_ASIM**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 8 of 8 entries documented |
+| Tests | not listed |
+| Source | [lib/compat/magma/group/magma\_grp\_struct\_sig.sml](../../../../../lib/compat/magma/group/magma_grp_struct_sig.sml) |
+
+## Synopsis
+
+```sml
+signature MAGMA_GRP_ASIM
+structure MagmaGrpASim :> MAGMA_GRP_ASIM where type perm_grp = PermGroup.t and type simple_name = AlmostSimple.simple_name
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`MagmaGrpASim`](../str/MagmaGrpASim.md) | Magma V2.30 almost simple group compatibility facade (`H72`). | [lib/compat/magma/group/magma\_grp\_struct.sml](../../../../../lib/compat/magma/group/magma_grp_struct.sml) |
+
+Magma V2.30 almost simple group compatibility facade (`H72`).
+
+**Equivalents** Magma V2.30 `H72` (`Almost Simple Groups`),
+[`SimpleGroupName`](#val-simplegroupname), `NameSimple`, [`IsAlmostSimple`](#val-isalmostsimple), [`StandardGenerators`](#val-standardgenerators),
+[`ClassicalMaximals`](#val-classicalmaximals).
+
+## Interface
+
+<pre>
+signature MAGMA_GRP_ASIM =
+sig
+  type <a href="#type-budget">budget</a> = {
+    <a href="#fld-budget.math">math</a> : MathBudget.t,
+    <a href="#fld-budget.maxcosets">maxCosets</a> : int,
+    <a href="#fld-budget.maxbacktracknodes">maxBacktrackNodes</a> : int,
+    <a href="#fld-budget.maxrewriterules">maxRewriteRules</a> : int,
+    <a href="#fld-budget.maxfsastates">maxFsaStates</a> : int,
+    <a href="#fld-budget.maxsubgroups">maxSubgroups</a> : int,
+    <a href="#fld-budget.maxcomptreedepth">maxCompTreeDepth</a> : int
+  }
+  type <a href="#type-perm_grp">perm_grp</a>
+  type <a href="#type-simple_name">simple_name</a>
+  val <a href="#val-simplegroupname">SimpleGroupName</a> : budget -&gt; perm_grp -&gt; simple_name * string
+  val <a href="#val-simplegroupsoforder">SimpleGroupsOfOrder</a> : IntInf.int -&gt; simple_name list
+  val <a href="#val-isalmostsimple">IsAlmostSimple</a> : budget -&gt; perm_grp -&gt; bool
+  val <a href="#val-standardgenerators">StandardGenerators</a> : budget -&gt; simple_name -&gt; (perm_grp * Perm.t list) option
+  val <a href="#val-classicalmaximals">ClassicalMaximals</a> : budget -&gt; 'a RingCtx.finite_field_ctx -&gt; string * int -&gt; 'a MatCtx.mat list list
+end
+</pre>
+
+### <a name="type-budget"></a>`budget`
+
+```sml
+type budget = {
+  math : MathBudget.t,
+  maxCosets : int,
+  maxBacktrackNodes : int,
+  maxRewriteRules : int,
+  maxFsaStates : int,
+  maxSubgroups : int,
+  maxCompTreeDepth : int
+}
+```
+
+Explicit group-theory resource budget matching [`GROUP_BUDGET.t`](../../../math/group/sig/GROUP_BUDGET.md#type-t).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-budget.math"></a>`math` | `MathBudget.t` |  |
+| <a name="fld-budget.maxcosets"></a>`maxCosets` | `int` |  |
+| <a name="fld-budget.maxbacktracknodes"></a>`maxBacktrackNodes` | `int` |  |
+| <a name="fld-budget.maxrewriterules"></a>`maxRewriteRules` | `int` |  |
+| <a name="fld-budget.maxfsastates"></a>`maxFsaStates` | `int` |  |
+| <a name="fld-budget.maxsubgroups"></a>`maxSubgroups` | `int` |  |
+| <a name="fld-budget.maxcomptreedepth"></a>`maxCompTreeDepth` | `int` |  |
+
+### <a name="type-perm_grp"></a>`perm_grp`
+
+```sml
+type perm_grp
+```
+
+Permutation group handle ([`PERM_GROUP.t`](../../../math/group/sig/PERM_GROUP.md#type-t), refined via `where type`).
+
+### <a name="type-simple_name"></a>`simple_name`
+
+```sml
+type simple_name
+```
+
+Simple group classification tag ([`ALMOST_SIMPLE.simple_name`](../../../math/group/sig/ALMOST_SIMPLE.md#type-simple_name), refined via `where type`).
+
+### <a name="val-simplegroupname"></a>`SimpleGroupName`
+
+```sml
+val SimpleGroupName : budget -> perm_grp -> simple_name * string
+```
+
+`SimpleGroupName bdg g` identifies simple permutation group `g` and returns `(name, formatted)`.
+
+### <a name="val-simplegroupsoforder"></a>`SimpleGroupsOfOrder`
+
+```sml
+val SimpleGroupsOfOrder : IntInf.int -> simple_name list
+```
+
+`SimpleGroupsOfOrder n` lists all finite simple groups of exact order `n`.
+
+### <a name="val-isalmostsimple"></a>`IsAlmostSimple`
+
+```sml
+val IsAlmostSimple : budget -> perm_grp -> bool
+```
+
+`IsAlmostSimple bdg g` returns `true` iff `g` is almost simple.
+
+### <a name="val-standardgenerators"></a>`StandardGenerators`
+
+```sml
+val StandardGenerators : budget -> simple_name -> (perm_grp * Perm.t list) option
+```
+
+`StandardGenerators bdg s` constructs Atlas standard generators for small simple `s`, or `NONE`.
+
+### <a name="val-classicalmaximals"></a>`ClassicalMaximals`
+
+```sml
+val ClassicalMaximals : budget -> 'a RingCtx.finite_field_ctx -> string * int -> 'a MatCtx.mat list list
+```
+
+`ClassicalMaximals bdg ctx (family, deg)` returns generator lists for maximal subgroups of classical groups.
+
+---
+
+<sub>Generated by runedoc from lib/compat/magma/group/magma\_grp\_struct\_sig.sml; do not edit.</sub>

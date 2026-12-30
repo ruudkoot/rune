@@ -7,7 +7,7 @@
    slope rings S^nu (H57), and Dokchitser-Dokchitser local Weil-Deligne
    representations (H58) (docs/plans/math/pari.md, M12;
    docs/plans/math/magma/fields-local.md, P5.M1). *)
-requires collections random rational math/algebra math/nt math/poly math/linalg math/realinf end
+requires rational math/algebra math/nt math/poly math/linalg math/realinf end
 exports (signature PADIC, structure Padic,
          signature PADIC_POLY, structure PadicPoly,
          signature PADIC_EXT, structure PadicExt,

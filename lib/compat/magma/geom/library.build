@@ -2,7 +2,7 @@
    incidence geometry, and simplicial topology compatibility facades covering
    all 12 Pillar 6 chapters (H122-H129, H153-H156), strictly isolated from
    lib/compat/pari* (docs/plans/math/magma/geometry.md, P6.M0). *)
-requires collections random rational math/algebra math/data math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/topology math/polytope math/scheme end
+requires rational math/algebra math/data math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/topology math/polytope math/scheme end
 exports (signature MAGMA_SCHEME, structure MagmaScheme,
          signature MAGMA_SHEAF, structure MagmaSheaf,
          signature MAGMA_CRV, structure MagmaCrv,

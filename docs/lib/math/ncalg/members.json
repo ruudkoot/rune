@@ -355,9 +355,3845 @@
      "page": "sig/ASSOC_ALG.md#val-ringctx"
     }
    ]
+  },
+  "ASSOC_ALG_EXT": {
+   "doc": "Associative algebra extensions (`H90`) over arbitrary runtime fields\n`'k RingCtx.field_ctx` and maximal orders over `Z`.\n\nExtends Pillar 0's `AssocAlg` with arbitrary-field Jacobson radical (trace\nradical in char 0 and Frobenius powers in char `p`), central and primitive\nidempotents, Wedderburn-Malcev splitting, and Ivanyos-Ronyai / Friedrichs\nRound-2 maximal `Z`\\-orders and fractional/integral ideals.\n\n**Equivalents** Magma V2.30 `H90` (`Associative Algebras`),\n`AssociativeAlgebra`, `JacobsonRadical`, `Centre`,\n`CentralIdempotents`, `WedderburnDecomposition`, `Order`, `MaximalOrder`,\n`pMaximalOrder`, `Discriminant`, `LeftIdeal`, `RightIdeal`, `TwoSidedIdeal`.\n\n",
+   "page": "sig/ASSOC_ALG_EXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "Finite-dimensional associative algebra over arbitrary `'k RingCtx.field_ctx`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt = 'k vector",
+     "doc": "Element coordinate row vector of length `dim`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-elt"
+    },
+    {
+     "kind": "datatype",
+     "name": "ideal_side",
+     "spec": "datatype ideal_side =\n    LeftIdeal\n  | RightIdeal\n  | TwoSidedIdeal",
+     "doc": "Sidedness classification for ideals of an associative algebra or order.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-ideal_side"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn_factor",
+     "spec": "type 'k wedderburn_factor = {\n  algebra : 'k t,\n  projection : ('k elt, 'k elt) MathMap.hom,\n  idempotent : 'k elt,\n  centerDim : int,\n  degree : int,\n  isSplitMatrix : bool\n}",
+     "doc": "Simple Wedderburn component of `A / J(A)` with central idempotent and projection.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-wedderburn_factor"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn_malcev",
+     "spec": "type 'k wedderburn_malcev = {\n  radical : 'k VecSpace.t,\n  semisimpleQuotient : 'k t,\n  splittingBasisOpt : 'k MatCtx.mat option,\n  factors : 'k wedderburn_factor list,\n  isSeparable : bool\n}",
+     "doc": "Wedderburn-Malcev decomposition `A = S (+) J(A)` into semisimple subalgebra and radical.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-wedderburn_malcev"
+    },
+    {
+     "kind": "type",
+     "name": "z_order",
+     "spec": "type z_order",
+     "doc": "Full-rank `Z`\\-order inside a finite-dimensional rational associative algebra `A / Q`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-z_order"
+    },
+    {
+     "kind": "type",
+     "name": "z_ideal",
+     "spec": "type z_ideal",
+     "doc": "Left, right, or two-sided full-rank lattice ideal of a `z_order`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#type-z_ideal"
+    },
+    {
+     "kind": "val",
+     "name": "fromBasisProducts",
+     "spec": "val fromBasisProducts : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k t",
+     "doc": "`fromBasisProducts bdg (ctx, products)` validates associativity and builds an associative algebra over `ctx`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` if non-associative or malformed.\n\n**Equivalents** Magma V2.30 `AssociativeAlgebra`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-frombasisproducts"
+    },
+    {
+     "kind": "val",
+     "name": "fromAssocGen",
+     "spec": "val fromAssocGen : 'k AssocAlg.gen_alg -> 'k t",
+     "doc": "`fromAssocGen alg` lifts an `AssocAlg.gen_alg` into `ASSOC_ALG_EXT.t`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-fromassocgen"
+    },
+    {
+     "kind": "val",
+     "name": "toAssocGen",
+     "spec": "val toAssocGen : 'k t -> 'k AssocAlg.gen_alg",
+     "doc": "`toAssocGen alg` exports `alg` as an `AssocAlg.gen_alg`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-toassocgen"
+    },
+    {
+     "kind": "val",
+     "name": "fromLegacyAssoc",
+     "spec": "val fromLegacyAssoc : AssocAlg.t -> Rational.t t",
+     "doc": "`fromLegacyAssoc alg` lifts a Pillar 0 `AssocAlg.t` over `Q` into `Rational.t t`.\n\n**Raises** `MathError.Error` with `Domain` if `AssocAlg.char alg <> 0`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-fromlegacyassoc"
+    },
+    {
+     "kind": "val",
+     "name": "toLegacyAssocOpt",
+     "spec": "val toLegacyAssocOpt : Rational.t t -> AssocAlg.t option",
+     "doc": "`toLegacyAssocOpt alg` converts a rational `Rational.t t` to Pillar 0 `AssocAlg.t` when unital.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-tolegacyassocopt"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field alg` returns the underlying `RingCtx.field_ctx`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the dimension `d` of `alg`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k t -> 'k elt",
+     "doc": "`zero alg` returns the zero element of `alg`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "oneOpt",
+     "spec": "val oneOpt : 'k t -> 'k elt option",
+     "doc": "`oneOpt alg` returns `SOME 1` if `alg` is unital, else `NONE`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-oneopt"
+    },
+    {
+     "kind": "val",
+     "name": "hasUnit",
+     "spec": "val hasUnit : 'k t -> bool",
+     "doc": "`hasUnit alg` returns `true` iff `alg` is unital.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-hasunit"
+    },
+    {
+     "kind": "val",
+     "name": "basisElt",
+     "spec": "val basisElt : 'k t * int -> 'k elt",
+     "doc": "`basisElt (alg, i)` returns the `i`\\-th basis element `e_i`.\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-basiselt"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`add (alg, x, y)` computes `x + y`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`sub (alg, x, y)` computes `x - y`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k t * 'k elt -> 'k elt",
+     "doc": "`neg (alg, x)` computes `-x`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k t * 'k * 'k elt -> 'k elt",
+     "doc": "`scale (alg, c, x)` computes `c * x`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`mul (alg, x, y)` computes `x * y`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'k t * 'k elt * IntInf.int -> 'k elt",
+     "doc": "`pow (alg, x, n)` computes `x^n` for signed integer `n` (`n <= 0` requires unit).\n\n**Raises** `MathError.Error` with `DivByZero` or `Domain` if `x` is not invertible when `n < 0`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : 'k t * 'k elt -> 'k elt option",
+     "doc": "`invOpt (alg, x)` returns `SOME (x^-1)` if `x` is invertible in unital `alg`, else `NONE`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "leftDivOpt",
+     "spec": "val leftDivOpt : 'k t * 'k elt * 'k elt -> 'k elt option",
+     "doc": "`leftDivOpt (alg, x, y)` returns `SOME z` with `x * z = y`, or `NONE`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-leftdivopt"
+    },
+    {
+     "kind": "val",
+     "name": "rightDivOpt",
+     "spec": "val rightDivOpt : 'k t * 'k elt * 'k elt -> 'k elt option",
+     "doc": "`rightDivOpt (alg, x, y)` returns `SOME z` with `z * y = x`, or `NONE`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-rightdivopt"
+    },
+    {
+     "kind": "val",
+     "name": "evalPoly",
+     "spec": "val evalPoly : 'k t * 'k PolyCtx.poly * 'k elt -> 'k elt",
+     "doc": "`evalPoly (alg, poly, x)` evaluates scalar polynomial `poly(x)` in `alg`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-evalpoly"
+    },
+    {
+     "kind": "val",
+     "name": "leftMulMatrix",
+     "spec": "val leftMulMatrix : 'k t * 'k elt -> 'k MatCtx.mat",
+     "doc": "`leftMulMatrix (alg, x)` returns `L_x` with `v * L_x = x * v`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-leftmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "rightMulMatrix",
+     "spec": "val rightMulMatrix : 'k t * 'k elt -> 'k MatCtx.mat",
+     "doc": "`rightMulMatrix (alg, x)` returns `R_x` with `v * R_x = v * x`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-rightmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : 'k t * 'k elt -> 'k PolyCtx.poly",
+     "doc": "`charPoly (alg, x)` computes the regular characteristic polynomial `det(t*I - R_x)`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : 'k t * 'k elt -> 'k PolyCtx.poly",
+     "doc": "`minPoly (alg, x)` computes the monic minimal polynomial of `x` over `field alg`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : 'k t * 'k elt -> 'k",
+     "doc": "`trace (alg, x)` returns the regular trace `tr(R_x)`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : 'k t * 'k elt -> 'k",
+     "doc": "`norm (alg, x)` returns the regular norm `det(R_x)`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "isCommutative",
+     "spec": "val isCommutative : 'k t -> bool",
+     "doc": "`isCommutative alg` tests commutativity of `alg`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "jacobsonRadical",
+     "spec": "val jacobsonRadical : budget -> 'k t -> 'k VecSpace.t",
+     "doc": "`jacobsonRadical bdg alg` computes `J(alg)` via Dickson trace radical (char `0`) or Cohen-Ivanyos-Wales Frobenius powers (char `p`).\n\n**Equivalents** Magma V2.30 `JacobsonRadical`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-jacobsonradical"
+    },
+    {
+     "kind": "val",
+     "name": "radicalSeries",
+     "spec": "val radicalSeries : budget -> 'k t -> 'k VecSpace.t list",
+     "doc": "`radicalSeries bdg alg` returns the descending radical powers `[J(A), J(A)^2, ..., 0]`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-radicalseries"
+    },
+    {
+     "kind": "val",
+     "name": "isSemisimple",
+     "spec": "val isSemisimple : budget -> 'k t -> bool",
+     "doc": "`isSemisimple bdg alg` returns `true` iff `jacobsonRadical bdg alg` is zero.\n\n**Equivalents** Magma V2.30 `IsSemisimple`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : budget -> 'k t -> bool",
+     "doc": "`isSimple bdg alg` returns `true` iff `alg` is nonzero, semisimple, and has a single central primitive idempotent.\n\n**Equivalents** Magma V2.30 `IsSimple`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "center",
+     "spec": "val center : 'k t -> {centerAlg : 'k t, basis : 'k MatCtx.mat, inclusion : ('k elt, 'k elt) MathMap.hom}",
+     "doc": "`center alg` computes `{centerAlg, basis, inclusion}` for the center `Z(alg)`.\n\n**Equivalents** Magma V2.30 `Centre`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-center"
+    },
+    {
+     "kind": "val",
+     "name": "centralPrimitiveIdempotents",
+     "spec": "val centralPrimitiveIdempotents :\n    budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k t -> 'k elt list",
+     "doc": "`centralPrimitiveIdempotents bdg factorPoly alg` computes orthogonal central primitive idempotents of `alg / J(alg)` lifted modulo `J(alg)`.\n\n**Equivalents** Magma V2.30 `CentralIdempotents`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-centralprimitiveidempotents"
+    },
+    {
+     "kind": "val",
+     "name": "centralPrimitiveIdempotentsFinite",
+     "spec": "val centralPrimitiveIdempotentsFinite : budget -> 'k RingCtx.finite_field_ctx -> 'k t -> 'k elt list",
+     "doc": "`centralPrimitiveIdempotentsFinite bdg ffCtx alg` computes central primitive idempotents over finite field `ffCtx`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-centralprimitiveidempotentsfinite"
+    },
+    {
+     "kind": "val",
+     "name": "centralPrimitiveIdempotentsRat",
+     "spec": "val centralPrimitiveIdempotentsRat : budget -> Rational.t t -> Rational.t elt list",
+     "doc": "`centralPrimitiveIdempotentsRat bdg alg` computes central primitive idempotents over `Q`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-centralprimitiveidempotentsrat"
+    },
+    {
+     "kind": "val",
+     "name": "wedderburnMalcev",
+     "spec": "val wedderburnMalcev :\n    budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k t -> 'k wedderburn_malcev",
+     "doc": "`wedderburnMalcev bdg factorPoly alg` computes the Wedderburn-Malcev decomposition and separable splitting of `alg`.\n\n**Equivalents** Magma V2.30 `WedderburnDecomposition`, `DirectSumDecomposition`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-wedderburnmalcev"
+    },
+    {
+     "kind": "val",
+     "name": "wedderburnMalcevFinite",
+     "spec": "val wedderburnMalcevFinite : budget -> 'k RingCtx.finite_field_ctx -> 'k t -> 'k wedderburn_malcev",
+     "doc": "`wedderburnMalcevFinite bdg ffCtx alg` computes the Wedderburn-Malcev decomposition over finite field `ffCtx`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-wedderburnmalcevfinite"
+    },
+    {
+     "kind": "val",
+     "name": "wedderburnMalcevRat",
+     "spec": "val wedderburnMalcevRat : budget -> Rational.t t -> Rational.t wedderburn_malcev",
+     "doc": "`wedderburnMalcevRat bdg alg` computes the Wedderburn-Malcev decomposition over `Q`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-wedderburnmalcevrat"
+    },
+    {
+     "kind": "val",
+     "name": "subalgebra",
+     "spec": "val subalgebra : budget -> 'k t * 'k elt list -> {subalg : 'k t, basis : 'k MatCtx.mat, inclusion : ('k elt, 'k elt) MathMap.hom}",
+     "doc": "`subalgebra bdg (alg, gens)` constructs the associative subalgebra generated by `gens`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-subalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : 'k t * 'k MatCtx.mat -> {quot : 'k t, projection : ('k elt, 'k elt) MathMap.hom}",
+     "doc": "`quotient (alg, idealBasis)` constructs `alg / I` for a two-sided ideal with row basis `idealBasis`.\n\n**Raises** `MathError.Error` with `Domain` if `idealBasis` does not span a two-sided ideal.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'k t * 'k t -> 'k t",
+     "doc": "`directSum (a1, a2)` constructs `a1 (+) a2`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "tensorProduct",
+     "spec": "val tensorProduct : budget -> 'k t * 'k t -> 'k t",
+     "doc": "`tensorProduct bdg (a1, a2)` constructs `a1 (x) a2`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "opposite",
+     "spec": "val opposite : 'k t -> 'k t",
+     "doc": "`opposite alg` constructs the opposite associative algebra `alg^op`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-opposite"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'k t -> ('k, 'k elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx alg` exposes `alg` as a `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-algebractx"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : 'k t -> 'k elt RingCtx.ring_ctx",
+     "doc": "`ringCtx alg` exposes unital `alg` as a `RingCtx.ring_ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `alg` is not unital.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-ringctx"
+    },
+    {
+     "kind": "val",
+     "name": "orderFromBasis",
+     "spec": "val orderFromBasis : Rational.t t * RatMat.t -> z_order",
+     "doc": "`orderFromBasis (alg, basisMat)` constructs a validated `Z`\\-order in `alg` spanned over `Z` by rows of `basisMat`.\n\n**Raises** `MathError.Error` with `Domain` or `Singular` if `basisMat` is not full rank or not closed under multiplication or missing `1`.\n\n**Equivalents** Magma V2.30 `Order`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-orderfrombasis"
+    },
+    {
+     "kind": "val",
+     "name": "naturalOrder",
+     "spec": "val naturalOrder : Rational.t t -> z_order",
+     "doc": "`naturalOrder alg` builds the `Z`\\-order generated by the standard basis of `alg` when structure constants are integral.\n\n**Raises** `MathError.Error` with `Domain` if structure constants are non-integral or `1` is not in the lattice.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-naturalorder"
+    },
+    {
+     "kind": "val",
+     "name": "orderAmbient",
+     "spec": "val orderAmbient : z_order -> Rational.t t",
+     "doc": "`orderAmbient ord` returns the ambient rational associative algebra `A / Q` of `ord`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-orderambient"
+    },
+    {
+     "kind": "val",
+     "name": "orderBasis",
+     "spec": "val orderBasis : z_order -> RatMat.t",
+     "doc": "`orderBasis ord` returns the `d`\\-by-`d` rational basis matrix whose rows generate `ord` over `Z`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-orderbasis"
+    },
+    {
+     "kind": "val",
+     "name": "orderDiscriminant",
+     "spec": "val orderDiscriminant : z_order -> IntInf.int",
+     "doc": "`orderDiscriminant ord` returns the integer discriminant `det(tr(w_i * w_j))` of `ord`.\n\n**Equivalents** Magma V2.30 `Discriminant`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-orderdiscriminant"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrder",
+     "spec": "val pMaximalOrder : budget -> z_order * IntInf.int -> z_order",
+     "doc": "`pMaximalOrder bdg (ord, p)` computes a `p`\\-maximal overorder of `ord` via Ivanyos-Ronyai / Friedrichs Round-2.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime, or `Domain` if ambient algebra is not semisimple.\n\n**Equivalents** Magma V2.30 `pMaximalOrder`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-pmaximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "maximalOrder",
+     "spec": "val maximalOrder : budget -> z_order -> z_order",
+     "doc": "`maximalOrder bdg ord` computes a global maximal `Z`\\-order containing `ord` across all primes dividing its discriminant.\n\n**Raises** `MathError.Error` with `Domain` if the ambient algebra is not semisimple.\n\n**Equivalents** Magma V2.30 `MaximalOrder`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-maximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "isMaximalOrder",
+     "spec": "val isMaximalOrder : budget -> z_order -> bool",
+     "doc": "`isMaximalOrder bdg ord` returns `true` iff `ord` is a maximal `Z`\\-order in `orderAmbient ord`.\n\n**Equivalents** Magma V2.30 `IsMaximal`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-ismaximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "orderIdeal",
+     "spec": "val orderIdeal : z_order * ideal_side * Rational.t vector list -> z_ideal",
+     "doc": "`orderIdeal (ord, side, gens)` constructs the integral/fractional `ord`\\-ideal generated by rational coordinate vectors `gens`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `gens` fails to span a full-rank lattice.\n\n**Equivalents** Magma V2.30 `lideal`, `rideal`, `ideal`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-orderideal"
+    },
+    {
+     "kind": "val",
+     "name": "idealBasis",
+     "spec": "val idealBasis : z_ideal -> RatMat.t",
+     "doc": "`idealBasis id` returns the rational row-HNF basis matrix of lattice ideal `id` in ambient coordinates.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-idealbasis"
+    },
+    {
+     "kind": "val",
+     "name": "idealNorm",
+     "spec": "val idealNorm : z_ideal -> Rational.t",
+     "doc": "`idealNorm id` returns the rational index `[ord : id]` of ideal `id` relative to its defining order.\n\n**Equivalents** Magma V2.30 `Norm`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-idealnorm"
+    },
+    {
+     "kind": "val",
+     "name": "idealMul",
+     "spec": "val idealMul : z_ideal * z_ideal -> z_ideal",
+     "doc": "`idealMul (i1, i2)` computes the lattice product ideal `i1 * i2`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-idealmul"
+    },
+    {
+     "kind": "val",
+     "name": "idealAdd",
+     "spec": "val idealAdd : z_ideal * z_ideal -> z_ideal",
+     "doc": "`idealAdd (i1, i2)` computes the lattice sum `i1 + i2`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-idealadd"
+    },
+    {
+     "kind": "val",
+     "name": "idealMeet",
+     "spec": "val idealMeet : z_ideal * z_ideal -> z_ideal",
+     "doc": "`idealMeet (i1, i2)` computes the lattice intersection `i1 cap i2`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-idealmeet"
+    },
+    {
+     "kind": "val",
+     "name": "leftOrder",
+     "spec": "val leftOrder : z_ideal -> z_order",
+     "doc": "`leftOrder id` computes the left multiplicator order `{x in A : x * id <= id}`.\n\n**Equivalents** Magma V2.30 `LeftOrder`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-leftorder"
+    },
+    {
+     "kind": "val",
+     "name": "rightOrder",
+     "spec": "val rightOrder : z_ideal -> z_order",
+     "doc": "`rightOrder id` computes the right multiplicator order `{x in A : id * x <= id}`.\n\n**Equivalents** Magma V2.30 `RightOrder`.\n\n",
+     "page": "sig/ASSOC_ALG_EXT.md#val-rightorder"
+    }
+   ]
+  },
+  "BASIC_ALG": {
+   "doc": "Basic algebras (`H94`): Carlson path-tree basic algebras and quivers with\nadmissible relations, projective resolutions, `Ext`, `Tor`, graded cohomology\nrings `Ext^*_A(S, S)`, and `A_infinity`\\-multiplication maps `m_k`.\n\nFollows Rune's global row-vector right-module convention (`v |-> v * M_a`)\nwith 0-based vertex and arrow indexing, supporting finite `p`\\-group algebras\n`F_p[P]`, Morita-equivalent basic algebras, and homological perturbation.\n\n**Equivalents** Magma V2.30 `H94` (`Basic Algebras`), `BasicAlgebra`,\n`ProjectiveModule`, `SimpleModule`, `InjectiveModule`, `ProjectiveCover`,\n`ProjectiveResolution`, `CompactProjectiveResolution`, `CohomologyRing`,\n`Ext`, `Tor`, `AInfinityRecord`, `MasseyProduct`; GAP `QPA`.\n\n",
+   "page": "sig/BASIC_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/BASIC_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "arrow",
+     "spec": "type arrow = {\n  id : int,\n  source : int,\n  target : int,\n  name : string\n}",
+     "doc": "Directed quiver arrow with 0-based identifier, source vertex, target vertex, and display name.\n\n",
+     "page": "sig/BASIC_ALG.md#type-arrow"
+    },
+    {
+     "kind": "type",
+     "name": "quiver",
+     "spec": "type quiver = {\n  numVertices : int,\n  arrows : arrow vector\n}",
+     "doc": "Finite quiver `Q = (Q_0, Q_1)` with vertices `0 .. numVertices - 1`.\n\n",
+     "page": "sig/BASIC_ALG.md#type-quiver"
+    },
+    {
+     "kind": "type",
+     "name": "path",
+     "spec": "type path = {\n  startVertex : int,\n  endVertex : int,\n  arrows : int list\n}",
+     "doc": "Oriented path in a quiver composed left-to-right (`arrows = []` is the stationary path at `startVertex`).\n\n",
+     "page": "sig/BASIC_ALG.md#type-path"
+    },
+    {
+     "kind": "type",
+     "name": "path_comb",
+     "spec": "type 'k path_comb = (path * 'k) list",
+     "doc": "Linear combination of paths sharing start and end vertices (an admissible quiver relation).\n\n",
+     "page": "sig/BASIC_ALG.md#type-path_comb"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "Finite-dimensional basic algebra `A = KQ / I` stored in Carlson path-tree form.\n\n",
+     "page": "sig/BASIC_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "mod_rep",
+     "spec": "type 'k mod_rep = {\n  dim : int,\n  vertexDims : int vector,\n  idempotentMats : 'k MatCtx.mat vector,\n  arrowMats : 'k MatCtx.mat vector\n}",
+     "doc": "Right `A`\\-module specified by vertex idempotent projections and arrow right-action matrices.\n\n",
+     "page": "sig/BASIC_ALG.md#type-mod_rep"
+    },
+    {
+     "kind": "type",
+     "name": "proj_resolution",
+     "spec": "type 'k proj_resolution = {\n  maxDegree : int,\n  projMultiplicities : int vector vector,\n  differentials : 'k MatCtx.mat vector,\n  ranks : int vector,\n  isMinimal : bool\n}",
+     "doc": "Compact minimal projective resolution `P_d -> ... -> P_1 -> P_0 -> M -> 0`.\n\n",
+     "page": "sig/BASIC_ALG.md#type-proj_resolution"
+    },
+    {
+     "kind": "type",
+     "name": "ext_space",
+     "spec": "type 'k ext_space = {\n  degree : int,\n  dim : int,\n  cocycleBasis : 'k MatCtx.mat list,\n  coboundaryDim : int\n}",
+     "doc": "Computed `Ext^n_A(M, N)` space represented by cocycle matrices modulo coboundaries.\n\n",
+     "page": "sig/BASIC_ALG.md#type-ext_space"
+    },
+    {
+     "kind": "type",
+     "name": "tor_space",
+     "spec": "type 'k tor_space = {\n  degree : int,\n  dim : int,\n  basis : 'k vector list\n}",
+     "doc": "Computed `Tor_n^A(M, N)` vector space.\n\n",
+     "page": "sig/BASIC_ALG.md#type-tor_space"
+    },
+    {
+     "kind": "type",
+     "name": "cohom_gen",
+     "spec": "type 'k cohom_gen = {\n  degree : int,\n  name : string,\n  cocycle : 'k MatCtx.mat\n}",
+     "doc": "Homogeneous generator of the graded cohomology ring `Ext^*_A(S, S)`.\n\n",
+     "page": "sig/BASIC_ALG.md#type-cohom_gen"
+    },
+    {
+     "kind": "type",
+     "name": "cohom_ring",
+     "spec": "type 'k cohom_ring = {\n  maxDegree : int,\n  poincareSeries : int vector,\n  generators : 'k cohom_gen list,\n  cupProduct : (int * 'k vector) * (int * 'k vector) -> 'k vector,\n  relations : (int * string) list\n}",
+     "doc": "Truncated graded cohomology ring `Ext^*_A(M, M)` up to `maxDegree`.\n\n",
+     "page": "sig/BASIC_ALG.md#type-cohom_ring"
+    },
+    {
+     "kind": "type",
+     "name": "a_infinity_map",
+     "spec": "type 'k a_infinity_map = {\n  arity : int,\n  maxTotalDeg : int,\n  eval : (int * 'k vector) list -> 'k vector\n}",
+     "doc": "Higher `A_infinity`\\-multiplication map `m_k` of arity `k` and degree `2 - k` on `Ext^*`.\n\n",
+     "page": "sig/BASIC_ALG.md#type-a_infinity_map"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuiverRelations",
+     "spec": "val fromQuiverRelations : budget -> 'k RingCtx.field_ctx * quiver * 'k path_comb list -> 'k t",
+     "doc": "`fromQuiverRelations bdg (ctx, q, rels)` builds finite-dimensional `KQ / <rels>` as a Carlson basic algebra.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if relations are non-admissible or quotient is infinite/oversized.\n\n**Equivalents** Magma V2.30 `BasicAlgebra`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-fromquiverrelations"
+    },
+    {
+     "kind": "val",
+     "name": "fromProjectiveActions",
+     "spec": "val fromProjectiveActions : 'k RingCtx.field_ctx * int * 'k MatCtx.mat vector vector -> 'k t",
+     "doc": "`fromProjectiveActions (ctx, numProj, actionMats)` builds a basic algebra directly from Carlson projective action matrices.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid projective block structure.\n\n**Equivalents** Magma V2.30 `BasicAlgebra` (matrix action form).\n\n",
+     "page": "sig/BASIC_ALG.md#val-fromprojectiveactions"
+    },
+    {
+     "kind": "val",
+     "name": "fromPGroupAlgebra",
+     "spec": "val fromPGroupAlgebra : budget -> 'k RingCtx.finite_field_ctx * 'g RingCtx.group_ctx * 'g list -> 'k t",
+     "doc": "`fromPGroupAlgebra bdg (ffCtx, gCtx, gens)` constructs the local basic algebra `F_q[P]` for finite `p`\\-group `<gens>`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `<gens>` is not a `p`\\-group or exceeds `#maxGroupOrder bdg`.\n\n**Equivalents** Magma V2.30 `BasicAlgebra(P, K)`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-frompgroupalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field alg` returns the base `RingCtx.field_ctx`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "quiverOf",
+     "spec": "val quiverOf : 'k t -> quiver",
+     "doc": "`quiverOf alg` returns the underlying Gabriel quiver `Q` of `alg`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-quiverof"
+    },
+    {
+     "kind": "val",
+     "name": "numProjectives",
+     "spec": "val numProjectives : 'k t -> int",
+     "doc": "`numProjectives alg` returns the number of vertices / isomorphism classes of simple modules.\n\n**Equivalents** Magma V2.30 `NumberOfProjectives`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-numprojectives"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the total `K`\\-dimension `sum_i dim(P_i)` of `alg`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveDims",
+     "spec": "val projectiveDims : 'k t -> int vector",
+     "doc": "`projectiveDims alg` returns `#[dim(P_0), ..., dim(P_{r-1})]`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-projectivedims"
+    },
+    {
+     "kind": "val",
+     "name": "cartanMatrix",
+     "spec": "val cartanMatrix : 'k t -> IntMat.t",
+     "doc": "`cartanMatrix alg` returns the `r x r` Cartan matrix `C_{ij} = [P_i : S_j] = dim(e_i A e_j)`.\n\n**Equivalents** Magma V2.30 `CartanMatrix`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "loewyLength",
+     "spec": "val loewyLength : 'k t -> int",
+     "doc": "`loewyLength alg` returns the nilpotency index `L` of `rad(alg)` (`rad(alg)^L = 0`).\n\n",
+     "page": "sig/BASIC_ALG.md#val-loewylength"
+    },
+    {
+     "kind": "val",
+     "name": "toMulTables",
+     "spec": "val toMulTables : 'k t -> 'k MatCtx.mat vector",
+     "doc": "`toMulTables alg` exports the right-multiplication structure matrices of `alg`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-tomultables"
+    },
+    {
+     "kind": "val",
+     "name": "opposite",
+     "spec": "val opposite : 'k t -> 'k t",
+     "doc": "`opposite alg` constructs the opposite basic algebra `alg^op` (reversing all quiver arrows).\n\n**Equivalents** Magma V2.30 `OppositeAlgebra`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-opposite"
+    },
+    {
+     "kind": "val",
+     "name": "simpleModule",
+     "spec": "val simpleModule : 'k t * int -> 'k mod_rep",
+     "doc": "`simpleModule (alg, i)` returns the 1-dimensional simple right `alg`\\-module `S_i` at vertex `i`.\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n**Equivalents** Magma V2.30 `SimpleModule`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-simplemodule"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveModule",
+     "spec": "val projectiveModule : 'k t * int -> 'k mod_rep",
+     "doc": "`projectiveModule (alg, i)` returns the indecomposable projective right module `P_i = e_i * alg`.\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n**Equivalents** Magma V2.30 `ProjectiveModule`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-projectivemodule"
+    },
+    {
+     "kind": "val",
+     "name": "injectiveModule",
+     "spec": "val injectiveModule : 'k t * int -> 'k mod_rep",
+     "doc": "`injectiveModule (alg, i)` returns the indecomposable injective right module `I_i = Hom_K(alg * e_i, K)`.\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n**Equivalents** Magma V2.30 `InjectiveModule`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-injectivemodule"
+    },
+    {
+     "kind": "val",
+     "name": "regularModule",
+     "spec": "val regularModule : 'k t -> 'k mod_rep",
+     "doc": "`regularModule alg` returns the right regular module `alg_alg = (+) P_i`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-regularmodule"
+    },
+    {
+     "kind": "val",
+     "name": "moduleDirectSum",
+     "spec": "val moduleDirectSum : 'k t * 'k mod_rep list -> 'k mod_rep",
+     "doc": "`moduleDirectSum (alg, mods)` forms the direct sum of right `alg`\\-modules `mods`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-moduledirectsum"
+    },
+    {
+     "kind": "val",
+     "name": "radicalOfModule",
+     "spec": "val radicalOfModule : 'k t * 'k mod_rep -> {sub : 'k mod_rep, basis : 'k MatCtx.mat}",
+     "doc": "`radicalOfModule (alg, m)` computes `rad(m) = m * rad(alg)` with its embedding basis matrix.\n\n",
+     "page": "sig/BASIC_ALG.md#val-radicalofmodule"
+    },
+    {
+     "kind": "val",
+     "name": "socleOfModule",
+     "spec": "val socleOfModule : 'k t * 'k mod_rep -> {sub : 'k mod_rep, basis : 'k MatCtx.mat}",
+     "doc": "`socleOfModule (alg, m)` computes `soc(m) = {v in m : v * rad(alg) = 0}` with its embedding basis matrix.\n\n",
+     "page": "sig/BASIC_ALG.md#val-socleofmodule"
+    },
+    {
+     "kind": "val",
+     "name": "topOfModule",
+     "spec": "val topOfModule : 'k t * 'k mod_rep -> {quot : 'k mod_rep, projection : 'k MatCtx.mat}",
+     "doc": "`topOfModule (alg, m)` computes the semisimple head `m / rad(m)` with canonical projection matrix.\n\n",
+     "page": "sig/BASIC_ALG.md#val-topofmodule"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveCover",
+     "spec": "val projectiveCover : 'k t * 'k mod_rep -> {multiplicities : int vector, cover : 'k mod_rep, epimorphism : 'k MatCtx.mat}",
+     "doc": "`projectiveCover (alg, m)` computes the minimal projective cover `P -> m -> 0`.\n\n**Equivalents** Magma V2.30 `ProjectiveCover`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-projectivecover"
+    },
+    {
+     "kind": "val",
+     "name": "syzygy",
+     "spec": "val syzygy : 'k t * 'k mod_rep -> {syzygyMod : 'k mod_rep, embedding : 'k MatCtx.mat}",
+     "doc": "`syzygy (alg, m)` computes the first Heller syzygy `Omega^1(m) = ker(P -> m)`.\n\n**Equivalents** Magma V2.30 `SyzygyModule`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-syzygy"
+    },
+    {
+     "kind": "val",
+     "name": "homSpace",
+     "spec": "val homSpace : 'k t * 'k mod_rep * 'k mod_rep -> 'k MatCtx.mat list",
+     "doc": "`homSpace (alg, m, n)` computes a basis of `Hom_A(m, n)` via `SparseExactCore`.\n\n**Equivalents** Magma V2.30 `AHom`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-homspace"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveResolution",
+     "spec": "val projectiveResolution : budget -> 'k t * 'k mod_rep * int -> 'k proj_resolution",
+     "doc": "`projectiveResolution bdg (alg, m, maxDeg)` builds the compact minimal projective resolution of `m` up to `maxDeg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `maxDeg < 0` or `maxDeg > #maxResolutionDeg bdg`.\n\n**Equivalents** Magma V2.30 `ProjectiveResolution`, `CompactProjectiveResolution`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-projectiveresolution"
+    },
+    {
+     "kind": "val",
+     "name": "resolutionToChainComplex",
+     "spec": "val resolutionToChainComplex : 'k t * 'k proj_resolution -> 'k ChainComplex.field_complex",
+     "doc": "`resolutionToChainComplex (alg, res)` converts `res` into a validated `ChainComplex.field_complex`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-resolutiontochaincomplex"
+    },
+    {
+     "kind": "val",
+     "name": "ext",
+     "spec": "val ext : budget -> 'k t * 'k mod_rep * 'k mod_rep * int -> 'k ext_space",
+     "doc": "`ext bdg (alg, m, n, deg)` computes `Ext^deg_A(m, n)` from a minimal projective resolution of `m`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `deg < 0` or `deg > #maxResolutionDeg bdg`.\n\n**Equivalents** Magma V2.30 `Ext`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-ext"
+    },
+    {
+     "kind": "val",
+     "name": "tor",
+     "spec": "val tor : budget -> 'k t * 'k mod_rep * 'k mod_rep * int -> 'k tor_space",
+     "doc": "`tor bdg (alg, m, n, deg)` computes `Tor_deg^A(m, n)` (`m` right module, `n` left module given via `alg^op`).\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `deg < 0` or `deg > #maxResolutionDeg bdg`.\n\n**Equivalents** Magma V2.30 `Tor`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-tor"
+    },
+    {
+     "kind": "val",
+     "name": "cohomologyRing",
+     "spec": "val cohomologyRing : budget -> 'k t * 'k mod_rep * int -> 'k cohom_ring",
+     "doc": "`cohomologyRing bdg (alg, m, maxDeg)` computes the graded Yoneda ring `Ext^*_A(m, m)` up to `maxDeg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `maxDeg < 0` or `maxDeg > #maxResolutionDeg bdg`.\n\n**Equivalents** Magma V2.30 `CohomologyRing`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-cohomologyring"
+    },
+    {
+     "kind": "val",
+     "name": "aInfinityMaps",
+     "spec": "val aInfinityMaps : budget -> 'k t * 'k mod_rep * int * int -> 'k a_infinity_map list",
+     "doc": "`aInfinityMaps bdg (alg, m, maxArity, maxTotalDeg)` computes higher `A_infinity`\\-products `m_2, ..., m_{maxArity}` on `Ext^*_A(m, m)`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `maxArity < 2` or degrees exceed `bdg`.\n\n**Equivalents** Magma V2.30 `AInfinityRecord`, `MasseyProduct`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-ainfinitymaps"
+    },
+    {
+     "kind": "val",
+     "name": "verifyStasheff",
+     "spec": "val verifyStasheff : 'k RingCtx.field_ctx * 'k a_infinity_map list * (int * 'k vector) list -> bool",
+     "doc": "`verifyStasheff (ctx, maps, inputs)` verifies the `A_infinity` Stasheff identity on homogeneous `inputs`.\n\n",
+     "page": "sig/BASIC_ALG.md#val-verifystasheff"
+    }
+   ]
+  },
+  "CLIFFORD_ALG": {
+   "doc": "Clifford algebras `Cl(V, Q)` (`H97`) over arbitrary runtime fields\n`'k RingCtx.field_ctx` including full characteristic-2 support.\n\nRepresents `Cl(V, Q)` of dimension `2^n` via bitmask-indexed basis elements\nwith quadratic form `Q(v) = v * A * v^T` (`v^2 = Q(v) * 1`, `u*v + v*u = B(u, v) * 1`),\nproviding Z/2-grading, even subalgebra `Cl_0`, main/reversion/Clifford\nconjugations, center, spinor norm, twisted adjoint action, and faithful\nspinor/matrix representations.\n\n**Equivalents** Magma V2.30 `H97` (`Clifford Algebras`), `CliffordAlgebra`,\n`EvenSubalgebra`, `MainInvolution`, `MainAntiautomorphism`, `Centre`,\n`SpinorNorm`, `HomogeneousComponent`, `RepresentationMatrix`; SymPy\n`CliffordAlgebra`.\n\n",
+   "page": "sig/CLIFFORD_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "Clifford algebra `Cl(V, Q)` over `'k RingCtx.field_ctx` of vector dimension `n` and algebra dimension `2^n`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt",
+     "doc": "Element of `Cl(V, Q)` represented over the `2^n` canonical bitmask basis `e_S`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#type-elt"
+    },
+    {
+     "kind": "datatype",
+     "name": "parity",
+     "spec": "datatype parity =\n    Even\n  | Odd",
+     "doc": "Z/2-grading parity of a homogeneous Clifford element.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#type-parity"
+    },
+    {
+     "kind": "type",
+     "name": "spinor_rep",
+     "spec": "type 'k spinor_rep = {\n  repDim : int,\n  field : 'k RingCtx.field_ctx,\n  genImages : 'k MatCtx.mat vector,\n  eval : 'k elt -> 'k MatCtx.mat,\n  isFaithful : bool\n}",
+     "doc": "Faithful matrix or spinor representation of `Cl(V, Q)` over `'k RingCtx.field_ctx`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#type-spinor_rep"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuadMatrix",
+     "spec": "val fromQuadMatrix : budget -> 'k RingCtx.field_ctx * 'k MatCtx.mat -> 'k t",
+     "doc": "`fromQuadMatrix bdg (ctx, qMat)` builds `Cl(K^n, Q)` with `Q(v) = v * qMat * v^T` (valid in all characteristics including char `2`).\n\nEnforces `0 <= n <= #maxCliffordDim bdg`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `Domain`, or `Budget` if `qMat` is non-square or `n` exceeds budget.\n\n**Equivalents** Magma V2.30 `CliffordAlgebra`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-fromquadmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiagonal",
+     "spec": "val fromDiagonal : budget -> 'k RingCtx.field_ctx * 'k vector -> 'k t",
+     "doc": "`fromDiagonal bdg (ctx, diag)` builds `Cl(K^n, Q)` for diagonal quadratic form `Q(v) = sum diag[i] * v_i^2`.\n\n**Raises** `MathError.Error` with `Budget` if `Vector.length diag > #maxCliffordDim bdg`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-fromdiagonal"
+    },
+    {
+     "kind": "val",
+     "name": "fromPolarSpace",
+     "spec": "val fromPolarSpace : budget -> 'k PolarSpace.t -> 'k t",
+     "doc": "`fromPolarSpace bdg space` builds `Cl(V, Q)` from an orthogonal `PolarSpace.t` (`OrthogonalSym` or `OrthogonalQuad`).\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `space` is not orthogonal or dimension exceeds budget.\n\n**Equivalents** Magma V2.30 `CliffordAlgebra(V)`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-frompolarspace"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field cl` returns the base `RingCtx.field_ctx`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "vectorDim",
+     "spec": "val vectorDim : 'k t -> int",
+     "doc": "`vectorDim cl` returns `n = dim(V)`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-vectordim"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim cl` returns `2^n = dim(Cl(V, Q))`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "quadMatrix",
+     "spec": "val quadMatrix : 'k t -> 'k MatCtx.mat",
+     "doc": "`quadMatrix cl` returns the upper-triangular quadratic form matrix `A` with `Q(v) = v * A * v^T`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-quadmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "bilinearMatrix",
+     "spec": "val bilinearMatrix : 'k t -> 'k MatCtx.mat",
+     "doc": "`bilinearMatrix cl` returns the symmetric polar form matrix `B = A + A^T` with `u*v + v*u = B(u, v) * 1`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-bilinearmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k t -> 'k elt",
+     "doc": "`zero cl` returns `0` in `cl`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : 'k t -> 'k elt",
+     "doc": "`one cl` returns `1 = e_0` in `cl`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromScalar",
+     "spec": "val fromScalar : 'k t * 'k -> 'k elt",
+     "doc": "`fromScalar (cl, c)` embeds scalar `c * 1` into `cl`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-fromscalar"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : 'k t * 'k vector -> 'k elt",
+     "doc": "`fromVector (cl, v)` embeds degree-1 vector `v in V` into `cl`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length v <> vectorDim cl`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "basisElt",
+     "spec": "val basisElt : 'k t * int -> 'k elt",
+     "doc": "`basisElt (cl, mask)` returns basis blade `e_{i_1} * ... * e_{i_k}` indexed by bitmask `mask` (`0 <= mask < dim cl`).\n\n**Raises** `MathError.Error` with `Domain` if `mask` is out of range.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-basiselt"
+    },
+    {
+     "kind": "val",
+     "name": "fromBitmaskTerms",
+     "spec": "val fromBitmaskTerms : 'k t * (int * 'k) list -> 'k elt",
+     "doc": "`fromBitmaskTerms (cl, terms)` builds an element from `(mask, coeff)` pairs, combining duplicates.\n\n**Raises** `MathError.Error` with `Domain` if any bitmask is out of range.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-frombitmaskterms"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoords",
+     "spec": "val fromCoords : 'k t * 'k vector -> 'k elt",
+     "doc": "`fromCoords (cl, cs)` builds an element from a length-`2^n` bitmask coordinate vector.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length cs <> dim cl`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-fromcoords"
+    },
+    {
+     "kind": "val",
+     "name": "toCoords",
+     "spec": "val toCoords : 'k t * 'k elt -> 'k vector",
+     "doc": "`toCoords (cl, x)` returns the length-`2^n` bitmask coordinate vector of `x`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-tocoords"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'k t * 'k elt -> bool",
+     "doc": "`isZero (cl, x)` tests whether `x = 0`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'k t * 'k elt * 'k elt -> bool",
+     "doc": "`equal (cl, x, y)` tests equality `x = y`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'k t * 'k elt -> string",
+     "doc": "`toString (cl, x)` formats `x` in readable blade notation.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`add (cl, x, y)` computes `x + y`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`sub (cl, x, y)` computes `x - y`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k t * 'k elt -> 'k elt",
+     "doc": "`neg (cl, x)` computes `-x`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k t * 'k * 'k elt -> 'k elt",
+     "doc": "`scale (cl, c, x)` computes `c * x`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`mul (cl, x, y)` computes the Clifford product `x * y`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'k t * 'k elt * IntInf.int -> 'k elt",
+     "doc": "`pow (cl, x, k)` computes `x^k` for signed integer `k`.\n\n**Raises** `MathError.Error` with `DivByZero` if `k < 0` and `x` is not invertible.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : 'k t * 'k elt -> 'k elt option",
+     "doc": "`invOpt (cl, x)` returns `SOME (x^-1)` if `x` is invertible in `cl`, else `NONE`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "evenPart",
+     "spec": "val evenPart : 'k t * 'k elt -> 'k elt",
+     "doc": "`evenPart (cl, x)` projects `x` onto the even subalgebra `Cl_0(V, Q)`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-evenpart"
+    },
+    {
+     "kind": "val",
+     "name": "oddPart",
+     "spec": "val oddPart : 'k t * 'k elt -> 'k elt",
+     "doc": "`oddPart (cl, x)` projects `x` onto the odd subspace `Cl_1(V, Q)`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-oddpart"
+    },
+    {
+     "kind": "val",
+     "name": "isEven",
+     "spec": "val isEven : 'k t * 'k elt -> bool",
+     "doc": "`isEven (cl, x)` returns `true` iff `oddPart (cl, x)` is zero.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-iseven"
+    },
+    {
+     "kind": "val",
+     "name": "isOdd",
+     "spec": "val isOdd : 'k t * 'k elt -> bool",
+     "doc": "`isOdd (cl, x)` returns `true` iff `evenPart (cl, x)` is zero.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-isodd"
+    },
+    {
+     "kind": "val",
+     "name": "parityOpt",
+     "spec": "val parityOpt : 'k t * 'k elt -> parity option",
+     "doc": "`parityOpt (cl, x)` returns `SOME Even` or `SOME Odd` for nonzero Z/2-homogeneous `x`, else `NONE`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-parityopt"
+    },
+    {
+     "kind": "val",
+     "name": "gradePart",
+     "spec": "val gradePart : 'k t * 'k elt * int -> 'k elt",
+     "doc": "`gradePart (cl, x, k)` returns the degree-`k` blade projection of `x` (`0 <= k <= vectorDim cl`).\n\n**Equivalents** Magma V2.30 `HomogeneousComponent`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-gradepart"
+    },
+    {
+     "kind": "val",
+     "name": "mainInvolution",
+     "spec": "val mainInvolution : 'k t * 'k elt -> 'k elt",
+     "doc": "`mainInvolution (cl, x)` applies the grade automorphism `alpha(v) = -v` (`alpha(e_S) = (-1)^|S| e_S`).\n\n**Equivalents** Magma V2.30 `MainInvolution`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-maininvolution"
+    },
+    {
+     "kind": "val",
+     "name": "reversion",
+     "spec": "val reversion : 'k t * 'k elt -> 'k elt",
+     "doc": "`reversion (cl, x)` applies the main anti-involution `beta(v_1 * ... * v_k) = v_k * ... * v_1`.\n\n**Equivalents** Magma V2.30 `MainAntiautomorphism`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-reversion"
+    },
+    {
+     "kind": "val",
+     "name": "cliffordConjugation",
+     "spec": "val cliffordConjugation : 'k t * 'k elt -> 'k elt",
+     "doc": "`cliffordConjugation (cl, x)` applies `bar(x) = alpha(beta(x))`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-cliffordconjugation"
+    },
+    {
+     "kind": "val",
+     "name": "evenSubalgebra",
+     "spec": "val evenSubalgebra : 'k t -> {dim : int, basis : 'k elt vector, mulTables : 'k MatCtx.mat vector}",
+     "doc": "`evenSubalgebra cl` returns the basis and right-multiplication tables of `Cl_0(V, Q)`.\n\n**Equivalents** Magma V2.30 `EvenSubalgebra`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-evensubalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "center",
+     "spec": "val center : 'k t -> {dim : int, basis : 'k elt vector, pseudoscalarOpt : 'k elt option}",
+     "doc": "`center cl` returns a basis of `Z(Cl(V, Q))` and the pseudoscalar generator when central.\n\n**Equivalents** Magma V2.30 `Centre`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-center"
+    },
+    {
+     "kind": "val",
+     "name": "isInLipschitzGroup",
+     "spec": "val isInLipschitzGroup : 'k t * 'k elt -> bool",
+     "doc": "`isInLipschitzGroup (cl, x)` tests whether invertible Z/2-homogeneous `x` normalizes `V` via `alpha(x) * V * x^-1 <= V`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-isinlipschitzgroup"
+    },
+    {
+     "kind": "val",
+     "name": "spinorNorm",
+     "spec": "val spinorNorm : 'k t * 'k elt -> 'k option",
+     "doc": "`spinorNorm (cl, x)` returns `SOME (x * beta(x))` as a scalar in `K` when `x` lies in the Lipschitz group, else `NONE`.\n\n**Equivalents** Magma V2.30 `SpinorNorm`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-spinornorm"
+    },
+    {
+     "kind": "val",
+     "name": "twistedAdjointAction",
+     "spec": "val twistedAdjointAction : 'k t * 'k elt -> 'k MatCtx.mat option",
+     "doc": "`twistedAdjointAction (cl, x)` returns the orthogonal matrix on `V` induced by `v |-> alpha(x) * v * x^-1` for Lipschitz `x`, else `NONE`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-twistedadjointaction"
+    },
+    {
+     "kind": "val",
+     "name": "regularMatrixRep",
+     "spec": "val regularMatrixRep : 'k t -> 'k spinor_rep",
+     "doc": "`regularMatrixRep cl` constructs the faithful `2^n`\\-dimensional regular matrix representation of `cl`.\n\n**Equivalents** Magma V2.30 `RepresentationMatrix`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-regularmatrixrep"
+    },
+    {
+     "kind": "val",
+     "name": "spinorRep",
+     "spec": "val spinorRep : budget -> 'k t -> 'k spinor_rep",
+     "doc": "`spinorRep bdg cl` constructs a compact faithful spinor matrix representation of `cl` over `field cl`.\n\nUses minimal left ideals (isotropic Witt blades when split) falling back to faithful matrix realization.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-spinorrep"
+    },
+    {
+     "kind": "val",
+     "name": "toMulTables",
+     "spec": "val toMulTables : 'k t -> 'k MatCtx.mat vector",
+     "doc": "`toMulTables cl` returns the `2^n` right-multiplication matrices of `cl`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-tomultables"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'k t -> ('k, 'k elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx cl` exposes `cl` as a first-class `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/CLIFFORD_ALG.md#val-algebractx"
+    }
+   ]
+  },
+  "FP_ALG": {
+   "doc": "Finitely presented associative algebras (`H91`): free associative algebras\n`K<x_1, ..., x_n>`, Bergman non-commutative Groebner bases, PBW/G-algebras,\nand exterior algebras `Lambda(V)`.\n\nNon-commutative Groebner basis completion is strictly degree- and overlap-\nbounded under `NCALG_BUDGET.t`, returning explicit `MathError.decision`\nvalues with partial bases on budget exhaustion, plus graded Hilbert series\nand finite-dimensional quotient extraction to multiplication tables.\n\n**Equivalents** Magma V2.30 `H91` (`Finitely Presented Algebras`),\n`FreeAlgebra`, `quo`, `GroebnerBasis`, `NormalForm`, `HilbertSeries`,\n`PBWAlgebra`, `ExteriorAlgebra`, `Dimension`; Singular `Letterplace`,\n`Plural`.\n\n",
+   "page": "sig/FP_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/FP_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = int vector",
+     "doc": "Non-commutative monomial word over 0-based generator indices (`#[]` denotes `1`).\n\n",
+     "page": "sig/FP_ALG.md#type-word"
+    },
+    {
+     "kind": "datatype",
+     "name": "nc_order",
+     "spec": "datatype nc_order =\n    DegLex\n  | DegRevLex\n  | Lex\n  | WeightedDegLex of int vector",
+     "doc": "Admissible monomial order on non-commutative words.\n\n",
+     "page": "sig/FP_ALG.md#type-nc_order"
+    },
+    {
+     "kind": "type",
+     "name": "free_alg",
+     "spec": "type 'k free_alg",
+     "doc": "Free associative algebra `K<x_0, ..., x_{n-1}>` over `'k RingCtx.field_ctx`.\n\n",
+     "page": "sig/FP_ALG.md#type-free_alg"
+    },
+    {
+     "kind": "type",
+     "name": "nc_poly",
+     "spec": "type 'k nc_poly",
+     "doc": "Canonical sparse non-commutative polynomial in `'k free_alg` sorted descending by `nc_order`.\n\n",
+     "page": "sig/FP_ALG.md#type-nc_poly"
+    },
+    {
+     "kind": "type",
+     "name": "fp_alg",
+     "spec": "type 'k fp_alg",
+     "doc": "Quotient algebra `K<x_0, ..., x_{n-1}> / <R>` carrying its immutable Groebner basis.\n\n",
+     "page": "sig/FP_ALG.md#type-fp_alg"
+    },
+    {
+     "kind": "type",
+     "name": "gb_result",
+     "spec": "type 'k gb_result = {\n  basis : 'k nc_poly list,\n  maxDegreeReached : int,\n  overlapsProcessed : int,\n  isReduced : bool\n}",
+     "doc": "Complete Bergman non-commutative Groebner basis output.\n\n",
+     "page": "sig/FP_ALG.md#type-gb_result"
+    },
+    {
+     "kind": "type",
+     "name": "gb_partial",
+     "spec": "type 'k gb_partial = {\n  partialBasis : 'k nc_poly list,\n  degreeReached : int,\n  overlapsProcessed : int\n}",
+     "doc": "Partial witness returned inside `MathError.Undetermined` when a Bergman budget ceiling is hit.\n\n",
+     "page": "sig/FP_ALG.md#type-gb_partial"
+    },
+    {
+     "kind": "type",
+     "name": "pbw_spec",
+     "spec": "type 'k pbw_spec = {\n  vars : string vector,\n  order : nc_order,\n  qScalars : 'k MatCtx.mat,\n  tails : 'k nc_poly vector vector\n}",
+     "doc": "Specification of a PBW / G-algebra with relations `x_j * x_i = q_{ij} * x_i * x_j + tail_{ij}` for `j > i`.\n\n",
+     "page": "sig/FP_ALG.md#type-pbw_spec"
+    },
+    {
+     "kind": "type",
+     "name": "pbw_alg",
+     "spec": "type 'k pbw_alg",
+     "doc": "Validated Poincare-Birkhoff-Witt (PBW / G-algebra) ring over `'k RingCtx.field_ctx`.\n\n",
+     "page": "sig/FP_ALG.md#type-pbw_alg"
+    },
+    {
+     "kind": "type",
+     "name": "exterior_alg",
+     "spec": "type 'k exterior_alg",
+     "doc": "Exterior (Grassmann) algebra `Lambda(K^n)` of dimension `2^n`.\n\n",
+     "page": "sig/FP_ALG.md#type-exterior_alg"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_series",
+     "spec": "type hilbert_series = {\n  dims : int vector,\n  rationalOpt : (IntPoly.t * IntPoly.t) option,\n  isFiniteDim : bool\n}",
+     "doc": "Graded Hilbert series summary up to a requested truncation degree.\n\n",
+     "page": "sig/FP_ALG.md#type-hilbert_series"
+    },
+    {
+     "kind": "type",
+     "name": "finite_quotient",
+     "spec": "type 'k finite_quotient = {\n  dim : int,\n  monomialBasis : word vector,\n  mulTables : 'k MatCtx.mat vector,\n  oneCoords : 'k vector,\n  toCoords : 'k nc_poly -> 'k vector,\n  fromCoords : 'k vector -> 'k nc_poly\n}",
+     "doc": "Extracted finite-dimensional quotient algebra ready for `STRUCT_CONST_ALG` or `ASSOC_ALG_EXT`.\n\n",
+     "page": "sig/FP_ALG.md#type-finite_quotient"
+    },
+    {
+     "kind": "val",
+     "name": "freeAlgebra",
+     "spec": "val freeAlgebra : 'k RingCtx.field_ctx * string vector * nc_order -> 'k free_alg",
+     "doc": "`freeAlgebra (ctx, vars, order)` constructs `K<vars>` over field `ctx` with monomial order `order`.\n\n**Raises** `MathError.Error` with `Domain` if weighted order has wrong length or non-positive weight.\n\n**Equivalents** Magma V2.30 `FreeAlgebra`.\n\n",
+     "page": "sig/FP_ALG.md#val-freealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "freeField",
+     "spec": "val freeField : 'k free_alg -> 'k RingCtx.field_ctx",
+     "doc": "`freeField fa` returns the base `RingCtx.field_ctx`.\n\n",
+     "page": "sig/FP_ALG.md#val-freefield"
+    },
+    {
+     "kind": "val",
+     "name": "freeNumVars",
+     "spec": "val freeNumVars : 'k free_alg -> int",
+     "doc": "`freeNumVars fa` returns the number of free generators `n`.\n\n",
+     "page": "sig/FP_ALG.md#val-freenumvars"
+    },
+    {
+     "kind": "val",
+     "name": "freeVarNames",
+     "spec": "val freeVarNames : 'k free_alg -> string vector",
+     "doc": "`freeVarNames fa` returns the generator names vector.\n\n",
+     "page": "sig/FP_ALG.md#val-freevarnames"
+    },
+    {
+     "kind": "val",
+     "name": "freeOrder",
+     "spec": "val freeOrder : 'k free_alg -> nc_order",
+     "doc": "`freeOrder fa` returns the active `nc_order`.\n\n",
+     "page": "sig/FP_ALG.md#val-freeorder"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k free_alg -> 'k nc_poly",
+     "doc": "`zero fa` returns the zero polynomial in `fa`.\n\n",
+     "page": "sig/FP_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : 'k free_alg -> 'k nc_poly",
+     "doc": "`one fa` returns the unit polynomial `1` in `fa`.\n\n",
+     "page": "sig/FP_ALG.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "var",
+     "spec": "val var : 'k free_alg * int -> 'k nc_poly",
+     "doc": "`var (fa, i)` returns generator `x_i` (`0 <= i < freeNumVars fa`).\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n",
+     "page": "sig/FP_ALG.md#val-var"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'k free_alg * 'k -> 'k nc_poly",
+     "doc": "`const (fa, c)` embeds scalar `c` into `fa`.\n\n",
+     "page": "sig/FP_ALG.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : 'k free_alg * (word * 'k) list -> 'k nc_poly",
+     "doc": "`fromTerms (fa, terms)` constructs a canonical polynomial summing duplicate words and dropping zeros.\n\n**Raises** `MathError.Error` with `Domain` if any generator index in any word is out of range.\n\n",
+     "page": "sig/FP_ALG.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : 'k nc_poly -> (word * 'k) list",
+     "doc": "`toTerms p` returns canonical `(word, coeff)` pairs in strictly descending monomial order.\n\n",
+     "page": "sig/FP_ALG.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'k nc_poly -> bool",
+     "doc": "`isZero p` returns `true` iff `p` has no nonzero terms.\n\n",
+     "page": "sig/FP_ALG.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'k nc_poly -> int",
+     "doc": "`degree p` returns the maximum word length occurring in `p` (`~1` for zero).\n\n",
+     "page": "sig/FP_ALG.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "leadingTermOpt",
+     "spec": "val leadingTermOpt : 'k nc_poly -> (word * 'k) option",
+     "doc": "`leadingTermOpt p` returns `SOME (word, coeff)` for nonzero `p`, else `NONE`.\n\n",
+     "page": "sig/FP_ALG.md#val-leadingtermopt"
+    },
+    {
+     "kind": "val",
+     "name": "monic",
+     "spec": "val monic : 'k free_alg * 'k nc_poly -> 'k nc_poly",
+     "doc": "`monic (fa, p)` scales nonzero `p` to have leading coefficient `1`.\n\n",
+     "page": "sig/FP_ALG.md#val-monic"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k free_alg * 'k nc_poly * 'k nc_poly -> 'k nc_poly",
+     "doc": "`add (fa, p, q)` computes `p + q`.\n\n",
+     "page": "sig/FP_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k free_alg * 'k nc_poly * 'k nc_poly -> 'k nc_poly",
+     "doc": "`sub (fa, p, q)` computes `p - q`.\n\n",
+     "page": "sig/FP_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k free_alg * 'k nc_poly -> 'k nc_poly",
+     "doc": "`neg (fa, p)` computes `-p`.\n\n",
+     "page": "sig/FP_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k free_alg * 'k * 'k nc_poly -> 'k nc_poly",
+     "doc": "`scale (fa, c, p)` computes `c * p`.\n\n",
+     "page": "sig/FP_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k free_alg * 'k nc_poly * 'k nc_poly -> 'k nc_poly",
+     "doc": "`mul (fa, p, q)` computes the non-commutative product `p * q`.\n\n",
+     "page": "sig/FP_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'k free_alg * 'k nc_poly * int -> 'k nc_poly",
+     "doc": "`pow (fa, p, k)` computes `p^k` for `k >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`.\n\n",
+     "page": "sig/FP_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "commutator",
+     "spec": "val commutator : 'k free_alg * 'k nc_poly * 'k nc_poly -> 'k nc_poly",
+     "doc": "`commutator (fa, p, q)` computes `p * q - q * p`.\n\n",
+     "page": "sig/FP_ALG.md#val-commutator"
+    },
+    {
+     "kind": "val",
+     "name": "evalMatrix",
+     "spec": "val evalMatrix : 'k free_alg * 'k MatCtx.mat vector * 'k nc_poly -> 'k MatCtx.mat",
+     "doc": "`evalMatrix (fa, mats, p)` evaluates `p` substituting square matrices `mats[i]` for `x_i`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `mats` has wrong length or shapes.\n\n",
+     "page": "sig/FP_ALG.md#val-evalmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'k free_alg * 'k nc_poly -> string",
+     "doc": "`toString (fa, p)` formats `p` in readable ASCII notation.\n\n",
+     "page": "sig/FP_ALG.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "normalForm",
+     "spec": "val normalForm : 'k free_alg * 'k nc_poly list * 'k nc_poly -> 'k nc_poly",
+     "doc": "`normalForm (fa, basis, p)` reduces `p` modulo two-sided ideal generators `basis` to canonical remainder.\n\n**Equivalents** Magma V2.30 `NormalForm`.\n\n",
+     "page": "sig/FP_ALG.md#val-normalform"
+    },
+    {
+     "kind": "val",
+     "name": "interreduce",
+     "spec": "val interreduce : 'k free_alg * 'k nc_poly list -> 'k nc_poly list",
+     "doc": "`interreduce (fa, gens)` computes an interreduced monic basis from `gens`.\n\n",
+     "page": "sig/FP_ALG.md#val-interreduce"
+    },
+    {
+     "kind": "val",
+     "name": "isGroebnerBasis",
+     "spec": "val isGroebnerBasis : 'k free_alg * 'k nc_poly list -> bool",
+     "doc": "`isGroebnerBasis (fa, basis)` checks whether all overlap ambiguities among `basis` reduce to zero.\n\n",
+     "page": "sig/FP_ALG.md#val-isgroebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerBasis",
+     "spec": "val groebnerBasis : budget -> 'k free_alg * 'k nc_poly list -> ('k gb_result, 'k gb_partial) MathError.decision",
+     "doc": "`groebnerBasis bdg (fa, gens)` runs Bergman's non-commutative Buchberger completion under `bdg`.\n\nReturns `MathError.Decided` when complete, or `MathError.Undetermined` with partial basis when a degree,\npolynomial-count, or overlap ceiling of `bdg` is reached.\n\n**Equivalents** Magma V2.30 `GroebnerBasis`; Singular `Letterplace`.\n\n",
+     "page": "sig/FP_ALG.md#val-groebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerBasisToDegree",
+     "spec": "val groebnerBasisToDegree : budget -> 'k free_alg * 'k nc_poly list * int -> 'k gb_result",
+     "doc": "`groebnerBasisToDegree bdg (fa, gens, degBound)` computes the truncated non-commutative Groebner basis up to total degree `degBound`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `degBound < 0` or exceeds `#maxGbDegree bdg`.\n\n",
+     "page": "sig/FP_ALG.md#val-groebnerbasistodegree"
+    },
+    {
+     "kind": "val",
+     "name": "fpAlgebra",
+     "spec": "val fpAlgebra : budget -> 'k free_alg * 'k nc_poly list -> ('k fp_alg, 'k gb_partial) MathError.decision",
+     "doc": "`fpAlgebra bdg (fa, rels)` builds the quotient `fa / <rels>` by completing its Groebner basis within `bdg`.\n\n**Equivalents** Magma V2.30 `quo` on `AlgFr`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "fpAlgebraFromBasis",
+     "spec": "val fpAlgebraFromBasis : 'k free_alg * 'k nc_poly list -> 'k fp_alg",
+     "doc": "`fpAlgebraFromBasis (fa, gb)` constructs a quotient handle directly from an already computed Groebner basis `gb`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpalgebrafrombasis"
+    },
+    {
+     "kind": "val",
+     "name": "fpFreeAlg",
+     "spec": "val fpFreeAlg : 'k fp_alg -> 'k free_alg",
+     "doc": "`fpFreeAlg alg` returns the ambient free algebra of `alg`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpfreealg"
+    },
+    {
+     "kind": "val",
+     "name": "fpBasis",
+     "spec": "val fpBasis : 'k fp_alg -> 'k nc_poly list",
+     "doc": "`fpBasis alg` returns the Groebner basis of the defining ideal of `alg`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpbasis"
+    },
+    {
+     "kind": "val",
+     "name": "fpReduce",
+     "spec": "val fpReduce : 'k fp_alg * 'k nc_poly -> 'k nc_poly",
+     "doc": "`fpReduce (alg, p)` reduces `p` to its canonical normal form in `alg`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpreduce"
+    },
+    {
+     "kind": "val",
+     "name": "fpEqual",
+     "spec": "val fpEqual : 'k fp_alg * 'k nc_poly * 'k nc_poly -> bool",
+     "doc": "`fpEqual (alg, p, q)` tests whether `p` and `q` represent the same element of `alg`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpequal"
+    },
+    {
+     "kind": "val",
+     "name": "fpMul",
+     "spec": "val fpMul : 'k fp_alg * 'k nc_poly * 'k nc_poly -> 'k nc_poly",
+     "doc": "`fpMul (alg, p, q)` multiplies `p` and `q` and reduces modulo the Groebner basis of `alg`.\n\n",
+     "page": "sig/FP_ALG.md#val-fpmul"
+    },
+    {
+     "kind": "val",
+     "name": "isFiniteDimensional",
+     "spec": "val isFiniteDimensional : 'k fp_alg -> bool",
+     "doc": "`isFiniteDimensional alg` decides whether `alg` has finite `K`\\-dimension via the Ufnarovskii graph.\n\n**Equivalents** Magma V2.30 `IsFiniteDimensional`.\n\n",
+     "page": "sig/FP_ALG.md#val-isfinitedimensional"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSeries",
+     "spec": "val hilbertSeries : budget -> 'k fp_alg * int -> hilbert_series",
+     "doc": "`hilbertSeries bdg (alg, maxDeg)` computes graded dimensions up to `maxDeg` and the rational Hilbert series.\n\n**Equivalents** Magma V2.30 `HilbertSeries`.\n\n",
+     "page": "sig/FP_ALG.md#val-hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "monomialBasis",
+     "spec": "val monomialBasis : budget -> 'k fp_alg -> word vector option",
+     "doc": "`monomialBasis bdg alg` enumerates all normal words spanning finite-dimensional `alg`, or `NONE` if infinite-dimensional.\n\n**Raises** `MathError.Error` with `Budget` if the dimension exceeds `#maxAlgDim bdg`.\n\n",
+     "page": "sig/FP_ALG.md#val-monomialbasis"
+    },
+    {
+     "kind": "val",
+     "name": "toFiniteQuotient",
+     "spec": "val toFiniteQuotient : budget -> 'k fp_alg -> 'k finite_quotient option",
+     "doc": "`toFiniteQuotient bdg alg` extracts multiplication tables and coordinate maps for finite-dimensional `alg`, or `NONE` if infinite-dimensional.\n\n**Raises** `MathError.Error` with `Budget` if dimension exceeds `#maxAlgDim bdg`.\n\n",
+     "page": "sig/FP_ALG.md#val-tofinitequotient"
+    },
+    {
+     "kind": "val",
+     "name": "pbwAlgebra",
+     "spec": "val pbwAlgebra : 'k RingCtx.field_ctx * 'k pbw_spec -> 'k pbw_alg",
+     "doc": "`pbwAlgebra (ctx, spec)` validates the Levandovskyy-Schoenemann non-degeneracy conditions and constructs a PBW G-algebra.\n\n**Raises** `MathError.Error` with `Domain` if any `q_{ji} = 0`, any tail violates ordering, or Jacobi overlap fails.\n\n**Equivalents** Magma V2.30 `PBWAlgebra`; Singular `Plural`.\n\n",
+     "page": "sig/FP_ALG.md#val-pbwalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "weylAlgebra",
+     "spec": "val weylAlgebra : 'k RingCtx.field_ctx * int -> 'k pbw_alg",
+     "doc": "`weylAlgebra (ctx, n)` constructs the `n`\\-th Weyl algebra `A_n(K)` generated by `x_1..x_n, d_1..d_n` with `[d_i, x_i] = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n",
+     "page": "sig/FP_ALG.md#val-weylalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "pbwFreeAlg",
+     "spec": "val pbwFreeAlg : 'k pbw_alg -> 'k free_alg",
+     "doc": "`pbwFreeAlg alg` returns the underlying ordered free algebra of `alg`.\n\n",
+     "page": "sig/FP_ALG.md#val-pbwfreealg"
+    },
+    {
+     "kind": "val",
+     "name": "pbwNormalize",
+     "spec": "val pbwNormalize : 'k pbw_alg * 'k nc_poly -> 'k nc_poly",
+     "doc": "`pbwNormalize (alg, p)` rewrites arbitrary `p` into canonical ordered PBW monomial form.\n\n",
+     "page": "sig/FP_ALG.md#val-pbwnormalize"
+    },
+    {
+     "kind": "val",
+     "name": "pbwMul",
+     "spec": "val pbwMul : 'k pbw_alg * 'k nc_poly * 'k nc_poly -> 'k nc_poly",
+     "doc": "`pbwMul (alg, p, q)` computes the PBW product of `p` and `q` in canonical ordered form.\n\n",
+     "page": "sig/FP_ALG.md#val-pbwmul"
+    },
+    {
+     "kind": "val",
+     "name": "pbwLeftGroebnerBasis",
+     "spec": "val pbwLeftGroebnerBasis : budget -> 'k pbw_alg * 'k nc_poly list -> ('k gb_result, 'k gb_partial) MathError.decision",
+     "doc": "`pbwLeftGroebnerBasis bdg (alg, gens)` computes a left Groebner basis in PBW algebra `alg` under `bdg`.\n\n",
+     "page": "sig/FP_ALG.md#val-pbwleftgroebnerbasis"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorAlgebra",
+     "spec": "val exteriorAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k exterior_alg",
+     "doc": "`exteriorAlgebra bdg (ctx, n)` constructs the exterior algebra `Lambda(K^n)` of dimension `2^n`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `n < 0` or `n > #maxCliffordDim bdg`.\n\n**Equivalents** Magma V2.30 `ExteriorAlgebra`.\n\n",
+     "page": "sig/FP_ALG.md#val-exterioralgebra"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorRank",
+     "spec": "val exteriorRank : 'k exterior_alg -> int",
+     "doc": "`exteriorRank ea` returns the number of degree-1 generators `n`.\n\n",
+     "page": "sig/FP_ALG.md#val-exteriorrank"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorDim",
+     "spec": "val exteriorDim : 'k exterior_alg -> int",
+     "doc": "`exteriorDim ea` returns `2^n`.\n\n",
+     "page": "sig/FP_ALG.md#val-exteriordim"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorWedge",
+     "spec": "val exteriorWedge : 'k exterior_alg * 'k vector * 'k vector -> 'k vector",
+     "doc": "`exteriorWedge (ea, x, y)` computes the wedge product `x /\\ y` of bitmask coordinate vectors in `Lambda(K^n)`.\n\n",
+     "page": "sig/FP_ALG.md#val-exteriorwedge"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorGradePart",
+     "spec": "val exteriorGradePart : 'k exterior_alg * 'k vector * int -> 'k vector",
+     "doc": "`exteriorGradePart (ea, x, k)` projects `x` onto its homogeneous degree-`k` component `Lambda^k(K^n)`.\n\n",
+     "page": "sig/FP_ALG.md#val-exteriorgradepart"
+    },
+    {
+     "kind": "val",
+     "name": "exteriorToMulTables",
+     "spec": "val exteriorToMulTables : 'k exterior_alg -> 'k MatCtx.mat vector",
+     "doc": "`exteriorToMulTables ea` returns the `2^n` right-multiplication matrices of `ea`.\n\n",
+     "page": "sig/FP_ALG.md#val-exteriortomultables"
+    }
+   ]
+  },
+  "GEN_ALG": {
+   "doc": "General finite-dimensional algebras (`H88`) over arbitrary runtime fields\n`'k RingCtx.field_ctx`, not required to be associative, commutative, or unital.\n\nSupports ideals (left, right, and two-sided via row-vector spinning),\nsubalgebras, quotients with `MathMap.hom` projections, annihilators, center,\nnuclei, centroid, derivations, direct sums, tensor products, and opposites.\n\n**Equivalents** Magma V2.30 `H88` (`Algebras`), `Algebra`, `sub`, `ideal`,\n`lideal`, `rideal`, `quo`, `Centre`, `Centroid`, `DerivationAlgebra`,\n`LeftNucleus`, `MidNucleus`, `RightNucleus`, `Annihilator`, `DirectSum`,\n`TensorProduct`.\n\n",
+   "page": "sig/GEN_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/GEN_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "General finite-dimensional algebra over `'k RingCtx.field_ctx`.\n\n",
+     "page": "sig/GEN_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt = 'k vector",
+     "doc": "Algebra element represented as a coordinate row vector in the basis of `t`.\n\n",
+     "page": "sig/GEN_ALG.md#type-elt"
+    },
+    {
+     "kind": "datatype",
+     "name": "ideal_side",
+     "spec": "datatype ideal_side =\n    LeftIdeal\n  | RightIdeal\n  | TwoSidedIdeal",
+     "doc": "Sidedness classification of an algebra ideal.\n\n",
+     "page": "sig/GEN_ALG.md#type-ideal_side"
+    },
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'k ideal",
+     "doc": "Ideal of a general algebra represented by its canonical RREF row basis.\n\n",
+     "page": "sig/GEN_ALG.md#type-ideal"
+    },
+    {
+     "kind": "type",
+     "name": "subalg_result",
+     "spec": "type 'k subalg_result = {\n  subalg : 'k t,\n  basis : 'k MatCtx.mat,\n  inclusion : ('k elt, 'k elt) MathMap.hom\n}",
+     "doc": "Result of constructing a subalgebra with its canonical basis and inclusion map.\n\n",
+     "page": "sig/GEN_ALG.md#type-subalg_result"
+    },
+    {
+     "kind": "type",
+     "name": "quotient_result",
+     "spec": "type 'k quotient_result = {\n  quot : 'k t,\n  projection : ('k elt, 'k elt) MathMap.hom,\n  lift : 'k elt -> 'k elt\n}",
+     "doc": "Result of constructing a quotient algebra `A / I` with projection and lift.\n\n",
+     "page": "sig/GEN_ALG.md#type-quotient_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromBasisProducts",
+     "spec": "val fromBasisProducts : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k t",
+     "doc": "`fromBasisProducts bdg (ctx, products)` builds an algebra with `e_i * e_j = products[i][j]`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on malformed tables.\n\n**Equivalents** Magma V2.30 `Algebra`.\n\n",
+     "page": "sig/GEN_ALG.md#val-frombasisproducts"
+    },
+    {
+     "kind": "val",
+     "name": "fromStructureConstants",
+     "spec": "val fromStructureConstants : budget -> 'k RingCtx.field_ctx * int * (int * int -> 'k vector) -> 'k t",
+     "doc": "`fromStructureConstants bdg (ctx, dim, mulBasis)` builds an algebra where `e_i * e_j = mulBasis (i, j)`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on invalid dimension or output length.\n\n",
+     "page": "sig/GEN_ALG.md#val-fromstructureconstants"
+    },
+    {
+     "kind": "val",
+     "name": "fromAssocGen",
+     "spec": "val fromAssocGen : 'k AssocAlg.gen_alg -> 'k t",
+     "doc": "`fromAssocGen alg` views an `AssocAlg.gen_alg` as a general algebra.\n\n",
+     "page": "sig/GEN_ALG.md#val-fromassocgen"
+    },
+    {
+     "kind": "val",
+     "name": "toAssocGenOpt",
+     "spec": "val toAssocGenOpt : 'k t -> 'k AssocAlg.gen_alg option",
+     "doc": "`toAssocGenOpt alg` converts associative `alg` to an `AssocAlg.gen_alg`, or returns `NONE` if non-associative.\n\n",
+     "page": "sig/GEN_ALG.md#val-toassocgenopt"
+    },
+    {
+     "kind": "val",
+     "name": "toMultilinear",
+     "spec": "val toMultilinear : 'k t -> 'k Multilinear.tensor",
+     "doc": "`toMultilinear alg` exposes the multiplication map `A x A -> A` as a valence-3 `Multilinear.tensor`.\n\n",
+     "page": "sig/GEN_ALG.md#val-tomultilinear"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field alg` returns the base `RingCtx.field_ctx` of `alg`.\n\n",
+     "page": "sig/GEN_ALG.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the vector-space dimension `d` of `alg`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/GEN_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : 'k t -> 'k elt vector",
+     "doc": "`basis alg` returns the standard basis vectors `#[e_0, ..., e_{d-1}]` of `alg`.\n\n",
+     "page": "sig/GEN_ALG.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "basisProducts",
+     "spec": "val basisProducts : 'k t -> 'k vector vector vector",
+     "doc": "`basisProducts alg` returns the 3D table `products` with `products[i][j] = e_i * e_j`.\n\n",
+     "page": "sig/GEN_ALG.md#val-basisproducts"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k t -> 'k elt",
+     "doc": "`zero alg` returns the zero element of `alg`.\n\n",
+     "page": "sig/GEN_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "oneOpt",
+     "spec": "val oneOpt : 'k t -> 'k elt option",
+     "doc": "`oneOpt alg` returns `SOME 1` if `alg` has a two-sided multiplicative identity, else `NONE`.\n\n",
+     "page": "sig/GEN_ALG.md#val-oneopt"
+    },
+    {
+     "kind": "val",
+     "name": "hasUnit",
+     "spec": "val hasUnit : 'k t -> bool",
+     "doc": "`hasUnit alg` returns `true` iff `alg` has a two-sided multiplicative identity.\n\n**Equivalents** Magma V2.30 `IsUnitary`.\n\n",
+     "page": "sig/GEN_ALG.md#val-hasunit"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'k t * 'k elt * 'k elt -> bool",
+     "doc": "`equal (alg, x, y)` tests element equality in `alg`.\n\n",
+     "page": "sig/GEN_ALG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'k t * 'k elt -> string",
+     "doc": "`toString (alg, x)` formats element `x` in readable ASCII basis notation.\n\n",
+     "page": "sig/GEN_ALG.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`add (alg, x, y)` computes `x + y`.\n\n",
+     "page": "sig/GEN_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`sub (alg, x, y)` computes `x - y`.\n\n",
+     "page": "sig/GEN_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k t * 'k elt -> 'k elt",
+     "doc": "`neg (alg, x)` computes `-x`.\n\n",
+     "page": "sig/GEN_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k t * 'k * 'k elt -> 'k elt",
+     "doc": "`scale (alg, c, x)` computes scalar multiple `c * x`.\n\n",
+     "page": "sig/GEN_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`mul (alg, x, y)` computes the bilinear product `x * y`.\n\n",
+     "page": "sig/GEN_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "commutator",
+     "spec": "val commutator : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`commutator (alg, x, y)` computes `[x, y] = x * y - y * x`.\n\n",
+     "page": "sig/GEN_ALG.md#val-commutator"
+    },
+    {
+     "kind": "val",
+     "name": "associator",
+     "spec": "val associator : 'k t * 'k elt * 'k elt * 'k elt -> 'k elt",
+     "doc": "`associator (alg, x, y, z)` computes `(x * y) * z - x * (y * z)`.\n\n",
+     "page": "sig/GEN_ALG.md#val-associator"
+    },
+    {
+     "kind": "val",
+     "name": "leftMulMatrix",
+     "spec": "val leftMulMatrix : 'k t * 'k elt -> 'k MatCtx.mat",
+     "doc": "`leftMulMatrix (alg, x)` returns the matrix `L_x` with row `j` equal to `x * e_j` (`v * L_x = x * v`).\n\n**Equivalents** Magma V2.30 `RepresentationMatrix`.\n\n",
+     "page": "sig/GEN_ALG.md#val-leftmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "rightMulMatrix",
+     "spec": "val rightMulMatrix : 'k t * 'k elt -> 'k MatCtx.mat",
+     "doc": "`rightMulMatrix (alg, x)` returns the matrix `R_x` with row `i` equal to `e_i * x` (`v * R_x = v * x`).\n\n**Equivalents** Magma V2.30 `RepresentationMatrix`.\n\n",
+     "page": "sig/GEN_ALG.md#val-rightmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : 'k t * 'k elt -> bool",
+     "doc": "`isUnit (alg, x)` returns `true` iff `alg` is unital and `x` has a two-sided inverse.\n\n**Equivalents** Magma V2.30 `IsUnit`.\n\n",
+     "page": "sig/GEN_ALG.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : 'k t * 'k elt -> 'k elt option",
+     "doc": "`invOpt (alg, x)` returns `SOME (x^-1)` if `alg` is unital and `x` is two-sided invertible, else `NONE`.\n\n",
+     "page": "sig/GEN_ALG.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "random",
+     "spec": "val random : Random.gen * (Random.gen -> 'k * Random.gen) * 'k t -> 'k elt * Random.gen",
+     "doc": "`random (rng, drawScalar, alg)` samples a random element of `alg` using scalar sampler `drawScalar`.\n\n",
+     "page": "sig/GEN_ALG.md#val-random"
+    },
+    {
+     "kind": "val",
+     "name": "isAssociative",
+     "spec": "val isAssociative : 'k t -> bool",
+     "doc": "`isAssociative alg` tests `(e_i * e_j) * e_k = e_i * (e_j * e_k)` for all basis triples.\n\n**Equivalents** Magma V2.30 `IsAssociative`.\n\n",
+     "page": "sig/GEN_ALG.md#val-isassociative"
+    },
+    {
+     "kind": "val",
+     "name": "isCommutative",
+     "spec": "val isCommutative : 'k t -> bool",
+     "doc": "`isCommutative alg` tests `e_i * e_j = e_j * e_i` for all basis pairs.\n\n**Equivalents** Magma V2.30 `IsCommutative`.\n\n",
+     "page": "sig/GEN_ALG.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "isAlternative",
+     "spec": "val isAlternative : 'k t -> bool",
+     "doc": "`isAlternative alg` tests the left and right Moufang/alternative identities `(x*x)*y = x*(x*y)` and `(y*x)*x = y*(x*x)`.\n\n",
+     "page": "sig/GEN_ALG.md#val-isalternative"
+    },
+    {
+     "kind": "val",
+     "name": "isLie",
+     "spec": "val isLie : 'k t -> bool",
+     "doc": "`isLie alg` tests skew-symmetry (`x * x = 0`) and the Jacobi identity on basis elements.\n\n",
+     "page": "sig/GEN_ALG.md#val-islie"
+    },
+    {
+     "kind": "val",
+     "name": "isJordan",
+     "spec": "val isJordan : 'k t -> bool",
+     "doc": "`isJordan alg` tests commutativity and the Jordan identity `(x^2 * y) * x = x^2 * (y * x)`.\n\n",
+     "page": "sig/GEN_ALG.md#val-isjordan"
+    },
+    {
+     "kind": "val",
+     "name": "subalgebra",
+     "spec": "val subalgebra : budget -> 'k t * 'k elt list -> 'k subalg_result",
+     "doc": "`subalgebra bdg (alg, gens)` builds the smallest subalgebra of `alg` containing `gens`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any generator has wrong length.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/GEN_ALG.md#val-subalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "ideal",
+     "spec": "val ideal : budget -> 'k t * ideal_side * 'k elt list -> 'k ideal",
+     "doc": "`ideal bdg (alg, side, gens)` constructs the left, right, or two-sided ideal of `alg` generated by `gens`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any generator has wrong length.\n\n**Equivalents** Magma V2.30 `ideal`, `lideal`, `rideal`.\n\n",
+     "page": "sig/GEN_ALG.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "idealSide",
+     "spec": "val idealSide : 'k ideal -> ideal_side",
+     "doc": "`idealSide id` returns the sidedness (`LeftIdeal`, `RightIdeal`, or `TwoSidedIdeal`) of `id`.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealside"
+    },
+    {
+     "kind": "val",
+     "name": "idealDim",
+     "spec": "val idealDim : 'k ideal -> int",
+     "doc": "`idealDim id` returns the vector-space dimension of `id`.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealdim"
+    },
+    {
+     "kind": "val",
+     "name": "idealBasis",
+     "spec": "val idealBasis : 'k ideal -> 'k MatCtx.mat",
+     "doc": "`idealBasis id` returns the canonical RREF basis matrix of `id`.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealbasis"
+    },
+    {
+     "kind": "val",
+     "name": "idealSpace",
+     "spec": "val idealSpace : 'k ideal -> 'k VecSpace.t",
+     "doc": "`idealSpace id` exposes `id` as a `VecSpace.t`.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealspace"
+    },
+    {
+     "kind": "val",
+     "name": "idealMember",
+     "spec": "val idealMember : 'k ideal * 'k elt -> bool",
+     "doc": "`idealMember (id, x)` tests whether `x` belongs to `id`.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealmember"
+    },
+    {
+     "kind": "val",
+     "name": "idealSum",
+     "spec": "val idealSum : 'k ideal * 'k ideal -> 'k ideal",
+     "doc": "`idealSum (i1, i2)` returns the ideal sum `i1 + i2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if ideals belong to different algebras.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealsum"
+    },
+    {
+     "kind": "val",
+     "name": "idealMeet",
+     "spec": "val idealMeet : 'k ideal * 'k ideal -> 'k ideal",
+     "doc": "`idealMeet (i1, i2)` returns the ideal intersection `i1 cap i2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if ideals belong to different algebras.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealmeet"
+    },
+    {
+     "kind": "val",
+     "name": "idealProduct",
+     "spec": "val idealProduct : budget -> 'k ideal * 'k ideal -> 'k ideal",
+     "doc": "`idealProduct bdg (i1, i2)` returns the product ideal `i1 * i2` spanned by `{a * b : a in i1, b in i2}`.\n\n**Raises** `MathError.Error` with `RingMismatch` if ideals belong to different algebras.\n\n",
+     "page": "sig/GEN_ALG.md#val-idealproduct"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : 'k t * 'k ideal -> 'k quotient_result",
+     "doc": "`quotient (alg, id)` constructs the quotient algebra `alg / id` for a two-sided ideal `id`.\n\n**Raises** `MathError.Error` with `Domain` if `id` is not a two-sided ideal of `alg`.\n\n**Equivalents** Magma V2.30 `quo`.\n\n",
+     "page": "sig/GEN_ALG.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "leftAnnihilator",
+     "spec": "val leftAnnihilator : 'k t * 'k VecSpace.t -> 'k VecSpace.t",
+     "doc": "`leftAnnihilator (alg, sub)` returns `{x in alg : x * sub = 0}`.\n\n**Equivalents** Magma V2.30 `LeftAnnihilator`.\n\n",
+     "page": "sig/GEN_ALG.md#val-leftannihilator"
+    },
+    {
+     "kind": "val",
+     "name": "rightAnnihilator",
+     "spec": "val rightAnnihilator : 'k t * 'k VecSpace.t -> 'k VecSpace.t",
+     "doc": "`rightAnnihilator (alg, sub)` returns `{x in alg : sub * x = 0}`.\n\n**Equivalents** Magma V2.30 `RightAnnihilator`.\n\n",
+     "page": "sig/GEN_ALG.md#val-rightannihilator"
+    },
+    {
+     "kind": "val",
+     "name": "annihilator",
+     "spec": "val annihilator : 'k t * 'k VecSpace.t -> 'k VecSpace.t",
+     "doc": "`annihilator (alg, sub)` returns the two-sided annihilator `{x in alg : x * sub = 0 and sub * x = 0}`.\n\n**Equivalents** Magma V2.30 `Annihilator`.\n\n",
+     "page": "sig/GEN_ALG.md#val-annihilator"
+    },
+    {
+     "kind": "val",
+     "name": "center",
+     "spec": "val center : 'k t -> 'k subalg_result",
+     "doc": "`center alg` computes the commutative and associative center `Z(alg)` of `alg`.\n\n**Equivalents** Magma V2.30 `Centre`.\n\n",
+     "page": "sig/GEN_ALG.md#val-center"
+    },
+    {
+     "kind": "val",
+     "name": "leftNucleus",
+     "spec": "val leftNucleus : 'k t -> 'k VecSpace.t",
+     "doc": "`leftNucleus alg` returns `{x in alg : (x * y) * z = x * (y * z) for all y, z}`.\n\n**Equivalents** Magma V2.30 `LeftNucleus`.\n\n",
+     "page": "sig/GEN_ALG.md#val-leftnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "midNucleus",
+     "spec": "val midNucleus : 'k t -> 'k VecSpace.t",
+     "doc": "`midNucleus alg` returns `{y in alg : (x * y) * z = x * (y * z) for all x, z}`.\n\n**Equivalents** Magma V2.30 `MidNucleus`.\n\n",
+     "page": "sig/GEN_ALG.md#val-midnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "rightNucleus",
+     "spec": "val rightNucleus : 'k t -> 'k VecSpace.t",
+     "doc": "`rightNucleus alg` returns `{z in alg : (x * y) * z = x * (y * z) for all x, y}`.\n\n**Equivalents** Magma V2.30 `RightNucleus`.\n\n",
+     "page": "sig/GEN_ALG.md#val-rightnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "nucleus",
+     "spec": "val nucleus : 'k t -> 'k VecSpace.t",
+     "doc": "`nucleus alg` returns the intersection of the left, middle, and right nuclei of `alg`.\n\n**Equivalents** Magma V2.30 `Nucleus`.\n\n",
+     "page": "sig/GEN_ALG.md#val-nucleus"
+    },
+    {
+     "kind": "val",
+     "name": "centroid",
+     "spec": "val centroid : 'k t -> 'k MatCtx.mat list",
+     "doc": "`centroid alg` computes a basis of endomorphisms `C` with `(x * y) * C = (x * C) * y = x * (y * C)`.\n\n**Equivalents** Magma V2.30 `Centroid`.\n\n",
+     "page": "sig/GEN_ALG.md#val-centroid"
+    },
+    {
+     "kind": "val",
+     "name": "derivations",
+     "spec": "val derivations : 'k t -> 'k MatCtx.mat list",
+     "doc": "`derivations alg` computes a basis of derivations `D` satisfying `(x * y) * D = (x * D) * y + x * (y * D)`.\n\n**Equivalents** Magma V2.30 `DerivationAlgebra`.\n\n",
+     "page": "sig/GEN_ALG.md#val-derivations"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'k t * 'k t -> 'k t",
+     "doc": "`directSum (a1, a2)` builds the direct sum algebra `a1 (+) a2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if fields differ.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/GEN_ALG.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "tensorProduct",
+     "spec": "val tensorProduct : budget -> 'k t * 'k t -> 'k t",
+     "doc": "`tensorProduct bdg (a1, a2)` builds the tensor product algebra `a1 (x) a2`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Budget` if incompatible or oversized.\n\n**Equivalents** Magma V2.30 `TensorProduct`.\n\n",
+     "page": "sig/GEN_ALG.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "opposite",
+     "spec": "val opposite : 'k t -> 'k t",
+     "doc": "`opposite alg` builds the opposite algebra `alg^op` with multiplication `x *_op y = y * x`.\n\n",
+     "page": "sig/GEN_ALG.md#val-opposite"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'k t -> ('k, 'k elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx alg` exposes `alg` as a first-class `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/GEN_ALG.md#val-algebractx"
+    }
+   ]
+  },
+  "GROUP_ALG": {
+   "doc": "Group algebras `R[G]` (`H93`) over arbitrary rings `'r RingCtx.ring_ctx` and\ngeneric groups `'g RingCtx.group_ctx` in dense vector or sparse term form.\n\nSupports finite dense vector representations and sparse infinite/large group\nrepresentations, augmentation maps and ideals, conjugacy class sums spanning\nthe center `Z(R[G])`, class multiplication matrices, involution, and central\nprimitive character idempotents.\n\n**Equivalents** Magma V2.30 `H93` (`Group Algebras`), `GroupAlgebra`,\n`Augmentation`, `AugmentationIdeal`, `CentralIdempotents`, `Centre`,\n`ClassSum`, `Support`, `Trace`, `Involution`.\n\n",
+   "page": "sig/GROUP_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/GROUP_ALG.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "rep_mode",
+     "spec": "datatype rep_mode =\n    VectorRep\n  | SparseRep",
+     "doc": "Internal element storage representation for `R[G]`.\n\n",
+     "page": "sig/GROUP_ALG.md#type-rep_mode"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type ('r, 'g) t",
+     "doc": "Group algebra `R[G]` over base ring `'r` and group `'g`.\n\n",
+     "page": "sig/GROUP_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type ('r, 'g) elt",
+     "doc": "Element `sum c_g * g` of group algebra `('r, 'g) t`.\n\n",
+     "page": "sig/GROUP_ALG.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "conj_class",
+     "spec": "type 'g conj_class = {\n  rep : 'g,\n  elements : 'g vector,\n  size : int\n}",
+     "doc": "Conjugacy class of a finite group inside `R[G]`.\n\n",
+     "page": "sig/GROUP_ALG.md#type-conj_class"
+    },
+    {
+     "kind": "type",
+     "name": "central_idempotent",
+     "spec": "type ('k, 'g) central_idempotent = {\n  idempotent : ('k, 'g) elt,\n  degree : int,\n  classCoeffs : 'k vector\n}",
+     "doc": "Central primitive idempotent of semisimple `K[G]` with character degree and class-sum coordinates.\n\n",
+     "page": "sig/GROUP_ALG.md#type-central_idempotent"
+    },
+    {
+     "kind": "val",
+     "name": "vectorGroupAlgebra",
+     "spec": "val vectorGroupAlgebra : budget -> 'r RingCtx.ring_ctx * 'g RingCtx.group_ctx * 'g vector -> ('r, 'g) t",
+     "doc": "`vectorGroupAlgebra bdg (rCtx, gCtx, elements)` constructs dense `R[G]` from finite group element list `elements`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `elements` is empty, missing identity, or exceeds `#maxGroupOrder bdg`.\n\n**Equivalents** Magma V2.30 `GroupAlgebra` (`Vector` representation).\n\n",
+     "page": "sig/GROUP_ALG.md#val-vectorgroupalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "fromGroupGenerators",
+     "spec": "val fromGroupGenerators :\n    budget -> 'r RingCtx.ring_ctx * 'g RingCtx.group_ctx * 'g list -> (('r, 'g) t, 'g list) MathError.decision",
+     "doc": "`fromGroupGenerators bdg (rCtx, gCtx, gens)` closes finite `<gens>` within `#maxGroupOrder bdg` to build dense `R[G]`.\n\nReturns `MathError.Undetermined` with partial element list if group closure exceeds `#maxGroupOrder bdg`.\n\n**Equivalents** Magma V2.30 `GroupAlgebra`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-fromgroupgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "sparseGroupAlgebra",
+     "spec": "val sparseGroupAlgebra : 'r RingCtx.ring_ctx * 'g RingCtx.group_ctx -> ('r, 'g) t",
+     "doc": "`sparseGroupAlgebra (rCtx, gCtx)` constructs sparse `R[G]` for arbitrary (possibly large or infinite) groups.\n\n**Equivalents** Magma V2.30 `GroupAlgebra` (`Terms` representation).\n\n",
+     "page": "sig/GROUP_ALG.md#val-sparsegroupalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "permGroupAlgebra",
+     "spec": "val permGroupAlgebra : budget -> 'r RingCtx.ring_ctx * Perm.t list -> ('r, Perm.t) t",
+     "doc": "`permGroupAlgebra bdg (rCtx, gens)` builds dense `R[G]` for finite permutation group `<gens>`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-permgroupalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : ('r, 'g) t -> 'r RingCtx.ring_ctx",
+     "doc": "`ringCtx ga` returns the coefficient `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-ringctx"
+    },
+    {
+     "kind": "val",
+     "name": "groupCtx",
+     "spec": "val groupCtx : ('r, 'g) t -> 'g RingCtx.group_ctx",
+     "doc": "`groupCtx ga` returns the underlying `RingCtx.group_ctx`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-groupctx"
+    },
+    {
+     "kind": "val",
+     "name": "repMode",
+     "spec": "val repMode : ('r, 'g) t -> rep_mode",
+     "doc": "`repMode ga` returns `VectorRep` or `SparseRep`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-repmode"
+    },
+    {
+     "kind": "val",
+     "name": "groupOrderOpt",
+     "spec": "val groupOrderOpt : ('r, 'g) t -> IntInf.int option",
+     "doc": "`groupOrderOpt ga` returns `SOME |G|` when `ga` carries a finite group order, else `NONE`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-grouporderopt"
+    },
+    {
+     "kind": "val",
+     "name": "groupElementsOpt",
+     "spec": "val groupElementsOpt : ('r, 'g) t -> 'g vector option",
+     "doc": "`groupElementsOpt ga` returns `SOME elems` for finite `VectorRep` algebras, else `NONE`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-groupelementsopt"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ('r, 'g) t -> ('r, 'g) elt",
+     "doc": "`zero ga` returns `0` in `ga`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : ('r, 'g) t -> ('r, 'g) elt",
+     "doc": "`one ga` returns `1 * id_G` in `ga`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromGroupElt",
+     "spec": "val fromGroupElt : ('r, 'g) t * 'g -> ('r, 'g) elt",
+     "doc": "`fromGroupElt (ga, g)` embeds `g in G` as `1 * g` in `ga`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is `VectorRep` and `g` is not among its elements.\n\n",
+     "page": "sig/GROUP_ALG.md#val-fromgroupelt"
+    },
+    {
+     "kind": "val",
+     "name": "fromScalar",
+     "spec": "val fromScalar : ('r, 'g) t * 'r -> ('r, 'g) elt",
+     "doc": "`fromScalar (ga, c)` embeds scalar `c * id_G` into `ga`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-fromscalar"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : ('r, 'g) t * ('g * 'r) list -> ('r, 'g) elt",
+     "doc": "`fromTerms (ga, terms)` constructs `sum c_i * g_i`, combining duplicate group elements and dropping zeros.\n\n",
+     "page": "sig/GROUP_ALG.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : ('r, 'g) t * ('r, 'g) elt -> ('g * 'r) list",
+     "doc": "`toTerms (ga, x)` returns all nonzero `(g, c_g)` pairs in canonical order.\n\n",
+     "page": "sig/GROUP_ALG.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : ('r, 'g) t * 'r vector -> ('r, 'g) elt",
+     "doc": "`fromVector (ga, coords)` builds an element of `VectorRep` `ga` from its coordinate vector.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `ga` is sparse or length mismatches.\n\n",
+     "page": "sig/GROUP_ALG.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "toVectorOpt",
+     "spec": "val toVectorOpt : ('r, 'g) t * ('r, 'g) elt -> 'r vector option",
+     "doc": "`toVectorOpt (ga, x)` returns `SOME coords` for `VectorRep` `ga`, or `NONE` for `SparseRep`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-tovectoropt"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : ('r, 'g) t * ('r, 'g) elt * 'g -> 'r",
+     "doc": "`coeff (ga, x, g)` returns the coefficient of `g` in `x`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "support",
+     "spec": "val support : ('r, 'g) t * ('r, 'g) elt -> 'g list",
+     "doc": "`support (ga, x)` returns the list of group elements having nonzero coefficient in `x`.\n\n**Equivalents** Magma V2.30 `Support`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-support"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : ('r, 'g) t * ('r, 'g) elt -> bool",
+     "doc": "`isZero (ga, x)` returns `true` iff `x = 0`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : ('r, 'g) t * ('r, 'g) elt * ('r, 'g) elt -> bool",
+     "doc": "`equal (ga, x, y)` tests element equality `x = y`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : ('r, 'g) t * ('r, 'g) elt * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`add (ga, x, y)` computes `x + y`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : ('r, 'g) t * ('r, 'g) elt * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`sub (ga, x, y)` computes `x - y`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : ('r, 'g) t * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`neg (ga, x)` computes `-x`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : ('r, 'g) t * 'r * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`scale (ga, c, x)` computes `c * x`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : ('r, 'g) t * ('r, 'g) elt * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`mul (ga, x, y)` computes convolution product `x * y` in `R[G]`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : ('r, 'g) t * ('r, 'g) elt * IntInf.int -> ('r, 'g) elt",
+     "doc": "`pow (ga, x, n)` computes `x^n` for `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "involution",
+     "spec": "val involution : ('r, 'g) t * ('r, 'g) elt -> ('r, 'g) elt",
+     "doc": "`involution (ga, x)` applies the canonical anti-involution `sum c_g * g |-> sum c_g * g^-1`.\n\n**Equivalents** Magma V2.30 `Involution`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-involution"
+    },
+    {
+     "kind": "val",
+     "name": "augmentation",
+     "spec": "val augmentation : ('r, 'g) t * ('r, 'g) elt -> 'r",
+     "doc": "`augmentation (ga, x)` computes `eps(sum c_g * g) = sum c_g`.\n\n**Equivalents** Magma V2.30 `Augmentation`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-augmentation"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : ('r, 'g) t * ('r, 'g) elt -> 'r",
+     "doc": "`trace (ga, x)` returns the coefficient `c_{id}` of the group identity in `x`.\n\n**Equivalents** Magma V2.30 `Trace` on `AlgGrp`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : ('r, 'g) t * ('r, 'g) elt -> string",
+     "doc": "`toString (ga, x)` formats `x` as a readable sum of group terms.\n\n",
+     "page": "sig/GROUP_ALG.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "augmentationIdealBasis",
+     "spec": "val augmentationIdealBasis : ('r, 'g) t -> ('r, 'g) elt list",
+     "doc": "`augmentationIdealBasis ga` returns `{g - 1 : g in G \\ {1}}` for finite `VectorRep` `ga`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not a finite `VectorRep` algebra.\n\n**Equivalents** Magma V2.30 `AugmentationIdeal`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-augmentationidealbasis"
+    },
+    {
+     "kind": "val",
+     "name": "rightMulMatrix",
+     "spec": "val rightMulMatrix : ('r, 'g) t * ('r, 'g) elt -> 'r MatCtx.mat",
+     "doc": "`rightMulMatrix (ga, x)` returns the `|G| x |G|` matrix of right multiplication by `x` on `VectorRep` `ga`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not `VectorRep`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-rightmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "toMulTables",
+     "spec": "val toMulTables : ('r, 'g) t -> 'r MatCtx.mat vector",
+     "doc": "`toMulTables ga` returns the `|G|` right-multiplication matrices of `VectorRep` `ga`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not `VectorRep`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-tomultables"
+    },
+    {
+     "kind": "val",
+     "name": "conjugacyClasses",
+     "spec": "val conjugacyClasses : ('r, 'g) t -> 'g conj_class vector",
+     "doc": "`conjugacyClasses ga` partitions the finite group of `VectorRep` `ga` into conjugacy classes.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not `VectorRep`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-conjugacyclasses"
+    },
+    {
+     "kind": "val",
+     "name": "classSums",
+     "spec": "val classSums : ('r, 'g) t -> ('r, 'g) elt vector",
+     "doc": "`classSums ga` returns the conjugacy class sums `K_0, ..., K_{c-1}` spanning `Z(R[G])`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not `VectorRep`.\n\n**Equivalents** Magma V2.30 `Centre`, `ClassSum`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-classsums"
+    },
+    {
+     "kind": "val",
+     "name": "classMultiplicationMatrix",
+     "spec": "val classMultiplicationMatrix : ('r, 'g) t * int -> IntInf.int MatCtx.mat",
+     "doc": "`classMultiplicationMatrix (ga, i)` computes the integer matrix `M_i` where `K_i * K_j = sum_k (M_i)_{j, k} K_k`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not `VectorRep` or `i` is out of range.\n\n",
+     "page": "sig/GROUP_ALG.md#val-classmultiplicationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "isSemisimple",
+     "spec": "val isSemisimple : 'k RingCtx.field_ctx -> ('k, 'g) t -> bool",
+     "doc": "`isSemisimple fCtx ga` tests Maschke's criterion `char(K) = 0` or `char(K)` does not divide `|G|`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not finite.\n\n",
+     "page": "sig/GROUP_ALG.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "centralPrimitiveIdempotents",
+     "spec": "val centralPrimitiveIdempotents :\n    budget -> 'k RingCtx.field_ctx -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list)\n    -> ('k, 'g) t -> ('k, 'g) central_idempotent list",
+     "doc": "`centralPrimitiveIdempotents bdg fCtx factorPoly ga` computes orthogonal central primitive idempotents of semisimple `K[G]`.\n\n**Raises** `MathError.Error` with `Domain` if `ga` is not finite or not semisimple over `fCtx`.\n\n**Equivalents** Magma V2.30 `CentralIdempotents`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-centralprimitiveidempotents"
+    },
+    {
+     "kind": "val",
+     "name": "centralIdempotentFromChar",
+     "spec": "val centralIdempotentFromChar : 'k RingCtx.field_ctx -> ('k, 'g) t * int * ('g -> 'k) -> ('k, 'g) elt",
+     "doc": "`centralIdempotentFromChar fCtx (ga, deg, charFn)` forms `e_chi = (deg / |G|) * sum_{g in G} charFn(g^-1) * g`.\n\n**Raises** `MathError.Error` with `Domain` or `DivByZero` if `ga` is not finite or `|G| = 0` in `fCtx`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-centralidempotentfromchar"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : ('r, 'g) t -> ('r, ('r, 'g) elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx ga` exposes `ga` as a first-class `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/GROUP_ALG.md#val-algebractx"
+    }
+   ]
+  },
+  "INV_ALG": {
+   "doc": "Brooksbank-Wilson algebras with involution (`H96`): `*`\\-algebras, adjoint\nalgebras of bilinear/quadratic forms, Taft `*`\\-invariant Wedderburn\ndecompositions, simple `*`\\-algebra classification, and isometry groups.\n\nClassifies finite-field simple `*`\\-algebras into symplectic, orthogonal,\nunitary, and exchange types and computes generators of isometry and\npseudo-isometry groups preserving systems of reflexive forms.\n\n**Equivalents** Magma V2.30 `H96` (`Algebras with Involution`), `StarAlgebra`,\n`AdjointAlgebra`, `TaftDecomposition`, `RecogniseStarAlgebra`,\n`SimpleParameters`, `IsometryGroup`, `PseudoIsometryGroup`, `Star`.\n\n",
+   "page": "sig/INV_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/INV_ALG.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "star_simple_type",
+     "spec": "datatype star_simple_type =\n    SymplecticStar\n  | OrthogonalStar\n  | UnitaryStar\n  | ExchangeStar",
+     "doc": "Brooksbank-Wilson classification of finite-dimensional simple `*`\\-algebras.\n\n",
+     "page": "sig/INV_ALG.md#type-star_simple_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "star_kind",
+     "spec": "datatype star_kind =\n    TransposeStar\n  | AdjointFormStar\n  | GroupInvolutionStar\n  | ExplicitStar",
+     "doc": "Origin of the involution attached to a `*`\\-algebra.\n\n",
+     "page": "sig/INV_ALG.md#type-star_kind"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "Associative algebra equipped with a validated order-2 anti-automorphism `*`.\n\n",
+     "page": "sig/INV_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt",
+     "doc": "Element of a `*`\\-algebra `'k t`.\n\n",
+     "page": "sig/INV_ALG.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "simple_star_factor",
+     "spec": "type 'k simple_star_factor = {\n  factor : 'k t,\n  starType : star_simple_type,\n  dim : int,\n  idempotent : 'k elt,\n  formOpt : 'k MatCtx.mat option,\n  fieldInvolutionOpt : ('k -> 'k) option\n}",
+     "doc": "Simple `*`\\-algebra direct summand produced by Brooksbank-Wilson / Taft decomposition.\n\n",
+     "page": "sig/INV_ALG.md#type-simple_star_factor"
+    },
+    {
+     "kind": "type",
+     "name": "taft_decomp",
+     "spec": "type 'k taft_decomp = {\n  radicalBasis : 'k elt vector,\n  semisimpleSubalg : 'k t,\n  simpleSummands : 'k simple_star_factor list,\n  isRecognised : bool\n}",
+     "doc": "Taft `*`\\-invariant Wedderburn decomposition `A = S (+) J(A)` with `S* = S` and `J(A)* = J(A)`.\n\n",
+     "page": "sig/INV_ALG.md#type-taft_decomp"
+    },
+    {
+     "kind": "type",
+     "name": "isometry_group",
+     "spec": "type 'k isometry_group = {\n  degree : int,\n  generators : 'k MatCtx.mat list,\n  forms : 'k MatCtx.mat list,\n  isPseudoIsometry : bool\n}",
+     "doc": "Generators of the isometry or pseudo-isometry group of a system of forms in `GL(n, q)`.\n\n",
+     "page": "sig/INV_ALG.md#type-isometry_group"
+    },
+    {
+     "kind": "val",
+     "name": "fromMulTablesAndStar",
+     "spec": "val fromMulTablesAndStar : 'k RingCtx.field_ctx * 'k MatCtx.mat vector * 'k MatCtx.mat -> 'k t",
+     "doc": "`fromMulTablesAndStar (ctx, mulTables, starMat)` validates an associative `*`\\-algebra with involution matrix `starMat`.\n\nRequires `starMat^2 = I` and `(x * y)* = y* * x*`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if non-associative or `starMat` is not a valid involution.\n\n**Equivalents** Magma V2.30 `StarAlgebra`.\n\n",
+     "page": "sig/INV_ALG.md#val-frommultablesandstar"
+    },
+    {
+     "kind": "val",
+     "name": "fromMatrixGensAndStar",
+     "spec": "val fromMatrixGensAndStar :\n    budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list * ('k MatCtx.mat -> 'k MatCtx.mat) -> 'k t",
+     "doc": "`fromMatrixGensAndStar bdg (ctx, deg, gens, starFn)` spins the unital `*`\\-subalgebra of `M_deg(K)` closed under `starFn`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` if `starFn` fails anti-involution laws.\n\n**Equivalents** Magma V2.30 `StarAlgebra`.\n\n",
+     "page": "sig/INV_ALG.md#val-frommatrixgensandstar"
+    },
+    {
+     "kind": "val",
+     "name": "adjointAlgebra",
+     "spec": "val adjointAlgebra : budget -> 'k RingCtx.field_ctx * 'k MatCtx.mat list -> 'k t",
+     "doc": "`adjointAlgebra bdg (ctx, forms)` computes the Brooksbank-Wilson adjoint `*`\\-algebra of reflexive bilinear forms `forms`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` if `forms` is empty or inconsistent.\n\n**Equivalents** Magma V2.30 `AdjointAlgebra`.\n\n",
+     "page": "sig/INV_ALG.md#val-adjointalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "adjointOfPolarSpace",
+     "spec": "val adjointOfPolarSpace : budget -> 'k PolarSpace.t -> 'k t",
+     "doc": "`adjointOfPolarSpace bdg space` builds the adjoint `*`\\-algebra of a non-degenerate `PolarSpace.t`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/INV_ALG.md#val-adjointofpolarspace"
+    },
+    {
+     "kind": "val",
+     "name": "fromGroupInvolution",
+     "spec": "val fromGroupInvolution : budget -> 'k RingCtx.field_ctx * 'g RingCtx.group_ctx * 'g vector -> 'k t",
+     "doc": "`fromGroupInvolution bdg (ctx, gCtx, elems)` builds the group `*`\\-algebra `(K[G], g |-> g^-1)` on finite `elems`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/INV_ALG.md#val-fromgroupinvolution"
+    },
+    {
+     "kind": "val",
+     "name": "verifyInvolution",
+     "spec": "val verifyInvolution : 'k t -> bool",
+     "doc": "`verifyInvolution alg` checks `star (star x) = x` and `star (x * y) = star y * star x` across the entire basis of `alg`.\n\n",
+     "page": "sig/INV_ALG.md#val-verifyinvolution"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field alg` returns the base `RingCtx.field_ctx`.\n\n",
+     "page": "sig/INV_ALG.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the dimension of `alg`.\n\n",
+     "page": "sig/INV_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "degreeOpt",
+     "spec": "val degreeOpt : 'k t -> int option",
+     "doc": "`degreeOpt alg` returns `SOME n` if `alg` carries an ambient matrix degree `n`, else `NONE`.\n\n",
+     "page": "sig/INV_ALG.md#val-degreeopt"
+    },
+    {
+     "kind": "val",
+     "name": "starKind",
+     "spec": "val starKind : 'k t -> star_kind",
+     "doc": "`starKind alg` returns the `star_kind` origin of the involution on `alg`.\n\n",
+     "page": "sig/INV_ALG.md#val-starkind"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : 'k t -> 'k elt vector",
+     "doc": "`basis alg` returns the canonical basis elements of `alg`.\n\n",
+     "page": "sig/INV_ALG.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k t -> 'k elt",
+     "doc": "`zero alg` returns `0` in `alg`.\n\n",
+     "page": "sig/INV_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "oneOpt",
+     "spec": "val oneOpt : 'k t -> 'k elt option",
+     "doc": "`oneOpt alg` returns `SOME 1` if `alg` is unital, else `NONE`.\n\n",
+     "page": "sig/INV_ALG.md#val-oneopt"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoords",
+     "spec": "val fromCoords : 'k t * 'k vector -> 'k elt",
+     "doc": "`fromCoords (alg, cs)` constructs an element from basis coordinates `cs`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length cs <> dim alg`.\n\n",
+     "page": "sig/INV_ALG.md#val-fromcoords"
+    },
+    {
+     "kind": "val",
+     "name": "toCoords",
+     "spec": "val toCoords : 'k t * 'k elt -> 'k vector",
+     "doc": "`toCoords (alg, x)` extracts basis coordinates of `x`.\n\n",
+     "page": "sig/INV_ALG.md#val-tocoords"
+    },
+    {
+     "kind": "val",
+     "name": "toMatrixOpt",
+     "spec": "val toMatrixOpt : 'k t * 'k elt -> 'k MatCtx.mat option",
+     "doc": "`toMatrixOpt (alg, x)` returns the ambient matrix representation of `x` when available.\n\n",
+     "page": "sig/INV_ALG.md#val-tomatrixopt"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`add (alg, x, y)` computes `x + y`.\n\n",
+     "page": "sig/INV_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`sub (alg, x, y)` computes `x - y`.\n\n",
+     "page": "sig/INV_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k t * 'k elt -> 'k elt",
+     "doc": "`neg (alg, x)` computes `-x`.\n\n",
+     "page": "sig/INV_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k t * 'k * 'k elt -> 'k elt",
+     "doc": "`scale (alg, c, x)` computes `c * x`.\n\n",
+     "page": "sig/INV_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`mul (alg, x, y)` computes `x * y`.\n\n",
+     "page": "sig/INV_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "star",
+     "spec": "val star : 'k t * 'k elt -> 'k elt",
+     "doc": "`star (alg, x)` applies the involution `x |-> x*`.\n\n**Equivalents** Magma V2.30 `Star`.\n\n",
+     "page": "sig/INV_ALG.md#val-star"
+    },
+    {
+     "kind": "val",
+     "name": "isSymmetric",
+     "spec": "val isSymmetric : 'k t * 'k elt -> bool",
+     "doc": "`isSymmetric (alg, x)` returns `true` iff `x* = x`.\n\n",
+     "page": "sig/INV_ALG.md#val-issymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "isSkewSymmetric",
+     "spec": "val isSkewSymmetric : 'k t * 'k elt -> bool",
+     "doc": "`isSkewSymmetric (alg, x)` returns `true` iff `x* = -x`.\n\n",
+     "page": "sig/INV_ALG.md#val-isskewsymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "isUnitaryElt",
+     "spec": "val isUnitaryElt : 'k t * 'k elt -> bool",
+     "doc": "`isUnitaryElt (alg, x)` returns `true` iff `alg` is unital and `x * x* = 1` and `x* * x = 1`.\n\n",
+     "page": "sig/INV_ALG.md#val-isunitaryelt"
+    },
+    {
+     "kind": "val",
+     "name": "symmetricSpace",
+     "spec": "val symmetricSpace : 'k t -> 'k VecSpace.t",
+     "doc": "`symmetricSpace alg` returns a basis of the symmetric subspace `{x in alg : x* = x}`.\n\n",
+     "page": "sig/INV_ALG.md#val-symmetricspace"
+    },
+    {
+     "kind": "val",
+     "name": "skewSymmetricSpace",
+     "spec": "val skewSymmetricSpace : 'k t -> 'k VecSpace.t",
+     "doc": "`skewSymmetricSpace alg` returns a basis of the skew-symmetric Lie subspace `{x in alg : x* = -x}`.\n\n",
+     "page": "sig/INV_ALG.md#val-skewsymmetricspace"
+    },
+    {
+     "kind": "val",
+     "name": "jacobsonRadical",
+     "spec": "val jacobsonRadical : budget -> 'k t -> 'k elt vector",
+     "doc": "`jacobsonRadical bdg alg` computes the `*`\\-invariant Jacobson radical `J(alg)`.\n\n",
+     "page": "sig/INV_ALG.md#val-jacobsonradical"
+    },
+    {
+     "kind": "val",
+     "name": "isSimpleStar",
+     "spec": "val isSimpleStar : budget -> 'k t -> bool",
+     "doc": "`isSimpleStar bdg alg` returns `true` iff `alg` has no proper nonzero `*`\\-invariant two-sided ideal.\n\n",
+     "page": "sig/INV_ALG.md#val-issimplestar"
+    },
+    {
+     "kind": "val",
+     "name": "taftDecomposition",
+     "spec": "val taftDecomposition :\n    budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k t -> 'k taft_decomp",
+     "doc": "`taftDecomposition bdg factorPoly alg` computes a `*`\\-invariant Taft-Wedderburn decomposition over general fields (char `<> 2`).\n\n**Raises** `MathError.Error` with `Unsupported` if `char(K) = 2` and no `*`\\-invariant complement exists.\n\n**Equivalents** Magma V2.30 `TaftDecomposition`.\n\n",
+     "page": "sig/INV_ALG.md#val-taftdecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "taftDecompositionFinite",
+     "spec": "val taftDecompositionFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k t -> 'k taft_decomp * Random.gen",
+     "doc": "`taftDecompositionFinite bdg ffCtx (rng, alg)` computes the Taft decomposition and simple `*`\\-types over finite field `ffCtx`.\n\n**Equivalents** Magma V2.30 `TaftDecomposition`, `RecogniseStarAlgebra`.\n\n",
+     "page": "sig/INV_ALG.md#val-taftdecompositionfinite"
+    },
+    {
+     "kind": "val",
+     "name": "classifySimpleStar",
+     "spec": "val classifySimpleStar :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k t -> star_simple_type * Random.gen",
+     "doc": "`classifySimpleStar bdg ffCtx (rng, alg)` classifies a simple finite-field `*`\\-algebra as symplectic, orthogonal, unitary, or exchange.\n\n**Raises** `MathError.Error` with `Domain` if `alg` is not `*`\\-simple.\n\n**Equivalents** Magma V2.30 `SimpleParameters`, `RecogniseStarAlgebra`.\n\n",
+     "page": "sig/INV_ALG.md#val-classifysimplestar"
+    },
+    {
+     "kind": "val",
+     "name": "isometryGroup",
+     "spec": "val isometryGroup :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k MatCtx.mat list -> 'k isometry_group * Random.gen",
+     "doc": "`isometryGroup bdg ffCtx (rng, forms)` computes generators of the common isometry group `{g in GL(n, q) : g * F_i * g^T = F_i}`.\n\n**Equivalents** Magma V2.30 `IsometryGroup`.\n\n",
+     "page": "sig/INV_ALG.md#val-isometrygroup"
+    },
+    {
+     "kind": "val",
+     "name": "pseudoIsometryGroup",
+     "spec": "val pseudoIsometryGroup :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k MatCtx.mat list -> 'k isometry_group * Random.gen",
+     "doc": "`pseudoIsometryGroup bdg ffCtx (rng, forms)` computes generators of the pseudo-isometry group normalizing the form span.\n\n**Equivalents** Magma V2.30 `PseudoIsometryGroup`.\n\n",
+     "page": "sig/INV_ALG.md#val-pseudoisometrygroup"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometryOfForms",
+     "spec": "val isIsometryOfForms : 'k RingCtx.field_ctx -> 'k MatCtx.mat list * 'k MatCtx.mat -> bool",
+     "doc": "`isIsometryOfForms ctx (forms, g)` checks that invertible `g` satisfies `g * F_i * g^T = F_i` for every `F_i` in `forms`.\n\n",
+     "page": "sig/INV_ALG.md#val-isisometryofforms"
+    }
+   ]
+  },
+  "MAT_ALG": {
+   "doc": "Matrix algebras (`H92`): full matrix algebras `M_n(K)` and enveloping\nsubalgebras generated by matrices over arbitrary `'k RingCtx.field_ctx`.\n\nProvides exact basis spinning, membership and coordinates, minimal and\ncharacteristic polynomials, centralizers in `M_n(K)`, centers, Jacobson\nradicals, central and primitive idempotents, and Wedderburn matrix\ndecompositions over finite fields.\n\n**Equivalents** Magma V2.30 `H92` (`Matrix Algebras`), `MatrixAlgebra`, `sub`,\n`Centre`, `Centralizer`, `JacobsonRadical`, `CentralIdempotents`,\n`PrimitiveIdempotents`, `MinimalPolynomial`, `CharacteristicPolynomial`,\n`NaturalModule`.\n\n",
+   "page": "sig/MAT_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/MAT_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "Subalgebra of `M_n(K)` over `'k RingCtx.field_ctx` with spun canonical basis.\n\n",
+     "page": "sig/MAT_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn_block",
+     "spec": "type 'k wedderburn_block = {\n  basis : 'k MatCtx.mat vector,\n  idempotent : 'k MatCtx.mat,\n  matrixDeg : int,\n  fieldDeg : int,\n  dim : int\n}",
+     "doc": "Simple Wedderburn matrix block `M_{matrixDeg}(F_{q^fieldDeg})` over a finite field.\n\n",
+     "page": "sig/MAT_ALG.md#type-wedderburn_block"
+    },
+    {
+     "kind": "type",
+     "name": "wedderburn_decomp",
+     "spec": "type 'k wedderburn_decomp = {\n  radicalBasis : 'k MatCtx.mat vector,\n  blocks : 'k wedderburn_block list,\n  isSemisimple : bool\n}",
+     "doc": "Wedderburn decomposition of a finite-field matrix algebra modulo its Jacobson radical.\n\n",
+     "page": "sig/MAT_ALG.md#type-wedderburn_decomp"
+    },
+    {
+     "kind": "val",
+     "name": "fullMatrixAlgebra",
+     "spec": "val fullMatrixAlgebra : budget -> 'k RingCtx.field_ctx * int -> 'k t",
+     "doc": "`fullMatrixAlgebra bdg (ctx, n)` constructs the full matrix algebra `M_n(K)` of dimension `n^2`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` if `n < 1` or `n^2 > #maxAlgDim bdg`.\n\n**Equivalents** Magma V2.30 `MatrixAlgebra(K, n)`.\n\n",
+     "page": "sig/MAT_ALG.md#val-fullmatrixalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "fromGenerators",
+     "spec": "val fromGenerators : budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k t",
+     "doc": "`fromGenerators bdg (ctx, n, gens)` spins the unital enveloping subalgebra `<I_n, gens> <= M_n(K)`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on invalid inputs or oversized dimension.\n\n**Equivalents** Magma V2.30 `sub<MatrixAlgebra(K, n) | gens>`.\n\n",
+     "page": "sig/MAT_ALG.md#val-fromgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeneratorsNonUnital",
+     "spec": "val fromGeneratorsNonUnital : budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k t",
+     "doc": "`fromGeneratorsNonUnital bdg (ctx, n, gens)` spins the associative subalgebra generated by `gens` without forcing `I_n`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n",
+     "page": "sig/MAT_ALG.md#val-fromgeneratorsnonunital"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field alg` returns the underlying `RingCtx.field_ctx`.\n\n",
+     "page": "sig/MAT_ALG.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'k t -> int",
+     "doc": "`degree alg` returns the matrix size `n` of `alg <= M_n(K)`.\n\n**Equivalents** Magma V2.30 `Degree`.\n\n",
+     "page": "sig/MAT_ALG.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the `K`\\-vector-space dimension of `alg`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/MAT_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "generators",
+     "spec": "val generators : 'k t -> 'k MatCtx.mat list",
+     "doc": "`generators alg` returns the defining generating matrices of `alg`.\n\n",
+     "page": "sig/MAT_ALG.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : 'k t -> 'k MatCtx.mat vector",
+     "doc": "`basis alg` returns a canonical `K`\\-basis of `alg` as matrices in `M_n(K)`.\n\n**Equivalents** Magma V2.30 `Basis`.\n\n",
+     "page": "sig/MAT_ALG.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k t -> 'k MatCtx.mat",
+     "doc": "`zero alg` returns the `n`\\-by-`n` zero matrix.\n\n",
+     "page": "sig/MAT_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : 'k t -> 'k MatCtx.mat",
+     "doc": "`identity alg` returns `I_n` over `field alg`.\n\n",
+     "page": "sig/MAT_ALG.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : 'k t * 'k MatCtx.mat -> bool",
+     "doc": "`member (alg, m)` tests whether matrix `m` lies in `alg`.\n\n**Equivalents** Magma V2.30 `in`.\n\n",
+     "page": "sig/MAT_ALG.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "coordinatesOpt",
+     "spec": "val coordinatesOpt : 'k t * 'k MatCtx.mat -> 'k vector option",
+     "doc": "`coordinatesOpt (alg, m)` expresses `m` as coordinates in `basis alg`, or returns `NONE` if `m` is outside `alg`.\n\n**Equivalents** Magma V2.30 `Coordinates`.\n\n",
+     "page": "sig/MAT_ALG.md#val-coordinatesopt"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k t * 'k MatCtx.mat * 'k MatCtx.mat -> 'k MatCtx.mat",
+     "doc": "`add (alg, a, b)` computes `a + b`.\n\n",
+     "page": "sig/MAT_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k t * 'k MatCtx.mat * 'k MatCtx.mat -> 'k MatCtx.mat",
+     "doc": "`sub (alg, a, b)` computes `a - b`.\n\n",
+     "page": "sig/MAT_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k t * 'k MatCtx.mat -> 'k MatCtx.mat",
+     "doc": "`neg (alg, a)` computes `-a`.\n\n",
+     "page": "sig/MAT_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k t * 'k * 'k MatCtx.mat -> 'k MatCtx.mat",
+     "doc": "`scale (alg, c, a)` computes `c * a`.\n\n",
+     "page": "sig/MAT_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k MatCtx.mat * 'k MatCtx.mat -> 'k MatCtx.mat",
+     "doc": "`mul (alg, a, b)` computes matrix product `a * b`.\n\n",
+     "page": "sig/MAT_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'k t * 'k MatCtx.mat * IntInf.int -> 'k MatCtx.mat",
+     "doc": "`pow (alg, a, k)` computes `a^k` for signed integer `k`.\n\n**Raises** `MathError.Error` with `Singular` if `k < 0` and `a` is singular.\n\n",
+     "page": "sig/MAT_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : 'k t * 'k MatCtx.mat -> bool",
+     "doc": "`isUnit (alg, a)` returns `true` iff `a` is invertible in `M_n(K)` and `a^-1` lies in `alg`.\n\n",
+     "page": "sig/MAT_ALG.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : 'k t * 'k MatCtx.mat -> 'k MatCtx.mat option",
+     "doc": "`invOpt (alg, a)` returns `SOME (a^-1)` if `a` is invertible in `alg`, else `NONE`.\n\n",
+     "page": "sig/MAT_ALG.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : 'k t * 'k MatCtx.mat -> 'k",
+     "doc": "`trace (alg, a)` returns `tr(a)`.\n\n",
+     "page": "sig/MAT_ALG.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : 'k t * 'k MatCtx.mat -> 'k",
+     "doc": "`det (alg, a)` returns `det(a)`.\n\n",
+     "page": "sig/MAT_ALG.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : 'k t * 'k MatCtx.mat -> 'k PolyCtx.poly",
+     "doc": "`charPoly (alg, a)` computes `det(x * I - a)` over `field alg`.\n\n**Equivalents** Magma V2.30 `CharacteristicPolynomial`.\n\n",
+     "page": "sig/MAT_ALG.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : 'k t * 'k MatCtx.mat -> 'k PolyCtx.poly",
+     "doc": "`minPoly (alg, a)` computes the monic minimal polynomial of `a` over `field alg`.\n\n**Equivalents** Magma V2.30 `MinimalPolynomial`.\n\n",
+     "page": "sig/MAT_ALG.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "evalPoly",
+     "spec": "val evalPoly : 'k t * 'k PolyCtx.poly * 'k MatCtx.mat -> 'k MatCtx.mat",
+     "doc": "`evalPoly (alg, p, a)` evaluates polynomial `p(a)` in `M_n(K)`.\n\n",
+     "page": "sig/MAT_ALG.md#val-evalpoly"
+    },
+    {
+     "kind": "val",
+     "name": "isCommutative",
+     "spec": "val isCommutative : 'k t -> bool",
+     "doc": "`isCommutative alg` tests whether all basis matrices of `alg` commute pairwise.\n\n",
+     "page": "sig/MAT_ALG.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "subalgebra",
+     "spec": "val subalgebra : budget -> 'k t * 'k MatCtx.mat list -> 'k t",
+     "doc": "`subalgebra bdg (alg, gens)` builds the subalgebra of `alg` generated by `gens`.\n\n**Raises** `MathError.Error` with `Domain` if any matrix in `gens` does not belong to `alg`.\n\n",
+     "page": "sig/MAT_ALG.md#val-subalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "centralizer",
+     "spec": "val centralizer : budget -> 'k t -> 'k t",
+     "doc": "`centralizer bdg alg` computes the full centralizer subalgebra `C_{M_n(K)}(alg)` via linear equations.\n\n**Equivalents** Magma V2.30 `Centralizer`.\n\n",
+     "page": "sig/MAT_ALG.md#val-centralizer"
+    },
+    {
+     "kind": "val",
+     "name": "centralizerOfMatrices",
+     "spec": "val centralizerOfMatrices : budget -> 'k RingCtx.field_ctx * int * 'k MatCtx.mat list -> 'k t",
+     "doc": "`centralizerOfMatrices bdg (ctx, n, mats)` computes `{X in M_n(K) : X * M = M * X for all M in mats}`.\n\n",
+     "page": "sig/MAT_ALG.md#val-centralizerofmatrices"
+    },
+    {
+     "kind": "val",
+     "name": "center",
+     "spec": "val center : budget -> 'k t -> 'k t",
+     "doc": "`center bdg alg` computes `Z(alg) = alg cap C_{M_n(K)}(alg)`.\n\n**Equivalents** Magma V2.30 `Centre`.\n\n",
+     "page": "sig/MAT_ALG.md#val-center"
+    },
+    {
+     "kind": "val",
+     "name": "jacobsonRadical",
+     "spec": "val jacobsonRadical : budget -> 'k t -> 'k MatCtx.mat vector",
+     "doc": "`jacobsonRadical bdg alg` computes a matrix basis of the Jacobson radical `J(alg)`.\n\n**Equivalents** Magma V2.30 `JacobsonRadical`.\n\n",
+     "page": "sig/MAT_ALG.md#val-jacobsonradical"
+    },
+    {
+     "kind": "val",
+     "name": "isSemisimple",
+     "spec": "val isSemisimple : budget -> 'k t -> bool",
+     "doc": "`isSemisimple bdg alg` returns `true` iff `jacobsonRadical bdg alg` is empty.\n\n",
+     "page": "sig/MAT_ALG.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : budget -> 'k t -> bool",
+     "doc": "`isSimple bdg alg` returns `true` iff `alg` is nonzero, semisimple, and centrally indecomposable.\n\n",
+     "page": "sig/MAT_ALG.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "centralPrimitiveIdempotents",
+     "spec": "val centralPrimitiveIdempotents :\n    budget -> ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k t -> 'k MatCtx.mat list",
+     "doc": "`centralPrimitiveIdempotents bdg factorPoly alg` computes orthogonal central primitive idempotents of `alg`.\n\n**Equivalents** Magma V2.30 `CentralIdempotents`.\n\n",
+     "page": "sig/MAT_ALG.md#val-centralprimitiveidempotents"
+    },
+    {
+     "kind": "val",
+     "name": "centralPrimitiveIdempotentsFinite",
+     "spec": "val centralPrimitiveIdempotentsFinite : budget -> 'k RingCtx.finite_field_ctx -> 'k t -> 'k MatCtx.mat list",
+     "doc": "`centralPrimitiveIdempotentsFinite bdg ffCtx alg` computes central primitive idempotents over finite field `ffCtx`.\n\n",
+     "page": "sig/MAT_ALG.md#val-centralprimitiveidempotentsfinite"
+    },
+    {
+     "kind": "val",
+     "name": "primitiveIdempotentsFinite",
+     "spec": "val primitiveIdempotentsFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k t -> 'k MatCtx.mat list * Random.gen",
+     "doc": "`primitiveIdempotentsFinite bdg ffCtx (rng, alg)` computes a complete orthogonal set of primitive idempotents over `ffCtx`.\n\n**Equivalents** Magma V2.30 `PrimitiveIdempotents`.\n\n",
+     "page": "sig/MAT_ALG.md#val-primitiveidempotentsfinite"
+    },
+    {
+     "kind": "val",
+     "name": "wedderburnDecompositionFinite",
+     "spec": "val wedderburnDecompositionFinite :\n    budget -> 'k RingCtx.finite_field_ctx -> Random.gen * 'k t -> 'k wedderburn_decomp * Random.gen",
+     "doc": "`wedderburnDecompositionFinite bdg ffCtx (rng, alg)` decomposes finite-field `alg / J(alg)` into simple matrix blocks.\n\n**Equivalents** Magma V2.30 `DirectSumDecomposition`, `WedderburnDecomposition`.\n\n",
+     "page": "sig/MAT_ALG.md#val-wedderburndecompositionfinite"
+    },
+    {
+     "kind": "val",
+     "name": "toMulTables",
+     "spec": "val toMulTables : 'k t -> 'k MatCtx.mat vector",
+     "doc": "`toMulTables alg` returns the `dim`\\-by-`dim` right-multiplication structure matrices of `alg` in `basis alg`.\n\n",
+     "page": "sig/MAT_ALG.md#val-tomultables"
+    },
+    {
+     "kind": "val",
+     "name": "naturalAction",
+     "spec": "val naturalAction : 'k t -> {dim : int, gens : 'k MatCtx.mat list}",
+     "doc": "`naturalAction alg` returns `{dim = degree alg, gens = generators alg}` for the natural right row-module action.\n\n**Equivalents** Magma V2.30 `NaturalModule`.\n\n",
+     "page": "sig/MAT_ALG.md#val-naturalaction"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'k t -> ('k, 'k MatCtx.mat) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx alg` exposes `alg` as a first-class `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/MAT_ALG.md#val-algebractx"
+    }
+   ]
+  },
+  "NCALG_BUDGET": {
+   "doc": "Resource budgets for non-commutative algebra and representation algorithms\npaired with `MathBudget.t`.\n\nCaps algebra dimensions, Bergman non-commutative Groebner basis degrees,\nbasis sizes, and overlap counts, projective resolution depths, Clifford\nvector-space dimensions, and finite group orders to guarantee bounded memory\ninside a 16 MiB fixed-heap VM.\n\n**Equivalents** Magma V2.30 `DegreeLimit`, `HomologicalDimension`,\n`CliffordAlgebra`.\n\n",
+   "page": "sig/NCALG_BUDGET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit resource ceilings enforced across algebra and representation algorithms.\n\n",
+     "page": "sig/NCALG_BUDGET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation budget balanced for interactive and library algebra computations.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiB",
+     "spec": "val strict16MiB : t",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-strict16mib"
+    },
+    {
+     "kind": "val",
+     "name": "withMath",
+     "spec": "val withMath : t * MathBudget.t -> t",
+     "doc": "`withMath (b, m)` replaces the underlying `MathBudget.t` field of `b` with `m`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-withmath"
+    },
+    {
+     "kind": "val",
+     "name": "checkAlgDim",
+     "spec": "val checkAlgDim : t * string * int -> unit",
+     "doc": "`checkAlgDim (b, oper, d)` checks `0 <= d <= #maxAlgDim b`.\n\n**Raises** `MathError.Error` with `Budget` if `d < 0` or `d > #maxAlgDim b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkalgdim"
+    },
+    {
+     "kind": "val",
+     "name": "checkGbDegree",
+     "spec": "val checkGbDegree : t * string * int -> unit",
+     "doc": "`checkGbDegree (b, oper, deg)` checks `0 <= deg <= #maxGbDegree b`.\n\n**Raises** `MathError.Error` with `Budget` if `deg < 0` or `deg > #maxGbDegree b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkgbdegree"
+    },
+    {
+     "kind": "val",
+     "name": "checkGbPolys",
+     "spec": "val checkGbPolys : t * string * int -> unit",
+     "doc": "`checkGbPolys (b, oper, n)` checks `0 <= n <= #maxGbPolys b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxGbPolys b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkgbpolys"
+    },
+    {
+     "kind": "val",
+     "name": "checkGbOverlaps",
+     "spec": "val checkGbOverlaps : t * string * int -> unit",
+     "doc": "`checkGbOverlaps (b, oper, n)` checks `0 <= n <= #maxGbOverlaps b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxGbOverlaps b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkgboverlaps"
+    },
+    {
+     "kind": "val",
+     "name": "checkResolutionDeg",
+     "spec": "val checkResolutionDeg : t * string * int -> unit",
+     "doc": "`checkResolutionDeg (b, oper, deg)` checks `0 <= deg <= #maxResolutionDeg b`.\n\n**Raises** `MathError.Error` with `Budget` if `deg < 0` or `deg > #maxResolutionDeg b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkresolutiondeg"
+    },
+    {
+     "kind": "val",
+     "name": "checkCliffordDim",
+     "spec": "val checkCliffordDim : t * string * int -> unit",
+     "doc": "`checkCliffordDim (b, oper, n)` checks `0 <= n <= #maxCliffordDim b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxCliffordDim b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkclifforddim"
+    },
+    {
+     "kind": "val",
+     "name": "checkGroupOrder",
+     "spec": "val checkGroupOrder : t * string * int -> unit",
+     "doc": "`checkGroupOrder (b, oper, n)` checks `0 <= n <= #maxGroupOrder b`.\n\n**Raises** `MathError.Error` with `Budget` if `n < 0` or `n > #maxGroupOrder b`.\n\n",
+     "page": "sig/NCALG_BUDGET.md#val-checkgrouporder"
+    }
+   ]
+  },
+  "NON_ASSOC_ALG": {
+   "doc": "Non-associative algebras (`H98`): Cayley-Dickson composition and octonion\nalgebras, triality triples, special and spin-factor Jordan algebras, and\n27-dimensional exceptional Albert algebras `H_3(O)`.\n\nProvides exact norm forms, conjugation, Moufang and Jordan identity checks,\ngeneric minimal polynomials with trace/quadratic/cubic norm invariants,\nFreudenthal adjoints, Peirce decompositions, and derivation algebras.\n\n**Equivalents** Magma V2.30 `H98` (`Non-Associative Algebras`),\n`CompositionAlgebra`, `OctonionAlgebra`, `SplitOctonionAlgebra`,\n`JordanAlgebra`, `SpinFactor`, `AlbertAlgebra`, `GenericMinimalPolynomial`,\n`GenericNorm`, `GenericTrace`, `PeirceDecomposition`, `Triality`.\n\n",
+   "page": "sig/NON_ASSOC_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-budget"
+    },
+    {
+     "kind": "datatype",
+     "name": "non_assoc_kind",
+     "spec": "datatype non_assoc_kind =\n    CayleyDicksonAlg\n  | OctonionAlg\n  | SpecialJordanAlg\n  | SpinFactorAlg\n  | AlbertAlg\n  | GenericNonAssoc",
+     "doc": "Classification of structured non-associative algebras.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-non_assoc_kind"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt = 'k vector",
+     "doc": "Element represented as a coordinate row vector in the canonical basis.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "composition_alg",
+     "spec": "type 'k composition_alg",
+     "doc": "Composition algebra (dimension `1, 2, 4, 8`) with multiplicative quadratic norm form and conjugation.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-composition_alg"
+    },
+    {
+     "kind": "type",
+     "name": "jordan_alg",
+     "spec": "type 'k jordan_alg",
+     "doc": "Jordan algebra (special `A^+`, spin factor, or 27-dimensional exceptional Albert algebra `H_3(O)`).\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-jordan_alg"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "General non-associative algebra handle wrapping any structured or custom non-associative algebra.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "generic_min_poly",
+     "spec": "type 'k generic_min_poly = {\n  degree : int,\n  poly : 'k PolyCtx.poly,\n  trace : 'k,\n  quadTraceOpt : 'k option,\n  cubicNormOpt : 'k option\n}",
+     "doc": "Generic minimal polynomial of an element in a Jordan or composition algebra with degree invariants.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-generic_min_poly"
+    },
+    {
+     "kind": "type",
+     "name": "jordan_peirce",
+     "spec": "type 'k jordan_peirce = {\n  idempotent : 'k elt,\n  j0 : 'k VecSpace.t,\n  jHalf : 'k VecSpace.t,\n  j1 : 'k VecSpace.t\n}",
+     "doc": "Jordan Peirce decomposition `J = J_0(e) (+) J_{1/2}(e) (+) J_1(e)` for idempotent `e`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-jordan_peirce"
+    },
+    {
+     "kind": "type",
+     "name": "triality_triple",
+     "spec": "type 'k triality_triple = {\n  g1 : 'k MatCtx.mat,\n  g2 : 'k MatCtx.mat,\n  g3 : 'k MatCtx.mat\n}",
+     "doc": "Triality triple `(g_1, g_2, g_3)` of 8-by-8 orthogonal matrices satisfying `(x * g_1) * (y * g_2) = (x * y) * g_3`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#type-triality_triple"
+    },
+    {
+     "kind": "val",
+     "name": "cayleyDickson",
+     "spec": "val cayleyDickson : 'k RingCtx.field_ctx * 'k list -> 'k composition_alg",
+     "doc": "`cayleyDickson (ctx, params)` builds the `2^(length params)`\\-dim Cayley-Dickson algebra over `ctx` (`length params <= 3`).\n\n**Raises** `MathError.Error` with `Domain` if `length params > 3` or any doubling parameter is zero.\n\n**Equivalents** Magma V2.30 `CompositionAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-cayleydickson"
+    },
+    {
+     "kind": "val",
+     "name": "octonionAlgebra",
+     "spec": "val octonionAlgebra : 'k RingCtx.field_ctx * ('k * 'k * 'k) -> 'k composition_alg",
+     "doc": "`octonionAlgebra (ctx, (a, b, c))` builds the 8-dimensional Cayley-Dickson octonion algebra `O(a, b, c)` over `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if any of `a, b, c` is zero.\n\n**Equivalents** Magma V2.30 `OctonionAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-octonionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "splitOctonionAlgebra",
+     "spec": "val splitOctonionAlgebra : 'k RingCtx.field_ctx -> 'k composition_alg",
+     "doc": "`splitOctonionAlgebra ctx` constructs the 8-dimensional split Zorn vector-matrix octonion algebra over `ctx` (valid in all characteristics).\n\n**Equivalents** Magma V2.30 `SplitOctonionAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-splitoctonionalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "compField",
+     "spec": "val compField : 'k composition_alg -> 'k RingCtx.field_ctx",
+     "doc": "`compField alg` returns the base `RingCtx.field_ctx` of composition algebra `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compfield"
+    },
+    {
+     "kind": "val",
+     "name": "compDim",
+     "spec": "val compDim : 'k composition_alg -> int",
+     "doc": "`compDim alg` returns the dimension (`1, 2, 4`, or `8`) of `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compdim"
+    },
+    {
+     "kind": "val",
+     "name": "compOne",
+     "spec": "val compOne : 'k composition_alg -> 'k elt",
+     "doc": "`compOne alg` returns the multiplicative identity `1` of `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compone"
+    },
+    {
+     "kind": "val",
+     "name": "compMul",
+     "spec": "val compMul : 'k composition_alg * 'k elt * 'k elt -> 'k elt",
+     "doc": "`compMul (alg, x, y)` computes the composition-algebra product `x * y`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compmul"
+    },
+    {
+     "kind": "val",
+     "name": "compConj",
+     "spec": "val compConj : 'k composition_alg * 'k elt -> 'k elt",
+     "doc": "`compConj (alg, x)` computes the canonical involution `bar(x)` satisfying `x + bar(x) = T(x)*1` and `x * bar(x) = N(x)*1`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compconj"
+    },
+    {
+     "kind": "val",
+     "name": "compNorm",
+     "spec": "val compNorm : 'k composition_alg * 'k elt -> 'k",
+     "doc": "`compNorm (alg, x)` evaluates the multiplicative quadratic norm form `N(x)`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compnorm"
+    },
+    {
+     "kind": "val",
+     "name": "compBilinearNorm",
+     "spec": "val compBilinearNorm : 'k composition_alg * 'k elt * 'k elt -> 'k",
+     "doc": "`compBilinearNorm (alg, x, y)` evaluates the polarized bilinear norm `N(x + y) - N(x) - N(y)`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compbilinearnorm"
+    },
+    {
+     "kind": "val",
+     "name": "compTrace",
+     "spec": "val compTrace : 'k composition_alg * 'k elt -> 'k",
+     "doc": "`compTrace (alg, x)` evaluates the linear trace `T(x) = N(x, 1)`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-comptrace"
+    },
+    {
+     "kind": "val",
+     "name": "compInvOpt",
+     "spec": "val compInvOpt : 'k composition_alg * 'k elt -> 'k elt option",
+     "doc": "`compInvOpt (alg, x)` returns `SOME (bar(x) / N(x))` if `N(x) <> 0`, else `NONE`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compinvopt"
+    },
+    {
+     "kind": "val",
+     "name": "compIsSplit",
+     "spec": "val compIsSplit : 'k composition_alg -> bool",
+     "doc": "`compIsSplit alg` returns `true` iff `alg` is constructed as split or contains a nonzero zero-norm element.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compissplit"
+    },
+    {
+     "kind": "val",
+     "name": "compNormMatrix",
+     "spec": "val compNormMatrix : 'k composition_alg -> 'k MatCtx.mat",
+     "doc": "`compNormMatrix alg` returns the upper-triangular quadratic form matrix `A` with `N(x) = x * A * x^T`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-compnormmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "compToMulTables",
+     "spec": "val compToMulTables : 'k composition_alg -> 'k MatCtx.mat vector",
+     "doc": "`compToMulTables alg` returns the `dim` right-multiplication matrices of `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-comptomultables"
+    },
+    {
+     "kind": "val",
+     "name": "verifyCompositionIdentity",
+     "spec": "val verifyCompositionIdentity : 'k composition_alg * 'k elt * 'k elt -> bool",
+     "doc": "`verifyCompositionIdentity (alg, x, y)` checks `N(x * y) = N(x) * N(y)`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-verifycompositionidentity"
+    },
+    {
+     "kind": "val",
+     "name": "verifyMoufangIdentities",
+     "spec": "val verifyMoufangIdentities : 'k composition_alg * 'k elt * 'k elt * 'k elt -> bool",
+     "doc": "`verifyMoufangIdentities (alg, x, y, z)` checks all three Moufang identities on `(x, y, z)`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-verifymoufangidentities"
+    },
+    {
+     "kind": "val",
+     "name": "trialityCheck",
+     "spec": "val trialityCheck : 'k composition_alg * 'k triality_triple -> bool",
+     "doc": "`trialityCheck (oct, triple)` verifies that `triple = {g1, g2, g3}` is a valid octonion triality triple.\n\n**Raises** `MathError.Error` with `Domain` if `compDim oct <> 8`.\n\n**Equivalents** Magma V2.30 `Triality`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-trialitycheck"
+    },
+    {
+     "kind": "val",
+     "name": "trialityFromUnit",
+     "spec": "val trialityFromUnit : 'k composition_alg * 'k elt -> 'k triality_triple",
+     "doc": "`trialityFromUnit (oct, u)` builds the canonical Moufang triality triple associated to norm-1 octonion `u`.\n\n**Raises** `MathError.Error` with `Domain` if `compDim oct <> 8` or `N(u) <> 1`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-trialityfromunit"
+    },
+    {
+     "kind": "val",
+     "name": "specialJordan",
+     "spec": "val specialJordan : 'k RingCtx.field_ctx * 'k MatCtx.mat vector -> 'k jordan_alg",
+     "doc": "`specialJordan (ctx, assocMulTables)` builds the special Jordan algebra `A^+` with `x o y = (x*y + y*x) / 2` (requires `char(K) <> 2`).\n\n**Raises** `MathError.Error` with `Domain` if `char(K) = 2` or tables are malformed.\n\n**Equivalents** Magma V2.30 `JordanAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-specialjordan"
+    },
+    {
+     "kind": "val",
+     "name": "spinFactor",
+     "spec": "val spinFactor : 'k RingCtx.field_ctx * 'k MatCtx.mat -> 'k jordan_alg",
+     "doc": "`spinFactor (ctx, gramMat)` builds the Jordan spin factor `K (+) V` for symmetric bilinear form `gramMat`.\n\n**Raises** `MathError.Error` with `Domain` if `gramMat` is not symmetric.\n\n**Equivalents** Magma V2.30 `SpinFactor`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-spinfactor"
+    },
+    {
+     "kind": "val",
+     "name": "albertAlgebra",
+     "spec": "val albertAlgebra : 'k composition_alg * ('k * 'k * 'k) -> 'k jordan_alg",
+     "doc": "`albertAlgebra (oct, (g1, g2, g3))` constructs the 27-dim exceptional Albert algebra `H_3(oct, diag(g1, g2, g3))`.\n\nElements are triples `((a1, a2, a3), (x1, x2, x3))` encoding `gamma`\\-Hermitian 3-by-3 octonion matrices\n(requires `compDim oct = 8`, `char(K) <> 2`, and `g1 * g2 * g3 <> 0`).\n\n**Raises** `MathError.Error` with `Domain` on invalid octonion algebra, characteristic `2`, or zero weight.\n\n**Equivalents** Magma V2.30 `AlbertAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-albertalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "splitAlbertAlgebra",
+     "spec": "val splitAlbertAlgebra : 'k RingCtx.field_ctx -> 'k jordan_alg",
+     "doc": "`splitAlbertAlgebra ctx` constructs the 27-dimensional split Albert algebra `H_3(O_split)` over `ctx` (`char(K) <> 2`).\n\n**Raises** `MathError.Error` with `Domain` if `char(K) = 2`.\n\n**Equivalents** Magma V2.30 `AlbertAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-splitalbertalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "jordanField",
+     "spec": "val jordanField : 'k jordan_alg -> 'k RingCtx.field_ctx",
+     "doc": "`jordanField j` returns the base `RingCtx.field_ctx` of Jordan algebra `j`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanfield"
+    },
+    {
+     "kind": "val",
+     "name": "jordanDim",
+     "spec": "val jordanDim : 'k jordan_alg -> int",
+     "doc": "`jordanDim j` returns the dimension of `j` (`27` for an Albert algebra).\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordandim"
+    },
+    {
+     "kind": "val",
+     "name": "jordanKind",
+     "spec": "val jordanKind : 'k jordan_alg -> non_assoc_kind",
+     "doc": "`jordanKind j` returns the `non_assoc_kind` of `j`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordankind"
+    },
+    {
+     "kind": "val",
+     "name": "jordanOne",
+     "spec": "val jordanOne : 'k jordan_alg -> 'k elt",
+     "doc": "`jordanOne j` returns the multiplicative identity `1` of unital `j`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanone"
+    },
+    {
+     "kind": "val",
+     "name": "jordanMul",
+     "spec": "val jordanMul : 'k jordan_alg * 'k elt * 'k elt -> 'k elt",
+     "doc": "`jordanMul (j, x, y)` computes the commutative Jordan product `x o y`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanmul"
+    },
+    {
+     "kind": "val",
+     "name": "jordanUOp",
+     "spec": "val jordanUOp : 'k jordan_alg * 'k elt * 'k elt -> 'k elt",
+     "doc": "`jordanUOp (j, x, y)` evaluates the quadratic Jordan operator `U_x(y) = 2 * x o (x o y) - x^2 o y`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanuop"
+    },
+    {
+     "kind": "val",
+     "name": "jordanSharp",
+     "spec": "val jordanSharp : 'k jordan_alg * 'k elt -> 'k elt",
+     "doc": "`jordanSharp (j, x)` computes the Freudenthal quadratic adjoint `x#` on degree-3 Albert algebras.\n\n**Raises** `MathError.Error` with `Domain` if `j` is not a degree-3 Albert algebra.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordansharp"
+    },
+    {
+     "kind": "val",
+     "name": "jordanTrace",
+     "spec": "val jordanTrace : 'k jordan_alg * 'k elt -> 'k",
+     "doc": "`jordanTrace (j, x)` computes the generic linear trace `T(x)`.\n\n**Equivalents** Magma V2.30 `GenericTrace`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordantrace"
+    },
+    {
+     "kind": "val",
+     "name": "jordanQuadTrace",
+     "spec": "val jordanQuadTrace : 'k jordan_alg * 'k elt -> 'k",
+     "doc": "`jordanQuadTrace (j, x)` computes the generic quadratic trace `S(x)` (second coefficient of generic minimal polynomial).\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanquadtrace"
+    },
+    {
+     "kind": "val",
+     "name": "jordanCubicNorm",
+     "spec": "val jordanCubicNorm : 'k jordan_alg * 'k elt -> 'k",
+     "doc": "`jordanCubicNorm (j, x)` computes the generic cubic norm `N(x)` of an Albert algebra element.\n\n**Raises** `MathError.Error` with `Domain` if `j` is not a degree-3 Albert algebra.\n\n**Equivalents** Magma V2.30 `GenericNorm`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordancubicnorm"
+    },
+    {
+     "kind": "val",
+     "name": "jordanGenericMinPoly",
+     "spec": "val jordanGenericMinPoly : 'k jordan_alg * 'k elt -> 'k generic_min_poly",
+     "doc": "`jordanGenericMinPoly (j, x)` computes the generic minimal polynomial and invariants of `x` in `j`.\n\n**Equivalents** Magma V2.30 `GenericMinimalPolynomial`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordangenericminpoly"
+    },
+    {
+     "kind": "val",
+     "name": "jordanInvOpt",
+     "spec": "val jordanInvOpt : 'k jordan_alg * 'k elt -> 'k elt option",
+     "doc": "`jordanInvOpt (j, x)` returns the Jordan inverse `x^-1` when `U_x` is invertible, else `NONE`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordaninvopt"
+    },
+    {
+     "kind": "val",
+     "name": "verifyJordanIdentity",
+     "spec": "val verifyJordanIdentity : 'k jordan_alg * 'k elt * 'k elt -> bool",
+     "doc": "`verifyJordanIdentity (j, x, y)` checks `(x^2 o y) o x = x^2 o (y o x)`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-verifyjordanidentity"
+    },
+    {
+     "kind": "val",
+     "name": "jordanPeirceDecomposition",
+     "spec": "val jordanPeirceDecomposition : 'k jordan_alg * 'k elt -> 'k jordan_peirce",
+     "doc": "`jordanPeirceDecomposition (j, e)` computes `J = J_0(e) (+) J_{1/2}(e) (+) J_1(e)` for Jordan idempotent `e`.\n\n**Raises** `MathError.Error` with `Domain` if `e o e <> e` or `char(K) = 2`.\n\n**Equivalents** Magma V2.30 `PeirceDecomposition`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanpeircedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "jordanDerivations",
+     "spec": "val jordanDerivations : budget -> 'k jordan_alg -> 'k MatCtx.mat list",
+     "doc": "`jordanDerivations bdg j` computes a basis of derivations `Der(j)` (52-dim exceptional `F_4` for Albert algebras).\n\n**Equivalents** Magma V2.30 `DerivationAlgebra`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordanderivations"
+    },
+    {
+     "kind": "val",
+     "name": "jordanToMulTables",
+     "spec": "val jordanToMulTables : 'k jordan_alg -> 'k MatCtx.mat vector",
+     "doc": "`jordanToMulTables j` exports the multiplication matrices of `j`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-jordantomultables"
+    },
+    {
+     "kind": "val",
+     "name": "fromComposition",
+     "spec": "val fromComposition : 'k composition_alg -> 'k t",
+     "doc": "`fromComposition alg` wraps a composition algebra as a unified `NON_ASSOC_ALG.t`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-fromcomposition"
+    },
+    {
+     "kind": "val",
+     "name": "fromJordan",
+     "spec": "val fromJordan : 'k jordan_alg -> 'k t",
+     "doc": "`fromJordan alg` wraps a Jordan algebra as a unified `NON_ASSOC_ALG.t`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-fromjordan"
+    },
+    {
+     "kind": "val",
+     "name": "fromMulTables",
+     "spec": "val fromMulTables : 'k RingCtx.field_ctx * 'k MatCtx.mat vector -> 'k t",
+     "doc": "`fromMulTables (ctx, mulTables)` wraps arbitrary multiplication tables as a `NON_ASSOC_ALG.t`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-frommultables"
+    },
+    {
+     "kind": "val",
+     "name": "kind",
+     "spec": "val kind : 'k t -> non_assoc_kind",
+     "doc": "`kind alg` returns the `non_assoc_kind` of `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-kind"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the dimension of `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`mul (alg, x, y)` computes `x * y` in `alg`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'k t -> ('k, 'k elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx alg` exposes `alg` as a first-class `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/NON_ASSOC_ALG.md#val-algebractx"
+    }
+   ]
+  },
+  "STRUCT_CONST_ALG": {
+   "doc": "Structure-constant algebras (`H89`) over arbitrary runtime fields\n`'k RingCtx.field_ctx` with dense or sparse multiplication tables.\n\nProvides associativity, commutativity, Lie, Jordan, alternative, nilpotency,\nand solvability checks, change of basis, Peirce decompositions with respect\nto idempotents, direct-sum splitting, homomorphisms, and regular polynomials.\n\n**Equivalents** Magma V2.30 `H89` (`Structure Constant Algebras`),\n`Algebra<K, n | Q>`, `IsAssociative`, `IsCommutative`, `IsLie`, `IsJordan`,\n`ChangeBasis`, `PeirceDecomposition`, `DirectSumDecomposition`, `hom`.\n\n",
+   "page": "sig/STRUCT_CONST_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAlgDim : int,\n  maxGbDegree : int,\n  maxGbPolys : int,\n  maxGbOverlaps : int,\n  maxResolutionDeg : int,\n  maxCliffordDim : int,\n  maxGroupOrder : int\n}",
+     "doc": "Explicit algebra resource budget matching `NCALG_BUDGET.t`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "gen_alg",
+     "spec": "type 'k gen_alg",
+     "doc": "General algebra handle (`GEN_ALG.t`, refined via `where type`).\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-gen_alg"
+    },
+    {
+     "kind": "datatype",
+     "name": "rep_kind",
+     "spec": "datatype rep_kind =\n    DenseTable\n  | SparseTable",
+     "doc": "Storage representation for structure constants.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-rep_kind"
+    },
+    {
+     "kind": "type",
+     "name": "sparse_entry",
+     "spec": "type 'k sparse_entry = int * int * int * 'k",
+     "doc": "Single nonzero structure constant `(i, j, k, c)` representing `c * e_k` in `e_i * e_j`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-sparse_entry"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'k t",
+     "doc": "Structure-constant algebra over `'k RingCtx.field_ctx`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt = 'k vector",
+     "doc": "Element coordinate row vector of length `dim`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "peirce_decomp",
+     "spec": "type 'k peirce_decomp = {\n  idempotent : 'k elt,\n  a00 : 'k VecSpace.t,\n  a01 : 'k VecSpace.t,\n  a10 : 'k VecSpace.t,\n  a11 : 'k VecSpace.t,\n  isComplete : bool\n}",
+     "doc": "Peirce decomposition `A = A_00 (+) A_01 (+) A_10 (+) A_11` relative to an idempotent `e`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#type-peirce_decomp"
+    },
+    {
+     "kind": "val",
+     "name": "fromDense",
+     "spec": "val fromDense : budget -> 'k RingCtx.field_ctx * 'k vector vector vector -> 'k t",
+     "doc": "`fromDense bdg (ctx, table)` builds a dense structure-constant algebra with `e_i * e_j = table[i][j]`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on malformed tables.\n\n**Equivalents** Magma V2.30 `Algebra`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-fromdense"
+    },
+    {
+     "kind": "val",
+     "name": "fromSparse",
+     "spec": "val fromSparse : budget -> 'k RingCtx.field_ctx * int * 'k sparse_entry list -> 'k t",
+     "doc": "`fromSparse bdg (ctx, dim, entries)` builds a sparse structure-constant algebra summing duplicate `(i, j, k)` entries.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on out-of-range indices or oversized `dim`.\n\n**Equivalents** Magma V2.30 `Algebra` (sparse representation).\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-fromsparse"
+    },
+    {
+     "kind": "val",
+     "name": "fromTabulate",
+     "spec": "val fromTabulate : budget -> 'k RingCtx.field_ctx * int * (int * int -> 'k vector) -> 'k t",
+     "doc": "`fromTabulate bdg (ctx, dim, mulBasis)` builds a structure-constant algebra with `e_i * e_j = mulBasis (i, j)`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-fromtabulate"
+    },
+    {
+     "kind": "val",
+     "name": "fromGenAlg",
+     "spec": "val fromGenAlg : 'k gen_alg -> 'k t",
+     "doc": "`fromGenAlg alg` converts a `GEN_ALG.t` into a structure-constant algebra.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-fromgenalg"
+    },
+    {
+     "kind": "val",
+     "name": "toGenAlg",
+     "spec": "val toGenAlg : 'k t -> 'k gen_alg",
+     "doc": "`toGenAlg alg` exposes `alg` as a `GEN_ALG.t`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-togenalg"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'k t -> 'k RingCtx.field_ctx",
+     "doc": "`field alg` returns the underlying `RingCtx.field_ctx`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'k t -> int",
+     "doc": "`dim alg` returns the dimension `d` of `alg`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "repKind",
+     "spec": "val repKind : 'k t -> rep_kind",
+     "doc": "`repKind alg` returns `DenseTable` or `SparseTable`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-repkind"
+    },
+    {
+     "kind": "val",
+     "name": "toDenseTable",
+     "spec": "val toDenseTable : 'k t -> 'k vector vector vector",
+     "doc": "`toDenseTable alg` materializes the full `d x d x d` multiplication table of `alg`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-todensetable"
+    },
+    {
+     "kind": "val",
+     "name": "toSparseEntries",
+     "spec": "val toSparseEntries : 'k t -> 'k sparse_entry list",
+     "doc": "`toSparseEntries alg` returns all nonzero structure constants `(i, j, k, c)` in canonical sorted order.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-tosparseentries"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'k t -> 'k elt",
+     "doc": "`zero alg` returns the zero element of `alg`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "oneOpt",
+     "spec": "val oneOpt : 'k t -> 'k elt option",
+     "doc": "`oneOpt alg` returns `SOME 1` if `alg` has a two-sided identity, else `NONE`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-oneopt"
+    },
+    {
+     "kind": "val",
+     "name": "basisElt",
+     "spec": "val basisElt : 'k t * int -> 'k elt",
+     "doc": "`basisElt (alg, i)` returns the `i`\\-th standard basis element `e_i` (`0 <= i < dim alg`).\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-basiselt"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`add (alg, x, y)` computes `x + y`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`sub (alg, x, y)` computes `x - y`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'k t * 'k elt -> 'k elt",
+     "doc": "`neg (alg, x)` computes `-x`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'k t * 'k * 'k elt -> 'k elt",
+     "doc": "`scale (alg, c, x)` computes `c * x`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'k t * 'k elt * 'k elt -> 'k elt",
+     "doc": "`mul (alg, x, y)` computes `x * y`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'k t * 'k elt * int -> 'k elt",
+     "doc": "`pow (alg, x, n)` computes right-associated power `x^n` (`n >= 1`, or `n = 0` when unital).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or if `n = 0` in a non-unital algebra.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "leftMulMatrix",
+     "spec": "val leftMulMatrix : 'k t * 'k elt -> 'k MatCtx.mat",
+     "doc": "`leftMulMatrix (alg, x)` returns `L_x` satisfying `v * L_x = x * v`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-leftmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "rightMulMatrix",
+     "spec": "val rightMulMatrix : 'k t * 'k elt -> 'k MatCtx.mat",
+     "doc": "`rightMulMatrix (alg, x)` returns `R_x` satisfying `v * R_x = v * x`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-rightmulmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "traceForm",
+     "spec": "val traceForm : 'k t -> 'k MatCtx.mat",
+     "doc": "`traceForm alg` returns the Gram matrix `T_{ij} = tr(R_{e_i} * R_{e_j})` of the right-regular trace form.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-traceform"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : 'k t * 'k elt -> 'k PolyCtx.poly",
+     "doc": "`charPoly (alg, x)` returns the characteristic polynomial of `rightMulMatrix (alg, x)` over `field alg`.\n\n**Equivalents** Magma V2.30 `CharacteristicPolynomial`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : 'k t * 'k elt -> 'k PolyCtx.poly",
+     "doc": "`minPoly (alg, x)` returns the minimal polynomial of `rightMulMatrix (alg, x)` over `field alg`.\n\n**Equivalents** Magma V2.30 `MinimalPolynomial`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "isAssociative",
+     "spec": "val isAssociative : 'k t -> bool",
+     "doc": "`isAssociative alg` checks whether `alg` is associative.\n\n**Equivalents** Magma V2.30 `IsAssociative`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isassociative"
+    },
+    {
+     "kind": "val",
+     "name": "isCommutative",
+     "spec": "val isCommutative : 'k t -> bool",
+     "doc": "`isCommutative alg` checks whether `alg` is commutative.\n\n**Equivalents** Magma V2.30 `IsCommutative`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "isAnticommutative",
+     "spec": "val isAnticommutative : 'k t -> bool",
+     "doc": "`isAnticommutative alg` checks `e_i * e_i = 0` and `e_i * e_j + e_j * e_i = 0`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isanticommutative"
+    },
+    {
+     "kind": "val",
+     "name": "isLie",
+     "spec": "val isLie : 'k t -> bool",
+     "doc": "`isLie alg` checks anticommutativity and the Jacobi identity.\n\n**Equivalents** Magma V2.30 `IsLie`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-islie"
+    },
+    {
+     "kind": "val",
+     "name": "isJordan",
+     "spec": "val isJordan : 'k t -> bool",
+     "doc": "`isJordan alg` checks commutativity and the Jordan identity `(x^2 * y) * x = x^2 * (y * x)`.\n\n**Equivalents** Magma V2.30 `IsJordan`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isjordan"
+    },
+    {
+     "kind": "val",
+     "name": "isAlternative",
+     "spec": "val isAlternative : 'k t -> bool",
+     "doc": "`isAlternative alg` checks both left and right alternative laws.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isalternative"
+    },
+    {
+     "kind": "val",
+     "name": "isUnital",
+     "spec": "val isUnital : 'k t -> bool",
+     "doc": "`isUnital alg` checks whether `alg` has a two-sided multiplicative unit.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isunital"
+    },
+    {
+     "kind": "val",
+     "name": "isNilpotent",
+     "spec": "val isNilpotent : 'k t -> bool",
+     "doc": "`isNilpotent alg` checks whether the descending power series `A^1 >= A^2 >= ...` reaches zero.\n\n**Equivalents** Magma V2.30 `IsNilpotent`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isnilpotent"
+    },
+    {
+     "kind": "val",
+     "name": "isSolvable",
+     "spec": "val isSolvable : 'k t -> bool",
+     "doc": "`isSolvable alg` checks whether the derived power series `A^(0) >= A^(1) >= ...` reaches zero.\n\n**Equivalents** Magma V2.30 `IsSolvable`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-issolvable"
+    },
+    {
+     "kind": "val",
+     "name": "changeBasis",
+     "spec": "val changeBasis : 'k t * 'k MatCtx.mat -> 'k t",
+     "doc": "`changeBasis (alg, basisMat)` rewrites `alg` in the new basis given by rows of invertible `basisMat`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Singular` if `basisMat` is not square invertible.\n\n**Equivalents** Magma V2.30 `ChangeBasis`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-changebasis"
+    },
+    {
+     "kind": "val",
+     "name": "peirceDecomposition",
+     "spec": "val peirceDecomposition : 'k t * 'k elt -> 'k peirce_decomp",
+     "doc": "`peirceDecomposition (alg, e)` computes the four Peirce subspaces of `alg` for idempotent `e`.\n\n**Raises** `MathError.Error` with `Domain` if `e * e <> e`.\n\n**Equivalents** Magma V2.30 `PeirceDecomposition`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-peircedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'k t * 'k t -> 'k t",
+     "doc": "`directSum (a1, a2)` builds the direct sum `a1 (+) a2`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "directSumDecomposition",
+     "spec": "val directSumDecomposition :\n    ('k PolyCtx.poly -> ('k PolyCtx.poly * int) list) -> 'k t\n    -> {summands : 'k t list, basisMatrices : 'k MatCtx.mat list}",
+     "doc": "`directSumDecomposition factorPoly alg` decomposes `alg` into indecomposable direct-sum ideals via central idempotents.\n\n**Equivalents** Magma V2.30 `DirectSumDecomposition`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-directsumdecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "isAlgebraHom",
+     "spec": "val isAlgebraHom : 'k t * 'k t * 'k MatCtx.mat -> bool",
+     "doc": "`isAlgebraHom (src, dst, mat)` checks whether row-action matrix `mat` defines an algebra homomorphism `src -> dst`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-isalgebrahom"
+    },
+    {
+     "kind": "val",
+     "name": "homFromImages",
+     "spec": "val homFromImages : 'k t * 'k t * 'k elt list -> ('k elt, 'k elt) MathMap.hom",
+     "doc": "`homFromImages (src, dst, images)` validates and builds a `MathMap.hom` sending basis `e_i` to `images[i]`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `images` does not define a homomorphism.\n\n**Equivalents** Magma V2.30 `hom`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-homfromimages"
+    },
+    {
+     "kind": "val",
+     "name": "algebraCtx",
+     "spec": "val algebraCtx : 'k t -> ('k, 'k elt) RingCtx.algebra_ctx",
+     "doc": "`algebraCtx alg` exposes `alg` as a first-class `RingCtx.algebra_ctx`.\n\n",
+     "page": "sig/STRUCT_CONST_ALG.md#val-algebractx"
+    }
+   ]
   }
  },
  "structures": {
-  "AssocAlg": "ASSOC_ALG"
+  "AssocAlg": "ASSOC_ALG",
+  "AssocAlgExt": "ASSOC_ALG_EXT",
+  "BasicAlg": "BASIC_ALG",
+  "CliffordAlg": "CLIFFORD_ALG",
+  "FpAlg": "FP_ALG",
+  "GenAlg": "GEN_ALG",
+  "GroupAlg": "GROUP_ALG",
+  "InvAlg": "INV_ALG",
+  "MatAlg": "MAT_ALG",
+  "NcalgBudget": "NCALG_BUDGET",
+  "NonAssocAlg": "NON_ASSOC_ALG",
+  "StructConstAlg": "STRUCT_CONST_ALG"
  }
 }

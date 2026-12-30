@@ -7,7 +7,7 @@
    Riemann surfaces, Brown-Kasprzyk polarised varieties and orbifold Hilbert
    series, and toric varieties (docs/plans/math/magma/geometry.md, P6.M0,
    Magma V2.30 Chapters H122-H129). *)
-requires collections random rational math/algebra math/nt math/poly math/realinf math/linalg sparse/exact math/commalg math/funfield math/polytope end
+requires collections rational math/algebra math/nt math/poly math/realinf math/linalg math/commalg math/funfield math/polytope end
 exports (signature SCHEME_BUDGET, structure SchemeBudget,
          signature SCHEME, structure Scheme,
          signature SCHEME_MAP, structure SchemeMap,

@@ -7,13 +7,13 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ARITH_FN`](sig/ARITH_FN.md) | 27 | 27 | 100% | 27 | 27 |
-| [`COMB`](sig/COMB.md) | 17 | 17 | 100% | 15 | 15 |
+| [`COMB`](sig/COMB.md) | 31 | 31 | 100% | 29 | 29 |
 | [`FACTOR_INT`](sig/FACTOR_INT.md) | 17 | 17 | 100% | 14 | 14 |
 | [`MATH_ITER`](sig/MATH_ITER.md) | 16 | 16 | 100% | 15 | 15 |
 | [`PRIME`](sig/PRIME.md) | 19 | 19 | 100% | 17 | 17 |
-| [`QFB`](sig/QFB.md) | 21 | 21 | 100% | 19 | 19 |
+| [`QFB`](sig/QFB.md) | 34 | 34 | 100% | 31 | 31 |
 | [`ZN_STAR`](sig/ZN_STAR.md) | 34 | 34 | 100% | 32 | 32 |
-| **all** | 151 | 151 | 100% | 139 | 139 |
+| **all** | 178 | 178 | 100% | 165 | 165 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 151 members, of which 151 (100%) are described by a signature.
+7 structures have a page, with 178 members, of which 178 (100%) are described by a signature.
 
 ---
 

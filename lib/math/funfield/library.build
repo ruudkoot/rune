@@ -6,7 +6,7 @@
    residues, Cartier operator, Riemann-Roch spaces, global class groups,
    function field CFT, Witt vectors, and Drinfeld modules
    (docs/plans/math/magma/fields-local.md, P5.M0, P5.M4, P5.M5 & P5.M6). *)
-requires collections random rational math/algebra math/nt math/poly math/linalg sparse/exact end
+requires rational math/algebra math/nt math/poly math/linalg end
 exports (signature FUNFIELD_BUDGET, structure FunFieldBudget,
          signature RAT_FUN_FIELD, structure RatFunField,
          signature ALG_FUN_FIELD, structure AlgFunField,

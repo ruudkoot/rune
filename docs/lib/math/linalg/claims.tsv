@@ -1,15 +1,31 @@
 name	kind	signature	realisations	status	origin	source
+CHAIN_COMPLEX	signature			required	declared	lib/math/linalg/chain_complex_sig.sml
 INT_MAT	signature			required	declared	lib/math/linalg/int_mat_sig.sml
 LATTICE	signature			required	declared	lib/math/linalg/lattice_sig.sml
+LATTICE_EXT	signature			required	declared	lib/math/linalg/lattice_ext_sig.sml
 MATH_LINALG_REPL	signature			required	declared	lib/math/linalg/math_linalg_repl_sig.sml
 MATRIX	signature			required	declared	lib/math/linalg/mat_sig.sml
 MAT_CTX	signature			required	declared	lib/math/linalg/mat_sig.sml
+MOD_RNG	signature			required	declared	lib/math/linalg/mod_rng_sig.sml
+MULTILINEAR	signature			required	declared	lib/math/linalg/multilinear_sig.sml
+POLAR_SPACE	signature			required	declared	lib/math/linalg/polar_space_sig.sml
 QUAD_FORM	signature			required	declared	lib/math/linalg/quad_form_sig.sml
+QUAD_FORM_EXT	signature			required	declared	lib/math/linalg/quad_form_ext_sig.sml
 RAT_MAT	signature			required	declared	lib/math/linalg/rat_mat_sig.sml
+SPARSE_MAT_BRIDGE	signature			required	declared	lib/math/linalg/sparse_mat_bridge_sig.sml
+VEC_SPACE	signature			required	declared	lib/math/linalg/vec_space_sig.sml
+ChainComplex	structure	CHAIN_COMPLEX		required	claimed	lib/math/linalg/chain_complex.sml
 IntMat	structure	INT_MAT		required	ascribed	lib/math/linalg/int_mat.sml
 Lattice	structure	LATTICE		required	ascribed	lib/math/linalg/lattice.sml
+LatticeExt	structure	LATTICE_EXT		required	claimed	lib/math/linalg/lattice_ext.sml
 MatCtx	structure	MAT_CTX		required	ascribed	lib/math/linalg/mat.sml
 MatFn	functor	MATRIX	where type elem = R.t	required	claimed	lib/math/linalg/mat.sml
 MathLinalgRepl	structure	MATH_LINALG_REPL		required	claimed	lib/math/linalg/math_linalg_repl.sml
+ModRng	structure	MOD_RNG		required	claimed	lib/math/linalg/mod_rng.sml
+Multilinear	structure	MULTILINEAR		required	claimed	lib/math/linalg/multilinear.sml
+PolarSpace	structure	POLAR_SPACE		required	claimed	lib/math/linalg/polar_space.sml
 QuadForm	structure	QUAD_FORM		required	ascribed	lib/math/linalg/quad_form.sml
+QuadFormExt	structure	QUAD_FORM_EXT		required	claimed	lib/math/linalg/quad_form_ext.sml
 RatMat	structure	RAT_MAT		required	ascribed	lib/math/linalg/rat_mat.sml
+SparseMatBridge	structure	SPARSE_MAT_BRIDGE		required	claimed	lib/math/linalg/sparse_mat_bridge.sml
+VecSpace	structure	VEC_SPACE		required	claimed	lib/math/linalg/vec_space.sml

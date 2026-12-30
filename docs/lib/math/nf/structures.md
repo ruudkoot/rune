@@ -14,12 +14,20 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`ArtinRep`](str/ArtinRep.md) | :> | [`ARTIN_REP`](sig/ARTIN_REP.md) |  |  | [lib/math/nf/artin\_rep.sml](../../../../lib/math/nf/artin_rep.sml) |
 | [`Bnf`](str/Bnf.md) | :> | [`BNF`](sig/BNF.md) |  |  | [lib/math/nf/bnf.sml](../../../../lib/math/nf/bnf.sml) |
 | [`Bnr`](str/Bnr.md) | :> | [`BNR`](sig/BNR.md) |  |  | [lib/math/nf/bnr.sml](../../../../lib/math/nf/bnr.sml) |
+| [`CycField`](str/CycField.md) | :> | [`CYC_FIELD`](sig/CYC_FIELD.md) |  |  | [lib/math/nf/cyc\_field.sml](../../../../lib/math/nf/cyc_field.sml) |
+| [`EtaleAlg`](str/EtaleAlg.md) | :> | [`ETALE_ALG`](sig/ETALE_ALG.md) |  |  | [lib/math/nf/etale\_alg.sml](../../../../lib/math/nf/etale_alg.sml) |
 | [`GChar`](str/GChar.md) | :> | [`GCHAR`](sig/GCHAR.md) |  |  | [lib/math/nf/gchar.sml](../../../../lib/math/nf/gchar.sml) |
 | [`Galois`](str/Galois.md) | :> | [`GALOIS`](sig/GALOIS.md) |  |  | [lib/math/nf/galois.sml](../../../../lib/math/nf/galois.sml) |
+| [`GaloisFk`](str/GaloisFk.md) | :> | [`GALOIS_FK`](sig/GALOIS_FK.md) |  |  | [lib/math/nf/galois\_fk.sml](../../../../lib/math/nf/galois_fk.sml) |
 | [`Ideal`](str/Ideal.md) | :> | [`IDEAL`](sig/IDEAL.md) |  |  | [lib/math/nf/ideal.sml](../../../../lib/math/nf/ideal.sml) |
+| [`ModDed`](str/ModDed.md) | :> | [`MOD_DED`](sig/MOD_DED.md) |  |  | [lib/math/nf/mod\_ded.sml](../../../../lib/math/nf/mod_ded.sml) |
+| [`Montes`](str/Montes.md) | :> | [`MONTES`](sig/MONTES.md) |  |  | [lib/math/nf/montes.sml](../../../../lib/math/nf/montes.sml) |
 | [`Nf`](str/Nf.md) | :> | [`NF`](sig/NF.md) |  |  | [lib/math/nf/nf.sml](../../../../lib/math/nf/nf.sml) |
+| [`NfExt`](str/NfExt.md) | :> | [`NF_EXT`](sig/NF_EXT.md) |  |  | [lib/math/nf/nf\_ext.sml](../../../../lib/math/nf/nf_ext.sml) |
+| [`NfLattice`](str/NfLattice.md) | :> | [`NF_LATTICE`](sig/NF_LATTICE.md) |  |  | [lib/math/nf/nf\_lattice.sml](../../../../lib/math/nf/nf_lattice.sml) |
 | [`NfTables`](str/NfTables.md) | :> | [`NF_TABLES`](sig/NF_TABLES.md) |  |  | [lib/math/nf/nf\_tables.sml](../../../../lib/math/nf/nf_tables.sml) |
 | [`QuadField`](str/QuadField.md) | :> | [`QUAD_FIELD`](sig/QUAD_FIELD.md) |  |  | [lib/math/nf/quad\_field.sml](../../../../lib/math/nf/quad_field.sml) |
 | [`Rnf`](str/Rnf.md) | :> | [`RNF`](sig/RNF.md) |  |  | [lib/math/nf/rnf.sml](../../../../lib/math/nf/rnf.sml) |

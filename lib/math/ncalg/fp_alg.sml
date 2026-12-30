@@ -779,9 +779,9 @@ struct
       fun activeReducers (activeMap : (word * 'k nc_poly) IMap.map) : (word * 'k nc_poly) list =
         IMap.values activeMap
 
-      fun partialOf (activeMap, maxDegSeen, ovCount) : 'k gb_partial =
+      fun partialOf (activeMap : (word * 'k nc_poly) IMap.map, maxDegSeen : int, ovCount : int) : 'k gb_partial =
         {
-          partialBasis = List.map #2 (IMap.values activeMap),
+          partialBasis = List.map (fn (_, p) => p) (IMap.values activeMap),
           degreeReached = maxDegSeen,
           overlapsProcessed = ovCount
         }
@@ -1598,9 +1598,9 @@ struct
               {deg = expDeg lcmE, id1 = oldId, id2 = newId, kind = 0, k = 0} :: acc
             end) [] activeMap
 
-      fun partialOf (activeMap, maxDegSeen, ovCount) : 'k gb_partial =
+      fun partialOf (activeMap : (int vector * 'k nc_poly) IMap.map, maxDegSeen : int, ovCount : int) : 'k gb_partial =
         {
-          partialBasis = List.map #2 (IMap.values activeMap),
+          partialBasis = List.map (fn (_, p) => p) (IMap.values activeMap),
           degreeReached = maxDegSeen,
           overlapsProcessed = ovCount
         }

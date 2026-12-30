@@ -1,0 +1,41 @@
+name	kind	signature	realisations	status	origin	source
+MAGMA_ALG_ET_Q	signature			required	declared	lib/compat/magma/fields/magma_fld_ab_sig.sml
+MAGMA_ART_REP	signature			required	declared	lib/compat/magma/fields/magma_art_rep_sig.sml
+MAGMA_FLD_AB	signature			required	declared	lib/compat/magma/fields/magma_fld_ab_sig.sml
+MAGMA_FLD_AC	signature			required	declared	lib/compat/magma/fields/magma_alg_ext_sig.sml
+MAGMA_FLD_CYC	signature			required	declared	lib/compat/magma/fields/magma_fld_num_sig.sml
+MAGMA_FLD_FUN_AB	signature			required	declared	lib/compat/magma/fields/magma_fld_fun_sig.sml
+MAGMA_FLD_FUN_G	signature			required	declared	lib/compat/magma/fields/magma_fld_fun_sig.sml
+MAGMA_FLD_FUN_RAT	signature			required	declared	lib/compat/magma/fields/magma_fld_fun_sig.sml
+MAGMA_FLD_NUM	signature			required	declared	lib/compat/magma/fields/magma_fld_num_sig.sml
+MAGMA_FLD_QUAD	signature			required	declared	lib/compat/magma/fields/magma_fld_num_sig.sml
+MAGMA_GAL_REP	signature			required	declared	lib/compat/magma/fields/magma_rng_loc_sig.sml
+MAGMA_GRP_DRCH	signature			required	declared	lib/compat/magma/fields/magma_fld_ab_sig.sml
+MAGMA_MOD_DED	signature			required	declared	lib/compat/magma/fields/magma_art_rep_sig.sml
+MAGMA_RNG_GAL	signature			required	declared	lib/compat/magma/fields/magma_alg_ext_sig.sml
+MAGMA_RNG_LOC	signature			required	declared	lib/compat/magma/fields/magma_rng_loc_sig.sml
+MAGMA_RNG_LOC_A	signature			required	declared	lib/compat/magma/fields/magma_rng_loc_sig.sml
+MAGMA_RNG_ORD	signature			required	declared	lib/compat/magma/fields/magma_rng_ord_sig.sml
+MAGMA_RNG_ORD_GAL	signature			required	declared	lib/compat/magma/fields/magma_rng_ord_sig.sml
+MAGMA_RNG_SLOPE	signature			required	declared	lib/compat/magma/fields/magma_rng_loc_sig.sml
+MAGMA_RNG_VAL	signature			required	declared	lib/compat/magma/fields/magma_alg_ext_sig.sml
+MagmaAlgEtQ	structure	MAGMA_ALG_ET_Q	where type alg = EtaleAlg.t and type elt = EtaleAlg.elt and type ord = EtaleAlg.order and type idl = EtaleAlg.ideal	required	claimed	lib/compat/magma/fields/magma_fld_ab.sml
+MagmaArtRep	structure	MAGMA_ART_REP	where type field_ctx = ArtinRep.field_ctx and type rep = ArtinRep.t	required	claimed	lib/compat/magma/fields/magma_art_rep.sml
+MagmaFldAC	structure	MAGMA_FLD_AC	where type 'k closure = 'k AlgClosure.closure and type 'k elt = 'k AlgClosure.elt	required	claimed	lib/compat/magma/fields/magma_alg_ext.sml
+MagmaFldAb	structure	MAGMA_FLD_AB	where type rcg = Bnr.t	required	claimed	lib/compat/magma/fields/magma_fld_ab.sml
+MagmaFldCyc	structure	MAGMA_FLD_CYC	where type fld = CycField.field and type elt = CycField.elt	required	claimed	lib/compat/magma/fields/magma_fld_num.sml
+MagmaFldFunAb	structure	MAGMA_FLD_FUN_AB	where type 'a witt_ring = 'a WittRing.ring and type 'a witt_vec = 'a WittRing.vec and type 'a ore_ring = 'a DrinfeldMod.ore_ring and type 'a ore_poly = 'a DrinfeldMod.ore_poly and type ('k, 'a) drinfeld_mod = ('k, 'a) DrinfeldMod.module	required	claimed	lib/compat/magma/fields/magma_fld_fun.sml
+MagmaFldFunG	structure	MAGMA_FLD_FUN_G	where type 'a fld = 'a AlgFunField.field and type 'a elt = 'a AlgFunField.elt and type 'a ord = 'a FunOrder.order and type 'a idl = 'a FunOrder.ideal and type 'a place = 'a Places.place and type 'a res_elt = 'a Places.res_elt and type 'a div_elt = 'a Divisor.divisor and type 'a diff_elt = 'a Divisor.differential	required	claimed	lib/compat/magma/fields/magma_fld_fun.sml
+MagmaFldFunRat	structure	MAGMA_FLD_FUN_RAT	where type 'a uni_field = 'a RatFunField.uni_field and type 'a uni_elt = 'a RatFunField.uni_elt and type 'a pgl2_auto = 'a RatFunField.pgl2_auto and type 'a multi_field = 'a RatFunField.multi_field and type 'a multi_elt = 'a RatFunField.multi_elt	required	claimed	lib/compat/magma/fields/magma_fld_fun.sml
+MagmaFldNum	structure	MAGMA_FLD_NUM	where type fld = Nf.t and type elt = Nf.elt	required	claimed	lib/compat/magma/fields/magma_fld_num.sml
+MagmaFldQuad	structure	MAGMA_FLD_QUAD	where type quad_elt = QuadField.quad_elt	required	claimed	lib/compat/magma/fields/magma_fld_num.sml
+MagmaGalRep	structure	MAGMA_GAL_REP	where type rep = LocalGalRep.rep	required	claimed	lib/compat/magma/fields/magma_rng_loc.sml
+MagmaGrpDrch	structure	MAGMA_GRP_DRCH	where type drch_grp = ZnStar.group and type drch_elt = ZnStar.dchar and type gchar_grp = GChar.t and type gchar_elt = GChar.chi	required	claimed	lib/compat/magma/fields/magma_fld_ab.sml
+MagmaModDed	structure	MAGMA_MOD_DED	where type ('a, 'i) module = ('a, 'i) ModDed.t and type ('a, 'i) mod_hom = ('a, 'i) ModDed.mod_hom	required	claimed	lib/compat/magma/fields/magma_art_rep.sml
+MagmaRngGal	structure	MAGMA_RNG_GAL	where type ring = GaloisRing.ring and type elt = GaloisRing.elt	required	claimed	lib/compat/magma/fields/magma_alg_ext.sml
+MagmaRngLoc	structure	MAGMA_RNG_LOC	where type ext = PadicExt.ext and type elt = PadicExt.elt	required	claimed	lib/compat/magma/fields/magma_rng_loc.sml
+MagmaRngLocA	structure	MAGMA_RNG_LOC_A	where type fld = LocalField.field and type elt = LocalField.elt	required	claimed	lib/compat/magma/fields/magma_rng_loc.sml
+MagmaRngOrd	structure	MAGMA_RNG_ORD	where type ord = Montes.order and type ord_ideal = Montes.ord_ideal and type max_ideal = Ideal.t and type bnf = Bnf.t and type thue = Thue.t	required	claimed	lib/compat/magma/fields/magma_rng_ord.sml
+MagmaRngOrdGal	structure	MAGMA_RNG_ORD_GAL	where type gal_data = GaloisFk.t	required	claimed	lib/compat/magma/fields/magma_rng_ord.sml
+MagmaRngSlope	structure	MAGMA_RNG_SLOPE	where type ring = SlopeRing.ring and type elt = SlopeRing.elt	required	claimed	lib/compat/magma/fields/magma_rng_loc.sml
+MagmaRngVal	structure	MAGMA_RNG_VAL	where type rat_vr = ValRing.rat_vr and type rat_elt = ValRing.rat_elt and type 'k fun_vr = 'k ValRing.fun_vr	required	claimed	lib/compat/magma/fields/magma_alg_ext.sml

@@ -1,3 +1,25 @@
 name	kind	signature	realisations	status	origin	source
 ASSOC_ALG	signature			required	declared	lib/math/ncalg/assoc_alg_sig.sml
+ASSOC_ALG_EXT	signature			required	declared	lib/math/ncalg/assoc_alg_ext_sig.sml
+BASIC_ALG	signature			required	declared	lib/math/ncalg/basic_alg_sig.sml
+CLIFFORD_ALG	signature			required	declared	lib/math/ncalg/clifford_alg_sig.sml
+FP_ALG	signature			required	declared	lib/math/ncalg/fp_alg_sig.sml
+GEN_ALG	signature			required	declared	lib/math/ncalg/gen_alg_sig.sml
+GROUP_ALG	signature			required	declared	lib/math/ncalg/group_alg_sig.sml
+INV_ALG	signature			required	declared	lib/math/ncalg/inv_alg_sig.sml
+MAT_ALG	signature			required	declared	lib/math/ncalg/mat_alg_sig.sml
+NCALG_BUDGET	signature			required	declared	lib/math/ncalg/ncalg_budget_sig.sml
+NON_ASSOC_ALG	signature			required	declared	lib/math/ncalg/non_assoc_alg_sig.sml
+STRUCT_CONST_ALG	signature			required	declared	lib/math/ncalg/struct_const_alg_sig.sml
 AssocAlg	structure	ASSOC_ALG		required	ascribed	lib/math/ncalg/assoc_alg.sml
+AssocAlgExt	structure	ASSOC_ALG_EXT		required	ascribed	lib/math/ncalg/assoc_alg_ext.sml
+BasicAlg	structure	BASIC_ALG		required	claimed	lib/math/ncalg/basic_alg.sml
+CliffordAlg	structure	CLIFFORD_ALG		required	claimed	lib/math/ncalg/clifford_alg.sml
+FpAlg	structure	FP_ALG		required	claimed	lib/math/ncalg/fp_alg.sml
+GenAlg	structure	GEN_ALG		required	ascribed	lib/math/ncalg/gen_alg.sml
+GroupAlg	structure	GROUP_ALG		required	ascribed	lib/math/ncalg/group_alg.sml
+InvAlg	structure	INV_ALG		required	claimed	lib/math/ncalg/inv_alg.sml
+MatAlg	structure	MAT_ALG		required	ascribed	lib/math/ncalg/mat_alg.sml
+NcalgBudget	structure	NCALG_BUDGET		required	ascribed	lib/math/ncalg/ncalg_budget.sml
+NonAssocAlg	structure	NON_ASSOC_ALG		required	claimed	lib/math/ncalg/non_assoc_alg.sml
+StructConstAlg	structure	STRUCT_CONST_ALG	where type 'k gen_alg = 'k GenAlg.t	required	ascribed	lib/math/ncalg/struct_const_alg.sml

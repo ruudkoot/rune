@@ -2,7 +2,7 @@
    facade (`lib/compat/magma/fields`) covering all 20 chapters (`H36`-`H50`,
    `H54`-`H55`, `H57`-`H58`, `H61`), strictly isolated from `lib/compat/pari*`
    (docs/plans/math/magma/fields-local.md, P5.M7). *)
-requires collections random rational math/algebra math/data math/nt math/poly math/padic math/linalg math/realinf math/group math/nf math/funfield end
+requires rational math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group math/nf math/funfield end
 exports (signature MAGMA_FLD_NUM, structure MagmaFldNum,
          signature MAGMA_FLD_QUAD, structure MagmaFldQuad,
          signature MAGMA_FLD_CYC, structure MagmaFldCyc,

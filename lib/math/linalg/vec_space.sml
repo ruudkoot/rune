@@ -516,7 +516,7 @@ struct
           SOME (MatCtx.directSum r
             (List.map (fn v => case #gramOpt v of SOME g => g | NONE => idMat ctx (#deg v)) vs))
       fun buildGens ([], _, acc) = acc
-        | buildGens (v :: rest, off, acc) =
+        | buildGens ((v : 'a t) :: rest, off, acc) =
             let
               val dv = #dim v
               val nv = #deg v

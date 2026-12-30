@@ -628,16 +628,16 @@ automatic parent coercion, and interactive notebooks directly atop all 24
 
 | Pillar | Sub-Roadmap | Magma V2.30 Chapters | Target Libraries | Depends on | State |
 |---|---|---|---|---|---|
-| **P0** | [magma.md](magma.md) (this doc, `P0.M0`-`P0.M7`) | `H17` (core), `H23`, `H44`, `H54`, `H55` + global foundations | `math/algebra` v2, `math/data` v2, `math/linalg` refactor, `math/ncalg` split, `sparse/exact`, `logic/rewrite`, `docs-compat-isolation` | `pari.md` `M34` | **P0.M0 done 2026-12-29** |
-| **P1** | [magma/groups.md](magma/groups.md) | `H64`-`H87` (excl. `H76`; `H77` in P0/P1) | `lib/math/group`, `lib/compat/magma/group` | `P0` | planned |
-| **P2** | [magma/algebras-rep.md](magma/algebras-rep.md) | `H88`-`H103` (excl. `H95`) | `lib/math/ncalg`, `lib/math/rep`, `lib/compat/magma/{alg,rep}` | `P0`, `P1` | planned |
-| **P3** | [magma/lie.md](magma/lie.md) | `H76`, `H104`-`H114` | `lib/math/lie`, `lib/compat/magma/lie` | `P1`, `P2` | planned |
-| **P4** | [magma/commalg.md](magma/commalg.md) | `H24`-`H25` ext, `H51`-`H53`, `H56`, `H115`-`H121` | `lib/math/poly` ext, `lib/math/commalg`, `lib/compat/magma/commalg` | `P0`, `P1` (for `H120` finite invariants) | planned |
-| **P5** | [magma/fields-local.md](magma/fields-local.md) | `H36`-`H43` ext, `H45`-`H50`, `H57`-`H58`, `H61` | `lib/math/funfield`, `lib/math/padic` ext, `lib/math/nf` ext, `lib/compat/magma/fields` | `P0`, `P1`, `P4` | planned |
-| **P6** | [magma/geometry.md](magma/geometry.md) | `H122`-`H129`, `H153`-`H156` | `lib/math/scheme`, `lib/math/polytope`, `lib/math/topology`, `lib/compat/magma/geom` | `P1`, `P4`, `P5`, `lib/simplex` | planned |
-| **P7** | [magma/arithmetic-modular.md](magma/arithmetic-modular.md) | `H95`, `H130`-`H152` | `lib/math/csa` ext, `lib/math/curve` ext, `lib/math/modform` ext, `lib/math/lfun` ext, `lib/compat/magma/arith` | `P2`, `P5`, `P6` | planned |
-| **P8** | [magma/lattices-comb-code.md](magma/lattices-comb-code.md) | `H18`-`H22`, `H26`-`H35`, `H59`-`H60`, `H62`-`H63`, `H157`-`H173` | `lib/math/linalg` ext, `lib/math/comb`, `lib/math/code`, `lib/compat/magma/discrete` (+ `lib/graph`, `lib/simplex`, `lib/sparse/exact`) | `P0`, `P1`, `P2`, `P5` | planned |
-| **P9** | [magma/compat-oracle.md](magma/compat-oracle.md) | All 156 math chapters unified (`H18`-`H173`) | `lib/compat/magma` (`MagmaVal`), `tests/runner/magmaconf.sml`, golden recorder, bombs, benches, examples, docs | `P1`-`P8` | planned |
+| **P0** | [magma.md](magma.md) (this doc, `P0.M0`-`P0.M7`) | `H17` (core), `H23`, `H44`, `H54`, `H55` + global foundations | `math/algebra` v2, `math/data` v2, `math/linalg` refactor, `math/ncalg` split, `sparse/exact`, `logic/rewrite`, `docs-compat-isolation` | `pari.md` `M34` | **done 2026-12-29** |
+| **P1** | [magma/groups.md](magma/groups.md) | `H64`-`H87` (excl. `H76`; `H77` in P0/P1) | `lib/math/group`, `lib/compat/magma/group` | `P0` | **done 2026-12-29** |
+| **P2** | [magma/algebras-rep.md](magma/algebras-rep.md) | `H88`-`H103` (excl. `H95`) | `lib/math/ncalg`, `lib/math/rep`, `lib/compat/magma/{alg,rep}` | `P0`, `P1` | **done 2026-12-29** |
+| **P3** | [magma/lie.md](magma/lie.md) | `H76`, `H104`-`H114` | `lib/math/lie`, `lib/compat/magma/lie` | `P1`, `P2` | **done 2026-12-29** |
+| **P4** | [magma/commalg.md](magma/commalg.md) | `H24`-`H25` ext, `H51`-`H53`, `H56`, `H115`-`H121` | `lib/math/poly` ext, `lib/math/commalg`, `lib/compat/magma/commalg` | `P0`, `P1` (for `H120` finite invariants) | **done 2026-12-29** |
+| **P5** | [magma/fields-local.md](magma/fields-local.md) | `H36`-`H43` ext, `H45`-`H50`, `H57`-`H58`, `H61` | `lib/math/funfield`, `lib/math/padic` ext, `lib/math/nf` ext, `lib/compat/magma/fields` | `P0`, `P1`, `P4` | **done 2026-12-30** |
+| **P6** | [magma/geometry.md](magma/geometry.md) | `H122`-`H129`, `H153`-`H156` | `lib/math/scheme`, `lib/math/polytope`, `lib/math/topology`, `lib/compat/magma/geom` | `P1`, `P4`, `P5`, `lib/simplex` | **done 2026-12-30** |
+| **P7** | [magma/arithmetic-modular.md](magma/arithmetic-modular.md) | `H95`, `H130`-`H152` | `lib/math/csa` ext, `lib/math/curve` ext, `lib/math/modform` ext, `lib/math/lfun` ext, `lib/compat/magma/arith` | `P2`, `P5`, `P6` | **done 2026-12-30** |
+| **P8** | [magma/lattices-comb-code.md](magma/lattices-comb-code.md) | `H18`-`H22`, `H26`-`H35`, `H59`-`H60`, `H62`-`H63`, `H157`-`H173` | `lib/math/linalg` ext, `lib/math/comb`, `lib/math/code`, `lib/compat/magma/discrete` (+ `lib/graph`, `lib/simplex`, `lib/sparse/exact`) | `P0`, `P1`, `P2`, `P5` | **done 2026-12-30** |
+| **P9** | [magma/compat-oracle.md](magma/compat-oracle.md) | All 156 math chapters unified (`H18`-`H173`) | `lib/compat/magma` (`MagmaVal`), `tests/runner/magmaconf.sml`, golden recorder, bombs, benches, examples, docs | `P1`-`P8` | **P9.M0-P9.M5 done 2026-12-30 (ready for P9.M6)** |
 
 ### Parallelism Across Pillars
 
@@ -4265,3 +4265,89 @@ sig
   val lmfdbHook : MathData.config -> lmfdb_hook
 end
 ```
+
+---
+
+## Outcome
+
+Pillars `P0`-`P8` and Pillar 9 milestones `P9.M0`-`P9.M5` completed on
+2026-12-30 in the `magma_math_roadmap` worktree (ready for final `P9.M6`
+campaign sign-off).
+
+### Deliverables & Scope
+
+- **Layer 1 Pure-SML Mathematics (`24` libraries under `lib/math/*`, `504` `.sml` files):**
+  `13` original PARI-era libraries (`algebra`, `data`, `float`, `realinf`,
+  `nt`, `poly`, `padic`, `linalg`, `nf`, `csa`, `curve`, `modform`, `lfun` --
+  `8` extended in-place), `1` Pillar 0 split (`ncalg`), and `10` new Pillar
+  1-8 libraries (`group`, `rep`, `lie`, `commalg`, `funfield`, `topology`,
+  `polytope`, `scheme`, `comb`, `code`), plus pure extracted `lib/sparse/exact`
+  and `lib/logic/rewrite`.
+- **Per-Vendor Isolated Magma V2.30 Compatibility Facade (`10` libraries under `lib/compat/magma*`, `162` `.sml` files):**
+  `9` domain-scoped typed facades (`compat/magma/{group,alg,rep,lie,commalg,
+  fields,geom,arith,discrete}`) unified by thin polymorphic `MagmaVal` /
+  `Magma` dispatcher in `lib/compat/magma`.
+- **173/173 Magma V2.30 Handbook Chapters:** Mechanically verified on disk by
+  `magmaconf [p9-chapter-ledger]` (`16` excluded language/aggregate chapters
+  `H1`-`H16` + `157` in-scope chapters `H17`-`H173` including `MathMap` + `9/9`
+  committed Magma V2.30 golden fixture files under `tests/external/magma/golden/`).
+- **Test & Example Coverage:** `142` unit/property/benchmark test files under
+  `tests/lib/math/`, `10` compat test files under `tests/lib/compat/magma/`,
+  `19` 16 MiB fixed-heap adversarial bombs in `tests/runner/math-bomb-bound.sml`
+  (`lib/math/@bomb-bound` over `49` libraries), `-O2 --count` benchmark suite
+  `tests/lib/math/magma_bench.sml` (`lib/math/magma-bench`), and `6` new
+  standalone `RuneOnly` cross-pillar examples registered in
+  `tests/runner/exampleprojects.sml`:
+  `invariant_scheme`, `ag_goppa_code`, `toric_quantum`, `galois_group_atlas`,
+  `genus2_chabauty`, and `hilbert_algebraic_mf`.
+- **Repository Wiring & Documentation (`P9.M5`):**
+  All `20` new libraries wired into `Makefile` (`REPL_LIBS`,
+  `DOCS_DEDICATED_LIBS`, `DOCS_MATH_*`, `DOCS_COMPAT_MAGMA_*`, `DOCS_OVERVIEW`,
+  `docs`, `check-docs-generated`, `bin/rune-external.rbc`, `CONF_TARGETS`),
+  `tests/runner/tools.sml` (`replLibs`, `exampleLibraries`, `lib-math-bomb-bound`,
+  `math/@bomb-bound`, `math/magma-bench`), `tests/runner/external-main.sml`
+  (`magmaconf` dispatch), `tests/runner/components.tsv` (`253` components,
+  `42,837` paths, `84,144` tests), and `tests/repl/library_magma.{in,expected}`
+  (plus refreshed dependency load lines in `library_{chem,math,pari}.expected`).
+
+### Verified `P9.M5` Gates
+
+- **Per-Vendor Compat Isolation (`bin/rune-doc-check docs-compat-isolation`):**
+  `OK (302 build files checked: 290 outside lib/compat/, 12 inside lib/compat/)`.
+- **All 10 Hygiene Guards (`bin/rune-test run -j 4 low-level/hygiene-*`):**
+  `PASS 15 of 15 tests (15 PASS), 14.5 s wall` (`dead-requires`, `ascii`,
+  `word31`, `builder-parity`, `library-hygiene`, `no-host-paths`,
+  `external-dispatch`, `area-colocation`, `lib-registries`, `equivalents-tag`
+  + 5 runner canaries).
+- **Full-Stack `RUNE_LINT=2` (`astlint`) Audit:** `EXIT=0`, `0` alarms across
+  all `34` libraries (`401` exported structures, `1,566` declarations) after
+  annotating `14` flexible-record `[15 Clos]` local helpers across `11`
+  `lib/math/*` files.
+- **Documentation (`bin/runedoc`):** `bin/runedoc --lint` `PASS`, all `34`
+  `docs/lib/math/*` and `docs/lib/compat/magma*` doc sites (`997` `.md` pages)
+  plus `DOCS_OVERVIEW` (`docs/lib/README.md`, `depends.md`, `index/*`, `59`
+  files) generated and `--check` verified (`0` errors, `0` warnings).
+- **Multi-Oracle Conformance (`bin/rune-external magmaconf`):**
+  - `--no-oracle`: `PASS magmaconf: 25 pass, 0 fail, 0 skipped (25 total)`.
+  - `--oracle-check`: `PASS magmaconf: 25 pass, 0 fail, 0 skipped (25 total)`
+    against live GAP 4.12.1, Singular 4.3.2, PARI/GP 2.19.1, Normaliz 3.10.2,
+    Polymake 4.11, nauty, bliss, Z3, SymPy/SciPy/NetworkX, Tier 5 self-checks,
+    and `9/9` Tier 6 Magma V2.30 golden fixtures.
+- **Functional & Integration Suites (`bin/rune-test`):**
+  - `cross/@examples`, `lib/math/@bomb-bound`, `lib/math/magma-bench`, all `6`
+    new `lib/examples/math/*` projects, and `lib/compat/magma/{magma_unified_test,@check,@examples}`:
+    `PASS 17 of 17 tests (17 PASS), 98.4 s wall`.
+  - `@check` and `@examples` for all `27` remaining extended/new `math/*` and
+    `compat/magma/*` libraries: `PASS 59 of 59 tests (59 PASS), 34.3 s wall`.
+  - REPL: `:load math/group` + `:load compat/magma/group` (`tests/repl/library_magma.in`)
+    and `:load compat/magma` verified end-to-end on `bin/rune-repl.img`;
+    all `47` transcripts in `tests/repl/` (`repl/default`, including updated
+    `library_{chem,math,pari}.expected` and `library_magma.expected`) verified
+    byte-for-byte.
+
+### Pending `P9.M6` Final Campaign Sign-Off
+
+Final whole-repo campaign gates (`make docs`, `make check-docs`,
+`make check-docs-generated`, `--tier test-lib`, `--tier test-repl`,
+`--tier test-doc`, `pariconf --oracle-check`, `magmaconf --oracle-check`,
+and `make check`) execute in `P9.M6`.

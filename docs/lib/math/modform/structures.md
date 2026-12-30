@@ -14,7 +14,16 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`AdmissibleGL2`](str/AdmissibleGL2.md) | :> | [`ADMISSIBLE_GL2`](sig/ADMISSIBLE_GL2.md) |  |  | [lib/math/modform/admissible\_gl2.sml](../../../../lib/math/modform/admissible_gl2.sml) |
+| [`AlgMF`](str/AlgMF.md) | :> | [`ALG_MF`](sig/ALG_MF.md) |  |  | [lib/math/modform/alg\_mf.sml](../../../../lib/math/modform/alg_mf.sml) |
+| [`BianchiMF`](str/BianchiMF.md) | :> | [`BIANCHI_MF`](sig/BIANCHI_MF.md) |  |  | [lib/math/modform/bianchi\_mf.sml](../../../../lib/math/modform/bianchi_mf.sml) |
+| [`BrandtMod`](str/BrandtMod.md) | :> | [`BRANDT_MOD`](sig/BRANDT_MOD.md) |  |  | [lib/math/modform/brandt\_mod.sml](../../../../lib/math/modform/brandt_mod.sml) |
+| [`CongSubgrp`](str/CongSubgrp.md) | :> | [`CONG_SUBGRP`](sig/CONG_SUBGRP.md) |  |  | [lib/math/modform/cong\_subgrp.sml](../../../../lib/math/modform/cong_subgrp.sml) |
+| [`HilbertMF`](str/HilbertMF.md) | :> | [`HILBERT_MF`](sig/HILBERT_MF.md) |  |  | [lib/math/modform/hilbert\_mf.sml](../../../../lib/math/modform/hilbert_mf.sml) |
+| [`ModAbVar`](str/ModAbVar.md) | :> | [`MOD_AB_VAR`](sig/MOD_AB_VAR.md) |  |  | [lib/math/modform/mod\_ab\_var.sml](../../../../lib/math/modform/mod_ab_var.sml) |
 | [`ModForm`](str/ModForm.md) | :> | [`MOD_FORM`](sig/MOD_FORM.md) |  |  | [lib/math/modform/mod\_form.sml](../../../../lib/math/modform/mod_form.sml) |
+| [`ModFormExt`](str/ModFormExt.md) | :> | [`MODFORM_EXT`](sig/MODFORM_EXT.md) |  |  | [lib/math/modform/modform\_ext.sml](../../../../lib/math/modform/modform_ext.sml) |
+| [`ModSS`](str/ModSS.md) | :> | [`MOD_SS`](sig/MOD_SS.md) |  |  | [lib/math/modform/mod\_ss.sml](../../../../lib/math/modform/mod_ss.sml) |
 | [`ModSym`](str/ModSym.md) | :> | [`MOD_SYM`](sig/MOD_SYM.md) |  |  | [lib/math/modform/mod\_sym.sml](../../../../lib/math/modform/mod_sym.sml) |
 
 ---

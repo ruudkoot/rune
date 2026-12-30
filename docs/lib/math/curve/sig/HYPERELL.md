@@ -1,6 +1,6 @@
 # signature HYPERELL
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; **HYPERELL**
+[Algebraic, Modular, and Shimura Curves](../README.md) &rsaquo; Mathematics &rsaquo; **HYPERELL**
 
 |  |  |
 | --- | --- |

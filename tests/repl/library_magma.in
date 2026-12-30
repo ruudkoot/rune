@@ -1,0 +1,13 @@
+(* lib/math/group and lib/compat/magma/group REPL session: :mark,
+   :load math/group, :load compat/magma/group, idempotent :load, group
+   operations, and :reload! *);
+:mark
+:load math/group
+PermGroup.order (PermGroup.sym 4);
+:load compat/magma/group
+:load compat/magma/group
+MagmaGrpPerm.Order (MagmaGrpPerm.SymmetricGroup 4);
+MagmaGrpPerm.IsSoluble GroupBudget.default (MagmaGrpPerm.SymmetricGroup 4);
+MagmaGrpPerm.IsSimple GroupBudget.default (MagmaGrpPerm.AlternatingGroup 5);
+:reload!
+MagmaGrpPerm.SymmetricGroup 4;

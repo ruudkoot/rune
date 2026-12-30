@@ -1,0 +1,63 @@
+# structure MagmaCodeAlG
+
+[Magma V2.30 Discrete Mathematics, Linear Algebra, Lattices, Combinatorics, Coding Theory, and Optimization Compatibility Facade](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **MagmaCodeAlG**
+
+|  |  |
+| --- | --- |
+| Signature | [`MAGMA_CODE_ALG`](../sig/MAGMA_CODE_ALG.md) |
+| Status | required |
+| Members | 33 |
+| Tests | not listed |
+| Source | [lib/compat/magma/discrete/magma\_code\_lp.sml](../../../../../lib/compat/magma/discrete/magma_code_lp.sml) |
+
+## Synopsis
+
+```sml
+structure MagmaCodeAlG :> MAGMA_CODE_ALG where type code = AgCode.t
+```
+
+Magma V2.30 typed Algebraic-Geometric Codes compatibility facade (`H166`).
+
+## Members
+
+What each means is on [`MAGMA_CODE_ALG`](../sig/MAGMA_CODE_ALG.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`code`](../sig/MAGMA_CODE_ALG.md#type-code) | `AgCode.t` |
+| type | [`codeword`](../sig/MAGMA_CODE_ALG.md#type-codeword) | `FiniteField.elt vector` |
+| type | [`decode_result`](../sig/MAGMA_CODE_ALG.md#type-decode_result) | `{auxDivisor : FiniteField.elt Divisor.divisor option, codeword : codeword, error : codeword, errorPositions : int list, locator : FiniteField.elt AlgFunField.elt option}` |
+| type | [`kind`](../sig/MAGMA_CODE_ALG.md#type-kind) | `AgCode.kind` |
+| val | [`AlgebraicGeometricCode`](../sig/MAGMA_CODE_ALG.md#val-algebraicgeometriccode) | `{divisor : FiniteField.elt Divisor.divisor, field : FiniteField.field, places : FiniteField.elt Places.place vector} -> AgCode.t` |
+| val | [`AlgebraicGeometricDualCode`](../sig/MAGMA_CODE_ALG.md#val-algebraicgeometricdualcode) | `{divisor : FiniteField.elt Divisor.divisor, field : FiniteField.field, places : FiniteField.elt Places.place vector} -> AgCode.t` |
+| val | [`BaseField`](../sig/MAGMA_CODE_ALG.md#val-basefield) | `AgCode.t -> FiniteField.field` |
+| val | [`DecodingRadius`](../sig/MAGMA_CODE_ALG.md#val-decodingradius) | `AgCode.t -> int` |
+| val | [`DesignedMinimumDistance`](../sig/MAGMA_CODE_ALG.md#val-designedminimumdistance) | `AgCode.t -> int` |
+| val | [`Dimension`](../sig/MAGMA_CODE_ALG.md#val-dimension) | `AgCode.t -> int` |
+| val | [`Divisor`](../sig/MAGMA_CODE_ALG.md#val-divisor) | `AgCode.t -> FiniteField.elt Divisor.divisor` |
+| val | [`Dual`](../sig/MAGMA_CODE_ALG.md#val-dual) | `AgCode.t -> AgCode.t` |
+| val | [`EllipticCode`](../sig/MAGMA_CODE_ALG.md#val-ellipticcode) | `{a1 : FiniteField.elt, a2 : FiniteField.elt, a3 : FiniteField.elt, a4 : FiniteField.elt, a6 : FiniteField.elt, field : FiniteField.field, m : int} -> AgCode.t` |
+| val | [`EllipticShortCode`](../sig/MAGMA_CODE_ALG.md#val-ellipticshortcode) | `{a : FiniteField.elt, b : FiniteField.elt, field : FiniteField.field, m : int} -> AgCode.t` |
+| val | [`Encode`](../sig/MAGMA_CODE_ALG.md#val-encode) | `AgCode.t * codeword -> codeword` |
+| val | [`EvalFunction`](../sig/MAGMA_CODE_ALG.md#val-evalfunction) | `AgCode.t * FiniteField.elt AlgFunField.elt -> codeword` |
+| val | [`FunctionField`](../sig/MAGMA_CODE_ALG.md#val-functionfield) | `AgCode.t -> FiniteField.elt AlgFunField.field` |
+| val | [`GeneratorMatrix`](../sig/MAGMA_CODE_ALG.md#val-generatormatrix) | `AgCode.t -> codeword vector` |
+| val | [`Genus`](../sig/MAGMA_CODE_ALG.md#val-genus) | `AgCode.t -> int` |
+| val | [`GoppaDecode`](../sig/MAGMA_CODE_ALG.md#val-goppadecode) | `AgCode.t * codeword -> codeword option` |
+| val | [`GoppaDecodeWithDivisor`](../sig/MAGMA_CODE_ALG.md#val-goppadecodewithdivisor) | `AgCode.t * FiniteField.elt Divisor.divisor * codeword -> decode_result option` |
+| val | [`GoppaDecodeWithInfo`](../sig/MAGMA_CODE_ALG.md#val-goppadecodewithinfo) | `AgCode.t * codeword -> decode_result option` |
+| val | [`HermitianCode`](../sig/MAGMA_CODE_ALG.md#val-hermitiancode) | `int * int -> AgCode.t` |
+| val | [`HermitianDualCode`](../sig/MAGMA_CODE_ALG.md#val-hermitiandualcode) | `int * int -> AgCode.t` |
+| val | [`Kind`](../sig/MAGMA_CODE_ALG.md#val-kind) | `AgCode.t -> AgCode.kind` |
+| val | [`Length`](../sig/MAGMA_CODE_ALG.md#val-length) | `AgCode.t -> int` |
+| val | [`Member`](../sig/MAGMA_CODE_ALG.md#val-member) | `AgCode.t * codeword -> bool` |
+| val | [`ParityCheckMatrix`](../sig/MAGMA_CODE_ALG.md#val-paritycheckmatrix) | `AgCode.t -> codeword vector` |
+| val | [`Places`](../sig/MAGMA_CODE_ALG.md#val-places) | `AgCode.t -> FiniteField.elt Places.place vector` |
+| val | [`RationalAGCode`](../sig/MAGMA_CODE_ALG.md#val-rationalagcode) | `{dimension : int, evalPoints : codeword, field : FiniteField.field, multipliers : codeword option} -> AgCode.t` |
+| val | [`ResidueDifferential`](../sig/MAGMA_CODE_ALG.md#val-residuedifferential) | `AgCode.t * FiniteField.elt Divisor.differential -> codeword` |
+| val | [`SupportDivisor`](../sig/MAGMA_CODE_ALG.md#val-supportdivisor) | `AgCode.t -> FiniteField.elt Divisor.divisor` |
+| val | [`ToLinearCode`](../sig/MAGMA_CODE_ALG.md#val-tolinearcode) | `AgCode.t -> LinCode.t` |
+
+---
+
+<sub>Generated by runedoc from lib/compat/magma/discrete/magma\_code\_lp.sml; do not edit.</sub>

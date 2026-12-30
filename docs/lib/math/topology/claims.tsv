@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+SIMPLICIAL_CPX	signature			required	declared	lib/math/topology/simplicial_cpx_sig.sml
+SimplicialCpx	structure	SIMPLICIAL_CPX		required	claimed	lib/math/topology/simplicial_cpx.sml

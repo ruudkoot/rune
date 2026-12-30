@@ -4,7 +4,7 @@
    Buekenhout-Tits incidence and coset geometries (`H155`)
    (docs/plans/math/magma/geometry.md P6.M0, P6.M2, P6.M3;
    docs/plans/math/magma/lattices-comb-code.md P8.M7). *)
-requires collections random rational simplex graph math/algebra math/nt math/linalg sparse/exact end
+requires collections random rational simplex graph math/algebra math/nt math/linalg end
 exports (signature POLYTOPE_BUDGET, structure PolytopeBudget,
          signature CONE, structure Cone,
          signature POLYTOPE, structure Polytope,

@@ -1,0 +1,71 @@
+# structure GroebnerCtx
+
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **GroebnerCtx**
+
+|  |  |
+| --- | --- |
+| Signature | [`GROEBNER_CTX`](../sig/GROEBNER_CTX.md) |
+| Status | required |
+| Members | 43 |
+| Tests | not listed |
+| Source | [lib/math/poly/groebner\_ctx.sml](../../../../../lib/math/poly/groebner_ctx.sml) |
+
+## Synopsis
+
+```sml
+structure GroebnerCtx :> GROEBNER_CTX
+```
+
+## Members
+
+What each means is on [`GROEBNER_CTX`](../sig/GROEBNER_CTX.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`basis_info`](../sig/GROEBNER_CTX.md#type-basis_info) | `{basis : 'a poly list, dPolysReduced : int, pairsSkipped : int, sPolysReduced : int}` |
+| type | [`budget`](../sig/GROEBNER_CTX.md#type-budget) | `{math : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, maxBasisSize : int, maxDegree : int, maxSPolys : int, maxTerms : int}` |
+| type | [`cofactor_cert`](../sig/GROEBNER_CTX.md#type-cofactor_cert) | `{dividend : 'a poly, divisors : 'a poly list, quotients : 'a poly list, remainder : 'a poly}` |
+| type | [`mono`](../sig/GROEBNER_CTX.md#type-mono) | `int vector` |
+| datatype | [`mono_order`](../sig/GROEBNER_CTX.md#type-mono_order) | `Lex` &#124; `GrLex` &#124; `GrevLex` &#124; `NegLex` &#124; `NegGrevLex` &#124; `Block` &#124; `ProductOrder` &#124; `Weighted` &#124; `MatrixOrder` |
+| type | [`partial_info`](../sig/GROEBNER_CTX.md#type-partial_info) | `{dPolysReduced : int, partialBasis : 'a poly list, sPolysReduced : int}` |
+| type | [`poly`](../sig/GROEBNER_CTX.md#type-poly) | *a type of its own* |
+| type | [`ring`](../sig/GROEBNER_CTX.md#type-ring) | `{order : mono_order, spec : {vars : string vector}}` |
+| val | [`add`](../sig/GROEBNER_CTX.md#val-add) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly * 'a poly -> 'a poly` |
+| val | [`compareMono`](../sig/GROEBNER_CTX.md#val-comparemono) | `int * mono_order -> mono * mono -> order` |
+| val | [`defaultBudget`](../sig/GROEBNER_CTX.md#val-defaultbudget) | `budget` |
+| val | [`divModEuclidean`](../sig/GROEBNER_CTX.md#val-divmodeuclidean) | `{divRem : 'a * 'a -> 'a * 'a, exactDiv : 'a * 'a -> 'a option, gcd : 'a * 'a -> 'a, gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}, unitNormal : 'a -> {canonical : 'a, unitPart : 'a}} -> 'a poly * 'a poly list -> 'a cofactor_cert` |
+| val | [`divModField`](../sig/GROEBNER_CTX.md#val-divmodfield) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a poly * 'a poly list -> 'a cofactor_cert` |
+| val | [`eliminateField`](../sig/GROEBNER_CTX.md#val-eliminatefield) | `budget -> {divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> ring * 'a poly list * int -> ('a basis_info, 'a partial_info) MathError.decision` |
+| val | [`equal`](../sig/GROEBNER_CTX.md#val-equal) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly * 'a poly -> bool` |
+| val | [`fromMPoly`](../sig/GROEBNER_CTX.md#val-frommpoly) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> ring * 'a MPoly.mpoly -> 'a poly` |
+| val | [`fromMathBudget`](../sig/GROEBNER_CTX.md#val-frommathbudget) | `{maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int} -> budget` |
+| val | [`fromTerms`](../sig/GROEBNER_CTX.md#val-fromterms) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> ring * ('a * mono) list -> 'a poly` |
+| val | [`groebnerEuclidean`](../sig/GROEBNER_CTX.md#val-groebnereuclidean) | `budget -> {divRem : 'a * 'a -> 'a * 'a, exactDiv : 'a * 'a -> 'a option, gcd : 'a * 'a -> 'a, gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}, unitNormal : 'a -> {canonical : 'a, unitPart : 'a}} -> ring * 'a poly list -> ('a basis_info, 'a partial_info) MathError.decision` |
+| val | [`groebnerField`](../sig/GROEBNER_CTX.md#val-groebnerfield) | `budget -> {divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> ring * 'a poly list -> ('a basis_info, 'a partial_info) MathError.decision` |
+| val | [`isGlobalOrder`](../sig/GROEBNER_CTX.md#val-isglobalorder) | `int * mono_order -> bool` |
+| val | [`isLocalOrder`](../sig/GROEBNER_CTX.md#val-islocalorder) | `int * mono_order -> bool` |
+| val | [`isMemberEuclidean`](../sig/GROEBNER_CTX.md#val-ismembereuclidean) | `{divRem : 'a * 'a -> 'a * 'a, exactDiv : 'a * 'a -> 'a option, gcd : 'a * 'a -> 'a, gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}, unitNormal : 'a -> {canonical : 'a, unitPart : 'a}} -> 'a poly list * 'a poly -> bool` |
+| val | [`isMemberField`](../sig/GROEBNER_CTX.md#val-ismemberfield) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a poly list * 'a poly -> bool` |
+| val | [`isZero`](../sig/GROEBNER_CTX.md#val-iszero) | `'a poly -> bool` |
+| val | [`leadCoeff`](../sig/GROEBNER_CTX.md#val-leadcoeff) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly -> 'a` |
+| val | [`leadMono`](../sig/GROEBNER_CTX.md#val-leadmono) | `'a poly -> mono option` |
+| val | [`leadTerm`](../sig/GROEBNER_CTX.md#val-leadterm) | `'a poly -> ('a * mono) option` |
+| val | [`mul`](../sig/GROEBNER_CTX.md#val-mul) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly * 'a poly -> 'a poly` |
+| val | [`neg`](../sig/GROEBNER_CTX.md#val-neg) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly -> 'a poly` |
+| val | [`normalFormEuclidean`](../sig/GROEBNER_CTX.md#val-normalformeuclidean) | `{divRem : 'a * 'a -> 'a * 'a, exactDiv : 'a * 'a -> 'a option, gcd : 'a * 'a -> 'a, gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}, unitNormal : 'a -> {canonical : 'a, unitPart : 'a}} -> 'a poly * 'a poly list -> 'a poly` |
+| val | [`normalFormField`](../sig/GROEBNER_CTX.md#val-normalformfield) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a poly * 'a poly list -> 'a poly` |
+| val | [`one`](../sig/GROEBNER_CTX.md#val-one) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> ring -> 'a poly` |
+| val | [`ringOf`](../sig/GROEBNER_CTX.md#val-ringof) | `'a poly -> ring` |
+| val | [`scale`](../sig/GROEBNER_CTX.md#val-scale) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a * 'a poly -> 'a poly` |
+| val | [`strict16MiBBudget`](../sig/GROEBNER_CTX.md#val-strict16mibbudget) | `budget` |
+| val | [`sub`](../sig/GROEBNER_CTX.md#val-sub) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly * 'a poly -> 'a poly` |
+| val | [`toMPoly`](../sig/GROEBNER_CTX.md#val-tompoly) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly -> 'a MPoly.mpoly` |
+| val | [`toString`](../sig/GROEBNER_CTX.md#val-tostring) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a poly -> string` |
+| val | [`toTerms`](../sig/GROEBNER_CTX.md#val-toterms) | `'a poly -> ('a * mono) list` |
+| val | [`verifyCofactor`](../sig/GROEBNER_CTX.md#val-verifycofactor) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a cofactor_cert -> bool` |
+| val | [`verifyStrongBasisEuclidean`](../sig/GROEBNER_CTX.md#val-verifystrongbasiseuclidean) | `{divRem : 'a * 'a -> 'a * 'a, exactDiv : 'a * 'a -> 'a option, gcd : 'a * 'a -> 'a, gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}, unitNormal : 'a -> {canonical : 'a, unitPart : 'a}} -> 'a poly list -> bool` |
+| val | [`zero`](../sig/GROEBNER_CTX.md#val-zero) | `ring -> 'a poly` |
+
+---
+
+<sub>Generated by runedoc from lib/math/poly/groebner\_ctx.sml; do not edit.</sub>

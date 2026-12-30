@@ -1,0 +1,3338 @@
+{
+ "signatures": {
+  "ALG_CURVE": {
+   "doc": "Algebraic curves bridging `SCHEME` and `AlgFunField`: genera, singularities,\nplaces, divisors, Riemann-Roch spaces, canonical maps, and parametrization.\n\nSupports geometric and arithmetic genus, singular point analysis, curve\nplaces and divisors, Hess Riemann-Roch spaces, canonical embeddings,\nhyperelliptic detection, Weierstrass points, automorphisms, isomorphism\ntesting, and rational parametrization.\n\n**Equivalents** Magma V2.30 H124 `Curve`, `FunctionField`, `Genus`,\n`ArithmeticGenus`, `SingularPoints`, `Places`, `DivisorGroup`,\n`RiemannRochSpace`, `CanonicalMap`, `CanonicalImage`, `IsHyperelliptic`,\n`WeierstrassPoints`, `AutomorphismGroup`, `IsIsomorphic`,\n`Parametrization`.\n\n",
+   "page": "sig/ALG_CURVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/ALG_CURVE.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "ambient",
+     "spec": "type 'a ambient",
+     "doc": "Ambient space handle matching `SCHEME.ambient` (refined via `where type`).\n\n",
+     "page": "sig/ALG_CURVE.md#type-ambient"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Algebraic scheme handle matching `SCHEME.scheme` (refined via `where type`).\n\n",
+     "page": "sig/ALG_CURVE.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "scheme_map",
+     "spec": "type 'a scheme_map",
+     "doc": "Scheme map handle matching `SCHEME_MAP.scheme_map` (refined via `where type`).\n\n",
+     "page": "sig/ALG_CURVE.md#type-scheme_map"
+    },
+    {
+     "kind": "type",
+     "name": "linear_system",
+     "spec": "type 'a linear_system",
+     "doc": "Linear system handle matching `LINEAR_SYSTEM.linear_system` (refined via `where type`).\n\n",
+     "page": "sig/ALG_CURVE.md#type-linear_system"
+    },
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type 'a curve",
+     "doc": "Immutable algebraic curve handle bridging 1-dimensional `scheme` and `AlgFunField.field`.\n\n",
+     "page": "sig/ALG_CURVE.md#type-curve"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type 'a point = 'a vector",
+     "doc": "Coordinate vector representing a `K`\\-rational point on a curve.\n\n",
+     "page": "sig/ALG_CURVE.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "singular_point",
+     "spec": "type 'a singular_point = {\n  point : 'a point,\n  multiplicity : int,\n  isNode : bool,\n  isCusp : bool,\n  deltaInvariant : int\n}",
+     "doc": "Local singularity classification of a curve at a rational point.\n\n",
+     "page": "sig/ALG_CURVE.md#type-singular_point"
+    },
+    {
+     "kind": "type",
+     "name": "divisor_group",
+     "spec": "type 'a divisor_group = {\n  curve : 'a curve,\n  funField : 'a AlgFunField.field,\n  canonicalDivisor : 'a Divisor.divisor\n}",
+     "doc": "Divisor group handle attaching a curve to its function field and canonical divisor.\n\n",
+     "page": "sig/ALG_CURVE.md#type-divisor_group"
+    },
+    {
+     "kind": "type",
+     "name": "rr_space",
+     "spec": "type 'a rr_space = {\n  divisor : 'a Divisor.divisor,\n  dim : int,\n  basis : 'a AlgFunField.elt vector,\n  map : ('a vector, 'a AlgFunField.elt) MathMap.hom\n}",
+     "doc": "Computed Riemann-Roch space `L(D)` matching `RIEMANN_ROCH.rr_space`.\n\n",
+     "page": "sig/ALG_CURVE.md#type-rr_space"
+    },
+    {
+     "kind": "type",
+     "name": "weierstrass_point",
+     "spec": "type 'a weierstrass_point = {\n  place : 'a Places.place,\n  weight : int,\n  gaps : int list\n}",
+     "doc": "Weierstrass place of a curve of genus `>= 2` with weight and gap sequence.\n\n",
+     "page": "sig/ALG_CURVE.md#type-weierstrass_point"
+    },
+    {
+     "kind": "type",
+     "name": "curve_aut",
+     "spec": "type 'a curve_aut = {\n  schemeMap : 'a scheme_map,\n  orderOpt : int option\n}",
+     "doc": "Automorphism of an algebraic curve paired with its optional finite order.\n\n",
+     "page": "sig/ALG_CURVE.md#type-curve_aut"
+    },
+    {
+     "kind": "type",
+     "name": "aut_group_info",
+     "spec": "type 'a aut_group_info = {\n  generators : 'a curve_aut list,\n  order : IntInf.int,\n  permAction : Perm.t list\n}",
+     "doc": "Finite curve automorphism group summary with permutation representation on places.\n\n",
+     "page": "sig/ALG_CURVE.md#type-aut_group_info"
+    },
+    {
+     "kind": "type",
+     "name": "hyperelliptic_info",
+     "spec": "type 'a hyperelliptic_info = {\n  isHyperelliptic : bool,\n  weierstrassModel : 'a curve option,\n  isomorphism : 'a scheme_map option\n}",
+     "doc": "Hyperelliptic classification witness for a curve of genus `>= 2`.\n\n",
+     "page": "sig/ALG_CURVE.md#type-hyperelliptic_info"
+    },
+    {
+     "kind": "val",
+     "name": "fromScheme",
+     "spec": "val fromScheme : budget -> 'a scheme -> ('a curve, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`fromScheme bdg x` validates that `x` is a 1-dimensional scheme and wraps it as an algebraic curve.\n\n**Raises** `MathError.Error` with `Domain` if `x` does not have pure dimension 1.\n\n**Equivalents** Magma V2.30 H124 `Curve`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-fromscheme"
+    },
+    {
+     "kind": "val",
+     "name": "planeCurve",
+     "spec": "val planeCurve : 'a ambient * 'a MPoly.mpoly -> 'a curve",
+     "doc": "`planeCurve (amb, f)` builds the plane curve `{f = 0}` inside 2-dimensional ambient `amb`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if `amb` is not 2-dimensional or `f` is invalid.\n\n**Equivalents** Magma V2.30 H124 `Curve(A, f)`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-planecurve"
+    },
+    {
+     "kind": "val",
+     "name": "projectivePlaneCurve",
+     "spec": "val projectivePlaneCurve : 'a RingCtx.field_ctx * string vector * 'a MPoly.mpoly -> 'a curve",
+     "doc": "`projectivePlaneCurve (fctx, vars, f)` builds a projective plane curve `{f = 0}` in `P^2` over `fctx`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `Vector.length vars <> 3` or `f` is non-homogeneous.\n\n**Equivalents** Magma V2.30 H124 `Curve(P2, f)`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-projectiveplanecurve"
+    },
+    {
+     "kind": "val",
+     "name": "affinePlaneCurve",
+     "spec": "val affinePlaneCurve : 'a RingCtx.field_ctx * string vector * 'a MPoly.mpoly -> 'a curve",
+     "doc": "`affinePlaneCurve (fctx, vars, f)` builds an affine plane curve `{f = 0}` in `A^2` over `fctx`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `Vector.length vars <> 2`.\n\n**Equivalents** Magma V2.30 H124 `Curve(A2, f)`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-affineplanecurve"
+    },
+    {
+     "kind": "val",
+     "name": "toScheme",
+     "spec": "val toScheme : 'a curve -> 'a scheme",
+     "doc": "`toScheme c` returns the underlying `SCHEME.scheme` handle of curve `c`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-toscheme"
+    },
+    {
+     "kind": "val",
+     "name": "ambientOf",
+     "spec": "val ambientOf : 'a curve -> 'a ambient",
+     "doc": "`ambientOf c` returns the ambient space containing curve `c`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-ambientof"
+    },
+    {
+     "kind": "val",
+     "name": "definingPolyOpt",
+     "spec": "val definingPolyOpt : 'a curve -> 'a MPoly.mpoly option",
+     "doc": "`definingPolyOpt c` returns `SOME f` when `c` is a plane curve `{f = 0}`, else `NONE`.\n\n**Equivalents** Magma V2.30 H124 `DefiningPolynomial`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-definingpolyopt"
+    },
+    {
+     "kind": "val",
+     "name": "functionField",
+     "spec": "val functionField : budget -> 'a curve -> ('a AlgFunField.field, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`functionField bdg c` constructs the algebraic function field `K(c)` of irreducible curve `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is reducible or inseparable over its projection variable.\n\n**Equivalents** Magma V2.30 H124 `FunctionField`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-functionfield"
+    },
+    {
+     "kind": "val",
+     "name": "fromFunctionField",
+     "spec": "val fromFunctionField :\n    budget -> 'a AlgFunField.field -> ('a curve, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`fromFunctionField bdg f` builds a plane projective curve model whose function field is `f`.\n\n**Equivalents** Magma V2.30 H124 `Curve(F)`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-fromfunctionfield"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : budget -> 'a curve -> (IntInf.int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`degree bdg c` computes the projective degree of curve `c`.\n\n**Equivalents** Magma V2.30 H124 `Degree`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "arithmeticGenus",
+     "spec": "val arithmeticGenus : budget -> 'a curve -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`arithmeticGenus bdg c` computes the arithmetic genus `p_a(c)` from the Hilbert polynomial.\n\n**Equivalents** Magma V2.30 H124 `ArithmeticGenus`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-arithmeticgenus"
+    },
+    {
+     "kind": "val",
+     "name": "geometricGenus",
+     "spec": "val geometricGenus : budget -> 'a curve -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`geometricGenus bdg c` computes the exact geometric genus `g(c) = AlgFunField.genus K(c)`.\n\n**Equivalents** Magma V2.30 H124 `Genus`, `GeometricGenus`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-geometricgenus"
+    },
+    {
+     "kind": "val",
+     "name": "isPlaneCurve",
+     "spec": "val isPlaneCurve : 'a curve -> bool",
+     "doc": "`isPlaneCurve c` returns `true` iff `c` is embedded in a 2-dimensional ambient space.\n\n**Equivalents** Magma V2.30 H124 `IsPlaneCurve`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-isplanecurve"
+    },
+    {
+     "kind": "val",
+     "name": "isNonsingular",
+     "spec": "val isNonsingular : budget -> 'a curve -> bool",
+     "doc": "`isNonsingular bdg c` tests whether curve `c` has no singular points over the algebraic closure.\n\n**Equivalents** Magma V2.30 H124 `IsNonsingular`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "isGeometricallyIrreducible",
+     "spec": "val isGeometricallyIrreducible :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a curve -> bool",
+     "doc": "`isGeometricallyIrreducible bdg factorUni c` tests absolute irreducibility of `c`.\n\n**Equivalents** Magma V2.30 H124 `IsGeometricallyIrreducible`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-isgeometricallyirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "singularPoints",
+     "spec": "val singularPoints :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a curve\n    -> ('a singular_point list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`singularPoints bdg factorUni c` computes all `K`\\-rational singular points of `c` with local invariants.\n\n**Equivalents** Magma V2.30 H124 `SingularPoints`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-singularpoints"
+    },
+    {
+     "kind": "val",
+     "name": "multiplicityAt",
+     "spec": "val multiplicityAt : 'a curve * 'a point -> int",
+     "doc": "`multiplicityAt (c, pt)` returns the multiplicity `m_pt(c)` of plane curve `c` at `pt` (`0` if `pt` not on `c`).\n\n**Raises** `MathError.Error` with `Domain` if `c` is not a plane curve or `pt` has wrong length.\n\n**Equivalents** Magma V2.30 H124 `Multiplicity`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-multiplicityat"
+    },
+    {
+     "kind": "val",
+     "name": "tangentCone",
+     "spec": "val tangentCone : 'a curve * 'a point -> 'a MPoly.mpoly",
+     "doc": "`tangentCone (c, pt)` returns the leading homogeneous tangent-cone polynomial of plane curve `c` at `pt`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is not a plane curve or `pt` does not lie on `c`.\n\n**Equivalents** Magma V2.30 H124 `TangentCone`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-tangentcone"
+    },
+    {
+     "kind": "val",
+     "name": "intersectionNumber",
+     "spec": "val intersectionNumber :\n    budget -> 'a curve * 'a curve * 'a point -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`intersectionNumber bdg (c1, c2, pt)` computes the local intersection multiplicity `I(pt; c1 cap c2)`.\n\n**Raises** `MathError.Error` with `Domain` if `c1` and `c2` share a component through `pt`.\n\n**Equivalents** Magma V2.30 H124 `IntersectionNumber`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-intersectionnumber"
+    },
+    {
+     "kind": "val",
+     "name": "places",
+     "spec": "val places :\n    budget -> 'a curve * int -> ('a Places.place list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`places bdg (c, deg)` enumerates all curve places of degree `deg >= 1` on curve `c` over a finite field.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 1` or `Unsupported` if base field is infinite.\n\n**Equivalents** Magma V2.30 H124 `Places(C, d)`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-places"
+    },
+    {
+     "kind": "val",
+     "name": "placesAtPoint",
+     "spec": "val placesAtPoint :\n    budget -> 'a curve * 'a point -> ('a Places.place list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`placesAtPoint bdg (c, pt)` returns all places of `K(c)` centered at rational point `pt` of `c`.\n\n**Equivalents** Magma V2.30 H124 `Places(P)`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-placesatpoint"
+    },
+    {
+     "kind": "val",
+     "name": "divisorGroup",
+     "spec": "val divisorGroup :\n    budget -> 'a curve -> ('a divisor_group, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`divisorGroup bdg c` constructs the curve divisor group context bridging `c` and `Divisor`.\n\n**Equivalents** Magma V2.30 H124 `DivisorGroup`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-divisorgroup"
+    },
+    {
+     "kind": "val",
+     "name": "divisorFromPlaces",
+     "spec": "val divisorFromPlaces : 'a divisor_group * ('a Places.place * int) list -> 'a Divisor.divisor",
+     "doc": "`divisorFromPlaces (dg, terms)` builds a curve divisor `sum n_P * P` inside `dg`.\n\n**Equivalents** Magma V2.30 H124 `Divisor`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-divisorfromplaces"
+    },
+    {
+     "kind": "val",
+     "name": "principalDivisor",
+     "spec": "val principalDivisor : 'a divisor_group * 'a AlgFunField.elt -> 'a Divisor.divisor",
+     "doc": "`principalDivisor (dg, f)` computes `div(f)` for nonzero `f` in `#funField dg`.\n\n**Raises** `MathError.Error` with `DivByZero` if `f = 0`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-principaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "riemannRochSpace",
+     "spec": "val riemannRochSpace :\n    budget -> 'a curve * 'a Divisor.divisor -> ('a rr_space, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`riemannRochSpace bdg (c, d)` computes `L(d)` on curve `c` via Hess's Riemann-Roch algorithm.\n\n**Equivalents** Magma V2.30 H124 `RiemannRochSpace`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-riemannrochspace"
+    },
+    {
+     "kind": "val",
+     "name": "adjointLinearSystem",
+     "spec": "val adjointLinearSystem :\n    budget -> 'a curve * int -> ('a linear_system, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`adjointLinearSystem bdg (c, deg)` computes the linear system of degree-`deg` adjoint curves to plane curve `c`.\n\n**Equivalents** Magma V2.30 H124 `AdjointLinearSystem`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-adjointlinearsystem"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalMap",
+     "spec": "val canonicalMap : budget -> 'a curve -> ('a scheme_map, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`canonicalMap bdg c` constructs the canonical map `c -> P^{g-1}` given by a basis of holomorphic differentials.\n\n**Raises** `MathError.Error` with `Domain` if `geometricGenus bdg c < 1`.\n\n**Equivalents** Magma V2.30 H124 `CanonicalMap`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-canonicalmap"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalImage",
+     "spec": "val canonicalImage :\n    budget -> 'a curve -> ('a curve * 'a scheme_map, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`canonicalImage bdg c` computes the canonical image curve and map of `c` in `P^{g-1}`.\n\n**Raises** `MathError.Error` with `Domain` if `geometricGenus bdg c < 2`.\n\n**Equivalents** Magma V2.30 H124 `CanonicalImage`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-canonicalimage"
+    },
+    {
+     "kind": "val",
+     "name": "isHyperelliptic",
+     "spec": "val isHyperelliptic :\n    budget -> 'a curve -> ('a hyperelliptic_info, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isHyperelliptic bdg c` tests whether curve `c` of genus `>= 2` is hyperelliptic and builds a Weierstrass model if so.\n\n**Equivalents** Magma V2.30 H124 `IsHyperelliptic`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-ishyperelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "weierstrassPoints",
+     "spec": "val weierstrassPoints :\n    budget -> 'a curve -> ('a weierstrass_point list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`weierstrassPoints bdg c` computes all Weierstrass places of curve `c` (`g >= 2`) with weights and gap sequences.\n\n**Equivalents** Magma V2.30 H124 `WeierstrassPoints`, `WeierstrassPlaces`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-weierstrasspoints"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup :\n    budget -> 'a curve -> ('a aut_group_info, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`automorphismGroup bdg c` computes the finite `K`\\-automorphism group of curve `c` (`g >= 2`).\n\n**Raises** `MathError.Error` with `Domain` if `g < 2` (infinite automorphism group).\n\n**Equivalents** Magma V2.30 H124 `AutomorphismGroup`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic :\n    budget -> 'a curve * 'a curve\n    -> (bool * 'a scheme_map option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isIsomorphic bdg (c1, c2)` tests whether curves `c1` and `c2` are `K`\\-isomorphic, returning an explicit isomorphism if so.\n\n**Equivalents** Magma V2.30 H124 `IsIsomorphic`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "parametrizeRational",
+     "spec": "val parametrizeRational :\n    budget -> 'a curve * 'a point option\n    -> ('a scheme_map option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`parametrizeRational bdg (c, basePtOpt)` parametrizes genus-0 curve `c` by `P^1` using adjoint systems and conic solving.\n\nReturns `NONE` if `c` has genus `> 0` or has no `K`\\-rational point.\n\n**Equivalents** Magma V2.30 H124 `Parametrization`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-parametrizerational"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPoints",
+     "spec": "val rationalPoints :\n    budget -> 'a RingCtx.finite_field_ctx -> 'a curve -> ('a point list, 'a point list) MathError.decision",
+     "doc": "`rationalPoints bdg ffCtx c` enumerates `F_q`\\-rational points of curve `c`.\n\n**Equivalents** Magma V2.30 H124 `RationalPoints`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-rationalpoints"
+    },
+    {
+     "kind": "val",
+     "name": "zetaNumerator",
+     "spec": "val zetaNumerator :\n    budget -> 'a RingCtx.finite_field_ctx -> 'a curve -> (IntPoly.t, 'a point list) MathError.decision",
+     "doc": "`zetaNumerator bdg ffCtx c` computes the exact L-polynomial `L_c(T) = Z_c(T) * (1 - T) * (1 - q*T)` of `c / F_q`.\n\n**Equivalents** Magma V2.30 H124 `LPolynomial`, `ZetaFunction`.\n\n",
+     "page": "sig/ALG_CURVE.md#val-zetanumerator"
+    }
+   ]
+  },
+  "ALG_SURFACE": {
+   "doc": "Algebraic surfaces: invariants `(p_g, q, K^2, chi)`, Beck-Schicho formal\ndesingularization, Kodaira-Enriques classification, Del Pezzo 1-9, and K3.\n\nProvides formal desingularization of singular surfaces, adjoint linear\nsystems, canonical and pluricanonical maps, contraction of `(-1)`\\-curves to\nminimal models, Del Pezzo anticanonical analysis/lines/parametrization,\nrational surface parametrization, and K3 surface recognition.\n\n**Equivalents** Magma V2.30 H126 `Surface`, `ResolveSingFormal`,\n`GeometricGenusOfDesingularization`, `Irregularity`, `ArithmeticGenus`,\n`ChernNumber`, `KodairaEnriquesType`, `MinimalModelRationalSurface`,\n`DelPezzoSurface`, `ParametrizeDelPezzo`, `ParametrizeProjectiveHypersurface`,\n`IsRational`, `K3Surface`.\n\n",
+   "page": "sig/ALG_SURFACE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "ambient",
+     "spec": "type 'a ambient",
+     "doc": "Ambient space handle matching `SCHEME.ambient` (refined via `where type`).\n\n",
+     "page": "sig/ALG_SURFACE.md#type-ambient"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Algebraic scheme handle matching `SCHEME.scheme` (refined via `where type`).\n\n",
+     "page": "sig/ALG_SURFACE.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "scheme_map",
+     "spec": "type 'a scheme_map",
+     "doc": "Scheme map handle matching `SCHEME_MAP.scheme_map` (refined via `where type`).\n\n",
+     "page": "sig/ALG_SURFACE.md#type-scheme_map"
+    },
+    {
+     "kind": "type",
+     "name": "linear_system",
+     "spec": "type 'a linear_system",
+     "doc": "Linear system handle matching `LINEAR_SYSTEM.linear_system` (refined via `where type`).\n\n",
+     "page": "sig/ALG_SURFACE.md#type-linear_system"
+    },
+    {
+     "kind": "type",
+     "name": "surface",
+     "spec": "type 'a surface",
+     "doc": "Immutable algebraic surface handle wrapping a 2-dimensional projective scheme.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-surface"
+    },
+    {
+     "kind": "datatype",
+     "name": "kodaira_class",
+     "spec": "datatype kodaira_class =\n    Rational\n  | Ruled of {baseGenus : int}\n  | K3\n  | Enriques\n  | Abelian\n  | Bielliptic\n  | ProperlyElliptic\n  | GeneralType",
+     "doc": "Kodaira-Enriques birational classification of an algebraic surface.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-kodaira_class"
+    },
+    {
+     "kind": "type",
+     "name": "surface_invariants",
+     "spec": "type surface_invariants = {\n  geometricGenus : int,\n  irregularity : int,\n  eulerChar : int,\n  canonicalSelfInt : int,\n  kodairaDimension : int,\n  isMinimal : bool,\n  classification : kodaira_class\n}",
+     "doc": "Birational and numerical invariants `(p_g, q, chi, K^2, kappa)` of a surface.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-surface_invariants"
+    },
+    {
+     "kind": "type",
+     "name": "formal_component",
+     "spec": "type 'a formal_component = {\n  centerIdeal : 'a MPoly.mpoly list,\n  paramSeries : 'a PowerSeries.ser vector,\n  canonicalOrder : int\n}",
+     "doc": "Single prime-divisor component of a Beck-Schicho formal desingularization.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-formal_component"
+    },
+    {
+     "kind": "type",
+     "name": "formal_desing",
+     "spec": "type 'a formal_desing = {\n  surface : 'a surface,\n  components : 'a formal_component list,\n  isOnlySimpleSing : bool\n}",
+     "doc": "Output of Beck-Schicho formal desingularization (`ResolveSingFormal`).\n\n",
+     "page": "sig/ALG_SURFACE.md#type-formal_desing"
+    },
+    {
+     "kind": "type",
+     "name": "del_pezzo_info",
+     "spec": "type 'a del_pezzo_info = {\n  degree : int,\n  anticanonicalModel : 'a surface,\n  anticanonicalMap : 'a scheme_map,\n  lines : 'a scheme list,\n  isSmooth : bool\n}",
+     "doc": "Anticanonical model and exceptional lines of a Del Pezzo surface of degree `1..9`.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-del_pezzo_info"
+    },
+    {
+     "kind": "type",
+     "name": "minimal_model_result",
+     "spec": "type 'a minimal_model_result = {\n  minimalSurface : 'a surface,\n  contractionMap : 'a scheme_map,\n  contractedCurves : 'a scheme list\n}",
+     "doc": "Result of contracting `(-1)`\\-curves toward a minimal model.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-minimal_model_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "rational_param",
+     "spec": "datatype 'a rational_param =\n    P2Param of 'a scheme_map\n  | ConicBundle of {baseMap : 'a scheme_map, fiberConic : 'a MPoly.mpoly}\n  | DelPezzoReduction of {degree : int, map : 'a scheme_map}",
+     "doc": "Rational surface parametrization witness: `P^2` map, conic bundle, or Del Pezzo reduction.\n\n",
+     "page": "sig/ALG_SURFACE.md#type-rational_param"
+    },
+    {
+     "kind": "val",
+     "name": "fromScheme",
+     "spec": "val fromScheme : budget -> 'a scheme -> ('a surface, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`fromScheme bdg x` validates that `x` is a 2-dimensional projective scheme and wraps it as a surface.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not a 2-dimensional projective scheme.\n\n**Equivalents** Magma V2.30 H126 `Surface`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-fromscheme"
+    },
+    {
+     "kind": "val",
+     "name": "hypersurfaceP3",
+     "spec": "val hypersurfaceP3 : 'a RingCtx.field_ctx * string vector * 'a MPoly.mpoly -> 'a surface",
+     "doc": "`hypersurfaceP3 (fctx, vars, f)` constructs a projective surface `{f = 0}` in `P^3` over `fctx`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `Vector.length vars <> 4` or `f` is non-homogeneous.\n\n**Equivalents** Magma V2.30 H126 `Surface(P3, f)`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-hypersurfacep3"
+    },
+    {
+     "kind": "val",
+     "name": "toScheme",
+     "spec": "val toScheme : 'a surface -> 'a scheme",
+     "doc": "`toScheme s` returns the underlying `SCHEME.scheme` handle of surface `s`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-toscheme"
+    },
+    {
+     "kind": "val",
+     "name": "ambientOf",
+     "spec": "val ambientOf : 'a surface -> 'a ambient",
+     "doc": "`ambientOf s` returns the ambient projective space of surface `s`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-ambientof"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : budget -> 'a surface -> (IntInf.int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`degree bdg s` computes the projective degree of surface `s`.\n\n**Equivalents** Magma V2.30 H126 `Degree`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "isNonsingular",
+     "spec": "val isNonsingular : budget -> 'a surface -> bool",
+     "doc": "`isNonsingular bdg s` tests whether surface `s` is smooth everywhere.\n\n**Equivalents** Magma V2.30 H126 `IsNonsingular`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "isOnlySimpleSingularities",
+     "spec": "val isOnlySimpleSingularities :\n    budget -> 'a surface -> (bool * string list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isOnlySimpleSingularities bdg s` tests whether `s` has only ADE Du Val singularities, returning their types.\n\n**Equivalents** Magma V2.30 H126 `HasOnlySimpleSingularities`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-isonlysimplesingularities"
+    },
+    {
+     "kind": "val",
+     "name": "resolveSing",
+     "spec": "val resolveSing : budget -> 'a surface -> ('a formal_desing, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`resolveSing bdg s` computes a Beck-Schicho formal desingularization of projective surface `s`.\n\n**Equivalents** Magma V2.30 H126 `ResolveSingFormal`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-resolvesing"
+    },
+    {
+     "kind": "val",
+     "name": "geometricGenus",
+     "spec": "val geometricGenus : budget -> 'a surface -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`geometricGenus bdg s` computes the geometric genus `p_g(S)` of a desingularization of `s`.\n\n**Equivalents** Magma V2.30 H126 `GeometricGenusOfDesingularization`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-geometricgenus"
+    },
+    {
+     "kind": "val",
+     "name": "irregularity",
+     "spec": "val irregularity : budget -> 'a surface -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`irregularity bdg s` computes the irregularity `q(S) = h^1(S, O_S)` of a desingularization of `s`.\n\n**Equivalents** Magma V2.30 H126 `Irregularity`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-irregularity"
+    },
+    {
+     "kind": "val",
+     "name": "holomorphicEulerChar",
+     "spec": "val holomorphicEulerChar : budget -> 'a surface -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`holomorphicEulerChar bdg s` computes `chi(O_S) = 1 - q(S) + p_g(S)`.\n\n**Equivalents** Magma V2.30 H126 `ArithmeticGenus` (plus 1).\n\n",
+     "page": "sig/ALG_SURFACE.md#val-holomorphiceulerchar"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalSelfIntersection",
+     "spec": "val canonicalSelfIntersection : budget -> 'a surface -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`canonicalSelfIntersection bdg s` computes `K_S^2` on a smooth model of `s`.\n\n**Equivalents** Magma V2.30 H126 `ChernNumber(S, 1)`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-canonicalselfintersection"
+    },
+    {
+     "kind": "val",
+     "name": "plurigenus",
+     "spec": "val plurigenus : budget -> 'a surface * int -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`plurigenus bdg (s, m)` computes the `m`\\-th plurigenus `P_m(S) = h^0(S, m * K_S)` for `m >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 1`.\n\n**Equivalents** Magma V2.30 H126 `PlurigenusOfDesingularization`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-plurigenus"
+    },
+    {
+     "kind": "val",
+     "name": "invariants",
+     "spec": "val invariants : budget -> 'a surface -> (surface_invariants, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`invariants bdg s` computes the full invariant summary `(p_g, q, chi, K^2, kappa, class)` of `s`.\n\n**Equivalents** Magma V2.30 H126 `KodairaEnriquesType`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-invariants"
+    },
+    {
+     "kind": "val",
+     "name": "kodairaEnriquesType",
+     "spec": "val kodairaEnriquesType :\n    budget -> 'a surface -> (kodaira_class * int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`kodairaEnriquesType bdg s` determines the Kodaira-Enriques class and Kodaira dimension of `s`.\n\n**Equivalents** Magma V2.30 H126 `KodairaEnriquesType`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-kodairaenriquestype"
+    },
+    {
+     "kind": "val",
+     "name": "adjointLinearSystem",
+     "spec": "val adjointLinearSystem :\n    budget -> 'a surface * int * int -> ('a linear_system, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`adjointLinearSystem bdg (s, m, n)` computes the adjoint linear system `|m * K_S + n * H|` on `s`.\n\n**Equivalents** Magma V2.30 H126 `HomAdjoints`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-adjointlinearsystem"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalMap",
+     "spec": "val canonicalMap : budget -> 'a surface -> ('a scheme_map, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`canonicalMap bdg s` computes the canonical rational map `S -> P^{p_g - 1}` of `s`.\n\n**Raises** `MathError.Error` with `Domain` if `p_g(S) = 0`.\n\n**Equivalents** Magma V2.30 H126 `CanonicalMap`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-canonicalmap"
+    },
+    {
+     "kind": "val",
+     "name": "pluricanonicalMap",
+     "spec": "val pluricanonicalMap :\n    budget -> 'a surface * int -> ('a scheme_map, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`pluricanonicalMap bdg (s, m)` computes the `m`\\-canonical rational map `|m * K_S|` for `m >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `m < 1` or `P_m(S) = 0`.\n\n**Equivalents** Magma V2.30 H126 `PluricanonicalMap`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-pluricanonicalmap"
+    },
+    {
+     "kind": "val",
+     "name": "contractMinusOneCurves",
+     "spec": "val contractMinusOneCurves :\n    budget -> 'a surface -> ('a minimal_model_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`contractMinusOneCurves bdg s` iteratively contracts `(-1)`\\-curves on `s` toward a minimal model.\n\n**Equivalents** Magma V2.30 H126 `MinimalModelRationalSurface`, `MinimalModelGeneralType`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-contractminusonecurves"
+    },
+    {
+     "kind": "val",
+     "name": "delPezzo",
+     "spec": "val delPezzo :\n    budget -> 'a RingCtx.field_ctx * int * 'a MPoly.mpoly list\n    -> ('a surface, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`delPezzo bdg (fctx, deg, eqs)` validates and constructs a Del Pezzo surface of degree `deg` in `1..9`.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 1` or `deg > 9` or `eqs` do not define a Del Pezzo model.\n\n**Equivalents** Magma V2.30 H126 `DelPezzoSurface`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-delpezzo"
+    },
+    {
+     "kind": "val",
+     "name": "isDelPezzo",
+     "spec": "val isDelPezzo :\n    budget -> 'a surface -> (bool * int option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isDelPezzo bdg s` tests whether `s` is a Del Pezzo surface, returning `SOME d` (`1 <= d <= 9`) if so.\n\n**Equivalents** Magma V2.30 H126 `IsDelPezzo`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-isdelpezzo"
+    },
+    {
+     "kind": "val",
+     "name": "delPezzoAnalysis",
+     "spec": "val delPezzoAnalysis :\n    budget -> 'a surface -> ('a del_pezzo_info, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`delPezzoAnalysis bdg s` computes the degree, anticanonical model, map, and rational `(-1)`\\-lines of Del Pezzo `s`.\n\n**Raises** `MathError.Error` with `Domain` if `s` is not a Del Pezzo surface.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-delpezzoanalysis"
+    },
+    {
+     "kind": "val",
+     "name": "delPezzoLines",
+     "spec": "val delPezzoLines :\n    budget -> 'a AlgClosure.closure * 'a surface\n    -> ('a AlgClosure.closure * 'a AlgClosure.elt MPoly.mpoly list list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`delPezzoLines bdg (ac, s)` finds all geometric `(-1)`\\-lines on Del Pezzo surface `s` over `AlgClosure`.\n\n**Equivalents** Magma V2.30 H126 `Lines` on Del Pezzo surfaces.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-delpezzolines"
+    },
+    {
+     "kind": "val",
+     "name": "parametrizeDelPezzo",
+     "spec": "val parametrizeDelPezzo :\n    budget -> 'a surface -> ('a scheme_map option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`parametrizeDelPezzo bdg s` computes a birational parametrization `P^2 -> s` for Del Pezzo surface `s` if rational.\n\n**Equivalents** Magma V2.30 H126 `ParametrizeDelPezzo`, `ParametrizeDegree3DelPezzo`, `ParametrizeDegree4DelPezzo`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-parametrizedelpezzo"
+    },
+    {
+     "kind": "val",
+     "name": "parametrizeRational",
+     "spec": "val parametrizeRational :\n    budget -> 'a surface -> ('a rational_param option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`parametrizeRational bdg s` attempts full rational parametrization of surface `s` via adjoint reduction and Del Pezzo/conic models.\n\n**Equivalents** Magma V2.30 H126 `ParametrizeProjectiveHypersurface`, `ParametrizePencil`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-parametrizerational"
+    },
+    {
+     "kind": "val",
+     "name": "isRational",
+     "spec": "val isRational : budget -> 'a surface -> (bool, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isRational bdg s` tests Castelnuovo's rationality criterion (`q = P_2 = 0`) for surface `s`.\n\n**Equivalents** Magma V2.30 H126 `IsRational`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-isrational"
+    },
+    {
+     "kind": "val",
+     "name": "k3Surface",
+     "spec": "val k3Surface :\n    budget -> 'a RingCtx.field_ctx * 'a MPoly.mpoly list\n    -> ('a surface, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`k3Surface bdg (fctx, eqs)` validates and constructs a K3 surface model (quartic in `P^3`, complete intersection, etc.).\n\n**Raises** `MathError.Error` with `Domain` if `eqs` do not define a K3 surface.\n\n**Equivalents** Magma V2.30 H126 `K3Surface`.\n\n",
+     "page": "sig/ALG_SURFACE.md#val-k3surface"
+    },
+    {
+     "kind": "val",
+     "name": "isK3Surface",
+     "spec": "val isK3Surface : budget -> 'a surface -> (bool, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isK3Surface bdg s` tests whether smooth/ADE surface `s` is a K3 surface (`kappa = 0, p_g = 1, q = 0`).\n\n",
+     "page": "sig/ALG_SURFACE.md#val-isk3surface"
+    }
+   ]
+  },
+  "LINEAR_SYSTEM": {
+   "doc": "Linear systems of hypersurfaces on projective and affine ambient spaces:\nsections, base loci, subsystems with point multiplicities, and maps.\n\nModels vector subspaces of homogeneous forms of fixed degree or multi-degree\nused in curve/surface adjoint systems, projections, and embeddings.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem`, `Sections`, `BaseScheme`,\n`BaseComponent`, `Dimension`, `LinearSystemTrace`, `Reduction`, `Complement`,\n`map` from linear system.\n\n",
+   "page": "sig/LINEAR_SYSTEM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "ambient",
+     "spec": "type 'a ambient",
+     "doc": "Ambient space handle matching `SCHEME.ambient` (refined via `where type`).\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#type-ambient"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Algebraic scheme handle matching `SCHEME.scheme` (refined via `where type`).\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "scheme_map",
+     "spec": "type 'a scheme_map",
+     "doc": "Scheme map handle matching `SCHEME_MAP.scheme_map` (refined via `where type`).\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#type-scheme_map"
+    },
+    {
+     "kind": "type",
+     "name": "linear_system",
+     "spec": "type 'a linear_system",
+     "doc": "Immutable linear system of hypersurfaces of fixed degree on an ambient space.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#type-linear_system"
+    },
+    {
+     "kind": "val",
+     "name": "complete",
+     "spec": "val complete : 'a ambient * int -> 'a linear_system",
+     "doc": "`complete (amb, deg)` builds the complete linear system `|O(deg)|` of degree-`deg` forms on `amb`.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0` or `Budget` if monomial count exceeds default limits.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(A, d)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-complete"
+    },
+    {
+     "kind": "val",
+     "name": "completeWithBudget",
+     "spec": "val completeWithBudget : budget -> 'a ambient * int -> 'a linear_system",
+     "doc": "`completeWithBudget bdg (amb, deg)` builds the complete linear system `|O(deg)|` under explicit `bdg`.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0` or `Budget`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-completewithbudget"
+    },
+    {
+     "kind": "val",
+     "name": "completeMultiDegree",
+     "spec": "val completeMultiDegree : 'a ambient * int vector -> 'a linear_system",
+     "doc": "`completeMultiDegree (amb, mdeg)` builds the complete linear system of multi-degree `mdeg` on product-projective `amb`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid multi-degree.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(A, mdeg)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-completemultidegree"
+    },
+    {
+     "kind": "val",
+     "name": "fromSections",
+     "spec": "val fromSections : 'a ambient * 'a MPoly.mpoly list -> 'a linear_system",
+     "doc": "`fromSections (amb, forms)` builds the linear system spanned by homogeneous forms `forms` on `amb`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if forms have mismatched degrees or invalid specs.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(A, S)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-fromsections"
+    },
+    {
+     "kind": "val",
+     "name": "fromScheme",
+     "spec": "val fromScheme :\n    budget -> 'a ambient * int * 'a scheme\n    -> ('a linear_system, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`fromScheme bdg (amb, deg, x)` builds the linear system of degree-`deg` forms on `amb` vanishing on subscheme `x`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if `deg < 0` or ambients disagree.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(L, X)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-fromscheme"
+    },
+    {
+     "kind": "val",
+     "name": "ambientOf",
+     "spec": "val ambientOf : 'a linear_system -> 'a ambient",
+     "doc": "`ambientOf ls` returns the ambient space of linear system `ls`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-ambientof"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'a linear_system -> int",
+     "doc": "`degree ls` returns the total degree of forms in `ls`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "multiDegree",
+     "spec": "val multiDegree : 'a linear_system -> int vector",
+     "doc": "`multiDegree ls` returns the multi-degree vector of forms in `ls`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-multidegree"
+    },
+    {
+     "kind": "val",
+     "name": "sections",
+     "spec": "val sections : 'a linear_system -> 'a MPoly.mpoly vector",
+     "doc": "`sections ls` returns a linearly independent basis of defining forms of `ls`.\n\n**Equivalents** Magma V2.30 H122 `Sections`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-sections"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : 'a linear_system -> int",
+     "doc": "`dimension ls` returns the projective dimension `vectorSpaceDim ls - 1` (`~1` for the empty system).\n\n**Equivalents** Magma V2.30 H122 `Dimension`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "vectorSpaceDim",
+     "spec": "val vectorSpaceDim : 'a linear_system -> int",
+     "doc": "`vectorSpaceDim ls` returns the vector-space dimension `Vector.length (sections ls)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-vectorspacedim"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : 'a linear_system -> bool",
+     "doc": "`isEmpty ls` returns `true` iff `vectorSpaceDim ls = 0`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "containsSection",
+     "spec": "val containsSection : 'a linear_system * 'a MPoly.mpoly -> bool",
+     "doc": "`containsSection (ls, f)` tests whether polynomial `f` lies in the linear span of `sections ls`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-containssection"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a linear_system * 'a linear_system -> bool",
+     "doc": "`equal (ls1, ls2)` tests whether `ls1` and `ls2` span the same vector space of forms.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "baseScheme",
+     "spec": "val baseScheme : 'a linear_system -> 'a scheme",
+     "doc": "`baseScheme ls` returns the scheme-theoretic base locus cut out by `sections ls`.\n\n**Equivalents** Magma V2.30 H122 `BaseScheme`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-basescheme"
+    },
+    {
+     "kind": "val",
+     "name": "baseLocus",
+     "spec": "val baseLocus : budget -> 'a linear_system -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`baseLocus bdg ls` computes the saturated base locus of `ls` in `ambientOf ls`.\n\n**Equivalents** Magma V2.30 H122 `BaseScheme`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-baselocus"
+    },
+    {
+     "kind": "val",
+     "name": "isBasePointFree",
+     "spec": "val isBasePointFree : budget -> 'a linear_system -> bool",
+     "doc": "`isBasePointFree bdg ls` returns `true` iff `baseLocus bdg ls` is empty.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-isbasepointfree"
+    },
+    {
+     "kind": "val",
+     "name": "baseComponents",
+     "spec": "val baseComponents :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a linear_system\n    -> ('a scheme list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`baseComponents bdg factorUni ls` computes the irreducible components of the base locus of `ls`.\n\n**Equivalents** Magma V2.30 H122 `BaseComponent`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-basecomponents"
+    },
+    {
+     "kind": "val",
+     "name": "throughPoints",
+     "spec": "val throughPoints : 'a linear_system * 'a vector list -> 'a linear_system",
+     "doc": "`throughPoints (ls, pts)` computes the linear subsystem of `ls` vanishing at every point in `pts`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any point has wrong coordinate length.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(L, pts)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-throughpoints"
+    },
+    {
+     "kind": "val",
+     "name": "throughPointsWithMult",
+     "spec": "val throughPointsWithMult : 'a linear_system * ('a vector * int) list -> 'a linear_system",
+     "doc": "`throughPointsWithMult (ls, ptMults)` computes the subsystem vanishing to multiplicity `>= m` at each `(pt, m)`.\n\n**Raises** `MathError.Error` with `Domain` if any multiplicity is `< 0`, or `DimensionMismatch`.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(L, pts, mults)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-throughpointswithmult"
+    },
+    {
+     "kind": "val",
+     "name": "containingScheme",
+     "spec": "val containingScheme :\n    budget -> 'a linear_system * 'a scheme\n    -> ('a linear_system, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`containingScheme bdg (ls, x)` computes the linear subsystem of `ls` vanishing identically on subscheme `x`.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(L, X)`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-containingscheme"
+    },
+    {
+     "kind": "val",
+     "name": "subsystem",
+     "spec": "val subsystem : 'a linear_system * 'a MPoly.mpoly list -> 'a linear_system",
+     "doc": "`subsystem (ls, forms)` intersects `ls` with the span of `forms`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-subsystem"
+    },
+    {
+     "kind": "val",
+     "name": "intersection",
+     "spec": "val intersection : 'a linear_system * 'a linear_system -> 'a linear_system",
+     "doc": "`intersection (ls1, ls2)` returns the intersection of two linear systems of the same degree.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if ambients or degrees differ.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-intersection"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : 'a linear_system * 'a linear_system -> 'a linear_system",
+     "doc": "`sum (ls1, ls2)` returns the linear span of `ls1` and `ls2` of the same degree.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if ambients or degrees differ.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "complement",
+     "spec": "val complement : 'a linear_system * 'a linear_system -> 'a linear_system",
+     "doc": "`complement (ls, sub)` returns a complementary linear subsystem to `sub` inside `ls`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not contained in `ls`.\n\n**Equivalents** Magma V2.30 H122 `Complement`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-complement"
+    },
+    {
+     "kind": "val",
+     "name": "reduction",
+     "spec": "val reduction :\n    budget -> 'a linear_system * 'a scheme\n    -> ('a linear_system, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`reduction bdg (ls, fixedHyp)` divides out fixed hypersurface component `fixedHyp` from `ls`.\n\n**Equivalents** Magma V2.30 H122 `Reduction`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-reduction"
+    },
+    {
+     "kind": "val",
+     "name": "traceOnScheme",
+     "spec": "val traceOnScheme :\n    budget -> 'a linear_system * 'a scheme\n    -> ('a linear_system, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`traceOnScheme bdg (ls, x)` restricts `ls` to the trace linear system on subscheme `x` modulo `I_x`.\n\n**Equivalents** Magma V2.30 H122 `LinearSystemTrace`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-traceonscheme"
+    },
+    {
+     "kind": "val",
+     "name": "definingMap",
+     "spec": "val definingMap : 'a linear_system * 'a scheme -> 'a scheme_map",
+     "doc": "`definingMap (ls, x)` constructs the rational map `x -> P^r` defined by `sections ls` (`r = dimension ls`).\n\n**Raises** `MathError.Error` with `Domain` if `isEmpty ls` or `x` lies in a different ambient space.\n\n**Equivalents** Magma V2.30 H122 `map<X -> P^r | Sections(L)>`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-definingmap"
+    },
+    {
+     "kind": "val",
+     "name": "imageOfMap",
+     "spec": "val imageOfMap :\n    budget -> 'a linear_system * 'a scheme\n    -> ('a scheme * 'a scheme_map, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`imageOfMap bdg (ls, x)` computes the image scheme and rational map induced by `ls` on `x`.\n\n**Raises** `MathError.Error` with `Domain` if `isEmpty ls`.\n\n",
+     "page": "sig/LINEAR_SYSTEM.md#val-imageofmap"
+    }
+   ]
+  },
+  "POLARISED_VAR": {
+   "doc": "Brown-Kasprzyk polarised varieties, orbifold Riemann-Roch, baskets of\ncyclic quotient singularities, and K3, Fano, and Calabi-Yau Hilbert series.\n\nImplements Reid's orbifold Riemann-Roch basket corrections `(1/r)(a_1, ..., a_d)`, Hilbert series and numerator extraction for candidate generator\nweights, Gorenstein symmetry verification, and canonical graded ring families.\n\n**Equivalents** Magma V2.30 H128 `Point`, `Curve`, `Basket`, `HilbertSeries`,\n`HilbertNumerator`, `K3Surface`, `Fano`, `CalabiYau`, `FindFirstGenerators`,\n`GRDB`.\n\n",
+   "page": "sig/POLARISED_VAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/POLARISED_VAR.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "quotient_sing",
+     "spec": "type quotient_sing = {\n  index : int,\n  weights : int list,\n  multiplicity : int\n}",
+     "doc": "Cyclic quotient point singularity `(1/index)(weights)` occurring with `multiplicity >= 1`.\n\n",
+     "page": "sig/POLARISED_VAR.md#type-quotient_sing"
+    },
+    {
+     "kind": "type",
+     "name": "curve_sing",
+     "spec": "type curve_sing = {\n  index : int,\n  weights : int list,\n  degree : Rational.t,\n  normalNum : int\n}",
+     "doc": "One-dimensional curve of transverse cyclic quotient singularities (for 3-folds).\n\n",
+     "page": "sig/POLARISED_VAR.md#type-curve_sing"
+    },
+    {
+     "kind": "type",
+     "name": "basket",
+     "spec": "type basket = {\n  points : quotient_sing list,\n  curves : curve_sing list\n}",
+     "doc": "Basket of cyclic quotient point and curve singularities on a polarised orbifold.\n\n",
+     "page": "sig/POLARISED_VAR.md#type-basket"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_series",
+     "spec": "type hilbert_series = {\n  numerator : IntPoly.t,\n  weights : int list\n}",
+     "doc": "Rational Hilbert series `numerator(t) / prod_{w in weights} (1 - t^w)`.\n\n",
+     "page": "sig/POLARISED_VAR.md#type-hilbert_series"
+    },
+    {
+     "kind": "datatype",
+     "name": "variety_family",
+     "spec": "datatype variety_family =\n    K3Surface\n  | FanoThreefold\n  | CalabiYauThreefold\n  | CanonicalCurve\n  | GeneralPolarised",
+     "doc": "Classification of canonical polarised variety families.\n\n",
+     "page": "sig/POLARISED_VAR.md#type-variety_family"
+    },
+    {
+     "kind": "type",
+     "name": "polarised_var",
+     "spec": "type polarised_var",
+     "doc": "Immutable polarised variety handle carrying invariants, basket, weights, and Hilbert series.\n\n",
+     "page": "sig/POLARISED_VAR.md#type-polarised_var"
+    },
+    {
+     "kind": "type",
+     "name": "graded_ring_family",
+     "spec": "type graded_ring_family = {\n  family : variety_family,\n  name : string,\n  codimension : int,\n  weights : int list,\n  equationDegrees : int list,\n  basket : basket,\n  hilbert : hilbert_series\n}",
+     "doc": "Built-in canonical graded ring family entry (K3, Fano 3-fold, or Calabi-Yau 3-fold).\n\n",
+     "page": "sig/POLARISED_VAR.md#type-graded_ring_family"
+    },
+    {
+     "kind": "val",
+     "name": "emptyBasket",
+     "spec": "val emptyBasket : basket",
+     "doc": "Empty singularity basket representing a smooth polarised variety.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-emptybasket"
+    },
+    {
+     "kind": "val",
+     "name": "pointSingularity",
+     "spec": "val pointSingularity : int * int list -> quotient_sing",
+     "doc": "`pointSingularity (r, weights)` constructs a validated cyclic quotient point singularity `(1/r)(weights)`.\n\n**Raises** `MathError.Error` with `Domain` if `r < 2` or `weights` is empty or non-positive.\n\n**Equivalents** Magma V2.30 H128 `Point(r, weights)`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-pointsingularity"
+    },
+    {
+     "kind": "val",
+     "name": "basketFromPoints",
+     "spec": "val basketFromPoints : (int * int list) list -> basket",
+     "doc": "`basketFromPoints pts` constructs a canonical basket from `(r, weights)` pairs, merging duplicates.\n\n**Raises** `MathError.Error` with `Domain` on any invalid point singularity.\n\n**Equivalents** Magma V2.30 H128 `Basket`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-basketfrompoints"
+    },
+    {
+     "kind": "val",
+     "name": "basketAddPoint",
+     "spec": "val basketAddPoint : basket * quotient_sing -> basket",
+     "doc": "`basketAddPoint (b, pt)` inserts point singularity `pt` into basket `b`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-basketaddpoint"
+    },
+    {
+     "kind": "val",
+     "name": "basketAddCurve",
+     "spec": "val basketAddCurve : basket * curve_sing -> basket",
+     "doc": "`basketAddCurve (b, crv)` inserts curve singularity `crv` into basket `b`.\n\n**Raises** `MathError.Error` with `Domain` if `#index crv < 2` or `#weights crv` is empty.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-basketaddcurve"
+    },
+    {
+     "kind": "val",
+     "name": "isTerminalPoint",
+     "spec": "val isTerminalPoint : quotient_sing -> bool",
+     "doc": "`isTerminalPoint pt` tests Reid-Tai / Mori terminality of cyclic quotient singularity `pt`.\n\n**Equivalents** Magma V2.30 H128 `IsTerminal`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-isterminalpoint"
+    },
+    {
+     "kind": "val",
+     "name": "isCanonicalPoint",
+     "spec": "val isCanonicalPoint : quotient_sing -> bool",
+     "doc": "`isCanonicalPoint pt` tests Reid-Tai canonicity (`age >= 1`) of cyclic quotient singularity `pt`.\n\n**Equivalents** Magma V2.30 H128 `IsCanonical`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-iscanonicalpoint"
+    },
+    {
+     "kind": "val",
+     "name": "isGorensteinBasket",
+     "spec": "val isGorensteinBasket : basket -> bool",
+     "doc": "`isGorensteinBasket b` tests whether every singularity in `b` is Gorenstein (`sum weights = 0 mod r`).\n\n**Equivalents** Magma V2.30 H128 `IsGorenstein`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-isgorensteinbasket"
+    },
+    {
+     "kind": "val",
+     "name": "basketIndex",
+     "spec": "val basketIndex : basket -> int",
+     "doc": "`basketIndex b` returns the LCM of all singularity indices in `b` (`1` for `emptyBasket`).\n\n",
+     "page": "sig/POLARISED_VAR.md#val-basketindex"
+    },
+    {
+     "kind": "val",
+     "name": "orbifoldCorrection",
+     "spec": "val orbifoldCorrection : quotient_sing * int * int -> Rational.t",
+     "doc": "`orbifoldCorrection (pt, canonicalWeight, n)` computes Reid's rational orbifold Riemann-Roch contribution of `pt` at twist `n`.\n\n**Raises** `MathError.Error` with `Domain` if `pt` is invalid.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-orbifoldcorrection"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSeriesFromData",
+     "spec": "val hilbertSeriesFromData :\n    budget -> {dim : int, canonicalWeight : int, initialGenera : IntInf.int list, basket : basket}\n    -> hilbert_series",
+     "doc": "`hilbertSeriesFromData bdg args` computes the rational Hilbert series from dimension, canonical weight, initial genera, and basket.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on invalid dimension or inconsistent orbifold data.\n\n**Equivalents** Magma V2.30 H128 `HilbertSeries`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-hilbertseriesfromdata"
+    },
+    {
+     "kind": "val",
+     "name": "k3HilbertSeries",
+     "spec": "val k3HilbertSeries : budget -> {genus : int, basket : basket} -> hilbert_series",
+     "doc": "`k3HilbertSeries bdg {genus, basket}` computes the orbifold Hilbert series of a polarised K3 surface of genus `genus`.\n\n**Raises** `MathError.Error` with `Domain` if `genus < ~1` or `basket` fails K3 local Gorenstein conditions.\n\n**Equivalents** Magma V2.30 H128 `K3Surface`, `HilbertSeries`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-k3hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "fanoThreefoldHilbertSeries",
+     "spec": "val fanoThreefoldHilbertSeries :\n    budget -> {fanoIndex : int, initialGenera : IntInf.int list, basket : basket} -> hilbert_series",
+     "doc": "`fanoThreefoldHilbertSeries bdg {fanoIndex, initialGenera, basket}` computes the Hilbert series of a Q-Fano 3-fold.\n\n**Raises** `MathError.Error` with `Domain` if `fanoIndex < 1` or `basket` is non-terminal.\n\n**Equivalents** Magma V2.30 H128 `Fano`, `HilbertSeries`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-fanothreefoldhilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "calabiYauThreefoldHilbertSeries",
+     "spec": "val calabiYauThreefoldHilbertSeries :\n    budget -> {h0 : int, degree : Rational.t, c2DotD : Rational.t, basket : basket} -> hilbert_series",
+     "doc": "`calabiYauThreefoldHilbertSeries bdg args` computes the orbifold Hilbert series of a Calabi-Yau 3-fold.\n\n**Raises** `MathError.Error` with `Domain` on invalid invariants.\n\n**Equivalents** Magma V2.30 H128 `CalabiYau`, `HilbertSeries`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-calabiyauthreefoldhilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertNumerator",
+     "spec": "val hilbertNumerator : hilbert_series * int list -> IntPoly.t",
+     "doc": "`hilbertNumerator (hs, candWeights)` computes `hs(t) * prod_{w in candWeights} (1 - t^w)` when polynomial.\n\n**Raises** `MathError.Error` with `Domain` if `candWeights` does not clear the denominator of `hs`.\n\n**Equivalents** Magma V2.30 H128 `HilbertNumerator`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-hilbertnumerator"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertCoeffs",
+     "spec": "val hilbertCoeffs : budget -> hilbert_series * int -> IntInf.int vector",
+     "doc": "`hilbertCoeffs bdg (hs, maxDeg)` expands rational Hilbert series `hs` into `[P_0, ..., P_maxDeg]`.\n\n**Raises** `MathError.Error` with `Domain` if `maxDeg < 0` or `Budget` if `maxDeg > #maxDegree bdg`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-hilbertcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "isGorensteinSeries",
+     "spec": "val isGorensteinSeries : hilbert_series -> bool",
+     "doc": "`isGorensteinSeries hs` tests palindromic Gorenstein symmetry of `#numerator hs`.\n\n**Equivalents** Magma V2.30 H128 `IsGorenstein`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-isgorensteinseries"
+    },
+    {
+     "kind": "val",
+     "name": "findFirstGenerators",
+     "spec": "val findFirstGenerators : budget -> hilbert_series * int -> int list",
+     "doc": "`findFirstGenerators bdg (hs, maxWeight)` greedily extracts minimal graded ring generator weights up to `maxWeight`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 H128 `FindFirstGenerators`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-findfirstgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create :\n    budget\n    -> {family : variety_family, dim : int, canonicalWeight : int,\n        weights : int list, hilbert : hilbert_series, basket : basket}\n    -> polarised_var",
+     "doc": "`create bdg args` validates and builds a `polarised_var` handle.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on inconsistent dimension, weights, or Hilbert series.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "familyOf",
+     "spec": "val familyOf : polarised_var -> variety_family",
+     "doc": "`familyOf v` returns the `variety_family` classification of `v`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-familyof"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : polarised_var -> int",
+     "doc": "`dimension v` returns the geometric dimension `d` of `v`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "codimension",
+     "spec": "val codimension : polarised_var -> int",
+     "doc": "`codimension v` returns the embedding codimension `length (weights v) - 1 - dimension v`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-codimension"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalWeight",
+     "spec": "val canonicalWeight : polarised_var -> int",
+     "doc": "`canonicalWeight v` returns the canonical weight `k` with `K_X = O_X(k)`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-canonicalweight"
+    },
+    {
+     "kind": "val",
+     "name": "weights",
+     "spec": "val weights : polarised_var -> int list",
+     "doc": "`weights v` returns the ambient weighted projective generator weights of `v`.\n\n**Equivalents** Magma V2.30 H128 `Weights`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-weights"
+    },
+    {
+     "kind": "val",
+     "name": "basketOf",
+     "spec": "val basketOf : polarised_var -> basket",
+     "doc": "`basketOf v` returns the orbifold singularity basket of `v`.\n\n**Equivalents** Magma V2.30 H128 `Basket`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-basketof"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertOf",
+     "spec": "val hilbertOf : polarised_var -> hilbert_series",
+     "doc": "`hilbertOf v` returns the rational Hilbert series of `v`.\n\n**Equivalents** Magma V2.30 H128 `HilbertSeries`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-hilbertof"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : polarised_var -> Rational.t",
+     "doc": "`degree v` returns the polarised orbifold degree `D^d` extracted from the leading term of `hilbertOf v`.\n\n**Equivalents** Magma V2.30 H128 `Degree`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "expectedEquationDegrees",
+     "spec": "val expectedEquationDegrees : polarised_var -> int list",
+     "doc": "`expectedEquationDegrees v` returns the predicted defining equation degrees read from `hilbertNumerator`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-expectedequationdegrees"
+    },
+    {
+     "kind": "val",
+     "name": "checkHilbertConsistency",
+     "spec": "val checkHilbertConsistency : budget -> polarised_var * int -> bool",
+     "doc": "`checkHilbertConsistency bdg (v, maxDeg)` independently verifies orbifold Riemann-Roch counts against `hilbertCoeffs`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-checkhilbertconsistency"
+    },
+    {
+     "kind": "val",
+     "name": "k3Families",
+     "spec": "val k3Families : budget -> {maxCodimension : int, maxGenus : int} -> graded_ring_family list",
+     "doc": "`k3Families bdg {maxCodimension, maxGenus}` returns built-in canonical polarised K3 graded ring families.\n\n**Equivalents** Magma V2.30 H128 `K3Database`, `K3Surface`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-k3families"
+    },
+    {
+     "kind": "val",
+     "name": "fanoThreefoldFamilies",
+     "spec": "val fanoThreefoldFamilies :\n    budget -> {fanoIndex : int, maxCodimension : int} -> graded_ring_family list",
+     "doc": "`fanoThreefoldFamilies bdg {fanoIndex, maxCodimension}` returns built-in canonical Q-Fano 3-fold graded ring families.\n\n**Equivalents** Magma V2.30 H128 `FanoDatabase`, `Fano`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-fanothreefoldfamilies"
+    },
+    {
+     "kind": "val",
+     "name": "calabiYauFamilies",
+     "spec": "val calabiYauFamilies : budget -> {maxCodimension : int} -> graded_ring_family list",
+     "doc": "`calabiYauFamilies bdg {maxCodimension}` returns built-in canonical Calabi-Yau 3-fold graded ring families.\n\n**Equivalents** Magma V2.30 H128 `CalabiYau`.\n\n",
+     "page": "sig/POLARISED_VAR.md#val-calabiyaufamilies"
+    }
+   ]
+  },
+  "RES_GRAPH": {
+   "doc": "Embedded desingularization of plane curve singularities, dual resolution\ngraphs, intersection matrices, and Eisenbud-Neumann splice diagrams.\n\nCombines iterated point blowups with `NewtonPoly` Puiseux branch expansions\nto compute minimal normal-crossings dual resolution graphs, self-intersections,\nmultiplicities, Milnor and delta invariants, and splice diagrams.\n\n**Equivalents** Magma V2.30 H125 `ResolutionGraph`, `SpliceDiagram`,\n`CartanMatrix`, `Selfintersections`, `Multiplicities`, `CanonicalClass`,\n`IsMinimal`, `MakeMinimal`, `EdgeDeterminant`, `Linking`, `IsRegular`.\n\n",
+   "page": "sig/RES_GRAPH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/RES_GRAPH.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type 'a curve",
+     "doc": "Algebraic curve handle matching `ALG_CURVE.curve` (refined via `where type`).\n\n",
+     "page": "sig/RES_GRAPH.md#type-curve"
+    },
+    {
+     "kind": "type",
+     "name": "res_vertex",
+     "spec": "type res_vertex = {\n  id : int,\n  selfIntersection : int,\n  multiplicity : int,\n  canonicalMult : int,\n  strictBranches : int,\n  blowupLevel : int\n}",
+     "doc": "Vertex of a dual resolution graph representing an exceptional rational curve `E_i`.\n\n",
+     "page": "sig/RES_GRAPH.md#type-res_vertex"
+    },
+    {
+     "kind": "type",
+     "name": "res_edge",
+     "spec": "type res_edge = {\n  src : int,\n  dst : int,\n  weight : int\n}",
+     "doc": "Weighted edge connecting two intersecting exceptional divisors in a resolution graph.\n\n",
+     "page": "sig/RES_GRAPH.md#type-res_edge"
+    },
+    {
+     "kind": "type",
+     "name": "res_graph",
+     "spec": "type res_graph",
+     "doc": "Immutable dual resolution graph of a plane curve singularity.\n\n",
+     "page": "sig/RES_GRAPH.md#type-res_graph"
+    },
+    {
+     "kind": "type",
+     "name": "splice_vertex",
+     "spec": "type splice_vertex = {\n  id : int,\n  isNode : bool,\n  isArrowhead : bool,\n  multiplicity : int\n}",
+     "doc": "Vertex of an Eisenbud-Neumann splice diagram (node, leaf, or arrowhead branch).\n\n",
+     "page": "sig/RES_GRAPH.md#type-splice_vertex"
+    },
+    {
+     "kind": "type",
+     "name": "splice_edge",
+     "spec": "type splice_edge = {\n  src : int,\n  dst : int,\n  nearWeight : int,\n  farWeight : int\n}",
+     "doc": "Edge of an Eisenbud-Neumann splice diagram carrying near and far edge weights.\n\n",
+     "page": "sig/RES_GRAPH.md#type-splice_edge"
+    },
+    {
+     "kind": "type",
+     "name": "splice_diagram",
+     "spec": "type splice_diagram",
+     "doc": "Immutable Eisenbud-Neumann splice diagram of a plane curve singularity.\n\n",
+     "page": "sig/RES_GRAPH.md#type-splice_diagram"
+    },
+    {
+     "kind": "type",
+     "name": "puiseux_summary",
+     "spec": "type 'k puiseux_summary = {\n  branches : 'k NewtonPoly.puiseux_branch list,\n  deltaInvariant : int,\n  milnorNumber : int,\n  branchIntersectionMat : IntMat.t\n}",
+     "doc": "Local Puiseux branch summary extracted via `NewtonPoly` around the origin.\n\n",
+     "page": "sig/RES_GRAPH.md#type-puiseux_summary"
+    },
+    {
+     "kind": "val",
+     "name": "fromCurveAtPoint",
+     "spec": "val fromCurveAtPoint :\n    budget -> 'a AlgClosure.closure * 'a curve * 'a vector\n    -> ('a AlgClosure.closure * res_graph, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`fromCurveAtPoint bdg (ac, c, pt)` resolves the singularity of plane curve `c` at `pt` over `ac`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is not a plane curve or `pt` does not lie on `c`.\n\n**Equivalents** Magma V2.30 H125 `ResolutionGraph(C, P)`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-fromcurveatpoint"
+    },
+    {
+     "kind": "val",
+     "name": "fromBivariateAtOrigin",
+     "spec": "val fromBivariateAtOrigin :\n    budget -> 'a AlgClosure.closure * {poly : 'a MPoly.mpoly, xVar : int, yVar : int}\n    -> ('a AlgClosure.closure * res_graph, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`fromBivariateAtOrigin bdg (ac, args)` resolves bivariate singularity `poly(x, y) = 0` at `(0, 0)`.\n\n**Raises** `MathError.Error` with `Domain` if `xVar`/`yVar` are invalid or `poly(0, 0) <> 0`.\n\n**Equivalents** Magma V2.30 H125 `ResolutionGraph(f)`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-frombivariateatorigin"
+    },
+    {
+     "kind": "val",
+     "name": "fromNewtonPolygon",
+     "spec": "val fromNewtonPolygon : budget -> NewtonPoly.polygon -> res_graph",
+     "doc": "`fromNewtonPolygon bdg np` builds the toric resolution graph determined by Newton polygon `np`.\n\n**Equivalents** Magma V2.30 H125 `ResolutionGraph(N)`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-fromnewtonpolygon"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraphData",
+     "spec": "val fromGraphData : {vertices : res_vertex list, edges : res_edge list} -> res_graph",
+     "doc": "`fromGraphData {vertices, edges}` validates and constructs a dual resolution graph directly.\n\n**Raises** `MathError.Error` with `Domain` on out-of-range vertex ids, duplicate edges, or non-negative self-intersections.\n\n",
+     "page": "sig/RES_GRAPH.md#val-fromgraphdata"
+    },
+    {
+     "kind": "val",
+     "name": "puiseuxAnalysis",
+     "spec": "val puiseuxAnalysis :\n    budget -> 'a AlgClosure.closure * {poly : 'a MPoly.mpoly, xVar : int, yVar : int, precTerms : int}\n    -> ('a AlgClosure.closure * 'a puiseux_summary, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`puiseuxAnalysis bdg (ac, args)` computes Puiseux branches, delta-invariant, Milnor number, and branch intersections.\n\n**Raises** `MathError.Error` with `Domain` or `Unsupported` in positive characteristic or invalid variables.\n\n",
+     "page": "sig/RES_GRAPH.md#val-puiseuxanalysis"
+    },
+    {
+     "kind": "val",
+     "name": "vertices",
+     "spec": "val vertices : res_graph -> res_vertex list",
+     "doc": "`vertices g` returns all exceptional-divisor vertices of `g` ordered by `id`.\n\n**Equivalents** Magma V2.30 H125 `Vertices`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-vertices"
+    },
+    {
+     "kind": "val",
+     "name": "edges",
+     "spec": "val edges : res_graph -> res_edge list",
+     "doc": "`edges g` returns all intersection edges of `g`.\n\n**Equivalents** Magma V2.30 H125 `Edges`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-edges"
+    },
+    {
+     "kind": "val",
+     "name": "numVertices",
+     "spec": "val numVertices : res_graph -> int",
+     "doc": "`numVertices g` returns the number of exceptional components in `g`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-numvertices"
+    },
+    {
+     "kind": "val",
+     "name": "selfIntersections",
+     "spec": "val selfIntersections : res_graph -> int vector",
+     "doc": "`selfIntersections g` returns the vector of self-intersection numbers `[E_0^2, ..., E_{n-1}^2]`.\n\n**Equivalents** Magma V2.30 H125 `Selfintersections`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-selfintersections"
+    },
+    {
+     "kind": "val",
+     "name": "multiplicities",
+     "spec": "val multiplicities : res_graph -> int vector",
+     "doc": "`multiplicities g` returns the total-transform multiplicity vector `[m_0, ..., m_{n-1}]`.\n\n**Equivalents** Magma V2.30 H125 `Multiplicities`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-multiplicities"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalMultiplicities",
+     "spec": "val canonicalMultiplicities : res_graph -> int vector",
+     "doc": "`canonicalMultiplicities g` returns the canonical divisor coefficient vector `[k_0, ..., k_{n-1}]`.\n\n**Equivalents** Magma V2.30 H125 `CanonicalClass`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-canonicalmultiplicities"
+    },
+    {
+     "kind": "val",
+     "name": "intersectionMatrix",
+     "spec": "val intersectionMatrix : res_graph -> IntMat.t",
+     "doc": "`intersectionMatrix g` returns the symmetric negative-definite intersection matrix `(E_i . E_j)`.\n\n**Equivalents** Magma V2.30 H125 `CartanMatrix`, `IntersectionMatrix`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-intersectionmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "cartanDeterminant",
+     "spec": "val cartanDeterminant : res_graph -> IntInf.int",
+     "doc": "`cartanDeterminant g` returns `det (-intersectionMatrix g)` (`1` for smooth blowup trees).\n\n",
+     "page": "sig/RES_GRAPH.md#val-cartandeterminant"
+    },
+    {
+     "kind": "val",
+     "name": "deltaInvariant",
+     "spec": "val deltaInvariant : res_graph -> int",
+     "doc": "`deltaInvariant g` computes the local delta-invariant implied by resolution graph `g`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-deltainvariant"
+    },
+    {
+     "kind": "val",
+     "name": "milnorNumber",
+     "spec": "val milnorNumber : res_graph -> int",
+     "doc": "`milnorNumber g` computes the local Milnor number `2 * deltaInvariant g - numBranches g + 1`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-milnornumber"
+    },
+    {
+     "kind": "val",
+     "name": "numBranches",
+     "spec": "val numBranches : res_graph -> int",
+     "doc": "`numBranches g` returns the total count of strict-transform curve branches attached to `g`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-numbranches"
+    },
+    {
+     "kind": "val",
+     "name": "isMinimal",
+     "spec": "val isMinimal : res_graph -> bool",
+     "doc": "`isMinimal g` returns `true` iff no `(-1)`\\-vertex of `g` can be contracted while keeping normal crossings.\n\n**Equivalents** Magma V2.30 H125 `IsMinimal`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-isminimal"
+    },
+    {
+     "kind": "val",
+     "name": "makeMinimal",
+     "spec": "val makeMinimal : res_graph -> res_graph",
+     "doc": "`makeMinimal g` contracts all superfluous `(-1)`\\-vertices of `g` preserving normal crossings.\n\n**Equivalents** Magma V2.30 H125 `MakeMinimal`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-makeminimal"
+    },
+    {
+     "kind": "val",
+     "name": "isNormalCrossings",
+     "spec": "val isNormalCrossings : res_graph -> bool",
+     "doc": "`isNormalCrossings g` returns `true` iff `g` is a valid simple normal-crossings tree.\n\n",
+     "page": "sig/RES_GRAPH.md#val-isnormalcrossings"
+    },
+    {
+     "kind": "val",
+     "name": "blowupVertex",
+     "spec": "val blowupVertex : res_graph * int -> res_graph",
+     "doc": "`blowupVertex (g, vId)` performs a combinatorial blowup at a free point on exceptional curve `vId`.\n\n**Raises** `MathError.Error` with `Domain` if `vId` is out of range.\n\n**Equivalents** Magma V2.30 H125 `Blowup`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-blowupvertex"
+    },
+    {
+     "kind": "val",
+     "name": "blowupEdge",
+     "spec": "val blowupEdge : res_graph * int * int -> res_graph",
+     "doc": "`blowupEdge (g, srcId, dstId)` performs a combinatorial blowup at the intersection point of `srcId` and `dstId`.\n\n**Raises** `MathError.Error` with `Domain` if `(srcId, dstId)` is not an edge of `g`.\n\n**Equivalents** Magma V2.30 H125 `Blowup`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-blowupedge"
+    },
+    {
+     "kind": "val",
+     "name": "connectGraphs",
+     "spec": "val connectGraphs : res_graph * res_graph * int * int -> res_graph",
+     "doc": "`connectGraphs (g1, g2, v1, v2)` joins two resolution graphs by an edge between `v1` in `g1` and `v2` in `g2`.\n\n**Raises** `MathError.Error` with `Domain` if `v1` or `v2` is out of range.\n\n**Equivalents** Magma V2.30 H125 `Connect`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-connectgraphs"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : res_graph * res_graph -> bool",
+     "doc": "`equal (g1, g2)` tests structural equality of resolution graphs `g1` and `g2`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : res_graph -> string",
+     "doc": "`toString g` formats resolution graph `g` as a readable ASCII summary.\n\n",
+     "page": "sig/RES_GRAPH.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "spliceDiagram",
+     "spec": "val spliceDiagram : res_graph -> splice_diagram",
+     "doc": "`spliceDiagram g` converts dual resolution graph `g` into its Eisenbud-Neumann splice diagram.\n\n**Raises** `MathError.Error` with `Domain` if `g` is not a negative-definite tree.\n\n**Equivalents** Magma V2.30 H125 `SpliceDiagram`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-splicediagram"
+    },
+    {
+     "kind": "val",
+     "name": "spliceFromBivariate",
+     "spec": "val spliceFromBivariate :\n    budget -> 'a AlgClosure.closure * {poly : 'a MPoly.mpoly, xVar : int, yVar : int}\n    -> ('a AlgClosure.closure * splice_diagram, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`spliceFromBivariate bdg (ac, args)` computes the Eisenbud-Neumann splice diagram of `poly(x, y) = 0` at `(0, 0)`.\n\n**Equivalents** Magma V2.30 H125 `SpliceDiagram(f)`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-splicefrombivariate"
+    },
+    {
+     "kind": "val",
+     "name": "spliceVertices",
+     "spec": "val spliceVertices : splice_diagram -> splice_vertex list",
+     "doc": "`spliceVertices s` returns all vertices of splice diagram `s`.\n\n**Equivalents** Magma V2.30 H125 `Vertices`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-splicevertices"
+    },
+    {
+     "kind": "val",
+     "name": "spliceEdges",
+     "spec": "val spliceEdges : splice_diagram -> splice_edge list",
+     "doc": "`spliceEdges s` returns all weighted edges of splice diagram `s`.\n\n**Equivalents** Magma V2.30 H125 `Edges`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-spliceedges"
+    },
+    {
+     "kind": "val",
+     "name": "edgeDeterminant",
+     "spec": "val edgeDeterminant : splice_diagram * int * int -> IntInf.int",
+     "doc": "`edgeDeterminant (s, u, v)` computes the Eisenbud-Neumann edge determinant along edge `(u, v)`.\n\n**Raises** `MathError.Error` with `Domain` if `(u, v)` is not an edge of `s`.\n\n**Equivalents** Magma V2.30 H125 `EdgeDeterminant`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-edgedeterminant"
+    },
+    {
+     "kind": "val",
+     "name": "linkingNumber",
+     "spec": "val linkingNumber : splice_diagram * int * int -> IntInf.int",
+     "doc": "`linkingNumber (s, v1, v2)` computes the linking number between two vertices or arrowheads in `s`.\n\n**Raises** `MathError.Error` with `Domain` if `v1` or `v2` is out of range.\n\n**Equivalents** Magma V2.30 H125 `Linking`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-linkingnumber"
+    },
+    {
+     "kind": "val",
+     "name": "isRegularSplice",
+     "spec": "val isRegularSplice : splice_diagram -> bool",
+     "doc": "`isRegularSplice s` returns `true` iff every internal edge of `s` has positive edge determinant.\n\n**Equivalents** Magma V2.30 H125 `IsRegular`.\n\n",
+     "page": "sig/RES_GRAPH.md#val-isregularsplice"
+    },
+    {
+     "kind": "val",
+     "name": "spliceToString",
+     "spec": "val spliceToString : splice_diagram -> string",
+     "doc": "`spliceToString s` formats splice diagram `s` as a readable ASCII summary.\n\n",
+     "page": "sig/RES_GRAPH.md#val-splicetostring"
+    }
+   ]
+  },
+  "RIEMANN_SURF": {
+   "doc": "Certified numerical Riemann surfaces over `ComplexBall` and `RealBall`:\nmonodromy, Tretkoff-Tretkoff homology, period matrices, and Abel-Jacobi.\n\nFollows Christian Neurohr's certified algorithm: branch points and monodromy\npermutations of `f(x, y) = 0`, Tretkoff-Tretkoff canonical symplectic\nhomology basis, certified integration of holomorphic differentials to big\nand small period matrices, Abel-Jacobi maps, and numerical endomorphism\nrings with Rosati involution via `Lattice.linDep`.\n\n**Equivalents** Magma V2.30 H127 `RiemannSurface`, `BranchPoints`,\n`MonodromyRepresentation`, `HomologyBasis`, `BigPeriodMatrix`,\n`SmallPeriodMatrix`, `AbelJacobi`, `EndomorphismRepresentation`,\n`RosatiInvolution`, `IsIsogenous`.\n\n",
+   "page": "sig/RIEMANN_SURF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "riemann_surf",
+     "spec": "type riemann_surf",
+     "doc": "Immutable certified numerical Riemann surface for `f(x, y) = 0` at fixed bit precision.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-riemann_surf"
+    },
+    {
+     "kind": "type",
+     "name": "rs_point",
+     "spec": "type rs_point",
+     "doc": "Certified point `(x, y)` on a Riemann surface together with sheet/branch data.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-rs_point"
+    },
+    {
+     "kind": "type",
+     "name": "rs_divisor",
+     "spec": "type rs_divisor = (rs_point * int) list",
+     "doc": "Formal divisor `sum n_i * P_i` of points on a Riemann surface.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-rs_divisor"
+    },
+    {
+     "kind": "type",
+     "name": "branch_point",
+     "spec": "type branch_point = {\n  xCoord : ComplexBall.t,\n  isInfinite : bool,\n  monodromy : Perm.t,\n  ramificationIndices : int list\n}",
+     "doc": "Certified finite or infinite branch point paired with its local monodromy permutation.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-branch_point"
+    },
+    {
+     "kind": "type",
+     "name": "homology_basis",
+     "spec": "type homology_basis = {\n  genus : int,\n  symplecticMatrix : IntMat.t,\n  cycleWordA : int list vector,\n  cycleWordB : int list vector,\n  basePoint : ComplexBall.t\n}",
+     "doc": "Tretkoff-Tretkoff canonical symplectic homology basis `A_1..A_g, B_1..B_g`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-homology_basis"
+    },
+    {
+     "kind": "type",
+     "name": "period_matrices",
+     "spec": "type period_matrices = {\n  bigPeriod : BallLinAlg.complex_mat,\n  smallPeriod : BallLinAlg.complex_mat,\n  omega1 : BallLinAlg.complex_mat,\n  omega2 : BallLinAlg.complex_mat,\n  rigor : MathError.rigor\n}",
+     "doc": "Certified big period matrix `Omega = (Omega_1 | Omega_2)` and Siegel matrix `tau = Omega_1^-1 * Omega_2`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-period_matrices"
+    },
+    {
+     "kind": "type",
+     "name": "endomorphism_ring",
+     "spec": "type endomorphism_ring = {\n  rank : int,\n  tangentReps : BallLinAlg.complex_mat list,\n  homologyReps : IntMat.t list,\n  rosatiMatrix : IntMat.t,\n  isCommutative : bool\n}",
+     "doc": "Numerical endomorphism ring `End(J(X))` recovered from periods via `Lattice.linDep`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#type-endomorphism_ring"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatPoly",
+     "spec": "val fromRatPoly :\n    budget -> {poly : Rational.t MPoly.mpoly, xVar : int, yVar : int, prec : int} -> riemann_surf",
+     "doc": "`fromRatPoly bdg {poly, xVar, yVar, prec}` builds the certified Riemann surface of `poly(x, y) = 0` over `Q` at `prec` bits.\n\n**Raises** `MathError.Error` with `Domain`, `Singular`, `Precision`, or `Budget`.\n\n**Equivalents** Magma V2.30 H127 `RiemannSurface`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-fromratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPoly",
+     "spec": "val fromIntPoly :\n    budget -> {poly : IntInf.int MPoly.mpoly, xVar : int, yVar : int, prec : int} -> riemann_surf",
+     "doc": "`fromIntPoly bdg {poly, xVar, yVar, prec}` builds the certified Riemann surface of integer plane curve `poly(x, y) = 0`.\n\n**Raises** `MathError.Error` with `Domain`, `Singular`, `Precision`, or `Budget`.\n\n**Equivalents** Magma V2.30 H127 `RiemannSurface`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-fromintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromComplexBallPoly",
+     "spec": "val fromComplexBallPoly :\n    budget -> {poly : ComplexBall.t MPoly.mpoly, xVar : int, yVar : int, prec : int} -> riemann_surf",
+     "doc": "`fromComplexBallPoly bdg {poly, xVar, yVar, prec}` builds a Riemann surface directly from complex ball coefficients.\n\n**Raises** `MathError.Error` with `Domain`, `Singular`, `Precision`, or `Budget`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-fromcomplexballpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromHyperelliptic",
+     "spec": "val fromHyperelliptic : budget -> {poly : RatPoly.t, prec : int} -> riemann_surf",
+     "doc": "`fromHyperelliptic bdg {poly, prec}` builds the certified Riemann surface of `y^2 = poly(x)` at `prec` bits.\n\n**Raises** `MathError.Error` with `Domain` if `poly` has repeated roots or degree `< 3`, or `Budget`.\n\n**Equivalents** Magma V2.30 H127 `RiemannSurface` (hyperelliptic).\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-fromhyperelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "precision",
+     "spec": "val precision : riemann_surf -> int",
+     "doc": "`precision rs` returns the certified working bit precision of `rs`.\n\n**Equivalents** Magma V2.30 H127 `Precision`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-precision"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : riemann_surf -> int",
+     "doc": "`genus rs` returns the exact genus `g` of `rs` computed via Riemann-Hurwitz from monodromy.\n\n**Equivalents** Magma V2.30 H127 `Genus`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : riemann_surf -> int",
+     "doc": "`degree rs` returns the sheet degree `deg_y(f)` of the branched covering `rs -> P^1`.\n\n**Equivalents** Magma V2.30 H127 `Degree`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "basePoint",
+     "spec": "val basePoint : riemann_surf -> ComplexBall.t",
+     "doc": "`basePoint rs` returns the certified nonsingular base point `x_0` in `C`.\n\n**Equivalents** Magma V2.30 H127 `BasePoint`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-basepoint"
+    },
+    {
+     "kind": "val",
+     "name": "sheetValuesAtBase",
+     "spec": "val sheetValuesAtBase : riemann_surf -> ComplexBall.t vector",
+     "doc": "`sheetValuesAtBase rs` returns the certified `y`\\-fiber roots above `basePoint rs`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-sheetvaluesatbase"
+    },
+    {
+     "kind": "val",
+     "name": "branchPoints",
+     "spec": "val branchPoints : riemann_surf -> branch_point list",
+     "doc": "`branchPoints rs` returns all finite and infinite branch points with their certified monodromy cycles.\n\n**Equivalents** Magma V2.30 H127 `BranchPoints`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-branchpoints"
+    },
+    {
+     "kind": "val",
+     "name": "monodromyRepresentation",
+     "spec": "val monodromyRepresentation : riemann_surf -> Perm.t list",
+     "doc": "`monodromyRepresentation rs` returns the generating finite branch-point monodromy permutations.\n\n**Equivalents** Magma V2.30 H127 `MonodromyRepresentation`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-monodromyrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "infiniteMonodromy",
+     "spec": "val infiniteMonodromy : riemann_surf -> Perm.t",
+     "doc": "`infiniteMonodromy rs` returns the monodromy permutation around `x = oo`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-infinitemonodromy"
+    },
+    {
+     "kind": "val",
+     "name": "homologyBasis",
+     "spec": "val homologyBasis : riemann_surf -> homology_basis",
+     "doc": "`homologyBasis rs` returns the Tretkoff-Tretkoff canonical symplectic homology basis of `rs`.\n\n**Equivalents** Magma V2.30 H127 `HomologyBasis`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-homologybasis"
+    },
+    {
+     "kind": "val",
+     "name": "verifySymplecticBasis",
+     "spec": "val verifySymplecticBasis : homology_basis -> bool",
+     "doc": "`verifySymplecticBasis hb` checks that `#symplecticMatrix hb` equals the canonical `2g x 2g` symplectic form `J`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-verifysymplecticbasis"
+    },
+    {
+     "kind": "val",
+     "name": "periodMatrices",
+     "spec": "val periodMatrices : riemann_surf -> period_matrices",
+     "doc": "`periodMatrices rs` computes certified big and small period matrices `(Omega, tau)` of `rs`.\n\n**Equivalents** Magma V2.30 H127 `BigPeriodMatrix`, `SmallPeriodMatrix`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-periodmatrices"
+    },
+    {
+     "kind": "val",
+     "name": "bigPeriodMatrix",
+     "spec": "val bigPeriodMatrix : riemann_surf -> BallLinAlg.complex_mat",
+     "doc": "`bigPeriodMatrix rs` returns the certified `g x 2g` big period matrix `Omega = (Omega_1 | Omega_2)`.\n\n**Equivalents** Magma V2.30 H127 `BigPeriodMatrix`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-bigperiodmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "smallPeriodMatrix",
+     "spec": "val smallPeriodMatrix : riemann_surf -> BallLinAlg.complex_mat",
+     "doc": "`smallPeriodMatrix rs` returns the certified `g x g` Siegel matrix `tau = Omega_1^-1 * Omega_2`.\n\n**Equivalents** Magma V2.30 H127 `SmallPeriodMatrix`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-smallperiodmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "verifyRiemannRelations",
+     "spec": "val verifyRiemannRelations :\n    riemann_surf -> {isSymmetric : RealBall.tri, isImPositiveDefinite : RealBall.tri}",
+     "doc": "`verifyRiemannRelations rs` certifies symmetry `tau = tau^T` and positive definiteness `Im(tau) > 0` in `RealBall.tri`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-verifyriemannrelations"
+    },
+    {
+     "kind": "val",
+     "name": "pointsOver",
+     "spec": "val pointsOver : riemann_surf * ComplexBall.t -> rs_point list",
+     "doc": "`pointsOver (rs, x)` returns all certified points on `rs` lying above `x`\\-coordinate `x`.\n\n**Raises** `MathError.Error` with `Precision` if fiber roots cannot be isolated at `precision rs`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-pointsover"
+    },
+    {
+     "kind": "val",
+     "name": "pointCoords",
+     "spec": "val pointCoords : rs_point -> ComplexBall.t * ComplexBall.t",
+     "doc": "`pointCoords pt` returns the certified coordinate enclosure `(x, y)` of `pt`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-pointcoords"
+    },
+    {
+     "kind": "val",
+     "name": "abelJacobi",
+     "spec": "val abelJacobi : riemann_surf * rs_point * rs_point -> ComplexBall.t vector",
+     "doc": "`abelJacobi (rs, p0, p1)` computes the certified Abel-Jacobi integral from `p0` to `p1` in `C^g / Lambda`.\n\n**Raises** `MathError.Error` with `Domain` or `Precision` if points belong to another surface or path cannot be certified.\n\n**Equivalents** Magma V2.30 H127 `AbelJacobi`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-abeljacobi"
+    },
+    {
+     "kind": "val",
+     "name": "abelJacobiDivisor",
+     "spec": "val abelJacobiDivisor : riemann_surf * rs_divisor -> ComplexBall.t vector",
+     "doc": "`abelJacobiDivisor (rs, d)` computes the certified Abel-Jacobi image of degree-0 divisor `d`.\n\n**Raises** `MathError.Error` with `Domain` if `d` does not have degree 0.\n\n**Equivalents** Magma V2.30 H127 `AbelJacobi`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-abeljacobidivisor"
+    },
+    {
+     "kind": "val",
+     "name": "reduceModuloPeriodLattice",
+     "spec": "val reduceModuloPeriodLattice : riemann_surf * ComplexBall.t vector -> ComplexBall.t vector",
+     "doc": "`reduceModuloPeriodLattice (rs, z)` reduces vector `z in C^g` into a fundamental domain of the big period lattice.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-reducemoduloperiodlattice"
+    },
+    {
+     "kind": "val",
+     "name": "endomorphismRing",
+     "spec": "val endomorphismRing : budget -> riemann_surf -> endomorphism_ring",
+     "doc": "`endomorphismRing bdg rs` computes the numerical endomorphism ring `End(J(rs))` via `Lattice.linDep`.\n\n**Equivalents** Magma V2.30 H127 `EndomorphismRepresentation`, `GeometricEndomorphismRepresentation`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-endomorphismring"
+    },
+    {
+     "kind": "val",
+     "name": "rosatiInvolution",
+     "spec": "val rosatiInvolution : endomorphism_ring * IntMat.t -> IntMat.t",
+     "doc": "`rosatiInvolution (endo, m)` computes the Rosati involution `M' = J^-1 * M^T * J` of homology endomorphism `m`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `m` is not `2g x 2g`.\n\n**Equivalents** Magma V2.30 H127 `RosatiInvolution`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-rosatiinvolution"
+    },
+    {
+     "kind": "val",
+     "name": "isIsogenous",
+     "spec": "val isIsogenous : budget -> riemann_surf * riemann_surf -> IntMat.t option",
+     "doc": "`isIsogenous bdg (rs1, rs2)` searches for a nonzero integer homology isogeny `M : H_1(rs1) -> H_1(rs2)` via `Lattice.linDep`.\n\n**Equivalents** Magma V2.30 H127 `IsIsogenous`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-isisogenous"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic : budget -> riemann_surf * riemann_surf -> IntMat.t option",
+     "doc": "`isIsomorphic bdg (rs1, rs2)` searches for a symplectic `Sp(2g, Z)` isomorphism between the Jacobians of `rs1` and `rs2`.\n\n**Equivalents** Magma V2.30 H127 `IsIsomorphic`.\n\n",
+     "page": "sig/RIEMANN_SURF.md#val-isisomorphic"
+    }
+   ]
+  },
+  "SCHEME": {
+   "doc": "Algebraic schemes over arbitrary exact fields: affine, projective,\nweighted projective, and product-projective ambients and subschemes.\n\nSupports saturated defining ideals, dimension, degree, arithmetic genus,\nprimary and irreducible decomposition, Jacobian smoothness, scheme-theoretic\nset operations, blowups, finite-field rational points, height-bounded\nrational point search, and geometric points over `AlgClosure`.\n\n**Equivalents** Magma V2.30 H122 `AffineSpace`, `ProjectiveSpace`, `Scheme`,\n`Dimension`, `Degree`, `ArithmeticGenus`, `IsReduced`, `IsIrreducible`,\n`IrreducibleComponents`, `SingularSubscheme`, `IsNonsingular`, `meet`,\n`join`, `Difference`, `Blowup`, `RationalPoints`, `PointSearch`,\n`PointsOverSplittingField`.\n\n",
+   "page": "sig/SCHEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/SCHEME.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'a ideal",
+     "doc": "Polynomial ideal handle matching `POLY_IDEAL.ideal` (refined via `where type`).\n\n",
+     "page": "sig/SCHEME.md#type-ideal"
+    },
+    {
+     "kind": "datatype",
+     "name": "ambient_kind",
+     "spec": "datatype ambient_kind =\n    Affine of int\n  | Projective of int\n  | WeightedProjective of int vector\n  | ProductProjective of int vector",
+     "doc": "Kind of ambient space carrying coordinate ring structure and gradings.\n\n",
+     "page": "sig/SCHEME.md#type-ambient_kind"
+    },
+    {
+     "kind": "type",
+     "name": "ambient",
+     "spec": "type 'a ambient",
+     "doc": "Immutable ambient space handle over an exact `RingCtx.field_ctx`.\n\n",
+     "page": "sig/SCHEME.md#type-ambient"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Immutable algebraic scheme or closed subscheme inside an `'a ambient`.\n\n",
+     "page": "sig/SCHEME.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type 'a point = 'a vector",
+     "doc": "Coordinate vector representing a `K`\\-rational point in an ambient space.\n\n",
+     "page": "sig/SCHEME.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "alg_point",
+     "spec": "type 'a alg_point = 'a AlgClosure.elt vector",
+     "doc": "Geometric point with coordinates in an `AlgClosure.closure`.\n\n",
+     "page": "sig/SCHEME.md#type-alg_point"
+    },
+    {
+     "kind": "type",
+     "name": "affine_patch_info",
+     "spec": "type 'a affine_patch_info = {\n  patchIndex : int,\n  affineAmbient : 'a ambient,\n  patchScheme : 'a scheme\n}",
+     "doc": "Affine chart patch extracted from a projective or product-projective scheme.\n\n",
+     "page": "sig/SCHEME.md#type-affine_patch_info"
+    },
+    {
+     "kind": "type",
+     "name": "blowup_result",
+     "spec": "type 'a blowup_result = {\n  blownUp : 'a scheme,\n  exceptionalDivisor : 'a scheme,\n  center : 'a scheme,\n  ambient : 'a ambient\n}",
+     "doc": "Output of blowing up a scheme along a closed center subscheme.\n\n",
+     "page": "sig/SCHEME.md#type-blowup_result"
+    },
+    {
+     "kind": "val",
+     "name": "affineSpace",
+     "spec": "val affineSpace : 'a RingCtx.field_ctx * string vector -> 'a ambient",
+     "doc": "`affineSpace (fctx, vars)` constructs affine space `A^n` over `fctx` with coordinate names `vars`.\n\n**Raises** `MathError.Error` with `Domain` if `vars` has duplicate or invalid names.\n\n**Equivalents** Magma V2.30 H122 `AffineSpace`.\n\n",
+     "page": "sig/SCHEME.md#val-affinespace"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveSpace",
+     "spec": "val projectiveSpace : 'a RingCtx.field_ctx * string vector -> 'a ambient",
+     "doc": "`projectiveSpace (fctx, vars)` constructs ordinary projective space `P^{n-1}` with `n >= 1` homogeneous coordinates `vars`.\n\n**Raises** `MathError.Error` with `Domain` if `Vector.length vars < 1`.\n\n**Equivalents** Magma V2.30 H122 `ProjectiveSpace`.\n\n",
+     "page": "sig/SCHEME.md#val-projectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "weightedProjectiveSpace",
+     "spec": "val weightedProjectiveSpace : 'a RingCtx.field_ctx * string vector * int vector -> 'a ambient",
+     "doc": "`weightedProjectiveSpace (fctx, vars, weights)` constructs `P(w_0, ..., w_n)` with strictly positive integer weights.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if weights are non-positive or length disagrees with `vars`.\n\n**Equivalents** Magma V2.30 H122 `ProjectiveSpace(K, weights)`.\n\n",
+     "page": "sig/SCHEME.md#val-weightedprojectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "productProjectiveSpace",
+     "spec": "val productProjectiveSpace : 'a RingCtx.field_ctx * string vector * int vector -> 'a ambient",
+     "doc": "`productProjectiveSpace (fctx, vars, dims)` constructs `P^{d_1} x ... x P^{d_r}` with `sum (d_i + 1) = length vars`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if any `d_i < 0` or coordinate count disagrees.\n\n**Equivalents** Magma V2.30 H122 `ProductProjectiveSpace`.\n\n",
+     "page": "sig/SCHEME.md#val-productprojectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "ambientKind",
+     "spec": "val ambientKind : 'a ambient -> ambient_kind",
+     "doc": "`ambientKind amb` returns the structural `ambient_kind` of `amb`.\n\n",
+     "page": "sig/SCHEME.md#val-ambientkind"
+    },
+    {
+     "kind": "val",
+     "name": "ambientDim",
+     "spec": "val ambientDim : 'a ambient -> int",
+     "doc": "`ambientDim amb` returns the geometric dimension of ambient space `amb`.\n\n**Equivalents** Magma V2.30 H122 `Dimension`.\n\n",
+     "page": "sig/SCHEME.md#val-ambientdim"
+    },
+    {
+     "kind": "val",
+     "name": "ambientField",
+     "spec": "val ambientField : 'a ambient -> 'a RingCtx.field_ctx",
+     "doc": "`ambientField amb` returns the base `RingCtx.field_ctx` of `amb`.\n\n",
+     "page": "sig/SCHEME.md#val-ambientfield"
+    },
+    {
+     "kind": "val",
+     "name": "ambientRingSpec",
+     "spec": "val ambientRingSpec : 'a ambient -> MPoly.ring_spec",
+     "doc": "`ambientRingSpec amb` returns the coordinate polynomial `MPoly.ring_spec` of `amb`.\n\n",
+     "page": "sig/SCHEME.md#val-ambientringspec"
+    },
+    {
+     "kind": "val",
+     "name": "ambientGradings",
+     "spec": "val ambientGradings : 'a ambient -> int vector list",
+     "doc": "`ambientGradings amb` returns the integer multi-grading weight vectors of `amb` (`[]` for affine spaces).\n\n**Equivalents** Magma V2.30 H122 `Gradings`.\n\n",
+     "page": "sig/SCHEME.md#val-ambientgradings"
+    },
+    {
+     "kind": "val",
+     "name": "ambientAsScheme",
+     "spec": "val ambientAsScheme : 'a ambient -> 'a scheme",
+     "doc": "`ambientAsScheme amb` views the entire ambient space `amb` as a scheme defined by the zero ideal.\n\n",
+     "page": "sig/SCHEME.md#val-ambientasscheme"
+    },
+    {
+     "kind": "val",
+     "name": "isAffineAmbient",
+     "spec": "val isAffineAmbient : 'a ambient -> bool",
+     "doc": "`isAffineAmbient amb` returns `true` iff `amb` is an affine space `A^n`.\n\n",
+     "page": "sig/SCHEME.md#val-isaffineambient"
+    },
+    {
+     "kind": "val",
+     "name": "isProjectiveAmbient",
+     "spec": "val isProjectiveAmbient : 'a ambient -> bool",
+     "doc": "`isProjectiveAmbient amb` returns `true` iff `amb` is projective, weighted projective, or product-projective.\n\n",
+     "page": "sig/SCHEME.md#val-isprojectiveambient"
+    },
+    {
+     "kind": "val",
+     "name": "isWeightedProjective",
+     "spec": "val isWeightedProjective : 'a ambient -> bool",
+     "doc": "`isWeightedProjective amb` returns `true` iff `amb` is a weighted projective space.\n\n",
+     "page": "sig/SCHEME.md#val-isweightedprojective"
+    },
+    {
+     "kind": "val",
+     "name": "isProductProjective",
+     "spec": "val isProductProjective : 'a ambient -> bool",
+     "doc": "`isProductProjective amb` returns `true` iff `amb` is a product-projective space.\n\n",
+     "page": "sig/SCHEME.md#val-isproductprojective"
+    },
+    {
+     "kind": "val",
+     "name": "fromPolys",
+     "spec": "val fromPolys : 'a ambient * 'a MPoly.mpoly list -> 'a scheme",
+     "doc": "`fromPolys (amb, polys)` constructs the closed subscheme of `amb` cut out by `polys`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if any polynomial fails homogeneity or coordinate spec checks.\n\n**Equivalents** Magma V2.30 H122 `Scheme`.\n\n",
+     "page": "sig/SCHEME.md#val-frompolys"
+    },
+    {
+     "kind": "val",
+     "name": "fromIdeal",
+     "spec": "val fromIdeal : 'a ambient * 'a ideal -> 'a scheme",
+     "doc": "`fromIdeal (amb, idl)` constructs the closed subscheme of `amb` defined by ideal `idl`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if `idl` is incompatible with `amb`.\n\n**Equivalents** Magma V2.30 H122 `Scheme`.\n\n",
+     "page": "sig/SCHEME.md#val-fromideal"
+    },
+    {
+     "kind": "val",
+     "name": "emptyScheme",
+     "spec": "val emptyScheme : 'a ambient -> 'a scheme",
+     "doc": "`emptyScheme amb` returns the empty closed subscheme of `amb`.\n\n**Equivalents** Magma V2.30 H122 `EmptySubscheme`.\n\n",
+     "page": "sig/SCHEME.md#val-emptyscheme"
+    },
+    {
+     "kind": "val",
+     "name": "hypersurface",
+     "spec": "val hypersurface : 'a ambient * 'a MPoly.mpoly -> 'a scheme",
+     "doc": "`hypersurface (amb, f)` constructs the hypersurface `{f = 0}` inside `amb`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if `f` is zero or fails ambient grading checks.\n\n**Equivalents** Magma V2.30 H122 `Scheme(amb, f)`.\n\n",
+     "page": "sig/SCHEME.md#val-hypersurface"
+    },
+    {
+     "kind": "val",
+     "name": "cluster",
+     "spec": "val cluster : 'a ambient * 'a point list -> 'a scheme",
+     "doc": "`cluster (amb, pts)` constructs the reduced 0-dimensional cluster subscheme supported on `pts`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` on invalid point coordinates.\n\n**Equivalents** Magma V2.30 H122 `Cluster`.\n\n",
+     "page": "sig/SCHEME.md#val-cluster"
+    },
+    {
+     "kind": "val",
+     "name": "ambientOf",
+     "spec": "val ambientOf : 'a scheme -> 'a ambient",
+     "doc": "`ambientOf x` returns the ambient space containing scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `AmbientSpace`.\n\n",
+     "page": "sig/SCHEME.md#val-ambientof"
+    },
+    {
+     "kind": "val",
+     "name": "definingPolys",
+     "spec": "val definingPolys : 'a scheme -> 'a MPoly.mpoly list",
+     "doc": "`definingPolys x` returns the defining polynomials of scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `DefiningEquations`.\n\n",
+     "page": "sig/SCHEME.md#val-definingpolys"
+    },
+    {
+     "kind": "val",
+     "name": "definingIdeal",
+     "spec": "val definingIdeal : 'a scheme -> 'a ideal",
+     "doc": "`definingIdeal x` returns the defining polynomial ideal of scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `DefiningIdeal`.\n\n",
+     "page": "sig/SCHEME.md#val-definingideal"
+    },
+    {
+     "kind": "val",
+     "name": "saturatedIdeal",
+     "spec": "val saturatedIdeal : budget -> 'a scheme -> ('a ideal, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`saturatedIdeal bdg x` returns the defining ideal of `x` saturated with respect to the irrelevant ideal of `ambientOf x`.\n\n**Equivalents** Magma V2.30 H122 `SaturatedIdeal`.\n\n",
+     "page": "sig/SCHEME.md#val-saturatedideal"
+    },
+    {
+     "kind": "val",
+     "name": "isAffine",
+     "spec": "val isAffine : 'a scheme -> bool",
+     "doc": "`isAffine x` returns `true` iff `ambientOf x` is affine.\n\n",
+     "page": "sig/SCHEME.md#val-isaffine"
+    },
+    {
+     "kind": "val",
+     "name": "isProjective",
+     "spec": "val isProjective : 'a scheme -> bool",
+     "doc": "`isProjective x` returns `true` iff `ambientOf x` is projective, weighted projective, or product-projective.\n\n",
+     "page": "sig/SCHEME.md#val-isprojective"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : budget -> 'a scheme -> bool",
+     "doc": "`isEmpty bdg x` tests whether `x` is the empty scheme.\n\n**Equivalents** Magma V2.30 H122 `IsEmpty`.\n\n",
+     "page": "sig/SCHEME.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "isSubscheme",
+     "spec": "val isSubscheme : budget -> 'a scheme * 'a scheme -> bool",
+     "doc": "`isSubscheme bdg (x, y)` tests whether `x` is a closed subscheme of `y` in the same ambient space.\n\n**Raises** `MathError.Error` with `RingMismatch` if ambient spaces differ.\n\n**Equivalents** Magma V2.30 H122 `subset`.\n\n",
+     "page": "sig/SCHEME.md#val-issubscheme"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : budget -> 'a scheme * 'a scheme -> bool",
+     "doc": "`equal bdg (x, y)` tests scheme-theoretic equality `x = y` in the same ambient space.\n\n**Equivalents** Magma V2.30 H122 `eq`.\n\n",
+     "page": "sig/SCHEME.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isHypersurface",
+     "spec": "val isHypersurface : budget -> 'a scheme -> bool",
+     "doc": "`isHypersurface bdg x` tests whether `x` has pure codimension 1 defined by a single equation.\n\n**Equivalents** Magma V2.30 H122 `IsHypersurface`.\n\n",
+     "page": "sig/SCHEME.md#val-ishypersurface"
+    },
+    {
+     "kind": "val",
+     "name": "isCurve",
+     "spec": "val isCurve : budget -> 'a scheme -> bool",
+     "doc": "`isCurve bdg x` tests whether `x` has dimension 1.\n\n**Equivalents** Magma V2.30 H122 `IsCurve`.\n\n",
+     "page": "sig/SCHEME.md#val-iscurve"
+    },
+    {
+     "kind": "val",
+     "name": "isSurface",
+     "spec": "val isSurface : budget -> 'a scheme -> bool",
+     "doc": "`isSurface bdg x` tests whether `x` has dimension 2.\n\n",
+     "page": "sig/SCHEME.md#val-issurface"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : budget -> 'a scheme -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`dimension bdg x` computes the exact dimension of `x` (`~1` for the empty scheme).\n\n**Equivalents** Magma V2.30 H122 `Dimension`.\n\n",
+     "page": "sig/SCHEME.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "codimension",
+     "spec": "val codimension : budget -> 'a scheme -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`codimension bdg x` computes `ambientDim (ambientOf x) - dimension x`.\n\n**Equivalents** Magma V2.30 H122 `Codimension`.\n\n",
+     "page": "sig/SCHEME.md#val-codimension"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : budget -> 'a scheme -> (IntInf.int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`degree bdg x` computes the projective or affine degree of `x` from its Hilbert polynomial.\n\n**Equivalents** Magma V2.30 H122 `Degree`.\n\n",
+     "page": "sig/SCHEME.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "arithmeticGenus",
+     "spec": "val arithmeticGenus : budget -> 'a scheme -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`arithmeticGenus bdg x` computes `(-1)^(dim x) * (P_x(0) - 1)` from the Hilbert polynomial of projective scheme `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not projective.\n\n**Equivalents** Magma V2.30 H122 `ArithmeticGenus`.\n\n",
+     "page": "sig/SCHEME.md#val-arithmeticgenus"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertPolynomial",
+     "spec": "val hilbertPolynomial : budget -> 'a scheme -> (RatPoly.t, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`hilbertPolynomial bdg x` computes the Hilbert polynomial of projective scheme `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is affine.\n\n**Equivalents** Magma V2.30 H122 `HilbertPolynomial`.\n\n",
+     "page": "sig/SCHEME.md#val-hilbertpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSeries",
+     "spec": "val hilbertSeries :\n    budget -> 'a scheme\n    -> ({numerator : IntPoly.t, denominatorExp : int}, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`hilbertSeries bdg x` computes the graded Hilbert series `(numerator, denominatorExp)` of projective scheme `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is affine.\n\n**Equivalents** Magma V2.30 H122 `HilbertSeries`.\n\n",
+     "page": "sig/SCHEME.md#val-hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "isReduced",
+     "spec": "val isReduced :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme -> bool",
+     "doc": "`isReduced bdg factorUni x` tests whether the saturated defining ideal of `x` is radical.\n\n**Equivalents** Magma V2.30 H122 `IsReduced`.\n\n",
+     "page": "sig/SCHEME.md#val-isreduced"
+    },
+    {
+     "kind": "val",
+     "name": "reducedSubscheme",
+     "spec": "val reducedSubscheme :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme\n    -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`reducedSubscheme bdg factorUni x` computes the reduced subscheme `x_red` defined by `sqrt(I_x)`.\n\n**Equivalents** Magma V2.30 H122 `ReducedSubscheme`.\n\n",
+     "page": "sig/SCHEME.md#val-reducedsubscheme"
+    },
+    {
+     "kind": "val",
+     "name": "isIrreducible",
+     "spec": "val isIrreducible :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme -> bool",
+     "doc": "`isIrreducible bdg factorUni x` tests whether `x` has a single irreducible component.\n\n**Equivalents** Magma V2.30 H122 `IsIrreducible`.\n\n",
+     "page": "sig/SCHEME.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "isIntegral",
+     "spec": "val isIntegral :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme -> bool",
+     "doc": "`isIntegral bdg factorUni x` tests whether `x` is both reduced and irreducible.\n\n**Equivalents** Magma V2.30 H122 `IsIntegral`.\n\n",
+     "page": "sig/SCHEME.md#val-isintegral"
+    },
+    {
+     "kind": "val",
+     "name": "irreducibleComponents",
+     "spec": "val irreducibleComponents :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme\n    -> ('a scheme list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`irreducibleComponents bdg factorUni x` returns the reduced irreducible components of `x`.\n\n**Equivalents** Magma V2.30 H122 `IrreducibleComponents`.\n\n",
+     "page": "sig/SCHEME.md#val-irreduciblecomponents"
+    },
+    {
+     "kind": "val",
+     "name": "primaryComponents",
+     "spec": "val primaryComponents :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme\n    -> ('a scheme list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`primaryComponents bdg factorUni x` returns the primary (possibly non-reduced) components of `x`.\n\n**Equivalents** Magma V2.30 H122 `PrimaryComponents`.\n\n",
+     "page": "sig/SCHEME.md#val-primarycomponents"
+    },
+    {
+     "kind": "val",
+     "name": "jacobianMatrix",
+     "spec": "val jacobianMatrix : 'a scheme -> 'a MPoly.mpoly MatCtx.mat",
+     "doc": "`jacobianMatrix x` computes the formal Jacobian matrix `(df_i / dx_j)` of `definingPolys x`.\n\n**Equivalents** Magma V2.30 H122 `JacobianMatrix`.\n\n",
+     "page": "sig/SCHEME.md#val-jacobianmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "singularSubscheme",
+     "spec": "val singularSubscheme : budget -> 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`singularSubscheme bdg x` computes the singular locus of `x` via Jacobian minors.\n\n**Equivalents** Magma V2.30 H122 `SingularSubscheme`.\n\n",
+     "page": "sig/SCHEME.md#val-singularsubscheme"
+    },
+    {
+     "kind": "val",
+     "name": "isNonsingular",
+     "spec": "val isNonsingular : budget -> 'a scheme -> bool",
+     "doc": "`isNonsingular bdg x` tests whether `x` is smooth everywhere via the Jacobian criterion.\n\n**Equivalents** Magma V2.30 H122 `IsNonsingular`.\n\n",
+     "page": "sig/SCHEME.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "isSingularAt",
+     "spec": "val isSingularAt : budget -> 'a scheme * 'a point -> bool",
+     "doc": "`isSingularAt bdg (x, pt)` tests whether rational point `pt` is a singular point of `x`.\n\n**Raises** `MathError.Error` with `Domain` if `pt` does not lie on `x`.\n\n**Equivalents** Magma V2.30 H122 `IsSingular`.\n\n",
+     "page": "sig/SCHEME.md#val-issingularat"
+    },
+    {
+     "kind": "val",
+     "name": "tangentSpace",
+     "spec": "val tangentSpace : budget -> 'a scheme * 'a point -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`tangentSpace bdg (x, pt)` computes the Zariski tangent space of `x` at rational point `pt`.\n\n**Raises** `MathError.Error` with `Domain` if `pt` does not lie on `x`.\n\n**Equivalents** Magma V2.30 H122 `TangentSpace`.\n\n",
+     "page": "sig/SCHEME.md#val-tangentspace"
+    },
+    {
+     "kind": "val",
+     "name": "affinePatch",
+     "spec": "val affinePatch : 'a scheme * int -> 'a affine_patch_info",
+     "doc": "`affinePatch (x, idx)` dehomogenizes projective scheme `x` on the `idx`\\-th standard affine coordinate patch.\n\n**Raises** `MathError.Error` with `Domain` if `x` is affine or `idx` is out of range.\n\n**Equivalents** Magma V2.30 H122 `AffinePatch`.\n\n",
+     "page": "sig/SCHEME.md#val-affinepatch"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveClosure",
+     "spec": "val projectiveClosure : budget -> 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`projectiveClosure bdg x` computes the projective closure of affine scheme `x` inside `P^n`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is already projective.\n\n**Equivalents** Magma V2.30 H122 `ProjectiveClosure`.\n\n",
+     "page": "sig/SCHEME.md#val-projectiveclosure"
+    },
+    {
+     "kind": "val",
+     "name": "intersection",
+     "spec": "val intersection : budget -> 'a scheme * 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`intersection bdg (x, y)` computes the scheme-theoretic intersection `x cap y` via ideal sum.\n\n**Raises** `MathError.Error` with `RingMismatch` if ambient spaces differ.\n\n**Equivalents** Magma V2.30 H122 `meet`, `Intersection`.\n\n",
+     "page": "sig/SCHEME.md#val-intersection"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : budget -> 'a scheme * 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`union bdg (x, y)` computes the scheme-theoretic union `x cup y` via ideal intersection.\n\n**Raises** `MathError.Error` with `RingMismatch` if ambient spaces differ.\n\n**Equivalents** Magma V2.30 H122 `join`, `Union`.\n\n",
+     "page": "sig/SCHEME.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "difference",
+     "spec": "val difference : budget -> 'a scheme * 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`difference bdg (x, y)` computes the Zariski closure of `x \\ y` via ideal saturation `(I_x : I_y^oo)`.\n\n**Raises** `MathError.Error` with `RingMismatch` if ambient spaces differ.\n\n**Equivalents** Magma V2.30 H122 `Difference`.\n\n",
+     "page": "sig/SCHEME.md#val-difference"
+    },
+    {
+     "kind": "val",
+     "name": "blowup",
+     "spec": "val blowup : budget -> 'a scheme * 'a scheme -> ('a blowup_result, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`blowup bdg (x, center)` blows up scheme `x` along closed subscheme `center` via Rees-algebra elimination.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain` if `center` is incompatible with `x`.\n\n**Equivalents** Magma V2.30 H122 `Blowup`.\n\n",
+     "page": "sig/SCHEME.md#val-blowup"
+    },
+    {
+     "kind": "val",
+     "name": "isPointOn",
+     "spec": "val isPointOn : 'a scheme * 'a point -> bool",
+     "doc": "`isPointOn (x, pt)` tests whether coordinate vector `pt` satisfies all defining equations of `x`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `pt` has wrong length.\n\n",
+     "page": "sig/SCHEME.md#val-ispointon"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPoints",
+     "spec": "val rationalPoints :\n    budget -> 'a RingCtx.finite_field_ctx -> 'a scheme\n    -> ('a point list, 'a point list) MathError.decision",
+     "doc": "`rationalPoints bdg ffCtx x` enumerates `F_q`\\-rational points of `x` up to `#maxPoints bdg`.\n\n**Equivalents** Magma V2.30 H122 `RationalPoints`.\n\n",
+     "page": "sig/SCHEME.md#val-rationalpoints"
+    },
+    {
+     "kind": "val",
+     "name": "pointSearch",
+     "spec": "val pointSearch :\n    budget -> {heightBound : IntInf.int} -> Rational.t scheme\n    -> (Rational.t point list, Rational.t point list) MathError.decision",
+     "doc": "`pointSearch bdg {heightBound} x` searches for `Q`\\-rational points on `x` of naive height `<= heightBound`.\n\n**Raises** `MathError.Error` with `Domain` if `heightBound < 1`.\n\n**Equivalents** Magma V2.30 H122 `PointSearch`.\n\n",
+     "page": "sig/SCHEME.md#val-pointsearch"
+    },
+    {
+     "kind": "val",
+     "name": "pointsOverAlgebraicClosure",
+     "spec": "val pointsOverAlgebraicClosure :\n    budget -> 'a AlgClosure.closure * 'a scheme\n    -> ('a AlgClosure.closure * 'a alg_point list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`pointsOverAlgebraicClosure bdg (ac, x)` finds all geometric points of 0-dimensional `x` over `AlgClosure`.\n\n**Equivalents** Magma V2.30 H122 `PointsOverSplittingField`, `RationalPoints` over `FldAC`.\n\n",
+     "page": "sig/SCHEME.md#val-pointsoveralgebraicclosure"
+    },
+    {
+     "kind": "val",
+     "name": "rationalPointsZeroDim",
+     "spec": "val rationalPointsZeroDim :\n    budget -> ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) -> 'a scheme\n    -> ('a point list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`rationalPointsZeroDim bdg factorUni x` computes all `K`\\-rational points of 0-dimensional scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `RationalPoints` (zero-dimensional).\n\n",
+     "page": "sig/SCHEME.md#val-rationalpointszerodim"
+    }
+   ]
+  },
+  "SCHEME_BUDGET": {
+   "doc": "Explicit resource ceilings for algebraic geometry engines across schemes,\nsheaves, curves, surfaces, Riemann surfaces, and toric varieties.\n\nPairs `MathBudget.t` with bounds on ambient dimension, polynomial degree,\nGroebner basis size, blowup depth, sheaf twist range, point searches,\ncertified ball precision, quadrature nodes, and toric fan cones so\nexponential workloads halt cleanly inside 16 MiB fixed-heap VMs.\n\n**Equivalents** Magma V2.30 `SetVerbose`, `SetMemoryLimit`.\n\n",
+   "page": "sig/SCHEME_BUDGET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Explicit resource ceilings enforced across all `lib/math/scheme` engines.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "comm_alg_budget",
+     "spec": "type comm_alg_budget = {\n  math : MathBudget.t,\n  maxSPolys : int,\n  maxMatrixRows : int,\n  maxMatrixCols : int,\n  maxNnz : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Commutative-algebra budget record matching `COMM_ALG_BUDGET.t`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#type-comm_alg_budget"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation budget for interactive algebraic geometry.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiB",
+     "spec": "val strict16MiB : t",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM (`math/@bomb-bound`).\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-strict16mib"
+    },
+    {
+     "kind": "val",
+     "name": "fromMathBudget",
+     "spec": "val fromMathBudget : MathBudget.t -> t",
+     "doc": "`fromMathBudget mb` derives a scheme budget bounded by `mb`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-frommathbudget"
+    },
+    {
+     "kind": "val",
+     "name": "toCommAlgBudget",
+     "spec": "val toCommAlgBudget : t -> comm_alg_budget",
+     "doc": "`toCommAlgBudget b` projects `b` to a `COMM_ALG_BUDGET.t` record.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-tocommalgbudget"
+    },
+    {
+     "kind": "val",
+     "name": "toPolytopeBudget",
+     "spec": "val toPolytopeBudget : t -> PolytopeBudget.t",
+     "doc": "`toPolytopeBudget b` projects `b` to a `PolytopeBudget.t`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-topolytopebudget"
+    },
+    {
+     "kind": "val",
+     "name": "toFunFieldBudget",
+     "spec": "val toFunFieldBudget : t -> FunFieldBudget.t",
+     "doc": "`toFunFieldBudget b` projects `b` to a `FunFieldBudget.t`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-tofunfieldbudget"
+    },
+    {
+     "kind": "val",
+     "name": "toGroebnerBudget",
+     "spec": "val toGroebnerBudget : t -> GroebnerCtx.budget",
+     "doc": "`toGroebnerBudget b` projects `b` to a `GroebnerCtx.budget`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-togroebnerbudget"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t * string -> unit",
+     "doc": "`validate (b, oper)` checks that every ceiling field of `b` is non-negative.\n\n**Raises** `MathError.Error` with `Domain` if any field is negative.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "checkAmbientDim",
+     "spec": "val checkAmbientDim : t * string * int -> unit",
+     "doc": "`checkAmbientDim (b, oper, d)` checks that ambient dimension `d` lies in `0 .. #maxAmbientDim b`.\n\n**Raises** `MathError.Error` with `Domain` if `d < 0` or `Budget` if `d > #maxAmbientDim b`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checkambientdim"
+    },
+    {
+     "kind": "val",
+     "name": "checkDegree",
+     "spec": "val checkDegree : t * string * int -> unit",
+     "doc": "`checkDegree (b, oper, deg)` checks that degree `deg` lies in `0 .. #maxDegree b`.\n\n**Raises** `MathError.Error` with `Domain` if `deg < 0` or `Budget` if `deg > #maxDegree b`.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checkdegree"
+    },
+    {
+     "kind": "val",
+     "name": "checkBlowupSteps",
+     "spec": "val checkBlowupSteps : t * string * int -> unit",
+     "doc": "`checkBlowupSteps (b, oper, steps)` checks that blowup step count `steps` is within `#maxBlowupSteps b`.\n\n**Raises** `MathError.Error` with `Domain` if `steps < 0` or `Budget` if exceeded.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checkblowupsteps"
+    },
+    {
+     "kind": "val",
+     "name": "checkTwistRange",
+     "spec": "val checkTwistRange : t * string * int -> unit",
+     "doc": "`checkTwistRange (b, oper, span)` checks that cohomology twist span `span` is within `#maxTwistRange b`.\n\n**Raises** `MathError.Error` with `Domain` if `span < 0` or `Budget` if exceeded.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checktwistrange"
+    },
+    {
+     "kind": "val",
+     "name": "checkPoints",
+     "spec": "val checkPoints : t * string * int -> unit",
+     "doc": "`checkPoints (b, oper, count)` checks that enumerated point count `count` is within `#maxPoints b`.\n\n**Raises** `MathError.Error` with `Domain` if `count < 0` or `Budget` if exceeded.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checkpoints"
+    },
+    {
+     "kind": "val",
+     "name": "checkPrecisionBits",
+     "spec": "val checkPrecisionBits : t * string * int -> unit",
+     "doc": "`checkPrecisionBits (b, oper, bits)` checks that working precision `bits` lies in `1 .. #maxPrecisionBits b`.\n\n**Raises** `MathError.Error` with `Domain` if `bits < 1` or `Budget` if exceeded.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checkprecisionbits"
+    },
+    {
+     "kind": "val",
+     "name": "checkFanCones",
+     "spec": "val checkFanCones : t * string * int -> unit",
+     "doc": "`checkFanCones (b, oper, count)` checks that toric fan cone count `count` is within `#maxFanCones b`.\n\n**Raises** `MathError.Error` with `Domain` if `count < 0` or `Budget` if exceeded.\n\n",
+     "page": "sig/SCHEME_BUDGET.md#val-checkfancones"
+    }
+   ]
+  },
+  "SCHEME_MAP": {
+   "doc": "Polynomial morphisms and rational maps between algebraic schemes:\nevaluation, composition, base loci, graphs, images, pullbacks, and inverses.\n\nSupports multi-chart alternative defining equations for rational maps on\nprojective, weighted projective, and product-projective schemes.\n\n**Equivalents** Magma V2.30 H122 `map`, `Extend`, `Evaluate`, `Image`,\n`Pullback`, `Inverse`, `IsInvertible`, `Graph`, `BaseScheme`,\n`Restriction`.\n\n",
+   "page": "sig/SCHEME_MAP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/SCHEME_MAP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Algebraic scheme handle matching `SCHEME.scheme` (refined via `where type`).\n\n",
+     "page": "sig/SCHEME_MAP.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type 'a point = 'a vector",
+     "doc": "Coordinate vector representing a `K`\\-rational point.\n\n",
+     "page": "sig/SCHEME_MAP.md#type-point"
+    },
+    {
+     "kind": "datatype",
+     "name": "map_kind",
+     "spec": "datatype map_kind =\n    Morphism\n  | RationalMap\n  | Isomorphism\n  | Automorphism",
+     "doc": "Classification of a map between schemes.\n\n",
+     "page": "sig/SCHEME_MAP.md#type-map_kind"
+    },
+    {
+     "kind": "type",
+     "name": "scheme_map",
+     "spec": "type 'a scheme_map",
+     "doc": "Immutable polynomial or rational map `phi : domain -> codomain`.\n\n",
+     "page": "sig/SCHEME_MAP.md#type-scheme_map"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : 'a scheme * 'a scheme * 'a MPoly.mpoly vector -> 'a scheme_map",
+     "doc": "`create (src, dst, eqs)` builds a scheme map `src -> dst` defined by coordinate polynomials `eqs`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `RingMismatch`, or `Domain` on incompatible defining polynomials.\n\n**Equivalents** Magma V2.30 H122 `map<X -> Y | eqs>`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "createWithInverse",
+     "spec": "val createWithInverse :\n    'a scheme * 'a scheme * 'a MPoly.mpoly vector * 'a MPoly.mpoly vector -> 'a scheme_map",
+     "doc": "`createWithInverse (src, dst, fwd, bwd)` builds a scheme map paired with explicit inverse defining equations `bwd`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `RingMismatch`, or `Domain` on invalid equations.\n\n**Equivalents** Magma V2.30 H122 `iso<X -> Y | fwd, bwd>`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-createwithinverse"
+    },
+    {
+     "kind": "val",
+     "name": "createWithCharts",
+     "spec": "val createWithCharts : 'a scheme * 'a scheme * 'a MPoly.mpoly vector list -> 'a scheme_map",
+     "doc": "`createWithCharts (src, dst, charts)` builds a rational map with multiple equivalent defining equation charts.\n\n**Raises** `MathError.Error` with `Domain` if `charts` is empty or any chart has invalid shape.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-createwithcharts"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : 'a scheme -> 'a scheme_map",
+     "doc": "`identity x` returns the identity isomorphism `id_x : x -> x`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "inclusion",
+     "spec": "val inclusion : 'a scheme * 'a scheme -> 'a scheme_map",
+     "doc": "`inclusion (sub, sup)` builds the closed-immersion morphism from subscheme `sub` into `sup`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `sub` and `sup` live in different ambient spaces.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-inclusion"
+    },
+    {
+     "kind": "val",
+     "name": "projection",
+     "spec": "val projection : 'a scheme * 'a scheme * int vector -> 'a scheme_map",
+     "doc": "`projection (src, dst, coords)` builds the coordinate projection keeping 0-based coordinate indices `coords`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on out-of-range coordinates.\n\n**Equivalents** Magma V2.30 H122 `Projection`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-projection"
+    },
+    {
+     "kind": "val",
+     "name": "domain",
+     "spec": "val domain : 'a scheme_map -> 'a scheme",
+     "doc": "`domain phi` returns the domain scheme of `phi`.\n\n**Equivalents** Magma V2.30 H122 `Domain`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-domain"
+    },
+    {
+     "kind": "val",
+     "name": "codomain",
+     "spec": "val codomain : 'a scheme_map -> 'a scheme",
+     "doc": "`codomain phi` returns the codomain scheme of `phi`.\n\n**Equivalents** Magma V2.30 H122 `Codomain`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-codomain"
+    },
+    {
+     "kind": "val",
+     "name": "definingEquations",
+     "spec": "val definingEquations : 'a scheme_map -> 'a MPoly.mpoly vector",
+     "doc": "`definingEquations phi` returns the primary defining coordinate polynomials of `phi`.\n\n**Equivalents** Magma V2.30 H122 `DefiningEquations`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-definingequations"
+    },
+    {
+     "kind": "val",
+     "name": "allCharts",
+     "spec": "val allCharts : 'a scheme_map -> 'a MPoly.mpoly vector list",
+     "doc": "`allCharts phi` returns all equivalent defining equation charts attached to `phi`.\n\n**Equivalents** Magma V2.30 H122 `AllDefiningPolynomials`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-allcharts"
+    },
+    {
+     "kind": "val",
+     "name": "mapKind",
+     "spec": "val mapKind : 'a scheme_map -> map_kind",
+     "doc": "`mapKind phi` returns the structural `map_kind` recorded on `phi`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-mapkind"
+    },
+    {
+     "kind": "val",
+     "name": "isRegular",
+     "spec": "val isRegular : budget -> 'a scheme_map -> bool",
+     "doc": "`isRegular bdg phi` tests whether `phi` has empty base locus on `domain phi`.\n\n**Equivalents** Magma V2.30 H122 `IsRegular`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-isregular"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : budget -> 'a scheme_map * 'a scheme_map -> bool",
+     "doc": "`equal bdg (phi, psi)` tests equality of rational maps `phi` and `psi` on `domain phi`.\n\n**Equivalents** Magma V2.30 H122 `eq`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : 'a scheme_map * 'a point -> 'a point option",
+     "doc": "`evaluate (phi, pt)` evaluates `phi` at rational point `pt`, returning `NONE` if `pt` lies in the base locus.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `pt` has wrong length.\n\n**Equivalents** Magma V2.30 H122 `phi(pt)`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateExn",
+     "spec": "val evaluateExn : 'a scheme_map * 'a point -> 'a point",
+     "doc": "`evaluateExn (phi, pt)` evaluates `phi` at `pt`, raising if `pt` is in the base locus.\n\n**Raises** `MathError.Error` with `Domain` if `pt` lies in the base locus or `DimensionMismatch`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-evaluateexn"
+    },
+    {
+     "kind": "val",
+     "name": "compose",
+     "spec": "val compose : 'a scheme_map * 'a scheme_map -> 'a scheme_map",
+     "doc": "`compose (phi, psi)` forms the diagrammatic composition `x |-> psi(phi(x))` matching Magma `phi * psi`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `codomain phi` and `domain psi` have incompatible ambients.\n\n**Equivalents** Magma V2.30 H122 `*` on scheme maps.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-compose"
+    },
+    {
+     "kind": "val",
+     "name": "baseLocus",
+     "spec": "val baseLocus : budget -> 'a scheme_map -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`baseLocus bdg phi` computes the base subscheme of `phi` inside `domain phi`.\n\n**Equivalents** Magma V2.30 H122 `BaseScheme`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-baselocus"
+    },
+    {
+     "kind": "val",
+     "name": "graph",
+     "spec": "val graph : budget -> 'a scheme_map -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`graph bdg phi` computes the Zariski closure of the graph `Gamma_phi` inside `domain phi x codomain phi`.\n\n**Equivalents** Magma V2.30 H122 `Graph`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-graph"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : budget -> 'a scheme_map -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`image bdg phi` computes the Zariski closure of `phi(domain phi)` inside `codomain phi`.\n\n**Equivalents** Magma V2.30 H122 `Image`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "imageOfSubscheme",
+     "spec": "val imageOfSubscheme :\n    budget -> 'a scheme_map * 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`imageOfSubscheme bdg (phi, sub)` computes the Zariski closure of `phi(sub)` inside `codomain phi`.\n\n**Equivalents** Magma V2.30 H122 `phi(sub)`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-imageofsubscheme"
+    },
+    {
+     "kind": "val",
+     "name": "pullback",
+     "spec": "val pullback :\n    budget -> 'a scheme_map * 'a scheme -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`pullback bdg (phi, sub)` computes the scheme-theoretic inverse image `phi^{-1}(sub)` inside `domain phi`.\n\n**Equivalents** Magma V2.30 H122 `Pullback`, `@@`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-pullback"
+    },
+    {
+     "kind": "val",
+     "name": "pullbackPoly",
+     "spec": "val pullbackPoly : 'a scheme_map * 'a MPoly.mpoly -> 'a MPoly.mpoly",
+     "doc": "`pullbackPoly (phi, f)` substitutes the defining equations of `phi` into codomain polynomial `f`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `f` does not belong to `codomain phi`.\n\n**Equivalents** Magma V2.30 H122 `Pullback`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-pullbackpoly"
+    },
+    {
+     "kind": "val",
+     "name": "restriction",
+     "spec": "val restriction : 'a scheme_map * 'a scheme * 'a scheme -> 'a scheme_map",
+     "doc": "`restriction (phi, newSrc, newDst)` restricts `phi` to domain `newSrc` and codomain `newDst`.\n\n**Equivalents** Magma V2.30 H122 `Restriction`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "extendCharts",
+     "spec": "val extendCharts : budget -> 'a scheme_map -> ('a scheme_map, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`extendCharts bdg phi` computes additional equivalent defining equation charts reducing the apparent base locus.\n\n**Equivalents** Magma V2.30 H122 `Extend`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-extendcharts"
+    },
+    {
+     "kind": "val",
+     "name": "inverseOpt",
+     "spec": "val inverseOpt : budget -> 'a scheme_map -> ('a scheme_map option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`inverseOpt bdg phi` computes the rational inverse `phi^{-1}` if `phi` is birational/invertible, else `NONE`.\n\n**Equivalents** Magma V2.30 H122 `Inverse`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-inverseopt"
+    },
+    {
+     "kind": "val",
+     "name": "isInvertible",
+     "spec": "val isInvertible :\n    budget -> 'a scheme_map\n    -> (bool * 'a scheme_map option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`isInvertible bdg phi` tests invertibility of `phi` and returns `(true, SOME inv)` or `(false, NONE)`.\n\n**Equivalents** Magma V2.30 H122 `IsInvertible`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-isinvertible"
+    },
+    {
+     "kind": "val",
+     "name": "toMathMap",
+     "spec": "val toMathMap : 'a scheme_map -> ('a point, 'a point) MathMap.hom",
+     "doc": "`toMathMap phi` exposes `phi` as a first-class `MathMap.hom` of category `MathMap.SchemeMap`.\n\n",
+     "page": "sig/SCHEME_MAP.md#val-tomathmap"
+    }
+   ]
+  },
+  "SHEAF": {
+   "doc": "Coherent sheaves on projective schemes represented by graded polynomial\nmodules, with saturation, twists, `sheafHom`, and Serre-Grothendieck cohomology.\n\nComputes `h^i(X, F(n))`, Euler characteristics, global sections, canonical\nsheaves, and divisor-to-sheaf correspondences via `P_MODULE` minimal free\nresolutions and local duality.\n\n**Equivalents** Magma V2.30 H123 `Sheaf`, `StructureSheaf`, `CanonicalSheaf`,\n`Twist`, `SaturateSheaf`, `FullModule`, `GlobalSectionSubmodule`,\n`CohomologyDimension`, `EulerCharacteristic`, `SheafHoms`, `SheafHom`,\n`IsLocallyFree`, `IsArithmeticallyCohenMacaulay`, `DivisorToSheaf`.\n\n",
+   "page": "sig/SHEAF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/SHEAF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Algebraic scheme handle matching `SCHEME.scheme` (refined via `where type`).\n\n",
+     "page": "sig/SHEAF.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "ideal",
+     "spec": "type 'a ideal",
+     "doc": "Polynomial ideal handle matching `POLY_IDEAL.ideal` (refined via `where type`).\n\n",
+     "page": "sig/SHEAF.md#type-ideal"
+    },
+    {
+     "kind": "type",
+     "name": "pmodule",
+     "spec": "type 'a pmodule",
+     "doc": "Graded polynomial module handle matching `P_MODULE.pmodule` (refined via `where type`).\n\n",
+     "page": "sig/SHEAF.md#type-pmodule"
+    },
+    {
+     "kind": "type",
+     "name": "sheaf",
+     "spec": "type 'a sheaf",
+     "doc": "Immutable coherent sheaf `F = M~` on a projective scheme represented by a graded `P`\\-module.\n\n",
+     "page": "sig/SHEAF.md#type-sheaf"
+    },
+    {
+     "kind": "type",
+     "name": "sheaf_hom_space",
+     "spec": "type 'a sheaf_hom_space = {\n  dim : int,\n  basis : 'a pmodule vector,\n  source : 'a sheaf,\n  target : 'a sheaf\n}",
+     "doc": "Finite-dimensional vector space of global sheaf homomorphisms `Hom_X(F, G)`.\n\n",
+     "page": "sig/SHEAF.md#type-sheaf_hom_space"
+    },
+    {
+     "kind": "type",
+     "name": "cohomology_table",
+     "spec": "type cohomology_table = {\n  minTwist : int,\n  maxTwist : int,\n  maxDegree : int,\n  entries : int vector vector\n}",
+     "doc": "Cohomology table storing `entries[i][n - minTwist] = h^i(X, F(n))`.\n\n",
+     "page": "sig/SHEAF.md#type-cohomology_table"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : 'a scheme * 'a pmodule -> 'a sheaf",
+     "doc": "`create (x, m)` constructs the coherent sheaf `m~` on projective scheme `x` from graded module `m`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` if `x` is not projective or rings disagree.\n\n**Equivalents** Magma V2.30 H123 `Sheaf(M, X)`.\n\n",
+     "page": "sig/SHEAF.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "structureSheaf",
+     "spec": "val structureSheaf : 'a scheme -> 'a sheaf",
+     "doc": "`structureSheaf x` constructs the structure sheaf `O_x` of projective scheme `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is affine.\n\n**Equivalents** Magma V2.30 H123 `StructureSheaf`.\n\n",
+     "page": "sig/SHEAF.md#val-structuresheaf"
+    },
+    {
+     "kind": "val",
+     "name": "twistingSheaf",
+     "spec": "val twistingSheaf : 'a scheme * int -> 'a sheaf",
+     "doc": "`twistingSheaf (x, n)` constructs the Serre twisting sheaf `O_x(n)` on projective scheme `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is affine.\n\n**Equivalents** Magma V2.30 H123 `StructureSheaf(X, n)`.\n\n",
+     "page": "sig/SHEAF.md#val-twistingsheaf"
+    },
+    {
+     "kind": "val",
+     "name": "idealSheaf",
+     "spec": "val idealSheaf : 'a scheme * 'a ideal -> 'a sheaf",
+     "doc": "`idealSheaf (x, idl)` constructs the coherent ideal sheaf of ideal `idl` on projective scheme `x`.\n\n**Raises** `MathError.Error` with `Domain` or `RingMismatch` on invalid inputs.\n\n",
+     "page": "sig/SHEAF.md#val-idealsheaf"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalSheaf",
+     "spec": "val canonicalSheaf :\n    budget -> 'a scheme -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`canonicalSheaf bdg x` computes the canonical/dualizing sheaf `omega_x = Ext^c_S(S/I_x, S(-n-1))~`.\n\n**Equivalents** Magma V2.30 H123 `CanonicalSheaf`.\n\n",
+     "page": "sig/SHEAF.md#val-canonicalsheaf"
+    },
+    {
+     "kind": "val",
+     "name": "tangentSheaf",
+     "spec": "val tangentSheaf :\n    budget -> 'a scheme -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`tangentSheaf bdg x` computes the tangent sheaf `T_x` of smooth projective scheme `x`.\n\n**Equivalents** Magma V2.30 H123 `TangentSheaf`.\n\n",
+     "page": "sig/SHEAF.md#val-tangentsheaf"
+    },
+    {
+     "kind": "val",
+     "name": "cotangentSheaf",
+     "spec": "val cotangentSheaf :\n    budget -> 'a scheme -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`cotangentSheaf bdg x` computes the sheaf of Kahler differentials `Omega^1_x` of projective scheme `x`.\n\n",
+     "page": "sig/SHEAF.md#val-cotangentsheaf"
+    },
+    {
+     "kind": "val",
+     "name": "divisorToSheaf",
+     "spec": "val divisorToSheaf :\n    budget -> 'a scheme * ('a scheme * int) list\n    -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`divisorToSheaf bdg (x, comps)` converts a Weil or Cartier divisor `sum m_i * D_i` on `x` to `O_x(D)`.\n\n**Equivalents** Magma V2.30 H123 `Sheaf(D)`, `DivisorToSheaf`.\n\n",
+     "page": "sig/SHEAF.md#val-divisortosheaf"
+    },
+    {
+     "kind": "val",
+     "name": "schemeOf",
+     "spec": "val schemeOf : 'a sheaf -> 'a scheme",
+     "doc": "`schemeOf f` returns the underlying projective scheme of sheaf `f`.\n\n**Equivalents** Magma V2.30 H123 `Scheme`.\n\n",
+     "page": "sig/SHEAF.md#val-schemeof"
+    },
+    {
+     "kind": "val",
+     "name": "moduleOf",
+     "spec": "val moduleOf : 'a sheaf -> 'a pmodule",
+     "doc": "`moduleOf f` returns the currently attached graded defining `P_MODULE.pmodule` of `f`.\n\n**Equivalents** Magma V2.30 H123 `Module`.\n\n",
+     "page": "sig/SHEAF.md#val-moduleof"
+    },
+    {
+     "kind": "val",
+     "name": "isSaturated",
+     "spec": "val isSaturated : 'a sheaf -> bool",
+     "doc": "`isSaturated f` returns `true` iff `f` already carries its saturated maximal defining module.\n\n**Equivalents** Magma V2.30 H123 `IsSaturated`.\n\n",
+     "page": "sig/SHEAF.md#val-issaturated"
+    },
+    {
+     "kind": "val",
+     "name": "saturateSheaf",
+     "spec": "val saturateSheaf :\n    budget -> 'a sheaf -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`saturateSheaf bdg f` computes and attaches the maximal defining module `Gamma_*(f) = (+) H^0(X, f(n))`.\n\n**Equivalents** Magma V2.30 H123 `SaturateSheaf`.\n\n",
+     "page": "sig/SHEAF.md#val-saturatesheaf"
+    },
+    {
+     "kind": "val",
+     "name": "fullModule",
+     "spec": "val fullModule :\n    budget -> 'a sheaf -> ('a pmodule, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`fullModule bdg f` returns the saturated graded module `Gamma_*(f)` of coherent sheaf `f`.\n\n**Equivalents** Magma V2.30 H123 `FullModule`.\n\n",
+     "page": "sig/SHEAF.md#val-fullmodule"
+    },
+    {
+     "kind": "val",
+     "name": "serreTwist",
+     "spec": "val serreTwist : 'a sheaf * int -> 'a sheaf",
+     "doc": "`serreTwist (f, n)` returns the Serre twist `f(n)` shifting grading degrees by `n`.\n\n**Equivalents** Magma V2.30 H123 `Twist`.\n\n",
+     "page": "sig/SHEAF.md#val-serretwist"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'a sheaf * 'a sheaf -> 'a sheaf",
+     "doc": "`directSum (f, g)` constructs the direct sum sheaf `f (+) g` on a shared projective scheme.\n\n**Raises** `MathError.Error` with `RingMismatch` if underlying schemes differ.\n\n**Equivalents** Magma V2.30 H123 `DirectSum`.\n\n",
+     "page": "sig/SHEAF.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "tensorProduct",
+     "spec": "val tensorProduct :\n    budget -> 'a sheaf * 'a sheaf -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`tensorProduct bdg (f, g)` computes the tensor product sheaf `f (x)_{O_X} g`.\n\n**Equivalents** Magma V2.30 H123 `TensorProduct`.\n\n",
+     "page": "sig/SHEAF.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "sheafHom",
+     "spec": "val sheafHom :\n    budget -> 'a sheaf * 'a sheaf -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`sheafHom bdg (f, g)` computes the internal Hom sheaf `Hom_{O_X}(f, g)`.\n\n**Equivalents** Magma V2.30 H123 `SheafHoms`, `SheafHom`.\n\n",
+     "page": "sig/SHEAF.md#val-sheafhom"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual :\n    budget -> 'a sheaf -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`dual bdg f` computes the dual coherent sheaf `Hom_{O_X}(f, O_X)`.\n\n**Equivalents** Magma V2.30 H123 `Dual`.\n\n",
+     "page": "sig/SHEAF.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "globalHomSpace",
+     "spec": "val globalHomSpace :\n    budget -> 'a sheaf * 'a sheaf\n    -> ('a sheaf_hom_space, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`globalHomSpace bdg (f, g)` computes a basis of `Hom_X(f, g) = H^0(X, Hom_{O_X}(f, g))`.\n\n**Equivalents** Magma V2.30 H123 `SheafHoms`.\n\n",
+     "page": "sig/SHEAF.md#val-globalhomspace"
+    },
+    {
+     "kind": "val",
+     "name": "restriction",
+     "spec": "val restriction :\n    budget -> 'a sheaf * 'a scheme -> ('a sheaf, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`restriction bdg (f, y)` computes the pullback/restriction `f|_y` to closed subscheme `y` of `schemeOf f`.\n\n**Equivalents** Magma V2.30 H123 `Restriction`.\n\n",
+     "page": "sig/SHEAF.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "globalSections",
+     "spec": "val globalSections :\n    budget -> 'a sheaf * int\n    -> ('a MPoly.mpoly vector list, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`globalSections bdg (f, n)` returns a `K`\\-basis of `H^0(X, f(n))` as graded module elements.\n\n**Equivalents** Magma V2.30 H123 `GlobalSectionSubmodule`.\n\n",
+     "page": "sig/SHEAF.md#val-globalsections"
+    },
+    {
+     "kind": "val",
+     "name": "globalSectionSubmodule",
+     "spec": "val globalSectionSubmodule :\n    budget -> 'a sheaf -> ('a pmodule, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`globalSectionSubmodule bdg f` computes the submodule of `Gamma_*(f)` generated in degree `>= 0`.\n\n**Equivalents** Magma V2.30 H123 `GlobalSectionSubmodule`.\n\n",
+     "page": "sig/SHEAF.md#val-globalsectionsubmodule"
+    },
+    {
+     "kind": "val",
+     "name": "cohomologyDim",
+     "spec": "val cohomologyDim :\n    budget -> 'a sheaf * int * int -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`cohomologyDim bdg (f, i, n)` computes `h^i(X, f(n))` via Serre-Grothendieck local duality and minimal free resolutions.\n\n**Raises** `MathError.Error` with `Domain` if `i < 0`.\n\n**Equivalents** Magma V2.30 H123 `CohomologyDimension`.\n\n",
+     "page": "sig/SHEAF.md#val-cohomologydim"
+    },
+    {
+     "kind": "val",
+     "name": "cohomologyTable",
+     "spec": "val cohomologyTable :\n    budget -> 'a sheaf * {minTwist : int, maxTwist : int}\n    -> (cohomology_table, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`cohomologyTable bdg (f, {minTwist, maxTwist})` computes `h^i(X, f(n))` for all `i >= 0` and `minTwist <= n <= maxTwist`.\n\n**Raises** `MathError.Error` with `Domain` if `maxTwist < minTwist` or `Budget` if span exceeds `#maxTwistRange bdg`.\n\n",
+     "page": "sig/SHEAF.md#val-cohomologytable"
+    },
+    {
+     "kind": "val",
+     "name": "eulerCharacteristic",
+     "spec": "val eulerCharacteristic :\n    budget -> 'a sheaf * int -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`eulerCharacteristic bdg (f, n)` computes `chi(X, f(n)) = sum (-1)^i h^i(X, f(n))`.\n\n**Equivalents** Magma V2.30 H123 `EulerCharacteristic`.\n\n",
+     "page": "sig/SHEAF.md#val-eulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertPolynomial",
+     "spec": "val hilbertPolynomial :\n    budget -> 'a sheaf -> (RatPoly.t, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`hilbertPolynomial bdg f` computes the Hilbert polynomial `P_f(t) = chi(X, f(t))`.\n\n**Equivalents** Magma V2.30 H123 `HilbertPolynomial`.\n\n",
+     "page": "sig/SHEAF.md#val-hilbertpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "isLocallyFree",
+     "spec": "val isLocallyFree :\n    budget -> 'a sheaf -> (bool * int option, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`isLocallyFree bdg f` tests whether `f` is locally free on `schemeOf f`, returning its rank if so.\n\n**Equivalents** Magma V2.30 H123 `IsLocallyFree`.\n\n",
+     "page": "sig/SHEAF.md#val-islocallyfree"
+    },
+    {
+     "kind": "val",
+     "name": "isArithmeticallyCohenMacaulay",
+     "spec": "val isArithmeticallyCohenMacaulay :\n    budget -> 'a sheaf -> (bool, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`isArithmeticallyCohenMacaulay bdg f` tests whether `f` is ACM (`H^i(X, f(n)) = 0` for `0 < i < dim X`).\n\n**Equivalents** Magma V2.30 H123 `IsArithmeticallyCohenMacaulay`.\n\n",
+     "page": "sig/SHEAF.md#val-isarithmeticallycohenmacaulay"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic :\n    budget -> 'a sheaf * 'a sheaf -> (bool, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`isIsomorphic bdg (f, g)` tests whether coherent sheaves `f` and `g` on the same scheme are isomorphic.\n\n**Equivalents** Magma V2.30 H123 `IsIsomorphic`.\n\n",
+     "page": "sig/SHEAF.md#val-isisomorphic"
+    }
+   ]
+  },
+  "TORIC_VAR": {
+   "doc": "Brown-Kasprzyk toric varieties over `Cone` and `Polytope`: fans, dual\nlattices, Cox rings, Weil/Cartier divisors, Mori/Nef cones, and resolutions.\n\nComputes divisor class and Picard groups as `AbelianGroup.t`, Riemann-Roch\nsection bases via lattice points `P_D cap M` of section polytopes, Mori and\nNef cones, smooth resolutions via star subdivisions, and toric morphisms.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety`, `Fan`, `CoxRing`, `Divisor`,\n`IsCartier`, `IsQCartier`, `IsNef`, `IsAmple`, `Polyhedron`,\n`RiemannRochBasis`, `DivisorClassGroup`, `PicardGroup`, `IsNonsingular`,\n`IsSimplicial`, `IsComplete`, `IsProjective`, `IsFano`, `MoriCone`,\n`NefCone`, `Resolution`, `ToricMap`.\n\n",
+   "page": "sig/TORIC_VAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/TORIC_VAR.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "scheme",
+     "spec": "type 'a scheme",
+     "doc": "Algebraic scheme handle matching `SCHEME.scheme` (refined via `where type`).\n\n",
+     "page": "sig/TORIC_VAR.md#type-scheme"
+    },
+    {
+     "kind": "type",
+     "name": "toric_var",
+     "spec": "type toric_var",
+     "doc": "Immutable toric variety `X_Sigma` defined by a `Cone.fan` in lattice `N = Z^d`.\n\n",
+     "page": "sig/TORIC_VAR.md#type-toric_var"
+    },
+    {
+     "kind": "type",
+     "name": "toric_divisor",
+     "spec": "type toric_divisor",
+     "doc": "Torus-invariant Weil divisor `D = sum a_rho * D_rho` on a toric variety.\n\n",
+     "page": "sig/TORIC_VAR.md#type-toric_divisor"
+    },
+    {
+     "kind": "type",
+     "name": "toric_map",
+     "spec": "type toric_map",
+     "doc": "Toric morphism `phi : X_1 -> X_2` induced by a fan-compatible lattice homomorphism `N_1 -> N_2`.\n\n",
+     "page": "sig/TORIC_VAR.md#type-toric_map"
+    },
+    {
+     "kind": "type",
+     "name": "lattice_pair",
+     "spec": "type lattice_pair = {\n  dim : int,\n  nName : string,\n  mName : string\n}",
+     "doc": "Dual lattice pair `(N, M = Hom(N, Z))` of a toric variety.\n\n",
+     "page": "sig/TORIC_VAR.md#type-lattice_pair"
+    },
+    {
+     "kind": "type",
+     "name": "cox_ring_data",
+     "spec": "type cox_ring_data = {\n  ringSpec : MPoly.ring_spec,\n  gradingMatrix : IntMat.t,\n  irrelevantIdealGens : int list list,\n  divisorClassGroup : AbelianGroup.t\n}",
+     "doc": "Cox homogeneous coordinate ring presentation of a toric variety.\n\n",
+     "page": "sig/TORIC_VAR.md#type-cox_ring_data"
+    },
+    {
+     "kind": "type",
+     "name": "picard_info",
+     "spec": "type picard_info = {\n  classGroup : AbelianGroup.t,\n  picardGroup : AbelianGroup.t,\n  picardRank : int,\n  classRank : int\n}",
+     "doc": "Combined Weil divisor class group and Cartier Picard group invariants.\n\n",
+     "page": "sig/TORIC_VAR.md#type-picard_info"
+    },
+    {
+     "kind": "val",
+     "name": "fromFan",
+     "spec": "val fromFan : Cone.fan * string vector -> toric_var",
+     "doc": "`fromFan (f, varNames)` builds the toric variety `X_f` with Cox variable names `varNames` (one per ray of `f`).\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length varNames <> length (Cone.fanRays f)`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety(F)`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-fromfan"
+    },
+    {
+     "kind": "val",
+     "name": "fromPolytope",
+     "spec": "val fromPolytope : Polytope.t * string vector -> toric_var",
+     "doc": "`fromPolytope (p, varNames)` builds the projective toric variety of the inner normal fan of lattice polytope `p`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is not full-dimensional or `DimensionMismatch`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety(P)`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-frompolytope"
+    },
+    {
+     "kind": "val",
+     "name": "fromFanoPolytope",
+     "spec": "val fromFanoPolytope : Polytope.t * string vector -> toric_var",
+     "doc": "`fromFanoPolytope (p, varNames)` builds the Fano toric variety of the face-spanning fan of Fano polytope `p`.\n\n**Raises** `MathError.Error` with `Domain` if the origin is not strictly interior to `p`, or `DimensionMismatch`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety(Dual(P))`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-fromfanopolytope"
+    },
+    {
+     "kind": "val",
+     "name": "fromCone",
+     "spec": "val fromCone : Cone.t * string vector -> toric_var",
+     "doc": "`fromCone (c, varNames)` builds the affine toric variety `Spec K[c^v cap M]` of pointed cone `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` is not pointed, or `DimensionMismatch`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety(C)`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-fromcone"
+    },
+    {
+     "kind": "val",
+     "name": "projectiveSpace",
+     "spec": "val projectiveSpace : int -> toric_var",
+     "doc": "`projectiveSpace n` constructs `P^n` (`n >= 1`) as a smooth complete toric variety.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 H129 `ProjectiveSpace`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-projectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "weightedProjectiveSpace",
+     "spec": "val weightedProjectiveSpace : int vector -> toric_var",
+     "doc": "`weightedProjectiveSpace weights` constructs `P(w_0, ..., w_n)` as a complete simplicial toric variety.\n\n**Raises** `MathError.Error` with `Domain` if fewer than 2 weights or any weight is `<= 0`.\n\n**Equivalents** Magma V2.30 H129 `WeightedProjectiveSpace`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-weightedprojectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "hirzebruchSurface",
+     "spec": "val hirzebruchSurface : int -> toric_var",
+     "doc": "`hirzebruchSurface r` constructs the Hirzebruch surface `F_r` (`r >= 0`) as a smooth projective toric surface.\n\n**Raises** `MathError.Error` with `Domain` if `r < 0`.\n\n**Equivalents** Magma V2.30 H129 `HirzebruchSurface`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-hirzebruchsurface"
+    },
+    {
+     "kind": "val",
+     "name": "product",
+     "spec": "val product : toric_var * toric_var -> toric_var",
+     "doc": "`product (x1, x2)` constructs the product toric variety `x1 x x2` from the product fan.\n\n**Equivalents** Magma V2.30 H129 `DirectProduct`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-product"
+    },
+    {
+     "kind": "val",
+     "name": "fromPolytopeHook",
+     "spec": "val fromPolytopeHook : Polytope.polytope_hook -> int * int -> toric_var option",
+     "doc": "`fromPolytopeHook hook (dim, id)` queries external polytope table `hook (dim, id)` and builds its Fano toric variety.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-frompolytopehook"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : toric_var -> int",
+     "doc": "`dimension x` returns the algebraic dimension `d = Cone.fanAmbientDim (fan x)`.\n\n**Equivalents** Magma V2.30 H129 `Dimension`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "fan",
+     "spec": "val fan : toric_var -> Cone.fan",
+     "doc": "`fan x` returns the defining `Cone.fan` of toric variety `x`.\n\n**Equivalents** Magma V2.30 H129 `Fan`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-fan"
+    },
+    {
+     "kind": "val",
+     "name": "rays",
+     "spec": "val rays : toric_var -> IntInf.int vector list",
+     "doc": "`rays x` returns the ordered primitive ray generators of `fan x` in `N = Z^d`.\n\n**Equivalents** Magma V2.30 H129 `Rays`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-rays"
+    },
+    {
+     "kind": "val",
+     "name": "maximalCones",
+     "spec": "val maximalCones : toric_var -> Cone.t list",
+     "doc": "`maximalCones x` returns the maximal cones of `fan x`.\n\n**Equivalents** Magma V2.30 H129 `Cones`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-maximalcones"
+    },
+    {
+     "kind": "val",
+     "name": "dualLattices",
+     "spec": "val dualLattices : toric_var -> lattice_pair",
+     "doc": "`dualLattices x` returns the dual lattice pair `(N, M)` metadata of `x`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-duallattices"
+    },
+    {
+     "kind": "val",
+     "name": "coxRing",
+     "spec": "val coxRing : toric_var -> cox_ring_data",
+     "doc": "`coxRing x` computes the Cox homogeneous coordinate ring presentation of `x`.\n\n**Equivalents** Magma V2.30 H129 `CoxRing`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-coxring"
+    },
+    {
+     "kind": "val",
+     "name": "coxVarNames",
+     "spec": "val coxVarNames : toric_var -> string vector",
+     "doc": "`coxVarNames x` returns the vector of Cox coordinate variable names of `x`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-coxvarnames"
+    },
+    {
+     "kind": "val",
+     "name": "isSmooth",
+     "spec": "val isSmooth : toric_var -> bool",
+     "doc": "`isSmooth x` returns `true` iff every cone of `fan x` is smooth (unimodular).\n\n**Equivalents** Magma V2.30 H129 `IsNonsingular`, `IsSmooth`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-issmooth"
+    },
+    {
+     "kind": "val",
+     "name": "isSimplicial",
+     "spec": "val isSimplicial : toric_var -> bool",
+     "doc": "`isSimplicial x` returns `true` iff every cone of `fan x` is simplicial (i.e. `x` is Q-factorial).\n\n**Equivalents** Magma V2.30 H129 `IsSimplicial`, `IsQFactorial`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-issimplicial"
+    },
+    {
+     "kind": "val",
+     "name": "isComplete",
+     "spec": "val isComplete : toric_var -> bool",
+     "doc": "`isComplete x` returns `true` iff `fan x` covers all of `N_Q`.\n\n**Equivalents** Magma V2.30 H129 `IsComplete`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-iscomplete"
+    },
+    {
+     "kind": "val",
+     "name": "isProjective",
+     "spec": "val isProjective : budget -> toric_var -> bool",
+     "doc": "`isProjective bdg x` tests whether `x` admits a strictly convex piecewise-linear support function (nonempty ample cone).\n\n**Equivalents** Magma V2.30 H129 `IsProjective`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isprojective"
+    },
+    {
+     "kind": "val",
+     "name": "isFano",
+     "spec": "val isFano : budget -> toric_var -> bool",
+     "doc": "`isFano bdg x` tests whether the anticanonical divisor `-K_x` is ample.\n\n**Equivalents** Magma V2.30 H129 `IsFano`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isfano"
+    },
+    {
+     "kind": "val",
+     "name": "isWeakFano",
+     "spec": "val isWeakFano : budget -> toric_var -> bool",
+     "doc": "`isWeakFano bdg x` tests whether `-K_x` is nef and big.\n\n**Equivalents** Magma V2.30 H129 `IsWeakFano`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isweakfano"
+    },
+    {
+     "kind": "val",
+     "name": "isGorenstein",
+     "spec": "val isGorenstein : toric_var -> bool",
+     "doc": "`isGorenstein x` returns `true` iff `K_x` is a Cartier divisor.\n\n**Equivalents** Magma V2.30 H129 `IsGorenstein`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isgorenstein"
+    },
+    {
+     "kind": "val",
+     "name": "isAffine",
+     "spec": "val isAffine : toric_var -> bool",
+     "doc": "`isAffine x` returns `true` iff `fan x` consists of the faces of a single pointed cone.\n\n**Equivalents** Magma V2.30 H129 `IsAffine`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isaffine"
+    },
+    {
+     "kind": "val",
+     "name": "eulerCharacteristic",
+     "spec": "val eulerCharacteristic : toric_var -> int",
+     "doc": "`eulerCharacteristic x` returns the topological Euler characteristic of complete simplicial toric variety `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not complete.\n\n",
+     "page": "sig/TORIC_VAR.md#val-eulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumbers",
+     "spec": "val bettiNumbers : toric_var -> int list",
+     "doc": "`bettiNumbers x` returns `[b_0, b_2, ..., b_{2d}]` from the `h`\\-vector of smooth projective `x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not complete and simplicial.\n\n",
+     "page": "sig/TORIC_VAR.md#val-bettinumbers"
+    },
+    {
+     "kind": "val",
+     "name": "zeroDivisor",
+     "spec": "val zeroDivisor : toric_var -> toric_divisor",
+     "doc": "`zeroDivisor x` returns the zero torus-invariant divisor on `x`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-zerodivisor"
+    },
+    {
+     "kind": "val",
+     "name": "rayDivisor",
+     "spec": "val rayDivisor : toric_var * int -> toric_divisor",
+     "doc": "`rayDivisor (x, idx)` returns the prime torus-invariant divisor `D_idx` for 0-based ray `idx`.\n\n**Raises** `MathError.Error` with `Domain` if `idx` is out of range.\n\n**Equivalents** Magma V2.30 H129 `Divisor(X, i)`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-raydivisor"
+    },
+    {
+     "kind": "val",
+     "name": "divisorFromCoeffs",
+     "spec": "val divisorFromCoeffs : toric_var * IntInf.int vector -> toric_divisor",
+     "doc": "`divisorFromCoeffs (x, cs)` constructs `sum cs[i] * D_i` on `x`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length cs <> length (rays x)`.\n\n**Equivalents** Magma V2.30 H129 `Divisor(X, cs)`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-divisorfromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalDivisor",
+     "spec": "val canonicalDivisor : toric_var -> toric_divisor",
+     "doc": "`canonicalDivisor x` returns the canonical divisor `K_x = -sum D_rho`.\n\n**Equivalents** Magma V2.30 H129 `CanonicalDivisor`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-canonicaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "anticanonicalDivisor",
+     "spec": "val anticanonicalDivisor : toric_var -> toric_divisor",
+     "doc": "`anticanonicalDivisor x` returns the anticanonical divisor `-K_x = sum D_rho`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-anticanonicaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "divisorCoeffs",
+     "spec": "val divisorCoeffs : toric_divisor -> IntInf.int vector",
+     "doc": "`divisorCoeffs d` returns the integer ray multiplicity vector of `d`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-divisorcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "varietyOfDivisor",
+     "spec": "val varietyOfDivisor : toric_divisor -> toric_var",
+     "doc": "`varietyOfDivisor d` returns the parent toric variety of `d`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-varietyofdivisor"
+    },
+    {
+     "kind": "val",
+     "name": "addDivisor",
+     "spec": "val addDivisor : toric_divisor * toric_divisor -> toric_divisor",
+     "doc": "`addDivisor (d1, d2)` returns `d1 + d2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if varieties differ.\n\n",
+     "page": "sig/TORIC_VAR.md#val-adddivisor"
+    },
+    {
+     "kind": "val",
+     "name": "subDivisor",
+     "spec": "val subDivisor : toric_divisor * toric_divisor -> toric_divisor",
+     "doc": "`subDivisor (d1, d2)` returns `d1 - d2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if varieties differ.\n\n",
+     "page": "sig/TORIC_VAR.md#val-subdivisor"
+    },
+    {
+     "kind": "val",
+     "name": "scaleDivisor",
+     "spec": "val scaleDivisor : IntInf.int * toric_divisor -> toric_divisor",
+     "doc": "`scaleDivisor (k, d)` returns `k * d`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-scaledivisor"
+    },
+    {
+     "kind": "val",
+     "name": "isCartier",
+     "spec": "val isCartier : toric_divisor -> bool",
+     "doc": "`isCartier d` tests whether `d` is a Cartier divisor (integral support function on every maximal cone).\n\n**Equivalents** Magma V2.30 H129 `IsCartier`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-iscartier"
+    },
+    {
+     "kind": "val",
+     "name": "isQCartier",
+     "spec": "val isQCartier : toric_divisor -> bool",
+     "doc": "`isQCartier d` tests whether some positive integer multiple of `d` is Cartier.\n\n**Equivalents** Magma V2.30 H129 `IsQCartier`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isqcartier"
+    },
+    {
+     "kind": "val",
+     "name": "cartierIndex",
+     "spec": "val cartierIndex : toric_divisor -> IntInf.int option",
+     "doc": "`cartierIndex d` returns `SOME r` for the minimal `r >= 1` with `r * d` Cartier, or `NONE` if not Q-Cartier.\n\n**Equivalents** Magma V2.30 H129 `CartierIndex`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-cartierindex"
+    },
+    {
+     "kind": "val",
+     "name": "isNef",
+     "spec": "val isNef : budget -> toric_divisor -> bool",
+     "doc": "`isNef bdg d` tests whether Q-Cartier divisor `d` is nef (convex piecewise-linear support function).\n\n**Equivalents** Magma V2.30 H129 `IsNef`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isnef"
+    },
+    {
+     "kind": "val",
+     "name": "isAmple",
+     "spec": "val isAmple : budget -> toric_divisor -> bool",
+     "doc": "`isAmple bdg d` tests whether Q-Cartier divisor `d` is ample (strictly convex support function).\n\n**Equivalents** Magma V2.30 H129 `IsAmple`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-isample"
+    },
+    {
+     "kind": "val",
+     "name": "isEffective",
+     "spec": "val isEffective : toric_divisor -> bool",
+     "doc": "`isEffective d` returns `true` iff every ray coefficient of `d` is non-negative.\n\n**Equivalents** Magma V2.30 H129 `IsEffective`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-iseffective"
+    },
+    {
+     "kind": "val",
+     "name": "isLinearlyEquivalent",
+     "spec": "val isLinearlyEquivalent : toric_divisor * toric_divisor -> IntInf.int vector option",
+     "doc": "`isLinearlyEquivalent (d1, d2)` returns `SOME m` in `M` with `d1 - d2 = div(chi^m)`, or `NONE`.\n\n**Raises** `MathError.Error` with `RingMismatch` if varieties differ.\n\n**Equivalents** Magma V2.30 H129 `IsLinearlyEquivalent`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-islinearlyequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "sectionPolytope",
+     "spec": "val sectionPolytope : budget -> toric_divisor -> Polytope.t",
+     "doc": "`sectionPolytope bdg d` computes the section polytope `P_d = {m in M_Q : <m, u_rho> >= -a_rho}`.\n\n**Raises** `MathError.Error` with `Domain` if `P_d` is unbounded (non-complete variety) or `Budget`.\n\n**Equivalents** Magma V2.30 H129 `Polyhedron(D)`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-sectionpolytope"
+    },
+    {
+     "kind": "val",
+     "name": "riemannRochBasis",
+     "spec": "val riemannRochBasis : budget -> toric_divisor -> IntInf.int vector list",
+     "doc": "`riemannRochBasis bdg d` returns the lattice points `P_d cap M` indexing the global section basis `H^0(X, O(d))`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n**Equivalents** Magma V2.30 H129 `RiemannRochBasis`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-riemannrochbasis"
+    },
+    {
+     "kind": "val",
+     "name": "riemannRochDim",
+     "spec": "val riemannRochDim : budget -> toric_divisor -> int",
+     "doc": "`riemannRochDim bdg d` computes `h^0(X, O(d)) = |P_d cap M|`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-riemannrochdim"
+    },
+    {
+     "kind": "val",
+     "name": "divisorClassGroup",
+     "spec": "val divisorClassGroup : toric_var -> AbelianGroup.t",
+     "doc": "`divisorClassGroup x` computes the Weil divisor class group `Cl(x)` as an `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 H129 `DivisorClassGroup`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-divisorclassgroup"
+    },
+    {
+     "kind": "val",
+     "name": "picardGroup",
+     "spec": "val picardGroup : toric_var -> AbelianGroup.t",
+     "doc": "`picardGroup x` computes the Cartier Picard group `Pic(x)` as an `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 H129 `PicardGroup`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-picardgroup"
+    },
+    {
+     "kind": "val",
+     "name": "picardInfo",
+     "spec": "val picardInfo : toric_var -> picard_info",
+     "doc": "`picardInfo x` returns `Cl(x)`, `Pic(x)`, and their free ranks together.\n\n",
+     "page": "sig/TORIC_VAR.md#val-picardinfo"
+    },
+    {
+     "kind": "val",
+     "name": "selfIntersection",
+     "spec": "val selfIntersection : budget -> toric_divisor -> Rational.t",
+     "doc": "`selfIntersection bdg d` computes the top self-intersection `D^d` of nef Q-Cartier divisor `d` via normalized volume of `P_d`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not nef on a complete variety, or `Budget`.\n\n**Equivalents** Magma V2.30 H129 `SelfIntersection`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-selfintersection"
+    },
+    {
+     "kind": "val",
+     "name": "effectiveCone",
+     "spec": "val effectiveCone : budget -> toric_var -> Cone.t",
+     "doc": "`effectiveCone bdg x` computes the effective divisor cone in `Cl(x) (x) Q`.\n\n**Equivalents** Magma V2.30 H129 `EffectiveCone`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-effectivecone"
+    },
+    {
+     "kind": "val",
+     "name": "nefCone",
+     "spec": "val nefCone : budget -> toric_var -> Cone.t",
+     "doc": "`nefCone bdg x` computes the nef cone `Nef(x)` inside `Pic(x) (x) Q`.\n\n**Equivalents** Magma V2.30 H129 `NefCone`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-nefcone"
+    },
+    {
+     "kind": "val",
+     "name": "moriCone",
+     "spec": "val moriCone : budget -> toric_var -> Cone.t",
+     "doc": "`moriCone bdg x` computes the Mori cone `NE(x)` of effective 1-cycles as the polar dual of `Nef(x)`.\n\n**Equivalents** Magma V2.30 H129 `MoriCone`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-moricone"
+    },
+    {
+     "kind": "val",
+     "name": "resolution",
+     "spec": "val resolution : budget -> toric_var -> toric_var * toric_map",
+     "doc": "`resolution bdg x` computes a smooth toric resolution `(x', pi : x' -> x)` via iterated star subdivisions.\n\n**Raises** `MathError.Error` with `Budget` if cone count exceeds `#maxFanCones bdg`.\n\n**Equivalents** Magma V2.30 H129 `Resolution`, `Resolve`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-resolution"
+    },
+    {
+     "kind": "val",
+     "name": "blowupRay",
+     "spec": "val blowupRay : budget -> toric_var * IntInf.int vector -> toric_var * toric_map",
+     "doc": "`blowupRay bdg (x, ray)` performs toric blowup along primitive lattice vector `ray` via `Cone.starSubdivision`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget`.\n\n**Equivalents** Magma V2.30 H129 `Blowup`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-blowupray"
+    },
+    {
+     "kind": "val",
+     "name": "toricMap",
+     "spec": "val toricMap : toric_var * toric_var * IntMat.t -> toric_map",
+     "doc": "`toricMap (src, dst, latMat)` validates that row-acting integer matrix `latMat : N_src -> N_dst` respects fans and builds a `toric_map`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `latMat` fails fan compatibility.\n\n**Equivalents** Magma V2.30 H129 `ToricMap`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-toricmap"
+    },
+    {
+     "kind": "val",
+     "name": "mapSource",
+     "spec": "val mapSource : toric_map -> toric_var",
+     "doc": "`mapSource phi` returns the source toric variety of `phi`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-mapsource"
+    },
+    {
+     "kind": "val",
+     "name": "mapTarget",
+     "spec": "val mapTarget : toric_map -> toric_var",
+     "doc": "`mapTarget phi` returns the target toric variety of `phi`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-maptarget"
+    },
+    {
+     "kind": "val",
+     "name": "mapMatrix",
+     "spec": "val mapMatrix : toric_map -> IntMat.t",
+     "doc": "`mapMatrix phi` returns the lattice homomorphism matrix `N_src -> N_dst` of `phi`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-mapmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "composeToricMap",
+     "spec": "val composeToricMap : toric_map * toric_map -> toric_map",
+     "doc": "`composeToricMap (phi, psi)` composes `phi : X -> Y` followed by `psi : Y -> Z`.\n\n**Raises** `MathError.Error` with `Domain` if `mapTarget phi` and `mapSource psi` disagree.\n\n",
+     "page": "sig/TORIC_VAR.md#val-composetoricmap"
+    },
+    {
+     "kind": "val",
+     "name": "isBirationalMap",
+     "spec": "val isBirationalMap : toric_map -> bool",
+     "doc": "`isBirationalMap phi` returns `true` iff `mapMatrix phi` is unimodular (`det = +/- 1`).\n\n",
+     "page": "sig/TORIC_VAR.md#val-isbirationalmap"
+    },
+    {
+     "kind": "val",
+     "name": "isProperMap",
+     "spec": "val isProperMap : toric_map -> bool",
+     "doc": "`isProperMap phi` returns `true` iff the preimage of the support of `mapTarget phi` equals the support of `mapSource phi`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-ispropermap"
+    },
+    {
+     "kind": "val",
+     "name": "pullbackDivisor",
+     "spec": "val pullbackDivisor : toric_map * toric_divisor -> toric_divisor",
+     "doc": "`pullbackDivisor (phi, d)` pulls back Cartier divisor `d` on `mapTarget phi` to `mapSource phi`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not Cartier or does not lie on `mapTarget phi`.\n\n**Equivalents** Magma V2.30 H129 `Pullback`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-pullbackdivisor"
+    },
+    {
+     "kind": "val",
+     "name": "toProjectiveScheme",
+     "spec": "val toProjectiveScheme :\n    budget -> 'a RingCtx.field_ctx -> toric_divisor\n    -> ('a scheme, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`toProjectiveScheme bdg fctx d` embeds `varietyOfDivisor d` into `P^{|P_d cap M| - 1}` over `fctx` via ample divisor `d`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not very ample or `Budget`.\n\n",
+     "page": "sig/TORIC_VAR.md#val-toprojectivescheme"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AlgCurve": "ALG_CURVE",
+  "AlgSurface": "ALG_SURFACE",
+  "LinearSystem": "LINEAR_SYSTEM",
+  "PolarisedVar": "POLARISED_VAR",
+  "ResGraph": "RES_GRAPH",
+  "RiemannSurf": "RIEMANN_SURF",
+  "Scheme": "SCHEME",
+  "SchemeBudget": "SCHEME_BUDGET",
+  "SchemeMap": "SCHEME_MAP",
+  "Sheaf": "SHEAF",
+  "ToricVar": "TORIC_VAR"
+ }
+}

@@ -1,0 +1,3051 @@
+{
+ "signatures": {
+  "MAGMA_GRP": {
+   "doc": "Magma V2.30 generic group operations (`H64`) over `RingCtx.group_ctx`.\n\n**Equivalents** Magma V2.30 `H64` (`Groups`), `Conjugate`, `Commutator`,\n`Order`, `DirectProduct`, `SemidirectProduct`.\n\n",
+   "page": "sig/MAGMA_GRP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP.md#type-budget"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default group-theory resource budget.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "Conjugate",
+     "spec": "val Conjugate : 'g RingCtx.group_ctx -> 'g * 'g -> 'g",
+     "doc": "`Conjugate ctx (x, g)` computes `g^-1 * x * g` in `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-conjugate"
+    },
+    {
+     "kind": "val",
+     "name": "Commutator",
+     "spec": "val Commutator : 'g RingCtx.group_ctx -> 'g * 'g -> 'g",
+     "doc": "`Commutator ctx (x, y)` computes `x^-1 * y^-1 * x * y` in `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-commutator"
+    },
+    {
+     "kind": "val",
+     "name": "ElementOrder",
+     "spec": "val ElementOrder : budget -> 'g RingCtx.group_ctx -> 'g -> IntInf.int option",
+     "doc": "`ElementOrder bdg ctx x` returns the exact order of `x` within `bdg`, or `NONE` if exceeded.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-elementorder"
+    },
+    {
+     "kind": "val",
+     "name": "Orbit",
+     "spec": "val Orbit : budget -> (('pt * 'g -> 'pt) * ('pt * 'pt -> order)) -> 'g list * 'pt -> ('pt list, 'pt list) MathError.decision",
+     "doc": "`Orbit bdg (act, cmp) (gens, pt)` computes the right-action orbit of `pt` under `gens`.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-orbit"
+    },
+    {
+     "kind": "val",
+     "name": "DirectProduct",
+     "spec": "val DirectProduct : 'a RingCtx.group_ctx * 'b RingCtx.group_ctx -> ('a * 'b) RingCtx.group_ctx",
+     "doc": "`DirectProduct (c1, c2)` constructs the direct product `RingCtx.group_ctx`.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-directproduct"
+    },
+    {
+     "kind": "val",
+     "name": "SemidirectProduct",
+     "spec": "val SemidirectProduct : 'n RingCtx.group_ctx * 'h RingCtx.group_ctx * ('n * 'h -> 'n) -> ('n * 'h) RingCtx.group_ctx",
+     "doc": "`SemidirectProduct (nCtx, hCtx, act)` builds the semidirect product `N :| H` context.\n\n",
+     "page": "sig/MAGMA_GRP.md#val-semidirectproduct"
+    }
+   ]
+  },
+  "MAGMA_GRP_AB": {
+   "doc": "Magma V2.30 typed abelian group compatibility facade (`H77`).\n\n**Equivalents** Magma V2.30 `H77` (`Abelian Groups`), `AbelianGroup`,\n`FreeAbelianGroup`, `Invariants`, `PrimaryAbelianInvariants`,\n`TorsionSubgroup`, `SylowSubgroup`, `Subgroups`, `IsIsomorphic`.\n\n",
+   "page": "sig/MAGMA_GRP_AB.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "AbelianGroup",
+     "spec": "val AbelianGroup : IntInf.int list -> AbelianGroup.t",
+     "doc": "`AbelianGroup invs` constructs the finite abelian group with cyclic invariants `invs`.\n\n**Raises** `MathError.Error` with `Domain` if any entry in `invs` is `<= 0`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-abeliangroup"
+    },
+    {
+     "kind": "val",
+     "name": "FreeAbelianGroup",
+     "spec": "val FreeAbelianGroup : int -> AbelianGroup.t",
+     "doc": "`FreeAbelianGroup r` constructs the free abelian group `Z^r`.\n\n**Raises** `MathError.Error` with `Domain` if `r < 0`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-freeabeliangroup"
+    },
+    {
+     "kind": "val",
+     "name": "Invariants",
+     "spec": "val Invariants : AbelianGroup.t -> IntInf.int list",
+     "doc": "`Invariants g` returns ascending torsion invariant factors `[d_1, ..., d_k]` (`d_1 | ... | d_k`).\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-invariants"
+    },
+    {
+     "kind": "val",
+     "name": "PrimaryAbelianInvariants",
+     "spec": "val PrimaryAbelianInvariants : AbelianGroup.t -> IntInf.int list",
+     "doc": "`PrimaryAbelianInvariants g` returns sorted prime-power elementary divisors of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-primaryabelianinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "TorsionFreeRank",
+     "spec": "val TorsionFreeRank : AbelianGroup.t -> int",
+     "doc": "`TorsionFreeRank g` returns the free rank of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-torsionfreerank"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : AbelianGroup.t -> IntInf.int",
+     "doc": "`Order g` returns `|g|` for finite `g`.\n\n**Raises** `MathError.Error` with `Domain` if `g` is infinite.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Exponent",
+     "spec": "val Exponent : AbelianGroup.t -> IntInf.int option",
+     "doc": "`Exponent g` returns `SOME exp` for finite `g`, or `NONE` if infinite.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-exponent"
+    },
+    {
+     "kind": "val",
+     "name": "TorsionSubgroup",
+     "spec": "val TorsionSubgroup : AbelianGroup.t -> AbelianGroup.t",
+     "doc": "`TorsionSubgroup g` returns the finite torsion subgroup of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-torsionsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "SylowSubgroup",
+     "spec": "val SylowSubgroup : AbelianGroup.t * IntInf.int -> AbelianGroup.t * (AbelianGroup.elt, AbelianGroup.elt) MathMap.hom",
+     "doc": "`SylowSubgroup (g, p)` returns the `p`\\-Sylow subgroup of finite `g` with its inclusion map.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-sylowsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Subgroups",
+     "spec": "val Subgroups : {IndexLimit : IntInf.int option, ExactIndex : bool} -> AbelianGroup.t -> AbelianGroup.subgroup list",
+     "doc": "`Subgroups opts g` enumerates finite-index subgroups of finite `g`.\n\n**Raises** `MathError.Error` with `Domain` if `g` is infinite.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-subgroups"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : AbelianGroup.t * AbelianGroup.t -> AbelianGroup.t",
+     "doc": "`DirectSum (g1, g2)` returns `g1 (+) g2`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : AbelianGroup.t -> AbelianGroup.elt list",
+     "doc": "`Generators g` returns the canonical generating list of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "Hom",
+     "spec": "val Hom : AbelianGroup.t * 'g RingCtx.group_ctx * 'g list -> (AbelianGroup.elt, 'g) MathMap.hom",
+     "doc": "`Hom (src, dst, images)` builds a validated homomorphism `src -> dst` on canonical generators.\n\n**Raises** `MathError.Error` with `Domain` if torsion or commutativity relations fail.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-hom"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : AbelianGroup.t * AbelianGroup.t -> bool * (AbelianGroup.elt, AbelianGroup.elt) MathMap.iso option",
+     "doc": "`IsIsomorphic (g1, g2)` returns `(true, SOME iso)` if isomorphic, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_GRP_AB.md#val-isisomorphic"
+    }
+   ]
+  },
+  "MAGMA_GRP_ASIM": {
+   "doc": "Magma V2.30 almost simple group compatibility facade (`H72`).\n\n**Equivalents** Magma V2.30 `H72` (`Almost Simple Groups`),\n`SimpleGroupName`, `NameSimple`, `IsAlmostSimple`, `StandardGenerators`,\n`ClassicalMaximals`.\n\n",
+   "page": "sig/MAGMA_GRP_ASIM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#type-perm_grp"
+    },
+    {
+     "kind": "type",
+     "name": "simple_name",
+     "spec": "type simple_name",
+     "doc": "Simple group classification tag (`ALMOST_SIMPLE.simple_name`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#type-simple_name"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleGroupName",
+     "spec": "val SimpleGroupName : budget -> perm_grp -> simple_name * string",
+     "doc": "`SimpleGroupName bdg g` identifies simple permutation group `g` and returns `(name, formatted)`.\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#val-simplegroupname"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleGroupsOfOrder",
+     "spec": "val SimpleGroupsOfOrder : IntInf.int -> simple_name list",
+     "doc": "`SimpleGroupsOfOrder n` lists all finite simple groups of exact order `n`.\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#val-simplegroupsoforder"
+    },
+    {
+     "kind": "val",
+     "name": "IsAlmostSimple",
+     "spec": "val IsAlmostSimple : budget -> perm_grp -> bool",
+     "doc": "`IsAlmostSimple bdg g` returns `true` iff `g` is almost simple.\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#val-isalmostsimple"
+    },
+    {
+     "kind": "val",
+     "name": "StandardGenerators",
+     "spec": "val StandardGenerators : budget -> simple_name -> (perm_grp * Perm.t list) option",
+     "doc": "`StandardGenerators bdg s` constructs Atlas standard generators for small simple `s`, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#val-standardgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "ClassicalMaximals",
+     "spec": "val ClassicalMaximals : budget -> 'a RingCtx.finite_field_ctx -> string * int -> 'a MatCtx.mat list list",
+     "doc": "`ClassicalMaximals bdg ctx (family, deg)` returns generator lists for maximal subgroups of classical groups.\n\n",
+     "page": "sig/MAGMA_GRP_ASIM.md#val-classicalmaximals"
+    }
+   ]
+  },
+  "MAGMA_GRP_ATC": {
+   "doc": "Magma V2.30 automatic and hyperbolic group compatibility facade (`H84`).\n\n**Equivalents** Magma V2.30 `H84` (`Automatic Groups`), `AutomaticGroup`,\n`WordAcceptor`, `GrowthFunction`, `Order`, `Reduce`, `IsHyperbolic`.\n\n",
+   "page": "sig/MAGMA_GRP_ATC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "fp_grp",
+     "spec": "type fp_grp",
+     "doc": "Finitely presented group handle (`FP_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-fp_grp"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Verified automatic group handle (`AUTO_HYP_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "dfa",
+     "spec": "type dfa",
+     "doc": "Word-acceptor DFA handle (`AUTO_HYP_GROUP.dfa`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-dfa"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = int vector",
+     "doc": "Signed free-group word.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-word"
+    },
+    {
+     "kind": "type",
+     "name": "growth_series",
+     "spec": "type growth_series = {\n  num : IntInf.int vector,\n  den : IntInf.int vector\n}",
+     "doc": "Exact rational growth function `num(x) / den(x)` with ascending integer coefficients.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-growth_series"
+    },
+    {
+     "kind": "type",
+     "name": "small_cancel_cert",
+     "spec": "type small_cancel_cert = {\n  pieceBound : Rational.t,\n  isCPrimeOneSixth : bool,\n  dehnRules : (word * word) list\n}",
+     "doc": "Small-cancellation certificate matching `AUTO_HYP_GROUP.small_cancel_cert`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#type-small_cancel_cert"
+    },
+    {
+     "kind": "val",
+     "name": "AutomaticGroup",
+     "spec": "val AutomaticGroup : budget -> fp_grp -> (grp, int) MathError.decision",
+     "doc": "`AutomaticGroup bdg g` constructs and axiom-verifies a shortlex automatic structure for `g`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-automaticgroup"
+    },
+    {
+     "kind": "val",
+     "name": "WordAcceptor",
+     "spec": "val WordAcceptor : grp -> dfa",
+     "doc": "`WordAcceptor ag` returns the minimized word-acceptor DFA of `ag`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-wordacceptor"
+    },
+    {
+     "kind": "val",
+     "name": "Reduce",
+     "spec": "val Reduce : grp * word -> word",
+     "doc": "`Reduce (ag, w)` computes the unique shortlex normal form of `w`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-reduce"
+    },
+    {
+     "kind": "val",
+     "name": "EqualWord",
+     "spec": "val EqualWord : grp * word * word -> bool",
+     "doc": "`EqualWord (ag, u, v)` solves the exact word problem `u = v` in `ag`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-equalword"
+    },
+    {
+     "kind": "val",
+     "name": "OrderOpt",
+     "spec": "val OrderOpt : grp -> IntInf.int option",
+     "doc": "`OrderOpt ag` returns `SOME |ag|` if finite, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-orderopt"
+    },
+    {
+     "kind": "val",
+     "name": "GrowthFunction",
+     "spec": "val GrowthFunction : grp -> growth_series",
+     "doc": "`GrowthFunction ag` returns the exact rational growth series `{num, den}` of `ag`.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-growthfunction"
+    },
+    {
+     "kind": "val",
+     "name": "GrowthCoeffs",
+     "spec": "val GrowthCoeffs : grp * int -> IntInf.int vector",
+     "doc": "`GrowthCoeffs (ag, maxLen)` returns `[c_0, ..., c_maxLen]` of geodesic sphere sizes.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-growthcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "IsHyperbolic",
+     "spec": "val IsHyperbolic : budget -> fp_grp -> (bool, small_cancel_cert) MathError.decision",
+     "doc": "`IsHyperbolic bdg g` tests Gromov hyperbolicity via `C'(1/6)` and Dehn certification.\n\n",
+     "page": "sig/MAGMA_GRP_ATC.md#val-ishyperbolic"
+    }
+   ]
+  },
+  "MAGMA_GRP_AUTO": {
+   "doc": "Magma V2.30 automorphism group compatibility facade (`H74`).\n\n**Equivalents** Magma V2.30 `H74` (`Automorphism Groups`), `AutomorphismGroup`,\n`InnerGenerators`, `IsInner`, `OuterOrder`, `PermutationRepresentation`,\n`Holomorph`.\n\n",
+   "page": "sig/MAGMA_GRP_AUTO.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#type-perm_grp"
+    },
+    {
+     "kind": "type",
+     "name": "pc_grp",
+     "spec": "type pc_grp",
+     "doc": "Finite soluble PC group handle (`PC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#type-pc_grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "pc_elt",
+     "spec": "eqtype pc_elt",
+     "doc": "PC group element (`PC_GROUP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#type-pc_elt"
+    },
+    {
+     "kind": "type",
+     "name": "aut_grp",
+     "spec": "type 'g aut_grp",
+     "doc": "Automorphism group (`AUTO_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#type-aut_grp"
+    },
+    {
+     "kind": "type",
+     "name": "aut_elt",
+     "spec": "type 'g aut_elt",
+     "doc": "Individual automorphism (`AUTO_GROUP.auto`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#type-aut_elt"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroupPerm",
+     "spec": "val AutomorphismGroupPerm : budget -> perm_grp -> Perm.t aut_grp",
+     "doc": "`AutomorphismGroupPerm bdg g` computes `Aut(g)` for permutation group `g`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-automorphismgroupperm"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroupPC",
+     "spec": "val AutomorphismGroupPC : budget -> pc_grp -> pc_elt aut_grp",
+     "doc": "`AutomorphismGroupPC bdg g` computes `Aut(g)` for finite soluble PC group `g`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-automorphismgrouppc"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroupAb",
+     "spec": "val AutomorphismGroupAb : budget -> AbelianGroup.t -> AbelianGroup.elt aut_grp",
+     "doc": "`AutomorphismGroupAb bdg a` computes `Aut(a)` for finite abelian group `a`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-automorphismgroupab"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : 'g aut_grp -> IntInf.int",
+     "doc": "`Order aut` returns `|Aut(G)|`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "OuterOrder",
+     "spec": "val OuterOrder : 'g aut_grp -> IntInf.int",
+     "doc": "`OuterOrder aut` returns `|Out(G)|`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-outerorder"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : 'g aut_grp -> 'g aut_elt list",
+     "doc": "`Generators aut` returns generating automorphisms of `aut`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "InnerGenerators",
+     "spec": "val InnerGenerators : 'g aut_grp -> 'g aut_elt list",
+     "doc": "`InnerGenerators aut` returns generators of `Inn(G)`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-innergenerators"
+    },
+    {
+     "kind": "val",
+     "name": "IsInner",
+     "spec": "val IsInner : 'g aut_grp * 'g aut_elt -> bool * 'g option",
+     "doc": "`IsInner (aut, f)` returns `(true, SOME g)` iff `f` is conjugation by `g`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-isinner"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationRepresentation",
+     "spec": "val PermutationRepresentation : budget -> 'g aut_grp -> ('g aut_elt, Perm.t) MathMap.iso * perm_grp",
+     "doc": "`PermutationRepresentation bdg aut` returns `(iso, permGroup)` for `Aut(G)`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-permutationrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "Holomorph",
+     "spec": "val Holomorph : budget -> perm_grp -> perm_grp * (Perm.t, Perm.t) MathMap.hom",
+     "doc": "`Holomorph bdg g` returns `(holomorph, embedding)` for `g :| Aut(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_AUTO.md#val-holomorph"
+    }
+   ]
+  },
+  "MAGMA_GRP_BB": {
+   "doc": "Magma V2.30 typed black-box group and Product Replacement facade (`H71`).\n\n**Equivalents** Magma V2.30 `H71` (`Black-Box Groups`), `RandomProcess`,\n`RandomProcessWithWords`, `Random`, `IsAbelian`, `NormalClosure`.\n\n",
+   "page": "sig/MAGMA_GRP_BB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type 'g grp",
+     "doc": "Black-box group (`BLACK_BOX_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "proc",
+     "spec": "type 'g proc",
+     "doc": "Product Replacement process (`BLACK_BOX_GROUP.random_process`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#type-proc"
+    },
+    {
+     "kind": "type",
+     "name": "slp",
+     "spec": "type slp",
+     "doc": "Straight-line program witness (`SLP_GROUP.slp`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#type-slp"
+    },
+    {
+     "kind": "val",
+     "name": "BlackBoxGroup",
+     "spec": "val BlackBoxGroup : 'g RingCtx.group_ctx * 'g list -> 'g grp",
+     "doc": "`BlackBoxGroup (ctx, gens)` creates a black-box group over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-blackboxgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : 'g grp -> 'g list",
+     "doc": "`Generators g` returns the defining generators of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "IsAbelian",
+     "spec": "val IsAbelian : 'g grp -> bool",
+     "doc": "`IsAbelian g` returns `true` iff all generators commute.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-isabelian"
+    },
+    {
+     "kind": "val",
+     "name": "RandomProcess",
+     "spec": "val RandomProcess : {Slots : int, Scramble : int} -> 'g grp * Random.gen -> 'g proc * Random.gen",
+     "doc": "`RandomProcess opts (g, rng)` initializes an immutable Product Replacement process.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-randomprocess"
+    },
+    {
+     "kind": "val",
+     "name": "RandomProcessWithWords",
+     "spec": "val RandomProcessWithWords : {Slots : int, Scramble : int} -> 'g grp * Random.gen -> 'g proc * Random.gen",
+     "doc": "`RandomProcessWithWords opts (g, rng)` initializes a Product Replacement process with SLP tracking.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-randomprocesswithwords"
+    },
+    {
+     "kind": "val",
+     "name": "Random",
+     "spec": "val Random : 'g proc * Random.gen -> 'g * 'g proc * Random.gen",
+     "doc": "`Random (p, rng)` returns `(elem, p', rng')` from Product Replacement process `p`.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-random"
+    },
+    {
+     "kind": "val",
+     "name": "RandomWithWord",
+     "spec": "val RandomWithWord : 'g proc * Random.gen -> 'g * slp * 'g proc * Random.gen",
+     "doc": "`RandomWithWord (p, rng)` returns `(elem, slp, p', rng')` from a word-tracking process `p`.\n\n**Raises** `MathError.Error` with `Domain` if `p` does not track SLPs.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-randomwithword"
+    },
+    {
+     "kind": "val",
+     "name": "NormalClosure",
+     "spec": "val NormalClosure : budget -> 'g grp * 'g list * int * Random.gen -> 'g list * Random.gen",
+     "doc": "`NormalClosure bdg (g, subGens, trials, rng)` samples normal-closure generators in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_BB.md#val-normalclosure"
+    }
+   ]
+  },
+  "MAGMA_GRP_BRD": {
+   "doc": "Magma V2.30 typed braid group compatibility facade (`H82`).\n\nWraps `BRAID_GROUP` with Magma V2.30 intrinsic names for Artin and BKL\nGarside normal forms, ultra-summit conjugacy, centralizers, and Burau /\nLawrence-Krammer matrix representations.\n\n**Equivalents** Magma V2.30 `H82` (`Braid Groups`), `BraidGroup`, `CFP`,\n`LeftNormalForm`, `RightNormalForm`, `FundamentalElement`, `Infimum`,\n`Supremum`, `CanonicalLength`, `Cycle`, `Decycle`, `UltraSummitSet`,\n`IsConjugate`, `Centralizer`, `InducedPermutation`, `BurauRepresentation`,\n`LawrenceKrammerRepresentation`.\n\n",
+   "page": "sig/MAGMA_GRP_BRD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Braid group handle (`BRAID_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#type-grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Canonical braid element (`BRAID_GROUP.braid`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "garside_nf",
+     "spec": "type garside_nf = {\n  infimum : int,\n  factors : Perm.t list\n}",
+     "doc": "Garside normal form matching `BRAID_GROUP.garside_nf`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#type-garside_nf"
+    },
+    {
+     "kind": "type",
+     "name": "laurent_poly",
+     "spec": "type laurent_poly = (int * IntInf.int) list",
+     "doc": "Sparse Laurent polynomial in `Z[t, t^-1]` matching `BRAID_GROUP.laurent_poly`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#type-laurent_poly"
+    },
+    {
+     "kind": "type",
+     "name": "laurent2_poly",
+     "spec": "type laurent2_poly = (int * int * IntInf.int) list",
+     "doc": "Sparse bivariate Laurent polynomial in `Z[q^+-1, t^+-1]` matching `BRAID_GROUP.laurent2_poly`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#type-laurent2_poly"
+    },
+    {
+     "kind": "val",
+     "name": "BraidGroup",
+     "spec": "val BraidGroup : int -> grp",
+     "doc": "`BraidGroup n` constructs `B_n` in the standard Artin presentation.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-braidgroup"
+    },
+    {
+     "kind": "val",
+     "name": "BraidGroupBKL",
+     "spec": "val BraidGroupBKL : int -> grp",
+     "doc": "`BraidGroupBKL n` constructs `B_n` in the Birman-Ko-Lee dual presentation.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-braidgroupbkl"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfStrings",
+     "spec": "val NumberOfStrings : grp -> int",
+     "doc": "`NumberOfStrings g` returns strand count `n`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-numberofstrings"
+    },
+    {
+     "kind": "val",
+     "name": "Id",
+     "spec": "val Id : grp -> elt",
+     "doc": "`Id g` returns the identity braid in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalElement",
+     "spec": "val FundamentalElement : grp -> elt",
+     "doc": "`FundamentalElement g` returns the Garside fundamental element `Delta` (or `delta`).\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-fundamentalelement"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> elt list",
+     "doc": "`Generators g` returns the standard Artin generators `[sigma_1, ..., sigma_{n-1}]`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "FromWord",
+     "spec": "val FromWord : grp * int vector -> elt",
+     "doc": "`FromWord (g, w)` builds a braid from signed 1-based Artin word `w`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-fromword"
+    },
+    {
+     "kind": "val",
+     "name": "Word",
+     "spec": "val Word : grp * elt -> int vector",
+     "doc": "`Word (g, b)` returns a signed 1-based Artin word representing `b`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-word"
+    },
+    {
+     "kind": "val",
+     "name": "CFP",
+     "spec": "val CFP : grp * elt -> garside_nf",
+     "doc": "`CFP (g, b)` returns the canonical left-greedy Garside normal form of `b`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-cfp"
+    },
+    {
+     "kind": "val",
+     "name": "RightNormalForm",
+     "spec": "val RightNormalForm : grp * elt -> garside_nf",
+     "doc": "`RightNormalForm (g, b)` returns the canonical right-greedy Garside normal form of `b`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-rightnormalform"
+    },
+    {
+     "kind": "val",
+     "name": "Infimum",
+     "spec": "val Infimum : grp * elt -> int",
+     "doc": "`Infimum (g, b)` returns `inf(b)`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-infimum"
+    },
+    {
+     "kind": "val",
+     "name": "Supremum",
+     "spec": "val Supremum : grp * elt -> int",
+     "doc": "`Supremum (g, b)` returns `sup(b)`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-supremum"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalLength",
+     "spec": "val CanonicalLength : grp * elt -> int",
+     "doc": "`CanonicalLength (g, b)` returns `sup(b) - inf(b)`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-canonicallength"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : grp * elt * elt -> elt",
+     "doc": "`Mul (g, a, b)` multiplies braids `a * b`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Inv",
+     "spec": "val Inv : grp * elt -> elt",
+     "doc": "`Inv (g, a)` computes `a^-1`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "InducedPermutation",
+     "spec": "val InducedPermutation : grp * elt -> Perm.t",
+     "doc": "`InducedPermutation (g, b)` projects `b` to `S_n`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-inducedpermutation"
+    },
+    {
+     "kind": "val",
+     "name": "Cycle",
+     "spec": "val Cycle : grp * elt -> elt * elt",
+     "doc": "`Cycle (g, b)` returns `(cycled, conjugator)` for one Garside cycling step.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-cycle"
+    },
+    {
+     "kind": "val",
+     "name": "Decycle",
+     "spec": "val Decycle : grp * elt -> elt * elt",
+     "doc": "`Decycle (g, b)` returns `(decycled, conjugator)` for one Garside decycling step.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-decycle"
+    },
+    {
+     "kind": "val",
+     "name": "UltraSummitSet",
+     "spec": "val UltraSummitSet : budget -> grp * elt -> (elt list, int) MathError.decision",
+     "doc": "`UltraSummitSet bdg (g, b)` computes Gebhardt's ultra-summit set within `bdg`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-ultrasummitset"
+    },
+    {
+     "kind": "val",
+     "name": "IsConjugate",
+     "spec": "val IsConjugate : budget -> grp * elt * elt -> (elt option, int) MathError.decision",
+     "doc": "`IsConjugate bdg (g, u, v)` decides braid conjugacy returning `Decided (SOME c)` with `c^-1 * u * c = v`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-isconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "Centralizer",
+     "spec": "val Centralizer : budget -> grp * elt -> (elt list, int) MathError.decision",
+     "doc": "`Centralizer bdg (g, b)` computes generators of `C_{B_n}(b)`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-centralizer"
+    },
+    {
+     "kind": "val",
+     "name": "BurauRepresentation",
+     "spec": "val BurauRepresentation : {Reduced : bool} -> grp * elt -> laurent_poly MatCtx.mat",
+     "doc": "`BurauRepresentation {Reduced} (g, b)` returns the Burau matrix over `Z[t, t^-1]`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-buraurepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "LawrenceKrammerRepresentation",
+     "spec": "val LawrenceKrammerRepresentation : grp * elt -> laurent2_poly MatCtx.mat",
+     "doc": "`LawrenceKrammerRepresentation (g, b)` returns the Lawrence-Krammer matrix over `Z[q^+-1, t^+-1]`.\n\n",
+     "page": "sig/MAGMA_GRP_BRD.md#val-lawrencekrammerrepresentation"
+    }
+   ]
+  },
+  "MAGMA_GRP_COH": {
+   "doc": "Magma V2.30 group cohomology and extension compatibility facade (`H75`).\n\n**Equivalents** Magma V2.30 `H75` (`Cohomology and Extensions`),\n`CohomologyModule`, `CohomologyGroup`, `CohomologyDimension`, `Extension`,\n`SplitExtension`, `Extensions`, `DistinctExtensions`, `Inflation`,\n`Restriction`, `Corestriction`.\n\n",
+   "page": "sig/MAGMA_GRP_COH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#type-perm_grp"
+    },
+    {
+     "kind": "type",
+     "name": "pc_grp",
+     "spec": "type pc_grp",
+     "doc": "Finite soluble PC group handle (`PC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#type-pc_grp"
+    },
+    {
+     "kind": "type",
+     "name": "fp_grp",
+     "spec": "type fp_grp",
+     "doc": "Finitely presented group handle (`FP_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#type-fp_grp"
+    },
+    {
+     "kind": "type",
+     "name": "cohom_mod",
+     "spec": "type 'r cohom_mod",
+     "doc": "Holt cohomology module (`GROUP_COHOM.cohom_mod`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#type-cohom_mod"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyModulePermFF",
+     "spec": "val CohomologyModulePermFF : 'a RingCtx.finite_field_ctx -> perm_grp * int * 'a MatCtx.mat list -> 'a cohom_mod",
+     "doc": "`CohomologyModulePermFF ctx (g, dim, mats)` builds an `F_q` cohomology module for `g`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologymodulepermff"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyModulePermInt",
+     "spec": "val CohomologyModulePermInt : perm_grp * int * IntMat.t list -> IntInf.int cohom_mod",
+     "doc": "`CohomologyModulePermInt (g, dim, mats)` builds a `Z` cohomology module for `g`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologymodulepermint"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyModulePermMod",
+     "spec": "val CohomologyModulePermMod : perm_grp * int * IntInf.int * IntMat.t list -> IntInf.int cohom_mod",
+     "doc": "`CohomologyModulePermMod (g, dim, m, mats)` builds a `Z/mZ` cohomology module for `g`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologymodulepermmod"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyModulePcFF",
+     "spec": "val CohomologyModulePcFF : 'a RingCtx.finite_field_ctx -> pc_grp * int * 'a MatCtx.mat list -> 'a cohom_mod",
+     "doc": "`CohomologyModulePcFF ctx (g, dim, mats)` builds an `F_q` cohomology module for PC group `g`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologymodulepcff"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyDimension",
+     "spec": "val CohomologyDimension : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod * int -> int",
+     "doc": "`CohomologyDimension bdg ctx (cm, deg)` returns `dim_{F_q} H^deg(G, M)` (`deg in {0, 1, 2}`).\n\n**Raises** `MathError.Error` with `Domain` if `deg` is not `0`, `1`, or `2`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologydimension"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyGroupFF",
+     "spec": "val CohomologyGroupFF : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod * int -> {dim : int, basis : 'a vector list}",
+     "doc": "`CohomologyGroupFF bdg ctx (cm, deg)` returns `{dim, basis}` of `H^deg(G, M)` over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologygroupff"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyGroupInt",
+     "spec": "val CohomologyGroupInt : budget -> IntInf.int cohom_mod * int -> AbelianGroup.t * IntInf.int vector list",
+     "doc": "`CohomologyGroupInt bdg (cm, deg)` returns `H^deg(G, M)` over `Z` or `Z/mZ` as `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-cohomologygroupint"
+    },
+    {
+     "kind": "val",
+     "name": "SplitExtension",
+     "spec": "val SplitExtension : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod -> fp_grp",
+     "doc": "`SplitExtension bdg ctx cm` builds the split extension `M :| G`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-splitextension"
+    },
+    {
+     "kind": "val",
+     "name": "Extension",
+     "spec": "val Extension : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod * 'a vector -> fp_grp",
+     "doc": "`Extension bdg ctx (cm, cocycle)` builds the extension defined by 2-cocycle `cocycle`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-extension"
+    },
+    {
+     "kind": "val",
+     "name": "Extensions",
+     "spec": "val Extensions : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod -> fp_grp list",
+     "doc": "`Extensions bdg ctx cm` enumerates extensions for all classes of `H^2(G, M)`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-extensions"
+    },
+    {
+     "kind": "val",
+     "name": "DistinctExtensions",
+     "spec": "val DistinctExtensions : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod -> fp_grp list",
+     "doc": "`DistinctExtensions bdg ctx cm` enumerates isomorphism-distinct extensions under `Aut(G) x Aut(M)`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-distinctextensions"
+    },
+    {
+     "kind": "val",
+     "name": "Inflation",
+     "spec": "val Inflation : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod * 'a cohom_mod * int -> 'a MatCtx.mat",
+     "doc": "`Inflation bdg ctx (quotMod, fullMod, deg)` returns the inflation matrix in degree `deg`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-inflation"
+    },
+    {
+     "kind": "val",
+     "name": "Restriction",
+     "spec": "val Restriction : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod * 'a cohom_mod * int -> 'a MatCtx.mat",
+     "doc": "`Restriction bdg ctx (fullMod, subMod, deg)` returns the restriction matrix in degree `deg`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "Corestriction",
+     "spec": "val Corestriction : budget -> 'a RingCtx.finite_field_ctx -> 'a cohom_mod * 'a cohom_mod * int -> 'a MatCtx.mat",
+     "doc": "`Corestriction bdg ctx (subMod, fullMod, deg)` returns the corestriction matrix in degree `deg`.\n\n",
+     "page": "sig/MAGMA_GRP_COH.md#val-corestriction"
+    }
+   ]
+  },
+  "MAGMA_GRP_DATA": {
+   "doc": "Magma V2.30 group database compatibility facade (`H73`) wiring\n`MathData.config` and `MathTables` GAP hooks into pure `GROUP_DB`.\n\n**Equivalents** Magma V2.30 `H73` (`Databases of Groups`), `SmallGroup`,\n`NumberOfSmallGroups`, `IdentifyGroup`, `TransitiveGroup`,\n`NumberOfTransitiveGroups`, `TransitiveGroupIdentification`,\n`PrimitiveGroup`, `NumberOfPrimitiveGroups`, `PerfectGroup`, `ATLASGroup`.\n\n",
+   "page": "sig/MAGMA_GRP_DATA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-perm_grp"
+    },
+    {
+     "kind": "type",
+     "name": "pc_grp",
+     "spec": "type pc_grp",
+     "doc": "Finite soluble PC group handle (`PC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-pc_grp"
+    },
+    {
+     "kind": "type",
+     "name": "db_group",
+     "spec": "type db_group",
+     "doc": "Concrete group handle returned from database lookup (`GROUP_DB.db_group`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-db_group"
+    },
+    {
+     "kind": "type",
+     "name": "small_entry",
+     "spec": "type small_entry = {\n  order : int,\n  id : int,\n  name : string,\n  group : db_group\n}",
+     "doc": "SmallGroups lookup entry matching `GROUP_DB.small_group_entry`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-small_entry"
+    },
+    {
+     "kind": "type",
+     "name": "perm_entry",
+     "spec": "type perm_entry = {\n  degree : int,\n  id : int,\n  name : string,\n  order : IntInf.int,\n  group : perm_grp\n}",
+     "doc": "Permutation database lookup entry matching `GROUP_DB.perm_db_entry`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-perm_entry"
+    },
+    {
+     "kind": "type",
+     "name": "db_env",
+     "spec": "type db_env",
+     "doc": "Database session handle binding `MathData.config` to `MathTables` GAP hooks.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#type-db_env"
+    },
+    {
+     "kind": "val",
+     "name": "OpenDatabase",
+     "spec": "val OpenDatabase : MathData.config -> db_env",
+     "doc": "`OpenDatabase cfg` prepares a database session backed by built-in tables plus `MathTables` hooks from `cfg`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-opendatabase"
+    },
+    {
+     "kind": "val",
+     "name": "BuiltInDatabase",
+     "spec": "val BuiltInDatabase : unit -> db_env",
+     "doc": "`BuiltInDatabase ()` returns a database session using built-in offline tables only (zero filesystem I/O).\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-builtindatabase"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfSmallGroups",
+     "spec": "val NumberOfSmallGroups : db_env -> int -> int option",
+     "doc": "`NumberOfSmallGroups env n` returns the count of groups of order `n`, or `NONE` if outside database range.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-numberofsmallgroups"
+    },
+    {
+     "kind": "val",
+     "name": "SmallGroup",
+     "spec": "val SmallGroup : budget -> db_env -> int * int -> small_entry",
+     "doc": "`SmallGroup bdg env (n, id)` retrieves the `id`\\-th group of order `n`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-smallgroup"
+    },
+    {
+     "kind": "val",
+     "name": "SmallGroups",
+     "spec": "val SmallGroups : budget -> db_env -> int -> small_entry list",
+     "doc": "`SmallGroups bdg env n` returns all groups of order `n`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-smallgroups"
+    },
+    {
+     "kind": "val",
+     "name": "IdentifyGroupPerm",
+     "spec": "val IdentifyGroupPerm : budget -> db_env -> perm_grp -> (int * int) option",
+     "doc": "`IdentifyGroupPerm bdg env g` computes the SmallGroups ID `(order, id)` of `g`, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-identifygroupperm"
+    },
+    {
+     "kind": "val",
+     "name": "IdentifyGroupPC",
+     "spec": "val IdentifyGroupPC : budget -> db_env -> pc_grp -> (int * int) option",
+     "doc": "`IdentifyGroupPC bdg env g` computes the SmallGroups ID `(order, id)` of PC group `g`, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-identifygrouppc"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfTransitiveGroups",
+     "spec": "val NumberOfTransitiveGroups : db_env -> int -> int option",
+     "doc": "`NumberOfTransitiveGroups env d` returns the count of transitive groups of degree `d`, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-numberoftransitivegroups"
+    },
+    {
+     "kind": "val",
+     "name": "TransitiveGroup",
+     "spec": "val TransitiveGroup : budget -> db_env -> int * int -> perm_entry",
+     "doc": "`TransitiveGroup bdg env (d, id)` retrieves the `id`\\-th transitive group of degree `d`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-transitivegroup"
+    },
+    {
+     "kind": "val",
+     "name": "TransitiveGroups",
+     "spec": "val TransitiveGroups : budget -> db_env -> int -> perm_entry list",
+     "doc": "`TransitiveGroups bdg env d` returns all transitive groups of degree `d`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-transitivegroups"
+    },
+    {
+     "kind": "val",
+     "name": "TransitiveGroupIdentification",
+     "spec": "val TransitiveGroupIdentification : budget -> db_env -> perm_grp -> (int * int) option",
+     "doc": "`TransitiveGroupIdentification bdg env g` returns `(degree, id)` of transitive `g`, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-transitivegroupidentification"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfPrimitiveGroups",
+     "spec": "val NumberOfPrimitiveGroups : db_env -> int -> int option",
+     "doc": "`NumberOfPrimitiveGroups env d` returns the count of primitive groups of degree `d`, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-numberofprimitivegroups"
+    },
+    {
+     "kind": "val",
+     "name": "PrimitiveGroup",
+     "spec": "val PrimitiveGroup : budget -> db_env -> int * int -> perm_entry",
+     "doc": "`PrimitiveGroup bdg env (d, id)` retrieves the `id`\\-th primitive group of degree `d`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-primitivegroup"
+    },
+    {
+     "kind": "val",
+     "name": "PrimitiveGroups",
+     "spec": "val PrimitiveGroups : budget -> db_env -> int -> perm_entry list",
+     "doc": "`PrimitiveGroups bdg env d` returns all primitive groups of degree `d`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-primitivegroups"
+    },
+    {
+     "kind": "val",
+     "name": "PerfectGroup",
+     "spec": "val PerfectGroup : budget -> db_env -> int * int -> perm_entry option",
+     "doc": "`PerfectGroup bdg env (order, id)` retrieves the `id`\\-th perfect group of given order, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-perfectgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ATLASGroup",
+     "spec": "val ATLASGroup : budget -> string -> perm_grp option",
+     "doc": "`ATLASGroup bdg name` constructs a built-in small Atlas simple group by name, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DATA.md#val-atlasgroup"
+    }
+   ]
+  },
+  "MAGMA_GRP_FP": {
+   "doc": "Magma V2.30 finitely presented group compatibility facade (`H79`\\-`H80`).\n\n**Equivalents** Magma V2.30 `H79` (`Introduction to FP-Groups`), `H80`\n(`Finitely Presented Groups`), `quo`, `Simplify`, `Rewrite`, `ToddCoxeter`,\n`CosetTable`, `CosetAction`, `Index`, `Order`, `LowIndexSubgroups`,\n`AbelianQuotient`, `pQuotient`, `NilpotentQuotient`, `SolubleQuotient`,\n`SimpleQuotients`.\n\n",
+   "page": "sig/MAGMA_GRP_FP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "free_grp",
+     "spec": "type free_grp",
+     "doc": "Free group handle (`FREE_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-free_grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "word",
+     "spec": "eqtype word",
+     "doc": "Freely reduced word (`FREE_GROUP.word`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-word"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Finitely presented group handle (`FP_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-perm_grp"
+    },
+    {
+     "kind": "type",
+     "name": "pc_grp",
+     "spec": "type pc_grp",
+     "doc": "Finite soluble PC group handle (`PC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-pc_grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "pc_elt",
+     "spec": "eqtype pc_elt",
+     "doc": "PC group element (`PC_GROUP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-pc_elt"
+    },
+    {
+     "kind": "type",
+     "name": "gpc_grp",
+     "spec": "type gpc_grp",
+     "doc": "Polycyclic group handle (`GPC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-gpc_grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "gpc_elt",
+     "spec": "eqtype gpc_elt",
+     "doc": "Polycyclic group element (`GPC_GROUP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-gpc_elt"
+    },
+    {
+     "kind": "type",
+     "name": "tc_strategy",
+     "spec": "type tc_strategy",
+     "doc": "Todd-Coxeter strategy tag (`TODD_COXETER.strategy`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-tc_strategy"
+    },
+    {
+     "kind": "type",
+     "name": "coset_table",
+     "spec": "type coset_table = {\n  numCosets : int,\n  numGens : int,\n  image : int vector vector,\n  invImage : int vector vector\n}",
+     "doc": "Coset table record matching `TODD_COXETER.coset_table`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-coset_table"
+    },
+    {
+     "kind": "type",
+     "name": "tc_partial",
+     "spec": "type tc_partial = {\n  definedCosets : int,\n  activeCosets : int,\n  maxCosetsReached : int\n}",
+     "doc": "Partial Todd-Coxeter progress matching `TODD_COXETER.partial_state`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#type-tc_partial"
+    },
+    {
+     "kind": "val",
+     "name": "FPGroup",
+     "spec": "val FPGroup : free_grp * word list -> grp",
+     "doc": "`FPGroup (fg, rels)` builds `fg / <<rels>>`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-fpgroup"
+    },
+    {
+     "kind": "val",
+     "name": "FromRelators",
+     "spec": "val FromRelators : int * int vector list -> grp",
+     "doc": "`FromRelators (n, rels)` builds `<x_1, ..., x_n | rels>`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-fromrelators"
+    },
+    {
+     "kind": "val",
+     "name": "Ngens",
+     "spec": "val Ngens : grp -> int",
+     "doc": "`Ngens g` returns the number of generators of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-ngens"
+    },
+    {
+     "kind": "val",
+     "name": "Relations",
+     "spec": "val Relations : grp -> word list",
+     "doc": "`Relations g` returns the defining relator words of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-relations"
+    },
+    {
+     "kind": "val",
+     "name": "AbelianQuotientInvariants",
+     "spec": "val AbelianQuotientInvariants : grp -> AbelianGroup.t",
+     "doc": "`AbelianQuotientInvariants g` returns `g / [g, g]` as `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-abelianquotientinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "Simplify",
+     "spec": "val Simplify : budget -> grp -> {group : grp, forward : word -> word, backward : word -> word}",
+     "doc": "`Simplify bdg g` applies Tietze simplification returning `{group, forward, backward}`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-simplify"
+    },
+    {
+     "kind": "val",
+     "name": "Rewrite",
+     "spec": "val Rewrite : budget -> grp * word list -> ({group : grp, forward : word -> word, backward : word -> word}, int) MathError.decision",
+     "doc": "`Rewrite bdg (g, subGens)` applies Reidemeister-Schreier rewriting for finite-index `<subGens> <= g`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-rewrite"
+    },
+    {
+     "kind": "val",
+     "name": "ToddCoxeter",
+     "spec": "val ToddCoxeter : budget -> {Strategy : tc_strategy, Standardize : bool} -> grp * word list -> (coset_table, tc_partial) MathError.decision",
+     "doc": "`ToddCoxeter bdg opts (g, subGens)` enumerates cosets of `<subGens>` in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-toddcoxeter"
+    },
+    {
+     "kind": "val",
+     "name": "Index",
+     "spec": "val Index : budget -> grp * word list -> (int, tc_partial) MathError.decision",
+     "doc": "`Index bdg (g, subGens)` computes `[g : <subGens>]` via Todd-Coxeter.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : budget -> grp -> (IntInf.int, int) MathError.decision",
+     "doc": "`Order bdg g` attempts to compute `|g|` via bounded Todd-Coxeter.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "CosetAction",
+     "spec": "val CosetAction : coset_table -> perm_grp * Perm.t vector",
+     "doc": "`CosetAction table` returns `(permGroup, genImages)` from complete `table`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-cosetaction"
+    },
+    {
+     "kind": "val",
+     "name": "LowIndexSubgroups",
+     "spec": "val LowIndexSubgroups :\n    budget -> {MinIndex : int, MaxIndex : int, NormalOnly : bool} -> grp\n    -> ({index : int, subgroupGens : word list, cosetTable : coset_table, isNormal : bool} list, int) MathError.decision",
+     "doc": "`LowIndexSubgroups bdg opts g` enumerates conjugacy classes of subgroups with bounded index.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-lowindexsubgroups"
+    },
+    {
+     "kind": "val",
+     "name": "AbelianQuotient",
+     "spec": "val AbelianQuotient : grp -> AbelianGroup.t * (word, AbelianGroup.elt) MathMap.hom",
+     "doc": "`AbelianQuotient g` returns `(abGroup, hom)` for `g / [g, g]`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-abelianquotient"
+    },
+    {
+     "kind": "val",
+     "name": "pQuotient",
+     "spec": "val pQuotient :\n    budget -> {Prime : IntInf.int, Class : int, Exponent : IntInf.int option} -> grp\n    -> pc_grp * (word, pc_elt) MathMap.hom",
+     "doc": "`pQuotient bdg opts g` computes the maximal `p`\\-quotient of bounded class.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-pquotient"
+    },
+    {
+     "kind": "val",
+     "name": "NilpotentQuotient",
+     "spec": "val NilpotentQuotient : budget -> grp * int -> gpc_grp * (word, gpc_elt) MathMap.hom",
+     "doc": "`NilpotentQuotient bdg (g, c)` computes the largest class-`c` nilpotent quotient.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-nilpotentquotient"
+    },
+    {
+     "kind": "val",
+     "name": "SolubleQuotient",
+     "spec": "val SolubleQuotient :\n    budget -> {OrderBound : IntInf.int option, Primes : IntInf.int list option} -> grp\n    -> (pc_grp * (word, pc_elt) MathMap.hom, string) MathError.decision",
+     "doc": "`SolubleQuotient bdg opts g` computes a bounded finite soluble quotient of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-solublequotient"
+    },
+    {
+     "kind": "val",
+     "name": "SimpleQuotients",
+     "spec": "val SimpleQuotients :\n    budget -> IntInf.int * IntInf.int -> grp\n    -> {name : string, quot : perm_grp, hom : (word, Perm.t) MathMap.hom} list",
+     "doc": "`SimpleQuotients bdg (minOrd, maxOrd) g` finds epimorphisms of `g` onto simple groups in order range.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-simplequotients"
+    },
+    {
+     "kind": "val",
+     "name": "GQuotients",
+     "spec": "val GQuotients : budget -> grp * perm_grp -> (word, Perm.t) MathMap.hom list",
+     "doc": "`GQuotients bdg (g, target)` finds all epimorphisms `g ->> target` up to `Aut(target)`.\n\n",
+     "page": "sig/MAGMA_GRP_FP.md#val-gquotients"
+    }
+   ]
+  },
+  "MAGMA_GRP_FREE": {
+   "doc": "Magma V2.30 free group compatibility facade (`H78`).\n\n**Equivalents** Magma V2.30 `H78` (`Free Groups`), `FreeGroup`, `IsConjugate`,\n`ExponentSum`, `NielsenReduction`.\n\n",
+   "page": "sig/MAGMA_GRP_FREE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Free group handle (`FREE_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#type-grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "word",
+     "spec": "eqtype word",
+     "doc": "Freely reduced word (`FREE_GROUP.word`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#type-word"
+    },
+    {
+     "kind": "type",
+     "name": "subgrp",
+     "spec": "type subgrp",
+     "doc": "Finitely generated free subgroup (`FREE_GROUP.subgroup`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#type-subgrp"
+    },
+    {
+     "kind": "val",
+     "name": "FreeGroup",
+     "spec": "val FreeGroup : int -> grp",
+     "doc": "`FreeGroup n` constructs `F_n`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-freegroup"
+    },
+    {
+     "kind": "val",
+     "name": "Ngens",
+     "spec": "val Ngens : grp -> int",
+     "doc": "`Ngens g` returns the rank `n`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-ngens"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> word list",
+     "doc": "`Generators g` returns `[x_1, ..., x_n]`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "Word",
+     "spec": "val Word : grp * int vector -> word",
+     "doc": "`Word (g, letters)` validates and freely reduces signed 1-based `letters`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-word"
+    },
+    {
+     "kind": "val",
+     "name": "ElementToSequence",
+     "spec": "val ElementToSequence : word -> int vector",
+     "doc": "`ElementToSequence w` returns the reduced signed `int vector` of `w`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-elementtosequence"
+    },
+    {
+     "kind": "val",
+     "name": "ExponentSum",
+     "spec": "val ExponentSum : word * int -> IntInf.int",
+     "doc": "`ExponentSum (w, i)` returns the net exponent sum of generator `i` in `w`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-exponentsum"
+    },
+    {
+     "kind": "val",
+     "name": "IsConjugate",
+     "spec": "val IsConjugate : word * word -> bool * word option",
+     "doc": "`IsConjugate (u, v)` returns `(true, SOME c)` with `c^-1 * u * c = v`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-isconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "NielsenReduction",
+     "spec": "val NielsenReduction : budget -> grp * word list -> word list",
+     "doc": "`NielsenReduction bdg (g, gens)` computes a Nielsen-reduced free basis of `<gens>`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-nielsenreduction"
+    },
+    {
+     "kind": "val",
+     "name": "Subgroup",
+     "spec": "val Subgroup : budget -> grp * word list -> subgrp",
+     "doc": "`Subgroup bdg (g, gens)` constructs the Stallings-folded subgroup `<gens> <= g`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-subgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsMember",
+     "spec": "val IsMember : word * subgrp -> bool",
+     "doc": "`IsMember (w, h)` decides membership `w in h` via Stallings graph folding.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "IndexOpt",
+     "spec": "val IndexOpt : subgrp -> IntInf.int option",
+     "doc": "`IndexOpt h` returns `SOME [F_n : h]` if finite index, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-indexopt"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : budget -> subgrp * subgrp -> subgrp",
+     "doc": "`Meet bdg (h1, h2)` computes `h1 cap h2` via Stallings graph pullback.\n\n",
+     "page": "sig/MAGMA_GRP_FREE.md#val-meet"
+    }
+   ]
+  },
+  "MAGMA_GRP_GPC": {
+   "doc": "Magma V2.30 infinite polycyclic group compatibility facade (`H81`).\n\n**Equivalents** Magma V2.30 `H81` (`Polycyclic Groups`), `PolycyclicGroup`,\n`HirschNumber`, `IsConsistent`, `FittingSubgroup`, `TorsionSubgroup`,\n`NilpotentQuotient`.\n\n",
+   "page": "sig/MAGMA_GRP_GPC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "presentation",
+     "spec": "type presentation = {\n  relOrders : IntInf.int option vector,\n  powers : (int * (int * IntInf.int) list) list,\n  conjugates : (int * int * (int * IntInf.int) list) list,\n  invConjugates : (int * int * (int * IntInf.int) list) list\n}",
+     "doc": "Polycyclic presentation matching `GPC_GROUP.presentation`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#type-presentation"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Infinite polycyclic group handle (`GPC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#type-grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Canonical polycyclic group element (`GPC_GROUP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#type-elt"
+    },
+    {
+     "kind": "val",
+     "name": "PolycyclicGroup",
+     "spec": "val PolycyclicGroup : budget -> presentation -> grp",
+     "doc": "`PolycyclicGroup bdg pres` builds a validated polycyclic group from `pres`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-polycyclicgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsConsistent",
+     "spec": "val IsConsistent : budget -> grp -> bool",
+     "doc": "`IsConsistent bdg g` verifies polycyclic consistency of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-isconsistent"
+    },
+    {
+     "kind": "val",
+     "name": "HirschNumber",
+     "spec": "val HirschNumber : grp -> int",
+     "doc": "`HirschNumber g` returns the Hirsch length (number of infinite cyclic factors) of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-hirschnumber"
+    },
+    {
+     "kind": "val",
+     "name": "IsFinite",
+     "spec": "val IsFinite : grp -> bool",
+     "doc": "`IsFinite g` tests whether `g` is finite.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "OrderOpt",
+     "spec": "val OrderOpt : grp -> IntInf.int option",
+     "doc": "`OrderOpt g` returns `SOME |g|` if finite, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-orderopt"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> elt list",
+     "doc": "`Generators g` returns the polycyclic generators of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "ElementToSequence",
+     "spec": "val ElementToSequence : elt -> IntInf.int vector",
+     "doc": "`ElementToSequence x` returns the canonical `IntInf.int vector` exponent coordinates of `x`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-elementtosequence"
+    },
+    {
+     "kind": "val",
+     "name": "IsMember",
+     "spec": "val IsMember : budget -> elt * grp -> bool",
+     "doc": "`IsMember bdg (x, g)` tests membership `x in g`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "IndexOpt",
+     "spec": "val IndexOpt : budget -> grp * grp -> IntInf.int option",
+     "doc": "`IndexOpt bdg (g, h)` returns `SOME [g : h]` if finite index, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-indexopt"
+    },
+    {
+     "kind": "val",
+     "name": "FittingSubgroup",
+     "spec": "val FittingSubgroup : budget -> grp -> grp",
+     "doc": "`FittingSubgroup bdg g` computes `F(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-fittingsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "TorsionSubgroup",
+     "spec": "val TorsionSubgroup : budget -> grp -> grp option",
+     "doc": "`TorsionSubgroup bdg g` returns `SOME T` when torsion elements form a finite subgroup, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-torsionsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : budget -> grp -> grp",
+     "doc": "`Centre bdg g` computes `Z(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "Normalizer",
+     "spec": "val Normalizer : budget -> grp * grp -> grp",
+     "doc": "`Normalizer bdg (g, h)` computes `N_g(h)`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-normalizer"
+    },
+    {
+     "kind": "val",
+     "name": "Centralizer",
+     "spec": "val Centralizer : budget -> grp * elt -> grp",
+     "doc": "`Centralizer bdg (g, x)` computes `C_g(x)`.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-centralizer"
+    },
+    {
+     "kind": "val",
+     "name": "NilpotentQuotient",
+     "spec": "val NilpotentQuotient : budget -> grp * int -> grp * (elt, elt) MathMap.hom",
+     "doc": "`NilpotentQuotient bdg (g, c)` returns `(quot, hom)` for the largest class-`c` nilpotent quotient.\n\n",
+     "page": "sig/MAGMA_GRP_GPC.md#val-nilpotentquotient"
+    }
+   ]
+  },
+  "MAGMA_GRP_MAT": {
+   "doc": "Magma V2.30 matrix groups over general rings (`H66`).\n\n**Equivalents** Magma V2.30 `H66` (`Matrix Groups over General Rings`),\n`MatrixGroup`, `GL`, `SL`, `Sp`, `GO`, `SO`, `Omega`, `GU`, `SU`.\n\n",
+   "page": "sig/MAGMA_GRP_MAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type 'a grp",
+     "doc": "General matrix group handle (`MAT_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#type-perm_grp"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixGroup",
+     "spec": "val MatrixGroup : 'a RingCtx.ring_ctx * int * 'a MatCtx.mat list -> 'a grp",
+     "doc": "`MatrixGroup (ctx, d, gens)` constructs a degree-`d` matrix group over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-matrixgroup"
+    },
+    {
+     "kind": "val",
+     "name": "GL",
+     "spec": "val GL : 'a RingCtx.finite_field_ctx * int -> 'a grp",
+     "doc": "`GL (ctx, d)` constructs `GL(d, q)` over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-gl"
+    },
+    {
+     "kind": "val",
+     "name": "SL",
+     "spec": "val SL : 'a RingCtx.finite_field_ctx * int -> 'a grp",
+     "doc": "`SL (ctx, d)` constructs `SL(d, q)` over `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-sl"
+    },
+    {
+     "kind": "val",
+     "name": "Sp",
+     "spec": "val Sp : 'a RingCtx.finite_field_ctx * int -> 'a grp",
+     "doc": "`Sp (ctx, d)` constructs `Sp(d, q)` for even `d >= 2`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-sp"
+    },
+    {
+     "kind": "val",
+     "name": "GO",
+     "spec": "val GO : 'a RingCtx.finite_field_ctx * int * int -> 'a grp",
+     "doc": "`GO (ctx, d, sign)` constructs `GO(d, q)` (`sign in {0, 1, ~1}`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-go"
+    },
+    {
+     "kind": "val",
+     "name": "SO",
+     "spec": "val SO : 'a RingCtx.finite_field_ctx * int * int -> 'a grp",
+     "doc": "`SO (ctx, d, sign)` constructs `SO(d, q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-so"
+    },
+    {
+     "kind": "val",
+     "name": "Omega",
+     "spec": "val Omega : 'a RingCtx.finite_field_ctx * int * int -> 'a grp",
+     "doc": "`Omega (ctx, d, sign)` constructs `Omega(d, q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-omega"
+    },
+    {
+     "kind": "val",
+     "name": "GU",
+     "spec": "val GU : 'a RingCtx.finite_field_ctx * int -> 'a grp",
+     "doc": "`GU (ctx, d)` constructs `GU(d, q)` over `F_{q^2}`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-gu"
+    },
+    {
+     "kind": "val",
+     "name": "SU",
+     "spec": "val SU : 'a RingCtx.finite_field_ctx * int -> 'a grp",
+     "doc": "`SU (ctx, d)` constructs `SU(d, q)` over `F_{q^2}`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-su"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : 'a grp -> int",
+     "doc": "`Degree g` returns matrix dimension `d`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : 'a grp -> 'a MatCtx.mat list",
+     "doc": "`Generators g` returns the generating matrices of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "DirectProduct",
+     "spec": "val DirectProduct : 'a grp * 'a grp -> 'a grp",
+     "doc": "`DirectProduct (g1, g2)` builds the block-diagonal direct product.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-directproduct"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : 'a grp * 'a grp -> 'a grp",
+     "doc": "`TensorProduct (g1, g2)` builds the Kronecker tensor product group.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationGroup",
+     "spec": "val PermutationGroup : budget -> 'a grp -> (perm_grp * ('a MatCtx.mat, Perm.t) MathMap.hom, int) MathError.decision",
+     "doc": "`PermutationGroup bdg g` constructs a faithful permutation rep for small finite `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT.md#val-permutationgroup"
+    }
+   ]
+  },
+  "MAGMA_GRP_MAT_FF": {
+   "doc": "Magma V2.30 matrix groups over finite fields and `LMG*` (`H67`).\n\n**Equivalents** Magma V2.30 `H67` (`Matrix Groups over Finite Fields`),\n`CompositionTree`, `LMGOrder`, `LMGMembership`, `LMGSylow`, `LMGRadical`,\n`LMGCentre`, `LMGChiefFactors`, `LMGCompositionFactors`, `IsIrreducible`,\n`IsAbsolutelyIrreducible`.\n\n",
+   "page": "sig/MAGMA_GRP_MAT_FF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type 'a grp",
+     "doc": "Finite-field matrix group handle (`MAT_GROUP_FF.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "tree",
+     "spec": "type 'a tree",
+     "doc": "Composition tree node (`COMP_TREE.node`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#type-tree"
+    },
+    {
+     "kind": "type",
+     "name": "slp",
+     "spec": "type slp",
+     "doc": "Straight-line program handle (`SLP_GROUP.slp`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#type-slp"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#type-perm_grp"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixGroupFF",
+     "spec": "val MatrixGroupFF :\n    budget -> 'a RingCtx.finite_field_ctx -> MathError.rand_mode\n    -> int * 'a MatCtx.mat list * Random.gen\n    -> 'a grp * Random.gen",
+     "doc": "`MatrixGroupFF bdg ctx mode (d, gens, rng)` builds an enriched finite-field matrix group with composition tree.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-matrixgroupff"
+    },
+    {
+     "kind": "val",
+     "name": "CompositionTree",
+     "spec": "val CompositionTree : 'a grp -> 'a tree",
+     "doc": "`CompositionTree g` returns the immutable composition tree of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-compositiontree"
+    },
+    {
+     "kind": "val",
+     "name": "LMGOrder",
+     "spec": "val LMGOrder : 'a grp -> IntInf.int",
+     "doc": "`LMGOrder g` returns the exact order `|g|`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgorder"
+    },
+    {
+     "kind": "val",
+     "name": "LMGMembership",
+     "spec": "val LMGMembership : 'a grp * 'a MatCtx.mat -> bool",
+     "doc": "`LMGMembership (g, m)` decides whether `m` belongs to `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgmembership"
+    },
+    {
+     "kind": "val",
+     "name": "CompositionTreeElementToWord",
+     "spec": "val CompositionTreeElementToWord : 'a grp * 'a MatCtx.mat -> bool * slp option",
+     "doc": "`CompositionTreeElementToWord (g, m)` returns `(true, SOME slp)` iff `m in g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-compositiontreeelementtoword"
+    },
+    {
+     "kind": "val",
+     "name": "LMGSylow",
+     "spec": "val LMGSylow : budget -> 'a grp * IntInf.int * Random.gen -> 'a grp * Random.gen",
+     "doc": "`LMGSylow bdg (g, p, rng)` computes a Sylow `p`\\-subgroup of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgsylow"
+    },
+    {
+     "kind": "val",
+     "name": "LMGRadical",
+     "spec": "val LMGRadical : budget -> 'a grp * Random.gen -> 'a grp * Random.gen",
+     "doc": "`LMGRadical bdg (g, rng)` computes the solvable radical of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgradical"
+    },
+    {
+     "kind": "val",
+     "name": "LMGCentre",
+     "spec": "val LMGCentre : budget -> 'a grp * Random.gen -> 'a grp * Random.gen",
+     "doc": "`LMGCentre bdg (g, rng)` computes the center of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgcentre"
+    },
+    {
+     "kind": "val",
+     "name": "LMGChiefFactors",
+     "spec": "val LMGChiefFactors : budget -> 'a grp -> {order : IntInf.int, name : string, isAbelian : bool} list",
+     "doc": "`LMGChiefFactors bdg g` returns the chief factor summaries of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgchieffactors"
+    },
+    {
+     "kind": "val",
+     "name": "LMGCompositionFactors",
+     "spec": "val LMGCompositionFactors : budget -> 'a grp -> {order : IntInf.int, name : string} list",
+     "doc": "`LMGCompositionFactors bdg g` returns the simple composition factors of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgcompositionfactors"
+    },
+    {
+     "kind": "val",
+     "name": "LMGRadicalQuotient",
+     "spec": "val LMGRadicalQuotient : budget -> 'a grp * Random.gen -> perm_grp * ('a MatCtx.mat, Perm.t) MathMap.hom * Random.gen",
+     "doc": "`LMGRadicalQuotient bdg (g, rng)` returns `(permGroup, hom, rng')` for `g / O_infinity(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-lmgradicalquotient"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible : budget -> 'a grp * Random.gen -> bool MathError.verified * Random.gen",
+     "doc": "`IsIrreducible bdg (g, rng)` tests natural-module irreducibility of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "IsAbsolutelyIrreducible",
+     "spec": "val IsAbsolutelyIrreducible : budget -> 'a grp * Random.gen -> bool * Random.gen",
+     "doc": "`IsAbsolutelyIrreducible bdg (g, rng)` tests absolute irreducibility of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_FF.md#val-isabsolutelyirreducible"
+    }
+   ]
+  },
+  "MAGMA_GRP_MAT_INF": {
+   "doc": "Magma V2.30 matrix groups over infinite fields (`H68`).\n\n**Equivalents** Magma V2.30 `H68` (`Matrix Groups over Infinite Fields`),\n`CongruenceImage`, `IsFinite`, `IsSoluble`, `IsNilpotent`,\n`IsCompletelyReducible`, `PolycyclicGroup`.\n\n",
+   "page": "sig/MAGMA_GRP_MAT_INF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type 'a grp",
+     "doc": "Infinite-field matrix group handle (`MAT_GROUP_INF.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "gpc_grp",
+     "spec": "type gpc_grp",
+     "doc": "Polycyclic group handle (`GPC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#type-gpc_grp"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixGroupRat",
+     "spec": "val MatrixGroupRat : int * RatMat.t list -> Rational.t grp",
+     "doc": "`MatrixGroupRat (d, gens)` constructs a rational matrix group in `GL(d, Q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-matrixgrouprat"
+    },
+    {
+     "kind": "val",
+     "name": "CongruenceImage",
+     "spec": "val CongruenceImage : budget -> Rational.t grp -> {prime : IntInf.int, imageOrder : IntInf.int, isIsomorphism : bool}",
+     "doc": "`CongruenceImage bdg g` constructs a Minkowski congruence reduction mod a good odd prime.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-congruenceimage"
+    },
+    {
+     "kind": "val",
+     "name": "IsFinite",
+     "spec": "val IsFinite : budget -> Rational.t grp -> (bool, int) MathError.decision",
+     "doc": "`IsFinite bdg g` decides whether `g <= GL(d, Q)` is finite within `bdg`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "IsSoluble",
+     "spec": "val IsSoluble : budget -> Rational.t grp -> (bool, string) MathError.decision",
+     "doc": "`IsSoluble bdg g` decides solubility of `g <= GL(d, Q)` via Polenta.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-issoluble"
+    },
+    {
+     "kind": "val",
+     "name": "IsNilpotent",
+     "spec": "val IsNilpotent : budget -> Rational.t grp -> (bool, string) MathError.decision",
+     "doc": "`IsNilpotent bdg g` decides nilpotency of `g <= GL(d, Q)` via Polenta.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-isnilpotent"
+    },
+    {
+     "kind": "val",
+     "name": "IsCompletelyReducible",
+     "spec": "val IsCompletelyReducible : budget -> Rational.t grp -> (bool, string) MathError.decision",
+     "doc": "`IsCompletelyReducible bdg g` tests complete reducibility of `g <= GL(d, Q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-iscompletelyreducible"
+    },
+    {
+     "kind": "val",
+     "name": "PolycyclicGroup",
+     "spec": "val PolycyclicGroup :\n    budget -> Rational.t grp\n    -> ({group : gpc_grp, hom : (RatMat.t, IntInf.int vector) MathMap.hom} option, string) MathError.decision",
+     "doc": "`PolycyclicGroup bdg g` computes a polycyclic presentation of soluble `g <= GL(d, Q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_INF.md#val-polycyclicgroup"
+    }
+   ]
+  },
+  "MAGMA_GRP_MAT_QZ": {
+   "doc": "Magma V2.30 matrix groups over `Q` and `Z` (`H69`).\n\n**Equivalents** Magma V2.30 `H69` (`Matrix Groups over Q and Z`),\n`PositiveDefiniteForm`, `IntegralGroup`, `BravaisGroup`, `IsGLZConjugate`,\n`IsGLQConjugate`, `NormalizerGLZ`, `CentralizerGLZ`.\n\n",
+   "page": "sig/MAGMA_GRP_MAT_QZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "int_grp",
+     "spec": "type int_grp",
+     "doc": "Integer matrix group handle (`MAT_GROUP_QZ.int_mat_group`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#type-int_grp"
+    },
+    {
+     "kind": "type",
+     "name": "rat_grp",
+     "spec": "type rat_grp",
+     "doc": "Rational matrix group handle (`MAT_GROUP_QZ.rat_mat_group`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#type-rat_grp"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixGroupZ",
+     "spec": "val MatrixGroupZ : int * IntMat.t list -> int_grp",
+     "doc": "`MatrixGroupZ (d, gens)` constructs a unimodular subgroup of `GL(d, Z)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-matrixgroupz"
+    },
+    {
+     "kind": "val",
+     "name": "MatrixGroupQ",
+     "spec": "val MatrixGroupQ : int * RatMat.t list -> rat_grp",
+     "doc": "`MatrixGroupQ (d, gens)` constructs a subgroup of `GL(d, Q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-matrixgroupq"
+    },
+    {
+     "kind": "val",
+     "name": "PositiveDefiniteForm",
+     "spec": "val PositiveDefiniteForm : budget -> int_grp -> IntMat.t option",
+     "doc": "`PositiveDefiniteForm bdg g` returns a positive-definite `g`\\-invariant Gram matrix, or `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-positivedefiniteform"
+    },
+    {
+     "kind": "val",
+     "name": "IntegralGroup",
+     "spec": "val IntegralGroup : budget -> rat_grp -> (int_grp * RatMat.t) option",
+     "doc": "`IntegralGroup bdg g` conjugates finite `g <= GL(d, Q)` into `GL(d, Z)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-integralgroup"
+    },
+    {
+     "kind": "val",
+     "name": "OrderZ",
+     "spec": "val OrderZ : budget -> int_grp -> IntInf.int option",
+     "doc": "`OrderZ bdg g` returns `SOME |g|` if finite, or `NONE` if infinite.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-orderz"
+    },
+    {
+     "kind": "val",
+     "name": "BravaisGroup",
+     "spec": "val BravaisGroup : budget -> int_grp -> int_grp",
+     "doc": "`BravaisGroup bdg g` computes the Bravais group of finite `g <= GL(d, Z)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-bravaisgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsGLZConjugate",
+     "spec": "val IsGLZConjugate : budget -> int_grp * int_grp -> bool * IntMat.t option",
+     "doc": "`IsGLZConjugate bdg (g1, g2)` returns `(true, SOME U)` iff `g1` and `g2` are conjugate in `GL(d, Z)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-isglzconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "IsGLQConjugate",
+     "spec": "val IsGLQConjugate : budget -> rat_grp * rat_grp -> bool * RatMat.t option",
+     "doc": "`IsGLQConjugate bdg (g1, g2)` returns `(true, SOME P)` iff `g1` and `g2` are conjugate in `GL(d, Q)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-isglqconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "NormalizerGLZ",
+     "spec": "val NormalizerGLZ : budget -> int_grp -> int_grp",
+     "doc": "`NormalizerGLZ bdg g` computes `N_{GL(d, Z)}(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-normalizerglz"
+    },
+    {
+     "kind": "val",
+     "name": "CentralizerGLZ",
+     "spec": "val CentralizerGLZ : budget -> int_grp -> int_grp",
+     "doc": "`CentralizerGLZ bdg g` computes `C_{GL(d, Z)}(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_MAT_QZ.md#val-centralizerglz"
+    }
+   ]
+  },
+  "MAGMA_GRP_PC": {
+   "doc": "Magma V2.30 finite soluble PC group compatibility facade (`H70`).\n\n**Equivalents** Magma V2.30 `H70` (`Finite Soluble Groups`), `PolycyclicGroup`,\n`PCGroup`, `SpecialPresentation`, `HallSubgroup`, `SylowBasis`,\n`CarterSubgroup`, `Complements`, `ConjugacyClasses`, `IsIsomorphic`,\n`Descendants`.\n\n",
+   "page": "sig/MAGMA_GRP_PC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "presentation",
+     "spec": "type presentation = {\n  relOrders : int vector,\n  powers : (int * int) list vector,\n  conjugates : (int * int * (int * int) list) list\n}",
+     "doc": "PC presentation matching `PC_COLLECTOR.presentation`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#type-presentation"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Finite soluble PC group handle (`PC_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#type-grp"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Canonical PC group element (`PC_GROUP.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#type-perm_grp"
+    },
+    {
+     "kind": "val",
+     "name": "PolycyclicGroup",
+     "spec": "val PolycyclicGroup : budget -> presentation -> grp",
+     "doc": "`PolycyclicGroup bdg pres` constructs a validated finite PC group from `pres`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-polycyclicgroup"
+    },
+    {
+     "kind": "val",
+     "name": "PCGroup",
+     "spec": "val PCGroup : budget -> perm_grp -> grp * (Perm.t, elt) MathMap.iso",
+     "doc": "`PCGroup bdg g` converts solvable permutation group `g` to `(pcGroup, iso)`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-pcgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : grp -> IntInf.int",
+     "doc": "`Order g` returns `|g|`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "PCGenerators",
+     "spec": "val PCGenerators : grp -> elt list",
+     "doc": "`PCGenerators g` returns the PC generating sequence of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-pcgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "ElementToSequence",
+     "spec": "val ElementToSequence : elt -> int vector",
+     "doc": "`ElementToSequence x` returns the canonical exponent vector of `x`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-elementtosequence"
+    },
+    {
+     "kind": "val",
+     "name": "SpecialPresentation",
+     "spec": "val SpecialPresentation : budget -> grp -> grp * (elt, elt) MathMap.iso",
+     "doc": "`SpecialPresentation bdg g` returns `(specialGrp, iso)` for Leedham-Green special ag-system.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-specialpresentation"
+    },
+    {
+     "kind": "val",
+     "name": "SylowSubgroup",
+     "spec": "val SylowSubgroup : budget -> grp * IntInf.int -> grp",
+     "doc": "`SylowSubgroup bdg (g, p)` computes a Sylow `p`\\-subgroup of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-sylowsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "HallSubgroup",
+     "spec": "val HallSubgroup : budget -> grp * IntInf.int list -> grp",
+     "doc": "`HallSubgroup bdg (g, primes)` computes a Hall `pi`\\-subgroup of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-hallsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "SylowBasis",
+     "spec": "val SylowBasis : budget -> grp -> (IntInf.int * grp) list",
+     "doc": "`SylowBasis bdg g` returns a pairwise-permuting Sylow basis of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-sylowbasis"
+    },
+    {
+     "kind": "val",
+     "name": "CarterSubgroup",
+     "spec": "val CarterSubgroup : budget -> grp -> grp",
+     "doc": "`CarterSubgroup bdg g` computes a Carter subgroup of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-cartersubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "FittingSubgroup",
+     "spec": "val FittingSubgroup : budget -> grp -> grp",
+     "doc": "`FittingSubgroup bdg g` returns `F(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-fittingsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "FrattiniSubgroup",
+     "spec": "val FrattiniSubgroup : budget -> grp -> grp",
+     "doc": "`FrattiniSubgroup bdg g` returns `Phi(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-frattinisubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Complements",
+     "spec": "val Complements : budget -> grp * grp -> grp list",
+     "doc": "`Complements bdg (g, n)` returns conjugacy class reps of complements of `n` in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-complements"
+    },
+    {
+     "kind": "val",
+     "name": "ConjugacyClasses",
+     "spec": "val ConjugacyClasses : budget -> grp -> {rep : elt, order : IntInf.int, length : IntInf.int, centralizer : grp} list",
+     "doc": "`ConjugacyClasses bdg g` computes conjugacy classes of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-conjugacyclasses"
+    },
+    {
+     "kind": "val",
+     "name": "NormalSubgroups",
+     "spec": "val NormalSubgroups : budget -> grp -> {subgroup : grp, order : IntInf.int, length : IntInf.int} list",
+     "doc": "`NormalSubgroups bdg g` returns all normal subgroups of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-normalsubgroups"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalSubgroups",
+     "spec": "val MaximalSubgroups : budget -> grp -> {subgroup : grp, order : IntInf.int, length : IntInf.int} list",
+     "doc": "`MaximalSubgroups bdg g` returns maximal subgroup classes of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-maximalsubgroups"
+    },
+    {
+     "kind": "val",
+     "name": "Subgroups",
+     "spec": "val Subgroups : budget -> {OrderEqual : IntInf.int option, OrderDividing : IntInf.int option} -> grp -> {subgroup : grp, order : IntInf.int, length : IntInf.int} list",
+     "doc": "`Subgroups bdg opts g` enumerates subgroup classes of `g` matching `opts`.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-subgroups"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : budget -> grp * grp -> bool * (elt, elt) MathMap.iso option",
+     "doc": "`IsIsomorphic bdg (g1, g2)` returns `(true, SOME iso)` iff `g1` and `g2` are isomorphic.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "Descendants",
+     "spec": "val Descendants : budget -> {Group : grp, StepSize : int option, Class : int option} -> grp list",
+     "doc": "`Descendants bdg opts` generates immediate `p`\\-group descendants via Newman-O'Brien `p`\\-group generation.\n\n",
+     "page": "sig/MAGMA_GRP_PC.md#val-descendants"
+    }
+   ]
+  },
+  "MAGMA_GRP_PERM": {
+   "doc": "Magma V2.30 typed permutation group compatibility facade (`H65`).\n\nWraps `BSGS`, `PERM_GROUP`, `PERM_BACKTRACK`, and `PERM_SUBGROUPS` with\nMagma V2.30 intrinsic names, tuple returns, and explicit option records.\n\n**Equivalents** Magma V2.30 `H65` (`Permutation Groups`), `PermutationGroup`,\n`SymmetricGroup`, `AlternatingGroup`, `CyclicGroup`, `DihedralGroup`,\n`Order`, `Base`, `StrongGenerators`, `Orbit`, `Orbits`, `IsTransitive`,\n`IsPrimitive`, `MinimalPartitions`, `Stabilizer`, `Centralizer`,\n`Normalizer`, `SylowSubgroup`, `DerivedSeries`, `ConjugacyClasses`,\n`NormalSubgroups`, `MaximalSubgroups`, `Subgroups`, `SubgroupLattice`,\n`IsIsomorphic`.\n\n",
+   "page": "sig/MAGMA_GRP_PERM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "bsgs",
+     "spec": "type bsgs",
+     "doc": "Base and strong generating set (`BSGS.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-bsgs"
+    },
+    {
+     "kind": "type",
+     "name": "block_system",
+     "spec": "type block_system = {\n  blocks : int list list,\n  blockOf : int vector\n}",
+     "doc": "Block system matching `PERM_GROUP.block_system`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-block_system"
+    },
+    {
+     "kind": "type",
+     "name": "conj_class",
+     "spec": "type conj_class = {\n  rep : Perm.t,\n  order : IntInf.int,\n  length : IntInf.int,\n  centralizer : grp\n}",
+     "doc": "Conjugacy class entry matching `PERM_SUBGROUPS.conj_class`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-conj_class"
+    },
+    {
+     "kind": "type",
+     "name": "subgroup_class",
+     "spec": "type subgroup_class = {\n  subgroup : grp,\n  order : IntInf.int,\n  length : IntInf.int\n}",
+     "doc": "Subgroup class entry matching `PERM_SUBGROUPS.subgroup_class`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-subgroup_class"
+    },
+    {
+     "kind": "type",
+     "name": "lattice_node",
+     "spec": "type lattice_node = {\n  id : int,\n  subgroup : grp,\n  order : IntInf.int,\n  classLength : IntInf.int,\n  parents : int list,\n  children : int list\n}",
+     "doc": "Subgroup lattice node matching `PERM_SUBGROUPS.lattice_node`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#type-lattice_node"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationGroup",
+     "spec": "val PermutationGroup : budget -> int * Perm.t list -> grp",
+     "doc": "`PermutationGroup bdg (deg, gens)` constructs a verified permutation group on `{1, ..., deg}`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-permutationgroup"
+    },
+    {
+     "kind": "val",
+     "name": "RandomSchreier",
+     "spec": "val RandomSchreier : budget -> int * Perm.t list * Random.gen -> grp * Random.gen",
+     "doc": "`RandomSchreier bdg (deg, gens, rng)` builds an unverified `Probable` permutation group.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-randomschreier"
+    },
+    {
+     "kind": "val",
+     "name": "Verify",
+     "spec": "val Verify : budget -> grp -> grp",
+     "doc": "`Verify bdg g` upgrades `g` to `MathError.Proven` via exact Sims verification.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-verify"
+    },
+    {
+     "kind": "val",
+     "name": "SymmetricGroup",
+     "spec": "val SymmetricGroup : int -> grp",
+     "doc": "`SymmetricGroup n` constructs `S_n`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-symmetricgroup"
+    },
+    {
+     "kind": "val",
+     "name": "AlternatingGroup",
+     "spec": "val AlternatingGroup : int -> grp",
+     "doc": "`AlternatingGroup n` constructs `A_n`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-alternatinggroup"
+    },
+    {
+     "kind": "val",
+     "name": "CyclicGroup",
+     "spec": "val CyclicGroup : int -> grp",
+     "doc": "`CyclicGroup n` constructs `C_n`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-cyclicgroup"
+    },
+    {
+     "kind": "val",
+     "name": "DihedralGroup",
+     "spec": "val DihedralGroup : int -> grp",
+     "doc": "`DihedralGroup n` constructs `D_n` of order `2*n`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-dihedralgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ElementaryAbelianGroup",
+     "spec": "val ElementaryAbelianGroup : int * int -> grp",
+     "doc": "`ElementaryAbelianGroup (p, k)` constructs `(C_p)^k`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-elementaryabeliangroup"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : grp -> int",
+     "doc": "`Degree g` returns the degree `n`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : grp -> IntInf.int",
+     "doc": "`Order g` returns `|g|`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> Perm.t list",
+     "doc": "`Generators g` returns the defining generators of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "BSGS",
+     "spec": "val BSGS : grp -> bsgs",
+     "doc": "`BSGS g` returns the underlying `bsgs` of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-bsgs"
+    },
+    {
+     "kind": "val",
+     "name": "Base",
+     "spec": "val Base : grp -> int list",
+     "doc": "`Base g` returns the base points of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-base"
+    },
+    {
+     "kind": "val",
+     "name": "StrongGenerators",
+     "spec": "val StrongGenerators : grp -> Perm.t list",
+     "doc": "`StrongGenerators g` returns the strong generating set of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-stronggenerators"
+    },
+    {
+     "kind": "val",
+     "name": "IsMember",
+     "spec": "val IsMember : Perm.t * grp -> bool",
+     "doc": "`IsMember (p, g)` tests `p in g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "Index",
+     "spec": "val Index : grp * grp -> IntInf.int",
+     "doc": "`Index (g, h)` returns `[g : h]`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "Random",
+     "spec": "val Random : grp * Random.gen -> Perm.t * Random.gen",
+     "doc": "`Random (g, rng)` samples a uniform random element of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-random"
+    },
+    {
+     "kind": "val",
+     "name": "Orbit",
+     "spec": "val Orbit : grp * int -> int list",
+     "doc": "`Orbit (g, pt)` returns the orbit `pt^g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-orbit"
+    },
+    {
+     "kind": "val",
+     "name": "Orbits",
+     "spec": "val Orbits : grp -> int list list",
+     "doc": "`Orbits g` partitions `{1, ..., n}` into orbits of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-orbits"
+    },
+    {
+     "kind": "val",
+     "name": "IsTransitive",
+     "spec": "val IsTransitive : grp -> bool",
+     "doc": "`IsTransitive g` tests transitivity of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-istransitive"
+    },
+    {
+     "kind": "val",
+     "name": "Transitivity",
+     "spec": "val Transitivity : grp -> int",
+     "doc": "`Transitivity g` returns the exact transitivity degree of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-transitivity"
+    },
+    {
+     "kind": "val",
+     "name": "IsPrimitive",
+     "spec": "val IsPrimitive : grp -> bool",
+     "doc": "`IsPrimitive g` tests primitivity of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-isprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPartitions",
+     "spec": "val MinimalPartitions : grp -> block_system list",
+     "doc": "`MinimalPartitions g` returns minimal nontrivial block systems of transitive `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-minimalpartitions"
+    },
+    {
+     "kind": "val",
+     "name": "OrbitAction",
+     "spec": "val OrbitAction : budget -> grp * int list -> (Perm.t, Perm.t) MathMap.hom * grp * grp",
+     "doc": "`OrbitAction bdg (g, orb)` returns `(hom, image, kernel)` for action on `orb`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-orbitaction"
+    },
+    {
+     "kind": "val",
+     "name": "BlocksAction",
+     "spec": "val BlocksAction : budget -> grp * block_system -> (Perm.t, Perm.t) MathMap.hom * grp * grp",
+     "doc": "`BlocksAction bdg (g, bs)` returns `(hom, image, kernel)` for action on blocks `bs`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-blocksaction"
+    },
+    {
+     "kind": "val",
+     "name": "CosetAction",
+     "spec": "val CosetAction : budget -> grp * grp -> (Perm.t, Perm.t) MathMap.hom * grp * grp",
+     "doc": "`CosetAction bdg (g, h)` returns `(hom, image, kernel)` for right coset action on `h\\g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-cosetaction"
+    },
+    {
+     "kind": "val",
+     "name": "StabilizerPoint",
+     "spec": "val StabilizerPoint : budget -> grp * int -> grp",
+     "doc": "`StabilizerPoint bdg (g, pt)` returns the point stabilizer `g_pt`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-stabilizerpoint"
+    },
+    {
+     "kind": "val",
+     "name": "StabilizerSet",
+     "spec": "val StabilizerSet : budget -> grp * int list -> grp",
+     "doc": "`StabilizerSet bdg (g, pts)` returns the setwise stabilizer of `pts` in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-stabilizerset"
+    },
+    {
+     "kind": "val",
+     "name": "CentralizerElt",
+     "spec": "val CentralizerElt : budget -> grp * Perm.t -> grp",
+     "doc": "`CentralizerElt bdg (g, x)` returns `C_g(x)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-centralizerelt"
+    },
+    {
+     "kind": "val",
+     "name": "CentralizerSub",
+     "spec": "val CentralizerSub : budget -> grp * grp -> grp",
+     "doc": "`CentralizerSub bdg (g, h)` returns `C_g(h)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-centralizersub"
+    },
+    {
+     "kind": "val",
+     "name": "Centre",
+     "spec": "val Centre : budget -> grp -> grp",
+     "doc": "`Centre bdg g` returns `Z(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-centre"
+    },
+    {
+     "kind": "val",
+     "name": "Normalizer",
+     "spec": "val Normalizer : budget -> grp * grp -> grp",
+     "doc": "`Normalizer bdg (g, h)` returns `N_g(h)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-normalizer"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : budget -> grp * grp -> grp",
+     "doc": "`Meet bdg (g, h)` returns `g cap h`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "IsConjugate",
+     "spec": "val IsConjugate : budget -> grp * Perm.t * Perm.t -> bool * Perm.t option",
+     "doc": "`IsConjugate bdg (g, x, y)` returns `(true, SOME c)` with `c^-1 * x * c = y`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-isconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "SylowSubgroup",
+     "spec": "val SylowSubgroup : budget -> grp * IntInf.int -> grp",
+     "doc": "`SylowSubgroup bdg (g, p)` computes a Sylow `p`\\-subgroup of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-sylowsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "DerivedSubgroup",
+     "spec": "val DerivedSubgroup : budget -> grp -> grp",
+     "doc": "`DerivedSubgroup bdg g` returns `[g, g]`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-derivedsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "DerivedSeries",
+     "spec": "val DerivedSeries : budget -> grp -> grp list",
+     "doc": "`DerivedSeries bdg g` returns `[g, g', ...]`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-derivedseries"
+    },
+    {
+     "kind": "val",
+     "name": "LowerCentralSeries",
+     "spec": "val LowerCentralSeries : budget -> grp -> grp list",
+     "doc": "`LowerCentralSeries bdg g` returns the lower central series of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-lowercentralseries"
+    },
+    {
+     "kind": "val",
+     "name": "UpperCentralSeries",
+     "spec": "val UpperCentralSeries : budget -> grp -> grp list",
+     "doc": "`UpperCentralSeries bdg g` returns the upper central series of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-uppercentralseries"
+    },
+    {
+     "kind": "val",
+     "name": "SolvableRadical",
+     "spec": "val SolvableRadical : budget -> grp -> grp",
+     "doc": "`SolvableRadical bdg g` returns `O_infinity(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-solvableradical"
+    },
+    {
+     "kind": "val",
+     "name": "FittingSubgroup",
+     "spec": "val FittingSubgroup : budget -> grp -> grp",
+     "doc": "`FittingSubgroup bdg g` returns `F(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-fittingsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "FrattiniSubgroup",
+     "spec": "val FrattiniSubgroup : budget -> grp -> grp",
+     "doc": "`FrattiniSubgroup bdg g` returns `Phi(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-frattinisubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Socle",
+     "spec": "val Socle : budget -> grp -> grp",
+     "doc": "`Socle bdg g` returns `Soc(g)`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-socle"
+    },
+    {
+     "kind": "val",
+     "name": "ChiefSeries",
+     "spec": "val ChiefSeries : budget -> grp -> grp list",
+     "doc": "`ChiefSeries bdg g` returns a chief series of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-chiefseries"
+    },
+    {
+     "kind": "val",
+     "name": "CompositionFactors",
+     "spec": "val CompositionFactors : budget -> grp -> {order : IntInf.int, name : string, degree : int} list",
+     "doc": "`CompositionFactors bdg g` returns `(order, name, degree)` composition factor descriptors.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-compositionfactors"
+    },
+    {
+     "kind": "val",
+     "name": "ConjugacyClasses",
+     "spec": "val ConjugacyClasses : budget -> grp -> conj_class list",
+     "doc": "`ConjugacyClasses bdg g` computes all conjugacy classes of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-conjugacyclasses"
+    },
+    {
+     "kind": "val",
+     "name": "NormalSubgroups",
+     "spec": "val NormalSubgroups : budget -> grp -> subgroup_class list",
+     "doc": "`NormalSubgroups bdg g` returns all normal subgroups of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-normalsubgroups"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalSubgroups",
+     "spec": "val MaximalSubgroups : budget -> grp -> subgroup_class list",
+     "doc": "`MaximalSubgroups bdg g` returns conjugacy classes of maximal subgroups of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-maximalsubgroups"
+    },
+    {
+     "kind": "val",
+     "name": "Subgroups",
+     "spec": "val Subgroups :\n    budget -> {OrderEqual : IntInf.int option, OrderDividing : IntInf.int option, IndexLimit : IntInf.int option}\n    -> grp -> subgroup_class list",
+     "doc": "`Subgroups bdg opts g` enumerates conjugacy classes of subgroups matching `opts`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-subgroups"
+    },
+    {
+     "kind": "val",
+     "name": "SubgroupLattice",
+     "spec": "val SubgroupLattice : budget -> grp -> lattice_node vector",
+     "doc": "`SubgroupLattice bdg g` returns the subgroup lattice Hasse diagram of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-subgrouplattice"
+    },
+    {
+     "kind": "val",
+     "name": "Quotient",
+     "spec": "val Quotient : budget -> grp * grp -> grp * (Perm.t, Perm.t) MathMap.hom",
+     "doc": "`Quotient bdg (g, n)` returns `(quot, hom)` for `g / n`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "DirectProduct",
+     "spec": "val DirectProduct : budget -> grp list -> grp",
+     "doc": "`DirectProduct bdg gs` builds the direct product of `gs`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-directproduct"
+    },
+    {
+     "kind": "val",
+     "name": "WreathProduct",
+     "spec": "val WreathProduct : budget -> grp * grp -> grp",
+     "doc": "`WreathProduct bdg (g, h)` builds the imprimitive wreath product `g wr h`.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-wreathproduct"
+    },
+    {
+     "kind": "val",
+     "name": "IsSoluble",
+     "spec": "val IsSoluble : budget -> grp -> bool",
+     "doc": "`IsSoluble bdg g` tests whether `g` is soluble.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-issoluble"
+    },
+    {
+     "kind": "val",
+     "name": "IsNilpotent",
+     "spec": "val IsNilpotent : budget -> grp -> bool",
+     "doc": "`IsNilpotent bdg g` tests whether `g` is nilpotent.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-isnilpotent"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimple",
+     "spec": "val IsSimple : budget -> grp -> bool",
+     "doc": "`IsSimple bdg g` tests whether `g` is simple.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : budget -> grp * grp -> bool * (Perm.t, Perm.t) MathMap.iso option",
+     "doc": "`IsIsomorphic bdg (g1, g2)` returns `(true, SOME iso)` iff `g1` and `g2` are isomorphic.\n\n",
+     "page": "sig/MAGMA_GRP_PERM.md#val-isisomorphic"
+    }
+   ]
+  },
+  "MAGMA_GRP_RWS": {
+   "doc": "Magma V2.30 rewrite-system group compatibility facade (`H83`).\n\n**Equivalents** Magma V2.30 `H83` (`Groups Defined by Rewrite Systems`),\n`RWSGroup`, `IsConfluent`, `Rules`, `Reduce`, `Order`.\n\n",
+   "page": "sig/MAGMA_GRP_RWS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "fp_grp",
+     "spec": "type fp_grp",
+     "doc": "Finitely presented group handle (`FP_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#type-fp_grp"
+    },
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "Group rewrite system handle (`RWS_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "ordering",
+     "spec": "type ordering",
+     "doc": "Reduction ordering tag (`RWS_GROUP.ordering`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#type-ordering"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = int vector",
+     "doc": "Packed signed generator word.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#type-word"
+    },
+    {
+     "kind": "type",
+     "name": "rule",
+     "spec": "type rule = {lhs : word, rhs : word}",
+     "doc": "Oriented rewrite rule `{lhs, rhs}`.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#type-rule"
+    },
+    {
+     "kind": "val",
+     "name": "RWSGroup",
+     "spec": "val RWSGroup : budget -> fp_grp * ordering -> (grp, {system : grp, processedPairs : int}) MathError.decision",
+     "doc": "`RWSGroup bdg (g, ord)` constructs and runs bounded Knuth-Bendix completion on `g`.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#val-rwsgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsConfluent",
+     "spec": "val IsConfluent : grp -> bool",
+     "doc": "`IsConfluent rws` returns `true` iff `rws` is confluent.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#val-isconfluent"
+    },
+    {
+     "kind": "val",
+     "name": "Rules",
+     "spec": "val Rules : grp -> rule list",
+     "doc": "`Rules rws` returns the oriented rewrite rules of `rws`.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#val-rules"
+    },
+    {
+     "kind": "val",
+     "name": "Reduce",
+     "spec": "val Reduce : grp * word -> word",
+     "doc": "`Reduce (rws, w)` computes the normal form of `w` under `rws`.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#val-reduce"
+    },
+    {
+     "kind": "val",
+     "name": "EqualWord",
+     "spec": "val EqualWord : grp * word * word -> bool",
+     "doc": "`EqualWord (rws, u, v)` compares normal forms of `u` and `v`.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#val-equalword"
+    },
+    {
+     "kind": "val",
+     "name": "OrderOpt",
+     "spec": "val OrderOpt : budget -> grp -> (IntInf.int option, int) MathError.decision",
+     "doc": "`OrderOpt bdg rws` returns `Decided (SOME |rws|)` if finite or `Decided NONE` if infinite.\n\n",
+     "page": "sig/MAGMA_GRP_RWS.md#val-orderopt"
+    }
+   ]
+  },
+  "MAGMA_GRP_SLP": {
+   "doc": "Magma V2.30 typed straight-line program group facade (`H85`).\n\n**Equivalents** Magma V2.30 `H85` (`Groups of Straight-Line Programs`),\n`SLPGroup`, `Evaluate`, `Length`, `Ngens`.\n\n",
+   "page": "sig/MAGMA_GRP_SLP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "grp",
+     "spec": "type grp",
+     "doc": "SLP parent group (`SLP_GROUP.group`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#type-grp"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type elt",
+     "doc": "Straight-line program element (`SLP_GROUP.slp`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#type-elt"
+    },
+    {
+     "kind": "val",
+     "name": "SLPGroup",
+     "spec": "val SLPGroup : int -> grp",
+     "doc": "`SLPGroup n` creates an SLP parent group on `n` generators.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-slpgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Ngens",
+     "spec": "val Ngens : grp -> int",
+     "doc": "`Ngens g` returns the number of generators of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-ngens"
+    },
+    {
+     "kind": "val",
+     "name": "Generators",
+     "spec": "val Generators : grp -> elt list",
+     "doc": "`Generators g` returns the generator SLPs of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "Id",
+     "spec": "val Id : grp -> elt",
+     "doc": "`Id g` returns the identity SLP of `g`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "Length",
+     "spec": "val Length : elt -> int",
+     "doc": "`Length p` returns the DAG instruction length of `p`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : elt * elt -> elt",
+     "doc": "`Mul (a, b)` forms the SLP product `a * b`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Inv",
+     "spec": "val Inv : elt -> elt",
+     "doc": "`Inv a` forms the SLP inverse `a^-1`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "Pow",
+     "spec": "val Pow : elt * IntInf.int -> elt",
+     "doc": "`Pow (a, k)` forms the SLP power `a^k`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "Compress",
+     "spec": "val Compress : elt -> elt",
+     "doc": "`Compress p` compresses DAG `p` by eliminating dead and duplicate nodes.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-compress"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'g RingCtx.group_ctx -> elt * 'g vector -> 'g",
+     "doc": "`Evaluate ctx (p, imgs)` evaluates `p` at generator images `imgs` in `ctx`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "EvaluateMany",
+     "spec": "val EvaluateMany : 'g RingCtx.group_ctx -> elt vector * 'g vector -> 'g vector",
+     "doc": "`EvaluateMany ctx (ps, imgs)` evaluates a vector of SLPs at shared images `imgs`.\n\n",
+     "page": "sig/MAGMA_GRP_SLP.md#val-evaluatemany"
+    }
+   ]
+  },
+  "MAGMA_MON_RWS": {
+   "doc": "Magma V2.30 monoid rewrite-system compatibility facade (`H87`).\n\n**Equivalents** Magma V2.30 `H87` (`Monoids Given by Rewrite Systems`),\n`RWSMonoid`, `IsConfluent`, `Rules`, `Reduce`, `Order`.\n\n",
+   "page": "sig/MAGMA_MON_RWS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "mon",
+     "spec": "type mon",
+     "doc": "Monoid rewrite system handle (`RWS_MONOID.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#type-mon"
+    },
+    {
+     "kind": "type",
+     "name": "ordering",
+     "spec": "type ordering",
+     "doc": "Reduction ordering tag (`RWS_MONOID.ordering`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#type-ordering"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = int vector",
+     "doc": "Positive 1-based monoid word.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#type-word"
+    },
+    {
+     "kind": "type",
+     "name": "rule",
+     "spec": "type rule = {lhs : word, rhs : word}",
+     "doc": "Oriented monoid rewrite rule `{lhs, rhs}`.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#type-rule"
+    },
+    {
+     "kind": "val",
+     "name": "RWSMonoid",
+     "spec": "val RWSMonoid : budget -> int * ordering * (word * word) list -> (mon, {system : mon, processedPairs : int}) MathError.decision",
+     "doc": "`RWSMonoid bdg (n, ord, rels)` builds and runs bounded Knuth-Bendix completion.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#val-rwsmonoid"
+    },
+    {
+     "kind": "val",
+     "name": "IsConfluent",
+     "spec": "val IsConfluent : mon -> bool",
+     "doc": "`IsConfluent rws` returns `true` iff `rws` is confluent.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#val-isconfluent"
+    },
+    {
+     "kind": "val",
+     "name": "Rules",
+     "spec": "val Rules : mon -> rule list",
+     "doc": "`Rules rws` returns the oriented rewrite rules of `rws`.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#val-rules"
+    },
+    {
+     "kind": "val",
+     "name": "Reduce",
+     "spec": "val Reduce : mon * word -> word",
+     "doc": "`Reduce (rws, w)` computes the normal form of `w` under `rws`.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#val-reduce"
+    },
+    {
+     "kind": "val",
+     "name": "EqualWord",
+     "spec": "val EqualWord : mon * word * word -> bool",
+     "doc": "`EqualWord (rws, u, v)` compares normal forms of `u` and `v`.\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#val-equalword"
+    },
+    {
+     "kind": "val",
+     "name": "OrderOpt",
+     "spec": "val OrderOpt : budget -> mon -> (IntInf.int option, int) MathError.decision",
+     "doc": "`OrderOpt bdg rws` computes the exact cardinality of confluent `rws` (`SOME k` or `NONE` if infinite).\n\n",
+     "page": "sig/MAGMA_MON_RWS.md#val-orderopt"
+    }
+   ]
+  },
+  "MAGMA_SGP_FP": {
+   "doc": "Magma V2.30 finitely presented semigroup and Green's relations facade (`H86`).\n\n**Equivalents** Magma V2.30 `H86` (`Finitely Presented Semigroups`),\n`ToddCoxeter`, `TransformationSemigroup`, `Idempotents`, `IsRegular`,\n`LClasses`, `RClasses`, `HClasses`, `DClasses`, `JClasses`,\n`SchutzenbergerGroup`.\n\n",
+   "page": "sig/MAGMA_SGP_FP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxCosets : int,\n  maxBacktrackNodes : int,\n  maxRewriteRules : int,\n  maxFsaStates : int,\n  maxSubgroups : int,\n  maxCompTreeDepth : int\n}",
+     "doc": "Explicit group-theory resource budget matching `GROUP_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "perm_grp",
+     "spec": "type perm_grp",
+     "doc": "Permutation group handle (`PERM_GROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-perm_grp"
+    },
+    {
+     "kind": "type",
+     "name": "sgp",
+     "spec": "type sgp",
+     "doc": "Finitely presented semigroup/monoid handle (`FP_SEMIGROUP.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-sgp"
+    },
+    {
+     "kind": "type",
+     "name": "trans_sgp",
+     "spec": "type trans_sgp",
+     "doc": "Finite transformation semigroup handle (`FP_SEMIGROUP.trans_semigroup`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-trans_sgp"
+    },
+    {
+     "kind": "type",
+     "name": "word",
+     "spec": "type word = int vector",
+     "doc": "Positive generator word.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-word"
+    },
+    {
+     "kind": "type",
+     "name": "trans_elt",
+     "spec": "type trans_elt = int vector",
+     "doc": "0-based full transformation image vector.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-trans_elt"
+    },
+    {
+     "kind": "type",
+     "name": "green_class",
+     "spec": "type green_class = {\n  rep : trans_elt,\n  elements : trans_elt list,\n  isRegular : bool\n}",
+     "doc": "Single Green equivalence class matching `FP_SEMIGROUP.green_class`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-green_class"
+    },
+    {
+     "kind": "type",
+     "name": "green_d_class",
+     "spec": "type green_d_class = {\n  rep : trans_elt,\n  lClasses : green_class list,\n  rClasses : green_class list,\n  hClassSize : int,\n  isRegular : bool,\n  schutzenberger : perm_grp\n}",
+     "doc": "Green `D`\\-class record matching `FP_SEMIGROUP.green_d_class`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#type-green_d_class"
+    },
+    {
+     "kind": "val",
+     "name": "FPSemigroup",
+     "spec": "val FPSemigroup : int * (word * word) list -> sgp",
+     "doc": "`FPSemigroup (n, rels)` builds `<x_1, ..., x_n | rels>` as a semigroup.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-fpsemigroup"
+    },
+    {
+     "kind": "val",
+     "name": "FPMonoid",
+     "spec": "val FPMonoid : int * (word * word) list -> sgp",
+     "doc": "`FPMonoid (n, rels)` builds `<x_1, ..., x_n | rels>` as a monoid.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-fpmonoid"
+    },
+    {
+     "kind": "val",
+     "name": "ToddCoxeter",
+     "spec": "val ToddCoxeter : budget -> sgp -> (trans_sgp, int) MathError.decision",
+     "doc": "`ToddCoxeter bdg s` enumerates `s` into a finite transformation semigroup.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-toddcoxeter"
+    },
+    {
+     "kind": "val",
+     "name": "TransformationSemigroup",
+     "spec": "val TransformationSemigroup : budget -> int * trans_elt list -> (trans_sgp, int) MathError.decision",
+     "doc": "`TransformationSemigroup bdg (deg, gens)` closes `<gens>` on `{0, ..., deg - 1}`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-transformationsemigroup"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : trans_sgp -> int",
+     "doc": "`Order s` returns `|s|`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Idempotents",
+     "spec": "val Idempotents : trans_sgp -> trans_elt list",
+     "doc": "`Idempotents s` returns all idempotents of `s`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-idempotents"
+    },
+    {
+     "kind": "val",
+     "name": "IsRegular",
+     "spec": "val IsRegular : trans_sgp -> bool",
+     "doc": "`IsRegular s` tests whether `s` is a regular semigroup.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-isregular"
+    },
+    {
+     "kind": "val",
+     "name": "IsInverse",
+     "spec": "val IsInverse : trans_sgp -> bool",
+     "doc": "`IsInverse s` tests whether `s` is an inverse semigroup.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-isinverse"
+    },
+    {
+     "kind": "val",
+     "name": "LClasses",
+     "spec": "val LClasses : budget -> trans_sgp -> green_class list",
+     "doc": "`LClasses bdg s` returns all Green `L`\\-classes of `s`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-lclasses"
+    },
+    {
+     "kind": "val",
+     "name": "RClasses",
+     "spec": "val RClasses : budget -> trans_sgp -> green_class list",
+     "doc": "`RClasses bdg s` returns all Green `R`\\-classes of `s`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-rclasses"
+    },
+    {
+     "kind": "val",
+     "name": "HClasses",
+     "spec": "val HClasses : budget -> trans_sgp -> green_class list",
+     "doc": "`HClasses bdg s` returns all Green `H`\\-classes of `s`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-hclasses"
+    },
+    {
+     "kind": "val",
+     "name": "DClasses",
+     "spec": "val DClasses : budget -> trans_sgp -> green_d_class list",
+     "doc": "`DClasses bdg s` returns all Green `D`\\-classes with Schutzenberger groups.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-dclasses"
+    },
+    {
+     "kind": "val",
+     "name": "JClasses",
+     "spec": "val JClasses : budget -> trans_sgp -> green_class list",
+     "doc": "`JClasses bdg s` returns all Green `J`\\-classes of `s`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-jclasses"
+    },
+    {
+     "kind": "val",
+     "name": "SchutzenbergerGroup",
+     "spec": "val SchutzenbergerGroup : budget -> trans_sgp * trans_elt -> perm_grp",
+     "doc": "`SchutzenbergerGroup bdg (s, x)` returns the Schutzenberger group of `H(x)`.\n\n",
+     "page": "sig/MAGMA_SGP_FP.md#val-schutzenbergergroup"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaGrp": "MAGMA_GRP",
+  "MagmaGrpASim": "MAGMA_GRP_ASIM",
+  "MagmaGrpAb": "MAGMA_GRP_AB",
+  "MagmaGrpAtc": "MAGMA_GRP_ATC",
+  "MagmaGrpAuto": "MAGMA_GRP_AUTO",
+  "MagmaGrpBB": "MAGMA_GRP_BB",
+  "MagmaGrpBrd": "MAGMA_GRP_BRD",
+  "MagmaGrpCoh": "MAGMA_GRP_COH",
+  "MagmaGrpData": "MAGMA_GRP_DATA",
+  "MagmaGrpFP": "MAGMA_GRP_FP",
+  "MagmaGrpFree": "MAGMA_GRP_FREE",
+  "MagmaGrpGPC": "MAGMA_GRP_GPC",
+  "MagmaGrpMat": "MAGMA_GRP_MAT",
+  "MagmaGrpMatFF": "MAGMA_GRP_MAT_FF",
+  "MagmaGrpMatInf": "MAGMA_GRP_MAT_INF",
+  "MagmaGrpMatQZ": "MAGMA_GRP_MAT_QZ",
+  "MagmaGrpPC": "MAGMA_GRP_PC",
+  "MagmaGrpPerm": "MAGMA_GRP_PERM",
+  "MagmaGrpRWS": "MAGMA_GRP_RWS",
+  "MagmaGrpSLP": "MAGMA_GRP_SLP",
+  "MagmaMonRWS": "MAGMA_MON_RWS",
+  "MagmaSgpFP": "MAGMA_SGP_FP"
+ }
+}

@@ -15,6 +15,17 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`AssocAlg`](str/AssocAlg.md) | :> | [`ASSOC_ALG`](sig/ASSOC_ALG.md) |  |  | [lib/math/ncalg/assoc\_alg.sml](../../../../lib/math/ncalg/assoc_alg.sml) |
+| [`AssocAlgExt`](str/AssocAlgExt.md) | :> | [`ASSOC_ALG_EXT`](sig/ASSOC_ALG_EXT.md) |  |  | [lib/math/ncalg/assoc\_alg\_ext.sml](../../../../lib/math/ncalg/assoc_alg_ext.sml) |
+| [`BasicAlg`](str/BasicAlg.md) | :> | [`BASIC_ALG`](sig/BASIC_ALG.md) |  |  | [lib/math/ncalg/basic\_alg.sml](../../../../lib/math/ncalg/basic_alg.sml) |
+| [`CliffordAlg`](str/CliffordAlg.md) | :> | [`CLIFFORD_ALG`](sig/CLIFFORD_ALG.md) |  |  | [lib/math/ncalg/clifford\_alg.sml](../../../../lib/math/ncalg/clifford_alg.sml) |
+| [`FpAlg`](str/FpAlg.md) | :> | [`FP_ALG`](sig/FP_ALG.md) |  |  | [lib/math/ncalg/fp\_alg.sml](../../../../lib/math/ncalg/fp_alg.sml) |
+| [`GenAlg`](str/GenAlg.md) | :> | [`GEN_ALG`](sig/GEN_ALG.md) |  |  | [lib/math/ncalg/gen\_alg.sml](../../../../lib/math/ncalg/gen_alg.sml) |
+| [`GroupAlg`](str/GroupAlg.md) | :> | [`GROUP_ALG`](sig/GROUP_ALG.md) |  |  | [lib/math/ncalg/group\_alg.sml](../../../../lib/math/ncalg/group_alg.sml) |
+| [`InvAlg`](str/InvAlg.md) | :> | [`INV_ALG`](sig/INV_ALG.md) |  |  | [lib/math/ncalg/inv\_alg.sml](../../../../lib/math/ncalg/inv_alg.sml) |
+| [`MatAlg`](str/MatAlg.md) | :> | [`MAT_ALG`](sig/MAT_ALG.md) |  |  | [lib/math/ncalg/mat\_alg.sml](../../../../lib/math/ncalg/mat_alg.sml) |
+| [`NcalgBudget`](str/NcalgBudget.md) | :> | [`NCALG_BUDGET`](sig/NCALG_BUDGET.md) |  |  | [lib/math/ncalg/ncalg\_budget.sml](../../../../lib/math/ncalg/ncalg_budget.sml) |
+| [`NonAssocAlg`](str/NonAssocAlg.md) | :> | [`NON_ASSOC_ALG`](sig/NON_ASSOC_ALG.md) |  |  | [lib/math/ncalg/non\_assoc\_alg.sml](../../../../lib/math/ncalg/non_assoc_alg.sml) |
+| [`StructConstAlg`](str/StructConstAlg.md) | :> | [`STRUCT_CONST_ALG`](sig/STRUCT_CONST_ALG.md) | `where type 'k gen_alg = 'k GenAlg.t` |  | [lib/math/ncalg/struct\_const\_alg.sml](../../../../lib/math/ncalg/struct_const_alg.sml) |
 
 ---
 

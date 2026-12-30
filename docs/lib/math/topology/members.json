@@ -1,0 +1,622 @@
+{
+ "signatures": {
+  "SIMPLICIAL_CPX": {
+   "doc": "Finite abstract simplicial complexes, combinatorial invariants, topological\noperations, standard manifolds, exact sparse boundary matrices, integral and\nfield homology/cohomology, and simplicial maps (Magma V2.30 Chapter `H153`).\n\nSimplices are canonical strictly increasing lists of `int` vertex labels.\nComplexes are stored immutably by sorted, deduplicated, inclusion-maximal\nfacets, distinguishing the void complex (`facets = []`, dimension `~2`) from\nthe empty complex `{[]}` (`facets = [[]]`, dimension `~1`). Boundary\nmatrices follow Rune's global row-vector action convention so `d_{k+1} * d_k = 0`.\n\n**Equivalents** Magma V2.30 `H153` (`SimplicialComplex`, `Facets`, `Faces`,\n`Dimension`, `EulerCharacteristic`, `Link`, `Star`, `Deletion`, `Cone`,\n`Suspension`, `Join`, `Product`, `BarycentricSubdivision`, `AlexanderDual`,\n`Homology`, `Cohomology`, `BoundaryMatrix`, `SimplicialMap`,\n`InducedHomology`); Polymake `topaz::SimplicialComplex`.\n\n",
+   "page": "sig/SIMPLICIAL_CPX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "simplex",
+     "spec": "type simplex = int list",
+     "doc": "Canonical simplex represented as a strictly increasing list of vertex labels.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#type-simplex"
+    },
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Immutable abstract simplicial complex stored by sorted inclusion-maximal facets.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "simplicial_map",
+     "spec": "type simplicial_map",
+     "doc": "Validated simplicial map `f : src -> dst` preserving simplices on vertices.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#type-simplicial_map"
+    },
+    {
+     "kind": "val",
+     "name": "void",
+     "spec": "val void : t",
+     "doc": "The void complex containing no simplices at all (`facets = []`, dimension `~2`).\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-void"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty complex containing only the `(~1)`\\-simplex `[]` (`facets = [[]]`, dimension `~1`).\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromFacets",
+     "spec": "val fromFacets : simplex list -> t",
+     "doc": "`fromFacets fs` builds a canonical simplicial complex from facet vertex lists `fs`.\n\nEach input list is sorted and deduplicated, and redundant sub-faces are\nremoved so only inclusion-maximal facets remain. Passing `[]` returns `void`;\npassing `[[]]` returns `empty`.\n\n**Equivalents** Magma V2.30 `SimplicialComplex`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-fromfacets"
+    },
+    {
+     "kind": "val",
+     "name": "normalize",
+     "spec": "val normalize : t -> t",
+     "doc": "`normalize c` canonically relabels the vertices of `c` in ascending order to `0 .. n - 1`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-normalize"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : int * t -> t",
+     "doc": "`shift (delta, c)` adds `delta` to every vertex label of `c`.\n\n**Equivalents** Magma V2.30 `Shift`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "relabel",
+     "spec": "val relabel : (int -> int) * t -> t",
+     "doc": "`relabel (f, c)` applies an injective vertex relabeling `f` to `c`.\n\n**Raises** `MathError.Error` with `Domain` if `f` maps two distinct vertices of `c` to the same label.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-relabel"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (c1, c2)` returns `true` iff `c1` and `c2` have identical canonical facet sets.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isVoid",
+     "spec": "val isVoid : t -> bool",
+     "doc": "`isVoid c` returns `true` iff `c` has no simplices at all (`facets c = []`).\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-isvoid"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty c` returns `true` iff `c` is the empty complex `{[]}` (`facets c = [[]]`).\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "facets",
+     "spec": "val facets : t -> simplex list",
+     "doc": "`facets c` returns the sorted canonical inclusion-maximal facets of `c`.\n\n**Equivalents** Magma V2.30 `Facets`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-facets"
+    },
+    {
+     "kind": "val",
+     "name": "vertices",
+     "spec": "val vertices : t -> int list",
+     "doc": "`vertices c` returns all distinct vertex labels of `c` in strictly ascending order.\n\n**Equivalents** Magma V2.30 `Vertices`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-vertices"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> int",
+     "doc": "`dimension c` returns the dimension of `c` (`~2` for `void`, `~1` for `empty`, else max facet size minus 1).\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "hasFace",
+     "spec": "val hasFace : t * simplex -> bool",
+     "doc": "`hasFace (c, sigma)` returns `true` iff the canonicalized simplex `sigma` is a face of `c`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-hasface"
+    },
+    {
+     "kind": "val",
+     "name": "faces",
+     "spec": "val faces : t -> simplex list",
+     "doc": "`faces c` returns all non-empty faces of `c` ordered by ascending dimension then lexicographically.\n\n**Raises** `MathError.Error` with `Budget` if total face count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `Faces`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-faces"
+    },
+    {
+     "kind": "val",
+     "name": "facesOfDim",
+     "spec": "val facesOfDim : t * int -> simplex list",
+     "doc": "`facesOfDim (c, k)` returns all `k`\\-dimensional faces of `c` in canonical lexicographic order.\n\nReturns `[[]]` for `k = ~1` on non-void `c`, and `[]` for `k < ~1` or `k > dimension c`.\n\n**Raises** `MathError.Error` with `Budget` if the face count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `Faces`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-facesofdim"
+    },
+    {
+     "kind": "val",
+     "name": "skeleton",
+     "spec": "val skeleton : t * int -> t",
+     "doc": "`skeleton (c, k)` returns the `k`\\-skeleton of `c` containing all faces of dimension `<= k`.\n\n**Raises** `MathError.Error` with `Budget` if intermediate face counts exceed internal limits.\n\n**Equivalents** Magma V2.30 `Skeleton`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-skeleton"
+    },
+    {
+     "kind": "val",
+     "name": "fVector",
+     "spec": "val fVector : t -> int list",
+     "doc": "`fVector c` returns `[f_0, f_1, ..., f_d]` counting non-empty faces by dimension (`[]` if `dimension c < 0`).\n\n**Raises** `MathError.Error` with `Budget` if total face count exceeds internal limits.\n\n**Equivalents** Polymake `F_VECTOR`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-fvector"
+    },
+    {
+     "kind": "val",
+     "name": "hVector",
+     "spec": "val hVector : t -> int list",
+     "doc": "`hVector c` returns `[h_0, ..., h_{d+1}]` defined with `f_{-1} = 1` (`[1]` for `empty`, `[]` for `void`).\n\n**Raises** `MathError.Error` with `Budget` if total face count exceeds internal limits.\n\n**Equivalents** Polymake `H_VECTOR`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-hvector"
+    },
+    {
+     "kind": "val",
+     "name": "eulerCharacteristic",
+     "spec": "val eulerCharacteristic : t -> int",
+     "doc": "`eulerCharacteristic c` returns `sum_{k >= 0} (-1)^k * f_k` (`0` for `void` and `empty`).\n\n**Raises** `MathError.Error` with `Budget` if total face count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `EulerCharacteristic`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-eulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "reducedEulerCharacteristic",
+     "spec": "val reducedEulerCharacteristic : t -> int",
+     "doc": "`reducedEulerCharacteristic c` returns `sum_{k >= ~1} (-1)^k * f_k` (`~1` for `empty`, `0` for `void`).\n\n**Raises** `MathError.Error` with `Budget` if total face count exceeds internal limits.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-reducedeulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "isPure",
+     "spec": "val isPure : t -> bool",
+     "doc": "`isPure c` returns `true` iff all facets of `c` have equal dimension.\n\n**Equivalents** Magma V2.30 `IsPure`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-ispure"
+    },
+    {
+     "kind": "val",
+     "name": "isFlagComplex",
+     "spec": "val isFlagComplex : t -> bool",
+     "doc": "`isFlagComplex c` returns `true` iff `c` equals the clique complex of its 1-skeleton.\n\n**Raises** `MathError.Error` with `Budget` if maximal clique enumeration exceeds internal limits.\n\n**Equivalents** Polymake `FLAG`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-isflagcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "isCohenMacaulay",
+     "spec": "val isCohenMacaulay : t -> bool",
+     "doc": "`isCohenMacaulay c` tests whether `c` is Cohen-Macaulay over `Q` via Reisner's criterion on all face links.\n\n**Raises** `MathError.Error` with `Budget` if face or sparse rank budgets are exceeded.\n\n**Equivalents** Polymake `COHEN_MACAULAY`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-iscohenmacaulay"
+    },
+    {
+     "kind": "val",
+     "name": "isCohenMacaulayField",
+     "spec": "val isCohenMacaulayField : 'a RingCtx.field_ctx -> t -> bool",
+     "doc": "`isCohenMacaulayField ctx c` tests whether `c` is Cohen-Macaulay over field `ctx` via Reisner's criterion.\n\n**Raises** `MathError.Error` with `Budget` if face or sparse rank budgets are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-iscohenmacaulayfield"
+    },
+    {
+     "kind": "val",
+     "name": "isCohenMacaulayZ",
+     "spec": "val isCohenMacaulayZ : t -> bool",
+     "doc": "`isCohenMacaulayZ c` tests whether `c` is Cohen-Macaulay over `Z` via Reisner's criterion on integral homology.\n\n**Raises** `MathError.Error` with `Budget` if face or sparse SNF budgets are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-iscohenmacaulayz"
+    },
+    {
+     "kind": "val",
+     "name": "connectedComponents",
+     "spec": "val connectedComponents : t -> t list",
+     "doc": "`connectedComponents c` partitions `c` into its connected component subcomplexes in ascending vertex order.\n\n**Equivalents** Magma V2.30 `ConnectedComponents`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-connectedcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "minimalNonFaces",
+     "spec": "val minimalNonFaces : t * int list -> simplex list",
+     "doc": "`minimalNonFaces (c, groundSet)` returns the inclusion-minimal subsets of `groundSet` not in `c`.\n\n**Raises** `MathError.Error` with `Domain` if `c` contains a vertex outside `groundSet`, or `Budget` if oversized.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-minimalnonfaces"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : t * simplex -> t",
+     "doc": "`link (c, sigma)` returns the link `{tau in c : tau cap sigma = {} and tau cup sigma in c}`.\n\nReturns `void` when `sigma` is not a face of `c`, `c` when `sigma = []`, and `empty` when `sigma` is a facet.\n\n**Equivalents** Magma V2.30 `Link`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-link"
+    },
+    {
+     "kind": "val",
+     "name": "star",
+     "spec": "val star : t * simplex -> t",
+     "doc": "`star (c, sigma)` returns the closed star generated by all facets of `c` containing `sigma`.\n\nReturns `void` when `sigma` is not a face of `c`, and `c` when `sigma = []`.\n\n**Equivalents** Magma V2.30 `Star`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-star"
+    },
+    {
+     "kind": "val",
+     "name": "deletion",
+     "spec": "val deletion : t * simplex -> t",
+     "doc": "`deletion (c, sigma)` returns the deletion `{tau in c : not (sigma subset tau)}` of `sigma` from `c`.\n\n**Equivalents** Magma V2.30 `Prune`, `Deletion`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-deletion"
+    },
+    {
+     "kind": "val",
+     "name": "cone",
+     "spec": "val cone : t -> t",
+     "doc": "`cone c` forms the cone over `c` with a fresh apex vertex `maxVertex c + 1` (or `0` if vertexless).\n\n**Equivalents** Magma V2.30 `Cone`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-cone"
+    },
+    {
+     "kind": "val",
+     "name": "coneAt",
+     "spec": "val coneAt : t * int -> t",
+     "doc": "`coneAt (c, apex)` forms the cone over `c` with explicit apex vertex `apex`.\n\n**Raises** `MathError.Error` with `Domain` if `apex` is already a vertex of `c`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-coneat"
+    },
+    {
+     "kind": "val",
+     "name": "suspension",
+     "spec": "val suspension : t -> t",
+     "doc": "`suspension c` forms the unreduced suspension `S^0 * c` with two fresh apex vertices.\n\n**Equivalents** Magma V2.30 `Suspension`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-suspension"
+    },
+    {
+     "kind": "val",
+     "name": "join",
+     "spec": "val join : t * t -> t",
+     "doc": "`join (c1, c2)` forms the simplicial join `c1 * c2`, shifting `c2` if vertex sets overlap.\n\nPreserves vertex labels of both operands when their vertex sets are already\ndisjoint; otherwise shifts `c2` strictly above `maxVertex c1`.\n\n**Raises** `MathError.Error` with `Budget` if the product facet count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `Join`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-join"
+    },
+    {
+     "kind": "val",
+     "name": "product",
+     "spec": "val product : t * t -> t",
+     "doc": "`product (c1, c2)` forms the ordered Cartesian simplicial product `c1 x c2` with canonical vertex labels.\n\n**Raises** `MathError.Error` with `Budget` if the triangulated facet count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `Product`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-product"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : t * t -> t",
+     "doc": "`union (c1, c2)` returns the union of face lattices `c1 cup c2`.\n\n**Equivalents** Magma V2.30 `+` on complexes.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "intersection",
+     "spec": "val intersection : t * t -> t",
+     "doc": "`intersection (c1, c2)` returns the intersection of face lattices `c1 cap c2`.\n\n**Equivalents** Magma V2.30 `meet` on complexes.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-intersection"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricSubdivision",
+     "spec": "val barycentricSubdivision : t -> t",
+     "doc": "`barycentricSubdivision c` returns the first barycentric subdivision (order complex of non-empty faces of `c`).\n\n**Raises** `MathError.Error` with `Budget` if the subdivided facet count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `BarycentricSubdivision`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-barycentricsubdivision"
+    },
+    {
+     "kind": "val",
+     "name": "alexanderDual",
+     "spec": "val alexanderDual : t * int list -> t",
+     "doc": "`alexanderDual (c, groundSet)` returns the combinatorial Alexander dual `{sigma subset V : (V \\ sigma) not in c}`.\n\n**Raises** `MathError.Error` with `Domain` if `c` contains a vertex outside `groundSet`, or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `AlexanderDual`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-alexanderdual"
+    },
+    {
+     "kind": "val",
+     "name": "simplex",
+     "spec": "val simplex : int -> t",
+     "doc": "`simplex n` returns the standard `n`\\-simplex on vertices `0 .. n` (`empty` for `n = ~1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < ~1` or `Budget` if `n` exceeds internal limits.\n\n**Equivalents** Magma V2.30 `Simplex`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-simplex"
+    },
+    {
+     "kind": "val",
+     "name": "sphere",
+     "spec": "val sphere : int -> t",
+     "doc": "`sphere n` returns the boundary of the `(n + 1)`\\-simplex triangulating `S^n` (`empty` for `n = ~1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < ~1` or `Budget` if `n` exceeds internal limits.\n\n**Equivalents** Magma V2.30 `Boundary` of `Simplex`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-sphere"
+    },
+    {
+     "kind": "val",
+     "name": "ball",
+     "spec": "val ball : int -> t",
+     "doc": "`ball n` returns the standard `n`\\-ball (`simplex n`) for `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `Budget` if `n` exceeds internal limits.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-ball"
+    },
+    {
+     "kind": "val",
+     "name": "torus",
+     "spec": "val torus : t",
+     "doc": "Minimal 7-vertex, 21-edge, 14-triangle triangulation of the 2-torus `T^2`.\n\n**Equivalents** Magma V2.30 `Torus`; Polymake `torus`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-torus"
+    },
+    {
+     "kind": "val",
+     "name": "realProjectivePlane",
+     "spec": "val realProjectivePlane : t",
+     "doc": "Minimal 6-vertex, 15-edge, 10-triangle triangulation of the real projective plane `RP^2`.\n\n**Equivalents** Magma V2.30 `RealProjectivePlane`; Polymake `real_projective_plane`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-realprojectiveplane"
+    },
+    {
+     "kind": "val",
+     "name": "kleinBottle",
+     "spec": "val kleinBottle : t",
+     "doc": "Minimal 8-vertex, 24-edge, 16-triangle manifold triangulation of the Klein bottle.\n\n**Equivalents** Magma V2.30 `KleinBottle`; Polymake `klein_bottle`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-kleinbottle"
+    },
+    {
+     "kind": "val",
+     "name": "lensSpace",
+     "spec": "val lensSpace : int -> t",
+     "doc": "`lensSpace p` returns a closed orientable 3-manifold triangulation of the lens space `L(p, 1)` for `p >= 2`.\n\n**Raises** `MathError.Error` with `Domain` if `p < 2` or `Budget` if `p` exceeds internal limits.\n\n**Equivalents** Magma V2.30 `LensSpace`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-lensspace"
+    },
+    {
+     "kind": "val",
+     "name": "lensSpacePQ",
+     "spec": "val lensSpacePQ : int * int -> t",
+     "doc": "`lensSpacePQ (p, q)` returns a closed orientable 3-manifold triangulation of `L(p, q)` for `p >= 2`, `gcd(p, q) = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `p < 2` or `gcd(p, q) <> 1`, or `Budget` if `p` is oversized.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-lensspacepq"
+    },
+    {
+     "kind": "val",
+     "name": "orderComplex",
+     "spec": "val orderComplex : {elements : int list, relations : (int * int) list} -> t",
+     "doc": "`orderComplex {elements, relations}` builds the order complex of chains in a finite poset.\n\nEach pair `(a, b)` in `relations` asserts `a <= b`; reflexive pairs are ignored.\n\n**Raises** `MathError.Error` with `Domain` if an edge names an unknown element or induces a cycle, or `Budget`.\n\n**Equivalents** Magma V2.30 `OrderComplex`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-ordercomplex"
+    },
+    {
+     "kind": "val",
+     "name": "cliqueComplex",
+     "spec": "val cliqueComplex : (int * int list) list -> t",
+     "doc": "`cliqueComplex adj` returns the clique (flag) complex of the undirected simple graph given by adjacency list `adj`.\n\n**Raises** `MathError.Error` with `Budget` if maximal clique count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `FlagComplex`; Polymake `clique_complex`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-cliquecomplex"
+    },
+    {
+     "kind": "val",
+     "name": "flagComplex",
+     "spec": "val flagComplex : (int * int list) list -> t",
+     "doc": "`flagComplex adj` returns the flag (clique) complex of the undirected simple graph given by adjacency list `adj`.\n\n**Raises** `MathError.Error` with `Budget` if maximal clique count exceeds internal limits.\n\n**Equivalents** Magma V2.30 `FlagComplex`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-flagcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "vietorisRips",
+     "spec": "val vietorisRips : {dist : Rational.t vector vector, threshold : Rational.t} -> t",
+     "doc": "`vietorisRips {dist, threshold}` builds the Vietoris-Rips complex of symmetric rational distances `<= threshold`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `Domain`, or `Budget` on invalid inputs or oversized output.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-vietorisrips"
+    },
+    {
+     "kind": "val",
+     "name": "boundarySparseZ",
+     "spec": "val boundarySparseZ : t * int -> IntInf.int SparseExactCore.csr",
+     "doc": "`boundarySparseZ (c, k)` returns the sparse `f_k`\\-by-`f_{k-1}` integer boundary matrix `d_k` in row-action form.\n\n**Raises** `MathError.Error` with `Budget` if face counts exceed internal limits.\n\n**Equivalents** Magma V2.30 `BoundaryMatrix`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-boundarysparsez"
+    },
+    {
+     "kind": "val",
+     "name": "augmentedBoundarySparseZ",
+     "spec": "val augmentedBoundarySparseZ : t * int -> IntInf.int SparseExactCore.csr",
+     "doc": "`augmentedBoundarySparseZ (c, k)` returns the sparse integer boundary matrix of the augmented chain complex.\n\nAt `k = 0` on non-void `c`, returns the `f_0`\\-by-`1` augmentation column of ones mapping every vertex to `[]`.\n\n**Raises** `MathError.Error` with `Budget` if face counts exceed internal limits.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-augmentedboundarysparsez"
+    },
+    {
+     "kind": "val",
+     "name": "boundaryDenseZ",
+     "spec": "val boundaryDenseZ : t * int -> IntMat.t",
+     "doc": "`boundaryDenseZ (c, k)` returns the dense `IntMat.t` boundary matrix `d_k : C_k -> C_{k-1}`.\n\n**Raises** `MathError.Error` with `Budget` if matrix dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `BoundaryMatrix`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-boundarydensez"
+    },
+    {
+     "kind": "val",
+     "name": "boundarySparseField",
+     "spec": "val boundarySparseField : 'a RingCtx.field_ctx -> t * int -> 'a SparseExactCore.csr",
+     "doc": "`boundarySparseField ctx (c, k)` returns the sparse boundary matrix `d_k` over field `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if face counts exceed internal limits.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-boundarysparsefield"
+    },
+    {
+     "kind": "val",
+     "name": "boundaryDenseField",
+     "spec": "val boundaryDenseField : 'a RingCtx.field_ctx -> t * int -> 'a MatCtx.mat",
+     "doc": "`boundaryDenseField ctx (c, k)` returns the dense `MatCtx.mat` boundary matrix `d_k` over field `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if matrix dimensions exceed `MathBudget.default`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-boundarydensefield"
+    },
+    {
+     "kind": "val",
+     "name": "coboundarySparseZ",
+     "spec": "val coboundarySparseZ : t * int -> IntInf.int SparseExactCore.csr",
+     "doc": "`coboundarySparseZ (c, k)` returns the sparse `f_k`\\-by-`f_{k+1}` integer coboundary matrix `delta^k = (d_{k+1})^T`.\n\n**Raises** `MathError.Error` with `Budget` if face counts exceed internal limits.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-coboundarysparsez"
+    },
+    {
+     "kind": "val",
+     "name": "chainComplexZ",
+     "spec": "val chainComplexZ : t -> ChainComplex.z_complex",
+     "doc": "`chainComplexZ c` constructs the unreduced integral `ChainComplex.z_complex` of `c` in degrees `0 .. dimension c`.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `BoundaryMap`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-chaincomplexz"
+    },
+    {
+     "kind": "val",
+     "name": "augmentedChainComplexZ",
+     "spec": "val augmentedChainComplexZ : t -> ChainComplex.z_complex",
+     "doc": "`augmentedChainComplexZ c` constructs the augmented integral `ChainComplex.z_complex` in degrees `~1 .. dimension c`.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-augmentedchaincomplexz"
+    },
+    {
+     "kind": "val",
+     "name": "chainComplexField",
+     "spec": "val chainComplexField : 'a RingCtx.field_ctx -> t -> 'a ChainComplex.field_complex",
+     "doc": "`chainComplexField ctx c` constructs the unreduced field `ChainComplex.field_complex` of `c` over `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-chaincomplexfield"
+    },
+    {
+     "kind": "val",
+     "name": "homologyZ",
+     "spec": "val homologyZ : t * int -> AbelianGroup.t",
+     "doc": "`homologyZ (c, k)` computes exact integral homology `H_k(c; Z)` as a canonical `AbelianGroup.t`.\n\nUses exact sparse Smith Normal Form (`SparseExactCore.sparseSnfInt`) and\nsparse rational rank so torsion invariants are returned in ascending\ndivisibility order `d_1 | ... | d_m`.\n\n**Raises** `MathError.Error` with `Budget` if sparse solver limits are exceeded.\n\n**Equivalents** Magma V2.30 `Homology`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-homologyz"
+    },
+    {
+     "kind": "val",
+     "name": "reducedHomologyZ",
+     "spec": "val reducedHomologyZ : t * int -> AbelianGroup.t",
+     "doc": "`reducedHomologyZ (c, k)` computes reduced integral homology `H~_k(c; Z)` (including `k = ~1`) as `AbelianGroup.t`.\n\n**Raises** `MathError.Error` with `Budget` if sparse solver limits are exceeded.\n\n**Equivalents** Magma V2.30 `Homology`; Polymake `HOMOLOGY`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-reducedhomologyz"
+    },
+    {
+     "kind": "val",
+     "name": "cohomologyZ",
+     "spec": "val cohomologyZ : t * int -> AbelianGroup.t",
+     "doc": "`cohomologyZ (c, k)` computes exact integral cohomology `H^k(c; Z)` via dual coboundaries as `AbelianGroup.t`.\n\n**Raises** `MathError.Error` with `Budget` if sparse solver limits are exceeded.\n\n**Equivalents** Magma V2.30 `Cohomology`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-cohomologyz"
+    },
+    {
+     "kind": "val",
+     "name": "reducedCohomologyZ",
+     "spec": "val reducedCohomologyZ : t * int -> AbelianGroup.t",
+     "doc": "`reducedCohomologyZ (c, k)` computes reduced integral cohomology `H~^k(c; Z)` (including `k = ~1`) as `AbelianGroup.t`.\n\n**Raises** `MathError.Error` with `Budget` if sparse solver limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-reducedcohomologyz"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumberZ",
+     "spec": "val bettiNumberZ : t * int -> int",
+     "doc": "`bettiNumberZ (c, k)` returns the `k`\\-th integral Betti number (free rank of `H_k(c; Z)`).\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-bettinumberz"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumbersZ",
+     "spec": "val bettiNumbersZ : t -> int list",
+     "doc": "`bettiNumbersZ c` returns `[beta_0, ..., beta_d]` over `Z` (`[]` when `dimension c < 0`).\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-bettinumbersz"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumberField",
+     "spec": "val bettiNumberField : 'a RingCtx.field_ctx -> t * int -> int",
+     "doc": "`bettiNumberField ctx (c, k)` returns `dim_K H_k(c; K)` over field `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-bettinumberfield"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumbersField",
+     "spec": "val bettiNumbersField : 'a RingCtx.field_ctx -> t -> int list",
+     "doc": "`bettiNumbersField ctx c` returns `[beta_0, ..., beta_d]` over field `ctx` (`[]` when `dimension c < 0`).\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-bettinumbersfield"
+    },
+    {
+     "kind": "val",
+     "name": "homologyField",
+     "spec": "val homologyField : 'a RingCtx.field_ctx -> t * int -> 'a VecSpace.t",
+     "doc": "`homologyField ctx (c, k)` computes exact field homology `H_k(c; K)` as an abstract `VecSpace.t` over `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n**Equivalents** Magma V2.30 `Homology`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-homologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "reducedHomologyField",
+     "spec": "val reducedHomologyField : 'a RingCtx.field_ctx -> t * int -> 'a VecSpace.t",
+     "doc": "`reducedHomologyField ctx (c, k)` computes reduced field homology `H~_k(c; K)` as a `VecSpace.t` over `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-reducedhomologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "cohomologyField",
+     "spec": "val cohomologyField : 'a RingCtx.field_ctx -> t * int -> 'a VecSpace.t",
+     "doc": "`cohomologyField ctx (c, k)` computes exact field cohomology `H^k(c; K)` via transposed coboundaries as `VecSpace.t`.\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n**Equivalents** Magma V2.30 `Cohomology`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-cohomologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "reducedCohomologyField",
+     "spec": "val reducedCohomologyField : 'a RingCtx.field_ctx -> t * int -> 'a VecSpace.t",
+     "doc": "`reducedCohomologyField ctx (c, k)` computes reduced field cohomology `H~^k(c; K)` as a `VecSpace.t` over `ctx`.\n\n**Raises** `MathError.Error` with `Budget` if sparse rank limits are exceeded.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-reducedcohomologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "verifyMap",
+     "spec": "val verifyMap : {src : t, dst : t, vertexMap : (int * int) list} -> bool",
+     "doc": "`verifyMap {src, dst, vertexMap}` checks whether `vertexMap` defines a valid simplicial map `src -> dst`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-verifymap"
+    },
+    {
+     "kind": "val",
+     "name": "simplicialMap",
+     "spec": "val simplicialMap : {src : t, dst : t, vertexMap : (int * int) list} -> simplicial_map",
+     "doc": "`simplicialMap {src, dst, vertexMap}` constructs a validated simplicial map `src -> dst`.\n\n**Raises** `MathError.Error` with `Domain` if `vertexMap` fails consistency or does not preserve all facets.\n\n**Equivalents** Magma V2.30 `SimplicialMap`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-simplicialmap"
+    },
+    {
+     "kind": "val",
+     "name": "mapSource",
+     "spec": "val mapSource : simplicial_map -> t",
+     "doc": "`mapSource f` returns the source simplicial complex of `f`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-mapsource"
+    },
+    {
+     "kind": "val",
+     "name": "mapTarget",
+     "spec": "val mapTarget : simplicial_map -> t",
+     "doc": "`mapTarget f` returns the target simplicial complex of `f`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-maptarget"
+    },
+    {
+     "kind": "val",
+     "name": "applyVertex",
+     "spec": "val applyVertex : simplicial_map * int -> int",
+     "doc": "`applyVertex (f, v)` returns the image vertex `f(v)` in `mapTarget f`.\n\n**Raises** `MathError.Error` with `Domain` if `v` is not a vertex of `mapSource f`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-applyvertex"
+    },
+    {
+     "kind": "val",
+     "name": "applySimplex",
+     "spec": "val applySimplex : simplicial_map * simplex -> simplex",
+     "doc": "`applySimplex (f, sigma)` returns the canonical sorted image simplex `f(sigma)` in `mapTarget f`.\n\n**Raises** `MathError.Error` with `Domain` if `sigma` is not a face of `mapSource f`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-applysimplex"
+    },
+    {
+     "kind": "val",
+     "name": "identityMap",
+     "spec": "val identityMap : t -> simplicial_map",
+     "doc": "`identityMap c` returns the identity simplicial map `id : c -> c`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-identitymap"
+    },
+    {
+     "kind": "val",
+     "name": "composeMap",
+     "spec": "val composeMap : simplicial_map * simplicial_map -> simplicial_map",
+     "doc": "`composeMap (f, g)` composes `f : A -> B` followed by `g : B -> C` (`v |-> g(f(v))`).\n\n**Raises** `MathError.Error` with `Domain` if `mapTarget f` differs from `mapSource g`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-composemap"
+    },
+    {
+     "kind": "val",
+     "name": "chainMapZ",
+     "spec": "val chainMapZ : simplicial_map -> ChainComplex.z_chain_map",
+     "doc": "`chainMapZ f` constructs the oriented integral chain map `f_# : C_*(src; Z) -> C_*(dst; Z)`.\n\nDegenerate simplices map to zero; non-degenerate images carry the sorting\npermutation sign so `d^src_k * f_{k-1} = f_k * d^dst_k`.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-chainmapz"
+    },
+    {
+     "kind": "val",
+     "name": "chainMapField",
+     "spec": "val chainMapField : 'a RingCtx.field_ctx -> simplicial_map -> 'a ChainComplex.field_chain_map",
+     "doc": "`chainMapField ctx f` constructs the oriented field chain map `f_# : C_*(src; K) -> C_*(dst; K)`.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-chainmapfield"
+    },
+    {
+     "kind": "val",
+     "name": "inducedHomologyZ",
+     "spec": "val inducedHomologyZ : simplicial_map * int -> (AbelianGroup.elt, AbelianGroup.elt) MathMap.hom",
+     "doc": "`inducedHomologyZ (f, k)` computes the induced homomorphism `H_k(f) : H_k(src; Z) -> H_k(dst; Z)`.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `InducedHomology`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-inducedhomologyz"
+    },
+    {
+     "kind": "val",
+     "name": "inducedHomologyField",
+     "spec": "val inducedHomologyField :\n    'a RingCtx.field_ctx -> simplicial_map * int\n    -> {matrix : 'a MatCtx.mat, hom : ('a vector, 'a vector) MathMap.hom}",
+     "doc": "`inducedHomologyField ctx (f, k)` computes the induced linear map `H_k(f) : H_k(src; K) -> H_k(dst; K)` and its matrix.\n\n**Raises** `MathError.Error` with `Budget` if dense dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `InducedHomology`.\n\n",
+     "page": "sig/SIMPLICIAL_CPX.md#val-inducedhomologyfield"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SimplicialCpx": "SIMPLICIAL_CPX"
+ }
+}

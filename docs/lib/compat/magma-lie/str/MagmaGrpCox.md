@@ -1,0 +1,63 @@
+# structure MagmaGrpCox
+
+[Magma V2.30 Lie Theory and Reductive Groups Compatibility Facade](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **MagmaGrpCox**
+
+|  |  |
+| --- | --- |
+| Signature | [`MAGMA_GRP_COX`](../sig/MAGMA_GRP_COX.md) |
+| Status | required |
+| Members | 32 |
+| Tests | not listed |
+| Source | [lib/compat/magma/lie/magma\_grp\_cox.sml](../../../../../lib/compat/magma/lie/magma_grp_cox.sml) |
+
+## Synopsis
+
+```sml
+structure MagmaGrpCox :> MAGMA_GRP_COX where type grp = CoxeterGroup.t and type elt = CoxeterGroup.elt and type braid_grp = BraidGroup.t
+```
+
+Typed Magma V2.30 Coxeter group compatibility facade (`H108`: [`MagmaGrpCox`](MagmaGrpCox.md)),
+dispatching directly to [`CoxeterGroup`](../sig/MAGMA_GRP_COX.md#val-coxetergroup).
+
+## Members
+
+What each means is on [`MAGMA_GRP_COX`](../sig/MAGMA_GRP_COX.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`braid_grp`](../sig/MAGMA_GRP_COX.md#type-braid_grp) | `BraidGroup.t` |
+| type | [`budget`](../sig/MAGMA_GRP_COX.md#type-budget) | `{math : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, maxKlLength : int, maxKmHeight : int, maxLieDim : int, maxPbwDegree : int, maxRoots : int, maxWeightDim : int, maxWeylOrder : int}` |
+| type | [`elt`](../sig/MAGMA_GRP_COX.md#type-elt) | `CoxeterGroup.elt` |
+| type | [`grp`](../sig/MAGMA_GRP_COX.md#type-grp) | `CoxeterGroup.t` |
+| type | [`parabolic_sub`](../sig/MAGMA_GRP_COX.md#type-parabolic_sub) | `{gens : int list, group : CoxeterGroup.t, rank : int}` |
+| val | [`BraidGroup`](../sig/MAGMA_GRP_COX.md#val-braidgroup) | `CoxeterGroup.t -> BraidGroup.t option` |
+| val | [`BruhatDescendants`](../sig/MAGMA_GRP_COX.md#val-bruhatdescendants) | `budget -> CoxeterGroup.t * CoxeterGroup.elt -> (CoxeterGroup.elt list, CoxeterGroup.elt list) MathError.decision` |
+| val | [`BruhatLessOrEqual`](../sig/MAGMA_GRP_COX.md#val-bruhatlessorequal) | `CoxeterGroup.t * CoxeterGroup.elt * CoxeterGroup.elt -> bool` |
+| val | [`CoxeterGroup`](../sig/MAGMA_GRP_COX.md#val-coxetergroup) | `budget -> string -> CoxeterGroup.t` |
+| val | [`CoxeterGroupFp`](../sig/MAGMA_GRP_COX.md#val-coxetergroupfp) | `budget -> string -> CoxeterGroup.t` |
+| val | [`CoxeterGroupFromMatrix`](../sig/MAGMA_GRP_COX.md#val-coxetergroupfrommatrix) | `budget -> IntMat.t -> CoxeterGroup.t` |
+| val | [`CoxeterGroupMat`](../sig/MAGMA_GRP_COX.md#val-coxetergroupmat) | `budget -> string -> CoxeterGroup.t` |
+| val | [`CoxeterGroupPerm`](../sig/MAGMA_GRP_COX.md#val-coxetergroupperm) | `budget -> string -> CoxeterGroup.t` |
+| val | [`DefaultBudget`](../sig/MAGMA_GRP_COX.md#val-defaultbudget) | `budget` |
+| val | [`FromWord`](../sig/MAGMA_GRP_COX.md#val-fromword) | `CoxeterGroup.t * int vector -> CoxeterGroup.elt` |
+| val | [`Generators`](../sig/MAGMA_GRP_COX.md#val-generators) | `CoxeterGroup.t -> CoxeterGroup.elt list` |
+| val | [`Identity`](../sig/MAGMA_GRP_COX.md#val-identity) | `CoxeterGroup.t -> CoxeterGroup.elt` |
+| val | [`Inv`](../sig/MAGMA_GRP_COX.md#val-inv) | `CoxeterGroup.t * CoxeterGroup.elt -> CoxeterGroup.elt` |
+| val | [`IsFinite`](../sig/MAGMA_GRP_COX.md#val-isfinite) | `CoxeterGroup.t -> bool` |
+| val | [`KazhdanLusztigPolynomial`](../sig/MAGMA_GRP_COX.md#val-kazhdanlusztigpolynomial) | `budget -> CoxeterGroup.t * CoxeterGroup.elt * CoxeterGroup.elt -> (IntPoly.t, int) MathError.decision` |
+| val | [`LeftDescentSet`](../sig/MAGMA_GRP_COX.md#val-leftdescentset) | `CoxeterGroup.t * CoxeterGroup.elt -> int list` |
+| val | [`Length`](../sig/MAGMA_GRP_COX.md#val-length) | `CoxeterGroup.t * CoxeterGroup.elt -> int` |
+| val | [`LongestElement`](../sig/MAGMA_GRP_COX.md#val-longestelement) | `CoxeterGroup.t -> CoxeterGroup.elt` |
+| val | [`Mul`](../sig/MAGMA_GRP_COX.md#val-mul) | `CoxeterGroup.t * CoxeterGroup.elt * CoxeterGroup.elt -> CoxeterGroup.elt` |
+| val | [`Order`](../sig/MAGMA_GRP_COX.md#val-order) | `CoxeterGroup.t -> IntInf.int` |
+| val | [`PoincarePolynomial`](../sig/MAGMA_GRP_COX.md#val-poincarepolynomial) | `CoxeterGroup.t -> IntPoly.t` |
+| val | [`RPolynomial`](../sig/MAGMA_GRP_COX.md#val-rpolynomial) | `budget -> CoxeterGroup.t * CoxeterGroup.elt * CoxeterGroup.elt -> (IntPoly.t, int) MathError.decision` |
+| val | [`Rank`](../sig/MAGMA_GRP_COX.md#val-rank) | `CoxeterGroup.t -> int` |
+| val | [`ReducedWord`](../sig/MAGMA_GRP_COX.md#val-reducedword) | `CoxeterGroup.t * CoxeterGroup.elt -> int vector` |
+| val | [`ReflectionSubgroup`](../sig/MAGMA_GRP_COX.md#val-reflectionsubgroup) | `CoxeterGroup.t * int list -> parabolic_sub` |
+| val | [`RightDescentSet`](../sig/MAGMA_GRP_COX.md#val-rightdescentset) | `CoxeterGroup.t * CoxeterGroup.elt -> int list` |
+| val | [`Transversal`](../sig/MAGMA_GRP_COX.md#val-transversal) | `budget -> CoxeterGroup.t * int list -> (CoxeterGroup.elt list, CoxeterGroup.elt list) MathError.decision` |
+
+---
+
+<sub>Generated by runedoc from lib/compat/magma/lie/magma\_grp\_cox.sml; do not edit.</sub>

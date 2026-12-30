@@ -1,13 +1,13 @@
 # What depends on what
 
-[Elliptic &amp; Hyperelliptic Curves](README.md)
+[Algebraic, Modular, and Shimura Curves](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 6 requirements across 6 files become 3 nodes and 2 arrows.
+that what is left is the shape of the library and not a wall of lines: the 27 requirements across 22 files become 12 nodes and 8 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics<br>(3)"]
+  a0["Mathematics<br>(12)"]
 ```
 
 ## Mathematics
@@ -33,8 +33,23 @@ flowchart TD
   n0["Ell : ELL"]
   n1["EllDb : ELL_DB"]
   n2["Hyperell : HYPERELL"]
+  n3["Conic : CONIC"]
+  n4["EllFun : ELL_FUN"]
+  n5["Genus1Model : GENUS1_MODEL"]
+  n6["PlaneQuartic : PLANE_QUARTIC"]
+  n7["EllDescent : ELL_DESCENT"]
+  n8["JacHyp : JAC_HYP"]
+  n9(["MOD_CURVE<br>SMALL_MOD_CURVE"])
+  n10["ModCurve<br>SmallModCurve"]
+  n11["ShimuraCurve : SHIMURA_CURVE"]
   n1 --> n0
   n2 --> n0
+  n4 --> n0
+  n5 --> n0
+  n7 --> n1
+  n8 --> n2
+  n9 --> n2
+  n10 --> n9
 ```
 
 ---

@@ -1552,7 +1552,7 @@ struct
              | MathError.Decided comps =>
                  let
                    fun convert ([], acc) = MathError.Decided (List.rev acc)
-                     | convert (c :: rest, acc) =
+                     | convert ((c : 'a PolyIdeal.primary_component) :: rest, acc) =
                          let val qInR = PolyIdeal.fromGens fctx (#ring amb, PolyIdeal.gens (#primary c)) in
                            case saturateIdealInAmbient bdg (amb, qInR) of
                              MathError.Undetermined u => MathError.Undetermined u
@@ -1585,7 +1585,7 @@ struct
              | MathError.Decided comps =>
                  let
                    fun filterPrimes ([], acc) = MathError.Decided (List.rev acc)
-                     | filterPrimes (c :: rest, acc) =
+                     | filterPrimes ((c : 'a PolyIdeal.primary_component) :: rest, acc) =
                          let val pInR = PolyIdeal.fromGens fctx (#ring amb, PolyIdeal.gens (#associatedPrime c)) in
                            case saturateIdealInAmbient bdg (amb, pInR) of
                              MathError.Undetermined u => MathError.Undetermined u

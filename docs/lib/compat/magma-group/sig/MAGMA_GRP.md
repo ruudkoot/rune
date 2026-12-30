@@ -1,0 +1,137 @@
+# signature MAGMA_GRP
+
+[Magma V2.30 Group Theory Compatibility Facade](../README.md) &rsaquo; Mathematics &rsaquo; **MAGMA_GRP**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 8 of 8 entries documented |
+| Tests | not listed |
+| Source | [lib/compat/magma/group/magma\_grp\_sig.sml](../../../../../lib/compat/magma/group/magma_grp_sig.sml) |
+
+## Synopsis
+
+```sml
+signature MAGMA_GRP
+structure MagmaGrp :> MAGMA_GRP
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`MagmaGrp`](../str/MagmaGrp.md) | Magma V2.30 generic group operations (`H64`) over `RingCtx.group_ctx`. | [lib/compat/magma/group/magma\_grp.sml](../../../../../lib/compat/magma/group/magma_grp.sml) |
+
+Magma V2.30 generic group operations (`H64`) over [`RingCtx.group_ctx`](../../../math/algebra/sig/RING_CTX.md#type-group_ctx).
+
+**Equivalents** Magma V2.30 `H64` (`Groups`), [`Conjugate`](#val-conjugate), [`Commutator`](#val-commutator),
+`Order`, [`DirectProduct`](#val-directproduct), [`SemidirectProduct`](#val-semidirectproduct).
+
+## Interface
+
+<pre>
+signature MAGMA_GRP =
+sig
+  type <a href="#type-budget">budget</a> = {
+    <a href="#fld-budget.math">math</a> : MathBudget.t,
+    <a href="#fld-budget.maxcosets">maxCosets</a> : int,
+    <a href="#fld-budget.maxbacktracknodes">maxBacktrackNodes</a> : int,
+    <a href="#fld-budget.maxrewriterules">maxRewriteRules</a> : int,
+    <a href="#fld-budget.maxfsastates">maxFsaStates</a> : int,
+    <a href="#fld-budget.maxsubgroups">maxSubgroups</a> : int,
+    <a href="#fld-budget.maxcomptreedepth">maxCompTreeDepth</a> : int
+  }
+  val <a href="#val-defaultbudget">DefaultBudget</a> : budget
+  val <a href="#val-conjugate">Conjugate</a> : 'g RingCtx.group_ctx -&gt; 'g * 'g -&gt; 'g
+  val <a href="#val-commutator">Commutator</a> : 'g RingCtx.group_ctx -&gt; 'g * 'g -&gt; 'g
+  val <a href="#val-elementorder">ElementOrder</a> : budget -&gt; 'g RingCtx.group_ctx -&gt; 'g -&gt; IntInf.int option
+  val <a href="#val-orbit">Orbit</a> : budget -&gt; (('pt * 'g -&gt; 'pt) * ('pt * 'pt -&gt; order)) -&gt; 'g list * 'pt -&gt; ('pt list, 'pt list) MathError.decision
+  val <a href="#val-directproduct">DirectProduct</a> : 'a RingCtx.group_ctx * 'b RingCtx.group_ctx -&gt; ('a * 'b) RingCtx.group_ctx
+  val <a href="#val-semidirectproduct">SemidirectProduct</a> : 'n RingCtx.group_ctx * 'h RingCtx.group_ctx * ('n * 'h -&gt; 'n) -&gt; ('n * 'h) RingCtx.group_ctx
+end
+</pre>
+
+### <a name="type-budget"></a>`budget`
+
+```sml
+type budget = {
+  math : MathBudget.t,
+  maxCosets : int,
+  maxBacktrackNodes : int,
+  maxRewriteRules : int,
+  maxFsaStates : int,
+  maxSubgroups : int,
+  maxCompTreeDepth : int
+}
+```
+
+Explicit group-theory resource budget matching [`GROUP_BUDGET.t`](../../../math/group/sig/GROUP_BUDGET.md#type-t).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-budget.math"></a>`math` | `MathBudget.t` |  |
+| <a name="fld-budget.maxcosets"></a>`maxCosets` | `int` |  |
+| <a name="fld-budget.maxbacktracknodes"></a>`maxBacktrackNodes` | `int` |  |
+| <a name="fld-budget.maxrewriterules"></a>`maxRewriteRules` | `int` |  |
+| <a name="fld-budget.maxfsastates"></a>`maxFsaStates` | `int` |  |
+| <a name="fld-budget.maxsubgroups"></a>`maxSubgroups` | `int` |  |
+| <a name="fld-budget.maxcomptreedepth"></a>`maxCompTreeDepth` | `int` |  |
+
+### <a name="val-defaultbudget"></a>`DefaultBudget`
+
+```sml
+val DefaultBudget : budget
+```
+
+Default group-theory resource budget.
+
+### <a name="val-conjugate"></a>`Conjugate`
+
+```sml
+val Conjugate : 'g RingCtx.group_ctx -> 'g * 'g -> 'g
+```
+
+`Conjugate ctx (x, g)` computes `g^-1 * x * g` in `ctx`.
+
+### <a name="val-commutator"></a>`Commutator`
+
+```sml
+val Commutator : 'g RingCtx.group_ctx -> 'g * 'g -> 'g
+```
+
+`Commutator ctx (x, y)` computes `x^-1 * y^-1 * x * y` in `ctx`.
+
+### <a name="val-elementorder"></a>`ElementOrder`
+
+```sml
+val ElementOrder : budget -> 'g RingCtx.group_ctx -> 'g -> IntInf.int option
+```
+
+`ElementOrder bdg ctx x` returns the exact order of `x` within `bdg`, or `NONE` if exceeded.
+
+### <a name="val-orbit"></a>`Orbit`
+
+```sml
+val Orbit : budget -> (('pt * 'g -> 'pt) * ('pt * 'pt -> order)) -> 'g list * 'pt -> ('pt list, 'pt list) MathError.decision
+```
+
+`Orbit bdg (act, cmp) (gens, pt)` computes the right-action orbit of `pt` under `gens`.
+
+### <a name="val-directproduct"></a>`DirectProduct`
+
+```sml
+val DirectProduct : 'a RingCtx.group_ctx * 'b RingCtx.group_ctx -> ('a * 'b) RingCtx.group_ctx
+```
+
+`DirectProduct (c1, c2)` constructs the direct product [`RingCtx.group_ctx`](../../../math/algebra/sig/RING_CTX.md#type-group_ctx).
+
+### <a name="val-semidirectproduct"></a>`SemidirectProduct`
+
+```sml
+val SemidirectProduct : 'n RingCtx.group_ctx * 'h RingCtx.group_ctx * ('n * 'h -> 'n) -> ('n * 'h) RingCtx.group_ctx
+```
+
+`SemidirectProduct (nCtx, hCtx, act)` builds the semidirect product `N :| H` context.
+
+---
+
+<sub>Generated by runedoc from lib/compat/magma/group/magma\_grp\_sig.sml; do not edit.</sub>

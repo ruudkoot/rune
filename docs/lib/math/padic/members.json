@@ -1,5 +1,668 @@
 {
  "signatures": {
+  "LOCAL_FIELD": {
+   "doc": "General finite extensions `L / Q_p` defined by arbitrary irreducible\npolynomials, decomposed into maximal unramified plus totally ramified\nEisenstein towers via Round-2 `p`\\-maximal orders and Hensel lifting, with\nramification filtrations (lower/upper numbering, Herbrand `phi`/`psi`),\nautomorphism groups, subfields, Krasner isomorphism testing, and number\nfield completions.\n\n**Equivalents** Magma V2.30 H50 `LocalField`, `RamificationDegree`,\n`InertiaDegree`, `Discriminant`, `Different`, `UniformizingElement`,\n`ResidueClassField`, `IntegralBasis`, `AutomorphismGroup`,\n`RamificationFiltration`, `InertiaGroup`, `Subfields`, `IsIsomorphic`,\n`Completion`.\n\n",
+   "page": "sig/LOCAL_FIELD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "field",
+     "spec": "type field",
+     "doc": "Handle for a general finite extension `L = Q_p[x]/(f(x))` with canonical two-step tower `Q_p <= K_ur <= L`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-field"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type elt = PadicExt.elt",
+     "doc": "Element of `L`, represented directly in its canonical `PadicExt` tower.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "auto",
+     "spec": "type auto",
+     "doc": "A `Q_p`\\-automorphism `sigma in Aut(L / Q_p)`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-auto"
+    },
+    {
+     "kind": "type",
+     "name": "auto_group",
+     "spec": "type auto_group = {\n  order : int,\n  isGalois : bool,\n  elements : auto vector,\n  mulTable : int vector vector,\n  permGens : Perm.t list,\n  permElements : Perm.t vector\n}",
+     "doc": "Full automorphism group `Aut(L / Q_p)` with composition table and right-action `Perm.t` representation.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-auto_group"
+    },
+    {
+     "kind": "type",
+     "name": "ram_step",
+     "spec": "type ram_step = {\n  lowerIndex : int,\n  upperIndex : Rational.t,\n  subgroupIndices : int list,\n  order : int\n}",
+     "doc": "One step of the lower and upper ramification filtration of `Aut(L / Q_p)`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-ram_step"
+    },
+    {
+     "kind": "type",
+     "name": "ram_filtration",
+     "spec": "type ram_filtration = {\n  isGalois : bool,\n  ramIndex : int,\n  inertiaDeg : int,\n  inertiaIndices : int list,\n  wildInertiaIndices : int list,\n  lowerJumps : int list,\n  upperJumps : Rational.t list,\n  steps : ram_step list,\n  conductorExpOpt : int option\n}",
+     "doc": "Complete lower and upper ramification filtration of `Aut(L / Q_p)`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-ram_filtration"
+    },
+    {
+     "kind": "type",
+     "name": "subfield_info",
+     "spec": "type subfield_info = {\n  subfield : field,\n  degree : int,\n  definingPoly : RatPoly.t,\n  primitiveElt : elt,\n  embedding : (elt, elt) MathMap.hom\n}",
+     "doc": "Descriptor for an intermediate subfield `Q_p <= M <= L`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-subfield_info"
+    },
+    {
+     "kind": "type",
+     "name": "completion_info",
+     "spec": "type completion_info = {\n  localField : field,\n  factor : Padic.t PolyCtx.poly,\n  ramIndex : int,\n  inertiaDeg : int,\n  embed : RatPoly.t -> elt\n}",
+     "doc": "Descriptor for one local completion `K_P` of a number field `Q[x]/(F(x))` at prime `p`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#type-completion_info"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPoly",
+     "spec": "val fromIntPoly : IntInf.int * IntPoly.t * PadicExt.prec_mode -> field",
+     "doc": "`fromIntPoly (p, poly, mode)` constructs `L = Q_p[x]/(poly)` from an integer polynomial irreducible over `Q_p`.\n\n**Raises** `MathError.Error` with `NotPrime`, `NotIrreducible`, `Domain`, or `Precision`.\n\n**Equivalents** Magma V2.30 H50 `LocalField`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-fromintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatPoly",
+     "spec": "val fromRatPoly : IntInf.int * RatPoly.t * PadicExt.prec_mode -> field",
+     "doc": "`fromRatPoly (p, poly, mode)` constructs `L = Q_p[x]/(poly)` from a rational polynomial irreducible over `Q_p`.\n\n**Raises** `MathError.Error` with `NotPrime`, `NotIrreducible`, `Domain`, or `Precision`.\n\n**Equivalents** Magma V2.30 H50 `LocalField`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-fromratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromPadicPoly",
+     "spec": "val fromPadicPoly : Padic.field * Padic.t PolyCtx.poly * PadicExt.prec_mode -> field",
+     "doc": "`fromPadicPoly (qp, poly, mode)` constructs `L = Q_p[x]/(poly)` from a `Q_p`\\-polynomial irreducible over `Q_p`.\n\n**Raises** `MathError.Error` with `NotIrreducible`, `Domain`, or `Precision`.\n\n**Equivalents** Magma V2.30 H50 `LocalField`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-frompadicpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromTower",
+     "spec": "val fromTower : PadicExt.ext -> field",
+     "doc": "`fromTower ext` wraps an existing two-step `PadicExt.ext` tower as a `LocalField.field`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-fromtower"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : field -> IntInf.int",
+     "doc": "`prime k` returns the prime `p` of `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : field -> int",
+     "doc": "`degree k` returns the absolute degree `[k : Q_p] = e * f`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "ramIndex",
+     "spec": "val ramIndex : field -> int",
+     "doc": "`ramIndex k` returns the ramification index `e = [k : K_ur]`.\n\n**Equivalents** Magma V2.30 H50 `RamificationDegree`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-ramindex"
+    },
+    {
+     "kind": "val",
+     "name": "inertiaDeg",
+     "spec": "val inertiaDeg : field -> int",
+     "doc": "`inertiaDeg k` returns the inertia degree `f = [K_ur : Q_p]`.\n\n**Equivalents** Magma V2.30 H50 `InertiaDegree`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-inertiadeg"
+    },
+    {
+     "kind": "val",
+     "name": "discVal",
+     "spec": "val discVal : field -> int",
+     "doc": "`discVal k` returns the exact `p`\\-adic valuation `v_p(Disc(k / Q_p))` of the field discriminant.\n\n**Equivalents** Magma V2.30 H50 `Discriminant`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-discval"
+    },
+    {
+     "kind": "val",
+     "name": "differentVal",
+     "spec": "val differentVal : field -> int",
+     "doc": "`differentVal k` returns the exact uniformizer valuation `v_k(D_{k / Q_p})` of the different ideal.\n\n**Equivalents** Magma V2.30 H50 `Different`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-differentval"
+    },
+    {
+     "kind": "val",
+     "name": "definingPoly",
+     "spec": "val definingPoly : field -> RatPoly.t",
+     "doc": "`definingPoly k` returns the monic rational defining polynomial of `k` over `Q_p`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-definingpoly"
+    },
+    {
+     "kind": "val",
+     "name": "tower",
+     "spec": "val tower : field -> PadicExt.ext",
+     "doc": "`tower k` returns the canonical two-step `PadicExt.ext` decomposition `Q_p <= K_ur <= k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-tower"
+    },
+    {
+     "kind": "val",
+     "name": "residueField",
+     "spec": "val residueField : field -> FiniteField.field",
+     "doc": "`residueField k` returns the residue finite field `F_{p^f}` of `k`.\n\n**Equivalents** Magma V2.30 H50 `ResidueClassField`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-residuefield"
+    },
+    {
+     "kind": "val",
+     "name": "uniformizer",
+     "spec": "val uniformizer : field -> elt",
+     "doc": "`uniformizer k` returns the canonical uniformizer `pi` of `k`.\n\n**Equivalents** Magma V2.30 H50 `UniformizingElement`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-uniformizer"
+    },
+    {
+     "kind": "val",
+     "name": "gen",
+     "spec": "val gen : field -> elt",
+     "doc": "`gen k` returns the image in `k` of the root `alpha` of `definingPoly k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-gen"
+    },
+    {
+     "kind": "val",
+     "name": "integralBasis",
+     "spec": "val integralBasis : field -> RatPoly.t vector",
+     "doc": "`integralBasis k` returns a `Z_p`\\-basis of `O_k` expressed as polynomials in `gen k` over `Q`.\n\n**Equivalents** Magma V2.30 H50 `IntegralBasis`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-integralbasis"
+    },
+    {
+     "kind": "val",
+     "name": "integralBasisElts",
+     "spec": "val integralBasisElts : field -> elt vector",
+     "doc": "`integralBasisElts k` returns the `Z_p`\\-basis of `O_k` as elements of `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-integralbasiselts"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatPolyElt",
+     "spec": "val fromRatPolyElt : field * RatPoly.t -> elt",
+     "doc": "`fromRatPolyElt (k, poly)` evaluates `poly(gen k)` in `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-fromratpolyelt"
+    },
+    {
+     "kind": "val",
+     "name": "fromPadic",
+     "spec": "val fromPadic : field * Padic.t -> elt",
+     "doc": "`fromPadic (k, x)` embeds `x in Q_p` into `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-frompadic"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : elt -> int",
+     "doc": "`valuation x` returns the uniformizer valuation `v_k(x)`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : field * elt * elt -> elt",
+     "doc": "`add (k, a, b)` computes `a + b` in `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : field * elt * elt -> elt",
+     "doc": "`sub (k, a, b)` computes `a - b` in `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : field * elt * elt -> elt",
+     "doc": "`mul (k, a, b)` computes `a * b` in `k`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : field * elt -> elt",
+     "doc": "`inv (k, a)` computes `a^-1` in `k`.\n\n**Raises** `MathError.Error` with `DivByZero` if `PadicExt.isZero a`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : field * elt -> Padic.t",
+     "doc": "`norm (k, x)` returns `N_{k / Q_p}(x)` in `Q_p`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : field * elt -> Padic.t",
+     "doc": "`trace (k, x)` returns `Tr_{k / Q_p}(x)` in `Q_p`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : field * elt -> Padic.t PolyCtx.poly",
+     "doc": "`minPoly (k, x)` returns the monic minimal polynomial of `x` over `Q_p`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : field -> elt RingCtx.field_ctx",
+     "doc": "`fieldCtx k` exposes `k` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-fieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "valuedFieldCtx",
+     "spec": "val valuedFieldCtx : field -> elt RingCtx.valued_field_ctx",
+     "doc": "`valuedFieldCtx k` exposes `k` as a first-class `RingCtx.valued_field_ctx`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-valuedfieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "autoApply",
+     "spec": "val autoApply : auto * elt -> elt",
+     "doc": "`autoApply (sigma, x)` evaluates `Q_p`\\-automorphism `sigma` at `x`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-autoapply"
+    },
+    {
+     "kind": "val",
+     "name": "autoGenImage",
+     "spec": "val autoGenImage : auto -> elt",
+     "doc": "`autoGenImage sigma` returns `sigma(gen k)`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-autogenimage"
+    },
+    {
+     "kind": "val",
+     "name": "autoToHom",
+     "spec": "val autoToHom : field * auto -> (elt, elt) MathMap.hom",
+     "doc": "`autoToHom (k, sigma)` exposes `sigma` as a first-class `MathMap.hom`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-autotohom"
+    },
+    {
+     "kind": "val",
+     "name": "automorphismGroup",
+     "spec": "val automorphismGroup : field -> auto_group",
+     "doc": "`automorphismGroup k` computes all `Q_p`\\-automorphisms of `k` via Hensel root finding with composition table and `Perm.t` generators.\n\n**Equivalents** Magma V2.30 H50 `AutomorphismGroup`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ramificationIndexOf",
+     "spec": "val ramificationIndexOf : field * auto -> int option",
+     "doc": "`ramificationIndexOf (k, sigma)` returns `SOME (i_G(sigma))` for non-identity `sigma`, or `NONE` for identity (`+oo`).\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-ramificationindexof"
+    },
+    {
+     "kind": "val",
+     "name": "ramificationFiltration",
+     "spec": "val ramificationFiltration : field -> ram_filtration",
+     "doc": "`ramificationFiltration k` computes the lower and upper ramification filtrations, inertia/wild inertia subgroups, jumps, and abelian conductor.\n\n**Equivalents** Magma V2.30 H50 `RamificationFiltration`, `InertiaGroup`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-ramificationfiltration"
+    },
+    {
+     "kind": "val",
+     "name": "herbrandPhi",
+     "spec": "val herbrandPhi : field * Rational.t -> Rational.t",
+     "doc": "`herbrandPhi (k, u)` evaluates the Herbrand function `phi_{k/Q_p}(u)` at rational `u >= ~1`.\n\n**Raises** `MathError.Error` with `Domain` if `u < ~1`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-herbrandphi"
+    },
+    {
+     "kind": "val",
+     "name": "herbrandPsi",
+     "spec": "val herbrandPsi : field * Rational.t -> Rational.t",
+     "doc": "`herbrandPsi (k, v)` evaluates the inverse Herbrand function `psi_{k/Q_p}(v)` at rational `v >= ~1`.\n\n**Raises** `MathError.Error` with `Domain` if `v < ~1`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-herbrandpsi"
+    },
+    {
+     "kind": "val",
+     "name": "upperSubgroup",
+     "spec": "val upperSubgroup : field * Rational.t -> int list",
+     "doc": "`upperSubgroup (k, v)` returns the sorted 0-based indices of the upper ramification subgroup `G^v = G_{psi(v)}`.\n\n**Raises** `MathError.Error` with `Domain` if `v < ~1`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-uppersubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "subfields",
+     "spec": "val subfields : field -> subfield_info list",
+     "doc": "`subfields k` computes all intermediate subfields `Q_p <= M <= k` with defining polynomials and embeddings.\n\n**Equivalents** Magma V2.30 H50 `Subfields`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-subfields"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomorphic",
+     "spec": "val isIsomorphic : field * field -> bool",
+     "doc": "`isIsomorphic (k1, k2)` tests whether `k1` and `k2` are `Q_p`\\-isomorphic using Krasner's lemma and Panayi root finding.\n\n**Equivalents** Magma V2.30 H50 `IsIsomorphic`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "isomorphismOpt",
+     "spec": "val isomorphismOpt : field * field -> (elt, elt) MathMap.iso option",
+     "doc": "`isomorphismOpt (k1, k2)` returns `SOME iso` if `k1` and `k2` are `Q_p`\\-isomorphic, or `NONE`.\n\n**Equivalents** Magma V2.30 H50 `IsIsomorphic`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-isomorphismopt"
+    },
+    {
+     "kind": "val",
+     "name": "completionsAtPrime",
+     "spec": "val completionsAtPrime : IntPoly.t * IntInf.int * PadicExt.prec_mode -> completion_info list",
+     "doc": "`completionsAtPrime (poly, p, mode)` computes all local completions `K_P` of number field `Q[x]/(poly)` at prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime`, `Domain`, or `Precision`.\n\n**Equivalents** Magma V2.30 H50 `Completion`.\n\n",
+     "page": "sig/LOCAL_FIELD.md#val-completionsatprime"
+    }
+   ]
+  },
+  "LOCAL_GAL_REP": {
+   "doc": "Dokchitser-Dokchitser local Weil-Deligne representations `(W_{Q_p}, rho, N)`\nof `Gal(Q_p-bar / Q_p)`: unramified, tame, and wild 1D characters, principal\nseries, Steinberg/special representations, dihedral/supercuspidal quadratic\ninductions, finite local Galois representations, tensor/dual/twist/det and\nFrobenius semisimplification, Artin and Swan conductors, local Euler factors,\nand Deligne local root numbers and epsilon factors.\n\nUses Tate-Deligne conventions: local Artin reciprocity sends `p` to geometric\nFrobenius `Frob_p^-1`, the additive character `psi_p(x) = exp(-2*pi*i*{x}_p)`\nhas conductor `0` with self-dual measure `dx(Z_p) = 1`, and `Sp(n)` has\ngeometric Frobenius eigenvalues `1, p^-1, ..., p^{-(n-1)}`.\n\n**Equivalents** Magma V2.30 H58 `GaloisRepresentation`, `UnramifiedCharacter`,\n`PrincipalSeries`, `SP`, `DirectSum`, `TensorProduct`, `Dual`, `Determinant`,\n`Semisimplification`, `InertiaInvariants`, `Conductor`, `ConductorExponent`,\n`EulerFactor`, `EpsilonFactor`, `RootNumber`.\n\n",
+   "page": "sig/LOCAL_GAL_REP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rep",
+     "spec": "type rep",
+     "doc": "Local Weil-Deligne representation `(W_{Q_p}, rho, N)` over `Q_p`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#type-rep"
+    },
+    {
+     "kind": "type",
+     "name": "inertia_invariants",
+     "spec": "type inertia_invariants = {\n  inertiaDim : int,\n  monodromyKerDim : int,\n  frobEigenvalues : ComplexBall.t list\n}",
+     "doc": "Inertia and monodromy invariants `(V^{I, N=0}, Frob_p^-1)` of a Weil-Deligne representation.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#type-inertia_invariants"
+    },
+    {
+     "kind": "val",
+     "name": "trivial",
+     "spec": "val trivial : IntInf.int -> rep",
+     "doc": "`trivial p` constructs the 1-dimensional trivial representation of `W_{Q_p}`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-trivial"
+    },
+    {
+     "kind": "val",
+     "name": "unramifiedChar",
+     "spec": "val unramifiedChar : IntInf.int * ComplexBall.t -> rep",
+     "doc": "`unramifiedChar (p, frobVal)` constructs the unramified 1D character sending geometric Frobenius `Frob_p^-1` to complex ball `frobVal`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `frobVal` contains zero.\n\n**Equivalents** Magma V2.30 H58 `UnramifiedCharacter`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-unramifiedchar"
+    },
+    {
+     "kind": "val",
+     "name": "unramifiedCharRat",
+     "spec": "val unramifiedCharRat : IntInf.int * Rational.t -> rep",
+     "doc": "`unramifiedCharRat (p, frobVal)` constructs the unramified 1D character sending geometric Frobenius to exact rational `frobVal <> 0`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `frobVal = 0`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-unramifiedcharrat"
+    },
+    {
+     "kind": "val",
+     "name": "cyclotomicChar",
+     "spec": "val cyclotomicChar : IntInf.int * int -> rep",
+     "doc": "`cyclotomicChar (p, k)` constructs the `k`\\-th power of the cyclotomic / norm character `|.|_p^k` (`Frob_p^-1 |-> p^(-k)`).\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-cyclotomicchar"
+    },
+    {
+     "kind": "val",
+     "name": "tameChar",
+     "spec": "val tameChar : IntInf.int * ComplexBall.t * int * int -> rep",
+     "doc": "`tameChar (p, frobVal, orderM, expK)` constructs a tamely ramified character with `chi(p) = frobVal` and `chi(g) = exp(2*pi*i*expK/orderM)` on `F_p^* = <g>`.\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` if `orderM < 1` or `orderM` does not divide `p - 1`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-tamechar"
+    },
+    {
+     "kind": "val",
+     "name": "localChar",
+     "spec": "val localChar : IntInf.int * ComplexBall.t * ZnStar.group * ZnStar.dchar -> rep",
+     "doc": "`localChar (p, frobVal, znGroup, unitChar)` constructs a smooth 1D character `chi : Q_p^* -> C^*` with `chi(p) = frobVal` and `chi|_{Z_p^*} = unitChar`.\n\nRequires `ZnStar.modulus znGroup` to be a power of `p` (`p^c`, `c >= 0`).\n\n**Raises** `MathError.Error` with `NotPrime` or `Domain` on invalid modulus or zero `frobVal`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-localchar"
+    },
+    {
+     "kind": "val",
+     "name": "fromDirichletCharAtPrime",
+     "spec": "val fromDirichletCharAtPrime : IntInf.int * ZnStar.group * ZnStar.dchar -> rep",
+     "doc": "`fromDirichletCharAtPrime (p, znGroup, dirChar)` constructs the local component `chi_p` at prime `p` of global primitive Dirichlet character `dirChar`.\n\nNormalized so the adelic product `prod_v w_v(chi_v) = 1` with `archimedeanRootNumberSign`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-fromdirichletcharatprime"
+    },
+    {
+     "kind": "val",
+     "name": "principalSeries",
+     "spec": "val principalSeries : rep * rep -> rep",
+     "doc": "`principalSeries (chi1, chi2)` constructs the 2-dimensional principal series representation `chi1 (+) chi2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if primes differ or `Domain` if either argument is not 1-dimensional.\n\n**Equivalents** Magma V2.30 H58 `PrincipalSeries`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-principalseries"
+    },
+    {
+     "kind": "val",
+     "name": "steinberg",
+     "spec": "val steinberg : IntInf.int * int -> rep",
+     "doc": "`steinberg (p, n)` constructs the `n`\\-dimensional Steinberg / special representation `Sp(n)` with nonzero monodromy `N` for `n >= 2`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 H58 `SP`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-steinberg"
+    },
+    {
+     "kind": "val",
+     "name": "special",
+     "spec": "val special : int * rep -> rep",
+     "doc": "`special (n, baseRep)` constructs the twisted special representation `Sp(n) (x) baseRep` (`n >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** Magma V2.30 H58 `SP`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-special"
+    },
+    {
+     "kind": "val",
+     "name": "inducedQuad",
+     "spec": "val inducedQuad : {\n  quadField : LocalField.field,\n  frobVal : ComplexBall.t,\n  condExp : int,\n  unitPhase : PadicExt.elt -> Rational.t\n} -> rep",
+     "doc": "`inducedQuad {quadField, frobVal, condExp, unitPhase}` constructs the 2-dimensional dihedral/supercuspidal induction `Ind_{E/Q_p}(chi)` from quadratic `quadField`.\n\nHere `frobVal = chi(pi_E)`, `condExp >= 0` is the conductor exponent `a_E(chi)`,\nand `unitPhase u` gives `r in Q/Z` with `chi(u) = exp(2*pi*i*r)` for `u in O_E^*`.\n\n**Raises** `MathError.Error` with `Domain` if `LocalField.degree quadField <> 2` or `condExp < 0`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-inducedquad"
+    },
+    {
+     "kind": "val",
+     "name": "inducedQuadUnram",
+     "spec": "val inducedQuadUnram : LocalField.field * ComplexBall.t -> rep",
+     "doc": "`inducedQuadUnram (quadField, frobVal)` constructs `Ind_{E/Q_p}(chi)` for unramified character `chi(pi_E) = frobVal` on quadratic `quadField`.\n\n**Raises** `MathError.Error` with `Domain` if `LocalField.degree quadField <> 2`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-inducedquadunram"
+    },
+    {
+     "kind": "val",
+     "name": "inducedQuadTame",
+     "spec": "val inducedQuadTame : {\n  quadField : LocalField.field,\n  frobVal : ComplexBall.t,\n  orderM : int,\n  expK : int\n} -> rep",
+     "doc": "`inducedQuadTame {quadField, frobVal, orderM, expK}` constructs `Ind_{E/Q_p}(chi)` for tame `chi` of order dividing `orderM | (q_E - 1)` on quadratic `quadField`.\n\n**Raises** `MathError.Error` with `Domain` if `quadField` is not quadratic or `orderM` does not divide `q_E - 1`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-inducedquadtame"
+    },
+    {
+     "kind": "val",
+     "name": "fromLocalFieldRegular",
+     "spec": "val fromLocalFieldRegular : LocalField.field -> rep",
+     "doc": "`fromLocalFieldRegular lf` constructs the regular Galois representation `C[Gal(lf / Q_p)]` of a Galois `LocalField.field`.\n\n**Raises** `MathError.Error` with `Domain` if `lf` is not Galois over `Q_p`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-fromlocalfieldregular"
+    },
+    {
+     "kind": "val",
+     "name": "fromLocalFieldChar",
+     "spec": "val fromLocalFieldChar : {\n  localField : LocalField.field,\n  dim : int,\n  traceVals : Rational.t vector,\n  frobValsOpt : ComplexBall.t list option\n} -> rep",
+     "doc": "`fromLocalFieldChar {localField, dim, traceVals, frobValsOpt}` constructs a Galois representation factoring through Galois `localField` from exact character traces.\n\n`traceVals` must have length `|Aut(localField)|` aligned with `#elements (LocalField.automorphismGroup localField)`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid inputs.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-fromlocalfieldchar"
+    },
+    {
+     "kind": "val",
+     "name": "fromUnramMatrices",
+     "spec": "val fromUnramMatrices : IntInf.int * ComplexBall.t vector vector * ComplexBall.t vector vector -> rep",
+     "doc": "`fromUnramMatrices (p, frobMat, monoMat)` constructs an unramified Weil-Deligne representation from explicit geometric Frobenius and nilpotent monodromy matrices.\n\n**Raises** `MathError.Error` with `NotPrime`, `DimensionMismatch`, or `Domain` if matrices are invalid or fail `Phi * N = p^-1 * N * Phi`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-fromunrammatrices"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : rep * rep -> rep",
+     "doc": "`directSum (r1, r2)` returns the direct sum `r1 (+) r2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `r1` and `r2` have different primes.\n\n**Equivalents** Magma V2.30 H58 `DirectSum`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "tensor",
+     "spec": "val tensor : rep * rep -> rep",
+     "doc": "`tensor (r1, r2)` returns the tensor product `r1 (x) r2` (applying Clebsch-Gordan on `Sp(m) (x) Sp(n)` and Frobenius reciprocity on induced blocks).\n\n**Raises** `MathError.Error` with `RingMismatch` if `r1` and `r2` have different primes.\n\n**Equivalents** Magma V2.30 H58 `TensorProduct`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-tensor"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : rep -> rep",
+     "doc": "`dual r` returns the contragredient (dual) Weil-Deligne representation `r^v`.\n\n**Equivalents** Magma V2.30 H58 `Dual`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "twist",
+     "spec": "val twist : rep * rep -> rep",
+     "doc": "`twist (r, chi)` returns the twist `r (x) chi` by 1-dimensional character `chi`.\n\n**Raises** `MathError.Error` with `RingMismatch` if primes differ or `Domain` if `dimension chi <> 1`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "twistUnram",
+     "spec": "val twistUnram : rep * ComplexBall.t -> rep",
+     "doc": "`twistUnram (r, alpha)` twists `r` by the unramified character sending `Frob_p^-1 |-> alpha`.\n\n**Raises** `MathError.Error` with `Domain` if `alpha` contains zero.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-twistunram"
+    },
+    {
+     "kind": "val",
+     "name": "cyclotomicTwist",
+     "spec": "val cyclotomicTwist : rep * int -> rep",
+     "doc": "`cyclotomicTwist (r, k)` returns the Tate twist `r(k) = r (x) |.|_p^k`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-cyclotomictwist"
+    },
+    {
+     "kind": "val",
+     "name": "determinant",
+     "spec": "val determinant : rep -> rep",
+     "doc": "`determinant r` returns the 1-dimensional determinant character `det(r)`.\n\n**Equivalents** Magma V2.30 H58 `Determinant`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-determinant"
+    },
+    {
+     "kind": "val",
+     "name": "frobeniusSemisimplify",
+     "spec": "val frobeniusSemisimplify : rep -> rep",
+     "doc": "`frobeniusSemisimplify r` replaces geometric Frobenius by its semisimple part while preserving monodromy `N`.\n\n**Equivalents** Magma V2.30 H58 `Semisimplification`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-frobeniussemisimplify"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : rep -> IntInf.int",
+     "doc": "`prime r` returns the prime `p` of `r`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : rep -> int",
+     "doc": "`dimension r` returns the vector-space dimension `dim(r)`.\n\n**Equivalents** Magma V2.30 H58 `Degree`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "isUnramified",
+     "spec": "val isUnramified : rep -> bool",
+     "doc": "`isUnramified r` returns `true` iff inertia acts trivially and `N = 0` (`artinConductor r = 0`).\n\n**Equivalents** Magma V2.30 H58 `IsUnramified`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-isunramified"
+    },
+    {
+     "kind": "val",
+     "name": "isTamelyRamified",
+     "spec": "val isTamelyRamified : rep -> bool",
+     "doc": "`isTamelyRamified r` returns `true` iff wild inertia acts trivially (`swanConductor r = 0`).\n\n**Equivalents** Magma V2.30 H58 `IsTamelyRamified`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-istamelyramified"
+    },
+    {
+     "kind": "val",
+     "name": "isSemisimple",
+     "spec": "val isSemisimple : rep -> bool",
+     "doc": "`isSemisimple r` returns `true` iff geometric Frobenius acts semisimply on `r`.\n\n**Equivalents** Magma V2.30 H58 `IsSemisimple`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "inertiaInvariants",
+     "spec": "val inertiaInvariants : int -> rep -> inertia_invariants",
+     "doc": "`inertiaInvariants prec r` computes `V^I`, `V^{I, N=0}`, and the geometric Frobenius eigenvalues on `V^{I, N=0}` at `prec` bits.\n\n**Equivalents** Magma V2.30 H58 `InertiaInvariants`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-inertiainvariants"
+    },
+    {
+     "kind": "val",
+     "name": "inertiaDim",
+     "spec": "val inertiaDim : rep -> int",
+     "doc": "`inertiaDim r` returns `dim(V^I)`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-inertiadim"
+    },
+    {
+     "kind": "val",
+     "name": "inertiaMonodromyDim",
+     "spec": "val inertiaMonodromyDim : rep -> int",
+     "doc": "`inertiaMonodromyDim r` returns `dim(V^{I, N=0})`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-inertiamonodromydim"
+    },
+    {
+     "kind": "val",
+     "name": "artinConductor",
+     "spec": "val artinConductor : rep -> int",
+     "doc": "`artinConductor r` returns the exact Artin conductor exponent `a(r) = sw(r) + dim(V) - dim(V^{I, N=0})`.\n\n**Equivalents** Magma V2.30 H58 `ConductorExponent`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-artinconductor"
+    },
+    {
+     "kind": "val",
+     "name": "swanConductor",
+     "spec": "val swanConductor : rep -> int",
+     "doc": "`swanConductor r` returns the exact Swan (wild) conductor exponent `sw(r)`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-swanconductor"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFactor",
+     "spec": "val eulerFactor : int -> rep -> ComplexBall.t PolyCtx.poly",
+     "doc": "`eulerFactor prec r` computes the local Euler polynomial `P_p(T) = det(1 - T * Frob_p^-1 | V^{I, N=0})` at `prec` bits.\n\n**Equivalents** Magma V2.30 H58 `EulerFactor`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-eulerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFactorRatOpt",
+     "spec": "val eulerFactorRatOpt : rep -> RatPoly.t option",
+     "doc": "`eulerFactorRatOpt r` returns `SOME P_p(T)` as an exact `RatPoly.t` when all Frobenius coefficients are rational, else `NONE`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-eulerfactorratopt"
+    },
+    {
+     "kind": "val",
+     "name": "epsilonFactor",
+     "spec": "val epsilonFactor : int -> rep -> ComplexBall.t",
+     "doc": "`epsilonFactor prec r` computes the Deligne local constant `epsilon(r, psi_p, dx)` at `prec` bits.\n\n**Raises** `MathError.Error` with `Unsupported` on non-abelian high-degree Galois blocks lacking an explicit character decomposition.\n\n**Equivalents** Magma V2.30 H58 `EpsilonFactor`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-epsilonfactor"
+    },
+    {
+     "kind": "val",
+     "name": "rootNumber",
+     "spec": "val rootNumber : int -> rep -> ComplexBall.t",
+     "doc": "`rootNumber prec r` computes the normalized local root number `w(r) = epsilon(r) / |epsilon(r)|` on the unit circle at `prec` bits.\n\n**Raises** `MathError.Error` with `Unsupported` if `epsilonFactor` is unsupported for a block.\n\n**Equivalents** Magma V2.30 H58 `RootNumber`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-rootnumber"
+    },
+    {
+     "kind": "val",
+     "name": "detAtNegOne",
+     "spec": "val detAtNegOne : int -> rep -> ComplexBall.t",
+     "doc": "`detAtNegOne prec r` evaluates `det(r)(-1)` at `prec` bits (the right-hand side of the local functional equation `eps(r)*eps(r^v(1)) = det(r)(-1)`).\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-detatnegone"
+    },
+    {
+     "kind": "val",
+     "name": "archimedeanRootNumberSign",
+     "spec": "val archimedeanRootNumberSign : bool -> ComplexBall.t",
+     "doc": "`archimedeanRootNumberSign isOdd` returns the archimedean local root number `w_oo` for `psi_oo(x) = exp(2*pi*i*x)` (`1` if even, `+i` if odd).\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-archimedeanrootnumbersign"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : rep -> string",
+     "doc": "`toString r` returns a concise human-readable ASCII summary of `r`.\n\n",
+     "page": "sig/LOCAL_GAL_REP.md#val-tostring"
+    }
+   ]
+  },
   "MATH_PADIC_REPL": {
    "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`Padic.field` and `Padic.t`.\n\nWhen `lib/math/padic` is loaded in `rune-repl` via `--library math/padic` or\n`:load math/padic`, `MathPadicRepl` automatically installs custom\npretty-printers for p-adic fields and elements. Because `Padic.t` values do\nnot embed their prime `p`, `prime = NONE` displays valuation and relative\nprecision (`O(p^v)` / `<padic p^v * (u + O(p^k))>`), while setting\n`prime = SOME p` formats full base-`p` digit expansions via `Padic.toString`.\nIn batch programs compiled by `rune`, printer registration is a zero-cost\nno-op.\n\n**Equivalents** PARI/GP `t_PADIC` output; FLINT `padic_print`; SageMath\n`pAdicGenericElement` display.\n\n",
    "page": "sig/MATH_PADIC_REPL.md",
@@ -264,6 +927,502 @@
     }
    ]
   },
+  "PADIC_EXT": {
+   "doc": "Unramified extensions `Q_{p^f}` (Conway lifts from `FiniteField`) and\ntotally ramified Eisenstein extensions of `Q_p` / `Q_{p^f}` with exact\nfixed- and free-precision arithmetic, Teichmuller lifts, Frobenius,\nnorm/trace/minPoly, Hensel roots/factorization, local CFT, and `RingCtx`\nadapters.\n\n**Equivalents** Magma V2.30 H49 `pAdicField`, `UnramifiedExtension`,\n`TotallyRamifiedExtension`, `UniformizingElement`, `ResidueClassField`,\n`TeichmullerLift`, `FrobeniusImage`, `Norm`, `Trace`, `MinimalPolynomial`,\n`Roots`, `Factorization`, `HilbertSymbol`, `NormEquation`.\n\n",
+   "page": "sig/PADIC_EXT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "prec_mode",
+     "spec": "datatype prec_mode =\n    FixedPrec of int\n  | FreePrec of int",
+     "doc": "Precision tracking mode in uniformizer (`pi`) digits.\n\n",
+     "page": "sig/PADIC_EXT.md#type-prec_mode"
+    },
+    {
+     "kind": "type",
+     "name": "ext",
+     "spec": "type ext",
+     "doc": "Handle for a standard local field tower `Q_p <= K_ur <= L`.\n\n",
+     "page": "sig/PADIC_EXT.md#type-ext"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Truncated element of a local extension `L` with exact uniformizer valuation and relative precision.\n\n",
+     "page": "sig/PADIC_EXT.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "artin_symbol",
+     "spec": "type artin_symbol = {\n  isTrivial : bool,\n  frobExp : int,\n  rootOfUnity : elt,\n  applyOpt : (elt -> elt) option\n}",
+     "doc": "Result of evaluating the local Artin reciprocity map `theta_L(x)` on `x in Q_p^*`.\n\n",
+     "page": "sig/PADIC_EXT.md#type-artin_symbol"
+    },
+    {
+     "kind": "val",
+     "name": "baseField",
+     "spec": "val baseField : IntInf.int * prec_mode -> ext",
+     "doc": "`baseField (p, mode)` constructs the base local field `Q_p` under precision mode `mode`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Precision` if precision is `< 1`.\n\n**Equivalents** Magma V2.30 H49 `pAdicField`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-basefield"
+    },
+    {
+     "kind": "val",
+     "name": "unramified",
+     "spec": "val unramified : IntInf.int * int * prec_mode -> ext",
+     "doc": "`unramified (p, f, mode)` constructs the unramified extension `Q_{p^f}` via the lifted Conway polynomial of `FiniteField.init (p, f)`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime, `Domain` if `f < 1`, or `Precision` if precision is `< 1`.\n\n**Equivalents** Magma V2.30 H49 `UnramifiedExtension`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-unramified"
+    },
+    {
+     "kind": "val",
+     "name": "unramifiedFromPoly",
+     "spec": "val unramifiedFromPoly : IntInf.int * IntPoly.t * prec_mode -> ext",
+     "doc": "`unramifiedFromPoly (p, poly, mode)` constructs an unramified extension of `Q_p` from monic `poly` irreducible modulo `p`.\n\n**Raises** `MathError.Error` with `NotPrime`, `NotIrreducible`, `Domain`, or `Precision`.\n\n**Equivalents** Magma V2.30 H49 `UnramifiedExtension`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-unramifiedfrompoly"
+    },
+    {
+     "kind": "val",
+     "name": "totallyRamified",
+     "spec": "val totallyRamified : ext * IntPoly.t -> ext",
+     "doc": "`totallyRamified (base, eisenPoly)` constructs a totally ramified extension `base[pi]/(eisenPoly)` from a monic Eisenstein integer polynomial.\n\n**Raises** `MathError.Error` with `Domain` if `base` is already ramified or `eisenPoly` is not monic Eisenstein at `prime base`.\n\n**Equivalents** Magma V2.30 H49 `TotallyRamifiedExtension`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-totallyramified"
+    },
+    {
+     "kind": "val",
+     "name": "totallyRamifiedOver",
+     "spec": "val totallyRamifiedOver : ext * elt PolyCtx.poly -> ext",
+     "doc": "`totallyRamifiedOver (base, eisenPoly)` constructs `base[pi]/(eisenPoly)` from a monic Eisenstein polynomial with coefficients in unramified `base`.\n\n**Raises** `MathError.Error` with `Domain` if `base` is already ramified or `eisenPoly` is not monic Eisenstein.\n\n**Equivalents** Magma V2.30 H49 `TotallyRamifiedExtension`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-totallyramifiedover"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : ext -> IntInf.int",
+     "doc": "`prime k` returns the residue characteristic prime `p` of `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "ramIndex",
+     "spec": "val ramIndex : ext -> int",
+     "doc": "`ramIndex k` returns the ramification index `e = [k : K_ur]`.\n\n**Equivalents** Magma V2.30 H49 `RamificationIndex`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-ramindex"
+    },
+    {
+     "kind": "val",
+     "name": "inertiaDeg",
+     "spec": "val inertiaDeg : ext -> int",
+     "doc": "`inertiaDeg k` returns the inertia degree `f = [K_ur : Q_p]`.\n\n**Equivalents** Magma V2.30 H49 `InertiaDegree`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-inertiadeg"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : ext -> int",
+     "doc": "`degree k` returns the absolute degree `e * f = [k : Q_p]`.\n\n**Equivalents** Magma V2.30 H49 `Degree`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "precMode",
+     "spec": "val precMode : ext -> prec_mode",
+     "doc": "`precMode k` returns the precision tracking mode of `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-precmode"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrec",
+     "spec": "val defaultPrec : ext -> int",
+     "doc": "`defaultPrec k` returns the default precision in uniformizer digits of `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-defaultprec"
+    },
+    {
+     "kind": "val",
+     "name": "unramPoly",
+     "spec": "val unramPoly : ext -> IntPoly.t",
+     "doc": "`unramPoly k` returns the monic integer polynomial defining the maximal unramified subfield `K_ur / Q_p`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-unrampoly"
+    },
+    {
+     "kind": "val",
+     "name": "unramSubfield",
+     "spec": "val unramSubfield : ext -> ext",
+     "doc": "`unramSubfield k` returns the handle for the maximal unramified subextension `K_ur / Q_p` of `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-unramsubfield"
+    },
+    {
+     "kind": "val",
+     "name": "eisensteinPoly",
+     "spec": "val eisensteinPoly : ext -> elt PolyCtx.poly",
+     "doc": "`eisensteinPoly k` returns the monic Eisenstein polynomial defining `k / K_ur` with coefficients in `K_ur`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-eisensteinpoly"
+    },
+    {
+     "kind": "val",
+     "name": "residueField",
+     "spec": "val residueField : ext -> FiniteField.field",
+     "doc": "`residueField k` returns the residue finite field `O_k / (pi) = F_{p^f}`.\n\n**Equivalents** Magma V2.30 H49 `ResidueClassField`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-residuefield"
+    },
+    {
+     "kind": "val",
+     "name": "uniformizer",
+     "spec": "val uniformizer : ext -> elt",
+     "doc": "`uniformizer k` returns the canonical uniformizer `pi` of `k` (`p` when unramified).\n\n**Equivalents** Magma V2.30 H49 `UniformizingElement`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-uniformizer"
+    },
+    {
+     "kind": "val",
+     "name": "unramGen",
+     "spec": "val unramGen : ext -> elt",
+     "doc": "`unramGen k` returns the canonical generator `t` of the maximal unramified subextension `K_ur <= k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-unramgen"
+    },
+    {
+     "kind": "val",
+     "name": "discVal",
+     "spec": "val discVal : ext -> int",
+     "doc": "`discVal k` returns the exact `p`\\-adic valuation `v_p(Disc(k / Q_p))` of the field discriminant.\n\n",
+     "page": "sig/PADIC_EXT.md#val-discval"
+    },
+    {
+     "kind": "val",
+     "name": "differentVal",
+     "spec": "val differentVal : ext -> int",
+     "doc": "`differentVal k` returns the exact `pi`\\-adic valuation `v_k(D_{k / Q_p})` of the different ideal.\n\n",
+     "page": "sig/PADIC_EXT.md#val-differentval"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ext * int -> elt",
+     "doc": "`zero (k, valn)` returns zero `O(pi^valn)` in `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : ext -> elt",
+     "doc": "`one k` returns `1` at `defaultPrec k` in `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : ext * IntInf.int -> elt",
+     "doc": "`fromInt (k, n)` embeds integer `n` into `k` at `defaultPrec k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPrec",
+     "spec": "val fromIntPrec : ext * IntInf.int * int -> elt",
+     "doc": "`fromIntPrec (k, n, relPrec)` embeds integer `n` into `k` with `relPrec >= 1` uniformizer digits.\n\n**Raises** `MathError.Error` with `Precision` if `relPrec < 1`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-fromintprec"
+    },
+    {
+     "kind": "val",
+     "name": "fromRat",
+     "spec": "val fromRat : ext * Rational.t -> elt",
+     "doc": "`fromRat (k, r)` embeds exact rational `r` into `k` at `defaultPrec k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-fromrat"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatPrec",
+     "spec": "val fromRatPrec : ext * Rational.t * int -> elt",
+     "doc": "`fromRatPrec (k, r, relPrec)` embeds exact rational `r` into `k` with `relPrec >= 1` uniformizer digits.\n\n**Raises** `MathError.Error` with `Precision` if `relPrec < 1`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-fromratprec"
+    },
+    {
+     "kind": "val",
+     "name": "fromPadic",
+     "spec": "val fromPadic : ext * Padic.t -> elt",
+     "doc": "`fromPadic (k, x)` embeds `x in Q_p` into `k` scaling valuation and precision by `ramIndex k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-frompadic"
+    },
+    {
+     "kind": "val",
+     "name": "embedFromUnram",
+     "spec": "val embedFromUnram : ext * elt -> elt",
+     "doc": "`embedFromUnram (k, x)` embeds an element `x` of `unramSubfield k` into `k`.\n\n**Raises** `MathError.Error` with `RingMismatch` if `x` has incompatible coordinates.\n\n",
+     "page": "sig/PADIC_EXT.md#val-embedfromunram"
+    },
+    {
+     "kind": "val",
+     "name": "fromTowerCoeffs",
+     "spec": "val fromTowerCoeffs : ext * IntInf.int vector vector * int -> elt",
+     "doc": "`fromTowerCoeffs (k, coeffs, relPrec)` builds `sum_{i=0}^{e-1} (sum_{j=0}^{f-1} coeffs[i][j] * t^j) * pi^i` at `relPrec` uniformizer digits.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Precision` on invalid shape or precision.\n\n",
+     "page": "sig/PADIC_EXT.md#val-fromtowercoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "toUnitCoeffs",
+     "spec": "val toUnitCoeffs : ext * elt -> IntInf.int vector vector",
+     "doc": "`toUnitCoeffs (k, x)` returns the canonical `e`\\-by-`f` integer coefficient matrix of the unit part of `x` (all zeros if `isZero x`).\n\n",
+     "page": "sig/PADIC_EXT.md#val-tounitcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : elt -> bool",
+     "doc": "`isZero x` returns `true` iff `x` represents `O(pi^v)`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : elt -> int",
+     "doc": "`valuation x` returns the exact uniformizer valuation `v_k(x)` (exponent `v` for `O(pi^v)`).\n\n**Equivalents** Magma V2.30 H49 `Valuation`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "ratValuation",
+     "spec": "val ratValuation : ext * elt -> Rational.t",
+     "doc": "`ratValuation (k, x)` returns the normalized `Q_p`\\-valuation `v_p(x) = v_k(x) / e`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-ratvaluation"
+    },
+    {
+     "kind": "val",
+     "name": "relPrec",
+     "spec": "val relPrec : elt -> int",
+     "doc": "`relPrec x` returns the number of significant uniformizer digits (`0` for zero).\n\n**Equivalents** Magma V2.30 H49 `RelativePrecision`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-relprec"
+    },
+    {
+     "kind": "val",
+     "name": "absPrec",
+     "spec": "val absPrec : elt -> int",
+     "doc": "`absPrec x` returns `valuation x + relPrec x`.\n\n**Equivalents** Magma V2.30 H49 `AbsolutePrecision`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-absprec"
+    },
+    {
+     "kind": "val",
+     "name": "changePrec",
+     "spec": "val changePrec : ext * elt * int -> elt",
+     "doc": "`changePrec (k, x, newRelPrec)` truncates or zero-extends `x` to `newRelPrec >= 0` uniformizer digits.\n\n**Raises** `MathError.Error` with `Precision` if `newRelPrec < 0`.\n\n**Equivalents** Magma V2.30 H49 `ChangePrecision`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-changeprec"
+    },
+    {
+     "kind": "val",
+     "name": "equalToPrec",
+     "spec": "val equalToPrec : ext * elt * elt * int -> bool",
+     "doc": "`equalToPrec (k, a, b, targetAbs)` returns `true` iff `valuation (sub (k, a, b)) >= targetAbs`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-equaltoprec"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : ext * elt * elt -> elt",
+     "doc": "`add (k, a, b)` computes `a + b` in `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : ext * elt * elt -> elt",
+     "doc": "`sub (k, a, b)` computes `a - b` in `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : ext * elt -> elt",
+     "doc": "`neg (k, a)` computes `-a` in `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : ext * elt * elt -> elt",
+     "doc": "`mul (k, a, b)` computes `a * b` in `k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : ext * elt -> elt",
+     "doc": "`inv (k, a)` computes `a^-1` in `k` via quadratic Hensel lifting.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : ext * elt * elt -> elt",
+     "doc": "`divF (k, a, b)` computes `a / b` in `k`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : ext * elt * IntInf.int -> elt",
+     "doc": "`pow (k, a, n)` computes `a^n` for signed integer `n`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a` and `n < 0`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtOpt",
+     "spec": "val sqrtOpt : ext * elt -> elt option",
+     "doc": "`sqrtOpt (k, a)` returns `SOME s` with `s^2 = a` in `k`, or `NONE` if `a` is not a square in `k`.\n\n**Equivalents** Magma V2.30 H49 `SquareRoot`, `IsSquare`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-sqrtopt"
+    },
+    {
+     "kind": "val",
+     "name": "reduceToResidue",
+     "spec": "val reduceToResidue : ext * elt -> FiniteField.elt",
+     "doc": "`reduceToResidue (k, x)` projects an integral element `x` (`valuation x >= 0`) to `residueField k`.\n\n**Raises** `MathError.Error` with `Domain` if `valuation x < 0`.\n\n**Equivalents** Magma V2.30 H49 `ResidueClassField`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-reducetoresidue"
+    },
+    {
+     "kind": "val",
+     "name": "liftFromResidue",
+     "spec": "val liftFromResidue : ext * FiniteField.elt -> elt",
+     "doc": "`liftFromResidue (k, r)` lifts a residue field element `r` into `O_k` at `defaultPrec k`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-liftfromresidue"
+    },
+    {
+     "kind": "val",
+     "name": "teichmuller",
+     "spec": "val teichmuller : ext * elt -> elt",
+     "doc": "`teichmuller (k, x)` computes the unique `(p^f - 1)`\\-st root of unity (or `0`) in `O_k` congruent to `x` modulo `pi`.\n\n**Raises** `MathError.Error` with `Domain` if `valuation x < 0`.\n\n**Equivalents** Magma V2.30 H49 `TeichmullerLift`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-teichmuller"
+    },
+    {
+     "kind": "val",
+     "name": "frobenius",
+     "spec": "val frobenius : ext * elt * int -> elt",
+     "doc": "`frobenius (k, x, m)` applies the `m`\\-th power of the canonical Frobenius lift on unramified `k` (or ramified `k` with `Q_p`\\-defined Eisenstein polynomial).\n\n**Raises** `MathError.Error` with `Domain` if `k` is ramified with a non-Frobenius-invariant Eisenstein polynomial.\n\n**Equivalents** Magma V2.30 H49 `FrobeniusImage`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-frobenius"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : ext * elt -> Padic.t",
+     "doc": "`norm (k, x)` computes the absolute norm `N_{k / Q_p}(x)` in `Q_p`.\n\n**Equivalents** Magma V2.30 H49 `Norm`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : ext * elt -> Padic.t",
+     "doc": "`trace (k, x)` computes the absolute trace `Tr_{k / Q_p}(x)` in `Q_p`.\n\n**Equivalents** Magma V2.30 H49 `Trace`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : ext * elt -> Padic.t PolyCtx.poly",
+     "doc": "`charPoly (k, x)` computes the monic characteristic polynomial of `x` over `Q_p`.\n\n**Equivalents** Magma V2.30 H49 `CharacteristicPolynomial`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : ext * elt -> Padic.t PolyCtx.poly",
+     "doc": "`minPoly (k, x)` computes the monic minimal polynomial of `x` over `Q_p`.\n\n**Equivalents** Magma V2.30 H49 `MinimalPolynomial`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "evalPoly",
+     "spec": "val evalPoly : ext * elt PolyCtx.poly * elt -> elt",
+     "doc": "`evalPoly (k, poly, x)` evaluates `poly(x)` in `k` via Horner's rule.\n\n",
+     "page": "sig/PADIC_EXT.md#val-evalpoly"
+    },
+    {
+     "kind": "val",
+     "name": "roots",
+     "spec": "val roots : ext * elt PolyCtx.poly -> (elt * int) list",
+     "doc": "`roots (k, poly)` computes all roots of `poly` in `k` with multiplicities via Panayi Newton-polygon descent and Hensel lifting.\n\n**Raises** `MathError.Error` with `Domain` if `poly` is zero.\n\n**Equivalents** Magma V2.30 H49 `Roots`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "factor",
+     "spec": "val factor : ext * elt PolyCtx.poly -> elt * (elt PolyCtx.poly * int) list",
+     "doc": "`factor (k, poly)` factors `poly` over `k[x]` into `(leadCoeff, [(monicIrred, mult)])` via Newton-polygon splitting, Hensel lifting, and Trager norm reduction.\n\n**Raises** `MathError.Error` with `Domain` if `poly` is zero.\n\n**Equivalents** Magma V2.30 H49 `Factorization`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-factor"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertSymbol",
+     "spec": "val hilbertSymbol : ext * elt * elt -> int",
+     "doc": "`hilbertSymbol (k, a, b)` computes the exact quadratic Hilbert symbol `(a, b)_k` in `{~1, 1}` over any local field `k / Q_p` (including `p = 2`).\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a` or `isZero b`.\n\n**Equivalents** Magma V2.30 H49 `HilbertSymbol`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-hilbertsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "tameHilbertSymbol",
+     "spec": "val tameHilbertSymbol : ext * elt * elt * int -> elt",
+     "doc": "`tameHilbertSymbol (k, a, b, m)` computes the `m`\\-th power tame Hilbert symbol `(a, b)_{k, m}` in `mu_m(k)` when `m | (p^f - 1)`.\n\n**Raises** `MathError.Error` with `DivByZero` if `a` or `b` is zero, or `Domain` if `m < 1` or `m` does not divide `p^f - 1`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-tamehilbertsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "isLocalNorm",
+     "spec": "val isLocalNorm : ext * Padic.t -> bool",
+     "doc": "`isLocalNorm (k, x)` returns `true` iff `x in Q_p^x` lies in the norm group `N_{k / Q_p}(k^x)`.\n\n**Raises** `MathError.Error` with `DivByZero` if `Padic.isZero x`.\n\n**Equivalents** Magma V2.30 H49 `IsLocalNorm`, `NormEquation`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-islocalnorm"
+    },
+    {
+     "kind": "val",
+     "name": "normGroupIndex",
+     "spec": "val normGroupIndex : ext -> int",
+     "doc": "`normGroupIndex k` returns the exact local CFT norm index `[Q_p^x : N_{k / Q_p}(k^x)] = [k^ab : Q_p]`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-normgroupindex"
+    },
+    {
+     "kind": "val",
+     "name": "localConductor",
+     "spec": "val localConductor : ext -> int",
+     "doc": "`localConductor k` returns the exact conductor exponent `c >= 0` of `k^ab / Q_p` (smallest `c` with `1 + p^c Z_p <= N_{k / Q_p}(k^x)`).\n\n",
+     "page": "sig/PADIC_EXT.md#val-localconductor"
+    },
+    {
+     "kind": "val",
+     "name": "localArtinSymbol",
+     "spec": "val localArtinSymbol : ext * Padic.t -> artin_symbol",
+     "doc": "`localArtinSymbol (k, x)` evaluates the local Artin reciprocity symbol `theta_k(x)` for `x in Q_p^*`.\n\n**Raises** `MathError.Error` with `DivByZero` if `Padic.isZero x`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-localartinsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : ext * elt -> string",
+     "doc": "`toString (k, x)` formats `x` in readable ASCII `pi`\\-adic notation.\n\n",
+     "page": "sig/PADIC_EXT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : ext -> elt RingCtx.field_ctx",
+     "doc": "`fieldCtx k` exposes `k` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-fieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "valuedFieldCtx",
+     "spec": "val valuedFieldCtx : ext -> elt RingCtx.valued_field_ctx",
+     "doc": "`valuedFieldCtx k` exposes `k` as a first-class `RingCtx.valued_field_ctx`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-valuedfieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "valRingDivRem",
+     "spec": "val valRingDivRem : ext * elt * elt -> elt * elt",
+     "doc": "`valRingDivRem (k, a, b)` computes Euclidean `(q, r)` in the valuation ring `O_k` with `a = q * b + r` and `r = 0` or `v_k(r) < v_k(b)`.\n\n**Raises** `MathError.Error` with `Domain` if `a` or `b` is not integral, or `DivByZero` if `isZero b`.\n\n**Equivalents** Magma V2.30 H49 `ValuationRing`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-valringdivrem"
+    },
+    {
+     "kind": "val",
+     "name": "valRingEuclideanCtx",
+     "spec": "val valRingEuclideanCtx : ext -> elt RingCtx.euclidean_ctx",
+     "doc": "`valRingEuclideanCtx k` exposes the valuation ring `O_k` as a first-class `RingCtx.euclidean_ctx`.\n\n**Equivalents** Magma V2.30 H49 `ValuationRing`, `IntegerRing`.\n\n",
+     "page": "sig/PADIC_EXT.md#val-valringeuclideanctx"
+    }
+   ]
+  },
   "PADIC_POLY": {
    "doc": "p-adic polynomial operations: Newton polygons, Hensel root lifting,\np-adic root finding, and Round-4 / Montes factorization over `Q_p[x]`.\n\nAlso provides Teichmuller polynomials and local field enumeration\n(`padicfields`).\n\n**Equivalents** PARI/GP `newtonpoly`, `padicappr`, `polrootspadic`,\n`factorpadic`, `polteichmuller`, `padicfields`.\n\n",
    "page": "sig/PADIC_POLY.md",
@@ -318,11 +1477,329 @@
      "page": "sig/PADIC_POLY.md#val-padicfields"
     }
    ]
+  },
+  "SLOPE_RING": {
+   "doc": "Caruso-Roe-Vaccon `p`\\-adic slope rings `S^nu` of power series over `Q_p`\nconverging on the closed disc `v_p(x) >= nu`, with Gauss valuation `v_nu`,\nslope-`nu` Newton polygons, Weierstrass preparation (`f = u * P`),\nWeierstrass division (`g = q * f + r`), Hensel factorization, and `RingCtx`\nadapters.\n\n**Equivalents** Magma V2.30 H57 `SlopeRing`, `Valuation`, `NewtonPolygon`,\n`WeierstrassPreparation`, `WeierstrassDivision`, `Factorization`, `Roots`.\n\n",
+   "page": "sig/SLOPE_RING.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring",
+     "doc": "Handle for the `p`\\-adic slope ring `S^nu` at prime `p` and rational slope `nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#type-ring"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Truncated series in `S^nu` known modulo `{g : v_nu(g) >= absPrec}`.\n\n",
+     "page": "sig/SLOPE_RING.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "weierstrass_prep",
+     "spec": "type weierstrass_prep = {\n  unit : elt,\n  distPoly : Padic.t PolyCtx.poly,\n  degree : int\n}",
+     "doc": "Result of Weierstrass preparation `f = unit * distPoly` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#type-weierstrass_prep"
+    },
+    {
+     "kind": "type",
+     "name": "weierstrass_div",
+     "spec": "type weierstrass_div = {\n  quot : elt,\n  rem : Padic.t PolyCtx.poly\n}",
+     "doc": "Result of Weierstrass division `g = quot * f + rem` with `deg rem < weierstrassDegree f`.\n\n",
+     "page": "sig/SLOPE_RING.md#type-weierstrass_div"
+    },
+    {
+     "kind": "type",
+     "name": "slope_factor",
+     "spec": "type slope_factor = {\n  unit : elt,\n  factors : (Padic.t PolyCtx.poly * int) list\n}",
+     "doc": "Result of Hensel factorization `f = unit * prod P_i^{e_i}` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#type-slope_factor"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : IntInf.int * Rational.t * int -> ring",
+     "doc": "`make (p, slope, defaultPrec)` constructs the slope ring `S^slope` over `Q_p` with default `v_slope`\\-precision `defaultPrec >= 1`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Precision` if `defaultPrec < 1`.\n\n**Equivalents** Magma V2.30 H57 `SlopeRing`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : ring -> IntInf.int",
+     "doc": "`prime r` returns the prime `p` of `r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "baseField",
+     "spec": "val baseField : ring -> Padic.field",
+     "doc": "`baseField r` returns the underlying `Padic.field` `Q_p` of `r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-basefield"
+    },
+    {
+     "kind": "val",
+     "name": "slope",
+     "spec": "val slope : ring -> Rational.t",
+     "doc": "`slope r` returns the rational disc slope `nu` of `r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-slope"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPrec",
+     "spec": "val defaultPrec : ring -> int",
+     "doc": "`defaultPrec r` returns the default `v_nu`\\-precision of `r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-defaultprec"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ring * Rational.t -> elt",
+     "doc": "`zero (r, absPrec)` constructs the zero series `O(I_{absPrec})` in `r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : ring -> elt",
+     "doc": "`one r` returns the multiplicative identity `1` at `defaultPrec r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "var",
+     "spec": "val var : ring -> elt",
+     "doc": "`var r` returns the indeterminate `x` at `defaultPrec r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-var"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : ring * Padic.t -> elt",
+     "doc": "`const (r, c)` constructs constant series `c` in `r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromPadicPoly",
+     "spec": "val fromPadicPoly : ring * Padic.t PolyCtx.poly * Rational.t -> elt",
+     "doc": "`fromPadicPoly (r, poly, absPrec)` embeds polynomial `poly in Q_p[x]` into `S^nu` modulo `v_nu >= absPrec`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-frompadicpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatPoly",
+     "spec": "val fromRatPoly : ring * RatPoly.t * int -> elt",
+     "doc": "`fromRatPoly (r, poly, relPrec)` embeds exact rational polynomial `poly in Q[x]` into `S^nu` with relative `v_nu`\\-precision `relPrec >= 1`.\n\n**Raises** `MathError.Error` with `Precision` if `relPrec < 1`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-fromratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPoly",
+     "spec": "val fromIntPoly : ring * IntPoly.t * int -> elt",
+     "doc": "`fromIntPoly (r, poly, relPrec)` embeds exact integer polynomial `poly in Z[x]` into `S^nu` with relative `v_nu`\\-precision `relPrec >= 1`.\n\n**Raises** `MathError.Error` with `Precision` if `relPrec < 1`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-fromintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : ring * Padic.t vector * Rational.t -> elt",
+     "doc": "`fromCoeffs (r, coeffs, absPrec)` constructs a canonical element of `S^nu` from ascending `Q_p` coefficients modulo `v_nu >= absPrec`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "toCoeffs",
+     "spec": "val toCoeffs : elt -> Padic.t vector",
+     "doc": "`toCoeffs f` returns the truncated ascending `Q_p` coefficient vector of `f`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-tocoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : ring * elt * int -> Padic.t",
+     "doc": "`coeff (r, f, n)` returns the `n`\\-th coefficient `a_n` of `f` (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "absPrec",
+     "spec": "val absPrec : elt -> Rational.t",
+     "doc": "`absPrec f` returns the absolute Gauss-valuation precision cutoff `N` of `f`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-absprec"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : elt -> bool",
+     "doc": "`isZero f` returns `true` iff all terms of `f` vanish modulo `absPrec f`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "gaussVal",
+     "spec": "val gaussVal : ring * elt -> Rational.t option",
+     "doc": "`gaussVal (r, f)` returns `SOME (v_nu(f))` for nonzero `f`, or `NONE` if `isZero f`.\n\n**Equivalents** Magma V2.30 H57 `Valuation`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-gaussval"
+    },
+    {
+     "kind": "val",
+     "name": "weierstrassDegree",
+     "spec": "val weierstrassDegree : ring * elt -> int",
+     "doc": "`weierstrassDegree (r, f)` returns `max {n : v_p(a_n) + n*nu = v_nu(f)}` (`~1` for zero).\n\n**Equivalents** Magma V2.30 H57 `WeierstrassDegree`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-weierstrassdegree"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : ring * elt -> bool",
+     "doc": "`isUnit (r, f)` returns `true` iff `f` is invertible in `S^nu` (`weierstrassDegree (r, f) = 0`).\n\n",
+     "page": "sig/SLOPE_RING.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "changePrec",
+     "spec": "val changePrec : ring * elt * Rational.t -> elt",
+     "doc": "`changePrec (r, f, newAbsPrec)` truncates or zero-extends `f` to absolute Gauss precision `newAbsPrec`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-changeprec"
+    },
+    {
+     "kind": "val",
+     "name": "equalToPrec",
+     "spec": "val equalToPrec : ring * elt * elt * Rational.t -> bool",
+     "doc": "`equalToPrec (r, a, b, targetAbs)` returns `true` iff `v_nu(a - b) >= targetAbs` (or `isZero (a - b)`).\n\n",
+     "page": "sig/SLOPE_RING.md#val-equaltoprec"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : ring * elt * elt -> elt",
+     "doc": "`add (r, a, b)` computes `a + b` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : ring * elt * elt -> elt",
+     "doc": "`sub (r, a, b)` computes `a - b` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : ring * elt -> elt",
+     "doc": "`neg (r, a)` computes `-a` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : ring * Padic.t * elt -> elt",
+     "doc": "`scale (r, c, a)` computes `c * a` for scalar `c in Q_p`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : ring * elt * elt -> elt",
+     "doc": "`mul (r, a, b)` computes `a * b` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : ring * elt * int -> elt",
+     "doc": "`pow (r, a, n)` computes `a^n` in `S^nu` (`n < 0` requires `isUnit (r, a)`).\n\n**Raises** `MathError.Error` with `DivByZero` if `n < 0` and `a` is not a unit.\n\n",
+     "page": "sig/SLOPE_RING.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : ring * elt -> elt",
+     "doc": "`inv (r, a)` computes `a^-1` in `S^nu` for a unit `a`.\n\n**Raises** `MathError.Error` with `DivByZero` if `a` is not a unit in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : ring * elt -> elt",
+     "doc": "`deriv (r, a)` computes the formal derivative `da/dx` in `S^nu`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : ring * elt * Padic.t -> Padic.t",
+     "doc": "`eval (r, f, x)` evaluates `f(x)` at `x in Q_p` inside the closed convergence disc `v_p(x) >= slope r`.\n\n**Raises** `MathError.Error` with `Domain` if `x` lies outside `v_p(x) >= slope r`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "newtonPolygon",
+     "spec": "val newtonPolygon : ring * elt -> NewtonPoly.polygon",
+     "doc": "`newtonPolygon (r, f)` returns the `p`\\-adic `NewtonPoly.polygon` plotting `(n, v_p(a_n))` of `f`.\n\n**Equivalents** Magma V2.30 H57 `NewtonPolygon`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-newtonpolygon"
+    },
+    {
+     "kind": "val",
+     "name": "slopesInDisc",
+     "spec": "val slopesInDisc : ring * elt -> (Rational.t * int) list",
+     "doc": "`slopesInDisc (r, f)` returns all Newton-polygon `(slope, multiplicity)` pairs with `slope <= ~nu` (corresponding to roots in `v_p(x) >= nu`).\n\n",
+     "page": "sig/SLOPE_RING.md#val-slopesindisc"
+    },
+    {
+     "kind": "val",
+     "name": "weierstrassDiv",
+     "spec": "val weierstrassDiv : ring * elt * elt -> weierstrass_div",
+     "doc": "`weierstrassDiv (r, g, f)` computes unique `{quot, rem}` with `g = quot * f + rem` and `deg rem < weierstrassDegree (r, f)`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero f`.\n\n**Equivalents** Magma V2.30 H57 `WeierstrassDivision`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-weierstrassdiv"
+    },
+    {
+     "kind": "val",
+     "name": "weierstrassPrep",
+     "spec": "val weierstrassPrep : ring * elt -> weierstrass_prep",
+     "doc": "`weierstrassPrep (r, f)` factors nonzero `f = unit * distPoly` where `unit` is invertible in `S^nu` and `distPoly` is monic of degree `weierstrassDegree (r, f)`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero f`.\n\n**Equivalents** Magma V2.30 H57 `WeierstrassPreparation`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-weierstrassprep"
+    },
+    {
+     "kind": "val",
+     "name": "factor",
+     "spec": "val factor : ring * elt -> slope_factor",
+     "doc": "`factor (r, f)` computes the complete Hensel factorization `f = unit * prod P_i^{e_i}` in `S^nu`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero f`.\n\n**Equivalents** Magma V2.30 H57 `Factorization`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-factor"
+    },
+    {
+     "kind": "val",
+     "name": "roots",
+     "spec": "val roots : ring * elt -> Padic.t list",
+     "doc": "`roots (r, f)` computes all roots of `f` in `Q_p` lying in the closed convergence disc `v_p(x) >= slope r`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero f`.\n\n**Equivalents** Magma V2.30 H57 `Roots`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : ring * elt -> string",
+     "doc": "`toString (r, f)` formats `f` in ASCII power-series notation.\n\n",
+     "page": "sig/SLOPE_RING.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : ring -> elt RingCtx.ring_ctx",
+     "doc": "`ringCtx r` exposes `S^nu` as a first-class commutative `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/SLOPE_RING.md#val-ringctx"
+    }
+   ]
   }
  },
  "structures": {
+  "LocalField": "LOCAL_FIELD",
+  "LocalGalRep": "LOCAL_GAL_REP",
   "MathPadicRepl": "MATH_PADIC_REPL",
   "Padic": "PADIC",
-  "PadicPoly": "PADIC_POLY"
+  "PadicExt": "PADIC_EXT",
+  "PadicPoly": "PADIC_POLY",
+  "SlopeRing": "SLOPE_RING"
  }
 }

@@ -2,7 +2,7 @@
    covering all 10 non-quaternion algebra chapters (`H88`-`H94`, `H96`-`H98`),
    strictly isolated from `lib/compat/pari*`
    (docs/plans/math/magma/algebras-rep.md, P2.M6a). *)
-requires collections random rational math/algebra math/poly math/linalg math/group math/ncalg end
+requires random rational math/algebra math/poly math/linalg math/ncalg end
 exports (signature MAGMA_ALG_GEN, structure MagmaAlgGen,
          signature MAGMA_ALG_CON, structure MagmaAlgCon,
          signature MAGMA_ALG_ASS, structure MagmaAlgAss,

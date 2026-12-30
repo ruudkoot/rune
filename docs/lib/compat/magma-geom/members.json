@@ -1,0 +1,2526 @@
+{
+ "signatures": {
+  "MAGMA_ALG_SRF": {
+   "doc": "Typed Magma V2.30 algebraic surface facade (`H126`: `Srfc`), wrapping\n`ALG_SURFACE` desingularization, Kodaira-Enriques, Del Pezzo 1-9, and K3.\n\n**Equivalents** Magma V2.30 Handbook Chapter H126 (`Srfc`).\n\n",
+   "page": "sig/MAGMA_ALG_SRF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "sch",
+     "spec": "type 'a sch",
+     "doc": "Algebraic scheme handle (`SCHEME.scheme`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-sch"
+    },
+    {
+     "kind": "type",
+     "name": "map_sch",
+     "spec": "type 'a map_sch",
+     "doc": "Scheme map handle (`SCHEME_MAP.scheme_map`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-map_sch"
+    },
+    {
+     "kind": "type",
+     "name": "lin_sys",
+     "spec": "type 'a lin_sys",
+     "doc": "Linear system handle (`LINEAR_SYSTEM.linear_system`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-lin_sys"
+    },
+    {
+     "kind": "type",
+     "name": "srf",
+     "spec": "type 'a srf",
+     "doc": "Algebraic surface handle (`ALG_SURFACE.surface`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-srf"
+    },
+    {
+     "kind": "type",
+     "name": "formal_desing",
+     "spec": "type 'a formal_desing",
+     "doc": "Formal desingularization handle (`ALG_SURFACE.formal_desing`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-formal_desing"
+    },
+    {
+     "kind": "datatype",
+     "name": "kodaira_class",
+     "spec": "datatype kodaira_class =\n    Rational\n  | Ruled of {baseGenus : int}\n  | K3\n  | Enriques\n  | Abelian\n  | Bielliptic\n  | ProperlyElliptic\n  | GeneralType",
+     "doc": "Kodaira-Enriques surface class matching `ALG_SURFACE.kodaira_class`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-kodaira_class"
+    },
+    {
+     "kind": "type",
+     "name": "srf_invariants",
+     "spec": "type srf_invariants = {\n  geometricGenus : int,\n  irregularity : int,\n  eulerChar : int,\n  canonicalSelfInt : int,\n  kodairaDimension : int,\n  isMinimal : bool,\n  classification : kodaira_class\n}",
+     "doc": "Surface invariant summary `(p_g, q, chi, K^2, kappa, class)`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#type-srf_invariants"
+    },
+    {
+     "kind": "val",
+     "name": "Surface",
+     "spec": "val Surface : budget * 'a sch -> ('a srf, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Surface (bdg, x)` validates 2-dimensional projective scheme `x` as an algebraic surface.\n\n**Equivalents** Magma V2.30 H126 `Surface`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-surface"
+    },
+    {
+     "kind": "val",
+     "name": "HypersurfaceP3",
+     "spec": "val HypersurfaceP3 : 'a RingCtx.field_ctx * string vector * 'a MPoly.mpoly -> 'a srf",
+     "doc": "`HypersurfaceP3 (fctx, vars, f)` builds surface `{f = 0}` in `P^3`.\n\n**Equivalents** Magma V2.30 H126 `Surface(P3, f)`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-hypersurfacep3"
+    },
+    {
+     "kind": "val",
+     "name": "ResolveSingFormal",
+     "spec": "val ResolveSingFormal :\n    budget * 'a srf -> ('a formal_desing, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`ResolveSingFormal (bdg, s)` computes a Beck-Schicho formal desingularization of `s`.\n\n**Equivalents** Magma V2.30 H126 `ResolveSingFormal`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-resolvesingformal"
+    },
+    {
+     "kind": "val",
+     "name": "GeometricGenus",
+     "spec": "val GeometricGenus : budget * 'a srf -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`GeometricGenus (bdg, s)` computes `p_g(s)`.\n\n**Equivalents** Magma V2.30 H126 `GeometricGenusOfDesingularization`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-geometricgenus"
+    },
+    {
+     "kind": "val",
+     "name": "Irregularity",
+     "spec": "val Irregularity : budget * 'a srf -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Irregularity (bdg, s)` computes `q(s)`.\n\n**Equivalents** Magma V2.30 H126 `Irregularity`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-irregularity"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalSelfIntersection",
+     "spec": "val CanonicalSelfIntersection : budget * 'a srf -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`CanonicalSelfIntersection (bdg, s)` computes `K_s^2`.\n\n**Equivalents** Magma V2.30 H126 `ChernNumber(S, 1)`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-canonicalselfintersection"
+    },
+    {
+     "kind": "val",
+     "name": "Plurigenus",
+     "spec": "val Plurigenus : budget * 'a srf * int -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Plurigenus (bdg, s, m)` computes `P_m(s)`.\n\n**Equivalents** Magma V2.30 H126 `PlurigenusOfDesingularization`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-plurigenus"
+    },
+    {
+     "kind": "val",
+     "name": "KodairaEnriquesType",
+     "spec": "val KodairaEnriquesType :\n    budget * 'a srf -> (srf_invariants, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`KodairaEnriquesType (bdg, s)` returns the full invariant and Kodaira-Enriques summary of `s`.\n\n**Equivalents** Magma V2.30 H126 `KodairaEnriquesType`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-kodairaenriquestype"
+    },
+    {
+     "kind": "val",
+     "name": "HomAdjoints",
+     "spec": "val HomAdjoints :\n    budget * 'a srf * int * int -> ('a lin_sys, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`HomAdjoints (bdg, s, m, n)` computes the adjoint linear system `|m * K_s + n * H|`.\n\n**Equivalents** Magma V2.30 H126 `HomAdjoints`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-homadjoints"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalMap",
+     "spec": "val CanonicalMap : budget * 'a srf -> ('a map_sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`CanonicalMap (bdg, s)` computes the canonical rational map of `s`.\n\n**Equivalents** Magma V2.30 H126 `CanonicalMap`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-canonicalmap"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalModel",
+     "spec": "val MinimalModel :\n    budget * 'a srf -> ('a srf * 'a map_sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`MinimalModel (bdg, s)` contracts `(-1)`\\-curves on `s` returning `(minimal, map)`.\n\n**Equivalents** Magma V2.30 H126 `MinimalModelRationalSurface`, `MinimalModelGeneralType`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-minimalmodel"
+    },
+    {
+     "kind": "val",
+     "name": "DelPezzoSurface",
+     "spec": "val DelPezzoSurface :\n    budget * 'a RingCtx.field_ctx * int * 'a MPoly.mpoly list\n    -> ('a srf, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`DelPezzoSurface (bdg, fctx, deg, eqs)` builds a Del Pezzo surface of degree `deg` in `1..9`.\n\n**Equivalents** Magma V2.30 H126 `DelPezzoSurface`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-delpezzosurface"
+    },
+    {
+     "kind": "val",
+     "name": "IsDelPezzo",
+     "spec": "val IsDelPezzo :\n    budget * 'a srf -> (bool * int option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IsDelPezzo (bdg, s)` returns `(flag, degOpt)` classifying whether `s` is Del Pezzo.\n\n**Equivalents** Magma V2.30 H126 `IsDelPezzo`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-isdelpezzo"
+    },
+    {
+     "kind": "val",
+     "name": "DelPezzoLines",
+     "spec": "val DelPezzoLines :\n    budget * 'a AlgClosure.closure * 'a srf\n    -> ('a AlgClosure.closure * 'a AlgClosure.elt MPoly.mpoly list list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`DelPezzoLines (bdg, ac, s)` computes all geometric `(-1)`\\-lines on Del Pezzo `s` over `ac`.\n\n**Equivalents** Magma V2.30 H126 `Lines`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-delpezzolines"
+    },
+    {
+     "kind": "val",
+     "name": "ParametrizeDelPezzo",
+     "spec": "val ParametrizeDelPezzo :\n    budget * 'a srf -> ('a map_sch option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`ParametrizeDelPezzo (bdg, s)` parametrizes rational Del Pezzo surface `s` from `P^2`.\n\n**Equivalents** Magma V2.30 H126 `ParametrizeDelPezzo`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-parametrizedelpezzo"
+    },
+    {
+     "kind": "val",
+     "name": "IsRational",
+     "spec": "val IsRational : budget * 'a srf -> (bool, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IsRational (bdg, s)` tests Castelnuovo's rationality criterion on `s`.\n\n**Equivalents** Magma V2.30 H126 `IsRational`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-isrational"
+    },
+    {
+     "kind": "val",
+     "name": "K3Surface",
+     "spec": "val K3Surface :\n    budget * 'a RingCtx.field_ctx * 'a MPoly.mpoly list\n    -> ('a srf, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`K3Surface (bdg, fctx, eqs)` validates and constructs a K3 surface model.\n\n**Equivalents** Magma V2.30 H126 `K3Surface`.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-k3surface"
+    },
+    {
+     "kind": "val",
+     "name": "IsK3Surface",
+     "spec": "val IsK3Surface : budget * 'a srf -> (bool, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IsK3Surface (bdg, s)` tests whether `s` is a K3 surface.\n\n",
+     "page": "sig/MAGMA_ALG_SRF.md#val-isk3surface"
+    }
+   ]
+  },
+  "MAGMA_CRV": {
+   "doc": "Typed Magma V2.30 algebraic curve facade (`H124`: `Crv`), wrapping\n`ALG_CURVE` genera, places, divisors, Riemann-Roch, canonical maps, and more.\n\n**Equivalents** Magma V2.30 Handbook Chapter H124 (`Crv`).\n\n",
+   "page": "sig/MAGMA_CRV.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_CRV.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "amb",
+     "spec": "type 'a amb",
+     "doc": "Ambient space handle (`SCHEME.ambient`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CRV.md#type-amb"
+    },
+    {
+     "kind": "type",
+     "name": "crv",
+     "spec": "type 'a crv",
+     "doc": "Algebraic curve handle (`ALG_CURVE.curve`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CRV.md#type-crv"
+    },
+    {
+     "kind": "type",
+     "name": "map_sch",
+     "spec": "type 'a map_sch",
+     "doc": "Scheme map handle (`SCHEME_MAP.scheme_map`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_CRV.md#type-map_sch"
+    },
+    {
+     "kind": "type",
+     "name": "sing_pt",
+     "spec": "type 'a sing_pt = {\n  point : 'a vector,\n  multiplicity : int,\n  isNode : bool,\n  isCusp : bool,\n  deltaInvariant : int\n}",
+     "doc": "Singular point summary matching `ALG_CURVE.singular_point`.\n\n",
+     "page": "sig/MAGMA_CRV.md#type-sing_pt"
+    },
+    {
+     "kind": "type",
+     "name": "weierstrass_pt",
+     "spec": "type 'a weierstrass_pt = {\n  place : 'a Places.place,\n  weight : int,\n  gaps : int list\n}",
+     "doc": "Weierstrass place summary matching `ALG_CURVE.weierstrass_point`.\n\n",
+     "page": "sig/MAGMA_CRV.md#type-weierstrass_pt"
+    },
+    {
+     "kind": "val",
+     "name": "Curve",
+     "spec": "val Curve : 'a amb * 'a MPoly.mpoly -> 'a crv",
+     "doc": "`Curve (amb, f)` builds the plane algebraic curve `{f = 0}` in 2-dimensional ambient `amb`.\n\n**Equivalents** Magma V2.30 H124 `Curve`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-curve"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionField",
+     "spec": "val FunctionField :\n    budget * 'a crv -> ('a AlgFunField.field, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`FunctionField (bdg, c)` returns the algebraic function field `K(c)` of curve `c`.\n\n**Equivalents** Magma V2.30 H124 `FunctionField`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-functionfield"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : budget * 'a crv -> (IntInf.int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Degree (bdg, c)` returns the projective degree of curve `c`.\n\n**Equivalents** Magma V2.30 H124 `Degree`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Genus",
+     "spec": "val Genus : budget * 'a crv -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Genus (bdg, c)` returns the exact geometric genus `g(c)`.\n\n**Equivalents** Magma V2.30 H124 `Genus`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "ArithmeticGenus",
+     "spec": "val ArithmeticGenus : budget * 'a crv -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`ArithmeticGenus (bdg, c)` returns the arithmetic genus `p_a(c)`.\n\n**Equivalents** Magma V2.30 H124 `ArithmeticGenus`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-arithmeticgenus"
+    },
+    {
+     "kind": "val",
+     "name": "SingularPoints",
+     "spec": "val SingularPoints :\n    budget * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a crv\n    -> ('a sing_pt list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`SingularPoints (bdg, factorUni, c)` returns all `K`\\-rational singular points of `c`.\n\n**Equivalents** Magma V2.30 H124 `SingularPoints`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-singularpoints"
+    },
+    {
+     "kind": "val",
+     "name": "Places",
+     "spec": "val Places :\n    budget * 'a crv * int -> ('a Places.place list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Places (bdg, c, d)` returns all places of degree `d` on `c` over a finite field.\n\n**Equivalents** Magma V2.30 H124 `Places`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-places"
+    },
+    {
+     "kind": "val",
+     "name": "RiemannRochSpace",
+     "spec": "val RiemannRochSpace :\n    budget * 'a crv * 'a Divisor.divisor\n    -> (int * 'a AlgFunField.elt vector * ('a vector, 'a AlgFunField.elt) MathMap.hom,\n        'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`RiemannRochSpace (bdg, c, d)` returns `(dim, basis, map)` for `L(d)` on curve `c`.\n\n**Equivalents** Magma V2.30 H124 `RiemannRochSpace`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-riemannrochspace"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalMap",
+     "spec": "val CanonicalMap : budget * 'a crv -> ('a map_sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`CanonicalMap (bdg, c)` computes the canonical map `c -> P^{g-1}`.\n\n**Equivalents** Magma V2.30 H124 `CanonicalMap`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-canonicalmap"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalImage",
+     "spec": "val CanonicalImage :\n    budget * 'a crv -> ('a crv * 'a map_sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`CanonicalImage (bdg, c)` computes the canonical image curve and map of `c`.\n\n**Equivalents** Magma V2.30 H124 `CanonicalImage`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-canonicalimage"
+    },
+    {
+     "kind": "val",
+     "name": "IsHyperelliptic",
+     "spec": "val IsHyperelliptic :\n    budget * 'a crv -> (bool * ('a crv * 'a map_sch) option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IsHyperelliptic (bdg, c)` tests whether `c` is hyperelliptic and returns an optional Weierstrass model and map.\n\n**Equivalents** Magma V2.30 H124 `IsHyperelliptic`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-ishyperelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "WeierstrassPoints",
+     "spec": "val WeierstrassPoints :\n    budget * 'a crv -> ('a weierstrass_pt list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`WeierstrassPoints (bdg, c)` computes all Weierstrass places of curve `c` (`g >= 2`).\n\n**Equivalents** Magma V2.30 H124 `WeierstrassPoints`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-weierstrasspoints"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroup",
+     "spec": "val AutomorphismGroup :\n    budget * 'a crv\n    -> (IntInf.int * Perm.t list * 'a map_sch list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`AutomorphismGroup (bdg, c)` returns `(order, permGens, mapGens)` for `Aut_K(c)`.\n\n**Equivalents** Magma V2.30 H124 `AutomorphismGroup`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic :\n    budget * 'a crv * 'a crv -> (bool * 'a map_sch option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IsIsomorphic (bdg, c1, c2)` tests whether `c1` and `c2` are `K`\\-isomorphic.\n\n**Equivalents** Magma V2.30 H124 `IsIsomorphic`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "Parametrization",
+     "spec": "val Parametrization :\n    budget * 'a crv * 'a vector option\n    -> ('a map_sch option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Parametrization (bdg, c, basePtOpt)` parametrizes genus-0 curve `c` by `P^1`.\n\n**Equivalents** Magma V2.30 H124 `Parametrization`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-parametrization"
+    },
+    {
+     "kind": "val",
+     "name": "RationalPoints",
+     "spec": "val RationalPoints :\n    budget * 'a RingCtx.finite_field_ctx * 'a crv\n    -> ('a vector list, 'a vector list) MathError.decision",
+     "doc": "`RationalPoints (bdg, ffCtx, c)` enumerates `F_q`\\-rational points on `c`.\n\n**Equivalents** Magma V2.30 H124 `RationalPoints`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-rationalpoints"
+    },
+    {
+     "kind": "val",
+     "name": "LPolynomial",
+     "spec": "val LPolynomial :\n    budget * 'a RingCtx.finite_field_ctx * 'a crv -> (IntPoly.t, 'a vector list) MathError.decision",
+     "doc": "`LPolynomial (bdg, ffCtx, c)` computes the zeta-function L-polynomial of `c / F_q`.\n\n**Equivalents** Magma V2.30 H124 `LPolynomial`.\n\n",
+     "page": "sig/MAGMA_CRV.md#val-lpolynomial"
+    }
+   ]
+  },
+  "MAGMA_GRD_RNG": {
+   "doc": "Typed Magma V2.30 polarised varieties and graded rings facade (`H128`:\n`GRDB`), wrapping `POLARISED_VAR` baskets and orbifold Hilbert series.\n\n**Equivalents** Magma V2.30 Handbook Chapter H128 (`Hilbert Series of Polarised Varieties`).\n\n",
+   "page": "sig/MAGMA_GRD_RNG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "point_sing",
+     "spec": "type point_sing = {\n  index : int,\n  weights : int list,\n  multiplicity : int\n}",
+     "doc": "Cyclic quotient point singularity `(1/index)(weights)` matching `POLARISED_VAR.quotient_sing`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-point_sing"
+    },
+    {
+     "kind": "type",
+     "name": "curve_sing",
+     "spec": "type curve_sing = {\n  index : int,\n  weights : int list,\n  degree : Rational.t,\n  normalNum : int\n}",
+     "doc": "Orbifold curve singularity matching `POLARISED_VAR.curve_sing`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-curve_sing"
+    },
+    {
+     "kind": "type",
+     "name": "basket",
+     "spec": "type basket = {\n  points : point_sing list,\n  curves : curve_sing list\n}",
+     "doc": "Singularity basket matching `POLARISED_VAR.basket`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-basket"
+    },
+    {
+     "kind": "type",
+     "name": "hilbert_series",
+     "spec": "type hilbert_series = {\n  numerator : IntPoly.t,\n  weights : int list\n}",
+     "doc": "Rational Hilbert series matching `POLARISED_VAR.hilbert_series`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-hilbert_series"
+    },
+    {
+     "kind": "type",
+     "name": "grd_rng",
+     "spec": "type grd_rng",
+     "doc": "Polarised variety handle (`POLARISED_VAR.polarised_var`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-grd_rng"
+    },
+    {
+     "kind": "type",
+     "name": "family_entry",
+     "spec": "type family_entry = {\n  name : string,\n  codimension : int,\n  weights : int list,\n  equationDegrees : int list,\n  basket : basket,\n  hilbert : hilbert_series\n}",
+     "doc": "Built-in graded ring family record.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#type-family_entry"
+    },
+    {
+     "kind": "val",
+     "name": "Point",
+     "spec": "val Point : int * int list -> point_sing",
+     "doc": "`Point (r, weights)` builds cyclic quotient singularity `(1/r)(weights)`.\n\n**Equivalents** Magma V2.30 H128 `Point`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-point"
+    },
+    {
+     "kind": "val",
+     "name": "Basket",
+     "spec": "val Basket : (int * int list) list -> basket",
+     "doc": "`Basket pts` builds a singularity basket from `(r, weights)` pairs.\n\n**Equivalents** Magma V2.30 H128 `Basket`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-basket"
+    },
+    {
+     "kind": "val",
+     "name": "IsTerminal",
+     "spec": "val IsTerminal : point_sing -> bool",
+     "doc": "`IsTerminal pt` tests Reid-Tai / Mori terminality of point singularity `pt`.\n\n**Equivalents** Magma V2.30 H128 `IsTerminal`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-isterminal"
+    },
+    {
+     "kind": "val",
+     "name": "IsCanonical",
+     "spec": "val IsCanonical : point_sing -> bool",
+     "doc": "`IsCanonical pt` tests Reid-Tai canonicity of point singularity `pt`.\n\n**Equivalents** Magma V2.30 H128 `IsCanonical`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-iscanonical"
+    },
+    {
+     "kind": "val",
+     "name": "IsGorensteinBasket",
+     "spec": "val IsGorensteinBasket : basket -> bool",
+     "doc": "`IsGorensteinBasket b` tests whether every singularity in `b` is Gorenstein.\n\n**Equivalents** Magma V2.30 H128 `IsGorenstein`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-isgorensteinbasket"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertSeries",
+     "spec": "val HilbertSeries :\n    budget * {dim : int, canonicalWeight : int, initialGenera : IntInf.int list, basket : basket}\n    -> hilbert_series",
+     "doc": "`HilbertSeries (bdg, args)` computes the orbifold Riemann-Roch rational Hilbert series.\n\n**Equivalents** Magma V2.30 H128 `HilbertSeries`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertNumerator",
+     "spec": "val HilbertNumerator : hilbert_series * int list -> IntPoly.t",
+     "doc": "`HilbertNumerator (hs, candWeights)` clears denominator factors for candidate weights `candWeights`.\n\n**Equivalents** Magma V2.30 H128 `HilbertNumerator`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-hilbertnumerator"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertCoefficients",
+     "spec": "val HilbertCoefficients : budget * hilbert_series * int -> IntInf.int vector",
+     "doc": "`HilbertCoefficients (bdg, hs, maxDeg)` expands Hilbert series `hs` up to degree `maxDeg`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-hilbertcoefficients"
+    },
+    {
+     "kind": "val",
+     "name": "FindFirstGenerators",
+     "spec": "val FindFirstGenerators : budget * hilbert_series * int -> int list",
+     "doc": "`FindFirstGenerators (bdg, hs, maxWeight)` extracts minimal generator weights up to `maxWeight`.\n\n**Equivalents** Magma V2.30 H128 `FindFirstGenerators`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-findfirstgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "K3HilbertSeries",
+     "spec": "val K3HilbertSeries : budget * int * basket -> hilbert_series",
+     "doc": "`K3HilbertSeries (bdg, genus, b)` computes the Hilbert series of a polarised K3 surface.\n\n**Equivalents** Magma V2.30 H128 `K3Surface`, `HilbertSeries`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-k3hilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "FanoHilbertSeries",
+     "spec": "val FanoHilbertSeries : budget * int * IntInf.int list * basket -> hilbert_series",
+     "doc": "`FanoHilbertSeries (bdg, fanoIndex, initialGenera, b)` computes the Hilbert series of a Q-Fano 3-fold.\n\n**Equivalents** Magma V2.30 H128 `Fano`, `HilbertSeries`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-fanohilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "CalabiYauHilbertSeries",
+     "spec": "val CalabiYauHilbertSeries :\n    budget * {h0 : int, degree : Rational.t, c2DotD : Rational.t, basket : basket}\n    -> hilbert_series",
+     "doc": "`CalabiYauHilbertSeries (bdg, args)` computes the Hilbert series of a Calabi-Yau 3-fold.\n\n**Equivalents** Magma V2.30 H128 `CalabiYau`, `HilbertSeries`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-calabiyauhilbertseries"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : grd_rng -> int",
+     "doc": "`Dimension v` returns the geometric dimension of polarised variety `v`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Codimension",
+     "spec": "val Codimension : grd_rng -> int",
+     "doc": "`Codimension v` returns the weighted-projective codimension of `v`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-codimension"
+    },
+    {
+     "kind": "val",
+     "name": "Weights",
+     "spec": "val Weights : grd_rng -> int list",
+     "doc": "`Weights v` returns the ambient generator weights of `v`.\n\n**Equivalents** Magma V2.30 H128 `Weights`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-weights"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : grd_rng -> Rational.t",
+     "doc": "`Degree v` returns the polarised orbifold degree of `v`.\n\n**Equivalents** Magma V2.30 H128 `Degree`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "K3Database",
+     "spec": "val K3Database : budget * int * int -> family_entry list",
+     "doc": "`K3Database (bdg, maxCodim, maxGenus)` lists built-in canonical K3 graded ring families.\n\n**Equivalents** Magma V2.30 H128 `K3Database`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-k3database"
+    },
+    {
+     "kind": "val",
+     "name": "FanoDatabase",
+     "spec": "val FanoDatabase : budget * int * int -> family_entry list",
+     "doc": "`FanoDatabase (bdg, fanoIndex, maxCodim)` lists built-in canonical Q-Fano 3-fold families.\n\n**Equivalents** Magma V2.30 H128 `FanoDatabase`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-fanodatabase"
+    },
+    {
+     "kind": "val",
+     "name": "CalabiYauDatabase",
+     "spec": "val CalabiYauDatabase : budget * int -> family_entry list",
+     "doc": "`CalabiYauDatabase (bdg, maxCodim)` lists built-in canonical Calabi-Yau 3-fold families.\n\n**Equivalents** Magma V2.30 H128 `CalabiYau`.\n\n",
+     "page": "sig/MAGMA_GRD_RNG.md#val-calabiyaudatabase"
+    }
+   ]
+  },
+  "MAGMA_GRPH_RES": {
+   "doc": "Typed Magma V2.30 resolution graph and splice diagram facade (`H125`:\n`GrphRes`, `GrphSpl`), wrapping `RES_GRAPH`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H125 (`GrphRes`, `GrphSpl`).\n\n",
+   "page": "sig/MAGMA_GRPH_RES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "grph_res",
+     "spec": "type grph_res",
+     "doc": "Dual resolution graph handle (`RES_GRAPH.res_graph`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#type-grph_res"
+    },
+    {
+     "kind": "type",
+     "name": "grph_spl",
+     "spec": "type grph_spl",
+     "doc": "Eisenbud-Neumann splice diagram handle (`RES_GRAPH.splice_diagram`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#type-grph_spl"
+    },
+    {
+     "kind": "val",
+     "name": "ResolutionGraph",
+     "spec": "val ResolutionGraph :\n    budget * 'a AlgClosure.closure * {poly : 'a MPoly.mpoly, xVar : int, yVar : int}\n    -> ('a AlgClosure.closure * grph_res, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`ResolutionGraph (bdg, ac, args)` resolves bivariate plane singularity `poly(x, y) = 0` at the origin.\n\n**Equivalents** Magma V2.30 H125 `ResolutionGraph`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-resolutiongraph"
+    },
+    {
+     "kind": "val",
+     "name": "ResolutionGraphFromNewtonPolygon",
+     "spec": "val ResolutionGraphFromNewtonPolygon : budget * NewtonPoly.polygon -> grph_res",
+     "doc": "`ResolutionGraphFromNewtonPolygon (bdg, np)` builds the resolution graph of Newton polygon `np`.\n\n**Equivalents** Magma V2.30 H125 `ResolutionGraph(N)`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-resolutiongraphfromnewtonpolygon"
+    },
+    {
+     "kind": "val",
+     "name": "Selfintersections",
+     "spec": "val Selfintersections : grph_res -> int vector",
+     "doc": "`Selfintersections g` returns `[E_0^2, ..., E_{n-1}^2]` for resolution graph `g`.\n\n**Equivalents** Magma V2.30 H125 `Selfintersections`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-selfintersections"
+    },
+    {
+     "kind": "val",
+     "name": "Multiplicities",
+     "spec": "val Multiplicities : grph_res -> int vector",
+     "doc": "`Multiplicities g` returns the total-transform multiplicities of `g`.\n\n**Equivalents** Magma V2.30 H125 `Multiplicities`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-multiplicities"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalClass",
+     "spec": "val CanonicalClass : grph_res -> int vector",
+     "doc": "`CanonicalClass g` returns the canonical divisor multiplicities of `g`.\n\n**Equivalents** Magma V2.30 H125 `CanonicalClass`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-canonicalclass"
+    },
+    {
+     "kind": "val",
+     "name": "CartanMatrix",
+     "spec": "val CartanMatrix : grph_res -> IntMat.t",
+     "doc": "`CartanMatrix g` returns the intersection matrix `(E_i . E_j)` of `g`.\n\n**Equivalents** Magma V2.30 H125 `CartanMatrix`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-cartanmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "DeltaInvariant",
+     "spec": "val DeltaInvariant : grph_res -> int",
+     "doc": "`DeltaInvariant g` returns the local delta-invariant of `g`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-deltainvariant"
+    },
+    {
+     "kind": "val",
+     "name": "MilnorNumber",
+     "spec": "val MilnorNumber : grph_res -> int",
+     "doc": "`MilnorNumber g` returns the local Milnor number of `g`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-milnornumber"
+    },
+    {
+     "kind": "val",
+     "name": "IsMinimal",
+     "spec": "val IsMinimal : grph_res -> bool",
+     "doc": "`IsMinimal g` returns `true` iff `g` is minimal normal crossings.\n\n**Equivalents** Magma V2.30 H125 `IsMinimal`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-isminimal"
+    },
+    {
+     "kind": "val",
+     "name": "MakeMinimal",
+     "spec": "val MakeMinimal : grph_res -> grph_res",
+     "doc": "`MakeMinimal g` contracts all superfluous `(-1)`\\-vertices of `g`.\n\n**Equivalents** Magma V2.30 H125 `MakeMinimal`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-makeminimal"
+    },
+    {
+     "kind": "val",
+     "name": "BlowupVertex",
+     "spec": "val BlowupVertex : grph_res * int -> grph_res",
+     "doc": "`BlowupVertex (g, v)` blows up a free point on exceptional curve `v`.\n\n**Equivalents** Magma V2.30 H125 `Blowup`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-blowupvertex"
+    },
+    {
+     "kind": "val",
+     "name": "BlowupEdge",
+     "spec": "val BlowupEdge : grph_res * int * int -> grph_res",
+     "doc": "`BlowupEdge (g, u, v)` blows up the intersection of exceptional curves `u` and `v`.\n\n**Equivalents** Magma V2.30 H125 `Blowup`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-blowupedge"
+    },
+    {
+     "kind": "val",
+     "name": "SpliceDiagram",
+     "spec": "val SpliceDiagram : grph_res -> grph_spl",
+     "doc": "`SpliceDiagram g` converts resolution graph `g` into its Eisenbud-Neumann splice diagram.\n\n**Equivalents** Magma V2.30 H125 `SpliceDiagram`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-splicediagram"
+    },
+    {
+     "kind": "val",
+     "name": "EdgeDeterminant",
+     "spec": "val EdgeDeterminant : grph_spl * int * int -> IntInf.int",
+     "doc": "`EdgeDeterminant (s, u, v)` computes the edge determinant along edge `(u, v)` of `s`.\n\n**Equivalents** Magma V2.30 H125 `EdgeDeterminant`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-edgedeterminant"
+    },
+    {
+     "kind": "val",
+     "name": "Linking",
+     "spec": "val Linking : grph_spl * int * int -> IntInf.int",
+     "doc": "`Linking (s, u, v)` computes the linking number between vertices `u` and `v` in `s`.\n\n**Equivalents** Magma V2.30 H125 `Linking`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-linking"
+    },
+    {
+     "kind": "val",
+     "name": "IsRegular",
+     "spec": "val IsRegular : grph_spl -> bool",
+     "doc": "`IsRegular s` returns `true` iff every internal edge determinant of `s` is positive.\n\n**Equivalents** Magma V2.30 H125 `IsRegular`.\n\n",
+     "page": "sig/MAGMA_GRPH_RES.md#val-isregular"
+    }
+   ]
+  },
+  "MAGMA_INC_GEOM": {
+   "doc": "Typed Magma V2.30 Buekenhout-Tits incidence and coset geometry facade\n(`H155`: `IncGeom`, `CosetGeom`), wrapping `IncidenceGeom`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H155 (`Incidence Geometry`).\n\n",
+   "page": "sig/MAGMA_INC_GEOM.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "IncidenceGeometry",
+     "spec": "val IncidenceGeometry :\n    {numTypes : int, typeOf : IncidenceGeom.elem_type vector,\n     incidences : (IncidenceGeom.element * IncidenceGeom.element) list}\n    -> IncidenceGeom.t",
+     "doc": "`IncidenceGeometry args` builds an incidence geometry from types and symmetric incidence pairs.\n\n**Equivalents** Magma V2.30 H155 `IncidenceGeometry`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-incidencegeometry"
+    },
+    {
+     "kind": "val",
+     "name": "CosetGeometry",
+     "spec": "val CosetGeometry : {groupGens : Perm.t list, parabolicGens : Perm.t list list} -> IncidenceGeom.t",
+     "doc": "`CosetGeometry args` builds the Tits coset geometry `Gamma(G; (G_i))` from permutation generators.\n\n**Equivalents** Magma V2.30 H155 `CosetGeometry`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-cosetgeometry"
+    },
+    {
+     "kind": "val",
+     "name": "PointLineGeometry",
+     "spec": "val PointLineGeometry : int * int list list -> IncidenceGeom.t",
+     "doc": "`PointLineGeometry (numPts, blocks)` builds a rank-2 point-line incidence geometry.\n\n**Equivalents** Magma V2.30 H155 `IncidenceGeometry`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-pointlinegeometry"
+    },
+    {
+     "kind": "val",
+     "name": "Residue",
+     "spec": "val Residue : IncidenceGeom.t * IncidenceGeom.flag -> IncidenceGeom.t",
+     "doc": "`Residue (g, fl)` computes the residue geometry `Gamma_fl`.\n\n**Equivalents** Magma V2.30 H155 `Residue`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-residue"
+    },
+    {
+     "kind": "val",
+     "name": "Truncation",
+     "spec": "val Truncation : IncidenceGeom.t * IncidenceGeom.elem_type list -> IncidenceGeom.t",
+     "doc": "`Truncation (g, keepTypes)` restricts `g` to elements of types `keepTypes`.\n\n**Equivalents** Magma V2.30 H155 `Truncation`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-truncation"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : IncidenceGeom.t -> int",
+     "doc": "`Rank g` returns the rank `|I|` of `g`.\n\n**Equivalents** Magma V2.30 H155 `Rank`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfElements",
+     "spec": "val NumberOfElements : IncidenceGeom.t -> int",
+     "doc": "`NumberOfElements g` returns the total element count of `g`.\n\n**Equivalents** Magma V2.30 H155 `NumberOfElements`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-numberofelements"
+    },
+    {
+     "kind": "val",
+     "name": "Type",
+     "spec": "val Type : IncidenceGeom.t * IncidenceGeom.element -> IncidenceGeom.elem_type",
+     "doc": "`Type (g, e)` returns the 1-based type of element `e`.\n\n**Equivalents** Magma V2.30 H155 `Type`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-type"
+    },
+    {
+     "kind": "val",
+     "name": "Elements",
+     "spec": "val Elements : IncidenceGeom.t * IncidenceGeom.elem_type -> IncidenceGeom.element list",
+     "doc": "`Elements (g, ty)` returns all elements of type `ty`.\n\n**Equivalents** Magma V2.30 H155 `Elements`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-elements"
+    },
+    {
+     "kind": "val",
+     "name": "IsIncident",
+     "spec": "val IsIncident : IncidenceGeom.t * IncidenceGeom.element * IncidenceGeom.element -> bool",
+     "doc": "`IsIncident (g, e1, e2)` tests incidence between `e1` and `e2`.\n\n**Equivalents** Magma V2.30 H155 `IsIncident`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isincident"
+    },
+    {
+     "kind": "val",
+     "name": "IncidenceMatrix",
+     "spec": "val IncidenceMatrix :\n    IncidenceGeom.t * IncidenceGeom.elem_type * IncidenceGeom.elem_type -> IntMat.t",
+     "doc": "`IncidenceMatrix (g, ty1, ty2)` returns the 0-1 incidence matrix between types `ty1` and `ty2`.\n\n**Equivalents** Magma V2.30 H155 `IncidenceMatrix`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-incidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsFlag",
+     "spec": "val IsFlag : IncidenceGeom.t * IncidenceGeom.element list -> bool",
+     "doc": "`IsFlag (g, elems)` tests whether `elems` is a valid flag of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsFlag`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isflag"
+    },
+    {
+     "kind": "val",
+     "name": "IsChamber",
+     "spec": "val IsChamber : IncidenceGeom.t * IncidenceGeom.element list -> bool",
+     "doc": "`IsChamber (g, elems)` tests whether `elems` is a chamber (maximal flag) of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsChamber`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-ischamber"
+    },
+    {
+     "kind": "val",
+     "name": "Chambers",
+     "spec": "val Chambers : IncidenceGeom.t -> IncidenceGeom.flag list",
+     "doc": "`Chambers g` enumerates all chambers of `g`.\n\n**Equivalents** Magma V2.30 H155 `Chambers`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-chambers"
+    },
+    {
+     "kind": "val",
+     "name": "IsThin",
+     "spec": "val IsThin : IncidenceGeom.t -> bool",
+     "doc": "`IsThin g` tests thinness of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsThin`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isthin"
+    },
+    {
+     "kind": "val",
+     "name": "IsFirm",
+     "spec": "val IsFirm : IncidenceGeom.t -> bool",
+     "doc": "`IsFirm g` tests firmness of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsFirm`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isfirm"
+    },
+    {
+     "kind": "val",
+     "name": "IsThick",
+     "spec": "val IsThick : IncidenceGeom.t -> bool",
+     "doc": "`IsThick g` tests thickness of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsThick`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isthick"
+    },
+    {
+     "kind": "val",
+     "name": "IsConnected",
+     "spec": "val IsConnected : IncidenceGeom.t -> bool",
+     "doc": "`IsConnected g` tests connectivity of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsConnected`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isconnected"
+    },
+    {
+     "kind": "val",
+     "name": "IsResiduallyConnected",
+     "spec": "val IsResiduallyConnected : IncidenceGeom.t -> bool",
+     "doc": "`IsResiduallyConnected g` tests residual connectivity of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsResiduallyConnected`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isresiduallyconnected"
+    },
+    {
+     "kind": "val",
+     "name": "IsFlagTransitive",
+     "spec": "val IsFlagTransitive : IncidenceGeom.t -> bool",
+     "doc": "`IsFlagTransitive g` tests flag transitivity of `g`.\n\n**Equivalents** Magma V2.30 H155 `IsFlagTransitive`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isflagtransitive"
+    },
+    {
+     "kind": "val",
+     "name": "Diagram",
+     "spec": "val Diagram : IncidenceGeom.t -> IncidenceGeom.diagram",
+     "doc": "`Diagram g` computes the Buekenhout diagram of `g`.\n\n**Equivalents** Magma V2.30 H155 `Diagram`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-diagram"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroup",
+     "spec": "val AutomorphismGroup : IncidenceGeom.t -> IncidenceGeom.aut_group",
+     "doc": "`AutomorphismGroup g` computes the type-preserving automorphism group of `g`.\n\n**Equivalents** Magma V2.30 H155 `AutomorphismGroup`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "CorrelationGroup",
+     "spec": "val CorrelationGroup : IncidenceGeom.t -> IncidenceGeom.aut_group",
+     "doc": "`CorrelationGroup g` computes the full correlation group of `g`.\n\n**Equivalents** Magma V2.30 H155 `CorrelationGroup`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-correlationgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : IncidenceGeom.t * IncidenceGeom.t -> bool * Perm.t option",
+     "doc": "`IsIsomorphic (g1, g2)` returns `(true, SOME perm)` if `g1` and `g2` are isomorphic, else `(false, NONE)`.\n\n**Equivalents** Magma V2.30 H155 `IsIsomorphic`.\n\n",
+     "page": "sig/MAGMA_INC_GEOM.md#val-isisomorphic"
+    }
+   ]
+  },
+  "MAGMA_PLANE": {
+   "doc": "Typed Magma V2.30 finite projective and affine plane facade (`H154`:\n`PlaneProj`, `PlaneAff`), wrapping `FinitePlane`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H154 (`Finite Planes`).\n\n",
+   "page": "sig/MAGMA_PLANE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "FiniteProjectivePlane",
+     "spec": "val FiniteProjectivePlane : int -> FinitePlane.t",
+     "doc": "`FiniteProjectivePlane q` constructs `PG(2, q)` for prime power `q`.\n\n**Equivalents** Magma V2.30 H154 `FiniteProjectivePlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-finiteprojectiveplane"
+    },
+    {
+     "kind": "val",
+     "name": "FiniteAffinePlane",
+     "spec": "val FiniteAffinePlane : int -> FinitePlane.t",
+     "doc": "`FiniteAffinePlane q` constructs `AG(2, q)` for prime power `q`.\n\n**Equivalents** Magma V2.30 H154 `FiniteAffinePlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-finiteaffineplane"
+    },
+    {
+     "kind": "val",
+     "name": "ProjectivePlaneOverField",
+     "spec": "val ProjectivePlaneOverField : FiniteField.field -> FinitePlane.t",
+     "doc": "`ProjectivePlaneOverField f` constructs `PG(2, f)` over `FiniteField.field`.\n\n**Equivalents** Magma V2.30 H154 `FiniteProjectivePlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-projectiveplaneoverfield"
+    },
+    {
+     "kind": "val",
+     "name": "AffinePlaneOverField",
+     "spec": "val AffinePlaneOverField : FiniteField.field -> FinitePlane.t",
+     "doc": "`AffinePlaneOverField f` constructs `AG(2, f)` over `FiniteField.field`.\n\n**Equivalents** Magma V2.30 H154 `FiniteAffinePlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-affineplaneoverfield"
+    },
+    {
+     "kind": "val",
+     "name": "TranslationPlane",
+     "spec": "val TranslationPlane : NearField.t -> FinitePlane.t",
+     "doc": "`TranslationPlane nf` constructs the affine translation plane of right nearfield `nf`.\n\n**Equivalents** Magma V2.30 H154 `FiniteAffinePlane` over nearfields.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-translationplane"
+    },
+    {
+     "kind": "val",
+     "name": "HughesPlane",
+     "spec": "val HughesPlane : int -> FinitePlane.t",
+     "doc": "`HughesPlane q` constructs the non-Desarguesian Hughes plane of order `q^2`.\n\n**Equivalents** Magma V2.30 H154 `HughesPlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-hughesplane"
+    },
+    {
+     "kind": "val",
+     "name": "HallPlane",
+     "spec": "val HallPlane : int -> FinitePlane.t",
+     "doc": "`HallPlane q` constructs the non-Desarguesian Hall plane of order `q^2`.\n\n**Equivalents** Magma V2.30 H154 `HallPlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-hallplane"
+    },
+    {
+     "kind": "val",
+     "name": "ProjectiveEmbedding",
+     "spec": "val ProjectiveEmbedding : FinitePlane.t -> FinitePlane.t",
+     "doc": "`ProjectiveEmbedding p` completes affine plane `p` with its line at infinity.\n\n**Equivalents** Magma V2.30 H154 `ProjectiveEmbedding`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-projectiveembedding"
+    },
+    {
+     "kind": "val",
+     "name": "AffineRestriction",
+     "spec": "val AffineRestriction : FinitePlane.t * FinitePlane.line -> FinitePlane.t",
+     "doc": "`AffineRestriction (p, l)` deletes line `l` from projective plane `p`.\n\n**Equivalents** Magma V2.30 H154 `AffinePlane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-affinerestriction"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : FinitePlane.t -> FinitePlane.t",
+     "doc": "`Dual p` returns the dual projective plane of `p`.\n\n**Equivalents** Magma V2.30 H154 `Dual`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : FinitePlane.t -> int",
+     "doc": "`Order p` returns the order `q` of plane `p`.\n\n**Equivalents** Magma V2.30 H154 `Order`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfPoints",
+     "spec": "val NumberOfPoints : FinitePlane.t -> int",
+     "doc": "`NumberOfPoints p` returns the total point count of `p`.\n\n**Equivalents** Magma V2.30 H154 `NumberOfPoints`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-numberofpoints"
+    },
+    {
+     "kind": "val",
+     "name": "NumberOfLines",
+     "spec": "val NumberOfLines : FinitePlane.t -> int",
+     "doc": "`NumberOfLines p` returns the total line count of `p`.\n\n**Equivalents** Magma V2.30 H154 `NumberOfLines`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-numberoflines"
+    },
+    {
+     "kind": "val",
+     "name": "Support",
+     "spec": "val Support : FinitePlane.t * FinitePlane.line -> FinitePlane.point list",
+     "doc": "`Support (p, l)` returns the sorted list of points incident with line `l`.\n\n**Equivalents** Magma V2.30 H154 `Support`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-support"
+    },
+    {
+     "kind": "val",
+     "name": "Pencil",
+     "spec": "val Pencil : FinitePlane.t * FinitePlane.point -> FinitePlane.line list",
+     "doc": "`Pencil (p, pt)` returns all lines incident with point `pt`.\n\n**Equivalents** Magma V2.30 H154 `Pencil`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-pencil"
+    },
+    {
+     "kind": "val",
+     "name": "Line",
+     "spec": "val Line : FinitePlane.t * FinitePlane.point * FinitePlane.point -> FinitePlane.line",
+     "doc": "`Line (p, pt1, pt2)` returns the unique line joining `pt1` and `pt2`.\n\n**Equivalents** Magma V2.30 H154 `Line`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-line"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : FinitePlane.t * FinitePlane.line * FinitePlane.line -> FinitePlane.point option",
+     "doc": "`Meet (p, l1, l2)` returns the intersection point of distinct lines `l1` and `l2`, or `NONE` if parallel.\n\n**Equivalents** Magma V2.30 H154 `meet`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "IsParallel",
+     "spec": "val IsParallel : FinitePlane.t * FinitePlane.line * FinitePlane.line -> bool",
+     "doc": "`IsParallel (p, l1, l2)` tests parallelism of lines `l1` and `l2` in affine plane `p`.\n\n**Equivalents** Magma V2.30 H154 `IsParallel`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-isparallel"
+    },
+    {
+     "kind": "val",
+     "name": "IncidenceMatrix",
+     "spec": "val IncidenceMatrix : FinitePlane.t -> IntMat.t",
+     "doc": "`IncidenceMatrix p` returns the 0-1 point-line incidence matrix of `p`.\n\n**Equivalents** Magma V2.30 H154 `IncidenceMatrix`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-incidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "IsDesarguesian",
+     "spec": "val IsDesarguesian : FinitePlane.t -> bool",
+     "doc": "`IsDesarguesian p` tests Desargues' theorem in plane `p`.\n\n**Equivalents** Magma V2.30 H154 `IsDesarguesian`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-isdesarguesian"
+    },
+    {
+     "kind": "val",
+     "name": "BaerSubplane",
+     "spec": "val BaerSubplane : FinitePlane.t -> FinitePlane.point list option",
+     "doc": "`BaerSubplane p` finds a Baer subplane of order `sqrt(q)` in `p`, or `NONE`.\n\n**Equivalents** Magma V2.30 H154 `BaerSubplane`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-baersubplane"
+    },
+    {
+     "kind": "val",
+     "name": "IsArc",
+     "spec": "val IsArc : FinitePlane.t * FinitePlane.point list -> bool",
+     "doc": "`IsArc (p, pts)` tests whether `pts` is an arc in `p`.\n\n**Equivalents** Magma V2.30 H154 `IsArc`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-isarc"
+    },
+    {
+     "kind": "val",
+     "name": "IsOval",
+     "spec": "val IsOval : FinitePlane.t * FinitePlane.point list -> bool",
+     "doc": "`IsOval (p, pts)` tests whether `pts` is an oval in `p`.\n\n**Equivalents** Magma V2.30 H154 `IsOval`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-isoval"
+    },
+    {
+     "kind": "val",
+     "name": "IsHyperoval",
+     "spec": "val IsHyperoval : FinitePlane.t * FinitePlane.point list -> bool",
+     "doc": "`IsHyperoval (p, pts)` tests whether `pts` is a hyperoval in even-order `p`.\n\n**Equivalents** Magma V2.30 H154 `IsHyperoval`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-ishyperoval"
+    },
+    {
+     "kind": "val",
+     "name": "IsUnital",
+     "spec": "val IsUnital : FinitePlane.t * FinitePlane.point list -> bool",
+     "doc": "`IsUnital (p, pts)` tests whether `pts` is a unital in square-order `p`.\n\n**Equivalents** Magma V2.30 H154 `IsUnital`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-isunital"
+    },
+    {
+     "kind": "val",
+     "name": "CentralCollineations",
+     "spec": "val CentralCollineations : FinitePlane.t * FinitePlane.point * FinitePlane.line -> Perm.t list",
+     "doc": "`CentralCollineations (p, center, axis)` lists all central collineations with `center` and `axis`.\n\n**Equivalents** Magma V2.30 H154 `CentralCollineations`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-centralcollineations"
+    },
+    {
+     "kind": "val",
+     "name": "CollineationGroup",
+     "spec": "val CollineationGroup : FinitePlane.t -> FinitePlane.aut_group",
+     "doc": "`CollineationGroup p` computes the full point collineation group of `p`.\n\n**Equivalents** Magma V2.30 H154 `CollineationGroup`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-collineationgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : FinitePlane.t * FinitePlane.t -> bool * Perm.t option",
+     "doc": "`IsIsomorphic (p1, p2)` returns `(true, SOME perm)` if `p1` and `p2` are isomorphic, else `(false, NONE)`.\n\n**Equivalents** Magma V2.30 H154 `IsIsomorphic`.\n\n",
+     "page": "sig/MAGMA_PLANE.md#val-isisomorphic"
+    }
+   ]
+  },
+  "MAGMA_POLYHEDRA": {
+   "doc": "Typed Magma V2.30 convex polytopes, cones, fans, and polyhedra facade\n(`H156`: `TorCon`, `TorFan`, `TorPol`), wrapping `Cone`, `Polytope`, and `Polyhedron`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H156 (`Convex Polytopes and Polyhedra`).\n\n",
+   "page": "sig/MAGMA_POLYHEDRA.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "Cone",
+     "spec": "val Cone : int * Rational.t vector list -> Cone.t",
+     "doc": "`Cone (d, rays)` constructs the cone generated by `rays` in `Q^d`.\n\n**Equivalents** Magma V2.30 H156 `Cone`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-cone"
+    },
+    {
+     "kind": "val",
+     "name": "ConeWithInequalities",
+     "spec": "val ConeWithInequalities : int * Rational.t vector list -> Cone.t",
+     "doc": "`ConeWithInequalities (d, normals)` constructs `{x in Q^d : a . x >= 0}`.\n\n**Equivalents** Magma V2.30 H156 `ConeWithInequalities`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-conewithinequalities"
+    },
+    {
+     "kind": "val",
+     "name": "DualCone",
+     "spec": "val DualCone : Cone.t -> Cone.t",
+     "doc": "`DualCone c` computes the polar dual cone `C^*`.\n\n**Equivalents** Magma V2.30 H156 `Dual`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-dualcone"
+    },
+    {
+     "kind": "val",
+     "name": "ConeRays",
+     "spec": "val ConeRays : Cone.t -> IntInf.int vector list",
+     "doc": "`ConeRays c` returns the minimal primitive extreme rays of `c`.\n\n**Equivalents** Magma V2.30 H156 `Rays`, `MinimalRGenerators`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-conerays"
+    },
+    {
+     "kind": "val",
+     "name": "ConeInequalities",
+     "spec": "val ConeInequalities : Cone.t -> IntInf.int vector list",
+     "doc": "`ConeInequalities c` returns the minimal inward facet normals of `c`.\n\n**Equivalents** Magma V2.30 H156 `Inequalities`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-coneinequalities"
+    },
+    {
+     "kind": "val",
+     "name": "IsPointed",
+     "spec": "val IsPointed : Cone.t -> bool",
+     "doc": "`IsPointed c` returns `true` iff `c` is strictly convex.\n\n**Equivalents** Magma V2.30 H156 `IsStrictlyConvex`, `IsPointed`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-ispointed"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimplicialCone",
+     "spec": "val IsSimplicialCone : Cone.t -> bool",
+     "doc": "`IsSimplicialCone c` returns `true` iff cone `c` is simplicial.\n\n**Equivalents** Magma V2.30 H156 `IsSimplicial`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-issimplicialcone"
+    },
+    {
+     "kind": "val",
+     "name": "IsSmoothCone",
+     "spec": "val IsSmoothCone : Cone.t -> bool",
+     "doc": "`IsSmoothCone c` returns `true` iff cone `c` is smooth (unimodular).\n\n**Equivalents** Magma V2.30 H156 `IsNonsingular`, `IsSmooth`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-issmoothcone"
+    },
+    {
+     "kind": "val",
+     "name": "IsGorensteinCone",
+     "spec": "val IsGorensteinCone : Cone.t -> bool",
+     "doc": "`IsGorensteinCone c` returns `true` iff cone `c` is Gorenstein.\n\n**Equivalents** Magma V2.30 H156 `IsGorenstein`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-isgorensteincone"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertBasis",
+     "spec": "val HilbertBasis : Cone.t -> IntInf.int vector list",
+     "doc": "`HilbertBasis c` computes the unique minimal Hilbert basis of pointed cone `c`.\n\n**Equivalents** Magma V2.30 H156 `HilbertBasis`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-hilbertbasis"
+    },
+    {
+     "kind": "val",
+     "name": "Fan",
+     "spec": "val Fan : int * Cone.t list -> Cone.fan",
+     "doc": "`Fan (d, cones)` constructs and validates a polyhedral fan in `Q^d`.\n\n**Equivalents** Magma V2.30 H156 `Fan`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-fan"
+    },
+    {
+     "kind": "val",
+     "name": "IsCompleteFan",
+     "spec": "val IsCompleteFan : Cone.fan -> bool",
+     "doc": "`IsCompleteFan f` returns `true` iff fan `f` is complete.\n\n**Equivalents** Magma V2.30 H156 `IsComplete`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-iscompletefan"
+    },
+    {
+     "kind": "val",
+     "name": "StarSubdivision",
+     "spec": "val StarSubdivision : Cone.fan * IntInf.int vector -> Cone.fan",
+     "doc": "`StarSubdivision (f, ray)` subdivides fan `f` along lattice vector `ray`.\n\n**Equivalents** Magma V2.30 H156 `Blowup`, `StarSubdivision`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-starsubdivision"
+    },
+    {
+     "kind": "val",
+     "name": "Polytope",
+     "spec": "val Polytope : int * Rational.t vector list -> Polytope.t",
+     "doc": "`Polytope (d, pts)` builds `conv(pts)` in `Q^d`.\n\n**Equivalents** Magma V2.30 H156 `Polytope`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-polytope"
+    },
+    {
+     "kind": "val",
+     "name": "PolytopeWithInequalities",
+     "spec": "val PolytopeWithInequalities :\n    {ambientDim : int, inequalities : Polytope.halfspace list, equations : Polytope.hyperplane list}\n    -> Polytope.t",
+     "doc": "`PolytopeWithInequalities args` builds a bounded polytope from halfspaces and equations.\n\n**Equivalents** Magma V2.30 H156 `PolyhedronWithInequalities`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-polytopewithinequalities"
+    },
+    {
+     "kind": "val",
+     "name": "Vertices",
+     "spec": "val Vertices : Polytope.t -> Rational.t vector list",
+     "doc": "`Vertices p` returns the sorted extreme vertices of polytope `p`.\n\n**Equivalents** Magma V2.30 H156 `Vertices`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-vertices"
+    },
+    {
+     "kind": "val",
+     "name": "Facets",
+     "spec": "val Facets : Polytope.t -> Polytope.face list",
+     "doc": "`Facets p` returns the facet faces of polytope `p`.\n\n**Equivalents** Magma V2.30 H156 `Facets`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-facets"
+    },
+    {
+     "kind": "val",
+     "name": "Inequalities",
+     "spec": "val Inequalities : Polytope.t -> Polytope.halfspace list",
+     "doc": "`Inequalities p` returns the minimal inward facet halfspaces of `p`.\n\n**Equivalents** Magma V2.30 H156 `Inequalities`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-inequalities"
+    },
+    {
+     "kind": "val",
+     "name": "Equations",
+     "spec": "val Equations : Polytope.t -> Polytope.hyperplane list",
+     "doc": "`Equations p` returns the affine hull equations of `p`.\n\n**Equivalents** Magma V2.30 H156 `Equations`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-equations"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : Polytope.t -> int",
+     "doc": "`Dimension p` returns the affine dimension of `p`.\n\n**Equivalents** Magma V2.30 H156 `Dimension`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "fVector",
+     "spec": "val fVector : Polytope.t -> int list",
+     "doc": "`fVector p` returns `[f_0, ..., f_{d-1}]` for `p`.\n\n**Equivalents** Magma V2.30 H156 `fVector`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-fvector"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimplicial",
+     "spec": "val IsSimplicial : Polytope.t -> bool",
+     "doc": "`IsSimplicial p` tests simpliciality of `p`.\n\n**Equivalents** Magma V2.30 H156 `IsSimplicial`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-issimplicial"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimple",
+     "spec": "val IsSimple : Polytope.t -> bool",
+     "doc": "`IsSimple p` tests simplicity of `p`.\n\n**Equivalents** Magma V2.30 H156 `IsSimple`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "IsSmooth",
+     "spec": "val IsSmooth : Polytope.t -> bool",
+     "doc": "`IsSmooth p` tests Delzant smoothness of lattice polytope `p`.\n\n**Equivalents** Magma V2.30 H156 `IsSmooth`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-issmooth"
+    },
+    {
+     "kind": "val",
+     "name": "IsReflexive",
+     "spec": "val IsReflexive : Polytope.t -> bool",
+     "doc": "`IsReflexive p` tests reflexivity of lattice polytope `p`.\n\n**Equivalents** Magma V2.30 H156 `IsReflexive`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-isreflexive"
+    },
+    {
+     "kind": "val",
+     "name": "IsCanonical",
+     "spec": "val IsCanonical : Polytope.t -> bool",
+     "doc": "`IsCanonical p` tests whether `p` is a canonical Fano polytope.\n\n**Equivalents** Magma V2.30 H156 `IsCanonical`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-iscanonical"
+    },
+    {
+     "kind": "val",
+     "name": "IsTerminal",
+     "spec": "val IsTerminal : Polytope.t -> bool",
+     "doc": "`IsTerminal p` tests whether `p` is a terminal Fano polytope.\n\n**Equivalents** Magma V2.30 H156 `IsTerminal`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-isterminal"
+    },
+    {
+     "kind": "val",
+     "name": "Polar",
+     "spec": "val Polar : Polytope.t -> Polytope.t",
+     "doc": "`Polar p` computes the polar dual polytope `P^o`.\n\n**Equivalents** Magma V2.30 H156 `Polar`, `Dual`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-polar"
+    },
+    {
+     "kind": "val",
+     "name": "MinkowskiSum",
+     "spec": "val MinkowskiSum : Polytope.t * Polytope.t -> Polytope.t",
+     "doc": "`MinkowskiSum (p1, p2)` computes `p1 + p2`.\n\n**Equivalents** Magma V2.30 H156 `MinkowskiSum`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-minkowskisum"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : Polytope.t * Polytope.t -> Polytope.t",
+     "doc": "`Meet (p1, p2)` computes `p1 cap p2`.\n\n**Equivalents** Magma V2.30 H156 `meet`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "NormalFan",
+     "spec": "val NormalFan : Polytope.t -> Cone.fan",
+     "doc": "`NormalFan p` returns the inner normal fan of full-dimensional polytope `p`.\n\n**Equivalents** Magma V2.30 H156 `NormalFan`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-normalfan"
+    },
+    {
+     "kind": "val",
+     "name": "Triangulation",
+     "spec": "val Triangulation : Polytope.t -> int list list",
+     "doc": "`Triangulation p` returns a pulling triangulation of `p`.\n\n**Equivalents** Magma V2.30 H156 `Triangulation`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-triangulation"
+    },
+    {
+     "kind": "val",
+     "name": "Volume",
+     "spec": "val Volume : Polytope.t -> Rational.t",
+     "doc": "`Volume p` computes the exact rational volume of `p`.\n\n**Equivalents** Magma V2.30 H156 `Volume`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-volume"
+    },
+    {
+     "kind": "val",
+     "name": "Points",
+     "spec": "val Points : Polytope.t -> IntInf.int vector list",
+     "doc": "`Points p` enumerates all lattice points `p cap Z^d`.\n\n**Equivalents** Magma V2.30 H156 `Points`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-points"
+    },
+    {
+     "kind": "val",
+     "name": "InteriorPoints",
+     "spec": "val InteriorPoints : Polytope.t -> IntInf.int vector list",
+     "doc": "`InteriorPoints p` enumerates all strictly relative-interior lattice points of `p`.\n\n**Equivalents** Magma V2.30 H156 `InteriorPoints`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-interiorpoints"
+    },
+    {
+     "kind": "val",
+     "name": "BoundaryPoints",
+     "spec": "val BoundaryPoints : Polytope.t -> IntInf.int vector list",
+     "doc": "`BoundaryPoints p` enumerates all boundary lattice points of `p`.\n\n**Equivalents** Magma V2.30 H156 `BoundaryPoints`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-boundarypoints"
+    },
+    {
+     "kind": "val",
+     "name": "EhrhartPolynomial",
+     "spec": "val EhrhartPolynomial : Polytope.t -> Rational.t vector",
+     "doc": "`EhrhartPolynomial p` computes ascending rational coefficients of the Ehrhart polynomial of `p`.\n\n**Equivalents** Magma V2.30 H156 `EhrhartPolynomial`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-ehrhartpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "EhrhartDeltaVector",
+     "spec": "val EhrhartDeltaVector : Polytope.t -> IntInf.int vector",
+     "doc": "`EhrhartDeltaVector p` computes the integer Ehrhart `h*`\\-vector of `p`.\n\n**Equivalents** Magma V2.30 H156 `EhrhartDeltaVector`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-ehrhartdeltavector"
+    },
+    {
+     "kind": "val",
+     "name": "EhrhartSeries",
+     "spec": "val EhrhartSeries : Polytope.t -> Polytope.ehrhart_series",
+     "doc": "`EhrhartSeries p` computes the rational Ehrhart generating series of `p`.\n\n**Equivalents** Magma V2.30 H156 `EhrhartSeries`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-ehrhartseries"
+    },
+    {
+     "kind": "val",
+     "name": "StandardSimplex",
+     "spec": "val StandardSimplex : int -> Polytope.t",
+     "doc": "`StandardSimplex d` returns the unit `d`\\-simplex.\n\n**Equivalents** Magma V2.30 H156 `StandardSimplex`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-standardsimplex"
+    },
+    {
+     "kind": "val",
+     "name": "CrossPolytope",
+     "spec": "val CrossPolytope : int -> Polytope.t",
+     "doc": "`CrossPolytope d` returns the `d`\\-dimensional cross-polytope.\n\n**Equivalents** Magma V2.30 H156 `CrossPolytope`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-crosspolytope"
+    },
+    {
+     "kind": "val",
+     "name": "Hypercube",
+     "spec": "val Hypercube : int -> Polytope.t",
+     "doc": "`Hypercube d` returns the unit `d`\\-cube `[0, 1]^d`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-hypercube"
+    },
+    {
+     "kind": "val",
+     "name": "ReflexivePolygon",
+     "spec": "val ReflexivePolygon : int -> Polytope.t",
+     "doc": "`ReflexivePolygon k` returns the `k`\\-th 2D reflexive lattice polygon (`1 <= k <= 16`).\n\n**Equivalents** Magma V2.30 H156 `PolytopeReflexiveFanoDim2`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-reflexivepolygon"
+    },
+    {
+     "kind": "val",
+     "name": "ReflexivePolytopeFromDatabase",
+     "spec": "val ReflexivePolytopeFromDatabase : MathData.config * int * int -> Polytope.t option",
+     "doc": "`ReflexivePolytopeFromDatabase (cfg, dim, id)` looks up a PALP/Kreuzer-Skarke polytope via `MathTables.polytopeHook`.\n\n**Equivalents** Magma V2.30 H156 `ReflexivePolytopes`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-reflexivepolytopefromdatabase"
+    },
+    {
+     "kind": "val",
+     "name": "Polyhedron",
+     "spec": "val Polyhedron :\n    {ambientDim : int, vertices : Rational.t vector list,\n     rays : Rational.t vector list, lineality : Rational.t vector list}\n    -> Polyhedron.t",
+     "doc": "`Polyhedron args` constructs general convex polyhedron `conv(V) + cone(R) + span(L)`.\n\n**Equivalents** Magma V2.30 H156 `Polyhedron`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-polyhedron"
+    },
+    {
+     "kind": "val",
+     "name": "PolyhedronWithInequalities",
+     "spec": "val PolyhedronWithInequalities :\n    {ambientDim : int, inequalities : Polytope.halfspace list, equations : Polytope.hyperplane list}\n    -> Polyhedron.t",
+     "doc": "`PolyhedronWithInequalities args` constructs `{x : A*x >= b, E*x = rhs}` (possibly unbounded).\n\n**Equivalents** Magma V2.30 H156 `PolyhedronWithInequalities`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-polyhedronwithinequalities"
+    },
+    {
+     "kind": "val",
+     "name": "Projection",
+     "spec": "val Projection : Polyhedron.t * int list -> Polyhedron.t",
+     "doc": "`Projection (p, keepCoords)` projects polyhedron `p` onto 0-based coordinates `keepCoords`.\n\n**Equivalents** Magma V2.30 H156 `Projection`.\n\n",
+     "page": "sig/MAGMA_POLYHEDRA.md#val-projection"
+    }
+   ]
+  },
+  "MAGMA_RIE_SRF": {
+   "doc": "Typed Magma V2.30 certified numerical Riemann surface facade (`H127`:\n`RieSrf`), wrapping `RIEMANN_SURF` periods, Abel-Jacobi, and endomorphisms.\n\n**Equivalents** Magma V2.30 Handbook Chapter H127 (`RieSrf`).\n\n",
+   "page": "sig/MAGMA_RIE_SRF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "rie_srf",
+     "spec": "type rie_srf",
+     "doc": "Certified Riemann surface handle (`RIEMANN_SURF.riemann_surf`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#type-rie_srf"
+    },
+    {
+     "kind": "type",
+     "name": "rie_srf_pt",
+     "spec": "type rie_srf_pt",
+     "doc": "Certified Riemann surface point handle (`RIEMANN_SURF.rs_point`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#type-rie_srf_pt"
+    },
+    {
+     "kind": "type",
+     "name": "branch_pt",
+     "spec": "type branch_pt = {\n  xCoord : ComplexBall.t,\n  isInfinite : bool,\n  monodromy : Perm.t,\n  ramificationIndices : int list\n}",
+     "doc": "Branch point and monodromy record matching `RIEMANN_SURF.branch_point`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#type-branch_pt"
+    },
+    {
+     "kind": "type",
+     "name": "hom_basis",
+     "spec": "type hom_basis = {\n  genus : int,\n  symplecticMatrix : IntMat.t,\n  cycleWordA : int list vector,\n  cycleWordB : int list vector,\n  basePoint : ComplexBall.t\n}",
+     "doc": "Symplectic homology basis matching `RIEMANN_SURF.homology_basis`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#type-hom_basis"
+    },
+    {
+     "kind": "type",
+     "name": "endo_rep",
+     "spec": "type endo_rep = {\n  rank : int,\n  tangentReps : BallLinAlg.complex_mat list,\n  homologyReps : IntMat.t list,\n  rosatiMatrix : IntMat.t,\n  isCommutative : bool\n}",
+     "doc": "Endomorphism representation matching `RIEMANN_SURF.endomorphism_ring`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#type-endo_rep"
+    },
+    {
+     "kind": "val",
+     "name": "RiemannSurface",
+     "spec": "val RiemannSurface :\n    budget * {poly : Rational.t MPoly.mpoly, xVar : int, yVar : int, prec : int} -> rie_srf",
+     "doc": "`RiemannSurface (bdg, args)` constructs the certified Riemann surface of rational `poly(x, y) = 0`.\n\n**Equivalents** Magma V2.30 H127 `RiemannSurface`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-riemannsurface"
+    },
+    {
+     "kind": "val",
+     "name": "RiemannSurfaceHyperelliptic",
+     "spec": "val RiemannSurfaceHyperelliptic : budget * RatPoly.t * int -> rie_srf",
+     "doc": "`RiemannSurfaceHyperelliptic (bdg, poly, prec)` builds the certified Riemann surface of `y^2 = poly(x)`.\n\n**Equivalents** Magma V2.30 H127 `RiemannSurface` (hyperelliptic).\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-riemannsurfacehyperelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "Precision",
+     "spec": "val Precision : rie_srf -> int",
+     "doc": "`Precision rs` returns the certified working bit precision of `rs`.\n\n**Equivalents** Magma V2.30 H127 `Precision`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-precision"
+    },
+    {
+     "kind": "val",
+     "name": "Genus",
+     "spec": "val Genus : rie_srf -> int",
+     "doc": "`Genus rs` returns the exact genus `g` of `rs`.\n\n**Equivalents** Magma V2.30 H127 `Genus`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : rie_srf -> int",
+     "doc": "`Degree rs` returns the covering degree `deg_y(f)` of `rs`.\n\n**Equivalents** Magma V2.30 H127 `Degree`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "BasePoint",
+     "spec": "val BasePoint : rie_srf -> ComplexBall.t",
+     "doc": "`BasePoint rs` returns the nonsingular base point `x_0` of `rs`.\n\n**Equivalents** Magma V2.30 H127 `BasePoint`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-basepoint"
+    },
+    {
+     "kind": "val",
+     "name": "BranchPoints",
+     "spec": "val BranchPoints : rie_srf -> branch_pt list",
+     "doc": "`BranchPoints rs` returns all finite and infinite branch points with monodromy cycles.\n\n**Equivalents** Magma V2.30 H127 `BranchPoints`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-branchpoints"
+    },
+    {
+     "kind": "val",
+     "name": "MonodromyRepresentation",
+     "spec": "val MonodromyRepresentation : rie_srf -> Perm.t list",
+     "doc": "`MonodromyRepresentation rs` returns the finite branch-point monodromy permutations.\n\n**Equivalents** Magma V2.30 H127 `MonodromyRepresentation`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-monodromyrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "HomologyBasis",
+     "spec": "val HomologyBasis : rie_srf -> hom_basis",
+     "doc": "`HomologyBasis rs` returns the Tretkoff-Tretkoff canonical symplectic homology basis.\n\n**Equivalents** Magma V2.30 H127 `HomologyBasis`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-homologybasis"
+    },
+    {
+     "kind": "val",
+     "name": "BigPeriodMatrix",
+     "spec": "val BigPeriodMatrix : rie_srf -> BallLinAlg.complex_mat",
+     "doc": "`BigPeriodMatrix rs` computes the certified `g x 2g` big period matrix `Omega`.\n\n**Equivalents** Magma V2.30 H127 `BigPeriodMatrix`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-bigperiodmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "SmallPeriodMatrix",
+     "spec": "val SmallPeriodMatrix : rie_srf -> BallLinAlg.complex_mat",
+     "doc": "`SmallPeriodMatrix rs` computes the certified `g x g` Siegel matrix `tau`.\n\n**Equivalents** Magma V2.30 H127 `SmallPeriodMatrix`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-smallperiodmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "VerifyRiemannRelations",
+     "spec": "val VerifyRiemannRelations :\n    rie_srf -> {isSymmetric : RealBall.tri, isImPositiveDefinite : RealBall.tri}",
+     "doc": "`VerifyRiemannRelations rs` checks symmetry and `Im(tau) > 0` in `RealBall.tri`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-verifyriemannrelations"
+    },
+    {
+     "kind": "val",
+     "name": "PointsOver",
+     "spec": "val PointsOver : rie_srf * ComplexBall.t -> rie_srf_pt list",
+     "doc": "`PointsOver (rs, x)` returns all certified points on `rs` above `x`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-pointsover"
+    },
+    {
+     "kind": "val",
+     "name": "AbelJacobi",
+     "spec": "val AbelJacobi : rie_srf * rie_srf_pt * rie_srf_pt -> ComplexBall.t vector",
+     "doc": "`AbelJacobi (rs, p0, p1)` computes the certified Abel-Jacobi image from `p0` to `p1`.\n\n**Equivalents** Magma V2.30 H127 `AbelJacobi`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-abeljacobi"
+    },
+    {
+     "kind": "val",
+     "name": "AbelJacobiDivisor",
+     "spec": "val AbelJacobiDivisor : rie_srf * (rie_srf_pt * int) list -> ComplexBall.t vector",
+     "doc": "`AbelJacobiDivisor (rs, d)` computes the certified Abel-Jacobi image of degree-0 divisor `d`.\n\n**Equivalents** Magma V2.30 H127 `AbelJacobi`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-abeljacobidivisor"
+    },
+    {
+     "kind": "val",
+     "name": "EndomorphismRepresentation",
+     "spec": "val EndomorphismRepresentation : budget * rie_srf -> endo_rep",
+     "doc": "`EndomorphismRepresentation (bdg, rs)` computes `End(J(rs))` via `Lattice.linDep`.\n\n**Equivalents** Magma V2.30 H127 `EndomorphismRepresentation`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-endomorphismrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "RosatiInvolution",
+     "spec": "val RosatiInvolution : endo_rep * IntMat.t -> IntMat.t",
+     "doc": "`RosatiInvolution (endo, m)` computes the Rosati involution of homology endomorphism `m`.\n\n**Equivalents** Magma V2.30 H127 `RosatiInvolution`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-rosatiinvolution"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsogenous",
+     "spec": "val IsIsogenous : budget * rie_srf * rie_srf -> IntMat.t option",
+     "doc": "`IsIsogenous (bdg, rs1, rs2)` tests for a numerical homology isogeny between `rs1` and `rs2`.\n\n**Equivalents** Magma V2.30 H127 `IsIsogenous`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-isisogenous"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : budget * rie_srf * rie_srf -> IntMat.t option",
+     "doc": "`IsIsomorphic (bdg, rs1, rs2)` tests for a symplectic Jacobian isomorphism between `rs1` and `rs2`.\n\n**Equivalents** Magma V2.30 H127 `IsIsomorphic`.\n\n",
+     "page": "sig/MAGMA_RIE_SRF.md#val-isisomorphic"
+    }
+   ]
+  },
+  "MAGMA_SCHEME": {
+   "doc": "Typed Magma V2.30 schemes, scheme maps, and linear systems facade (`H122`),\nwrapping `SCHEME`, `SCHEME_MAP`, and `LINEAR_SYSTEM`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H122 (`Schemes`).\n\n",
+   "page": "sig/MAGMA_SCHEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "amb",
+     "spec": "type 'a amb",
+     "doc": "Ambient space handle (`SCHEME.ambient`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SCHEME.md#type-amb"
+    },
+    {
+     "kind": "type",
+     "name": "sch",
+     "spec": "type 'a sch",
+     "doc": "Algebraic scheme handle (`SCHEME.scheme`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SCHEME.md#type-sch"
+    },
+    {
+     "kind": "type",
+     "name": "map_sch",
+     "spec": "type 'a map_sch",
+     "doc": "Scheme morphism or rational map (`SCHEME_MAP.scheme_map`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SCHEME.md#type-map_sch"
+    },
+    {
+     "kind": "type",
+     "name": "lin_sys",
+     "spec": "type 'a lin_sys",
+     "doc": "Linear system handle (`LINEAR_SYSTEM.linear_system`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SCHEME.md#type-lin_sys"
+    },
+    {
+     "kind": "type",
+     "name": "blowup_data",
+     "spec": "type 'a blowup_data = {\n  blownUp : 'a sch,\n  exceptionalDivisor : 'a sch,\n  center : 'a sch,\n  ambient : 'a amb\n}",
+     "doc": "Blowup result pairing blown-up scheme and exceptional divisor.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#type-blowup_data"
+    },
+    {
+     "kind": "val",
+     "name": "AffineSpace",
+     "spec": "val AffineSpace : 'a RingCtx.field_ctx * string vector -> 'a amb",
+     "doc": "`AffineSpace (fctx, vars)` constructs affine space `A^n` over `fctx`.\n\n**Equivalents** Magma V2.30 H122 `AffineSpace`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-affinespace"
+    },
+    {
+     "kind": "val",
+     "name": "ProjectiveSpace",
+     "spec": "val ProjectiveSpace : 'a RingCtx.field_ctx * string vector -> 'a amb",
+     "doc": "`ProjectiveSpace (fctx, vars)` constructs ordinary projective space `P^n`.\n\n**Equivalents** Magma V2.30 H122 `ProjectiveSpace`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-projectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "WeightedProjectiveSpace",
+     "spec": "val WeightedProjectiveSpace : 'a RingCtx.field_ctx * string vector * int vector -> 'a amb",
+     "doc": "`WeightedProjectiveSpace (fctx, vars, weights)` constructs `P(w_0, ..., w_n)`.\n\n**Equivalents** Magma V2.30 H122 `ProjectiveSpace(K, weights)`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-weightedprojectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "ProductProjectiveSpace",
+     "spec": "val ProductProjectiveSpace : 'a RingCtx.field_ctx * string vector * int vector -> 'a amb",
+     "doc": "`ProductProjectiveSpace (fctx, vars, dims)` constructs `P^{d_1} x ... x P^{d_r}`.\n\n**Equivalents** Magma V2.30 H122 `ProductProjectiveSpace`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-productprojectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "Scheme",
+     "spec": "val Scheme : 'a amb * 'a MPoly.mpoly list -> 'a sch",
+     "doc": "`Scheme (amb, eqs)` builds the closed subscheme of `amb` defined by `eqs`.\n\n**Equivalents** Magma V2.30 H122 `Scheme`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-scheme"
+    },
+    {
+     "kind": "val",
+     "name": "AmbientSpace",
+     "spec": "val AmbientSpace : 'a sch -> 'a amb",
+     "doc": "`AmbientSpace x` returns the ambient space of scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `AmbientSpace`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-ambientspace"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningEquations",
+     "spec": "val DefiningEquations : 'a sch -> 'a MPoly.mpoly list",
+     "doc": "`DefiningEquations x` returns the defining polynomials of `x`.\n\n**Equivalents** Magma V2.30 H122 `DefiningEquations`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-definingequations"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : budget * 'a sch -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Dimension (bdg, x)` computes the exact dimension of scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `Dimension`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : budget * 'a sch -> (IntInf.int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Degree (bdg, x)` computes the degree of scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `Degree`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "ArithmeticGenus",
+     "spec": "val ArithmeticGenus : budget * 'a sch -> (int, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`ArithmeticGenus (bdg, x)` computes the arithmetic genus of projective scheme `x`.\n\n**Equivalents** Magma V2.30 H122 `ArithmeticGenus`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-arithmeticgenus"
+    },
+    {
+     "kind": "val",
+     "name": "IsReduced",
+     "spec": "val IsReduced :\n    budget * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a sch -> bool",
+     "doc": "`IsReduced (bdg, factorUni, x)` tests whether `x` is reduced.\n\n**Equivalents** Magma V2.30 H122 `IsReduced`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-isreduced"
+    },
+    {
+     "kind": "val",
+     "name": "IsIrreducible",
+     "spec": "val IsIrreducible :\n    budget * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a sch -> bool",
+     "doc": "`IsIrreducible (bdg, factorUni, x)` tests whether `x` is irreducible.\n\n**Equivalents** Magma V2.30 H122 `IsIrreducible`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-isirreducible"
+    },
+    {
+     "kind": "val",
+     "name": "IrreducibleComponents",
+     "spec": "val IrreducibleComponents :\n    budget * ('a PolyCtx.poly -> 'a * ('a PolyCtx.poly * int) list) * 'a sch\n    -> ('a sch list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IrreducibleComponents (bdg, factorUni, x)` returns the irreducible components of `x`.\n\n**Equivalents** Magma V2.30 H122 `IrreducibleComponents`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-irreduciblecomponents"
+    },
+    {
+     "kind": "val",
+     "name": "SingularSubscheme",
+     "spec": "val SingularSubscheme : budget * 'a sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`SingularSubscheme (bdg, x)` computes the singular subscheme of `x`.\n\n**Equivalents** Magma V2.30 H122 `SingularSubscheme`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-singularsubscheme"
+    },
+    {
+     "kind": "val",
+     "name": "IsNonsingular",
+     "spec": "val IsNonsingular : budget * 'a sch -> bool",
+     "doc": "`IsNonsingular (bdg, x)` tests whether `x` is nonsingular everywhere.\n\n**Equivalents** Magma V2.30 H122 `IsNonsingular`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : budget * 'a sch * 'a sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Meet (bdg, x, y)` computes the scheme-theoretic intersection `x cap y`.\n\n**Equivalents** Magma V2.30 H122 `meet`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "Join",
+     "spec": "val Join : budget * 'a sch * 'a sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Join (bdg, x, y)` computes the scheme-theoretic union `x cup y`.\n\n**Equivalents** Magma V2.30 H122 `join`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-join"
+    },
+    {
+     "kind": "val",
+     "name": "Difference",
+     "spec": "val Difference : budget * 'a sch * 'a sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Difference (bdg, x, y)` computes the Zariski closure of `x \\ y`.\n\n**Equivalents** Magma V2.30 H122 `Difference`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-difference"
+    },
+    {
+     "kind": "val",
+     "name": "Blowup",
+     "spec": "val Blowup :\n    budget * 'a sch * 'a sch -> ('a blowup_data, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Blowup (bdg, x, center)` blows up `x` along closed subscheme `center`.\n\n**Equivalents** Magma V2.30 H122 `Blowup`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-blowup"
+    },
+    {
+     "kind": "val",
+     "name": "RationalPoints",
+     "spec": "val RationalPoints :\n    budget * 'a RingCtx.finite_field_ctx * 'a sch\n    -> ('a vector list, 'a vector list) MathError.decision",
+     "doc": "`RationalPoints (bdg, ffCtx, x)` enumerates `F_q`\\-rational points of `x`.\n\n**Equivalents** Magma V2.30 H122 `RationalPoints`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-rationalpoints"
+    },
+    {
+     "kind": "val",
+     "name": "PointSearch",
+     "spec": "val PointSearch :\n    budget * IntInf.int * Rational.t sch\n    -> (Rational.t vector list, Rational.t vector list) MathError.decision",
+     "doc": "`PointSearch (bdg, heightBound, x)` searches for `Q`\\-rational points on `x` up to `heightBound`.\n\n**Equivalents** Magma V2.30 H122 `PointSearch`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-pointsearch"
+    },
+    {
+     "kind": "val",
+     "name": "PointsOverAlgebraicClosure",
+     "spec": "val PointsOverAlgebraicClosure :\n    budget * 'a AlgClosure.closure * 'a sch\n    -> ('a AlgClosure.closure * 'a AlgClosure.elt vector list, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`PointsOverAlgebraicClosure (bdg, ac, x)` returns geometric points of 0-dimensional `x` over `AlgClosure`.\n\n**Equivalents** Magma V2.30 H122 `PointsOverSplittingField`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-pointsoveralgebraicclosure"
+    },
+    {
+     "kind": "val",
+     "name": "Map",
+     "spec": "val Map : 'a sch * 'a sch * 'a MPoly.mpoly vector -> 'a map_sch",
+     "doc": "`Map (src, dst, eqs)` builds a scheme map `src -> dst` defined by `eqs`.\n\n**Equivalents** Magma V2.30 H122 `map`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'a map_sch * 'a vector -> 'a vector option",
+     "doc": "`Evaluate (phi, pt)` evaluates `phi` at rational point `pt`.\n\n**Equivalents** Magma V2.30 H122 `phi(pt)`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "Compose",
+     "spec": "val Compose : 'a map_sch * 'a map_sch -> 'a map_sch",
+     "doc": "`Compose (phi, psi)` computes diagrammatic composition `phi * psi`.\n\n**Equivalents** Magma V2.30 H122 `*`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-compose"
+    },
+    {
+     "kind": "val",
+     "name": "Image",
+     "spec": "val Image : budget * 'a map_sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Image (bdg, phi)` computes the Zariski closure of the image of `phi`.\n\n**Equivalents** Magma V2.30 H122 `Image`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "Pullback",
+     "spec": "val Pullback : budget * 'a map_sch * 'a sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Pullback (bdg, phi, sub)` computes the inverse image `phi^{-1}(sub)`.\n\n**Equivalents** Magma V2.30 H122 `Pullback`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-pullback"
+    },
+    {
+     "kind": "val",
+     "name": "IsInvertible",
+     "spec": "val IsInvertible :\n    budget * 'a map_sch -> (bool * 'a map_sch option, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`IsInvertible (bdg, phi)` tests invertibility and returns `(flag, invOpt)`.\n\n**Equivalents** Magma V2.30 H122 `IsInvertible`, `Inverse`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-isinvertible"
+    },
+    {
+     "kind": "val",
+     "name": "Graph",
+     "spec": "val Graph : budget * 'a map_sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`Graph (bdg, phi)` computes the graph closure of `phi`.\n\n**Equivalents** Magma V2.30 H122 `Graph`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-graph"
+    },
+    {
+     "kind": "val",
+     "name": "BaseScheme",
+     "spec": "val BaseScheme : budget * 'a map_sch -> ('a sch, 'a GroebnerCtx.poly list) MathError.decision",
+     "doc": "`BaseScheme (bdg, phi)` computes the base locus of rational map `phi`.\n\n**Equivalents** Magma V2.30 H122 `BaseScheme`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-basescheme"
+    },
+    {
+     "kind": "val",
+     "name": "LinearSystem",
+     "spec": "val LinearSystem : 'a amb * int -> 'a lin_sys",
+     "doc": "`LinearSystem (amb, deg)` builds the complete linear system `|O(deg)|` on `amb`.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-linearsystem"
+    },
+    {
+     "kind": "val",
+     "name": "Sections",
+     "spec": "val Sections : 'a lin_sys -> 'a MPoly.mpoly vector",
+     "doc": "`Sections ls` returns a basis of defining forms of linear system `ls`.\n\n**Equivalents** Magma V2.30 H122 `Sections`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-sections"
+    },
+    {
+     "kind": "val",
+     "name": "LinearSystemThroughPoints",
+     "spec": "val LinearSystemThroughPoints : 'a lin_sys * ('a vector * int) list -> 'a lin_sys",
+     "doc": "`LinearSystemThroughPoints (ls, ptMults)` restricts `ls` to hypersurfaces with point multiplicities `ptMults`.\n\n**Equivalents** Magma V2.30 H122 `LinearSystem(L, pts, mults)`.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-linearsystemthroughpoints"
+    },
+    {
+     "kind": "val",
+     "name": "LinearSystemMap",
+     "spec": "val LinearSystemMap : 'a lin_sys * 'a sch -> 'a map_sch",
+     "doc": "`LinearSystemMap (ls, x)` constructs the rational map on `x` defined by `Sections ls`.\n\n**Equivalents** Magma V2.30 H122 `map` from linear system.\n\n",
+     "page": "sig/MAGMA_SCHEME.md#val-linearsystemmap"
+    }
+   ]
+  },
+  "MAGMA_SHEAF": {
+   "doc": "Typed Magma V2.30 coherent sheaf facade (`H123`: `ShfCoh`), wrapping\n`SHEAF` saturation, twists, sections, `SheafHom`, and cohomology.\n\n**Equivalents** Magma V2.30 Handbook Chapter H123 (`ShfCoh`).\n\n",
+   "page": "sig/MAGMA_SHEAF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "sch",
+     "spec": "type 'a sch",
+     "doc": "Algebraic scheme handle (`SCHEME.scheme`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SHEAF.md#type-sch"
+    },
+    {
+     "kind": "type",
+     "name": "mod_mpol",
+     "spec": "type 'a mod_mpol",
+     "doc": "Graded polynomial module handle (`P_MODULE.pmodule`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SHEAF.md#type-mod_mpol"
+    },
+    {
+     "kind": "type",
+     "name": "shf_coh",
+     "spec": "type 'a shf_coh",
+     "doc": "Coherent sheaf handle (`SHEAF.sheaf`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_SHEAF.md#type-shf_coh"
+    },
+    {
+     "kind": "type",
+     "name": "coh_table",
+     "spec": "type coh_table = {\n  minTwist : int,\n  maxTwist : int,\n  maxDegree : int,\n  entries : int vector vector\n}",
+     "doc": "Cohomology dimension table matching `SHEAF.cohomology_table`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#type-coh_table"
+    },
+    {
+     "kind": "val",
+     "name": "Sheaf",
+     "spec": "val Sheaf : 'a mod_mpol * 'a sch -> 'a shf_coh",
+     "doc": "`Sheaf (m, x)` constructs the coherent sheaf `m~` on projective scheme `x`.\n\n**Equivalents** Magma V2.30 H123 `Sheaf`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-sheaf"
+    },
+    {
+     "kind": "val",
+     "name": "StructureSheaf",
+     "spec": "val StructureSheaf : 'a sch * int -> 'a shf_coh",
+     "doc": "`StructureSheaf (x, n)` constructs the twisted structure sheaf `O_x(n)`.\n\n**Equivalents** Magma V2.30 H123 `StructureSheaf`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-structuresheaf"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalSheaf",
+     "spec": "val CanonicalSheaf :\n    budget * 'a sch -> ('a shf_coh, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`CanonicalSheaf (bdg, x)` computes the canonical sheaf `omega_x` on `x`.\n\n**Equivalents** Magma V2.30 H123 `CanonicalSheaf`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-canonicalsheaf"
+    },
+    {
+     "kind": "val",
+     "name": "Twist",
+     "spec": "val Twist : 'a shf_coh * int -> 'a shf_coh",
+     "doc": "`Twist (f, n)` returns the Serre twist `f(n)`.\n\n**Equivalents** Magma V2.30 H123 `Twist`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "SaturateSheaf",
+     "spec": "val SaturateSheaf :\n    budget * 'a shf_coh -> ('a shf_coh, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`SaturateSheaf (bdg, f)` attaches the maximal defining module `Gamma_*(f)` to `f`.\n\n**Equivalents** Magma V2.30 H123 `SaturateSheaf`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-saturatesheaf"
+    },
+    {
+     "kind": "val",
+     "name": "GlobalSections",
+     "spec": "val GlobalSections :\n    budget * 'a shf_coh * int\n    -> ('a MPoly.mpoly vector list, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`GlobalSections (bdg, f, n)` returns a basis of `H^0(X, f(n))`.\n\n**Equivalents** Magma V2.30 H123 `GlobalSectionSubmodule`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-globalsections"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyDimension",
+     "spec": "val CohomologyDimension :\n    budget * 'a shf_coh * int * int -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`CohomologyDimension (bdg, f, i, n)` computes `h^i(X, f(n))`.\n\n**Equivalents** Magma V2.30 H123 `CohomologyDimension`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-cohomologydimension"
+    },
+    {
+     "kind": "val",
+     "name": "CohomologyTable",
+     "spec": "val CohomologyTable :\n    budget * 'a shf_coh * int * int -> (coh_table, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`CohomologyTable (bdg, f, minTwist, maxTwist)` computes the table of `h^i(X, f(n))`.\n\n**Equivalents** Magma V2.30 H123 `CohomologyDimension`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-cohomologytable"
+    },
+    {
+     "kind": "val",
+     "name": "EulerCharacteristic",
+     "spec": "val EulerCharacteristic :\n    budget * 'a shf_coh * int -> (int, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`EulerCharacteristic (bdg, f, n)` computes `chi(X, f(n))`.\n\n**Equivalents** Magma V2.30 H123 `EulerCharacteristic`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-eulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "SheafHom",
+     "spec": "val SheafHom :\n    budget * 'a shf_coh * 'a shf_coh -> ('a shf_coh, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`SheafHom (bdg, f, g)` computes the internal Hom sheaf `Hom_{O_X}(f, g)`.\n\n**Equivalents** Magma V2.30 H123 `SheafHoms`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-sheafhom"
+    },
+    {
+     "kind": "val",
+     "name": "DivisorToSheaf",
+     "spec": "val DivisorToSheaf :\n    budget * 'a sch * ('a sch * int) list\n    -> ('a shf_coh, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`DivisorToSheaf (bdg, x, comps)` builds `O_x(D)` for Weil/Cartier divisor `D = sum m_i D_i`.\n\n**Equivalents** Magma V2.30 H123 `Sheaf(D)`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-divisortosheaf"
+    },
+    {
+     "kind": "val",
+     "name": "IsLocallyFree",
+     "spec": "val IsLocallyFree :\n    budget * 'a shf_coh -> (bool * int option, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`IsLocallyFree (bdg, f)` tests whether `f` is locally free, returning its rank if so.\n\n**Equivalents** Magma V2.30 H123 `IsLocallyFree`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-islocallyfree"
+    },
+    {
+     "kind": "val",
+     "name": "IsArithmeticallyCohenMacaulay",
+     "spec": "val IsArithmeticallyCohenMacaulay :\n    budget * 'a shf_coh -> (bool, 'a MPoly.mpoly vector list) MathError.decision",
+     "doc": "`IsArithmeticallyCohenMacaulay (bdg, f)` tests whether `f` is ACM.\n\n**Equivalents** Magma V2.30 H123 `IsArithmeticallyCohenMacaulay`.\n\n",
+     "page": "sig/MAGMA_SHEAF.md#val-isarithmeticallycohenmacaulay"
+    }
+   ]
+  },
+  "MAGMA_SMP_CPX": {
+   "doc": "Typed Magma V2.30 simplicial complex and homology facade (`H153`: `SmpCpx`),\nwrapping `SimplicialCpx`.\n\n**Equivalents** Magma V2.30 Handbook Chapter H153 (`SmpCpx`).\n\n",
+   "page": "sig/MAGMA_SMP_CPX.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "SimplicialComplex",
+     "spec": "val SimplicialComplex : SimplicialCpx.simplex list -> SimplicialCpx.t",
+     "doc": "`SimplicialComplex facets` constructs a canonical simplicial complex from facet lists `facets`.\n\n**Equivalents** Magma V2.30 H153 `SimplicialComplex`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-simplicialcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "Facets",
+     "spec": "val Facets : SimplicialCpx.t -> SimplicialCpx.simplex list",
+     "doc": "`Facets c` returns the sorted inclusion-maximal facets of `c`.\n\n**Equivalents** Magma V2.30 H153 `Facets`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-facets"
+    },
+    {
+     "kind": "val",
+     "name": "Vertices",
+     "spec": "val Vertices : SimplicialCpx.t -> int list",
+     "doc": "`Vertices c` returns all distinct vertex labels of `c` in ascending order.\n\n**Equivalents** Magma V2.30 H153 `Vertices`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-vertices"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : SimplicialCpx.t -> int",
+     "doc": "`Dimension c` returns the dimension of `c` (`~2` for void, `~1` for empty).\n\n**Equivalents** Magma V2.30 H153 `Dimension`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Faces",
+     "spec": "val Faces : SimplicialCpx.t * int -> SimplicialCpx.simplex list",
+     "doc": "`Faces (c, k)` returns all `k`\\-dimensional faces of `c`.\n\n**Equivalents** Magma V2.30 H153 `Faces`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-faces"
+    },
+    {
+     "kind": "val",
+     "name": "fVector",
+     "spec": "val fVector : SimplicialCpx.t -> int list",
+     "doc": "`fVector c` returns `[f_0, ..., f_d]` counting non-empty faces by dimension.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-fvector"
+    },
+    {
+     "kind": "val",
+     "name": "hVector",
+     "spec": "val hVector : SimplicialCpx.t -> int list",
+     "doc": "`hVector c` returns the combinatorial `h`\\-vector of `c`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-hvector"
+    },
+    {
+     "kind": "val",
+     "name": "EulerCharacteristic",
+     "spec": "val EulerCharacteristic : SimplicialCpx.t -> int",
+     "doc": "`EulerCharacteristic c` returns the Euler characteristic of `c`.\n\n**Equivalents** Magma V2.30 H153 `EulerCharacteristic`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-eulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "IsPure",
+     "spec": "val IsPure : SimplicialCpx.t -> bool",
+     "doc": "`IsPure c` returns `true` iff all facets of `c` have the same dimension.\n\n**Equivalents** Magma V2.30 H153 `IsPure`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-ispure"
+    },
+    {
+     "kind": "val",
+     "name": "IsFlagComplex",
+     "spec": "val IsFlagComplex : SimplicialCpx.t -> bool",
+     "doc": "`IsFlagComplex c` returns `true` iff `c` is the clique complex of its 1-skeleton.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-isflagcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "IsCohenMacaulay",
+     "spec": "val IsCohenMacaulay : SimplicialCpx.t -> bool",
+     "doc": "`IsCohenMacaulay c` tests whether `c` is Cohen-Macaulay over `Q`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-iscohenmacaulay"
+    },
+    {
+     "kind": "val",
+     "name": "Link",
+     "spec": "val Link : SimplicialCpx.t * SimplicialCpx.simplex -> SimplicialCpx.t",
+     "doc": "`Link (c, sigma)` returns the link of simplex `sigma` in `c`.\n\n**Equivalents** Magma V2.30 H153 `Link`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-link"
+    },
+    {
+     "kind": "val",
+     "name": "Star",
+     "spec": "val Star : SimplicialCpx.t * SimplicialCpx.simplex -> SimplicialCpx.t",
+     "doc": "`Star (c, sigma)` returns the closed star of simplex `sigma` in `c`.\n\n**Equivalents** Magma V2.30 H153 `Star`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-star"
+    },
+    {
+     "kind": "val",
+     "name": "Prune",
+     "spec": "val Prune : SimplicialCpx.t * SimplicialCpx.simplex -> SimplicialCpx.t",
+     "doc": "`Prune (c, sigma)` deletes simplex `sigma` and its cofaces from `c`.\n\n**Equivalents** Magma V2.30 H153 `Prune`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-prune"
+    },
+    {
+     "kind": "val",
+     "name": "Cone",
+     "spec": "val Cone : SimplicialCpx.t -> SimplicialCpx.t",
+     "doc": "`Cone c` forms the simplicial cone over `c`.\n\n**Equivalents** Magma V2.30 H153 `Cone`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-cone"
+    },
+    {
+     "kind": "val",
+     "name": "Suspension",
+     "spec": "val Suspension : SimplicialCpx.t -> SimplicialCpx.t",
+     "doc": "`Suspension c` forms the unreduced suspension of `c`.\n\n**Equivalents** Magma V2.30 H153 `Suspension`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-suspension"
+    },
+    {
+     "kind": "val",
+     "name": "Join",
+     "spec": "val Join : SimplicialCpx.t * SimplicialCpx.t -> SimplicialCpx.t",
+     "doc": "`Join (c1, c2)` forms the simplicial join `c1 * c2`.\n\n**Equivalents** Magma V2.30 H153 `Join`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-join"
+    },
+    {
+     "kind": "val",
+     "name": "Product",
+     "spec": "val Product : SimplicialCpx.t * SimplicialCpx.t -> SimplicialCpx.t",
+     "doc": "`Product (c1, c2)` forms the Cartesian simplicial product `c1 x c2`.\n\n**Equivalents** Magma V2.30 H153 `Product`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-product"
+    },
+    {
+     "kind": "val",
+     "name": "BarycentricSubdivision",
+     "spec": "val BarycentricSubdivision : SimplicialCpx.t -> SimplicialCpx.t",
+     "doc": "`BarycentricSubdivision c` returns the first barycentric subdivision of `c`.\n\n**Equivalents** Magma V2.30 H153 `BarycentricSubdivision`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-barycentricsubdivision"
+    },
+    {
+     "kind": "val",
+     "name": "AlexanderDual",
+     "spec": "val AlexanderDual : SimplicialCpx.t * int list -> SimplicialCpx.t",
+     "doc": "`AlexanderDual (c, groundSet)` returns the combinatorial Alexander dual of `c`.\n\n**Equivalents** Magma V2.30 H153 `AlexanderDual`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-alexanderdual"
+    },
+    {
+     "kind": "val",
+     "name": "Simplex",
+     "spec": "val Simplex : int -> SimplicialCpx.t",
+     "doc": "`Simplex n` returns the standard `n`\\-simplex.\n\n**Equivalents** Magma V2.30 H153 `Simplex`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-simplex"
+    },
+    {
+     "kind": "val",
+     "name": "Sphere",
+     "spec": "val Sphere : int -> SimplicialCpx.t",
+     "doc": "`Sphere n` returns the standard triangulation of `S^n`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-sphere"
+    },
+    {
+     "kind": "val",
+     "name": "Torus",
+     "spec": "val Torus : SimplicialCpx.t",
+     "doc": "Minimal 7-vertex triangulation of the 2-torus `T^2`.\n\n**Equivalents** Magma V2.30 H153 `Torus`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-torus"
+    },
+    {
+     "kind": "val",
+     "name": "RealProjectivePlane",
+     "spec": "val RealProjectivePlane : SimplicialCpx.t",
+     "doc": "Minimal 6-vertex triangulation of `RP^2`.\n\n**Equivalents** Magma V2.30 H153 `RealProjectivePlane`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-realprojectiveplane"
+    },
+    {
+     "kind": "val",
+     "name": "KleinBottle",
+     "spec": "val KleinBottle : SimplicialCpx.t",
+     "doc": "Minimal 8-vertex triangulation of the Klein bottle.\n\n**Equivalents** Magma V2.30 H153 `KleinBottle`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-kleinbottle"
+    },
+    {
+     "kind": "val",
+     "name": "LensSpace",
+     "spec": "val LensSpace : int -> SimplicialCpx.t",
+     "doc": "`LensSpace p` returns a closed orientable 3-manifold triangulation of `L(p, 1)`.\n\n**Equivalents** Magma V2.30 H153 `LensSpace`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-lensspace"
+    },
+    {
+     "kind": "val",
+     "name": "OrderComplex",
+     "spec": "val OrderComplex : {elements : int list, relations : (int * int) list} -> SimplicialCpx.t",
+     "doc": "`OrderComplex {elements, relations}` builds the order complex of a finite poset.\n\n**Equivalents** Magma V2.30 H153 `OrderComplex`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-ordercomplex"
+    },
+    {
+     "kind": "val",
+     "name": "FlagComplex",
+     "spec": "val FlagComplex : (int * int list) list -> SimplicialCpx.t",
+     "doc": "`FlagComplex adj` returns the flag (clique) complex of an undirected graph.\n\n**Equivalents** Magma V2.30 H153 `FlagComplex`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-flagcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "BoundaryMatrix",
+     "spec": "val BoundaryMatrix : SimplicialCpx.t * int -> IntMat.t",
+     "doc": "`BoundaryMatrix (c, k)` returns the dense integer `k`\\-th boundary matrix of `c`.\n\n**Equivalents** Magma V2.30 H153 `BoundaryMatrix`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-boundarymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "SparseBoundaryMatrix",
+     "spec": "val SparseBoundaryMatrix : SimplicialCpx.t * int -> IntInf.int SparseExactCore.csr",
+     "doc": "`SparseBoundaryMatrix (c, k)` returns the sparse CSR integer `k`\\-th boundary matrix of `c`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-sparseboundarymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "Homology",
+     "spec": "val Homology : SimplicialCpx.t * int -> AbelianGroup.t",
+     "doc": "`Homology (c, k)` computes integral homology `H_k(c; Z)` as an `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 H153 `Homology`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-homology"
+    },
+    {
+     "kind": "val",
+     "name": "ReducedHomology",
+     "spec": "val ReducedHomology : SimplicialCpx.t * int -> AbelianGroup.t",
+     "doc": "`ReducedHomology (c, k)` computes reduced integral homology `H~_k(c; Z)`.\n\n**Equivalents** Magma V2.30 H153 `Homology`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-reducedhomology"
+    },
+    {
+     "kind": "val",
+     "name": "Cohomology",
+     "spec": "val Cohomology : SimplicialCpx.t * int -> AbelianGroup.t",
+     "doc": "`Cohomology (c, k)` computes integral cohomology `H^k(c; Z)` as an `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 H153 `Cohomology`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-cohomology"
+    },
+    {
+     "kind": "val",
+     "name": "HomologyField",
+     "spec": "val HomologyField : 'a RingCtx.field_ctx * SimplicialCpx.t * int -> 'a VecSpace.t",
+     "doc": "`HomologyField (fctx, c, k)` computes field homology `H_k(c; K)` as a `VecSpace.t`.\n\n**Equivalents** Magma V2.30 H153 `Homology`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-homologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "BettiNumbers",
+     "spec": "val BettiNumbers : SimplicialCpx.t -> int list",
+     "doc": "`BettiNumbers c` returns integral Betti numbers `[beta_0, ..., beta_d]` of `c`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-bettinumbers"
+    },
+    {
+     "kind": "val",
+     "name": "SimplicialMap",
+     "spec": "val SimplicialMap :\n    {src : SimplicialCpx.t, dst : SimplicialCpx.t, vertexMap : (int * int) list}\n    -> SimplicialCpx.simplicial_map",
+     "doc": "`SimplicialMap {src, dst, vertexMap}` builds a validated simplicial map `src -> dst`.\n\n**Equivalents** Magma V2.30 H153 `SimplicialMap`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-simplicialmap"
+    },
+    {
+     "kind": "val",
+     "name": "InducedHomology",
+     "spec": "val InducedHomology :\n    SimplicialCpx.simplicial_map * int -> (AbelianGroup.elt, AbelianGroup.elt) MathMap.hom",
+     "doc": "`InducedHomology (f, k)` computes `H_k(f) : H_k(src; Z) -> H_k(dst; Z)`.\n\n**Equivalents** Magma V2.30 H153 `InducedHomology`.\n\n",
+     "page": "sig/MAGMA_SMP_CPX.md#val-inducedhomology"
+    }
+   ]
+  },
+  "MAGMA_TORIC": {
+   "doc": "Typed Magma V2.30 toric geometry facade (`H129`: `TorVar`), wrapping\n`TORIC_VAR` fans, Cox rings, divisors, Mori/Nef cones, and resolutions.\n\n**Equivalents** Magma V2.30 Handbook Chapter H129 (`TorVar`).\n\n",
+   "page": "sig/MAGMA_TORIC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  math : MathBudget.t,\n  maxAmbientDim : int,\n  maxDegree : int,\n  maxBasisSize : int,\n  maxBlowupSteps : int,\n  maxTwistRange : int,\n  maxPoints : int,\n  maxPrecisionBits : int,\n  maxQuadratureNodes : int,\n  maxFanCones : int\n}",
+     "doc": "Algebraic geometry resource budget matching `SCHEME_BUDGET.t`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "tor_var",
+     "spec": "type tor_var",
+     "doc": "Toric variety handle (`TORIC_VAR.toric_var`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_TORIC.md#type-tor_var"
+    },
+    {
+     "kind": "type",
+     "name": "tor_div",
+     "spec": "type tor_div",
+     "doc": "Toric divisor handle (`TORIC_VAR.toric_divisor`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_TORIC.md#type-tor_div"
+    },
+    {
+     "kind": "type",
+     "name": "tor_map",
+     "spec": "type tor_map",
+     "doc": "Toric morphism handle (`TORIC_VAR.toric_map`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_TORIC.md#type-tor_map"
+    },
+    {
+     "kind": "type",
+     "name": "cox_ring",
+     "spec": "type cox_ring = {\n  ringSpec : MPoly.ring_spec,\n  gradingMatrix : IntMat.t,\n  irrelevantIdealGens : int list list,\n  divisorClassGroup : AbelianGroup.t\n}",
+     "doc": "Cox ring presentation matching `TORIC_VAR.cox_ring_data`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#type-cox_ring"
+    },
+    {
+     "kind": "val",
+     "name": "ToricVariety",
+     "spec": "val ToricVariety : Cone.fan * string vector -> tor_var",
+     "doc": "`ToricVariety (f, vars)` constructs the toric variety of fan `f` with Cox names `vars`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-toricvariety"
+    },
+    {
+     "kind": "val",
+     "name": "ToricVarietyFromPolytope",
+     "spec": "val ToricVarietyFromPolytope : Polytope.t * string vector -> tor_var",
+     "doc": "`ToricVarietyFromPolytope (p, vars)` constructs the projective toric variety of normal fan of `p`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety(P)`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-toricvarietyfrompolytope"
+    },
+    {
+     "kind": "val",
+     "name": "ToricVarietyFromFanoPolytope",
+     "spec": "val ToricVarietyFromFanoPolytope : Polytope.t * string vector -> tor_var",
+     "doc": "`ToricVarietyFromFanoPolytope (p, vars)` constructs the Fano toric variety of spanning fan of `p`.\n\n**Equivalents** Magma V2.30 H129 `ToricVariety(Dual(P))`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-toricvarietyfromfanopolytope"
+    },
+    {
+     "kind": "val",
+     "name": "ToricVarietyFromDatabase",
+     "spec": "val ToricVarietyFromDatabase : MathData.config * int * int -> tor_var option",
+     "doc": "`ToricVarietyFromDatabase (cfg, dim, id)` loads a reflexive/Fano toric variety via `MathTables.polytopeHook`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-toricvarietyfromdatabase"
+    },
+    {
+     "kind": "val",
+     "name": "ProjectiveSpace",
+     "spec": "val ProjectiveSpace : int -> tor_var",
+     "doc": "`ProjectiveSpace n` constructs `P^n` as a toric variety.\n\n**Equivalents** Magma V2.30 H129 `ProjectiveSpace`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-projectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "WeightedProjectiveSpace",
+     "spec": "val WeightedProjectiveSpace : int vector -> tor_var",
+     "doc": "`WeightedProjectiveSpace weights` constructs `P(w_0, ..., w_n)` as a toric variety.\n\n**Equivalents** Magma V2.30 H129 `WeightedProjectiveSpace`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-weightedprojectivespace"
+    },
+    {
+     "kind": "val",
+     "name": "HirzebruchSurface",
+     "spec": "val HirzebruchSurface : int -> tor_var",
+     "doc": "`HirzebruchSurface r` constructs Hirzebruch surface `F_r`.\n\n**Equivalents** Magma V2.30 H129 `HirzebruchSurface`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-hirzebruchsurface"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : tor_var -> int",
+     "doc": "`Dimension x` returns the algebraic dimension of `x`.\n\n**Equivalents** Magma V2.30 H129 `Dimension`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "Fan",
+     "spec": "val Fan : tor_var -> Cone.fan",
+     "doc": "`Fan x` returns the defining `Cone.fan` of `x`.\n\n**Equivalents** Magma V2.30 H129 `Fan`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-fan"
+    },
+    {
+     "kind": "val",
+     "name": "Rays",
+     "spec": "val Rays : tor_var -> IntInf.int vector list",
+     "doc": "`Rays x` returns the ordered primitive ray generators of `x`.\n\n**Equivalents** Magma V2.30 H129 `Rays`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-rays"
+    },
+    {
+     "kind": "val",
+     "name": "CoxRing",
+     "spec": "val CoxRing : tor_var -> cox_ring",
+     "doc": "`CoxRing x` returns the Cox homogeneous coordinate ring presentation of `x`.\n\n**Equivalents** Magma V2.30 H129 `CoxRing`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-coxring"
+    },
+    {
+     "kind": "val",
+     "name": "IsNonsingular",
+     "spec": "val IsNonsingular : tor_var -> bool",
+     "doc": "`IsNonsingular x` tests smoothness of toric variety `x`.\n\n**Equivalents** Magma V2.30 H129 `IsNonsingular`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-isnonsingular"
+    },
+    {
+     "kind": "val",
+     "name": "IsSimplicial",
+     "spec": "val IsSimplicial : tor_var -> bool",
+     "doc": "`IsSimplicial x` tests whether `x` is simplicial (Q-factorial).\n\n**Equivalents** Magma V2.30 H129 `IsSimplicial`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-issimplicial"
+    },
+    {
+     "kind": "val",
+     "name": "IsComplete",
+     "spec": "val IsComplete : tor_var -> bool",
+     "doc": "`IsComplete x` tests completeness of toric variety `x`.\n\n**Equivalents** Magma V2.30 H129 `IsComplete`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-iscomplete"
+    },
+    {
+     "kind": "val",
+     "name": "IsProjective",
+     "spec": "val IsProjective : budget * tor_var -> bool",
+     "doc": "`IsProjective (bdg, x)` tests projectivity of toric variety `x`.\n\n**Equivalents** Magma V2.30 H129 `IsProjective`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-isprojective"
+    },
+    {
+     "kind": "val",
+     "name": "IsFano",
+     "spec": "val IsFano : budget * tor_var -> bool",
+     "doc": "`IsFano (bdg, x)` tests whether `-K_x` is ample on `x`.\n\n**Equivalents** Magma V2.30 H129 `IsFano`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-isfano"
+    },
+    {
+     "kind": "val",
+     "name": "Divisor",
+     "spec": "val Divisor : tor_var * IntInf.int vector -> tor_div",
+     "doc": "`Divisor (x, cs)` constructs torus-invariant Weil divisor `sum cs[i] * D_i`.\n\n**Equivalents** Magma V2.30 H129 `Divisor`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-divisor"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalDivisor",
+     "spec": "val CanonicalDivisor : tor_var -> tor_div",
+     "doc": "`CanonicalDivisor x` returns `K_x = -sum D_rho`.\n\n**Equivalents** Magma V2.30 H129 `CanonicalDivisor`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-canonicaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "IsCartier",
+     "spec": "val IsCartier : tor_div -> bool",
+     "doc": "`IsCartier d` tests whether divisor `d` is Cartier.\n\n**Equivalents** Magma V2.30 H129 `IsCartier`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-iscartier"
+    },
+    {
+     "kind": "val",
+     "name": "IsQCartier",
+     "spec": "val IsQCartier : tor_div -> bool",
+     "doc": "`IsQCartier d` tests whether divisor `d` is Q-Cartier.\n\n**Equivalents** Magma V2.30 H129 `IsQCartier`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-isqcartier"
+    },
+    {
+     "kind": "val",
+     "name": "IsNef",
+     "spec": "val IsNef : budget * tor_div -> bool",
+     "doc": "`IsNef (bdg, d)` tests whether Q-Cartier divisor `d` is nef.\n\n**Equivalents** Magma V2.30 H129 `IsNef`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-isnef"
+    },
+    {
+     "kind": "val",
+     "name": "IsAmple",
+     "spec": "val IsAmple : budget * tor_div -> bool",
+     "doc": "`IsAmple (bdg, d)` tests whether Q-Cartier divisor `d` is ample.\n\n**Equivalents** Magma V2.30 H129 `IsAmple`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-isample"
+    },
+    {
+     "kind": "val",
+     "name": "Polyhedron",
+     "spec": "val Polyhedron : budget * tor_div -> Polytope.t",
+     "doc": "`Polyhedron (bdg, d)` returns the section polytope `P_d` of `d`.\n\n**Equivalents** Magma V2.30 H129 `Polyhedron`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-polyhedron"
+    },
+    {
+     "kind": "val",
+     "name": "RiemannRochBasis",
+     "spec": "val RiemannRochBasis : budget * tor_div -> IntInf.int vector list",
+     "doc": "`RiemannRochBasis (bdg, d)` returns lattice points `P_d cap M` of `d`.\n\n**Equivalents** Magma V2.30 H129 `RiemannRochBasis`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-riemannrochbasis"
+    },
+    {
+     "kind": "val",
+     "name": "DivisorClassGroup",
+     "spec": "val DivisorClassGroup : tor_var -> AbelianGroup.t",
+     "doc": "`DivisorClassGroup x` computes `Cl(x)` as an `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 H129 `DivisorClassGroup`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-divisorclassgroup"
+    },
+    {
+     "kind": "val",
+     "name": "PicardGroup",
+     "spec": "val PicardGroup : tor_var -> AbelianGroup.t",
+     "doc": "`PicardGroup x` computes `Pic(x)` as an `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 H129 `PicardGroup`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-picardgroup"
+    },
+    {
+     "kind": "val",
+     "name": "NefCone",
+     "spec": "val NefCone : budget * tor_var -> Cone.t",
+     "doc": "`NefCone (bdg, x)` computes `Nef(x)`.\n\n**Equivalents** Magma V2.30 H129 `NefCone`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-nefcone"
+    },
+    {
+     "kind": "val",
+     "name": "MoriCone",
+     "spec": "val MoriCone : budget * tor_var -> Cone.t",
+     "doc": "`MoriCone (bdg, x)` computes the Mori cone `NE(x)`.\n\n**Equivalents** Magma V2.30 H129 `MoriCone`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-moricone"
+    },
+    {
+     "kind": "val",
+     "name": "Resolution",
+     "spec": "val Resolution : budget * tor_var -> tor_var * tor_map",
+     "doc": "`Resolution (bdg, x)` computes a smooth toric resolution `(x', pi)` via star subdivisions.\n\n**Equivalents** Magma V2.30 H129 `Resolution`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-resolution"
+    },
+    {
+     "kind": "val",
+     "name": "ToricMap",
+     "spec": "val ToricMap : tor_var * tor_var * IntMat.t -> tor_map",
+     "doc": "`ToricMap (src, dst, mat)` builds a validated toric morphism from lattice map `mat`.\n\n**Equivalents** Magma V2.30 H129 `ToricMap`.\n\n",
+     "page": "sig/MAGMA_TORIC.md#val-toricmap"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaAlgSrf": "MAGMA_ALG_SRF",
+  "MagmaCrv": "MAGMA_CRV",
+  "MagmaGrdRng": "MAGMA_GRD_RNG",
+  "MagmaGrphRes": "MAGMA_GRPH_RES",
+  "MagmaIncGeom": "MAGMA_INC_GEOM",
+  "MagmaPlane": "MAGMA_PLANE",
+  "MagmaPolyhedra": "MAGMA_POLYHEDRA",
+  "MagmaRieSrf": "MAGMA_RIE_SRF",
+  "MagmaScheme": "MAGMA_SCHEME",
+  "MagmaSheaf": "MAGMA_SHEAF",
+  "MagmaSmpCpx": "MAGMA_SMP_CPX",
+  "MagmaToric": "MAGMA_TORIC"
+ }
+}

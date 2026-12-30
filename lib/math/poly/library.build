@@ -8,7 +8,7 @@
    local, and matrix orders), truncated/Puiseux/lazy/algebraic series, and
    Newton polygons with plane-curve Puiseux expansions
    (docs/plans/math/pari.md, M9-M11; docs/plans/math/magma/commalg.md, P4.M1). *)
-requires collections random rational math/algebra math/nt math/realinf end
+requires collections rational math/algebra math/nt math/realinf end
 exports (signature INT_POLY, structure IntPoly,
          signature RAT_POLY, structure RatPoly,
          signature POLY_CTX, signature POLY,

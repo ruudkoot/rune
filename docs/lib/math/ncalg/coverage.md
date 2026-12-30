@@ -7,7 +7,18 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ASSOC_ALG`](sig/ASSOC_ALG.md) | 50 | 50 | 100% | 45 | 45 |
-| **all** | 50 | 50 | 100% | 45 | 45 |
+| [`ASSOC_ALG_EXT`](sig/ASSOC_ALG_EXT.md) | 70 | 70 | 100% | 62 | 62 |
+| [`BASIC_ALG`](sig/BASIC_ALG.md) | 43 | 43 | 100% | 30 | 30 |
+| [`CLIFFORD_ALG`](sig/CLIFFORD_ALG.md) | 49 | 49 | 100% | 44 | 44 |
+| [`FP_ALG`](sig/FP_ALG.md) | 65 | 65 | 100% | 52 | 52 |
+| [`GEN_ALG`](sig/GEN_ALG.md) | 63 | 63 | 100% | 56 | 56 |
+| [`GROUP_ALG`](sig/GROUP_ALG.md) | 47 | 47 | 100% | 41 | 41 |
+| [`INV_ALG`](sig/INV_ALG.md) | 43 | 43 | 100% | 35 | 35 |
+| [`MAT_ALG`](sig/MAT_ALG.md) | 44 | 44 | 100% | 40 | 40 |
+| [`NCALG_BUDGET`](sig/NCALG_BUDGET.md) | 11 | 11 | 100% | 8 | 8 |
+| [`NON_ASSOC_ALG`](sig/NON_ASSOC_ALG.md) | 55 | 55 | 100% | 46 | 46 |
+| [`STRUCT_CONST_ALG`](sig/STRUCT_CONST_ALG.md) | 47 | 47 | 100% | 40 | 40 |
+| **all** | 587 | 587 | 100% | 499 | 499 |
 
 ## Members a signature describes
 
@@ -16,7 +27,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 50 members, of which 50 (100%) are described by a signature.
+12 structures have a page, with 587 members, of which 587 (100%) are described by a signature.
 
 ---
 

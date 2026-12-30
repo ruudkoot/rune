@@ -1911,7 +1911,7 @@ struct
 
       fun initLoop ([], st, nextId, active, pairs, nextPid, skipped) =
             StepOk (st, nextId, active, pairs, nextPid, skipped, NONE)
-        | initLoop (g :: gs, st, nextId, active, pairs, nextPid, skipped) =
+        | initLoop ((g : 'a poly) :: gs, st, nextId, active, pairs, nextPid, skipped) =
             case #terms g of
               [] => initLoop (gs, st, nextId, active, pairs, nextPid, skipped)
             | ts =>

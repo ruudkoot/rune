@@ -3491,9 +3491,9 @@ struct
               val _ = rts
               val targetSig = eigenSig adH
               val orbs = nilpotentOrbits bdg l
-              fun matchOrb [] = E.raiseError (E.Domain, "LieStruct.weightedDynkinDiagram",
+              fun matchOrb ([] : 'k nilpotent_orbit list) = E.raiseError (E.Domain, "LieStruct.weightedDynkinDiagram",
                     "failed to match nilpotent element to a weighted Dynkin diagram")
-                | matchOrb (orb :: rest) =
+                | matchOrb ((orb : 'k nilpotent_orbit) :: rest) =
                     if eigenSig (LieAlg.adjointMatrix (l, #h (#triple orb))) = targetSig then
                       #weightedDynkin orb
                     else matchOrb rest

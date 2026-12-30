@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`POLY_FACTOR`](../sig/POLY_FACTOR.md) |
 | Status | required |
-| Members | 9 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/math/poly/poly\_factor.sml](../../../../../lib/math/poly/poly_factor.sml) |
 
@@ -22,7 +22,14 @@ What each means is on [`POLY_FACTOR`](../sig/POLY_FACTOR.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`prime_power_factorization`](../sig/POLY_FACTOR.md#type-prime_power_factorization) | `{factors : (IntPoly.t * int) list, pVal : int, unitPoly : IntPoly.t}` |
+| val | [`factorAlgClosure`](../sig/POLY_FACTOR.md#val-factoralgclosure) | `'a AlgClosure.closure * 'a AlgClosure.elt vector -> 'a AlgClosure.closure * ('a AlgClosure.elt * ('a AlgClosure.elt vector * int) list)` |
+| val | [`factorAlgExtQ`](../sig/POLY_FACTOR.md#val-factoralgextq) | `RatPoly.t * Rational.t vector vector -> Rational.t vector * (Rational.t vector vector * int) list` |
 | val | [`factorIntPoly`](../sig/POLY_FACTOR.md#val-factorintpoly) | `IntPoly.t -> IntInf.int * (IntPoly.t * int) list` |
+| val | [`factorModPrimePower`](../sig/POLY_FACTOR.md#val-factormodprimepower) | `{exp : int, poly : IntPoly.t, prime : IntInf.int} -> prime_power_factorization` |
+| val | [`factorRatFuncField`](../sig/POLY_FACTOR.md#val-factorratfuncfield) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> ('a vector -> 'a * ('a vector * int) list) -> 'a RatFunc.rfrac vector -> 'a RatFunc.rfrac * ('a RatFunc.rfrac vector * int) list` |
+| val | [`factorRatFuncFiniteField`](../sig/POLY_FACTOR.md#val-factorratfuncfinitefield) | `{degree : int, field : {divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}}, frobenius : 'a * int -> 'a, order : IntInf.int, primRoot : 'a, prime : IntInf.int} -> 'a RatFunc.rfrac vector -> 'a RatFunc.rfrac * ('a RatFunc.rfrac vector * int) list` |
+| val | [`factorRatFuncQ`](../sig/POLY_FACTOR.md#val-factorratfuncq) | `Rational.t RatFunc.rfrac vector -> Rational.t RatFunc.rfrac * (Rational.t RatFunc.rfrac vector * int) list` |
 | val | [`factorRatPoly`](../sig/POLY_FACTOR.md#val-factorratpoly) | `RatPoly.t -> Rational.t * (RatPoly.t * int) list` |
 | val | [`isIrreducibleInt`](../sig/POLY_FACTOR.md#val-isirreducibleint) | `IntPoly.t -> bool` |
 | val | [`isIrreducibleRat`](../sig/POLY_FACTOR.md#val-isirreduciblerat) | `RatPoly.t -> bool` |
@@ -30,6 +37,7 @@ What each means is on [`POLY_FACTOR`](../sig/POLY_FACTOR.md); the types are this
 | val | [`rootsComplex`](../sig/POLY_FACTOR.md#val-rootscomplex) | `int -> RatPoly.t -> (ComplexBall.t * int) list` |
 | val | [`rootsComplexBall`](../sig/POLY_FACTOR.md#val-rootscomplexball) | `int -> ComplexBall.t vector -> ComplexBall.t list` |
 | val | [`rootsReal`](../sig/POLY_FACTOR.md#val-rootsreal) | `int -> RatPoly.t * (Rational.t * Rational.t) option -> (RealBall.t * int) list` |
+| val | [`splitAlgClosure`](../sig/POLY_FACTOR.md#val-splitalgclosure) | `'a AlgClosure.closure * 'a vector -> 'a AlgClosure.closure * ('a AlgClosure.elt * ('a AlgClosure.elt * int) list)` |
 | val | [`sturmCount`](../sig/POLY_FACTOR.md#val-sturmcount) | `RatPoly.t * (Rational.t * Rational.t) option -> int` |
 
 ---

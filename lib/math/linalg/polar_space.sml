@@ -335,13 +335,13 @@ struct
         else buildBaby (j + 1, #mul r (cur, base), (cur, j) :: acc)
       val babyRaw = buildBaby (0, #one r, [])
       (* Merge sort by #compare *)
-      fun merge ([], ys) = ys
+      fun merge ([], ys : ('a * int) list) : ('a * int) list = ys
         | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            (case cmp (#1 x, #1 y) of
+        | merge ((x as (kx, _)) :: xs, (y as (ky, _)) :: ys) =
+            (case cmp (kx, ky) of
                GREATER => y :: merge (x :: xs, ys)
              | _ => x :: merge (xs, y :: ys))
-      fun msort [] = []
+      fun msort ([] : ('a * int) list) : ('a * int) list = []
         | msort [x] = [x]
         | msort xs =
             let

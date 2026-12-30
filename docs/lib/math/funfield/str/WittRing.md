@@ -1,0 +1,56 @@
+# structure WittRing
+
+[Function Fields](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **WittRing**
+
+|  |  |
+| --- | --- |
+| Signature | [`WITT_RING`](../sig/WITT_RING.md) |
+| Status | required |
+| Members | 28 |
+| Tests | not listed |
+| Source | [lib/math/funfield/witt\_ring.sml](../../../../../lib/math/funfield/witt_ring.sml) |
+
+## Synopsis
+
+```sml
+structure WittRing :> WITT_RING
+```
+
+## Members
+
+What each means is on [`WITT_RING`](../sig/WITT_RING.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`ring`](../sig/WITT_RING.md#type-ring) | *a type of its own* |
+| type | [`vec`](../sig/WITT_RING.md#type-vec) | *a type of its own* |
+| val | [`add`](../sig/WITT_RING.md#val-add) | `'a ring * 'a vec * 'a vec -> 'a vec` |
+| val | [`artinSchreierOp`](../sig/WITT_RING.md#val-artinschreierop) | `'a ring * 'a vec -> 'a vec` |
+| val | [`artinSchreierWittExtension`](../sig/WITT_RING.md#val-artinschreierwittextension) | `'a AlgFunField.field * 'a AlgFunField.elt vec * string -> {baseField : 'a AlgFunField.field, embed : {imageGensOpt : 'a AlgFunField.elt list option, isInjectiveOpt : bool option, isSurjectiveOpt : bool option, kernelGensOpt : 'a AlgFunField.elt list option, kind : MathMap.hom_kind, map : {applyOpt : 'a AlgFunField.elt -> 'a AlgFunField.elt option, codomainName : string, domainName : string, preimageOpt : ('a AlgFunField.elt -> 'a AlgFunField.elt option) option}}, extField : 'a AlgFunField.field, relDegree : int, relGen : 'a AlgFunField.elt}` |
+| val | [`baseCtx`](../sig/WITT_RING.md#val-basectx) | `'a ring -> {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}` |
+| val | [`compare`](../sig/WITT_RING.md#val-compare) | `'a ring * 'a vec * 'a vec -> order` |
+| val | [`create`](../sig/WITT_RING.md#val-create) | `{math : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, maxClassGroupIters : int, maxExtensionDegree : int, maxOrderIters : int, maxPlaces : int, maxPolyDegree : int, maxRiemannRochDim : int, maxSeriesPrec : int, maxWittLength : int} * {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} * IntInf.int * int -> 'a ring` |
+| val | [`equal`](../sig/WITT_RING.md#val-equal) | `'a ring * 'a vec * 'a vec -> bool` |
+| val | [`frobenius`](../sig/WITT_RING.md#val-frobenius) | `'a ring * 'a vec -> 'a vec` |
+| val | [`fromVector`](../sig/WITT_RING.md#val-fromvector) | `'a ring * 'a vector -> 'a vec` |
+| val | [`ghostComponents`](../sig/WITT_RING.md#val-ghostcomponents) | `'a ring * 'a vec -> 'a vector` |
+| val | [`invOpt`](../sig/WITT_RING.md#val-invopt) | `'a ring * 'a vec -> 'a vec option` |
+| val | [`isZero`](../sig/WITT_RING.md#val-iszero) | `'a ring * 'a vec -> bool` |
+| val | [`length`](../sig/WITT_RING.md#val-length) | `'a ring -> int` |
+| val | [`mul`](../sig/WITT_RING.md#val-mul) | `'a ring * 'a vec * 'a vec -> 'a vec` |
+| val | [`neg`](../sig/WITT_RING.md#val-neg) | `'a ring * 'a vec -> 'a vec` |
+| val | [`one`](../sig/WITT_RING.md#val-one) | `'a ring -> 'a vec` |
+| val | [`prime`](../sig/WITT_RING.md#val-prime) | `'a ring -> IntInf.int` |
+| val | [`ringCtx`](../sig/WITT_RING.md#val-ringctx) | `'a ring -> {add : 'a vec * 'a vec -> 'a vec, characteristic : IntInf.int, compare : 'a vec * 'a vec -> order, equal : 'a vec * 'a vec -> bool, fromInt : IntInf.int -> 'a vec, invOpt : 'a vec -> 'a vec option, isCommutative : bool, isZero : 'a vec -> bool, mul : 'a vec * 'a vec -> 'a vec, name : string, neg : 'a vec -> 'a vec, one : 'a vec, sub : 'a vec * 'a vec -> 'a vec, toString : 'a vec -> string, zero : 'a vec}` |
+| val | [`sub`](../sig/WITT_RING.md#val-sub) | `'a ring * 'a vec * 'a vec -> 'a vec` |
+| val | [`teichmuller`](../sig/WITT_RING.md#val-teichmuller) | `'a ring * 'a -> 'a vec` |
+| val | [`toString`](../sig/WITT_RING.md#val-tostring) | `'a ring * 'a vec -> string` |
+| val | [`toVector`](../sig/WITT_RING.md#val-tovector) | `'a vec -> 'a vector` |
+| val | [`verschiebung`](../sig/WITT_RING.md#val-verschiebung) | `'a ring * 'a vec -> 'a vec` |
+| val | [`wittProdPoly`](../sig/WITT_RING.md#val-wittprodpoly) | `IntInf.int * int -> IntInf.int MPoly.mpoly` |
+| val | [`wittSumPoly`](../sig/WITT_RING.md#val-wittsumpoly) | `IntInf.int * int -> IntInf.int MPoly.mpoly` |
+| val | [`zero`](../sig/WITT_RING.md#val-zero) | `'a ring -> 'a vec` |
+
+---
+
+<sub>Generated by runedoc from lib/math/funfield/witt\_ring.sml; do not edit.</sub>

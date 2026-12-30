@@ -1,0 +1,4570 @@
+{
+ "signatures": {
+  "MAGMA_ALG_ET_Q": {
+   "doc": "Magma V2.30 Etale Algebras over `Q` compatibility facade (`H42`, V2.29).\n\n**Equivalents** Magma V2.30 H42 `EtaleAlgebra`, `Components`,\n`OrthogonalIdempotents`, `MaximalOrder`, `EquationOrder`, `Order`,\n`Conductor`, `TraceDualIdeal`, `IsGorenstein`, `IsBass`, `OverOrders`,\n`Ideal`, `ColonIdeal`, `MultiplicatorRing`, `IsInvertible`,\n`IsWeakEquivalent`, `WKICM`, `PicardGroup`, `ICM`, `IsIsomorphic`.\n\n",
+   "page": "sig/MAGMA_ALG_ET_Q.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "alg",
+     "spec": "type alg",
+     "doc": "Etale Q-algebra handle (`EtaleAlg.t`).\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#type-alg"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Element of an etale Q-algebra (`EtaleAlg.elt`).\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "ord",
+     "spec": "type ord",
+     "doc": "Z-order in an etale Q-algebra (`EtaleAlg.order`).\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#type-ord"
+    },
+    {
+     "kind": "eqtype",
+     "name": "idl",
+     "spec": "eqtype idl",
+     "doc": "Fractional order ideal (`EtaleAlg.ideal`).\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#type-idl"
+    },
+    {
+     "kind": "type",
+     "name": "picard_data",
+     "spec": "type picard_data = EtaleAlg.picard_data",
+     "doc": "Picard group data (`EtaleAlg.picard_data`).\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#type-picard_data"
+    },
+    {
+     "kind": "type",
+     "name": "icm_data",
+     "spec": "type icm_data = EtaleAlg.icm_data",
+     "doc": "Ideal class monoid data (`EtaleAlg.icm_data`).\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#type-icm_data"
+    },
+    {
+     "kind": "val",
+     "name": "EtaleAlgebra",
+     "spec": "val EtaleAlgebra : IntPoly.t -> alg",
+     "doc": "`EtaleAlgebra poly` constructs `Q[x]/(poly)` for squarefree `poly in Z[x]`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-etalealgebra"
+    },
+    {
+     "kind": "val",
+     "name": "EtaleAlgebraRat",
+     "spec": "val EtaleAlgebraRat : RatPoly.t -> alg",
+     "doc": "`EtaleAlgebraRat poly` constructs `Q[x]/(poly)` for squarefree `poly in Q[x]`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-etalealgebrarat"
+    },
+    {
+     "kind": "val",
+     "name": "EtaleAlgebraFromFields",
+     "spec": "val EtaleAlgebraFromFields : Nf.t list -> alg",
+     "doc": "`EtaleAlgebraFromFields fields` constructs the product `prod K_i` of number fields.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-etalealgebrafromfields"
+    },
+    {
+     "kind": "val",
+     "name": "Components",
+     "spec": "val Components : alg -> Nf.t list",
+     "doc": "`Components a` returns the component number fields `[K_1, ..., K_r]`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-components"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : alg -> int",
+     "doc": "`Dimension a` returns `dim_Q(a)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "OrthogonalIdempotents",
+     "spec": "val OrthogonalIdempotents : alg -> elt list",
+     "doc": "`OrthogonalIdempotents a` returns the primitive orthogonal idempotents `[e_1, ..., e_r]`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-orthogonalidempotents"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : alg -> IntInf.int",
+     "doc": "`Discriminant a` returns `disc(O_a)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalOrder",
+     "spec": "val MaximalOrder : alg -> ord",
+     "doc": "`MaximalOrder a` returns `O_a = prod O_{K_i}`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-maximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "EquationOrder",
+     "spec": "val EquationOrder : alg -> ord",
+     "doc": "`EquationOrder a` returns `Z[x]/(f) <= O_a`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-equationorder"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : alg * elt list -> ord",
+     "doc": "`Order (a, gens)` builds the smallest Z-order containing `1_a` and `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "Basis",
+     "spec": "val Basis : ord -> elt vector",
+     "doc": "`Basis ord` returns the Z-basis of `ord`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "Index",
+     "spec": "val Index : ord -> IntInf.int",
+     "doc": "`Index ord` returns `[O_a : ord]`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : ord -> idl",
+     "doc": "`Conductor ord` returns `(ord : O_a)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "TraceDualIdeal",
+     "spec": "val TraceDualIdeal : ord -> idl",
+     "doc": "`TraceDualIdeal ord` returns `ord^vee = {x in a : Tr(x * ord) <= Z}`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-tracedualideal"
+    },
+    {
+     "kind": "val",
+     "name": "IsGorenstein",
+     "spec": "val IsGorenstein : ord -> bool",
+     "doc": "`IsGorenstein ord` tests whether `ord` is Gorenstein.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-isgorenstein"
+    },
+    {
+     "kind": "val",
+     "name": "IsBass",
+     "spec": "val IsBass : ord -> bool",
+     "doc": "`IsBass ord` tests whether every overorder of `ord` is Gorenstein.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-isbass"
+    },
+    {
+     "kind": "val",
+     "name": "OverOrders",
+     "spec": "val OverOrders : ord -> ord list",
+     "doc": "`OverOrders ord` computes all overorders `ord <= S <= O_a`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-overorders"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : ord * elt list -> idl",
+     "doc": "`Ideal (ord, gens)` builds the fractional `ord`\\-ideal generated by `gens`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "ColonIdeal",
+     "spec": "val ColonIdeal : alg * idl * idl -> idl",
+     "doc": "`ColonIdeal (a, i1, i2)` computes `(i1 : i2)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-colonideal"
+    },
+    {
+     "kind": "val",
+     "name": "MultiplicatorRing",
+     "spec": "val MultiplicatorRing : alg * idl -> ord",
+     "doc": "`MultiplicatorRing (a, i)` computes `(i : i)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-multiplicatorring"
+    },
+    {
+     "kind": "val",
+     "name": "IsInvertible",
+     "spec": "val IsInvertible : ord * idl -> bool",
+     "doc": "`IsInvertible (ord, i)` tests invertibility of `i` over `ord`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-isinvertible"
+    },
+    {
+     "kind": "val",
+     "name": "IsWeakEquivalent",
+     "spec": "val IsWeakEquivalent : alg * idl * idl -> bool",
+     "doc": "`IsWeakEquivalent (a, i1, i2)` tests whether `i1` and `i2` are weakly equivalent.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-isweakequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "WKICM",
+     "spec": "val WKICM : ord -> idl list",
+     "doc": "`WKICM ord` returns all weak equivalence classes of fractional `ord`\\-ideals.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-wkicm"
+    },
+    {
+     "kind": "val",
+     "name": "PicardGroup",
+     "spec": "val PicardGroup : ord -> picard_data",
+     "doc": "`PicardGroup ord` computes `Pic(ord)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-picardgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ICM",
+     "spec": "val ICM : ord -> icm_data",
+     "doc": "`ICM ord` computes the complete ideal class monoid `ICM(ord)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-icm"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : ord * idl * idl -> bool * elt option",
+     "doc": "`IsIsomorphic (ord, i1, i2)` returns `(true, SOME alpha)` with `alpha * i1 = i2`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : alg * elt -> Rational.t",
+     "doc": "`Norm (a, x)` returns `N_{a/Q}(x)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : alg * elt -> Rational.t",
+     "doc": "`Trace (a, x)` returns `Tr_{a/Q}(x)`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : alg * elt -> RatPoly.t",
+     "doc": "`MinimalPolynomial (a, x)` returns the minimal polynomial of `x` over `Q`.\n\n",
+     "page": "sig/MAGMA_ALG_ET_Q.md#val-minimalpolynomial"
+    }
+   ]
+  },
+  "MAGMA_ART_REP": {
+   "doc": "Magma V2.30 Artin Representations compatibility facade (`H48`).\n\n**Equivalents** Magma V2.30 H48 `ArtinRepresentations`, `ArtinRepresentation`,\n`Degree`, `Character`, `Conductor`, `EulerFactor`, `FrobeniusElement`,\n`DirectSum`, `TensorProduct`, `Dual`, `Determinant`, `Induction`,\n`Restriction`, `Decompose`, `GammaFactors`, `RootNumber`, `Indicator`,\n`LSeries`.\n\n",
+   "page": "sig/MAGMA_ART_REP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = ArtinRep.budget",
+     "doc": "Resource budget matching `ArtinRep.budget`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "field_ctx",
+     "spec": "type field_ctx",
+     "doc": "Galois field context (`ArtinRep.field_ctx`).\n\n",
+     "page": "sig/MAGMA_ART_REP.md#type-field_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "rep",
+     "spec": "type rep",
+     "doc": "Artin representation handle (`ArtinRep.t`).\n\n",
+     "page": "sig/MAGMA_ART_REP.md#type-rep"
+    },
+    {
+     "kind": "type",
+     "name": "ram_data",
+     "spec": "type ram_data = ArtinRep.ram_data",
+     "doc": "Local ramification record (`ArtinRep.ram_data`).\n\n",
+     "page": "sig/MAGMA_ART_REP.md#type-ram_data"
+    },
+    {
+     "kind": "type",
+     "name": "lseries_data",
+     "spec": "type lseries_data = ArtinRep.lseries_data",
+     "doc": "L-series bridge record (`ArtinRep.lseries_data`).\n\n",
+     "page": "sig/MAGMA_ART_REP.md#type-lseries_data"
+    },
+    {
+     "kind": "val",
+     "name": "ArtinRepresentations",
+     "spec": "val ArtinRepresentations : budget -> int -> IntPoly.t -> field_ctx * rep list",
+     "doc": "`ArtinRepresentations bdg prec poly` initializes `ctx` and returns `(ctx, irredReps)` for `Q[x]/(poly)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-artinrepresentations"
+    },
+    {
+     "kind": "val",
+     "name": "FromGaloisChar",
+     "spec": "val FromGaloisChar : field_ctx * ComplexBall.t vector -> rep",
+     "doc": "`FromGaloisChar (ctx, vals)` constructs a representation from class-function values on `ctx`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-fromgaloischar"
+    },
+    {
+     "kind": "val",
+     "name": "TrivialRepresentation",
+     "spec": "val TrivialRepresentation : field_ctx -> rep",
+     "doc": "`TrivialRepresentation ctx` returns the 1-dimensional trivial representation on `ctx`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-trivialrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "QuadraticRepresentation",
+     "spec": "val QuadraticRepresentation : budget -> int -> IntInf.int -> rep",
+     "doc": "`QuadraticRepresentation bdg prec disc` builds the quadratic Artin representation of fundamental discriminant `disc`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-quadraticrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "DirichletRepresentation",
+     "spec": "val DirichletRepresentation : budget -> int -> ZnStar.group * ZnStar.dchar -> rep",
+     "doc": "`DirichletRepresentation bdg prec (g, chi)` builds the 1-dimensional Artin representation of Dirichlet character `chi`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-dirichletrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "RegularRepresentation",
+     "spec": "val RegularRepresentation : field_ctx -> rep",
+     "doc": "`RegularRepresentation ctx` returns the regular representation `C[G]`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-regularrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "PermutationRepresentation",
+     "spec": "val PermutationRepresentation : field_ctx -> rep",
+     "doc": "`PermutationRepresentation ctx` returns the degree-`n` permutation representation of `ctx`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-permutationrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : rep -> int",
+     "doc": "`Degree r` returns `dim(r)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Character",
+     "spec": "val Character : rep -> ComplexBall.t vector",
+     "doc": "`Character r` returns the character vector of `r` on conjugacy classes.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-character"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : rep -> IntInf.int",
+     "doc": "`Conductor r` returns the exact global Artin conductor `N(r)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "ConductorExponent",
+     "spec": "val ConductorExponent : rep * IntInf.int -> int",
+     "doc": "`ConductorExponent (r, p)` returns the local Artin conductor exponent `f_p(r)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-conductorexponent"
+    },
+    {
+     "kind": "val",
+     "name": "SwanConductor",
+     "spec": "val SwanConductor : rep * IntInf.int -> int",
+     "doc": "`SwanConductor (r, p)` returns the local Swan conductor exponent `sw_p(r)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-swanconductor"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : rep * rep -> rep",
+     "doc": "`DirectSum (r1, r2)` returns `r1 (+) r2`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : rep * rep -> rep",
+     "doc": "`TensorProduct (r1, r2)` returns `r1 (x) r2`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : rep -> rep",
+     "doc": "`Dual r` returns `r^*`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "Twist",
+     "spec": "val Twist : rep * rep -> rep",
+     "doc": "`Twist (r, chi1d)` returns `r (x) chi1d`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "Determinant",
+     "spec": "val Determinant : int -> rep -> rep",
+     "doc": "`Determinant prec r` returns `det(r)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-determinant"
+    },
+    {
+     "kind": "val",
+     "name": "Induction",
+     "spec": "val Induction : budget -> field_ctx * PermGroup.t * (Perm.t -> ComplexBall.t) -> rep",
+     "doc": "`Induction bdg (ctx, sub, subChar)` induces class function `subChar` on `sub <= G` to `G`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-induction"
+    },
+    {
+     "kind": "val",
+     "name": "Restriction",
+     "spec": "val Restriction : budget -> rep * PermGroup.t -> {subgroup : PermGroup.t, classes : PermSubgroups.conj_class list, values : ComplexBall.t vector}",
+     "doc": "`Restriction bdg (r, sub)` restricts `r` to subgroup `sub <= G`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-restriction"
+    },
+    {
+     "kind": "val",
+     "name": "Decompose",
+     "spec": "val Decompose : rep -> (rep * int) list",
+     "doc": "`Decompose r` decomposes `r` into irreducible constituents with multiplicities.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-decompose"
+    },
+    {
+     "kind": "val",
+     "name": "FrobeniusElement",
+     "spec": "val FrobeniusElement : field_ctx * IntInf.int -> int",
+     "doc": "`FrobeniusElement (ctx, p)` returns the conjugacy class index of `Frob_p` for unramified `p`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-frobeniuselement"
+    },
+    {
+     "kind": "val",
+     "name": "RamificationData",
+     "spec": "val RamificationData : field_ctx * IntInf.int -> ram_data",
+     "doc": "`RamificationData (ctx, p)` returns the local ramification filtration and Frobenius lift at `p`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-ramificationdata"
+    },
+    {
+     "kind": "val",
+     "name": "EulerFactor",
+     "spec": "val EulerFactor : int -> rep * IntInf.int -> ComplexBall.t PolyCtx.poly",
+     "doc": "`EulerFactor prec (r, p)` computes `P_p(T)` at any prime `p` (unramified or ramified).\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-eulerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "EulerFactorRational",
+     "spec": "val EulerFactorRational : rep * IntInf.int -> RatPoly.t option",
+     "doc": "`EulerFactorRational (r, p)` returns `SOME P_p(T)` when rational, else `NONE`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-eulerfactorrational"
+    },
+    {
+     "kind": "val",
+     "name": "GammaFactors",
+     "spec": "val GammaFactors : rep -> {dimPlus : int, dimMinus : int}",
+     "doc": "`GammaFactors r` returns `{dimPlus, dimMinus}` for complex conjugation.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-gammafactors"
+    },
+    {
+     "kind": "val",
+     "name": "RootNumber",
+     "spec": "val RootNumber : int -> rep -> ComplexBall.t",
+     "doc": "`RootNumber prec r` returns the global Artin root number `W(r)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-rootnumber"
+    },
+    {
+     "kind": "val",
+     "name": "Indicator",
+     "spec": "val Indicator : rep -> int",
+     "doc": "`Indicator r` returns the Frobenius-Schur indicator of `r`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-indicator"
+    },
+    {
+     "kind": "val",
+     "name": "IsSelfDual",
+     "spec": "val IsSelfDual : rep -> bool",
+     "doc": "`IsSelfDual r` tests whether `r` has real character values.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-isselfdual"
+    },
+    {
+     "kind": "val",
+     "name": "LSeriesData",
+     "spec": "val LSeriesData : rep -> lseries_data",
+     "doc": "`LSeriesData r` exports the `ArtinRep.lseries_data` bridge record.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-lseriesdata"
+    },
+    {
+     "kind": "val",
+     "name": "LSeries",
+     "spec": "val LSeries : int -> rep -> LSeries.spec",
+     "doc": "`LSeries prec r` builds a ready-to-evaluate `LSeries.spec` for `L(r, s)`.\n\n",
+     "page": "sig/MAGMA_ART_REP.md#val-lseries"
+    }
+   ]
+  },
+  "MAGMA_FLD_AB": {
+   "doc": "Magma V2.30 Class Field Theory compatibility facade (`H41`).\n\n**Equivalents** Magma V2.30 H41 `RayClassGroup`, `AbelianExtension`,\n`Conductor`, `Discriminant`, `Degree`, `GaloisGroup`, `ArtinMap`,\n`NormGroup`, `DefiningEquations`, `IsAbelian`, `IsGalois`, `KummerExtension`,\n`StarkUnits`, `Compositum`, `RayClassNumber`.\n\n",
+   "page": "sig/MAGMA_FLD_AB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rcg",
+     "spec": "type rcg",
+     "doc": "Ray class group handle (`Bnr.t`).\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#type-rcg"
+    },
+    {
+     "kind": "type",
+     "name": "fld_ab",
+     "spec": "type fld_ab = NfExt.abelian_ext",
+     "doc": "Abelian class-field extension descriptor (`NfExt.abelian_ext`).\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#type-fld_ab"
+    },
+    {
+     "kind": "val",
+     "name": "RayClassGroup",
+     "spec": "val RayClassGroup : Bnf.t * Ideal.modulus -> rcg",
+     "doc": "`RayClassGroup (bnf, modl)` computes the ray class group `Cl_modl(K)`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-rayclassgroup"
+    },
+    {
+     "kind": "val",
+     "name": "RayClassGroupAbelian",
+     "spec": "val RayClassGroupAbelian : rcg -> AbelianGroup.t",
+     "doc": "`RayClassGroupAbelian r` returns the abstract finite abelian group of `r`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-rayclassgroupabelian"
+    },
+    {
+     "kind": "val",
+     "name": "RayClassNumber",
+     "spec": "val RayClassNumber : Bnf.t * Ideal.modulus * AbelianGroup.subgroup option -> IntInf.int",
+     "doc": "`RayClassNumber (bnf, modl, subOpt)` returns `|Cl_modl(K) / sub|`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-rayclassnumber"
+    },
+    {
+     "kind": "val",
+     "name": "AbelianExtension",
+     "spec": "val AbelianExtension : rcg * AbelianGroup.subgroup option -> fld_ab",
+     "doc": "`AbelianExtension (r, subOpt)` builds the abelian class field corresponding to subgroup `subOpt`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-abelianextension"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : fld_ab -> Ideal.modulus",
+     "doc": "`Conductor ext` returns the exact Artin conductor modulus of `ext`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : fld_ab -> {degree : IntInf.int, r1 : int, absDisc : IntInf.int}",
+     "doc": "`Discriminant ext` returns `{degree, r1, absDisc}` of `ext`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : fld_ab -> IntInf.int",
+     "doc": "`Degree ext` returns `[L : K]`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisGroup",
+     "spec": "val GaloisGroup : fld_ab -> AbelianGroup.t",
+     "doc": "`GaloisGroup ext` returns `Gal(L / K)` as an `AbelianGroup.t`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-galoisgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ArtinMap",
+     "spec": "val ArtinMap : fld_ab * Ideal.t -> AbelianGroup.elt",
+     "doc": "`ArtinMap (ext, idl)` evaluates the Artin reciprocity symbol `(idl, L / K)`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-artinmap"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningEquations",
+     "spec": "val DefiningEquations : fld_ab -> Nf.elt PolyCtx.poly list",
+     "doc": "`DefiningEquations ext` computes explicit defining polynomials for `ext`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-definingequations"
+    },
+    {
+     "kind": "val",
+     "name": "NormGroup",
+     "spec": "val NormGroup : Bnf.t * Ideal.modulus * Nf.elt PolyCtx.poly -> AbelianGroup.subgroup",
+     "doc": "`NormGroup (bnf, modl, relPoly)` computes the norm subgroup of `L / K` inside `Cl_modl(K)`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-normgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsAbelian",
+     "spec": "val IsAbelian : Nf.t * Nf.elt PolyCtx.poly -> bool",
+     "doc": "`IsAbelian (k, relPoly)` tests whether `K[y]/(relPoly)` is abelian over `K`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-isabelian"
+    },
+    {
+     "kind": "val",
+     "name": "IsGalois",
+     "spec": "val IsGalois : rcg * AbelianGroup.subgroup -> bool",
+     "doc": "`IsGalois (r, sub)` tests whether the class field for `sub` is Galois over `Q`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-isgalois"
+    },
+    {
+     "kind": "val",
+     "name": "KummerExtension",
+     "spec": "val KummerExtension : Bnf.t * Ideal.modulus * AbelianGroup.subgroup -> Nf.elt PolyCtx.poly",
+     "doc": "`KummerExtension (bnf, modl, sub)` builds a prime-degree cyclic Kummer defining polynomial.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-kummerextension"
+    },
+    {
+     "kind": "val",
+     "name": "StarkUnits",
+     "spec": "val StarkUnits : int -> rcg * AbelianGroup.subgroup option -> RealBall.t list",
+     "doc": "`StarkUnits prec (r, subOpt)` computes numerical Rank-1 Stark units over totally real `K`.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-starkunits"
+    },
+    {
+     "kind": "val",
+     "name": "Compositum",
+     "spec": "val Compositum : rcg * AbelianGroup.subgroup * rcg * AbelianGroup.subgroup -> rcg * AbelianGroup.subgroup",
+     "doc": "`Compositum (r1, s1, r2, s2)` computes the ray class group and norm subgroup of the compositum.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-compositum"
+    },
+    {
+     "kind": "val",
+     "name": "GrunwaldWang",
+     "spec": "val GrunwaldWang : {baseNf : Nf.t, localExps : (Nf.prime_ideal * int) list, degree : int} -> Nf.elt PolyCtx.poly",
+     "doc": "`GrunwaldWang spec` builds a cyclic extension matching prescribed local degrees.\n\n",
+     "page": "sig/MAGMA_FLD_AB.md#val-grunwaldwang"
+    }
+   ]
+  },
+  "MAGMA_FLD_AC": {
+   "doc": "Magma V2.30 Algebraically Closed Fields compatibility facade (`H44`).\n\n**Equivalents** Magma V2.30 H44 `AlgebraicClosure`, `Roots`, `Factorization`,\n`Simplify`, `Prune`, `MinimalPolynomial`, `AbsoluteDegree`, `Conjugates`.\n\n",
+   "page": "sig/MAGMA_FLD_AC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "closure",
+     "spec": "type 'k closure",
+     "doc": "Immutable algebraic closure state (`AlgClosure.closure`).\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#type-closure"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'k elt",
+     "doc": "Algebraic closure element (`AlgClosure.elt`).\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "split_result",
+     "spec": "type ('k, 'a) split_result = ('k, 'a) AlgClosure.split_result",
+     "doc": "Split result for inversion (`AlgClosure.split_result`).\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#type-split_result"
+    },
+    {
+     "kind": "val",
+     "name": "AlgebraicClosure",
+     "spec": "val AlgebraicClosure : MathBudget.t * 'k RingCtx.field_ctx -> 'k closure",
+     "doc": "`AlgebraicClosure (bdg, baseCtx)` constructs `Kbar` over `baseCtx`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-algebraicclosure"
+    },
+    {
+     "kind": "val",
+     "name": "BaseField",
+     "spec": "val BaseField : 'k closure -> 'k RingCtx.field_ctx",
+     "doc": "`BaseField ac` returns the underlying base `RingCtx.field_ctx`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-basefield"
+    },
+    {
+     "kind": "val",
+     "name": "Zero",
+     "spec": "val Zero : 'k closure -> 'k elt",
+     "doc": "`Zero ac` returns `0` in `ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "One",
+     "spec": "val One : 'k closure -> 'k elt",
+     "doc": "`One ac` returns `1` in `ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "FromBase",
+     "spec": "val FromBase : 'k closure * 'k -> 'k elt",
+     "doc": "`FromBase (ac, c)` embeds base element `c` into `ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-frombase"
+    },
+    {
+     "kind": "val",
+     "name": "AdjoinRoot",
+     "spec": "val AdjoinRoot : 'k closure * 'k elt vector -> 'k closure * 'k elt",
+     "doc": "`AdjoinRoot (ac, poly)` adjoins a formal root of monic `poly`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-adjoinroot"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : 'k closure * 'k elt vector -> 'k closure * ('k elt * int) list",
+     "doc": "`Roots (ac, poly)` splits `poly` over `ac` into `(ac', [(root, mult)])`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization :\n    'k closure * 'k elt PolyCtx.poly\n    -> 'k closure * ('k elt * ('k elt PolyCtx.poly * int) list)",
+     "doc": "`Factorization (ac, poly)` splits `poly` into linear factors over `ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-factorization"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : 'k closure * 'k elt * 'k elt -> 'k elt",
+     "doc": "`Add (ac, a, b)` returns `a + b`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Sub",
+     "spec": "val Sub : 'k closure * 'k elt * 'k elt -> 'k elt",
+     "doc": "`Sub (ac, a, b)` returns `a - b`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "Neg",
+     "spec": "val Neg : 'k closure * 'k elt -> 'k elt",
+     "doc": "`Neg (ac, a)` returns `-a`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : 'k closure * 'k elt * 'k elt -> 'k elt",
+     "doc": "`Mul (ac, a, b)` returns `a * b`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Inv",
+     "spec": "val Inv : 'k closure * 'k elt -> ('k, 'k elt) split_result",
+     "doc": "`Inv (ac, a)` computes `a^-1`, splitting if `a` shares a factor with a modulus.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "IsZero",
+     "spec": "val IsZero : 'k closure * 'k elt -> 'k closure * bool",
+     "doc": "`IsZero (ac, a)` tests exact zero-equivalence of `a`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "Equal",
+     "spec": "val Equal : 'k closure * 'k elt * 'k elt -> 'k closure * bool",
+     "doc": "`Equal (ac, a, b)` tests exact equality `a = b`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "Simplify",
+     "spec": "val Simplify : 'k closure -> 'k closure",
+     "doc": "`Simplify ac` simplifies the triangular ideal of `ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-simplify"
+    },
+    {
+     "kind": "val",
+     "name": "Prune",
+     "spec": "val Prune : 'k closure -> 'k closure",
+     "doc": "`Prune ac` removes unused algebraic generators from `ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-prune"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : 'k closure * 'k elt -> 'k closure * 'k vector",
+     "doc": "`MinimalPolynomial (ac, a)` computes the monic minimal polynomial of `a` over `BaseField ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "AbsoluteDegree",
+     "spec": "val AbsoluteDegree : 'k closure * 'k elt -> 'k closure * int",
+     "doc": "`AbsoluteDegree (ac, a)` returns `[K(a) : K]`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-absolutedegree"
+    },
+    {
+     "kind": "val",
+     "name": "Conjugates",
+     "spec": "val Conjugates : 'k closure * 'k elt -> 'k closure * 'k elt list",
+     "doc": "`Conjugates (ac, a)` returns all Galois conjugates of `a` over `BaseField ac`.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-conjugates"
+    },
+    {
+     "kind": "val",
+     "name": "ToString",
+     "spec": "val ToString : 'k closure * 'k elt -> string",
+     "doc": "`ToString (ac, a)` formats `a` in ASCII notation.\n\n",
+     "page": "sig/MAGMA_FLD_AC.md#val-tostring"
+    }
+   ]
+  },
+  "MAGMA_FLD_CYC": {
+   "doc": "Magma V2.30 Cyclotomic Fields compatibility facade (`H38`).\n\n**Equivalents** Magma V2.30 H38 `CyclotomicField`, `CyclotomicOrder`,\n`Conductor`, `Degree`, `CyclotomicPolynomial`, `RootOfUnity`,\n`ComplexConjugate`, `Automorphisms`, `IsReal`, `RealSubfield`, `Norm`,\n`Trace`, `MinimalPolynomial`, `CharacteristicPolynomial`, `Embed`.\n\n",
+   "page": "sig/MAGMA_FLD_CYC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "fld",
+     "spec": "type fld",
+     "doc": "Cyclotomic field handle (`CycField.field`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#type-fld"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Cyclotomic field element (`CycField.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "real_subfield",
+     "spec": "type real_subfield = CycField.real_subfield",
+     "doc": "Maximal totally real subfield descriptor (`CycField.real_subfield`).\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#type-real_subfield"
+    },
+    {
+     "kind": "val",
+     "name": "CyclotomicField",
+     "spec": "val CyclotomicField : int -> fld",
+     "doc": "`CyclotomicField m` constructs `Q(zeta_m)` for `m >= 1`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-cyclotomicfield"
+    },
+    {
+     "kind": "val",
+     "name": "CyclotomicOrder",
+     "spec": "val CyclotomicOrder : fld -> int",
+     "doc": "`CyclotomicOrder cf` returns `m`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-cyclotomicorder"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : fld -> int",
+     "doc": "`Conductor cf` returns the canonical conductor of `cf`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : fld -> int",
+     "doc": "`Degree cf` returns `phi(m)`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "CyclotomicPolynomial",
+     "spec": "val CyclotomicPolynomial : fld -> IntPoly.t",
+     "doc": "`CyclotomicPolynomial cf` returns `Phi_m(x)`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-cyclotomicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "RootOfUnity",
+     "spec": "val RootOfUnity : fld -> elt",
+     "doc": "`RootOfUnity cf` returns `zeta_m`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-rootofunity"
+    },
+    {
+     "kind": "val",
+     "name": "RootOfUnityPower",
+     "spec": "val RootOfUnityPower : fld * int -> elt",
+     "doc": "`RootOfUnityPower (cf, k)` returns `zeta_m^k`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-rootofunitypower"
+    },
+    {
+     "kind": "val",
+     "name": "FromRat",
+     "spec": "val FromRat : fld * Rational.t -> elt",
+     "doc": "`FromRat (cf, q)` embeds rational `q` into `cf`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-fromrat"
+    },
+    {
+     "kind": "val",
+     "name": "FromPoly",
+     "spec": "val FromPoly : fld * RatPoly.t -> elt",
+     "doc": "`FromPoly (cf, p)` constructs `p(zeta_m)` in `cf`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "FromSparse",
+     "spec": "val FromSparse : fld * (int * Rational.t) list -> elt",
+     "doc": "`FromSparse (cf, terms)` constructs `sum c_k * zeta_m^k`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-fromsparse"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : fld * elt * elt -> elt",
+     "doc": "`Add (cf, a, b)` returns `a + b`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Sub",
+     "spec": "val Sub : fld * elt * elt -> elt",
+     "doc": "`Sub (cf, a, b)` returns `a - b`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : fld * elt * elt -> elt",
+     "doc": "`Mul (cf, a, b)` returns `a * b`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "ExactQuotient",
+     "spec": "val ExactQuotient : fld * elt * elt -> elt",
+     "doc": "`ExactQuotient (cf, a, b)` returns `a / b`.\n\n**Equivalents** Magma V2.30 `ExactQuotient`, `/` (`FldCyc`).\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-exactquotient"
+    },
+    {
+     "kind": "val",
+     "name": "Pow",
+     "spec": "val Pow : fld * elt * IntInf.int -> elt",
+     "doc": "`Pow (cf, a, e)` returns `a^e`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "ComplexConjugate",
+     "spec": "val ComplexConjugate : fld * elt -> elt",
+     "doc": "`ComplexConjugate (cf, a)` applies `zeta_m |-> zeta_m^-1`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-complexconjugate"
+    },
+    {
+     "kind": "val",
+     "name": "Automorphism",
+     "spec": "val Automorphism : fld * int -> (elt, elt) MathMap.hom",
+     "doc": "`Automorphism (cf, k)` returns `sigma_k : zeta_m |-> zeta_m^k` as a `MathMap.hom`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-automorphism"
+    },
+    {
+     "kind": "val",
+     "name": "Automorphisms",
+     "spec": "val Automorphisms : fld -> (elt, elt) MathMap.hom list",
+     "doc": "`Automorphisms cf` returns all Galois automorphisms of `cf`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-automorphisms"
+    },
+    {
+     "kind": "val",
+     "name": "IsReal",
+     "spec": "val IsReal : fld * elt -> bool",
+     "doc": "`IsReal (cf, a)` tests whether `a` equals its complex conjugate.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-isreal"
+    },
+    {
+     "kind": "val",
+     "name": "IsRational",
+     "spec": "val IsRational : fld * elt -> bool",
+     "doc": "`IsRational (cf, a)` tests whether `a` lies in `Q`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-isrational"
+    },
+    {
+     "kind": "val",
+     "name": "ElementConductor",
+     "spec": "val ElementConductor : fld * elt -> int",
+     "doc": "`ElementConductor (cf, a)` returns the minimal conductor `m'` with `a in Q(zeta_{m'})`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-elementconductor"
+    },
+    {
+     "kind": "val",
+     "name": "MinimizeConductor",
+     "spec": "val MinimizeConductor : fld * elt -> fld * elt",
+     "doc": "`MinimizeConductor (cf, a)` lowers `a` into its minimal cyclotomic field.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-minimizeconductor"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : fld * elt -> Rational.t",
+     "doc": "`Norm (cf, a)` returns `N_{Q(zeta_m)/Q}(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : fld * elt -> Rational.t",
+     "doc": "`Trace (cf, a)` returns `Tr_{Q(zeta_m)/Q}(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : fld * elt -> RatPoly.t",
+     "doc": "`MinimalPolynomial (cf, a)` returns the monic minimal polynomial of `a` over `Q`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CharacteristicPolynomial",
+     "spec": "val CharacteristicPolynomial : fld * elt -> RatPoly.t",
+     "doc": "`CharacteristicPolynomial (cf, a)` returns the characteristic polynomial of `a` over `Q`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-characteristicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "RealSubfield",
+     "spec": "val RealSubfield : fld -> real_subfield",
+     "doc": "`RealSubfield cf` returns the maximal totally real subfield `Q(zeta_m + zeta_m^-1)`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-realsubfield"
+    },
+    {
+     "kind": "val",
+     "name": "Embed",
+     "spec": "val Embed : fld * fld -> (elt, elt) MathMap.hom",
+     "doc": "`Embed (src, dst)` builds the canonical field embedding `src -> dst`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-embed"
+    },
+    {
+     "kind": "val",
+     "name": "Conjugates",
+     "spec": "val Conjugates : int -> fld * elt -> (int * ComplexBall.t) list",
+     "doc": "`Conjugates prec (cf, a)` returns all complex embeddings `(k, sigma_k(a))` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-conjugates"
+    },
+    {
+     "kind": "val",
+     "name": "NumberField",
+     "spec": "val NumberField : fld -> {nf : Nf.t, iso : (elt, Nf.elt) MathMap.iso}",
+     "doc": "`NumberField cf` converts `cf` to an `Nf.t` with explicit isomorphism.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-numberfield"
+    },
+    {
+     "kind": "val",
+     "name": "FieldContext",
+     "spec": "val FieldContext : fld -> elt RingCtx.field_ctx",
+     "doc": "`FieldContext cf` exposes `cf` as a `RingCtx.field_ctx`.\n\n",
+     "page": "sig/MAGMA_FLD_CYC.md#val-fieldcontext"
+    }
+   ]
+  },
+  "MAGMA_FLD_FUN_AB": {
+   "doc": "Magma V2.30 Global Function Field Class Field Theory, Witt Vectors, and\nDrinfeld Modules compatibility facade (`H47`).\n\n**Equivalents** Magma V2.30 H47 `RayResidueRing`, `RayClassGroup`,\n`AbelianExtension`, `Conductor`, `ArtinMap`, `NormGroup`, `KummerExtension`,\n`ArtinSchreierExtension`, `WittRing`, `WittVector`, `Frobenius`,\n`Verschiebung`, `TeichmullerLift`, `OrePolynomialRing`, `CarlitzModule`,\n`HayesModule`, `DrinfeldModule`, `TorsionPolynomial`, `jInvariant`.\n\n",
+   "page": "sig/MAGMA_FLD_FUN_AB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ray_class_group",
+     "spec": "type 'a ray_class_group = 'a FunCft.ray_class_group",
+     "doc": "Ray divisor class group (`FunCft.ray_class_group`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-ray_class_group"
+    },
+    {
+     "kind": "type",
+     "name": "abelian_ext",
+     "spec": "type 'a abelian_ext = 'a FunCft.abelian_ext",
+     "doc": "Abelian function field extension (`FunCft.abelian_ext`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-abelian_ext"
+    },
+    {
+     "kind": "type",
+     "name": "witt_ring",
+     "spec": "type 'a witt_ring",
+     "doc": "Length-`n` `p`\\-typical Witt ring (`WittRing.ring`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-witt_ring"
+    },
+    {
+     "kind": "type",
+     "name": "witt_vec",
+     "spec": "type 'a witt_vec",
+     "doc": "Witt vector (`WittRing.vec`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-witt_vec"
+    },
+    {
+     "kind": "type",
+     "name": "ore_ring",
+     "spec": "type 'a ore_ring",
+     "doc": "Twisted Ore polynomial ring (`DrinfeldMod.ore_ring`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-ore_ring"
+    },
+    {
+     "kind": "type",
+     "name": "ore_poly",
+     "spec": "type 'a ore_poly",
+     "doc": "Twisted Ore polynomial (`DrinfeldMod.ore_poly`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-ore_poly"
+    },
+    {
+     "kind": "type",
+     "name": "drinfeld_mod",
+     "spec": "type ('k, 'a) drinfeld_mod",
+     "doc": "Drinfeld module (`DrinfeldMod.module`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#type-drinfeld_mod"
+    },
+    {
+     "kind": "val",
+     "name": "RayResidueRing",
+     "spec": "val RayResidueRing : 'a AlgFunField.field * 'a Divisor.divisor -> AbelianGroup.t",
+     "doc": "`RayResidueRing (f, m)` computes `(O_m / m)^*`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-rayresiduering"
+    },
+    {
+     "kind": "val",
+     "name": "RayClassGroup",
+     "spec": "val RayClassGroup : 'a AlgFunField.field * 'a Divisor.divisor -> 'a ray_class_group",
+     "doc": "`RayClassGroup (f, m)` computes `Cl_m(F)` modulo effective divisor `m`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-rayclassgroup"
+    },
+    {
+     "kind": "val",
+     "name": "AbelianExtension",
+     "spec": "val AbelianExtension : 'a ray_class_group * AbelianGroup.elt list -> 'a abelian_ext",
+     "doc": "`AbelianExtension (rcg, subGens)` constructs class field `E / F` for `rcg / <subGens>`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-abelianextension"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : 'a abelian_ext -> 'a Divisor.divisor",
+     "doc": "`Conductor ext` returns the minimal conductor divisor `f(E / F)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "ArtinMap",
+     "spec": "val ArtinMap : 'a abelian_ext * 'a Divisor.divisor -> AbelianGroup.elt",
+     "doc": "`ArtinMap (ext, d)` evaluates `(d, E / F)` in `Gal(E / F)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-artinmap"
+    },
+    {
+     "kind": "val",
+     "name": "NormGroup",
+     "spec": "val NormGroup : 'a AlgFunField.tower_ext * 'a Divisor.divisor -> {rcg : 'a ray_class_group, normSubgroup : AbelianGroup.subgroup}",
+     "doc": "`NormGroup (tower, m)` computes the norm subgroup of finite abelian tower `E / F`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-normgroup"
+    },
+    {
+     "kind": "val",
+     "name": "KummerExtension",
+     "spec": "val KummerExtension : 'a AlgFunField.field * int * 'a AlgFunField.elt * string -> 'a AlgFunField.tower_ext",
+     "doc": "`KummerExtension (f, n, a, genName)` constructs cyclic Kummer extension `F(a^(1/n))`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-kummerextension"
+    },
+    {
+     "kind": "val",
+     "name": "ArtinSchreierExtension",
+     "spec": "val ArtinSchreierExtension : 'a AlgFunField.field * 'a AlgFunField.elt * string -> 'a AlgFunField.tower_ext",
+     "doc": "`ArtinSchreierExtension (f, a, genName)` constructs cyclic degree-`p` Artin-Schreier extension.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-artinschreierextension"
+    },
+    {
+     "kind": "val",
+     "name": "ExplicitFunctionField",
+     "spec": "val ExplicitFunctionField : 'a abelian_ext * string -> 'a AlgFunField.tower_ext",
+     "doc": "`ExplicitFunctionField (ext, genName)` realizes abelian class field `ext` explicitly.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-explicitfunctionfield"
+    },
+    {
+     "kind": "val",
+     "name": "WittRing",
+     "spec": "val WittRing : FunFieldBudget.t * 'a RingCtx.ring_ctx * IntInf.int * int -> 'a witt_ring",
+     "doc": "`WittRing (bdg, baseCtx, p, len)` constructs `W_len(R)` at prime `p`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittring"
+    },
+    {
+     "kind": "val",
+     "name": "WittVector",
+     "spec": "val WittVector : 'a witt_ring * 'a vector -> 'a witt_vec",
+     "doc": "`WittVector (w, cs)` constructs a Witt vector from length-`len` component vector `cs`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittvector"
+    },
+    {
+     "kind": "val",
+     "name": "WittAdd",
+     "spec": "val WittAdd : 'a witt_ring * 'a witt_vec * 'a witt_vec -> 'a witt_vec",
+     "doc": "`WittAdd (w, a, b)` computes Witt vector sum `a + b`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittadd"
+    },
+    {
+     "kind": "val",
+     "name": "WittMul",
+     "spec": "val WittMul : 'a witt_ring * 'a witt_vec * 'a witt_vec -> 'a witt_vec",
+     "doc": "`WittMul (w, a, b)` computes Witt vector product `a * b`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittmul"
+    },
+    {
+     "kind": "val",
+     "name": "WittFrobenius",
+     "spec": "val WittFrobenius : 'a witt_ring * 'a witt_vec -> 'a witt_vec",
+     "doc": "`WittFrobenius (w, a)` applies the Witt Frobenius `F`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittfrobenius"
+    },
+    {
+     "kind": "val",
+     "name": "WittVerschiebung",
+     "spec": "val WittVerschiebung : 'a witt_ring * 'a witt_vec -> 'a witt_vec",
+     "doc": "`WittVerschiebung (w, a)` applies the Verschiebung shift `V`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittverschiebung"
+    },
+    {
+     "kind": "val",
+     "name": "WittTeichmullerLift",
+     "spec": "val WittTeichmullerLift : 'a witt_ring * 'a -> 'a witt_vec",
+     "doc": "`WittTeichmullerLift (w, a)` returns `[a] = (a, 0, ..., 0)` in `W_n(R)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittteichmullerlift"
+    },
+    {
+     "kind": "val",
+     "name": "WittGhostComponents",
+     "spec": "val WittGhostComponents : 'a witt_ring * 'a witt_vec -> 'a vector",
+     "doc": "`WittGhostComponents (w, v)` computes the ghost vector of `v`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-wittghostcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "ArtinSchreierWittExtension",
+     "spec": "val ArtinSchreierWittExtension : 'a AlgFunField.field * 'a AlgFunField.elt witt_vec * string -> 'a AlgFunField.tower_ext",
+     "doc": "`ArtinSchreierWittExtension (f, a, genName)` builds the cyclic `p^n`\\-extension defined by `F(y) - y = a`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-artinschreierwittextension"
+    },
+    {
+     "kind": "val",
+     "name": "OrePolynomialRing",
+     "spec": "val OrePolynomialRing : 'a RingCtx.field_ctx * IntInf.int * string -> 'a ore_ring",
+     "doc": "`OrePolynomialRing (fctx, qPower, tauName)` constructs twisted ring `K{tau}`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-orepolynomialring"
+    },
+    {
+     "kind": "val",
+     "name": "CarlitzModule",
+     "spec": "val CarlitzModule : 'k RingCtx.finite_field_ctx * string -> ('k, 'k RatFunc.rfrac) drinfeld_mod",
+     "doc": "`CarlitzModule (ffCtx, varName)` constructs the rank-1 Carlitz module over `F_q(T)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-carlitzmodule"
+    },
+    {
+     "kind": "val",
+     "name": "HayesModule",
+     "spec": "val HayesModule : 'k AlgFunField.field * 'k -> ('k, 'k AlgFunField.elt) drinfeld_mod",
+     "doc": "`HayesModule (f, signNorm)` constructs a sign-normalized rank-1 Hayes-Drinfeld module.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-hayesmodule"
+    },
+    {
+     "kind": "val",
+     "name": "DrinfeldRank",
+     "spec": "val DrinfeldRank : ('k, 'a) drinfeld_mod -> int",
+     "doc": "`DrinfeldRank m` returns the rank `r >= 1` of Drinfeld module `m`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-drinfeldrank"
+    },
+    {
+     "kind": "val",
+     "name": "TorsionPolynomial",
+     "spec": "val TorsionPolynomial : FunFieldBudget.t * ('k, 'a) drinfeld_mod * 'k PolyCtx.poly -> 'a PolyCtx.poly",
+     "doc": "`TorsionPolynomial (bdg, m, a)` computes the additive `a`\\-torsion polynomial `Phi_a(X)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-torsionpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "PrimitiveTorsionPolynomial",
+     "spec": "val PrimitiveTorsionPolynomial : FunFieldBudget.t * ('k, 'a) drinfeld_mod * 'k PolyCtx.poly -> 'a PolyCtx.poly",
+     "doc": "`PrimitiveTorsionPolynomial (bdg, m, a)` computes the primitive `a`\\-torsion polynomial.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-primitivetorsionpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CarlitzRayClassField",
+     "spec": "val CarlitzRayClassField :\n    FunFieldBudget.t * 'a RingCtx.finite_field_ctx * 'a PolyCtx.poly * {xName : string, yName : string}\n    -> 'a AlgFunField.field",
+     "doc": "`CarlitzRayClassField (bdg, ffCtx, modPoly, names)` constructs `F_q(T)(Lambda[modPoly])`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-carlitzrayclassfield"
+    },
+    {
+     "kind": "val",
+     "name": "jInvariant",
+     "spec": "val jInvariant : 'a RingCtx.field_ctx * ('k, 'a) drinfeld_mod -> 'a",
+     "doc": "`jInvariant (fctx, m)` returns the `j`\\-invariant of rank-2 Drinfeld module `m`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_AB.md#val-jinvariant"
+    }
+   ]
+  },
+  "MAGMA_FLD_FUN_G": {
+   "doc": "Magma V2.30 Algebraic Function Fields compatibility facade (`H46`).\n\n**Equivalents** Magma V2.30 H46 `FunctionField`, `ext`, `Degree`, `Genus`,\n`ExactConstantField`, `Discriminant`, `EquationOrderFinite`,\n`MaximalOrderFinite`, `MaximalOrderInfinite`, `Different`, `Places`,\n`InfinitePlaces`, `Valuation`, `UniformizingElement`, `ResidueClassField`,\n`Expand`, `Divisor`, `CanonicalDivisor`, `Differential`, `Residue`,\n`Cartier`, `RiemannRochSpace`, `Dimension`, `GapNumbers`,\n`WeierstrassPlaces`, `Automorphisms`, `ClassGroup`, `ClassNumber`,\n`LPolynomial`, `ZetaFunction`, `SUnitGroup`, `Regulator`.\n\n",
+   "page": "sig/MAGMA_FLD_FUN_G.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = FunFieldBudget.t",
+     "doc": "Resource budget matching `FunFieldBudget.t`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "fld",
+     "spec": "type 'a fld",
+     "doc": "Algebraic function field handle (`AlgFunField.field`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-fld"
+    },
+    {
+     "kind": "type",
+     "name": "elt",
+     "spec": "type 'a elt",
+     "doc": "Element of an algebraic function field (`AlgFunField.elt`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "ord",
+     "spec": "type 'a ord",
+     "doc": "Finite or infinite order (`FunOrder.order`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-ord"
+    },
+    {
+     "kind": "type",
+     "name": "idl",
+     "spec": "type 'a idl",
+     "doc": "Fractional order ideal (`FunOrder.ideal`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-idl"
+    },
+    {
+     "kind": "type",
+     "name": "place",
+     "spec": "type 'a place",
+     "doc": "Finite or infinite place (`Places.place`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-place"
+    },
+    {
+     "kind": "type",
+     "name": "res_elt",
+     "spec": "type 'a res_elt",
+     "doc": "Residue field element (`Places.res_elt`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-res_elt"
+    },
+    {
+     "kind": "type",
+     "name": "div_elt",
+     "spec": "type 'a div_elt",
+     "doc": "Divisor (`Divisor.divisor`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-div_elt"
+    },
+    {
+     "kind": "type",
+     "name": "diff_elt",
+     "spec": "type 'a diff_elt",
+     "doc": "Algebraic differential (`Divisor.differential`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#type-diff_elt"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default resource budget for algebraic function fields.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionFieldFiniteField",
+     "spec": "val FunctionFieldFiniteField :\n    budget * 'a RingCtx.finite_field_ctx * 'a RatFunc.rfrac PolyCtx.poly * {xName : string, yName : string}\n    -> 'a fld",
+     "doc": "`FunctionFieldFiniteField (bdg, ffCtx, defPoly, names)` constructs `F_q(x)[y]/(defPoly)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-functionfieldfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionFieldRat",
+     "spec": "val FunctionFieldRat :\n    budget * Rational.t RatFunc.rfrac PolyCtx.poly * {xName : string, yName : string}\n    -> Rational.t fld",
+     "doc": "`FunctionFieldRat (bdg, defPoly, names)` constructs `Q(x)[y]/(defPoly)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-functionfieldrat"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionField",
+     "spec": "val FunctionField :\n    budget * 'a RingCtx.field_ctx * 'a RatFunc.rfrac PolyCtx.poly * {xName : string, yName : string}\n    -> 'a fld",
+     "doc": "`FunctionField (bdg, baseCtx, defPoly, names)` constructs `K(x)[y]/(defPoly)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-functionfield"
+    },
+    {
+     "kind": "val",
+     "name": "Extend",
+     "spec": "val Extend : 'a fld * 'a elt PolyCtx.poly * string -> 'a AlgFunField.tower_ext",
+     "doc": "`Extend (base, relPoly, genName)` builds tower `base[z]/(relPoly)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-extend"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : 'a fld -> int",
+     "doc": "`Degree f` returns `[F : K(x)]`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Genus",
+     "spec": "val Genus : 'a fld -> int",
+     "doc": "`Genus f` returns the geometric genus `g(F)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "ExactConstantField",
+     "spec": "val ExactConstantField : 'a fld -> 'a AlgFunField.constant_field_info",
+     "doc": "`ExactConstantField f` returns exact constant field information for `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-exactconstantfield"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : 'a fld -> 'a RatFunc.rfrac",
+     "doc": "`Discriminant f` returns the defining polynomial discriminant in `K(x)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "IsSeparable",
+     "spec": "val IsSeparable : 'a fld -> bool",
+     "doc": "`IsSeparable f` tests whether `f / K(x)` is separable.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-isseparable"
+    },
+    {
+     "kind": "val",
+     "name": "IsGlobal",
+     "spec": "val IsGlobal : 'a fld -> bool",
+     "doc": "`IsGlobal f` tests whether `f` is defined over a finite constant field.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-isglobal"
+    },
+    {
+     "kind": "val",
+     "name": "Generator",
+     "spec": "val Generator : 'a fld -> 'a elt",
+     "doc": "`Generator f` returns `y` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-generator"
+    },
+    {
+     "kind": "val",
+     "name": "BaseGenerator",
+     "spec": "val BaseGenerator : 'a fld -> 'a elt",
+     "doc": "`BaseGenerator f` returns `x` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-basegenerator"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : 'a fld * 'a elt -> 'a RatFunc.rfrac",
+     "doc": "`Norm (f, a)` computes `N_{F/K(x)}(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : 'a fld * 'a elt -> 'a RatFunc.rfrac",
+     "doc": "`Trace (f, a)` computes `Tr_{F/K(x)}(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : 'a fld * 'a elt -> 'a RatFunc.rfrac PolyCtx.poly",
+     "doc": "`MinimalPolynomial (f, a)` computes the minimal polynomial of `a` over `K(x)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "RepresentationMatrix",
+     "spec": "val RepresentationMatrix : 'a fld * 'a elt -> 'a RatFunc.rfrac MatCtx.mat",
+     "doc": "`RepresentationMatrix (f, a)` returns the row-convention multiplication matrix of `a` over `K(x)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-representationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "EquationOrderFinite",
+     "spec": "val EquationOrderFinite : 'a fld -> 'a ord",
+     "doc": "`EquationOrderFinite f` returns `K[x][y_int]`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-equationorderfinite"
+    },
+    {
+     "kind": "val",
+     "name": "EquationOrderInfinite",
+     "spec": "val EquationOrderInfinite : 'a fld -> 'a ord",
+     "doc": "`EquationOrderInfinite f` returns `K[1/x][y_oo]`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-equationorderinfinite"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalOrderFinite",
+     "spec": "val MaximalOrderFinite : 'a fld -> 'a ord",
+     "doc": "`MaximalOrderFinite f` computes `O_{F,fin}` over `K[x]`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-maximalorderfinite"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalOrderInfinite",
+     "spec": "val MaximalOrderInfinite : 'a fld -> 'a ord",
+     "doc": "`MaximalOrderInfinite f` computes `O_{F,oo}` over `K[1/x]`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-maximalorderinfinite"
+    },
+    {
+     "kind": "val",
+     "name": "Different",
+     "spec": "val Different : 'a ord -> 'a idl",
+     "doc": "`Different ord` returns the different ideal of maximal order `ord`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-different"
+    },
+    {
+     "kind": "val",
+     "name": "InfinitePlaces",
+     "spec": "val InfinitePlaces : 'a fld -> 'a place list",
+     "doc": "`InfinitePlaces f` returns all infinite places of `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-infiniteplaces"
+    },
+    {
+     "kind": "val",
+     "name": "Decomposition",
+     "spec": "val Decomposition : 'a fld * 'a PolyCtx.poly option -> ('a place * int) list",
+     "doc": "`Decomposition (f, polyOpt)` decomposes `polyOpt` (`NONE` for infinity) into `[(P, e_P)]`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-decomposition"
+    },
+    {
+     "kind": "val",
+     "name": "Places",
+     "spec": "val Places : 'a fld * int -> 'a place list",
+     "doc": "`Places (f, d)` returns all places of degree `d` of global `f / F_q`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-places"
+    },
+    {
+     "kind": "val",
+     "name": "RationalPlaces",
+     "spec": "val RationalPlaces : 'a fld -> 'a place list",
+     "doc": "`RationalPlaces f` returns all degree-1 places of global `f / F_q`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-rationalplaces"
+    },
+    {
+     "kind": "val",
+     "name": "Zeros",
+     "spec": "val Zeros : 'a fld * 'a elt -> ('a place * int) list",
+     "doc": "`Zeros (f, a)` returns all zero places and orders of `a`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-zeros"
+    },
+    {
+     "kind": "val",
+     "name": "Poles",
+     "spec": "val Poles : 'a fld * 'a elt -> ('a place * int) list",
+     "doc": "`Poles (f, a)` returns all pole places and orders of `a`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-poles"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : 'a place * 'a elt -> int",
+     "doc": "`Valuation (p, a)` returns `v_p(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "UniformizingElement",
+     "spec": "val UniformizingElement : 'a place -> 'a elt",
+     "doc": "`UniformizingElement p` returns a local uniformizer at `p`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-uniformizingelement"
+    },
+    {
+     "kind": "val",
+     "name": "ResidueClassField",
+     "spec": "val ResidueClassField : 'a place -> 'a res_elt RingCtx.field_ctx",
+     "doc": "`ResidueClassField p` exposes `kappa(p)` as a `RingCtx.field_ctx`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-residueclassfield"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'a place * 'a elt -> 'a res_elt",
+     "doc": "`Evaluate (p, a)` evaluates `a mod p` in `kappa(p)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "Expand",
+     "spec": "val Expand : 'a place * 'a elt * int -> 'a res_elt PowerSeries.ser",
+     "doc": "`Expand (p, a, prec)` computes the local Laurent series expansion of `a` at `p`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-expand"
+    },
+    {
+     "kind": "val",
+     "name": "DivisorFromList",
+     "spec": "val DivisorFromList : 'a fld * ('a place * int) list -> 'a div_elt",
+     "doc": "`DivisorFromList (f, terms)` constructs divisor `sum n_P * P`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-divisorfromlist"
+    },
+    {
+     "kind": "val",
+     "name": "PrincipalDivisor",
+     "spec": "val PrincipalDivisor : 'a fld * 'a elt -> 'a div_elt",
+     "doc": "`PrincipalDivisor (f, a)` computes `div(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-principaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "CanonicalDivisor",
+     "spec": "val CanonicalDivisor : 'a fld -> 'a div_elt",
+     "doc": "`CanonicalDivisor f` computes `K_F = div(dx)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-canonicaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "DifferentDivisor",
+     "spec": "val DifferentDivisor : 'a fld -> 'a div_elt",
+     "doc": "`DifferentDivisor f` computes `Diff(F / K(x))`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-differentdivisor"
+    },
+    {
+     "kind": "val",
+     "name": "Differential",
+     "spec": "val Differential : 'a fld * 'a elt -> 'a diff_elt",
+     "doc": "`Differential (f, a)` constructs `a * dx`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-differential"
+    },
+    {
+     "kind": "val",
+     "name": "Residue",
+     "spec": "val Residue : 'a diff_elt * 'a place -> 'a res_elt",
+     "doc": "`Residue (w, p)` computes the exact local residue `res_p(w)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-residue"
+    },
+    {
+     "kind": "val",
+     "name": "Cartier",
+     "spec": "val Cartier : 'a diff_elt -> 'a diff_elt",
+     "doc": "`Cartier w` applies the Cartier operator in char `p > 0`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-cartier"
+    },
+    {
+     "kind": "val",
+     "name": "RiemannRochSpace",
+     "spec": "val RiemannRochSpace : 'a div_elt -> 'a RiemannRoch.rr_space",
+     "doc": "`RiemannRochSpace d` computes `L(d)` via Hess's algorithm.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-riemannrochspace"
+    },
+    {
+     "kind": "val",
+     "name": "Dimension",
+     "spec": "val Dimension : 'a div_elt -> int",
+     "doc": "`Dimension d` returns `l(d) = dim L(d)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "IndexOfSpeciality",
+     "spec": "val IndexOfSpeciality : 'a div_elt -> int",
+     "doc": "`IndexOfSpeciality d` returns `i(d) = l(K_F - d)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-indexofspeciality"
+    },
+    {
+     "kind": "val",
+     "name": "GapNumbers",
+     "spec": "val GapNumbers : 'a place -> int list",
+     "doc": "`GapNumbers p` returns the Weierstrass gap sequence at `p`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-gapnumbers"
+    },
+    {
+     "kind": "val",
+     "name": "WeierstrassPlaces",
+     "spec": "val WeierstrassPlaces : 'a fld -> ('a place * int) list",
+     "doc": "`WeierstrassPlaces f` computes all Weierstrass places of `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-weierstrassplaces"
+    },
+    {
+     "kind": "val",
+     "name": "IsPrincipalDivisor",
+     "spec": "val IsPrincipalDivisor : 'a div_elt -> bool * 'a elt option",
+     "doc": "`IsPrincipalDivisor d` returns `(true, SOME alpha)` if `d = div(alpha)`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-isprincipaldivisor"
+    },
+    {
+     "kind": "val",
+     "name": "Automorphisms",
+     "spec": "val Automorphisms : 'a fld -> 'a RiemannRoch.field_auto list",
+     "doc": "`Automorphisms f` enumerates `K`\\-automorphisms of `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-automorphisms"
+    },
+    {
+     "kind": "val",
+     "name": "ClassGroup",
+     "spec": "val ClassGroup : 'a fld -> 'a FunClassGroup.class_group",
+     "doc": "`ClassGroup f` computes `Pic^0(F / F_q)` for global function field `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-classgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ClassNumber",
+     "spec": "val ClassNumber : 'a fld -> IntInf.int",
+     "doc": "`ClassNumber f` returns `h_F = |Pic^0(F)|`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-classnumber"
+    },
+    {
+     "kind": "val",
+     "name": "LPolynomial",
+     "spec": "val LPolynomial : 'a fld -> IntPoly.t",
+     "doc": "`LPolynomial f` computes the numerator `L`\\-polynomial `L_F(T)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-lpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "ZetaFunction",
+     "spec": "val ZetaFunction : 'a fld -> FunClassGroup.zeta_data",
+     "doc": "`ZetaFunction f` returns the zeta function data of global `f / F_q`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-zetafunction"
+    },
+    {
+     "kind": "val",
+     "name": "SUnitGroup",
+     "spec": "val SUnitGroup : 'a fld * 'a place list -> 'a FunClassGroup.s_unit_group",
+     "doc": "`SUnitGroup (f, places)` computes the `S`\\-unit group `O_{F,S}^*`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-sunitgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Regulator",
+     "spec": "val Regulator : 'a fld * 'a place list -> IntInf.int",
+     "doc": "`Regulator (f, places)` computes the exact `S`\\-regulator of `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_G.md#val-regulator"
+    }
+   ]
+  },
+  "MAGMA_FLD_FUN_RAT": {
+   "doc": "Magma V2.30 Rational Function Fields compatibility facade (`H45`).\n\n**Equivalents** Magma V2.30 H45 `FunctionField`, `RationalFunctionField`,\n`Numerator`, `Denominator`, `Derivative`, `Evaluate`,\n`PartialFractionDecomposition`, `AutomorphismGroup`.\n\n",
+   "page": "sig/MAGMA_FLD_FUN_RAT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "uni_field",
+     "spec": "type 'a uni_field",
+     "doc": "Univariate rational function field `K(t)` (`RatFunField.uni_field`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#type-uni_field"
+    },
+    {
+     "kind": "type",
+     "name": "uni_elt",
+     "spec": "type 'a uni_elt",
+     "doc": "Univariate rational function (`RatFunField.uni_elt`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#type-uni_elt"
+    },
+    {
+     "kind": "type",
+     "name": "partial_fraction",
+     "spec": "type 'a partial_fraction = 'a RatFunField.partial_fraction",
+     "doc": "Partial fraction decomposition (`RatFunField.partial_fraction`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#type-partial_fraction"
+    },
+    {
+     "kind": "type",
+     "name": "pgl2_auto",
+     "spec": "type 'a pgl2_auto",
+     "doc": "`PGL_2(K)` Mobius automorphism (`RatFunField.pgl2_auto`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#type-pgl2_auto"
+    },
+    {
+     "kind": "type",
+     "name": "multi_field",
+     "spec": "type 'a multi_field",
+     "doc": "Multivariate rational function field `K(t_1, ..., t_n)` (`RatFunField.multi_field`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#type-multi_field"
+    },
+    {
+     "kind": "type",
+     "name": "multi_elt",
+     "spec": "type 'a multi_elt",
+     "doc": "Multivariate rational function (`RatFunField.multi_elt`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#type-multi_elt"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionField",
+     "spec": "val FunctionField : 'a RingCtx.field_ctx * string -> 'a uni_field",
+     "doc": "`FunctionField (baseCtx, varName)` constructs univariate `K(t)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-functionfield"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionFieldFiniteField",
+     "spec": "val FunctionFieldFiniteField : 'a RingCtx.finite_field_ctx * string -> 'a uni_field",
+     "doc": "`FunctionFieldFiniteField (ffCtx, varName)` constructs `F_q(t)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-functionfieldfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "FunctionFieldRat",
+     "spec": "val FunctionFieldRat : string -> Rational.t uni_field",
+     "doc": "`FunctionFieldRat varName` constructs `Q(t)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-functionfieldrat"
+    },
+    {
+     "kind": "val",
+     "name": "MultivariateFunctionField",
+     "spec": "val MultivariateFunctionField : 'a RingCtx.field_ctx * string vector -> 'a multi_field",
+     "doc": "`MultivariateFunctionField (baseCtx, vars)` constructs `K(t_1, ..., t_n)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multivariatefunctionfield"
+    },
+    {
+     "kind": "val",
+     "name": "MultivariateFunctionFieldFiniteField",
+     "spec": "val MultivariateFunctionFieldFiniteField : 'a RingCtx.finite_field_ctx * string vector -> 'a multi_field",
+     "doc": "`MultivariateFunctionFieldFiniteField (ffCtx, vars)` constructs `F_q(t_1, ..., t_n)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multivariatefunctionfieldfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "MultivariateFunctionFieldRat",
+     "spec": "val MultivariateFunctionFieldRat : string vector -> Rational.t multi_field",
+     "doc": "`MultivariateFunctionFieldRat vars` constructs `Q(t_1, ..., t_n)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multivariatefunctionfieldrat"
+    },
+    {
+     "kind": "val",
+     "name": "Generator",
+     "spec": "val Generator : 'a uni_field -> 'a uni_elt",
+     "doc": "`Generator f` returns `t` in univariate `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-generator"
+    },
+    {
+     "kind": "val",
+     "name": "FromPoly",
+     "spec": "val FromPoly : 'a uni_field * 'a PolyCtx.poly -> 'a uni_elt",
+     "doc": "`FromPoly (f, p)` embeds `p(t) in K[t]` into `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "Make",
+     "spec": "val Make : 'a uni_field * 'a PolyCtx.poly * 'a PolyCtx.poly -> 'a uni_elt",
+     "doc": "`Make (f, num, den)` constructs canonical coprime `num / den` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "Numerator",
+     "spec": "val Numerator : 'a uni_elt -> 'a PolyCtx.poly",
+     "doc": "`Numerator x` returns the reduced numerator polynomial of `x`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-numerator"
+    },
+    {
+     "kind": "val",
+     "name": "Denominator",
+     "spec": "val Denominator : 'a uni_elt -> 'a PolyCtx.poly",
+     "doc": "`Denominator x` returns the canonical monic denominator polynomial of `x`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-denominator"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : 'a uni_field * 'a uni_elt * 'a uni_elt -> 'a uni_elt",
+     "doc": "`Add (f, a, b)` returns `a + b` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Sub",
+     "spec": "val Sub : 'a uni_field * 'a uni_elt * 'a uni_elt -> 'a uni_elt",
+     "doc": "`Sub (f, a, b)` returns `a - b` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : 'a uni_field * 'a uni_elt * 'a uni_elt -> 'a uni_elt",
+     "doc": "`Mul (f, a, b)` returns `a * b` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "ExactQuotient",
+     "spec": "val ExactQuotient : 'a uni_field * 'a uni_elt * 'a uni_elt -> 'a uni_elt",
+     "doc": "`ExactQuotient (f, a, b)` returns `a / b` in `f`.\n\n**Equivalents** Magma V2.30 `ExactQuotient`, `/` (`FldFunRat`).\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-exactquotient"
+    },
+    {
+     "kind": "val",
+     "name": "Derivative",
+     "spec": "val Derivative : 'a uni_field * 'a uni_elt -> 'a uni_elt",
+     "doc": "`Derivative (f, a)` computes `da / dt` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-derivative"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : 'a uni_field * 'a uni_elt * 'a -> 'a",
+     "doc": "`Evaluate (f, a, pt)` evaluates `a(pt)` in the base field.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "Substitute",
+     "spec": "val Substitute : 'a uni_field * 'a uni_elt * 'a uni_elt -> 'a uni_elt",
+     "doc": "`Substitute (f, a, g)` evaluates `a(g(t))` in `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-substitute"
+    },
+    {
+     "kind": "val",
+     "name": "ValuationAtPoly",
+     "spec": "val ValuationAtPoly : 'a uni_field * 'a uni_elt * 'a PolyCtx.poly -> int",
+     "doc": "`ValuationAtPoly (f, a, p)` computes `v_p(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-valuationatpoly"
+    },
+    {
+     "kind": "val",
+     "name": "ValuationAtInfinity",
+     "spec": "val ValuationAtInfinity : 'a uni_field * 'a uni_elt -> int",
+     "doc": "`ValuationAtInfinity (f, a)` computes `deg(den a) - deg(num a)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-valuationatinfinity"
+    },
+    {
+     "kind": "val",
+     "name": "PartialFractionDecomposition",
+     "spec": "val PartialFractionDecomposition : 'a uni_field * 'a uni_elt -> 'a partial_fraction",
+     "doc": "`PartialFractionDecomposition (f, a)` decomposes `a` into irreducible partial fractions.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-partialfractiondecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "PartialFractionDecompositionSqf",
+     "spec": "val PartialFractionDecompositionSqf : 'a uni_field * 'a uni_elt -> 'a partial_fraction",
+     "doc": "`PartialFractionDecompositionSqf (f, a)` decomposes `a` into square-free partial fractions.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-partialfractiondecompositionsqf"
+    },
+    {
+     "kind": "val",
+     "name": "Automorphism",
+     "spec": "val Automorphism : 'a uni_field * {a : 'a, b : 'a, c : 'a, d : 'a} -> 'a pgl2_auto",
+     "doc": "`Automorphism (f, coeffs)` constructs a Mobius automorphism `t |-> (a*t + b)/(c*t + d)` in `PGL_2(K)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-automorphism"
+    },
+    {
+     "kind": "val",
+     "name": "ApplyAutomorphism",
+     "spec": "val ApplyAutomorphism : 'a uni_field * 'a pgl2_auto * 'a uni_elt -> 'a uni_elt",
+     "doc": "`ApplyAutomorphism (f, s, x)` applies Mobius automorphism `s` to `x`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-applyautomorphism"
+    },
+    {
+     "kind": "val",
+     "name": "ComposeAutomorphism",
+     "spec": "val ComposeAutomorphism : 'a uni_field * 'a pgl2_auto * 'a pgl2_auto -> 'a pgl2_auto",
+     "doc": "`ComposeAutomorphism (f, s1, s2)` composes `s1` and `s2` in `PGL_2(K)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-composeautomorphism"
+    },
+    {
+     "kind": "val",
+     "name": "InvertAutomorphism",
+     "spec": "val InvertAutomorphism : 'a uni_field * 'a pgl2_auto -> 'a pgl2_auto",
+     "doc": "`InvertAutomorphism (f, s)` returns `s^-1` in `PGL_2(K)`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-invertautomorphism"
+    },
+    {
+     "kind": "val",
+     "name": "MultiGenerator",
+     "spec": "val MultiGenerator : 'a multi_field * int -> 'a multi_elt",
+     "doc": "`MultiGenerator (f, idx)` returns the `idx`\\-th indeterminate of multivariate `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multigenerator"
+    },
+    {
+     "kind": "val",
+     "name": "MultiAdd",
+     "spec": "val MultiAdd : 'a multi_field * 'a multi_elt * 'a multi_elt -> 'a multi_elt",
+     "doc": "`MultiAdd (f, a, b)` returns `a + b` in multivariate `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multiadd"
+    },
+    {
+     "kind": "val",
+     "name": "MultiMul",
+     "spec": "val MultiMul : 'a multi_field * 'a multi_elt * 'a multi_elt -> 'a multi_elt",
+     "doc": "`MultiMul (f, a, b)` returns `a * b` in multivariate `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multimul"
+    },
+    {
+     "kind": "val",
+     "name": "MultiDiv",
+     "spec": "val MultiDiv : 'a multi_field * 'a multi_elt * 'a multi_elt -> 'a multi_elt",
+     "doc": "`MultiDiv (f, a, b)` returns `a / b` in multivariate `f`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-multidiv"
+    },
+    {
+     "kind": "val",
+     "name": "FieldContext",
+     "spec": "val FieldContext : 'a uni_field -> 'a uni_elt RingCtx.field_ctx",
+     "doc": "`FieldContext f` exposes univariate `f` as a `RingCtx.field_ctx`.\n\n",
+     "page": "sig/MAGMA_FLD_FUN_RAT.md#val-fieldcontext"
+    }
+   ]
+  },
+  "MAGMA_FLD_NUM": {
+   "doc": "Magma V2.30 Number Fields compatibility facade (`H36`).\n\n**Equivalents** Magma V2.30 H36 `NumberField`, `Degree`, `Signature`,\n`Discriminant`, `DefiningPolynomial`, `IntegralBasis`, `Embeddings`,\n`Automorphisms`, `IsSubfield`, `IsIsomorphic`, `Compositum`,\n`SplittingField`, `Subfields`, `RelativeField`, `Norm`, `Trace`,\n`MinimalPolynomial`, `Roots`, `Factorization`, `RootsOfUnity`,\n`OptimizedRepresentation`.\n\n",
+   "page": "sig/MAGMA_FLD_NUM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "fld",
+     "spec": "type fld",
+     "doc": "Number field handle (`Nf.t`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#type-fld"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Number field element (`Nf.elt`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "compositum_entry",
+     "spec": "type compositum_entry = NfExt.compositum_entry",
+     "doc": "Compositum descriptor matching `NfExt.compositum_entry`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#type-compositum_entry"
+    },
+    {
+     "kind": "type",
+     "name": "relative_tower",
+     "spec": "type relative_tower = NfExt.relative_tower",
+     "doc": "Relative number field tower matching `NfExt.relative_tower`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#type-relative_tower"
+    },
+    {
+     "kind": "val",
+     "name": "NumberField",
+     "spec": "val NumberField : IntPoly.t -> fld",
+     "doc": "`NumberField poly` constructs the number field `Q[x]/(poly)` at default precision `128`.\n\n**Raises** `MathError.Error` with `NotIrreducible` if `poly` is reducible over `Q`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-numberfield"
+    },
+    {
+     "kind": "val",
+     "name": "NumberFieldWithPrec",
+     "spec": "val NumberFieldWithPrec : IntPoly.t * int -> fld",
+     "doc": "`NumberFieldWithPrec (poly, prec)` constructs `Q[x]/(poly)` at `prec` bits of complex precision.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-numberfieldwithprec"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : fld -> int",
+     "doc": "`Degree k` returns `[k : Q]`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Signature",
+     "spec": "val Signature : fld -> int * int",
+     "doc": "`Signature k` returns `(r1, r2)` counting real and complex conjugate pairs of embeddings.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-signature"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : fld -> IntInf.int",
+     "doc": "`Discriminant k` returns the field discriminant `disc(O_k)`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningPolynomial",
+     "spec": "val DefiningPolynomial : fld -> IntPoly.t",
+     "doc": "`DefiningPolynomial k` returns the defining polynomial `T(x) in Z[x]` of `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-definingpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "IntegralBasis",
+     "spec": "val IntegralBasis : fld -> RatPoly.t vector",
+     "doc": "`IntegralBasis k` returns the integral basis of `O_k` as polynomials in `Q[x]`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-integralbasis"
+    },
+    {
+     "kind": "val",
+     "name": "Generator",
+     "spec": "val Generator : fld -> elt",
+     "doc": "`Generator k` returns the primitive element `theta = x mod T(x)` in `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-generator"
+    },
+    {
+     "kind": "val",
+     "name": "FromPoly",
+     "spec": "val FromPoly : fld * RatPoly.t -> elt",
+     "doc": "`FromPoly (k, p)` converts rational polynomial `p(theta)` into an element of `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "ToPoly",
+     "spec": "val ToPoly : fld * elt -> RatPoly.t",
+     "doc": "`ToPoly (k, x)` expresses `x in k` as a polynomial in `theta`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-topoly"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : fld * elt * elt -> elt",
+     "doc": "`Add (k, a, b)` returns `a + b` in `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Sub",
+     "spec": "val Sub : fld * elt * elt -> elt",
+     "doc": "`Sub (k, a, b)` returns `a - b` in `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : fld * elt * elt -> elt",
+     "doc": "`Mul (k, a, b)` returns `a * b` in `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "ExactQuotient",
+     "spec": "val ExactQuotient : fld * elt * elt -> elt",
+     "doc": "`ExactQuotient (k, a, b)` returns `a / b` in `k`.\n\n**Equivalents** Magma V2.30 `ExactQuotient`, `/` (`FldNum`).\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-exactquotient"
+    },
+    {
+     "kind": "val",
+     "name": "Pow",
+     "spec": "val Pow : fld * elt * IntInf.int -> elt",
+     "doc": "`Pow (k, a, e)` returns `a^e` in `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : fld * elt -> Rational.t",
+     "doc": "`Norm (k, a)` computes the absolute field norm `N_{k/Q}(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : fld * elt -> Rational.t",
+     "doc": "`Trace (k, a)` computes the absolute field trace `Tr_{k/Q}(a)`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "Conjugates",
+     "spec": "val Conjugates : int -> fld * elt -> ComplexBall.t vector",
+     "doc": "`Conjugates prec (k, a)` returns the `r1 + r2` complex embeddings of `a` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-conjugates"
+    },
+    {
+     "kind": "val",
+     "name": "RootsOfUnity",
+     "spec": "val RootsOfUnity : fld -> int * elt",
+     "doc": "`RootsOfUnity k` returns `(w, zeta)` giving the torsion unit group of `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-rootsofunity"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : fld * elt PolyCtx.poly -> elt list",
+     "doc": "`Roots (k, poly)` computes all roots of `poly in k[y]` lying in `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization : fld * elt PolyCtx.poly -> elt * (elt PolyCtx.poly * int) list",
+     "doc": "`Factorization (k, poly)` factors `poly in k[y]` into `(leadCoeff, [(irred, mult)])`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-factorization"
+    },
+    {
+     "kind": "val",
+     "name": "Embeddings",
+     "spec": "val Embeddings : fld * fld -> (elt, elt) MathMap.hom list",
+     "doc": "`Embeddings (k1, k2)` returns all field embeddings `k1 -> k2` as `MathMap.hom` values.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-embeddings"
+    },
+    {
+     "kind": "val",
+     "name": "Automorphisms",
+     "spec": "val Automorphisms : fld -> (elt, elt) MathMap.iso list",
+     "doc": "`Automorphisms k` returns all Q-automorphisms of `k` as `MathMap.iso` values.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-automorphisms"
+    },
+    {
+     "kind": "val",
+     "name": "IsSubfield",
+     "spec": "val IsSubfield : fld * fld -> bool * (elt, elt) MathMap.hom option",
+     "doc": "`IsSubfield (k1, k2)` returns `(true, SOME emb)` if `k1` embeds into `k2`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-issubfield"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : fld * fld -> bool * (elt, elt) MathMap.iso option",
+     "doc": "`IsIsomorphic (k1, k2)` returns `(true, SOME iso)` if `k1` and `k2` are Q-isomorphic, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "Compositum",
+     "spec": "val Compositum : fld * fld -> compositum_entry list",
+     "doc": "`Compositum (k1, k2)` returns all irreducible composita of `k1` and `k2` with embeddings.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-compositum"
+    },
+    {
+     "kind": "val",
+     "name": "SplittingField",
+     "spec": "val SplittingField : IntPoly.t -> IntPoly.t",
+     "doc": "`SplittingField poly` returns a defining polynomial for the splitting field of `poly` over `Q`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-splittingfield"
+    },
+    {
+     "kind": "val",
+     "name": "Subfields",
+     "spec": "val Subfields : fld -> (IntPoly.t * RatPoly.t) list",
+     "doc": "`Subfields k` returns all subfields `(definingPoly, embedding)` of `k`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-subfields"
+    },
+    {
+     "kind": "val",
+     "name": "RelativeField",
+     "spec": "val RelativeField : fld * elt PolyCtx.poly -> relative_tower",
+     "doc": "`RelativeField (base, relPoly)` constructs the relative tower `L = base[y]/(relPoly)`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-relativefield"
+    },
+    {
+     "kind": "val",
+     "name": "OptimizedRepresentation",
+     "spec": "val OptimizedRepresentation : IntPoly.t -> IntPoly.t * RatPoly.t",
+     "doc": "`OptimizedRepresentation poly` computes a reduced defining polynomial and reverse map via `Nf.polRedBest`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-optimizedrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "FieldContext",
+     "spec": "val FieldContext : fld -> elt RingCtx.field_ctx",
+     "doc": "`FieldContext k` exposes `k` as a `RingCtx.field_ctx`.\n\n",
+     "page": "sig/MAGMA_FLD_NUM.md#val-fieldcontext"
+    }
+   ]
+  },
+  "MAGMA_FLD_QUAD": {
+   "doc": "Magma V2.30 Quadratic Fields compatibility facade (`H37`).\n\n**Equivalents** Magma V2.30 H37 `QuadraticField`, `FundamentalDiscriminant`,\n`DefiningPolynomial`, `FundamentalUnit`, `UnitNorm`, `Regulator`,\n`ClassGroup`, `ClassNumber`, `ContinuedFraction`, `NormEquation`,\n`HilbertClassField`, `RayClassField`.\n\n",
+   "page": "sig/MAGMA_FLD_QUAD.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "quad_elt",
+     "spec": "eqtype quad_elt",
+     "doc": "Quadratic integer element (`QuadField.quad_elt`).\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#type-quad_elt"
+    },
+    {
+     "kind": "type",
+     "name": "quad_cf",
+     "spec": "type quad_cf = NfExt.quad_cf",
+     "doc": "Periodic continued fraction record (`NfExt.quad_cf`).\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#type-quad_cf"
+    },
+    {
+     "kind": "type",
+     "name": "quad_fund_unit",
+     "spec": "type quad_fund_unit = NfExt.quad_fund_unit",
+     "doc": "Fundamental unit descriptor (`NfExt.quad_fund_unit`).\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#type-quad_fund_unit"
+    },
+    {
+     "kind": "type",
+     "name": "class_unit",
+     "spec": "type class_unit = QuadField.class_unit",
+     "doc": "Quadratic class-unit record (`QuadField.class_unit`).\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#type-class_unit"
+    },
+    {
+     "kind": "val",
+     "name": "QuadraticField",
+     "spec": "val QuadraticField : IntInf.int -> Nf.t",
+     "doc": "`QuadraticField d` initializes the quadratic number field `Q(sqrt(d))` as an `Nf.t`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-quadraticfield"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalDiscriminant",
+     "spec": "val FundamentalDiscriminant : Rational.t -> IntInf.int",
+     "doc": "`FundamentalDiscriminant x` returns the fundamental discriminant of `Q(sqrt(x))`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-fundamentaldiscriminant"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningPolynomial",
+     "spec": "val DefiningPolynomial : IntInf.int -> IntPoly.t",
+     "doc": "`DefiningPolynomial d` returns the canonical quadratic polynomial of discriminant `d`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-definingpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Generator",
+     "spec": "val Generator : IntInf.int -> quad_elt",
+     "doc": "`Generator d` returns the canonical quadratic integer generator `w_d`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-generator"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalUnit",
+     "spec": "val FundamentalUnit : IntInf.int -> quad_fund_unit",
+     "doc": "`FundamentalUnit d` returns the fundamental unit descriptor for real quadratic discriminant `d > 0`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-fundamentalunit"
+    },
+    {
+     "kind": "val",
+     "name": "UnitNorm",
+     "spec": "val UnitNorm : IntInf.int -> int",
+     "doc": "`UnitNorm d` returns the norm `N(epsilon)` in `{~1, 1}` of the fundamental unit for `d > 0`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-unitnorm"
+    },
+    {
+     "kind": "val",
+     "name": "Regulator",
+     "spec": "val Regulator : int -> IntInf.int -> RealBall.t",
+     "doc": "`Regulator prec d` computes the regulator `ln(epsilon)` at `prec` bits for `d > 0`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-regulator"
+    },
+    {
+     "kind": "val",
+     "name": "ClassGroup",
+     "spec": "val ClassGroup : int -> IntInf.int -> class_unit",
+     "doc": "`ClassGroup prec d` computes the class group, generators, and regulator for discriminant `d`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-classgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ClassNumber",
+     "spec": "val ClassNumber : int -> IntInf.int -> IntInf.int",
+     "doc": "`ClassNumber prec d` returns the class number `h(d)`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-classnumber"
+    },
+    {
+     "kind": "val",
+     "name": "ContinuedFraction",
+     "spec": "val ContinuedFraction : IntInf.int -> quad_cf",
+     "doc": "`ContinuedFraction d` computes the exact periodic continued fraction of `w_d` for `d > 0`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-continuedfraction"
+    },
+    {
+     "kind": "val",
+     "name": "NormEquation",
+     "spec": "val NormEquation : IntInf.int * IntInf.int -> {field : Nf.t, solutions : Nf.elt list}",
+     "doc": "`NormEquation (d, m)` finds all integral solutions (up to units) to `N(alpha) = m` for fundamental discriminant `d`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-normequation"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertClassField",
+     "spec": "val HilbertClassField : IntInf.int -> IntPoly.t",
+     "doc": "`HilbertClassField d` returns a defining polynomial over `Q` of the Hilbert class field of `Q(sqrt(d))`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-hilbertclassfield"
+    },
+    {
+     "kind": "val",
+     "name": "RayClassField",
+     "spec": "val RayClassField : IntInf.int * IntInf.int -> IntPoly.t",
+     "doc": "`RayClassField (d, conductor)` returns a defining polynomial of the ray class field modulo `conductor`.\n\n",
+     "page": "sig/MAGMA_FLD_QUAD.md#val-rayclassfield"
+    }
+   ]
+  },
+  "MAGMA_GAL_REP": {
+   "doc": "Magma V2.30 Local Galois Representations compatibility facade (`H58`).\n\n**Equivalents** Magma V2.30 H58 `GaloisRepresentation`, `UnramifiedCharacter`,\n`PrincipalSeries`, `SP`, `DirectSum`, `TensorProduct`, `Dual`,\n`Determinant`, `Semisimplification`, `InertiaInvariants`,\n`ConductorExponent`, `EulerFactor`, `EpsilonFactor`, `RootNumber`.\n\n",
+   "page": "sig/MAGMA_GAL_REP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rep",
+     "spec": "type rep",
+     "doc": "Local Weil-Deligne representation (`LocalGalRep.rep`).\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#type-rep"
+    },
+    {
+     "kind": "type",
+     "name": "inertia_invariants",
+     "spec": "type inertia_invariants = LocalGalRep.inertia_invariants",
+     "doc": "Inertia invariants record (`LocalGalRep.inertia_invariants`).\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#type-inertia_invariants"
+    },
+    {
+     "kind": "val",
+     "name": "TrivialRepresentation",
+     "spec": "val TrivialRepresentation : IntInf.int -> rep",
+     "doc": "`TrivialRepresentation p` constructs the 1-dimensional trivial representation of `W_{Q_p}`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-trivialrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "UnramifiedCharacter",
+     "spec": "val UnramifiedCharacter : IntInf.int * ComplexBall.t -> rep",
+     "doc": "`UnramifiedCharacter (p, frobVal)` constructs the unramified 1D character `Frob_p^-1 |-> frobVal`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-unramifiedcharacter"
+    },
+    {
+     "kind": "val",
+     "name": "CyclotomicCharacter",
+     "spec": "val CyclotomicCharacter : IntInf.int * int -> rep",
+     "doc": "`CyclotomicCharacter (p, k)` constructs `|.|_p^k`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-cyclotomiccharacter"
+    },
+    {
+     "kind": "val",
+     "name": "TameCharacter",
+     "spec": "val TameCharacter : IntInf.int * ComplexBall.t * int * int -> rep",
+     "doc": "`TameCharacter (p, frobVal, orderM, expK)` constructs a tame 1D character.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-tamecharacter"
+    },
+    {
+     "kind": "val",
+     "name": "LocalCharacter",
+     "spec": "val LocalCharacter : IntInf.int * ComplexBall.t * ZnStar.group * ZnStar.dchar -> rep",
+     "doc": "`LocalCharacter (p, frobVal, znGroup, unitChar)` constructs a smooth 1D character of `Q_p^*`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-localcharacter"
+    },
+    {
+     "kind": "val",
+     "name": "FromDirichletCharAtPrime",
+     "spec": "val FromDirichletCharAtPrime : IntInf.int * ZnStar.group * ZnStar.dchar -> rep",
+     "doc": "`FromDirichletCharAtPrime (p, znGroup, dirChar)` constructs the local component `chi_p`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-fromdirichletcharatprime"
+    },
+    {
+     "kind": "val",
+     "name": "PrincipalSeries",
+     "spec": "val PrincipalSeries : rep * rep -> rep",
+     "doc": "`PrincipalSeries (chi1, chi2)` constructs `chi1 (+) chi2`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-principalseries"
+    },
+    {
+     "kind": "val",
+     "name": "SP",
+     "spec": "val SP : IntInf.int * int -> rep",
+     "doc": "`SP (p, n)` constructs the `n`\\-dimensional Steinberg representation `Sp(n)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-sp"
+    },
+    {
+     "kind": "val",
+     "name": "SpecialRepresentation",
+     "spec": "val SpecialRepresentation : int * rep -> rep",
+     "doc": "`SpecialRepresentation (n, baseRep)` constructs `Sp(n) (x) baseRep`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-specialrepresentation"
+    },
+    {
+     "kind": "val",
+     "name": "InducedQuadraticUnramified",
+     "spec": "val InducedQuadraticUnramified : LocalField.field * ComplexBall.t -> rep",
+     "doc": "`InducedQuadraticUnramified (quadField, frobVal)` constructs `Ind_{E/Q_p}(chi)` for unramified `chi`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-inducedquadraticunramified"
+    },
+    {
+     "kind": "val",
+     "name": "InducedQuadraticTame",
+     "spec": "val InducedQuadraticTame : {quadField : LocalField.field, frobVal : ComplexBall.t, orderM : int, expK : int} -> rep",
+     "doc": "`InducedQuadraticTame spec` constructs `Ind_{E/Q_p}(chi)` for tame `chi`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-inducedquadratictame"
+    },
+    {
+     "kind": "val",
+     "name": "FromLocalFieldRegular",
+     "spec": "val FromLocalFieldRegular : LocalField.field -> rep",
+     "doc": "`FromLocalFieldRegular lf` constructs `C[Gal(lf / Q_p)]`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-fromlocalfieldregular"
+    },
+    {
+     "kind": "val",
+     "name": "DirectSum",
+     "spec": "val DirectSum : rep * rep -> rep",
+     "doc": "`DirectSum (r1, r2)` returns `r1 (+) r2`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "TensorProduct",
+     "spec": "val TensorProduct : rep * rep -> rep",
+     "doc": "`TensorProduct (r1, r2)` returns `r1 (x) r2`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "Dual",
+     "spec": "val Dual : rep -> rep",
+     "doc": "`Dual r` returns `r^v`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "Twist",
+     "spec": "val Twist : rep * rep -> rep",
+     "doc": "`Twist (r, chi)` returns `r (x) chi`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "Determinant",
+     "spec": "val Determinant : rep -> rep",
+     "doc": "`Determinant r` returns `det(r)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-determinant"
+    },
+    {
+     "kind": "val",
+     "name": "Semisimplification",
+     "spec": "val Semisimplification : rep -> rep",
+     "doc": "`Semisimplification r` returns the Frobenius semisimplification of `r`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-semisimplification"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : rep -> int",
+     "doc": "`Degree r` returns `dim(r)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "IsUnramified",
+     "spec": "val IsUnramified : rep -> bool",
+     "doc": "`IsUnramified r` tests `ConductorExponent r = 0`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-isunramified"
+    },
+    {
+     "kind": "val",
+     "name": "IsTamelyRamified",
+     "spec": "val IsTamelyRamified : rep -> bool",
+     "doc": "`IsTamelyRamified r` tests `SwanConductor r = 0`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-istamelyramified"
+    },
+    {
+     "kind": "val",
+     "name": "IsSemisimple",
+     "spec": "val IsSemisimple : rep -> bool",
+     "doc": "`IsSemisimple r` tests whether geometric Frobenius acts semisimply.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "InertiaInvariants",
+     "spec": "val InertiaInvariants : int -> rep -> inertia_invariants",
+     "doc": "`InertiaInvariants prec r` computes `V^I`, `V^{I, N=0}`, and Frobenius eigenvalues.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-inertiainvariants"
+    },
+    {
+     "kind": "val",
+     "name": "ConductorExponent",
+     "spec": "val ConductorExponent : rep -> int",
+     "doc": "`ConductorExponent r` returns the exact Artin conductor exponent `a(r)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-conductorexponent"
+    },
+    {
+     "kind": "val",
+     "name": "SwanConductor",
+     "spec": "val SwanConductor : rep -> int",
+     "doc": "`SwanConductor r` returns the exact Swan conductor exponent `sw(r)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-swanconductor"
+    },
+    {
+     "kind": "val",
+     "name": "EulerFactor",
+     "spec": "val EulerFactor : int -> rep -> ComplexBall.t PolyCtx.poly",
+     "doc": "`EulerFactor prec r` computes `P_p(T)` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-eulerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "EulerFactorRational",
+     "spec": "val EulerFactorRational : rep -> RatPoly.t option",
+     "doc": "`EulerFactorRational r` returns `SOME P_p(T)` if rational, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-eulerfactorrational"
+    },
+    {
+     "kind": "val",
+     "name": "EpsilonFactor",
+     "spec": "val EpsilonFactor : int -> rep -> ComplexBall.t",
+     "doc": "`EpsilonFactor prec r` computes Deligne's local constant `epsilon(r, psi_p, dx)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-epsilonfactor"
+    },
+    {
+     "kind": "val",
+     "name": "RootNumber",
+     "spec": "val RootNumber : int -> rep -> ComplexBall.t",
+     "doc": "`RootNumber prec r` computes the normalized local root number `w(r)`.\n\n",
+     "page": "sig/MAGMA_GAL_REP.md#val-rootnumber"
+    }
+   ]
+  },
+  "MAGMA_GRP_DRCH": {
+   "doc": "Magma V2.30 Dirichlet and Hecke Characters compatibility facade (`H43`).\n\n**Equivalents** Magma V2.30 H43 `DirichletGroup`, `Elements`, `Modulus`,\n`Conductor`, `Order`, `IsPrimitive`, `IsOdd`, `Evaluate`, `GaussSum`,\n`AssociatedPrimitiveCharacter`, `KroneckerCharacter`, `HeckeCharacterGroup`,\n`Grossencharacter`.\n\n",
+   "page": "sig/MAGMA_GRP_DRCH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "drch_grp",
+     "spec": "type drch_grp",
+     "doc": "Dirichlet character group modulo `N` (`ZnStar.group`).\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#type-drch_grp"
+    },
+    {
+     "kind": "type",
+     "name": "drch_elt",
+     "spec": "type drch_elt",
+     "doc": "Dirichlet character (`ZnStar.dchar`).\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#type-drch_elt"
+    },
+    {
+     "kind": "type",
+     "name": "hecke_grp",
+     "spec": "type hecke_grp = NfExt.hecke_group",
+     "doc": "Finite-order Hecke character group (`NfExt.hecke_group`).\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#type-hecke_grp"
+    },
+    {
+     "kind": "type",
+     "name": "hecke_elt",
+     "spec": "type hecke_elt = NfExt.hecke_char",
+     "doc": "Finite-order Hecke character (`NfExt.hecke_char`).\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#type-hecke_elt"
+    },
+    {
+     "kind": "type",
+     "name": "gchar_grp",
+     "spec": "type gchar_grp",
+     "doc": "Grossencharacter group (`GChar.t`).\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#type-gchar_grp"
+    },
+    {
+     "kind": "type",
+     "name": "gchar_elt",
+     "spec": "type gchar_elt",
+     "doc": "Grossencharacter (`GChar.chi`).\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#type-gchar_elt"
+    },
+    {
+     "kind": "val",
+     "name": "DirichletGroup",
+     "spec": "val DirichletGroup : IntInf.int -> drch_grp",
+     "doc": "`DirichletGroup n` constructs the Dirichlet character group modulo `n >= 1`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-dirichletgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Modulus",
+     "spec": "val Modulus : drch_grp -> IntInf.int",
+     "doc": "`Modulus g` returns `N`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-modulus"
+    },
+    {
+     "kind": "val",
+     "name": "Elements",
+     "spec": "val Elements : drch_grp -> drch_elt list",
+     "doc": "`Elements g` lists all `phi(N)` Dirichlet characters in `g`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-elements"
+    },
+    {
+     "kind": "val",
+     "name": "ConreyCharacter",
+     "spec": "val ConreyCharacter : drch_grp * IntInf.int -> drch_elt",
+     "doc": "`ConreyCharacter (g, m)` returns the Conrey character `chi_m` modulo `N`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-conreycharacter"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : drch_grp * drch_elt -> IntInf.int",
+     "doc": "`Conductor (g, chi)` returns the exact conductor `f | N` of `chi`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : drch_grp * drch_elt -> IntInf.int",
+     "doc": "`Order (g, chi)` returns the multiplicative order of `chi`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "IsPrimitive",
+     "spec": "val IsPrimitive : drch_grp * drch_elt -> bool",
+     "doc": "`IsPrimitive (g, chi)` tests whether `Conductor (g, chi) = Modulus g`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-isprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "IsOdd",
+     "spec": "val IsOdd : drch_grp * drch_elt -> bool",
+     "doc": "`IsOdd (g, chi)` returns `true` iff `chi(~1) = ~1`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-isodd"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : int -> drch_grp * drch_elt * IntInf.int -> ComplexBall.t",
+     "doc": "`Evaluate prec (g, chi, a)` evaluates `chi(a)` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "EvaluateRational",
+     "spec": "val EvaluateRational : drch_grp * drch_elt * IntInf.int -> Rational.t option",
+     "doc": "`EvaluateRational (g, chi, a)` returns `SOME r` (`chi(a) = exp(2*pi*i*r)`) if coprime, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-evaluaterational"
+    },
+    {
+     "kind": "val",
+     "name": "GaussSum",
+     "spec": "val GaussSum : int -> drch_grp * drch_elt -> ComplexBall.t",
+     "doc": "`GaussSum prec (g, chi)` computes the Gauss sum `tau_1(chi)` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-gausssum"
+    },
+    {
+     "kind": "val",
+     "name": "Multiply",
+     "spec": "val Multiply : drch_grp * drch_elt * drch_elt -> drch_elt",
+     "doc": "`Multiply (g, c1, c2)` multiplies two Dirichlet characters modulo `N`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-multiply"
+    },
+    {
+     "kind": "val",
+     "name": "Conjugate",
+     "spec": "val Conjugate : drch_grp * drch_elt -> drch_elt",
+     "doc": "`Conjugate (g, c)` returns `c^-1`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-conjugate"
+    },
+    {
+     "kind": "val",
+     "name": "AssociatedPrimitiveCharacter",
+     "spec": "val AssociatedPrimitiveCharacter : drch_grp * drch_elt -> drch_grp * drch_elt",
+     "doc": "`AssociatedPrimitiveCharacter (g, chi)` returns `(g0, chi0)` modulo `Conductor (g, chi)`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-associatedprimitivecharacter"
+    },
+    {
+     "kind": "val",
+     "name": "KroneckerCharacter",
+     "spec": "val KroneckerCharacter : drch_grp * drch_elt -> IntInf.int option",
+     "doc": "`KroneckerCharacter (g, chi)` returns `SOME D` if `chi` is quadratic, else `NONE`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-kroneckercharacter"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeCharacterGroup",
+     "spec": "val HeckeCharacterGroup : Bnf.t * Ideal.modulus -> hecke_grp",
+     "doc": "`HeckeCharacterGroup (bnf, modl)` initializes the finite-order Hecke character group of `modl`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-heckecharactergroup"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeElements",
+     "spec": "val HeckeElements : hecke_grp -> hecke_elt list",
+     "doc": "`HeckeElements hg` returns all finite-order Hecke characters in `hg`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-heckeelements"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeConductor",
+     "spec": "val HeckeConductor : hecke_grp * hecke_elt -> Ideal.modulus",
+     "doc": "`HeckeConductor (hg, chi)` returns the exact conductor modulus of `chi`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-heckeconductor"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeOrder",
+     "spec": "val HeckeOrder : hecke_grp * hecke_elt -> IntInf.int",
+     "doc": "`HeckeOrder (hg, chi)` returns the multiplicative order of `chi`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-heckeorder"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeEvaluate",
+     "spec": "val HeckeEvaluate : int -> hecke_grp * hecke_elt * Ideal.t -> ComplexBall.t",
+     "doc": "`HeckeEvaluate prec (hg, chi, idl)` evaluates `chi(idl)` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-heckeevaluate"
+    },
+    {
+     "kind": "val",
+     "name": "HeckeRootNumber",
+     "spec": "val HeckeRootNumber : int -> hecke_grp * hecke_elt -> ComplexBall.t",
+     "doc": "`HeckeRootNumber prec (hg, chi)` computes the Artin root number `W(chi)` at `prec` bits.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-heckerootnumber"
+    },
+    {
+     "kind": "val",
+     "name": "GrossencharacterGroup",
+     "spec": "val GrossencharacterGroup : int -> Bnf.t * Ideal.modulus -> gchar_grp",
+     "doc": "`GrossencharacterGroup prec (bnf, modl)` initializes the Grossencharacter space of `modl`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-grossencharactergroup"
+    },
+    {
+     "kind": "val",
+     "name": "GrossencharacterAlgebraic",
+     "spec": "val GrossencharacterAlgebraic : gchar_grp * int vector * IntInf.int list -> gchar_elt",
+     "doc": "`GrossencharacterAlgebraic (gc, infType, finitePart)` builds an algebraic Grossencharacter.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-grossencharacteralgebraic"
+    },
+    {
+     "kind": "val",
+     "name": "GrossencharacterEvaluate",
+     "spec": "val GrossencharacterEvaluate : int -> gchar_grp * gchar_elt * Ideal.t -> ComplexBall.t",
+     "doc": "`GrossencharacterEvaluate prec (gc, c, idl)` evaluates Grossencharacter `c` at `idl`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-grossencharacterevaluate"
+    },
+    {
+     "kind": "val",
+     "name": "GrossencharacterConductor",
+     "spec": "val GrossencharacterConductor : gchar_grp * gchar_elt -> Ideal.t",
+     "doc": "`GrossencharacterConductor (gc, c)` returns the minimal finite ideal conductor of `c`.\n\n",
+     "page": "sig/MAGMA_GRP_DRCH.md#val-grossencharacterconductor"
+    }
+   ]
+  },
+  "MAGMA_MOD_DED": {
+   "doc": "Magma V2.30 Modules over Dedekind Domains compatibility facade (`H61`).\n\n**Equivalents** Magma V2.30 H61 `Module`, `PseudoMatrix`, `HermiteForm`,\n`SmithForm`, `SteinitzForm`, `SteinitzClass`, `ElementaryDivisors`, `Rank`,\n`IsFree`, `sub`, `quo`, `meet`, `Hom`, `Kernel`, `Image`.\n\n",
+   "page": "sig/MAGMA_MOD_DED.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "domain",
+     "spec": "type ('a, 'i) domain = ('a, 'i) ModDed.domain",
+     "doc": "Dedekind domain arithmetic descriptor (`ModDed.domain`).\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#type-domain"
+    },
+    {
+     "kind": "type",
+     "name": "pseudo_mat",
+     "spec": "type ('a, 'i) pseudo_mat = ('a, 'i) ModDed.pseudo_mat",
+     "doc": "Row-convention pseudomatrix (`ModDed.pseudo_mat`).\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#type-pseudo_mat"
+    },
+    {
+     "kind": "type",
+     "name": "snf_result",
+     "spec": "type ('a, 'i) snf_result = ('a, 'i) ModDed.snf_result",
+     "doc": "Smith normal form result (`ModDed.snf_result`).\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#type-snf_result"
+    },
+    {
+     "kind": "type",
+     "name": "module",
+     "spec": "type ('a, 'i) module",
+     "doc": "Dedekind module handle (`ModDed.t`).\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#type-module"
+    },
+    {
+     "kind": "type",
+     "name": "mod_hom",
+     "spec": "type ('a, 'i) mod_hom",
+     "doc": "Module homomorphism (`ModDed.mod_hom`).\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#type-mod_hom"
+    },
+    {
+     "kind": "type",
+     "name": "hom_module",
+     "spec": "type ('a, 'i) hom_module = ('a, 'i) ModDed.hom_module",
+     "doc": "Homomorphism module (`ModDed.hom_module`).\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#type-hom_module"
+    },
+    {
+     "kind": "val",
+     "name": "NfDomain",
+     "spec": "val NfDomain : Nf.t -> (Nf.elt, Ideal.t) domain",
+     "doc": "`NfDomain k` constructs a Dedekind domain context for `O_k`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-nfdomain"
+    },
+    {
+     "kind": "val",
+     "name": "BnfDomain",
+     "spec": "val BnfDomain : Bnf.t -> (Nf.elt, Ideal.t) domain",
+     "doc": "`BnfDomain b` constructs a Dedekind domain context for `O_k` with exact principality testing.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-bnfdomain"
+    },
+    {
+     "kind": "val",
+     "name": "FreeModule",
+     "spec": "val FreeModule : ('a, 'i) domain * int -> ('a, 'i) module",
+     "doc": "`FreeModule (dom, n)` constructs the free module `R^n`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-freemodule"
+    },
+    {
+     "kind": "val",
+     "name": "Module",
+     "spec": "val Module : ('a, 'i) domain * ('a, 'i) pseudo_mat -> ('a, 'i) module",
+     "doc": "`Module (dom, pm)` constructs the projective module represented by pseudomatrix `pm`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-module"
+    },
+    {
+     "kind": "val",
+     "name": "QuotientModule",
+     "spec": "val QuotientModule : ('a, 'i) domain * ('a, 'i) pseudo_mat * ('a, 'i) pseudo_mat -> ('a, 'i) module",
+     "doc": "`QuotientModule (dom, amb, rels)` constructs `amb / rels`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-quotientmodule"
+    },
+    {
+     "kind": "val",
+     "name": "PseudoMatrix",
+     "spec": "val PseudoMatrix : ('a, 'i) module -> ('a, 'i) pseudo_mat",
+     "doc": "`PseudoMatrix m` returns the canonical generator pseudomatrix of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-pseudomatrix"
+    },
+    {
+     "kind": "val",
+     "name": "HermiteForm",
+     "spec": "val HermiteForm : ('a, 'i) domain * ('a, 'i) pseudo_mat -> ('a, 'i) pseudo_mat",
+     "doc": "`HermiteForm (dom, pm)` computes Cohen's canonical row HNF of `pm`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-hermiteform"
+    },
+    {
+     "kind": "val",
+     "name": "SteinitzForm",
+     "spec": "val SteinitzForm : ('a, 'i) domain * ('a, 'i) pseudo_mat -> ('a, 'i) pseudo_mat * 'i",
+     "doc": "`SteinitzForm (dom, pm)` reduces `pm` to Steinitz normal form and returns `(sf, steinitzIdeal)`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-steinitzform"
+    },
+    {
+     "kind": "val",
+     "name": "SmithForm",
+     "spec": "val SmithForm : ('a, 'i) module -> ('a, 'i) snf_result",
+     "doc": "`SmithForm m` computes the ascending Smith normal form of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-smithform"
+    },
+    {
+     "kind": "val",
+     "name": "SteinitzClass",
+     "spec": "val SteinitzClass : ('a, 'i) module -> 'i",
+     "doc": "`SteinitzClass m` returns the Steinitz ideal class representative of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-steinitzclass"
+    },
+    {
+     "kind": "val",
+     "name": "InvariantFactors",
+     "spec": "val InvariantFactors : ('a, 'i) module -> 'i list",
+     "doc": "`InvariantFactors m` returns the ascending invariant factor ideals of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-invariantfactors"
+    },
+    {
+     "kind": "val",
+     "name": "ElementaryDivisors",
+     "spec": "val ElementaryDivisors : ('a, 'i) module -> ('i * int) list",
+     "doc": "`ElementaryDivisors m` returns primary prime-ideal power factors `(P, e)` of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-elementarydivisors"
+    },
+    {
+     "kind": "val",
+     "name": "Rank",
+     "spec": "val Rank : ('a, 'i) module -> int",
+     "doc": "`Rank m` returns the torsion-free rank of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : ('a, 'i) module -> int",
+     "doc": "`Degree m` returns the ambient vector dimension of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "IsFree",
+     "spec": "val IsFree : ('a, 'i) module -> bool",
+     "doc": "`IsFree m` tests whether `m` is free over `R`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-isfree"
+    },
+    {
+     "kind": "val",
+     "name": "IsZero",
+     "spec": "val IsZero : ('a, 'i) module -> bool",
+     "doc": "`IsZero m` tests whether `m = 0`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "IsMember",
+     "spec": "val IsMember : ('a, 'i) module * 'a vector -> bool",
+     "doc": "`IsMember (m, v)` tests whether `v` belongs to the ambient module of `m`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "Submodule",
+     "spec": "val Submodule : ('a, 'i) module * ('a, 'i) pseudo_mat -> ('a, 'i) module",
+     "doc": "`Submodule (m, pm)` constructs the submodule spanned by `pm`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-submodule"
+    },
+    {
+     "kind": "val",
+     "name": "Sum",
+     "spec": "val Sum : ('a, 'i) module * ('a, 'i) module -> ('a, 'i) module",
+     "doc": "`Sum (m1, m2)` computes `m1 + m2`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "Meet",
+     "spec": "val Meet : ('a, 'i) module * ('a, 'i) module -> ('a, 'i) module",
+     "doc": "`Meet (m1, m2)` computes `m1 cap m2`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "Quotient",
+     "spec": "val Quotient : ('a, 'i) module * ('a, 'i) module -> ('a, 'i) module * ('a, 'i) mod_hom",
+     "doc": "`Quotient (m, sub)` returns `(m / sub, projection)`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "HomFromMatrix",
+     "spec": "val HomFromMatrix : ('a, 'i) module * ('a, 'i) module * 'a vector vector -> ('a, 'i) mod_hom",
+     "doc": "`HomFromMatrix (src, dst, mat)` builds a module homomorphism acting by right multiplication.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-homfrommatrix"
+    },
+    {
+     "kind": "val",
+     "name": "Hom",
+     "spec": "val Hom : ('a, 'i) module * ('a, 'i) module -> ('a, 'i) hom_module",
+     "doc": "`Hom (m1, m2)` computes the homomorphism module `Hom_R(m1, m2)`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-hom"
+    },
+    {
+     "kind": "val",
+     "name": "Kernel",
+     "spec": "val Kernel : ('a, 'i) mod_hom -> ('a, 'i) module",
+     "doc": "`Kernel h` computes `ker(h)`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-kernel"
+    },
+    {
+     "kind": "val",
+     "name": "Image",
+     "spec": "val Image : ('a, 'i) mod_hom -> ('a, 'i) module",
+     "doc": "`Image h` computes `im(h)`.\n\n",
+     "page": "sig/MAGMA_MOD_DED.md#val-image"
+    }
+   ]
+  },
+  "MAGMA_RNG_GAL": {
+   "doc": "Magma V2.30 Galois Rings compatibility facade (`H55`).\n\n**Equivalents** Magma V2.30 H55 `GaloisRing`, `TeichmullerSystem`,\n`FrobeniusImage`, `ResidueField`, `Trace`, `Norm`.\n\n",
+   "page": "sig/MAGMA_RNG_GAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring",
+     "doc": "Galois ring handle `GR(p^k, r)` (`GaloisRing.ring`).\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#type-ring"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Galois ring element (`GaloisRing.elt`).\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#type-elt"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisRing",
+     "spec": "val GaloisRing : IntInf.int * int * int -> ring",
+     "doc": "`GaloisRing (p, k, r)` constructs `GR(p^k, r)`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-galoisring"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisRingFromPoly",
+     "spec": "val GaloisRingFromPoly : IntInf.int * int * IntInf.int vector -> ring",
+     "doc": "`GaloisRingFromPoly (p, k, coeffs)` constructs `(Z/p^k Z)[t]/(f)`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-galoisringfrompoly"
+    },
+    {
+     "kind": "val",
+     "name": "Prime",
+     "spec": "val Prime : ring -> IntInf.int",
+     "doc": "`Prime r` returns `p`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "Precision",
+     "spec": "val Precision : ring -> int",
+     "doc": "`Precision r` returns `k`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-precision"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : ring -> int",
+     "doc": "`Degree r` returns `r`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : ring -> IntInf.int",
+     "doc": "`Order r` returns `p^(k*r)`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningPolynomial",
+     "spec": "val DefiningPolynomial : ring -> IntInf.int vector",
+     "doc": "`DefiningPolynomial r` returns the defining polynomial coefficients mod `p^k`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-definingpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "ResidueField",
+     "spec": "val ResidueField : ring -> FiniteField.field",
+     "doc": "`ResidueField r` returns `F_{p^r}`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-residuefield"
+    },
+    {
+     "kind": "val",
+     "name": "Zero",
+     "spec": "val Zero : ring -> elt",
+     "doc": "`Zero r` returns `0`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "One",
+     "spec": "val One : ring -> elt",
+     "doc": "`One r` returns `1`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "Generator",
+     "spec": "val Generator : ring -> elt",
+     "doc": "`Generator r` returns `t mod f(t)`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-generator"
+    },
+    {
+     "kind": "val",
+     "name": "FromInt",
+     "spec": "val FromInt : ring * IntInf.int -> elt",
+     "doc": "`FromInt (r, n)` embeds integer `n` into `r`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "IsUnit",
+     "spec": "val IsUnit : ring * elt -> bool",
+     "doc": "`IsUnit (r, x)` tests whether `x` is invertible in `r`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : ring * elt -> int option",
+     "doc": "`Valuation (r, x)` returns `SOME v` or `NONE` if `x = 0`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : ring * elt * elt -> elt",
+     "doc": "`Add (r, a, b)` returns `a + b`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Sub",
+     "spec": "val Sub : ring * elt * elt -> elt",
+     "doc": "`Sub (r, a, b)` returns `a - b`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "Neg",
+     "spec": "val Neg : ring * elt -> elt",
+     "doc": "`Neg (r, a)` returns `-a`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : ring * elt * elt -> elt",
+     "doc": "`Mul (r, a, b)` returns `a * b`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "InvOpt",
+     "spec": "val InvOpt : ring * elt -> elt option",
+     "doc": "`InvOpt (r, a)` returns `SOME (a^-1)` if unit, else `NONE`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "Pow",
+     "spec": "val Pow : ring * elt * IntInf.int -> elt",
+     "doc": "`Pow (r, a, n)` computes `a^n`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "ReduceToResidue",
+     "spec": "val ReduceToResidue : ring * elt -> FiniteField.elt",
+     "doc": "`ReduceToResidue (r, x)` projects `x` to `F_{p^r}`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-reducetoresidue"
+    },
+    {
+     "kind": "val",
+     "name": "TeichmullerLift",
+     "spec": "val TeichmullerLift : ring * FiniteField.elt -> elt",
+     "doc": "`TeichmullerLift (r, y)` lifts `y in F_{p^r}` to the Teichmuller representative in `r`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-teichmullerlift"
+    },
+    {
+     "kind": "val",
+     "name": "FrobeniusImage",
+     "spec": "val FrobeniusImage : ring * elt * int -> elt",
+     "doc": "`FrobeniusImage (r, x, e)` applies the `e`\\-th Frobenius power in `r`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-frobeniusimage"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : ring * elt -> IntInf.int",
+     "doc": "`Trace (r, x)` returns `Tr(x) mod p^k`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : ring * elt -> IntInf.int",
+     "doc": "`Norm (r, x)` returns `N(x) mod p^k`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "ToString",
+     "spec": "val ToString : ring * string * elt -> string",
+     "doc": "`ToString (r, varName, x)` formats `x` in ASCII notation.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "RingContext",
+     "spec": "val RingContext : ring -> elt RingCtx.ring_ctx",
+     "doc": "`RingContext r` exposes `r` as a `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/MAGMA_RNG_GAL.md#val-ringcontext"
+    }
+   ]
+  },
+  "MAGMA_RNG_LOC": {
+   "doc": "Magma V2.30 p-Adic Rings and Extensions compatibility facade (`H49`).\n\n**Equivalents** Magma V2.30 H49 `pAdicField`, `UnramifiedExtension`,\n`TotallyRamifiedExtension`, `UniformizingElement`, `ResidueClassField`,\n`TeichmullerLift`, `FrobeniusImage`, `Norm`, `Trace`, `MinimalPolynomial`,\n`Roots`, `Factorization`, `HilbertSymbol`, `IsLocalNorm`.\n\n",
+   "page": "sig/MAGMA_RNG_LOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "prec_mode",
+     "spec": "type prec_mode = PadicExt.prec_mode",
+     "doc": "Precision mode (`PadicExt.prec_mode`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#type-prec_mode"
+    },
+    {
+     "kind": "type",
+     "name": "ext",
+     "spec": "type ext",
+     "doc": "Local field tower handle (`PadicExt.ext`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#type-ext"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Local field element (`PadicExt.elt`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "artin_symbol",
+     "spec": "type artin_symbol = PadicExt.artin_symbol",
+     "doc": "Local Artin symbol (`PadicExt.artin_symbol`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#type-artin_symbol"
+    },
+    {
+     "kind": "val",
+     "name": "pAdicField",
+     "spec": "val pAdicField : IntInf.int * int -> ext",
+     "doc": "`pAdicField (p, prec)` constructs `Q_p` at fixed precision `prec`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-padicfield"
+    },
+    {
+     "kind": "val",
+     "name": "pAdicFieldWithMode",
+     "spec": "val pAdicFieldWithMode : IntInf.int * prec_mode -> ext",
+     "doc": "`pAdicFieldWithMode (p, mode)` constructs `Q_p` with explicit precision mode `mode`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-padicfieldwithmode"
+    },
+    {
+     "kind": "val",
+     "name": "pAdicBaseField",
+     "spec": "val pAdicBaseField : IntInf.int -> Padic.field",
+     "doc": "`pAdicBaseField p` constructs a raw `Padic.field` handle for `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-padicbasefield"
+    },
+    {
+     "kind": "val",
+     "name": "UnramifiedExtension",
+     "spec": "val UnramifiedExtension : IntInf.int * int * prec_mode -> ext",
+     "doc": "`UnramifiedExtension (p, f, mode)` constructs the Conway unramified extension `Q_{p^f}`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-unramifiedextension"
+    },
+    {
+     "kind": "val",
+     "name": "UnramifiedExtensionFromPoly",
+     "spec": "val UnramifiedExtensionFromPoly : IntInf.int * IntPoly.t * prec_mode -> ext",
+     "doc": "`UnramifiedExtensionFromPoly (p, poly, mode)` constructs an unramified extension from `poly`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-unramifiedextensionfrompoly"
+    },
+    {
+     "kind": "val",
+     "name": "TotallyRamifiedExtension",
+     "spec": "val TotallyRamifiedExtension : ext * IntPoly.t -> ext",
+     "doc": "`TotallyRamifiedExtension (base, eisenPoly)` constructs an Eisenstein totally ramified extension.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-totallyramifiedextension"
+    },
+    {
+     "kind": "val",
+     "name": "TotallyRamifiedExtensionOver",
+     "spec": "val TotallyRamifiedExtensionOver : ext * elt PolyCtx.poly -> ext",
+     "doc": "`TotallyRamifiedExtensionOver (base, eisenPoly)` constructs a totally ramified extension over `base`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-totallyramifiedextensionover"
+    },
+    {
+     "kind": "val",
+     "name": "Prime",
+     "spec": "val Prime : ext -> IntInf.int",
+     "doc": "`Prime k` returns `p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "RamificationIndex",
+     "spec": "val RamificationIndex : ext -> int",
+     "doc": "`RamificationIndex k` returns `e`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-ramificationindex"
+    },
+    {
+     "kind": "val",
+     "name": "InertiaDegree",
+     "spec": "val InertiaDegree : ext -> int",
+     "doc": "`InertiaDegree k` returns `f`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-inertiadegree"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : ext -> int",
+     "doc": "`Degree k` returns `e * f`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "UniformizingElement",
+     "spec": "val UniformizingElement : ext -> elt",
+     "doc": "`UniformizingElement k` returns `pi`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-uniformizingelement"
+    },
+    {
+     "kind": "val",
+     "name": "ResidueClassField",
+     "spec": "val ResidueClassField : ext -> FiniteField.field",
+     "doc": "`ResidueClassField k` returns `F_{p^f}`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-residueclassfield"
+    },
+    {
+     "kind": "val",
+     "name": "FromInt",
+     "spec": "val FromInt : ext * IntInf.int -> elt",
+     "doc": "`FromInt (k, n)` embeds `n` into `k`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "FromRat",
+     "spec": "val FromRat : ext * Rational.t -> elt",
+     "doc": "`FromRat (k, r)` embeds `r` into `k`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-fromrat"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : ext * elt * elt -> elt",
+     "doc": "`Add (k, a, b)` returns `a + b`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Sub",
+     "spec": "val Sub : ext * elt * elt -> elt",
+     "doc": "`Sub (k, a, b)` returns `a - b`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : ext * elt * elt -> elt",
+     "doc": "`Mul (k, a, b)` returns `a * b`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "ExactQuotient",
+     "spec": "val ExactQuotient : ext * elt * elt -> elt",
+     "doc": "`ExactQuotient (k, a, b)` returns `a / b`.\n\n**Equivalents** Magma V2.30 `ExactQuotient`, `/` (`RngLoc`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-exactquotient"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : elt -> int",
+     "doc": "`Valuation x` returns `v_k(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "RelativePrecision",
+     "spec": "val RelativePrecision : elt -> int",
+     "doc": "`RelativePrecision x` returns significant uniformizer digits of `x`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-relativeprecision"
+    },
+    {
+     "kind": "val",
+     "name": "AbsolutePrecision",
+     "spec": "val AbsolutePrecision : elt -> int",
+     "doc": "`AbsolutePrecision x` returns `Valuation x + RelativePrecision x`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-absoluteprecision"
+    },
+    {
+     "kind": "val",
+     "name": "ChangePrecision",
+     "spec": "val ChangePrecision : ext * elt * int -> elt",
+     "doc": "`ChangePrecision (k, x, newRelPrec)` adjusts relative precision of `x`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-changeprecision"
+    },
+    {
+     "kind": "val",
+     "name": "TeichmullerLift",
+     "spec": "val TeichmullerLift : ext * elt -> elt",
+     "doc": "`TeichmullerLift (k, x)` returns the `(p^f - 1)`\\-st root of unity congruent to `x mod pi`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-teichmullerlift"
+    },
+    {
+     "kind": "val",
+     "name": "FrobeniusImage",
+     "spec": "val FrobeniusImage : ext * elt * int -> elt",
+     "doc": "`FrobeniusImage (k, x, m)` applies the `m`\\-th Frobenius power to `x`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-frobeniusimage"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : ext * elt -> Padic.t",
+     "doc": "`Norm (k, x)` returns `N_{k/Q_p}(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : ext * elt -> Padic.t",
+     "doc": "`Trace (k, x)` returns `Tr_{k/Q_p}(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : ext * elt -> Padic.t PolyCtx.poly",
+     "doc": "`MinimalPolynomial (k, x)` returns the minimal polynomial of `x` over `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "CharacteristicPolynomial",
+     "spec": "val CharacteristicPolynomial : ext * elt -> Padic.t PolyCtx.poly",
+     "doc": "`CharacteristicPolynomial (k, x)` returns the characteristic polynomial of `x` over `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-characteristicpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : ext * elt PolyCtx.poly -> (elt * int) list",
+     "doc": "`Roots (k, poly)` returns all roots of `poly` in `k` with multiplicities.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization : ext * elt PolyCtx.poly -> elt * (elt PolyCtx.poly * int) list",
+     "doc": "`Factorization (k, poly)` factors `poly` over `k[x]`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-factorization"
+    },
+    {
+     "kind": "val",
+     "name": "NewtonPolygon",
+     "spec": "val NewtonPolygon : IntPoly.t * IntInf.int -> Rational.t list",
+     "doc": "`NewtonPolygon (poly, p)` returns the `p`\\-adic Newton polygon slopes of `poly`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-newtonpolygon"
+    },
+    {
+     "kind": "val",
+     "name": "HilbertSymbol",
+     "spec": "val HilbertSymbol : ext * elt * elt -> int",
+     "doc": "`HilbertSymbol (k, a, b)` returns `(a, b)_k in {~1, 1}`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-hilbertsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "IsLocalNorm",
+     "spec": "val IsLocalNorm : ext * Padic.t -> bool",
+     "doc": "`IsLocalNorm (k, x)` tests whether `x in N_{k/Q_p}(k^x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-islocalnorm"
+    },
+    {
+     "kind": "val",
+     "name": "LocalConductor",
+     "spec": "val LocalConductor : ext -> int",
+     "doc": "`LocalConductor k` returns the conductor exponent `c` of `k^ab / Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-localconductor"
+    },
+    {
+     "kind": "val",
+     "name": "LocalArtinSymbol",
+     "spec": "val LocalArtinSymbol : ext * Padic.t -> artin_symbol",
+     "doc": "`LocalArtinSymbol (k, x)` evaluates the local Artin reciprocity symbol `theta_k(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-localartinsymbol"
+    },
+    {
+     "kind": "val",
+     "name": "PadicFields",
+     "spec": "val PadicFields : IntInf.int * int -> PadicPoly.local_ext list",
+     "doc": "`PadicFields (p, deg)` enumerates all degree-`deg` extensions of `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-padicfields"
+    },
+    {
+     "kind": "val",
+     "name": "ValuationRingContext",
+     "spec": "val ValuationRingContext : ext -> elt RingCtx.euclidean_ctx",
+     "doc": "`ValuationRingContext k` exposes `O_k` as a `RingCtx.euclidean_ctx`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC.md#val-valuationringcontext"
+    }
+   ]
+  },
+  "MAGMA_RNG_LOC_A": {
+   "doc": "Magma V2.30 General Local Fields compatibility facade (`H50`).\n\n**Equivalents** Magma V2.30 H50 `LocalField`, `Degree`, `RamificationDegree`,\n`InertiaDegree`, `Discriminant`, `Different`, `UniformizingElement`,\n`ResidueClassField`, `IntegralBasis`, `AutomorphismGroup`,\n`RamificationFiltration`, `Subfields`, `IsIsomorphic`, `Completion`.\n\n",
+   "page": "sig/MAGMA_RNG_LOC_A.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "fld",
+     "spec": "type fld",
+     "doc": "General local field handle (`LocalField.field`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#type-fld"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Local field element (`LocalField.elt`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "auto_group",
+     "spec": "type auto_group = LocalField.auto_group",
+     "doc": "Automorphism group descriptor (`LocalField.auto_group`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#type-auto_group"
+    },
+    {
+     "kind": "type",
+     "name": "ram_filtration",
+     "spec": "type ram_filtration = LocalField.ram_filtration",
+     "doc": "Ramification filtration descriptor (`LocalField.ram_filtration`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#type-ram_filtration"
+    },
+    {
+     "kind": "type",
+     "name": "subfield_info",
+     "spec": "type subfield_info = LocalField.subfield_info",
+     "doc": "Subfield descriptor (`LocalField.subfield_info`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#type-subfield_info"
+    },
+    {
+     "kind": "type",
+     "name": "completion_info",
+     "spec": "type completion_info = LocalField.completion_info",
+     "doc": "Completion descriptor (`LocalField.completion_info`).\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#type-completion_info"
+    },
+    {
+     "kind": "val",
+     "name": "LocalField",
+     "spec": "val LocalField : IntInf.int * IntPoly.t * PadicExt.prec_mode -> fld",
+     "doc": "`LocalField (p, poly, mode)` constructs `Q_p[x]/(poly)` from an integer polynomial.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-localfield"
+    },
+    {
+     "kind": "val",
+     "name": "LocalFieldRat",
+     "spec": "val LocalFieldRat : IntInf.int * RatPoly.t * PadicExt.prec_mode -> fld",
+     "doc": "`LocalFieldRat (p, poly, mode)` constructs `Q_p[x]/(poly)` from a rational polynomial.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-localfieldrat"
+    },
+    {
+     "kind": "val",
+     "name": "LocalFieldPadic",
+     "spec": "val LocalFieldPadic : Padic.field * Padic.t PolyCtx.poly * PadicExt.prec_mode -> fld",
+     "doc": "`LocalFieldPadic (qp, poly, mode)` constructs `Q_p[x]/(poly)` from a `Q_p`\\-polynomial.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-localfieldpadic"
+    },
+    {
+     "kind": "val",
+     "name": "LocalFieldFromTower",
+     "spec": "val LocalFieldFromTower : PadicExt.ext -> fld",
+     "doc": "`LocalFieldFromTower ext` wraps a `PadicExt.ext` as a `LocalField.field`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-localfieldfromtower"
+    },
+    {
+     "kind": "val",
+     "name": "Prime",
+     "spec": "val Prime : fld -> IntInf.int",
+     "doc": "`Prime k` returns `p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "Degree",
+     "spec": "val Degree : fld -> int",
+     "doc": "`Degree k` returns `[k : Q_p]`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "RamificationDegree",
+     "spec": "val RamificationDegree : fld -> int",
+     "doc": "`RamificationDegree k` returns `e`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-ramificationdegree"
+    },
+    {
+     "kind": "val",
+     "name": "InertiaDegree",
+     "spec": "val InertiaDegree : fld -> int",
+     "doc": "`InertiaDegree k` returns `f`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-inertiadegree"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : fld -> int",
+     "doc": "`Discriminant k` returns `v_p(Disc(k / Q_p))`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "Different",
+     "spec": "val Different : fld -> int",
+     "doc": "`Different k` returns `v_k(D_{k / Q_p})`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-different"
+    },
+    {
+     "kind": "val",
+     "name": "DefiningPolynomial",
+     "spec": "val DefiningPolynomial : fld -> RatPoly.t",
+     "doc": "`DefiningPolynomial k` returns the defining polynomial of `k` over `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-definingpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "ResidueClassField",
+     "spec": "val ResidueClassField : fld -> FiniteField.field",
+     "doc": "`ResidueClassField k` returns `F_{p^f}`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-residueclassfield"
+    },
+    {
+     "kind": "val",
+     "name": "UniformizingElement",
+     "spec": "val UniformizingElement : fld -> elt",
+     "doc": "`UniformizingElement k` returns the canonical uniformizer `pi`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-uniformizingelement"
+    },
+    {
+     "kind": "val",
+     "name": "IntegralBasis",
+     "spec": "val IntegralBasis : fld -> RatPoly.t vector",
+     "doc": "`IntegralBasis k` returns a `Z_p`\\-basis of `O_k`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-integralbasis"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : elt -> int",
+     "doc": "`Valuation x` returns `v_k(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : fld * elt -> Padic.t",
+     "doc": "`Norm (k, x)` returns `N_{k / Q_p}(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "Trace",
+     "spec": "val Trace : fld * elt -> Padic.t",
+     "doc": "`Trace (k, x)` returns `Tr_{k / Q_p}(x)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "MinimalPolynomial",
+     "spec": "val MinimalPolynomial : fld * elt -> Padic.t PolyCtx.poly",
+     "doc": "`MinimalPolynomial (k, x)` returns the minimal polynomial of `x` over `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-minimalpolynomial"
+    },
+    {
+     "kind": "val",
+     "name": "AutomorphismGroup",
+     "spec": "val AutomorphismGroup : fld -> auto_group",
+     "doc": "`AutomorphismGroup k` computes `Aut(k / Q_p)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-automorphismgroup"
+    },
+    {
+     "kind": "val",
+     "name": "RamificationFiltration",
+     "spec": "val RamificationFiltration : fld -> ram_filtration",
+     "doc": "`RamificationFiltration k` computes the lower and upper ramification filtrations of `k`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-ramificationfiltration"
+    },
+    {
+     "kind": "val",
+     "name": "HerbrandPhi",
+     "spec": "val HerbrandPhi : fld * Rational.t -> Rational.t",
+     "doc": "`HerbrandPhi (k, u)` evaluates Herbrand's function `phi(u)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-herbrandphi"
+    },
+    {
+     "kind": "val",
+     "name": "HerbrandPsi",
+     "spec": "val HerbrandPsi : fld * Rational.t -> Rational.t",
+     "doc": "`HerbrandPsi (k, v)` evaluates inverse Herbrand function `psi(v)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-herbrandpsi"
+    },
+    {
+     "kind": "val",
+     "name": "UpperRamificationSubgroup",
+     "spec": "val UpperRamificationSubgroup : fld * Rational.t -> int list",
+     "doc": "`UpperRamificationSubgroup (k, v)` returns the 0-based indices of `G^v`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-upperramificationsubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "Subfields",
+     "spec": "val Subfields : fld -> subfield_info list",
+     "doc": "`Subfields k` computes all intermediate subfields `Q_p <= M <= k`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-subfields"
+    },
+    {
+     "kind": "val",
+     "name": "IsIsomorphic",
+     "spec": "val IsIsomorphic : fld * fld -> bool * (elt, elt) MathMap.iso option",
+     "doc": "`IsIsomorphic (k1, k2)` returns `(true, SOME iso)` if `k1` and `k2` are `Q_p`\\-isomorphic, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-isisomorphic"
+    },
+    {
+     "kind": "val",
+     "name": "Completion",
+     "spec": "val Completion : IntPoly.t * IntInf.int * PadicExt.prec_mode -> completion_info list",
+     "doc": "`Completion (poly, p, mode)` computes all local completions of `Q[x]/(poly)` at prime `p`.\n\n",
+     "page": "sig/MAGMA_RNG_LOC_A.md#val-completion"
+    }
+   ]
+  },
+  "MAGMA_RNG_ORD": {
+   "doc": "Magma V2.30 Orders and Algebraic Fields compatibility facade (`H39`).\n\n**Equivalents** Magma V2.30 H39 `MaximalOrder`, `EquationOrder`, `pMaximalOrder`,\n`Order`, `Basis`, `Index`, `Discriminant`, `Conductor`, `Decomposition`,\n`Ideal`, `ColonIdeal`, `MultiplicatorRing`, `IsInvertible`, `Factorization`,\n`Valuation`, `Norm`, `ClassGroup`, `ClassNumber`, `UnitGroup`,\n`FundamentalUnits`, `Regulator`, `SUnitGroup`, `IsPrincipal`, `PicardGroup`,\n`NormEquation`, `Thue`, `Solutions`.\n\n",
+   "page": "sig/MAGMA_RNG_ORD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ord",
+     "spec": "type ord",
+     "doc": "Order handle (`Montes.order`, refined via `where type`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-ord"
+    },
+    {
+     "kind": "eqtype",
+     "name": "ord_ideal",
+     "spec": "eqtype ord_ideal",
+     "doc": "Non-maximal order fractional ideal (`Montes.ord_ideal`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-ord_ideal"
+    },
+    {
+     "kind": "eqtype",
+     "name": "max_ideal",
+     "spec": "eqtype max_ideal",
+     "doc": "Maximal order fractional ideal (`Ideal.t`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-max_ideal"
+    },
+    {
+     "kind": "type",
+     "name": "bnf",
+     "spec": "type bnf",
+     "doc": "Class/unit group handle (`Bnf.t`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-bnf"
+    },
+    {
+     "kind": "type",
+     "name": "thue",
+     "spec": "type thue",
+     "doc": "Thue equation handle (`Thue.t`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-thue"
+    },
+    {
+     "kind": "type",
+     "name": "max_order_result",
+     "spec": "type max_order_result = Montes.max_order_result",
+     "doc": "Maximal order result (`Montes.max_order_result`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-max_order_result"
+    },
+    {
+     "kind": "type",
+     "name": "prime_dec_entry",
+     "spec": "type prime_dec_entry = Montes.prime_dec_entry",
+     "doc": "Prime decomposition entry (`Montes.prime_dec_entry`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-prime_dec_entry"
+    },
+    {
+     "kind": "type",
+     "name": "picard_data",
+     "spec": "type picard_data = Montes.picard_data",
+     "doc": "Picard group data (`Montes.picard_data`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-picard_data"
+    },
+    {
+     "kind": "type",
+     "name": "sunit_group",
+     "spec": "type sunit_group = NfExt.sunit_group",
+     "doc": "S-unit group data (`NfExt.sunit_group`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#type-sunit_group"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalOrder",
+     "spec": "val MaximalOrder : IntPoly.t -> max_order_result",
+     "doc": "`MaximalOrder poly` computes the certified global maximal order of `Q[x]/(poly)` via Montes.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-maximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "pMaximalOrder",
+     "spec": "val pMaximalOrder : IntPoly.t * IntInf.int -> max_order_result",
+     "doc": "`pMaximalOrder (poly, p)` computes the `p`\\-maximal overorder of `Z[x]/(poly)` via Montes.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-pmaximalorder"
+    },
+    {
+     "kind": "val",
+     "name": "MaximalOrderOfField",
+     "spec": "val MaximalOrderOfField : Nf.t -> ord",
+     "doc": "`MaximalOrderOfField k` wraps the maximal order `O_k` of `k` as an `ord`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-maximalorderoffield"
+    },
+    {
+     "kind": "val",
+     "name": "EquationOrder",
+     "spec": "val EquationOrder : Nf.t -> ord",
+     "doc": "`EquationOrder k` returns the equation order `Z[theta] <= O_k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-equationorder"
+    },
+    {
+     "kind": "val",
+     "name": "Order",
+     "spec": "val Order : Nf.t * Nf.elt list -> ord",
+     "doc": "`Order (k, gens)` constructs the suborder `Z[gens] <= O_k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "OrderFromConductor",
+     "spec": "val OrderFromConductor : Nf.t * IntInf.int -> ord",
+     "doc": "`OrderFromConductor (k, c)` constructs the order `Z + c * O_k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-orderfromconductor"
+    },
+    {
+     "kind": "val",
+     "name": "Basis",
+     "spec": "val Basis : ord -> Nf.elt vector",
+     "doc": "`Basis ord` returns the `Z`\\-basis elements of `ord`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "Index",
+     "spec": "val Index : ord -> IntInf.int",
+     "doc": "`Index ord` returns `[O_k : ord]`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "Discriminant",
+     "spec": "val Discriminant : ord -> IntInf.int",
+     "doc": "`Discriminant ord` returns `disc(ord)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "Conductor",
+     "spec": "val Conductor : ord -> {ordIdeal : ord_ideal, maxIdeal : max_ideal}",
+     "doc": "`Conductor ord` returns `{ordIdeal, maxIdeal}` for `(ord : O_k)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "IsMaximal",
+     "spec": "val IsMaximal : ord -> bool",
+     "doc": "`IsMaximal ord` tests whether `ord = O_k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-ismaximal"
+    },
+    {
+     "kind": "val",
+     "name": "Decomposition",
+     "spec": "val Decomposition : IntPoly.t * IntInf.int -> prime_dec_entry list",
+     "doc": "`Decomposition (poly, p)` computes prime ideals above `p` in `Q[x]/(poly)` via Montes.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-decomposition"
+    },
+    {
+     "kind": "val",
+     "name": "PrimeDecomposition",
+     "spec": "val PrimeDecomposition : Nf.t * IntInf.int -> prime_dec_entry list",
+     "doc": "`PrimeDecomposition (k, p)` computes Montes prime decomposition in `Nf.t` `k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-primedecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "Ideal",
+     "spec": "val Ideal : Nf.t * Nf.elt list -> max_ideal",
+     "doc": "`Ideal (k, gens)` constructs a fractional ideal of `O_k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-ideal"
+    },
+    {
+     "kind": "val",
+     "name": "OrderIdeal",
+     "spec": "val OrderIdeal : ord * Nf.elt list -> ord_ideal",
+     "doc": "`OrderIdeal (ord, gens)` constructs a fractional ideal of general order `ord`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-orderideal"
+    },
+    {
+     "kind": "val",
+     "name": "ColonIdeal",
+     "spec": "val ColonIdeal : ord * ord_ideal * ord_ideal -> ord_ideal",
+     "doc": "`ColonIdeal (ord, i1, i2)` computes `(i1 : i2)` for fractional ideals of `ord`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-colonideal"
+    },
+    {
+     "kind": "val",
+     "name": "MultiplicatorRing",
+     "spec": "val MultiplicatorRing : ord * ord_ideal -> ord",
+     "doc": "`MultiplicatorRing (ord, idl)` computes `(idl : idl)` as an overorder of `ord`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-multiplicatorring"
+    },
+    {
+     "kind": "val",
+     "name": "IsInvertible",
+     "spec": "val IsInvertible : ord * ord_ideal -> bool",
+     "doc": "`IsInvertible (ord, idl)` tests invertibility of `idl` over `ord`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-isinvertible"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization : Nf.t * max_ideal -> (Nf.prime_ideal * int) list",
+     "doc": "`Factorization (k, idl)` factors fractional `O_k`\\-ideal `idl` into prime ideals.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-factorization"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : Nf.t * max_ideal * Nf.prime_ideal -> int",
+     "doc": "`Valuation (k, idl, pr)` returns `v_pr(idl)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "Norm",
+     "spec": "val Norm : Nf.t * max_ideal -> Rational.t",
+     "doc": "`Norm (k, idl)` returns `N(idl)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "ClassGroupInit",
+     "spec": "val ClassGroupInit : IntPoly.t -> bnf",
+     "doc": "`ClassGroupInit poly` computes and certifies `Bnf.t` for `Q[x]/(poly)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-classgroupinit"
+    },
+    {
+     "kind": "val",
+     "name": "ClassGroup",
+     "spec": "val ClassGroup : bnf -> {group : AbelianGroup.t, gens : max_ideal list}",
+     "doc": "`ClassGroup b` returns `{group, gens}` for `Cl(K)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-classgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ClassNumber",
+     "spec": "val ClassNumber : bnf -> IntInf.int",
+     "doc": "`ClassNumber b` returns `h_K = |Cl(K)|`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-classnumber"
+    },
+    {
+     "kind": "val",
+     "name": "FundamentalUnits",
+     "spec": "val FundamentalUnits : bnf -> Nf.elt list",
+     "doc": "`FundamentalUnits b` returns the fundamental units of `O_K^*`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-fundamentalunits"
+    },
+    {
+     "kind": "val",
+     "name": "Regulator",
+     "spec": "val Regulator : bnf -> RealBall.t",
+     "doc": "`Regulator b` returns the certified regulator `R_K`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-regulator"
+    },
+    {
+     "kind": "val",
+     "name": "SUnitGroup",
+     "spec": "val SUnitGroup : bnf * Nf.prime_ideal list -> sunit_group",
+     "doc": "`SUnitGroup (b, primes)` computes the S-unit group `U_{K,S}` with abelian group map.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-sunitgroup"
+    },
+    {
+     "kind": "val",
+     "name": "IsPrincipal",
+     "spec": "val IsPrincipal : bnf * max_ideal -> bool * Nf.elt option",
+     "doc": "`IsPrincipal (b, idl)` returns `(true, SOME alpha)` if `idl = alpha * O_K`, else `(false, NONE)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-isprincipal"
+    },
+    {
+     "kind": "val",
+     "name": "PicardGroup",
+     "spec": "val PicardGroup : bnf * ord -> picard_data",
+     "doc": "`PicardGroup (b, ord)` computes `Pic(ord)` via the conductor exact sequence.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-picardgroup"
+    },
+    {
+     "kind": "val",
+     "name": "NormEquation",
+     "spec": "val NormEquation : bnf * IntInf.int -> Nf.elt list",
+     "doc": "`NormEquation (b, n)` returns all integral solutions (up to units) of `N_{K/Q}(alpha) = n`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-normequation"
+    },
+    {
+     "kind": "val",
+     "name": "Thue",
+     "spec": "val Thue : IntPoly.t -> thue",
+     "doc": "`Thue poly` initializes a certified Thue equation solver for homogeneous `F(x, y)` from `poly`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-thue"
+    },
+    {
+     "kind": "val",
+     "name": "Solutions",
+     "spec": "val Solutions : thue * IntInf.int -> (IntInf.int * IntInf.int) list",
+     "doc": "`Solutions (th, rhs)` solves the Thue equation `F(x, y) = rhs` in integers.\n\n",
+     "page": "sig/MAGMA_RNG_ORD.md#val-solutions"
+    }
+   ]
+  },
+  "MAGMA_RNG_ORD_GAL": {
+   "doc": "Magma V2.30 Galois Groups and Automorphisms compatibility facade (`H40`).\n\n**Equivalents** Magma V2.30 H40 `GaloisGroup`, `GaloisSubgroup`,\n`GaloisSubfields`, `TransitiveGroupIdentification`, `Automorphisms`,\n`CharacterTable`, `FixedField`, `Subfields`, `Resolvent`.\n\n",
+   "page": "sig/MAGMA_RNG_ORD_GAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = GaloisFk.budget",
+     "doc": "Resource budget matching `GaloisFk.budget`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "gal_data",
+     "spec": "type gal_data",
+     "doc": "Galois group handle over `Q` (`GaloisFk.t`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#type-gal_data"
+    },
+    {
+     "kind": "type",
+     "name": "subfield_entry",
+     "spec": "type subfield_entry = GaloisFk.subfield_entry",
+     "doc": "Fixed subfield entry (`GaloisFk.subfield_entry`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#type-subfield_entry"
+    },
+    {
+     "kind": "type",
+     "name": "nf_galois_result",
+     "spec": "type nf_galois_result = GaloisFk.nf_galois_result",
+     "doc": "Number-field relative Galois result (`GaloisFk.nf_galois_result`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#type-nf_galois_result"
+    },
+    {
+     "kind": "type",
+     "name": "funfield_galois_result",
+     "spec": "type funfield_galois_result = GaloisFk.funfield_galois_result",
+     "doc": "Function-field Galois result (`GaloisFk.funfield_galois_result`).\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#type-funfield_galois_result"
+    },
+    {
+     "kind": "val",
+     "name": "DefaultBudget",
+     "spec": "val DefaultBudget : budget",
+     "doc": "Default resource budget for Fieker-Kluners Galois computations.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisGroup",
+     "spec": "val GaloisGroup : budget -> IntPoly.t -> PermGroup.t * PadicExt.elt vector * gal_data",
+     "doc": "`GaloisGroup bdg poly` computes `(group, roots, data)` for irreducible `poly in Z[x]` over `Q`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisgroup"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisGroupRat",
+     "spec": "val GaloisGroupRat : budget -> RatPoly.t -> PermGroup.t * PadicExt.elt vector * gal_data",
+     "doc": "`GaloisGroupRat bdg poly` computes `(group, roots, data)` for irreducible `poly in Q[x]`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisgrouprat"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisGroupNf",
+     "spec": "val GaloisGroupNf : budget -> Nf.t * Nf.elt PolyCtx.poly -> nf_galois_result",
+     "doc": "`GaloisGroupNf bdg (k, relPoly)` computes the Galois group of irreducible `relPoly` over number field `k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisgroupnf"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisGroupFunField",
+     "spec": "val GaloisGroupFunField : budget -> Rational.t RatFunc.rfrac PolyCtx.poly -> funfield_galois_result",
+     "doc": "`GaloisGroupFunField bdg poly` computes the Galois group of irreducible `poly` over `Q(t)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisgroupfunfield"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisGroupFunFieldFF",
+     "spec": "val GaloisGroupFunFieldFF :\n    budget -> 'a RingCtx.finite_field_ctx * 'a RatFunc.rfrac PolyCtx.poly\n    -> {group : PermGroup.t, degree : int, order : IntInf.int, transitiveId : (int * int) option, name : string}",
+     "doc": "`GaloisGroupFunFieldFF bdg (ffCtx, poly)` computes the Galois group of separable irreducible `poly` over `F_q(t)`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisgroupfunfieldff"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisSubfields",
+     "spec": "val GaloisSubfields : budget -> gal_data -> subfield_entry list",
+     "doc": "`GaloisSubfields bdg data` returns all intermediate subfields of `Q[x]/(f)` via `p`\\-adic interpolation.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoissubfields"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisSubgroup",
+     "spec": "val GaloisSubgroup : budget -> gal_data * PermGroup.t -> subfield_entry",
+     "doc": "`GaloisSubgroup bdg (data, sub)` computes the fixed subfield `K^sub` for `Stab_G(1) <= sub <= G`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoissubgroup"
+    },
+    {
+     "kind": "val",
+     "name": "TransitiveIdentification",
+     "spec": "val TransitiveIdentification : gal_data -> (int * int) option",
+     "doc": "`TransitiveIdentification data` returns `SOME (deg, id)` when `deg <= 12`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-transitiveidentification"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisOrder",
+     "spec": "val GaloisOrder : gal_data -> IntInf.int",
+     "doc": "`GaloisOrder data` returns `|Gal(f / Q)|`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisorder"
+    },
+    {
+     "kind": "val",
+     "name": "GaloisName",
+     "spec": "val GaloisName : gal_data -> string",
+     "doc": "`GaloisName data` returns a human-readable group name for `data`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-galoisname"
+    },
+    {
+     "kind": "val",
+     "name": "FrobeniusPermutation",
+     "spec": "val FrobeniusPermutation : gal_data -> Perm.t",
+     "doc": "`FrobeniusPermutation data` returns the certified Frobenius permutation acting on `roots`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-frobeniuspermutation"
+    },
+    {
+     "kind": "val",
+     "name": "IsAbelian",
+     "spec": "val IsAbelian : gal_data -> bool",
+     "doc": "`IsAbelian data` tests whether `Gal(f / Q)` is abelian.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-isabelian"
+    },
+    {
+     "kind": "val",
+     "name": "IsSoluble",
+     "spec": "val IsSoluble : budget -> gal_data -> bool",
+     "doc": "`IsSoluble bdg data` tests whether `Gal(f / Q)` is solvable.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-issoluble"
+    },
+    {
+     "kind": "val",
+     "name": "IsPrimitive",
+     "spec": "val IsPrimitive : gal_data -> bool",
+     "doc": "`IsPrimitive data` tests whether `Gal(f / Q)` is primitive.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-isprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "Automorphisms",
+     "spec": "val Automorphisms : Nf.t -> (Nf.elt, Nf.elt) MathMap.iso list",
+     "doc": "`Automorphisms k` returns all Q-automorphisms of number field `k`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-automorphisms"
+    },
+    {
+     "kind": "val",
+     "name": "Resolvent",
+     "spec": "val Resolvent : IntPoly.t * int -> IntPoly.t",
+     "doc": "`Resolvent (poly, invSpec)` computes a classical Galois resolvent polynomial via `Galois.nfResolvent`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-resolvent"
+    },
+    {
+     "kind": "val",
+     "name": "Subcyclo",
+     "spec": "val Subcyclo : ZnStar.group * AbelianGroup.subgroup -> IntPoly.t",
+     "doc": "`Subcyclo (znGroup, sub)` computes the fixed subfield polynomial of `Q(zeta_n)` for subgroup `sub`.\n\n",
+     "page": "sig/MAGMA_RNG_ORD_GAL.md#val-subcyclo"
+    }
+   ]
+  },
+  "MAGMA_RNG_SLOPE": {
+   "doc": "Magma V2.30 Series Rings over p-Adic Rings compatibility facade (`H57`).\n\n**Equivalents** Magma V2.30 H57 `SlopeRing`, `Valuation`, `WeierstrassDegree`,\n`NewtonPolygon`, `WeierstrassPreparation`, `WeierstrassDivision`,\n`Factorization`, `Roots`.\n\n",
+   "page": "sig/MAGMA_RNG_SLOPE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring",
+     "doc": "Slope ring handle (`SlopeRing.ring`).\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#type-ring"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Series element (`SlopeRing.elt`).\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "weierstrass_prep",
+     "spec": "type weierstrass_prep = SlopeRing.weierstrass_prep",
+     "doc": "Weierstrass preparation result (`SlopeRing.weierstrass_prep`).\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#type-weierstrass_prep"
+    },
+    {
+     "kind": "type",
+     "name": "weierstrass_div",
+     "spec": "type weierstrass_div = SlopeRing.weierstrass_div",
+     "doc": "Weierstrass division result (`SlopeRing.weierstrass_div`).\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#type-weierstrass_div"
+    },
+    {
+     "kind": "type",
+     "name": "slope_factor",
+     "spec": "type slope_factor = SlopeRing.slope_factor",
+     "doc": "Slope factorization result (`SlopeRing.slope_factor`).\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#type-slope_factor"
+    },
+    {
+     "kind": "val",
+     "name": "SlopeRing",
+     "spec": "val SlopeRing : IntInf.int * Rational.t * int -> ring",
+     "doc": "`SlopeRing (p, slope, prec)` constructs `S^slope` over `Q_p`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-slopering"
+    },
+    {
+     "kind": "val",
+     "name": "Prime",
+     "spec": "val Prime : ring -> IntInf.int",
+     "doc": "`Prime r` returns `p`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "Slope",
+     "spec": "val Slope : ring -> Rational.t",
+     "doc": "`Slope r` returns the disc slope `nu`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-slope"
+    },
+    {
+     "kind": "val",
+     "name": "FromIntPoly",
+     "spec": "val FromIntPoly : ring * IntPoly.t * int -> elt",
+     "doc": "`FromIntPoly (r, poly, relPrec)` embeds `poly in Z[x]` into `r`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-fromintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "FromRatPoly",
+     "spec": "val FromRatPoly : ring * RatPoly.t * int -> elt",
+     "doc": "`FromRatPoly (r, poly, relPrec)` embeds `poly in Q[x]` into `r`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-fromratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "FromPadicPoly",
+     "spec": "val FromPadicPoly : ring * Padic.t PolyCtx.poly * Rational.t -> elt",
+     "doc": "`FromPadicPoly (r, poly, absPrec)` embeds `poly in Q_p[x]` into `r`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-frompadicpoly"
+    },
+    {
+     "kind": "val",
+     "name": "Valuation",
+     "spec": "val Valuation : ring * elt -> Rational.t option",
+     "doc": "`Valuation (r, f)` returns `SOME (v_nu(f))` or `NONE`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "WeierstrassDegree",
+     "spec": "val WeierstrassDegree : ring * elt -> int",
+     "doc": "`WeierstrassDegree (r, f)` returns the Weierstrass degree of `f`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-weierstrassdegree"
+    },
+    {
+     "kind": "val",
+     "name": "IsUnit",
+     "spec": "val IsUnit : ring * elt -> bool",
+     "doc": "`IsUnit (r, f)` tests invertibility of `f` in `r`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "Add",
+     "spec": "val Add : ring * elt * elt -> elt",
+     "doc": "`Add (r, a, b)` returns `a + b`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "Mul",
+     "spec": "val Mul : ring * elt * elt -> elt",
+     "doc": "`Mul (r, a, b)` returns `a * b`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "Evaluate",
+     "spec": "val Evaluate : ring * elt * Padic.t -> Padic.t",
+     "doc": "`Evaluate (r, f, x)` evaluates `f(x)` for `v_p(x) >= Slope r`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "NewtonPolygon",
+     "spec": "val NewtonPolygon : ring * elt -> NewtonPoly.polygon",
+     "doc": "`NewtonPolygon (r, f)` returns the `p`\\-adic Newton polygon of `f`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-newtonpolygon"
+    },
+    {
+     "kind": "val",
+     "name": "SlopesInDisc",
+     "spec": "val SlopesInDisc : ring * elt -> (Rational.t * int) list",
+     "doc": "`SlopesInDisc (r, f)` returns all Newton slopes `<= ~nu` with multiplicities.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-slopesindisc"
+    },
+    {
+     "kind": "val",
+     "name": "WeierstrassPreparation",
+     "spec": "val WeierstrassPreparation : ring * elt -> weierstrass_prep",
+     "doc": "`WeierstrassPreparation (r, f)` factors `f = unit * distPoly`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-weierstrasspreparation"
+    },
+    {
+     "kind": "val",
+     "name": "WeierstrassDivision",
+     "spec": "val WeierstrassDivision : ring * elt * elt -> weierstrass_div",
+     "doc": "`WeierstrassDivision (r, g, f)` computes `{quot, rem}` with `g = quot * f + rem`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-weierstrassdivision"
+    },
+    {
+     "kind": "val",
+     "name": "Factorization",
+     "spec": "val Factorization : ring * elt -> slope_factor",
+     "doc": "`Factorization (r, f)` computes the Hensel factorization of `f` in `r`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-factorization"
+    },
+    {
+     "kind": "val",
+     "name": "Roots",
+     "spec": "val Roots : ring * elt -> Padic.t list",
+     "doc": "`Roots (r, f)` returns all `Q_p`\\-roots of `f` in the convergence disc.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "RingContext",
+     "spec": "val RingContext : ring -> elt RingCtx.ring_ctx",
+     "doc": "`RingContext r` exposes `r` as a `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/MAGMA_RNG_SLOPE.md#val-ringcontext"
+    }
+   ]
+  },
+  "MAGMA_RNG_VAL": {
+   "doc": "Magma V2.30 Valuation Rings compatibility facade (`H54`).\n\n**Equivalents** Magma V2.30 H54 `ValuationRing`, `Valuation`,\n`UniformizingElement`, `EuclideanNorm`.\n\n",
+   "page": "sig/MAGMA_RNG_VAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rat_vr",
+     "spec": "type rat_vr",
+     "doc": "Rational valuation ring `Z_(p)` (`ValRing.rat_vr`).\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#type-rat_vr"
+    },
+    {
+     "kind": "eqtype",
+     "name": "rat_elt",
+     "spec": "eqtype rat_elt",
+     "doc": "Element of `Z_(p)` (`ValRing.rat_elt`).\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#type-rat_elt"
+    },
+    {
+     "kind": "type",
+     "name": "fun_vr",
+     "spec": "type 'k fun_vr",
+     "doc": "Function-field valuation ring (`ValRing.fun_vr`).\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#type-fun_vr"
+    },
+    {
+     "kind": "type",
+     "name": "fun_elt",
+     "spec": "type 'k fun_elt = 'k vector * 'k vector",
+     "doc": "Element of a function-field valuation ring (`ValRing.fun_elt`).\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#type-fun_elt"
+    },
+    {
+     "kind": "val",
+     "name": "ValuationRingRat",
+     "spec": "val ValuationRingRat : IntInf.int -> rat_vr",
+     "doc": "`ValuationRingRat p` constructs `Z_(p)`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-valuationringrat"
+    },
+    {
+     "kind": "val",
+     "name": "RatPrime",
+     "spec": "val RatPrime : rat_vr -> IntInf.int",
+     "doc": "`RatPrime vr` returns `p`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-ratprime"
+    },
+    {
+     "kind": "val",
+     "name": "RatUniformizer",
+     "spec": "val RatUniformizer : rat_vr -> rat_elt",
+     "doc": "`RatUniformizer vr` returns uniformizer `p` in `Z_(p)`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-ratuniformizer"
+    },
+    {
+     "kind": "val",
+     "name": "RatEmbed",
+     "spec": "val RatEmbed : rat_vr * Rational.t -> rat_elt",
+     "doc": "`RatEmbed (vr, q)` embeds `q in Q` with `v_p(q) >= 0` into `Z_(p)`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-ratembed"
+    },
+    {
+     "kind": "val",
+     "name": "RatToRational",
+     "spec": "val RatToRational : rat_elt -> Rational.t",
+     "doc": "`RatToRational x` extracts the underlying exact rational of `x`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-rattorational"
+    },
+    {
+     "kind": "val",
+     "name": "RatValuation",
+     "spec": "val RatValuation : rat_vr * rat_elt -> int option",
+     "doc": "`RatValuation (vr, x)` returns `SOME (v_p(x))` or `NONE` for `0`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-ratvaluation"
+    },
+    {
+     "kind": "val",
+     "name": "RatDivRem",
+     "spec": "val RatDivRem : rat_vr * rat_elt * rat_elt -> rat_elt * rat_elt",
+     "doc": "`RatDivRem (vr, a, b)` computes Euclidean `(q, r)` in `Z_(p)`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-ratdivrem"
+    },
+    {
+     "kind": "val",
+     "name": "RatEuclideanContext",
+     "spec": "val RatEuclideanContext : rat_vr -> rat_elt RingCtx.euclidean_ctx",
+     "doc": "`RatEuclideanContext vr` exposes `Z_(p)` as a `RingCtx.euclidean_ctx`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-rateuclideancontext"
+    },
+    {
+     "kind": "val",
+     "name": "ValuationRingFunAtPoly",
+     "spec": "val ValuationRingFunAtPoly : 'k RingCtx.field_ctx * 'k vector -> 'k fun_vr",
+     "doc": "`ValuationRingFunAtPoly (kCtx, irredPoly)` constructs `K[t]_(irredPoly)`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-valuationringfunatpoly"
+    },
+    {
+     "kind": "val",
+     "name": "ValuationRingFunAtInfinity",
+     "spec": "val ValuationRingFunAtInfinity : 'k RingCtx.field_ctx -> 'k fun_vr",
+     "doc": "`ValuationRingFunAtInfinity kCtx` constructs `K[t]_(oo)`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-valuationringfunatinfinity"
+    },
+    {
+     "kind": "val",
+     "name": "FunUniformizer",
+     "spec": "val FunUniformizer : 'k fun_vr -> 'k fun_elt",
+     "doc": "`FunUniformizer vr` returns the canonical uniformizer of `vr`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-fununiformizer"
+    },
+    {
+     "kind": "val",
+     "name": "FunValuation",
+     "spec": "val FunValuation : 'k fun_vr * 'k fun_elt -> int option",
+     "doc": "`FunValuation (vr, x)` returns `SOME v` or `NONE` for `0`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-funvaluation"
+    },
+    {
+     "kind": "val",
+     "name": "FunEuclideanContext",
+     "spec": "val FunEuclideanContext : 'k fun_vr -> 'k fun_elt RingCtx.euclidean_ctx",
+     "doc": "`FunEuclideanContext vr` exposes `vr` as a `RingCtx.euclidean_ctx`.\n\n",
+     "page": "sig/MAGMA_RNG_VAL.md#val-funeuclideancontext"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MagmaAlgEtQ": "MAGMA_ALG_ET_Q",
+  "MagmaArtRep": "MAGMA_ART_REP",
+  "MagmaFldAC": "MAGMA_FLD_AC",
+  "MagmaFldAb": "MAGMA_FLD_AB",
+  "MagmaFldCyc": "MAGMA_FLD_CYC",
+  "MagmaFldFunAb": "MAGMA_FLD_FUN_AB",
+  "MagmaFldFunG": "MAGMA_FLD_FUN_G",
+  "MagmaFldFunRat": "MAGMA_FLD_FUN_RAT",
+  "MagmaFldNum": "MAGMA_FLD_NUM",
+  "MagmaFldQuad": "MAGMA_FLD_QUAD",
+  "MagmaGalRep": "MAGMA_GAL_REP",
+  "MagmaGrpDrch": "MAGMA_GRP_DRCH",
+  "MagmaModDed": "MAGMA_MOD_DED",
+  "MagmaRngGal": "MAGMA_RNG_GAL",
+  "MagmaRngLoc": "MAGMA_RNG_LOC",
+  "MagmaRngLocA": "MAGMA_RNG_LOC_A",
+  "MagmaRngOrd": "MAGMA_RNG_ORD",
+  "MagmaRngOrdGal": "MAGMA_RNG_ORD_GAL",
+  "MagmaRngSlope": "MAGMA_RNG_SLOPE",
+  "MagmaRngVal": "MAGMA_RNG_VAL"
+ }
+}

@@ -1,7 +1,15 @@
 name	kind	signature	realisations	status	origin	source
+LOCAL_FIELD	signature			required	declared	lib/math/padic/local_field_sig.sml
+LOCAL_GAL_REP	signature			required	declared	lib/math/padic/local_gal_rep_sig.sml
 MATH_PADIC_REPL	signature			required	declared	lib/math/padic/math_padic_repl_sig.sml
 PADIC	signature			required	declared	lib/math/padic/padic_sig.sml
+PADIC_EXT	signature			required	declared	lib/math/padic/padic_ext_sig.sml
 PADIC_POLY	signature			required	declared	lib/math/padic/padic_poly_sig.sml
+SLOPE_RING	signature			required	declared	lib/math/padic/slope_ring_sig.sml
+LocalField	structure	LOCAL_FIELD		required	ascribed	lib/math/padic/local_field.sml
+LocalGalRep	structure	LOCAL_GAL_REP		required	ascribed	lib/math/padic/local_gal_rep.sml
 MathPadicRepl	structure	MATH_PADIC_REPL		required	claimed	lib/math/padic/math_padic_repl.sml
 Padic	structure	PADIC		required	ascribed	lib/math/padic/padic.sml
+PadicExt	structure	PADIC_EXT		required	ascribed	lib/math/padic/padic_ext.sml
 PadicPoly	structure	PADIC_POLY		required	ascribed	lib/math/padic/padic_poly.sml
+SlopeRing	structure	SLOPE_RING		required	ascribed	lib/math/padic/slope_ring.sml

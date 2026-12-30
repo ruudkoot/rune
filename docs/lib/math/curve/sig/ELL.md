@@ -1,6 +1,6 @@
 # signature ELL
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; **ELL**
+[Algebraic, Modular, and Shimura Curves](../README.md) &rsaquo; Mathematics &rsaquo; **ELL**
 
 |  |  |
 | --- | --- |

@@ -1,5 +1,277 @@
 {
  "signatures": {
+  "CHAIN_COMPLEX": {
+   "doc": "Bounded graded chain complexes `... -> C_{k+1} --d_{k+1}--> C_k --d_k--> C_{k-1} -> ...`\nover `Z` (`IntMat` / `SparseExactCore`) and over arbitrary exact fields\n`'a RingCtx.field_ctx` (`MatCtx`), following Magma V2.30 Chapter `H62`.\n\nFollows Rune's global row-vector action convention: each differential `d_k`\nis a `rank(C_k)`\\-by-`rank(C_{k-1})` matrix acting on the right (`v |-> v * d_k`),\nso the boundary condition `d_k o d_{k+1} = 0` is `d_{k+1} * d_k = 0`, and a\nchain map `f : A -> B` satisfies `d^A_k * f_{k-1} = f_k * d^B_k`.\n\n**Equivalents** Magma V2.30 `H62` (`Complex`, `BoundaryMap`, `Homology`,\n`BettiNumber`, `IsExact`, `ChainMap`, `InducedMapOnHomology`, `Shift`,\n`DirectSum`, `MappingCone`).\n\n",
+   "page": "sig/CHAIN_COMPLEX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "z_complex",
+     "spec": "type z_complex",
+     "doc": "Bounded chain complex of finitely generated free `Z`\\-modules.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#type-z_complex"
+    },
+    {
+     "kind": "type",
+     "name": "field_complex",
+     "spec": "type 'a field_complex",
+     "doc": "Bounded chain complex of finite-dimensional vector spaces over `'a RingCtx.field_ctx`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#type-field_complex"
+    },
+    {
+     "kind": "type",
+     "name": "z_chain_map",
+     "spec": "type z_chain_map",
+     "doc": "Chain map `f : A -> B` between bounded `Z`\\-chain complexes (`d^A_k * f_{k-1} = f_k * d^B_k`).\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#type-z_chain_map"
+    },
+    {
+     "kind": "type",
+     "name": "field_chain_map",
+     "spec": "type 'a field_chain_map",
+     "doc": "Chain map `f : A -> B` between bounded field chain complexes (`d^A_k * f_{k-1} = f_k * d^B_k`).\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#type-field_chain_map"
+    },
+    {
+     "kind": "val",
+     "name": "verifyBoundaryZ",
+     "spec": "val verifyBoundaryZ : {low : int, ranks : int list, diffs : IntMat.t list} -> bool",
+     "doc": "`verifyBoundaryZ {low, ranks, diffs}` checks dimensions and `d_{k+1} * d_k = 0` for ascending `diffs = [d_{low+1}, ..., d_{high}]`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-verifyboundaryz"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntMats",
+     "spec": "val fromIntMats : {low : int, ranks : int list, diffs : IntMat.t list} -> z_complex",
+     "doc": "`fromIntMats {low, ranks, diffs}` builds a validated `Z`\\-complex with degrees `[low, low + length ranks - 1]` and ascending `diffs`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if dimensions fail or `d_{k+1} * d_k <> 0`.\n\n**Equivalents** Magma V2.30 `Complex`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-fromintmats"
+    },
+    {
+     "kind": "val",
+     "name": "fromSparseZ",
+     "spec": "val fromSparseZ : {low : int, ranks : int list, diffs : IntInf.int SparseExactCore.csr list} -> z_complex",
+     "doc": "`fromSparseZ {low, ranks, diffs}` builds a validated `Z`\\-complex from sparse integer CSR differentials `diffs`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if dimensions fail or `d_{k+1} * d_k <> 0`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-fromsparsez"
+    },
+    {
+     "kind": "val",
+     "name": "degreesZ",
+     "spec": "val degreesZ : z_complex -> int * int",
+     "doc": "`degreesZ c` returns `(low, high)` degree bounds of `c` (`(0, ~1)` for the empty complex).\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-degreesz"
+    },
+    {
+     "kind": "val",
+     "name": "rankZ",
+     "spec": "val rankZ : z_complex * int -> int",
+     "doc": "`rankZ (c, k)` returns `rank(C_k)` (`0` outside `degreesZ c`).\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-rankz"
+    },
+    {
+     "kind": "val",
+     "name": "differentialZ",
+     "spec": "val differentialZ : z_complex * int -> IntMat.t",
+     "doc": "`differentialZ (c, k)` returns `d_k : C_k -> C_{k-1}` as an `IntMat.t`.\n\n**Equivalents** Magma V2.30 `BoundaryMap`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-differentialz"
+    },
+    {
+     "kind": "val",
+     "name": "homologyZ",
+     "spec": "val homologyZ : z_complex * int -> AbelianGroup.t",
+     "doc": "`homologyZ (c, k)` computes `H_k(c; Z) = ker(d_k) / im(d_{k+1})` as a canonical `AbelianGroup.t`.\n\n**Equivalents** Magma V2.30 `Homology`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-homologyz"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumberZ",
+     "spec": "val bettiNumberZ : z_complex * int -> int",
+     "doc": "`bettiNumberZ (c, k)` returns the `k`\\-th Betti number (free rank of `H_k(c; Z)`).\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-bettinumberz"
+    },
+    {
+     "kind": "val",
+     "name": "eulerCharacteristicZ",
+     "spec": "val eulerCharacteristicZ : z_complex -> int",
+     "doc": "`eulerCharacteristicZ c` returns `sum_k (-1)^k * rank(C_k)`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-eulercharacteristicz"
+    },
+    {
+     "kind": "val",
+     "name": "isExactZ",
+     "spec": "val isExactZ : z_complex -> bool",
+     "doc": "`isExactZ c` returns `true` iff `H_k(c; Z) = 0` (zero free rank and no torsion) for every degree `k`.\n\n**Equivalents** Magma V2.30 `IsExact`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-isexactz"
+    },
+    {
+     "kind": "val",
+     "name": "verifyChainMapZ",
+     "spec": "val verifyChainMapZ : z_complex * z_complex * (int * IntMat.t) list -> bool",
+     "doc": "`verifyChainMapZ (src, dst, maps)` checks that degree-indexed `maps` satisfy `d^src_k * f_{k-1} = f_k * d^dst_k`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-verifychainmapz"
+    },
+    {
+     "kind": "val",
+     "name": "chainMapZ",
+     "spec": "val chainMapZ : z_complex * z_complex * (int * IntMat.t) list -> z_chain_map",
+     "doc": "`chainMapZ (src, dst, maps)` constructs a validated `Z`\\-chain map from degree-indexed matrices `maps` (omitted degrees default to zero).\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `maps` fail commutativity.\n\n**Equivalents** Magma V2.30 `ChainMap`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-chainmapz"
+    },
+    {
+     "kind": "val",
+     "name": "mapAtZ",
+     "spec": "val mapAtZ : z_chain_map * int -> IntMat.t",
+     "doc": "`mapAtZ (f, k)` returns the degree-`k` component matrix `f_k : A_k -> B_k`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-mapatz"
+    },
+    {
+     "kind": "val",
+     "name": "inducedHomologyZ",
+     "spec": "val inducedHomologyZ : z_chain_map * int -> (AbelianGroup.elt, AbelianGroup.elt) MathMap.hom",
+     "doc": "`inducedHomologyZ (f, k)` computes the induced homomorphism `H_k(f) : H_k(A; Z) -> H_k(B; Z)`.\n\n**Equivalents** Magma V2.30 `InducedMapOnHomology`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-inducedhomologyz"
+    },
+    {
+     "kind": "val",
+     "name": "shiftZ",
+     "spec": "val shiftZ : z_complex * int -> z_complex",
+     "doc": "`shiftZ (c, s)` shifts `c` by `s`: `(C[s])_k = C_{k - s}` with differential `(-1)^s * d_{k - s}`.\n\n**Equivalents** Magma V2.30 `Shift`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-shiftz"
+    },
+    {
+     "kind": "val",
+     "name": "directSumZ",
+     "spec": "val directSumZ : z_complex * z_complex -> z_complex",
+     "doc": "`directSumZ (c1, c2)` forms the degreewise direct sum `c1 (+) c2`.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-directsumz"
+    },
+    {
+     "kind": "val",
+     "name": "mappingConeZ",
+     "spec": "val mappingConeZ : z_chain_map -> z_complex",
+     "doc": "`mappingConeZ f` constructs `Cone(f)` with `Cone(f)_k = A_{k-1} (+) B_k` and `d_k = [[-d^A_{k-1}, f_{k-1}], [0, d^B_k]]`.\n\n**Equivalents** Magma V2.30 `MappingCone`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-mappingconez"
+    },
+    {
+     "kind": "val",
+     "name": "verifyBoundaryField",
+     "spec": "val verifyBoundaryField : 'a RingCtx.field_ctx -> {low : int, ranks : int list, diffs : 'a MatCtx.mat list} -> bool",
+     "doc": "`verifyBoundaryField ctx {low, ranks, diffs}` checks dimensions and `d_{k+1} * d_k = 0` over field `ctx`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-verifyboundaryfield"
+    },
+    {
+     "kind": "val",
+     "name": "fromFieldMats",
+     "spec": "val fromFieldMats : 'a RingCtx.field_ctx -> {low : int, ranks : int list, diffs : 'a MatCtx.mat list} -> 'a field_complex",
+     "doc": "`fromFieldMats ctx {low, ranks, diffs}` builds a validated chain complex over field `ctx` with ascending `diffs`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if dimensions fail or `d_{k+1} * d_k <> 0`.\n\n**Equivalents** Magma V2.30 `Complex`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-fromfieldmats"
+    },
+    {
+     "kind": "val",
+     "name": "fieldOf",
+     "spec": "val fieldOf : 'a field_complex -> 'a RingCtx.field_ctx",
+     "doc": "`fieldOf c` returns the underlying `RingCtx.field_ctx` of `c`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-fieldof"
+    },
+    {
+     "kind": "val",
+     "name": "degreesField",
+     "spec": "val degreesField : 'a field_complex -> int * int",
+     "doc": "`degreesField c` returns `(low, high)` degree bounds of `c`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-degreesfield"
+    },
+    {
+     "kind": "val",
+     "name": "rankField",
+     "spec": "val rankField : 'a field_complex * int -> int",
+     "doc": "`rankField (c, k)` returns `dim_K(C_k)` (`0` outside `degreesField c`).\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-rankfield"
+    },
+    {
+     "kind": "val",
+     "name": "differentialField",
+     "spec": "val differentialField : 'a field_complex * int -> 'a MatCtx.mat",
+     "doc": "`differentialField (c, k)` returns `d_k : C_k -> C_{k-1}` as an `'a MatCtx.mat`.\n\n**Equivalents** Magma V2.30 `BoundaryMap`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-differentialfield"
+    },
+    {
+     "kind": "val",
+     "name": "homologyField",
+     "spec": "val homologyField : 'a field_complex * int -> {\n  homology : 'a VecSpace.t,\n  cycles : 'a VecSpace.t,\n  boundaries : 'a VecSpace.t,\n  projection : ('a vector, 'a vector) MathMap.hom,\n  lift : 'a vector -> 'a vector\n}",
+     "doc": "`homologyField (c, k)` computes `H_k(c; K) = ker(d_k) / im(d_{k+1})` as a `VecSpace.t` with quotient projection.\n\n**Equivalents** Magma V2.30 `Homology`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-homologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "bettiNumberField",
+     "spec": "val bettiNumberField : 'a field_complex * int -> int",
+     "doc": "`bettiNumberField (c, k)` returns `dim_K H_k(c; K)`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-bettinumberfield"
+    },
+    {
+     "kind": "val",
+     "name": "eulerCharacteristicField",
+     "spec": "val eulerCharacteristicField : 'a field_complex -> int",
+     "doc": "`eulerCharacteristicField c` returns `sum_k (-1)^k * dim_K(C_k)`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-eulercharacteristicfield"
+    },
+    {
+     "kind": "val",
+     "name": "isExactField",
+     "spec": "val isExactField : 'a field_complex -> bool",
+     "doc": "`isExactField c` returns `true` iff `dim_K H_k(c; K) = 0` for all `k`.\n\n**Equivalents** Magma V2.30 `IsExact`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-isexactfield"
+    },
+    {
+     "kind": "val",
+     "name": "verifyChainMapField",
+     "spec": "val verifyChainMapField : 'a field_complex * 'a field_complex * (int * 'a MatCtx.mat) list -> bool",
+     "doc": "`verifyChainMapField (src, dst, maps)` checks that degree-indexed `maps` satisfy `d^src_k * f_{k-1} = f_k * d^dst_k`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-verifychainmapfield"
+    },
+    {
+     "kind": "val",
+     "name": "chainMapField",
+     "spec": "val chainMapField : 'a field_complex * 'a field_complex * (int * 'a MatCtx.mat) list -> 'a field_chain_map",
+     "doc": "`chainMapField (src, dst, maps)` builds a validated field chain map from degree-indexed matrices `maps`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `RingMismatch` if invalid.\n\n**Equivalents** Magma V2.30 `ChainMap`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-chainmapfield"
+    },
+    {
+     "kind": "val",
+     "name": "mapAtField",
+     "spec": "val mapAtField : 'a field_chain_map * int -> 'a MatCtx.mat",
+     "doc": "`mapAtField (f, k)` returns the degree-`k` component matrix `f_k : A_k -> B_k`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-mapatfield"
+    },
+    {
+     "kind": "val",
+     "name": "inducedHomologyField",
+     "spec": "val inducedHomologyField : 'a field_chain_map * int -> {\n  matrix : 'a MatCtx.mat,\n  hom : ('a vector, 'a vector) MathMap.hom\n}",
+     "doc": "`inducedHomologyField (f, k)` computes the induced linear map `H_k(f) : H_k(A; K) -> H_k(B; K)` and its matrix.\n\n**Equivalents** Magma V2.30 `InducedMapOnHomology`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-inducedhomologyfield"
+    },
+    {
+     "kind": "val",
+     "name": "shiftField",
+     "spec": "val shiftField : 'a field_complex * int -> 'a field_complex",
+     "doc": "`shiftField (c, s)` shifts `c` by `s`: `(C[s])_k = C_{k - s}` with differential `(-1)^s * d_{k - s}`.\n\n**Equivalents** Magma V2.30 `Shift`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-shiftfield"
+    },
+    {
+     "kind": "val",
+     "name": "directSumField",
+     "spec": "val directSumField : 'a field_complex * 'a field_complex -> 'a field_complex",
+     "doc": "`directSumField (c1, c2)` forms the degreewise direct sum `c1 (+) c2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if fields differ.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-directsumfield"
+    },
+    {
+     "kind": "val",
+     "name": "mappingConeField",
+     "spec": "val mappingConeField : 'a field_chain_map -> 'a field_complex",
+     "doc": "`mappingConeField f` constructs `Cone(f)` with `Cone(f)_k = A_{k-1} (+) B_k` and `d_k = [[-d^A_{k-1}, f_{k-1}], [0, d^B_k]]`.\n\n**Equivalents** Magma V2.30 `MappingCone`.\n\n",
+     "page": "sig/CHAIN_COMPLEX.md#val-mappingconefield"
+    }
+   ]
+  },
   "INT_MAT": {
    "doc": "Exact dense integer linear algebra over `Z` following Rune's global Magma/GAP\nrow-vector convention: row Hermite Normal Form (`T * A = H`), ascending\nSmith Normal Form (`d_1 | d_2 | ... | d_k`), left integer kernel\n(`{v in Z^m : v * A = 0}`), row space, Bareiss/modular determinant,\npermanent, characteristic/minimal polynomials, Kronecker/direct-sum/Pfaffian,\nand explicit column-oriented helpers for PARI compatibility.\n\n**Equivalents** Magma `HermiteForm`, `SmithForm`, `ElementaryDivisors`,\n`Kernel`, `NullspaceMatrix`, `Determinant`, `Pfaffian`, `KroneckerProduct`;\nPARI/GP `Mat`, `matdet`, `mathnf`, `matsnf`, `matkerint`, `matrixqz`;\nFLINT `fmpz_mat.h`; SageMath `MatrixSpace(ZZ)`.\n\n",
    "page": "sig/INT_MAT.md",
@@ -537,6 +809,341 @@
     }
    ]
   },
+  "LATTICE_EXT": {
+   "doc": "Extended lattice constructions, sublattices, duals, overlays, Voronoi cells,\nConway-Sloane local Jordan decompositions and genus symbols, exact\nSmith-Minkowski-Siegel mass formula, and Kneser `p`\\-neighbor genus\nenumeration following Magma V2.30 Chapter `H31`.\n\nFollows Rune's global Magma/GAP row-basis convention: a lattice of rank `r`\nin `Q^d` has full-rank `r`\\-by-`d` basis matrix `B`, ambient symmetric\npositive-definite inner product `M`, and Gram matrix `G = B * M * B^T`.\n\n**Equivalents** Magma V2.30 `H31` (`StandardLattice`, `LatticeWithGram`,\n`RootLattice`, `LeechLattice`, `CoxeterToddLattice`, `BarnesWallLattice`,\n`Sublattice`, `EvenSublattice`, `Dual`, `DirectSum`, `TensorProduct`,\n`Index`, `Determinant`, `IsIntegral`, `IsEven`, `IsUnimodular`, `Level`,\n`VoronoiCell`, `JordanDecomposition`, `Genus`, `IsSameGenus`, `Mass`,\n`Neighbours`, `GenusRepresentatives`).\n\n",
+   "page": "sig/LATTICE_EXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Exact positive-definite rational lattice in row-basis convention (`G = B * M * B^T`).\n\n",
+     "page": "sig/LATTICE_EXT.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "root_type",
+     "spec": "datatype root_type =\n    RootA of int\n  | RootD of int\n  | RootE6\n  | RootE7\n  | RootE8",
+     "doc": "Irreducible root lattice family tag (`A_n`, `D_n`, `E_6`, `E_7`, `E_8`).\n\n",
+     "page": "sig/LATTICE_EXT.md#type-root_type"
+    },
+    {
+     "kind": "type",
+     "name": "voronoi_cell",
+     "spec": "type voronoi_cell = {\n  relevantVectors : IntInf.int vector list,\n  vertices : Rational.t vector list,\n  coveringRadiusSq : Rational.t\n}",
+     "doc": "Exact Voronoi cell of a lattice in lattice basis coordinates.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-voronoi_cell"
+    },
+    {
+     "kind": "type",
+     "name": "jordan_block",
+     "spec": "type jordan_block = {\n  scale : int,\n  dim : int,\n  sign : int,\n  isTypeII : bool,\n  detMod8 : int option,\n  oddity : int option\n}",
+     "doc": "Single `p^scale`\\-modular component of a `p`\\-adic Jordan decomposition.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-jordan_block"
+    },
+    {
+     "kind": "type",
+     "name": "local_jordan",
+     "spec": "type local_jordan = {\n  prime : IntInf.int,\n  blocks : jordan_block list\n}",
+     "doc": "Complete `p`\\-adic Jordan decomposition of an integral lattice at prime `p`.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-local_jordan"
+    },
+    {
+     "kind": "type",
+     "name": "two_adic_compartment",
+     "spec": "type two_adic_compartment = {\n  startScale : int,\n  endScale : int,\n  oddity : int\n}",
+     "doc": "Canonical Type I compartment in a `2`\\-adic Conway-Sloane genus symbol.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-two_adic_compartment"
+    },
+    {
+     "kind": "type",
+     "name": "two_adic_train",
+     "spec": "type two_adic_train = {\n  startScale : int,\n  endScale : int,\n  signProd : int,\n  compartments : two_adic_compartment list\n}",
+     "doc": "Canonical `2`\\-adic train after Conway-Sloane sign-walking normalization.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-two_adic_train"
+    },
+    {
+     "kind": "type",
+     "name": "genus_symbol",
+     "spec": "type genus_symbol = {\n  rank : int,\n  discriminant : IntInf.int,\n  inertia : int * int,\n  isEven : bool,\n  twoAdicBlocks : jordan_block list,\n  twoAdicTrains : two_adic_train list,\n  oddSymbols : local_jordan list\n}",
+     "doc": "Canonical global Conway-Sloane genus symbol of an integral positive-definite lattice.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-genus_symbol"
+    },
+    {
+     "kind": "type",
+     "name": "genus_opts",
+     "spec": "type genus_opts = {\n  maxReps : int,\n  maxSteps : int,\n  maxPrime : IntInf.int\n}",
+     "doc": "Budget parameters capping Kneser `p`\\-neighbor genus enumeration.\n\n",
+     "page": "sig/LATTICE_EXT.md#type-genus_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGenusOpts",
+     "spec": "val defaultGenusOpts : genus_opts",
+     "doc": "Default Kneser genus-enumeration budget (`maxReps = 128`, `maxSteps = 4096`, `maxPrime = 31`).\n\n",
+     "page": "sig/LATTICE_EXT.md#val-defaultgenusopts"
+    },
+    {
+     "kind": "val",
+     "name": "fromGram",
+     "spec": "val fromGram : IntMat.t -> t",
+     "doc": "`fromGram gram` constructs a lattice with basis `I_n` and positive-definite integer Gram matrix `gram`.\n\n**Raises** `MathError.Error` with `Domain` if `gram` is not symmetric positive definite, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `LatticeWithGram`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-fromgram"
+    },
+    {
+     "kind": "val",
+     "name": "fromRatGram",
+     "spec": "val fromRatGram : RatMat.t -> t",
+     "doc": "`fromRatGram gram` constructs a rational lattice with basis `I_n` and positive-definite rational Gram matrix `gram`.\n\n**Raises** `MathError.Error` with `Domain` if `gram` is not symmetric positive definite, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `LatticeWithGram`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-fromratgram"
+    },
+    {
+     "kind": "val",
+     "name": "fromBasis",
+     "spec": "val fromBasis : RatMat.t -> t",
+     "doc": "`fromBasis basis` constructs a Euclidean lattice in `Q^d` spanned by the linearly independent rows of `basis`.\n\n**Raises** `MathError.Error` with `Singular` if `basis` does not have full row rank.\n\n**Equivalents** Magma V2.30 `Lattice`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-frombasis"
+    },
+    {
+     "kind": "val",
+     "name": "fromBasisWithInner",
+     "spec": "val fromBasisWithInner : RatMat.t * RatMat.t -> t",
+     "doc": "`fromBasisWithInner (basis, inner)` constructs a lattice with row basis `basis` and ambient positive-definite form `inner`.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `Domain`, or `Singular` on invalid dimensions, form, or rank.\n\n**Equivalents** Magma V2.30 `Lattice(B, M)`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-frombasiswithinner"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank l` returns the rank `r` of lattice `l`.\n\n**Equivalents** Magma V2.30 `Rank`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree l` returns the ambient space dimension `d` of lattice `l`.\n\n**Equivalents** Magma V2.30 `Degree`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "basisMatrix",
+     "spec": "val basisMatrix : t -> RatMat.t",
+     "doc": "`basisMatrix l` returns the `r`\\-by-`d` rational row-basis matrix `B` of `l`.\n\n**Equivalents** Magma V2.30 `BasisMatrix`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-basismatrix"
+    },
+    {
+     "kind": "val",
+     "name": "innerProductMatrix",
+     "spec": "val innerProductMatrix : t -> RatMat.t",
+     "doc": "`innerProductMatrix l` returns the ambient `d`\\-by-`d` symmetric inner-product matrix `M` of `l`.\n\n**Equivalents** Magma V2.30 `InnerProductMatrix`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-innerproductmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "gramMatrix",
+     "spec": "val gramMatrix : t -> RatMat.t",
+     "doc": "`gramMatrix l` returns the exact rational `r`\\-by-`r` Gram matrix `G = B * M * B^T` of `l`.\n\n**Equivalents** Magma V2.30 `GramMatrix`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-grammatrix"
+    },
+    {
+     "kind": "val",
+     "name": "intGramMatrix",
+     "spec": "val intGramMatrix : t -> IntMat.t",
+     "doc": "`intGramMatrix l` returns the exact integer Gram matrix of integral lattice `l`.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-intgrammatrix"
+    },
+    {
+     "kind": "val",
+     "name": "discriminant",
+     "spec": "val discriminant : t -> Rational.t",
+     "doc": "`discriminant l` returns the exact Gram determinant `det(G)` of `l`.\n\n**Equivalents** Magma V2.30 `Determinant`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-discriminant"
+    },
+    {
+     "kind": "val",
+     "name": "isIntegral",
+     "spec": "val isIntegral : t -> bool",
+     "doc": "`isIntegral l` returns `true` iff every entry of `gramMatrix l` is an integer.\n\n**Equivalents** Magma V2.30 `IsIntegral`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-isintegral"
+    },
+    {
+     "kind": "val",
+     "name": "isEven",
+     "spec": "val isEven : t -> bool",
+     "doc": "`isEven l` returns `true` iff `l` is integral and every diagonal entry of `gramMatrix l` is even.\n\n**Equivalents** Magma V2.30 `IsEven`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-iseven"
+    },
+    {
+     "kind": "val",
+     "name": "isUnimodular",
+     "spec": "val isUnimodular : t -> bool",
+     "doc": "`isUnimodular l` returns `true` iff `l` is integral with `discriminant l = 1`.\n\n**Equivalents** Magma V2.30 `IsUnimodular`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-isunimodular"
+    },
+    {
+     "kind": "val",
+     "name": "level",
+     "spec": "val level : t -> IntInf.int",
+     "doc": "`level l` returns the smallest positive integer `N` such that `N * G^(-1)` is even integral.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral or has rank `0`.\n\n**Equivalents** Magma V2.30 `Level`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-level"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : Rational.t * t -> t",
+     "doc": "`scale (c, l)` rescales the inner product and Gram matrix of `l` by positive rational `c > 0`.\n\n**Raises** `MathError.Error` with `Domain` if `c <= 0`.\n\n**Equivalents** Magma V2.30 `ScaledLattice`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "lllReduce",
+     "spec": "val lllReduce : t -> t",
+     "doc": "`lllReduce l` returns an isometric basis representation of `l` with LLL-reduced Gram matrix.\n\n**Equivalents** Magma V2.30 `LLL`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-lllreduce"
+    },
+    {
+     "kind": "val",
+     "name": "standardLattice",
+     "spec": "val standardLattice : int -> t",
+     "doc": "`standardLattice n` returns the standard Euclidean integer lattice `Z^n` (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `StandardLattice`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-standardlattice"
+    },
+    {
+     "kind": "val",
+     "name": "rootLattice",
+     "spec": "val rootLattice : root_type -> t",
+     "doc": "`rootLattice rt` constructs the exact irreducible root lattice `A_n`, `D_n`, `E_6`, `E_7`, or `E_8`.\n\n**Raises** `MathError.Error` with `Domain` if `RootA n` has `n < 1` or `RootD n` has `n < 3`.\n\n**Equivalents** Magma V2.30 `Lattice(\"A\", n)`, `Lattice(\"D\", n)`, `Lattice(\"E\", k)`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-rootlattice"
+    },
+    {
+     "kind": "val",
+     "name": "leechLattice",
+     "spec": "val leechLattice : unit -> t",
+     "doc": "`leechLattice ()` constructs the exact 24-dimensional even unimodular Leech lattice `Lambda_24` (det `1`, min norm `4`).\n\nBuilt algebraically from the extended binary Golay code `G_24` with zero roots.\n\n**Equivalents** Magma V2.30 `Lattice(\"Lambda\", 24)`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-leechlattice"
+    },
+    {
+     "kind": "val",
+     "name": "coxeterToddK12",
+     "spec": "val coxeterToddK12 : unit -> t",
+     "doc": "`coxeterToddK12 ()` constructs the exact 12-dimensional 3-modular Coxeter-Todd lattice `K_12` (det `729`, min norm `4`, kissing number `756`).\n\n**Equivalents** Magma V2.30 `Lattice(\"Kappa\", 12)`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-coxetertoddk12"
+    },
+    {
+     "kind": "val",
+     "name": "barnesWallBW16",
+     "spec": "val barnesWallBW16 : unit -> t",
+     "doc": "`barnesWallBW16 ()` constructs the exact 16-dimensional 2-modular Barnes-Wall lattice `BW_16` (det `256`, min norm `4`, kissing number `4320`).\n\n**Equivalents** Magma V2.30 `Lattice(\"Lambda\", 16)`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-barneswallbw16"
+    },
+    {
+     "kind": "val",
+     "name": "sublattice",
+     "spec": "val sublattice : t * IntMat.t -> t",
+     "doc": "`sublattice (l, coords)` constructs the sublattice of `l` generated by rows of integer coordinate matrix `coords`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `IntMat.cols coords <> rank l`.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-sublattice"
+    },
+    {
+     "kind": "val",
+     "name": "evenSublattice",
+     "spec": "val evenSublattice : t -> t",
+     "doc": "`evenSublattice l` returns the maximal even sublattice `{v in l : <v, v> == 0 (mod 2)}` of integral lattice `l`.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral.\n\n**Equivalents** Magma V2.30 `EvenSublattice`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-evensublattice"
+    },
+    {
+     "kind": "val",
+     "name": "dualLattice",
+     "spec": "val dualLattice : t -> t",
+     "doc": "`dualLattice l` returns the dual lattice `L^* = {x in L (x) Q : <x, v> in Z for all v in L}` with Gram `G^(-1)`.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-duallattice"
+    },
+    {
+     "kind": "val",
+     "name": "overlayLattice",
+     "spec": "val overlayLattice : t * Rational.t vector list -> t",
+     "doc": "`overlayLattice (l, glueVecs)` constructs the overlattice `L + sum Z * g_i` from rational basis-coordinate vectors `glueVecs`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any vector length differs from `rank l`.\n\n**Equivalents** Magma V2.30 `Lattice` overlattice construction.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-overlaylattice"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : t * t -> t",
+     "doc": "`directSum (l1, l2)` forms the orthogonal direct sum `l1 (+) l2`.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "directSumList",
+     "spec": "val directSumList : t list -> t",
+     "doc": "`directSumList ls` forms the orthogonal direct sum of all lattices in `ls`.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-directsumlist"
+    },
+    {
+     "kind": "val",
+     "name": "tensorProduct",
+     "spec": "val tensorProduct : t * t -> t",
+     "doc": "`tensorProduct (l1, l2)` forms the Kronecker tensor product lattice `l1 (x) l2`.\n\n**Equivalents** Magma V2.30 `TensorProduct`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-tensorproduct"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : t * t -> IntInf.int",
+     "doc": "`index (superL, subL)` computes the positive integer index `[superL : subL]` when `subL <= superL` of equal rank.\n\n**Raises** `MathError.Error` with `Domain` if ambient inner products differ or `subL` is not a sublattice of `superL`, or `DimensionMismatch` if ranks differ.\n\n**Equivalents** Magma V2.30 `Index`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "voronoiCell",
+     "spec": "val voronoiCell : t -> voronoi_cell",
+     "doc": "`voronoiCell l` computes the exact relevant vectors, Voronoi vertices, and squared covering radius of `l`.\n\nEnumerates shortest coset representatives across the `2^n - 1` nonzero cosets of `L / 2L` and computes vertices via exact double description.\n\n**Raises** `MathError.Error` with `Domain` if `rank l = 0` or `Budget` if rank or vertex count exceeds budget.\n\n**Equivalents** Magma V2.30 `VoronoiCell`, `VoronoiRelevantVectors`, `CoveringRadius`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-voronoicell"
+    },
+    {
+     "kind": "val",
+     "name": "localJordan",
+     "spec": "val localJordan : t * IntInf.int -> local_jordan",
+     "doc": "`localJordan (l, p)` computes the exact `p`\\-adic Jordan decomposition of integral lattice `l` at prime `p`.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral or `p` is not prime.\n\n**Equivalents** Magma V2.30 `JordanDecomposition`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-localjordan"
+    },
+    {
+     "kind": "val",
+     "name": "genusSymbol",
+     "spec": "val genusSymbol : t -> genus_symbol",
+     "doc": "`genusSymbol l` computes the canonical Conway-Sloane global genus symbol of integral lattice `l`.\n\nNormalizes `2`\\-adic trains and compartments via Conway-Sloane sign-walking so two integral lattices share a genus iff their symbols agree.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral.\n\n**Equivalents** Magma V2.30 `Genus`, `GenusSymbol`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-genussymbol"
+    },
+    {
+     "kind": "val",
+     "name": "isSameGenus",
+     "spec": "val isSameGenus : t * t -> bool",
+     "doc": "`isSameGenus (l1, l2)` tests whether integral lattices `l1` and `l2` belong to the same global Conway-Sloane genus.\n\n**Raises** `MathError.Error` with `Domain` if either lattice is not integral.\n\n**Equivalents** Magma V2.30 `IsSameGenus`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-issamegenus"
+    },
+    {
+     "kind": "val",
+     "name": "mass",
+     "spec": "val mass : t -> Rational.t",
+     "doc": "`mass l` computes the exact Smith-Minkowski-Siegel mass `sum_{[M] in gen(L)} 1 / |Aut(M)|` as an exact `Rational.t`.\n\nUses Conway-Sloane's exact `p`\\-mass formula with exact Bernoulli numbers and Dirichlet `L`\\-values.\n\n**Raises** `MathError.Error` with `Domain` if `rank l = 0` or `Budget` if Dirichlet conductor exceeds budget.\n\n**Equivalents** Magma V2.30 `Mass`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-mass"
+    },
+    {
+     "kind": "val",
+     "name": "pNeighbours",
+     "spec": "val pNeighbours : t * IntInf.int -> t list",
+     "doc": "`pNeighbours (l, p)` returns all non-isometric Kneser `p`\\-neighbor lattices of integral lattice `l` at good prime `p`.\n\nRequires odd prime `p` not dividing `det(G)` (or `p = 2` for an even lattice with odd `det(G)`).\n\n**Raises** `MathError.Error` with `Domain` on invalid `l` or bad prime `p`, or `Budget` if projective space exceeds budget.\n\n**Equivalents** Magma V2.30 `Neighbours`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-pneighbours"
+    },
+    {
+     "kind": "val",
+     "name": "genusRepresentatives",
+     "spec": "val genusRepresentatives : genus_opts -> t -> (t list, t list) MathError.decision",
+     "doc": "`genusRepresentatives opts l` enumerates all isometry classes in the genus of `l` via Kneser `p`\\-neighbors certified by `mass l`.\n\nReturns `MathError.Decided reps` once `sum_{M in reps} 1 / |Aut(M)| = mass l`, or `MathError.Undetermined` if `opts` budget is reached first.\n\n**Raises** `MathError.Error` with `Domain` if `l` is not integral or `rank l = 0`.\n\n**Equivalents** Magma V2.30 `GenusRepresentatives`.\n\n",
+     "page": "sig/LATTICE_EXT.md#val-genusrepresentatives"
+    }
+   ]
+  },
   "MATH_LINALG_REPL": {
    "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`IntMat.t` and `RatMat.t`.\n\nWhen `lib/math/linalg` is loaded in `rune-repl` via `--library math/linalg`\nor `:load math/linalg`, `MathLinalgRepl` automatically installs custom\npretty-printers for exact integer and rational matrices. In batch programs\ncompiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** PARI/GP `t_MAT` output; FLINT `fmpz_mat_print_pretty` /\n`fmpq_mat_print`; SageMath `Matrix` display.\n\n",
    "page": "sig/MATH_LINALG_REPL.md",
@@ -940,6 +1547,948 @@
     }
    ]
   },
+  "MOD_RNG": {
+   "doc": "Free and finitely generated `R`\\-modules over Euclidean domains\n`'a RingCtx.euclidean_ctx` (including `Z` via `IntMat` and `K[x]`) and free\nmodules over general rings `'a RingCtx.ring_ctx` (Magma V2.30 `H59`\\-`H60`).\n\nRepresents finitely generated modules uniformly as `S / Q` (`Q <= S <= R^n`)\nwith canonical row-HNF generator and relation lattices, providing exact\nmembership, coordinates, sums, intersections (`meet`), quotients, ascending\ninvariant factors and elementary divisors via `MatCtx.snfEuclidean`, torsion\nsubmodules, `Hom` modules, kernels, images, and direct sums.\n\n**Equivalents** Magma V2.30 `H59`\\-`H60` (`RModule`, `RSpace`, `sub`, `quo`,\n`meet`, `Invariants`, `ElementaryDivisors`, `TorsionSubmodule`, `IsFree`,\n`Rank`, `Hom`, `Kernel`, `Image`, `DirectSum`).\n\n",
+   "page": "sig/MOD_RNG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Finitely generated `R`\\-module `S / Q` over an exact Euclidean domain `'a RingCtx.euclidean_ctx`.\n\n",
+     "page": "sig/MOD_RNG.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "mod_hom",
+     "spec": "type 'a mod_hom",
+     "doc": "`R`\\-module homomorphism `M_1 -> M_2` over a Euclidean domain.\n\n",
+     "page": "sig/MOD_RNG.md#type-mod_hom"
+    },
+    {
+     "kind": "type",
+     "name": "hom_module",
+     "spec": "type 'a hom_module = {\n  domain : 'a t,\n  codomain : 'a t,\n  module : 'a t,\n  toHom : 'a vector -> 'a mod_hom,\n  basisHoms : 'a mod_hom list\n}",
+     "doc": "Homomorphism module `Hom_R(M_1, M_2)` with adapter back to explicit `mod_hom` values.\n\n",
+     "page": "sig/MOD_RNG.md#type-hom_module"
+    },
+    {
+     "kind": "type",
+     "name": "ring_mod",
+     "spec": "type 'a ring_mod",
+     "doc": "Free module `R^n` over a general unital ring `'a RingCtx.ring_ctx`.\n\n",
+     "page": "sig/MOD_RNG.md#type-ring_mod"
+    },
+    {
+     "kind": "val",
+     "name": "free",
+     "spec": "val free : 'a RingCtx.euclidean_ctx * int -> 'a t",
+     "doc": "`free (ctx, n)` constructs the free `R`\\-module `R^n` over Euclidean domain `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `RModule`, `RSpace`.\n\n",
+     "page": "sig/MOD_RNG.md#val-free"
+    },
+    {
+     "kind": "val",
+     "name": "freeZ",
+     "spec": "val freeZ : int -> IntInf.int t",
+     "doc": "`freeZ n` constructs the free `Z`\\-module `Z^n`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/MOD_RNG.md#val-freez"
+    },
+    {
+     "kind": "val",
+     "name": "fromGenerators",
+     "spec": "val fromGenerators : 'a RingCtx.euclidean_ctx * int * 'a vector list -> 'a t",
+     "doc": "`fromGenerators (ctx, n, gens)` constructs the submodule of `R^n` generated by `gens` in canonical row HNF.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any generator length differs from `n`.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/MOD_RNG.md#val-fromgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntMat",
+     "spec": "val fromIntMat : IntMat.t -> IntInf.int t",
+     "doc": "`fromIntMat m` constructs the `Z`\\-submodule of `Z^(cols m)` generated by the rows of `m`.\n\n",
+     "page": "sig/MOD_RNG.md#val-fromintmat"
+    },
+    {
+     "kind": "val",
+     "name": "fromRelations",
+     "spec": "val fromRelations : 'a RingCtx.euclidean_ctx * int * 'a vector list -> 'a t",
+     "doc": "`fromRelations (ctx, n, rels)` constructs the finitely presented module `R^n / <rels>`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any relation length differs from `n`.\n\n**Equivalents** Magma V2.30 `quo`.\n\n",
+     "page": "sig/MOD_RNG.md#val-fromrelations"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntRelations",
+     "spec": "val fromIntRelations : int * IntMat.t -> IntInf.int t",
+     "doc": "`fromIntRelations (n, relMat)` constructs `Z^n / rowSpan(relMat)` from integer relation matrix `relMat`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `IntMat.cols relMat <> n`.\n\n",
+     "page": "sig/MOD_RNG.md#val-fromintrelations"
+    },
+    {
+     "kind": "val",
+     "name": "euclideanCtx",
+     "spec": "val euclideanCtx : 'a t -> 'a RingCtx.euclidean_ctx",
+     "doc": "`euclideanCtx m` returns the underlying `RingCtx.euclidean_ctx` of `m`.\n\n",
+     "page": "sig/MOD_RNG.md#val-euclideanctx"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'a t -> int",
+     "doc": "`degree m` returns the ambient rank `n` of `S <= R^n`.\n\n",
+     "page": "sig/MOD_RNG.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "generatorMatrix",
+     "spec": "val generatorMatrix : 'a t -> 'a MatCtx.mat",
+     "doc": "`generatorMatrix m` returns the canonical row-HNF generator matrix of `S <= R^n`.\n\n",
+     "page": "sig/MOD_RNG.md#val-generatormatrix"
+    },
+    {
+     "kind": "val",
+     "name": "relationMatrix",
+     "spec": "val relationMatrix : 'a t -> 'a MatCtx.mat",
+     "doc": "`relationMatrix m` returns the canonical row-HNF relation matrix of `Q <= S`.\n\n",
+     "page": "sig/MOD_RNG.md#val-relationmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "invariantFactors",
+     "spec": "val invariantFactors : 'a t -> 'a list",
+     "doc": "`invariantFactors m` returns the ascending non-unit invariant factors `[d_1, ..., d_k]` (`d_1 | ... | d_k`) via `MatCtx.snfEuclidean`.\n\n**Equivalents** Magma V2.30 `Invariants`, `ElementaryDivisors`.\n\n",
+     "page": "sig/MOD_RNG.md#val-invariantfactors"
+    },
+    {
+     "kind": "val",
+     "name": "elementaryDivisorsWith",
+     "spec": "val elementaryDivisorsWith : ('a -> ('a * int) list) -> 'a t -> ('a * int) list",
+     "doc": "`elementaryDivisorsWith factorFn m` factors each invariant factor into primary powers `(p, e)` using `factorFn`.\n\n**Equivalents** Magma V2.30 `ElementaryDivisors`.\n\n",
+     "page": "sig/MOD_RNG.md#val-elementarydivisorswith"
+    },
+    {
+     "kind": "val",
+     "name": "elementaryDivisorsZ",
+     "spec": "val elementaryDivisorsZ : IntInf.int t -> (IntInf.int * int) list",
+     "doc": "`elementaryDivisorsZ m` returns the sorted prime-power elementary divisors of `Z`\\-module `m`.\n\n",
+     "page": "sig/MOD_RNG.md#val-elementarydivisorsz"
+    },
+    {
+     "kind": "val",
+     "name": "freeRank",
+     "spec": "val freeRank : 'a t -> int",
+     "doc": "`freeRank m` returns the torsion-free rank of `m`.\n\n**Equivalents** Magma V2.30 `Rank`.\n\n",
+     "page": "sig/MOD_RNG.md#val-freerank"
+    },
+    {
+     "kind": "val",
+     "name": "isFree",
+     "spec": "val isFree : 'a t -> bool",
+     "doc": "`isFree m` returns `true` iff `m` has trivial torsion (`invariantFactors m = []`).\n\n**Equivalents** Magma V2.30 `IsFree`.\n\n",
+     "page": "sig/MOD_RNG.md#val-isfree"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : 'a t -> bool",
+     "doc": "`isZero m` returns `true` iff `freeRank m = 0` and `invariantFactors m = []`.\n\n",
+     "page": "sig/MOD_RNG.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "toAbelianGroup",
+     "spec": "val toAbelianGroup : IntInf.int t -> AbelianGroup.t",
+     "doc": "`toAbelianGroup m` converts a finitely generated `Z`\\-module into its canonical `AbelianGroup.t`.\n\n",
+     "page": "sig/MOD_RNG.md#val-toabeliangroup"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a t * 'a t -> bool",
+     "doc": "`equal (m1, m2)` tests whether `m1` and `m2` have the same ambient degree, generator lattice, and relation lattice.\n\n",
+     "page": "sig/MOD_RNG.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a t -> 'a vector",
+     "doc": "`zero m` returns the zero element vector of length `degree m`.\n\n",
+     "page": "sig/MOD_RNG.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "reduce",
+     "spec": "val reduce : 'a t * 'a vector -> 'a vector",
+     "doc": "`reduce (m, v)` reduces `v` in `S` modulo the relation HNF `Q` to a canonical representative in `m`.\n\n**Raises** `MathError.Error` with `Domain` if `v` is not in `S`.\n\n",
+     "page": "sig/MOD_RNG.md#val-reduce"
+    },
+    {
+     "kind": "val",
+     "name": "equalElem",
+     "spec": "val equalElem : 'a t * 'a vector * 'a vector -> bool",
+     "doc": "`equalElem (m, u, v)` tests whether `u` and `v` represent the same coset in `m = S / Q`.\n\n",
+     "page": "sig/MOD_RNG.md#val-equalelem"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : 'a t * 'a vector -> bool",
+     "doc": "`member (m, v)` tests whether row vector `v` lies in the ambient submodule `S` of `m = S / Q`.\n\n**Equivalents** Magma V2.30 `in`.\n\n",
+     "page": "sig/MOD_RNG.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "coordinatesOpt",
+     "spec": "val coordinatesOpt : 'a t * 'a vector -> 'a vector option",
+     "doc": "`coordinatesOpt (m, v)` returns canonical Smith-basis coordinates of `v` in `m`, or `NONE` if `v` is not in `S`.\n\n**Equivalents** Magma V2.30 `Coordinates`.\n\n",
+     "page": "sig/MOD_RNG.md#val-coordinatesopt"
+    },
+    {
+     "kind": "val",
+     "name": "coordinates",
+     "spec": "val coordinates : 'a t * 'a vector -> 'a vector",
+     "doc": "`coordinates (m, v)` returns canonical Smith-basis coordinates of `v` in `m`.\n\n**Raises** `MathError.Error` with `Domain` if `v` is not in `S`.\n\n**Equivalents** Magma V2.30 `Coordinates`.\n\n",
+     "page": "sig/MOD_RNG.md#val-coordinates"
+    },
+    {
+     "kind": "val",
+     "name": "toModuleCtx",
+     "spec": "val toModuleCtx : 'a t -> ('a, 'a vector) RingCtx.module_ctx",
+     "doc": "`toModuleCtx m` exposes `m` as a first-class `RingCtx.module_ctx`.\n\n",
+     "page": "sig/MOD_RNG.md#val-tomodulectx"
+    },
+    {
+     "kind": "val",
+     "name": "submodule",
+     "spec": "val submodule : 'a t * 'a vector list -> 'a t",
+     "doc": "`submodule (m, gens)` constructs the submodule of `m` generated by `gens`.\n\n**Raises** `MathError.Error` with `Domain` if any generator is not in `m`.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/MOD_RNG.md#val-submodule"
+    },
+    {
+     "kind": "val",
+     "name": "isSubmodule",
+     "spec": "val isSubmodule : 'a t * 'a t -> bool",
+     "doc": "`isSubmodule (sub, m)` returns `true` iff `sub` is a submodule of `m` with the same relation lattice.\n\n",
+     "page": "sig/MOD_RNG.md#val-issubmodule"
+    },
+    {
+     "kind": "val",
+     "name": "torsionSubmodule",
+     "spec": "val torsionSubmodule : 'a t -> 'a t",
+     "doc": "`torsionSubmodule m` returns the exact torsion submodule `T(m) <= m`.\n\n**Equivalents** Magma V2.30 `TorsionSubmodule`.\n\n",
+     "page": "sig/MOD_RNG.md#val-torsionsubmodule"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : 'a t * 'a t -> 'a t",
+     "doc": "`sum (m1, m2)` computes the submodule sum `m1 + m2` inside a common ambient quotient.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if ambient quotients differ.\n\n**Equivalents** Magma V2.30 `+` on submodules.\n\n",
+     "page": "sig/MOD_RNG.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "meet",
+     "spec": "val meet : 'a t * 'a t -> 'a t",
+     "doc": "`meet (m1, m2)` computes the exact submodule intersection `m1 cap m2` via Euclidean row-HNF left kernel.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if ambient quotients differ.\n\n**Equivalents** Magma V2.30 `meet`.\n\n",
+     "page": "sig/MOD_RNG.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : 'a t * 'a t -> {quot : 'a t, projection : 'a mod_hom}",
+     "doc": "`quotient (m, sub)` constructs `m / sub` together with the canonical projection `mod_hom`.\n\n**Raises** `MathError.Error` with `Domain` if `sub` is not a submodule of `m`.\n\n**Equivalents** Magma V2.30 `quo`.\n\n",
+     "page": "sig/MOD_RNG.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'a t * 'a t -> {\n  module : 'a t,\n  inj1 : 'a mod_hom,\n  inj2 : 'a mod_hom,\n  proj1 : 'a mod_hom,\n  proj2 : 'a mod_hom\n}",
+     "doc": "`directSum (m1, m2)` constructs the external direct sum `m1 (+) m2` with canonical inclusions and projections.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/MOD_RNG.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "homFromImages",
+     "spec": "val homFromImages : 'a t * 'a t * 'a vector list -> 'a mod_hom",
+     "doc": "`homFromImages (src, dst, genImages)` validates and builds an `R`\\-linear map sending each row of `generatorMatrix src` to `genImages`.\n\n**Raises** `MathError.Error` with `Domain` if any image lies outside `dst` or relations of `src` are not preserved.\n\n**Equivalents** Magma V2.30 `hom`.\n\n",
+     "page": "sig/MOD_RNG.md#val-homfromimages"
+    },
+    {
+     "kind": "val",
+     "name": "homFromMatrix",
+     "spec": "val homFromMatrix : 'a t * 'a t * 'a MatCtx.mat -> 'a mod_hom",
+     "doc": "`homFromMatrix (src, dst, mat)` builds a homomorphism acting by right multiplication `v |-> v * mat` on ambient vectors.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `mat` does not preserve `src` and its relations.\n\n",
+     "page": "sig/MOD_RNG.md#val-homfrommatrix"
+    },
+    {
+     "kind": "val",
+     "name": "applyHom",
+     "spec": "val applyHom : 'a mod_hom * 'a vector -> 'a vector",
+     "doc": "`applyHom (h, v)` applies module homomorphism `h` to element `v` of its domain.\n\n**Raises** `MathError.Error` with `Domain` if `v` does not belong to the domain of `h`.\n\n",
+     "page": "sig/MOD_RNG.md#val-applyhom"
+    },
+    {
+     "kind": "val",
+     "name": "composeHom",
+     "spec": "val composeHom : 'a mod_hom * 'a mod_hom -> 'a mod_hom",
+     "doc": "`composeHom (h1, h2)` returns the diagrammatic composite `v |-> h2 (h1 v)`.\n\n**Raises** `MathError.Error` with `Domain` if codomain of `h1` differs from domain of `h2`.\n\n",
+     "page": "sig/MOD_RNG.md#val-composehom"
+    },
+    {
+     "kind": "val",
+     "name": "toMathHom",
+     "spec": "val toMathHom : 'a mod_hom -> ('a vector, 'a vector) MathMap.hom",
+     "doc": "`toMathHom h` lifts `mod_hom` `h` into a first-class `MathMap.hom`.\n\n",
+     "page": "sig/MOD_RNG.md#val-tomathhom"
+    },
+    {
+     "kind": "val",
+     "name": "kernel",
+     "spec": "val kernel : 'a mod_hom -> 'a t",
+     "doc": "`kernel h` computes the exact kernel submodule `ker(h) <= domain(h)`.\n\n**Equivalents** Magma V2.30 `Kernel`.\n\n",
+     "page": "sig/MOD_RNG.md#val-kernel"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : 'a mod_hom -> 'a t",
+     "doc": "`image h` computes the exact image submodule `im(h) <= codomain(h)`.\n\n**Equivalents** Magma V2.30 `Image`.\n\n",
+     "page": "sig/MOD_RNG.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "homSpace",
+     "spec": "val homSpace : 'a t * 'a t -> 'a hom_module",
+     "doc": "`homSpace (m1, m2)` computes the complete `R`\\-module `Hom_R(m1, m2)` via Smith decompositions.\n\n**Equivalents** Magma V2.30 `Hom`.\n\n",
+     "page": "sig/MOD_RNG.md#val-homspace"
+    },
+    {
+     "kind": "val",
+     "name": "freeOverRing",
+     "spec": "val freeOverRing : 'a RingCtx.ring_ctx * int -> 'a ring_mod",
+     "doc": "`freeOverRing (ctx, n)` constructs the free module `R^n` over an arbitrary unital ring `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/MOD_RNG.md#val-freeoverring"
+    },
+    {
+     "kind": "val",
+     "name": "ringModRank",
+     "spec": "val ringModRank : 'a ring_mod -> int",
+     "doc": "`ringModRank m` returns the free rank `n` of `m`.\n\n",
+     "page": "sig/MOD_RNG.md#val-ringmodrank"
+    },
+    {
+     "kind": "val",
+     "name": "ringModCtx",
+     "spec": "val ringModCtx : 'a ring_mod -> ('a, 'a vector) RingCtx.module_ctx",
+     "doc": "`ringModCtx m` exposes `m` as a first-class `RingCtx.module_ctx`.\n\n",
+     "page": "sig/MOD_RNG.md#val-ringmodctx"
+    },
+    {
+     "kind": "val",
+     "name": "ringDirectSum",
+     "spec": "val ringDirectSum : 'a ring_mod * 'a ring_mod -> 'a ring_mod",
+     "doc": "`ringDirectSum (m1, m2)` returns the external direct sum `R^(n1 + n2)` over a common `ring_ctx`.\n\n",
+     "page": "sig/MOD_RNG.md#val-ringdirectsum"
+    },
+    {
+     "kind": "val",
+     "name": "ringHomFromMatrix",
+     "spec": "val ringHomFromMatrix : 'a ring_mod * 'a ring_mod * 'a MatCtx.mat -> ('a vector, 'a vector) MathMap.hom",
+     "doc": "`ringHomFromMatrix (src, dst, mat)` builds a `MathMap.hom` `v |-> v * mat` between free ring modules.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `mat` does not have shape `(rank src) x (rank dst)`.\n\n",
+     "page": "sig/MOD_RNG.md#val-ringhomfrommatrix"
+    }
+   ]
+  },
+  "MULTILINEAR": {
+   "doc": "Brooksbank-Wilson multilinear maps and tensor spaces `V_1 x ... x V_v -> V_0`\nover arbitrary exact fields `'a RingCtx.field_ctx` (Magma V2.30 Chapter `H63`).\n\nProvides structure-constant tensors, evaluation, slices, systems of bilinear\nforms, contractions, per-slot radicals, nondegeneracy/alternating/symmetric\npredicates, exact linear-system operator algebras (derivations, centroid,\nleft/mid/right nuclei, adjoint star-algebra), homotopism and isotopism\nverification, direct sums, and orthogonal/central decompositions via\nprimitive orthogonal centroid idempotents.\n\n**Equivalents** Magma V2.30 `H63` (`Tensor`, `Valence`, `Frame`,\n`SystemOfForms`, `Slice`, `Radical`, `IsNondegenerate`, `IsAlternating`,\n`IsSymmetric`, `DerivationAlgebra`, `Centroid`, `Nucleus`, `LeftNucleus`,\n`MidNucleus`, `RightNucleus`, `AdjointAlgebra`, `Homotopism`, `Isotopism`,\n`DirectSum`, `OrthogonalDecomposition`, `CentralDecomposition`).\n\n",
+   "page": "sig/MULTILINEAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tensor",
+     "spec": "type 'a tensor",
+     "doc": "Multilinear map `t : V_1 x ... x V_v -> V_0` over `'a RingCtx.field_ctx` (valence `v + 1`).\n\n",
+     "page": "sig/MULTILINEAR.md#type-tensor"
+    },
+    {
+     "kind": "type",
+     "name": "op_algebra",
+     "spec": "type 'a op_algebra = {\n  dim : int,\n  basis : 'a MatCtx.mat vector list\n}",
+     "doc": "Basis of tuple operators `(M_0, M_1, ..., M_v)` acting on slots `0..v` (index `0` \\= codomain `V_0`).\n\n",
+     "page": "sig/MULTILINEAR.md#type-op_algebra"
+    },
+    {
+     "kind": "type",
+     "name": "pair_algebra",
+     "spec": "type 'a pair_algebra = {\n  dim : int,\n  basis : ('a MatCtx.mat * 'a MatCtx.mat) list\n}",
+     "doc": "Basis of pair operators `(X, Y)` for nuclei of a valence-3 bilinear map `U x V -> W`.\n\n",
+     "page": "sig/MULTILINEAR.md#type-pair_algebra"
+    },
+    {
+     "kind": "type",
+     "name": "adjoint_algebra",
+     "spec": "type 'a adjoint_algebra = {\n  dim : int,\n  basis : ('a MatCtx.mat * 'a MatCtx.mat) list,\n  mul : ('a MatCtx.mat * 'a MatCtx.mat) * ('a MatCtx.mat * 'a MatCtx.mat) -> 'a MatCtx.mat * 'a MatCtx.mat,\n  isStarAlgebra : bool,\n  involutionOpt : (('a MatCtx.mat * 'a MatCtx.mat) -> 'a MatCtx.mat * 'a MatCtx.mat) option\n}",
+     "doc": "Adjoint algebra `Adj(t) = {(X, Y) : t(u*X, v) = t(u, v*Y)}` of a bilinear map `U x V -> W`.\n\n",
+     "page": "sig/MULTILINEAR.md#type-adjoint_algebra"
+    },
+    {
+     "kind": "type",
+     "name": "decomp_result",
+     "spec": "type 'a decomp_result = {\n  summands : 'a tensor list,\n  idempotents : 'a MatCtx.mat vector list,\n  isotopism : 'a MatCtx.mat vector\n}",
+     "doc": "Orthogonal direct-sum decomposition of a tensor via primitive orthogonal central idempotents.\n\n",
+     "page": "sig/MULTILINEAR.md#type-decomp_result"
+    },
+    {
+     "kind": "type",
+     "name": "orth_decomp_result",
+     "spec": "type 'a orth_decomp_result = {\n  blocks : 'a tensor list,\n  subspaces : ('a VecSpace.t * 'a VecSpace.t) list,\n  idempotents : ('a MatCtx.mat * 'a MatCtx.mat) list\n}",
+     "doc": "Orthogonal domain decomposition `V_1 = (+) U_i, V_2 = (+) W_i` with shared codomain via `Z(Adj(t))`.\n\n",
+     "page": "sig/MULTILINEAR.md#type-orth_decomp_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromStructureConstants",
+     "spec": "val fromStructureConstants :\n    'a RingCtx.field_ctx * {domains : int list, codomain : int, coeffs : 'a vector} -> 'a tensor",
+     "doc": "`fromStructureConstants (ctx, {domains, codomain, coeffs})` builds `V_1 x ... x V_v -> V_0` from row-major `coeffs`.\n\n`coeffs` has length `(prod domains) * codomain` ordered by `(i_1, ..., i_v, k)` where `k` indexes `V_0`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on invalid dimensions or length.\n\n**Equivalents** Magma V2.30 `Tensor`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-fromstructureconstants"
+    },
+    {
+     "kind": "val",
+     "name": "fromTabulate",
+     "spec": "val fromTabulate : 'a RingCtx.field_ctx * int list * int * (int list -> 'a vector) -> 'a tensor",
+     "doc": "`fromTabulate (ctx, domains, codomain, f)` constructs a tensor with `t(e_{i_1}, ..., e_{i_v}) = f [i_1, ..., i_v]`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Budget` on invalid dimensions.\n\n",
+     "page": "sig/MULTILINEAR.md#val-fromtabulate"
+    },
+    {
+     "kind": "val",
+     "name": "fromBilinearForms",
+     "spec": "val fromBilinearForms : 'a RingCtx.field_ctx * 'a MatCtx.mat list -> 'a tensor",
+     "doc": "`fromBilinearForms (ctx, forms)` builds a valence-3 tensor `V_1 x V_2 -> K^(length forms)` with `t(u, w)_k = u * F_k * w^T`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `forms` is empty or shapes differ.\n\n**Equivalents** Magma V2.30 `Tensor` from sequence of forms.\n\n",
+     "page": "sig/MULTILINEAR.md#val-frombilinearforms"
+    },
+    {
+     "kind": "val",
+     "name": "fromAlgebraTable",
+     "spec": "val fromAlgebraTable : 'a RingCtx.field_ctx * int * (int * int -> 'a vector) -> 'a tensor",
+     "doc": "`fromAlgebraTable (ctx, dim, mulBasis)` builds the valence-3 multiplication tensor `A x A -> A` from basis products.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` if `dim < 0` or product length differs from `dim`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-fromalgebratable"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'a tensor -> 'a RingCtx.field_ctx",
+     "doc": "`field t` returns the underlying `RingCtx.field_ctx` of `t`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "valence",
+     "spec": "val valence : 'a tensor -> int",
+     "doc": "`valence t` returns `1 + number of domain slots` (`3` for a bilinear map `V_1 x V_2 -> V_0`).\n\n**Equivalents** Magma V2.30 `Valence`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-valence"
+    },
+    {
+     "kind": "val",
+     "name": "codomainDim",
+     "spec": "val codomainDim : 'a tensor -> int",
+     "doc": "`codomainDim t` returns `dim(V_0)`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-codomaindim"
+    },
+    {
+     "kind": "val",
+     "name": "domainDims",
+     "spec": "val domainDims : 'a tensor -> int vector",
+     "doc": "`domainDims t` returns `#[dim(V_1), ..., dim(V_v)]`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-domaindims"
+    },
+    {
+     "kind": "val",
+     "name": "frame",
+     "spec": "val frame : 'a tensor -> 'a VecSpace.t vector",
+     "doc": "`frame t` returns the vector spaces `#[V_0, V_1, ..., V_v]` indexed by slot (`0` \\= codomain, `1..v` \\= domains).\n\n**Equivalents** Magma V2.30 `Frame`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-frame"
+    },
+    {
+     "kind": "val",
+     "name": "structureConstants",
+     "spec": "val structureConstants : 'a tensor -> 'a vector",
+     "doc": "`structureConstants t` returns the flat row-major structure-constant vector of `t`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-structureconstants"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a tensor * 'a tensor -> bool",
+     "doc": "`equal (s, t)` returns `true` iff `s` and `t` have the same frame and equal structure constants.\n\n",
+     "page": "sig/MULTILINEAR.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : 'a tensor * 'a vector list -> 'a vector",
+     "doc": "`eval (t, vecs)` evaluates `t(u_1, ..., u_v)` in `V_0` for `vecs = [u_1, ..., u_v]`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if arity or any vector length does not match `t`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "systemOfForms",
+     "spec": "val systemOfForms : 'a tensor -> 'a MatCtx.mat list",
+     "doc": "`systemOfForms t` extracts the `codomainDim t` matrices `[F_0, ..., F_{d_0 - 1}]` of a valence-3 bilinear map.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `SystemOfForms`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-systemofforms"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : 'a tensor * int * int -> 'a tensor",
+     "doc": "`slice (t, slot, idx)` fixes slot `slot` (`0` for codomain coordinate, `1..v` for domain basis index `idx`).\n\n**Raises** `MathError.Error` with `Domain` if `slot` or `idx` is out of range (or if removing the sole domain slot).\n\n**Equivalents** Magma V2.30 `Slice`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "contraction",
+     "spec": "val contraction : 'a tensor * int * 'a vector -> 'a tensor",
+     "doc": "`contraction (t, slot, vec)` contracts domain slot `slot` (`1..v`) with `vec`, or codomain slot `0` with covector `vec`.\n\n**Raises** `MathError.Error` with `Domain` or `DimensionMismatch` on invalid slot or vector length.\n\n",
+     "page": "sig/MULTILINEAR.md#val-contraction"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'a tensor list -> 'a tensor",
+     "doc": "`directSum ts` builds the orthogonal direct sum `t_1 (+) ... (+) t_m` of tensors with equal valence.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `RingMismatch` if `ts` is empty or incompatible.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "applyIsotopism",
+     "spec": "val applyIsotopism : 'a tensor * 'a MatCtx.mat vector -> 'a tensor",
+     "doc": "`applyIsotopism (t, mats)` returns the transformed tensor `s(u_1, ..., u_v) = t(u_1*H_1, ..., u_v*H_v) * H_0^-1`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `Singular` if `H_0` is singular or shapes fail.\n\n",
+     "page": "sig/MULTILINEAR.md#val-applyisotopism"
+    },
+    {
+     "kind": "val",
+     "name": "radical",
+     "spec": "val radical : 'a tensor * int -> 'a VecSpace.t",
+     "doc": "`radical (t, slot)` returns the radical subspace `Rad_slot(t) <= V_slot` for domain slot `slot` (`1..v`).\n\n**Raises** `MathError.Error` with `Domain` if `slot < 1` or `slot >= valence t`.\n\n**Equivalents** Magma V2.30 `Radical`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-radical"
+    },
+    {
+     "kind": "val",
+     "name": "radicals",
+     "spec": "val radicals : 'a tensor -> 'a VecSpace.t list",
+     "doc": "`radicals t` returns `[Rad_1(t), ..., Rad_v(t)]` across all domain slots.\n\n**Equivalents** Magma V2.30 `Radical`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-radicals"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : 'a tensor -> 'a VecSpace.t",
+     "doc": "`image t` returns the codomain span `im(t) <= V_0`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "isNondegenerate",
+     "spec": "val isNondegenerate : 'a tensor -> bool",
+     "doc": "`isNondegenerate t` returns `true` iff every domain slot radical `Rad_a(t)` has dimension `0`.\n\n**Equivalents** Magma V2.30 `IsNondegenerate`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-isnondegenerate"
+    },
+    {
+     "kind": "val",
+     "name": "isAlternating",
+     "spec": "val isAlternating : 'a tensor -> bool",
+     "doc": "`isAlternating t` returns `true` iff all domain slots have equal dimension and `t` vanishes on repeated inputs and negates on swaps.\n\n**Equivalents** Magma V2.30 `IsAlternating`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-isalternating"
+    },
+    {
+     "kind": "val",
+     "name": "isSymmetric",
+     "spec": "val isSymmetric : 'a tensor -> bool",
+     "doc": "`isSymmetric t` returns `true` iff all domain slots have equal dimension and `t` is invariant under permuting domain inputs.\n\n**Equivalents** Magma V2.30 `IsSymmetric`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-issymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "derivations",
+     "spec": "val derivations : 'a tensor -> 'a op_algebra",
+     "doc": "`derivations t` computes a basis of tuples `#[D_0, ..., D_v]` with `sum_a t(..., u_a*D_a, ...) = t(u_1, ..., u_v)*D_0`.\n\n**Equivalents** Magma V2.30 `DerivationAlgebra`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-derivations"
+    },
+    {
+     "kind": "val",
+     "name": "algebraDerivations",
+     "spec": "val algebraDerivations : 'a tensor -> 'a MatCtx.mat list",
+     "doc": "`algebraDerivations t` computes classical algebra derivations `D` (`D_0 = D_1 = ... = D_v`) when all slot dimensions agree.\n\n**Raises** `MathError.Error` with `Domain` if slot dimensions are not all equal.\n\n**Equivalents** Magma V2.30 `DerivationAlgebra`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-algebraderivations"
+    },
+    {
+     "kind": "val",
+     "name": "centroid",
+     "spec": "val centroid : 'a tensor -> 'a op_algebra",
+     "doc": "`centroid t` computes a basis of tuples `#[C_0, ..., C_v]` with `t(..., u_a*C_a, ...) = t(u_1, ..., u_v)*C_0` for every slot `a`.\n\n**Equivalents** Magma V2.30 `Centroid`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-centroid"
+    },
+    {
+     "kind": "val",
+     "name": "leftNucleus",
+     "spec": "val leftNucleus : 'a tensor -> 'a pair_algebra",
+     "doc": "`leftNucleus t` computes `{(X, Z) : t(u*X, v) = t(u, v)*Z}` for valence-3 bilinear map `t : U x V -> W`.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `LeftNucleus`, `Nucleus`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-leftnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "midNucleus",
+     "spec": "val midNucleus : 'a tensor -> 'a pair_algebra",
+     "doc": "`midNucleus t` computes `{(X, Y) : t(u*X, v) = t(u, v*Y)}` for valence-3 bilinear map `t : U x V -> W`.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `MidNucleus`, `Nucleus`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-midnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "rightNucleus",
+     "spec": "val rightNucleus : 'a tensor -> 'a pair_algebra",
+     "doc": "`rightNucleus t` computes `{(Y, Z) : t(u, v*Y) = t(u, v)*Z}` for valence-3 bilinear map `t : U x V -> W`.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `RightNucleus`, `Nucleus`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-rightnucleus"
+    },
+    {
+     "kind": "val",
+     "name": "adjointAlgebra",
+     "spec": "val adjointAlgebra : 'a tensor -> 'a adjoint_algebra",
+     "doc": "`adjointAlgebra t` computes the associative adjoint algebra `Adj(t)` (with star involution if `t` is symmetric or alternating).\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `AdjointAlgebra`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-adjointalgebra"
+    },
+    {
+     "kind": "val",
+     "name": "homotopismCheck",
+     "spec": "val homotopismCheck : 'a tensor * 'a tensor * 'a MatCtx.mat vector -> bool",
+     "doc": "`homotopismCheck (s, t, hs)` verifies `t(u_1*H_1, ..., u_v*H_v) = s(u_1, ..., u_v)*H_0` for `hs = #[H_0, ..., H_v]`.\n\n**Equivalents** Magma V2.30 `Homotopism`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-homotopismcheck"
+    },
+    {
+     "kind": "val",
+     "name": "isotopismCheck",
+     "spec": "val isotopismCheck : 'a tensor * 'a tensor * 'a MatCtx.mat vector -> bool",
+     "doc": "`isotopismCheck (s, t, hs)` verifies that `hs` is a homotopism from `s` to `t` with every `H_a` square invertible.\n\n**Equivalents** Magma V2.30 `Isotopism`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-isotopismcheck"
+    },
+    {
+     "kind": "val",
+     "name": "centralDecomposition",
+     "spec": "val centralDecomposition :\n    ('a PolyCtx.poly -> ('a PolyCtx.poly * int) list) -> 'a tensor -> 'a decomp_result",
+     "doc": "`centralDecomposition factorPoly t` splits `t` into direct-sum summands via primitive idempotents of `Z(Cent(t))`.\n\nUses `factorPoly` to split minimal polynomials in `K[x]` into irreducible factors.\n\n**Equivalents** Magma V2.30 `CentralDecomposition`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-centraldecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "centralDecompositionRat",
+     "spec": "val centralDecompositionRat : Rational.t tensor -> Rational.t decomp_result",
+     "doc": "`centralDecompositionRat t` computes the exact central direct-sum decomposition of a rational tensor over `Q`.\n\n**Equivalents** Magma V2.30 `CentralDecomposition`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-centraldecompositionrat"
+    },
+    {
+     "kind": "val",
+     "name": "centralDecompositionFinite",
+     "spec": "val centralDecompositionFinite : 'a RingCtx.finite_field_ctx -> 'a tensor -> 'a decomp_result",
+     "doc": "`centralDecompositionFinite ffCtx t` computes the exact central decomposition over finite field `ffCtx`.\n\nUses Berlekamp Frobenius splitting `z^q - z = 0` on `Z(Cent(t))` with Hensel idempotent lifting.\n\n**Equivalents** Magma V2.30 `CentralDecomposition`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-centraldecompositionfinite"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalDecomposition",
+     "spec": "val orthogonalDecomposition :\n    ('a PolyCtx.poly -> ('a PolyCtx.poly * int) list) -> 'a tensor -> 'a orth_decomp_result",
+     "doc": "`orthogonalDecomposition factorPoly t` splits valence-3 `t` orthogonally across domains via idempotents of `Z(Adj(t))`.\n\nFor reflexive (symmetric or alternating) `t`, splits via self-adjoint central idempotents so `U_i = W_i`.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `OrthogonalDecomposition`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-orthogonaldecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalDecompositionRat",
+     "spec": "val orthogonalDecompositionRat : Rational.t tensor -> Rational.t orth_decomp_result",
+     "doc": "`orthogonalDecompositionRat t` computes the orthogonal domain decomposition of a rational valence-3 tensor over `Q`.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `OrthogonalDecomposition`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-orthogonaldecompositionrat"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalDecompositionFinite",
+     "spec": "val orthogonalDecompositionFinite : 'a RingCtx.finite_field_ctx -> 'a tensor -> 'a orth_decomp_result",
+     "doc": "`orthogonalDecompositionFinite ffCtx t` computes the orthogonal domain decomposition of valence-3 `t` over finite field `ffCtx`.\n\n**Raises** `MathError.Error` with `Domain` if `valence t <> 3`.\n\n**Equivalents** Magma V2.30 `OrthogonalDecomposition`.\n\n",
+     "page": "sig/MULTILINEAR.md#val-orthogonaldecompositionfinite"
+    }
+   ]
+  },
+  "POLAR_SPACE": {
+   "doc": "Reflexive sesquilinear and quadratic forms (polar spaces) over arbitrary\nexact fields `'a RingCtx.field_ctx`, including full characteristic-2 support\nwith quadratic forms `Q(u + v) = Q(u) + Q(v) + B(u, v)` and Arf invariants.\n\nSupports symplectic, unitary (Hermitian with field involution), symmetric\northogonal, and quadratic orthogonal forms; bilinear and singular radicals;\nWitt decomposition (radical, hyperbolic pairs, anisotropic core); Witt index;\nhyperbolic bases; maximal totally isotropic/singular subspaces; Magma\nstandard-form transformation matrices (`P * M * sigma(P)^T = S`); and\nisometry verification and finite-field orthogonal form type (`Plus`, `Minus`,\n`Zero`).\n\n**Equivalents** Magma V2.30 `H30` (`SymplecticSpace`, `UnitarySpace`,\n`QuadraticSpace`, `Radical`, `IsNondegenerate`, `IsIsotropic`,\n`IsTotallyIsotropic`, `IsSingular`, `HyperbolicSplitting`, `WittIndex`,\n`TransformForm`, `IsIsometry`, `FormType`, `ArfInvariant`).\n\n",
+   "page": "sig/POLAR_SPACE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "form_kind",
+     "spec": "datatype form_kind =\n    Symplectic\n  | Unitary\n  | OrthogonalSym\n  | OrthogonalQuad",
+     "doc": "Classification of reflexive sesquilinear and quadratic forms.\n\n",
+     "page": "sig/POLAR_SPACE.md#type-form_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "orth_type",
+     "spec": "datatype orth_type =\n    Plus\n  | Minus\n  | Zero",
+     "doc": "Orthogonal form type classification over finite fields (and split/parabolic spaces).\n\n",
+     "page": "sig/POLAR_SPACE.md#type-orth_type"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Polar space carrying a reflexive sesquilinear or quadratic form on `K^n`.\n\n",
+     "page": "sig/POLAR_SPACE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "witt_decomp",
+     "spec": "type 'a witt_decomp = {\n  radical : 'a vector vector,\n  hyperbolicPairs : ('a vector * 'a vector) list,\n  anisotropic : 'a vector vector\n}",
+     "doc": "Witt decomposition `V = radical (+) (sum_i <e_i, f_i>) (+) anisotropic` into mutually orthogonal summands.\n\n",
+     "page": "sig/POLAR_SPACE.md#type-witt_decomp"
+    },
+    {
+     "kind": "val",
+     "name": "symplectic",
+     "spec": "val symplectic : 'a RingCtx.field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`symplectic (ctx, mat)` constructs a symplectic space from skew-symmetric alternating matrix `mat`.\n\n**Raises** `MathError.Error` with `Domain` if `mat` is not alternating (`M^T = -M`, zero diagonal).\n\n**Equivalents** Magma V2.30 `SymplecticSpace`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-symplectic"
+    },
+    {
+     "kind": "val",
+     "name": "unitary",
+     "spec": "val unitary : 'a RingCtx.field_ctx * ('a -> 'a) * 'a MatCtx.mat -> 'a t",
+     "doc": "`unitary (ctx, sigma, mat)` constructs a Hermitian space with field involution `sigma` and Hermitian `mat`.\n\n**Raises** `MathError.Error` with `Domain` if `mat` fails `M^T = sigma(M)`.\n\n**Equivalents** Magma V2.30 `UnitarySpace`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-unitary"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalSym",
+     "spec": "val orthogonalSym : 'a RingCtx.field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`orthogonalSym (ctx, mat)` constructs a symmetric bilinear orthogonal space from symmetric `mat`.\n\n**Raises** `MathError.Error` with `Domain` if `mat` is not symmetric.\n\n**Equivalents** Magma V2.30 `QuadraticSpace`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-orthogonalsym"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalQuad",
+     "spec": "val orthogonalQuad : 'a RingCtx.field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`orthogonalQuad (ctx, mat)` constructs a quadratic space `Q(v) = v * mat * v^T` (valid in all characteristics including `2`).\n\nThe matrix `mat` is canonicalized to its equivalent upper-triangular form while preserving `Q(v)` identically.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `mat` is non-square.\n\n**Equivalents** Magma V2.30 `QuadraticSpace`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-orthogonalquad"
+    },
+    {
+     "kind": "val",
+     "name": "symplecticFinite",
+     "spec": "val symplecticFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`symplecticFinite (ffCtx, mat)` constructs a symplectic space over finite field `ffCtx`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-symplecticfinite"
+    },
+    {
+     "kind": "val",
+     "name": "unitaryFinite",
+     "spec": "val unitaryFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`unitaryFinite (ffCtx, mat)` constructs a Hermitian space over `F_{q^2}` using the canonical Frobenius involution `x |-> x^q`.\n\n**Raises** `MathError.Error` with `Domain` if `#degree ffCtx` is odd or `mat` is not Hermitian.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-unitaryfinite"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalSymFinite",
+     "spec": "val orthogonalSymFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`orthogonalSymFinite (ffCtx, mat)` constructs a symmetric orthogonal space over finite field `ffCtx`.\n\n**Raises** `MathError.Error` with `Domain` if `mat` is not symmetric.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-orthogonalsymfinite"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalQuadFinite",
+     "spec": "val orthogonalQuadFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`orthogonalQuadFinite (ffCtx, mat)` constructs a quadratic orthogonal space over finite field `ffCtx` (including char `2`).\n\n",
+     "page": "sig/POLAR_SPACE.md#val-orthogonalquadfinite"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalRat",
+     "spec": "val orthogonalRat : RatMat.t -> Rational.t t",
+     "doc": "`orthogonalRat mat` constructs a rational orthogonal space over `Q` with full `QuadForm.solve`\\-backed Witt splitting.\n\n**Raises** `MathError.Error` with `Domain` if `mat` is not symmetric.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-orthogonalrat"
+    },
+    {
+     "kind": "val",
+     "name": "kind",
+     "spec": "val kind : 'a t -> form_kind",
+     "doc": "`kind p` returns the `form_kind` of `p`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-kind"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'a t -> 'a RingCtx.field_ctx",
+     "doc": "`field p` returns the underlying `RingCtx.field_ctx` of `p`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : 'a t -> int",
+     "doc": "`dimension p` returns the ambient dimension `n` of `p`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "gramMatrix",
+     "spec": "val gramMatrix : 'a t -> 'a MatCtx.mat",
+     "doc": "`gramMatrix p` returns the bilinear Gram matrix `B` (`A + A^T` for `OrthogonalQuad`).\n\n",
+     "page": "sig/POLAR_SPACE.md#val-grammatrix"
+    },
+    {
+     "kind": "val",
+     "name": "quadMatrix",
+     "spec": "val quadMatrix : 'a t -> 'a MatCtx.mat",
+     "doc": "`quadMatrix p` returns the canonical upper-triangular quadratic matrix `A` (for `OrthogonalQuad`) or `gramMatrix p`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-quadmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "evalBilinear",
+     "spec": "val evalBilinear : 'a t * 'a vector * 'a vector -> 'a",
+     "doc": "`evalBilinear (p, u, v)` evaluates the sesquilinear/bilinear form `B(u, v)`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `u` or `v` has wrong length.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-evalbilinear"
+    },
+    {
+     "kind": "val",
+     "name": "evalQuad",
+     "spec": "val evalQuad : 'a t * 'a vector -> 'a",
+     "doc": "`evalQuad (p, v)` evaluates `Q(v)` for `OrthogonalQuad`, `(1/2)*B(v, v)` for odd-char `OrthogonalSym`, or `B(v, v)`.\n\n**Raises** `MathError.Error` with `Domain` for char-2 `OrthogonalSym` where `1/2` does not exist.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-evalquad"
+    },
+    {
+     "kind": "val",
+     "name": "bilinearRadical",
+     "spec": "val bilinearRadical : 'a t -> 'a VecSpace.t",
+     "doc": "`bilinearRadical p` returns `Rad(B) = {v : B(v, w) = 0 for all w}` as a `VecSpace.t`.\n\n**Equivalents** Magma V2.30 `Radical`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-bilinearradical"
+    },
+    {
+     "kind": "val",
+     "name": "radical",
+     "spec": "val radical : 'a t -> 'a VecSpace.t",
+     "doc": "`radical p` returns `Rad(Q) = {v in Rad(B) : Q(v) = 0}` for `OrthogonalQuad`, or `Rad(B)` for bilinear forms.\n\n**Equivalents** Magma V2.30 `Radical`, `SingularRadical`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-radical"
+    },
+    {
+     "kind": "val",
+     "name": "isNondegenerate",
+     "spec": "val isNondegenerate : 'a t -> bool",
+     "doc": "`isNondegenerate p` returns `true` iff `bilinearRadical p` has dimension `0`.\n\n**Equivalents** Magma V2.30 `IsNondegenerate`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-isnondegenerate"
+    },
+    {
+     "kind": "val",
+     "name": "isSingular",
+     "spec": "val isSingular : 'a t -> bool",
+     "doc": "`isSingular p` returns `true` iff `radical p` has positive dimension (false for odd-dim char-2 nonsingular parabolic forms).\n\n**Equivalents** Magma V2.30 `IsSingular`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-issingular"
+    },
+    {
+     "kind": "val",
+     "name": "isIsotropicVec",
+     "spec": "val isIsotropicVec : 'a t * 'a vector -> bool",
+     "doc": "`isIsotropicVec (p, v)` returns `true` iff `v` is nonzero and `B(v, v) = 0` (`Q(v) = 0` for `OrthogonalQuad`).\n\n",
+     "page": "sig/POLAR_SPACE.md#val-isisotropicvec"
+    },
+    {
+     "kind": "val",
+     "name": "isSingularVec",
+     "spec": "val isSingularVec : 'a t * 'a vector -> bool",
+     "doc": "`isSingularVec (p, v)` returns `true` iff `v` is nonzero and `Q(v) = 0` (`B(v, v) = 0` for non-quadratic forms).\n\n",
+     "page": "sig/POLAR_SPACE.md#val-issingularvec"
+    },
+    {
+     "kind": "val",
+     "name": "isIsotropic",
+     "spec": "val isIsotropic : 'a t -> bool",
+     "doc": "`isIsotropic p` returns `true` iff `p` contains a nonzero isotropic/singular vector.\n\n**Equivalents** Magma V2.30 `IsIsotropic`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-isisotropic"
+    },
+    {
+     "kind": "val",
+     "name": "isTotallyIsotropic",
+     "spec": "val isTotallyIsotropic : 'a t * 'a VecSpace.t -> bool",
+     "doc": "`isTotallyIsotropic (p, sub)` returns `true` iff `B(u, w) = 0` for all `u, w` in `sub`.\n\n**Equivalents** Magma V2.30 `IsTotallyIsotropic`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-istotallyisotropic"
+    },
+    {
+     "kind": "val",
+     "name": "isTotallySingular",
+     "spec": "val isTotallySingular : 'a t * 'a VecSpace.t -> bool",
+     "doc": "`isTotallySingular (p, sub)` returns `true` iff `Q` vanishes identically on `sub` (implies `isTotallyIsotropic`).\n\n**Equivalents** Magma V2.30 `IsTotallySingular`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-istotallysingular"
+    },
+    {
+     "kind": "val",
+     "name": "orthComplement",
+     "spec": "val orthComplement : 'a t * 'a VecSpace.t -> 'a VecSpace.t",
+     "doc": "`orthComplement (p, sub)` computes `{x in V : B(x, u) = 0 for all u in sub}` respecting any unitary involution.\n\n**Equivalents** Magma V2.30 `OrthogonalComplement`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-orthcomplement"
+    },
+    {
+     "kind": "val",
+     "name": "wittDecomposition",
+     "spec": "val wittDecomposition : 'a t -> 'a witt_decomp",
+     "doc": "`wittDecomposition p` splits `p` into orthogonal radical, hyperbolic pairs `(e_i, f_i)`, and anisotropic core.\n\n**Equivalents** Magma V2.30 `HyperbolicSplitting`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-wittdecomposition"
+    },
+    {
+     "kind": "val",
+     "name": "wittIndex",
+     "spec": "val wittIndex : 'a t -> int",
+     "doc": "`wittIndex p` returns the number of orthogonal hyperbolic planes in `wittDecomposition p`.\n\n**Equivalents** Magma V2.30 `WittIndex`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-wittindex"
+    },
+    {
+     "kind": "val",
+     "name": "hyperbolicBasis",
+     "spec": "val hyperbolicBasis : 'a t -> ('a vector * 'a vector) list",
+     "doc": "`hyperbolicBasis p` returns the hyperbolic pairs `[(e_1, f_1), ..., (e_m, f_m)]` of `wittDecomposition p`.\n\n**Equivalents** Magma V2.30 `HyperbolicSplitting`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-hyperbolicbasis"
+    },
+    {
+     "kind": "val",
+     "name": "maximalTotallyIsotropic",
+     "spec": "val maximalTotallyIsotropic : 'a t -> 'a VecSpace.t",
+     "doc": "`maximalTotallyIsotropic p` returns a maximal totally isotropic/singular subspace of dimension `dim(radical) + wittIndex`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-maximaltotallyisotropic"
+    },
+    {
+     "kind": "val",
+     "name": "arfInvariantOpt",
+     "spec": "val arfInvariantOpt : 'a t -> int option",
+     "doc": "`arfInvariantOpt p` returns `SOME 0` or `SOME 1` for a nonsingular even-dim char-2 finite quadratic space, else `NONE`.\n\n**Equivalents** Magma V2.30 `ArfInvariant`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-arfinvariantopt"
+    },
+    {
+     "kind": "val",
+     "name": "formType",
+     "spec": "val formType : 'a t -> orth_type",
+     "doc": "`formType p` returns `Plus`, `Minus`, or `Zero` for an orthogonal form whose anisotropic core has dimension `<= 2`.\n\n**Raises** `MathError.Error` with `Domain` for non-orthogonal forms or anisotropic dimension `> 2`.\n\n**Equivalents** Magma V2.30 `FormType`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-formtype"
+    },
+    {
+     "kind": "val",
+     "name": "transformForm",
+     "spec": "val transformForm : 'a t -> {\n  transform : 'a MatCtx.mat,\n  standardForm : 'a MatCtx.mat,\n  formTypeOpt : orth_type option\n}",
+     "doc": "`transformForm p` returns invertible row-basis change `transform` putting `p` into Magma anti-diagonal `standardForm`.\n\nSatisfies `transform * M * sigma(transform)^T = standardForm` (and quadratic congruence for `OrthogonalQuad`).\n\n**Equivalents** Magma V2.30 `TransformForm`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-transformform"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometry",
+     "spec": "val isIsometry : 'a t * 'a MatCtx.mat -> bool",
+     "doc": "`isIsometry (p, mat)` returns `true` iff `mat` is invertible and preserves the form of `p` (`mat * M * sigma(mat)^T = M`).\n\n**Equivalents** Magma V2.30 `IsIsometry`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-isisometry"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometryBetween",
+     "spec": "val isIsometryBetween : 'a t * 'a t * 'a MatCtx.mat -> bool",
+     "doc": "`isIsometryBetween (p1, p2, mat)` returns `true` iff `mat` is an invertible isometry from `p1` to `p2`.\n\n**Equivalents** Magma V2.30 `IsIsometry`.\n\n",
+     "page": "sig/POLAR_SPACE.md#val-isisometrybetween"
+    }
+   ]
+  },
   "QUAD_FORM": {
    "doc": "General n-ary quadratic forms over exact integers and rationals.\n\nProvides evaluation, Lagrange/Gauss diagonalization, Sylvester signature,\ndeterminant minimization, Simon's `qfsolve` isotropic vector solver, and\n`qfparam` conic parametrization.\n\n**Equivalents** PARI/GP `qfbil`, `qfeval`, `qfnorm`, `qfgaussred`, `qfsign`,\n`qfminimize`, `qfsolve`, `qfparam`; SageMath `QuadraticForm`.\n\n",
    "page": "sig/QUAD_FORM.md",
@@ -1006,6 +2555,152 @@
      "spec": "val param : IntMat.t * IntInf.int vector * bool -> IntPoly.t vector",
      "doc": "`param (g, sol, degFlag)` parametrizes all rational points on the ternary conic `x^T * g * x = 0` from known point `sol`.\n\n**Equivalents** PARI/GP `qfparam`.\n\n",
      "page": "sig/QUAD_FORM.md#val-param"
+    }
+   ]
+  },
+  "QUAD_FORM_EXT": {
+   "doc": "Quadratic forms over finite fields `F_q` (including characteristic 2 and Arf\ninvariants), local fields `Q_p` and `R`, and the rational field `Q`\nfollowing Magma V2.30 Chapter `H34`.\n\nUses Rune's global Magma/GAP row-vector convention: congruence acts as\n`P * M * P^T`, quadratic evaluation is `Q(v) = v * A * v^T`, and local\nHasse-Witt and Witt invariants follow Serre / Lam / Magma conventions.\n\n**Equivalents** Magma V2.30 `H34` (`OrthogonalizeGram`, `ArfInvariant`,\n`WittIndex`, `IsotropicSubspace`, `HasseMinkowskiInvariant`,\n`WittInvariant`, `IsLocallyIsometric`, `IsIsometric`, `IsIsotropic`,\n`HyperbolicSplitting`); PARI/GP `qfgaussred`, `qfsolve`.\n\n",
+   "page": "sig/QUAD_FORM_EXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "diag_result",
+     "spec": "type 'a diag_result = {\n  transform : 'a MatCtx.mat,\n  diag : 'a vector\n}",
+     "doc": "Congruence diagonalization `transform * M * transform^T = diag(diag)` over a finite field.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#type-diag_result"
+    },
+    {
+     "kind": "type",
+     "name": "char2_canonical",
+     "spec": "type 'a char2_canonical = {\n  transform : 'a MatCtx.mat,\n  hyperbolicPairs : int,\n  anisoCore : 'a MatCtx.mat,\n  radicalDim : int,\n  canonicalForm : 'a MatCtx.mat,\n  arfInvariant : int option\n}",
+     "doc": "Canonical block decomposition of a characteristic-2 quadratic form `Q(v) = v * A * v^T`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#type-char2_canonical"
+    },
+    {
+     "kind": "type",
+     "name": "rat_diag_result",
+     "spec": "type rat_diag_result = {\n  transform : RatMat.t,\n  diag : Rational.t vector\n}",
+     "doc": "Congruence diagonalization `transform * G * transform^T = diag(diag)` over `Q`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#type-rat_diag_result"
+    },
+    {
+     "kind": "val",
+     "name": "diagonalizeFinite",
+     "spec": "val diagonalizeFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a diag_result",
+     "doc": "`diagonalizeFinite (ffCtx, mat)` diagonalizes symmetric `mat` over odd-characteristic finite field `ffCtx`.\n\nReturns `{transform, diag}` with invertible `transform` satisfying\n`transform * mat * transform^T = diag(diag)`.\n\n**Raises** `MathError.Error` with `Domain` if `ffCtx` has characteristic `2` or `mat` is not symmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `OrthogonalizeGram`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-diagonalizefinite"
+    },
+    {
+     "kind": "val",
+     "name": "char2CanonicalFinite",
+     "spec": "val char2CanonicalFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a char2_canonical",
+     "doc": "`char2CanonicalFinite (ffCtx, mat)` puts a char-2 quadratic form `Q(v) = v * mat * v^T` into canonical hyperbolic-plus-anisotropic form.\n\n**Raises** `MathError.Error` with `Domain` if `ffCtx` does not have characteristic `2`, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `HyperbolicSplitting`, `ArfInvariant`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-char2canonicalfinite"
+    },
+    {
+     "kind": "val",
+     "name": "arfInvariantFinite",
+     "spec": "val arfInvariantFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> int",
+     "doc": "`arfInvariantFinite (ffCtx, mat)` computes the Arf invariant (`0` or `1`) of a nonsingular even-dimensional char-2 quadratic form.\n\n**Raises** `MathError.Error` with `Domain` if characteristic is not `2`, dimension is odd, or the form is singular, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `ArfInvariant`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-arfinvariantfinite"
+    },
+    {
+     "kind": "val",
+     "name": "wittIndexFinite",
+     "spec": "val wittIndexFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> int",
+     "doc": "`wittIndexFinite (ffCtx, mat)` returns the Witt index of the quadratic form `Q(v) = v * mat * v^T` over `ffCtx` (all characteristics).\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `mat` is non-square.\n\n**Equivalents** Magma V2.30 `WittIndex`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-wittindexfinite"
+    },
+    {
+     "kind": "val",
+     "name": "isotropicVectorFinite",
+     "spec": "val isotropicVectorFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat -> 'a vector option",
+     "doc": "`isotropicVectorFinite (ffCtx, mat)` returns a nonzero vector `v` with `v * mat * v^T = 0`, or `NONE` if anisotropic.\n\nGuaranteed to return `SOME v` whenever dimension `>= 3` by Chevalley-Warning (works in all characteristics including `2`).\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `mat` is non-square.\n\n**Equivalents** Magma V2.30 `IsotropicSubspace`, `IsIsotropic`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isotropicvectorfinite"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometricFinite",
+     "spec": "val isIsometricFinite : 'a RingCtx.finite_field_ctx * 'a MatCtx.mat * 'a MatCtx.mat -> bool",
+     "doc": "`isIsometricFinite (ffCtx, m1, m2)` tests whether quadratic forms `v * m1 * v^T` and `v * m2 * v^T` are isometric over `ffCtx`.\n\nHandles both odd characteristic and characteristic `2`, including degenerate and singular forms.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if either matrix is non-square.\n\n**Equivalents** Magma V2.30 `IsIsometric`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isisometricfinite"
+    },
+    {
+     "kind": "val",
+     "name": "diagonalizeRat",
+     "spec": "val diagonalizeRat : RatMat.t -> rat_diag_result",
+     "doc": "`diagonalizeRat g` computes rational congruence diagonalization `{transform, diag}` with `transform * g * transform^T = diag(diag)`.\n\n**Raises** `MathError.Error` with `Domain` if `g` is not symmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `OrthogonalizeGram`; PARI/GP `qfgaussred`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-diagonalizerat"
+    },
+    {
+     "kind": "val",
+     "name": "hasseWittInvariant",
+     "spec": "val hasseWittInvariant : RatMat.t * IntInf.int option -> int",
+     "doc": "`hasseWittInvariant (g, pOpt)` computes Serre's Hasse-Witt invariant `prod_{i<j} (a_i, a_j)_v` in `{~1, 1}` at prime `p` or `oo` (`NONE`).\n\nSatisfies the Hilbert product formula `prod_v hasseWittInvariant (g, v) = 1` over all places `v`.\n\n**Raises** `MathError.Error` with `Singular` if `g` is degenerate, `Domain` if asymmetric or `p` is not prime, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `HasseMinkowskiInvariant`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-hassewittinvariant"
+    },
+    {
+     "kind": "val",
+     "name": "wittInvariant",
+     "spec": "val wittInvariant : RatMat.t * IntInf.int option -> int",
+     "doc": "`wittInvariant (g, pOpt)` computes the Witt invariant in `{~1, 1}` (Clifford algebra class in `Br_2(Q_v)`, invariant under adding hyperbolic planes).\n\n**Raises** `MathError.Error` with `Singular` if `g` is degenerate, `Domain` if asymmetric or `p` is not prime, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `WittInvariant`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-wittinvariant"
+    },
+    {
+     "kind": "val",
+     "name": "ramifiedPrimes",
+     "spec": "val ramifiedPrimes : RatMat.t -> IntInf.int list",
+     "doc": "`ramifiedPrimes g` returns all finite primes `p` where `hasseWittInvariant (g, SOME p) = ~1` in ascending order.\n\n**Raises** `MathError.Error` with `Singular` if `g` is degenerate, `Domain` if asymmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `HasseMinkowskiInvariant`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-ramifiedprimes"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometricPadic",
+     "spec": "val isIsometricPadic : RatMat.t * RatMat.t * IntInf.int option -> bool",
+     "doc": "`isIsometricPadic (g1, g2, pOpt)` tests whether symmetric rational forms `g1` and `g2` are isometric over `Q_p` (`SOME p`) or `R` (`NONE`).\n\nHandles degenerate forms by comparing ranks and testing nondegenerate quotients.\n\n**Raises** `MathError.Error` with `Domain` if asymmetric or `p` is not prime, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `IsLocallyIsometric`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isisometricpadic"
+    },
+    {
+     "kind": "val",
+     "name": "isIsometricRat",
+     "spec": "val isIsometricRat : RatMat.t * RatMat.t -> bool",
+     "doc": "`isIsometricRat (g1, g2)` tests global rational isometry via the Hasse-Minkowski local-global theorem.\n\nChecks dimensions, ranks, Sylvester signature, rational squareclass of nondegenerate determinant, and all Hasse-Witt invariants.\n\n**Raises** `MathError.Error` with `Domain` if either matrix is asymmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `IsIsometric`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isisometricrat"
+    },
+    {
+     "kind": "val",
+     "name": "isIsotropicPadic",
+     "spec": "val isIsotropicPadic : RatMat.t * IntInf.int option -> bool",
+     "doc": "`isIsotropicPadic (g, pOpt)` tests whether symmetric rational form `g` is isotropic over `Q_p` (`SOME p`) or `R` (`NONE`).\n\n**Raises** `MathError.Error` with `Domain` if asymmetric or `p` is not prime, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `IsLocallyIsotropic`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isisotropicpadic"
+    },
+    {
+     "kind": "val",
+     "name": "isIsotropicRat",
+     "spec": "val isIsotropicRat : RatMat.t -> bool",
+     "doc": "`isIsotropicRat g` tests whether symmetric rational form `g` has a nonzero isotropic vector over `Q` via Hasse-Minkowski.\n\n**Raises** `MathError.Error` with `Domain` if asymmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `IsIsotropic`; PARI/GP `qfsolve`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isisotropicrat"
+    },
+    {
+     "kind": "val",
+     "name": "wittIndexRat",
+     "spec": "val wittIndexRat : RatMat.t -> int",
+     "doc": "`wittIndexRat g` returns the Witt index (number of hyperbolic planes in `wittDecompositionRat g`) over `Q`.\n\n**Raises** `MathError.Error` with `Domain` if asymmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `WittIndex`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-wittindexrat"
+    },
+    {
+     "kind": "val",
+     "name": "isotropicSubspaceRat",
+     "spec": "val isotropicSubspaceRat : RatMat.t -> Rational.t VecSpace.t",
+     "doc": "`isotropicSubspaceRat g` computes a maximal totally isotropic subspace of `g` over `Q` using `QuadForm.solve`\\-backed splitting.\n\n**Raises** `MathError.Error` with `Domain` if asymmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `IsotropicSubspace`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-isotropicsubspacerat"
+    },
+    {
+     "kind": "val",
+     "name": "wittDecompositionRat",
+     "spec": "val wittDecompositionRat : RatMat.t -> Rational.t PolarSpace.witt_decomp",
+     "doc": "`wittDecompositionRat g` computes the orthogonal Witt decomposition (radical, hyperbolic pairs, anisotropic core) of `g` over `Q`.\n\n**Raises** `MathError.Error` with `Domain` if asymmetric, or `DimensionMismatch` if non-square.\n\n**Equivalents** Magma V2.30 `HyperbolicSplitting`.\n\n",
+     "page": "sig/QUAD_FORM_EXT.md#val-wittdecompositionrat"
     }
    ]
   },
@@ -1280,15 +2975,511 @@
      "page": "sig/RAT_MAT.md#val-hessenberg"
     }
    ]
+  },
+  "SPARSE_MAT_BRIDGE": {
+   "doc": "Interoperability bridge between dense `IntMat`, `RatMat`, and `MatCtx`\nmatrices and exact sparse `SparseExactCore.csr` matrices, plus Magma-style\nrow-vector sparse matrix helpers.\n\nFollows Rune's global Magma/GAP row-vector convention: row spaces, left\nkernels (`v * A = 0`), left linear solves (`x * A = b`), row Hermite Normal\nForm, ascending Smith elementary divisors, block diagonal joins, and\nKronecker products.\n\n**Equivalents** Magma V2.30 `H28` (`SparseMatrix`, `Matrix`, `Density`,\n`DiagonalJoin`, `KroneckerProduct`, `VerticalJoin`, `HorizontalJoin`,\n`Submatrix`, `EchelonForm`, `Rank`, `NullspaceMatrix`, `RowSpace`,\n`Solution`, `HermiteForm`, `SmithForm`, `ElementaryDivisors`,\n`ModularSolution`).\n\n",
+   "page": "sig/SPARSE_MAT_BRIDGE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "intMatToCsr",
+     "spec": "val intMatToCsr : IntMat.t -> IntInf.int SparseExactCore.csr",
+     "doc": "`intMatToCsr m` converts dense integer matrix `m` losslessly into a canonical CSR matrix.\n\n**Equivalents** Magma V2.30 `SparseMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-intmattocsr"
+    },
+    {
+     "kind": "val",
+     "name": "csrToIntMat",
+     "spec": "val csrToIntMat : IntInf.int SparseExactCore.csr -> IntMat.t",
+     "doc": "`csrToIntMat m` converts sparse integer matrix `m` into a dense `IntMat.t`.\n\n**Raises** `MathError.Error` with `Budget` if matrix dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Matrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-csrtointmat"
+    },
+    {
+     "kind": "val",
+     "name": "ratMatToCsr",
+     "spec": "val ratMatToCsr : RatMat.t -> Rational.t SparseExactCore.csr",
+     "doc": "`ratMatToCsr m` converts dense rational matrix `m` losslessly into a canonical CSR matrix.\n\n**Equivalents** Magma V2.30 `SparseMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-ratmattocsr"
+    },
+    {
+     "kind": "val",
+     "name": "csrToRatMat",
+     "spec": "val csrToRatMat : Rational.t SparseExactCore.csr -> RatMat.t",
+     "doc": "`csrToRatMat m` converts sparse rational matrix `m` into a dense `RatMat.t`.\n\n**Raises** `MathError.Error` with `Budget` if matrix dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Matrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-csrtoratmat"
+    },
+    {
+     "kind": "val",
+     "name": "matCtxToCsr",
+     "spec": "val matCtxToCsr : 'a RingCtx.ring_ctx -> 'a MatCtx.mat -> 'a SparseExactCore.csr",
+     "doc": "`matCtxToCsr ctx m` converts dense `'a MatCtx.mat` `m` over `ctx` into a CSR matrix.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows.\n\n**Equivalents** Magma V2.30 `SparseMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-matctxtocsr"
+    },
+    {
+     "kind": "val",
+     "name": "matCtxToCsrDims",
+     "spec": "val matCtxToCsrDims : 'a RingCtx.ring_ctx -> int * int * 'a MatCtx.mat -> 'a SparseExactCore.csr",
+     "doc": "`matCtxToCsrDims ctx (r, c, m)` converts an `r`\\-by-`c` dense `'a MatCtx.mat` (preserving `0`\\-row dimensions) into CSR.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `m` does not match `(r, c)`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-matctxtocsrdims"
+    },
+    {
+     "kind": "val",
+     "name": "csrToMatCtx",
+     "spec": "val csrToMatCtx : 'a RingCtx.ring_ctx -> 'a SparseExactCore.csr -> 'a MatCtx.mat",
+     "doc": "`csrToMatCtx ctx m` converts CSR matrix `m` over `ctx` into a dense `'a MatCtx.mat`.\n\n**Raises** `MathError.Error` with `Budget` if matrix dimensions exceed `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Matrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-csrtomatctx"
+    },
+    {
+     "kind": "val",
+     "name": "intCsrToRatCsr",
+     "spec": "val intCsrToRatCsr : IntInf.int SparseExactCore.csr -> Rational.t SparseExactCore.csr",
+     "doc": "`intCsrToRatCsr m` embeds an integer CSR matrix into a rational CSR matrix.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-intcsrtoratcsr"
+    },
+    {
+     "kind": "val",
+     "name": "clearDenomCsr",
+     "spec": "val clearDenomCsr : Rational.t SparseExactCore.csr -> IntInf.int SparseExactCore.csr * IntInf.int",
+     "doc": "`clearDenomCsr m` returns `(intCsr, denom)` with `m = (1/denom) * intCsr` and `denom > 0`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-cleardenomcsr"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a RingCtx.ring_ctx -> int * int -> 'a SparseExactCore.csr",
+     "doc": "`zero ctx (r, c)` constructs the `r`\\-by-`c` zero CSR matrix over `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `r < 0` or `c < 0`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : 'a RingCtx.ring_ctx -> int -> 'a SparseExactCore.csr",
+     "doc": "`identity ctx n` constructs the `n`\\-by-`n` sparse identity matrix over `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `ScalarMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "diagonal",
+     "spec": "val diagonal : 'a RingCtx.ring_ctx -> 'a vector -> 'a SparseExactCore.csr",
+     "doc": "`diagonal ctx ds` builds a sparse square diagonal matrix from vector `ds` over `ctx`.\n\n**Equivalents** Magma V2.30 `DiagonalMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-diagonal"
+    },
+    {
+     "kind": "val",
+     "name": "density",
+     "spec": "val density : 'a SparseExactCore.csr -> Rational.t",
+     "doc": "`density m` returns the exact rational fill density `nnz / (rows * cols)` (`0` when empty).\n\n**Equivalents** Magma V2.30 `Density`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-density"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a RingCtx.ring_ctx -> 'a SparseExactCore.csr * 'a SparseExactCore.csr -> bool",
+     "doc": "`equal ctx (a, b)` tests exact equality of two CSR matrices over `ctx`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'a RingCtx.ring_ctx -> 'a SparseExactCore.csr list -> 'a SparseExactCore.csr",
+     "doc": "`directSum ctx mats` forms the block-diagonal direct sum of sparse matrices `mats`.\n\n**Equivalents** Magma V2.30 `DiagonalJoin`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "kronecker",
+     "spec": "val kronecker : 'a RingCtx.ring_ctx -> 'a SparseExactCore.csr * 'a SparseExactCore.csr -> 'a SparseExactCore.csr",
+     "doc": "`kronecker ctx (a, b)` computes the exact sparse Kronecker tensor product `a (x) b`.\n\n**Equivalents** Magma V2.30 `KroneckerProduct`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-kronecker"
+    },
+    {
+     "kind": "val",
+     "name": "verticalJoin",
+     "spec": "val verticalJoin : 'a RingCtx.ring_ctx -> 'a SparseExactCore.csr list -> 'a SparseExactCore.csr",
+     "doc": "`verticalJoin ctx mats` stacks sparse matrices with equal column count vertically.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if column counts differ.\n\n**Equivalents** Magma V2.30 `VerticalJoin`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-verticaljoin"
+    },
+    {
+     "kind": "val",
+     "name": "horizontalJoin",
+     "spec": "val horizontalJoin : 'a RingCtx.ring_ctx -> 'a SparseExactCore.csr list -> 'a SparseExactCore.csr",
+     "doc": "`horizontalJoin ctx mats` concatenates sparse matrices with equal row count horizontally.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if row counts differ.\n\n**Equivalents** Magma V2.30 `HorizontalJoin`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-horizontaljoin"
+    },
+    {
+     "kind": "val",
+     "name": "submatrix",
+     "spec": "val submatrix :\n    'a RingCtx.ring_ctx\n    -> 'a SparseExactCore.csr * {rowStart : int, numRows : int, colStart : int, numCols : int}\n    -> 'a SparseExactCore.csr",
+     "doc": "`submatrix ctx (m, spec)` extracts the submatrix starting at `(rowStart, colStart)` of size `(numRows, numCols)`.\n\n**Raises** `MathError.Error` with `Domain` if the slice lies outside `m`.\n\n**Equivalents** Magma V2.30 `Submatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-submatrix"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : SparseExactCore.budget -> 'a RingCtx.field_ctx -> 'a SparseExactCore.csr -> int",
+     "doc": "`rank bdg ctx a` returns the exact rank of sparse matrix `a` over field `ctx`.\n\n**Equivalents** Magma V2.30 `Rank`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "echelonForm",
+     "spec": "val echelonForm :\n    SparseExactCore.budget -> 'a RingCtx.field_ctx -> 'a SparseExactCore.csr\n    -> {echelon : 'a SparseExactCore.csr, pivots : int vector, rank : int}",
+     "doc": "`echelonForm bdg ctx a` computes reduced row echelon form `{echelon, pivots, rank}` over field `ctx`.\n\n**Equivalents** Magma V2.30 `EchelonForm`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-echelonform"
+    },
+    {
+     "kind": "val",
+     "name": "rowSpace",
+     "spec": "val rowSpace : SparseExactCore.budget -> 'a RingCtx.field_ctx -> 'a SparseExactCore.csr -> 'a SparseExactCore.csr",
+     "doc": "`rowSpace bdg ctx a` returns a canonical RREF row-basis CSR matrix of `im(v |-> v * a)`.\n\n**Equivalents** Magma V2.30 `RowSpace`, `Image`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-rowspace"
+    },
+    {
+     "kind": "val",
+     "name": "leftKernel",
+     "spec": "val leftKernel : SparseExactCore.budget -> 'a RingCtx.field_ctx -> 'a SparseExactCore.csr -> 'a SparseExactCore.csr",
+     "doc": "`leftKernel bdg ctx a` returns a row-basis CSR matrix of the left kernel `{v : v * a = 0}` over field `ctx`.\n\n**Equivalents** Magma V2.30 `NullspaceMatrix`, `KernelMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-leftkernel"
+    },
+    {
+     "kind": "val",
+     "name": "solveLeft",
+     "spec": "val solveLeft :\n    SparseExactCore.budget -> 'a RingCtx.field_ctx\n    -> 'a SparseExactCore.csr * 'a vector -> 'a vector option",
+     "doc": "`solveLeft bdg ctx (a, b)` finds one vector `x` satisfying `x * a = b` for rectangular `a`, or `NONE` if inconsistent.\n\n**Equivalents** Magma V2.30 `Solution`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-solveleft"
+    },
+    {
+     "kind": "val",
+     "name": "solveAllLeft",
+     "spec": "val solveAllLeft :\n    SparseExactCore.budget -> 'a RingCtx.field_ctx\n    -> 'a SparseExactCore.csr * 'a vector\n    -> {particular : 'a vector, nullBasis : 'a vector list} option",
+     "doc": "`solveAllLeft bdg ctx (a, b)` returns `{particular, nullBasis}` for `x * a = b`, or `NONE` if inconsistent.\n\n**Equivalents** Magma V2.30 `Solution`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-solveallleft"
+    },
+    {
+     "kind": "val",
+     "name": "solveMatLeft",
+     "spec": "val solveMatLeft :\n    SparseExactCore.budget -> 'a RingCtx.field_ctx\n    -> 'a SparseExactCore.csr * 'a SparseExactCore.csr -> 'a SparseExactCore.csr option",
+     "doc": "`solveMatLeft bdg ctx (a, b)` solves `X * a = b` for sparse right-hand side `b`, returning `SOME X` or `NONE`.\n\n**Equivalents** Magma V2.30 `Solution`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-solvematleft"
+    },
+    {
+     "kind": "val",
+     "name": "hnfInt",
+     "spec": "val hnfInt : SparseExactCore.budget -> IntInf.int SparseExactCore.csr -> IntInf.int SparseExactCore.csr",
+     "doc": "`hnfInt bdg a` computes the exact row Hermite Normal Form of sparse integer matrix `a`.\n\n**Equivalents** Magma V2.30 `HermiteForm`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-hnfint"
+    },
+    {
+     "kind": "val",
+     "name": "snfInt",
+     "spec": "val snfInt : SparseExactCore.budget -> IntInf.int SparseExactCore.csr -> IntInf.int list",
+     "doc": "`snfInt bdg a` returns the exact ascending positive Smith elementary divisors `d_1 | ... | d_k` of sparse integer `a`.\n\n**Equivalents** Magma V2.30 `SmithForm`, `ElementaryDivisors`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-snfint"
+    },
+    {
+     "kind": "val",
+     "name": "leftKernelInt",
+     "spec": "val leftKernelInt : SparseExactCore.budget -> IntInf.int SparseExactCore.csr -> IntInf.int SparseExactCore.csr",
+     "doc": "`leftKernelInt bdg a` computes a saturated Z-basis (as rows) of `{v in Z^m : v * a = 0}` for sparse integer `a`.\n\n**Equivalents** Magma V2.30 `NullspaceMatrix`, `KernelMatrix`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-leftkernelint"
+    },
+    {
+     "kind": "val",
+     "name": "modularSolution",
+     "spec": "val modularSolution :\n    SparseExactCore.budget\n    -> IntInf.int SparseExactCore.csr * IntInf.int vector * IntInf.int\n    -> IntInf.int vector option",
+     "doc": "`modularSolution bdg (a, b, m)` solves `x * a = b (mod m)` for sparse integer matrix `a`.\n\n**Equivalents** Magma V2.30 `ModularSolution`.\n\n",
+     "page": "sig/SPARSE_MAT_BRIDGE.md#val-modularsolution"
+    }
+   ]
+  },
+  "VEC_SPACE": {
+   "doc": "Embedded and abstract row-vector spaces over arbitrary exact fields\n`'a RingCtx.field_ctx` following Magma V2.30 Chapter `H29`.\n\nMaintains canonical reduced row-echelon bases (with optional user basis\ncoordinates), subspace lattice operations (`sum`, `meet`, `complement`),\nquotients with first-class `MathMap.hom` projections, direct sums, duals,\n`Hom` spaces, and bilinear inner-product spaces with Gram matrices,\northogonal complements, and orthogonal bases.\n\n**Equivalents** Magma V2.30 `H29` (`VectorSpace`, `KSpace`,\n`VectorSpaceWithBasis`, `Dimension`, `Degree`, `Basis`, `BasisMatrix`,\n`Coordinates`, `sub`, `meet`, `Complement`, `quo`, `DirectSum`, `Dual`,\n`Hom`, `InnerProduct`, `GramMatrix`, `OrthogonalComplement`,\n`OrthogonalizeGram`).\n\n",
+   "page": "sig/VEC_SPACE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Embedded or abstract finite-dimensional row-vector space over `'a RingCtx.field_ctx`.\n\n",
+     "page": "sig/VEC_SPACE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "hom_space",
+     "spec": "type 'a hom_space = {\n  domain : 'a t,\n  codomain : 'a t,\n  space : 'a t,\n  toMatrix : 'a vector -> 'a MatCtx.mat,\n  fromMatrix : 'a MatCtx.mat -> 'a vector,\n  toHom : 'a vector -> ('a vector, 'a vector) MathMap.hom,\n  fromHom : ('a vector -> 'a vector) -> 'a vector\n}",
+     "doc": "Space of `K`\\-linear homomorphisms `Hom_K(U, W)` with matrix and `MathMap.hom` adapters.\n\n",
+     "page": "sig/VEC_SPACE.md#type-hom_space"
+    },
+    {
+     "kind": "val",
+     "name": "fullSpace",
+     "spec": "val fullSpace : 'a RingCtx.field_ctx * int -> 'a t",
+     "doc": "`fullSpace (ctx, n)` constructs the full embedded row-vector space `K^n` over field `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `KSpace`, `VectorSpace`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-fullspace"
+    },
+    {
+     "kind": "val",
+     "name": "abstractSpace",
+     "spec": "val abstractSpace : 'a RingCtx.field_ctx * int -> 'a t",
+     "doc": "`abstractSpace (ctx, d)` constructs an abstract `d`\\-dimensional vector space over field `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `d < 0` or `Budget` if oversized.\n\n**Equivalents** Magma V2.30 `VectorSpace`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-abstractspace"
+    },
+    {
+     "kind": "val",
+     "name": "zeroSpace",
+     "spec": "val zeroSpace : 'a RingCtx.field_ctx * int -> 'a t",
+     "doc": "`zeroSpace (ctx, n)` constructs the zero subspace of `K^n` over field `ctx`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-zerospace"
+    },
+    {
+     "kind": "val",
+     "name": "fromGenerators",
+     "spec": "val fromGenerators : 'a RingCtx.field_ctx * int * 'a vector list -> 'a t",
+     "doc": "`fromGenerators (ctx, n, gens)` constructs the embedded subspace of `K^n` spanned by `gens` with canonical RREF basis.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if any generator length differs from `n`.\n\n**Equivalents** Magma V2.30 `sub`, `RowSpace`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-fromgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "withBasis",
+     "spec": "val withBasis : 'a RingCtx.field_ctx * int * 'a vector list -> 'a t",
+     "doc": "`withBasis (ctx, n, basisRows)` builds a space in `K^n` keeping user-specified linearly independent `basisRows` for coordinates.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on wrong length or `Singular` if `basisRows` are linearly dependent.\n\n**Equivalents** Magma V2.30 `VectorSpaceWithBasis`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-withbasis"
+    },
+    {
+     "kind": "val",
+     "name": "innerProductSpace",
+     "spec": "val innerProductSpace : 'a RingCtx.field_ctx * 'a MatCtx.mat -> 'a t",
+     "doc": "`innerProductSpace (ctx, gram)` creates `K^n` equipped with ambient `n`\\-by-`n` bilinear inner-product matrix `gram`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `gram` is non-square.\n\n**Equivalents** Magma V2.30 `VectorSpace(K, n, F)`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-innerproductspace"
+    },
+    {
+     "kind": "val",
+     "name": "withInnerProduct",
+     "spec": "val withInnerProduct : 'a t * 'a MatCtx.mat -> 'a t",
+     "doc": "`withInnerProduct (v, gram)` attaches ambient `degree v`\\-by-`degree v` inner-product matrix `gram` to `v`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `gram` is not `degree v` square.\n\n",
+     "page": "sig/VEC_SPACE.md#val-withinnerproduct"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : 'a t -> 'a RingCtx.field_ctx",
+     "doc": "`field v` returns the underlying `RingCtx.field_ctx` of `v`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : 'a t -> int",
+     "doc": "`dimension v` returns `dim_K(v)`.\n\n**Equivalents** Magma V2.30 `Dimension`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'a t -> int",
+     "doc": "`degree v` returns the ambient row-vector length `n` of `v`.\n\n**Equivalents** Magma V2.30 `Degree`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "isAbstract",
+     "spec": "val isAbstract : 'a t -> bool",
+     "doc": "`isAbstract v` returns `true` iff `v` was constructed as an abstract space.\n\n",
+     "page": "sig/VEC_SPACE.md#val-isabstract"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : 'a t -> 'a vector vector",
+     "doc": "`basis v` returns the active basis vectors of `v` (canonical RREF unless constructed via `withBasis`).\n\n**Equivalents** Magma V2.30 `Basis`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "basisMatrix",
+     "spec": "val basisMatrix : 'a t -> 'a MatCtx.mat",
+     "doc": "`basisMatrix v` returns the `(dimension v)`\\-by-`(degree v)` matrix whose rows are `basis v`.\n\n**Equivalents** Magma V2.30 `BasisMatrix`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-basismatrix"
+    },
+    {
+     "kind": "val",
+     "name": "echelonBasis",
+     "spec": "val echelonBasis : 'a t -> 'a vector vector",
+     "doc": "`echelonBasis v` returns the canonical reduced row-echelon basis of `v`.\n\n**Equivalents** Magma V2.30 `EchelonForm`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-echelonbasis"
+    },
+    {
+     "kind": "val",
+     "name": "pivots",
+     "spec": "val pivots : 'a t -> int vector",
+     "doc": "`pivots v` returns the strictly increasing pivot column indices of `echelonBasis v`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-pivots"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a t -> 'a vector",
+     "doc": "`zero v` returns the zero vector of length `degree v`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : 'a t * 'a t -> bool",
+     "doc": "`equal (u, w)` returns `true` iff `u` and `w` represent the same subspace in the same ambient degree.\n\n",
+     "page": "sig/VEC_SPACE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "isSubspace",
+     "spec": "val isSubspace : 'a t * 'a t -> bool",
+     "doc": "`isSubspace (u, v)` returns `true` iff `u` is contained in `v`.\n\n**Equivalents** Magma V2.30 `subset`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-issubspace"
+    },
+    {
+     "kind": "val",
+     "name": "member",
+     "spec": "val member : 'a t * 'a vector -> bool",
+     "doc": "`member (v, x)` tests whether row vector `x` belongs to `v`.\n\n**Equivalents** Magma V2.30 `in`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-member"
+    },
+    {
+     "kind": "val",
+     "name": "coordinatesOpt",
+     "spec": "val coordinatesOpt : 'a t * 'a vector -> 'a vector option",
+     "doc": "`coordinatesOpt (v, x)` returns `SOME c` with `x = sum c_i * b_i` in `basis v`, or `NONE` if `x` is not in `v`.\n\n**Equivalents** Magma V2.30 `Coordinates`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-coordinatesopt"
+    },
+    {
+     "kind": "val",
+     "name": "coordinates",
+     "spec": "val coordinates : 'a t * 'a vector -> 'a vector",
+     "doc": "`coordinates (v, x)` returns the coordinate vector of `x` relative to `basis v`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not in `v`.\n\n**Equivalents** Magma V2.30 `Coordinates`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-coordinates"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoordinates",
+     "spec": "val fromCoordinates : 'a t * 'a vector -> 'a vector",
+     "doc": "`fromCoordinates (v, c)` forms the linear combination `sum c_i * b_i` of `basis v`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `Vector.length c <> dimension v`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-fromcoordinates"
+    },
+    {
+     "kind": "val",
+     "name": "subspace",
+     "spec": "val subspace : 'a t * 'a vector list -> 'a t",
+     "doc": "`subspace (v, gens)` forms the subspace of `v` spanned by `gens` (inheriting any inner product of `v`).\n\n**Raises** `MathError.Error` with `Domain` if any generator does not belong to `v`.\n\n**Equivalents** Magma V2.30 `sub`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-subspace"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : 'a t * 'a t -> 'a t",
+     "doc": "`sum (u, w)` computes the subspace sum `u + w` inside their common ambient space.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `RingMismatch` if incompatible.\n\n**Equivalents** Magma V2.30 `+` on subspaces.\n\n",
+     "page": "sig/VEC_SPACE.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "meet",
+     "spec": "val meet : 'a t * 'a t -> 'a t",
+     "doc": "`meet (u, w)` computes the exact subspace intersection `u cap w`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `RingMismatch` if incompatible.\n\n**Equivalents** Magma V2.30 `meet`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-meet"
+    },
+    {
+     "kind": "val",
+     "name": "complement",
+     "spec": "val complement : 'a t * 'a t -> 'a t",
+     "doc": "`complement (v, u)` computes a complementary subspace `c` of `u` inside `v` (`u + c = v`, `u cap c = 0`).\n\n**Raises** `MathError.Error` with `Domain` if `u` is not a subspace of `v`.\n\n**Equivalents** Magma V2.30 `Complement`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-complement"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : 'a t * 'a t -> {\n  quot : 'a t,\n  projection : ('a vector, 'a vector) MathMap.hom,\n  lift : 'a vector -> 'a vector\n}",
+     "doc": "`quotient (v, u)` computes `v / u` with canonical `MathMap.hom` projection and right-inverse section `lift`.\n\n**Raises** `MathError.Error` with `Domain` if `u` is not a subspace of `v`.\n\n**Equivalents** Magma V2.30 `quo`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "directSum",
+     "spec": "val directSum : 'a t * 'a t -> {\n  space : 'a t,\n  inj1 : ('a vector, 'a vector) MathMap.hom,\n  inj2 : ('a vector, 'a vector) MathMap.hom,\n  proj1 : ('a vector, 'a vector) MathMap.hom,\n  proj2 : ('a vector, 'a vector) MathMap.hom\n}",
+     "doc": "`directSum (u, w)` forms the external direct sum `u (+) w` with canonical embeddings and projections.\n\n**Raises** `MathError.Error` with `RingMismatch` if fields differ.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-directsum"
+    },
+    {
+     "kind": "val",
+     "name": "directSumList",
+     "spec": "val directSumList : 'a RingCtx.field_ctx -> 'a t list -> {\n  space : 'a t,\n  embeddings : ('a vector, 'a vector) MathMap.hom list,\n  projections : ('a vector, 'a vector) MathMap.hom list\n}",
+     "doc": "`directSumList ctx vs` forms the external direct sum of `vs` over `ctx` with canonical embeddings and projections.\n\n**Equivalents** Magma V2.30 `DirectSum`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-directsumlist"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : 'a t -> {\n  dual : 'a t,\n  eval : 'a vector * 'a vector -> 'a,\n  annihilator : 'a t -> 'a t\n}",
+     "doc": "`dual v` constructs the dual space `V* = Hom_K(V, K)` with covector evaluation and subspace annihilator.\n\n**Equivalents** Magma V2.30 `Dual`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "homSpace",
+     "spec": "val homSpace : 'a t * 'a t -> 'a hom_space",
+     "doc": "`homSpace (u, w)` constructs the homomorphism space `Hom_K(u, w)` with matrix and `MathMap.hom` conversions.\n\n**Raises** `MathError.Error` with `RingMismatch` if fields differ.\n\n**Equivalents** Magma V2.30 `Hom`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-homspace"
+    },
+    {
+     "kind": "val",
+     "name": "innerProduct",
+     "spec": "val innerProduct : 'a t * 'a vector * 'a vector -> 'a",
+     "doc": "`innerProduct (v, x, y)` evaluates the bilinear inner product `x * F * y^T` of `x, y` in `v`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if lengths differ from `degree v`.\n\n**Equivalents** Magma V2.30 `InnerProduct`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-innerproduct"
+    },
+    {
+     "kind": "val",
+     "name": "ambientForm",
+     "spec": "val ambientForm : 'a t -> 'a MatCtx.mat",
+     "doc": "`ambientForm v` returns the ambient `degree v`\\-by-`degree v` bilinear form matrix (`I_n` by default).\n\n",
+     "page": "sig/VEC_SPACE.md#val-ambientform"
+    },
+    {
+     "kind": "val",
+     "name": "gramMatrix",
+     "spec": "val gramMatrix : 'a t -> 'a MatCtx.mat",
+     "doc": "`gramMatrix v` returns the `(dimension v)`\\-by-`(dimension v)` Gram matrix `B * F * B^T` of `basis v`.\n\n**Equivalents** Magma V2.30 `GramMatrix`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-grammatrix"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalComplement",
+     "spec": "val orthogonalComplement : 'a t * 'a t -> 'a t",
+     "doc": "`orthogonalComplement (v, u)` computes `{x in v : innerProduct (v, x, y) = 0 for all y in u}`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `RingMismatch` if incompatible.\n\n**Equivalents** Magma V2.30 `OrthogonalComplement`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-orthogonalcomplement"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonalBasis",
+     "spec": "val orthogonalBasis : 'a t -> 'a vector vector option",
+     "doc": "`orthogonalBasis v` computes an orthogonal basis of `v` for symmetric bilinear forms, or `NONE` if none exists.\n\nIn characteristic `2`, a symmetric bilinear form admits an orthogonal basis iff it is zero or non-alternating.\nIn characteristic `<> 2`, every symmetric bilinear form admits an orthogonal basis.\n\n**Equivalents** Magma V2.30 `OrthogonalizeGram`.\n\n",
+     "page": "sig/VEC_SPACE.md#val-orthogonalbasis"
+    }
+   ]
   }
  },
  "structures": {
+  "ChainComplex": "CHAIN_COMPLEX",
   "IntMat": "INT_MAT",
   "Lattice": "LATTICE",
+  "LatticeExt": "LATTICE_EXT",
   "MatCtx": "MAT_CTX",
   "MatFn": "MATRIX",
   "MathLinalgRepl": "MATH_LINALG_REPL",
+  "ModRng": "MOD_RNG",
+  "Multilinear": "MULTILINEAR",
+  "PolarSpace": "POLAR_SPACE",
   "QuadForm": "QUAD_FORM",
-  "RatMat": "RAT_MAT"
+  "QuadFormExt": "QUAD_FORM_EXT",
+  "RatMat": "RAT_MAT",
+  "SparseMatBridge": "SPARSE_MAT_BRIDGE",
+  "VecSpace": "VEC_SPACE"
  }
 }

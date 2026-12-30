@@ -196,14 +196,14 @@
    ]
   },
   "COMB": {
-   "doc": "Exact combinatorics: factorials, binomials, Fibonacci, Stirling numbers,\nharmonic numbers, Bernoulli and Euler numbers, and integer partitions.\n\n**Equivalents** PARI/GP `factorial`, `binomial`, `fibonacci`, `stirling`,\n`harmonic`, `bernfrac`, `bernreal`, `bernvec`, `eulerfrac`, `eulerreal`,\n`eulervec`, `numbpart`, `partitions`; FLINT `partitions.h`, `bernoulli.h`;\nSymPy `combinatorics`; Mathematica `PartitionsP`, `BernoulliB`, `EulerE`.\n\n",
+   "doc": "Exact combinatorics: factorials, binomials, multinomials, Fibonacci,\nStirling, Bell, Catalan, Eulerian, harmonic, Bernoulli, and Euler numbers,\ninteger partitions, and combinatorial enumerations.\n\n**Equivalents** Magma V2.30 `Factorial`, `Binomial`, `Multinomial`, `Fibonacci`,\n`StirlingFirst`, `StirlingSecond`, `Bell`, `Catalan`, `EulerianNumber`,\n`Partitions`, `RestrictedPartitions`, `NumberOfPartitions`,\n`ConjugatePartition`, `Subsets`, `Permutations`; PARI/GP `factorial`,\n`binomial`, `fibonacci`, `stirling`, `harmonic`, `bernfrac`, `bernreal`,\n`bernvec`, `eulerfrac`, `eulerreal`, `eulervec`, `numbpart`, `partitions`;\nFLINT `partitions.h`, `bernoulli.h`; SymPy `combinatorics`.\n\n",
    "page": "sig/COMB.md",
    "members": [
     {
      "kind": "type",
      "name": "part_opts",
      "spec": "type part_opts = {\n  maxPart : int option,\n  minPart : int option,\n  maxLen : int option,\n  minLen : int option\n}",
-     "doc": "Optional constraints on integer partitions (`partitions` / `forPart`).\n\n",
+     "doc": "Optional constraints on integer partitions (`partitions` / `partitionCount`).\n\n",
      "page": "sig/COMB.md#type-part_opts"
     },
     {
@@ -217,106 +217,204 @@
      "kind": "val",
      "name": "factorial",
      "spec": "val factorial : int -> IntInf.int",
-     "doc": "`factorial n` computes exact `n!` via binary splitting (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `factorial`; FLINT `fmpz_fac_ui`.\n\n",
+     "doc": "`factorial n` computes exact `n!` via binary splitting (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `Factorial`; PARI/GP `factorial`; FLINT `fmpz_fac_ui`.\n\n",
      "page": "sig/COMB.md#val-factorial"
     },
     {
      "kind": "val",
      "name": "binomial",
      "spec": "val binomial : IntInf.int * int -> IntInf.int",
-     "doc": "`binomial (n, k)` computes exact integer binomial coefficient `C(n, k)` for any `n in Z` and `k in Z`.\n\n**Equivalents** PARI/GP `binomial`; FLINT `fmpz_bin_uiui`; Mathematica `Binomial`.\n\n",
+     "doc": "`binomial (n, k)` computes exact integer binomial coefficient `C(n, k)` for any `n in Z` and `k in Z`.\n\n**Equivalents** Magma V2.30 `Binomial`; PARI/GP `binomial`; FLINT `fmpz_bin_uiui`; Mathematica `Binomial`.\n\n",
      "page": "sig/COMB.md#val-binomial"
     },
     {
      "kind": "val",
      "name": "binomialRow",
      "spec": "val binomialRow : int -> IntInf.int vector",
-     "doc": "`binomialRow n` returns `[C(n, 0), C(n, 1), ..., C(n, n)]` for `n >= 0`.\n\n**Equivalents** PARI/GP `binomial(n)`.\n\n",
+     "doc": "`binomialRow n` returns `[C(n, 0), C(n, 1), ..., C(n, n)]` for `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `binomial(n)`.\n\n",
      "page": "sig/COMB.md#val-binomialrow"
+    },
+    {
+     "kind": "val",
+     "name": "multinomial",
+     "spec": "val multinomial : int * int list -> IntInf.int",
+     "doc": "`multinomial (n, ks)` computes exact `n! / (k_1! * ... * k_m!)` where `k_i >= 0` and `sum ks = n`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, any part is negative, or `sum ks <> n`.\n\n**Equivalents** Magma V2.30 `Multinomial`; SymPy `multinomial_coefficients`.\n\n",
+     "page": "sig/COMB.md#val-multinomial"
     },
     {
      "kind": "val",
      "name": "fibonacci",
      "spec": "val fibonacci : int -> IntInf.int",
-     "doc": "`fibonacci n` computes exact `F_n` for any signed integer `n` in `O(M(n))` fast doubling.\n\n**Equivalents** PARI/GP `fibonacci`; FLINT `fmpz_fib_ui`; Mathematica `Fibonacci`.\n\n",
+     "doc": "`fibonacci n` computes exact `F_n` for any signed integer `n` in `O(M(n))` fast doubling.\n\n**Equivalents** Magma V2.30 `Fibonacci`; PARI/GP `fibonacci`; FLINT `fmpz_fib_ui`; Mathematica `Fibonacci`.\n\n",
      "page": "sig/COMB.md#val-fibonacci"
     },
     {
      "kind": "val",
      "name": "stirling1",
      "spec": "val stirling1 : int * int -> IntInf.int",
-     "doc": "`stirling1 (n, k)` computes the signed Stirling number of the first kind `s(n, k)`.\n\n**Equivalents** PARI/GP `stirling(n, k, 1)`; FLINT `arith_stirling_number_1`.\n\n",
+     "doc": "`stirling1 (n, k)` computes the signed Stirling number of the first kind `s(n, k)`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `StirlingFirst`; PARI/GP `stirling(n, k, 1)`; FLINT `arith_stirling_number_1`.\n\n",
      "page": "sig/COMB.md#val-stirling1"
+    },
+    {
+     "kind": "val",
+     "name": "stirling1Unsigned",
+     "spec": "val stirling1Unsigned : int * int -> IntInf.int",
+     "doc": "`stirling1Unsigned (n, k)` computes the unsigned Stirling number of the first kind `c(n, k) = |s(n, k)|`.\n\nCounts permutations of `n` elements having exactly `k` disjoint cycles.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `StirlingFirst` (unsigned); FLINT `arith_stirling_number_1u`; SymPy `stirling(..., kind=1, signed=False)`.\n\n",
+     "page": "sig/COMB.md#val-stirling1unsigned"
     },
     {
      "kind": "val",
      "name": "stirling2",
      "spec": "val stirling2 : int * int -> IntInf.int",
-     "doc": "`stirling2 (n, k)` computes the Stirling number of the second kind `S(n, k)`.\n\n**Equivalents** PARI/GP `stirling(n, k, 2)`; FLINT `arith_stirling_number_2`.\n\n",
+     "doc": "`stirling2 (n, k)` computes the Stirling number of the second kind `S(n, k)`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `StirlingSecond`; PARI/GP `stirling(n, k, 2)`; FLINT `arith_stirling_number_2`.\n\n",
      "page": "sig/COMB.md#val-stirling2"
+    },
+    {
+     "kind": "val",
+     "name": "bell",
+     "spec": "val bell : int -> IntInf.int",
+     "doc": "`bell n` computes the exact `n`\\-th Bell number `B_n`, the number of set partitions of an `n`\\-element set.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, or `Budget` if `n` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Bell`; FLINT `arith_bell_number`; SymPy `bell`.\n\n",
+     "page": "sig/COMB.md#val-bell"
+    },
+    {
+     "kind": "val",
+     "name": "catalan",
+     "spec": "val catalan : int -> IntInf.int",
+     "doc": "`catalan n` computes the exact `n`\\-th Catalan number `C_n = C(2n, n) / (n + 1)` (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `Catalan`; SymPy `catalan`; Mathematica `CatalanNumber`.\n\n",
+     "page": "sig/COMB.md#val-catalan"
+    },
+    {
+     "kind": "val",
+     "name": "eulerian",
+     "spec": "val eulerian : int * int -> IntInf.int",
+     "doc": "`eulerian (n, k)` computes the first-order Eulerian number `A(n, k)` of permutations of `1..n` with `k` ascents.\n\nFollows the convention `A(0, 0) = 1` and `A(n, k) = 0` outside `0 <= k < n` (for `n > 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `EulerianNumber`; SymPy `eulerian`.\n\n",
+     "page": "sig/COMB.md#val-eulerian"
     },
     {
      "kind": "val",
      "name": "harmonic",
      "spec": "val harmonic : int * int -> Rational.t",
-     "doc": "`harmonic (n, r)` computes the exact generalized harmonic number `H_n^(r) = sum_{k=1}^n 1/k^r` (`n >= 0`, `r >= 1`).\n\n**Equivalents** PARI/GP `harmonic`; Mathematica `HarmonicNumber`.\n\n",
+     "doc": "`harmonic (n, r)` computes the exact generalized harmonic number `H_n^(r) = sum_{k=1}^n 1/k^r` (`n >= 0`, `r >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `r < 1`.\n\n**Equivalents** PARI/GP `harmonic`; Mathematica `HarmonicNumber`.\n\n",
      "page": "sig/COMB.md#val-harmonic"
     },
     {
      "kind": "val",
      "name": "bernFrac",
      "spec": "val bernFrac : int -> Rational.t",
-     "doc": "`bernFrac n` returns the exact `n`\\-th Bernoulli number `B_n` (`B_1 = ~1/2`).\n\n**Equivalents** PARI/GP `bernfrac`; FLINT `bernoulli_fmpq_ui`; Mathematica `BernoulliB`.\n\n",
+     "doc": "`bernFrac n` returns the exact `n`\\-th Bernoulli number `B_n` (`B_1 = ~1/2`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, or `Budget` if `n` exceeds budget.\n\n**Equivalents** Magma V2.30 `BernoulliNumber`; PARI/GP `bernfrac`; FLINT `bernoulli_fmpq_ui`; Mathematica `BernoulliB`.\n\n",
      "page": "sig/COMB.md#val-bernfrac"
     },
     {
      "kind": "val",
      "name": "bernReal",
      "spec": "val bernReal : int -> int -> RealBall.t",
-     "doc": "`bernReal prec n` returns `B_n` as a certified `RealBall.t` at `prec` bits.\n\n**Equivalents** PARI/GP `bernreal`.\n\n",
+     "doc": "`bernReal prec n` returns `B_n` as a certified `RealBall.t` at `prec` bits.\n\n**Raises** `MathError.Error` with `Precision` if `prec < 1`, or `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `bernreal`.\n\n",
      "page": "sig/COMB.md#val-bernreal"
     },
     {
      "kind": "val",
      "name": "bernVec",
      "spec": "val bernVec : int -> Rational.t vector",
-     "doc": "`bernVec n` returns `[B_0, B_2, B_4, ..., B_{2n}]` efficiently.\n\n**Equivalents** PARI/GP `bernvec`.\n\n",
+     "doc": "`bernVec n` returns `[B_0, B_2, B_4, ..., B_{2n}]` efficiently.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `bernvec`.\n\n",
      "page": "sig/COMB.md#val-bernvec"
     },
     {
      "kind": "val",
      "name": "eulerFrac",
      "spec": "val eulerFrac : int -> IntInf.int",
-     "doc": "`eulerFrac n` returns the exact `n`\\-th Euler number `E_n` (`E_0 = 1, E_2 = ~1, E_4 = 5, ...`).\n\n**Equivalents** PARI/GP `eulerfrac`; FLINT `arith_euler_number`; Mathematica `EulerE`.\n\n",
+     "doc": "`eulerFrac n` returns the exact `n`\\-th Euler number `E_n` (`E_0 = 1, E_2 = ~1, E_4 = 5, ...`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** Magma V2.30 `EulerNumber`; PARI/GP `eulerfrac`; FLINT `arith_euler_number`; Mathematica `EulerE`.\n\n",
      "page": "sig/COMB.md#val-eulerfrac"
     },
     {
      "kind": "val",
      "name": "eulerReal",
      "spec": "val eulerReal : int -> int -> RealBall.t",
-     "doc": "`eulerReal prec n` returns `E_n` as a certified `RealBall.t` at `prec` bits.\n\n**Equivalents** PARI/GP `eulerreal`.\n\n",
+     "doc": "`eulerReal prec n` returns `E_n` as a certified `RealBall.t` at `prec` bits.\n\n**Raises** `MathError.Error` with `Precision` if `prec < 1`, or `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `eulerreal`.\n\n",
      "page": "sig/COMB.md#val-eulerreal"
     },
     {
      "kind": "val",
      "name": "eulerVec",
      "spec": "val eulerVec : int -> IntInf.int vector",
-     "doc": "`eulerVec n` returns `[E_0, E_2, E_4, ..., E_{2n}]`.\n\n**Equivalents** PARI/GP `eulervec`.\n\n",
+     "doc": "`eulerVec n` returns `[E_0, E_2, E_4, ..., E_{2n}]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `eulervec`.\n\n",
      "page": "sig/COMB.md#val-eulervec"
     },
     {
      "kind": "val",
      "name": "numbPart",
      "spec": "val numbPart : int -> IntInf.int",
-     "doc": "`numbPart n` computes the exact unrestricted partition count `p(n)` via Hardy-Ramanujan-Rademacher (`BallCalc` \\+ `RealBall`).\n\n**Equivalents** PARI/GP `numbpart`; FLINT `partitions_fmpz_ui`; Mathematica `PartitionsP`.\n\n",
+     "doc": "`numbPart n` computes the exact unrestricted partition count `p(n)` via Hardy-Ramanujan-Rademacher (`BallCalc` \\+ `RealBall`).\n\n**Equivalents** Magma V2.30 `NumberOfPartitions`; PARI/GP `numbpart`; FLINT `partitions_fmpz_ui`; Mathematica `PartitionsP`.\n\n",
      "page": "sig/COMB.md#val-numbpart"
+    },
+    {
+     "kind": "val",
+     "name": "partitionCount",
+     "spec": "val partitionCount : part_opts -> int -> IntInf.int",
+     "doc": "`partitionCount opts n` counts integer partitions of `n` matching `opts` exactly without enumerating them.\n\nDelegates to `numbPart` when `opts` is unconstrained, and uses exact dynamic programming otherwise.\n\n**Raises** `MathError.Error` with `Domain` on invalid `opts`, or `Budget` if DP table size exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `NumberOfPartitions`; PARI/GP `numbpart`.\n\n",
+     "page": "sig/COMB.md#val-partitioncount"
     },
     {
      "kind": "val",
      "name": "partitions",
      "spec": "val partitions : part_opts -> int -> int vector list",
-     "doc": "`partitions opts n` enumerates all partitions of `n` matching `opts` as ascending part vectors.\n\n**Raises** `MathError.Error` with `Budget` if output exceeds `MathBudget.default`.\n\n**Equivalents** PARI/GP `partitions`.\n\n",
+     "doc": "`partitions opts n` enumerates all partitions of `n` matching `opts` as ascending part vectors.\n\n**Raises** `MathError.Error` with `Domain` on invalid `opts`, or `Budget` if output exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Partitions`; PARI/GP `partitions`.\n\n",
      "page": "sig/COMB.md#val-partitions"
+    },
+    {
+     "kind": "val",
+     "name": "restrictedPartitions",
+     "spec": "val restrictedPartitions : int * int list -> int list list",
+     "doc": "`restrictedPartitions (n, allowed)` enumerates partitions of `n` using only positive parts from `allowed`.\n\nEach partition is returned as a weakly decreasing list of positive integers. Returns `[]` for `n < 0` and `[[]]` for `n = 0`.\n\n**Raises** `MathError.Error` with `Domain` if any element of `allowed` is `<= 0`, or `Budget` if output exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `RestrictedPartitions`.\n\n",
+     "page": "sig/COMB.md#val-restrictedpartitions"
+    },
+    {
+     "kind": "val",
+     "name": "conjugatePartition",
+     "spec": "val conjugatePartition : int list -> int list",
+     "doc": "`conjugatePartition lambda` returns the conjugate (transpose) partition `lambda'` of a weakly decreasing positive partition.\n\n**Raises** `MathError.Error` with `Domain` if any part is `<= 0` or `lambda` is not weakly decreasing.\n\n**Equivalents** Magma V2.30 `ConjugatePartition`; SymPy `Partition.conjugate`.\n\n",
+     "page": "sig/COMB.md#val-conjugatepartition"
+    },
+    {
+     "kind": "val",
+     "name": "dominates",
+     "spec": "val dominates : int list * int list -> bool",
+     "doc": "`dominates (lambda, mu)` tests dominance order `lambda >=_D mu` on weakly decreasing positive partitions.\n\nReturns `true` iff `sum lambda = sum mu` and every prefix sum of `lambda` is `>=` the corresponding prefix sum of `mu`.\n\n**Raises** `MathError.Error` with `Domain` if either input is not a valid weakly decreasing positive partition.\n\n**Equivalents** Magma V2.30 `Dominates`; SymPy `Partition.dominates`.\n\n",
+     "page": "sig/COMB.md#val-dominates"
+    },
+    {
+     "kind": "val",
+     "name": "kSubsets",
+     "spec": "val kSubsets : 'a list * int -> 'a list list",
+     "doc": "`kSubsets (xs, k)` returns all `k`\\-element combinations of `xs` preserving relative element order.\n\nReturns `[]` when `k > length xs`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`, or `Budget` if `C(length xs, k)` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Subsets`.\n\n",
+     "page": "sig/COMB.md#val-ksubsets"
+    },
+    {
+     "kind": "val",
+     "name": "permutations",
+     "spec": "val permutations : 'a list -> 'a list list",
+     "doc": "`permutations xs` returns all `n!` permutations of `xs` in lexicographic index order.\n\n**Raises** `MathError.Error` with `Budget` if `(length xs)!` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Permutations`.\n\n",
+     "page": "sig/COMB.md#val-permutations"
+    },
+    {
+     "kind": "val",
+     "name": "derangementCount",
+     "spec": "val derangementCount : int -> IntInf.int",
+     "doc": "`derangementCount n` computes the exact subfactorial `!n`, the number of fixed-point-free permutations of `n` elements.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, or `Budget` if `n` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `NumberOfDerangements`; SymPy `subfactorial`.\n\n",
+     "page": "sig/COMB.md#val-derangementcount"
+    },
+    {
+     "kind": "val",
+     "name": "derangements",
+     "spec": "val derangements : int -> int list list",
+     "doc": "`derangements n` enumerates all fixed-point-free permutations of `[1, ..., n]` in lexicographic order.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, or `Budget` if `!n` exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Derangements`.\n\n",
+     "page": "sig/COMB.md#val-derangements"
+    },
+    {
+     "kind": "val",
+     "name": "compositions",
+     "spec": "val compositions : int * int option -> int list list",
+     "doc": "`compositions (n, kOpt)` enumerates ordered positive-integer compositions of `n` (of exact length `k` when `SOME k`).\n\nReturns `[[]]` for `(0, NONE)` and `(0, SOME 0)`, and `[]` when no composition exists.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `k < 0`, or `Budget` if count exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `Compositions`; SymPy `ordered_partitions`.\n\n",
+     "page": "sig/COMB.md#val-compositions"
     }
    ]
   },
@@ -703,7 +801,7 @@
    ]
   },
   "QFB": {
-   "doc": "Binary quadratic forms `a*x^2 + b*x*y + c*y^2` of positive or negative\ndiscriminant: Gauss composition, Shanks NUCOMP/NUDUPL, reduction with\n`SL_2(Z)` transforms, class numbers, Hurwitz class numbers, Cornacchia's\nalgorithm, and representation solving.\n\n**Equivalents** PARI/GP `Qfb`, `qfbcomp`, `qfbcompraw`, `qfbnucomp`,\n`qfbnupow`, `qfbpow`, `qfbpowraw`, `qfbred`, `qfbredsl2`, `qfbprimeform`,\n`qfbclassno`, `qfbhclassno`, `qfbcornacchia`, `qfbsolve`; FLINT `qfb.h`;\nSageMath `BinaryQF`.\n\n",
+   "doc": "Binary quadratic forms `a*x^2 + b*x*y + c*y^2` of positive or negative\ndiscriminant: Gauss composition, Shanks NUCOMP/NUDUPL, reduction with\n`SL_2(Z)` transforms, class numbers, class groups, ambiguous forms, genus\ncharacters, Hurwitz class numbers, Cornacchia's algorithm, prime\nrepresentation, Hilbert/Weber class polynomials, and representation solving.\n\n**Equivalents** Magma V2.30 `H35` (`QuadraticForms`, `IsFundamentalDiscriminant`,\n`Conductor`, `FundamentalDiscriminant`, `PrincipalForm`, `IsEquivalent`,\n`ClassGroup`, `AmbiguousForms`, `GenusCharacters`, `HilbertClassPolynomial`,\n`WeberClassPolynomial`); PARI/GP `Qfb`, `qfbcomp`, `qfbcompraw`,\n`qfbnucomp`, `qfbnupow`, `qfbpow`, `qfbpowraw`, `qfbred`, `qfbredsl2`,\n`qfbprimeform`, `qfbclassno`, `qfbhclassno`, `qfbcornacchia`, `qfbsolve`,\n`polclass`; FLINT `qfb.h`; SageMath `BinaryQF`.\n\n",
    "page": "sig/QFB.md",
    "members": [
     {
@@ -719,6 +817,13 @@
      "spec": "type sl2 = {u00 : IntInf.int, u01 : IntInf.int, u10 : IntInf.int, u11 : IntInf.int}",
      "doc": "Unimodular `2x2` integer matrix in `SL_2(Z)`.\n\n",
      "page": "sig/QFB.md#type-sl2"
+    },
+    {
+     "kind": "type",
+     "name": "class_group_result",
+     "spec": "type class_group_result = {\n  group : AbelianGroup.t,\n  generators : t list\n}",
+     "doc": "Canonical form class group structure paired with independent generator forms.\n\n",
+     "page": "sig/QFB.md#type-class_group_result"
     },
     {
      "kind": "val",
@@ -852,6 +957,90 @@
      "spec": "val solve : t * IntInf.int * bool -> (IntInf.int * IntInf.int) list",
      "doc": "`solve (q, n, allFlag)` solves `q(x, y) = n` in integers (returning one solution or all primitive solutions up to units when `allFlag = true`).\n\n**Equivalents** PARI/GP `qfbsolve`.\n\n",
      "page": "sig/QFB.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "isFundamentalDiscriminant",
+     "spec": "val isFundamentalDiscriminant : IntInf.int -> bool",
+     "doc": "`isFundamentalDiscriminant d` returns `true` iff `d` is a non-square fundamental quadratic field discriminant (`d <> 1`).\n\n**Equivalents** Magma V2.30 `H35` `IsFundamentalDiscriminant`; PARI/GP `isfundamental`.\n\n",
+     "page": "sig/QFB.md#val-isfundamentaldiscriminant"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : IntInf.int -> IntInf.int",
+     "doc": "`conductor d` returns the positive conductor `f` such that `d = d_0 * f^2` with `d_0` fundamental.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a valid non-square discriminant (`d mod 4 in {0, 1}`).\n\n**Equivalents** Magma V2.30 `H35` `Conductor`.\n\n",
+     "page": "sig/QFB.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "fundamentalDiscriminant",
+     "spec": "val fundamentalDiscriminant : IntInf.int -> IntInf.int",
+     "doc": "`fundamentalDiscriminant n` returns the fundamental discriminant `d_0` of the quadratic field `Q(sqrt n)`.\n\n**Raises** `MathError.Error` with `Domain` if `n = 0` or `n` is a perfect square.\n\n**Equivalents** Magma V2.30 `H35` `FundamentalDiscriminant`; PARI/GP `coredisc`.\n\n",
+     "page": "sig/QFB.md#val-fundamentaldiscriminant"
+    },
+    {
+     "kind": "val",
+     "name": "principalForm",
+     "spec": "val principalForm : IntInf.int -> t",
+     "doc": "`principalForm d` returns the reduced principal binary quadratic form of discriminant `d`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a valid non-square discriminant (`d mod 4 in {0, 1}`).\n\n**Equivalents** Magma V2.30 `H35` `PrincipalForm`.\n\n",
+     "page": "sig/QFB.md#val-principalform"
+    },
+    {
+     "kind": "val",
+     "name": "equivalentTransform",
+     "spec": "val equivalentTransform : t * t -> sl2 option",
+     "doc": "`equivalentTransform (q1, q2)` returns `SOME M` in `SL_2(Z)` transforming `q1` to `q2`, or `NONE` if not properly equivalent.\n\nSatisfies `eval (q2, x, y) = eval (q1, u00*x + u01*y, u10*x + u11*y)` and `u00*u11 - u01*u10 = 1`.\n\n**Equivalents** Magma V2.30 `H35` `IsEquivalent`.\n\n",
+     "page": "sig/QFB.md#val-equivalenttransform"
+    },
+    {
+     "kind": "val",
+     "name": "isEquivalent",
+     "spec": "val isEquivalent : t * t -> bool",
+     "doc": "`isEquivalent (q1, q2)` returns `true` iff `q1` and `q2` are properly `SL_2(Z)`\\-equivalent.\n\n**Equivalents** Magma V2.30 `H35` `IsEquivalent`.\n\n",
+     "page": "sig/QFB.md#val-isequivalent"
+    },
+    {
+     "kind": "val",
+     "name": "classGroup",
+     "spec": "val classGroup : IntInf.int -> class_group_result",
+     "doc": "`classGroup d` computes the narrow form class group `Cl^+(d)` as canonical ascending `AbelianGroup.t` with generator forms.\n\nFor `d < 0` this is the full class group `Cl(d)`; for `d > 0` it is the narrow proper-equivalence form class group.\n\n**Raises** `MathError.Error` with `Domain` if `d` is invalid, or `Budget` if class order exceeds `MathBudget.default`.\n\n**Equivalents** Magma V2.30 `H35` `ClassGroup`; PARI/GP `quadclassunit`.\n\n",
+     "page": "sig/QFB.md#val-classgroup"
+    },
+    {
+     "kind": "val",
+     "name": "ambiguousForms",
+     "spec": "val ambiguousForms : IntInf.int -> t list",
+     "doc": "`ambiguousForms d` returns canonical reduced representatives of the `2`\\-torsion subgroup `Cl^+(d)[2]`.\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a valid non-square discriminant.\n\n**Equivalents** Magma V2.30 `H35` `AmbiguousForms`.\n\n",
+     "page": "sig/QFB.md#val-ambiguousforms"
+    },
+    {
+     "kind": "val",
+     "name": "genusCharacters",
+     "spec": "val genusCharacters : t -> int list",
+     "doc": "`genusCharacters q` returns the tuple of assigned Kronecker genus character values in `{~1, 1}` for primitive form `q`.\n\nEvaluates odd-prime characters `(n / p)` and applicable `2`\\-adic characters `(-4 / n)`, `(8 / n)`, `(-8 / n)` on a represented integer coprime to `disc q`.\n\n**Raises** `MathError.Error` with `Domain` if `q` is not primitive (or negative definite).\n\n**Equivalents** Magma V2.30 `H35` `GenusCharacters`.\n\n",
+     "page": "sig/QFB.md#val-genuscharacters"
+    },
+    {
+     "kind": "val",
+     "name": "representPrime",
+     "spec": "val representPrime : t * IntInf.int -> (IntInf.int * IntInf.int) option",
+     "doc": "`representPrime (q, p)` finds an integer solution `(x, y)` to `q(x, y) = p` for prime `p`, or `NONE` if none exists.\n\nUses Cornacchia's algorithm and `SL_2(Z)` equivalence against prime forms.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** Magma V2.30 `H35` `Representations`; PARI/GP `qfbsolve`.\n\n",
+     "page": "sig/QFB.md#val-representprime"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertClassPoly",
+     "spec": "val hilbertClassPoly : IntInf.int -> IntInf.int vector",
+     "doc": "`hilbertClassPoly d` computes ascending monic integer coefficients `#[c_0, ..., c_h]` of the Hilbert class polynomial `H_d(x)` (`d < 0`).\n\n**Raises** `MathError.Error` with `Domain` if `d >= 0` or `d` is not a valid discriminant, or `Precision` if certification fails.\n\n**Equivalents** Magma V2.30 `H35` `HilbertClassPolynomial`; PARI/GP `polclass`.\n\n",
+     "page": "sig/QFB.md#val-hilbertclasspoly"
+    },
+    {
+     "kind": "val",
+     "name": "weberClassPoly",
+     "spec": "val weberClassPoly : IntInf.int -> IntInf.int vector",
+     "doc": "`weberClassPoly d` computes ascending monic integer coefficients `#[c_0, ..., c_h]` of the Weber class polynomial `W_d(x)` (`d < 0`, `d == 1 mod 8`).\n\nUses Weber `f` when `3` does not divide `d` and Weber `f^3` when `3` divides `d`.\n\n**Raises** `MathError.Error` with `Domain` if `d >= 0`, `d mod 8 <> 1`, or `d` is square, or `Precision` if certification fails.\n\n**Equivalents** Magma V2.30 `H35` `WeberClassPolynomial`; PARI/GP `polclass(d, 1)`.\n\n",
+     "page": "sig/QFB.md#val-weberclasspoly"
     }
    ]
   },

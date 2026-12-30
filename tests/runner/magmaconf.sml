@@ -5129,6 +5129,166 @@ struct
     end
     handle ex => finishSuite (c, "p9-chapter-ledger", false, "exception: " ^ General.exnMessage ex, [], fn () => (false, ""))
 
+  fun suiteP9UnifiedMagma (c : ctx) : unit =
+    let
+      val mctx = MagmaVal.strict16MiBCtx
+      val qCtx = MagmaRing.Rationals ()
+      val rCtx = #ring qCtx
+      val gBdg = GroupBudget.strict16MiB
+      val lBdg = LieBudget.strict16MiB
+      val nBdg = NcalgBudget.strict16MiB
+
+      fun veq (a, b) = MagmaVal.equal (a, b)
+      fun vInt n = MagmaVal.MInt (z n)
+      fun vRat (a, b) = MagmaVal.MRat (q (a, b))
+      fun expectDom f =
+        ((ignore (f ()); false)
+         handle MathError.Error {kind = MathError.Domain, ...} => true)
+
+      (* 0. format / parseLiteral round-trip *)
+      val litSample = "[ <1, \"magma\\nv230\">, { true, -3/4, false }, [], <>, {} ]"
+      val parsedLit = MagmaVal.parseLiteral litSample
+      val litRoundTripOk =
+        MagmaVal.format parsedLit = litSample
+        andalso veq (MagmaVal.parseLiteral " -6 / 4 ", vRat (~3, 2))
+        andalso MagmaVal.typeName parsedLit = "SeqEnum"
+        andalso expectDom (fn () => MagmaVal.parseLiteral "5/0")
+
+      (* 1. Group domain: Order, AutomorphismGroup, Quotient, IsIsomorphic *)
+      val s4 = MagmaGrpPerm.SymmetricGroup 4
+      val s3 = MagmaGrpPerm.SymmetricGroup 3
+      val v4 = MagmaGrpPerm.PermutationGroup gBdg
+        (4, [P.fromCycles (4, [[1, 2], [3, 4]]), P.fromCycles (4, [[1, 3], [2, 4]])])
+      val qS4 = Magma.Quotient (mctx, MagmaVal.MPermGrp s4, MagmaVal.MPermGrp v4)
+      val autS3 = Magma.AutomorphismGroup (mctx, MagmaVal.MPermGrp s3)
+      val abFree = MagmaGrpAb.FreeAbelianGroup 3
+      val groupOk =
+        veq (Magma.Order (mctx, MagmaVal.MPermGrp s4), vInt 24)
+        andalso veq (Magma.Order (mctx, qS4), vInt 6)
+        andalso veq (Magma.IsIsomorphic (mctx, qS4, MagmaVal.MPermGrp s3), MagmaVal.MBool true)
+        andalso veq (Magma.Order (mctx, autS3), vInt 6)
+        andalso veq (Magma.Rank (mctx, MagmaVal.MAbelGrp abFree), vInt 3)
+
+      (* 2. Algebra & 3. Rep domains: Dimension, MinimalPolynomial, Order *)
+      val alg = MagmaAlgCon.AlgebraSparse nBdg
+        (qCtx, 2, [(0, 0, 0, R.one), (0, 1, 1, R.one), (1, 0, 1, R.one), (1, 1, 0, R.fromInt 2)])
+      val chtr = MagmaChtr.CharacterTablePerm nBdg (MagmaGrpPerm.Generators s3)
+      val algRepOk =
+        veq (Magma.Dimension (mctx, MagmaVal.MAlgQ alg), vInt 2)
+        andalso veq (Magma.MinimalPolynomial (mctx,
+          MagmaVal.MTuple [MagmaVal.MAlgQ alg, MagmaVal.MList [vRat (0, 1), vRat (1, 1)]]),
+          MagmaVal.MRatPoly (ratPolyFromInts [~2, 0, 1]))
+        andalso veq (Magma.Order (mctx, MagmaVal.MCharTable chtr), vInt 6)
+
+      (* 4. Lie domain: Rank, Order, Dimension *)
+      val rdA2 = MagmaRootDtm.RootDatum lBdg ("A2", RootDatum.SC)
+      val coxA3 = MagmaGrpCox.CoxeterGroup lBdg "A3"
+      val sl2 = MagmaAlgLie.SpecialLinearLieAlgebra lBdg (qCtx, 2)
+      val lieOk =
+        veq (Magma.Rank (mctx, MagmaVal.MRootDatum rdA2), vInt 2)
+        andalso veq (Magma.Order (mctx, MagmaVal.MCoxeterGrp coxA3), vInt 24)
+        andalso veq (Magma.Dimension (mctx, MagmaVal.MLieAlgQ sl2), vInt 3)
+
+      (* 5. CommAlg domain: Ideal, Dimension, Factorization, Discriminant *)
+      val pRing = MagmaRngMPol.PolynomialRing (qCtx, Vector.fromList ["x", "y"])
+      val vx = MagmaRngMPol.Name (pRing, 0)
+      val vy = MagmaRngMPol.Name (pRing, 1)
+      val f1 = MPoly.sub rCtx (MPoly.mul rCtx (vx, vx), MPoly.const rCtx (MPoly.spec vx, R.one))
+      val f2 = MPoly.sub rCtx (vy, vx)
+      val id1 = Magma.Ideal (mctx, MagmaVal.MList [MagmaVal.MMPolyQ f1, MagmaVal.MMPolyQ f2])
+      val pZ = IntPoly.fromCoeffs (intVec [~1, 0, 1])
+      val commAlgOk =
+        veq (Magma.Dimension (mctx, id1), vInt 0)
+        andalso veq (Magma.Factorization (mctx, vInt 360),
+          MagmaVal.parseLiteral "[ <2, 3>, <3, 2>, <5, 1> ]")
+        andalso (case Magma.Factorization (mctx, MagmaVal.MIntPoly pZ) of
+                   MagmaVal.MList xs => List.length xs = 2
+                 | _ => false)
+        andalso veq (Magma.Discriminant (mctx, MagmaVal.MIntPoly pZ), vInt 4)
+
+      (* 6. Fields domain: Dimension, Discriminant, Norm, Trace, GaloisRing, FunField *)
+      val kNf = MagmaFldNum.NumberField (IntPoly.fromCoeffs (intVec [~2, 0, 1]))
+      val gr42 = MagmaRngGal.GaloisRing (z 2, 2, 2)
+      val qxCtx = RatFunc.fieldCtx qCtx
+      val rfZero = #zero (#ring qxCtx)
+      val rfOne = #one (#ring qxCtx)
+      val rfNegX = #neg (#ring qxCtx) (RatFunc.make qCtx (ratPolyFromInts [0, 1], ratPolyFromInts [1]))
+      val ffQ = MagmaFldFunG.FunctionFieldRat
+        (FunFieldBudget.strict16MiB, Vector.fromList [rfNegX, rfZero, rfOne], {xName = "x", yName = "y"})
+      val fieldsOk =
+        veq (Magma.Dimension (mctx, MagmaVal.MNumField kNf), vInt 2)
+        andalso veq (Magma.Discriminant (mctx, MagmaVal.MNumField kNf), vInt 8)
+        andalso veq (Magma.Order (mctx, MagmaVal.MGaloisRing (gr42, MagmaRngGal.Generator gr42)), vInt 16)
+        andalso veq (Magma.Dimension (mctx, MagmaVal.MFunFieldQ ffQ), vInt 2)
+
+      (* 7. Geometry domain: Polytope & Scheme Dimension / Points *)
+      val simp2 = MagmaPolyhedra.StandardSimplex 2
+      val amb2 = MagmaScheme.AffineSpace (qCtx, Vector.fromList ["x", "y"])
+      val schLine = MagmaScheme.Scheme (amb2, [MPoly.sub rCtx (vx, vy)])
+      val geomOk =
+        veq (Magma.Dimension (mctx, MagmaVal.MPolytope simp2), vInt 2)
+        andalso veq (Magma.Order (mctx, Magma.Points (mctx, MagmaVal.MPolytope simp2)), vInt 3)
+        andalso veq (Magma.Dimension (mctx, MagmaVal.MSchemeQ schLine), vInt 1)
+
+      (* 8. Arithmetic & Modular domain: Elliptic curve, LSeries Rank, ModForm & BrandtMod HeckeOperator *)
+      val e37 = MagmaCrvEllQNF.EllipticCurveQ {
+        model = MagmaCrvEll.EllipticCurve (R.zero, R.zero, R.one, R.fromInt ~1, R.zero),
+        prec = 48
+      }
+      val l37 = Magma.LSeries (mctx, MagmaVal.MEllCurveQ e37)
+      val trivG = ZnStar.init (z 1)
+      val trivChi = ZnStar.conreyChar (trivG, z 1)
+      val spDelta = MagmaModFrm.ModularForms
+        ({level = 1, weight = R.fromInt 12, nebentypus = (trivG, trivChi)}, ModForm.NewCuspidal)
+      val bm11 = MagmaModBrdt.BrandtModule {disc = z 11, level = z 1, weight = 2}
+      val t2Bm = Magma.HeckeOperator (mctx, MagmaVal.MBrandtMod bm11, z 2)
+      val arithOk =
+        veq (Magma.Discriminant (mctx, MagmaVal.MEllCurveQ e37), vInt 37)
+        andalso veq (Magma.Rank (MagmaVal.withPrec (mctx, 48), l37), vInt 1)
+        andalso veq (Magma.Dimension (mctx, MagmaVal.MModForm spDelta), vInt 1)
+        andalso veq (Magma.HeckeOperator (mctx, MagmaVal.MModForm spDelta, z 2),
+          MagmaVal.MRatMat (ratMatInt [[~24]]))
+        andalso veq (Magma.Discriminant (mctx, MagmaVal.MBrandtMod bm11), vInt 11)
+        andalso veq (Magma.Trace (mctx, t2Bm), vRat (1, 1))
+
+      (* 9. Discrete & Coding domain: Rank, Discriminant, AutomorphismGroup, WeightDistribution *)
+      val mZ = intMat [[2, 1], [1, 3]]
+      val latA2 = MagmaLat.RootLattice (LatticeExt.RootA 2)
+      val f2 = MagmaRing.GF (z 2, 1)
+      val ham7 = MagmaCodeFld.HammingCode (f2, 3)
+      val k4 = MagmaGraph.CompleteGraph 4
+      val discreteOk =
+        veq (Magma.Rank (mctx, MagmaVal.MIntMat mZ), vInt 2)
+        andalso veq (Magma.Rank (mctx, MagmaVal.MLat latA2), vInt 2)
+        andalso veq (Magma.Discriminant (mctx, MagmaVal.MLat latA2), vRat (3, 1))
+        andalso (case Magma.AutomorphismGroup (mctx, MagmaVal.MLat latA2) of
+                   MagmaVal.MTuple [MagmaVal.MInt ord, _] => ord = z 12
+                 | _ => false)
+        andalso veq (Magma.Order (mctx, MagmaVal.MCode ham7), vInt 16)
+        andalso veq (Magma.Dimension (mctx, MagmaVal.MCode ham7), vInt 4)
+        andalso veq (Magma.WeightDistribution (mctx, MagmaVal.MCode ham7),
+          MagmaVal.parseLiteral "[ <0, 1>, <3, 7>, <4, 7>, <7, 1> ]")
+        andalso veq (Magma.Order (mctx, Magma.AutomorphismGroup (mctx, MagmaVal.MCode ham7)), vInt 168)
+        andalso veq (Magma.Order (mctx, Magma.AutomorphismGroup (mctx, MagmaVal.MGraph k4)), vInt 24)
+        andalso expectDom (fn () => Magma.WeightDistribution (mctx, vInt 5))
+
+      val (ok, detail) = checkListSummary ([
+        ("format-parseLiteral", litRoundTripOk),
+        ("d1-group", groupOk),
+        ("d2-d3-alg-rep", algRepOk),
+        ("d4-lie", lieOk),
+        ("d5-commalg", commAlgOk),
+        ("d6-fields", fieldsOk),
+        ("d7-geom", geomOk),
+        ("d8-arith", arithOk),
+        ("d9-discrete", discreteOk)
+      ], "Unified MagmaVal + Magma dispatcher verified across all 9 domains (Order/Dimension/Rank/Factorization/Discriminant/AutomorphismGroup/HeckeOperator/WeightDistribution + literal round-trip)")
+    in
+      finishSuite (c, "p9-unified-magma", ok, detail, [], fn () => (true, ""))
+    end
+    handle MathError.Error info => finishSuite (c, "p9-unified-magma", false, "MathError: " ^ MathError.format info, [], fn () => (false, ""))
+         | ex => finishSuite (c, "p9-unified-magma", false, "exception: " ^ General.exnMessage ex, [], fn () => (false, ""))
+
   (* ======================================================================== *)
   (* Extensible Pillar 0-9 Conformance Registry                               *)
   (* ======================================================================== *)
@@ -5336,6 +5496,13 @@ struct
       tiers = "T5:Self, Mechanical 173-Chapter Ledger",
       description = "Mechanical Magma V2.30 H1-H173 completeness ledger (16 ExcludedNonMath + 157 InScopeMath on-disk library/structure verification)",
       run = suiteP9ChapterLedger
+    },
+    {
+      pillar = "pillar9",
+      name = "p9-unified-magma",
+      tiers = "T5:Self, Unified MagmaVal/Magma Dispatcher",
+      description = "Unified lib/compat/magma MagmaVal + Magma polymorphic dispatch and ASCII literal round-trips across all 9 domains",
+      run = suiteP9UnifiedMagma
     }
   ]
 
