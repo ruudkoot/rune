@@ -23,7 +23,8 @@ exports (signature NF, structure Nf,
          signature MONTES, structure Montes,
          signature MOD_DED, structure ModDed,
          signature ETALE_ALG, structure EtaleAlg,
-         signature NF_EXT, structure NfExt)
+         signature NF_EXT, structure NfExt,
+         signature NF_LATTICE, structure NfLattice)
 annotate "demand" in
   nf_sig.sml
   nf.sml
@@ -59,4 +60,6 @@ annotate "demand" in
   etale_alg.sml
   nf_ext_sig.sml
   nf_ext.sml
+  nf_lattice_sig.sml
+  nf_lattice.sml
 end

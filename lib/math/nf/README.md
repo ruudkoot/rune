@@ -130,6 +130,20 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   groups, `FldAb`-style abelian extensions with Artin maps, and unified
   Dirichlet and finite-order Hecke character wrappers (Magma H36-H37, H39,
   H41, H43).
+- `NfLattice` (`NF_LATTICE`): Markus Kirschmer's quadratic and Hermitian
+  lattices over Dedekind maximal orders `O_K` in row-convention pseudobasis
+  form (`quadraticLattice`, `hermitianLattice`, `freeQuadraticLattice`,
+  `freeHermitianLattice`, `steinitzClass`, `isFree`, `volumeIdeal`,
+  `scaleIdeal`, `normIdeal`, `isIntegral`, `isModular`, `isUnimodular`,
+  `dualLattice`, `directSum`, `scale`, `rescaleIdeal`), certified `RealBall`
+  definiteness (`isDefinite`), exact `Z`-trace lattices and Fincke-Pohst short
+  vectors (`traceLattice`, `shortVectors`), exact `O_K`-linear automorphism
+  groups and Plesken-Souvignier isometry testing with auxiliary forms
+  (`automorphismGroup`, `automorphismOrder`, `isIsometric`), local `pr`-adic
+  Jordan decompositions and global genera (`localJordan`, `genus`,
+  `isSameGenus`), exact Kirschmer-Shimura-Siegel masses (`mass`), and
+  mass-certified Kneser `pr`-neighbor genus enumeration (`pNeighbours`,
+  `genusRepresentatives`) (Magma V2.30 H32).
 
 ## Quick start
 
