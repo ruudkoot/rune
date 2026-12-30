@@ -21,9 +21,9 @@ structure NetDriver :> NET_DRIVER
 | --- | --- | --- |
 | [`NetDriver`](../str/NetDriver.md) | The driver of the system's sockets ([`sync`](#val-sync)) is the only code of the library that names NetSys's calls that move data or wait (R1 of docs/plans/lib/net.md): every other structure goes through a driver. | [lib/net/driver.sml](../../../../lib/net/driver.sml) |
 
-How the library waits: the one place that knows whether a wait stops the
-program (the driver of the system, [`sync`](#val-sync), on the current runtime), a
-green thread (a driver of the concurrent runtime, later) or a simulated
+How the library waits: the one place that knows whether a wait is on the
+system, for the calling fiber (the driver of the system, [`sync`](#val-sync)), or in a
+simulated
 world (lib/net/sim's). Every operation of lib/net goes through the driver
 of the socket it acts on, which is the driver that was current when the
 socket was made (docs/plans/lib/net.md, D3, D4 and D13).
@@ -387,12 +387,13 @@ A poller's event seen: an error waits on the socket.
 val sync : t
 ```
 
-The driver of the system's sockets on the current runtime.
+The driver of the system's sockets.
 
 Its sockets are in non-blocking mode; each operation is tried and, where
-it would wait, the one socket is waited on ([`NetSys.wait`](../../basis/sig/NET_SYS.md#val-wait)), so that
-waiting stops the program until the socket is ready or the deadline
-passes (D3). Name lookups block the program and keep no deadline.
+it would wait, the one socket is waited on ([`NetSys.wait`](../../basis/sig/NET_SYS.md#val-wait)), so that the
+calling fiber ([`Fiber`](../../basis/str/Fiber.md)) waits until the socket is ready or the deadline
+passes, and the program's other fibers run meanwhile. So does a name's
+lookup, which keeps no deadline.
 
 ### <a name="val-current"></a>`current`
 

@@ -1,6 +1,7 @@
 (* An event loop: operations begun now whose results come later, to a
-   function, so that one program serves many sockets at once on a runtime
-   that has one thread of control (docs/plans/lib/net.md, D5).
+   function, so that one fiber serves many sockets at once
+   (docs/plans/lib/net.md, D5). A program may also give each socket a fiber
+   of its own (`Fiber`) and call `NetConn` there, whose waits hold up no other.
 
    An operation of a loop is begun at once and completes in `run`, where its
    function is called exactly once with its outcome: `Done` with what it

@@ -28,7 +28,7 @@ sig
 
      It gives the addresses of the families the machine has (AI_ADDRCONFIG),
      or of every family where that leaves none, in the system's order (RFC
-     6724). On the current runtime it blocks the program and cannot keep a
+     6724). It waits as the calling fiber alone (`Fiber`), and cannot keep a
      deadline. *)
   val system : resolver
 

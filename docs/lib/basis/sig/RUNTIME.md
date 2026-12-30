@@ -29,7 +29,11 @@ The VM keeps these counters whether or not a program asks for them --
 one costs a call and nothing else. None of them allocates, which is what
 makes the nine numbers of a [`stats`](#val-stats) one consistent set: nothing but an
 allocation moves the numbers of the heap, so they cannot drift apart while
-they are being read.
+they are being read, unless other fibers run at the same time
+(`runevm --workers`).
+
+They are the program's: what all its fibers did, whichever of them asks.
+No counter is of one fiber alone.
 
 This signature is Rune's own. Nothing here is portable, and a program that
 only wants the time a computation took should use [`Timer`](../str/Timer.md), which is.
@@ -83,9 +87,11 @@ type stats = { instructions : int, bytes : int, objects : int,
                minorCollections : int, majorCollections : int, promoted : int }
 ```
 
-The counters of the VM, all of them since the program started.
+The counters of the VM, all of them since the program started and of all
+its fibers together.
 
-`instructions` is the bytecode instructions executed, `bytes` and
+`instructions` is the bytecode instructions executed, of which native
+code (`rune --native`) counts none, `bytes` and
 `objects` what has been allocated in the heap -- including everything
 since collected -- and `collections` the number of collections made:
 `minorCollections` of them minor ones, which copy what of the nursery
@@ -103,7 +109,9 @@ is collected, which grows as the collector needs it to.
 
 The first three depend on the program and its input alone -- not on the
 machine, the pointer width, the heap's size or when the collector ran --
-so two runs of one program report the same. The other six depend on
+so two runs of one program report the same. Of a program with several
+fibers that holds where what they do does not depend on which comes
+first, and else under `runevm --slice=N`. The other six depend on
 the heap's size too, and so on `runevm --heap-size`, `--heap-fill`,
 `--nursery` and `--gc`: two runs with the same options make the same
 collections. None is a time: the collector's time is [`Timer`](../str/Timer.md)'s
@@ -136,8 +144,8 @@ val stats : unit -> stats
 `stats ()` is the counters as they stand.
 
 Reading them is itself work, so two calls with nothing between them do
-not report the same `instructions`. Nothing between them allocates,
-though, so the other five agree.
+not report the same `instructions`; and the second counts the record
+that the first gave, in `objects`, `bytes` and `live`.
 
 **Example** `#live (stats ()) <= #heapSize (stats ()) = true`
 
@@ -161,6 +169,10 @@ is not all zero -- it is that cost, the instructions that read the
 counters and at most one record, and subtracting it from another answer
 removes it. It is the same number on every run and on every VM, since
 the counters depend on the program and its input alone.
+
+In a program with several fibers the answer has in it what the others
+did meanwhile: while `f ()` waited, or its turn was over, or on another
+worker.
 
 If `f` raises, the exception passes through and there are no counters:
 this measures a call that returns.
@@ -357,7 +369,7 @@ file is not used up by being restored.
 
 What is written is everything the program is made of -- the heap,
 collected first ([`collect`](#val-collect)) so that it is the live data and no more,
-the stacks, the counters, and the files it has open, which are opened again
+the stack, the counters, and the files it has open, which are opened again
 by name and put back where they were left. What belongs to the process
 rather than to the program is not: a socket, a directory stream and a
 pipe are the system's, and a restored world does not have them. Nor is
@@ -521,7 +533,8 @@ for that one.
 > **Implementation** `RUNTIME.catchInterrupt/polled`. The interrupt is
 > looked at at a jump back and at a call, in the interpreters, in the
 > code the JIT makes and in native code (`rune --native`), whose loops
-> that allocate look at it where they allocate.
+> that allocate look at it where they allocate, but in a program that can
+> have more than one fiber, which looks at it at the jump back.
 
 <details><summary>Tests (1)</summary>
 
@@ -584,7 +597,9 @@ a program that wants the next too calls [`catchStackLimit`](#val-catchstacklimit
 the handler, say, once the stack is below the limit. A stack that also
 passes the reserve, or passes the limit while it is not caught, ends
 the run with "stack overflow" and status 2. `maskInterrupt true`
-holds the exception as it holds the interrupt. A world started from an
+holds the exception as it holds the interrupt. The limit is of each
+fiber's own stack, and `e` is raised in the one whose stack passes it,
+whichever called this. A world started from an
 image that [`save`](#val-save) wrote catches what the program that saved it
 caught.
 
@@ -615,7 +630,9 @@ what lives fits under `n`, the heap's size is `n`, so that a full
 collection comes as the live data reaches it; once it is passed, the
 heap may grow past `n` \-- to `--heap-limit`, the handler's room, where
 it is given -- and the program, which may drop what it holds in the
-handler, calls [`catchHeapLimit`](#val-catchheaplimit) again to catch the next.
+handler, calls [`catchHeapLimit`](#val-catchheaplimit) again to catch the next. Of several
+fibers it is raised in the one for whose allocation, or by whose
+[`collect`](#val-collect), that collection was made.
 `maskInterrupt true` holds the exception as it holds the interrupt,
 and an image keeps the limit.
 

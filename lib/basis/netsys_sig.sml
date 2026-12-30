@@ -451,7 +451,7 @@ sig
   type resolved = {kind : int, protocol : int, address : string}
 
   (* `resolve {host, service, family, kind, flags}` is what getaddrinfo
-     answers, in its order. It blocks the program.
+     answers, in its order. The calling fiber waits for it, and no other.
 
      `family` is 0 any, 1 IPv4, 2 IPv6; `kind` 0 any, 1 stream, 2 datagram;
      `flags` the sum of 1 (passive), 2 (a numeric host), 4 (a numeric

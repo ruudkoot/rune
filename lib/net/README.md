@@ -30,11 +30,16 @@ line, a length, a delimiter, each with the most it reads) and buffered
 writers, and gives `BinIO` and `TextIO` streams of one. `NetBuffer` keeps
 arrays to read into, of a size the collector never moves.
 
-`NetLoop` runs many connections at once on one thread: an operation is
+A program of several fibers (`Fiber`, of the Basis Library's extensions) may
+give each connection one of its own: a call that waits holds up no other fiber,
+and is written as if there were none. (`examples/concurrent/echo_server.sml` is
+a server so, over the Basis Library's `Socket`.)
+
+`NetLoop` runs many connections at once in one fiber: an operation is
 begun with a function to call when it completes, readiness is the loop's
-business (epoll, `poll` or `WSAPoll`), and timers share the loop's clock. It
-is the concurrency of today's runtime, as libuv's loop is Node's; a function
-the loop calls must not block, since nothing else runs while it does.
+business (epoll, `poll` or `WSAPoll`), and timers share the loop's clock, as
+libuv's loop does it for Node; a function
+the loop calls must not wait, since nothing else of the loop runs while it does.
 
 `Icmp` sends echoes (ping) where the system lets the program: by a datagram
 socket of ICMP on Linux (`net.ipv4.ping_group_range`), a raw socket where
@@ -43,9 +48,10 @@ the program may make one, and `IcmpSendEcho2` on Windows.
 Every socket belongs to a driver (`NetDriver`), the one seam between the
 library and the system: the driver of the system (`NetDriver.sync`, over the
 Basis Library's `NetSys`) or a simulated network (`net/sim`), chosen for the
-dynamic extent of a function by `NetDriver.using`. When the runtime gains
-threads and asynchronous I/O, a driver over them is the only change; these
-rules keep it so (docs/plans/lib/net.md, D13):
+dynamic extent of a function by `NetDriver.using`. The driver of the system
+serves a program of one fiber and one of many alike, since it is `NetSys` that
+waits as the calling fiber alone. These rules keep whatever knows how to wait
+in that one place (docs/plans/lib/net.md, D13):
 
 * **R1, one seam.** Only the driver of the system names `NetSys`'s calls that
   move data or wait; everything else goes through `NetDriver.t`.
