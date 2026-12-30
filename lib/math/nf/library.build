@@ -6,7 +6,7 @@
    Buchmann class/unit groups, unconditional bnfcertify, quadratic field specializations,
    narrow class group, norm equations, quadratic fields, Thue equations,
    and relative extensions/pseudo-matrices (docs/plans/math/pari.md, M15-M18). *)
-requires rational random math/algebra math/nt math/poly math/linalg math/realinf end
+requires collections rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/group end
 exports (signature NF, structure Nf,
          signature IDEAL, structure Ideal,
          signature BNF, structure Bnf,
@@ -15,8 +15,15 @@ exports (signature NF, structure Nf,
          signature RNF, structure Rnf,
          signature BNR, structure Bnr,
          signature GALOIS, structure Galois,
+         signature GALOIS_FK, structure GaloisFk,
+         signature ARTIN_REP, structure ArtinRep,
          signature GCHAR, structure GChar,
-         signature NF_TABLES, structure NfTables)
+         signature NF_TABLES, structure NfTables,
+         signature CYC_FIELD, structure CycField,
+         signature MONTES, structure Montes,
+         signature MOD_DED, structure ModDed,
+         signature ETALE_ALG, structure EtaleAlg,
+         signature NF_EXT, structure NfExt)
 annotate "demand" in
   nf_sig.sml
   nf.sml
@@ -34,8 +41,22 @@ annotate "demand" in
   bnr.sml
   galois_sig.sml
   galois.sml
+  galois_fk_sig.sml
+  galois_fk.sml
+  artin_rep_sig.sml
+  artin_rep.sml
   gchar_sig.sml
   gchar.sml
   nf_tables_sig.sml
   nf_tables.sml
+  cyc_field_sig.sml
+  cyc_field.sml
+  montes_sig.sml
+  montes.sml
+  mod_ded_sig.sml
+  mod_ded.sml
+  etale_alg_sig.sml
+  etale_alg.sml
+  nf_ext_sig.sml
+  nf_ext.sml
 end
