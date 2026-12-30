@@ -107,8 +107,17 @@ sig
      Raises: `MathError.Error` with `DivByZero` if `b` is zero. *)
   val divRem : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly * 'a poly
 
+  (* `makeMonic ctx p` scales nonzero `p` to be monic over field `ctx`. *)
+  val makeMonic : 'a RingCtx.field_ctx -> 'a poly -> 'a poly
+
+  (* `exactDiv ctx (a, b)` returns `SOME q` with `a = q * b` in `K[x]`, or `NONE`. *)
+  val exactDiv : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly option
+
   (* `gcd ctx (a, b)` computes the monic GCD in `K[x]`. *)
   val gcd : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly
+
+  (* `lcm ctx (a, b)` computes the monic LCM in `K[x]`. *)
+  val lcm : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly
 
   (* `gcdExt ctx (a, b)` returns `{g, u, v}` with `u * a + v * b = g` in `K[x]`. *)
   val gcdExt : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> {g : 'a poly, u : 'a poly, v : 'a poly}
@@ -128,17 +137,30 @@ sig
   (* `eval ctx (p, v)` evaluates `p(v)` in `R`. *)
   val eval : 'a RingCtx.ring_ctx -> 'a poly * 'a -> 'a
 
+  (* `compose ctx (p, q)` computes polynomial composition `p(q(x))` in `R[x]`. *)
+  val compose : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly
+
   (* `interpolate ctx (xs, ys)` computes Lagrange interpolation over field `ctx`. *)
   val interpolate : 'a RingCtx.field_ctx -> 'a vector * 'a vector -> 'a poly
 
   (* `fromRoots ctx rs` returns `prod (x - r_i)` in `R[x]`. *)
   val fromRoots : 'a RingCtx.ring_ctx -> 'a list -> 'a poly
 
+  (* `factorSqfField ctx p` computes monic square-free decomposition `[(g_i, e_i)]` in `K[x]` over exact field `ctx`.
+
+     Raises: `MathError.Error` with `Domain` if `p` is zero. *)
+  val factorSqfField : 'a RingCtx.field_ctx -> 'a poly -> ('a poly * int) list
+
   (* `polyRingCtx ctx` lifts `R` to a `RingCtx.ring_ctx` for `R[x]`. *)
   val polyRingCtx : 'a RingCtx.ring_ctx -> 'a poly RingCtx.ring_ctx
 
   (* `polyEuclideanCtx ctx` lifts field `K` to a `RingCtx.euclidean_ctx` for `K[x]`. *)
   val polyEuclideanCtx : 'a RingCtx.field_ctx -> 'a poly RingCtx.euclidean_ctx
+
+  (* `algExtFieldCtx ctx (modulus, varName)` constructs the algebraic extension field `K[t]/(modulus)` as a `RingCtx.field_ctx`.
+
+     Raises: `MathError.Error` with `Domain` if `degree modulus < 1`. *)
+  val algExtFieldCtx : 'a RingCtx.field_ctx -> 'a poly * string -> 'a poly RingCtx.field_ctx
 
   (* ---- Factorization and roots over finite fields `F_p` and `F_{p^n}` ---- *)
 

@@ -2,10 +2,10 @@
 
 <!-- Area: Mathematics -->
 
-Univariate and multivariate polynomials over `Z`, `Q`, static `RING` functors,
-and runtime `RingCtx` / `FieldCtx` / `FiniteFieldCtx` domains in pure Standard
-ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
-`lib/math/nt`, and `lib/math/realinf`.
+Univariate and multivariate polynomials, runtime Groebner bases, formal
+Laurent/Puiseux/lazy/algebraic power series, and Newton polygons over `Z`, `Q`,
+static `RING` functors, and runtime `RingCtx` / `FieldCtx` / `FiniteFieldCtx`
+domains in pure Standard ML '97.
 
 ## Modules
 
@@ -23,53 +23,66 @@ ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
 - `PolyFn` (`POLY`): Static functor building univariate polynomials over any
   compile-time `RING`.
 - `PolyCtx` (`POLY_CTX`): Generic polynomial arithmetic and Euclidean operations
-  over runtime `RingCtx.ring_ctx` and `RingCtx.field_ctx`, plus finite-field
-  square-free (`factorSqf`), distinct-degree (`factorDdf`), Cantor-Zassenhaus
-  (`factorCantor`), full factorization (`factorFiniteField`, `factorModPrime`,
-  `factorModCyclo`), Rabin irreducibility testing, and root finding over `F_p`
-  and `F_{p^n}`.
+  over runtime `RingCtx.ring_ctx` and `RingCtx.field_ctx`, algebraic extension
+  field contexts (`algExtFieldCtx`), square-free decomposition, finite-field
+  factorization (`factorSqf`, `factorDdf`, `factorCantor`, `factorFiniteField`,
+  `factorModPrime`, `factorModCyclo`), Rabin irreducibility testing, and root
+  finding over `F_p` and `F_{p^n}`.
 - `PolyFactor` (`POLY_FACTOR`): Exact univariate factorization over `Z[x]` and
-  `Q[x]` via quadratic Hensel lifting and van Hoeij LLL knapsack
-  recombination, irreducibility testing, Fujiwara/Graeffe root bounds, Sturm
-  exact real-root counting, VCA real root isolation with certified `RealBall.t`
-  refinement, and certified complex root enclosures via Aberth-Ehrlich +
-  Krawczyk / Smith disks (`rootsComplex`, `rootsComplexBall`).
-- `SpecialPoly` (`SPECIAL_POLY`): Exact cyclotomic (`cyclo`, `cycloFactors`,
-  `isCyclo`, `isCycloProd`) and subcyclotomic (`subcyclo`, `subcycloFast`)
-  polynomials, Chebyshev, Legendre, Hermite, Laguerre, Bernoulli, Euler,
-  Eulerian, and Zagier polynomials, Hilbert/Weber/double-eta class polynomials
-  (`hilbertClassPoly`, `isClassPoly`), and bivariate modular polynomials
-  (`modularPoly` via `seadata` or on-the-fly exact `q`-expansion).
-- `MPoly` (`MPOLY_CTX`): Sparse GrevLex-canonical multivariate polynomials over any
-  `RingCtx.ring_ctx` with partial derivatives, evaluation, simultaneous parallel
-  substitution (`substVec`), repeated differential operators (`diffOp`), and
-  complete multivariate integer polynomial factorization (`factorIntMPoly`) via
-  subresultant GCD, Yun square-free decomposition, and monic ideal-adic Hensel
-  lifting.
-- `GroebnerFn` (`GROEBNER`, with canonical `RatGroebner` and `Gf2Groebner`
-  structures): Multivariate polynomial Groebner bases (Buchberger's algorithm
-  with Gebauer-Moeller criteria and Sugar selection), reduced bases, cofactor
-  certificates, ideal membership, and elimination ideals over any `FIELD`.
-- `RatFunc` (`RAT_FUNC_CTX`): Canonical reduced univariate rational function fields
-  `K(x)` over any `RingCtx.field_ctx` with Henrici GCD-reduced arithmetic,
-  formal derivatives, evaluation, rational Pade approximation (`bestApprPade`),
-  and first-class `fieldCtx` exposure.
+  `Q[x]` (Hensel + van Hoeij LLL), rational function fields `K(t)[x]` (Gauss
+  content + bivariate factoring), local rings `(Z/p^k Z)[x]` (Weierstrass
+  preparation + Hensel lifting), algebraic extensions `Q(alpha)[x]` (Trager),
+  and `AlgClosure` splitting, plus Fujiwara/Graeffe root bounds, Sturm exact
+  real-root counting, VCA real root isolation, and certified complex roots.
+- `SpecialPoly` (`SPECIAL_POLY`): Exact cyclotomic, subcyclotomic, Chebyshev,
+  Legendre, Hermite, Laguerre, Bernoulli, Euler, Eulerian, Zagier, Hilbert/
+  Weber/double-eta class polynomials, and bivariate modular polynomials.
+- `MPoly` (`MPOLY_CTX`): Sparse GrevLex-canonical multivariate polynomials over
+  any `RingCtx.ring_ctx` with partial derivatives, evaluation, simultaneous
+  substitution (`substVec`), differential operators (`diffOp`), exact division,
+  Zippel sparse modular GCD over `Z`, EEZ-GCD over `F_q`, subresultant PRS GCD
+  and resultants/discriminants over arbitrary `FieldCtx`, complete multivariate
+  factorization over `Z`, `Q`, `F_q`, `FieldCtx`, and `Q(alpha)`, and
+  `MPoly.ringCtx` / `MPoly.integralDomainCtx`.
+- `GroebnerFn` (`GROEBNER`, `RatGroebner`, `Gf2Groebner`): Static functor
+  Buchberger Groebner bases over compile-time `FIELD` domains.
+- `GroebnerCtx` (`GROEBNER_CTX`): Runtime-context Groebner and standard bases
+  over arbitrary `RingCtx.field_ctx` and `RingCtx.euclidean_ctx`
+  (Kandri-Rody-Kapur strong Groebner bases over `Z` via D-polynomials and
+  S-polynomials), supporting `Lex`, `GrLex`, `GrevLex`, `NegLex`, `NegGrevLex`,
+  `Block`, `ProductOrder`, `Weighted`, and `MatrixOrder`, with Mora ecart
+  normal forms on local/mixed orders and `MathBudget.t` / `MathError.decision`.
+- `RatFunc` (`RAT_FUNC_CTX`): Canonical reduced univariate rational function
+  fields `K(x)` over any `RingCtx.field_ctx` with Henrici GCD-reduced
+  arithmetic, formal derivatives, evaluation, rational Pade approximation, and
+  `fieldCtx`.
 - `PowerSeries` (`POWER_SERIES_CTX`): Truncated formal Laurent and power series
-  `K((x))` over any `RingCtx.ring_ctx` / `RingCtx.field_ctx` with Karatsuba
-  truncated multiplication, high-half Newton inversion, Brent-Kung composition,
-  Newton compositional reversion (`reverse` / `serreverse`), Hadamard convolution
-  (`convol`), Borel-Laplace transform (`laplace`), rational Taylor/Laurent
-  expansion (`taylor`), `exp`/`log`/`sqrt`, minimal-degree algebraic and
-  differential dependence detection (`algDep`, `diffDep`), and `valuedFieldCtx`
-  exposure.
-- `Ntt` (`NTT`): Exact modular Number-Theoretic Transforms over prime fields
-  (zero-`IntInf`-allocation `Word64`/Montgomery NTT for primes `< 2^62`,
-  `IntInf` NTT for larger primes, mixed-radix / Bluestein) and exact or
-  arbitrary-modulus integer polynomial convolution via 3-prime Garner CRT.
+  `K((x))` with Karatsuba multiplication, Newton inversion, Brent-Kung
+  composition, reversion, Hadamard convolution, Borel-Laplace transform, Taylor
+  expansion, `exp`/`log`/`sqrt`, `algDep`/`diffDep`, and `valuedFieldCtx`.
+- `PuiseuxSeries` (`PUISEUX_SERIES_CTX`): Normalized fractional-exponent series
+  `sum c_k x^{(v+k)/e}` over `FieldCtx` with exact rational valuation,
+  arithmetic, inversion, quadratic Newton `n`-th roots, rational powers,
+  reversion, Newton-Puiseux root extraction, and factorization over
+  `AlgClosure`.
+- `LazySeries` (`LAZY_SERIES_CTX`): Pure immutable thunk-backed univariate and
+  multivariate lazy power series streams with zero mutable caches, supporting
+  causal recursive fixed-point definitions (`uFix`, `mFix`), on-demand
+  truncation, arithmetic, composition, reversion, derivative, and integral.
+- `AlgSeries` (`ALG_SERIES_CTX`): Exact algebraic power series in
+  `K[[x_1, ..., x_n]]_alg` represented by a square-free implicit defining
+  polynomial and root-separating Hensel-lifted truncation, with resultant-based
+  arithmetic, arbitrary-degree expansion, and exact equality testing.
+- `NewtonPoly` (`NEWTON_POLY`): Lower convex hull Newton polygons of valuation
+  and degree points, vertices, faces, slopes, primitive normals, `p`-adic
+  Newton polygons, face polynomials, and full plane-curve Newton-Puiseux branch
+  and place expansions over `AlgClosure`.
+- `Ntt` (`NTT`): Exact modular Number-Theoretic Transforms and 3-prime CRT
+  integer polynomial convolution.
 
 ## Quick start
 
-    (* Load via `rune --library rational --library math/algebra --library math/nt --library math/realinf --library math/poly` *)
+    (* Load via `rune --library collections --library random --library rational --library math/algebra --library math/nt --library math/realinf --library math/poly` *)
     val p = IntPoly.fromDescCoeffs (List.map IntInf.fromInt [1, 0, ~2])
     val d = IntPoly.disc p
     val (lc, fac) = PolyFactor.factorIntPoly p

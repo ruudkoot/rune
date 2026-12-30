@@ -1,0 +1,44 @@
+(* Commutative algebra, high-performance Groebner engines (F4, FGLM, Groebner
+   walk, Hilbert-driven GB), polynomial ideal theory (GTZ/SY primary
+   decomposition, radical, saturation, Hilbert series, de Jong normalization),
+   local polynomial rings (Mora standard bases, Milnor/Tjurina), affine
+   algebras (Noether normalization), graded P-modules (Schreyer syzygies,
+   minimal free resolutions, Betti tables, Ext/Tor), finite and reductive
+   invariant theory (decoupled from lib/math/group), and differential rings/
+   operators (docs/plans/math/magma/commalg.md, P4.M0). *)
+requires collections random rational math/algebra math/nt math/poly math/linalg sparse/exact end
+exports (signature COMM_ALG_BUDGET, structure CommAlgBudget,
+         signature F4, structure F4,
+         signature FGLM, structure Fglm,
+         signature GB_WALK, structure GbWalk,
+         signature HILBERT_GB, structure HilbertGb,
+         signature POLY_IDEAL, structure PolyIdeal,
+         signature LOCAL_POLY, structure LocalPoly,
+         signature AFFINE_ALG, structure AffineAlg,
+         signature P_MODULE, structure PModule,
+         signature INVAR_RING, structure InvarRing,
+         signature DIFF_RING, structure DiffRing)
+annotate "demand" in
+  commalg_budget_sig.sml
+  commalg_budget.sml
+  f4_sig.sml
+  f4.sml
+  fglm_sig.sml
+  fglm.sml
+  gb_walk_sig.sml
+  gb_walk.sml
+  hilbert_gb_sig.sml
+  hilbert_gb.sml
+  poly_ideal_sig.sml
+  poly_ideal.sml
+  local_poly_sig.sml
+  local_poly.sml
+  affine_alg_sig.sml
+  affine_alg.sml
+  pmodule_sig.sml
+  pmodule.sml
+  invar_ring_sig.sml
+  invar_ring.sml
+  diff_ring_sig.sml
+  diff_ring.sml
+end

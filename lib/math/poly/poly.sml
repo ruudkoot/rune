@@ -258,6 +258,20 @@ struct
         end
     end
 
+  fun exactDiv (fctx : 'a RingCtx.field_ctx) (a0 : 'a poly, b0 : 'a poly) : 'a poly option =
+    let
+      val r = #ring fctx
+      val b = normalize r b0
+    in
+      if isZeroPoly b then NONE
+      else
+        let
+          val (q, rem) = divRem fctx (a0, b)
+        in
+          if isZeroPoly rem then SOME q else NONE
+        end
+    end
+
   fun gcd (fctx : 'a RingCtx.field_ctx) (a0 : 'a poly, b0 : 'a poly) : 'a poly =
     let
       val r = #ring fctx
@@ -271,6 +285,22 @@ struct
           end
     in
       go (normalize r a0, normalize r b0)
+    end
+
+  fun lcm (fctx : 'a RingCtx.field_ctx) (a0 : 'a poly, b0 : 'a poly) : 'a poly =
+    let
+      val r = #ring fctx
+      val a = normalize r a0
+      val b = normalize r b0
+    in
+      if isZeroPoly a orelse isZeroPoly b then Vector.fromList []
+      else
+        let
+          val g = gcd fctx (a, b)
+          val (q, _) = divRem fctx (a, g)
+        in
+          makeMonic fctx (mul r (q, b))
+        end
     end
 
   fun gcdExt (fctx : 'a RingCtx.field_ctx) (a0 : 'a poly, b0 : 'a poly)
@@ -426,6 +456,18 @@ struct
         else go (i - 1, #add ctx (Vector.sub (p, i), #mul ctx (acc, v)))
     in
       go (n - 1, #zero ctx)
+    end
+
+  fun compose (ctx : 'a RingCtx.ring_ctx) (p0 : 'a poly, q0 : 'a poly) : 'a poly =
+    let
+      val p = normalize ctx p0
+      val q = normalize ctx q0
+      val n = Vector.length p
+      fun go (i, acc) =
+        if i < 0 then acc
+        else go (i - 1, add ctx (constPoly ctx (Vector.sub (p, i)), mul ctx (acc, q)))
+    in
+      go (n - 1, Vector.fromList [])
     end
 
   fun interpolate (fctx : 'a RingCtx.field_ctx) (xs : 'a vector, ys : 'a vector) : 'a poly =
@@ -588,6 +630,44 @@ struct
       end
   }
 
+  fun factorSqfField (fctx : 'a RingCtx.field_ctx) (p0 : 'a poly) : ('a poly * int) list =
+    let
+      val r = #ring fctx
+      val p = normalize r p0
+    in
+      if isZeroPoly p then
+        MathError.raiseError (MathError.Domain, "PolyCtx.factorSqfField", "cannot factor zero polynomial")
+      else if degree p = 0 then []
+      else
+        let
+          val f = makeMonic fctx p
+          val df = deriv r f
+        in
+          if isZeroPoly df then
+            [(f, 1)]
+          else
+            let
+              val c = gcd fctx (f, df)
+              val (w, _) = divRem fctx (f, c)
+              fun loop (curW, curC, i, acc) =
+                if degree curW <= 0 then
+                  if degree curC > 0 then List.rev ((makeMonic fctx curC, i) :: acc)
+                  else List.rev acc
+                else
+                  let
+                    val y = gcd fctx (curW, curC)
+                    val (z, _) = divRem fctx (curW, y)
+                    val acc' = if degree z > 0 then (makeMonic fctx z, i) :: acc else acc
+                    val (nextC, _) = divRem fctx (curC, y)
+                  in
+                    loop (y, nextC, i + 1, acc')
+                  end
+            in
+              loop (w, c, 1, [])
+            end
+        end
+    end
+
   fun polyEuclideanCtx (fctx : 'a RingCtx.field_ctx) : 'a poly RingCtx.euclidean_ctx =
     let
       val r = #ring fctx
@@ -614,6 +694,106 @@ struct
         gcd = gcd fctx,
         gcdExt = gcdExt fctx
       }
+    end
+
+  fun algExtFieldCtx (fctx : 'a RingCtx.field_ctx) (modulus0 : 'a poly, varName : string)
+        : 'a poly RingCtx.field_ctx =
+    let
+      val r = #ring fctx
+      val modulus = makeMonic fctx (normalize r modulus0)
+      val d = degree modulus
+    in
+      if d < 1 then
+        MathError.raiseError (MathError.Domain, "PolyCtx.algExtFieldCtx",
+          "defining polynomial must have degree >= 1")
+      else
+        let
+          fun red p = #2 (divRem fctx (normalize r p, modulus))
+          fun invElem a0 =
+            let
+              val a = red a0
+            in
+              if isZeroPoly a then
+                MathError.raiseError (MathError.DivByZero, "PolyCtx.algExtFieldCtx.inv",
+                  "division by zero in algebraic extension")
+              else
+                let
+                  val {g, u, ...} = gcdExt fctx (a, modulus)
+                in
+                  if degree g = 0 then red u
+                  else
+                    MathError.raiseError (MathError.NotIrreducible, "PolyCtx.algExtFieldCtx.inv",
+                      "zero divisor encountered: defining polynomial is reducible")
+                end
+            end
+          fun invElemOpt a0 =
+            let
+              val a = red a0
+            in
+              if isZeroPoly a then NONE
+              else
+                let
+                  val {g, u, ...} = gcdExt fctx (a, modulus)
+                in
+                  if degree g = 0 then SOME (red u) else NONE
+                end
+            end
+          fun fmtElem a0 =
+            let
+              val a = red a0
+              val da = degree a
+            in
+              if da < 0 then #toString r (#zero r)
+              else
+                let
+                  fun fmtTerm (k, c) =
+                    let
+                      val cs = #toString r c
+                    in
+                      if k = 0 then cs
+                      else if k = 1 then
+                        if #equal r (c, #one r) then varName else cs ^ "*" ^ varName
+                      else
+                        let val vp = varName ^ "^" ^ Int.toString k in
+                          if #equal r (c, #one r) then vp else cs ^ "*" ^ vp
+                        end
+                    end
+                  fun collect (k, acc) =
+                    if k < 0 then String.concatWith " + " (List.rev acc)
+                    else
+                      let val ck = Vector.sub (a, k) in
+                        if #isZero r ck then collect (k - 1, acc)
+                        else collect (k - 1, fmtTerm (k, ck) :: acc)
+                      end
+                in
+                  collect (da, [])
+                end
+            end
+          val extRing : 'a poly RingCtx.ring_ctx = {
+            name = #name r ^ "(" ^ varName ^ ")",
+            isCommutative = true,
+            characteristic = #characteristic r,
+            zero = Vector.fromList [],
+            one = constPoly r (#one r),
+            isZero = fn a => isZeroPoly (red a),
+            equal = fn (a, b) => polyEqual r (red a, red b),
+            compare = fn (a, b) => polyCompare r (red a, red b),
+            toString = fmtElem,
+            add = fn (a, b) => red (add r (a, b)),
+            sub = fn (a, b) => red (sub r (a, b)),
+            neg = fn a => red (neg r a),
+            mul = fn (a, b) => red (mul r (a, b)),
+            fromInt = fn n => constPoly r (#fromInt r n),
+            invOpt = invElemOpt
+          }
+        in
+          {
+            ring = extRing,
+            inv = invElem,
+            divF = fn (a, b) => red (mul r (red a, invElem b)),
+            fromRational = fn q => constPoly r (#fromRational fctx q)
+          }
+        end
     end
 
   (* ---- Finite-field factorization and roots ---- *)
