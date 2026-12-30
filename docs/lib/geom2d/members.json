@@ -587,6 +587,277 @@
     }
    ]
   },
+  "GEOM2D_ERROR": {
+   "doc": "Structured diagnostic error codes and formatting for `lib/geom2d` (including\n2D FEM mesh generation and CDT refinement for NAG `D06`).\n\nReplaces raw Basis `Domain` raises in `Geom2dMesh` with Rune's canonical\n`<Lib>Error.Error` convention.\n\n**Equivalents** `MeshError`; CGAL exception hierarchy.\n\n",
+   "page": "sig/GEOM2D_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidInput\n  | DegenerateGeometry\n  | NonSimplePolygon\n  | NonFiniteInput\n  | ConvergenceFailure\n  | LimitExceeded\n  | UnsupportedOperation",
+     "doc": "Diagnostic error classification for 2D computational geometry and planar meshing.\n\n",
+     "page": "sig/GEOM2D_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured diagnostic payload carried by `Error`.\n\n",
+     "page": "sig/GEOM2D_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Canonical exception raised across `lib/geom2d`.\n\n",
+     "page": "sig/GEOM2D_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns a canonical short ASCII label for `code`.\n\n",
+     "page": "sig/GEOM2D_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/GEOM2D_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/GEOM2D_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "GEOM2D_FEM_MESH": {
+   "doc": "2D FEM-quality mesh generation, Constrained Delaunay Triangulation (CDT),\nRuppert/Chew refinement, Advancing-Front triangulation, smoothing,\nRiemannian anisotropic metric adaptation, P1/P2 CSR sparsity extraction,\nmesh joining/transforms, and quality inspection.\n\n**Equivalents** NAG Mark 31.1 D06 `d06aa`, `d06ab`, `d06ac`, `d06ba`, `d06ca`,\n`d06cb`, `d06db`.\n\n",
+   "page": "sig/GEOM2D_FEM_MESH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sizing_fn",
+     "spec": "type sizing_fn = Geom2d.point -> real",
+     "doc": "Spatially varying target edge length function `h(x, y) > 0`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-sizing_fn"
+    },
+    {
+     "kind": "type",
+     "name": "metric2",
+     "spec": "type metric2 = {m11 : real, m12 : real, m22 : real}",
+     "doc": "Symmetric positive-definite 2x2 Riemannian metric tensor `[[m11, m12], [m12, m22]]`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-metric2"
+    },
+    {
+     "kind": "type",
+     "name": "metric_fn",
+     "spec": "type metric_fn = Geom2d.point -> metric2",
+     "doc": "Spatially varying 2x2 Riemannian metric tensor field `M(x, y)`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-metric_fn"
+    },
+    {
+     "kind": "datatype",
+     "name": "curve_boundary",
+     "spec": "datatype curve_boundary =\n    PolyLoop of Geom2d.point vector\n  | SegmentLoop of Geom2d.segment vector\n  | ParametricLoop of {eval : real -> Geom2d.point, t0 : real, t1 : real}",
+     "doc": "Closed 2D domain boundary loop described by polygon vertices, path segments, or a parametric curve.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-curve_boundary"
+    },
+    {
+     "kind": "type",
+     "name": "boundary_config",
+     "spec": "type boundary_config = {\n  exterior : curve_boundary,\n  holes : curve_boundary list,\n  sizing : sizing_fn,\n  minEdgeLength : real option,\n  maxEdgeLength : real option,\n  exteriorMarker : int,\n  holeMarkers : int list,\n  maxVertices : int\n}",
+     "doc": "Configuration for adaptive boundary discretization (`d06ba`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-boundary_config"
+    },
+    {
+     "kind": "type",
+     "name": "pslg",
+     "spec": "type pslg = {\n  points : Geom2d.point vector,\n  segments : (int * int) vector,\n  segmentMarkers : int vector,\n  pointMarkers : int vector,\n  holes : Geom2d.point vector\n}",
+     "doc": "Planar Straight-Line Graph (PSLG) with vertices, constrained segments, markers, and hole seeds.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-pslg"
+    },
+    {
+     "kind": "type",
+     "name": "fem_mesh",
+     "spec": "type fem_mesh = {\n  points : Geom2d.point vector,\n  triangles : (int * int * int) vector,\n  boundaryEdges : (int * int * int) vector,\n  pointMarkers : int vector\n}",
+     "doc": "2D FEM triangular mesh with CCW triangles, directed boundary edges, and per-vertex markers.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-fem_mesh"
+    },
+    {
+     "kind": "type",
+     "name": "refine_options",
+     "spec": "type refine_options = {\n  minAngleDeg : real,\n  maxArea : real option,\n  sizing : sizing_fn option,\n  maxVertices : int,\n  maxTriangles : int,\n  allowBoundarySplit : bool\n}",
+     "doc": "Configuration for Ruppert/Chew 2D Constrained Delaunay quality refinement (`d06ab`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-refine_options"
+    },
+    {
+     "kind": "type",
+     "name": "advancing_front_options",
+     "spec": "type advancing_front_options = {\n  sizing : sizing_fn,\n  maxVertices : int,\n  maxTriangles : int,\n  smoothIterations : int,\n  minQualityRatio : real\n}",
+     "doc": "Configuration for Advancing-Front 2D triangular mesh generation (`d06ac`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-advancing_front_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "smooth_method",
+     "spec": "datatype smooth_method =\n    Barycentric\n  | SmartLaplacian\n  | AngleOpt",
+     "doc": "Interior vertex smoothing algorithm for 2D triangular meshes (`d06ca`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-smooth_method"
+    },
+    {
+     "kind": "type",
+     "name": "smooth_options",
+     "spec": "type smooth_options = {\n  method : smooth_method,\n  iterations : int,\n  relaxation : real,\n  freezeBoundary : bool\n}",
+     "doc": "Configuration for inversion-free 2D interior vertex smoothing (`d06ca`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-smooth_options"
+    },
+    {
+     "kind": "type",
+     "name": "adapt_options",
+     "spec": "type adapt_options = {\n  metric : metric_fn,\n  iterations : int,\n  minEdgeMetricLen : real,\n  maxEdgeMetricLen : real,\n  maxVertices : int,\n  maxTriangles : int,\n  allowBoundarySplit : bool\n}",
+     "doc": "Configuration for Riemannian anisotropic metric-tensor 2D mesh adaptation.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-adapt_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "fem_element_order",
+     "spec": "datatype fem_element_order =\n    P1\n  | P2",
+     "doc": "Lagrange finite-element polynomial order for CSR sparsity extraction (`d06cb`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-fem_element_order"
+    },
+    {
+     "kind": "type",
+     "name": "sparsity_pattern",
+     "spec": "type sparsity_pattern = {\n  numNodes : int,\n  rowPtr : int vector,\n  colInd : int vector,\n  nnz : int\n}",
+     "doc": "Symmetric Compressed Sparse Row (CSR) node-to-node sparsity pattern (`d06cb`).\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-sparsity_pattern"
+    },
+    {
+     "kind": "type",
+     "name": "quality_report",
+     "spec": "type quality_report = {\n  numVertices : int,\n  numEdges : int,\n  numTriangles : int,\n  numBoundaryEdges : int,\n  eulerCharacteristic : int,\n  totalArea : real,\n  minArea : real,\n  maxArea : real,\n  minAngleDeg : real,\n  maxAngleDeg : real,\n  minAspectRatio : real,\n  maxAspectRatio : real,\n  meanQuality : real,\n  invertedTriangles : int,\n  delaunayViolations : int,\n  allPositiveOrientation : bool,\n  isConstrainedDelaunay : bool\n}",
+     "doc": "Topological, geometric, and Constrained Delaunay quality report for a 2D `fem_mesh`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#type-quality_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRefineOptions",
+     "spec": "val defaultRefineOptions : refine_options",
+     "doc": "Default Ruppert/Chew refinement options targeting 28-degree minimum angles.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-defaultrefineoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAdvancingFrontOptions",
+     "spec": "val defaultAdvancingFrontOptions : sizing_fn -> advancing_front_options",
+     "doc": "`defaultAdvancingFrontOptions sizing` returns Advancing-Front options using sizing function `sizing`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-defaultadvancingfrontoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSmoothOptions",
+     "spec": "val defaultSmoothOptions : smooth_options",
+     "doc": "Default inversion-free smart-Laplacian smoothing options.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-defaultsmoothoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAdaptOptions",
+     "spec": "val defaultAdaptOptions : metric_fn -> adapt_options",
+     "doc": "`defaultAdaptOptions metric` returns anisotropic metric adaptation options using tensor field `metric`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-defaultadaptoptions"
+    },
+    {
+     "kind": "val",
+     "name": "pslgFromPolygon",
+     "spec": "val pslgFromPolygon : Geom2dMesh.polygon_with_holes -> pslg",
+     "doc": "`pslgFromPolygon poly` builds a validated, properly oriented `pslg` from `poly`.\n\nOrients the exterior ring counter-clockwise, each hole ring clockwise, computes an\ninterior seed point per hole, and rejects self-intersecting boundaries.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, or `Geom2dError.NonSimplePolygon`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-pslgfrompolygon"
+    },
+    {
+     "kind": "val",
+     "name": "discretizeBoundary",
+     "spec": "val discretizeBoundary : boundary_config -> pslg",
+     "doc": "`discretizeBoundary cfg` samples exterior and hole boundary curves under `cfg` into a validated `pslg`.\n\nIntegrates `1 / h(x, y)` along piecewise-linear, `Geom2d.segment`, or parametric\nloops, normalizes exterior CCW and hole CW orientations, and computes exact hole\nseed points.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, `Geom2dError.NonSimplePolygon`, or `Geom2dError.LimitExceeded`.\n\n**Equivalents** NAG Mark 31.1 `d06ba`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-discretizeboundary"
+    },
+    {
+     "kind": "val",
+     "name": "constrainedDelaunay",
+     "spec": "val constrainedDelaunay : pslg -> fem_mesh",
+     "doc": "`constrainedDelaunay pslg` computes the exact 2D Constrained Delaunay Triangulation of `pslg`.\n\nRecovers every constrained segment via exact `Geom2dMesh.orient2d`/`Geom2dMesh.incircle`\ncavity re-triangulation, classifies interior vs exterior and hole regions by flood\nfill and exact parity, and rejects self-intersecting boundaries.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, or `Geom2dError.NonSimplePolygon`.\n\n**Equivalents** NAG Mark 31.1 `d06aa`, `d06ab`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-constraineddelaunay"
+    },
+    {
+     "kind": "val",
+     "name": "refineRuppert",
+     "spec": "val refineRuppert : refine_options -> pslg -> fem_mesh",
+     "doc": "`refineRuppert opts pslg` generates a quality-refined 2D CDT of `pslg` via Ruppert/Chew refinement.\n\nSplits encroached constrained subsegments and inserts circumcenters of skinny or\noversized triangles until minimum angle, `maxArea`, and `sizing` targets hold\nwithin `maxVertices` and `maxTriangles`. Caps effective minimum angle at 33\ndegrees and rejects thresholds above 34 degrees.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, `Geom2dError.NonSimplePolygon`, or `Geom2dError.LimitExceeded`.\n\n**Equivalents** NAG Mark 31.1 `d06ab`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-refineruppert"
+    },
+    {
+     "kind": "val",
+     "name": "refineExistingRuppert",
+     "spec": "val refineExistingRuppert : refine_options -> fem_mesh -> fem_mesh",
+     "doc": "`refineExistingRuppert opts mesh` refines an existing 2D `fem_mesh` via Ruppert/Chew refinement.\n\nPreserves existing interior vertices and boundary markers while splitting encroached\nboundary subsegments and skinny or oversized triangles.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, `Geom2dError.NonSimplePolygon`, or `Geom2dError.LimitExceeded`.\n\n**Equivalents** NAG Mark 31.1 `d06ab`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-refineexistingruppert"
+    },
+    {
+     "kind": "val",
+     "name": "advancingFront",
+     "spec": "val advancingFront : advancing_front_options -> pslg -> fem_mesh",
+     "doc": "`advancingFront opts pslg` generates a 2D triangular mesh of `pslg` by the Advancing-Front method.\n\nAdvances the shortest active front edge via ideal equilateral candidate placement,\nexact non-intersection and angular-sector checks, front merging, and optional\ninversion-free post-smoothing.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, `Geom2dError.NonSimplePolygon`, or `Geom2dError.LimitExceeded`.\n\n**Equivalents** NAG Mark 31.1 `d06ac`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-advancingfront"
+    },
+    {
+     "kind": "val",
+     "name": "smoothMesh",
+     "spec": "val smoothMesh : smooth_options -> fem_mesh -> fem_mesh",
+     "doc": "`smoothMesh opts mesh` smooths interior vertices of `mesh` while guaranteeing zero inverted triangles.\n\nSupports `Barycentric`, `SmartLaplacian`, and `AngleOpt` smoothing with exact\n`Geom2dMesh.orient2d` backtracking guards on every vertex move.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, or `Geom2dError.DegenerateGeometry`.\n\n**Equivalents** NAG Mark 31.1 `d06ca`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-smoothmesh"
+    },
+    {
+     "kind": "val",
+     "name": "adaptMetric",
+     "spec": "val adaptMetric : adapt_options -> fem_mesh -> fem_mesh",
+     "doc": "`adaptMetric opts mesh` adapts `mesh` to a Riemannian anisotropic metric tensor field.\n\nApplies iterative metric-driven edge splits, topology-preserving edge collapses,\nanisotropic quality edge flips, and inversion-free metric vertex smoothing.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, or `Geom2dError.LimitExceeded`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-adaptmetric"
+    },
+    {
+     "kind": "val",
+     "name": "femSparsityPattern",
+     "spec": "val femSparsityPattern : fem_element_order -> fem_mesh -> sparsity_pattern",
+     "doc": "`femSparsityPattern order mesh` builds the exact symmetric CSR node-to-node sparsity pattern of `mesh`.\n\nProduces strictly sorted column indices per row for `P1` (vertex DOFs) or `P2`\n(vertex plus edge-midpoint DOFs) Lagrange finite elements.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput` if any triangle index is out of range.\n\n**Equivalents** NAG Mark 31.1 `d06cb`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-femsparsitypattern"
+    },
+    {
+     "kind": "val",
+     "name": "joinMeshes",
+     "spec": "val joinMeshes : {tolerance : real} -> fem_mesh * fem_mesh -> fem_mesh",
+     "doc": "`joinMeshes {tolerance} (m1, m2)` welds `m1` and `m2` conformally along matching boundary vertices.\n\nMerges vertices within `tolerance`, cancels opposite-oriented shared interface\nboundary edges, updates vertex markers, and rejects non-manifold overlaps.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput`, `Geom2dError.NonFiniteInput`, `Geom2dError.DegenerateGeometry`, or `Geom2dError.NonSimplePolygon`.\n\n**Equivalents** NAG Mark 31.1 `d06db`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-joinmeshes"
+    },
+    {
+     "kind": "val",
+     "name": "transformMesh",
+     "spec": "val transformMesh : Geom2d.matrix -> fem_mesh -> fem_mesh",
+     "doc": "`transformMesh mat mesh` applies invertible affine transform `mat` to `mesh`.\n\nFlips triangle and boundary-edge orientations automatically when `Geom2d.det mat < 0.0`\nso positive counter-clockwise orientation is preserved.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.NonFiniteInput` or `Geom2dError.DegenerateGeometry`.\n\n**Equivalents** NAG Mark 31.1 `d06db`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-transformmesh"
+    },
+    {
+     "kind": "val",
+     "name": "meshQuality",
+     "spec": "val meshQuality : fem_mesh -> quality_report",
+     "doc": "`meshQuality mesh` computes angles, aspect ratios, Euler characteristic, and CDT checks for `mesh`.\n\nChecks exact `Geom2dMesh.orient2d` positivity for every triangle and exact\n`Geom2dMesh.incircle` legality across every interior unconstrained edge.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.InvalidInput` or `Geom2dError.NonFiniteInput`.\n\n",
+     "page": "sig/GEOM2D_FEM_MESH.md#val-meshquality"
+    }
+   ]
+  },
   "GEOM2D_MESH": {
    "doc": "2D computational geometry meshes, predicates, clipping, visibility, and VPSC.\n\nProvides adaptive-exact `orient2d` and `incircle` predicates, convex hull,\nDelaunay triangulation, clipped Voronoi cells, polygon clipping and\noffsetting, ray-shape intersection, visibility graphs, funnel shortest\npaths, and active-set VPSC separation-constraint solving.\n\n",
    "page": "sig/GEOM2D_MESH.md",
@@ -665,7 +936,7 @@
      "kind": "val",
      "name": "vpscSolve",
      "spec": "val vpscSolve : {\n  vars : {desired : real, weight : real} vector,\n  sepConstraints : {left : int, right : int, gap : real} list\n} -> real vector",
-     "doc": "`vpscSolve {vars, sepConstraints}` solves 1D quadratic placement with separation constraints.\n\nMinimizes `sum_i weight_i * (x_i - desired_i)^2` subject to `x_left + gap <= x_right`\nusing the Dwyer-Marriott-Stuckey active-set method.\n\n**Raises** `Domain` if any weight is non-positive, inputs are non-finite, indices are out of range, or constraints form a cycle or infeasible self-constraint.\n\n**Example** `let val xs = vpscSolve {vars = Vector.fromList [{desired = 10.0, weight = 1.0}, {desired = 0.0, weight = 1.0}], sepConstraints = [{left = 0, right = 1, gap = 2.0}]} in Real.abs (Vector.sub (xs, 0) - 4.0) < 1.0e~10 andalso Real.abs (Vector.sub (xs, 1) - 6.0) < 1.0e~10 end`\n\n",
+     "doc": "`vpscSolve {vars, sepConstraints}` solves 1D quadratic placement with separation constraints.\n\nMinimizes `sum_i weight_i * (x_i - desired_i)^2` subject to `x_left + gap <= x_right`\nusing the Dwyer-Marriott-Stuckey active-set method.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.NonFiniteInput` if any variable or gap is non-finite, or `Geom2dError.InvalidInput` if any weight is non-positive, indices are out of range, or constraints form a cycle or infeasible self-constraint.\n\n**Example** `let val xs = vpscSolve {vars = Vector.fromList [{desired = 10.0, weight = 1.0}, {desired = 0.0, weight = 1.0}], sepConstraints = [{left = 0, right = 1, gap = 2.0}]} in Real.abs (Vector.sub (xs, 0) - 4.0) < 1.0e~10 andalso Real.abs (Vector.sub (xs, 1) - 6.0) < 1.0e~10 end`\n\n",
      "page": "sig/GEOM2D_MESH.md#val-vpscsolve"
     },
     {
@@ -735,14 +1006,14 @@
      "kind": "val",
      "name": "simplifyDouglasPeucker",
      "spec": "val simplifyDouglasPeucker : real * Geom2d.point vector -> Geom2d.point vector",
-     "doc": "`simplifyDouglasPeucker (tol, pts)` simplifies polyline `pts` within distance `tol`.\n\nPreserves start and end points and passes through vectors with fewer than 2 points.\n\n**Raises** `Domain` if `tol` is negative or non-finite.\n\n**Example** `Vector.length (simplifyDouglasPeucker (0.5, Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.1), Geom2d.pt (2.0, 0.0)])) = 2`\n\n",
+     "doc": "`simplifyDouglasPeucker (tol, pts)` simplifies polyline `pts` within distance `tol`.\n\nPreserves start and end points and passes through vectors with fewer than 2 points.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.NonFiniteInput` if `tol` is non-finite, or `Geom2dError.InvalidInput` if `tol` is negative.\n\n**Example** `Vector.length (simplifyDouglasPeucker (0.5, Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.1), Geom2d.pt (2.0, 0.0)])) = 2`\n\n",
      "page": "sig/GEOM2D_MESH.md#val-simplifydouglaspeucker"
     },
     {
      "kind": "val",
      "name": "simplifyVisvalingam",
      "spec": "val simplifyVisvalingam : real * Geom2d.point vector -> Geom2d.point vector",
-     "doc": "`simplifyVisvalingam (minArea, pts)` simplifies polyline `pts` by triangle area threshold `minArea`.\n\nPreserves start and end points and passes through vectors with fewer than 2 points.\n\n**Raises** `Domain` if `minArea` is negative or non-finite.\n\n**Example** `Vector.length (simplifyVisvalingam (0.5, Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.2), Geom2d.pt (2.0, 0.0)])) = 2`\n\n",
+     "doc": "`simplifyVisvalingam (minArea, pts)` simplifies polyline `pts` by triangle area threshold `minArea`.\n\nPreserves start and end points and passes through vectors with fewer than 2 points.\n\n**Raises** `Geom2dError.Error` with `Geom2dError.NonFiniteInput` if `minArea` is non-finite, or `Geom2dError.InvalidInput` if `minArea` is negative.\n\n**Example** `Vector.length (simplifyVisvalingam (0.5, Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.2), Geom2d.pt (2.0, 0.0)])) = 2`\n\n",
      "page": "sig/GEOM2D_MESH.md#val-simplifyvisvalingam"
     },
     {
@@ -993,6 +1264,8 @@
  },
  "structures": {
   "Geom2d": "GEOM2D",
+  "Geom2dError": "GEOM2D_ERROR",
+  "Geom2dFemMesh": "GEOM2D_FEM_MESH",
   "Geom2dMesh": "GEOM2D_MESH",
   "Geom2dRaster": "GEOM2D_RASTER",
   "Geom2dSpatial": "GEOM2D_SPATIAL"

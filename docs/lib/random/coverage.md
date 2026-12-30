@@ -6,8 +6,10 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`QMC`](sig/QMC.md) | 10 | 10 | 100% | 7 | 7 |
 | [`RANDOM`](sig/RANDOM.md) | 13 | 13 | 100% | 12 | 12 |
-| **all** | 13 | 13 | 100% | 12 | 12 |
+| [`RANDOM_ENGINE`](sig/RANDOM_ENGINE.md) | 17 | 17 | 100% | 15 | 15 |
+| **all** | 40 | 40 | 100% | 34 | 34 |
 
 ## Members a signature describes
 
@@ -16,7 +18,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 13 members, of which 13 (100%) are described by a signature.
+3 structures have a page, with 40 members, of which 40 (100%) are described by a signature.
 
 ## Examples that are run
 

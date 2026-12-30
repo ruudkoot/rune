@@ -11,7 +11,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MESH_POINT_CLOUD`](sig/MESH_POINT_CLOUD.md) | 22 | 22 | 100% | 16 | 16 |
 | [`MESH_REMESH`](sig/MESH_REMESH.md) | 12 | 12 | 100% | 7 | 7 |
 | [`MESH_REPL`](sig/MESH_REPL.md) | 16 | 16 | 100% | 10 | 10 |
-| **all** | 73 | 73 | 100% | 48 | 48 |
+| [`MESH_TET_QUALITY`](sig/MESH_TET_QUALITY.md) | 12 | 12 | 100% | 5 | 5 |
+| **all** | 85 | 85 | 100% | 53 | 53 |
 
 ## Members a signature describes
 
@@ -20,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 73 members, of which 73 (100%) are described by a signature.
+6 structures have a page, with 85 members, of which 85 (100%) are described by a signature.
 
 ---
 

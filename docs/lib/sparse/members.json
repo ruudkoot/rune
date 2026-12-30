@@ -835,7 +835,7 @@
    ]
   },
   "SPARSE_EIGEN": {
-   "doc": "Sparse symmetric/Hermitian eigensolvers (`eigsh` Thick-Restart Lanczos and\n`lobpcg`), general non-symmetric Krylov-Schur eigensolver (`eigs`), and\nsparse SVD (`svds` Thick-Restart Golub-Kahan-Lanczos and `svdsRandomized`)\nacross `F64`, `F32`, `C128`, and `C64`.\n\n**Equivalents** SciPy `scipy.sparse.linalg` (`eigsh`, `eigs`, `lobpcg`,\n`svds`), `ARPACK-NG`, `PROPACK`, `SLEPc`, Julia `Arpack.jl` and `KrylovKit.jl`.\n\n",
+   "doc": "Sparse symmetric/Hermitian eigensolvers (`eigsh` Thick-Restart Lanczos and\n`lobpcg`), general non-symmetric Krylov-Schur eigensolver (`eigs`), FEAST\ncontour-integration eigensolvers (`feastHermitian`, `feastGeneral`,\n`feastGenHermitian`, `feastGenGeneral`), sparse quadratic and polynomial\neigensolvers (`sparseQep`, `sparsePep`), pure step-state reverse-communication\nARPACK and FEAST drivers, and sparse SVD (`svds`, `svdsRandomized`).\n\n**Equivalents** NAG Mark 31.1 `F12` (`f12ac`, `f12ad`, `f12fc`, `f12j*`),\nSciPy `scipy.sparse.linalg` (`eigsh`, `eigs`, `lobpcg`, `svds`), `ARPACK-NG`,\n`FEAST`, `PROPACK`, `SLEPc`, Julia `Arpack.jl` and `KrylovKit.jl`.\n\n",
    "page": "sig/SPARSE_EIGEN.md",
    "members": [
     {
@@ -1019,6 +1019,209 @@
      "spec": "val subspaceIteration : {k : int, tol : real, maxIter : int, seed : Word64.word} -> 'a LinearOp.t -> 'a eigsh_result",
      "doc": "`subspaceIteration opts linOp` computes `k` dominant eigenpairs via QR-stabilized orthogonal subspace iteration.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).\n\n",
      "page": "sig/SPARSE_EIGEN.md#val-subspaceiteration"
+    },
+    {
+     "kind": "datatype",
+     "name": "feast_quadrature",
+     "spec": "datatype feast_quadrature =\n    FeastGaussLegendre\n  | FeastTrapezoidal\n  | FeastZolotarev",
+     "doc": "Contour quadrature rule used to integrate the FEAST spectral projector.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_quadrature"
+    },
+    {
+     "kind": "datatype",
+     "name": "feast_contour",
+     "spec": "datatype feast_contour =\n    FeastInterval of {emin : real, emax : real}\n  | FeastEllipse of {center : TensorDtype.complex128, rx : real, ry : real, angle : real}\n  | FeastPolygon of TensorDtype.complex128 list",
+     "doc": "Closed spectral search region in the complex plane for FEAST eigensolvers.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_contour"
+    },
+    {
+     "kind": "datatype",
+     "name": "feast_linear_solver",
+     "spec": "datatype feast_linear_solver =\n    FeastDirectLu\n  | FeastDirectLdlt\n  | FeastIterative of {tol : real, maxIter : int, restart : int}",
+     "doc": "Linear solver backend used for shifted systems `(z_k B - A) X = B Y` in FEAST.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_linear_solver"
+    },
+    {
+     "kind": "type",
+     "name": "feast_options",
+     "spec": "type feast_options = {\n  m0 : int,\n  numNodes : int,\n  quadrature : feast_quadrature,\n  linearSolver : feast_linear_solver,\n  tol : real,\n  maxIter : int,\n  adaptive : bool,\n  seed : Word64.word,\n  limits : SparseLimits.t\n}",
+     "doc": "Configuration options for FEAST contour-integration eigensolvers.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFeastOptions",
+     "spec": "val defaultFeastOptions : feast_options",
+     "doc": "Default FEAST options (`m0 = 12`, `numNodes = 8`, `FeastGaussLegendre`, `FeastDirectLu`, `tol = 1e-10`, `maxIter = 20`, `adaptive = true`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaultfeastoptions"
+    },
+    {
+     "kind": "type",
+     "name": "feast_hermitian_result",
+     "spec": "type 'a feast_hermitian_result = {\n  values : Tensor.f64,\n  vectors : 'a Tensor.t,\n  residuals : Tensor.f64,\n  count : int,\n  subspaceDim : int,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result record returned by Hermitian FEAST eigensolvers (`feastHermitian`, `feastGenHermitian`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_hermitian_result"
+    },
+    {
+     "kind": "type",
+     "name": "feast_general_result",
+     "spec": "type feast_general_result = {\n  values : Tensor.c128,\n  vectors : Tensor.c128,\n  residuals : Tensor.f64,\n  count : int,\n  subspaceDim : int,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result record returned by general non-Hermitian and reverse-communication FEAST eigensolvers.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_general_result"
+    },
+    {
+     "kind": "val",
+     "name": "feastHermitian",
+     "spec": "val feastHermitian : feast_options -> {a : 'a SparseMat.t, emin : real, emax : real} -> 'a feast_hermitian_result",
+     "doc": "`feastHermitian opts {a, emin, emax}` computes all eigenvalues of symmetric/Hermitian `a` in `[emin, emax]` via FEAST.\n\nUses conjugate-pair halving for real symmetric matrices and `SparseLu.solveH`\nreuse for complex Hermitian matrices.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `InvalidOption`,\n`NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `LimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-feasthermitian"
+    },
+    {
+     "kind": "val",
+     "name": "feastGenHermitian",
+     "spec": "val feastGenHermitian : feast_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t, emin : real, emax : real} -> 'a feast_hermitian_result",
+     "doc": "`feastGenHermitian opts {a, b, emin, emax}` computes all eigenvalues of `A x = lambda B x` in `[emin, emax]` via FEAST.\n\nRequires symmetric/Hermitian `a` and SPD/HPD `b`.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `LimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-feastgenhermitian"
+    },
+    {
+     "kind": "val",
+     "name": "feastGeneral",
+     "spec": "val feastGeneral : feast_options -> {a : 'a SparseMat.t, contour : feast_contour} -> feast_general_result",
+     "doc": "`feastGeneral opts {a, contour}` computes all eigenvalues of general sparse `a` inside `contour` via FEAST.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `InvalidOption`,\n`NonFiniteInput`, `LimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-feastgeneral"
+    },
+    {
+     "kind": "val",
+     "name": "feastGenGeneral",
+     "spec": "val feastGenGeneral : feast_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t, contour : feast_contour} -> feast_general_result",
+     "doc": "`feastGenGeneral opts {a, b, contour}` computes all eigenvalues of general pencil `(a, b)` inside `contour` via FEAST.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, `LimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-feastgengeneral"
+    },
+    {
+     "kind": "type",
+     "name": "feast_state",
+     "spec": "type feast_state",
+     "doc": "Opaque pure immutable step-state handle for reverse-communication FEAST (`f12jc`/`f12jd`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "feast_action",
+     "spec": "datatype feast_action =\n    FeastNeedFactorize of {\n      state : feast_state,\n      nodeIndex : int,\n      shift : TensorDtype.complex128\n    }\n  | FeastNeedSolve of {\n      state : feast_state,\n      nodeIndex : int,\n      shift : TensorDtype.complex128,\n      adjoint : bool,\n      rhs : Tensor.c128\n    }\n  | FeastNeedMatMulA of {\n      state : feast_state,\n      vectors : Tensor.c128\n    }\n  | FeastNeedMatMulB of {\n      state : feast_state,\n      vectors : Tensor.c128\n    }\n  | FeastDone of feast_general_result",
+     "doc": "Caller action requested by pure reverse-communication `feastInit` and `feastStep`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "feast_response",
+     "spec": "datatype feast_response =\n    FeastFactorized\n  | FeastSolved of Tensor.c128\n  | FeastMatMulResult of Tensor.c128",
+     "doc": "Caller response answering the previous `feast_action`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-feast_response"
+    },
+    {
+     "kind": "val",
+     "name": "feastInit",
+     "spec": "val feastInit : feast_options -> {n : int, hermitian : bool, generalized : bool, contour : feast_contour} -> feast_action",
+     "doc": "`feastInit opts spec` initializes a pure immutable reverse-communication FEAST driver (`f12jc`).\n\n**Raises** `SparseError.Error` (`InvalidOption` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-feastinit"
+    },
+    {
+     "kind": "val",
+     "name": "feastStep",
+     "spec": "val feastStep : feast_state -> feast_response -> feast_action",
+     "doc": "`feastStep st resp` advances immutable FEAST state `st` with caller response `resp` (`f12jd`).\n\n**Raises** `SparseError.Error` (`InvalidOption` or `DimensionMismatch`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-feaststep"
+    },
+    {
+     "kind": "datatype",
+     "name": "pep_solver",
+     "spec": "datatype pep_solver =\n    PepShiftInvert of TensorDtype.complex128\n  | PepFeast of {contour : feast_contour, feastOpts : feast_options}",
+     "doc": "Linearization backend for `sparseQep` and `sparsePep`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-pep_solver"
+    },
+    {
+     "kind": "type",
+     "name": "pep_options",
+     "spec": "type pep_options = {\n  k : int,\n  which : which_gen,\n  tol : real,\n  maxIter : int,\n  ncv : int option,\n  solver : pep_solver,\n  seed : Word64.word,\n  limits : SparseLimits.t\n}",
+     "doc": "Configuration options for sparse quadratic and polynomial eigensolvers.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-pep_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPepOptions",
+     "spec": "val defaultPepOptions : pep_options",
+     "doc": "Default sparse QEP/PEP options (`k = 6`, `LM`, `tol = 1e-8`, `maxIter = 500`, `PepShiftInvert (0 + 0i)`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaultpepoptions"
+    },
+    {
+     "kind": "type",
+     "name": "pep_result",
+     "spec": "type pep_result = {\n  values : Tensor.c128,\n  vectors : Tensor.c128,\n  residuals : Tensor.f64,\n  backwardErrors : Tensor.f64,\n  iterations : int,\n  nconv : int,\n  converged : bool\n}",
+     "doc": "Result record returned by `sparseQep` and `sparsePep`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-pep_result"
+    },
+    {
+     "kind": "val",
+     "name": "sparseQep",
+     "spec": "val sparseQep : pep_options -> {m : 'a SparseMat.t, c : 'a SparseMat.t, k : 'a SparseMat.t} -> pep_result",
+     "doc": "`sparseQep opts {m, c, k}` solves sparse quadratic eigenproblem `(lambda^2 M + lambda C + K) x = 0`.\n\nUses companion linearization with `n x n` Schur-complement shift-invert `eigsOp`\nor companion FEAST contour integration.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, `LimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-sparseqep"
+    },
+    {
+     "kind": "val",
+     "name": "sparsePep",
+     "spec": "val sparsePep : pep_options -> 'a SparseMat.t list -> pep_result",
+     "doc": "`sparsePep opts coeffs` solves sparse polynomial eigenproblem `(sum_j lambda^j A_j) x = 0` for `[A_0, ..., A_d]`.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, `LimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-sparsepep"
+    },
+    {
+     "kind": "type",
+     "name": "arnoldi_options",
+     "spec": "type arnoldi_options = {\n  n : int,\n  k : int,\n  which : which_gen,\n  symmetric : bool,\n  generalized : bool,\n  tol : real,\n  maxIter : int,\n  ncv : int option,\n  sigma : TensorDtype.complex128 option,\n  seed : Word64.word,\n  limits : SparseLimits.t\n}",
+     "doc": "Configuration options for pure step-state reverse-communication Arnoldi / Lanczos.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-arnoldi_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultArnoldiOptions",
+     "spec": "val defaultArnoldiOptions : int -> arnoldi_options",
+     "doc": "`defaultArnoldiOptions n` returns default reverse-communication Arnoldi options for dimension `n`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaultarnoldioptions"
+    },
+    {
+     "kind": "type",
+     "name": "arnoldi_state",
+     "spec": "type 'a arnoldi_state",
+     "doc": "Opaque pure immutable reverse-communication Arnoldi / Lanczos state (zero `ref`s).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-arnoldi_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "arnoldi_action",
+     "spec": "datatype 'a arnoldi_action =\n    ArnoldiNeedOp of {\n      state : 'a arnoldi_state,\n      input : 'a Tensor.t\n    }\n  | ArnoldiNeedB of {\n      state : 'a arnoldi_state,\n      input : 'a Tensor.t\n    }\n  | ArnoldiDone of 'a eigs_result",
+     "doc": "Caller action requested by `arnoldiInit` and `arnoldiStep` (maps to NAG `f12ac`/`f12fc` `irevcm`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-arnoldi_action"
+    },
+    {
+     "kind": "datatype",
+     "name": "arnoldi_response",
+     "spec": "datatype 'a arnoldi_response =\n    ArnoldiOpResult of 'a Tensor.t\n  | ArnoldiBResult of 'a Tensor.t",
+     "doc": "Caller response fulfilling `ArnoldiNeedOp` or `ArnoldiNeedB`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-arnoldi_response"
+    },
+    {
+     "kind": "val",
+     "name": "arnoldiInit",
+     "spec": "val arnoldiInit : arnoldi_options -> 'a TensorDtype.dtype -> 'a arnoldi_action",
+     "doc": "`arnoldiInit opts dt` starts a pure immutable reverse-communication Arnoldi/Lanczos driver (`f12ac`/`f12fc`).\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `InvalidOption`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-arnoldiinit"
+    },
+    {
+     "kind": "val",
+     "name": "arnoldiStep",
+     "spec": "val arnoldiStep : 'a arnoldi_state -> 'a arnoldi_response -> 'a arnoldi_action",
+     "doc": "`arnoldiStep st resp` advances immutable Arnoldi state `st` with caller response `resp` (`f12ad`).\n\n**Raises** `SparseError.Error` (`InvalidOption`, `InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-arnoldistep"
     }
    ]
   },
@@ -1476,6 +1679,110 @@
      "spec": "val lsmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
      "doc": "`lsmr opts args` solves damped least-squares minimizing `||A^H r||_2` monotonically.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,\n`NonFiniteInput`, or `UnsupportedOperation`).\n\n",
      "page": "sig/SPARSE_KRYLOV.md#val-lsmr"
+    }
+   ]
+  },
+  "SPARSE_KRYLOV_REV": {
+   "doc": "Pure immutable step-state reverse-communication Krylov linear solvers\nmatching NAG Mark 31.1 Chapter `F11` (`f11bd`/`f11be`/`f11bf`,\n`f11gd`/`f11ge`/`f11gf`, `f11br`/`f11bs`, `f11gr`/`f11gs`).\n\nProvides resumable, mutation-free state machines for `Cg`, `Symmlq`,\n`Minres`, `Rgmres`, `Cgs`, `BiCgStabL`, and `Tfqmr` across `F64`, `F32`,\n`C128`, and `C64` with NAG monitoring and configurable termination norms.\n\n**Equivalents** NAG Mark 31.1 `F11` (`f11bd`, `f11be`, `f11bf`, `f11gd`,\n`f11ge`, `f11gf`); `SparseKrylov`.\n\n",
+   "page": "sig/SPARSE_KRYLOV_REV.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Cg\n  | Symmlq\n  | Minres\n  | Rgmres\n  | Cgs\n  | BiCgStabL\n  | Tfqmr",
+     "doc": "Iterative Krylov algorithm selected for reverse-communication stepping.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "norm_type",
+     "spec": "datatype norm_type =\n    NormL1\n  | NormL2\n  | NormLInf",
+     "doc": "Termination norm selector matching NAG `F11` `inorm` choices.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#type-norm_type"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  rtol : real,\n  atol : real,\n  maxIter : int,\n  restart : int,\n  ell : int,\n  usePrecond : bool,\n  precondSide : SparseKrylov.precond_side,\n  normType : norm_type,\n  anorm : real option,\n  monitor : bool\n}",
+     "doc": "Configuration record controlling reverse-communication Krylov stepping.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type 'a state",
+     "doc": "Opaque immutable reverse-communication solver state with zero hidden mutable globals.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#type-state"
+    },
+    {
+     "kind": "datatype",
+     "name": "action",
+     "spec": "datatype 'a action =\n    NeedMatVec of {\n      state : 'a state,\n      input : 'a Tensor.t\n    }\n  | NeedPrecond of {\n      state : 'a state,\n      input : 'a Tensor.t\n    }\n  | Monitor of {\n      state : 'a state,\n      iteration : int,\n      solution : 'a Tensor.t,\n      residualNorm : real\n    }\n  | Done of 'a SparseKrylov.solve_result",
+     "doc": "Action requested of the caller by `init` and `step` (maps to NAG `irevcm`).\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#type-action"
+    },
+    {
+     "kind": "datatype",
+     "name": "response",
+     "spec": "datatype 'a response =\n    MatVecResult of 'a Tensor.t\n  | PrecondResult of 'a Tensor.t\n  | Continue\n  | StopNow",
+     "doc": "Caller response fulfilling the preceding `'a action`.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#type-response"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : method -> options",
+     "doc": "`defaultOptions m` returns default reverse-communication options for method `m`.\n\nUses `rtol = 1e-8`, `atol = 0.0`, `maxIter = 1000`, `restart = 30`,\n`ell = 2`, `usePrecond = false`, `Left`, `NormL2`, `anorm = NONE`, and\n`monitor = false`.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : options -> {b : 'a Tensor.t, x0 : 'a Tensor.t option} -> 'a action",
+     "doc": "`init opts {b, x0}` validates inputs and returns the first reverse-communication action.\n\nSupports `F64`, `F32`, `C128`, and `C64` 1-D right-hand side vectors `b`\nand optional initial guess `x0`.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : 'a state -> 'a response -> 'a action",
+     "doc": "`step st resp` advances immutable state `st` with caller response `resp` to the next action.\n\n**Raises** `SparseError.Error` (`InvalidOption`, `InvalidDtype`, or `DimensionMismatch`)\nif `resp` does not match the pending action or has incompatible shape or dtype.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "run",
+     "spec": "val run : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a SparseKrylov.solve_result",
+     "doc": "`run opts {a, b, x0, precond}` drives `init` and `step` to completion using `LinearOp.t` operators.\n\nAutomatically enables `usePrecond` when `precond = SOME _`.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-run"
+    },
+    {
+     "kind": "val",
+     "name": "currentIteration",
+     "spec": "val currentIteration : 'a state -> int",
+     "doc": "`currentIteration st` returns the current completed iteration count stored in `st`.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-currentiteration"
+    },
+    {
+     "kind": "val",
+     "name": "currentSolution",
+     "spec": "val currentSolution : 'a state -> 'a Tensor.t",
+     "doc": "`currentSolution st` returns the current approximate solution vector stored in `st`.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-currentsolution"
+    },
+    {
+     "kind": "val",
+     "name": "currentResidualNorm",
+     "spec": "val currentResidualNorm : 'a state -> real",
+     "doc": "`currentResidualNorm st` returns the latest residual norm recorded in `st`.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-currentresidualnorm"
+    },
+    {
+     "kind": "val",
+     "name": "methodOf",
+     "spec": "val methodOf : 'a state -> method",
+     "doc": "`methodOf st` returns the Krylov `method` associated with `st`.\n\n",
+     "page": "sig/SPARSE_KRYLOV_REV.md#val-methodof"
     }
    ]
   },
@@ -2755,7 +3062,7 @@
    ]
   },
   "SPARSE_PRECOND": {
-   "doc": "Sparse matrix preconditioners including Jacobi, Block Jacobi, SOR/SSOR,\nIC(0)/MIC/ICT, ILU(0)/ILU(k)/ILUT/ILUTP, matrix-free Chebyshev polynomials,\nSPAI approximate inverses, and Ruge-Stuben and Smoothed Aggregation AMG.\n\n**Equivalents** SciPy `scipy.sparse.linalg.spilu`, PyAMG\n`ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre `BoomerAMG`,\nTrilinos `Ifpack2` and `MueLu`, PETSc `PC`.\n\n",
+   "doc": "Sparse matrix preconditioners including Jacobi, Block Jacobi, SOR/SSOR,\nIC(0)/MIC/ICT, ILU(0)/ILU(k)/ILUT/ILUTP, matrix-free Chebyshev polynomials,\nSPAI approximate inverses, Ruge-Stuben and Smoothed Aggregation AMG, and\noverlapping Additive / Restricted Additive Schwarz domain decomposition.\n\n**Equivalents** NAG Mark 31.1 `F11` (`f11d*`), SciPy `scipy.sparse.linalg.spilu`,\nPyAMG `ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre\n`BoomerAMG`, Trilinos `Ifpack2` and `MueLu`, PETSc `PC` (`PCASM`, `PCRAS`).\n\n",
    "page": "sig/SPARSE_PRECOND.md",
    "members": [
     {
@@ -2795,9 +3102,37 @@
     },
     {
      "kind": "datatype",
+     "name": "schwarz_variant",
+     "spec": "datatype schwarz_variant =\n    SchwarzAdditive\n  | SchwarzRestricted\n  | SchwarzMultiplicative",
+     "doc": "Subdomain combination scheme for overlapping Schwarz domain decomposition (`f11d*`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-schwarz_variant"
+    },
+    {
+     "kind": "datatype",
+     "name": "schwarz_local_solver",
+     "spec": "datatype schwarz_local_solver =\n    SchwarzLu\n  | SchwarzChol\n  | SchwarzIlu0",
+     "doc": "Local subdomain solver used inside Additive / Restricted / Multiplicative Schwarz.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-schwarz_local_solver"
+    },
+    {
+     "kind": "type",
+     "name": "schwarz_options",
+     "spec": "type schwarz_options = {\n  numSubdomains : int,\n  overlap : int,\n  variant : schwarz_variant,\n  localSolver : schwarz_local_solver,\n  coarseCorrection : bool,\n  limits : SparseLimits.t\n}",
+     "doc": "Configuration parameters governing overlapping Schwarz domain decomposition.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-schwarz_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSchwarzOptions",
+     "spec": "val defaultSchwarzOptions : schwarz_options",
+     "doc": "Default Schwarz configuration (`numSubdomains = 4`, `overlap = 1`, `SchwarzRestricted`, `SchwarzLu`, `coarseCorrection = false`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-defaultschwarzoptions"
+    },
+    {
+     "kind": "datatype",
      "name": "precond_spec",
-     "spec": "datatype precond_spec =\n    PrecondNone\n  | PrecondJacobi\n  | PrecondBlockJacobi of int\n  | PrecondSor of real\n  | PrecondSsor of real\n  | PrecondIc0\n  | PrecondMic of {diagShift : real}\n  | PrecondIct of {dropTol : real, fillFactor : real, diagShift : real}\n  | PrecondIlu0\n  | PrecondIluk of {level : int}\n  | PrecondIlut of {dropTol : real, fillFactor : real}\n  | PrecondIlutp of {dropTol : real, fillFactor : real, pivTol : real}\n  | PrecondChebyshev of {degree : int, eigMin : real option, eigMax : real option}\n  | PrecondSpai of {maxFill : int, eps : real}\n  | PrecondAmg of amg_options",
-     "doc": "Preconditioner specification covering stationary, incomplete, polynomial, SPAI, and AMG methods.\n\n",
+     "spec": "datatype precond_spec =\n    PrecondNone\n  | PrecondJacobi\n  | PrecondBlockJacobi of int\n  | PrecondSor of real\n  | PrecondSsor of real\n  | PrecondIc0\n  | PrecondMic of {diagShift : real}\n  | PrecondIct of {dropTol : real, fillFactor : real, diagShift : real}\n  | PrecondIlu0\n  | PrecondIluk of {level : int}\n  | PrecondIlut of {dropTol : real, fillFactor : real}\n  | PrecondIlutp of {dropTol : real, fillFactor : real, pivTol : real}\n  | PrecondChebyshev of {degree : int, eigMin : real option, eigMax : real option}\n  | PrecondSpai of {maxFill : int, eps : real}\n  | PrecondAmg of amg_options\n  | PrecondSchwarz of schwarz_options",
+     "doc": "Preconditioner specification covering stationary, incomplete, polynomial, SPAI, AMG, and Schwarz methods.\n\n",
      "page": "sig/SPARSE_PRECOND.md#type-precond_spec"
     },
     {
@@ -2806,6 +3141,13 @@
      "spec": "type 'a amg_hierarchy",
      "doc": "Opaque algebraic multigrid hierarchy storing level operators, transfers, smoothers, and coarse solver.\n\n",
      "page": "sig/SPARSE_PRECOND.md#type-amg_hierarchy"
+    },
+    {
+     "kind": "type",
+     "name": "schwarz_precond",
+     "spec": "type 'a schwarz_precond",
+     "doc": "Opaque overlapping Schwarz preconditioner storing subdomains, local solvers, and optional coarse operator.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-schwarz_precond"
     },
     {
      "kind": "val",
@@ -2855,6 +3197,41 @@
      "spec": "val amgSolve : 'a amg_hierarchy * 'a Tensor.t -> 'a Tensor.t",
      "doc": "`amgSolve (h, b)` applies one AMG cycle to right-hand side vector `b` starting from zero initial guess.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
      "page": "sig/SPARSE_PRECOND.md#val-amgsolve"
+    },
+    {
+     "kind": "val",
+     "name": "setupSchwarz",
+     "spec": "val setupSchwarz : schwarz_options -> 'a SparseMat.t -> 'a schwarz_precond",
+     "doc": "`setupSchwarz opts a` builds an overlapping Additive, Restricted, or Multiplicative Schwarz preconditioner for `a`.\n\nPartitions the symmetrized graph via `SparseOrder`, expands algebraic overlap\nlayers, factors subdomain blocks, and optionally builds a Nicolaides coarse solver.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,\n`InvalidOption`, `LimitExceeded`, `FillLimitExceeded`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-setupschwarz"
+    },
+    {
+     "kind": "val",
+     "name": "schwarzSubdomains",
+     "spec": "val schwarzSubdomains : 'a schwarz_precond -> int",
+     "doc": "`schwarzSubdomains sp` returns the number of non-empty subdomains in `sp`.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-schwarzsubdomains"
+    },
+    {
+     "kind": "val",
+     "name": "schwarzSubdomainSizes",
+     "spec": "val schwarzSubdomainSizes : 'a schwarz_precond -> {owned : int, extended : int} list",
+     "doc": "`schwarzSubdomainSizes sp` returns `{owned, extended}` vertex counts for each subdomain in `sp`.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-schwarzsubdomainsizes"
+    },
+    {
+     "kind": "val",
+     "name": "schwarzAsLinearOp",
+     "spec": "val schwarzAsLinearOp : 'a schwarz_precond -> 'a LinearOp.t",
+     "doc": "`schwarzAsLinearOp sp` wraps Schwarz preconditioner `sp` as a `'a LinearOp.t`.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-schwarzaslinearop"
+    },
+    {
+     "kind": "val",
+     "name": "schwarzSolve",
+     "spec": "val schwarzSolve : 'a schwarz_precond * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`schwarzSolve (sp, b)` applies overlapping Schwarz preconditioner `sp` to vector `b`.\n\n**Raises** `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-schwarzsolve"
     },
     {
      "kind": "val",
@@ -3539,6 +3916,7 @@
   "SparseFunc": "SPARSE_FUNC",
   "SparseHb": "SPARSE_HB",
   "SparseKrylov": "SPARSE_KRYLOV",
+  "SparseKrylovRev": "SPARSE_KRYLOV_REV",
   "SparseLdlt": "SPARSE_LDLT",
   "SparseLimits": "SPARSE_LIMITS",
   "SparseLu": "SPARSE_LU",

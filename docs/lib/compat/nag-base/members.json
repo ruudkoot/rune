@@ -1,0 +1,685 @@
+{
+ "signatures": {
+  "NAG_A02": {
+   "doc": "NAG Mark 31.1 Chapter `A02` complex arithmetic compatibility facade.\n\nShallow delegation over `Complex` exposing canonical NAG `A02` short names\nand descriptive long-name aliases.\n\n**Equivalents** NAG Mark 31.1 `A02` (`a02aa`, `a02ab`, `a02ac`), `S01`\n(`s01ba`, `s01ea`).\n\n",
+   "page": "sig/NAG_A02.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "complex",
+     "spec": "type complex = Complex.t",
+     "doc": "Complex number in rectangular Cartesian form (`Complex.t`).\n\n",
+     "page": "sig/NAG_A02.md#type-complex"
+    },
+    {
+     "kind": "val",
+     "name": "a02aa",
+     "spec": "val a02aa : complex -> complex",
+     "doc": "`a02aa z` computes the principal complex square root of `z` with non-negative real part.\n\n**Equivalents** NAG `a02aa` (`nag_complex_sqrt`); `Complex.sqrt`.\n\n",
+     "page": "sig/NAG_A02.md#val-a02aa"
+    },
+    {
+     "kind": "val",
+     "name": "a02ab",
+     "spec": "val a02ab : complex -> real",
+     "doc": "`a02ab z` computes the overflow-safe complex modulus `sqrt(re^2 + im^2)`.\n\n**Equivalents** NAG `a02ab` (`nag_complex_abs`); `Complex.abs`.\n\n",
+     "page": "sig/NAG_A02.md#val-a02ab"
+    },
+    {
+     "kind": "val",
+     "name": "a02ac",
+     "spec": "val a02ac : complex * complex -> complex",
+     "doc": "`a02ac (z, w)` computes the overflow-safe complex quotient `z / w` via scaled Smith division.\n\n**Equivalents** NAG `a02ac` (`nag_complex_divide`); `Complex.divide`.\n\n",
+     "page": "sig/NAG_A02.md#val-a02ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_sqrt",
+     "spec": "val nag_complex_sqrt : complex -> complex",
+     "doc": "`nag_complex_sqrt z` computes the principal complex square root of `z` (`a02aa`).\n\n**Equivalents** NAG `a02aa` (`nag_complex_sqrt`); `Complex.sqrt`.\n\n",
+     "page": "sig/NAG_A02.md#val-nag_complex_sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_abs",
+     "spec": "val nag_complex_abs : complex -> real",
+     "doc": "`nag_complex_abs z` computes the overflow-safe complex modulus of `z` (`a02ab`).\n\n**Equivalents** NAG `a02ab` (`nag_complex_abs`); `Complex.abs`.\n\n",
+     "page": "sig/NAG_A02.md#val-nag_complex_abs"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_divide",
+     "spec": "val nag_complex_divide : complex * complex -> complex",
+     "doc": "`nag_complex_divide (z, w)` computes the overflow-safe complex quotient `z / w` (`a02ac`).\n\n**Equivalents** NAG `a02ac` (`nag_complex_divide`); `Complex.divide`.\n\n",
+     "page": "sig/NAG_A02.md#val-nag_complex_divide"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_expm1",
+     "spec": "val nag_complex_expm1 : complex -> complex",
+     "doc": "`nag_complex_expm1 z` computes `exp(z) - 1` accurately for small `|z|` without cancellation.\n\n**Equivalents** `Complex.expm1`.\n\n",
+     "page": "sig/NAG_A02.md#val-nag_complex_expm1"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_log1p",
+     "spec": "val nag_complex_log1p : complex -> complex",
+     "doc": "`nag_complex_log1p z` computes the principal branch of `ln(1 + z)` accurately for small `|z|`.\n\n**Equivalents** NAG `s01ba` (complex extension); `Complex.log1p`.\n\n",
+     "page": "sig/NAG_A02.md#val-nag_complex_log1p"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_hypot",
+     "spec": "val nag_complex_hypot : complex * complex -> real",
+     "doc": "`nag_complex_hypot (z, w)` computes the overflow-safe Euclidean norm `sqrt(|z|^2 + |w|^2)`.\n\n**Equivalents** `Complex.hypot`.\n\n",
+     "page": "sig/NAG_A02.md#val-nag_complex_hypot"
+    }
+   ]
+  },
+  "NAG_M01": {
+   "doc": "NAG Mark 31.1 Chapter `M01` sorting, ranking, reordering, and searching\ncompatibility facade.\n\nShallow delegation over `Rank`, `VectorSort`, and `BinarySearch` using\n0-based indexing and canonical NAG `M01` short and long names.\n\n**Equivalents** NAG Mark 31.1 `M01` (`m01ca`, `m01cb`, `m01da`, `m01db`,\n`m01dc`, `m01ea`, `m01eb`, `m01nb`, `m01nc`, `m01za`, `m01zb`); R `rank`,\n`order`; SciPy `scipy.stats.rankdata`.\n\n",
+   "page": "sig/NAG_M01.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "sort_order",
+     "spec": "datatype sort_order =\n    Ascending\n  | Descending",
+     "doc": "Sort and rank ordering direction.\n\n",
+     "page": "sig/NAG_M01.md#type-sort_order"
+    },
+    {
+     "kind": "type",
+     "name": "tie_method",
+     "spec": "type tie_method = Rank.tie_method",
+     "doc": "Tie-breaking rule for fractional or competition ranking (`Rank.tie_method`).\n\n",
+     "page": "sig/NAG_M01.md#type-tie_method"
+    },
+    {
+     "kind": "val",
+     "name": "m01ca",
+     "spec": "val m01ca : sort_order -> real vector -> real vector",
+     "doc": "`m01ca ord v` returns a stably sorted copy of finite `real` vector `v` in direction `ord`.\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n**Equivalents** NAG `m01ca` (`nag_real_sort`); `VectorSort.sort`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_sort",
+     "spec": "val nag_real_sort : sort_order -> real vector -> real vector",
+     "doc": "`nag_real_sort ord v` returns a stably sorted copy of finite `real` vector `v` (`m01ca`).\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n**Equivalents** NAG `m01ca` (`nag_real_sort`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_real_sort"
+    },
+    {
+     "kind": "val",
+     "name": "m01cb",
+     "spec": "val m01cb : sort_order -> int vector -> int vector",
+     "doc": "`m01cb ord v` returns a stably sorted copy of `int` vector `v` in direction `ord`.\n\n**Equivalents** NAG `m01cb` (`nag_int_sort`); `VectorSort.sort`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01cb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_sort",
+     "spec": "val nag_int_sort : sort_order -> int vector -> int vector",
+     "doc": "`nag_int_sort ord v` returns a stably sorted copy of `int` vector `v` (`m01cb`).\n\n**Equivalents** NAG `m01cb` (`nag_int_sort`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_int_sort"
+    },
+    {
+     "kind": "val",
+     "name": "m01da",
+     "spec": "val m01da : sort_order -> real vector -> int vector",
+     "doc": "`m01da ord v` returns the 0-based stable sort-order permutation of `real` vector `v` under `ord`.\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n**Equivalents** NAG `m01da` (`nag_real_rank`); `Rank.orderReal`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_rank",
+     "spec": "val nag_real_rank : sort_order -> real vector -> int vector",
+     "doc": "`nag_real_rank ord v` returns the 0-based stable sort-order permutation of `real` vector `v` (`m01da`).\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n**Equivalents** NAG `m01da` (`nag_real_rank`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_real_rank"
+    },
+    {
+     "kind": "val",
+     "name": "m01db",
+     "spec": "val m01db : sort_order -> int vector -> int vector",
+     "doc": "`m01db ord v` returns the 0-based stable sort-order permutation of `int` vector `v` under `ord`.\n\n**Equivalents** NAG `m01db` (`nag_int_rank`); `Rank.orderBy`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_int_rank",
+     "spec": "val nag_int_rank : sort_order -> int vector -> int vector",
+     "doc": "`nag_int_rank ord v` returns the 0-based stable sort-order permutation of `int` vector `v` (`m01db`).\n\n**Equivalents** NAG `m01db` (`nag_int_rank`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_int_rank"
+    },
+    {
+     "kind": "val",
+     "name": "m01dc",
+     "spec": "val m01dc : sort_order -> string vector -> int vector",
+     "doc": "`m01dc ord v` returns the 0-based stable sort-order permutation of `string` vector `v` under `ord`.\n\n**Equivalents** NAG `m01dc` (`nag_string_rank`); `Rank.orderBy`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01dc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_string_rank",
+     "spec": "val nag_string_rank : sort_order -> string vector -> int vector",
+     "doc": "`nag_string_rank ord v` returns the 0-based stable sort-order permutation of `string` vector `v` (`m01dc`).\n\n**Equivalents** NAG `m01dc` (`nag_string_rank`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_string_rank"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_ranks",
+     "spec": "val nag_real_ranks : tie_method -> real vector -> real vector",
+     "doc": "`nag_real_ranks tie v` assigns 1-based `real` ranks to finite elements of `v` under tie policy `tie`.\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n**Equivalents** `Rank.rankReal`; R `rank(ties.method=...)`.\n\n",
+     "page": "sig/NAG_M01.md#val-nag_real_ranks"
+    },
+    {
+     "kind": "val",
+     "name": "nag_rank_by",
+     "spec": "val nag_rank_by : tie_method -> ('a * 'a -> order) -> 'a vector -> real vector",
+     "doc": "`nag_rank_by tie cmp v` assigns 1-based `real` ranks to elements of `v` under comparator `cmp` and tie rule `tie`.\n\n**Equivalents** `Rank.rankBy`; R `rank(ties.method=...)`.\n\n",
+     "page": "sig/NAG_M01.md#val-nag_rank_by"
+    },
+    {
+     "kind": "val",
+     "name": "m01ea",
+     "spec": "val m01ea : int vector * 'a vector -> 'a vector",
+     "doc": "`m01ea (p, v)` reorders vector `v` according to 0-based permutation `p` so `out[i] = v[p[i]]`.\n\n**Raises** `Domain` if `p` is not a valid permutation of length `Vector.length v`.\n\n**Equivalents** NAG `m01ea` (`nag_reorder_vector`); `Rank.applyPerm`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_reorder_vector",
+     "spec": "val nag_reorder_vector : int vector * 'a vector -> 'a vector",
+     "doc": "`nag_reorder_vector (p, v)` reorders vector `v` according to 0-based permutation `p` (`m01ea`).\n\n**Raises** `Domain` if `p` is not a valid permutation of length `Vector.length v`.\n\n**Equivalents** NAG `m01ea` (`nag_reorder_vector`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_reorder_vector"
+    },
+    {
+     "kind": "val",
+     "name": "m01eb",
+     "spec": "val m01eb : int vector * int vector -> int vector",
+     "doc": "`m01eb (p, v)` reorders `int` vector `v` according to 0-based permutation `p`.\n\n**Raises** `Domain` if `p` is not a valid permutation of length `Vector.length v`.\n\n**Equivalents** NAG `m01eb` (`nag_reorder_int_vector`); `Rank.applyPerm`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_reorder_int_vector",
+     "spec": "val nag_reorder_int_vector : int vector * int vector -> int vector",
+     "doc": "`nag_reorder_int_vector (p, v)` reorders `int` vector `v` according to 0-based permutation `p` (`m01eb`).\n\n**Raises** `Domain` if `p` is not a valid permutation of length `Vector.length v`.\n\n**Equivalents** NAG `m01eb` (`nag_reorder_int_vector`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_reorder_int_vector"
+    },
+    {
+     "kind": "val",
+     "name": "m01nb",
+     "spec": "val m01nb : real vector * real -> int option",
+     "doc": "`m01nb (v, key)` binary-searches ascending finite `real` vector `v` for exact match `key`.\n\n**Raises** `Domain` if `key` or any compared element is `NaN`.\n\n**Equivalents** NAG `m01nb` (`nag_real_bsearch`); `BinarySearch.find`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01nb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_bsearch",
+     "spec": "val nag_real_bsearch : real vector * real -> int option",
+     "doc": "`nag_real_bsearch (v, key)` binary-searches ascending `real` vector `v` for exact match `key` (`m01nb`).\n\n**Raises** `Domain` if `key` or any compared element is `NaN`.\n\n**Equivalents** NAG `m01nb` (`nag_real_bsearch`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_real_bsearch"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_lower_bound",
+     "spec": "val nag_real_lower_bound : real vector * real -> int",
+     "doc": "`nag_real_lower_bound (v, key)` returns the least index `i` in ascending `v` with `v[i] >= key`.\n\n**Raises** `Domain` if `key` or any compared element is `NaN`.\n\n**Equivalents** `BinarySearch.lowerBound`.\n\n",
+     "page": "sig/NAG_M01.md#val-nag_real_lower_bound"
+    },
+    {
+     "kind": "val",
+     "name": "m01nc",
+     "spec": "val m01nc : string vector * string -> int option",
+     "doc": "`m01nc (v, key)` binary-searches ascending `string` vector `v` for exact match `key`.\n\n**Equivalents** NAG `m01nc` (`nag_string_bsearch`); `BinarySearch.find`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01nc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_string_bsearch",
+     "spec": "val nag_string_bsearch : string vector * string -> int option",
+     "doc": "`nag_string_bsearch (v, key)` binary-searches ascending `string` vector `v` for exact match `key` (`m01nc`).\n\n**Equivalents** NAG `m01nc` (`nag_string_bsearch`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_string_bsearch"
+    },
+    {
+     "kind": "val",
+     "name": "m01za",
+     "spec": "val m01za : int vector -> int vector",
+     "doc": "`m01za p` returns the inverse 0-based permutation `q` satisfying `q[p[i]] = i`.\n\n**Raises** `Domain` if `p` is not a valid 0-based permutation.\n\n**Equivalents** NAG `m01za` (`nag_invert_perm`); `Rank.invertPerm`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01za"
+    },
+    {
+     "kind": "val",
+     "name": "nag_invert_perm",
+     "spec": "val nag_invert_perm : int vector -> int vector",
+     "doc": "`nag_invert_perm p` returns the inverse of 0-based permutation `p` (`m01za`).\n\n**Raises** `Domain` if `p` is not a valid 0-based permutation.\n\n**Equivalents** NAG `m01za` (`nag_invert_perm`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_invert_perm"
+    },
+    {
+     "kind": "val",
+     "name": "m01zb",
+     "spec": "val m01zb : int vector -> bool",
+     "doc": "`m01zb p` returns `true` when `p` is a valid 0-based permutation of `{0, ..., length p - 1}`.\n\n**Equivalents** NAG `m01zb` (`nag_check_perm`); `Rank.isValidPerm`.\n\n",
+     "page": "sig/NAG_M01.md#val-m01zb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_check_perm",
+     "spec": "val nag_check_perm : int vector -> bool",
+     "doc": "`nag_check_perm p` returns `true` when `p` is a valid 0-based permutation (`m01zb`).\n\n**Equivalents** NAG `m01zb` (`nag_check_perm`).\n\n",
+     "page": "sig/NAG_M01.md#val-nag_check_perm"
+    }
+   ]
+  },
+  "NAG_X01": {
+   "doc": "NAG Mark 31.1 Chapter `X01` mathematical constants compatibility facade.\n\nShallow delegation over `FloatConst` exposing canonical NAG `X01` short\nnames and descriptive long-name aliases.\n\n**Equivalents** NAG Mark 31.1 `X01` (`x01aa`, `x01ab`); `FloatConst`.\n\n",
+   "page": "sig/NAG_X01.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "x01aa",
+     "spec": "val x01aa : real",
+     "doc": "Ratio of a circle's circumference to its diameter (`FloatConst.pi`).\n\n**Equivalents** NAG `x01aa` (`nag_pi`); `FloatConst.pi`.\n\n",
+     "page": "sig/NAG_X01.md#val-x01aa"
+    },
+    {
+     "kind": "val",
+     "name": "x01ab",
+     "spec": "val x01ab : real",
+     "doc": "Euler-Mascheroni constant `gamma` (`FloatConst.eulerGamma`).\n\n**Equivalents** NAG `x01ab` (`nag_euler`); `FloatConst.eulerGamma`.\n\n",
+     "page": "sig/NAG_X01.md#val-x01ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pi",
+     "spec": "val nag_pi : real",
+     "doc": "Ratio of a circle's circumference to its diameter (`x01aa`).\n\n**Equivalents** NAG `x01aa` (`nag_pi`); `FloatConst.pi`.\n\n",
+     "page": "sig/NAG_X01.md#val-nag_pi"
+    },
+    {
+     "kind": "val",
+     "name": "nag_euler",
+     "spec": "val nag_euler : real",
+     "doc": "Euler-Mascheroni constant `gamma` (`x01ab`).\n\n**Equivalents** NAG `x01ab` (`nag_euler`); `FloatConst.eulerGamma`.\n\n",
+     "page": "sig/NAG_X01.md#val-nag_euler"
+    }
+   ]
+  },
+  "NAG_X02": {
+   "doc": "NAG Mark 31.1 Chapter `X02` IEEE-754 machine constants compatibility facade.\n\nShallow delegation over `FloatConst` exposing canonical NAG `X02` short\nnames and descriptive long-name aliases.\n\n**Equivalents** NAG Mark 31.1 `X02` (`x02aj`, `x02ak`, `x02al`, `x02am`,\n`x02be`, `x02bh`, `x02bj`, `x02bk`, `x02bl`, `x02da`, `x02dj`);\n`FloatConst`; NumPy `np.finfo(np.float64)`.\n\n",
+   "page": "sig/NAG_X02.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "x02aj",
+     "spec": "val x02aj : real",
+     "doc": "Machine precision unit roundoff `2^~53` (`FloatConst.unitRoundoff`).\n\n**Equivalents** NAG `x02aj` (`nag_machine_precision`); `FloatConst.unitRoundoff`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02aj"
+    },
+    {
+     "kind": "val",
+     "name": "x02ak",
+     "spec": "val x02ak : real",
+     "doc": "Smallest positive normal IEEE-754 binary64 number (`FloatConst.minNormalPos`).\n\n**Equivalents** NAG `x02ak` (`nag_real_smallest_positive`); `FloatConst.minNormalPos`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02ak"
+    },
+    {
+     "kind": "val",
+     "name": "x02al",
+     "spec": "val x02al : real",
+     "doc": "Largest finite IEEE-754 binary64 number (`FloatConst.maxFinite`).\n\n**Equivalents** NAG `x02al` (`nag_real_largest_number`); `FloatConst.maxFinite`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02al"
+    },
+    {
+     "kind": "val",
+     "name": "x02am",
+     "spec": "val x02am : real",
+     "doc": "Safe positive small threshold whose reciprocal does not overflow (`FloatConst.safeMin`).\n\n**Equivalents** NAG `x02am` (`nag_real_safe_small_number`); `FloatConst.safeMin`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02am"
+    },
+    {
+     "kind": "val",
+     "name": "x02be",
+     "spec": "val x02be : int",
+     "doc": "Maximum number of significant decimal digits (`FloatConst.decimalDigits`).\n\n**Equivalents** NAG `x02be` (`nag_machine_decimal_digits`); `FloatConst.decimalDigits`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02be"
+    },
+    {
+     "kind": "val",
+     "name": "x02bh",
+     "spec": "val x02bh : int",
+     "doc": "Floating-point radix base `2` (`FloatConst.radix`).\n\n**Equivalents** NAG `x02bh` (`nag_machine_radix`); `FloatConst.radix`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02bh"
+    },
+    {
+     "kind": "val",
+     "name": "x02bj",
+     "spec": "val x02bj : int",
+     "doc": "Number of binary significand precision bits `53` (`FloatConst.digits`).\n\n**Equivalents** NAG `x02bj` (`nag_machine_digits`); `FloatConst.digits`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02bj"
+    },
+    {
+     "kind": "val",
+     "name": "x02bk",
+     "spec": "val x02bk : int",
+     "doc": "Minimum unbiased normal exponent `~1021` (`FloatConst.minExp`).\n\n**Equivalents** NAG `x02bk` (`nag_real_min_exp`); `FloatConst.minExp`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02bk"
+    },
+    {
+     "kind": "val",
+     "name": "x02bl",
+     "spec": "val x02bl : int",
+     "doc": "Maximum unbiased normal exponent `1024` (`FloatConst.maxExp`).\n\n**Equivalents** NAG `x02bl` (`nag_real_max_exp`); `FloatConst.maxExp`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02bl"
+    },
+    {
+     "kind": "val",
+     "name": "x02da",
+     "spec": "val x02da : bool",
+     "doc": "`true` when IEEE-754 gradual underflow (subnormals) is supported (`FloatConst.hasSubnormals`).\n\n**Equivalents** NAG `x02da` (`nag_underflow_gradual`); `FloatConst.hasSubnormals`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02da"
+    },
+    {
+     "kind": "val",
+     "name": "x02dj",
+     "spec": "val x02dj : bool",
+     "doc": "`true` when arithmetic rounds to nearest even (`FloatConst.roundsToNearest`).\n\n**Equivalents** NAG `x02dj` (`nag_machine_rounds`); `FloatConst.roundsToNearest`.\n\n",
+     "page": "sig/NAG_X02.md#val-x02dj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_precision",
+     "spec": "val nag_machine_precision : real",
+     "doc": "Machine precision unit roundoff `2^~53` (`x02aj`).\n\n**Equivalents** NAG `x02aj` (`nag_machine_precision`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_machine_precision"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_smallest_positive",
+     "spec": "val nag_real_smallest_positive : real",
+     "doc": "Smallest positive normal number (`x02ak`).\n\n**Equivalents** NAG `x02ak` (`nag_real_smallest_positive`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_smallest_positive"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_largest_number",
+     "spec": "val nag_real_largest_number : real",
+     "doc": "Largest finite representable number (`x02al`).\n\n**Equivalents** NAG `x02al` (`nag_real_largest_number`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_largest_number"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_safe_small_number",
+     "spec": "val nag_real_safe_small_number : real",
+     "doc": "Safe positive small number whose reciprocal does not overflow (`x02am`).\n\n**Equivalents** NAG `x02am` (`nag_real_safe_small_number`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_safe_small_number"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_decimal_digits",
+     "spec": "val nag_machine_decimal_digits : int",
+     "doc": "Number of base-10 precision digits (`x02be`).\n\n**Equivalents** NAG `x02be` (`nag_machine_decimal_digits`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_machine_decimal_digits"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_radix",
+     "spec": "val nag_machine_radix : int",
+     "doc": "Floating-point radix (`x02bh`).\n\n**Equivalents** NAG `x02bh` (`nag_machine_radix`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_machine_radix"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_digits",
+     "spec": "val nag_machine_digits : int",
+     "doc": "Number of binary significand bits (`x02bj`).\n\n**Equivalents** NAG `x02bj` (`nag_machine_digits`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_machine_digits"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_min_exp",
+     "spec": "val nag_real_min_exp : int",
+     "doc": "Minimum unbiased normal exponent (`x02bk`).\n\n**Equivalents** NAG `x02bk` (`nag_real_min_exp`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_min_exp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_max_exp",
+     "spec": "val nag_real_max_exp : int",
+     "doc": "Maximum unbiased normal exponent (`x02bl`).\n\n**Equivalents** NAG `x02bl` (`nag_real_max_exp`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_max_exp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_underflow_gradual",
+     "spec": "val nag_underflow_gradual : bool",
+     "doc": "`true` when gradual underflow is supported (`x02da`).\n\n**Equivalents** NAG `x02da` (`nag_underflow_gradual`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_underflow_gradual"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_rounds",
+     "spec": "val nag_machine_rounds : bool",
+     "doc": "`true` when arithmetic rounds to nearest (`x02dj`).\n\n**Equivalents** NAG `x02dj` (`nag_machine_rounds`).\n\n",
+     "page": "sig/NAG_X02.md#val-nag_machine_rounds"
+    },
+    {
+     "kind": "val",
+     "name": "nag_machine_eps",
+     "spec": "val nag_machine_eps : real",
+     "doc": "Machine epsilon `2^~52` (`FloatConst.machineEps`, twice `x02aj`).\n\n**Equivalents** NumPy `finfo.eps`; `FloatConst.machineEps`.\n\n",
+     "page": "sig/NAG_X02.md#val-nag_machine_eps"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_smallest_subnormal",
+     "spec": "val nag_real_smallest_subnormal : real",
+     "doc": "Smallest positive subnormal number (`FloatConst.minSubnormalPos`).\n\n**Equivalents** `FloatConst.minSubnormalPos`.\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_smallest_subnormal"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_ulp",
+     "spec": "val nag_real_ulp : real -> real",
+     "doc": "`nag_real_ulp x` returns the unit in the last place at finite `x`.\n\n**Raises** `MathError.Error` if `x` is non-finite.\n\n**Equivalents** `FloatConst.ulp`.\n\n",
+     "page": "sig/NAG_X02.md#val-nag_real_ulp"
+    }
+   ]
+  },
+  "NAG_X03": {
+   "doc": "NAG Mark 31.1 Chapter `X03` extended-precision inner products compatibility\nfacade.\n\nShallow delegation over `DotAcc` exposing canonical NAG `X03` short names,\nlong-name aliases, and exact-rounding Shewchuk accumulation modes.\n\n**Equivalents** NAG Mark 31.1 `X03` (`x03aa`, `x03ab`); `DotAcc`; Python\n`math.fsum` / `math.sumprod`.\n\n",
+   "page": "sig/NAG_X03.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "x03aa",
+     "spec": "val x03aa : RealVector.vector * RealVector.vector -> real",
+     "doc": "`x03aa (xs, ys)` computes the double-double compensated real inner product of `xs` and `ys`.\n\n**Raises** `MathError.Error` if `xs` and `ys` have different lengths.\n\n**Equivalents** NAG `x03aa` (`nag_real_inner_prod`); `DotAcc.dot2`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_inner_prod",
+     "spec": "val nag_real_inner_prod : RealVector.vector * RealVector.vector -> real",
+     "doc": "`nag_real_inner_prod (xs, ys)` computes the compensated real inner product of `xs` and `ys` (`x03aa`).\n\n**Raises** `MathError.Error` if `xs` and `ys` have different lengths.\n\n**Equivalents** NAG `x03aa` (`nag_real_inner_prod`).\n\n",
+     "page": "sig/NAG_X03.md#val-nag_real_inner_prod"
+    },
+    {
+     "kind": "val",
+     "name": "x03aaAdd",
+     "spec": "val x03aaAdd : real * RealVector.vector * RealVector.vector -> real",
+     "doc": "`x03aaAdd (init, xs, ys)` computes `init + sum_i xs[i] * ys[i]` with 2-fold compensation.\n\n**Raises** `MathError.Error` if `xs` and `ys` have different lengths.\n\n**Equivalents** NAG `x03aa` with initial accumulator; `DotAcc.dotAdd2`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03aaadd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_inner_prod_add",
+     "spec": "val nag_real_inner_prod_add : real * RealVector.vector * RealVector.vector -> real",
+     "doc": "`nag_real_inner_prod_add (init, xs, ys)` computes `init + sum_i xs[i] * ys[i]` (`x03aaAdd`).\n\n**Raises** `MathError.Error` if `xs` and `ys` have different lengths.\n\n**Equivalents** NAG `x03aa` (`nag_real_inner_prod` with initial accumulator).\n\n",
+     "page": "sig/NAG_X03.md#val-nag_real_inner_prod_add"
+    },
+    {
+     "kind": "val",
+     "name": "x03aaExact",
+     "spec": "val x03aaExact : RealVector.vector * RealVector.vector -> real",
+     "doc": "`x03aaExact (xs, ys)` computes the correctly rounded real inner product via exact expansion arithmetic.\n\n**Raises** `MathError.Error` if `xs` and `ys` have different lengths.\n\n**Equivalents** NAG `x03aa` exact mode; `DotAcc.dotExact`; Python `math.sumprod`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03aaexact"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_inner_prod_exact",
+     "spec": "val nag_real_inner_prod_exact : RealVector.vector * RealVector.vector -> real",
+     "doc": "`nag_real_inner_prod_exact (xs, ys)` computes the correctly rounded real inner product (`x03aaExact`).\n\n**Raises** `MathError.Error` if `xs` and `ys` have different lengths.\n\n**Equivalents** NAG `x03aa` exact mode; `DotAcc.dotExact`.\n\n",
+     "page": "sig/NAG_X03.md#val-nag_real_inner_prod_exact"
+    },
+    {
+     "kind": "val",
+     "name": "x03aaK",
+     "spec": "val x03aaK : int * RealVector.vector * RealVector.vector -> real",
+     "doc": "`x03aaK (k, xs, ys)` computes the `k`\\-fold compensated real inner product (`k >= 1`).\n\n**Raises** `MathError.Error` if `k < 1` or lengths differ.\n\n**Equivalents** `DotAcc.dotK`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03aak"
+    },
+    {
+     "kind": "val",
+     "name": "nag_real_sum_exact",
+     "spec": "val nag_real_sum_exact : RealVector.vector -> real",
+     "doc": "`nag_real_sum_exact xs` computes the correctly rounded sum of finite elements in `xs`.\n\n**Equivalents** `DotAcc.sumExact`; Python `math.fsum`.\n\n",
+     "page": "sig/NAG_X03.md#val-nag_real_sum_exact"
+    },
+    {
+     "kind": "val",
+     "name": "x03ab",
+     "spec": "val x03ab : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`x03ab (zs, ws)` computes the compensated unconjugated complex inner product `sum_i zs[i] * ws[i]`.\n\n**Raises** `MathError.Error` if `zs` and `ws` have different lengths.\n\n**Equivalents** NAG `x03ab` (`nag_complex_inner_prod`); `DotAcc.complexDot2`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_inner_prod",
+     "spec": "val nag_complex_inner_prod : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`nag_complex_inner_prod (zs, ws)` computes the compensated complex inner product (`x03ab`).\n\n**Raises** `MathError.Error` if `zs` and `ws` have different lengths.\n\n**Equivalents** NAG `x03ab` (`nag_complex_inner_prod`).\n\n",
+     "page": "sig/NAG_X03.md#val-nag_complex_inner_prod"
+    },
+    {
+     "kind": "val",
+     "name": "x03abConj",
+     "spec": "val x03abConj : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`x03abConj (zs, ws)` computes the compensated Hermitian inner product `sum_i conj(zs[i]) * ws[i]`.\n\n**Raises** `MathError.Error` if `zs` and `ws` have different lengths.\n\n**Equivalents** `DotAcc.complexDotConj2`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03abconj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_inner_prod_conj",
+     "spec": "val nag_complex_inner_prod_conj : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`nag_complex_inner_prod_conj (zs, ws)` computes the compensated Hermitian inner product (`x03abConj`).\n\n**Raises** `MathError.Error` if `zs` and `ws` have different lengths.\n\n**Equivalents** `DotAcc.complexDotConj2`.\n\n",
+     "page": "sig/NAG_X03.md#val-nag_complex_inner_prod_conj"
+    },
+    {
+     "kind": "val",
+     "name": "x03abExact",
+     "spec": "val x03abExact : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`x03abExact (zs, ws)` computes the correctly rounded unconjugated complex inner product.\n\n**Raises** `MathError.Error` if `zs` and `ws` have different lengths.\n\n**Equivalents** NAG `x03ab` exact mode; `DotAcc.complexDotExact`.\n\n",
+     "page": "sig/NAG_X03.md#val-x03abexact"
+    },
+    {
+     "kind": "val",
+     "name": "nag_complex_inner_prod_exact",
+     "spec": "val nag_complex_inner_prod_exact : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`nag_complex_inner_prod_exact (zs, ws)` computes the correctly rounded complex inner product (`x03abExact`).\n\n**Raises** `MathError.Error` if `zs` and `ws` have different lengths.\n\n**Equivalents** NAG `x03ab` exact mode; `DotAcc.complexDotExact`.\n\n",
+     "page": "sig/NAG_X03.md#val-nag_complex_inner_prod_exact"
+    }
+   ]
+  },
+  "NAG_X05": {
+   "doc": "NAG Mark 31.1 Chapter `X05` date and CPU timing utilities compatibility\nfacade.\n\nShallow delegation over `DateTime`, `CivilDate`, `TimeOfDay`,\n`CalendarFormat`, and Standard Basis `Timer`/`Time`.\n\n**Equivalents** NAG Mark 31.1 `X05` (`x05aa`, `x05ab`, `x05ac`, `x05ba`);\n`DateTime`; `CalendarFormat`; `Timer`.\n\n",
+   "page": "sig/NAG_X05.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "date_time",
+     "spec": "type date_time = {\n  year : int,\n  month : int,\n  day : int,\n  hour : int,\n  minute : int,\n  second : int,\n  millisecond : int\n}",
+     "doc": "Seven-component UTC civil date and wall-clock time matching NAG `X05` `itime` fields.\n\n",
+     "page": "sig/NAG_X05.md#type-date_time"
+    },
+    {
+     "kind": "val",
+     "name": "x05aa",
+     "spec": "val x05aa : unit -> date_time",
+     "doc": "`x05aa ()` returns the current UTC system date and time.\n\n**Equivalents** NAG `x05aa` (`nag_date_time`); `DateTime.now`.\n\n",
+     "page": "sig/NAG_X05.md#val-x05aa"
+    },
+    {
+     "kind": "val",
+     "name": "x05ab",
+     "spec": "val x05ab : date_time -> string",
+     "doc": "`x05ab dt` formats validated `dt` as an ISO-8601 ASCII timestamp string.\n\n**Raises** `CivilDate.CalendarError` if any date or time field of `dt` is invalid.\n\n**Equivalents** NAG `x05ab` (`nag_date_to_string`); `CalendarFormat.toIsoPlain`.\n\n",
+     "page": "sig/NAG_X05.md#val-x05ab"
+    },
+    {
+     "kind": "val",
+     "name": "x05ac",
+     "spec": "val x05ac : date_time * date_time -> order",
+     "doc": "`x05ac (dt1, dt2)` compares two validated date-times chronologically.\n\n**Raises** `CivilDate.CalendarError` if either `dt1` or `dt2` has invalid fields.\n\n**Equivalents** NAG `x05ac` (`nag_compare_date_time`); `DateTime.comparePlain`.\n\n",
+     "page": "sig/NAG_X05.md#val-x05ac"
+    },
+    {
+     "kind": "val",
+     "name": "x05ba",
+     "spec": "val x05ba : unit -> real",
+     "doc": "`x05ba ()` returns elapsed process CPU time (user plus system) in seconds.\n\n**Equivalents** NAG `x05ba` (`nag_cpu_time`); `Timer.totalCPUTimer`.\n\n",
+     "page": "sig/NAG_X05.md#val-x05ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_date_time",
+     "spec": "val nag_date_time : unit -> date_time",
+     "doc": "`nag_date_time ()` returns the current UTC system date and time (`x05aa`).\n\n**Equivalents** NAG `x05aa` (`nag_date_time`).\n\n",
+     "page": "sig/NAG_X05.md#val-nag_date_time"
+    },
+    {
+     "kind": "val",
+     "name": "nag_date_to_string",
+     "spec": "val nag_date_to_string : date_time -> string",
+     "doc": "`nag_date_to_string dt` formats validated `dt` as an ISO-8601 ASCII string (`x05ab`).\n\n**Raises** `CivilDate.CalendarError` if any date or time field of `dt` is invalid.\n\n**Equivalents** NAG `x05ab` (`nag_date_to_string`).\n\n",
+     "page": "sig/NAG_X05.md#val-nag_date_to_string"
+    },
+    {
+     "kind": "val",
+     "name": "nag_compare_date_time",
+     "spec": "val nag_compare_date_time : date_time * date_time -> order",
+     "doc": "`nag_compare_date_time (dt1, dt2)` compares two validated date-times chronologically (`x05ac`).\n\n**Raises** `CivilDate.CalendarError` if either date-time has invalid fields.\n\n**Equivalents** NAG `x05ac` (`nag_compare_date_time`).\n\n",
+     "page": "sig/NAG_X05.md#val-nag_compare_date_time"
+    },
+    {
+     "kind": "val",
+     "name": "nag_cpu_time",
+     "spec": "val nag_cpu_time : unit -> real",
+     "doc": "`nag_cpu_time ()` returns elapsed process CPU time in seconds (`x05ba`).\n\n**Equivalents** NAG `x05ba` (`nag_cpu_time`).\n\n",
+     "page": "sig/NAG_X05.md#val-nag_cpu_time"
+    },
+    {
+     "kind": "val",
+     "name": "fromInstant",
+     "spec": "val fromInstant : DateTime.instant -> date_time",
+     "doc": "`fromInstant inst` converts a UTC `DateTime.instant` to a `date_time` record.\n\n**Equivalents** `DateTime.instantToUtcPlain`.\n\n",
+     "page": "sig/NAG_X05.md#val-frominstant"
+    },
+    {
+     "kind": "val",
+     "name": "toInstant",
+     "spec": "val toInstant : date_time -> DateTime.instant",
+     "doc": "`toInstant dt` converts validated UTC `dt` to a `DateTime.instant`.\n\n**Raises** `CivilDate.CalendarError` if any date or time field of `dt` is invalid.\n\n**Equivalents** `DateTime.instantFromUtcPlain`.\n\n",
+     "page": "sig/NAG_X05.md#val-toinstant"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagA02": "NAG_A02",
+  "NagM01": "NAG_M01",
+  "NagX01": "NAG_X01",
+  "NagX02": "NAG_X02",
+  "NagX03": "NAG_X03",
+  "NagX05": "NAG_X05"
+ }
+}

@@ -707,6 +707,21 @@ struct
   val dmey : bank =
     orthoBank ("dmey", dmeyDecLo)
 
+  (* Machine-precision 18-tap Beylkin (1992) orthonormal scaling filter
+     matching NAG `c09aa` (`beylkin`) with 3 vanishing moments. *)
+  val beylkinDecLo : real vector =
+    Vector.fromList [
+      0.00064048532852347784, ~0.0027360316262689793, 0.001484234782493812,
+      0.010040411844612847, ~0.014365807968857319, ~0.017460408696004223,
+      0.042916387274170104, 0.019679866044353515, ~0.088543630622974392,
+      ~0.017520746266471654, 0.15553873187706033, 0.026900308803615422,
+      ~0.26449723144620302, ~0.11092759834832498, 0.44971825114941572,
+      0.69982521405672771, 0.42421536081291883, 0.09930576537430795
+    ]
+
+  val beylkin : bank =
+    orthoBank ("beylkin", beylkinDecLo)
+
   fun rbio (nr : int, nd : int) : bank option =
     Option.map (fn b => reverseBank ("rbio" ^ Int.toString nr ^ "." ^ Int.toString nd, b)) (bior (nr, nd))
 end

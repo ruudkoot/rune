@@ -21,7 +21,7 @@ struct
   }
 
   type opt_result = {
-    params : real vector,
+    params : RealVector.vector,
     objective : real,
     iterations : int,
     converged : bool
@@ -33,25 +33,17 @@ struct
     if Real.isFinite x then x
     else MathError.raiseError (MathError.Domain, whereName, "non-finite value")
 
-  fun checkFiniteVec (whereName : string, v : real vector) : unit =
-    let
-      val n = Vector.length v
-      fun loop i =
-        if i >= n then ()
-        else if not (Real.isFinite (Vector.sub (v, i))) then
-          MathError.raiseError (MathError.Domain, whereName, "non-finite vector entry")
-        else loop (i + 1)
-    in
-      loop 0
-    end
+  fun checkFiniteVec (whereName : string, v : RealVector.vector) : unit =
+    if RealVector.all Real.isFinite v then ()
+    else MathError.raiseError (MathError.Domain, whereName, "non-finite vector entry")
 
-  fun vecSumSq (v : real vector) : real =
-    Vector.foldl (fn (x : real, acc : real) => acc + x * x) 0.0 v
+  fun vecSumSq (v : RealVector.vector) : real =
+    RealVector.foldl (fn (x : real, acc : real) => acc + x * x) 0.0 v
 
-  fun vecNormInf (v : real vector) : real =
-    Vector.foldl (fn (x : real, acc : real) => Real.max (acc, Real.abs x)) 0.0 v
+  fun vecNormInf (v : RealVector.vector) : real =
+    RealVector.foldl (fn (x : real, acc : real) => Real.max (acc, Real.abs x)) 0.0 v
 
-  fun vecNorm2 (v : real vector) : real =
+  fun vecNorm2 (v : RealVector.vector) : real =
     let
       val scale = vecNormInf v
     in
@@ -59,41 +51,22 @@ struct
       else
         let
           val inv = 1.0 / scale
-          val s = Vector.foldl (fn (x : real, acc : real) =>
+          val s = RealVector.foldl (fn (x : real, acc : real) =>
             let val u = x * inv in acc + u * u end) 0.0 v
         in
           scale * Math.sqrt s
         end
     end
 
-  fun vecDot (a : real vector, b : real vector) : real =
-    let
-      val n = Vector.length a
-      fun loop (i, acc) =
-        if i >= n then acc
-        else loop (i + 1, acc + Vector.sub (a, i) * Vector.sub (b, i))
-    in
-      loop (0, 0.0)
-    end
+  fun vecAdd (a : RealVector.vector, b : RealVector.vector) : RealVector.vector =
+    RealVector.tabulate (RealVector.length a, fn i => RealVector.sub (a, i) + RealVector.sub (b, i))
 
-  fun vecAdd (a : real vector, b : real vector) : real vector =
-    Vector.tabulate (Vector.length a, fn i => Vector.sub (a, i) + Vector.sub (b, i))
+  fun isAllFiniteVec (v : RealVector.vector) : bool =
+    RealVector.all Real.isFinite v
 
-  fun vecSub (a : real vector, b : real vector) : real vector =
-    Vector.tabulate (Vector.length a, fn i => Vector.sub (a, i) - Vector.sub (b, i))
-
-  fun vecScale (s : real, v : real vector) : real vector =
-    Vector.map (fn x => s * x) v
-
-  fun vecAddScaled (a : real vector, s : real, b : real vector) : real vector =
-    Vector.tabulate (Vector.length a, fn i => Vector.sub (a, i) + s * Vector.sub (b, i))
-
-  fun isAllFiniteVec (v : real vector) : bool =
-    Vector.all Real.isFinite v
-
-  fun perturbVec (u : real vector, j : int, delta : real) : real vector =
-    Vector.tabulate (Vector.length u, fn i =>
-      if i = j then Vector.sub (u, i) + delta else Vector.sub (u, i))
+  fun perturbVec (u : RealVector.vector, j : int, delta : real) : RealVector.vector =
+    RealVector.tabulate (RealVector.length u, fn i =>
+      if i = j then RealVector.sub (u, i) + delta else RealVector.sub (u, i))
 
   (* ---- Safeguarded Brent-Dekker 1D root finder ---- *)
 
@@ -383,13 +356,13 @@ struct
   (* ---- Levenberg-Marquardt nonlinear least squares ---- *)
 
   fun levenbergMarquardt {
-      residuals : real vector -> real vector,
-      initial : real vector,
+      residuals : RealVector.vector -> RealVector.vector,
+      initial : RealVector.vector,
       tol : real,
       maxIter : int
     } : opt_result =
     let
-      val dim = Vector.length initial
+      val dim = RealVector.length initial
       val () =
         if dim = 0 then
           MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "empty initial vector")
@@ -399,7 +372,7 @@ struct
           MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "negative maxIter")
         else checkFiniteVec ("Optimize.levenbergMarquardt", initial)
       val r0 = residuals initial
-      val nRes = Vector.length r0
+      val nRes = RealVector.length r0
       val () =
         if nRes = 0 then
           MathError.raiseError (MathError.Domain, "Optimize.levenbergMarquardt", "empty residual vector")
@@ -407,11 +380,11 @@ struct
       val sse0 = checkFinite ("Optimize.levenbergMarquardt", vecSumSq r0)
       val invN = 1.0 / Real.fromInt nRes
 
-      fun evalResidualsStrict (u : real vector) : real vector =
+      fun evalResidualsStrict (u : RealVector.vector) : RealVector.vector =
         let
           val rv = residuals u
           val () =
-            if Vector.length rv <> nRes then
+            if RealVector.length rv <> nRes then
               MathError.raiseError (MathError.DimensionMismatch, "Optimize.levenbergMarquardt",
                 "inconsistent residual vector length")
             else checkFiniteVec ("Optimize.levenbergMarquardt", rv)
@@ -419,7 +392,7 @@ struct
           rv
         end
 
-      fun loop (iter : int, u : real vector, r : real vector, sse : real, lambda : real) : opt_result =
+      fun loop (iter : int, u : RealVector.vector, r : RealVector.vector, sse : real, lambda : real) : opt_result =
         if Math.sqrt (sse * invN) <= tol then
           {params = u, objective = 0.5 * sse, iterations = iter, converged = true}
         else if iter >= maxIter then
@@ -428,35 +401,35 @@ struct
           let
             val jacCols = Vector.tabulate (dim, fn j =>
               let
-                val uj = Vector.sub (u, j)
+                val uj = RealVector.sub (u, j)
                 val h = 1.0e~6 * Real.max (1.0, Real.abs uj)
                 val rP = evalResidualsStrict (perturbVec (u, j, h))
                 val rM = evalResidualsStrict (perturbVec (u, j, ~h))
                 val inv2h = 0.5 / h
               in
-                Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
+                RealVector.tabulate (nRes, fn i => (RealVector.sub (rP, i) - RealVector.sub (rM, i)) * inv2h)
               end)
-            val aData = Array.array (dim * dim, 0.0)
-            val negGrad = Array.array (dim, 0.0)
+            val aData = RealArray.array (dim * dim, 0.0)
+            val negGrad = RealArray.array (dim, 0.0)
             fun fillNormal j =
               if j >= dim then ()
               else
                 let
                   val colJ = Vector.sub (jacCols, j)
-                  fun dotWith (other : real vector) =
+                  fun dotWith (other : RealVector.vector) =
                     let
                       fun go (i, acc) =
                         if i >= nRes then acc
-                        else go (i + 1, acc + Vector.sub (colJ, i) * Vector.sub (other, i))
+                        else go (i + 1, acc + RealVector.sub (colJ, i) * RealVector.sub (other, i))
                     in go (0, 0.0) end
-                  val () = Array.update (negGrad, j, ~(dotWith r))
+                  val () = RealArray.update (negGrad, j, ~(dotWith r))
                   fun fillRow k =
                     if k >= dim then ()
                     else
                       let val v = dotWith (Vector.sub (jacCols, k))
                       in
-                        Array.update (aData, j * dim + k, v);
-                        Array.update (aData, k * dim + j, v);
+                        RealArray.update (aData, j * dim + k, v);
+                        RealArray.update (aData, k * dim + j, v);
                         fillRow (k + 1)
                       end
                 in
@@ -464,14 +437,14 @@ struct
                   fillNormal (j + 1)
                 end
             val () = fillNormal 0
-            val rhs = Vector.tabulate (dim, fn j => Array.sub (negGrad, j))
+            val rhs = RealArray.vector negGrad
             val gradInf = vecNormInf rhs
             val (maxDiag, traceA) =
               let
                 fun lp (j, md, tr) =
                   if j >= dim then (md, tr)
                   else
-                    let val dj = Array.sub (aData, j * dim + j)
+                    let val dj = RealArray.sub (aData, j * dim + j)
                     in lp (j + 1, Real.max (md, dj), tr + dj) end
               in lp (0, 0.0, 0.0) end
             val jacFrob = Math.sqrt (Real.max (0.0, traceA))
@@ -483,7 +456,7 @@ struct
               {params = u, objective = 0.5 * sse, iterations = iter, converged = true}
             else
               let
-                fun tryStep (tries : int, lam : real) : (real vector * real vector * real * real) option =
+                fun tryStep (tries : int, lam : real) : (RealVector.vector * RealVector.vector * real * real) option =
                   if tries >= 20 orelse lam > 1.0e16 then NONE
                   else
                     let
@@ -491,16 +464,16 @@ struct
                         let
                           val row = k div dim
                           val col = k mod dim
-                          val base = Array.sub (aData, k)
+                          val base = RealArray.sub (aData, k)
                         in
                           if row = col then base + lam * (if base > diagFloor then base else diagFloor)
                           else base
                         end)
-                      val rhsArr = RealArray.tabulate (dim, fn i => Vector.sub (rhs, i))
-                      val stepOpt : real vector option =
+                      val rhsArr = RealArray.tabulate (dim, fn i => RealVector.sub (rhs, i))
+                      val stepOpt : RealVector.vector option =
                         case solveSmallLu (mat, rhsArr, dim) of
                           NONE => NONE
-                        | SOME sol => SOME (Vector.tabulate (dim, fn i => RealArray.sub (sol, i)))
+                        | SOME sol => SOME (RealArray.vector sol)
                     in
                       case stepOpt of
                         NONE => tryStep (tries + 1, lam * 10.0)
@@ -509,7 +482,7 @@ struct
                             val uCand = vecAdd (u, delta)
                             val rCand = residuals uCand
                             val () =
-                              if Vector.length rCand <> nRes then
+                              if RealVector.length rCand <> nRes then
                                 MathError.raiseError (MathError.DimensionMismatch,
                                   "Optimize.levenbergMarquardt",
                                   "inconsistent residual vector length")
@@ -531,8 +504,8 @@ struct
                      converged = gradInf <= tol * gradScale orelse Math.sqrt (sse * invN) <= tol}
                 | SOME (uNew, rNew, sseNew, lamUsed) =>
                     let
-                      val stepMag = vecNormInf (Vector.tabulate (dim, fn j =>
-                        Vector.sub (uNew, j) - Vector.sub (u, j)))
+                      val stepMag = vecNormInf (RealVector.tabulate (dim, fn j =>
+                        RealVector.sub (uNew, j) - RealVector.sub (u, j)))
                       val relImp = if sse <= 0.0 then 0.0 else (sse - sseNew) / sse
                     in
                       if stepMag < tol * (1.0 + vecNormInf u) andalso relImp < tol then
@@ -549,18 +522,18 @@ struct
   (* ---- Nelder-Mead derivative-free simplex search ---- *)
 
   fun nelderMead {
-      objective : real vector -> real,
-      initial : real vector,
-      step : real vector,
+      objective : RealVector.vector -> real,
+      initial : RealVector.vector,
+      step : RealVector.vector,
       tol : real,
       maxIter : int
     } : opt_result =
     let
-      val dim = Vector.length initial
+      val dim = RealVector.length initial
       val () =
         if dim = 0 then
           MathError.raiseError (MathError.Domain, "Optimize.nelderMead", "empty initial vector")
-        else if Vector.length step <> dim then
+        else if RealVector.length step <> dim then
           MathError.raiseError (MathError.DimensionMismatch, "Optimize.nelderMead",
             "step length does not match initial vector")
         else if not (Real.isFinite tol) orelse tol < 0.0 then
@@ -571,20 +544,20 @@ struct
           (checkFiniteVec ("Optimize.nelderMead", initial);
            checkFiniteVec ("Optimize.nelderMead", step))
 
-      fun evalObj (u : real vector) : real =
+      fun evalObj (u : RealVector.vector) : real =
         checkFinite ("Optimize.nelderMead", objective u)
 
       val nVerts = dim + 1
       val f0 = evalObj initial
-      val verts : (real vector * real) array = Array.array (nVerts, (initial, f0))
+      val verts : (RealVector.vector * real) array = Array.array (nVerts, (initial, f0))
       fun initV i =
         if i >= dim then ()
         else
           let
-            val si = Vector.sub (step, i)
+            val si = RealVector.sub (step, i)
             val h =
               if Real.== (si, 0.0) then
-                0.05 * Real.max (1.0, Real.abs (Vector.sub (initial, i)))
+                0.05 * Real.max (1.0, Real.abs (RealVector.sub (initial, i)))
               else si
             val v = perturbVec (initial, i, h)
           in
@@ -595,21 +568,21 @@ struct
 
       fun cmpVert ((_, a : real), (_, b : real)) = Real.compare (a, b)
 
-      fun centroid () : real vector =
+      fun centroid () : RealVector.vector =
         let val invDim = 1.0 / Real.fromInt dim
         in
-          Vector.tabulate (dim, fn j =>
+          RealVector.tabulate (dim, fn j =>
             let
               fun sum (i, acc) =
                 if i >= dim then acc * invDim
-                else sum (i + 1, acc + Vector.sub (#1 (Array.sub (verts, i)), j))
+                else sum (i + 1, acc + RealVector.sub (#1 (Array.sub (verts, i)), j))
             in sum (0, 0.0) end)
         end
 
-      fun linComb (a : real, va : real vector, b : real, vb : real vector) : real vector =
-        Vector.tabulate (dim, fn j => a * Vector.sub (va, j) + b * Vector.sub (vb, j))
+      fun linComb (a : real, va : RealVector.vector, b : real, vb : RealVector.vector) : RealVector.vector =
+        RealVector.tabulate (dim, fn j => a * RealVector.sub (va, j) + b * RealVector.sub (vb, j))
 
-      fun simplexDiam (bestU : real vector) : real =
+      fun simplexDiam (bestU : RealVector.vector) : real =
         let
           fun go (i, mx) =
             if i >= nVerts then mx
@@ -618,7 +591,7 @@ struct
                 val ui = #1 (Array.sub (verts, i))
                 fun diffInf (j, d) =
                   if j >= dim then d
-                  else diffInf (j + 1, Real.max (d, Real.abs (Vector.sub (ui, j) - Vector.sub (bestU, j))))
+                  else diffInf (j + 1, Real.max (d, Real.abs (RealVector.sub (ui, j) - RealVector.sub (bestU, j))))
               in
                 go (i + 1, Real.max (mx, diffInf (0, 0.0)))
               end
@@ -689,12 +662,6 @@ struct
     end
 
   (* ---- Unboxed RealVector / RealArray helpers ---- *)
-
-  fun rvToBoxed (v : RealVector.vector) : real vector =
-    Vector.tabulate (RealVector.length v, fn i => RealVector.sub (v, i))
-
-  fun boxedToRv (v : real vector) : RealVector.vector =
-    RealVector.tabulate (Vector.length v, fn i => Vector.sub (v, i))
 
   fun checkFiniteRv (whereName : string, v : RealVector.vector) : unit =
     if RealVector.all Real.isFinite v then ()
@@ -1069,32 +1036,24 @@ struct
     end
 
   fun lbfgs {
-      objective : real vector -> real,
-      grad : real vector -> real vector,
-      initial : real vector,
+      objective : RealVector.vector -> real,
+      grad : RealVector.vector -> RealVector.vector,
+      initial : RealVector.vector,
       historySize : int,
       gradTol : real,
       stepTol : real,
       maxIter : int
     } : opt_result =
-    let
-      val res =
-        lbfgsCore {
-          whereName = "lbfgs",
-          objective = fn rv => objective (rvToBoxed rv),
-          grad = fn rv => boxedToRv (grad (rvToBoxed rv)),
-          initial = boxedToRv initial,
-          historySize = historySize,
-          gradTol = gradTol,
-          stepTol = stepTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToBoxed (#params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
+    lbfgsCore {
+      whereName = "Optimize.lbfgs",
+      objective = objective,
+      grad = grad,
+      initial = initial,
+      historySize = historySize,
+      gradTol = gradTol,
+      stepTol = stepTol,
+      maxIter = maxIter
+    }
 
   (* ---- Small dense linear helpers for L-BFGS-B compact matrix ---- *)
 
@@ -2012,9 +1971,9 @@ struct
     end
 
   fun lbfgsB {
-      objective : real vector -> real,
-      grad : real vector -> real vector,
-      initial : real vector,
+      objective : RealVector.vector -> real,
+      grad : RealVector.vector -> RealVector.vector,
+      initial : RealVector.vector,
       lower : real option vector,
       upper : real option vector,
       historySize : int,
@@ -2023,7 +1982,7 @@ struct
       maxIter : int
     } : opt_result =
     let
-      val dim = Vector.length initial
+      val dim = RealVector.length initial
       val () =
         if dim = 0 then
           MathError.raiseError (MathError.Domain, "Optimize.lbfgsB", "empty initial vector")
@@ -2057,24 +2016,19 @@ struct
                 "lower bound exceeds upper bound")
             else chk (i + 1)
         in chk 0 end
-      val res =
-        lbfgsBCore {
-          whereName = "lbfgsB",
-          objective = fn rv => objective (rvToBoxed rv),
-          grad = fn rv => boxedToRv (grad (rvToBoxed rv)),
-          initial = boxedToRv initial,
-          lo = loRv,
-          hi = hiRv,
-          historySize = historySize,
-          gradTol = gradTol,
-          stepTol = stepTol,
-          maxIter = maxIter
-        }
     in
-      {params = rvToBoxed (#params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
+      lbfgsBCore {
+        whereName = "Optimize.lbfgsB",
+        objective = objective,
+        grad = grad,
+        initial = initial,
+        lo = loRv,
+        hi = hiRv,
+        historySize = historySize,
+        gradTol = gradTol,
+        stepTol = stepTol,
+        maxIter = maxIter
+      }
     end
 
   (* ---- Andrew-Gao (2007) Orthant-Wise L-BFGS (OWL-QN, unboxed core) ---- *)
@@ -2324,34 +2278,26 @@ struct
     end
 
   fun owlqn {
-      objective : real vector -> real,
-      grad : real vector -> real vector,
-      initial : real vector,
-      l1Weights : real vector,
+      objective : RealVector.vector -> real,
+      grad : RealVector.vector -> RealVector.vector,
+      initial : RealVector.vector,
+      l1Weights : RealVector.vector,
       historySize : int,
       gradTol : real,
       stepTol : real,
       maxIter : int
     } : opt_result =
-    let
-      val res =
-        owlqnCore {
-          whereName = "owlqn",
-          objective = fn rv => objective (rvToBoxed rv),
-          grad = fn rv => boxedToRv (grad (rvToBoxed rv)),
-          initial = boxedToRv initial,
-          l1Weights = boxedToRv l1Weights,
-          historySize = historySize,
-          gradTol = gradTol,
-          stepTol = stepTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToBoxed (#params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
+    owlqnCore {
+      whereName = "Optimize.owlqn",
+      objective = objective,
+      grad = grad,
+      initial = initial,
+      l1Weights = l1Weights,
+      historySize = historySize,
+      gradTol = gradTol,
+      stepTol = stepTol,
+      maxIter = maxIter
+    }
 
   (* ---- Polak-Ribiere+ nonlinear conjugate gradient with Powell restart ---- *)
 
@@ -2489,26 +2435,18 @@ struct
     end
 
   fun conjugateGradient {
-      objective : real vector -> real,
-      grad : real vector -> real vector,
-      initial : real vector,
+      objective : RealVector.vector -> real,
+      grad : RealVector.vector -> RealVector.vector,
+      initial : RealVector.vector,
       gradTol : real,
       maxIter : int
     } : opt_result =
-    let
-      val res =
-        conjugateGradientCore {
-          whereName = "Optimize.conjugateGradient",
-          objective = fn rv => objective (rvToBoxed rv),
-          grad = fn rv => boxedToRv (grad (rvToBoxed rv)),
-          initial = boxedToRv initial,
-          gradTol = gradTol,
-          maxIter = maxIter
-        }
-    in
-      {params = rvToBoxed (#params res),
-       objective = #objective res,
-       iterations = #iterations res,
-       converged = #converged res}
-    end
+    conjugateGradientCore {
+      whereName = "Optimize.conjugateGradient",
+      objective = objective,
+      grad = grad,
+      initial = initial,
+      gradTol = gradTol,
+      maxIter = maxIter
+    }
 end

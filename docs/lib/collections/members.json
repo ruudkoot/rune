@@ -1579,6 +1579,75 @@
     }
    ]
   },
+  "RANK": {
+   "doc": "Ranking with tie-breaking, sort-order index vectors, and permutation utilities.\n\nPortable Tier-A SML '97 module (zero Rune-only Basis extensions) serving\n`lib/stats`, `lib/math/*`, and NAG `M01` compatibility.\n\n**Equivalents** NAG Mark 31.1 `M01` (`m01da`, `m01db`, `m01dc`, `m01ea`,\n`m01eb`, `m01za`, `m01zb`); R `rank`, `order`; SciPy `scipy.stats.rankdata`.\n\n",
+   "page": "sig/RANK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tie_method",
+     "spec": "datatype tie_method =\n    Average\n  | Min\n  | Max\n  | Dense\n  | Ordinal",
+     "doc": "Tie-breaking policy for equal elements during ranking.\n\n",
+     "page": "sig/RANK.md#type-tie_method"
+    },
+    {
+     "kind": "val",
+     "name": "orderBy",
+     "spec": "val orderBy : ('a * 'a -> order) -> 'a vector -> int vector",
+     "doc": "`orderBy cmp v` returns a 0-based index permutation `p` such that `v[p[0]] <= v[p[1]] <= ...` stably.\n\n**Equivalents** NAG `m01da`; R `order`; NumPy `argsort(kind=\"stable\")`.\n\n",
+     "page": "sig/RANK.md#val-orderby"
+    },
+    {
+     "kind": "val",
+     "name": "orderReal",
+     "spec": "val orderReal : real vector -> int vector",
+     "doc": "`orderReal v` returns a 0-based index permutation sorting finite `real` values ascending stably.\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n",
+     "page": "sig/RANK.md#val-orderreal"
+    },
+    {
+     "kind": "val",
+     "name": "rankBy",
+     "spec": "val rankBy : tie_method -> ('a * 'a -> order) -> 'a vector -> real vector",
+     "doc": "`rankBy tie cmp v` assigns 1-based `real` ranks to each element of `v` under comparator `cmp` and tie rule `tie`.\n\n**Equivalents** R `rank(ties.method=...)`; SciPy `scipy.stats.rankdata`.\n\n",
+     "page": "sig/RANK.md#val-rankby"
+    },
+    {
+     "kind": "val",
+     "name": "rankReal",
+     "spec": "val rankReal : tie_method -> real vector -> real vector",
+     "doc": "`rankReal tie v` assigns 1-based `real` ranks to finite elements of `v` under tie rule `tie`.\n\n**Raises** `Domain` if any element of `v` is `NaN`.\n\n",
+     "page": "sig/RANK.md#val-rankreal"
+    },
+    {
+     "kind": "val",
+     "name": "isValidPerm",
+     "spec": "val isValidPerm : int vector -> bool",
+     "doc": "`isValidPerm p` returns `true` when `p` is a bijection on `{0, ..., length p - 1}`.\n\n**Equivalents** NAG `m01zb` (`nag_check_perm`).\n\n",
+     "page": "sig/RANK.md#val-isvalidperm"
+    },
+    {
+     "kind": "val",
+     "name": "invertPerm",
+     "spec": "val invertPerm : int vector -> int vector",
+     "doc": "`invertPerm p` returns the inverse 0-based permutation `q` satisfying `q[p[i]] = i`.\n\n**Raises** `Domain` if `p` is not a valid 0-based permutation.\n\n**Equivalents** NAG `m01za` (`nag_invert_perm`).\n\n",
+     "page": "sig/RANK.md#val-invertperm"
+    },
+    {
+     "kind": "val",
+     "name": "applyPerm",
+     "spec": "val applyPerm : int vector * 'a vector -> 'a vector",
+     "doc": "`applyPerm (p, v)` returns the reordered vector `w` with `w[i] = v[p[i]]`.\n\n**Raises** `Domain` if `p` is not a valid permutation of length `Vector.length v`.\n\n**Equivalents** NAG `m01ea` (`nag_reorder_vector`).\n\n",
+     "page": "sig/RANK.md#val-applyperm"
+    },
+    {
+     "kind": "val",
+     "name": "applyPermInPlace",
+     "spec": "val applyPermInPlace : int vector * 'a array -> unit",
+     "doc": "`applyPermInPlace (p, a)` reorders array `a` in-place via cycle decomposition so `a'[i] = a[p[i]]`.\n\n**Raises** `Domain` if `p` is not a valid permutation of length `Array.length a`.\n\n",
+     "page": "sig/RANK.md#val-applyperminplace"
+    }
+   ]
+  },
   "VECTOR_SORT": {
    "doc": "Stable sorting and deduplication for immutable `'a vector`.\n\n",
    "page": "sig/VECTOR_SORT.md",
@@ -1626,6 +1695,7 @@
   "OrdSetFn": "ORD_SET",
   "PriorityQueue": "PRIORITY_QUEUE",
   "Queue": "QUEUE",
+  "Rank": "RANK",
   "StringIntern": "INTERN_TABLE",
   "StringMap": "ORD_MAP",
   "StringSet": "ORD_SET",

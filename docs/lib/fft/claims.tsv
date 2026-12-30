@@ -8,6 +8,7 @@ FFT_LIMITS	signature			required	declared	lib/fft/fft_limits_sig.sml
 FFT_PLAN	signature			required	declared	lib/fft/fft_plan_sig.sml
 FFT_PRETTY	signature			required	declared	lib/fft/fft_pretty_sig.sml
 FFT_REPL	signature			required	declared	lib/fft/fft_repl_sig.sml
+FGT	signature			required	declared	lib/fft/fgt_sig.sml
 HARMONIC	signature			required	declared	lib/fft/harmonic_sig.sml
 NUFFT	signature			required	declared	lib/fft/nufft_sig.sml
 SPECTRAL	signature			required	declared	lib/fft/spectral_sig.sml
@@ -23,6 +24,7 @@ FftLimits	structure	FFT_LIMITS		required	claimed	lib/fft/fft_limits.sml
 FftPlan	structure	FFT_PLAN		required	claimed	lib/fft/fft_plan.sml
 FftPretty	structure	FFT_PRETTY		required	claimed	lib/fft/fft_pretty.sml
 FftRepl	structure	FFT_REPL		required	claimed	lib/fft/fft_repl.sml
+Fgt	structure	FGT		required	claimed	lib/fft/fgt.sml
 Harmonic	structure	HARMONIC		required	claimed	lib/fft/harmonic.sml
 Nufft	structure	NUFFT		required	claimed	lib/fft/nufft.sml
 Spectral	structure	SPECTRAL		required	claimed	lib/fft/spectral.sml

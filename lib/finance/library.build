@@ -13,6 +13,7 @@ exports (structure FinanceError, signature FINANCE_ERROR,
          structure Legal, signature LEGAL,
          structure Contract, signature CONTRACT,
          structure Instrument, signature INSTRUMENT,
+         structure OptionPricing, signature OPTION_PRICING,
          structure MonteCarlo, signature MONTE_CARLO,
          structure Pricing, signature PRICING,
          structure Xva, signature XVA,
@@ -43,6 +44,8 @@ annotate "demand" in
   contract.sml
   instrument_sig.sml
   instrument.sml
+  option_pricing_sig.sml
+  option_pricing.sml
   monte_carlo_sig.sml
   monte_carlo.sml
   pricing_sig.sml

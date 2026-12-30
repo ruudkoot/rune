@@ -168,8 +168,10 @@ struct
               }
             else
               let
+                val timesRv = RealVector.tabulate (n, fn i => Vector.sub (times, i))
+                val zerosRv = RealVector.tabulate (n, fn i => Vector.sub (zeros, i))
                 val sp =
-                  Spline.fit Spline.MonotonePchip (times, zeros)
+                  Spline.fit Spline.MonotonePchip (timesRv, zerosRv)
                   handle MathError.Error {msg, ...} => fail ("MonotonePchipZero: " ^ msg)
                 val zLast = Vector.sub (zeros, n - 1)
                 val dzLast = Spline.deriv (sp, tLast)
@@ -188,8 +190,8 @@ struct
       | LogCubicDiscount =>
           let
             val m = n + 1
-            val xs = Vector.tabulate (m, fn i => if i = 0 then 0.0 else Vector.sub (times, i - 1))
-            val ys = Vector.tabulate (m, fn i => if i = 0 then 0.0 else Vector.sub (logDfs, i - 1))
+            val xs = RealVector.tabulate (m, fn i => if i = 0 then 0.0 else Vector.sub (times, i - 1))
+            val ys = RealVector.tabulate (m, fn i => if i = 0 then 0.0 else Vector.sub (logDfs, i - 1))
             val spKind = if m >= 3 then Spline.NotAKnotCubic else Spline.NaturalCubic
             val sp =
               Spline.fit spKind (xs, ys)

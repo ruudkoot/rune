@@ -27,6 +27,7 @@ the signature names and no others.
 | [`ListSort`](str/ListSort.md) | :> | [`LIST_SORT`](sig/LIST_SORT.md) |  |  | [lib/collections/list\_sort.sml](../../../lib/collections/list_sort.sml) |
 | [`PriorityQueue`](str/PriorityQueue.md) | :> | [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) |  |  | [lib/collections/priority\_queue.sml](../../../lib/collections/priority_queue.sml) |
 | [`Queue`](str/Queue.md) | :> | [`QUEUE`](sig/QUEUE.md) |  |  | [lib/collections/queue.sml](../../../lib/collections/queue.sml) |
+| [`Rank`](str/Rank.md) | :> | [`RANK`](sig/RANK.md) |  |  | [lib/collections/rank.sml](../../../lib/collections/rank.sml) |
 | [`StringIntern`](str/StringIntern.md) | :> | [`INTERN_TABLE`](sig/INTERN_TABLE.md) | `where type key = string` | an application of `InternTableFn` | [lib/collections/intern\_table.sml](../../../lib/collections/intern_table.sml) |
 | [`StringMap`](str/StringMap.md) | :> | [`ORD_MAP`](sig/ORD_MAP.md) | `where type key = string` | an application of `OrdMapFn` | [lib/collections/ord\_map.sml](../../../lib/collections/ord_map.sml) |
 | [`StringSet`](str/StringSet.md) | :> | [`ORD_SET`](sig/ORD_SET.md) | `where type item = string` | an application of `OrdSetFn` | [lib/collections/ord\_set.sml](../../../lib/collections/ord_set.sml) |

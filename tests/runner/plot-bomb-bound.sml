@@ -432,12 +432,12 @@ struct
         minStep = 1.0e~10, maxStep = NONE, initialStep = NONE, maxSteps = 50000000
       }
       val solDp = Ode.solveIvp blowDpOpts {
-        rhs = fn (_, y) => let val v = Vector.sub (y, 0) in Vector.fromList [v * v] end,
-        t0 = 0.0, t1 = 5.0, y0 = Vector.fromList [1.0]
+        rhs = fn (_, y) => let val v = RealVector.sub (y, 0) in RealVector.fromList [v * v] end,
+        t0 = 0.0, t1 = 5.0, y0 = RealVector.fromList [1.0]
       }
       val solRos = Ode.solveIvp blowRosOpts {
-        rhs = fn (_, y) => let val v = Vector.sub (y, 0) in Vector.fromList [v * v] end,
-        t0 = 0.0, t1 = 5.0, y0 = Vector.fromList [1.0]
+        rhs = fn (_, y) => let val v = RealVector.sub (y, 0) in RealVector.fromList [v * v] end,
+        t0 = 0.0, t1 = 5.0, y0 = RealVector.fromList [1.0]
       }
       val figOdeBlow = Plot.single (Plot.withSizePt (140.0, 100.0) (Plot.plot2d [
         Plot.odePhase2d ({

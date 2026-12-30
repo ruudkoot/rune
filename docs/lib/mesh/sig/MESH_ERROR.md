@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/mesh/mesh\_error\_sig.sml](../../../../lib/mesh/mesh_error_sig.sml) |
 
@@ -23,6 +23,9 @@ structure MeshError :> MESH_ERROR
 
 Structured diagnostic error categories and formatting for `lib/mesh`,
 `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.
+
+Normalizes the canonical [`Error`](#exn-error) exception alias alongside [`MeshError`](#exn-mesherror) so
+`lib/mesh` matches Rune's `<Lib>Error.Error` convention.
 
 ## Contents
 
@@ -54,6 +57,7 @@ sig
     <a href="#fld-error.code">code</a> : string,
     <a href="#fld-error.message">message</a> : string
   }
+  exception <a href="#exn-error">Error</a> of error
   exception <a href="#exn-mesherror">MeshError</a> of error
   val <a href="#val-categorytostring">categoryToString</a> : category -&gt; string
   val <a href="#val-formaterror">formatError</a> : error -&gt; string
@@ -112,7 +116,7 @@ type error = {
 }
 ```
 
-Diagnostic payload carried by [`MeshError`](#exn-mesherror).
+Diagnostic payload carried by [`Error`](#exn-error) and [`MeshError`](#exn-mesherror).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -120,13 +124,21 @@ Diagnostic payload carried by [`MeshError`](#exn-mesherror).
 | <a name="fld-error.code"></a>`code` | `string` |  |
 | <a name="fld-error.message"></a>`message` | `string` |  |
 
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of error
+```
+
+Canonical exception raised across `lib/mesh*` (identical to [`MeshError`](#exn-mesherror)).
+
 ### <a name="exn-mesherror"></a>`MeshError`
 
 ```sml
 exception MeshError of error
 ```
 
-Unified exception raised by `lib/mesh`, `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.
+Legacy exception alias for [`Error`](#exn-error) preserved for existing callers.
 
 ## Formatting and helpers
 
@@ -152,7 +164,9 @@ val formatError : error -> string
 val fail : category * string * string -> 'a
 ```
 
-`fail (cat, code, msg)` raises [`MeshError`](#exn-mesherror).
+`fail (cat, code, msg)` raises [`Error`](#exn-error) ([`MeshError`](#exn-mesherror)).
+
+**Raises** [`Error`](#exn-error) unconditionally.
 
 ---
 

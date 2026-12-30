@@ -1,0 +1,13 @@
+(* NAG Mark 31.1 Chapters D03 (Partial Differential Equations) and D06
+   (Mesh Generation) compatibility facade (`lib/compat/nag/pde`), strictly
+   isolated from `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag/pde-mesh.md, P6.M5). *)
+requires collections math/algebra math/float tensor sparse geom2d mesh math/diffeq math/pde end
+exports (signature NAG_D03, structure NagD03,
+         signature NAG_D06, structure NagD06)
+annotate "demand" in
+  nag_d03_sig.sml
+  nag_d03.sml
+  nag_d06_sig.sml
+  nag_d06.sml
+end

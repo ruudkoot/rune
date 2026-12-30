@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`COMPLEX`](../sig/COMPLEX.md) |
 | Status | required |
-| Members | 38 |
+| Members | 41 |
 | Tests | not listed |
 | Source | [lib/math/float/complex.sml](../../../../../lib/math/float/complex.sml) |
 
@@ -38,12 +38,15 @@ What each means is on [`COMPLEX`](../sig/COMPLEX.md); the types are this structu
 | val | [`cosh`](../sig/COMPLEX.md#val-cosh) | `t -> t` |
 | val | [`divide`](../sig/COMPLEX.md#val-divide) | `t * t -> t` |
 | val | [`exp`](../sig/COMPLEX.md#val-exp) | `t -> t` |
+| val | [`expm1`](../sig/COMPLEX.md#val-expm1) | `t -> t` |
 | val | [`fromReal`](../sig/COMPLEX.md#val-fromreal) | `real -> t` |
 | val | [`gamma`](../sig/COMPLEX.md#val-gamma) | `t -> t` |
+| val | [`hypot`](../sig/COMPLEX.md#val-hypot) | `t * t -> real` |
 | val | [`i`](../sig/COMPLEX.md#val-i) | `t` |
 | val | [`isFinite`](../sig/COMPLEX.md#val-isfinite) | `t -> bool` |
 | val | [`isNan`](../sig/COMPLEX.md#val-isnan) | `t -> bool` |
 | val | [`ln`](../sig/COMPLEX.md#val-ln) | `t -> t` |
+| val | [`log1p`](../sig/COMPLEX.md#val-log1p) | `t -> t` |
 | val | [`mul`](../sig/COMPLEX.md#val-mul) | `t * t -> t` |
 | val | [`neg`](../sig/COMPLEX.md#val-neg) | `t -> t` |
 | val | [`one`](../sig/COMPLEX.md#val-one) | `t` |

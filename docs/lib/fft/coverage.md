@@ -15,13 +15,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`FFT_PLAN`](sig/FFT_PLAN.md) | 23 | 23 | 100% | 17 | 17 |
 | [`FFT_PRETTY`](sig/FFT_PRETTY.md) | 55 | 55 | 100% | 51 | 51 |
 | [`FFT_REPL`](sig/FFT_REPL.md) | 14 | 14 | 100% | 13 | 13 |
+| [`FGT`](sig/FGT.md) | 7 | 7 | 100% | 5 | 5 |
 | [`HARMONIC`](sig/HARMONIC.md) | 35 | 35 | 100% | 28 | 28 |
 | [`NUFFT`](sig/NUFFT.md) | 25 | 25 | 100% | 19 | 19 |
 | [`SPECTRAL`](sig/SPECTRAL.md) | 42 | 42 | 100% | 24 | 24 |
 | [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) | 12 | 12 | 100% | 10 | 10 |
 | [`STFT`](sig/STFT.md) | 52 | 52 | 100% | 25 | 25 |
-| [`WAVELET`](sig/WAVELET.md) | 40 | 40 | 100% | 29 | 29 |
-| **all** | 448 | 448 | 100% | 328 | 328 |
+| [`WAVELET`](sig/WAVELET.md) | 64 | 64 | 100% | 50 | 50 |
+| **all** | 479 | 479 | 100% | 354 | 354 |
 
 ## Members a signature describes
 
@@ -30,12 +31,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-17 structures have a page, with 448 members, of which 448 (100%) are described by a signature.
+18 structures have a page, with 479 members, of which 479 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 92 of them, in [`DCT`](sig/DCT.md) (4), [`FFT`](sig/FFT.md) (8), [`FFT_BACKEND`](sig/FFT_BACKEND.md) (1), [`FFT_CONV`](sig/FFT_CONV.md) (3), [`FFT_ERROR`](sig/FFT_ERROR.md) (2), [`FFT_PLAN`](sig/FFT_PLAN.md) (4), [`FFT_PRETTY`](sig/FFT_PRETTY.md) (19), [`HARMONIC`](sig/HARMONIC.md) (8), [`NUFFT`](sig/NUFFT.md) (2), [`SPECTRAL`](sig/SPECTRAL.md) (12), [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) (8), [`STFT`](sig/STFT.md) (15), [`WAVELET`](sig/WAVELET.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 93 of them, in [`DCT`](sig/DCT.md) (4), [`FFT`](sig/FFT.md) (8), [`FFT_BACKEND`](sig/FFT_BACKEND.md) (1), [`FFT_CONV`](sig/FFT_CONV.md) (3), [`FFT_ERROR`](sig/FFT_ERROR.md) (2), [`FFT_PLAN`](sig/FFT_PLAN.md) (4), [`FFT_PRETTY`](sig/FFT_PRETTY.md) (19), [`FGT`](sig/FGT.md) (1), [`HARMONIC`](sig/HARMONIC.md) (8), [`NUFFT`](sig/NUFFT.md) (2), [`SPECTRAL`](sig/SPECTRAL.md) (12), [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) (8), [`STFT`](sig/STFT.md) (15), [`WAVELET`](sig/WAVELET.md) (6).
 
 ---
 

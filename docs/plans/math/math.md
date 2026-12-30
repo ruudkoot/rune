@@ -2,8 +2,11 @@
 
 Architecture, global mathematical conventions, and standing design principles
 for Rune's three-layer mathematical ecosystem, established during the
-2026-12-20 PARI/GP `/grill-me` review ([pari.md](pari.md)) and evolved during
-the 2026-12-29 Magma V2.30 `/grill-me` review ([magma.md](magma.md)).
+2026-12-20 PARI/GP `/grill-me` review ([pari.md](pari.md)), evolved during
+the 2026-12-29 Magma V2.30 `/grill-me` review ([magma.md](magma.md)), and
+extended to full numerical, optimization, PDE/ODE, statistical, and financial
+computing during the 2026-12-30 NAG Mark 31.1 `/grill-me` review
+([nag.md](nag.md)).
 
 ## Three-Layer Mathematical Architecture
 
@@ -35,10 +38,15 @@ with acyclic dependencies:
      packages, Conway polynomials, GAP group libraries, BKLC code bounds,
      PALP/Kreuzer-Skarke reflexive polytopes, LMFDB JSON/TSV tables) so every
      core `lib/math/*` library remains 100% I/O-free.
-   - `lib/math/float` -- IEEE-754 binary64 numerical analysis (`Complex`,
-     `Special`, `Integrate`, `Optimize`, `Spline`, `Ode`); statistical modeling
-     lives in `lib/stats` and dense/sparse numerical arrays in `lib/tensor` and
-     `lib/sparse`.
+   - `lib/math/float` -- zero-`tensor`, unboxed-`RealVector` IEEE-754 binary64
+     numerical core (`FloatConst`, `DotAcc`, `Complex`, `Special` covering NAG
+     `S01`-`S22`, `PolyRoots`, `RootFind`, `Series`, `NumDiff`, `Integrate`
+     1D/multi-D/Smolyak/QMC, `Optimize`, `Spline`, `Ode`); statistical modeling
+     lives in `lib/stats` (+ zero-`tensor` `lib/stats/core` and shared
+     `lib/stats/multivar`), dense/randomized numerical linear algebra in
+     `lib/tensor` (`Blas`, `Lapack`, `RandLinAlg`), sparse solvers/FEAST in
+     `lib/sparse`, FFT/FGT/3D wavelets in `lib/fft`, option pricing in
+     `lib/finance` (`OptionPricing`), and PRNG engines/QMC in `lib/random`.
    - `lib/math/realinf` -- arbitrary-precision dyadic floats (`BigFloat`),
      certified Arb-style balls (`Mag`, `RealBall`, `ComplexBall`), constants,
      elementary & special functions (`SpecialBall`), power series (`BallSeries`),
@@ -176,7 +184,45 @@ with acyclic dependencies:
      stabilizer & CSS codes, and pseudo-random bit sequences / LFSRs /
      Berlekamp-Massey.
 
+   **Numerical Analysis, Differential Equations, PDEs & Optimization (Tensor/Sparse-Backed, `<Lib>Error` + `<Lib>Limits`):**
+   - `lib/math/interp` -- 1D advanced interpolation (barycentric, Floater-Hormann,
+     Hermite), 2D/nD gridded interpolation, 2D/3D/nD scattered data (Renka
+     modified Shepard, RBF, Delaunay/Clough-Tocher/natural-neighbor), FITPACK
+     weighted LS & smoothing B-spline curves/surfaces, 1D/2D Chebyshev series,
+     $L_1$/$L_\infty$ minimax Remez, and Robust Pad\'e / AAA rational
+     approximation (`InterpError`/`InterpLimits`, zero `lib/io`).
+   - `lib/math/diffeq` -- high-order explicit RK (`DOP853`), Adams-Bashforth-
+     Moulton, stiff BDF (1-5) & Radau IIA (dense/banded/sparse/JFNK Jacobians,
+     mass matrices, events), index-1/2/3 DAEs (DASSL/Radau), BVPs (Lobatto IIIA
+     collocation, deferred-correction FD, shooting), regular/singular Sturm-
+     Liouville Pr\"ufer eigensolvers, and Fredholm/Volterra/weakly-singular
+     Abel integral equations (`DiffEqError`/`DiffEqLimits`, zero `lib/io`).
+   - `lib/math/pde` -- 1D/2D Method of Lines (FD, Chebyshev $C^0$, Keller box,
+     moving mesh, ALUGR), 1D hyperbolic Riemann solvers (Roe/Osher/HLL/MUSCL/
+     WENO5), 2D/3D elliptic (FFT fast Poisson, SIP, multigrid), 2D P1/P2 FEM
+     assembly over `lib/geom2d`/`lib/mesh`, and 1D Black-Scholes PDE
+     (`PdeError`/`PdeLimits`, zero `lib/io`).
+   - `lib/math/opt` (+ `lib/math/opt/io` I/O boundary) -- dual API pairing a
+     composable immutable `OptModel` builder (backing NAG NOMS) with direct
+     typed solvers and `Autograd` hooks: sparse LP (presolve, dual revised
+     simplex, Mehrotra IPM), QP/QCQP/SOCP (Nesterov-Todd IPM, active-set, ADMM),
+     SDP/BMI-SDP, sparse NLP (filter-line-search IPM over `SparseLdlt`,
+     active-set SQP, ALM, trust-region, FOAS), NLLS/robust fitting, DFO
+     (`NEWUOA`/`BOBYQA`/`COBYLA`/`DFO-LS`), global optimization (MCS, PSO,
+     multi-start, DE, dual annealing), branch-and-cut MILP, outer-approximation
+     MINLP, and combinatorial OR bridging `lib/graph`/`lib/simplex`/`lib/fd`
+     (`OptError`/`OptLimits`, core 100% free of `lib/io`).
+
    **Shared Pure Lightweight Cores Outside `lib/math/*`:**
+   - `lib/stats/multivar` -- shared pure classical multivariate statistics &
+     regularized linear modeling core (PCA, FA + rotations, CCA, MDS,
+     Procrustes, LDA/QDA, K-Means/Hierarchical/GMM, Qi-Sun Nearest Correlation,
+     Ridge/Lasso/LARS) consumed by both `lib/stats` and `lib/ml` with zero
+     duplicated kernels.
+   - `lib/random` -- pure immutable `Random` (SplitMix64), `RandomEngine`
+     (MT19937-64, MRG32k3a, Wichmann-Hill, NagBasic, PCG64, Xoshiro256++,
+     skip-ahead & leapfrog), and `Qmc` (Sobol w/ Joe-Kuo, Halton, Faure,
+     Niederreiter, Owen scrambling, Latin Hypercube).
    - `lib/sparse/exact` -- pure zero-`io`/zero-`pretty`/zero-`tensor` exact
      sparse linear algebra over `RingCtx` extracted from `lib/sparse` (CSR/CSC,
      Markowitz LU, structured GE, Wiedemann, 64-bit GF(2) Block Wiedemann,
@@ -274,32 +320,44 @@ PARI/GP conventions and `pariconf` proving zero regressions):
   - Primality, factoring, and class groups record `Proven | Probable` and
     `Unconditional | AssumedGRH` explicitly in result types.
 - **Per-Vendor Isolated Compatibility Facades (`lib/compat/*`):** Shallow
-  compatibility inventories (`lib/compat/pari*`, `lib/compat/magma/*`) wrap
-  Layer 1 libraries for completeness tracking and differential oracle testing.
-  **No library under `lib/` outside `lib/compat/*` may depend on `lib/compat/*`,
-  and `lib/compat/<vendor>/*` may depend only on `compat/<vendor>` or
-  `compat/<vendor>/*`** (enforced mechanically by `docs-compat-isolation` in
-  `bin/rune-doc-check` / CI).
+  compatibility inventories (`lib/compat/pari*`, `lib/compat/magma/*`,
+  `lib/compat/nag/*`) wrap Layer 1 libraries for completeness tracking and
+  differential oracle testing. **No library under `lib/` outside `lib/compat/*`
+  may depend on `lib/compat/*`, and `lib/compat/<vendor>/*` may depend only on
+  `compat/<vendor>` or `compat/<vendor>/*`** (enforced mechanically by
+  `docs-compat-isolation` in `bin/rune-doc-check` / CI).
 - **Offline-First Multi-Oracle Correctness Verification:** Every ported library
   is tested against local installed independent reference oracles (PARI/GP
-  2.19.1, FLINT 3 / Arb / Calcium, GAP 4.12, Singular 4.3, Normaliz, Polymake,
-  nauty/bliss, SymPy, `mpmath`, `gmpy2`, SciPy, NetworkX, Z3, published LMFDB /
-  Cremona / DLMF fixtures) plus independent mathematical self-verifiers,
-  supplemented for Magma-unique domains by a strictly sequential, throttled,
-  cache-backed `https://magma-maths.org/calc/` golden-vector recorder
-  committing deterministic offline fixtures.
+  2.19.1, FLINT 3 / Arb / Calcium, MPFR, GAP 4.12, Singular 4.3, Normaliz,
+  Polymake, nauty/bliss, R 4.3 `stats`/`MASS`/`Matrix`/`mgcv`/`nlme`/
+  `survival`/`splines`/`cluster`, Python `SciPy`/`NumPy`/`SymPy`/`mpmath`/
+  `gmpy2`/`PyWavelets`/`scikit-learn`/`NetworkX`, Z3, published LMFDB /
+  Cremona / DLMF / NIST StRD / Hock-Schittkowski / Mor\'e-Garbow-Hillstrom /
+  Hairer-Wanner / Netlib / Haug fixtures) plus independent mathematical
+  self-verifiers, supplemented for Magma-unique domains by a strictly
+  sequential, throttled, cache-backed `https://magma-maths.org/calc/`
+  golden-vector recorder committing deterministic offline fixtures.
 - **First-Class External Cross-References (`Equivalents:`):** Every `lib/math/*`
   signature and member documents its external counterparts (PARI/GP, Magma,
-  FLINT/Arb, GAP, Singular, SageMath, Mathematica, SymPy) using `runedoc`'s
-  checked `Equivalents:` reserved paragraph.
+  NAG Mark 31.1, FLINT/Arb, GAP, Singular, SciPy/NumPy, R, SageMath,
+  Mathematica, SymPy) using `runedoc`'s checked `Equivalents:` reserved
+  paragraph.
 
 ## Roadmaps
 
 - [pari.md](pari.md) -- Completed roadmap porting PARI/GP 2.19.1 into
   `lib/math/*`, `lib/compat/pari`, and `lib/compat/pari/plot` (`M0`-`M34`,
   done 2026-12-21).
-- [magma.md](magma.md) -- Master umbrella roadmap porting Magma V2.30 (all 173
-  Handbook chapters across 23 Parts: 156 mathematical chapters in scope, 17
-  language/aggregate chapters mapped cleanly to SML '97 / `MathMap`) via
-  Pillar 0 (foundations & refactoring) and nine domain pillar sub-roadmaps
-  under [docs/plans/math/magma/](magma/).
+- [magma.md](magma.md) -- Completed master umbrella roadmap porting Magma V2.30
+  (all 173 Handbook chapters across 23 Parts: 156 mathematical chapters in
+  scope, 17 language/aggregate chapters mapped cleanly to SML '97 / `MathMap`)
+  via Pillar 0 (foundations & refactoring) and nine domain pillar sub-roadmaps
+  under [docs/plans/math/magma/](magma/) (`P0`-`P9`, done 2026-12-30).
+- [nag.md](nag.md) -- Completed master umbrella roadmap porting NAG Library
+  Mark 31.1 (all 51 FL / 50 CL chapters, 1,953 FL / 1,664 CL routines: 44
+  active math/stats chapters in scope, 2 utility chapters mapped, 5 platform
+  chapters excluded) by extending Rune's existing numerical/statistical
+  libraries in-place, extracting shared `lib/stats/multivar`, adding four new
+  tensor/sparse-backed `lib/math/{interp,diffeq,pde,opt}` (+ `opt/io`)
+  libraries, and delivering ten domain pillar sub-roadmaps under
+  [docs/plans/math/nag/](nag/) (`P0`-`P10`, done 2026-12-30).

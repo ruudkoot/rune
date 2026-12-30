@@ -1,0 +1,16 @@
+# Published Hairer-Wanner Stiff ODE, DAE, BVP, and Sturm-Liouville Reference Values
+# Sources: Hairer & Wanner (1996) Solving ODEs II; Ascher-Mattheij-Russell; DLMF 28 (Mathieu)
+# Columns: id, category, t_or_param, expected_csv, rtol, atol, source
+id	category	t_or_param	expected_csv	rtol	atol	source
+Robertson_t0p4	stiff_ode	0.4	9.851721138610e-01,3.386395378975e-05,1.479402218522e-02	1e-4	1e-7	Hairer_Wanner_IV_1
+Robertson_t40	stiff_ode	40.0	7.158270687196e-01,9.185534764560e-06,2.841637457457e-01	1e-4	1e-7	Hairer_Wanner_IV_1
+Robertson_t1000	stiff_ode	1000.0	3.368745306610e-01,2.013702318264e-06,6.631234556367e-01	5e-4	1e-6	Hairer_Wanner_IV_1
+VanDerPol100_t1	stiff_ode	1.0	-1.971206956829e+00,6.817323245310e-01	1e-3	1e-4	Hairer_Wanner_IV_1
+VanDerPol100_t2	stiff_ode	2.0	1.939358532783e+00,-7.008150573581e-01	1e-3	1e-4	Hairer_Wanner_IV_1
+HIRES_t321	stiff_ode	321.8122	7.3713125733e-04,1.4424857263e-04,5.8887297410e-05,1.1756513433e-03,2.3863561988e-03,6.2389682527e-03,2.8499983952e-03,2.8500016048e-03	1e-3	1e-6	Hairer_Wanner_IV_10
+Bratu_lower	bvp	0.5	0.14053921440047,0.54935272877527	1e-6	1e-7	Ascher_Mattheij_Russell
+Troesch_lam2	bvp	2.0	0.30550472596794,0.51862121927394	1e-5	1e-6	Ascher_Mattheij_Russell
+Mathieu_SL_a0_q1	sturm_liouville	1.0	-0.45513860410741364	1e-6	1e-7	DLMF_28.2_SL
+Mathieu_SL_a2_q5	sturm_liouville	5.0	7.4491097395291774	1e-6	1e-7	DLMF_28.2_SL
+Mathieu_SL_b1_q1	sturm_liouville	1.0	-0.11024881699209521	1e-6	1e-7	DLMF_28.2_SL
+Mathieu_SL_b2_q5	sturm_liouville	5.0	2.0994604454866654	1e-6	1e-7	DLMF_28.2_SL

@@ -2906,9 +2906,9 @@ struct
                         Math.ln (cg / gt), Math.ln (ct / gt), a, b, c]
                      end) @ packRateParams ()
 
-              fun unpackModel (v : real vector) : ml_model * rate_model =
+              fun unpackModel (v : RealVector.vector) : ml_model * rate_model =
                 let
-                  val lst = Vector.foldr op:: [] v
+                  val lst = RealVector.foldr op:: [] v
                   fun safeExp x = Math.exp (Real.min (6.0, Real.max (~6.0, x)))
                 in
                   case !curModel of
@@ -2942,8 +2942,8 @@ struct
               else
                 let
                   val oldLL = logLikelihood {model = !curModel, rates = !curRates} (treeNow, m)
-                  val initVec = Vector.fromList initList
-                  val stepVec = Vector.map (fn _ => 0.25) initVec
+                  val initVec = RealVector.fromList initList
+                  val stepVec = RealVector.map (fn _ => 0.25) initVec
                   val {params, ...} = Optimize.nelderMead {
                     objective = fn v =>
                       let val (md, rt) = unpackModel v

@@ -1,6 +1,9 @@
 (* Structured diagnostic error categories and formatting for `lib/mesh`,
    `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.
 
+   Normalizes the canonical `Error` exception alias alongside `MeshError` so
+   `lib/mesh` matches Rune's `<Lib>Error.Error` convention.
+
    Area: Graphics *)
 signature MESH_ERROR =
 sig
@@ -23,14 +26,17 @@ sig
     | ExternalRef      (* Blocked, missing, or path-traversing external buffer, MTL, or texture URI. *)
     | IoError          (* Underlying file or stream read/write error. *)
 
-  (* Diagnostic payload carried by `MeshError`. *)
+  (* Diagnostic payload carried by `Error` and `MeshError`. *)
   type error = {
     category : category,
     code : string,
     message : string
   }
 
-  (* Unified exception raised by `lib/mesh`, `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`. *)
+  (* Canonical exception raised across `lib/mesh*` (identical to `MeshError`). *)
+  exception Error of error
+
+  (* Legacy exception alias for `Error` preserved for existing callers. *)
   exception MeshError of error
 
   (* ---- Formatting and helpers ---- *)
@@ -41,6 +47,8 @@ sig
   (* `formatError err` renders `err` as a single human-readable diagnostic line. *)
   val formatError : error -> string
 
-  (* `fail (cat, code, msg)` raises `MeshError`. *)
+  (* `fail (cat, code, msg)` raises `Error` (`MeshError`).
+
+     Raises: `Error` unconditionally. *)
   val fail : category * string * string -> 'a
 end

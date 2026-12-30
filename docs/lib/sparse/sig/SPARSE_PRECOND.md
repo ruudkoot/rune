@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 16 of 16 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/sparse/sparse\_precond\_sig.sml](../../../../lib/sparse/sparse_precond_sig.sml) |
 
@@ -23,15 +23,17 @@ structure SparsePrecond :> SPARSE_PRECOND
 
 Sparse matrix preconditioners including Jacobi, Block Jacobi, SOR/SSOR,
 IC(0)/MIC/ICT, ILU(0)/ILU(k)/ILUT/ILUTP, matrix-free Chebyshev polynomials,
-SPAI approximate inverses, and Ruge-Stuben and Smoothed Aggregation AMG.
+SPAI approximate inverses, Ruge-Stuben and Smoothed Aggregation AMG, and
+overlapping Additive / Restricted Additive Schwarz domain decomposition.
 
-**Equivalents** SciPy `scipy.sparse.linalg.spilu`, PyAMG
-`ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre `BoomerAMG`,
-Trilinos `Ifpack2` and `MueLu`, PETSc `PC`.
+**Equivalents** NAG Mark 31.1 `F11` (`f11d*`), SciPy `scipy.sparse.linalg.spilu`,
+PyAMG `ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre
+`BoomerAMG`, Trilinos `Ifpack2` and `MueLu`, PETSc `PC` (`PCASM`, `PCRAS`).
 
 ## Contents
 
 [AMG Hierarchy Construction, Inspection &amp; Application](#amg-hierarchy-construction-inspection--application) &middot;
+[Overlapping Additive / Restricted Additive Schwarz (\`F11\`)](#overlapping-additive--restricted-additive-schwarz-f11) &middot;
 [General Preconditioner Builders](#general-preconditioner-builders)
 
 ## Interface
@@ -63,6 +65,23 @@ sig
     <a href="#fld-amg_options.coarsesize">coarseSize</a> : int
   }
   val <a href="#val-defaultamgoptions">defaultAmgOptions</a> : amg_options
+  datatype <a href="#type-schwarz_variant">schwarz_variant</a> =
+      <a href="#con-schwarzadditive">SchwarzAdditive</a>
+    | <a href="#con-schwarzrestricted">SchwarzRestricted</a>
+    | <a href="#con-schwarzmultiplicative">SchwarzMultiplicative</a>
+  datatype <a href="#type-schwarz_local_solver">schwarz_local_solver</a> =
+      <a href="#con-schwarzlu">SchwarzLu</a>
+    | <a href="#con-schwarzchol">SchwarzChol</a>
+    | <a href="#con-schwarzilu0">SchwarzIlu0</a>
+  type <a href="#type-schwarz_options">schwarz_options</a> = {
+    <a href="#fld-schwarz_options.numsubdomains">numSubdomains</a> : int,
+    <a href="#fld-schwarz_options.overlap">overlap</a> : int,
+    <a href="#fld-schwarz_options.variant">variant</a> : schwarz_variant,
+    <a href="#fld-schwarz_options.localsolver">localSolver</a> : schwarz_local_solver,
+    <a href="#fld-schwarz_options.coarsecorrection">coarseCorrection</a> : bool,
+    <a href="#fld-schwarz_options.limits">limits</a> : SparseLimits.t
+  }
+  val <a href="#val-defaultschwarzoptions">defaultSchwarzOptions</a> : schwarz_options
   datatype <a href="#type-precond_spec">precond_spec</a> =
       <a href="#con-precondnone">PrecondNone</a>
     | <a href="#con-precondjacobi">PrecondJacobi</a>
@@ -79,7 +98,9 @@ sig
     | <a href="#con-precondchebyshev">PrecondChebyshev</a> of {<a href="#fld-precondchebyshev.degree">degree</a> : int, <a href="#fld-precondchebyshev.eigmin">eigMin</a> : real option, <a href="#fld-precondchebyshev.eigmax">eigMax</a> : real option}
     | <a href="#con-precondspai">PrecondSpai</a> of {<a href="#fld-precondspai.maxfill">maxFill</a> : int, <a href="#fld-precondspai.eps">eps</a> : real}
     | <a href="#con-precondamg">PrecondAmg</a> of amg_options
+    | <a href="#con-precondschwarz">PrecondSchwarz</a> of schwarz_options
   type 'a <a href="#type-amg_hierarchy">amg_hierarchy</a>
+  type 'a <a href="#type-schwarz_precond">schwarz_precond</a>
   val <a href="#val-setupamg">setupAmg</a> : amg_options -&gt; 'a SparseMat.t -&gt; 'a amg_hierarchy
   val <a href="#val-amglevels">amgLevels</a> : 'a amg_hierarchy -&gt; int
   val <a href="#val-gridcomplexity">gridComplexity</a> : 'a amg_hierarchy -&gt; real
@@ -87,6 +108,11 @@ sig
   val <a href="#val-amglevelsizes">amgLevelSizes</a> : 'a amg_hierarchy -&gt; {<a href="#fld-amglevelsizes.rows">rows</a> : int, <a href="#fld-amglevelsizes.nnz">nnz</a> : int} list
   val <a href="#val-amgaslinearop">amgAsLinearOp</a> : 'a amg_hierarchy -&gt; 'a LinearOp.t
   val <a href="#val-amgsolve">amgSolve</a> : 'a amg_hierarchy * 'a Tensor.t -&gt; 'a Tensor.t
+  val <a href="#val-setupschwarz">setupSchwarz</a> : schwarz_options -&gt; 'a SparseMat.t -&gt; 'a schwarz_precond
+  val <a href="#val-schwarzsubdomains">schwarzSubdomains</a> : 'a schwarz_precond -&gt; int
+  val <a href="#val-schwarzsubdomainsizes">schwarzSubdomainSizes</a> : 'a schwarz_precond -&gt; {<a href="#fld-schwarzsubdomainsizes.owned">owned</a> : int, <a href="#fld-schwarzsubdomainsizes.extended">extended</a> : int} list
+  val <a href="#val-schwarzaslinearop">schwarzAsLinearOp</a> : 'a schwarz_precond -&gt; 'a LinearOp.t
+  val <a href="#val-schwarzsolve">schwarzSolve</a> : 'a schwarz_precond * 'a Tensor.t -&gt; 'a Tensor.t
   val <a href="#val-build">build</a> : precond_spec -&gt; 'a SparseMat.t -&gt; 'a LinearOp.t
   val <a href="#val-buildchebyshev">buildChebyshev</a> : {<a href="#fld-buildchebyshev.degree">degree</a> : int, <a href="#fld-buildchebyshev.eigmin">eigMin</a> : real option, <a href="#fld-buildchebyshev.eigmax">eigMax</a> : real option} -&gt; 'a LinearOp.t -&gt; 'a LinearOp.t
 end
@@ -181,6 +207,72 @@ val defaultAmgOptions : amg_options
 
 Default AMG configuration ([`AmgSmoothedAggregation`](#con-amgsmoothedaggregation), [`VCycle`](#con-vcycle), `theta = 0.25`, `omega = 4.0 / 3.0`).
 
+### <a name="type-schwarz_variant"></a>`schwarz_variant`
+
+```sml
+datatype schwarz_variant =
+    SchwarzAdditive
+  | SchwarzRestricted
+  | SchwarzMultiplicative
+```
+
+Subdomain combination scheme for overlapping Schwarz domain decomposition (`f11d*`).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-schwarzadditive"></a>`SchwarzAdditive` |  | Additive Schwarz `sum_k R_k^T A_k^-1 R_k` (symmetric for SPD `A`). |
+| <a name="con-schwarzrestricted"></a>`SchwarzRestricted` |  | Restricted Additive Schwarz (RAS) `sum_k R_{k,0}^T A_k^-1 R_k`. |
+| <a name="con-schwarzmultiplicative"></a>`SchwarzMultiplicative` |  | Multiplicative Schwarz updating residuals sequentially across subdomains. |
+
+### <a name="type-schwarz_local_solver"></a>`schwarz_local_solver`
+
+```sml
+datatype schwarz_local_solver =
+    SchwarzLu
+  | SchwarzChol
+  | SchwarzIlu0
+```
+
+Local subdomain solver used inside Additive / Restricted / Multiplicative Schwarz.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-schwarzlu"></a>`SchwarzLu` |  | Direct sparse LU factorization ([`SparseLu`](../str/SparseLu.md)) on each local subdomain block. |
+| <a name="con-schwarzchol"></a>`SchwarzChol` |  | Direct sparse Cholesky ([`SparseChol`](../str/SparseChol.md)) with [`SparseLu`](../str/SparseLu.md) fallback if non-SPD. |
+| <a name="con-schwarzilu0"></a>`SchwarzIlu0` |  | Zero-fill incomplete LU ([`PrecondIlu0`](#con-precondilu0)) on each local subdomain block. |
+
+### <a name="type-schwarz_options"></a>`schwarz_options`
+
+```sml
+type schwarz_options = {
+  numSubdomains : int,
+  overlap : int,
+  variant : schwarz_variant,
+  localSolver : schwarz_local_solver,
+  coarseCorrection : bool,
+  limits : SparseLimits.t
+}
+```
+
+Configuration parameters governing overlapping Schwarz domain decomposition.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-schwarz_options.numsubdomains"></a>`numSubdomains` | `int` | Target number of disjoint base subdomains `p >= 1`. |
+| <a name="fld-schwarz_options.overlap"></a>`overlap` | `int` | Algebraic graph-distance overlap layers `delta >= 0`. |
+| <a name="fld-schwarz_options.variant"></a>`variant` | `schwarz_variant` | Subdomain update scheme ([`SchwarzAdditive`](#con-schwarzadditive), [`SchwarzRestricted`](#con-schwarzrestricted), or [`SchwarzMultiplicative`](#con-schwarzmultiplicative)). |
+| <a name="fld-schwarz_options.localsolver"></a>`localSolver` | `schwarz_local_solver` | Local subdomain solver ([`SchwarzLu`](#con-schwarzlu), [`SchwarzChol`](#con-schwarzchol), or [`SchwarzIlu0`](#con-schwarzilu0)). |
+| <a name="fld-schwarz_options.coarsecorrection"></a>`coarseCorrection` | `bool` | Enable two-level Nicolaides/Galerkin coarse-grid correction. |
+| <a name="fld-schwarz_options.limits"></a>`limits` | `SparseLimits.t` | Resource limits bounding overlap growth and local factor fill. |
+
+### <a name="val-defaultschwarzoptions"></a>`defaultSchwarzOptions`
+
+```sml
+val defaultSchwarzOptions : schwarz_options
+```
+
+Default Schwarz configuration (`numSubdomains = 4`, `overlap = 1`, [`SchwarzRestricted`](#con-schwarzrestricted), [`SchwarzLu`](#con-schwarzlu), `coarseCorrection = false`).
+
 ### <a name="type-precond_spec"></a>`precond_spec`
 
 ```sml
@@ -200,9 +292,10 @@ datatype precond_spec =
   | PrecondChebyshev of {degree : int, eigMin : real option, eigMax : real option}
   | PrecondSpai of {maxFill : int, eps : real}
   | PrecondAmg of amg_options
+  | PrecondSchwarz of schwarz_options
 ```
 
-Preconditioner specification covering stationary, incomplete, polynomial, SPAI, and AMG methods.
+Preconditioner specification covering stationary, incomplete, polynomial, SPAI, AMG, and Schwarz methods.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -236,6 +329,7 @@ Preconditioner specification covering stationary, incomplete, polynomial, SPAI, 
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-precondspai.maxfill"></a>`maxFill` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-precondspai.eps"></a>`eps` | `real` |  |
 | <a name="con-precondamg"></a>`PrecondAmg` | `amg_options` | Algebraic multigrid V/W/F-cycle preconditioner. |
+| <a name="con-precondschwarz"></a>`PrecondSchwarz` | `schwarz_options` | Overlapping Additive, Restricted, or Multiplicative Schwarz preconditioner. |
 
 ### <a name="type-amg_hierarchy"></a>`amg_hierarchy`
 
@@ -244,6 +338,14 @@ type 'a amg_hierarchy
 ```
 
 Opaque algebraic multigrid hierarchy storing level operators, transfers, smoothers, and coarse solver.
+
+### <a name="type-schwarz_precond"></a>`schwarz_precond`
+
+```sml
+type 'a schwarz_precond
+```
+
+Opaque overlapping Schwarz preconditioner storing subdomains, local solvers, and optional coarse operator.
 
 ## AMG Hierarchy Construction, Inspection &amp; Application
 
@@ -312,6 +414,61 @@ val amgSolve : 'a amg_hierarchy * 'a Tensor.t -> 'a Tensor.t
 ```
 
 `amgSolve (h, b)` applies one AMG cycle to right-hand side vector `b` starting from zero initial guess.
+
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+
+## Overlapping Additive / Restricted Additive Schwarz (\`F11\`)
+
+### <a name="val-setupschwarz"></a>`setupSchwarz`
+
+```sml
+val setupSchwarz : schwarz_options -> 'a SparseMat.t -> 'a schwarz_precond
+```
+
+`setupSchwarz opts a` builds an overlapping Additive, Restricted, or Multiplicative Schwarz preconditioner for `a`.
+
+Partitions the symmetrized graph via [`SparseOrder`](../str/SparseOrder.md), expands algebraic overlap
+layers, factors subdomain blocks, and optionally builds a Nicolaides coarse solver.
+
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
+`InvalidOption`, `LimitExceeded`, `FillLimitExceeded`, or `SingularMatrix`).
+
+### <a name="val-schwarzsubdomains"></a>`schwarzSubdomains`
+
+```sml
+val schwarzSubdomains : 'a schwarz_precond -> int
+```
+
+`schwarzSubdomains sp` returns the number of non-empty subdomains in `sp`.
+
+### <a name="val-schwarzsubdomainsizes"></a>`schwarzSubdomainSizes`
+
+```sml
+val schwarzSubdomainSizes : 'a schwarz_precond -> {owned : int, extended : int} list
+```
+
+`schwarzSubdomainSizes sp` returns `{owned, extended}` vertex counts for each subdomain in `sp`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-schwarzsubdomainsizes.owned"></a>`owned` | `int` |  |
+| <a name="fld-schwarzsubdomainsizes.extended"></a>`extended` | `int` |  |
+
+### <a name="val-schwarzaslinearop"></a>`schwarzAsLinearOp`
+
+```sml
+val schwarzAsLinearOp : 'a schwarz_precond -> 'a LinearOp.t
+```
+
+`schwarzAsLinearOp sp` wraps Schwarz preconditioner `sp` as a `'a LinearOp.t`.
+
+### <a name="val-schwarzsolve"></a>`schwarzSolve`
+
+```sml
+val schwarzSolve : 'a schwarz_precond * 'a Tensor.t -> 'a Tensor.t
+```
+
+`schwarzSolve (sp, b)` applies overlapping Schwarz preconditioner `sp` to vector `b`.
 
 **Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 

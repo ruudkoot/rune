@@ -1,0 +1,482 @@
+{
+ "signatures": {
+  "NAG_D03": {
+   "doc": "NAG Mark 31.1 Chapter `D03` compatibility facade covering 2D/3D elliptic\nSIP, FFT/DCT Helmholtz, multigrid, 1D Black-Scholes PDE/analytic/Asian,\n1D parabolic/DAE/collocation/Keller-box/moving-mesh MOL, 1D hyperbolic\nconservation laws and Euler Riemann fluxes, and 2D ALUGR parabolic MOL.\n\n**Equivalents** NAG Mark 31.1 `D03` (`d03ea`, `d03eb`, `d03ec`, `d03ed`,\n`d03ee`, `d03ef`, `d03fa`, `d03nc`, `d03nd`, `d03ne`, `d03pc`, `d03pd`,\n`d03pf`, `d03ph`, `d03pl`, `d03pp`, `d03pr`, `d03ps`, `d03pu`, `d03pv`,\n`d03pw`, `d03px`, `d03ra`, `d03rb`, `d03ua`); `Pde1dMol`, `PdeHyperbolic`,\n`Pde2dMol`, `PdeElliptic`, `PdeBlackScholes`.\n\n",
+   "page": "sig/NAG_D03.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "d03ea",
+     "spec": "val d03ea : PdeElliptic.sip_options -> PdeElliptic.stencil_2d -> PdeElliptic.result_2d",
+     "doc": "`d03ea opts stencil` solves a 2D 5-point elliptic FD system via Stone's SIP.\n\n**Equivalents** NAG `d03ea` (`nag_pde_2d_elliptic_sip`); `PdeElliptic.solveSip2d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ea"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_elliptic_sip",
+     "spec": "val nag_pde_2d_elliptic_sip : PdeElliptic.sip_options -> PdeElliptic.stencil_2d -> PdeElliptic.result_2d",
+     "doc": "`nag_pde_2d_elliptic_sip opts stencil` solves a 2D 5-point system via Stone's SIP (`d03ea`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_elliptic_sip"
+    },
+    {
+     "kind": "val",
+     "name": "d03eb",
+     "spec": "val d03eb : PdeElliptic.sip_options -> PdeElliptic.elliptic_2d -> PdeElliptic.result_2d",
+     "doc": "`d03eb opts prob` discretizes and solves a general 2D elliptic PDE via Stone's SIP.\n\n**Equivalents** NAG `d03eb` (`nag_pde_2d_elliptic_sip_iter`); `PdeElliptic.solve2d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03eb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_elliptic_sip_iter",
+     "spec": "val nag_pde_2d_elliptic_sip_iter : PdeElliptic.sip_options -> PdeElliptic.elliptic_2d -> PdeElliptic.result_2d",
+     "doc": "`nag_pde_2d_elliptic_sip_iter opts prob` solves a general 2D elliptic PDE via SIP (`d03eb`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_elliptic_sip_iter"
+    },
+    {
+     "kind": "val",
+     "name": "d03ec",
+     "spec": "val d03ec : PdeElliptic.sip_options -> PdeElliptic.stencil_3d -> PdeElliptic.result_3d",
+     "doc": "`d03ec opts stencil` solves a 3D 7-point elliptic FD system via Stone's 3D SIP.\n\n**Equivalents** NAG `d03ec` (`nag_pde_3d_elliptic_sip`); `PdeElliptic.solveSip3d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ec"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_3d_elliptic_sip",
+     "spec": "val nag_pde_3d_elliptic_sip : PdeElliptic.sip_options -> PdeElliptic.stencil_3d -> PdeElliptic.result_3d",
+     "doc": "`nag_pde_3d_elliptic_sip opts stencil` solves a 3D 7-point system via Stone's 3D SIP (`d03ec`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_3d_elliptic_sip"
+    },
+    {
+     "kind": "val",
+     "name": "d03ed",
+     "spec": "val d03ed : PdeElliptic.mg_options -> PdeElliptic.elliptic_2d -> PdeElliptic.result_2d",
+     "doc": "`d03ed opts prob` solves a general 2D elliptic PDE via geometric or algebraic multigrid.\n\n**Equivalents** NAG `d03ed` (`nag_pde_2d_elliptic_mg`); `PdeElliptic.solve2d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ed"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_elliptic_mg",
+     "spec": "val nag_pde_2d_elliptic_mg : PdeElliptic.mg_options -> PdeElliptic.elliptic_2d -> PdeElliptic.result_2d",
+     "doc": "`nag_pde_2d_elliptic_mg opts prob` solves a 2D elliptic PDE via multigrid (`d03ed`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_elliptic_mg"
+    },
+    {
+     "kind": "val",
+     "name": "d03ee",
+     "spec": "val d03ee : PdeElliptic.elliptic_2d -> {\n  stencil : PdeElliptic.stencil_2d,\n  matrix : SparseMat.f64,\n  rhs : Tensor.f64\n}",
+     "doc": "`d03ee prob` discretizes a general 2D elliptic PDE into a stencil and CSR sparse matrix.\n\n**Equivalents** NAG `d03ee` (`nag_pde_2d_elliptic_fd7`); `PdeElliptic.assemble2d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ee"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_elliptic_fd7",
+     "spec": "val nag_pde_2d_elliptic_fd7 : PdeElliptic.elliptic_2d -> {\n  stencil : PdeElliptic.stencil_2d,\n  matrix : SparseMat.f64,\n  rhs : Tensor.f64\n}",
+     "doc": "`nag_pde_2d_elliptic_fd7 prob` discretizes a general 2D elliptic PDE (`d03ee`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_elliptic_fd7"
+    },
+    {
+     "kind": "val",
+     "name": "d03ef",
+     "spec": "val d03ef : PdeElliptic.elliptic_2d -> {\n  stencil : PdeElliptic.stencil_2d,\n  matrix : SparseMat.f64,\n  rhs : Tensor.f64\n}",
+     "doc": "`d03ef prob` discretizes a 5-point 2D elliptic PDE into a stencil and CSR sparse matrix.\n\n**Equivalents** NAG `d03ef` (`nag_pde_2d_elliptic_fd5`); `PdeElliptic.assemble2d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ef"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_elliptic_fd5",
+     "spec": "val nag_pde_2d_elliptic_fd5 : PdeElliptic.elliptic_2d -> {\n  stencil : PdeElliptic.stencil_2d,\n  matrix : SparseMat.f64,\n  rhs : Tensor.f64\n}",
+     "doc": "`nag_pde_2d_elliptic_fd5 prob` discretizes a 5-point 2D elliptic PDE (`d03ef`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_elliptic_fd5"
+    },
+    {
+     "kind": "val",
+     "name": "d03fa",
+     "spec": "val d03fa : {\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  zMin : real,\n  zMax : real,\n  nx : int,\n  ny : int,\n  nz : int,\n  lambda : real,\n  xBc : PdeElliptic.fast_bc,\n  yBc : PdeElliptic.fast_bc,\n  zBc : PdeElliptic.fast_bc,\n  rhs : Tensor.f64,\n  xMinFace : Tensor.f64 option,\n  xMaxFace : Tensor.f64 option,\n  yMinFace : Tensor.f64 option,\n  yMaxFace : Tensor.f64 option,\n  zMinFace : Tensor.f64 option,\n  zMaxFace : Tensor.f64 option,\n  limits : PdeLimits.t option\n} -> PdeElliptic.result_3d",
+     "doc": "`d03fa spec` solves the 3D Helmholtz/Poisson equation `-Delta u + lambda * u = f` via FFT/DCT/DST.\n\n**Equivalents** NAG `d03fa` (`nag_pde_3d_helmholtz_fft`); `PdeElliptic.solveFastPoisson3d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03fa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_3d_helmholtz_fft",
+     "spec": "val nag_pde_3d_helmholtz_fft : {\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  zMin : real,\n  zMax : real,\n  nx : int,\n  ny : int,\n  nz : int,\n  lambda : real,\n  xBc : PdeElliptic.fast_bc,\n  yBc : PdeElliptic.fast_bc,\n  zBc : PdeElliptic.fast_bc,\n  rhs : Tensor.f64,\n  xMinFace : Tensor.f64 option,\n  xMaxFace : Tensor.f64 option,\n  yMinFace : Tensor.f64 option,\n  yMaxFace : Tensor.f64 option,\n  zMinFace : Tensor.f64 option,\n  zMaxFace : Tensor.f64 option,\n  limits : PdeLimits.t option\n} -> PdeElliptic.result_3d",
+     "doc": "`nag_pde_3d_helmholtz_fft spec` solves the 3D Helmholtz equation via FFT/DCT/DST (`d03fa`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_3d_helmholtz_fft"
+    },
+    {
+     "kind": "val",
+     "name": "d03ua",
+     "spec": "val d03ua : PdeElliptic.mg_options -> PdeElliptic.elliptic_3d -> PdeElliptic.result_3d",
+     "doc": "`d03ua opts prob` solves a general 3D elliptic PDE via geometric or algebraic multigrid.\n\n**Equivalents** NAG `d03ua` (`nag_pde_3d_elliptic_mg`); `PdeElliptic.solve3d`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ua"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_3d_elliptic_mg",
+     "spec": "val nag_pde_3d_elliptic_mg : PdeElliptic.mg_options -> PdeElliptic.elliptic_3d -> PdeElliptic.result_3d",
+     "doc": "`nag_pde_3d_elliptic_mg opts prob` solves a general 3D elliptic PDE via multigrid (`d03ua`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_3d_elliptic_mg"
+    },
+    {
+     "kind": "val",
+     "name": "d03nc",
+     "spec": "val d03nc : PdeBlackScholes.pde_options -> {\n  kind : PdeBlackScholes.option_kind,\n  style : PdeBlackScholes.exercise_style,\n  barrier : PdeBlackScholes.barrier_spec,\n  params : PdeBlackScholes.market_params\n} -> PdeBlackScholes.pde_result",
+     "doc": "`d03nc opts spec` solves the 1D Black-Scholes PDE for European, American, or barrier options.\n\n**Equivalents** NAG `d03nc` (`nag_pde_1d_blackscholes_fd`); `PdeBlackScholes.solvePde`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03nc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_blackscholes_fd",
+     "spec": "val nag_pde_1d_blackscholes_fd : PdeBlackScholes.pde_options -> {\n  kind : PdeBlackScholes.option_kind,\n  style : PdeBlackScholes.exercise_style,\n  barrier : PdeBlackScholes.barrier_spec,\n  params : PdeBlackScholes.market_params\n} -> PdeBlackScholes.pde_result",
+     "doc": "`nag_pde_1d_blackscholes_fd opts spec` solves the 1D Black-Scholes PDE (`d03nc`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_blackscholes_fd"
+    },
+    {
+     "kind": "val",
+     "name": "d03nd",
+     "spec": "val d03nd : {\n  kind : PdeBlackScholes.option_kind,\n  barrier : PdeBlackScholes.barrier_spec,\n  params : PdeBlackScholes.market_params\n} -> PdeBlackScholes.greeks",
+     "doc": "`d03nd spec` computes closed-form Black-Scholes price and Greeks for European or single-barrier options.\n\n**Equivalents** NAG `d03nd` (`nag_pde_1d_blackscholes_analytic`); `PdeBlackScholes.analytic`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03nd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_blackscholes_analytic",
+     "spec": "val nag_pde_1d_blackscholes_analytic : {\n  kind : PdeBlackScholes.option_kind,\n  barrier : PdeBlackScholes.barrier_spec,\n  params : PdeBlackScholes.market_params\n} -> PdeBlackScholes.greeks",
+     "doc": "`nag_pde_1d_blackscholes_analytic spec` evaluates analytic Black-Scholes price and Greeks (`d03nd`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_blackscholes_analytic"
+    },
+    {
+     "kind": "val",
+     "name": "d03ne",
+     "spec": "val d03ne : PdeBlackScholes.pde_options -> {\n  kind : PdeBlackScholes.option_kind,\n  strikeType : PdeBlackScholes.asian_strike,\n  params : PdeBlackScholes.market_params\n} -> PdeBlackScholes.asian_result",
+     "doc": "`d03ne opts spec` prices continuously monitored arithmetic Asian options via Vecer's 1D PDE.\n\n**Equivalents** NAG `d03ne` (`nag_pde_1d_blackscholes_asian`); `PdeBlackScholes.solveAveragePrice`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ne"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_blackscholes_asian",
+     "spec": "val nag_pde_1d_blackscholes_asian : PdeBlackScholes.pde_options -> {\n  kind : PdeBlackScholes.option_kind,\n  strikeType : PdeBlackScholes.asian_strike,\n  params : PdeBlackScholes.market_params\n} -> PdeBlackScholes.asian_result",
+     "doc": "`nag_pde_1d_blackscholes_asian opts spec` prices arithmetic Asian options via 1D PDE (`d03ne`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_blackscholes_asian"
+    },
+    {
+     "kind": "val",
+     "name": "d03pc",
+     "spec": "val d03pc : Pde1dMol.fd_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`d03pc opts spec` integrates a 1D flux-form parabolic PDE by Skeel-Berzins finite differences.\n\n**Equivalents** NAG `d03pc` (`nag_pde_1d_parab_fd`); `Pde1dMol.solveFd`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_parab_fd",
+     "spec": "val nag_pde_1d_parab_fd : Pde1dMol.fd_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`nag_pde_1d_parab_fd opts spec` integrates a 1D parabolic PDE by Skeel-Berzins FD (`d03pc`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_parab_fd"
+    },
+    {
+     "kind": "val",
+     "name": "d03pd",
+     "spec": "val d03pd : Pde1dMol.collocation_options -> {\n  pde : Pde1dMol.flux_pde,\n  breakpoints : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`d03pd opts spec` integrates a 1D flux-form PDE by piecewise C0 Gauss-Legendre collocation.\n\n**Equivalents** NAG `d03pd` (`nag_pde_1d_parab_coll`); `Pde1dMol.solveCollocation`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_parab_coll",
+     "spec": "val nag_pde_1d_parab_coll : Pde1dMol.collocation_options -> {\n  pde : Pde1dMol.flux_pde,\n  breakpoints : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`nag_pde_1d_parab_coll opts spec` integrates a 1D PDE by piecewise C0 collocation (`d03pd`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_parab_coll"
+    },
+    {
+     "kind": "val",
+     "name": "d03ph",
+     "spec": "val d03ph : Pde1dMol.fd_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`d03ph opts spec` integrates a 1D parabolic PDE coupled to auxiliary ODE/DAEs via Skeel-Berzins FD.\n\n**Equivalents** NAG `d03ph` (`nag_pde_1d_parab_dae_fd`); `Pde1dMol.solveFd`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ph"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_parab_dae_fd",
+     "spec": "val nag_pde_1d_parab_dae_fd : Pde1dMol.fd_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`nag_pde_1d_parab_dae_fd opts spec` integrates a coupled 1D PDE-ODE/DAE system (`d03ph`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_parab_dae_fd"
+    },
+    {
+     "kind": "val",
+     "name": "d03pp",
+     "spec": "val d03pp : Pde1dMol.moving_mesh_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`d03pp opts spec` integrates a 1D parabolic PDE with adaptive `MMPDE5`/`MMPDE6` moving nodes.\n\n**Equivalents** NAG `d03pp` (`nag_pde_1d_parab_remesh_fd`); `Pde1dMol.solveMovingMesh`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pp"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_parab_remesh_fd",
+     "spec": "val nag_pde_1d_parab_remesh_fd : Pde1dMol.moving_mesh_options -> {\n  pde : Pde1dMol.flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`nag_pde_1d_parab_remesh_fd opts spec` integrates a 1D PDE with adaptive moving mesh (`d03pp`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_parab_remesh_fd"
+    },
+    {
+     "kind": "val",
+     "name": "d03pr",
+     "spec": "val d03pr : Pde1dMol.keller_options -> {\n  numVars : int,\n  numLeftBc : int,\n  residual : {\n    x : real,\n    t : real,\n    u : RealVector.vector,\n    ux : RealVector.vector,\n    ut : RealVector.vector\n  } -> RealVector.vector,\n  leftBc : real * RealVector.vector -> RealVector.vector,\n  rightBc : real * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`d03pr opts spec` integrates a 1D first-order PDE system using the second-order Keller Box scheme.\n\n**Equivalents** NAG `d03pr` (`nag_pde_1d_parab_keller`); `Pde1dMol.solveKellerBox`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pr"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_parab_keller",
+     "spec": "val nag_pde_1d_parab_keller : Pde1dMol.keller_options -> {\n  numVars : int,\n  numLeftBc : int,\n  residual : {\n    x : real,\n    t : real,\n    u : RealVector.vector,\n    ux : RealVector.vector,\n    ut : RealVector.vector\n  } -> RealVector.vector,\n  leftBc : real * RealVector.vector -> RealVector.vector,\n  rightBc : real * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> Pde1dMol.solution",
+     "doc": "`nag_pde_1d_parab_keller opts spec` integrates a 1D PDE system via Keller Box (`d03pr`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_parab_keller"
+    },
+    {
+     "kind": "val",
+     "name": "d03pf",
+     "spec": "val d03pf : PdeHyperbolic.options -> {\n  law : PdeHyperbolic.conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : PdeHyperbolic.bc_kind,\n  rightBc : PdeHyperbolic.bc_kind\n} -> PdeHyperbolic.solution",
+     "doc": "`d03pf opts spec` integrates a 1D hyperbolic conservation law or convection-diffusion PDE.\n\n**Equivalents** NAG `d03pf` (`nag_pde_1d_hyp_conv_diff`); `PdeHyperbolic.solve`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_hyp_conv_diff",
+     "spec": "val nag_pde_1d_hyp_conv_diff : PdeHyperbolic.options -> {\n  law : PdeHyperbolic.conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : PdeHyperbolic.bc_kind,\n  rightBc : PdeHyperbolic.bc_kind\n} -> PdeHyperbolic.solution",
+     "doc": "`nag_pde_1d_hyp_conv_diff opts spec` integrates a 1D hyperbolic/convection-diffusion PDE (`d03pf`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_hyp_conv_diff"
+    },
+    {
+     "kind": "val",
+     "name": "d03pl",
+     "spec": "val d03pl : PdeHyperbolic.options -> {\n  law : PdeHyperbolic.conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : PdeHyperbolic.bc_kind,\n  rightBc : PdeHyperbolic.bc_kind\n} -> PdeHyperbolic.solution",
+     "doc": "`d03pl opts spec` integrates a stiff 1D hyperbolic/convection-diffusion system using BDF time stepping.\n\n**Equivalents** NAG `d03pl` (`nag_pde_1d_hyp_remesh`); `PdeHyperbolic.solve`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pl"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_hyp_remesh",
+     "spec": "val nag_pde_1d_hyp_remesh : PdeHyperbolic.options -> {\n  law : PdeHyperbolic.conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : PdeHyperbolic.bc_kind,\n  rightBc : PdeHyperbolic.bc_kind\n} -> PdeHyperbolic.solution",
+     "doc": "`nag_pde_1d_hyp_remesh opts spec` integrates a stiff 1D hyperbolic/convection-diffusion system (`d03pl`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_hyp_remesh"
+    },
+    {
+     "kind": "val",
+     "name": "d03ps",
+     "spec": "val d03ps : PdeHyperbolic.options -> {\n  law : PdeHyperbolic.conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : PdeHyperbolic.bc_kind,\n  rightBc : PdeHyperbolic.bc_kind\n} -> PdeHyperbolic.solution",
+     "doc": "`d03ps opts spec` integrates a 1D hyperbolic conservation law with TVD MUSCL or WENO5 upwind fluxes.\n\n**Equivalents** NAG `d03ps` (`nag_pde_1d_hyp_keller_upwind`); `PdeHyperbolic.solve`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ps"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_hyp_keller_upwind",
+     "spec": "val nag_pde_1d_hyp_keller_upwind : PdeHyperbolic.options -> {\n  law : PdeHyperbolic.conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : PdeHyperbolic.bc_kind,\n  rightBc : PdeHyperbolic.bc_kind\n} -> PdeHyperbolic.solution",
+     "doc": "`nag_pde_1d_hyp_keller_upwind opts spec` integrates a 1D hyperbolic PDE with upwind flux (`d03ps`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_hyp_keller_upwind"
+    },
+    {
+     "kind": "val",
+     "name": "d03pu",
+     "spec": "val d03pu : {gamma : real, left : PdeHyperbolic.euler_state, right : PdeHyperbolic.euler_state} -> RealVector.vector",
+     "doc": "`d03pu {gamma, left, right}` evaluates the 1D Euler Roe numerical interface flux with Harten entropy fix.\n\n**Equivalents** NAG `d03pu` (`nag_pde_1d_euler_roe`); `PdeHyperbolic.eulerLaw`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pu"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_euler_roe",
+     "spec": "val nag_pde_1d_euler_roe : {gamma : real, left : PdeHyperbolic.euler_state, right : PdeHyperbolic.euler_state} -> RealVector.vector",
+     "doc": "`nag_pde_1d_euler_roe args` evaluates the 1D Euler Roe flux (`d03pu`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_euler_roe"
+    },
+    {
+     "kind": "val",
+     "name": "d03pv",
+     "spec": "val d03pv : {gamma : real, left : PdeHyperbolic.euler_state, right : PdeHyperbolic.euler_state} -> RealVector.vector",
+     "doc": "`d03pv {gamma, left, right}` evaluates the 1D Euler Osher-Solomon numerical interface flux.\n\n**Equivalents** NAG `d03pv` (`nag_pde_1d_euler_osher`); `PdeHyperbolic.eulerLaw`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_euler_osher",
+     "spec": "val nag_pde_1d_euler_osher : {gamma : real, left : PdeHyperbolic.euler_state, right : PdeHyperbolic.euler_state} -> RealVector.vector",
+     "doc": "`nag_pde_1d_euler_osher args` evaluates the 1D Euler Osher-Solomon flux (`d03pv`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_euler_osher"
+    },
+    {
+     "kind": "val",
+     "name": "d03pw",
+     "spec": "val d03pw : {gamma : real, left : PdeHyperbolic.euler_state, right : PdeHyperbolic.euler_state} -> RealVector.vector",
+     "doc": "`d03pw {gamma, left, right}` evaluates the 1D Euler HLLC contact-resolving numerical interface flux.\n\n**Equivalents** NAG `d03pw` (`nag_pde_1d_euler_hll`); `PdeHyperbolic.eulerLaw`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03pw"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_euler_hll",
+     "spec": "val nag_pde_1d_euler_hll : {gamma : real, left : PdeHyperbolic.euler_state, right : PdeHyperbolic.euler_state} -> RealVector.vector",
+     "doc": "`nag_pde_1d_euler_hll args` evaluates the 1D Euler HLLC numerical interface flux (`d03pw`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_euler_hll"
+    },
+    {
+     "kind": "val",
+     "name": "d03px",
+     "spec": "val d03px : {\n  gamma : real,\n  left : PdeHyperbolic.euler_state,\n  right : PdeHyperbolic.euler_state\n} -> PdeHyperbolic.euler_riemann_solution",
+     "doc": "`d03px {gamma, left, right}` solves the exact 1D ideal-gas Euler Riemann problem.\n\n**Equivalents** NAG `d03px` (`nag_pde_1d_euler_exact`); `PdeHyperbolic.solveEulerRiemann`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03px"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_1d_euler_exact",
+     "spec": "val nag_pde_1d_euler_exact : {\n  gamma : real,\n  left : PdeHyperbolic.euler_state,\n  right : PdeHyperbolic.euler_state\n} -> PdeHyperbolic.euler_riemann_solution",
+     "doc": "`nag_pde_1d_euler_exact args` solves the exact 1D ideal-gas Euler Riemann problem (`d03px`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_1d_euler_exact"
+    },
+    {
+     "kind": "val",
+     "name": "d03ra",
+     "spec": "val d03ra : Pde2dMol.options -> Pde2dMol.problem -> Pde2dMol.solution",
+     "doc": "`d03ra opts prob` integrates a 2D time-dependent PDE with ALUGR nested patch refinement.\n\n**Equivalents** NAG `d03ra` (`nag_pde_2d_parab_alugr_init`); `Pde2dMol.solve`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03ra"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_parab_alugr_init",
+     "spec": "val nag_pde_2d_parab_alugr_init : Pde2dMol.options -> Pde2dMol.problem -> Pde2dMol.solution",
+     "doc": "`nag_pde_2d_parab_alugr_init opts prob` starts a 2D ALUGR parabolic MOL integration (`d03ra`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_parab_alugr_init"
+    },
+    {
+     "kind": "val",
+     "name": "d03rb",
+     "spec": "val d03rb : Pde2dMol.options -> Pde2dMol.solution -> {t1 : real, prob : Pde2dMol.problem} -> Pde2dMol.solution",
+     "doc": "`d03rb opts prev args` continues a 2D ALUGR parabolic MOL integration from `#tEnd prev` to `t1`.\n\n**Equivalents** NAG `d03rb` (`nag_pde_2d_parab_alugr_cont`); `Pde2dMol.continue`.\n\n",
+     "page": "sig/NAG_D03.md#val-d03rb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_pde_2d_parab_alugr_cont",
+     "spec": "val nag_pde_2d_parab_alugr_cont : Pde2dMol.options -> Pde2dMol.solution -> {t1 : real, prob : Pde2dMol.problem} -> Pde2dMol.solution",
+     "doc": "`nag_pde_2d_parab_alugr_cont opts prev args` continues a 2D ALUGR MOL integration (`d03rb`).\n\n",
+     "page": "sig/NAG_D03.md#val-nag_pde_2d_parab_alugr_cont"
+    }
+   ]
+  },
+  "NAG_D06": {
+   "doc": "NAG Mark 31.1 Chapter `D06` compatibility facade covering 2D boundary\ndiscretization, Constrained Delaunay triangulation, Ruppert/Chew quality\nrefinement, Advancing-Front mesh generation, inversion-free smoothing,\nP1/P2 FEM CSR sparsity pattern extraction, affine transforms, and mesh\njoining via shallow delegation to `Geom2dFemMesh`.\n\n**Equivalents** NAG Mark 31.1 `D06` (`d06aa`, `d06ab`, `d06ac`, `d06ba`,\n`d06ca`, `d06cb`, `d06da`, `d06db`); `Geom2dFemMesh`.\n\n",
+   "page": "sig/NAG_D06.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "d06ba",
+     "spec": "val d06ba : Geom2dFemMesh.boundary_config -> Geom2dFemMesh.pslg",
+     "doc": "`d06ba cfg` discretizes 2D exterior and hole boundary curves into a validated PSLG.\n\n**Equivalents** NAG `d06ba` (`nag_mesh2d_bound`); `Geom2dFemMesh.discretizeBoundary`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_bound",
+     "spec": "val nag_mesh2d_bound : Geom2dFemMesh.boundary_config -> Geom2dFemMesh.pslg",
+     "doc": "`nag_mesh2d_bound cfg` discretizes 2D boundary curves into a validated PSLG (`d06ba`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_bound"
+    },
+    {
+     "kind": "val",
+     "name": "d06aa",
+     "spec": "val d06aa : Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06aa pslg` builds the exact 2D Constrained Delaunay Triangulation of `pslg`.\n\n**Equivalents** NAG `d06aa` (`nag_mesh2d_inc`); `Geom2dFemMesh.constrainedDelaunay`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_inc",
+     "spec": "val nag_mesh2d_inc : Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_inc pslg` builds a 2D Constrained Delaunay mesh (`d06aa`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_inc"
+    },
+    {
+     "kind": "val",
+     "name": "d06ab",
+     "spec": "val d06ab : Geom2dFemMesh.refine_options -> Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06ab opts pslg` builds a Ruppert/Chew quality-refined 2D Delaunay-Voronoi mesh of `pslg`.\n\n**Equivalents** NAG `d06ab` (`nag_mesh2d_delaunay`); `Geom2dFemMesh.refineRuppert`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_delaunay",
+     "spec": "val nag_mesh2d_delaunay : Geom2dFemMesh.refine_options -> Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_delaunay opts pslg` builds a quality-refined 2D Delaunay mesh (`d06ab`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_delaunay"
+    },
+    {
+     "kind": "val",
+     "name": "d06ac",
+     "spec": "val d06ac : Geom2dFemMesh.advancing_front_options -> Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06ac opts pslg` builds a 2D triangular mesh of `pslg` via the Advancing-Front method.\n\n**Equivalents** NAG `d06ac` (`nag_mesh2d_front`); `Geom2dFemMesh.advancingFront`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06ac"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_front",
+     "spec": "val nag_mesh2d_front : Geom2dFemMesh.advancing_front_options -> Geom2dFemMesh.pslg -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_front opts pslg` builds a 2D Advancing-Front triangular mesh (`d06ac`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_front"
+    },
+    {
+     "kind": "val",
+     "name": "d06ca",
+     "spec": "val d06ca : Geom2dFemMesh.smooth_options -> Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06ca opts mesh` smooths interior vertices of `mesh` while guaranteeing positive triangle orientation.\n\n**Equivalents** NAG `d06ca` (`nag_mesh2d_smooth`); `Geom2dFemMesh.smoothMesh`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06ca"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_smooth",
+     "spec": "val nag_mesh2d_smooth : Geom2dFemMesh.smooth_options -> Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_smooth opts mesh` smooths interior vertices of a 2D mesh (`d06ca`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_smooth"
+    },
+    {
+     "kind": "val",
+     "name": "d06cb",
+     "spec": "val d06cb : Geom2dFemMesh.fem_element_order -> Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.sparsity_pattern",
+     "doc": "`d06cb order mesh` extracts the symmetric CSR node-to-node FEM sparsity pattern of `mesh`.\n\n**Equivalents** NAG `d06cb` (`nag_mesh2d_sparsity`); `Geom2dFemMesh.femSparsityPattern`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06cb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_sparsity",
+     "spec": "val nag_mesh2d_sparsity : Geom2dFemMesh.fem_element_order -> Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.sparsity_pattern",
+     "doc": "`nag_mesh2d_sparsity order mesh` extracts the symmetric CSR FEM sparsity pattern (`d06cb`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_sparsity"
+    },
+    {
+     "kind": "val",
+     "name": "d06da",
+     "spec": "val d06da : Geom2d.matrix -> Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06da mat mesh` applies invertible 2D affine transform `mat` to `mesh` preserving CCW orientation.\n\n**Equivalents** NAG `d06da` (`nag_mesh2d_trans`); `Geom2dFemMesh.transformMesh`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06da"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_trans",
+     "spec": "val nag_mesh2d_trans : Geom2d.matrix -> Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_trans mat mesh` applies a 2D affine transformation to `mesh` (`d06da`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_trans"
+    },
+    {
+     "kind": "val",
+     "name": "d06db",
+     "spec": "val d06db : {tolerance : real} -> Geom2dFemMesh.fem_mesh * Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.fem_mesh",
+     "doc": "`d06db {tolerance} (m1, m2)` conformally joins two 2D meshes `m1` and `m2` along matching boundaries.\n\n**Equivalents** NAG `d06db` (`nag_mesh2d_join`); `Geom2dFemMesh.joinMeshes`.\n\n",
+     "page": "sig/NAG_D06.md#val-d06db"
+    },
+    {
+     "kind": "val",
+     "name": "nag_mesh2d_join",
+     "spec": "val nag_mesh2d_join : {tolerance : real} -> Geom2dFemMesh.fem_mesh * Geom2dFemMesh.fem_mesh -> Geom2dFemMesh.fem_mesh",
+     "doc": "`nag_mesh2d_join {tolerance} (m1, m2)` conformally joins two 2D meshes (`d06db`).\n\n",
+     "page": "sig/NAG_D06.md#val-nag_mesh2d_join"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagD03": "NAG_D03",
+  "NagD06": "NAG_D06"
+ }
+}

@@ -1,0 +1,342 @@
+{
+ "signatures": {
+  "NAG_D02": {
+   "doc": "NAG Mark 31.1 Chapter `D02` compatibility facade covering Adams, stiff BDF,\nexplicit RK, DAE, Lobatto collocation BVP, deferred-correction FD BVP,\nshooting BVP, and regular/singular Sturm-Liouville routines.\n\n**Equivalents** NAG Mark 31.1 `D02` (`d02cj`, `d02ej`, `d02ga`, `d02gb`,\n`d02ha`, `d02ka`, `d02kd`, `d02ke`, `d02mv`, `d02nb`, `d02nc`, `d02ne`,\n`d02pe`, `d02pv`, `d02qf`, `d02tk`, `d02tv`, `d02tz`); `Ivp`, `Dae`,\n`Bvp`, `SturmLiouville`.\n\n",
+   "page": "sig/NAG_D02.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "d02pv",
+     "spec": "val d02pv : {\n  method : Ivp.method,\n  rtol : real,\n  atol : real,\n  initialStep : real option,\n  maxStep : real option\n} -> Ivp.options",
+     "doc": "`d02pv args` constructs explicit RK solver options for `RK23`, `RK45`, or `DOP853`.\n\n**Equivalents** NAG `d02pv` (`nag_ode_ivp_rk_setup`); `Ivp.defaultOptions`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02pv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_rk_setup",
+     "spec": "val nag_ode_ivp_rk_setup : {\n  method : Ivp.method,\n  rtol : real,\n  atol : real,\n  initialStep : real option,\n  maxStep : real option\n} -> Ivp.options",
+     "doc": "`nag_ode_ivp_rk_setup args` constructs explicit RK solver options (`d02pv`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_rk_setup"
+    },
+    {
+     "kind": "val",
+     "name": "d02pe",
+     "spec": "val d02pe : Ivp.options -> {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  events : Ivp.event_spec list\n} -> Ivp.solution",
+     "doc": "`d02pe opts prob` integrates a non-stiff IVP over `[t0, t1]` using explicit RK setup `opts`.\n\n**Equivalents** NAG `d02pe` (`nag_ode_ivp_rk_range`); `Ivp.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02pe"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_rk_range",
+     "spec": "val nag_ode_ivp_rk_range : Ivp.options -> {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  events : Ivp.event_spec list\n} -> Ivp.solution",
+     "doc": "`nag_ode_ivp_rk_range opts prob` integrates an explicit RK IVP (`d02pe`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_rk_range"
+    },
+    {
+     "kind": "val",
+     "name": "d02cj",
+     "spec": "val d02cj : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  tol : real,\n  event : (real * RealVector.vector -> real) option\n} -> Ivp.solution",
+     "doc": "`d02cj prob` integrates a non-stiff IVP via variable-order Adams with optional root stopping.\n\n**Equivalents** NAG `d02cj` (`nag_ode_ivp_adams_roots`); `Ivp.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02cj"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_adams_roots",
+     "spec": "val nag_ode_ivp_adams_roots : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  tol : real,\n  event : (real * RealVector.vector -> real) option\n} -> Ivp.solution",
+     "doc": "`nag_ode_ivp_adams_roots prob` integrates via Adams with root stopping (`d02cj`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_adams_roots"
+    },
+    {
+     "kind": "val",
+     "name": "d02qf",
+     "spec": "val d02qf : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  rtol : real,\n  atol : real,\n  events : Ivp.event_spec list\n} -> Ivp.solution",
+     "doc": "`d02qf prob` integrates a general IVP via variable-order Adams-Bashforth-Moulton (orders 1-12).\n\n**Equivalents** NAG `d02qf` (`nag_ode_ivp_adams_gen`); `Ivp.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02qf"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_adams_gen",
+     "spec": "val nag_ode_ivp_adams_gen : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  rtol : real,\n  atol : real,\n  events : Ivp.event_spec list\n} -> Ivp.solution",
+     "doc": "`nag_ode_ivp_adams_gen prob` integrates a general IVP via Adams-Bashforth-Moulton (`d02qf`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_adams_gen"
+    },
+    {
+     "kind": "val",
+     "name": "d02ej",
+     "spec": "val d02ej : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  jacobian : (real * RealVector.vector -> Tensor.f64) option,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  tol : real,\n  event : (real * RealVector.vector -> real) option\n} -> Ivp.solution",
+     "doc": "`d02ej prob` integrates a stiff IVP via BDF with optional analytic Jacobian and root stopping.\n\n**Equivalents** NAG `d02ej` (`nag_ode_ivp_bdf_roots`); `Ivp.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02ej"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_bdf_roots",
+     "spec": "val nag_ode_ivp_bdf_roots : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  jacobian : (real * RealVector.vector -> Tensor.f64) option,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  tol : real,\n  event : (real * RealVector.vector -> real) option\n} -> Ivp.solution",
+     "doc": "`nag_ode_ivp_bdf_roots prob` integrates a stiff IVP via BDF with root stopping (`d02ej`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_bdf_roots"
+    },
+    {
+     "kind": "val",
+     "name": "d02mv",
+     "spec": "val d02mv : {\n  rtol : real,\n  atol : real,\n  maxOrder : int option,\n  initialStep : real option,\n  maxStep : real option\n} -> Dae.options",
+     "doc": "`d02mv args` constructs stiff BDF/DASSL solver options for `d02nb`, `d02nc`, and `d02ne`.\n\n**Equivalents** NAG `d02mv` (`nag_ode_ivp_stiff_dassl_setup`); `Dae.defaultOptions`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02mv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_stiff_dassl_setup",
+     "spec": "val nag_ode_ivp_stiff_dassl_setup : {\n  rtol : real,\n  atol : real,\n  maxOrder : int option,\n  initialStep : real option,\n  maxStep : real option\n} -> Dae.options",
+     "doc": "`nag_ode_ivp_stiff_dassl_setup args` constructs stiff BDF/DASSL options (`d02mv`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_stiff_dassl_setup"
+    },
+    {
+     "kind": "val",
+     "name": "d02nb",
+     "spec": "val d02nb : Dae.options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  jacobian : (real * RealVector.vector * RealVector.vector * real -> Tensor.f64) option,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : Dae.var_kind vector option\n} -> Dae.solution",
+     "doc": "`d02nb opts prob` integrates an implicit stiff ODE/DAE `F(t, y, y') = 0` using a dense Jacobian.\n\n**Equivalents** NAG `d02nb` (`nag_ode_ivp_stiff_full_jac`); `Dae.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02nb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_stiff_full_jac",
+     "spec": "val nag_ode_ivp_stiff_full_jac : Dae.options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  jacobian : (real * RealVector.vector * RealVector.vector * real -> Tensor.f64) option,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : Dae.var_kind vector option\n} -> Dae.solution",
+     "doc": "`nag_ode_ivp_stiff_full_jac opts prob` integrates a stiff DAE with dense Jacobian (`d02nb`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_stiff_full_jac"
+    },
+    {
+     "kind": "val",
+     "name": "d02nc",
+     "spec": "val d02nc : Dae.options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  ml : int,\n  mu : int,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : Dae.var_kind vector option\n} -> Dae.solution",
+     "doc": "`d02nc opts prob` integrates an implicit stiff ODE/DAE using a banded Jacobian of bandwidth `(ml, mu)`.\n\n**Equivalents** NAG `d02nc` (`nag_ode_ivp_stiff_band_jac`); `Dae.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02nc"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_stiff_band_jac",
+     "spec": "val nag_ode_ivp_stiff_band_jac : Dae.options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  ml : int,\n  mu : int,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : Dae.var_kind vector option\n} -> Dae.solution",
+     "doc": "`nag_ode_ivp_stiff_band_jac opts prob` integrates a stiff DAE with banded Jacobian (`d02nc`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_stiff_band_jac"
+    },
+    {
+     "kind": "val",
+     "name": "d02ne",
+     "spec": "val d02ne : Dae.options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  pattern : SparseMat.bool_t option,\n  jacobian : (real * RealVector.vector * RealVector.vector * real -> SparseMat.f64) option,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : Dae.var_kind vector option\n} -> Dae.solution",
+     "doc": "`d02ne opts prob` integrates an implicit stiff ODE/DAE using a sparse Jacobian or pattern.\n\n**Equivalents** NAG `d02ne` (`nag_ode_ivp_stiff_spar_jac`); `Dae.solve`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02ne"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_ivp_stiff_spar_jac",
+     "spec": "val nag_ode_ivp_stiff_spar_jac : Dae.options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  pattern : SparseMat.bool_t option,\n  jacobian : (real * RealVector.vector * RealVector.vector * real -> SparseMat.f64) option,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : Dae.var_kind vector option\n} -> Dae.solution",
+     "doc": "`nag_ode_ivp_stiff_spar_jac opts prob` integrates a stiff DAE with sparse Jacobian (`d02ne`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_ivp_stiff_spar_jac"
+    },
+    {
+     "kind": "val",
+     "name": "d02ga",
+     "spec": "val d02ga : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  tol : real\n} -> Bvp.solution",
+     "doc": "`d02ga prob` solves a nonlinear two-point BVP via finite differences with deferred correction.\n\n**Equivalents** NAG `d02ga` (`nag_ode_bvp_fd_nonlin_fixedbc`); `Bvp.deferredCorr`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02ga"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_bvp_fd_nonlin_fixedbc",
+     "spec": "val nag_ode_bvp_fd_nonlin_fixedbc : {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  tol : real\n} -> Bvp.solution",
+     "doc": "`nag_ode_bvp_fd_nonlin_fixedbc prob` solves a nonlinear BVP via deferred-correction FD (`d02ga`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_bvp_fd_nonlin_fixedbc"
+    },
+    {
+     "kind": "val",
+     "name": "d02gb",
+     "spec": "val d02gb : {\n  coeffC : real -> Tensor.f64,\n  forcingD : real -> RealVector.vector,\n  bcA : Tensor.f64,\n  bcB : Tensor.f64,\n  gamma : RealVector.vector,\n  xs : RealVector.vector,\n  tol : real\n} -> Bvp.solution",
+     "doc": "`d02gb prob` solves a linear two-point BVP `y' = C(x) y + d(x)`, `A y(a) + B y(b) = gamma` via deferred-correction FD.\n\n**Equivalents** NAG `d02gb` (`nag_ode_bvp_fd_lin_gen`); `Bvp.deferredCorr`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02gb"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_bvp_fd_lin_gen",
+     "spec": "val nag_ode_bvp_fd_lin_gen : {\n  coeffC : real -> Tensor.f64,\n  forcingD : real -> RealVector.vector,\n  bcA : Tensor.f64,\n  bcB : Tensor.f64,\n  gamma : RealVector.vector,\n  xs : RealVector.vector,\n  tol : real\n} -> Bvp.solution",
+     "doc": "`nag_ode_bvp_fd_lin_gen prob` solves a general linear two-point BVP via deferred-correction FD (`d02gb`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_bvp_fd_lin_gen"
+    },
+    {
+     "kind": "val",
+     "name": "d02ha",
+     "spec": "val d02ha : {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector,\n  tol : real\n} -> Bvp.solution",
+     "doc": "`d02ha prob` solves a nonlinear two-point BVP with optional unknown parameters via shooting.\n\n**Equivalents** NAG `d02ha` (`nag_ode_bvp_shoot_bval`); `Bvp.shooting`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02ha"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_bvp_shoot_bval",
+     "spec": "val nag_ode_bvp_shoot_bval : {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector,\n  tol : real\n} -> Bvp.solution",
+     "doc": "`nag_ode_bvp_shoot_bval prob` solves a two-point BVP via single or multiple shooting (`d02ha`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_bvp_shoot_bval"
+    },
+    {
+     "kind": "val",
+     "name": "d02tv",
+     "spec": "val d02tv : {\n  order : Bvp.collocation_order,\n  tol : real,\n  maxMeshNodes : int\n} -> Bvp.collocate_options",
+     "doc": "`d02tv args` constructs Lobatto IIIA collocation BVP setup options for `d02tk`.\n\n**Equivalents** NAG `d02tv` (`nag_ode_bvp_coll_nlin_setup`); `Bvp.defaultCollocateOptions`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02tv"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_bvp_coll_nlin_setup",
+     "spec": "val nag_ode_bvp_coll_nlin_setup : {\n  order : Bvp.collocation_order,\n  tol : real,\n  maxMeshNodes : int\n} -> Bvp.collocate_options",
+     "doc": "`nag_ode_bvp_coll_nlin_setup args` constructs collocation BVP setup options (`d02tv`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_bvp_coll_nlin_setup"
+    },
+    {
+     "kind": "val",
+     "name": "d02tk",
+     "spec": "val d02tk : Bvp.collocate_options -> {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector\n} -> Bvp.solution",
+     "doc": "`d02tk opts prob` solves a nonlinear two-point BVP with unknown parameters via Lobatto IIIA collocation.\n\n**Equivalents** NAG `d02tk` (`nag_ode_bvp_coll_nlin_solve`); `Bvp.collocate`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02tk"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_bvp_coll_nlin_solve",
+     "spec": "val nag_ode_bvp_coll_nlin_solve : Bvp.collocate_options -> {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector\n} -> Bvp.solution",
+     "doc": "`nag_ode_bvp_coll_nlin_solve opts prob` solves a nonlinear BVP via collocation (`d02tk`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_bvp_coll_nlin_solve"
+    },
+    {
+     "kind": "val",
+     "name": "d02tz",
+     "spec": "val d02tz : Bvp.solution * real -> {y : RealVector.vector, yp : RealVector.vector}",
+     "doc": "`d02tz (sol, x)` evaluates collocation BVP solution `sol` and its first derivative at `x`.\n\n**Equivalents** NAG `d02tz` (`nag_ode_bvp_coll_nlin_interp`); `Bvp.solution`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02tz"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_bvp_coll_nlin_interp",
+     "spec": "val nag_ode_bvp_coll_nlin_interp : Bvp.solution * real -> {y : RealVector.vector, yp : RealVector.vector}",
+     "doc": "`nag_ode_bvp_coll_nlin_interp (sol, x)` evaluates collocation BVP solution and derivative (`d02tz`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_bvp_coll_nlin_interp"
+    },
+    {
+     "kind": "val",
+     "name": "d02ka",
+     "spec": "val d02ka : {\n  p : real -> real,\n  q : real -> real,\n  w : real -> real,\n  a : real,\n  b : real,\n  alphaA : real,\n  betaA : real,\n  alphaB : real,\n  betaB : real,\n  k : int,\n  tol : real\n} -> SturmLiouville.eigenvalue_result",
+     "doc": "`d02ka prob` computes the `k`\\-th eigenvalue of a regular finite-domain Sturm-Liouville problem.\n\n**Equivalents** NAG `d02ka` (`nag_ode_sl2_reg_finite`); `SturmLiouville.eigenvalue`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02ka"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_sl2_reg_finite",
+     "spec": "val nag_ode_sl2_reg_finite : {\n  p : real -> real,\n  q : real -> real,\n  w : real -> real,\n  a : real,\n  b : real,\n  alphaA : real,\n  betaA : real,\n  alphaB : real,\n  betaB : real,\n  k : int,\n  tol : real\n} -> SturmLiouville.eigenvalue_result",
+     "doc": "`nag_ode_sl2_reg_finite prob` computes a regular Sturm-Liouville eigenvalue (`d02ka`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_sl2_reg_finite"
+    },
+    {
+     "kind": "val",
+     "name": "d02kd",
+     "spec": "val d02kd : {\n  problem : SturmLiouville.problem,\n  k : int,\n  tol : real,\n  splitPoint : real option\n} -> SturmLiouville.eigenvalue_result",
+     "doc": "`d02kd prob` computes the `k`\\-th eigenvalue of a general regular or singular Sturm-Liouville problem.\n\n**Equivalents** NAG `d02kd` (`nag_ode_sl2_brk_finite`); `SturmLiouville.eigenvalue`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02kd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_sl2_brk_finite",
+     "spec": "val nag_ode_sl2_brk_finite : {\n  problem : SturmLiouville.problem,\n  k : int,\n  tol : real,\n  splitPoint : real option\n} -> SturmLiouville.eigenvalue_result",
+     "doc": "`nag_ode_sl2_brk_finite prob` computes a general Sturm-Liouville eigenvalue (`d02kd`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_sl2_brk_finite"
+    },
+    {
+     "kind": "val",
+     "name": "d02ke",
+     "spec": "val d02ke : {\n  problem : SturmLiouville.problem,\n  k : int,\n  tol : real,\n  splitPoint : real option,\n  outputNodes : int\n} -> SturmLiouville.eigenpair_result",
+     "doc": "`d02ke prob` computes the `k`\\-th eigenvalue and L2-normalized eigenfunction of a Sturm-Liouville problem.\n\n**Equivalents** NAG `d02ke` (`nag_ode_sl2_brk_finite_ef`); `SturmLiouville.eigenpair`.\n\n",
+     "page": "sig/NAG_D02.md#val-d02ke"
+    },
+    {
+     "kind": "val",
+     "name": "nag_ode_sl2_brk_finite_ef",
+     "spec": "val nag_ode_sl2_brk_finite_ef : {\n  problem : SturmLiouville.problem,\n  k : int,\n  tol : real,\n  splitPoint : real option,\n  outputNodes : int\n} -> SturmLiouville.eigenpair_result",
+     "doc": "`nag_ode_sl2_brk_finite_ef prob` computes a Sturm-Liouville eigenvalue and eigenfunction (`d02ke`).\n\n",
+     "page": "sig/NAG_D02.md#val-nag_ode_sl2_brk_finite_ef"
+    }
+   ]
+  },
+  "NAG_D05": {
+   "doc": "NAG Mark 31.1 Chapter `D05` integral-equation compatibility facade covering\nsmooth and split-kernel Fredholm 2nd-kind equations and weakly-singular\nAbel-Volterra 1st- and 2nd-kind equations.\n\n**Equivalents** NAG Mark 31.1 `D05` (`d05aa`, `d05ab`, `d05ba`, `d05bd`,\n`d05be`); `IntEq`.\n\n",
+   "page": "sig/NAG_D05.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "d05aa",
+     "spec": "val d05aa : {\n  kernel : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real,\n  nodes : int,\n  tol : real\n} -> IntEq.solution",
+     "doc": "`d05aa prob` solves smooth Fredholm 2nd-kind `y(x) - lambda * integral_a^b k(x, t) y(t) dt = g(x)`.\n\n**Equivalents** NAG `d05aa` (`nag_inteq_fredholm2_smooth`); `IntEq.fredholm2`.\n\n",
+     "page": "sig/NAG_D05.md#val-d05aa"
+    },
+    {
+     "kind": "val",
+     "name": "nag_inteq_fredholm2_smooth",
+     "spec": "val nag_inteq_fredholm2_smooth : {\n  kernel : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real,\n  nodes : int,\n  tol : real\n} -> IntEq.solution",
+     "doc": "`nag_inteq_fredholm2_smooth prob` solves a smooth Fredholm 2nd-kind equation (`d05aa`).\n\n",
+     "page": "sig/NAG_D05.md#val-nag_inteq_fredholm2_smooth"
+    },
+    {
+     "kind": "val",
+     "name": "d05ab",
+     "spec": "val d05ab : {\n  kLower : real * real -> real,\n  kUpper : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real,\n  nodes : int,\n  tol : real\n} -> IntEq.solution",
+     "doc": "`d05ab prob` solves split-kernel Fredholm 2nd-kind with `kLower` (`t <= x`) and `kUpper` (`t > x`).\n\n**Equivalents** NAG `d05ab` (`nag_inteq_fredholm2_split`); `IntEq.fredholm2Split`.\n\n",
+     "page": "sig/NAG_D05.md#val-d05ab"
+    },
+    {
+     "kind": "val",
+     "name": "nag_inteq_fredholm2_split",
+     "spec": "val nag_inteq_fredholm2_split : {\n  kLower : real * real -> real,\n  kUpper : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real,\n  nodes : int,\n  tol : real\n} -> IntEq.solution",
+     "doc": "`nag_inteq_fredholm2_split prob` solves a split-kernel Fredholm 2nd-kind equation (`d05ab`).\n\n",
+     "page": "sig/NAG_D05.md#val-nag_inteq_fredholm2_split"
+    },
+    {
+     "kind": "val",
+     "name": "d05ba",
+     "spec": "val d05ba : {\n  alpha : real,\n  kernel : real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real,\n  order : int,\n  steps : int\n} -> IntEq.solution",
+     "doc": "`d05ba prob` solves linear weakly-singular Abel 2nd-kind `y(x) = g(x) + integral_a^x (x - t)^(-alpha) k(x, t) y(t) dt`.\n\n**Equivalents** NAG `d05ba` (`nag_inteq_abel_weak_lin`); `IntEq.abel2`.\n\n",
+     "page": "sig/NAG_D05.md#val-d05ba"
+    },
+    {
+     "kind": "val",
+     "name": "nag_inteq_abel_weak_lin",
+     "spec": "val nag_inteq_abel_weak_lin : {\n  alpha : real,\n  kernel : real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real,\n  order : int,\n  steps : int\n} -> IntEq.solution",
+     "doc": "`nag_inteq_abel_weak_lin prob` solves a linear weakly-singular Abel 2nd-kind equation (`d05ba`).\n\n",
+     "page": "sig/NAG_D05.md#val-nag_inteq_abel_weak_lin"
+    },
+    {
+     "kind": "val",
+     "name": "d05bd",
+     "spec": "val d05bd : {\n  alpha : real,\n  kernel : real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real,\n  order : int,\n  steps : int\n} -> IntEq.solution",
+     "doc": "`d05bd prob` solves linear weakly-singular Abel 1st-kind `integral_a^x (x - t)^(-alpha) k(x, t) y(t) dt = g(x)`.\n\n**Equivalents** NAG `d05bd` (`nag_inteq_abel_weak_first`); `IntEq.abel1`.\n\n",
+     "page": "sig/NAG_D05.md#val-d05bd"
+    },
+    {
+     "kind": "val",
+     "name": "nag_inteq_abel_weak_first",
+     "spec": "val nag_inteq_abel_weak_first : {\n  alpha : real,\n  kernel : real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real,\n  order : int,\n  steps : int\n} -> IntEq.solution",
+     "doc": "`nag_inteq_abel_weak_first prob` solves a weakly-singular Abel 1st-kind equation (`d05bd`).\n\n",
+     "page": "sig/NAG_D05.md#val-nag_inteq_abel_weak_first"
+    },
+    {
+     "kind": "val",
+     "name": "d05be",
+     "spec": "val d05be : {\n  alpha : real,\n  kernel : real * real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real,\n  order : int,\n  steps : int\n} -> IntEq.solution",
+     "doc": "`d05be prob` solves nonlinear weakly-singular Abel 2nd-kind `y(x) = g(x) + integral_a^x (x - t)^(-alpha) k(x, t, y(t)) dt`.\n\n**Equivalents** NAG `d05be` (`nag_inteq_abel_weak_nonlin`); `IntEq.abel2`.\n\n",
+     "page": "sig/NAG_D05.md#val-d05be"
+    },
+    {
+     "kind": "val",
+     "name": "nag_inteq_abel_weak_nonlin",
+     "spec": "val nag_inteq_abel_weak_nonlin : {\n  alpha : real,\n  kernel : real * real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real,\n  order : int,\n  steps : int\n} -> IntEq.solution",
+     "doc": "`nag_inteq_abel_weak_nonlin prob` solves a nonlinear weakly-singular Abel 2nd-kind equation (`d05be`).\n\n",
+     "page": "sig/NAG_D05.md#val-nag_inteq_abel_weak_nonlin"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NagD02": "NAG_D02",
+  "NagD05": "NAG_D05"
+ }
+}

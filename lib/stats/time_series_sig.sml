@@ -621,4 +621,159 @@ sig
     correlations : Tensor.f64,
     covariances : Tensor.f64
   }
+
+  (* ---- VARMA, Transfer Functions / Pre-Whitening, BEKK/CCC-GARCH & Inhomogeneous EMA (`G13`) ---- *)
+
+  (* Fitted multivariate `VARMA(p, q)` model estimated via Hannan-Rissanen initialization and exact state-space Gaussian MLE. *)
+  type varma_fit = {
+    p : int,
+    q : int,
+    k : int,
+    nObs : int,
+    mean : Tensor.f64,
+    ar : Tensor.f64,
+    ma : Tensor.f64,
+    cov : Tensor.f64,
+    residuals : Tensor.f64,
+    lastY : Tensor.f64,
+    lastEps : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real,
+    converged : bool
+  }
+
+  (* Fitted Box-Jenkins rational transfer-function / ARMAX model (`g13b*`). *)
+  type transfer_fit = {
+    delay : int,
+    intercept : real,
+    omega : RealVector.vector,
+    delta : RealVector.vector,
+    ar : RealVector.vector,
+    ma : RealVector.vector,
+    sigma2 : real,
+    fitted : Tensor.f64,
+    residuals : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real,
+    converged : bool
+  }
+
+  (* Fitted Bollerslev Constant Conditional Correlation (`CCC-GARCH`) multivariate volatility model. *)
+  type ccc_garch_fit = {
+    k : int,
+    n : int,
+    corr : Tensor.f64,
+    volatilities : Tensor.f64,
+    covariances : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real
+  }
+
+  (* Fitted Engle-Kroner `BEKK(1, 1)` multivariate GARCH model (`H_t = C C^T + A e e^T A^T + B H B^T`). *)
+  type bekk_garch_fit = {
+    k : int,
+    n : int,
+    diagonal : bool,
+    cMat : Tensor.f64,
+    aMat : Tensor.f64,
+    bMat : Tensor.f64,
+    covariances : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real,
+    converged : bool
+  }
+
+  (* Interpolation mode for Muller inhomogeneous time-series iterated EMA operators (`g13me`/`g13mf`). *)
+  datatype inhomo_interp =
+      InterpPrevious (* Piece-wise constant previous observation interpolation. *)
+    | InterpLinear   (* Linear interpolation between consecutive irregular timestamps. *)
+    | InterpNext     (* Piece-wise constant next observation interpolation. *)
+
+  (* `fitVarma opts y` fits a multivariate `VARMA(p, q)` model on `[n, k]` series `y` via exact state-space Kalman log-likelihood and L-BFGS.
+
+     Raises: `StatsError.Error` on shape mismatch, non-finite inputs, invalid orders, or limit violation.
+
+     Equivalents: NAG `g13dd`, `g13dc`, `g13dj`. *)
+  val fitVarma : {
+    limits : StatsLimits.t,
+    p : int,
+    q : int,
+    maxIter : int
+  } -> Tensor.f64 -> varma_fit
+
+  (* `forecastVarma opts fit` computes `horizon`-step ahead VARMA point forecasts `[horizon, k]` and forecast MSE covariances `[horizon, k, k]`.
+
+     Raises: `StatsError.Error` if `horizon < 1` or exceeds limits. *)
+  val forecastVarma : {horizon : int} -> varma_fit -> {
+    mean : Tensor.f64,
+    cov : Tensor.f64
+  }
+
+  (* `prewhiten opts (x, y)` fits an `AR(arOrder)` filter to input `x`, applies it to both `x` and `y`, and returns whitened series and cross-correlations.
+
+     Raises: `StatsError.Error` on length mismatch, insufficient data, or invalid `arOrder`/`maxLag`.
+
+     Equivalents: NAG `g13ba`, `g13bb`; Box & Jenkins (1976). *)
+  val prewhiten : {arOrder : int, maxLag : int, alpha : real} -> Tensor.f64 * Tensor.f64 -> {
+    arFilter : RealVector.vector,
+    alphaX : Tensor.f64,
+    betaY : Tensor.f64,
+    lags : Tensor.i64,
+    ccf : Tensor.f64
+  }
+
+  (* `fitTransferFunction opts {x, y}` fits a Box-Jenkins transfer-function / ARMAX model `y_t = c + (omega(B) / delta(B)) x_{t-delay} + (theta(B) / phi(B)) a_t`.
+
+     Raises: `StatsError.Error` on length mismatch, invalid orders/delay, non-finite inputs, or limit violation.
+
+     Equivalents: NAG `g13be`, `g13bj`. *)
+  val fitTransferFunction : {
+    limits : StatsLimits.t,
+    delay : int,
+    bOrder : int,
+    rOrder : int,
+    arOrder : int,
+    maOrder : int,
+    maxIter : int
+  } -> {x : Tensor.f64, y : Tensor.f64} -> transfer_fit
+
+  (* `fitCccGarch opts y` fits a Bollerslev Constant Conditional Correlation (`CCC-GARCH`) model on `[n, k]` returns `y`.
+
+     Raises: `StatsError.Error` on `k < 2`, insufficient observations, non-finite inputs, or invalid `(p, q)`.
+
+     Equivalents: NAG `g13f*`; Bollerslev (1990). *)
+  val fitCccGarch : {p : int, q : int} -> Tensor.f64 -> ccc_garch_fit
+
+  (* `fitBekkGarch opts y` fits a PSD-guaranteed Engle-Kroner `BEKK(1, 1)` multivariate GARCH model (`diagonal = true` or full) on `[n, k]` returns `y`.
+
+     Raises: `StatsError.Error` on `k < 2`, insufficient observations, non-finite inputs, or limit violation.
+
+     Equivalents: NAG `g13f*`; Engle & Kroner (1995). *)
+  val fitBekkGarch : {
+    limits : StatsLimits.t,
+    diagonal : bool,
+    maxIter : int
+  } -> Tensor.f64 -> bekk_garch_fit
+
+  (* `inhomogeneousEma opts {times, values}` computes Muller's iterated EMA and realized volatility on irregularly spaced timestamps.
+
+     Raises: `StatsError.Error` on non-increasing timestamps, length mismatch, `tau <= 0`, `order < 1`, or non-finite inputs.
+
+     Equivalents: NAG `g13me`, `g13mf`; Zumbach & Muller (2001). *)
+  val inhomogeneousEma : {
+    tau : real,
+    order : int,
+    interp : inhomo_interp
+  } -> {
+    times : RealVector.vector,
+    values : RealVector.vector
+  } -> {
+    ema : RealVector.vector,
+    emaStages : Tensor.f64,
+    volatility : RealVector.vector
+  }
 end

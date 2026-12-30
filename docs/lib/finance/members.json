@@ -1823,6 +1823,376 @@
     }
    ]
   },
+  "OPTION_PRICING": {
+   "doc": "Standalone scalar and `Tensor.f64`\\-vectorized option-pricing kernels, Greeks,\nand implied volatility inverters covering NAG Chapter `S30`.\n\nDecoupled from institutional `Market.t` and `Instrument.t` containers while\nreused internally by `Pricing`, unified on `FinanceError.Error` and\n`FinanceLimits.t`.\n\n**Equivalents** NAG Mark 31.1 `S30` (`s30aa`..`s30sc`); Haug \\*Complete Guide to\nOption Pricing Formulas\\*; QuantLib analytic option engines.\n\n",
+   "page": "sig/OPTION_PRICING.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "barrier_kind",
+     "spec": "datatype barrier_kind =\n    UpAndIn | UpAndOut | DownAndIn | DownAndOut",
+     "doc": "Barrier activation direction and knock-in / knock-out style.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-barrier_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "double_barrier_kind",
+     "spec": "datatype double_barrier_kind =\n    DoubleKnockOut\n  | DoubleKnockIn",
+     "doc": "Double-barrier knock-out or knock-in style.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-double_barrier_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "lookback_kind",
+     "spec": "datatype lookback_kind =\n    FloatingStrike | FixedStrike",
+     "doc": "Lookback option strike convention.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-lookback_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "digital_kind",
+     "spec": "datatype digital_kind =\n    CashOrNothing of real\n  | AssetOrNothing",
+     "doc": "Digital (binary) option payoff convention.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-digital_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "tree_method",
+     "spec": "datatype tree_method =\n    CoxRossRubinstein\n  | LeisenReimer",
+     "doc": "Binomial tree lattice construction method for American options.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-tree_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "chooser_kind",
+     "spec": "datatype chooser_kind =\n    SimpleChooser of {\n      strike : real,\n      expiry : real\n    }\n  | ComplexChooser of {\n      callStrike : real,\n      callExpiry : real,\n      putStrike : real,\n      putExpiry : real\n    }",
+     "doc": "Simple or complex Rubinstein chooser option specification.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-chooser_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "compound_kind",
+     "spec": "datatype compound_kind =\n    CallOnCall\n  | CallOnPut\n  | PutOnCall\n  | PutOnPut",
+     "doc": "Geske (1979) compound option payoff style (outer option on inner option).\n\n",
+     "page": "sig/OPTION_PRICING.md#type-compound_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "spread_method",
+     "spec": "datatype spread_method =\n    Kirk\n  | BjerksundStensland2014",
+     "doc": "Analytical two-asset spread option approximation formula.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-spread_method"
+    },
+    {
+     "kind": "type",
+     "name": "greeks",
+     "spec": "type greeks = {\n  price : real,\n  delta : real,\n  gamma : real,\n  vega : real,\n  theta : real,\n  rho : real,\n  vanna : real,\n  volga : real\n}",
+     "doc": "Price plus first- and second-order analytical option Greeks.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-greeks"
+    },
+    {
+     "kind": "type",
+     "name": "exchange_greeks",
+     "spec": "type exchange_greeks = {\n  price : real,\n  delta1 : real,\n  delta2 : real,\n  gamma1 : real,\n  gamma2 : real,\n  crossGamma : real,\n  vega1 : real,\n  vega2 : real,\n  theta : real\n}",
+     "doc": "Multi-asset price and analytical Greeks for Margrabe exchange options.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-exchange_greeks"
+    },
+    {
+     "kind": "type",
+     "name": "tree_result",
+     "spec": "type tree_result = {\n  price : real,\n  delta : real,\n  gamma : real,\n  theta : real\n}",
+     "doc": "Binomial tree price and lattice-derived Greeks (`delta`, `gamma`, `theta`).\n\n",
+     "page": "sig/OPTION_PRICING.md#type-tree_result"
+    },
+    {
+     "kind": "type",
+     "name": "curran_result",
+     "spec": "type curran_result = {\n  price : real,\n  lowerBound : real,\n  upperBound : real\n}",
+     "doc": "Curran (1994) geometric-conditioning arithmetic Asian price and analytical bounds.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-curran_result"
+    },
+    {
+     "kind": "type",
+     "name": "heston_params",
+     "spec": "type heston_params = {\n  v0 : real,\n  kappa : real,\n  theta : real,\n  xi : real,\n  rho : real\n}",
+     "doc": "Heston (1993) stochastic-volatility model parameters.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-heston_params"
+    },
+    {
+     "kind": "type",
+     "name": "heston_segment",
+     "spec": "type heston_segment = {\n  endTime : real,\n  kappa : real,\n  theta : real,\n  xi : real,\n  rho : real\n}",
+     "doc": "Piecewise-constant Heston term-structure segment ending at `endTime`.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-heston_segment"
+    },
+    {
+     "kind": "type",
+     "name": "heston_quote",
+     "spec": "type heston_quote = {\n  kind : Instrument.call_put,\n  strike : real,\n  expiry : real,\n  marketPrice : real,\n  weight : real\n}",
+     "doc": "Single market option price quote used in Heston surface calibration.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-heston_quote"
+    },
+    {
+     "kind": "type",
+     "name": "heston_calibration_result",
+     "spec": "type heston_calibration_result = {\n  params : heston_params,\n  rmse : real,\n  maxAbsError : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Calibrated Heston parameters and fit diagnostics returned by `hestonCalibrate`.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-heston_calibration_result"
+    },
+    {
+     "kind": "type",
+     "name": "merton_jump_params",
+     "spec": "type merton_jump_params = {\n  vol : real,\n  lambda : real,\n  jumpMean : real,\n  jumpVol : real\n}",
+     "doc": "Merton (1976) lognormal jump-diffusion parameters.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-merton_jump_params"
+    },
+    {
+     "kind": "type",
+     "name": "bates_params",
+     "spec": "type bates_params = {\n  v0 : real,\n  kappa : real,\n  theta : real,\n  xi : real,\n  rho : real,\n  lambda : real,\n  jumpMean : real,\n  jumpVol : real\n}",
+     "doc": "Bates (1996) Heston stochastic-volatility plus lognormal jump-diffusion parameters.\n\n",
+     "page": "sig/OPTION_PRICING.md#type-bates_params"
+    },
+    {
+     "kind": "val",
+     "name": "blackScholes",
+     "spec": "val blackScholes : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`blackScholes spec` computes exact Black-Scholes-Merton price and analytical Greeks.\n\n**Raises** `FinanceError.Error` if `spot <= 0`, `strike <= 0`, `vol <= 0`, or `expiry < 0`.\n\n**Equivalents** NAG `s30aa`, `s30ab` (`nag_opt_bsm_price`, `nag_opt_bsm_greeks`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-blackscholes"
+    },
+    {
+     "kind": "val",
+     "name": "blackScholesGrid",
+     "spec": "val blackScholesGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  spot : real,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> Tensor.f64",
+     "doc": "`blackScholesGrid spec` evaluates Black-Scholes prices across 1D `Tensor.f64` strike and expiry grids (`[nStrikes, nExpiries]`).\n\n**Raises** `FinanceError.Error` on invalid shapes, non-positive inputs, or `FinanceLimits.t` violation.\n\n**Equivalents** NAG `s30aa` (`nag_opt_bsm_price` vectorized strike-maturity grid).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-blackscholesgrid"
+    },
+    {
+     "kind": "val",
+     "name": "heston",
+     "spec": "val heston : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : heston_params\n} -> greeks",
+     "doc": "`heston spec` computes Heston stochastic-volatility European price and analytical Greeks via Little-Trap Fourier integration.\n\n**Raises** `FinanceError.Error` on invalid parameters or non-convergence.\n\n**Equivalents** NAG `s30na`, `s30nb` (`nag_opt_heston_price`, `nag_opt_heston_greeks`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-heston"
+    },
+    {
+     "kind": "val",
+     "name": "hestonGrid",
+     "spec": "val hestonGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  spot : real,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  rate : real,\n  divYield : real,\n  params : heston_params\n} -> Tensor.f64",
+     "doc": "`hestonGrid spec` evaluates Heston prices across 1D `Tensor.f64` strike and expiry grids (`[nStrikes, nExpiries]`).\n\nShares characteristic-function evaluations across strikes per expiry for high throughput.\n\n**Raises** `FinanceError.Error` on invalid shapes, invalid parameters, or `FinanceLimits.t` violation.\n\n**Equivalents** NAG `s30na` (`nag_opt_heston_price` vectorized strike-maturity grid).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-hestongrid"
+    },
+    {
+     "kind": "val",
+     "name": "hestonTermStructure",
+     "spec": "val hestonTermStructure : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  v0 : real,\n  segments : heston_segment vector\n} -> greeks",
+     "doc": "`hestonTermStructure spec` computes Mikhailov-Nogel piecewise-constant term-structure Heston price and analytical Greeks.\n\nSegments must have strictly increasing positive `endTime`; the last segment extends flat beyond its `endTime`.\n\n**Raises** `FinanceError.Error` on empty or unordered `segments` or invalid Heston parameters.\n\n**Equivalents** NAG `s30nc` (`nag_opt_heston_term_price`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-hestontermstructure"
+    },
+    {
+     "kind": "val",
+     "name": "hestonCalibrate",
+     "spec": "val hestonCalibrate : {\n  spot : real,\n  rate : real,\n  divYield : real,\n  quotes : heston_quote vector,\n  initial : heston_params option,\n  maxIter : int,\n  tol : real\n} -> heston_calibration_result",
+     "doc": "`hestonCalibrate spec` calibrates Heston parameters `(v0, kappa, theta, xi, rho)` to market option quotes via `Optimize.lbfgsB` and Levenberg-Marquardt.\n\nMinimizes weighted squared pricing residuals subject to strict Heston domain box bounds.\n\n**Raises** `FinanceError.Error` on empty quotes, invalid market inputs, or non-positive tolerances/iterations.\n\n**Equivalents** QuantLib `HestonModel` calibration.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-hestoncalibrate"
+    },
+    {
+     "kind": "val",
+     "name": "mertonJump",
+     "spec": "val mertonJump : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : merton_jump_params\n} -> greeks",
+     "doc": "`mertonJump spec` evaluates the Merton (1976) jump-diffusion European price and Greeks via truncated Poisson series.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ja`, `s30jb` (`nag_opt_jumpdiff_price`, `nag_opt_jumpdiff_greeks`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-mertonjump"
+    },
+    {
+     "kind": "val",
+     "name": "bates",
+     "spec": "val bates : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  expiry : real,\n  params : bates_params\n} -> greeks",
+     "doc": "`bates spec` evaluates the Bates (1996) jump-stochastic-volatility European price and analytical Greeks via Lewis Fourier integration.\n\nReduces cleanly to `heston` as `lambda -> 0` and to `mertonJump` as `xi -> 0` with `v0 = theta`.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** Bates (1996); QuantLib `BatesEngine`.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-bates"
+    },
+    {
+     "kind": "val",
+     "name": "barrier",
+     "spec": "val barrier : {\n  kind : Instrument.call_put,\n  barrierKind : barrier_kind,\n  spot : real,\n  strike : real,\n  barrierLevel : real,\n  rebate : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`barrier spec` computes closed-form Reiner-Rubinstein single-barrier option price and Greeks with optional cash rebate.\n\n**Raises** `FinanceError.Error` on invalid spot, strike, barrier, or volatility.\n\n**Equivalents** NAG `s30fa`, `s30fb` (`nag_opt_barrier_price`, `nag_opt_barrier_greeks`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-barrier"
+    },
+    {
+     "kind": "val",
+     "name": "barrierDiscrete",
+     "spec": "val barrierDiscrete : {\n  kind : Instrument.call_put,\n  barrierKind : barrier_kind,\n  spot : real,\n  strike : real,\n  barrierLevel : real,\n  rebate : real,\n  monitoringSteps : int,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`barrierDiscrete spec` computes Broadie-Glasserman-Kou (1997) discrete-monitoring adjusted single-barrier price and Greeks.\n\nShifts upper barriers up and lower barriers down by `exp(+-beta * vol * sqrt(expiry / monitoringSteps))`.\n\n**Raises** `FinanceError.Error` on invalid parameters or `monitoringSteps <= 0`.\n\n**Equivalents** QuantLib `AnalyticBarrierEngine` (BGK discrete adjustment); Haug Sec. 4.17.6.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-barrierdiscrete"
+    },
+    {
+     "kind": "val",
+     "name": "barrierGrid",
+     "spec": "val barrierGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  barrierKind : barrier_kind,\n  spot : real,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  barrierLevel : real,\n  rebate : real,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> Tensor.f64",
+     "doc": "`barrierGrid spec` evaluates Reiner-Rubinstein single-barrier prices across 1D strike and expiry grids (`[nStrikes, nExpiries]`).\n\n**Raises** `FinanceError.Error` on invalid shapes, invalid parameters, or `FinanceLimits.t` violation.\n\n**Equivalents** NAG `s30fa` (`nag_opt_barrier_price` vectorized grid).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-barriergrid"
+    },
+    {
+     "kind": "val",
+     "name": "doubleBarrier",
+     "spec": "val doubleBarrier : {\n  kind : Instrument.call_put,\n  doubleBarrierKind : double_barrier_kind,\n  spot : real,\n  strike : real,\n  lowerBarrier : real,\n  upperBarrier : real,\n  rebate : real,\n  monitoringSteps : int option,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`doubleBarrier spec` computes Ikeda-Kunitomo (1992) double-barrier price and Greeks with optional BGK discrete monitoring.\n\nSwitches automatically to the spectral sine eigenfunction expansion on narrow corridors to prevent image-series cancellation. Rebate is paid at expiry.\n\n**Raises** `FinanceError.Error` if `lowerBarrier >= upperBarrier`, `monitoringSteps <= 0`, or inputs are invalid.\n\n**Equivalents** QuantLib `AnalyticDoubleBarrierEngine`; Ikeda-Kunitomo (1992).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-doublebarrier"
+    },
+    {
+     "kind": "val",
+     "name": "asianGeometric",
+     "spec": "val asianGeometric : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`asianGeometric spec` computes exact continuous geometric-average Asian option price and Greeks (Kemna-Vorst).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30sa`, `s30sb` (`nag_opt_asian_geom_price`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-asiangeometric"
+    },
+    {
+     "kind": "val",
+     "name": "asianArithmetic",
+     "spec": "val asianArithmetic : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> real",
+     "doc": "`asianArithmetic spec` computes analytical Turnbull-Wakeman / Levy / Curran arithmetic-average Asian option price.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-asianarithmetic"
+    },
+    {
+     "kind": "val",
+     "name": "asianArithmeticCurran",
+     "spec": "val asianArithmeticCurran : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> curran_result",
+     "doc": "`asianArithmeticCurran spec` computes Curran (1994) geometric-conditioning arithmetic Asian price with Rogers-Shi lower and upper bounds.\n\nProvides much tighter accuracy than lognormal moment-matching (`asianArithmetic`) while preserving exact put-call parity.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** QuantLib `TurnbullWakemanAsianEngine` / `Curran` conditioning bounds.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-asianarithmeticcurran"
+    },
+    {
+     "kind": "val",
+     "name": "lookback",
+     "spec": "val lookback : {\n  kind : Instrument.call_put,\n  lookbackKind : lookback_kind,\n  spot : real,\n  strike : real,\n  extremum : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`lookback spec` computes closed-form Conze-Viswanathan floating- or fixed-strike lookback option price and Greeks.\n\n**Raises** `FinanceError.Error` on invalid spot, extremum, strike, or volatility.\n\n**Equivalents** NAG `s30ba`, `s30bb` (`nag_opt_lookback_fl_price`, `nag_opt_lookback_fx_price`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-lookback"
+    },
+    {
+     "kind": "val",
+     "name": "lookbackGrid",
+     "spec": "val lookbackGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  lookbackKind : lookback_kind,\n  spot : real,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  extremum : real,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> Tensor.f64",
+     "doc": "`lookbackGrid spec` evaluates lookback prices across 1D strike and expiry grids (`[nStrikes, nExpiries]`).\n\n**Raises** `FinanceError.Error` on invalid shapes, invalid parameters, or `FinanceLimits.t` violation.\n\n**Equivalents** NAG `s30ba`, `s30bc` vectorized strike-maturity grids.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-lookbackgrid"
+    },
+    {
+     "kind": "val",
+     "name": "digital",
+     "spec": "val digital : {\n  kind : Instrument.call_put,\n  digitalKind : digital_kind,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`digital spec` computes exact cash-or-nothing or asset-or-nothing European binary option price and Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30ca`, `s30cb` (`nag_opt_binary_cash_price`, `nag_opt_binary_asset_price`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-digital"
+    },
+    {
+     "kind": "val",
+     "name": "gap",
+     "spec": "val gap : {\n  kind : Instrument.call_put,\n  spot : real,\n  payoffStrike : real,\n  triggerStrike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`gap spec` computes exact Reiner-Rubinstein European gap option price and analytical Greeks.\n\nPays `S_T - payoffStrike` when `S_T > triggerStrike` (Call) or `payoffStrike - S_T` when `S_T < triggerStrike` (Put).\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** Haug Sec. 4.2.1; NAG `S30` digital/gap family.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-gap"
+    },
+    {
+     "kind": "val",
+     "name": "supershare",
+     "spec": "val supershare : {\n  spot : real,\n  lowerStrike : real,\n  upperStrike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`supershare spec` computes exact Hakansson (1976) supershare option price and analytical Greeks.\n\nPays `S_T / lowerStrike` if `lowerStrike <= S_T < upperStrike`, and zero otherwise.\n\n**Raises** `FinanceError.Error` if `lowerStrike >= upperStrike` or inputs are invalid.\n\n**Equivalents** QuantLib `SupersharePayoff`; Hakansson (1976).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-supershare"
+    },
+    {
+     "kind": "val",
+     "name": "americanBjerksundStensland",
+     "spec": "val americanBjerksundStensland : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`americanBjerksundStensland spec` computes the Bjerksund-Stensland (2002) closed-form American option approximation and Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** NAG `s30qc`, `s30qd` (`nag_opt_amer_bs_price`, `nag_opt_amer_bs_greeks`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-americanbjerksundstensland"
+    },
+    {
+     "kind": "val",
+     "name": "americanBaw",
+     "spec": "val americanBaw : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> greeks",
+     "doc": "`americanBaw spec` computes the Barone-Adesi-Whaley (1987) quadratic American option approximation and analytical Greeks.\n\nSolves the smooth-pasting critical spot equation and applies implicit differentiation for all seven Greeks.\n\n**Raises** `FinanceError.Error` on invalid parameters.\n\n**Equivalents** QuantLib `BaroneAdesiWhaleyApproximationEngine`; Haug Sec. 3.2.1.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-americanbaw"
+    },
+    {
+     "kind": "val",
+     "name": "americanTree",
+     "spec": "val americanTree : {\n  kind : Instrument.call_put,\n  method : tree_method,\n  steps : int,\n  richardson : bool,\n  spot : real,\n  strike : real,\n  rate : real,\n  divYield : real,\n  vol : real,\n  expiry : real\n} -> tree_result",
+     "doc": "`americanTree spec` prices an American option on a Cox-Ross-Rubinstein or odd-step Leisen-Reimer binomial tree.\n\nOptionally applies Richardson extrapolation and extracts `delta`, `gamma`, and drift-adjusted `theta` in O(steps) memory.\n\n**Raises** `FinanceError.Error` if `steps < 2`, `steps > 10000`, or market inputs are invalid.\n\n**Equivalents** QuantLib `BinomialVanillaEngine` (`CoxRossRubinstein`, `LeisenReimer`).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-americantree"
+    },
+    {
+     "kind": "val",
+     "name": "americanGrid",
+     "spec": "val americanGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  spot : real,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> Tensor.f64",
+     "doc": "`americanGrid spec` evaluates Bjerksund-Stensland (2002) American option prices across 1D strike and expiry grids (`[nStrikes, nExpiries]`).\n\n**Raises** `FinanceError.Error` on invalid shapes, invalid parameters, or `FinanceLimits.t` violation.\n\n**Equivalents** NAG `s30qc` (`nag_opt_amer_bs_price` vectorized grid).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-americangrid"
+    },
+    {
+     "kind": "val",
+     "name": "chooser",
+     "spec": "val chooser : {\n  chooserKind : chooser_kind,\n  spot : real,\n  choiceTime : real,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> real",
+     "doc": "`chooser spec` computes exact Rubinstein (1991) simple or complex chooser option price via bivariate normal CDF.\n\n**Raises** `FinanceError.Error` if `choiceTime` is not strictly between `0` and the underlying expiry, or inputs are invalid.\n\n**Equivalents** QuantLib `AnalyticSimpleChooserEngine`, `AnalyticComplexChooserEngine`.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-chooser"
+    },
+    {
+     "kind": "val",
+     "name": "compound",
+     "spec": "val compound : {\n  compoundKind : compound_kind,\n  spot : real,\n  strike1 : real,\n  strike2 : real,\n  expiry1 : real,\n  expiry2 : real,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> real",
+     "doc": "`compound spec` computes exact Geske (1979) compound option price (call/put on call/put) via bivariate normal CDF.\n\n**Raises** `FinanceError.Error` if `expiry1 <= 0`, `expiry2 <= expiry1`, or inputs are invalid.\n\n**Equivalents** QuantLib `AnalyticCompoundOptionEngine`; Geske (1979).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-compound"
+    },
+    {
+     "kind": "val",
+     "name": "forwardStart",
+     "spec": "val forwardStart : {\n  kind : Instrument.call_put,\n  spot : real,\n  strikeRatio : real,\n  startTime : real,\n  expiry : real,\n  rate : real,\n  divYield : real,\n  vol : real\n} -> greeks",
+     "doc": "`forwardStart spec` computes exact Rubinstein (1991) forward-start option price and analytical Greeks.\n\nStrike is set at `startTime` to `strikeRatio * S(startTime)` for an option expiring at `expiry > startTime`.\n\n**Raises** `FinanceError.Error` if `startTime < 0`, `expiry < startTime`, `strikeRatio <= 0`, or inputs are invalid.\n\n**Equivalents** QuantLib `ForwardVanillaEngine`; Rubinstein (1991).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-forwardstart"
+    },
+    {
+     "kind": "val",
+     "name": "exchange",
+     "spec": "val exchange : {\n  spot1 : real,\n  spot2 : real,\n  quantity1 : real,\n  quantity2 : real,\n  divYield1 : real,\n  divYield2 : real,\n  vol1 : real,\n  vol2 : real,\n  corr : real,\n  expiry : real\n} -> exchange_greeks",
+     "doc": "`exchange spec` computes exact Margrabe (1978) option-to-exchange price and multi-asset analytical Greeks.\n\nPays `max(quantity1 * S_1(T) - quantity2 * S_2(T), 0)` at maturity, independent of the risk-free rate.\n\n**Raises** `FinanceError.Error` if `|corr| > 1` or spots, quantities, vols, or expiry are invalid.\n\n**Equivalents** QuantLib `MargrabeOption`; Margrabe (1978).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-exchange"
+    },
+    {
+     "kind": "val",
+     "name": "spread",
+     "spec": "val spread : {\n  kind : Instrument.call_put,\n  method : spread_method,\n  spot1 : real,\n  spot2 : real,\n  strike : real,\n  rate : real,\n  divYield1 : real,\n  divYield2 : real,\n  vol1 : real,\n  vol2 : real,\n  corr : real,\n  expiry : real\n} -> real",
+     "doc": "`spread spec` computes two-asset spread option price via Kirk (1995) or Bjerksund-Stensland (2014).\n\nPays `max(S_1(T) - S_2(T) - strike, 0)` (Call) or `max(strike - (S_1(T) - S_2(T)), 0)` (Put) for any real `strike`.\n\n**Raises** `FinanceError.Error` if `|corr| > 1` or spots, vols, rates, or expiry are invalid.\n\n**Equivalents** QuantLib `KirkEngine`, `BjerksundStenslandSpreadEngine`.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-spread"
+    },
+    {
+     "kind": "val",
+     "name": "quanto",
+     "spec": "val quanto : {\n  kind : Instrument.call_put,\n  spot : real,\n  strike : real,\n  fixedFxRate : real,\n  domRate : real,\n  forRate : real,\n  forDivYield : real,\n  assetVol : real,\n  fxVol : real,\n  fxCorr : real,\n  expiry : real\n} -> greeks",
+     "doc": "`quanto spec` computes exact Reiner (1992) fixed-exchange-rate quanto option price and analytical Greeks.\n\n`fxCorr` is the correlation between the foreign asset and the domestic-per-foreign FX rate; `fixedFxRate` converts payoff to domestic currency.\n\n**Raises** `FinanceError.Error` if `|fxCorr| > 1`, `fixedFxRate <= 0`, or inputs are invalid.\n\n**Equivalents** QuantLib `QuantoVanillaOption`; Reiner (1992).\n\n",
+     "page": "sig/OPTION_PRICING.md#val-quanto"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolBlack",
+     "spec": "val impliedVolBlack : {\n  kind : Instrument.call_put,\n  forward : real,\n  strike : real,\n  discountFactor : real,\n  expiry : real,\n  targetPrice : real\n} -> real",
+     "doc": "`impliedVolBlack spec` inverts Black-76 to machine precision via rational-asymptotic initialization and Householder-3 refinement.\n\nUses cancellation-free scaled complementary error functions across deep OTM/ITM wings and extreme expiries.\n\n**Raises** `FinanceError.Error` if `targetPrice` violates Black-76 no-arbitrage bounds or inputs are invalid.\n\n**Equivalents** Jaeckel (2015) \\*Let's Be Rational\\*; NAG `S30` Black implied volatility.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-impliedvolblack"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolBlackGrid",
+     "spec": "val impliedVolBlackGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  forwards : Tensor.f64,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  discountFactors : Tensor.f64,\n  targetPrices : Tensor.f64\n} -> Tensor.f64",
+     "doc": "`impliedVolBlackGrid spec` inverts a 2D `[nStrikes, nExpiries]` grid of Black-76 prices to implied volatilities.\n\n`forwards` and `discountFactors` are 1D `[nExpiries]` tensors aligned with `expiries`.\n\n**Raises** `FinanceError.Error` on shape mismatch, no-arbitrage violation, or `FinanceLimits.t` violation.\n\n**Equivalents** Jaeckel (2015) `Let's Be Rational` vectorized Black IV inversion.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-impliedvolblackgrid"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolNormal",
+     "spec": "val impliedVolNormal : {\n  kind : Instrument.call_put,\n  forward : real,\n  strike : real,\n  discountFactor : real,\n  expiry : real,\n  targetPrice : real\n} -> real",
+     "doc": "`impliedVolNormal spec` inverts the Bachelier normal model to recover exact normal implied volatility (supporting negative strikes/forwards).\n\n**Raises** `FinanceError.Error` if `targetPrice` violates no-arbitrage bounds.\n\n**Equivalents** Jaeckel (2017) `Let's Be Rational` normal IV; NAG `S30` normal vol inversion.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-impliedvolnormal"
+    },
+    {
+     "kind": "val",
+     "name": "impliedVolNormalGrid",
+     "spec": "val impliedVolNormalGrid : {\n  limits : FinanceLimits.t,\n  kind : Instrument.call_put,\n  forwards : Tensor.f64,\n  strikes : Tensor.f64,\n  expiries : Tensor.f64,\n  discountFactors : Tensor.f64,\n  targetPrices : Tensor.f64\n} -> Tensor.f64",
+     "doc": "`impliedVolNormalGrid spec` inverts a 2D `[nStrikes, nExpiries]` grid of Bachelier prices to normal implied volatilities.\n\n`forwards` and `discountFactors` are 1D `[nExpiries]` tensors aligned with `expiries`.\n\n**Raises** `FinanceError.Error` on shape mismatch, no-arbitrage violation, or `FinanceLimits.t` violation.\n\n**Equivalents** Jaeckel (2017) `Let's Be Rational` vectorized normal IV inversion.\n\n",
+     "page": "sig/OPTION_PRICING.md#val-impliedvolnormalgrid"
+    }
+   ]
+  },
   "PRICING": {
    "doc": "Fair-value pricing dispatcher combining exact closed-form / Fourier\nanalytical kernels, 1D Crank-Nicolson-Rannacher-PSOR finite-difference PDE,\nand contract-lowered Monte Carlo, plus fixed-income, swap, CDS, and option\nanalytics.\n\n**Equivalents** QuantLib `PricingEngine` / `FdBlackScholesVanillaEngine` / `AnalyticHestonEngine`; OpenGamma Strata `Pricer`.\n\n",
    "page": "sig/PRICING.md",
@@ -2726,6 +3096,7 @@
   "Market": "MARKET",
   "Money": "MONEY",
   "MonteCarlo": "MONTE_CARLO",
+  "OptionPricing": "OPTION_PRICING",
   "Pricing": "PRICING",
   "Risk": "RISK",
   "SyntheticMarket": "SYNTHETIC_MARKET",

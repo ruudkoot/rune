@@ -1,0 +1,39 @@
+(* Multivariate interpolation, FITPACK B-spline curve and surface fitting,
+   Chebyshev approximation, discrete/continuous minimax fitting, and Robust
+   Pade/AAA rational approximation (docs/plans/math/nag/interp-fit.md). *)
+requires collections random math/algebra math/float tensor geom2d mesh simplex pretty pretty/repl end
+exports (signature INTERP_ERROR, structure InterpError,
+         signature INTERP_LIMITS, structure InterpLimits,
+         signature INTERP_1D, structure Interp1d,
+         signature INTERP_GRID, structure InterpGrid,
+         signature INTERP_SCATTERED, structure InterpScattered,
+         signature BSPLINE_FIT, structure BSplineFit,
+         signature CHEB_FIT, structure ChebFit,
+         signature MINIMAX_FIT, structure MinimaxFit,
+         signature RATIONAL_APPROX, structure RationalApprox,
+         signature INTERP_PRETTY, structure InterpPretty,
+         signature INTERP_REPL, structure InterpRepl)
+annotate "demand" in
+  interp_error_sig.sml
+  interp_error.sml
+  interp_limits_sig.sml
+  interp_limits.sml
+  interp_1d_sig.sml
+  interp_1d.sml
+  interp_grid_sig.sml
+  interp_grid.sml
+  interp_scattered_sig.sml
+  interp_scattered.sml
+  bspline_fit_sig.sml
+  bspline_fit.sml
+  cheb_fit_sig.sml
+  cheb_fit.sml
+  minimax_fit_sig.sml
+  minimax_fit.sml
+  rational_approx_sig.sml
+  rational_approx.sml
+  interp_pretty_sig.sml
+  interp_pretty.sml
+  interp_repl_sig.sml
+  interp_repl.sml
+end

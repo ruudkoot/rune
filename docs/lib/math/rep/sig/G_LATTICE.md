@@ -263,7 +263,7 @@ val dimension : t -> int
 
 `dimension lat` returns the `Z`\-rank `n >= 1` of `lat`.
 
-**Equivalents** Magma V2.30 `Dimension`, `Rank`.
+**Equivalents** Magma V2.30 `Dimension`, [`Rank`](../../../collections/str/Rank.md).
 
 ### <a name="val-generators"></a>`generators`
 

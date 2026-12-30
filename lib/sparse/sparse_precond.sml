@@ -13,7 +13,9 @@ struct
   structure M = SparseMat
   structure DS = DynSparse
   structure LO = LinearOp
+  structure SC = SparseChol
   structure SD = SparseDirect
+  structure SL = SparseLu
   structure O = SparseOrder
   structure S = SparseStorage
 
@@ -49,6 +51,34 @@ struct
     coarseSize = 64
   }
 
+  datatype schwarz_variant =
+      SchwarzAdditive
+    | SchwarzRestricted
+    | SchwarzMultiplicative
+
+  datatype schwarz_local_solver =
+      SchwarzLu
+    | SchwarzChol
+    | SchwarzIlu0
+
+  type schwarz_options = {
+    numSubdomains : int,
+    overlap : int,
+    variant : schwarz_variant,
+    localSolver : schwarz_local_solver,
+    coarseCorrection : bool,
+    limits : L.t
+  }
+
+  val defaultSchwarzOptions : schwarz_options = {
+    numSubdomains = 4,
+    overlap = 1,
+    variant = SchwarzRestricted,
+    localSolver = SchwarzLu,
+    coarseCorrection = false,
+    limits = L.default
+  }
+
   datatype precond_spec =
       PrecondNone
     | PrecondJacobi
@@ -65,6 +95,7 @@ struct
     | PrecondChebyshev of {degree : int, eigMin : real option, eigMax : real option}
     | PrecondSpai of {maxFill : int, eps : real}
     | PrecondAmg of amg_options
+    | PrecondSchwarz of schwarz_options
 
   (* ---- Numeric Helpers & Validation ---- *)
 
@@ -5289,6 +5320,973 @@ struct
       }
     end
 
+  (* ---- Overlapping Additive / Restricted / Multiplicative Schwarz (`F11`) ---- *)
+
+  type schwarz_subdomain = {
+    ownedCount : int,
+    extVerts : int vector,
+    solve : RealVector.vector -> RealVector.vector,
+    solveAdj : RealVector.vector -> RealVector.vector
+  }
+
+  type 'a schwarz_precond = {
+    dtype : 'a D.dtype,
+    isCpx : bool,
+    n : int,
+    variant : schwarz_variant,
+    ncsr : num_csr,
+    subdomains : schwarz_subdomain vector,
+    ownerOf : int vector,
+    coarseSolve : (RealVector.vector -> RealVector.vector) option,
+    coarseSolveAdj : (RealVector.vector -> RealVector.vector) option
+  }
+
+  (* Symmetrized adjacency of A + A^T (excluding self-loops) stored in CSR format. *)
+  fun buildSymAdj (n : int, rp : int vector, ci : int vector) : int vector * int vector =
+    let
+      val deg = Array.array (n, 0)
+      fun countRow r =
+        if r >= n then ()
+        else
+          let
+            val s = Vector.sub (rp, r)
+            val e = Vector.sub (rp, r + 1)
+            fun lp k =
+              if k >= e then ()
+              else
+                let val c = Vector.sub (ci, k)
+                in
+                  if c <> r then (
+                    Array.update (deg, r, Array.sub (deg, r) + 1);
+                    Array.update (deg, c, Array.sub (deg, c) + 1)
+                  ) else ();
+                  lp (k + 1)
+                end
+          in
+            lp s; countRow (r + 1)
+          end
+      val () = countRow 0
+      val rawPtr = Array.array (n + 1, 0)
+      fun prefix (i, acc) =
+        if i >= n then Array.update (rawPtr, n, acc)
+        else (Array.update (rawPtr, i, acc); prefix (i + 1, acc + Array.sub (deg, i)))
+      val () = prefix (0, 0)
+      val total = Array.sub (rawPtr, n)
+      val cur = Array.tabulate (n, fn i => Array.sub (rawPtr, i))
+      val rawIdx = Array.array (total, 0)
+      fun fillRow r =
+        if r >= n then ()
+        else
+          let
+            val s = Vector.sub (rp, r)
+            val e = Vector.sub (rp, r + 1)
+            fun lp k =
+              if k >= e then ()
+              else
+                let val c = Vector.sub (ci, k)
+                in
+                  if c <> r then (
+                    let val pr = Array.sub (cur, r)
+                    in Array.update (rawIdx, pr, c); Array.update (cur, r, pr + 1) end;
+                    let val pc = Array.sub (cur, c)
+                    in Array.update (rawIdx, pc, r); Array.update (cur, c, pc + 1) end
+                  ) else ();
+                  lp (k + 1)
+                end
+          in
+            lp s; fillRow (r + 1)
+          end
+      val () = fillRow 0
+      (* Deduplicate each adjacency list with a stamp array. *)
+      val stamp = Array.array (n, ~1)
+      val adjPtr = Array.array (n + 1, 0)
+      val uniqRev = ref ([] : int list)
+      val uniqCount = ref 0
+      fun dedupRow r =
+        if r >= n then Array.update (adjPtr, n, !uniqCount)
+        else
+          let
+            val () = Array.update (adjPtr, r, !uniqCount)
+            val s = Array.sub (rawPtr, r)
+            val e = Array.sub (rawPtr, r + 1)
+            fun lp k =
+              if k >= e then ()
+              else
+                let val v = Array.sub (rawIdx, k)
+                in
+                  if Array.sub (stamp, v) <> r then (
+                    Array.update (stamp, v, r);
+                    uniqRev := v :: !uniqRev;
+                    uniqCount := !uniqCount + 1
+                  ) else ();
+                  lp (k + 1)
+                end
+          in
+            lp s; dedupRow (r + 1)
+          end
+      val () = dedupRow 0
+    in
+      (Array.vector adjPtr, Vector.fromList (List.rev (!uniqRev)))
+    end
+
+  (* Partition vertices `verts` into `p` balanced, low-cut subdomains via recursive
+     SparseOrder.rcmOrder level-set bisection on induced subgraphs. *)
+  fun partitionGraph (n : int, adjPtr : int vector, adjIdx : int vector, p : int) : int vector list =
+    let
+      val g2l = Array.array (n, ~1)
+      fun bisect (verts : int vector, k : int) : int vector list =
+        let
+          val m = Vector.length verts
+        in
+          if m = 0 then []
+          else if k <= 1 orelse m <= 1 then [verts]
+          else
+            let
+              fun mark i =
+                if i >= m then ()
+                else (Array.update (g2l, Vector.sub (verts, i), i); mark (i + 1))
+              val () = mark 0
+              (* Build induced binary CSR subgraph for SparseOrder.rcmOrder. *)
+              val subRp = Array.array (m + 1, 0)
+              val subCiRev = ref ([] : int list)
+              val subNnz = ref 0
+              fun buildSub i =
+                if i >= m then Array.update (subRp, m, !subNnz)
+                else
+                  let
+                    val u = Vector.sub (verts, i)
+                    val () = Array.update (subRp, i, !subNnz)
+                    val s = Vector.sub (adjPtr, u)
+                    val e = Vector.sub (adjPtr, u + 1)
+                    fun lp q =
+                      if q >= e then ()
+                      else
+                        let val lv = Array.sub (g2l, Vector.sub (adjIdx, q))
+                        in
+                          if lv >= 0 then (
+                            subCiRev := lv :: !subCiRev;
+                            subNnz := !subNnz + 1
+                          ) else ();
+                          lp (q + 1)
+                        end
+                  in
+                    lp s; buildSub (i + 1)
+                  end
+              val () = buildSub 0
+              fun clear i =
+                if i >= m then ()
+                else (Array.update (g2l, Vector.sub (verts, i), ~1); clear (i + 1))
+              val () = clear 0
+              val subVals = RealVector.tabulate (!subNnz, fn _ => 1.0)
+              val subMat = M.fromCsrReal {
+                rows = m, cols = m,
+                rowPtr = Array.vector subRp,
+                colIdx = Vector.fromList (List.rev (!subCiRev)),
+                values = subVals
+              }
+              val perm = O.rcmOrder subMat
+              val k1 = k div 2
+              val k2 = k - k1
+              val m1 = Int.max (1, Int.min (m - 1, (m * k1 + k div 2) div k))
+              val leftV = Vector.tabulate (m1, fn i => Vector.sub (verts, Vector.sub (perm, i)))
+              val rightV = Vector.tabulate (m - m1, fn i => Vector.sub (verts, Vector.sub (perm, m1 + i)))
+            in
+              bisect (leftV, k1) @ bisect (rightV, k2)
+            end
+        end
+      val allVerts = Vector.tabulate (n, fn i => i)
+    in
+      bisect (allVerts, Int.min (p, n))
+    end
+
+  fun factorLocalReal (localSolver : schwarz_local_solver, lim : L.t,
+                       locMat : M.f64)
+      : (RealVector.vector -> RealVector.vector) * (RealVector.vector -> RealVector.vector) =
+    let
+      val m = M.rows locMat
+      val luOpts : SL.options = {
+        ordering = O.Amd,
+        btf = false,
+        equilibrate = false,
+        pivTol = 0.1,
+        refineSteps = 0,
+        limits = lim
+      }
+      fun makeLu () =
+        let
+          val fac = SL.factorize (SL.analyze luOpts locMat, locMat)
+          fun slv rv = T.toRealVector (T.contiguous (SL.solveVec (fac, T.fromRealVector ([m], rv))))
+          fun slvAdj rv = T.toRealVector (T.contiguous (SL.solveT (fac, T.fromRealVector ([m], rv))))
+        in
+          (slv, slvAdj)
+        end
+    in
+      case localSolver of
+        SchwarzLu => makeLu ()
+      | SchwarzChol =>
+          (let
+             val cholOpts : SC.options = {
+               ordering = O.Amd,
+               supernodal = false,
+               relaxMerge = 4,
+               refineSteps = 0,
+               limits = lim
+             }
+             val fac = SC.factorize (SC.analyze cholOpts locMat, locMat)
+             fun slv rv = T.toRealVector (T.contiguous (SC.solveVec (fac, T.fromRealVector ([m], rv))))
+           in
+             (slv, slv)
+           end
+           handle E.Error {code = E.NotPositiveDefinite, ...} => makeLu ()
+                | E.Error {code = E.NotSymmetric, ...} => makeLu ())
+      | SchwarzIlu0 =>
+          let
+            val iluOp = buildIluk (D.f64, 0, extractNumCsr (false, locMat, "SparsePrecond.setupSchwarz"))
+            fun slv rv = T.toRealVector (T.contiguous (LO.matvec (iluOp, T.fromRealVector ([m], rv))))
+            fun slvAdj rv = T.toRealVector (T.contiguous (LO.rmatvec (iluOp, T.fromRealVector ([m], rv))))
+          in
+            (slv, slvAdj)
+          end
+    end
+
+  fun factorLocalCpx (localSolver : schwarz_local_solver, lim : L.t,
+                      locMat : M.c128)
+      : (RealVector.vector -> RealVector.vector) * (RealVector.vector -> RealVector.vector) =
+    let
+      val m = M.rows locMat
+      val luOpts : SL.options = {
+        ordering = O.Amd,
+        btf = false,
+        equilibrate = false,
+        pivTol = 0.1,
+        refineSteps = 0,
+        limits = lim
+      }
+      fun rvToC128 rv =
+        T.fromVector D.c128 ([m], Vector.tabulate (m, fn i =>
+          {re = RealVector.sub (rv, 2 * i), im = RealVector.sub (rv, 2 * i + 1)}))
+      fun c128ToRv t = toC128Interleaved t
+      fun makeLu () =
+        let
+          val fac = SL.factorize (SL.analyze luOpts locMat, locMat)
+          fun slv rv = c128ToRv (SL.solveVec (fac, rvToC128 rv))
+          fun slvAdj rv = c128ToRv (SL.solveH (fac, rvToC128 rv))
+        in
+          (slv, slvAdj)
+        end
+    in
+      case localSolver of
+        SchwarzLu => makeLu ()
+      | SchwarzChol =>
+          (let
+             val cholOpts : SC.options = {
+               ordering = O.Amd,
+               supernodal = false,
+               relaxMerge = 4,
+               refineSteps = 0,
+               limits = lim
+             }
+             val fac = SC.factorize (SC.analyze cholOpts locMat, locMat)
+             fun slv rv = c128ToRv (SC.solveVec (fac, rvToC128 rv))
+           in
+             (slv, slv)
+           end
+           handle E.Error {code = E.NotPositiveDefinite, ...} => makeLu ()
+                | E.Error {code = E.NotHermitian, ...} => makeLu ())
+      | SchwarzIlu0 =>
+          let
+            val iluOp = buildIluk (D.c128, 0, extractNumCsr (true, locMat, "SparsePrecond.setupSchwarz"))
+            fun slv rv = c128ToRv (LO.matvec (iluOp, rvToC128 rv))
+            fun slvAdj rv = c128ToRv (LO.rmatvec (iluOp, rvToC128 rv))
+          in
+            (slv, slvAdj)
+          end
+    end
+
+  fun setupSchwarz (opts : schwarz_options) (a : 'a M.t) : 'a schwarz_precond =
+    let
+      val who = "SparsePrecond.setupSchwarz"
+      val dt = M.dtype a
+      val isCpx = checkSupportedDtype (dt, who)
+      val n = checkSquareMat (a, who)
+      val lim = #limits opts
+      val () = L.validate lim
+      val pReq = #numSubdomains opts
+      val ov = #overlap opts
+      val () =
+        if pReq < 1 then
+          E.fail (E.InvalidOption, who ^ ": numSubdomains must be >= 1")
+        else if ov < 0 then
+          E.fail (E.InvalidOption, who ^ ": overlap must be >= 0")
+        else if pReq > #maxDim lim orelse ov > #maxDim lim then
+          E.fail (E.LimitExceeded, who ^ ": numSubdomains or overlap exceeds maxDim")
+        else ()
+      val ncsr = extractNumCsr (isCpx, a, who)
+    in
+      if n = 0 then
+        {
+          dtype = dt, isCpx = isCpx, n = 0, variant = #variant opts,
+          ncsr = ncsr, subdomains = Vector.fromList [],
+          ownerOf = Vector.fromList [],
+          coarseSolve = NONE, coarseSolveAdj = NONE
+        }
+      else
+        let
+          val (rp, ci) =
+            case ncsr of
+              CsrReal {rp, ci, ...} => (rp, ci)
+            | CsrCpx {rp, ci, ...} => (rp, ci)
+          val (adjPtr, adjIdx) = buildSymAdj (n, rp, ci)
+          val baseParts = partitionGraph (n, adjPtr, adjIdx, pReq)
+          val p = List.length baseParts
+          val ownerArr = Array.array (n, 0)
+          fun assignOwners (k, []) = ()
+            | assignOwners (k, vs :: rest) =
+                (Vector.app (fn v => Array.update (ownerArr, v, k)) vs;
+                 assignOwners (k + 1, rest))
+          val () = assignOwners (0, baseParts)
+          val ownerOf = Array.vector ownerArr
+
+          (* Pre-check coarse matrix dense size against maxDenseBytes. *)
+          val () =
+            if #coarseCorrection opts andalso p > 1 then
+              let
+                val elemBytes = if isCpx then IntInf.fromInt 16 else IntInf.fromInt 8
+                val pInf = IntInf.fromInt p
+                val coarseBytes = IntInf.* (IntInf.* (pInf, pInf), elemBytes)
+              in
+                if IntInf.> (coarseBytes, #maxDenseBytes lim) then
+                  E.fail (E.LimitExceeded,
+                    who ^ ": coarse Galerkin operator exceeds maxDenseBytes")
+                else ()
+              end
+            else ()
+
+          (* Expand algebraic overlap and build local subdomain solvers. *)
+          val stamp = Array.array (n, ~1)
+          val g2l = Array.array (n, ~1)
+          val totalExtRef = ref 0
+          val totalLocNnzRef = ref 0
+          val maxExtBudget = Int.min (#maxNnz lim, #maxFactorNnz lim)
+
+          fun buildSub (k : int, ownedVec : int vector) : schwarz_subdomain =
+            let
+              val ownedCount = Vector.length ownedVec
+              val extRev = ref ([] : int list)
+              val frontier0 = ref ([] : int list)
+              fun addOwned i =
+                if i >= ownedCount then ()
+                else
+                  let val v = Vector.sub (ownedVec, i)
+                  in
+                    Array.update (stamp, v, k);
+                    extRev := v :: !extRev;
+                    frontier0 := v :: !frontier0;
+                    addOwned (i + 1)
+                  end
+              val () = addOwned 0
+              val extCount = ref ownedCount
+              fun expandLayer (step, frontier) =
+                if step >= ov orelse List.null frontier then ()
+                else
+                  let
+                    val nextF = ref ([] : int list)
+                    fun visit [] = ()
+                      | visit (u :: us) =
+                          let
+                            val s = Vector.sub (adjPtr, u)
+                            val e = Vector.sub (adjPtr, u + 1)
+                            fun scan q =
+                              if q >= e then ()
+                              else
+                                let val v = Vector.sub (adjIdx, q)
+                                in
+                                  if Array.sub (stamp, v) <> k then (
+                                    Array.update (stamp, v, k);
+                                    extRev := v :: !extRev;
+                                    nextF := v :: !nextF;
+                                    extCount := !extCount + 1;
+                                    if !totalExtRef + !extCount > maxExtBudget then
+                                      E.fail (E.LimitExceeded,
+                                        who ^ ": overlapping subdomain sizes exceed limit")
+                                    else ()
+                                  ) else ();
+                                  scan (q + 1)
+                                end
+                          in
+                            scan s; visit us
+                          end
+                  in
+                    visit frontier;
+                    expandLayer (step + 1, !nextF)
+                  end
+              val () = expandLayer (0, !frontier0)
+              val extVerts = Vector.fromList (List.rev (!extRev))
+              val m = Vector.length extVerts
+              val () = totalExtRef := !totalExtRef + m
+              val () =
+                if !totalExtRef > maxExtBudget then
+                  E.fail (E.LimitExceeded, who ^ ": total extended subdomain vertices exceed limit")
+                else ()
+              (* Map global -> local indices for this subdomain. *)
+              fun setMap i =
+                if i >= m then ()
+                else (Array.update (g2l, Vector.sub (extVerts, i), i); setMap (i + 1))
+              val () = setMap 0
+              fun clearMap i =
+                if i >= m then ()
+                else (Array.update (g2l, Vector.sub (extVerts, i), ~1); clearMap (i + 1))
+            in
+              case ncsr of
+                CsrReal {vals, ...} =>
+                  let
+                    val lrp = Array.array (m + 1, 0)
+                    val lciRev = ref ([] : int list)
+                    val lvalRev = ref ([] : real list)
+                    val lnnz = ref 0
+                    fun extractRow li =
+                      if li >= m then Array.update (lrp, m, !lnnz)
+                      else
+                        let
+                          val gi = Vector.sub (extVerts, li)
+                          val () = Array.update (lrp, li, !lnnz)
+                          val s = Vector.sub (rp, gi)
+                          val e = Vector.sub (rp, gi + 1)
+                          fun scan q =
+                            if q >= e then ()
+                            else
+                              let val lj = Array.sub (g2l, Vector.sub (ci, q))
+                              in
+                                if lj >= 0 then (
+                                  lciRev := lj :: !lciRev;
+                                  lvalRev := RealVector.sub (vals, q) :: !lvalRev;
+                                  lnnz := !lnnz + 1;
+                                  if !totalLocNnzRef + !lnnz > #maxFactorNnz lim then (
+                                    clearMap 0;
+                                    E.fail (E.LimitExceeded,
+                                      who ^ ": subdomain non-zeros exceed maxFactorNnz")
+                                  ) else ()
+                                ) else ();
+                                scan (q + 1)
+                              end
+                        in
+                          scan s; extractRow (li + 1)
+                        end
+                    val () = extractRow 0
+                    val () = clearMap 0
+                    val () = totalLocNnzRef := !totalLocNnzRef + !lnnz
+                    val locMat = M.canonicalize (M.fromCsrReal {
+                      rows = m, cols = m,
+                      rowPtr = Array.vector lrp,
+                      colIdx = Vector.fromList (List.rev (!lciRev)),
+                      values = RealVector.fromList (List.rev (!lvalRev))
+                    })
+                    val (slv, slvAdj) = factorLocalReal (#localSolver opts, lim, locMat)
+                  in
+                    {ownedCount = ownedCount, extVerts = extVerts, solve = slv, solveAdj = slvAdj}
+                  end
+              | CsrCpx {vals, ...} =>
+                  let
+                    val lrp = Array.array (m + 1, 0)
+                    val lciRev = ref ([] : int list)
+                    val lvalRev = ref ([] : D.complex128 list)
+                    val lnnz = ref 0
+                    fun extractRow li =
+                      if li >= m then Array.update (lrp, m, !lnnz)
+                      else
+                        let
+                          val gi = Vector.sub (extVerts, li)
+                          val () = Array.update (lrp, li, !lnnz)
+                          val s = Vector.sub (rp, gi)
+                          val e = Vector.sub (rp, gi + 1)
+                          fun scan q =
+                            if q >= e then ()
+                            else
+                              let val lj = Array.sub (g2l, Vector.sub (ci, q))
+                              in
+                                if lj >= 0 then (
+                                  lciRev := lj :: !lciRev;
+                                  lvalRev := {re = RealVector.sub (vals, 2 * q),
+                                              im = RealVector.sub (vals, 2 * q + 1)} :: !lvalRev;
+                                  lnnz := !lnnz + 1;
+                                  if !totalLocNnzRef + !lnnz > #maxFactorNnz lim then (
+                                    clearMap 0;
+                                    E.fail (E.LimitExceeded,
+                                      who ^ ": subdomain non-zeros exceed maxFactorNnz")
+                                  ) else ()
+                                ) else ();
+                                scan (q + 1)
+                              end
+                        in
+                          scan s; extractRow (li + 1)
+                        end
+                    val () = extractRow 0
+                    val () = clearMap 0
+                    val () = totalLocNnzRef := !totalLocNnzRef + !lnnz
+                    val locMat = M.canonicalize (M.fromCsr D.c128 {
+                      rows = m, cols = m,
+                      rowPtr = Array.vector lrp,
+                      colIdx = Vector.fromList (List.rev (!lciRev)),
+                      values = Vector.fromList (List.rev (!lvalRev))
+                    })
+                    val (slv, slvAdj) = factorLocalCpx (#localSolver opts, lim, locMat)
+                  in
+                    {ownedCount = ownedCount, extVerts = extVerts, solve = slv, solveAdj = slvAdj}
+                  end
+            end
+
+          fun buildAll (k, [], acc) = Vector.fromList (List.rev acc)
+            | buildAll (k, ovs :: rest, acc) =
+                buildAll (k + 1, rest, buildSub (k, ovs) :: acc)
+          val subs = buildAll (0, baseParts, [])
+
+          (* Optional two-level Nicolaides/Galerkin coarse operator A_0 = P^T A P. *)
+          val (coarseSolveOpt, coarseSolveAdjOpt) =
+            if not (#coarseCorrection opts) orelse p <= 1 then (NONE, NONE)
+            else
+              case ncsr of
+                CsrReal {vals, ...} =>
+                  let
+                    val cArr = RealArray.array (p * p, 0.0)
+                    fun accumRow r =
+                      if r >= n then ()
+                      else
+                        let
+                          val pr = Vector.sub (ownerOf, r)
+                          val s = Vector.sub (rp, r)
+                          val e = Vector.sub (rp, r + 1)
+                          fun lp q =
+                            if q >= e then ()
+                            else
+                              let
+                                val pc = Vector.sub (ownerOf, Vector.sub (ci, q))
+                                val idx = pr * p + pc
+                              in
+                                RealArray.update (cArr, idx,
+                                  RealArray.sub (cArr, idx) + RealVector.sub (vals, q));
+                                lp (q + 1)
+                              end
+                        in
+                          lp s; accumRow (r + 1)
+                        end
+                    val () = accumRow 0
+                    val trips = ref ([] : (int * int * real) list)
+                    fun collect (i, j) =
+                      if i >= p then ()
+                      else if j >= p then collect (i + 1, 0)
+                      else
+                        let val v = RealArray.sub (cArr, i * p + j)
+                        in
+                          if Real.abs v > 0.0 then trips := (i, j, v) :: !trips else ();
+                          collect (i, j + 1)
+                        end
+                    val () = collect (0, 0)
+                    val a0 = M.fromTripletsWithLimits lim D.f64 {rows = p, cols = p, entries = !trips}
+                  in
+                    (let
+                       val (slv, slvAdj) = factorLocalReal (SchwarzLu, lim, a0)
+                     in
+                       (SOME slv, SOME slvAdj)
+                     end
+                     handle E.Error {code = E.SingularMatrix, ...} => (NONE, NONE))
+                  end
+              | CsrCpx {vals, ...} =>
+                  let
+                    val cArr = RealArray.array (2 * p * p, 0.0)
+                    fun accumRow r =
+                      if r >= n then ()
+                      else
+                        let
+                          val pr = Vector.sub (ownerOf, r)
+                          val s = Vector.sub (rp, r)
+                          val e = Vector.sub (rp, r + 1)
+                          fun lp q =
+                            if q >= e then ()
+                            else
+                              let
+                                val pc = Vector.sub (ownerOf, Vector.sub (ci, q))
+                                val idx = 2 * (pr * p + pc)
+                              in
+                                RealArray.update (cArr, idx,
+                                  RealArray.sub (cArr, idx) + RealVector.sub (vals, 2 * q));
+                                RealArray.update (cArr, idx + 1,
+                                  RealArray.sub (cArr, idx + 1) + RealVector.sub (vals, 2 * q + 1));
+                                lp (q + 1)
+                              end
+                        in
+                          lp s; accumRow (r + 1)
+                        end
+                    val () = accumRow 0
+                    val trips = ref ([] : (int * int * D.complex128) list)
+                    fun collect (i, j) =
+                      if i >= p then ()
+                      else if j >= p then collect (i + 1, 0)
+                      else
+                        let
+                          val idx = 2 * (i * p + j)
+                          val re = RealArray.sub (cArr, idx)
+                          val im = RealArray.sub (cArr, idx + 1)
+                        in
+                          if Real.abs re > 0.0 orelse Real.abs im > 0.0 then
+                            trips := (i, j, {re = re, im = im}) :: !trips
+                          else ();
+                          collect (i, j + 1)
+                        end
+                    val () = collect (0, 0)
+                    val a0 = M.fromTripletsWithLimits lim D.c128 {rows = p, cols = p, entries = !trips}
+                  in
+                    (let
+                       val (slv, slvAdj) = factorLocalCpx (SchwarzLu, lim, a0)
+                     in
+                       (SOME slv, SOME slvAdj)
+                     end
+                     handle E.Error {code = E.SingularMatrix, ...} => (NONE, NONE))
+                  end
+        in
+          {
+            dtype = dt, isCpx = isCpx, n = n, variant = #variant opts,
+            ncsr = ncsr, subdomains = subs, ownerOf = ownerOf,
+            coarseSolve = coarseSolveOpt, coarseSolveAdj = coarseSolveAdjOpt
+          }
+        end
+    end
+
+  fun schwarzSubdomains (sp : 'a schwarz_precond) : int =
+    Vector.length (#subdomains sp)
+
+  fun schwarzSubdomainSizes (sp : 'a schwarz_precond) : {owned : int, extended : int} list =
+    List.tabulate (Vector.length (#subdomains sp), fn k =>
+      let val sd = Vector.sub (#subdomains sp, k)
+      in {owned = #ownedCount sd, extended = Vector.length (#extVerts sd)} end)
+
+  fun schwarzSpMV (ncsr : num_csr, x : RealVector.vector) : RealVector.vector =
+    case ncsr of
+      CsrReal {n, rp, ci, vals} =>
+        RealVector.tabulate (n, fn r =>
+          let
+            val s = Vector.sub (rp, r)
+            val e = Vector.sub (rp, r + 1)
+            fun lp (q, acc) =
+              if q >= e then acc
+              else lp (q + 1, acc + RealVector.sub (vals, q) * RealVector.sub (x, Vector.sub (ci, q)))
+          in
+            lp (s, 0.0)
+          end)
+    | CsrCpx {n, rp, ci, vals} =>
+        let
+          val out = RealArray.array (2 * n, 0.0)
+          fun row r =
+            if r >= n then ()
+            else
+              let
+                val s = Vector.sub (rp, r)
+                val e = Vector.sub (rp, r + 1)
+                fun lp (q, sr, si) =
+                  if q >= e then (sr, si)
+                  else
+                    let
+                      val c = Vector.sub (ci, q)
+                      val ar = RealVector.sub (vals, 2 * q)
+                      val ai = RealVector.sub (vals, 2 * q + 1)
+                      val xr = RealVector.sub (x, 2 * c)
+                      val xi = RealVector.sub (x, 2 * c + 1)
+                    in
+                      lp (q + 1, sr + ar * xr - ai * xi, si + ar * xi + ai * xr)
+                    end
+                val (sr, si) = lp (s, 0.0, 0.0)
+              in
+                RealArray.update (out, 2 * r, sr);
+                RealArray.update (out, 2 * r + 1, si);
+                row (r + 1)
+              end
+          val () = row 0
+        in
+          RealArray.vector out
+        end
+
+  fun schwarzApplyInternal (sp : 'a schwarz_precond, adj : bool, b : RealVector.vector) : RealVector.vector =
+    let
+      val n = #n sp
+      val isCpx = #isCpx sp
+      val subs = #subdomains sp
+      val p = Vector.length subs
+      val ownerOf = #ownerOf sp
+      val len = if isCpx then 2 * n else n
+      val out = RealArray.array (len, 0.0)
+
+      fun applyCoarse (slvC : RealVector.vector -> RealVector.vector, rVec : RealVector.vector)
+          : RealVector.vector =
+        if not isCpx then
+          let
+            val rc = RealArray.array (p, 0.0)
+            fun restr i =
+              if i >= n then ()
+              else
+                let val k = Vector.sub (ownerOf, i)
+                in RealArray.update (rc, k, RealArray.sub (rc, k) + RealVector.sub (rVec, i)); restr (i + 1) end
+            val () = restr 0
+            val ec = slvC (RealArray.vector rc)
+          in
+            RealVector.tabulate (n, fn i => RealVector.sub (ec, Vector.sub (ownerOf, i)))
+          end
+        else
+          let
+            val rc = RealArray.array (2 * p, 0.0)
+            fun restr i =
+              if i >= n then ()
+              else
+                let val k = Vector.sub (ownerOf, i)
+                in
+                  RealArray.update (rc, 2 * k, RealArray.sub (rc, 2 * k) + RealVector.sub (rVec, 2 * i));
+                  RealArray.update (rc, 2 * k + 1, RealArray.sub (rc, 2 * k + 1) + RealVector.sub (rVec, 2 * i + 1));
+                  restr (i + 1)
+                end
+            val () = restr 0
+            val ec = slvC (RealArray.vector rc)
+            val y = RealArray.array (2 * n, 0.0)
+            fun prol i =
+              if i >= n then ()
+              else
+                let val k = Vector.sub (ownerOf, i)
+                in
+                  RealArray.update (y, 2 * i, RealVector.sub (ec, 2 * k));
+                  RealArray.update (y, 2 * i + 1, RealVector.sub (ec, 2 * k + 1));
+                  prol (i + 1)
+                end
+            val () = prol 0
+          in
+            RealArray.vector y
+          end
+
+      fun scatterAdd (extVerts : int vector, count : int, sol : RealVector.vector) : unit =
+        if not isCpx then
+          let
+            fun lp j =
+              if j >= count then ()
+              else
+                let val gi = Vector.sub (extVerts, j)
+                in
+                  RealArray.update (out, gi, RealArray.sub (out, gi) + RealVector.sub (sol, j));
+                  lp (j + 1)
+                end
+          in lp 0 end
+        else
+          let
+            fun lp j =
+              if j >= count then ()
+              else
+                let val gi = Vector.sub (extVerts, j)
+                in
+                  RealArray.update (out, 2 * gi, RealArray.sub (out, 2 * gi) + RealVector.sub (sol, 2 * j));
+                  RealArray.update (out, 2 * gi + 1, RealArray.sub (out, 2 * gi + 1) + RealVector.sub (sol, 2 * j + 1));
+                  lp (j + 1)
+                end
+          in lp 0 end
+
+      fun gather (extVerts : int vector, src : RealVector.vector) : RealVector.vector =
+        let val m = Vector.length extVerts
+        in
+          if not isCpx then
+            RealVector.tabulate (m, fn j => RealVector.sub (src, Vector.sub (extVerts, j)))
+          else
+            let
+              val arr = RealArray.array (2 * m, 0.0)
+              fun lp j =
+                if j >= m then ()
+                else
+                  let val gi = Vector.sub (extVerts, j)
+                  in
+                    RealArray.update (arr, 2 * j, RealVector.sub (src, 2 * gi));
+                    RealArray.update (arr, 2 * j + 1, RealVector.sub (src, 2 * gi + 1));
+                    lp (j + 1)
+                  end
+              val () = lp 0
+            in RealArray.vector arr end
+        end
+
+      val coarseOpt = if adj then #coarseSolveAdj sp else #coarseSolve sp
+    in
+      case #variant sp of
+        SchwarzAdditive =>
+          let
+            val () =
+              case coarseOpt of
+                SOME slvC =>
+                  let val y0 = applyCoarse (slvC, b)
+                  in RealArray.copyVec {src = y0, dst = out, di = 0} end
+              | NONE => ()
+            fun loopSub k =
+              if k >= p then ()
+              else
+                let
+                  val sd = Vector.sub (subs, k)
+                  val ev = #extVerts sd
+                  val locRhs = gather (ev, b)
+                  val locSol = (if adj then #solveAdj sd else #solve sd) locRhs
+                in
+                  scatterAdd (ev, Vector.length ev, locSol);
+                  loopSub (k + 1)
+                end
+            val () = loopSub 0
+          in
+            RealArray.vector out
+          end
+      | SchwarzRestricted =>
+          let
+            (* Two-level multiplicative coarse correction when coarse solver is enabled. *)
+            val rWork =
+              case (coarseOpt, adj) of
+                (SOME slvC, false) =>
+                  let
+                    val y0 = applyCoarse (slvC, b)
+                    val () = RealArray.copyVec {src = y0, dst = out, di = 0}
+                    val ay0 = schwarzSpMV (#ncsr sp, y0)
+                  in
+                    RealVector.tabulate (len, fn i => RealVector.sub (b, i) - RealVector.sub (ay0, i))
+                  end
+              | (SOME slvC, true) =>
+                  let val y0 = applyCoarse (slvC, b)
+                  in RealArray.copyVec {src = y0, dst = out, di = 0}; b end
+              | (NONE, _) => b
+            fun loopSub k =
+              if k >= p then ()
+              else
+                let
+                  val sd = Vector.sub (subs, k)
+                  val ev = #extVerts sd
+                  val locRhs = gather (ev, rWork)
+                  val locSol = (if adj then #solveAdj sd else #solve sd) locRhs
+                in
+                  scatterAdd (ev, #ownedCount sd, locSol);
+                  loopSub (k + 1)
+                end
+            val () = loopSub 0
+          in
+            RealArray.vector out
+          end
+      | SchwarzMultiplicative =>
+          let
+            val () =
+              case coarseOpt of
+                SOME slvC =>
+                  let val y0 = applyCoarse (slvC, b)
+                  in RealArray.copyVec {src = y0, dst = out, di = 0} end
+              | NONE => ()
+            fun localResid (ev : int vector) : RealVector.vector =
+              let val m = Vector.length ev
+              in
+                case #ncsr sp of
+                  CsrReal {rp, ci, vals, ...} =>
+                    RealVector.tabulate (m, fn j =>
+                      let
+                        val gi = Vector.sub (ev, j)
+                        val s = Vector.sub (rp, gi)
+                        val e = Vector.sub (rp, gi + 1)
+                        fun lp (q, acc) =
+                          if q >= e then acc
+                          else lp (q + 1, acc + RealVector.sub (vals, q) * RealArray.sub (out, Vector.sub (ci, q)))
+                      in
+                        RealVector.sub (b, gi) - lp (s, 0.0)
+                      end)
+                | CsrCpx {rp, ci, vals, ...} =>
+                    let
+                      val arr = RealArray.array (2 * m, 0.0)
+                      fun lpJ j =
+                        if j >= m then ()
+                        else
+                          let
+                            val gi = Vector.sub (ev, j)
+                            val s = Vector.sub (rp, gi)
+                            val e = Vector.sub (rp, gi + 1)
+                            fun lp (q, sr, si) =
+                              if q >= e then (sr, si)
+                              else
+                                let
+                                  val c = Vector.sub (ci, q)
+                                  val ar = RealVector.sub (vals, 2 * q)
+                                  val ai = RealVector.sub (vals, 2 * q + 1)
+                                  val xr = RealArray.sub (out, 2 * c)
+                                  val xi = RealArray.sub (out, 2 * c + 1)
+                                in
+                                  lp (q + 1, sr + ar * xr - ai * xi, si + ar * xi + ai * xr)
+                                end
+                            val (sr, si) = lp (s, 0.0, 0.0)
+                          in
+                            RealArray.update (arr, 2 * j, RealVector.sub (b, 2 * gi) - sr);
+                            RealArray.update (arr, 2 * j + 1, RealVector.sub (b, 2 * gi + 1) - si);
+                            lpJ (j + 1)
+                          end
+                      val () = lpJ 0
+                    in RealArray.vector arr end
+              end
+            fun sweep k =
+              if k >= p then ()
+              else
+                let
+                  val idx = if adj then p - 1 - k else k
+                  val sd = Vector.sub (subs, idx)
+                  val ev = #extVerts sd
+                  val locRhs = localResid ev
+                  val locSol = (if adj then #solveAdj sd else #solve sd) locRhs
+                in
+                  scatterAdd (ev, Vector.length ev, locSol);
+                  sweep (k + 1)
+                end
+            val () = sweep 0
+          in
+            RealArray.vector out
+          end
+    end
+
+  fun schwarzSolve (sp : 'a schwarz_precond, b : 'a T.t) : 'a T.t =
+    let
+      val dt = #dtype sp
+      val () = S.checkSameDtype (dt, T.dtype b)
+      val n = #n sp
+      val () =
+        if T.rank b <> 1 orelse T.size b <> n then
+          E.fail (E.DimensionMismatch,
+            "SparsePrecond.schwarzSolve: expected 1-D vector of length " ^ Int.toString n)
+        else ()
+      val () = checkFiniteTensor (b, "SparsePrecond.schwarzSolve")
+    in
+      if n = 0 then T.zeros dt [0]
+      else if not (#isCpx sp) then
+        fromF64Vec (dt, schwarzApplyInternal (sp, false, toF64Vec b))
+      else
+        fromC128Interleaved (dt, schwarzApplyInternal (sp, false, toC128Interleaved b))
+    end
+
+  fun schwarzAsLinearOp (sp : 'a schwarz_precond) : 'a LO.t =
+    let
+      val dt = #dtype sp
+      val n = #n sp
+      fun applyAdj b =
+        let
+          val () = S.checkSameDtype (dt, T.dtype b)
+          val () =
+            if T.rank b <> 1 orelse T.size b <> n then
+              E.fail (E.DimensionMismatch,
+                "SparsePrecond.schwarzAsLinearOp: expected 1-D vector of length " ^ Int.toString n)
+            else ()
+          val () = checkFiniteTensor (b, "SparsePrecond.schwarzAsLinearOp")
+        in
+          if n = 0 then T.zeros dt [0]
+          else if not (#isCpx sp) then
+            fromF64Vec (dt, schwarzApplyInternal (sp, true, toF64Vec b))
+          else
+            fromC128Interleaved (dt, schwarzApplyInternal (sp, true, toC128Interleaved b))
+        end
+    in
+      LO.fromFn dt {
+        shape = (n, n),
+        matvec = fn b => schwarzSolve (sp, b),
+        rmatvec = SOME applyAdj,
+        matmat = NONE,
+        rmatmat = NONE
+      }
+    end
+
   (* ---- Unified Preconditioner Builder ---- *)
 
   fun build (spec : precond_spec) (a : 'a M.t) : 'a LO.t =
@@ -5330,5 +6328,7 @@ struct
           buildSpai (dt, maxFill, eps, isCpx, a)
       | PrecondAmg opts =>
           amgAsLinearOp (setupAmg opts a)
+      | PrecondSchwarz opts =>
+          schwarzAsLinearOp (setupSchwarz opts a)
     end
 end

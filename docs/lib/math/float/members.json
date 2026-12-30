@@ -1,7 +1,7 @@
 {
  "signatures": {
   "COMPLEX": {
-   "doc": "Overflow-safe complex arithmetic, principal elementary functions, Lanczos\ncomplex Gamma, and Borwein complex Riemann Zeta.\n\n",
+   "doc": "Overflow-safe complex arithmetic, principal elementary functions, Lanczos\ncomplex Gamma, and Borwein complex Riemann Zeta.\n\n**Equivalents** NAG Mark 31.1 `A02` (`a02aa`, `a02ab`, `a02ac`), `S01`\n(`s01ba`, `s01ea`); C99 `<complex.h>` Annex G; Python `cmath`.\n\n",
    "page": "sig/COMPLEX.md",
    "members": [
     {
@@ -92,7 +92,7 @@
      "kind": "val",
      "name": "divide",
      "spec": "val divide : t * t -> t",
-     "doc": "`divide (z, w)` computes the complex quotient `z / w` via power-of-two scaled Smith division.\n\nOperands near `1e200` or `1e~200` do not spuriously overflow or underflow.\n\n**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`\n\n",
+     "doc": "`divide (z, w)` computes the complex quotient `z / w` via power-of-two scaled Smith division.\n\nOperands near `1e200` or `1e~200` do not spuriously overflow or underflow.\n\n**Equivalents** NAG `a02ac` (`nag_complex_divide`).\n\n",
      "page": "sig/COMPLEX.md#val-divide"
     },
     {
@@ -120,7 +120,7 @@
      "kind": "val",
      "name": "abs",
      "spec": "val abs : t -> real",
-     "doc": "`abs z` computes the overflow-safe modulus `sqrt(re^2 + im^2)`.\n\n**Example** `Real.abs (abs (rect (3.0e200, 4.0e200)) - 5.0e200) < 1.0e186`\n\n",
+     "doc": "`abs z` computes the overflow-safe modulus `sqrt(re^2 + im^2)`.\n\n**Equivalents** NAG `a02ab` (`nag_complex_abs`).\n\n",
      "page": "sig/COMPLEX.md#val-abs"
     },
     {
@@ -129,6 +129,13 @@
      "spec": "val absSq : t -> real",
      "doc": "`absSq z` computes the squared modulus `re^2 + im^2`.\n\n",
      "page": "sig/COMPLEX.md#val-abssq"
+    },
+    {
+     "kind": "val",
+     "name": "hypot",
+     "spec": "val hypot : t * t -> real",
+     "doc": "`hypot (z, w)` computes overflow-safe `sqrt(|z|^2 + |w|^2)`.\n\n",
+     "page": "sig/COMPLEX.md#val-hypot"
     },
     {
      "kind": "val",
@@ -141,8 +148,15 @@
      "kind": "val",
      "name": "exp",
      "spec": "val exp : t -> t",
-     "doc": "`exp z` computes the complex exponential `e^z`.\n\n",
+     "doc": "`exp z` computes the complex exponential `e^z`.\n\n**Equivalents** NAG `s01ea` (`nag_complex_exp`).\n\n",
      "page": "sig/COMPLEX.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : t -> t",
+     "doc": "`expm1 z` computes `e^z - 1` accurately for small `|z|` without catastrophic cancellation.\n\n",
+     "page": "sig/COMPLEX.md#val-expm1"
     },
     {
      "kind": "val",
@@ -153,9 +167,16 @@
     },
     {
      "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : t -> t",
+     "doc": "`log1p z` computes the principal branch of `ln(1 + z)` accurately for small `|z|`.\n\n**Equivalents** NAG `s01ba` (`nag_real_log1p`, extended to complex arguments).\n\n",
+     "page": "sig/COMPLEX.md#val-log1p"
+    },
+    {
+     "kind": "val",
      "name": "sqrt",
      "spec": "val sqrt : t -> t",
-     "doc": "`sqrt z` computes the principal complex square root with non-negative real part and branch cut along `(-inf, 0)`.\n\n",
+     "doc": "`sqrt z` computes the principal complex square root with non-negative real part and branch cut along `(-inf, 0)`.\n\n**Equivalents** NAG `a02aa` (`nag_complex_sqrt`).\n\n",
      "page": "sig/COMPLEX.md#val-sqrt"
     },
     {
@@ -260,20 +281,326 @@
      "kind": "val",
      "name": "gamma",
      "spec": "val gamma : t -> t",
-     "doc": "`gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.\n\n**Example** `Real.abs (#re (gamma (fromReal 5.0)) - 24.0) < 1.0e~12`\n\n",
+     "doc": "`gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.\n\n",
      "page": "sig/COMPLEX.md#val-gamma"
     },
     {
      "kind": "val",
      "name": "zeta",
      "spec": "val zeta : t -> t",
-     "doc": "`zeta s` evaluates the complex Riemann Zeta function via Borwein's accelerated alternating Dirichlet eta series and the functional equation.\n\n**Example** `Real.abs (#re (zeta (fromReal 2.0)) - Math.pi * Math.pi / 6.0) < 1.0e~13`\n\n",
+     "doc": "`zeta s` evaluates the complex Riemann Zeta function via Borwein's accelerated alternating Dirichlet eta series and the functional equation.\n\n",
      "page": "sig/COMPLEX.md#val-zeta"
     }
    ]
   },
+  "DOT_ACC": {
+   "doc": "Compensated and exact-rounding extended-precision summation and inner products.\n\nImplements Ogita-Rump-Oishi (2005) K-fold error-free transformations\n(`TwoSum`, `TwoProd` via Dekker splitting) and Shewchuk adaptive exact\naccumulation over unboxed `RealVector.vector` and `Complex.t vector` with\nzero `lib/tensor` or `lib/math/realinf` dependencies.\n\n**Equivalents** NAG Mark 31.1 `X03` (`x03aa`, `x03ab`); XBLAS `BLAS_ddot_x`;\nPython `math.fsum` / `math.sumprod`.\n\n",
+   "page": "sig/DOT_ACC.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "twoSum",
+     "spec": "val twoSum : real * real -> real * real",
+     "doc": "`twoSum (a, b)` returns `(s, e)` with `s = fl(a + b)` and exact error `a + b = s + e`.\n\n",
+     "page": "sig/DOT_ACC.md#val-twosum"
+    },
+    {
+     "kind": "val",
+     "name": "twoProd",
+     "spec": "val twoProd : real * real -> real * real",
+     "doc": "`twoProd (a, b)` returns `(p, e)` with `p = fl(a * b)` and exact error `a * b = p + e` via Dekker splitting.\n\n",
+     "page": "sig/DOT_ACC.md#val-twoprod"
+    },
+    {
+     "kind": "val",
+     "name": "sum2",
+     "spec": "val sum2 : RealVector.vector -> real",
+     "doc": "`sum2 xs` computes the sum of `xs` with double-double (2-fold) error compensation.\n\n**Equivalents** Ogita-Rump-Oishi `Sum2`.\n\n",
+     "page": "sig/DOT_ACC.md#val-sum2"
+    },
+    {
+     "kind": "val",
+     "name": "sumK",
+     "spec": "val sumK : int * RealVector.vector -> real",
+     "doc": "`sumK (k, xs)` computes the sum of `xs` with `k`\\-fold error compensation (`k >= 1`).\n\n**Raises** `MathError.Error` with `MathError.Domain` if `k < 1`.\n\n**Equivalents** Ogita-Rump-Oishi `SumK`.\n\n",
+     "page": "sig/DOT_ACC.md#val-sumk"
+    },
+    {
+     "kind": "val",
+     "name": "sumExact",
+     "spec": "val sumExact : RealVector.vector -> real",
+     "doc": "`sumExact xs` computes the correctly rounded sum of all finite elements of `xs` via Shewchuk expansion arithmetic.\n\n**Equivalents** Python `math.fsum`; Shewchuk (1997) `Grow-Expansion`.\n\n",
+     "page": "sig/DOT_ACC.md#val-sumexact"
+    },
+    {
+     "kind": "val",
+     "name": "dot2",
+     "spec": "val dot2 : RealVector.vector * RealVector.vector -> real",
+     "doc": "`dot2 (xs, ys)` computes `sum_i xs[i] * ys[i]` with double-double (2-fold) error compensation.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if lengths differ.\n\n**Equivalents** NAG `x03aa` (`nag_real_inner_prod`); Ogita-Rump-Oishi `Dot2`.\n\n",
+     "page": "sig/DOT_ACC.md#val-dot2"
+    },
+    {
+     "kind": "val",
+     "name": "dotAdd2",
+     "spec": "val dotAdd2 : real * RealVector.vector * RealVector.vector -> real",
+     "doc": "`dotAdd2 (init, xs, ys)` computes `init + sum_i xs[i] * ys[i]` with 2-fold error compensation.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if `xs` and `ys` lengths differ.\n\n**Equivalents** NAG `x03aa` (`nag_real_inner_prod` with initial accumulator).\n\n",
+     "page": "sig/DOT_ACC.md#val-dotadd2"
+    },
+    {
+     "kind": "val",
+     "name": "dotK",
+     "spec": "val dotK : int * RealVector.vector * RealVector.vector -> real",
+     "doc": "`dotK (k, xs, ys)` computes `sum_i xs[i] * ys[i]` with `k`\\-fold error compensation (`k >= 1`).\n\n**Raises** `MathError.Error` with `MathError.Domain` if `k < 1`.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if lengths differ.\n\n",
+     "page": "sig/DOT_ACC.md#val-dotk"
+    },
+    {
+     "kind": "val",
+     "name": "dotExact",
+     "spec": "val dotExact : RealVector.vector * RealVector.vector -> real",
+     "doc": "`dotExact (xs, ys)` computes the correctly rounded inner product of `xs` and `ys` via Dekker `twoProd` and Shewchuk expansion summation.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if lengths differ.\n\n**Equivalents** Python `math.sumprod`; NAG `x03aa` exact-rounding mode.\n\n",
+     "page": "sig/DOT_ACC.md#val-dotexact"
+    },
+    {
+     "kind": "val",
+     "name": "complexSum2",
+     "spec": "val complexSum2 : Complex.t vector -> Complex.t",
+     "doc": "`complexSum2 zs` computes the complex sum of `zs` using 2-fold compensation on real and imaginary parts.\n\n",
+     "page": "sig/DOT_ACC.md#val-complexsum2"
+    },
+    {
+     "kind": "val",
+     "name": "complexDot2",
+     "spec": "val complexDot2 : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`complexDot2 (zs, ws)` computes the unconjugated complex inner product `sum_i zs[i] * ws[i]` with 2-fold compensation.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if lengths differ.\n\n**Equivalents** NAG `x03ab` (`nag_complex_inner_prod`).\n\n",
+     "page": "sig/DOT_ACC.md#val-complexdot2"
+    },
+    {
+     "kind": "val",
+     "name": "complexDotConj2",
+     "spec": "val complexDotConj2 : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`complexDotConj2 (zs, ws)` computes the Hermitian inner product `sum_i conj(zs[i]) * ws[i]` with 2-fold compensation.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if lengths differ.\n\n",
+     "page": "sig/DOT_ACC.md#val-complexdotconj2"
+    },
+    {
+     "kind": "val",
+     "name": "complexDotExact",
+     "spec": "val complexDotExact : Complex.t vector * Complex.t vector -> Complex.t",
+     "doc": "`complexDotExact (zs, ws)` computes the correctly rounded unconjugated complex inner product of `zs` and `ws`.\n\n**Raises** `MathError.Error` with `MathError.DimensionMismatch` if lengths differ.\n\n**Equivalents** NAG `x03ab` exact-rounding mode.\n\n",
+     "page": "sig/DOT_ACC.md#val-complexdotexact"
+    }
+   ]
+  },
+  "FLOAT_CONST": {
+   "doc": "Mathematical constants and IEEE-754 binary64 machine-precision inquiries.\n\nZero-tensor pure SML '97 constants for numerical algorithms in\n`lib/math/float` and higher numerical libraries.\n\n**Equivalents** NAG Mark 31.1 `X01` (`x01aa`, `x01ab`), `X02` (`x02aj`,\n`x02ak`, `x02al`, `x02am`, `x02be`, `x02bh`, `x02bj`, `x02bk`, `x02bl`,\n`x02da`, `x02dj`); C `<float.h>` / `<math.h>`; NumPy `np.finfo(np.float64)`.\n\n",
+   "page": "sig/FLOAT_CONST.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "pi",
+     "spec": "val pi : real",
+     "doc": "Ratio of a circle's circumference to its diameter (`3.1415926535897932...`).\n\n**Equivalents** NAG `x01aa` (`nag_pi`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-pi"
+    },
+    {
+     "kind": "val",
+     "name": "twoPi",
+     "spec": "val twoPi : real",
+     "doc": "Constant `2 * pi`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-twopi"
+    },
+    {
+     "kind": "val",
+     "name": "halfPi",
+     "spec": "val halfPi : real",
+     "doc": "Constant `pi / 2`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-halfpi"
+    },
+    {
+     "kind": "val",
+     "name": "invPi",
+     "spec": "val invPi : real",
+     "doc": "Constant `1 / pi`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-invpi"
+    },
+    {
+     "kind": "val",
+     "name": "twoOverSqrtPi",
+     "spec": "val twoOverSqrtPi : real",
+     "doc": "Constant `2 / sqrt(pi)`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-twooversqrtpi"
+    },
+    {
+     "kind": "val",
+     "name": "e",
+     "spec": "val e : real",
+     "doc": "Euler's number `e = exp(1)`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-e"
+    },
+    {
+     "kind": "val",
+     "name": "ln2",
+     "spec": "val ln2 : real",
+     "doc": "Natural logarithm `ln 2`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-ln2"
+    },
+    {
+     "kind": "val",
+     "name": "ln10",
+     "spec": "val ln10 : real",
+     "doc": "Natural logarithm `ln 10`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-ln10"
+    },
+    {
+     "kind": "val",
+     "name": "eulerGamma",
+     "spec": "val eulerGamma : real",
+     "doc": "Euler-Mascheroni constant `gamma` (`0.5772156649015328...`).\n\n**Equivalents** NAG `x01ab` (`nag_euler`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-eulergamma"
+    },
+    {
+     "kind": "val",
+     "name": "catalan",
+     "spec": "val catalan : real",
+     "doc": "Catalan's constant `G` (`0.9159655941772190...`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-catalan"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt2",
+     "spec": "val sqrt2 : real",
+     "doc": "Square root `sqrt 2`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-sqrt2"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtPi",
+     "spec": "val sqrtPi : real",
+     "doc": "Square root `sqrt pi`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-sqrtpi"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt2Pi",
+     "spec": "val sqrt2Pi : real",
+     "doc": "Square root `sqrt(2 * pi)`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-sqrt2pi"
+    },
+    {
+     "kind": "val",
+     "name": "lnSqrt2Pi",
+     "spec": "val lnSqrt2Pi : real",
+     "doc": "Natural logarithm `ln(sqrt(2 * pi))`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-lnsqrt2pi"
+    },
+    {
+     "kind": "val",
+     "name": "goldenRatio",
+     "spec": "val goldenRatio : real",
+     "doc": "Golden ratio `(1 + sqrt 5) / 2`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-goldenratio"
+    },
+    {
+     "kind": "val",
+     "name": "radix",
+     "spec": "val radix : int",
+     "doc": "Floating-point radix (`2`).\n\n**Equivalents** NAG `x02bh` (`nag_machine_radix`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-radix"
+    },
+    {
+     "kind": "val",
+     "name": "digits",
+     "spec": "val digits : int",
+     "doc": "Number of significand bits (`53`).\n\n**Equivalents** NAG `x02bj` (`nag_machine_digits`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-digits"
+    },
+    {
+     "kind": "val",
+     "name": "decimalDigits",
+     "spec": "val decimalDigits : int",
+     "doc": "Base-10 precision digits (`15`).\n\n**Equivalents** NAG `x02be` (`nag_machine_decimal_digits`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-decimaldigits"
+    },
+    {
+     "kind": "val",
+     "name": "machineEps",
+     "spec": "val machineEps : real",
+     "doc": "Machine epsilon `2^~52` (distance from `1.0` to the next representable `real`).\n\n**Equivalents** NAG `x02aj` (`nag_machine_precision`, scaled by 2); NumPy `finfo.eps`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-machineeps"
+    },
+    {
+     "kind": "val",
+     "name": "unitRoundoff",
+     "spec": "val unitRoundoff : real",
+     "doc": "Unit roundoff `2^~53` (`0.5 * machineEps`, matching NAG `x02aj`).\n\n**Equivalents** NAG `x02aj` (`nag_machine_precision`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-unitroundoff"
+    },
+    {
+     "kind": "val",
+     "name": "minNormalPos",
+     "spec": "val minNormalPos : real",
+     "doc": "Smallest positive normal number (`2^~1022`).\n\n**Equivalents** NAG `x02ak` (`nag_real_smallest_positive`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-minnormalpos"
+    },
+    {
+     "kind": "val",
+     "name": "minSubnormalPos",
+     "spec": "val minSubnormalPos : real",
+     "doc": "Smallest positive subnormal number (`2^~1074`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-minsubnormalpos"
+    },
+    {
+     "kind": "val",
+     "name": "safeMin",
+     "spec": "val safeMin : real",
+     "doc": "Safe positive threshold `safeMin` such that `1.0 / safeMin` does not overflow.\n\n**Equivalents** NAG `x02am` (`nag_real_safe_small_number`); LAPACK `dlamch(\"S\")`.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-safemin"
+    },
+    {
+     "kind": "val",
+     "name": "maxFinite",
+     "spec": "val maxFinite : real",
+     "doc": "Largest finite representable `real`.\n\n**Equivalents** NAG `x02al` (`nag_real_largest_number`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-maxfinite"
+    },
+    {
+     "kind": "val",
+     "name": "minExp",
+     "spec": "val minExp : int",
+     "doc": "Minimum unbiased normal exponent (`~1021` in LAPACK/NAG 1-based convention).\n\n**Equivalents** NAG `x02bk` (`nag_real_min_exp`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-minexp"
+    },
+    {
+     "kind": "val",
+     "name": "maxExp",
+     "spec": "val maxExp : int",
+     "doc": "Maximum unbiased normal exponent (`1024` in LAPACK/NAG 1-based convention).\n\n**Equivalents** NAG `x02bl` (`nag_real_max_exp`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-maxexp"
+    },
+    {
+     "kind": "val",
+     "name": "hasSubnormals",
+     "spec": "val hasSubnormals : bool",
+     "doc": "`true` when IEEE-754 gradual underflow (subnormals) is supported.\n\n**Equivalents** NAG `x02da` (`nag_underflow_gradual`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-hassubnormals"
+    },
+    {
+     "kind": "val",
+     "name": "roundsToNearest",
+     "spec": "val roundsToNearest : bool",
+     "doc": "`true` when arithmetic rounds to nearest even by default.\n\n**Equivalents** NAG `x02dj` (`nag_machine_rounds`).\n\n",
+     "page": "sig/FLOAT_CONST.md#val-roundstonearest"
+    },
+    {
+     "kind": "val",
+     "name": "ulp",
+     "spec": "val ulp : real -> real",
+     "doc": "`ulp x` returns the unit in the last place at finite `x`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `x` is non-finite.\n\n",
+     "page": "sig/FLOAT_CONST.md#val-ulp"
+    }
+   ]
+  },
   "INTEGRATE": {
-   "doc": "Adaptive QUADPACK-style numerical integration (QAGS/QAGI) and Golub-Welsch\nGaussian quadrature rules (Legendre, Hermite, generalized Laguerre).\n\n",
+   "doc": "1D QUADPACK adaptive quadrature, Gaussian/Clenshaw-Curtis/tanh-sinh and\ntabular rules, iterated 2D/3D quadrature, Genz-Malik cubature, Smolyak\nsparse grids, and Monte Carlo / QMC integration.\n\nPreserves all original `INTEGRATE` exports and extends them to full NAG\nMark 31.1 Chapter `D01` coverage over unboxed `RealVector.vector` with zero\n`lib/tensor` dependencies.\n\n**Equivalents** NAG Mark 31.1 `D01` (`d01aj`, `d01ak`, `d01am`, `d01an`,\n`d01ap`, `d01aq`, `d01da`, `d01es`, `d01fc`, `d01ga`, `d01gb`, `d01rj`,\n`d01tb`, `d01xb`); QUADPACK (`QAGS`, `QAGI`, `QAGP`, `QAWO`, `QAWF`,\n`QAWC`, `QAWS`); SciPy `scipy.integrate`.\n\n",
    "page": "sig/INTEGRATE.md",
    "members": [
     {
@@ -282,6 +609,20 @@
      "spec": "datatype bound =\n    Finite of real\n  | NegInf\n  | PosInf",
      "doc": "Endpoint specification for definite integrals over finite, semi-infinite, or infinite domains.\n\n",
      "page": "sig/INTEGRATE.md#type-bound"
+    },
+    {
+     "kind": "datatype",
+     "name": "osc_weight",
+     "spec": "datatype osc_weight =\n    CosWeight\n  | SinWeight",
+     "doc": "Oscillatory kernel weight for `quadOsc` (`QAWO`) and `quadFourier` (`QAWF`).\n\n",
+     "page": "sig/INTEGRATE.md#type-osc_weight"
+    },
+    {
+     "kind": "datatype",
+     "name": "sparse_rule",
+     "spec": "datatype sparse_rule =\n    NestedClenshawCurtis\n  | KronrodPatterson",
+     "doc": "Nested 1D quadrature rule family for Smolyak `sparseGrid`.\n\n",
+     "page": "sig/INTEGRATE.md#type-sparse_rule"
     },
     {
      "kind": "type",
@@ -294,8 +635,22 @@
      "kind": "type",
      "name": "quad_result",
      "spec": "type quad_result = {\n  value : real,\n  absError : real,\n  evaluations : int,\n  converged : bool\n}",
-     "doc": "Result returned by `quad`, including estimated error and function-evaluation count.\n\n",
+     "doc": "Result returned by deterministic quadrature routines, including estimated error and evaluation count.\n\n",
      "page": "sig/INTEGRATE.md#type-quad_result"
+    },
+    {
+     "kind": "type",
+     "name": "cubature_opts",
+     "spec": "type cubature_opts = {\n  absTol : real,\n  relTol : real,\n  maxEval : int\n}",
+     "doc": "Configuration for multidimensional adaptive Genz-Malik `cubature`.\n\n",
+     "page": "sig/INTEGRATE.md#type-cubature_opts"
+    },
+    {
+     "kind": "type",
+     "name": "mc_result",
+     "spec": "type mc_result = {\n  value : real,\n  absError : real,\n  evaluations : int,\n  rng : Random.gen\n}",
+     "doc": "Result returned by stochastic Monte Carlo (`quadMc`) and randomized QMC (`quadQmc`) integration.\n\n",
+     "page": "sig/INTEGRATE.md#type-mc_result"
     },
     {
      "kind": "val",
@@ -306,36 +661,287 @@
     },
     {
      "kind": "val",
+     "name": "defaultCubatureOpts",
+     "spec": "val defaultCubatureOpts : cubature_opts",
+     "doc": "Default multidimensional cubature options (`absTol = 1.0e~8`, `relTol = 1.0e~8`, `maxEval = 100000`).\n\n",
+     "page": "sig/INTEGRATE.md#val-defaultcubatureopts"
+    },
+    {
+     "kind": "val",
      "name": "quad",
      "spec": "val quad : quad_opts -> (real -> real) * bound * bound -> quad_result",
-     "doc": "`quad opts (f, a, b)` integrates `f` from `a` to `b` via adaptive 21-point Gauss-Kronrod with Wynn epsilon extrapolation.\n\n**Raises** `MathError.Error` with `MathError.Domain` if tolerances are negative, `maxSubdivisions <= 0`, a finite bound is non-finite, or `f` returns a non-finite value.\n\n**Example** `let val r = quad defaultQuadOpts (fn x => x * x, Finite 0.0, Finite 1.0) in #converged r andalso Real.abs (#value r - 1.0 / 3.0) < 1.0e~12 end`\n\n",
+     "doc": "`quad opts (f, a, b)` integrates `f` from `a` to `b` via adaptive 21-point Gauss-Kronrod with Wynn epsilon extrapolation.\n\n**Raises** `MathError.Error` with `MathError.Domain` if tolerances are negative, `maxSubdivisions <= 0`, a finite bound is non-finite, or `f` returns a non-finite value.\n\n**Example** `let val r = quad defaultQuadOpts (fn x => x * x, Finite 0.0, Finite 1.0) in #converged r andalso Real.abs (#value r - 1.0 / 3.0) < 1.0e~12 end`\n\n**Equivalents** NAG `d01aj`, `d01am`, `d01rj`; QUADPACK `QAGS`/`QAGI`; SciPy `scipy.integrate.quad`.\n\n",
      "page": "sig/INTEGRATE.md#val-quad"
+    },
+    {
+     "kind": "val",
+     "name": "quadPoints",
+     "spec": "val quadPoints : quad_opts -> (real -> real) * real * real * RealVector.vector -> quad_result",
+     "doc": "`quadPoints opts (f, a, b, points)` integrates `f` over `[a, b]` splitting initially at user-supplied interior breakpoints `points`.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, non-finite bounds or breakpoints, or non-finite integrand values.\n\n**Equivalents** NAG `d01al`; QUADPACK `QAGP`; SciPy `scipy.integrate.quad(..., points=...)`.\n\n",
+     "page": "sig/INTEGRATE.md#val-quadpoints"
+    },
+    {
+     "kind": "val",
+     "name": "quadOsc",
+     "spec": "val quadOsc : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  omega : real,\n  weight : osc_weight\n} -> quad_result",
+     "doc": "`quadOsc opts spec` integrates `f(x) * cos(omega * x)` or `f(x) * sin(omega * x)` over `[a, b]` via Clenshaw-Curtis modified moments.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, non-finite `a`, `b`, or `omega`, or non-finite integrand values.\n\n**Equivalents** NAG `d01an`; QUADPACK `QAWO`; SciPy `scipy.integrate.quad(..., weight=\"cos\"|\"sin\")`.\n\n",
+     "page": "sig/INTEGRATE.md#val-quadosc"
+    },
+    {
+     "kind": "val",
+     "name": "quadFourier",
+     "spec": "val quadFourier : quad_opts -> {\n  f : real -> real,\n  a : real,\n  omega : real,\n  weight : osc_weight\n} -> quad_result",
+     "doc": "`quadFourier opts spec` integrates `f(x) * cos(omega * x)` or `f(x) * sin(omega * x)` over `[a, +inf)` via cycle-wise `quadOsc` accelerated by Wynn epsilon.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, non-finite `a` or `omega`, or non-finite integrand values.\n\n**Equivalents** NAG `d01am`/`d01an` Fourier extension; QUADPACK `QAWF`.\n\n",
+     "page": "sig/INTEGRATE.md#val-quadfourier"
+    },
+    {
+     "kind": "val",
+     "name": "quadCauchy",
+     "spec": "val quadCauchy : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  c : real\n} -> quad_result",
+     "doc": "`quadCauchy opts spec` computes the Cauchy principal value `P.V. integral_a^b f(x) / (x - c) dx` via Chebyshev modified moments.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `c` equals `a` or `b`, options or bounds are invalid, or `f` returns non-finite values.\n\n**Equivalents** NAG `d01aq`; QUADPACK `QAWC`; SciPy `scipy.integrate.quad(..., weight=\"cauchy\")`.\n\n",
+     "page": "sig/INTEGRATE.md#val-quadcauchy"
+    },
+    {
+     "kind": "val",
+     "name": "quadAlgLog",
+     "spec": "val quadAlgLog : quad_opts -> {\n  f : real -> real,\n  a : real,\n  b : real,\n  alpha : real,\n  beta : real,\n  mu : int,\n  nu : int\n} -> quad_result",
+     "doc": "`quadAlgLog opts spec` integrates `f(x) * (x - a)^alpha * (b - x)^beta * ln^mu(x - a) * ln^nu(b - x)` over `[a, b]`.\n\nRequires `alpha > ~1.0`, `beta > ~1.0`, `mu in {0, 1}`, and `nu in {0, 1}` via Clenshaw-Curtis algebraic-logarithmic modified moments.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid exponents, `mu`/`nu`, options, bounds, or non-finite integrand values.\n\n**Equivalents** NAG `d01ap`; QUADPACK `QAWS`; SciPy `scipy.integrate.quad(..., weight=\"alg\"|\"alg-loga\"|\"alg-logb\"|\"alg-log\")`.\n\n",
+     "page": "sig/INTEGRATE.md#val-quadalglog"
     },
     {
      "kind": "val",
      "name": "gaussLegendre",
      "spec": "val gaussLegendre : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
-     "doc": "`gaussLegendre n` returns ascending `n`\\-point Gauss-Legendre nodes and weights on `[-1, 1]` for weight `w(x) = 1`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n**Example** `let val {nodes, weights} = gaussLegendre 2 in RealVector.length nodes = 2 andalso Real.abs (RealVector.sub (weights, 0) - 1.0) < 1.0e~14 end`\n\n",
+     "doc": "`gaussLegendre n` returns ascending `n`\\-point Gauss-Legendre nodes and weights on `[-1, 1]` for weight `w(x) = 1`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n**Example** `let val {nodes, weights} = gaussLegendre 2 in RealVector.length nodes = 2 andalso Real.abs (RealVector.sub (weights, 0) - 1.0) < 1.0e~14 end`\n\n**Equivalents** NAG `d01tb` (`Gauss-Legendre`); SciPy `scipy.special.roots_legendre`.\n\n",
      "page": "sig/INTEGRATE.md#val-gausslegendre"
     },
     {
      "kind": "val",
      "name": "gaussHermite",
      "spec": "val gaussHermite : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
-     "doc": "`gaussHermite n` returns ascending `n`\\-point physicists' Gauss-Hermite nodes and weights on `(-inf, inf)` for `w(x) = exp(-x^2)`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n**Example** `let val {weights, ...} = gaussHermite 2 in Real.abs (RealVector.sub (weights, 0) + RealVector.sub (weights, 1) - Math.sqrt Math.pi) < 1.0e~14 end`\n\n",
+     "doc": "`gaussHermite n` returns ascending `n`\\-point physicists' Gauss-Hermite nodes and weights on `(-inf, inf)` for `w(x) = exp(-x^2)`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n**Example** `let val {weights, ...} = gaussHermite 2 in Real.abs (RealVector.sub (weights, 0) + RealVector.sub (weights, 1) - Math.sqrt Math.pi) < 1.0e~14 end`\n\n**Equivalents** NAG `d01tb` (`Gauss-Hermite`); SciPy `scipy.special.roots_hermite`.\n\n",
      "page": "sig/INTEGRATE.md#val-gausshermite"
     },
     {
      "kind": "val",
      "name": "gaussLaguerre",
      "spec": "val gaussLaguerre : int * real -> {nodes : RealVector.vector, weights : RealVector.vector}",
-     "doc": "`gaussLaguerre (n, alpha)` returns ascending `n`\\-point generalized Gauss-Laguerre nodes and weights on `[0, inf)` for `x^alpha * exp(-x)`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`, `alpha <= ~1.0`, or `alpha` is non-finite.\n\n**Example** `let val {nodes, weights} = gaussLaguerre (1, 0.0) in Real.abs (RealVector.sub (nodes, 0) - 1.0) < 1.0e~14 andalso Real.abs (RealVector.sub (weights, 0) - 1.0) < 1.0e~14 end`\n\n",
+     "doc": "`gaussLaguerre (n, alpha)` returns ascending `n`\\-point generalized Gauss-Laguerre nodes and weights on `[0, inf)` for `x^alpha * exp(-x)`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`, `alpha <= ~1.0`, or `alpha` is non-finite.\n\n**Example** `let val {nodes, weights} = gaussLaguerre (1, 0.0) in Real.abs (RealVector.sub (nodes, 0) - 1.0) < 1.0e~14 andalso Real.abs (RealVector.sub (weights, 0) - 1.0) < 1.0e~14 end`\n\n**Equivalents** NAG `d01tb` (`Gauss-Laguerre`); SciPy `scipy.special.roots_genlaguerre`.\n\n",
      "page": "sig/INTEGRATE.md#val-gausslaguerre"
+    },
+    {
+     "kind": "val",
+     "name": "gaussJacobi",
+     "spec": "val gaussJacobi : int * real * real -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussJacobi (n, alpha, beta)` returns ascending `n`\\-point Gauss-Jacobi nodes and weights on `[-1, 1]` for `(1 - x)^alpha * (1 + x)^beta`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`, `alpha <= ~1.0`, `beta <= ~1.0`, or either parameter is non-finite.\n\n**Equivalents** NAG `d01tb` (`Gauss-Jacobi`); SciPy `scipy.special.roots_jacobi`.\n\n",
+     "page": "sig/INTEGRATE.md#val-gaussjacobi"
+    },
+    {
+     "kind": "val",
+     "name": "gaussChebyshev1",
+     "spec": "val gaussChebyshev1 : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussChebyshev1 n` returns ascending `n`\\-point Gauss-Chebyshev first-kind nodes and weights on `[-1, 1]` for `w(x) = 1 / sqrt(1 - x^2)`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n**Equivalents** SciPy `scipy.special.roots_chebyt`.\n\n",
+     "page": "sig/INTEGRATE.md#val-gausschebyshev1"
+    },
+    {
+     "kind": "val",
+     "name": "gaussChebyshev2",
+     "spec": "val gaussChebyshev2 : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussChebyshev2 n` returns ascending `n`\\-point Gauss-Chebyshev second-kind nodes and weights on `[-1, 1]` for `w(x) = sqrt(1 - x^2)`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n**Equivalents** SciPy `scipy.special.roots_chebyu`.\n\n",
+     "page": "sig/INTEGRATE.md#val-gausschebyshev2"
+    },
+    {
+     "kind": "val",
+     "name": "gaussLobatto",
+     "spec": "val gaussLobatto : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussLobatto n` returns ascending `n`\\-point Gauss-Lobatto-Legendre nodes and weights on `[-1, 1]` including both endpoints `~1.0` and `1.0`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n < 2`.\n\n",
+     "page": "sig/INTEGRATE.md#val-gausslobatto"
+    },
+    {
+     "kind": "val",
+     "name": "gaussRadau",
+     "spec": "val gaussRadau : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussRadau n` returns ascending `n`\\-point left Gauss-Radau-Legendre nodes and weights on `[-1, 1]` including `~1.0`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n",
+     "page": "sig/INTEGRATE.md#val-gaussradau"
+    },
+    {
+     "kind": "val",
+     "name": "clenshawCurtis",
+     "spec": "val clenshawCurtis : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`clenshawCurtis n` returns ascending `n`\\-point Clenshaw-Curtis nodes and weights on `[-1, 1]` for weight `w(x) = 1`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `n <= 0`.\n\n",
+     "page": "sig/INTEGRATE.md#val-clenshawcurtis"
+    },
+    {
+     "kind": "val",
+     "name": "tanhSinh",
+     "spec": "val tanhSinh : quad_opts -> (real -> real) * real * real -> quad_result",
+     "doc": "`tanhSinh opts (f, a, b)` integrates `f` over `[a, b]` using Takahasi-Mori double-exponential tanh-sinh quadrature.\n\nParticularly accurate for algebraic or logarithmic endpoint singularities.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, non-finite bounds, or non-finite integrand values.\n\n",
+     "page": "sig/INTEGRATE.md#val-tanhsinh"
+    },
+    {
+     "kind": "val",
+     "name": "trapz",
+     "spec": "val trapz : RealVector.vector * RealVector.vector -> real",
+     "doc": "`trapz (xs, ys)` integrates tabulated values `ys` over abscissae `xs` via the composite trapezoidal rule.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` if lengths differ, `length xs < 2`, or entries are non-finite.\n\n**Equivalents** NumPy `numpy.trapezoid`; SciPy `scipy.integrate.trapezoid`.\n\n",
+     "page": "sig/INTEGRATE.md#val-trapz"
+    },
+    {
+     "kind": "val",
+     "name": "simpson",
+     "spec": "val simpson : RealVector.vector * RealVector.vector -> real",
+     "doc": "`simpson (xs, ys)` integrates tabulated values `ys` over strictly monotonic abscissae `xs` via composite Simpson's rule.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` if lengths differ, `length xs < 2`, `xs` is not strictly monotonic, or entries are non-finite.\n\n**Equivalents** SciPy `scipy.integrate.simpson`.\n\n",
+     "page": "sig/INTEGRATE.md#val-simpson"
+    },
+    {
+     "kind": "val",
+     "name": "gillMiller",
+     "spec": "val gillMiller : RealVector.vector * RealVector.vector -> {value : real, absError : real}",
+     "doc": "`gillMiller (xs, ys)` integrates tabulated values `ys` over strictly monotonic abscissae `xs` (`n >= 4`) via Gill-Miller 4th-order cubic finite-difference quadrature.\n\nReturns both the integral estimate and the Gill-Miller truncation error estimate.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` if lengths differ, `length xs < 4`, `xs` is not strictly monotonic, or entries are non-finite.\n\n**Equivalents** NAG `d01ga` (`nag_1d_quad_vals`); Gill &amp; Miller (1972).\n\n",
+     "page": "sig/INTEGRATE.md#val-gillmiller"
+    },
+    {
+     "kind": "val",
+     "name": "dblQuad",
+     "spec": "val dblQuad : quad_opts -> {\n  f : real * real -> real,\n  xMin : real,\n  xMax : real,\n  yMin : real -> real,\n  yMax : real -> real\n} -> quad_result",
+     "doc": "`dblQuad opts spec` computes the iterated 2D integral over `x in [xMin, xMax]` and `y in [yMin x, yMax x]`.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, non-finite bounds, or non-finite evaluations.\n\n**Equivalents** NAG `d01da` (`nag_2d_quad`); SciPy `scipy.integrate.dblquad`.\n\n",
+     "page": "sig/INTEGRATE.md#val-dblquad"
+    },
+    {
+     "kind": "val",
+     "name": "tplQuad",
+     "spec": "val tplQuad : quad_opts -> {\n  f : real * real * real -> real,\n  xMin : real,\n  xMax : real,\n  yMin : real -> real,\n  yMax : real -> real,\n  zMin : real * real -> real,\n  zMax : real * real -> real\n} -> quad_result",
+     "doc": "`tplQuad opts spec` computes the iterated 3D integral over `x in [xMin, xMax]`, `y in [yMin x, yMax x]`, and `z in [zMin (x, y), zMax (x, y)]`.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, non-finite bounds, or non-finite evaluations.\n\n**Equivalents** SciPy `scipy.integrate.tplquad`.\n\n",
+     "page": "sig/INTEGRATE.md#val-tplquad"
+    },
+    {
+     "kind": "val",
+     "name": "cubature",
+     "spec": "val cubature : cubature_opts -> {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector\n} -> quad_result",
+     "doc": "`cubature opts spec` integrates `f` over a hyper-rectangle `[lower, upper]` (`1 <= dim <= 15`) via Genz-Malik degree-7 adaptive cubature.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` if dimensions mismatch, `dim < 1` or `dim > 15`, bounds or options are invalid, or `f` returns non-finite values.\n\n**Equivalents** NAG `d01fc` (`nag_multid_quad_adapt`); Genz &amp; Malik (1980) `DCUHRE`.\n\n",
+     "page": "sig/INTEGRATE.md#val-cubature"
+    },
+    {
+     "kind": "val",
+     "name": "sparseGrid",
+     "spec": "val sparseGrid : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  level : int,\n  rule : sparse_rule,\n  maxEval : int\n} -> quad_result",
+     "doc": "`sparseGrid spec` integrates `f` over a hyper-rectangle `[lower, upper]` via Smolyak sparse-grid quadrature over nested 1D rules.\n\nVerifies the exact unique node count against `maxEval` before allocating or evaluating `f`.\n\n**Raises** `MathError.Error` with `MathError.Domain`, `MathError.DimensionMismatch`, or `MathError.Budget` on invalid bounds/level, unsupported level, or node budget overflow.\n\n**Equivalents** NAG `d01es` (`nag_quad_md_sgq_multi_vec`); Smolyak (1963).\n\n",
+     "page": "sig/INTEGRATE.md#val-sparsegrid"
+    },
+    {
+     "kind": "val",
+     "name": "quadMc",
+     "spec": "val quadMc : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  samples : int,\n  antithetic : bool,\n  rng : Random.gen\n} -> mc_result",
+     "doc": "`quadMc spec` integrates `f` over `[lower, upper]` via explicit-RNG Monte Carlo sampling with optional antithetic variates.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty/mismatched bounds, `samples < 1`, or non-finite values.\n\n**Equivalents** NAG `d01gb` (`nag_multid_quad_monte_carlo`).\n\n",
+     "page": "sig/INTEGRATE.md#val-quadmc"
+    },
+    {
+     "kind": "val",
+     "name": "quadQmc",
+     "spec": "val quadQmc : {\n  f : RealVector.vector -> real,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  samples : int,\n  shifts : int,\n  sequence : Qmc.sequence,\n  rng : Random.gen\n} -> mc_result",
+     "doc": "`quadQmc spec` integrates `f` over `[lower, upper]` via randomized quasi-Monte Carlo over `Qmc.sequence` with `shifts` independent randomizations.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty/mismatched bounds, `samples < 1`, `shifts < 1`, or non-finite values.\n\n**Equivalents** NAG `d01xb` (`nag_quad_md_qmc`).\n\n",
+     "page": "sig/INTEGRATE.md#val-quadqmc"
+    }
+   ]
+  },
+  "NUM_DIFF": {
+   "doc": "High-order 1D numerical differentiation, multivariate Richardson derivatives,\ncomplex-step differentiation, and Savitzky-Golay polynomial filters.\n\n**Equivalents** NAG Mark 31.1 `D04` (`d04aa`); SciPy `scipy.signal.savgol_coeffs`\n/ `savgol_filter`; Lyness-Moler (1966) Neville extrapolation.\n\n",
+   "page": "sig/NUM_DIFF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "deriv_result",
+     "spec": "type deriv_result = {\n  derivs : RealVector.vector,\n  errors : RealVector.vector,\n  evaluations : int\n}",
+     "doc": "High-order 1D derivative table returned by `derivHighOrder` (`derivs[k-1] = f^(k)(x)`).\n\n",
+     "page": "sig/NUM_DIFF.md#type-deriv_result"
+    },
+    {
+     "kind": "type",
+     "name": "scalar_deriv",
+     "spec": "type scalar_deriv = {\n  value : real,\n  absError : real,\n  evaluations : int\n}",
+     "doc": "Scalar derivative estimate with error bound and evaluation count.\n\n",
+     "page": "sig/NUM_DIFF.md#type-scalar_deriv"
+    },
+    {
+     "kind": "type",
+     "name": "grad_result",
+     "spec": "type grad_result = {\n  value : RealVector.vector,\n  absError : RealVector.vector,\n  evaluations : int\n}",
+     "doc": "Gradient estimate with componentwise error bounds and evaluation count.\n\n",
+     "page": "sig/NUM_DIFF.md#type-grad_result"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_deriv",
+     "spec": "type matrix_deriv = {\n  value : RealVector.vector vector,\n  absError : RealVector.vector vector,\n  evaluations : int\n}",
+     "doc": "Row-major Jacobian or Hessian estimate with elementwise error bounds and evaluation count.\n\n",
+     "page": "sig/NUM_DIFF.md#type-matrix_deriv"
+    },
+    {
+     "kind": "val",
+     "name": "derivHighOrder",
+     "spec": "val derivHighOrder : {\n  f : real -> real,\n  x : real,\n  maxOrder : int,\n  step : real\n} -> deriv_result",
+     "doc": "`derivHighOrder spec` computes derivatives `f'(x)` through `f^(maxOrder)(x)` (`1 <= maxOrder <= 14`) via Lyness-Moler Neville extrapolation.\n\nParameter `step > 0.0` sets the half-width of the symmetric smooth neighborhood `[x - step, x + step]` around `x`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `maxOrder < 1`, `maxOrder > 14`, `step <= 0.0`, `x` is non-finite, or `f` returns non-finite values.\n\n**Equivalents** NAG `d04aa` (`nag_deriv_1d_high_order`); Lyness-Moler (1966).\n\n",
+     "page": "sig/NUM_DIFF.md#val-derivhighorder"
+    },
+    {
+     "kind": "val",
+     "name": "deriv1d",
+     "spec": "val deriv1d : {\n  f : real -> real,\n  x : real,\n  step : real option,\n  order : int\n} -> scalar_deriv",
+     "doc": "`deriv1d spec` computes the 1st or 2nd derivative (`order = 1` or `2`) of `f` at `x` via Richardson-extrapolated central differences.\n\nUses automatic optimal step scaling when `step = NONE`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `order` is not `1` or `2`, `x` or `step` is invalid, or `f` returns non-finite values.\n\n",
+     "page": "sig/NUM_DIFF.md#val-deriv1d"
+    },
+    {
+     "kind": "val",
+     "name": "gradient",
+     "spec": "val gradient : {\n  f : RealVector.vector -> real,\n  x : RealVector.vector,\n  step : real option\n} -> grad_result",
+     "doc": "`gradient spec` computes the gradient of scalar `f` at `x` via Richardson-extrapolated central differences with automatic step scaling.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `x` is empty or non-finite, `step` is non-positive/non-finite, or `f` returns non-finite values.\n\n",
+     "page": "sig/NUM_DIFF.md#val-gradient"
+    },
+    {
+     "kind": "val",
+     "name": "jacobian",
+     "spec": "val jacobian : {\n  f : RealVector.vector -> RealVector.vector,\n  x : RealVector.vector,\n  step : real option\n} -> matrix_deriv",
+     "doc": "`jacobian spec` computes the row-major Jacobian `J[i][j] = dF_i/dx_j` of `f` at `x` via Richardson-extrapolated central differences.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty/non-finite `x`, invalid `step`, or inconsistent output lengths.\n\n",
+     "page": "sig/NUM_DIFF.md#val-jacobian"
+    },
+    {
+     "kind": "val",
+     "name": "hessian",
+     "spec": "val hessian : {\n  f : RealVector.vector -> real,\n  x : RealVector.vector,\n  step : real option\n} -> matrix_deriv",
+     "doc": "`hessian spec` computes the symmetric Hessian matrix `H[i][j] = d^2f/(dx_i dx_j)` of `f` at `x` via Richardson-extrapolated central differences.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `x` is empty or non-finite, `step` is invalid, or `f` returns non-finite values.\n\n",
+     "page": "sig/NUM_DIFF.md#val-hessian"
+    },
+    {
+     "kind": "val",
+     "name": "complexStepDeriv",
+     "spec": "val complexStepDeriv : {\n  f : Complex.t -> Complex.t,\n  x : real,\n  step : real option\n} -> real",
+     "doc": "`complexStepDeriv spec` computes `f'(x) = Im(f(x + i * h)) / h` without subtractive cancellation error.\n\nDefaults to `h = 1.0e~30 * max(|x|, 1.0)` when `step = NONE`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `x` is non-finite, `step` is non-positive/non-finite, or `f` returns a non-finite result.\n\n",
+     "page": "sig/NUM_DIFF.md#val-complexstepderiv"
+    },
+    {
+     "kind": "val",
+     "name": "savitzkyGolayWeights",
+     "spec": "val savitzkyGolayWeights : {\n  nodes : RealVector.vector,\n  evalAt : real,\n  polyOrder : int,\n  derivOrder : int\n} -> RealVector.vector",
+     "doc": "`savitzkyGolayWeights spec` computes local polynomial smoothing or derivative weights at `evalAt` over arbitrary distinct `nodes`.\n\nSolves the shifted Vandermonde least-squares system via Householder QR for `0 <= derivOrder <= polyOrder < length nodes`.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.Singular` on invalid orders, non-finite inputs, or degenerate nodes.\n\n**Equivalents** SciPy `scipy.signal.savgol_coeffs` (generalized to non-uniform grids).\n\n",
+     "page": "sig/NUM_DIFF.md#val-savitzkygolayweights"
+    },
+    {
+     "kind": "val",
+     "name": "savitzkyGolay",
+     "spec": "val savitzkyGolay : {\n  ys : RealVector.vector,\n  windowLength : int,\n  polyOrder : int,\n  derivOrder : int,\n  delta : real\n} -> RealVector.vector",
+     "doc": "`savitzkyGolay spec` applies a uniform-grid Savitzky-Golay polynomial smoothing or derivative filter of odd `windowLength` and spacing `delta`.\n\nBoundary samples use exact polynomial interpolation on the first and last windows (matching `mode=\"interp\"`).\n\n**Raises** `MathError.Error` with `MathError.Domain` if `windowLength` is even or out of range, `delta <= 0.0`, orders are invalid, or `ys` is non-finite.\n\n**Equivalents** SciPy `scipy.signal.savgol_filter`.\n\n",
+     "page": "sig/NUM_DIFF.md#val-savitzkygolay"
+    },
+    {
+     "kind": "val",
+     "name": "savitzkyGolayNonUniform",
+     "spec": "val savitzkyGolayNonUniform : {\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  windowLength : int,\n  polyOrder : int,\n  derivOrder : int\n} -> RealVector.vector",
+     "doc": "`savitzkyGolayNonUniform spec` applies a moving-window Savitzky-Golay filter on strictly monotonic non-uniform abscissae `xs`.\n\n**Raises** `MathError.Error` with `MathError.Domain`, `MathError.DimensionMismatch`, or `MathError.Singular` on invalid grid, window, or polynomial orders.\n\n",
+     "page": "sig/NUM_DIFF.md#val-savitzkygolaynonuniform"
     }
    ]
   },
   "ODE": {
-   "doc": "Adaptive initial-value ordinary differential equation solvers: FSAL\nDormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.\n\n",
+   "doc": "Adaptive initial-value ODE solvers over unboxed `RealVector.vector`:\nFSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.\n\nZero-tensor lightweight ODE solver in `lib/math/float`; stiff BDF/Radau IIA,\nDAE, BVP, and Sturm-Liouville solvers live in `lib/math/diffeq`.\n\n**Equivalents** NAG Mark 31.1 `D02` (`d02pe`, `d02pv`); SciPy\n`scipy.integrate.solve_ivp` (`RK45`, `ode23s`); MATLAB `ode45`, `ode23s`.\n\n",
    "page": "sig/ODE.md",
    "members": [
     {
@@ -362,8 +968,8 @@
     {
      "kind": "type",
      "name": "solution",
-     "spec": "type solution = {\n  status : status,\n  stepsTaken : int,\n  ts : real vector,\n  ys : real vector vector,\n  eval : real -> real vector\n}",
-     "doc": "Integration trajectory and continuous dense-output interpolant.\n\n",
+     "spec": "type solution = {\n  status : status,\n  stepsTaken : int,\n  ts : RealVector.vector,\n  ys : RealVector.vector vector,\n  eval : real -> RealVector.vector\n}",
+     "doc": "Integration trajectory and continuous dense-output interpolant over `RealVector.vector`.\n\n",
      "page": "sig/ODE.md#type-solution"
     },
     {
@@ -376,14 +982,14 @@
     {
      "kind": "val",
      "name": "solveIvp",
-     "spec": "val solveIvp : options -> {\n  rhs : real * real vector -> real vector,\n  t0 : real,\n  t1 : real,\n  y0 : real vector\n} -> solution",
-     "doc": "`solveIvp opts prob` integrates `y'(t) = rhs (t, y)` from `t0` to `t1` starting at `y0` under `opts`.\n\n**Example** `let val sol = solveIvp defaultOptions {rhs = fn (_, y) => y, t0 = 0.0, t1 = 1.0, y0 = Vector.fromList [1.0]} in #status sol = Completed andalso Real.abs (Vector.sub (#eval sol 1.0, 0) - Math.e) < 1.0e~5 end`\n\n",
+     "spec": "val solveIvp : options -> {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector\n} -> solution",
+     "doc": "`solveIvp opts prob` integrates `y'(t) = rhs (t, y)` from `t0` to `t1` starting at `y0` under `opts`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if tolerances, step bounds, or initial state are invalid.\n\n",
      "page": "sig/ODE.md#val-solveivp"
     }
    ]
   },
   "OPTIMIZE": {
-   "doc": "1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.\n\nZero-tensor algorithms over `real` and `real vector`, unified on `MathError.Error`.\n\n**Equivalents** SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,\n`minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`.\n\n",
+   "doc": "1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.\n\nZero-tensor algorithms over `real` and unboxed `RealVector.vector` (zero-copy\ncompatible with Tensor.f64), unified on `MathError.Error`.\n\n**Equivalents** NAG Mark 31.1 `C05` (`c05ay`), `E04` (`e04ab`, `e04cb`,\n`e04dg`, `e04lb`, `e04fc`); SciPy `scipy.optimize` (`brentq`,\n`minimize_scalar`, `least_squares`, `minimize`); R `uniroot`, `optimize`, `optim`.\n\n",
    "page": "sig/OPTIMIZE.md",
    "members": [
     {
@@ -403,91 +1009,396 @@
     {
      "kind": "type",
      "name": "opt_result",
-     "spec": "type opt_result = {\n  params : real vector,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
-     "doc": "Result of a multivariate optimization solve.\n\n",
+     "spec": "type opt_result = {\n  params : RealVector.vector,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a multivariate optimization solve over unboxed `RealVector.vector`.\n\n",
      "page": "sig/OPTIMIZE.md#type-opt_result"
     },
     {
      "kind": "val",
      "name": "brent",
      "spec": "val brent : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> root_result",
-     "doc": "`brent spec` finds a root of `f` inside sign-changing bracket `[a, b]` using Brent's method.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `f a` and `f b` do not bracket a root or return non-finite values.\n\n**Example** `Real.abs (#root (brent {f = fn x => x * x - 2.0, a = 1.0, b = 2.0, tol = 1.0e~12, maxIter = 100}) - Math.sqrt 2.0) < 1.0e~11`\n\n**Equivalents** SciPy `scipy.optimize.brentq`; R `uniroot`.\n\n",
+     "doc": "`brent spec` finds a root of `f` inside sign-changing bracket `[a, b]` using Brent's method.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `f a` and `f b` do not bracket a root or return non-finite values.\n\n**Equivalents** NAG `c05ay` (`nag_zero_cont_func_bd_1`); SciPy `scipy.optimize.brentq`; R `uniroot`.\n\n",
      "page": "sig/OPTIMIZE.md#val-brent"
     },
     {
      "kind": "val",
      "name": "brentMin",
      "spec": "val brentMin : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> min1d_result",
-     "doc": "`brentMin spec` minimizes scalar `f` on closed interval `[a, b]` using Brent's golden-section / parabolic interpolation method (Brent 1973, Ch. 5).\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a >= b`, `tol <= 0.0`, `maxIter <= 0`, or `f` returns non-finite values.\n\n**Example** `let val r = brentMin {f = fn x => (x - 1.5) * (x - 1.5), a = 0.0, b = 3.0, tol = 1.0e~12, maxIter = 100} in #converged r andalso Real.abs (#argMin r - 1.5) < 1.0e~10 end`\n\n**Equivalents** SciPy `scipy.optimize.minimize_scalar(method=\"bounded\")`; R `optimize`.\n\n",
+     "doc": "`brentMin spec` minimizes scalar `f` on closed interval `[a, b]` using Brent's golden-section / parabolic interpolation method (Brent 1973, Ch. 5).\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a >= b`, `tol <= 0.0`, `maxIter <= 0`, or `f` returns non-finite values.\n\n**Equivalents** NAG `e04ab` (`nag_opt_one_var_no_deriv`); SciPy `scipy.optimize.minimize_scalar(method=\"bounded\")`.\n\n",
      "page": "sig/OPTIMIZE.md#val-brentmin"
     },
     {
      "kind": "val",
      "name": "levenbergMarquardt",
-     "spec": "val levenbergMarquardt : {\n  residuals : real vector -> real vector,\n  initial : real vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`levenbergMarquardt spec` minimizes `0.5 * ||residuals x||_2^2` via damped Gauss-Newton with central-difference Jacobian.\n\n**Raises** `MathError.Error` on empty initial vector, inconsistent residual lengths, or non-finite residual evaluations.\n\n**Equivalents** SciPy `scipy.optimize.least_squares(method=\"lm\")`; MINPACK `lmdif`.\n\n",
+     "spec": "val levenbergMarquardt : {\n  residuals : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`levenbergMarquardt spec` minimizes `0.5 * ||residuals x||_2^2` via damped Gauss-Newton with central-difference Jacobian.\n\n**Raises** `MathError.Error` on empty initial vector, inconsistent residual lengths, or non-finite residual evaluations.\n\n**Equivalents** NAG `e04fc` (`nag_opt_lsq_no_deriv`); SciPy `scipy.optimize.least_squares(method=\"lm\")`; MINPACK `lmdif`.\n\n",
      "page": "sig/OPTIMIZE.md#val-levenbergmarquardt"
     },
     {
      "kind": "val",
      "name": "nelderMead",
-     "spec": "val nelderMead : {\n  objective : real vector -> real,\n  initial : real vector,\n  step : real vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`nelderMead spec` minimizes scalar `objective` via derivative-free Nelder-Mead simplex search.\n\n**Raises** `MathError.Error` on empty initial vector, mismatched `step` length, or non-finite objective evaluations.\n\n**Equivalents** SciPy `scipy.optimize.minimize(method=\"Nelder-Mead\")`; R `optim(method=\"Nelder-Mead\")`.\n\n",
+     "spec": "val nelderMead : {\n  objective : RealVector.vector -> real,\n  initial : RealVector.vector,\n  step : RealVector.vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`nelderMead spec` minimizes scalar `objective` via derivative-free Nelder-Mead simplex search.\n\n**Raises** `MathError.Error` on empty initial vector, mismatched `step` length, or non-finite objective evaluations.\n\n**Equivalents** NAG `e04cb` (`nag_opt_simplex`); SciPy `scipy.optimize.minimize(method=\"Nelder-Mead\")`.\n\n",
      "page": "sig/OPTIMIZE.md#val-neldermead"
     },
     {
      "kind": "val",
      "name": "lbfgs",
-     "spec": "val lbfgs : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.\n\nUses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.\n\n**Raises** `MathError.Error` on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.\n\n**Example** `#converged (lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`\n\n**Equivalents** SciPy `scipy.optimize.minimize(method=\"L-BFGS-B\")`; Nocedal-Wright `L-BFGS`.\n\n",
+     "spec": "val lbfgs : {\n  objective : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.\n\nUses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.\n\n**Raises** `MathError.Error` on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.\n\n**Equivalents** SciPy `scipy.optimize.minimize(method=\"L-BFGS-B\")`; Nocedal-Wright `L-BFGS`.\n\n",
      "page": "sig/OPTIMIZE.md#val-lbfgs"
     },
     {
      "kind": "val",
      "name": "conjugateGradient",
-     "spec": "val conjugateGradient : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.\n\nApplies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.\n\n**Raises** `MathError.Error` on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.\n\n**Example** `#converged (conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`\n\n**Equivalents** SciPy `scipy.optimize.minimize(method=\"CG\")`.\n\n",
+     "spec": "val conjugateGradient : {\n  objective : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.\n\nApplies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.\n\n**Raises** `MathError.Error` on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.\n\n**Equivalents** NAG `e04dg` (`nag_opt_conj_grad`); SciPy `scipy.optimize.minimize(method=\"CG\")`.\n\n",
      "page": "sig/OPTIMIZE.md#val-conjugategradient"
     },
     {
      "kind": "val",
      "name": "lbfgsB",
-     "spec": "val lbfgsB : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  lower : real option vector,\n  upper : real option vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
-     "doc": "`lbfgsB spec` minimizes `objective` subject to box bounds `lower[i] <= x[i] <= upper[i]`.\n\nUses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace minimization over the free variables.\n\n**Raises** `MathError.Error` on invalid bounds, mismatched bound/gradient lengths, empty initial vector, or non-finite values.\n\n**Equivalents** SciPy `scipy.optimize.minimize(method=\"L-BFGS-B\")`.\n\n",
+     "spec": "val lbfgsB : {\n  objective : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  lower : real option vector,\n  upper : real option vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgsB spec` minimizes `objective` subject to box bounds `lower[i] <= x[i] <= upper[i]`.\n\nUses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace minimization over the free variables.\n\n**Raises** `MathError.Error` on invalid bounds, mismatched bound/gradient lengths, empty initial vector, or non-finite values.\n\n**Equivalents** NAG `e04kf` (`nag_opt_handle_solve_bounds_foas`); SciPy `scipy.optimize.minimize(method=\"L-BFGS-B\")`.\n\n",
      "page": "sig/OPTIMIZE.md#val-lbfgsb"
     },
     {
      "kind": "val",
      "name": "owlqn",
-     "spec": "val owlqn : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  l1Weights : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "spec": "val owlqn : {\n  objective : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  initial : RealVector.vector,\n  l1Weights : RealVector.vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
      "doc": "`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` via Orthant-Wise L-BFGS.\n\nUses Andrew-Gao (2007) pseudo-gradients and orthant-projected backtracking line search.\n\n**Raises** `MathError.Error` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.\n\n**Equivalents** Andrew-Gao (2007) OWL-QN; `liblbfgs` orthant-wise mode.\n\n",
      "page": "sig/OPTIMIZE.md#val-owlqn"
     }
    ]
   },
+  "POLY_ROOTS": {
+   "doc": "Real and complex polynomial zero finders and overflow-safe low-degree solvers.\n\nImplements overflow-safe closed forms for degrees 2 to 4 (Kahan discriminant\nguard and Descartes resolvent cubic) and Cauchy-scaled Aberth-Ehrlich /\nLaguerre simultaneous root finding with compensated Horner Newton polishing\nand backward error certificates. Coefficients are ordered in descending powers\n(`a_0 * z^n + a_1 * z^(n-1) + ... + a_n = 0`).\n\n**Equivalents** NAG Mark 31.1 `C02` (`c02af`, `c02ag`, `c02aj`, `c02ak`,\n`c02al`); NumPy `numpy.roots`; MPSolve Aberth-Ehrlich.\n\n",
+   "page": "sig/POLY_ROOTS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "poly_opts",
+     "spec": "type poly_opts = {\n  maxIter : int,\n  tol : real\n}",
+     "doc": "Configuration for iterative polynomial root finding (`rootsRealWith`, `rootsComplexWith`).\n\n",
+     "page": "sig/POLY_ROOTS.md#type-poly_opts"
+    },
+    {
+     "kind": "type",
+     "name": "root_cert",
+     "spec": "type root_cert = {\n  root : Complex.t,\n  residual : real,\n  backwardError : real\n}",
+     "doc": "Per-root residual and relative backward-error certificate.\n\n",
+     "page": "sig/POLY_ROOTS.md#type-root_cert"
+    },
+    {
+     "kind": "type",
+     "name": "roots_result",
+     "spec": "type roots_result = {\n  roots : Complex.t vector,\n  certificates : root_cert vector,\n  maxBackwardError : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Complete polynomial root-finding outcome including backward-error certificates.\n\n",
+     "page": "sig/POLY_ROOTS.md#type-roots_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPolyOpts",
+     "spec": "val defaultPolyOpts : poly_opts",
+     "doc": "Default iterative solver options (`maxIter = 500`, `tol = 1.0e~14`).\n\n",
+     "page": "sig/POLY_ROOTS.md#val-defaultpolyopts"
+    },
+    {
+     "kind": "val",
+     "name": "solveQuadratic",
+     "spec": "val solveQuadratic : real * real * real -> Complex.t * Complex.t",
+     "doc": "`solveQuadratic (a, b, c)` solves `a * z^2 + b * z + c = 0` using power-of-two scaling and Kahan's compensated discriminant.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02aj` (`nag_zeros_quad_real`).\n\n",
+     "page": "sig/POLY_ROOTS.md#val-solvequadratic"
+    },
+    {
+     "kind": "val",
+     "name": "solveCubic",
+     "spec": "val solveCubic : real * real * real * real -> Complex.t * Complex.t * Complex.t",
+     "doc": "`solveCubic (a, b, c, d)` solves `a * z^3 + b * z^2 + c * z + d = 0` via scaled Cardano/Viete formulas, deflation, and Newton polishing.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02ak` (`nag_zeros_cubic_real`).\n\n",
+     "page": "sig/POLY_ROOTS.md#val-solvecubic"
+    },
+    {
+     "kind": "val",
+     "name": "solveQuartic",
+     "spec": "val solveQuartic : real * real * real * real * real -> Complex.t * Complex.t * Complex.t * Complex.t",
+     "doc": "`solveQuartic (a, b, c, d, e)` solves `a * z^4 + b * z^3 + c * z^2 + d * z + e = 0` via Descartes' resolvent cubic and Newton polishing.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a = 0.0` or any coefficient is non-finite.\n\n**Equivalents** NAG `c02al` (`nag_zeros_quartic_real`).\n\n",
+     "page": "sig/POLY_ROOTS.md#val-solvequartic"
+    },
+    {
+     "kind": "val",
+     "name": "rootsReal",
+     "spec": "val rootsReal : RealVector.vector -> Complex.t vector",
+     "doc": "`rootsReal coeffs` finds all complex zeros of the real polynomial `sum_{k=0}^n coeffs[k] * z^(n-k)`.\n\nLeading zeros are stripped; constant nonzero polynomials yield an empty vector.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `coeffs` is empty, identically zero, or contains non-finite values.\n\n**Equivalents** NAG `c02ag` (`nag_zeros_poly_real`); NumPy `numpy.roots`.\n\n",
+     "page": "sig/POLY_ROOTS.md#val-rootsreal"
+    },
+    {
+     "kind": "val",
+     "name": "rootsComplex",
+     "spec": "val rootsComplex : Complex.t vector -> Complex.t vector",
+     "doc": "`rootsComplex coeffs` finds all complex zeros of the complex polynomial `sum_{k=0}^n coeffs[k] * z^(n-k)`.\n\nLeading zeros are stripped; constant nonzero polynomials yield an empty vector.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `coeffs` is empty, identically zero, or contains non-finite values.\n\n**Equivalents** NAG `c02af` (`nag_zeros_poly_complex`); NumPy `numpy.roots`.\n\n",
+     "page": "sig/POLY_ROOTS.md#val-rootscomplex"
+    },
+    {
+     "kind": "val",
+     "name": "rootsRealWith",
+     "spec": "val rootsRealWith : poly_opts -> RealVector.vector -> roots_result",
+     "doc": "`rootsRealWith opts coeffs` finds all zeros of a real polynomial and returns residual and backward-error certificates.\n\nUses Cauchy/Newton-polygon radius initialization, Aberth-Ehrlich simultaneous iteration, Laguerre fallback, and compensated Horner Newton polishing.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, empty/zero polynomial, or non-finite coefficients.\n\n**Equivalents** NAG `c02ag` (`nag_zeros_poly_real`).\n\n",
+     "page": "sig/POLY_ROOTS.md#val-rootsrealwith"
+    },
+    {
+     "kind": "val",
+     "name": "rootsComplexWith",
+     "spec": "val rootsComplexWith : poly_opts -> Complex.t vector -> roots_result",
+     "doc": "`rootsComplexWith opts coeffs` finds all zeros of a complex polynomial and returns residual and backward-error certificates.\n\nUses Cauchy/Newton-polygon radius initialization, Aberth-Ehrlich simultaneous iteration, Laguerre fallback, and compensated Horner Newton polishing.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid options, empty/zero polynomial, or non-finite coefficients.\n\n**Equivalents** NAG `c02af` (`nag_zeros_poly_complex`).\n\n",
+     "page": "sig/POLY_ROOTS.md#val-rootscomplexwith"
+    },
+    {
+     "kind": "val",
+     "name": "evalReal",
+     "spec": "val evalReal : RealVector.vector * Complex.t -> Complex.t",
+     "doc": "`evalReal (coeffs, z)` evaluates the real polynomial `coeffs` (descending powers) at complex `z` via Horner's rule.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `coeffs` is empty or contains non-finite values, or if `z` is non-finite.\n\n",
+     "page": "sig/POLY_ROOTS.md#val-evalreal"
+    },
+    {
+     "kind": "val",
+     "name": "evalComplex",
+     "spec": "val evalComplex : Complex.t vector * Complex.t -> Complex.t",
+     "doc": "`evalComplex (coeffs, z)` evaluates the complex polynomial `coeffs` (descending powers) at complex `z` via Horner's rule.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `coeffs` is empty or contains non-finite values, or if `z` is non-finite.\n\n",
+     "page": "sig/POLY_ROOTS.md#val-evalcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "backwardErrorReal",
+     "spec": "val backwardErrorReal : RealVector.vector * Complex.t -> real",
+     "doc": "`backwardErrorReal (coeffs, z)` computes the relative backward error `|p(z)| / sum_k |coeffs[k]| * |z|^(n-k)`.\n\nUses reversal scaling when `|z| > 1` so evaluation never overflows.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `coeffs` is empty or non-finite, or if `z` is non-finite.\n\n",
+     "page": "sig/POLY_ROOTS.md#val-backwarderrorreal"
+    },
+    {
+     "kind": "val",
+     "name": "backwardErrorComplex",
+     "spec": "val backwardErrorComplex : Complex.t vector * Complex.t -> real",
+     "doc": "`backwardErrorComplex (coeffs, z)` computes the relative backward error `|p(z)| / sum_k |coeffs[k]| * |z|^(n-k)`.\n\nUses reversal scaling when `|z| > 1` so evaluation never overflows.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `coeffs` is empty or non-finite, or if `z` is non-finite.\n\n",
+     "page": "sig/POLY_ROOTS.md#val-backwarderrorcomplex"
+    }
+   ]
+  },
+  "ROOT_FIND": {
+   "doc": "Scalar root-finding and dense multivariate nonlinear system solvers.\n\nProvides bracketed 1D root solvers (automatic geometric bracketing, Brent,\nAlefeld-Potra-Shi TOMS 748, safeguarded Newton, and safeguarded Halley) and\nzero-tensor dense nD solvers over unboxed `RealVector.vector` (MINPACK\nPowell hybrid dogleg `hybrd`/`hybrj`, Armijo damped Newton, Good/Bad\nBroyden, and Type-I/II Anderson acceleration).\n\n**Equivalents** NAG Mark 31.1 `C05` (`c05ay`, `c05qb`, `c05qc`, `c05rb`,\n`c05rc`); SciPy `scipy.optimize` (`brentq`, `toms748`, `root`).\n\n",
+   "page": "sig/ROOT_FIND.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "root_result",
+     "spec": "type root_result = {\n  root : real,\n  value : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a scalar 1D root solve (matches `Optimize.root_result`).\n\n",
+     "page": "sig/ROOT_FIND.md#type-root_result"
+    },
+    {
+     "kind": "type",
+     "name": "bracket_result",
+     "spec": "type bracket_result = {\n  a : real,\n  b : real,\n  fa : real,\n  fb : real\n}",
+     "doc": "Result of a sign-changing bracket search (`bracket`).\n\n",
+     "page": "sig/ROOT_FIND.md#type-bracket_result"
+    },
+    {
+     "kind": "type",
+     "name": "sys_result",
+     "spec": "type sys_result = {\n  x : RealVector.vector,\n  residual : RealVector.vector,\n  residualNorm : real,\n  iterations : int,\n  evaluations : int,\n  converged : bool\n}",
+     "doc": "Result of a dense multivariate nonlinear system or fixed-point solve.\n\n",
+     "page": "sig/ROOT_FIND.md#type-sys_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "broyden_kind",
+     "spec": "datatype broyden_kind =\n    GoodBroyden\n  | BadBroyden",
+     "doc": "Quasi-Newton update variant for `broyden`.\n\n",
+     "page": "sig/ROOT_FIND.md#type-broyden_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "anderson_kind",
+     "spec": "datatype anderson_kind =\n    TypeI\n  | TypeII",
+     "doc": "Projection variant for `anderson` fixed-point acceleration.\n\n",
+     "page": "sig/ROOT_FIND.md#type-anderson_kind"
+    },
+    {
+     "kind": "val",
+     "name": "bracket",
+     "spec": "val bracket : {\n  f : real -> real,\n  a : real,\n  b : real,\n  factor : real,\n  maxIter : int\n} -> bracket_result option",
+     "doc": "`bracket spec` expands `[a, b]` geometrically by `factor > 1.0` until `f` changes sign or vanishes at an endpoint.\n\nReturns `NONE` if no bracket is found within `maxIter` expansions.\n\n**Raises** `MathError.Error` with `MathError.Domain` if bounds are non-finite or equal, `factor <= 1.0`, `maxIter < 0`, or `f` returns non-finite values.\n\n",
+     "page": "sig/ROOT_FIND.md#val-bracket"
+    },
+    {
+     "kind": "val",
+     "name": "brent",
+     "spec": "val brent : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`brent spec` finds a root of `f` inside sign-changing bracket `[a, b]` via safeguarded Brent-Dekker iteration.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `[a, b]` does not bracket a root, options are invalid, or `f` returns non-finite values.\n\n**Equivalents** NAG `c05ay` (`nag_zero_cont_func_bd_1`); SciPy `scipy.optimize.brentq`.\n\n",
+     "page": "sig/ROOT_FIND.md#val-brent"
+    },
+    {
+     "kind": "val",
+     "name": "toms748",
+     "spec": "val toms748 : {\n  f : real -> real,\n  a : real,\n  b : real,\n  absTol : real,\n  relTol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`toms748 spec` finds a root inside sign-changing bracket `[a, b]` using Alefeld-Potra-Shi Algorithm 748 cubic and quadratic enclosures.\n\nStops when `|b - a| <= absTol + relTol * max(|a|, |b|)` or `f(x) = 0`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `[a, b]` does not bracket a root, tolerances or `maxIter` are invalid, or `f` returns non-finite values.\n\n**Equivalents** ACM TOMS Algorithm 748; SciPy `scipy.optimize.toms748`.\n\n",
+     "page": "sig/ROOT_FIND.md#val-toms748"
+    },
+    {
+     "kind": "val",
+     "name": "newton1d",
+     "spec": "val newton1d : {\n  f : real -> real,\n  df : real -> real,\n  x0 : real,\n  bracket : (real * real) option,\n  absTol : real,\n  relTol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`newton1d spec` finds a root of `f` from `x0` using Newton-Raphson iteration, safeguarded by bisection when `bracket` is provided.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid tolerances, `maxIter < 0`, non-bracketing `bracket`, or non-finite evaluations.\n\n",
+     "page": "sig/ROOT_FIND.md#val-newton1d"
+    },
+    {
+     "kind": "val",
+     "name": "halley1d",
+     "spec": "val halley1d : {\n  f : real -> real,\n  df : real -> real,\n  d2f : real -> real,\n  x0 : real,\n  bracket : (real * real) option,\n  absTol : real,\n  relTol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`halley1d spec` finds a root of `f` from `x0` using cubic-order Halley iteration, safeguarded by bisection when `bracket` is provided.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid tolerances, `maxIter < 0`, non-bracketing `bracket`, or non-finite evaluations.\n\n",
+     "page": "sig/ROOT_FIND.md#val-halley1d"
+    },
+    {
+     "kind": "val",
+     "name": "powellHybrid",
+     "spec": "val powellHybrid : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : (RealVector.vector -> RealVector.vector vector) option,\n  x0 : RealVector.vector,\n  tol : real,\n  maxEval : int\n} -> sys_result",
+     "doc": "`powellHybrid spec` solves `f x = 0` via MINPACK Powell hybrid trust-region dogleg with QR Givens rank-1 Broyden updates and column scaling.\n\nUses analytic Jacobian rows `J[i][j] = dF_i/dx_j` when `jac = SOME j`, or forward finite differences when `jac = NONE`.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty `x0`, mismatched system/Jacobian dimensions, invalid options, or non-finite values.\n\n**Equivalents** NAG `c05qb`, `c05qc`, `c05rb`, `c05rc`; MINPACK `hybrd`/`hybrj`; SciPy `scipy.optimize.root(method=\"hybr\")`.\n\n",
+     "page": "sig/ROOT_FIND.md#val-powellhybrid"
+    },
+    {
+     "kind": "val",
+     "name": "dampedNewton",
+     "spec": "val dampedNewton : {\n  f : RealVector.vector -> RealVector.vector,\n  jac : (RealVector.vector -> RealVector.vector vector) option,\n  x0 : RealVector.vector,\n  tol : real,\n  maxIter : int\n} -> sys_result",
+     "doc": "`dampedNewton spec` solves `f x = 0` via Newton's method with Armijo backtracking line search on `0.5 * ||f x||_2^2`.\n\nUses analytic Jacobian rows when `jac = SOME j`, or central finite differences when `jac = NONE`.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty `x0`, mismatched dimensions, invalid options, or non-finite values.\n\n",
+     "page": "sig/ROOT_FIND.md#val-dampednewton"
+    },
+    {
+     "kind": "val",
+     "name": "broyden",
+     "spec": "val broyden : {\n  f : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  kind : broyden_kind,\n  tol : real,\n  maxIter : int\n} -> sys_result",
+     "doc": "`broyden spec` solves `f x = 0` via Good or Bad Broyden quasi-Newton inverse-Jacobian rank-1 updates with line search.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty `x0`, mismatched dimensions, invalid options, or non-finite values.\n\n**Equivalents** SciPy `scipy.optimize.root(method=\"broyden1\"|\"broyden2\")`.\n\n",
+     "page": "sig/ROOT_FIND.md#val-broyden"
+    },
+    {
+     "kind": "val",
+     "name": "anderson",
+     "spec": "val anderson : {\n  g : RealVector.vector -> RealVector.vector,\n  x0 : RealVector.vector,\n  kind : anderson_kind,\n  m : int,\n  beta : real,\n  tol : real,\n  maxIter : int\n} -> sys_result",
+     "doc": "`anderson spec` finds a fixed point `g x = x` using Type-I or Type-II Anderson acceleration with history depth `m` and mixing `beta`.\n\nReports residual `g x - x` and its Euclidean norm.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on empty `x0`, `m < 1`, non-positive `beta`, invalid `tol`/`maxIter`, mismatched lengths, or non-finite values.\n\n**Equivalents** SciPy `scipy.optimize.root(method=\"anderson\")`; Walker-Ni (2011).\n\n",
+     "page": "sig/ROOT_FIND.md#val-anderson"
+    }
+   ]
+  },
+  "SERIES": {
+   "doc": "Series convergence acceleration, Chebyshev summation, and inverse Laplace transforms.\n\nProvides Wynn's epsilon-algorithm, Levin `u`/`t`/`d` convergence\nacceleration, van Wijngaarden Euler summation for alternating series,\nClenshaw Chebyshev series evaluation, and numerical inverse Laplace\ntransforms via Fixed Talbot contour, de Hoog-Knight-Stokes Crump\nquotient-difference, and Weeks Laguerre-FFT expansion.\n\n**Equivalents** NAG Mark 31.1 `C06` (`c06ba`, `c06da`, `c06la`, `c06lb`);\n`mpmath.invertlaplace`; GSL `gsl_sum_levin_u`.\n\n",
+   "page": "sig/SERIES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "accel_result",
+     "spec": "type accel_result = {\n  value : real,\n  absError : real,\n  termsUsed : int,\n  converged : bool\n}",
+     "doc": "Result returned by sequence and series convergence accelerators.\n\n",
+     "page": "sig/SERIES.md#type-accel_result"
+    },
+    {
+     "kind": "type",
+     "name": "laplace_result",
+     "spec": "type laplace_result = {\n  value : real,\n  absError : real,\n  evaluations : int,\n  converged : bool\n}",
+     "doc": "Result returned by numerical inverse Laplace transform routines.\n\n",
+     "page": "sig/SERIES.md#type-laplace_result"
+    },
+    {
+     "kind": "val",
+     "name": "wynnEpsilon",
+     "spec": "val wynnEpsilon : RealVector.vector -> accel_result",
+     "doc": "`wynnEpsilon partialSums` accelerates convergence of a sequence of partial sums using Wynn's epsilon-table algorithm.\n\nDetects stagnation or divergence cleanly without overflow or memory blowup.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `partialSums` is empty or contains non-finite values.\n\n**Equivalents** QUADPACK `dqelg`; Wynn (1956) epsilon algorithm.\n\n",
+     "page": "sig/SERIES.md#val-wynnepsilon"
+    },
+    {
+     "kind": "val",
+     "name": "levinU",
+     "spec": "val levinU : RealVector.vector -> accel_result",
+     "doc": "`levinU terms` accelerates the series `sum_k terms[k]` using Levin's `u`\\-transform with remainder estimate `omega_k = (k + 1) * terms[k]`.\n\nSuited to slowly convergent monotone, logarithmic, and power-law series.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `terms` is empty or contains non-finite values.\n\n**Equivalents** NAG `c06ba` (`nag_sum_levin_u`); GSL `gsl_sum_levin_u_accel`; ACM TOMS 602.\n\n",
+     "page": "sig/SERIES.md#val-levinu"
+    },
+    {
+     "kind": "val",
+     "name": "levinT",
+     "spec": "val levinT : RealVector.vector -> accel_result",
+     "doc": "`levinT terms` accelerates the series `sum_k terms[k]` using Levin's `t`\\-transform with remainder estimate `omega_k = terms[k]`.\n\nSuited to alternating and linearly convergent geometric series.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `terms` is empty or contains non-finite values.\n\n**Equivalents** Levin (1973) `t`\\-transform.\n\n",
+     "page": "sig/SERIES.md#val-levint"
+    },
+    {
+     "kind": "val",
+     "name": "levinD",
+     "spec": "val levinD : RealVector.vector -> accel_result",
+     "doc": "`levinD terms` accelerates the series `sum_k terms[k]` using Levin's `d`\\-transform with shifted remainder estimate `omega_k = terms[k + 1]`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `terms` is empty or contains non-finite values.\n\n**Equivalents** Levin (1973) `d`\\-transform.\n\n",
+     "page": "sig/SERIES.md#val-levind"
+    },
+    {
+     "kind": "val",
+     "name": "eulerAlt",
+     "spec": "val eulerAlt : RealVector.vector -> accel_result",
+     "doc": "`eulerAlt terms` sums an alternating series `sum_k terms[k]` via van Wijngaarden's progressive Euler transformation.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `terms` is empty or contains non-finite values.\n\n**Equivalents** Numerical Recipes `eulsum` (van Wijngaarden Euler alternating series transform).\n\n",
+     "page": "sig/SERIES.md#val-euleralt"
+    },
+    {
+     "kind": "val",
+     "name": "chebEvalUnit",
+     "spec": "val chebEvalUnit : RealVector.vector * real -> real",
+     "doc": "`chebEvalUnit (coeffs, t)` evaluates `sum_{k=0}^{n-1} coeffs[k] * T_k(t)` on `[-1, 1]` via Clenshaw's recurrence.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `t` or any coefficient is non-finite.\n\n**Equivalents** NAG `c06da` (`nag_sum_chebyshev`); NumPy `numpy.polynomial.chebyshev.chebval`.\n\n",
+     "page": "sig/SERIES.md#val-chebevalunit"
+    },
+    {
+     "kind": "val",
+     "name": "chebEval",
+     "spec": "val chebEval : {\n  coeffs : RealVector.vector,\n  a : real,\n  b : real,\n  x : real\n} -> real",
+     "doc": "`chebEval spec` maps `x` linearly from `[a, b]` to `[-1, 1]` and evaluates `sum_{k=0}^{n-1} coeffs[k] * T_k(t)` via Clenshaw's recurrence.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a >= b`, or `a`, `b`, `x`, or any coefficient is non-finite.\n\n**Equivalents** NAG `c06da` (`nag_sum_chebyshev`).\n\n",
+     "page": "sig/SERIES.md#val-chebeval"
+    },
+    {
+     "kind": "val",
+     "name": "inverseLaplaceTalbot",
+     "spec": "val inverseLaplaceTalbot : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  shift : real,\n  m : int\n} -> laplace_result",
+     "doc": "`inverseLaplaceTalbot spec` approximates `L^-1{f}(t)` for `t > 0` via the Abate-Valko Fixed Talbot contour with `m` quadrature nodes.\n\nSet `shift` to a real abscissa exceeding all real parts of singularities of `f` (use `0.0` when all poles lie in `Re(s) <= 0`).\n\n**Raises** `MathError.Error` with `MathError.Domain` if `t <= 0.0`, `m < 4`, `shift` is non-finite, or `f` returns non-finite values.\n\n**Equivalents** Abate-Valko (2004) Fixed Talbot; `mpmath.invertlaplace(method=\"talbot\")`.\n\n",
+     "page": "sig/SERIES.md#val-inverselaplacetalbot"
+    },
+    {
+     "kind": "val",
+     "name": "inverseLaplaceCrump",
+     "spec": "val inverseLaplaceCrump : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  alpha : real,\n  tol : real,\n  maxTerms : int\n} -> laplace_result",
+     "doc": "`inverseLaplaceCrump spec` approximates `L^-1{f}(t)` for `t > 0` via the de Hoog-Knight-Stokes quotient-difference Fourier acceleration method.\n\nParameter `alpha` is an abscissa of convergence strictly to the right of all singularities of `f`, and `maxTerms` sets the half-series length `M`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `t <= 0.0`, `tol <= 0.0`, `maxTerms < 4`, `alpha` is non-finite, or `f` returns non-finite values.\n\n**Equivalents** NAG `c06la` (`nag_inv_laplace_crump`); de Hoog-Knight-Stokes (1982); `mpmath.invertlaplace(method=\"dehoog\")`.\n\n",
+     "page": "sig/SERIES.md#val-inverselaplacecrump"
+    },
+    {
+     "kind": "val",
+     "name": "inverseLaplaceWeeks",
+     "spec": "val inverseLaplaceWeeks : {\n  f : Complex.t -> Complex.t,\n  t : real,\n  sigma : real option,\n  b : real option,\n  n : int\n} -> laplace_result",
+     "doc": "`inverseLaplaceWeeks spec` approximates `L^-1{f}(t)` for `t > 0` via Weeks' Laguerre-series FFT expansion with `n` terms.\n\nOptional `sigma` (abscissa) and `b` (positive Laguerre scale) are chosen automatically when `NONE`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `t <= 0.0`, `n < 4`, supplied `b <= 0.0`, parameters are non-finite, or `f` returns non-finite values.\n\n**Equivalents** NAG `c06lb` (`nag_inv_laplace_weeks`); ACM TOMS Algorithm 662; Weideman (1999).\n\n",
+     "page": "sig/SERIES.md#val-inverselaplaceweeks"
+    }
+   ]
+  },
   "SPECIAL": {
-   "doc": "Special mathematical functions: error, gamma/beta/polygamma, Bessel, and log-exp helpers.\n\nProvides Cody `erf`/`erfc`/`erfcx`, `logNdtr`, `erfinv`, `gamma`/`lgamma`/\n`clgamma`/`digamma`/`trigamma`/`polygamma`/`beta`/`lbeta`, regularized\nincomplete gamma and beta, Owen's `T`, Bessel `J`/`I`/`Ie`/`K`/`Ke`,\n`sinc`/`sincPi`, and overflow-safe log-exp utilities.\n\n",
+   "doc": "Special mathematical functions: NAG Mark 31.1 `S01`\\-`S22` parity on IEEE-754\nbinary64 reals and `Complex.t`.\n\nProvides error, Faddeeva, Dawson, Gamma, Beta, polygamma, incomplete Gamma\nand Beta (and inverses), Owen's `T`, Lambert `W`, exponential, logarithmic,\ntrigonometric, hyperbolic, and Fresnel integrals, Airy, real/complex/scaled\nBessel and Hankel, spherical Bessel, Bessel zeros, Kelvin, Struve, Carlson\nand Legendre elliptic integrals, Jacobian elliptic functions, Kummer `1F1`,\nTricomi `U`, real/complex Gauss `2F1`, Mathieu functions, orthogonal\npolynomials, spherical harmonics, Riemann/Hurwitz zeta, dilogarithm, and\noverflow-safe elementary utilities.\n\n**Equivalents** NAG Mark 31.1 `S01`\\-`S22` (`s13*`, `s14*`, `s15*`, `s17*`,\n`s18*`, `s19*`, `s20*`, `s21*`, `s22*`), `C05` (`c05ba`, `c05bb`); SciPy\n`scipy.special`; GSL `gsl_sf_*`.\n\n",
    "page": "sig/SPECIAL.md",
    "members": [
     {
      "kind": "val",
      "name": "erf",
      "spec": "val erf : real -> real",
-     "doc": "`erf x` evaluates the Gauss error function `(2 / sqrt pi) * integral_0^x exp(-t^2) dt` via Cody's rational Chebyshev approximations.\n\n**Example** `Real.abs (erf 1.0 - 0.8427007929497149) < 1.0e~14`\n\n",
+     "doc": "`erf x` evaluates the Gauss error function `(2 / sqrt pi) * integral_0^x exp(-t^2) dt` via Cody's rational Chebyshev approximations.\n\n**Example** `Real.abs (erf 1.0 - 0.8427007929497149) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s15ae`.\n\n",
      "page": "sig/SPECIAL.md#val-erf"
     },
     {
      "kind": "val",
      "name": "erfc",
      "spec": "val erfc : real -> real",
-     "doc": "`erfc x` evaluates the complementary error function `1 - erf x` accurately in the tails via Cody's rational Chebyshev approximations.\n\n**Example** `Real.abs (erfc 0.0 - 1.0) < 1.0e~15`\n\n",
+     "doc": "`erfc x` evaluates the complementary error function `1 - erf x` accurately in the tails via Cody's rational Chebyshev approximations.\n\n**Example** `Real.abs (erfc 0.0 - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s15ad`.\n\n",
      "page": "sig/SPECIAL.md#val-erfc"
     },
     {
      "kind": "val",
      "name": "erfcx",
      "spec": "val erfcx : real -> real",
-     "doc": "`erfcx x` evaluates the scaled complementary error function `exp(x^2) * erfc x` without intermediate overflow or underflow.\n\n**Example** `Real.abs (erfcx 100.0 - 0.005641613782989433) < 1.0e~15`\n\n",
+     "doc": "`erfcx x` evaluates the scaled complementary error function `exp(x^2) * erfc x` without intermediate overflow or underflow.\n\n**Example** `Real.abs (erfcx 100.0 - 0.005641613782989433) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s15ag`.\n\n",
      "page": "sig/SPECIAL.md#val-erfcx"
     },
     {
@@ -499,51 +1410,86 @@
     },
     {
      "kind": "val",
+     "name": "erfcinv",
+     "spec": "val erfcinv : real -> real",
+     "doc": "`erfcinv y` evaluates the inverse complementary error function on `[0, 2]`, accurate into extreme tails down to `y ~ 1e~300`.\n\n**Example** `Real.abs (erfc (erfcinv 0.25) - 0.25) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-erfcinv"
+    },
+    {
+     "kind": "val",
+     "name": "erfi",
+     "spec": "val erfi : real -> real",
+     "doc": "`erfi x` evaluates the imaginary error function `-i * erf(i * x) = (2 / sqrt pi) * integral_0^x exp(t^2) dt`.\n\n**Example** `Real.abs (erfi 1.0 - 1.6504257587975428) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-erfi"
+    },
+    {
+     "kind": "val",
+     "name": "dawson",
+     "spec": "val dawson : real -> real",
+     "doc": "`dawson x` evaluates Dawson's integral `exp(-x^2) * integral_0^x exp(t^2) dt` across the real line.\n\n**Example** `Real.abs (dawson 1.0 - 0.5380795069127684) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s15af`.\n\n",
+     "page": "sig/SPECIAL.md#val-dawson"
+    },
+    {
+     "kind": "val",
+     "name": "faddeeva",
+     "spec": "val faddeeva : Complex.t -> Complex.t",
+     "doc": "`faddeeva z` evaluates the complex Faddeeva function `w(z) = exp(-z^2) * erfc(-i * z)` across all four quadrants.\n\n**Example** `Complex.abs (Complex.sub (faddeeva Complex.zero, Complex.one)) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s15dd`; SciPy `special.wofz`.\n\n",
+     "page": "sig/SPECIAL.md#val-faddeeva"
+    },
+    {
+     "kind": "val",
      "name": "logNdtr",
      "spec": "val logNdtr : real -> real",
-     "doc": "`logNdtr x` evaluates `ln Phi(x)`, the log standard normal CDF, accurately across the entire real line without underflow.\n\n**Example** `Real.abs (logNdtr ~1000.0 + 500007.8266948122) < 1.0e~9`\n\n",
+     "doc": "`logNdtr x` evaluates `ln Phi(x)`, the log standard normal CDF, accurately across the entire real line without underflow.\n\n**Example** `Real.abs (logNdtr ~1000.0 + 500007.8266948122) < 1.0e~9`\n\n**Equivalents** NAG Mark 31.1 `s15ab`.\n\n",
      "page": "sig/SPECIAL.md#val-logndtr"
+    },
+    {
+     "kind": "val",
+     "name": "owensT",
+     "spec": "val owensT : real * real -> real",
+     "doc": "`owensT (h, a)` evaluates Owen's T function `T(h, a)` to high accuracy across all finite and infinite arguments.\n\n**Example** `Real.abs (owensT (0.0, 1.0) - 0.125) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-owenst"
     },
     {
      "kind": "val",
      "name": "gamma",
      "spec": "val gamma : real -> real",
-     "doc": "`gamma x` evaluates the real Euler Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.\n\n**Example** `Real.abs (gamma 0.5 - Math.sqrt Math.pi) < 1.0e~14`\n\n",
+     "doc": "`gamma x` evaluates the real Euler Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.\n\n**Example** `Real.abs (gamma 0.5 - Math.sqrt Math.pi) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s14aa`.\n\n",
      "page": "sig/SPECIAL.md#val-gamma"
     },
     {
      "kind": "val",
      "name": "lgamma",
      "spec": "val lgamma : real -> real",
-     "doc": "`lgamma x` evaluates `ln |Gamma(x)|` accurately without overflow for large arguments.\n\n",
+     "doc": "`lgamma x` evaluates `ln |Gamma(x)|` accurately without overflow for large arguments.\n\n**Equivalents** NAG Mark 31.1 `s14ab`.\n\n",
      "page": "sig/SPECIAL.md#val-lgamma"
     },
     {
      "kind": "val",
      "name": "clgamma",
      "spec": "val clgamma : Complex.t -> Complex.t",
-     "doc": "`clgamma z` evaluates the principal complex log-gamma function `ln Gamma(z)` via Lanczos (`g = 7, N = 9`) and Euler reflection.\n\nThe imaginary part is continuous along negative real segments between poles.\n\n**Example** `Complex.abs (Complex.sub (Complex.exp (clgamma (Complex.rect (0.25, 1.5))), Complex.gamma (Complex.rect (0.25, 1.5)))) < 1.0e~12`\n\n",
+     "doc": "`clgamma z` evaluates the principal complex log-gamma function `ln Gamma(z)` via Lanczos (`g = 7, N = 9`) and Euler reflection.\n\nThe imaginary part is continuous along negative real segments between poles.\n\n**Example** `Complex.abs (Complex.sub (Complex.exp (clgamma (Complex.rect (0.25, 1.5))), Complex.gamma (Complex.rect (0.25, 1.5)))) < 1.0e~12`\n\n**Equivalents** NAG Mark 31.1 `s14ag`.\n\n",
      "page": "sig/SPECIAL.md#val-clgamma"
     },
     {
      "kind": "val",
      "name": "digamma",
      "spec": "val digamma : real -> real",
-     "doc": "`digamma x` evaluates the logarithmic derivative `psi(x) = Gamma'(x) / Gamma(x)`.\n\n",
+     "doc": "`digamma x` evaluates the logarithmic derivative `psi(x) = Gamma'(x) / Gamma(x)`.\n\n**Equivalents** NAG Mark 31.1 `s14ad`.\n\n",
      "page": "sig/SPECIAL.md#val-digamma"
     },
     {
      "kind": "val",
      "name": "trigamma",
      "spec": "val trigamma : real -> real",
-     "doc": "`trigamma x` evaluates the trigamma function `psi'(x) = d^2/dx^2 ln Gamma(x)` via recurrence, reflection, and Bernoulli series.\n\n**Example** `Real.abs (trigamma 1.0 - Math.pi * Math.pi / 6.0) < 1.0e~14`\n\n",
+     "doc": "`trigamma x` evaluates the trigamma function `psi'(x) = d^2/dx^2 ln Gamma(x)` via recurrence, reflection, and Bernoulli series.\n\n**Example** `Real.abs (trigamma 1.0 - Math.pi * Math.pi / 6.0) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s14ad`.\n\n",
      "page": "sig/SPECIAL.md#val-trigamma"
     },
     {
      "kind": "val",
      "name": "polygamma",
      "spec": "val polygamma : int * real -> real",
-     "doc": "`polygamma (n, x)` evaluates the `n`\\-th derivative of `digamma x` (`psi^(n)(x)`), returning `nan` for `n < 0` or at non-positive integers.\n\n**Example** `Real.abs (polygamma (1, 2.0) - (Math.pi * Math.pi / 6.0 - 1.0)) < 1.0e~14`\n\n",
+     "doc": "`polygamma (n, x)` evaluates the `n`\\-th derivative of `digamma x` (`psi^(n)(x)`), returning `nan` for `n < 0` or at non-positive integers.\n\n**Example** `Real.abs (polygamma (1, 2.0) - (Math.pi * Math.pi / 6.0 - 1.0)) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s14ad`.\n\n",
      "page": "sig/SPECIAL.md#val-polygamma"
     },
     {
@@ -564,15 +1510,29 @@
      "kind": "val",
      "name": "regGammaP",
      "spec": "val regGammaP : real * real -> real",
-     "doc": "`regGammaP (a, x)` evaluates the regularized lower incomplete gamma function `P(a, x) = gamma(a, x) / Gamma(a)` for `a > 0` and `x >= 0`.\n\n**Example** `Real.abs (regGammaP (1.0, 1.0) - (1.0 - Math.exp ~1.0)) < 1.0e~14`\n\n",
+     "doc": "`regGammaP (a, x)` evaluates the regularized lower incomplete gamma function `P(a, x) = gamma(a, x) / Gamma(a)` for `a > 0` and `x >= 0`.\n\n**Example** `Real.abs (regGammaP (1.0, 1.0) - (1.0 - Math.exp ~1.0)) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s14ba`.\n\n",
      "page": "sig/SPECIAL.md#val-reggammap"
     },
     {
      "kind": "val",
      "name": "regGammaQ",
      "spec": "val regGammaQ : real * real -> real",
-     "doc": "`regGammaQ (a, x)` evaluates the regularized upper incomplete gamma function `Q(a, x) = 1 - P(a, x)` for `a > 0` and `x >= 0`.\n\n",
+     "doc": "`regGammaQ (a, x)` evaluates the regularized upper incomplete gamma function `Q(a, x) = 1 - P(a, x)` for `a > 0` and `x >= 0`.\n\n**Equivalents** NAG Mark 31.1 `s14ba`.\n\n",
      "page": "sig/SPECIAL.md#val-reggammaq"
+    },
+    {
+     "kind": "val",
+     "name": "regGammaPInv",
+     "spec": "val regGammaPInv : real * real -> real",
+     "doc": "`regGammaPInv (a, p)` solves `regGammaP (a, x) = p` for `x >= 0` given `a > 0` and `p in [0, 1]`.\n\n**Example** `Real.abs (regGammaP (2.5, regGammaPInv (2.5, 0.7)) - 0.7) < 1.0e~13`\n\n**Equivalents** SciPy `special.gammaincinv`.\n\n",
+     "page": "sig/SPECIAL.md#val-reggammapinv"
+    },
+    {
+     "kind": "val",
+     "name": "regGammaQInv",
+     "spec": "val regGammaQInv : real * real -> real",
+     "doc": "`regGammaQInv (a, q)` solves `regGammaQ (a, x) = q` for `x >= 0` given `a > 0` and `q in [0, 1]`, preserving accuracy in deep tails.\n\n**Example** `Real.abs (regGammaQ (2.5, regGammaQInv (2.5, 0.3)) - 0.3) < 1.0e~13`\n\n**Equivalents** SciPy `special.gammainccinv`.\n\n",
+     "page": "sig/SPECIAL.md#val-reggammaqinv"
     },
     {
      "kind": "val",
@@ -583,23 +1543,226 @@
     },
     {
      "kind": "val",
-     "name": "owensT",
-     "spec": "val owensT : real * real -> real",
-     "doc": "`owensT (h, a)` evaluates Owen's T function `T(h, a)` to high accuracy across all finite and infinite arguments.\n\n**Example** `Real.abs (owensT (0.0, 1.0) - 0.125) < 1.0e~15`\n\n",
-     "page": "sig/SPECIAL.md#val-owenst"
+     "name": "regBetaIInv",
+     "spec": "val regBetaIInv : real * real * real -> real",
+     "doc": "`regBetaIInv (a, b, p)` solves `regBetaI (a, b, x) = p` for `x in [0, 1]` given `a > 0`, `b > 0`, and `p in [0, 1]`.\n\n**Example** `Real.abs (regBetaI (2.0, 3.0, regBetaIInv (2.0, 3.0, 0.6875)) - 0.6875) < 1.0e~13`\n\n**Equivalents** SciPy `special.betaincinv`.\n\n",
+     "page": "sig/SPECIAL.md#val-regbetaiinv"
+    },
+    {
+     "kind": "val",
+     "name": "expIntE1",
+     "spec": "val expIntE1 : real -> real",
+     "doc": "`expIntE1 x` evaluates the exponential integral `E_1(x) = integral_x^inf (exp(-t) / t) dt` for `x > 0`.\n\n**Example** `Real.abs (expIntE1 1.0 - 0.21938393439552027) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s13aa`.\n\n",
+     "page": "sig/SPECIAL.md#val-expinte1"
+    },
+    {
+     "kind": "val",
+     "name": "expIntEi",
+     "spec": "val expIntEi : real -> real",
+     "doc": "`expIntEi x` evaluates the Cauchy principal value exponential integral `Ei(x)` for real `x`.\n\n**Example** `Real.abs (expIntEi 1.0 - 1.8951178163559368) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s13aa`.\n\n",
+     "page": "sig/SPECIAL.md#val-expintei"
+    },
+    {
+     "kind": "val",
+     "name": "expIntEn",
+     "spec": "val expIntEn : int * real -> real",
+     "doc": "`expIntEn (n, x)` evaluates the generalized exponential integral `E_n(x) = integral_1^inf (exp(-x * t) / t^n) dt` for `n >= 0` and `x >= 0`.\n\n**Example** `Real.abs (expIntEn (2, 1.0) - (Math.exp ~1.0 - expIntE1 1.0)) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-expinten"
+    },
+    {
+     "kind": "val",
+     "name": "logIntLi",
+     "spec": "val logIntLi : real -> real",
+     "doc": "`logIntLi x` evaluates the logarithmic integral `li(x) = Ei(ln x)` for `x >= 0`.\n\n**Example** `Real.abs (logIntLi 2.0 - 1.0451637801174928) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-logintli"
+    },
+    {
+     "kind": "val",
+     "name": "sinIntSi",
+     "spec": "val sinIntSi : real -> real",
+     "doc": "`sinIntSi x` evaluates the sine integral `Si(x) = integral_0^x (sin t / t) dt` across the real line.\n\n**Example** `Real.abs (sinIntSi 1.0 - 0.946083070367183) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s13ad`.\n\n",
+     "page": "sig/SPECIAL.md#val-sinintsi"
+    },
+    {
+     "kind": "val",
+     "name": "cosIntCi",
+     "spec": "val cosIntCi : real -> real",
+     "doc": "`cosIntCi x` evaluates the cosine integral `Ci(x) = gamma + ln x + integral_0^x ((cos t - 1) / t) dt` for `x > 0`.\n\n**Example** `Real.abs (cosIntCi 1.0 - 0.33740392290096813) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s13ac`.\n\n",
+     "page": "sig/SPECIAL.md#val-cosintci"
+    },
+    {
+     "kind": "val",
+     "name": "sinhIntShi",
+     "spec": "val sinhIntShi : real -> real",
+     "doc": "`sinhIntShi x` evaluates the hyperbolic sine integral `Shi(x) = integral_0^x (sinh t / t) dt` across the real line.\n\n**Example** `Real.abs (sinhIntShi 1.0 - 1.0572508753757285) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-sinhintshi"
+    },
+    {
+     "kind": "val",
+     "name": "coshIntChi",
+     "spec": "val coshIntChi : real -> real",
+     "doc": "`coshIntChi x` evaluates the hyperbolic cosine integral `Chi(x) = gamma + ln x + integral_0^x ((cosh t - 1) / t) dt` for `x > 0`.\n\n**Example** `Real.abs (coshIntChi 1.0 - 0.8378669409802082) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-coshintchi"
+    },
+    {
+     "kind": "val",
+     "name": "fresnelS",
+     "spec": "val fresnelS : real -> real",
+     "doc": "`fresnelS x` evaluates the normalized Fresnel sine integral `S(x) = integral_0^x sin(pi * t^2 / 2) dt`.\n\n**Example** `Real.abs (fresnelS 1.0 - 0.43825914739035476) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s20ac`.\n\n",
+     "page": "sig/SPECIAL.md#val-fresnels"
+    },
+    {
+     "kind": "val",
+     "name": "fresnelC",
+     "spec": "val fresnelC : real -> real",
+     "doc": "`fresnelC x` evaluates the normalized Fresnel cosine integral `C(x) = integral_0^x cos(pi * t^2 / 2) dt`.\n\n**Example** `Real.abs (fresnelC 1.0 - 0.7798934003768229) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s20ad`.\n\n",
+     "page": "sig/SPECIAL.md#val-fresnelc"
+    },
+    {
+     "kind": "val",
+     "name": "lambertW0",
+     "spec": "val lambertW0 : real -> real",
+     "doc": "`lambertW0 x` evaluates the principal real branch `W_0(x)` solving `w * exp w = x` for `x >= ~exp(~1)`.\n\n**Example** `Real.abs (lambertW0 1.0 - 0.5671432904097838) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `c05ba`.\n\n",
+     "page": "sig/SPECIAL.md#val-lambertw0"
+    },
+    {
+     "kind": "val",
+     "name": "lambertWm1",
+     "spec": "val lambertWm1 : real -> real",
+     "doc": "`lambertWm1 x` evaluates the lower real branch `W_{~1}(x)` solving `w * exp w = x` for `~exp(~1) <= x <= 0`.\n\n**Example** `Real.abs (lambertWm1 ~0.2 - ~2.5426413577735265) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `c05ba`.\n\n",
+     "page": "sig/SPECIAL.md#val-lambertwm1"
+    },
+    {
+     "kind": "val",
+     "name": "lambertWComplex",
+     "spec": "val lambertWComplex : int * Complex.t -> Complex.t",
+     "doc": "`lambertWComplex (k, z)` evaluates the `k`\\-th complex branch `W_k(z)` solving `w * exp w = z` via Halley iteration.\n\n**Example** `Complex.abs (Complex.sub (lambertWComplex (0, Complex.fromReal 1.0), Complex.fromReal (lambertW0 1.0))) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `c05bb`.\n\n",
+     "page": "sig/SPECIAL.md#val-lambertwcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "airyAi",
+     "spec": "val airyAi : real -> real",
+     "doc": "`airyAi x` evaluates the real Airy function of the first kind `Ai(x)`.\n\n**Example** `Real.abs (airyAi 0.0 - 0.35502805388781724) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s17ag`.\n\n",
+     "page": "sig/SPECIAL.md#val-airyai"
+    },
+    {
+     "kind": "val",
+     "name": "airyBi",
+     "spec": "val airyBi : real -> real",
+     "doc": "`airyBi x` evaluates the real Airy function of the second kind `Bi(x)`.\n\n**Example** `Real.abs (airyBi 0.0 - 0.6149266274460007) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s17ah`.\n\n",
+     "page": "sig/SPECIAL.md#val-airybi"
+    },
+    {
+     "kind": "val",
+     "name": "airyAiPrime",
+     "spec": "val airyAiPrime : real -> real",
+     "doc": "`airyAiPrime x` evaluates the real Airy derivative `Ai'(x)`.\n\n**Example** `Real.abs (airyAiPrime 0.0 + 0.2588194037928068) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s17aj`.\n\n",
+     "page": "sig/SPECIAL.md#val-airyaiprime"
+    },
+    {
+     "kind": "val",
+     "name": "airyBiPrime",
+     "spec": "val airyBiPrime : real -> real",
+     "doc": "`airyBiPrime x` evaluates the real Airy derivative `Bi'(x)`.\n\n**Example** `Real.abs (airyBiPrime 0.0 - 0.4482883573538264) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s17ak`.\n\n",
+     "page": "sig/SPECIAL.md#val-airybiprime"
+    },
+    {
+     "kind": "val",
+     "name": "airyAie",
+     "spec": "val airyAie : real -> real",
+     "doc": "`airyAie x` evaluates the exponentially scaled Airy function `exp((2 / 3) * x^(3 / 2)) * Ai(x)` for `x >= 0` and `Ai(x)` for `x < 0`.\n\n**Equivalents** NAG Mark 31.1 `s17dg`.\n\n",
+     "page": "sig/SPECIAL.md#val-airyaie"
+    },
+    {
+     "kind": "val",
+     "name": "airyBie",
+     "spec": "val airyBie : real -> real",
+     "doc": "`airyBie x` evaluates the exponentially scaled Airy function `exp(~(2 / 3) * x^(3 / 2)) * Bi(x)` for `x >= 0` and `Bi(x)` for `x < 0`.\n\n**Equivalents** NAG Mark 31.1 `s17dh`.\n\n",
+     "page": "sig/SPECIAL.md#val-airybie"
+    },
+    {
+     "kind": "val",
+     "name": "airyAiPrimeE",
+     "spec": "val airyAiPrimeE : real -> real",
+     "doc": "`airyAiPrimeE x` evaluates the exponentially scaled Airy derivative `exp((2 / 3) * x^(3 / 2)) * Ai'(x)` for `x >= 0` and `Ai'(x)` for `x < 0`.\n\n**Equivalents** NAG Mark 31.1 `s17dg`.\n\n",
+     "page": "sig/SPECIAL.md#val-airyaiprimee"
+    },
+    {
+     "kind": "val",
+     "name": "airyBiPrimeE",
+     "spec": "val airyBiPrimeE : real -> real",
+     "doc": "`airyBiPrimeE x` evaluates the exponentially scaled Airy derivative `exp(~(2 / 3) * x^(3 / 2)) * Bi'(x)` for `x >= 0` and `Bi'(x)` for `x < 0`.\n\n**Equivalents** NAG Mark 31.1 `s17dh`.\n\n",
+     "page": "sig/SPECIAL.md#val-airybiprimee"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryAi",
+     "spec": "val cAiryAi : Complex.t -> Complex.t",
+     "doc": "`cAiryAi z` evaluates the complex Airy function `Ai(z)` across all four quadrants.\n\n**Equivalents** NAG Mark 31.1 `s17dg`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairyai"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryBi",
+     "spec": "val cAiryBi : Complex.t -> Complex.t",
+     "doc": "`cAiryBi z` evaluates the complex Airy function `Bi(z)` across all four quadrants.\n\n**Equivalents** NAG Mark 31.1 `s17dh`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairybi"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryAiPrime",
+     "spec": "val cAiryAiPrime : Complex.t -> Complex.t",
+     "doc": "`cAiryAiPrime z` evaluates the complex Airy derivative `Ai'(z)` across all four quadrants.\n\n**Equivalents** NAG Mark 31.1 `s17dg`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairyaiprime"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryBiPrime",
+     "spec": "val cAiryBiPrime : Complex.t -> Complex.t",
+     "doc": "`cAiryBiPrime z` evaluates the complex Airy derivative `Bi'(z)` across all four quadrants.\n\n**Equivalents** NAG Mark 31.1 `s17dh`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairybiprime"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryAie",
+     "spec": "val cAiryAie : Complex.t -> Complex.t",
+     "doc": "`cAiryAie z` evaluates the exponentially scaled complex Airy function `exp((2 / 3) * z^(3 / 2)) * Ai(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dg`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairyaie"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryBie",
+     "spec": "val cAiryBie : Complex.t -> Complex.t",
+     "doc": "`cAiryBie z` evaluates the exponentially scaled complex Airy function `exp(~|Re((2 / 3) * z^(3 / 2))|) * Bi(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dh`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairybie"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryAiPrimeE",
+     "spec": "val cAiryAiPrimeE : Complex.t -> Complex.t",
+     "doc": "`cAiryAiPrimeE z` evaluates the exponentially scaled complex Airy derivative `exp((2 / 3) * z^(3 / 2)) * Ai'(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dg`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairyaiprimee"
+    },
+    {
+     "kind": "val",
+     "name": "cAiryBiPrimeE",
+     "spec": "val cAiryBiPrimeE : Complex.t -> Complex.t",
+     "doc": "`cAiryBiPrimeE z` evaluates the exponentially scaled complex Airy derivative `exp(~|Re((2 / 3) * z^(3 / 2))|) * Bi'(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dh`.\n\n",
+     "page": "sig/SPECIAL.md#val-cairybiprimee"
     },
     {
      "kind": "val",
      "name": "besselJ0",
      "spec": "val besselJ0 : real -> real",
-     "doc": "`besselJ0 x` evaluates the Bessel function of the first kind of order zero `J_0(x)`.\n\n**Example** `Real.abs (besselJ0 0.0 - 1.0) < 1.0e~15`\n\n",
+     "doc": "`besselJ0 x` evaluates the Bessel function of the first kind of order zero `J_0(x)`.\n\n**Example** `Real.abs (besselJ0 0.0 - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s17ae`.\n\n",
      "page": "sig/SPECIAL.md#val-besselj0"
     },
     {
      "kind": "val",
      "name": "besselJ1",
      "spec": "val besselJ1 : real -> real",
-     "doc": "`besselJ1 x` evaluates the Bessel function of the first kind of order one `J_1(x)`.\n\n",
+     "doc": "`besselJ1 x` evaluates the Bessel function of the first kind of order one `J_1(x)`.\n\n**Equivalents** NAG Mark 31.1 `s17af`.\n\n",
      "page": "sig/SPECIAL.md#val-besselj1"
     },
     {
@@ -611,38 +1774,493 @@
     },
     {
      "kind": "val",
+     "name": "besselY0",
+     "spec": "val besselY0 : real -> real",
+     "doc": "`besselY0 x` evaluates the Bessel function of the second kind of order zero `Y_0(x)` for `x > 0`.\n\n**Equivalents** NAG Mark 31.1 `s17ac`.\n\n",
+     "page": "sig/SPECIAL.md#val-bessely0"
+    },
+    {
+     "kind": "val",
+     "name": "besselY1",
+     "spec": "val besselY1 : real -> real",
+     "doc": "`besselY1 x` evaluates the Bessel function of the second kind of order one `Y_1(x)` for `x > 0`.\n\n**Equivalents** NAG Mark 31.1 `s17ad`.\n\n",
+     "page": "sig/SPECIAL.md#val-bessely1"
+    },
+    {
+     "kind": "val",
+     "name": "besselYn",
+     "spec": "val besselYn : int * real -> real",
+     "doc": "`besselYn (n, x)` evaluates the Bessel function of the second kind of integer order `n`, `Y_n(x)` for `x > 0`.\n\n",
+     "page": "sig/SPECIAL.md#val-besselyn"
+    },
+    {
+     "kind": "val",
+     "name": "besselJ",
+     "spec": "val besselJ : real * real -> real",
+     "doc": "`besselJ (nu, x)` evaluates the Bessel function of the first kind `J_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselJ (0.5, 1.0) - Math.sqrt (2.0 / Math.pi) * Math.sin 1.0) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s17de`.\n\n",
+     "page": "sig/SPECIAL.md#val-besselj"
+    },
+    {
+     "kind": "val",
+     "name": "besselY",
+     "spec": "val besselY : real * real -> real",
+     "doc": "`besselY (nu, x)` evaluates the Bessel function of the second kind `Y_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselY (0.5, 1.0) + Math.sqrt (2.0 / Math.pi) * Math.cos 1.0) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s17dc`.\n\n",
+     "page": "sig/SPECIAL.md#val-bessely"
+    },
+    {
+     "kind": "val",
+     "name": "besselJe",
+     "spec": "val besselJe : real * real -> real",
+     "doc": "`besselJe (nu, x)` evaluates the exponentially scaled real Bessel function `exp(~|Im x|) * J_nu(x) = J_nu(x)`.\n\n**Equivalents** NAG Mark 31.1 `s17de`; SciPy `special.jve`.\n\n",
+     "page": "sig/SPECIAL.md#val-besselje"
+    },
+    {
+     "kind": "val",
+     "name": "besselYe",
+     "spec": "val besselYe : real * real -> real",
+     "doc": "`besselYe (nu, x)` evaluates the exponentially scaled real Bessel function `exp(~|Im x|) * Y_nu(x) = Y_nu(x)` for `x > 0`.\n\n**Equivalents** NAG Mark 31.1 `s17dc`; SciPy `special.yve`.\n\n",
+     "page": "sig/SPECIAL.md#val-besselye"
+    },
+    {
+     "kind": "val",
      "name": "besselI0",
      "spec": "val besselI0 : real -> real",
-     "doc": "`besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.\n\n**Example** `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14`\n\n",
+     "doc": "`besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.\n\n**Example** `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s18ae`.\n\n",
      "page": "sig/SPECIAL.md#val-besseli0"
     },
     {
      "kind": "val",
      "name": "besselI",
      "spec": "val besselI : real * real -> real",
-     "doc": "`besselI (nu, x)` evaluates the modified Bessel function of the first kind `I_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselI (0.5, 1.0) - Math.sqrt (2.0 / Math.pi) * Math.sinh 1.0) < 1.0e~13`\n\n",
+     "doc": "`besselI (nu, x)` evaluates the modified Bessel function of the first kind `I_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselI (0.5, 1.0) - Math.sqrt (2.0 / Math.pi) * Math.sinh 1.0) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s18de`.\n\n",
      "page": "sig/SPECIAL.md#val-besseli"
     },
     {
      "kind": "val",
      "name": "besselIe",
      "spec": "val besselIe : real * real -> real",
-     "doc": "`besselIe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(-|x|) * I_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselIe (0.0, 100.0) - 0.03994437929909668) < 1.0e~13`\n\n",
+     "doc": "`besselIe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(~|x|) * I_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselIe (0.0, 100.0) - 0.03994437929909668) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s18ce`, `s18de`.\n\n",
      "page": "sig/SPECIAL.md#val-besselie"
     },
     {
      "kind": "val",
      "name": "besselK",
      "spec": "val besselK : real * real -> real",
-     "doc": "`besselK (nu, x)` evaluates the modified Bessel function of the second kind `K_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselK (0.5, 1.0) - Math.sqrt (0.5 * Math.pi) * Math.exp ~1.0) < 1.0e~13`\n\n",
+     "doc": "`besselK (nu, x)` evaluates the modified Bessel function of the second kind `K_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselK (0.5, 1.0) - Math.sqrt (0.5 * Math.pi) * Math.exp ~1.0) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s18dc`.\n\n",
      "page": "sig/SPECIAL.md#val-besselk"
     },
     {
      "kind": "val",
      "name": "besselKe",
      "spec": "val besselKe : real * real -> real",
-     "doc": "`besselKe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(x) * K_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselKe (0.5, 100.0) - Math.sqrt (0.5 * Math.pi / 100.0)) < 1.0e~13`\n\n",
+     "doc": "`besselKe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp x * K_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselKe (0.5, 100.0) - Math.sqrt (0.5 * Math.pi / 100.0)) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s18cc`, `s18dc`.\n\n",
      "page": "sig/SPECIAL.md#val-besselke"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselJ",
+     "spec": "val cBesselJ : real * Complex.t -> Complex.t",
+     "doc": "`cBesselJ (nu, z)` evaluates the complex Bessel function of the first kind `J_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s17de`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesselj"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselY",
+     "spec": "val cBesselY : real * Complex.t -> Complex.t",
+     "doc": "`cBesselY (nu, z)` evaluates the complex Bessel function of the second kind `Y_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s17dc`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbessely"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselI",
+     "spec": "val cBesselI : real * Complex.t -> Complex.t",
+     "doc": "`cBesselI (nu, z)` evaluates the complex modified Bessel function of the first kind `I_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s18de`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesseli"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselK",
+     "spec": "val cBesselK : real * Complex.t -> Complex.t",
+     "doc": "`cBesselK (nu, z)` evaluates the complex modified Bessel function of the second kind `K_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s18dc`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesselk"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselJe",
+     "spec": "val cBesselJe : real * Complex.t -> Complex.t",
+     "doc": "`cBesselJe (nu, z)` evaluates the scaled complex Bessel function `exp(~|Im z|) * J_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s17de`; SciPy `special.jve`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesselje"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselYe",
+     "spec": "val cBesselYe : real * Complex.t -> Complex.t",
+     "doc": "`cBesselYe (nu, z)` evaluates the scaled complex Bessel function `exp(~|Im z|) * Y_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s17dc`; SciPy `special.yve`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesselye"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselIe",
+     "spec": "val cBesselIe : real * Complex.t -> Complex.t",
+     "doc": "`cBesselIe (nu, z)` evaluates the scaled complex modified Bessel function `exp(~|Re z|) * I_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s18de`; SciPy `special.ive`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesselie"
+    },
+    {
+     "kind": "val",
+     "name": "cBesselKe",
+     "spec": "val cBesselKe : real * Complex.t -> Complex.t",
+     "doc": "`cBesselKe (nu, z)` evaluates the scaled complex modified Bessel function `exp z * K_nu(z)` for real order `nu`.\n\n**Equivalents** NAG Mark 31.1 `s18dc`; SciPy `special.kve`.\n\n",
+     "page": "sig/SPECIAL.md#val-cbesselke"
+    },
+    {
+     "kind": "val",
+     "name": "hankelH1",
+     "spec": "val hankelH1 : real * Complex.t -> Complex.t",
+     "doc": "`hankelH1 (nu, z)` evaluates the Hankel function of the first kind `H_nu^(1)(z) = J_nu(z) + i * Y_nu(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dl`.\n\n",
+     "page": "sig/SPECIAL.md#val-hankelh1"
+    },
+    {
+     "kind": "val",
+     "name": "hankelH2",
+     "spec": "val hankelH2 : real * Complex.t -> Complex.t",
+     "doc": "`hankelH2 (nu, z)` evaluates the Hankel function of the second kind `H_nu^(2)(z) = J_nu(z) - i * Y_nu(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dl`.\n\n",
+     "page": "sig/SPECIAL.md#val-hankelh2"
+    },
+    {
+     "kind": "val",
+     "name": "hankelH1e",
+     "spec": "val hankelH1e : real * Complex.t -> Complex.t",
+     "doc": "`hankelH1e (nu, z)` evaluates the exponentially scaled Hankel function `exp(~i * z) * H_nu^(1)(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dl`; SciPy `special.hankel1e`.\n\n",
+     "page": "sig/SPECIAL.md#val-hankelh1e"
+    },
+    {
+     "kind": "val",
+     "name": "hankelH2e",
+     "spec": "val hankelH2e : real * Complex.t -> Complex.t",
+     "doc": "`hankelH2e (nu, z)` evaluates the exponentially scaled Hankel function `exp(i * z) * H_nu^(2)(z)`.\n\n**Equivalents** NAG Mark 31.1 `s17dl`; SciPy `special.hankel2e`.\n\n",
+     "page": "sig/SPECIAL.md#val-hankelh2e"
+    },
+    {
+     "kind": "val",
+     "name": "sphBesselJ",
+     "spec": "val sphBesselJ : int * real -> real",
+     "doc": "`sphBesselJ (n, x)` evaluates the spherical Bessel function of the first kind `j_n(x) = sqrt(pi / (2 * x)) * J_{n + 1/2}(x)` for `n >= 0`.\n\n**Example** `Real.abs (sphBesselJ (0, 1.0) - Math.sin 1.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-sphbesselj"
+    },
+    {
+     "kind": "val",
+     "name": "sphBesselY",
+     "spec": "val sphBesselY : int * real -> real",
+     "doc": "`sphBesselY (n, x)` evaluates the spherical Bessel function of the second kind `y_n(x) = sqrt(pi / (2 * x)) * Y_{n + 1/2}(x)` for `n >= 0`.\n\n**Example** `Real.abs (sphBesselY (0, 1.0) + Math.cos 1.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-sphbessely"
+    },
+    {
+     "kind": "val",
+     "name": "sphBesselI",
+     "spec": "val sphBesselI : int * real -> real",
+     "doc": "`sphBesselI (n, x)` evaluates the modified spherical Bessel function `i_n(x) = sqrt(pi / (2 * x)) * I_{n + 1/2}(x)` for `n >= 0`.\n\n**Example** `Real.abs (sphBesselI (0, 1.0) - Math.sinh 1.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-sphbesseli"
+    },
+    {
+     "kind": "val",
+     "name": "sphBesselK",
+     "spec": "val sphBesselK : int * real -> real",
+     "doc": "`sphBesselK (n, x)` evaluates the modified spherical Bessel function `k_n(x) = sqrt(pi / (2 * x)) * K_{n + 1/2}(x)` for `n >= 0` and `x > 0`.\n\n**Example** `Real.abs (sphBesselK (0, 1.0) - 0.5 * Math.pi * Math.exp ~1.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-sphbesselk"
+    },
+    {
+     "kind": "val",
+     "name": "besselJZero",
+     "spec": "val besselJZero : real * int -> real",
+     "doc": "`besselJZero (nu, k)` evaluates the `k`\\-th positive zero `j_{nu, k}` of `J_nu(x)` for `nu > ~1` and `k >= 1`.\n\n**Example** `Real.abs (besselJZero (0.0, 1) - 2.4048255576957728) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-besseljzero"
+    },
+    {
+     "kind": "val",
+     "name": "besselYZero",
+     "spec": "val besselYZero : real * int -> real",
+     "doc": "`besselYZero (nu, k)` evaluates the `k`\\-th positive zero `y_{nu, k}` of `Y_nu(x)` for `nu > ~1` and `k >= 1`.\n\n**Example** `Real.abs (besselYZero (0.0, 1) - 0.8935769662791675) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-besselyzero"
+    },
+    {
+     "kind": "val",
+     "name": "kelvinBer",
+     "spec": "val kelvinBer : real -> real",
+     "doc": "`kelvinBer x` evaluates the Kelvin function `ber(x) = Re(I_0(|x| * exp(i * pi / 4)))`.\n\n**Example** `Real.abs (kelvinBer 0.0 - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s19aa`.\n\n",
+     "page": "sig/SPECIAL.md#val-kelvinber"
+    },
+    {
+     "kind": "val",
+     "name": "kelvinBei",
+     "spec": "val kelvinBei : real -> real",
+     "doc": "`kelvinBei x` evaluates the Kelvin function `bei(x) = Im(I_0(|x| * exp(i * pi / 4)))`.\n\n**Example** `Real.abs (kelvinBei 0.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s19ab`.\n\n",
+     "page": "sig/SPECIAL.md#val-kelvinbei"
+    },
+    {
+     "kind": "val",
+     "name": "kelvinKer",
+     "spec": "val kelvinKer : real -> real",
+     "doc": "`kelvinKer x` evaluates the Kelvin function `ker(x) = Re(K_0(x * exp(i * pi / 4)))` for `x > 0`.\n\n**Equivalents** NAG Mark 31.1 `s19ac`.\n\n",
+     "page": "sig/SPECIAL.md#val-kelvinker"
+    },
+    {
+     "kind": "val",
+     "name": "kelvinKei",
+     "spec": "val kelvinKei : real -> real",
+     "doc": "`kelvinKei x` evaluates the Kelvin function `kei(x) = Im(K_0(x * exp(i * pi / 4)))` for `x >= 0`.\n\n**Equivalents** NAG Mark 31.1 `s19ad`.\n\n",
+     "page": "sig/SPECIAL.md#val-kelvinkei"
+    },
+    {
+     "kind": "val",
+     "name": "struveH",
+     "spec": "val struveH : real * real -> real",
+     "doc": "`struveH (nu, x)` evaluates the Struve function `H_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (struveH (0.5, 2.0) - Math.sqrt (2.0 / (Math.pi * 2.0)) * (1.0 - Math.cos 2.0)) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-struveh"
+    },
+    {
+     "kind": "val",
+     "name": "struveL",
+     "spec": "val struveL : real * real -> real",
+     "doc": "`struveL (nu, x)` evaluates the modified Struve function `L_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (struveL (0.5, 2.0) - Math.sqrt (2.0 / (Math.pi * 2.0)) * (Math.cosh 2.0 - 1.0)) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-struvel"
+    },
+    {
+     "kind": "val",
+     "name": "carlsonRc",
+     "spec": "val carlsonRc : real * real -> real",
+     "doc": "`carlsonRc (x, y)` evaluates Carlson's degenerate symmetric elliptic integral `R_C(x, y)` for `x >= 0` and `y <> 0` (Cauchy PV for `y < 0`).\n\n**Example** `Real.abs (carlsonRc (0.0, 1.0) - 0.5 * Math.pi) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s21ba`.\n\n",
+     "page": "sig/SPECIAL.md#val-carlsonrc"
+    },
+    {
+     "kind": "val",
+     "name": "carlsonRf",
+     "spec": "val carlsonRf : real * real * real -> real",
+     "doc": "`carlsonRf (x, y, z)` evaluates Carlson's symmetric elliptic integral of the first kind `R_F(x, y, z)` for `x, y, z >= 0`.\n\n**Example** `Real.abs (carlsonRf (1.0, 1.0, 1.0) - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s21bb`.\n\n",
+     "page": "sig/SPECIAL.md#val-carlsonrf"
+    },
+    {
+     "kind": "val",
+     "name": "carlsonRd",
+     "spec": "val carlsonRd : real * real * real -> real",
+     "doc": "`carlsonRd (x, y, z)` evaluates Carlson's symmetric elliptic integral of the second kind `R_D(x, y, z)` for `x, y >= 0` and `z > 0`.\n\n**Example** `Real.abs (carlsonRd (1.0, 1.0, 1.0) - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s21bc`.\n\n",
+     "page": "sig/SPECIAL.md#val-carlsonrd"
+    },
+    {
+     "kind": "val",
+     "name": "carlsonRj",
+     "spec": "val carlsonRj : real * real * real * real -> real",
+     "doc": "`carlsonRj (x, y, z, p)` evaluates Carlson's symmetric elliptic integral of the third kind `R_J(x, y, z, p)` for `x, y, z >= 0` and `p <> 0`.\n\n**Example** `Real.abs (carlsonRj (1.0, 1.0, 1.0, 1.0) - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s21bd`.\n\n",
+     "page": "sig/SPECIAL.md#val-carlsonrj"
+    },
+    {
+     "kind": "val",
+     "name": "ellipK",
+     "spec": "val ellipK : real -> real",
+     "doc": "`ellipK m` evaluates the complete elliptic integral of the first kind `K(m)` for parameter `m < 1`.\n\n**Example** `Real.abs (ellipK 0.0 - 0.5 * Math.pi) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s21bh`.\n\n",
+     "page": "sig/SPECIAL.md#val-ellipk"
+    },
+    {
+     "kind": "val",
+     "name": "ellipE",
+     "spec": "val ellipE : real -> real",
+     "doc": "`ellipE m` evaluates the complete elliptic integral of the second kind `E(m)` for parameter `m <= 1`.\n\n**Example** `Real.abs (ellipE 0.0 - 0.5 * Math.pi) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s21bj`.\n\n",
+     "page": "sig/SPECIAL.md#val-ellipe"
+    },
+    {
+     "kind": "val",
+     "name": "ellipF",
+     "spec": "val ellipF : real * real -> real",
+     "doc": "`ellipF (phi, m)` evaluates the incomplete elliptic integral of the first kind `F(phi, m)` for amplitude `phi` and parameter `m`.\n\n**Example** `Real.abs (ellipF (0.5 * Math.pi, 0.5) - ellipK 0.5) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s21be`.\n\n",
+     "page": "sig/SPECIAL.md#val-ellipf"
+    },
+    {
+     "kind": "val",
+     "name": "ellipEInc",
+     "spec": "val ellipEInc : real * real -> real",
+     "doc": "`ellipEInc (phi, m)` evaluates the incomplete elliptic integral of the second kind `E(phi, m)` for amplitude `phi` and parameter `m`.\n\n**Example** `Real.abs (ellipEInc (0.5 * Math.pi, 0.5) - ellipE 0.5) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s21bf`.\n\n",
+     "page": "sig/SPECIAL.md#val-ellipeinc"
+    },
+    {
+     "kind": "val",
+     "name": "ellipPi",
+     "spec": "val ellipPi : real * real * real -> real",
+     "doc": "`ellipPi (n, phi, m)` evaluates the incomplete elliptic integral of the third kind `Pi(n; phi, m)` with denominator `(1 - n * sin^2 t)`.\n\n**Example** `Real.abs (ellipPi (0.0, 0.7, 0.3) - ellipF (0.7, 0.3)) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s21bg`.\n\n",
+     "page": "sig/SPECIAL.md#val-ellippi"
+    },
+    {
+     "kind": "val",
+     "name": "jacobiEllip",
+     "spec": "val jacobiEllip : real * real -> {sn : real, cn : real, dn : real, ph : real}",
+     "doc": "`jacobiEllip (u, m)` evaluates the Jacobian elliptic functions `sn`, `cn`, `dn`, and amplitude `ph = am(u, m)` via descending Landen AGM.\n\n**Example** `let val r = jacobiEllip (0.5, 0.3) in Real.abs (#sn r * #sn r + #cn r * #cn r - 1.0) < 1.0e~14 end`\n\n**Equivalents** NAG Mark 31.1 `s21ca`; SciPy `special.ellipj`.\n\n",
+     "page": "sig/SPECIAL.md#val-jacobiellip"
+    },
+    {
+     "kind": "val",
+     "name": "hyp1f1",
+     "spec": "val hyp1f1 : real * real * real -> real",
+     "doc": "`hyp1f1 (a, b, x)` evaluates Kummer's confluent hypergeometric function `1F1(a; b; x)` for real parameters.\n\n**Example** `Real.abs (hyp1f1 (1.0, 1.0, 2.0) - Math.exp 2.0) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s22ba`.\n\n",
+     "page": "sig/SPECIAL.md#val-hyp1f1"
+    },
+    {
+     "kind": "val",
+     "name": "hypU",
+     "spec": "val hypU : real * real * real -> real",
+     "doc": "`hypU (a, b, x)` evaluates Tricomi's confluent hypergeometric function `U(a, b, x)` for `x > 0`.\n\n**Example** `Real.abs (hypU (1.0, 1.0, 1.0) - Math.exp 1.0 * expIntE1 1.0) < 1.0e~13`\n\n**Equivalents** NAG Mark 31.1 `s22bb`.\n\n",
+     "page": "sig/SPECIAL.md#val-hypu"
+    },
+    {
+     "kind": "val",
+     "name": "hyp2f1",
+     "spec": "val hyp2f1 : real * real * real * real -> real",
+     "doc": "`hyp2f1 (a, b, c, x)` evaluates Gauss's hypergeometric function `2F1(a, b; c; x)` for real arguments.\n\n**Example** `Real.abs (hyp2f1 (1.0, 1.0, 2.0, 0.5) - 2.0 * Math.ln 2.0) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s22be`.\n\n",
+     "page": "sig/SPECIAL.md#val-hyp2f1"
+    },
+    {
+     "kind": "val",
+     "name": "cHyp2f1",
+     "spec": "val cHyp2f1 : Complex.t * Complex.t * Complex.t * Complex.t -> Complex.t",
+     "doc": "`cHyp2f1 (a, b, c, z)` evaluates the complex Gauss hypergeometric function `2F1(a, b; c; z)` with full analytic continuation on `C \\ [1, inf)`.\n\n**Equivalents** NAG Mark 31.1 `s22be`; SciPy `special.hyp2f1`.\n\n",
+     "page": "sig/SPECIAL.md#val-chyp2f1"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuA",
+     "spec": "val mathieuA : int * real -> real",
+     "doc": "`mathieuA (r, q)` evaluates the Mathieu characteristic value `a_r(q)` for even periodic Mathieu functions (`r >= 0`).\n\n**Example** `Real.abs (mathieuA (0, 0.0)) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s22za`; SciPy `special.mathieu_a`.\n\n",
+     "page": "sig/SPECIAL.md#val-mathieua"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuB",
+     "spec": "val mathieuB : int * real -> real",
+     "doc": "`mathieuB (r, q)` evaluates the Mathieu characteristic value `b_r(q)` for odd periodic Mathieu functions (`r >= 1`).\n\n**Example** `Real.abs (mathieuB (1, 0.0) - 1.0) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s22za`; SciPy `special.mathieu_b`.\n\n",
+     "page": "sig/SPECIAL.md#val-mathieub"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuCe",
+     "spec": "val mathieuCe : int * real * real -> real",
+     "doc": "`mathieuCe (r, q, x)` evaluates the even periodic Mathieu function `ce_r(x, q)` in radians (`r >= 0`).\n\n**Example** `Real.abs (mathieuCe (0, 0.0, 0.5) - Math.sqrt 0.5) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-mathieuce"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuSe",
+     "spec": "val mathieuSe : int * real * real -> real",
+     "doc": "`mathieuSe (r, q, x)` evaluates the odd periodic Mathieu function `se_r(x, q)` in radians (`r >= 1`).\n\n**Example** `Real.abs (mathieuSe (1, 0.0, 0.5) - Math.sin 0.5) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-mathieuse"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuMc",
+     "spec": "val mathieuMc : int * int * real * real -> real",
+     "doc": "`mathieuMc (kind, r, q, x)` evaluates the even radial Mathieu function `Mc_r^(kind)(x, q)` for `kind in {1, 2}`, `r >= 0`, and `q > 0`.\n\n**Equivalents** SciPy `special.mathieu_modcem1`, `special.mathieu_modcem2`.\n\n",
+     "page": "sig/SPECIAL.md#val-mathieumc"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuMs",
+     "spec": "val mathieuMs : int * int * real * real -> real",
+     "doc": "`mathieuMs (kind, r, q, x)` evaluates the odd radial Mathieu function `Ms_r^(kind)(x, q)` for `kind in {1, 2}`, `r >= 1`, and `q > 0`.\n\n**Equivalents** SciPy `special.mathieu_modsem1`, `special.mathieu_modsem2`.\n\n",
+     "page": "sig/SPECIAL.md#val-mathieums"
+    },
+    {
+     "kind": "val",
+     "name": "chebyshevT",
+     "spec": "val chebyshevT : int * real -> real",
+     "doc": "`chebyshevT (n, x)` evaluates the Chebyshev polynomial of the first kind `T_n(x)` for `n >= 0`.\n\n**Example** `Real.abs (chebyshevT (3, 0.5) + 1.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-chebyshevt"
+    },
+    {
+     "kind": "val",
+     "name": "chebyshevU",
+     "spec": "val chebyshevU : int * real -> real",
+     "doc": "`chebyshevU (n, x)` evaluates the Chebyshev polynomial of the second kind `U_n(x)` for `n >= 0`.\n\n**Example** `Real.abs (chebyshevU (2, 0.5)) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-chebyshevu"
+    },
+    {
+     "kind": "val",
+     "name": "legendreP",
+     "spec": "val legendreP : int * real -> real",
+     "doc": "`legendreP (n, x)` evaluates the Legendre polynomial `P_n(x)` for `n >= 0`.\n\n**Example** `Real.abs (legendreP (2, 0.5) + 0.125) < 1.0e~14`\n\n**Equivalents** NAG Mark 31.1 `s22aa`.\n\n",
+     "page": "sig/SPECIAL.md#val-legendrep"
+    },
+    {
+     "kind": "val",
+     "name": "assocLegendreP",
+     "spec": "val assocLegendreP : int * int * real -> real",
+     "doc": "`assocLegendreP (l, m, x)` evaluates the associated Legendre function `P_l^m(x)` with Condon-Shortley phase `(~1)^m` for `l >= 0` and `x in [~1, 1]`.\n\n**Example** `Real.abs (assocLegendreP (2, 1, 0.0)) < 1.0e~15`\n\n**Equivalents** NAG Mark 31.1 `s22aa`.\n\n",
+     "page": "sig/SPECIAL.md#val-assoclegendrep"
+    },
+    {
+     "kind": "val",
+     "name": "sphericalHarmonic",
+     "spec": "val sphericalHarmonic : int * int * real * real -> Complex.t",
+     "doc": "`sphericalHarmonic (l, m, theta, phi)` evaluates the complex spherical harmonic `Y_l^m(theta, phi)` with Condon-Shortley phase via normalized recurrence.\n\n`theta` is the polar angle (colatitude) and `phi` is the azimuthal angle (longitude).\n\n**Example** `Complex.abs (Complex.sub (sphericalHarmonic (0, 0, 0.5, 0.5), Complex.fromReal (0.5 / Math.sqrt Math.pi))) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-sphericalharmonic"
+    },
+    {
+     "kind": "val",
+     "name": "hermiteH",
+     "spec": "val hermiteH : int * real -> real",
+     "doc": "`hermiteH (n, x)` evaluates the physicist's Hermite polynomial `H_n(x)` for `n >= 0`.\n\n**Example** `Real.abs (hermiteH (3, 1.0) + 4.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-hermiteh"
+    },
+    {
+     "kind": "val",
+     "name": "laguerreL",
+     "spec": "val laguerreL : int * real * real -> real",
+     "doc": "`laguerreL (n, alpha, x)` evaluates the generalized Laguerre polynomial `L_n^(alpha)(x)` for `n >= 0`.\n\n**Example** `Real.abs (laguerreL (2, 0.0, 1.0) + 0.5) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-laguerrel"
+    },
+    {
+     "kind": "val",
+     "name": "jacobiP",
+     "spec": "val jacobiP : int * real * real * real -> real",
+     "doc": "`jacobiP (n, alpha, beta, x)` evaluates the Jacobi polynomial `P_n^(alpha, beta)(x)` for `n >= 0`.\n\n**Example** `Real.abs (jacobiP (2, 0.0, 0.0, 0.5) - legendreP (2, 0.5)) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-jacobip"
+    },
+    {
+     "kind": "val",
+     "name": "riemannZeta",
+     "spec": "val riemannZeta : real -> real",
+     "doc": "`riemannZeta x` evaluates the real Riemann zeta function `zeta(x)` across the real line (`posInf` at `x = 1.0`).\n\n**Example** `Real.abs (riemannZeta 2.0 - Math.pi * Math.pi / 6.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-riemannzeta"
+    },
+    {
+     "kind": "val",
+     "name": "hurwitzZeta",
+     "spec": "val hurwitzZeta : real * real -> real",
+     "doc": "`hurwitzZeta (s, a)` evaluates the real Hurwitz zeta function `zeta(s, a)` for `s <> 1` and `a > 0`.\n\n**Example** `Real.abs (hurwitzZeta (2.0, 1.0) - Math.pi * Math.pi / 6.0) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-hurwitzzeta"
+    },
+    {
+     "kind": "val",
+     "name": "dilog",
+     "spec": "val dilog : real -> real",
+     "doc": "`dilog x` evaluates the real dilogarithm `Li_2(x) = ~integral_0^x (ln(1 - t) / t) dt` for `x <= 1`.\n\n**Example** `Real.abs (dilog 1.0 - Math.pi * Math.pi / 6.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-dilog"
+    },
+    {
+     "kind": "val",
+     "name": "cbrt",
+     "spec": "val cbrt : real -> real",
+     "doc": "`cbrt x` evaluates the real cube root `x^(1/3)` preserving sign across normal and subnormal exponents.\n\n**Example** `Real.abs (cbrt ~27.0 + 3.0) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-cbrt"
+    },
+    {
+     "kind": "val",
+     "name": "sinPi",
+     "spec": "val sinPi : real -> real",
+     "doc": "`sinPi x` evaluates `sin(pi * x)` accurately, returning exact `0.0` at integers and `~1.0`/`1.0` at half-integers.\n\n**Example** `Real.== (sinPi 1.0, 0.0) andalso Real.== (sinPi 0.5, 1.0)`\n\n",
+     "page": "sig/SPECIAL.md#val-sinpi"
+    },
+    {
+     "kind": "val",
+     "name": "cosPi",
+     "spec": "val cosPi : real -> real",
+     "doc": "`cosPi x` evaluates `cos(pi * x)` accurately, returning exact `0.0` at half-integers and `~1.0`/`1.0` at integers.\n\n**Example** `Real.== (cosPi 0.5, 0.0) andalso Real.== (cosPi 1.0, ~1.0)`\n\n",
+     "page": "sig/SPECIAL.md#val-cospi"
     },
     {
      "kind": "val",
@@ -669,21 +2287,21 @@
      "kind": "val",
      "name": "log1p",
      "spec": "val log1p : real -> real",
-     "doc": "`log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n",
+     "doc": "`log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n**Equivalents** NAG Mark 31.1 `s01ba`.\n\n",
      "page": "sig/SPECIAL.md#val-log1p"
     },
     {
      "kind": "val",
      "name": "log1mexp",
      "spec": "val log1mexp : real -> real",
-     "doc": "`log1mexp x` evaluates `ln(1 - exp(-x))` accurately for `x >= 0` (`nan` for `x < 0`).\n\n**Example** `Real.abs (log1mexp (Math.ln 2.0) - Math.ln 0.5) < 1.0e~15`\n\n",
+     "doc": "`log1mexp x` evaluates `ln(1 - exp(~x))` accurately for `x >= 0` (`nan` for `x < 0`).\n\n**Example** `Real.abs (log1mexp (Math.ln 2.0) - Math.ln 0.5) < 1.0e~15`\n\n",
      "page": "sig/SPECIAL.md#val-log1mexp"
     },
     {
      "kind": "val",
      "name": "log1pexp",
      "spec": "val log1pexp : real -> real",
-     "doc": "`log1pexp x` evaluates `ln(1 + exp(x))` without overflow or underflow across the real line.\n\n**Example** `Real.abs (log1pexp 50.0 - 50.0) < 1.0e~15`\n\n",
+     "doc": "`log1pexp x` evaluates `ln(1 + exp x)` without overflow or underflow across the real line.\n\n**Example** `Real.abs (log1pexp 50.0 - 50.0) < 1.0e~15`\n\n",
      "page": "sig/SPECIAL.md#val-log1pexp"
     },
     {
@@ -697,7 +2315,7 @@
      "kind": "val",
      "name": "expit",
      "spec": "val expit : real -> real",
-     "doc": "`expit x` evaluates the logistic sigmoid `1 / (1 + exp(-x))` without overflow for large `|x|`.\n\n**Example** `Real.== (expit 0.0, 0.5)`\n\n",
+     "doc": "`expit x` evaluates the logistic sigmoid `1 / (1 + exp(~x))` without overflow for large `|x|`.\n\n**Example** `Real.== (expit 0.0, 0.5)`\n\n",
      "page": "sig/SPECIAL.md#val-expit"
     },
     {
@@ -710,7 +2328,7 @@
    ]
   },
   "SPLINE": {
-   "doc": "Piecewise cubic interpolants and Cox-de Boor B-spline / natural cubic regression bases.\n\nProvides natural, clamped, not-a-knot, Fritsch-Carlson monotone PCHIP, and\nAkima cubic splines alongside B-spline and natural cubic regression bases\nshared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml` (`MlPreproc`),\nunified on `MathError.Error`.\n\n**Equivalents** SciPy `scipy.interpolate` (`CubicSpline`, `PchipInterpolator`,\n`Akima1DInterpolator`, `BSpline.design_matrix`); R `splines::bs`, `splines::ns`.\n\n",
+   "doc": "Piecewise cubic interpolants and Cox-de Boor B-spline / natural cubic regression bases.\n\nUnboxed `RealVector.vector` zero-tensor API shared by `lib/stats`, `lib/ml`,\n`lib/finance`, and `lib/math/interp`, unified on `MathError.Error`.\n\n**Equivalents** NAG Mark 31.1 `E01` (`e01ba`, `e01be`, `e01bf`, `e01bg`, `e01bh`),\n`E02` (`e02bb`, `e02bc`, `e02bd`); SciPy `scipy.interpolate` (`CubicSpline`,\n`PchipInterpolator`, `Akima1DInterpolator`, `BSpline.design_matrix`); R `splines::bs`, `splines::ns`.\n\n",
    "page": "sig/SPLINE.md",
    "members": [
     {
@@ -723,15 +2341,15 @@
     {
      "kind": "datatype",
      "name": "kind",
-     "spec": "datatype kind =\n    NaturalCubic\n  | ClampedCubic of real * real\n  | NotAKnotCubic\n  | MonotonePchip\n  | Akima",
+     "spec": "datatype kind =\n    NaturalCubic\n  | ClampedCubic of real * real\n  | NotAKnotCubic\n  | PeriodicCubic\n  | MonotonePchip\n  | Akima",
      "doc": "Spline boundary condition and slope-estimation strategy.\n\n",
      "page": "sig/SPLINE.md#type-kind"
     },
     {
      "kind": "val",
      "name": "fit",
-     "spec": "val fit : kind -> real vector * real vector -> t",
-     "doc": "`fit kind (xs, ys)` fits a piecewise cubic spline through strictly increasing knots `xs` and values `ys`.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on invalid knots.\n\n**Example** `Real.abs (eval (fit NaturalCubic (Vector.fromList [0.0, 1.0, 2.0], Vector.fromList [0.0, 1.0, 4.0]), 1.0) - 1.0) < 1.0e~14`\n\n",
+     "spec": "val fit : kind -> RealVector.vector * RealVector.vector -> t",
+     "doc": "`fit kind (xs, ys)` fits a piecewise cubic spline through strictly increasing knots `xs` and values `ys`.\n\n**Raises** `MathError.Error` with `MathError.Domain` or `MathError.DimensionMismatch` on invalid knots.\n\n**Equivalents** NAG `e01ba`, `e01be`; SciPy `CubicSpline`, `PchipInterpolator`, `Akima1DInterpolator`.\n\n",
      "page": "sig/SPLINE.md#val-fit"
     },
     {
@@ -745,14 +2363,14 @@
      "kind": "val",
      "name": "eval",
      "spec": "val eval : t * real -> real",
-     "doc": "`eval (s, x)` evaluates `s` at `x` (extrapolating smoothly via the boundary cubic outside `domain s`).\n\n",
+     "doc": "`eval (s, x)` evaluates `s` at `x` (extrapolating smoothly via the boundary cubic outside `domain s`).\n\n**Equivalents** NAG `e01bf`, `e02bb`.\n\n",
      "page": "sig/SPLINE.md#val-eval"
     },
     {
      "kind": "val",
      "name": "deriv",
      "spec": "val deriv : t * real -> real",
-     "doc": "`deriv (s, x)` evaluates the exact first derivative `s'(x)` at `x`.\n\n",
+     "doc": "`deriv (s, x)` evaluates the exact first derivative `s'(x)` at `x`.\n\n**Equivalents** NAG `e01bg`, `e02bc`.\n\n",
      "page": "sig/SPLINE.md#val-deriv"
     },
     {
@@ -761,6 +2379,13 @@
      "spec": "val secondDeriv : t * real -> real",
      "doc": "`secondDeriv (s, x)` evaluates the exact second derivative `s''(x)` at `x`.\n\n",
      "page": "sig/SPLINE.md#val-secondderiv"
+    },
+    {
+     "kind": "val",
+     "name": "integrate",
+     "spec": "val integrate : t * real * real -> real",
+     "doc": "`integrate (s, a, b)` computes the exact definite integral of `s` from `a` to `b`.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `a` or `b` is non-finite.\n\n**Equivalents** NAG `e01bh`, `e02bd`; SciPy `CubicSpline.integrate`.\n\n",
+     "page": "sig/SPLINE.md#val-integrate"
     },
     {
      "kind": "val",
@@ -779,29 +2404,29 @@
     {
      "kind": "val",
      "name": "clampedKnotVector",
-     "spec": "val clampedKnotVector : {\n  interiorKnots : real vector,\n  degree : int,\n  lo : real,\n  hi : real\n} -> real vector",
-     "doc": "`clampedKnotVector {interiorKnots, degree, lo, hi}` builds a `(degree + 1)`\\-clamped non-decreasing B-spline knot vector.\n\n**Raises** `MathError.Error` with `MathError.Domain` on negative degree, `lo >= hi`, or unsorted knots.\n\n**Example** `Vector.length (clampedKnotVector {interiorKnots = Vector.fromList [0.5], degree = 3, lo = 0.0, hi = 1.0}) = 9`\n\n",
+     "spec": "val clampedKnotVector : {\n  interiorKnots : RealVector.vector,\n  degree : int,\n  lo : real,\n  hi : real\n} -> RealVector.vector",
+     "doc": "`clampedKnotVector {interiorKnots, degree, lo, hi}` builds a `(degree + 1)`\\-clamped non-decreasing B-spline knot vector.\n\n**Raises** `MathError.Error` with `MathError.Domain` on negative degree, `lo >= hi`, or unsorted knots.\n\n",
      "page": "sig/SPLINE.md#val-clampedknotvector"
     },
     {
      "kind": "val",
      "name": "bsplineBasis",
-     "spec": "val bsplineBasis : {\n  knots : real vector,\n  degree : int,\n  extrap : extrap_mode\n} -> real -> real vector",
-     "doc": "`bsplineBasis {knots, degree, extrap} x` evaluates all `nBasis = length knots - degree - 1` B-spline basis functions at `x` via Cox-de Boor recursion.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid knots, degree, or non-finite `x`.\n\n**Example** `let val ks = clampedKnotVector {interiorKnots = Vector.fromList [0.5], degree = 3, lo = 0.0, hi = 1.0} val b = bsplineBasis {knots = ks, degree = 3, extrap = ExtrapZero} 0.3 in Real.abs (Vector.foldl op+ 0.0 b - 1.0) < 1.0e~14 end`\n\n**Equivalents** R `splines::bs`; SciPy `BSpline.design_matrix`; scikit-learn `SplineTransformer`.\n\n",
+     "spec": "val bsplineBasis : {\n  knots : RealVector.vector,\n  degree : int,\n  extrap : extrap_mode\n} -> real -> RealVector.vector",
+     "doc": "`bsplineBasis {knots, degree, extrap} x` evaluates all `nBasis = length knots - degree - 1` B-spline basis functions at `x` via Cox-de Boor recursion.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid knots, degree, or non-finite `x`.\n\n**Equivalents** R `splines::bs`; SciPy `BSpline.design_matrix`; scikit-learn `SplineTransformer`.\n\n",
      "page": "sig/SPLINE.md#val-bsplinebasis"
     },
     {
      "kind": "val",
      "name": "bsplineBasisAndDerivs",
-     "spec": "val bsplineBasisAndDerivs : {\n  knots : real vector,\n  degree : int,\n  maxDeriv : int,\n  extrap : extrap_mode\n} -> real -> real vector vector",
+     "spec": "val bsplineBasisAndDerivs : {\n  knots : RealVector.vector,\n  degree : int,\n  maxDeriv : int,\n  extrap : extrap_mode\n} -> real -> RealVector.vector vector",
      "doc": "`bsplineBasisAndDerivs {knots, degree, maxDeriv, extrap} x` evaluates B-spline basis values and derivatives up to order `maxDeriv` at `x`.\n\nReturns a vector of length `maxDeriv + 1` where entry `d` holds the `d`\\-th derivative vector across all basis functions.\n\n**Raises** `MathError.Error` with `MathError.Domain` on invalid knots, degree, `maxDeriv < 0`, or non-finite `x`.\n\n",
      "page": "sig/SPLINE.md#val-bsplinebasisandderivs"
     },
     {
      "kind": "val",
      "name": "naturalCubicBasis",
-     "spec": "val naturalCubicBasis : {\n  knots : real vector,\n  includeIntercept : bool\n} -> real -> real vector",
-     "doc": "`naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x`.\n\nExtrapolates linearly outside the boundary knots with zero second derivatives.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `knots` has fewer than 2 strictly increasing entries or `x` is non-finite.\n\n**Example** `Vector.length (naturalCubicBasis {knots = Vector.fromList [0.0, 0.5, 1.0], includeIntercept = false} 0.25) = 2`\n\n**Equivalents** R `splines::ns`; Patsy `cr`.\n\n",
+     "spec": "val naturalCubicBasis : {\n  knots : RealVector.vector,\n  includeIntercept : bool\n} -> real -> RealVector.vector",
+     "doc": "`naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x`.\n\nExtrapolates linearly outside the boundary knots with zero second derivatives.\n\n**Raises** `MathError.Error` with `MathError.Domain` if `knots` has fewer than 2 strictly increasing entries or `x` is non-finite.\n\n**Equivalents** R `splines::ns`; Patsy `cr`.\n\n",
      "page": "sig/SPLINE.md#val-naturalcubicbasis"
     }
    ]
@@ -809,9 +2434,15 @@
  },
  "structures": {
   "Complex": "COMPLEX",
+  "DotAcc": "DOT_ACC",
+  "FloatConst": "FLOAT_CONST",
   "Integrate": "INTEGRATE",
+  "NumDiff": "NUM_DIFF",
   "Ode": "ODE",
   "Optimize": "OPTIMIZE",
+  "PolyRoots": "POLY_ROOTS",
+  "RootFind": "ROOT_FIND",
+  "Series": "SERIES",
   "Special": "SPECIAL",
   "Spline": "SPLINE"
  }

@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+BVP	signature			required	declared	lib/math/diffeq/bvp_sig.sml
+DAE	signature			required	declared	lib/math/diffeq/dae_sig.sml
+DIFFEQ_ERROR	signature			required	declared	lib/math/diffeq/diffeq_error_sig.sml
+DIFFEQ_LIMITS	signature			required	declared	lib/math/diffeq/diffeq_limits_sig.sml
+DIFFEQ_PRETTY	signature			required	declared	lib/math/diffeq/diffeq_pretty_sig.sml
+DIFFEQ_REPL	signature			required	declared	lib/math/diffeq/diffeq_repl_sig.sml
+INT_EQ	signature			required	declared	lib/math/diffeq/int_eq_sig.sml
+IVP	signature			required	declared	lib/math/diffeq/ivp_sig.sml
+STURM_LIOUVILLE	signature			required	declared	lib/math/diffeq/sturm_liouville_sig.sml
+Bvp	structure	BVP		required	claimed	lib/math/diffeq/bvp.sml
+Dae	structure	DAE		required	claimed	lib/math/diffeq/dae.sml
+DiffEqError	structure	DIFFEQ_ERROR		required	claimed	lib/math/diffeq/diffeq_error.sml
+DiffEqLimits	structure	DIFFEQ_LIMITS		required	claimed	lib/math/diffeq/diffeq_limits.sml
+DiffEqPretty	structure	DIFFEQ_PRETTY		required	claimed	lib/math/diffeq/diffeq_pretty.sml
+DiffEqRepl	structure	DIFFEQ_REPL		required	claimed	lib/math/diffeq/diffeq_repl.sml
+IntEq	structure	INT_EQ		required	claimed	lib/math/diffeq/int_eq.sml
+Ivp	structure	IVP		required	claimed	lib/math/diffeq/ivp.sml
+SturmLiouville	structure	STURM_LIOUVILLE		required	claimed	lib/math/diffeq/sturm_liouville.sml

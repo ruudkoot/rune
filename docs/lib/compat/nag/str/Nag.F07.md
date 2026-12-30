@@ -1,0 +1,76 @@
+# structure Nag.F07
+
+[NAG Mark 31.1 Compatibility Facade](../README.md) &rsaquo; [Structures](../structures.md) &rsaquo; **Nag.F07**
+
+|  |  |
+| --- | --- |
+| Signatures | none: [`NAG`](../sig/NAG.md) specifies it inside [`Nag`](../str/Nag.md) |
+| Status | required |
+| Members | 54 |
+| Tests | not listed |
+| Source | [lib/compat/nag/nag.sml](../../../../../lib/compat/nag/nag.sml) |
+
+## Members
+
+The types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | `expert_solve_result` | `{berr : real Tensor.t, equilibrated : bool, ferr : real Tensor.t, rcond : real, solution : 'a Tensor.t}` |
+| type | `matrix_norm` | `Lapack.matrix_norm` |
+| type | `packed` | `{data : 'a Tensor.t, n : int, uplo : Blas.uplo}` |
+| type | `packed_ldlt` | `{data : 'a Tensor.t, ipiv : Int64.int Tensor.t, n : int, uplo : Lapack.uplo}` |
+| type | `sym_banded` | `{data : 'a Tensor.t, k : int, n : int, uplo : Blas.uplo}` |
+| type | `uplo` | `Lapack.uplo` |
+| val | `f07aa` | `'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07ab` | `{equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result` |
+| val | `f07ad` | `'a Tensor.t -> {l : 'a Tensor.t, p : Int64.int Tensor.t, u : 'a Tensor.t}` |
+| val | `f07ag` | `{norm : Lapack.matrix_norm} -> 'a Tensor.t -> real` |
+| val | `f07aq` | `'a Tensor.t -> {amax : real, c : real Tensor.t, colcnd : real, r : real Tensor.t, rowcnd : real}` |
+| val | `f07cd` | `{uplo : Lapack.uplo} -> real Tensor.t * real Tensor.t -> real Tensor.t` |
+| val | `f07cu` | `{uplo : Lapack.uplo} -> real Tensor.t * real Tensor.t -> real Tensor.t` |
+| val | `f07fb` | `{equilibrate : bool, uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result` |
+| val | `f07fd` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07fe` | `{uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07fg` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> real` |
+| val | `f07fj` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07fq` | `'a Tensor.t -> {amax : real, s : real Tensor.t, scond : real}` |
+| val | `f07gd` | `'a packed -> 'a packed` |
+| val | `f07ge` | `'a packed * 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07hd` | `'a sym_banded -> 'a sym_banded` |
+| val | `f07he` | `'a sym_banded * 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07mb` | `{uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result` |
+| val | `f07md` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> {d : 'a Tensor.t, l : 'a Tensor.t, perm : Int64.int Tensor.t}` |
+| val | `f07pd` | `'a packed -> 'a packed_ldlt` |
+| val | `f07pe` | `'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07qd` | `'a packed -> 'a packed_ldlt` |
+| val | `f07qe` | `'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t` |
+| val | `f07te` | `{trans : Blas.trans, unitDiag : bool, uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_chol_downdate` | `{uplo : Lapack.uplo} -> real Tensor.t * real Tensor.t -> real Tensor.t` |
+| val | `nag_chol_update` | `{uplo : Lapack.uplo} -> real Tensor.t * real Tensor.t -> real Tensor.t` |
+| val | `nag_dgecon` | `{norm : Lapack.matrix_norm} -> 'a Tensor.t -> real` |
+| val | `nag_dgeequ` | `'a Tensor.t -> {amax : real, c : real Tensor.t, colcnd : real, r : real Tensor.t, rowcnd : real}` |
+| val | `nag_dgesv` | `'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dgesvx` | `{equilibrate : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result` |
+| val | `nag_dgetrf` | `'a Tensor.t -> {l : 'a Tensor.t, p : Int64.int Tensor.t, u : 'a Tensor.t}` |
+| val | `nag_dpbtrf` | `'a sym_banded -> 'a sym_banded` |
+| val | `nag_dpbtrs` | `'a sym_banded * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dpocon` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> real` |
+| val | `nag_dpoequ` | `'a Tensor.t -> {amax : real, s : real Tensor.t, scond : real}` |
+| val | `nag_dposvx` | `{equilibrate : bool, uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result` |
+| val | `nag_dpotrf` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dpotri` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dpotrs` | `{uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dpptrf` | `'a packed -> 'a packed` |
+| val | `nag_dpptrs` | `'a packed * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dsptrf` | `'a packed -> 'a packed_ldlt` |
+| val | `nag_dsptrs` | `'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_dsysvx` | `{uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a expert_solve_result` |
+| val | `nag_dsytrf` | `{uplo : Lapack.uplo} -> 'a Tensor.t -> {d : 'a Tensor.t, l : 'a Tensor.t, perm : Int64.int Tensor.t}` |
+| val | `nag_dtrtrs` | `{trans : Blas.trans, unitDiag : bool, uplo : Lapack.uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | `nag_zhptrf` | `'a packed -> 'a packed_ldlt` |
+| val | `nag_zhptrs` | `'a packed_ldlt * 'a Tensor.t -> 'a Tensor.t` |
+
+---
+
+<sub>Generated by runedoc from lib/compat/nag/nag.sml; do not edit.</sub>

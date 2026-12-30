@@ -1,0 +1,25 @@
+name	kind	signature	realisations	status	origin	source
+NAG_G01	signature			required	declared	lib/compat/nag/stats/nag_g01_sig.sml
+NAG_G02	signature			required	declared	lib/compat/nag/stats/nag_g02_sig.sml
+NAG_G03	signature			required	declared	lib/compat/nag/stats/nag_g03_sig.sml
+NAG_G04	signature			required	declared	lib/compat/nag/stats/nag_g04_sig.sml
+NAG_G05	signature			required	declared	lib/compat/nag/stats/nag_g05_sig.sml
+NAG_G07	signature			required	declared	lib/compat/nag/stats/nag_g07_sig.sml
+NAG_G08	signature			required	declared	lib/compat/nag/stats/nag_g08_sig.sml
+NAG_G10	signature			required	declared	lib/compat/nag/stats/nag_g10_sig.sml
+NAG_G11	signature			required	declared	lib/compat/nag/stats/nag_g11_sig.sml
+NAG_G12	signature			required	declared	lib/compat/nag/stats/nag_g12_sig.sml
+NAG_G13	signature			required	declared	lib/compat/nag/stats/nag_g13_sig.sml
+NAG_G22	signature			required	declared	lib/compat/nag/stats/nag_g22_sig.sml
+NagG01	structure	NAG_G01		required	claimed	lib/compat/nag/stats/nag_g01.sml
+NagG02	structure	NAG_G02		required	claimed	lib/compat/nag/stats/nag_g02.sml
+NagG03	structure	NAG_G03		required	claimed	lib/compat/nag/stats/nag_g03.sml
+NagG04	structure	NAG_G04		required	claimed	lib/compat/nag/stats/nag_g04.sml
+NagG05	structure	NAG_G05		required	claimed	lib/compat/nag/stats/nag_g05.sml
+NagG07	structure	NAG_G07		required	claimed	lib/compat/nag/stats/nag_g07.sml
+NagG08	structure	NAG_G08		required	claimed	lib/compat/nag/stats/nag_g08.sml
+NagG10	structure	NAG_G10		required	claimed	lib/compat/nag/stats/nag_g10.sml
+NagG11	structure	NAG_G11		required	claimed	lib/compat/nag/stats/nag_g11.sml
+NagG12	structure	NAG_G12		required	claimed	lib/compat/nag/stats/nag_g12.sml
+NagG13	structure	NAG_G13		required	claimed	lib/compat/nag/stats/nag_g13.sml
+NagG22	structure	NAG_G22		required	claimed	lib/compat/nag/stats/nag_g22.sml

@@ -166,4 +166,93 @@ sig
 
      Raises: `StatsError.Error` if `spec` is invalid, `y` is non-finite or too short, or estimation fails. *)
   val fitMarkovSwitching : markov_switching_spec -> Tensor.f64 -> markov_switching_fit
+
+  (* ---- Square-Root Kalman, EKF, UKF & Bootstrap Particle Filter (`G13E*`) ---- *)
+
+  (* Output of `kalmanFilterSqrt` preserving lower-triangular square-root covariance factors `S` (`P = S S^T`). *)
+  type sqrt_kalman_result = {
+    filteredStates : Tensor.f64,
+    filteredSqrtCov : Tensor.f64,
+    filteredCov : Tensor.f64,
+    predictedStates : Tensor.f64,
+    predictedSqrtCov : Tensor.f64,
+    predictedCov : Tensor.f64,
+    innovations : Tensor.f64,
+    innovationCov : Tensor.f64,
+    logLik : real,
+    logLikTerms : Tensor.f64
+  }
+
+  (* Output of nonlinear `ekfFilter` or `ukfFilter`. *)
+  type nonlinear_filter_result = {
+    filteredStates : Tensor.f64,
+    filteredCov : Tensor.f64,
+    predictedStates : Tensor.f64,
+    predictedCov : Tensor.f64,
+    innovations : Tensor.f64,
+    innovationCov : Tensor.f64,
+    logLik : real
+  }
+
+  (* Output of Sequential Importance Resampling (`particleFilter`). *)
+  type particle_filter_result = {
+    filteredMeans : Tensor.f64,
+    filteredVars : Tensor.f64,
+    ess : Tensor.f64,
+    logLik : real,
+    nResamples : int,
+    rng : Random.gen
+  }
+
+  (* `kalmanFilterSqrt spec y` runs the QR Square-Root Kalman filter propagating lower-triangular factors `S` with guaranteed PSD covariances.
+
+     Supports time-varying matrices and missing `NaN` observations; requires proper finite `P1` (`diffuse = false`).
+
+     Raises: `StatsError.Error` on shape mismatches, `diffuse = true`, non-finite system matrices, or singular innovation covariance.
+
+     Equivalents: NAG `g13ea`, `g13eb`, `g13ec`, `g13ed`, `g13ee`, `g13ef`. *)
+  val kalmanFilterSqrt : ssm_spec -> Tensor.f64 -> sqrt_kalman_result
+
+  (* `ekfFilter spec y` runs the Extended Kalman Filter for nonlinear transition `transFn` and observation `obsFn` with analytic or FD Jacobians.
+
+     Raises: `StatsError.Error` on shape mismatch, non-PSD covariances, non-finite model evaluations, or singular innovation covariance. *)
+  val ekfFilter : {
+    transFn : RealVector.vector * int -> RealVector.vector,
+    obsFn : RealVector.vector * int -> RealVector.vector,
+    transJac : (RealVector.vector * int -> Tensor.f64) option,
+    obsJac : (RealVector.vector * int -> Tensor.f64) option,
+    Q : Tensor.f64,
+    H : Tensor.f64,
+    a1 : Tensor.f64,
+    P1 : Tensor.f64
+  } -> Tensor.f64 -> nonlinear_filter_result
+
+  (* `ukfFilter spec y` runs the Unscented Kalman Filter using Merwe scaled sigma points (`alpha`, `beta`, `kappa`).
+
+     Raises: `StatsError.Error` on invalid sigma parameters, shape mismatch, non-PSD covariances, or singular innovation covariance. *)
+  val ukfFilter : {
+    transFn : RealVector.vector * int -> RealVector.vector,
+    obsFn : RealVector.vector * int -> RealVector.vector,
+    Q : Tensor.f64,
+    H : Tensor.f64,
+    a1 : Tensor.f64,
+    P1 : Tensor.f64,
+    alpha : real,
+    beta : real,
+    kappa : real
+  } -> Tensor.f64 -> nonlinear_filter_result
+
+  (* `particleFilter spec y` runs a Bootstrap Sequential Monte Carlo (SMC) filter with systematic resampling and explicit `Random.gen`.
+
+     Raises: `StatsError.Error` on invalid `nParticles`, `essThreshold`, or limit violation. *)
+  val particleFilter : {
+    limits : StatsLimits.t,
+    stateDim : int,
+    nParticles : int,
+    essThreshold : real,
+    initDraw : Random.gen -> RealVector.vector * Random.gen,
+    stepState : RealVector.vector * int * Random.gen -> RealVector.vector * Random.gen,
+    obsLogLik : RealVector.vector * RealVector.vector * int -> real,
+    rng : Random.gen
+  } -> Tensor.f64 -> particle_filter_result
 end

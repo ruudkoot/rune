@@ -23,10 +23,12 @@ structure Optimize :> OPTIMIZE
 
 1D root-finding, bounded 1D minimization, and multivariate nonlinear optimization.
 
-Zero-tensor algorithms over [`real`](../../../basis/sig/REAL.md#val-fromint) and `real vector`, unified on [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error).
+Zero-tensor algorithms over [`real`](../../../basis/sig/REAL.md#val-fromint) and unboxed [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector) (zero-copy
+compatible with Tensor.f64), unified on [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error).
 
-**Equivalents** SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,
-`minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`.
+**Equivalents** NAG Mark 31.1 `C05` (`c05ay`), `E04` (`e04ab`, `e04cb`,
+`e04dg`, `e04lb`, `e04fc`); SciPy `scipy.optimize` (`brentq`,
+`minimize_scalar`, `least_squares`, `minimize`); R `uniroot`, `optimize`, `optim`.
 
 ## Interface
 
@@ -46,7 +48,7 @@ sig
     <a href="#fld-min1d_result.converged">converged</a> : bool
   }
   type <a href="#type-opt_result">opt_result</a> = {
-    <a href="#fld-opt_result.params">params</a> : real vector,
+    <a href="#fld-opt_result.params">params</a> : RealVector.vector,
     <a href="#fld-opt_result.objective">objective</a> : real,
     <a href="#fld-opt_result.iterations">iterations</a> : int,
     <a href="#fld-opt_result.converged">converged</a> : bool
@@ -66,38 +68,38 @@ sig
     <a href="#fld-brentmin.maxiter">maxIter</a> : int
   } -&gt; min1d_result
   val <a href="#val-levenbergmarquardt">levenbergMarquardt</a> : {
-    <a href="#fld-levenbergmarquardt.residuals">residuals</a> : real vector -&gt; real vector,
-    <a href="#fld-levenbergmarquardt.initial">initial</a> : real vector,
+    <a href="#fld-levenbergmarquardt.residuals">residuals</a> : RealVector.vector -&gt; RealVector.vector,
+    <a href="#fld-levenbergmarquardt.initial">initial</a> : RealVector.vector,
     <a href="#fld-levenbergmarquardt.tol">tol</a> : real,
     <a href="#fld-levenbergmarquardt.maxiter">maxIter</a> : int
   } -&gt; opt_result
   val <a href="#val-neldermead">nelderMead</a> : {
-    <a href="#fld-neldermead.objective">objective</a> : real vector -&gt; real,
-    <a href="#fld-neldermead.initial">initial</a> : real vector,
-    <a href="#fld-neldermead.step">step</a> : real vector,
+    <a href="#fld-neldermead.objective">objective</a> : RealVector.vector -&gt; real,
+    <a href="#fld-neldermead.initial">initial</a> : RealVector.vector,
+    <a href="#fld-neldermead.step">step</a> : RealVector.vector,
     <a href="#fld-neldermead.tol">tol</a> : real,
     <a href="#fld-neldermead.maxiter">maxIter</a> : int
   } -&gt; opt_result
   val <a href="#val-lbfgs">lbfgs</a> : {
-    <a href="#fld-lbfgs.objective">objective</a> : real vector -&gt; real,
-    <a href="#fld-lbfgs.grad">grad</a> : real vector -&gt; real vector,
-    <a href="#fld-lbfgs.initial">initial</a> : real vector,
+    <a href="#fld-lbfgs.objective">objective</a> : RealVector.vector -&gt; real,
+    <a href="#fld-lbfgs.grad">grad</a> : RealVector.vector -&gt; RealVector.vector,
+    <a href="#fld-lbfgs.initial">initial</a> : RealVector.vector,
     <a href="#fld-lbfgs.historysize">historySize</a> : int,
     <a href="#fld-lbfgs.gradtol">gradTol</a> : real,
     <a href="#fld-lbfgs.steptol">stepTol</a> : real,
     <a href="#fld-lbfgs.maxiter">maxIter</a> : int
   } -&gt; opt_result
   val <a href="#val-conjugategradient">conjugateGradient</a> : {
-    <a href="#fld-conjugategradient.objective">objective</a> : real vector -&gt; real,
-    <a href="#fld-conjugategradient.grad">grad</a> : real vector -&gt; real vector,
-    <a href="#fld-conjugategradient.initial">initial</a> : real vector,
+    <a href="#fld-conjugategradient.objective">objective</a> : RealVector.vector -&gt; real,
+    <a href="#fld-conjugategradient.grad">grad</a> : RealVector.vector -&gt; RealVector.vector,
+    <a href="#fld-conjugategradient.initial">initial</a> : RealVector.vector,
     <a href="#fld-conjugategradient.gradtol">gradTol</a> : real,
     <a href="#fld-conjugategradient.maxiter">maxIter</a> : int
   } -&gt; opt_result
   val <a href="#val-lbfgsb">lbfgsB</a> : {
-    <a href="#fld-lbfgsb.objective">objective</a> : real vector -&gt; real,
-    <a href="#fld-lbfgsb.grad">grad</a> : real vector -&gt; real vector,
-    <a href="#fld-lbfgsb.initial">initial</a> : real vector,
+    <a href="#fld-lbfgsb.objective">objective</a> : RealVector.vector -&gt; real,
+    <a href="#fld-lbfgsb.grad">grad</a> : RealVector.vector -&gt; RealVector.vector,
+    <a href="#fld-lbfgsb.initial">initial</a> : RealVector.vector,
     <a href="#fld-lbfgsb.lower">lower</a> : real option vector,
     <a href="#fld-lbfgsb.upper">upper</a> : real option vector,
     <a href="#fld-lbfgsb.historysize">historySize</a> : int,
@@ -106,10 +108,10 @@ sig
     <a href="#fld-lbfgsb.maxiter">maxIter</a> : int
   } -&gt; opt_result
   val <a href="#val-owlqn">owlqn</a> : {
-    <a href="#fld-owlqn.objective">objective</a> : real vector -&gt; real,
-    <a href="#fld-owlqn.grad">grad</a> : real vector -&gt; real vector,
-    <a href="#fld-owlqn.initial">initial</a> : real vector,
-    <a href="#fld-owlqn.l1weights">l1Weights</a> : real vector,
+    <a href="#fld-owlqn.objective">objective</a> : RealVector.vector -&gt; real,
+    <a href="#fld-owlqn.grad">grad</a> : RealVector.vector -&gt; RealVector.vector,
+    <a href="#fld-owlqn.initial">initial</a> : RealVector.vector,
+    <a href="#fld-owlqn.l1weights">l1Weights</a> : RealVector.vector,
     <a href="#fld-owlqn.historysize">historySize</a> : int,
     <a href="#fld-owlqn.gradtol">gradTol</a> : real,
     <a href="#fld-owlqn.steptol">stepTol</a> : real,
@@ -162,18 +164,18 @@ Result of a safeguarded 1D bounded scalar minimization.
 
 ```sml
 type opt_result = {
-  params : real vector,
+  params : RealVector.vector,
   objective : real,
   iterations : int,
   converged : bool
 }
 ```
 
-Result of a multivariate optimization solve.
+Result of a multivariate optimization solve over unboxed [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-opt_result.params"></a>`params` | `real vector` |  |
+| <a name="fld-opt_result.params"></a>`params` | `RealVector.vector` |  |
 | <a name="fld-opt_result.objective"></a>`objective` | `real` |  |
 | <a name="fld-opt_result.iterations"></a>`iterations` | `int` |  |
 | <a name="fld-opt_result.converged"></a>`converged` | `bool` |  |
@@ -194,9 +196,7 @@ val brent : {
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`MathError.Domain`](../../algebra/sig/MATH_ERROR.md#con-domain) if `f a` and `f b` do not bracket a root or return non-finite values.
 
-**Example** `Real.abs (#root (brent {f = fn x => x * x - 2.0, a = 1.0, b = 2.0, tol = 1.0e~12, maxIter = 100}) - Math.sqrt 2.0) < 1.0e~11`
-
-**Equivalents** SciPy `scipy.optimize.brentq`; R `uniroot`.
+**Equivalents** NAG `c05ay` (`nag_zero_cont_func_bd_1`); SciPy `scipy.optimize.brentq`; R `uniroot`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -222,9 +222,7 @@ val brentMin : {
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`MathError.Domain`](../../algebra/sig/MATH_ERROR.md#con-domain) if `a >= b`, `tol <= 0.0`, `maxIter <= 0`, or `f` returns non-finite values.
 
-**Example** `let val r = brentMin {f = fn x => (x - 1.5) * (x - 1.5), a = 0.0, b = 3.0, tol = 1.0e~12, maxIter = 100} in #converged r andalso Real.abs (#argMin r - 1.5) < 1.0e~10 end`
-
-**Equivalents** SciPy `scipy.optimize.minimize_scalar(method="bounded")`; R `optimize`.
+**Equivalents** NAG `e04ab` (`nag_opt_one_var_no_deriv`); SciPy `scipy.optimize.minimize_scalar(method="bounded")`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -238,8 +236,8 @@ val brentMin : {
 
 ```sml
 val levenbergMarquardt : {
-  residuals : real vector -> real vector,
-  initial : real vector,
+  residuals : RealVector.vector -> RealVector.vector,
+  initial : RealVector.vector,
   tol : real,
   maxIter : int
 } -> opt_result
@@ -249,12 +247,12 @@ val levenbergMarquardt : {
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) on empty initial vector, inconsistent residual lengths, or non-finite residual evaluations.
 
-**Equivalents** SciPy `scipy.optimize.least_squares(method="lm")`; MINPACK `lmdif`.
+**Equivalents** NAG `e04fc` (`nag_opt_lsq_no_deriv`); SciPy `scipy.optimize.least_squares(method="lm")`; MINPACK `lmdif`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-levenbergmarquardt.residuals"></a>`residuals` | `real vector -> real vector` |  |
-| <a name="fld-levenbergmarquardt.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-levenbergmarquardt.residuals"></a>`residuals` | `RealVector.vector -> RealVector.vector` |  |
+| <a name="fld-levenbergmarquardt.initial"></a>`initial` | `RealVector.vector` |  |
 | <a name="fld-levenbergmarquardt.tol"></a>`tol` | `real` |  |
 | <a name="fld-levenbergmarquardt.maxiter"></a>`maxIter` | `int` |  |
 
@@ -262,9 +260,9 @@ val levenbergMarquardt : {
 
 ```sml
 val nelderMead : {
-  objective : real vector -> real,
-  initial : real vector,
-  step : real vector,
+  objective : RealVector.vector -> real,
+  initial : RealVector.vector,
+  step : RealVector.vector,
   tol : real,
   maxIter : int
 } -> opt_result
@@ -274,13 +272,13 @@ val nelderMead : {
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) on empty initial vector, mismatched `step` length, or non-finite objective evaluations.
 
-**Equivalents** SciPy `scipy.optimize.minimize(method="Nelder-Mead")`; R `optim(method="Nelder-Mead")`.
+**Equivalents** NAG `e04cb` (`nag_opt_simplex`); SciPy `scipy.optimize.minimize(method="Nelder-Mead")`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-neldermead.objective"></a>`objective` | `real vector -> real` |  |
-| <a name="fld-neldermead.initial"></a>`initial` | `real vector` |  |
-| <a name="fld-neldermead.step"></a>`step` | `real vector` |  |
+| <a name="fld-neldermead.objective"></a>`objective` | `RealVector.vector -> real` |  |
+| <a name="fld-neldermead.initial"></a>`initial` | `RealVector.vector` |  |
+| <a name="fld-neldermead.step"></a>`step` | `RealVector.vector` |  |
 | <a name="fld-neldermead.tol"></a>`tol` | `real` |  |
 | <a name="fld-neldermead.maxiter"></a>`maxIter` | `int` |  |
 
@@ -288,9 +286,9 @@ val nelderMead : {
 
 ```sml
 val lbfgs : {
-  objective : real vector -> real,
-  grad : real vector -> real vector,
-  initial : real vector,
+  objective : RealVector.vector -> real,
+  grad : RealVector.vector -> RealVector.vector,
+  initial : RealVector.vector,
   historySize : int,
   gradTol : real,
   stepTol : real,
@@ -304,15 +302,13 @@ Uses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and st
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.
 
-**Example** `#converged (lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`
-
 **Equivalents** SciPy `scipy.optimize.minimize(method="L-BFGS-B")`; Nocedal-Wright `L-BFGS`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-lbfgs.objective"></a>`objective` | `real vector -> real` |  |
-| <a name="fld-lbfgs.grad"></a>`grad` | `real vector -> real vector` |  |
-| <a name="fld-lbfgs.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-lbfgs.objective"></a>`objective` | `RealVector.vector -> real` |  |
+| <a name="fld-lbfgs.grad"></a>`grad` | `RealVector.vector -> RealVector.vector` |  |
+| <a name="fld-lbfgs.initial"></a>`initial` | `RealVector.vector` |  |
 | <a name="fld-lbfgs.historysize"></a>`historySize` | `int` |  |
 | <a name="fld-lbfgs.gradtol"></a>`gradTol` | `real` |  |
 | <a name="fld-lbfgs.steptol"></a>`stepTol` | `real` |  |
@@ -322,9 +318,9 @@ Uses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and st
 
 ```sml
 val conjugateGradient : {
-  objective : real vector -> real,
-  grad : real vector -> real vector,
-  initial : real vector,
+  objective : RealVector.vector -> real,
+  grad : RealVector.vector -> RealVector.vector,
+  initial : RealVector.vector,
   gradTol : real,
   maxIter : int
 } -> opt_result
@@ -336,15 +332,13 @@ Applies automatic Powell orthogonality restarts and stops when `||g||_inf <= gra
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) on invalid parameters, empty initial vector, mismatched gradient length, or non-finite objective/gradient values.
 
-**Example** `#converged (conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`
-
-**Equivalents** SciPy `scipy.optimize.minimize(method="CG")`.
+**Equivalents** NAG `e04dg` (`nag_opt_conj_grad`); SciPy `scipy.optimize.minimize(method="CG")`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-conjugategradient.objective"></a>`objective` | `real vector -> real` |  |
-| <a name="fld-conjugategradient.grad"></a>`grad` | `real vector -> real vector` |  |
-| <a name="fld-conjugategradient.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-conjugategradient.objective"></a>`objective` | `RealVector.vector -> real` |  |
+| <a name="fld-conjugategradient.grad"></a>`grad` | `RealVector.vector -> RealVector.vector` |  |
+| <a name="fld-conjugategradient.initial"></a>`initial` | `RealVector.vector` |  |
 | <a name="fld-conjugategradient.gradtol"></a>`gradTol` | `real` |  |
 | <a name="fld-conjugategradient.maxiter"></a>`maxIter` | `int` |  |
 
@@ -352,9 +346,9 @@ Applies automatic Powell orthogonality restarts and stops when `||g||_inf <= gra
 
 ```sml
 val lbfgsB : {
-  objective : real vector -> real,
-  grad : real vector -> real vector,
-  initial : real vector,
+  objective : RealVector.vector -> real,
+  grad : RealVector.vector -> RealVector.vector,
+  initial : RealVector.vector,
   lower : real option vector,
   upper : real option vector,
   historySize : int,
@@ -370,13 +364,13 @@ Uses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace mi
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) on invalid bounds, mismatched bound/gradient lengths, empty initial vector, or non-finite values.
 
-**Equivalents** SciPy `scipy.optimize.minimize(method="L-BFGS-B")`.
+**Equivalents** NAG `e04kf` (`nag_opt_handle_solve_bounds_foas`); SciPy `scipy.optimize.minimize(method="L-BFGS-B")`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-lbfgsb.objective"></a>`objective` | `real vector -> real` |  |
-| <a name="fld-lbfgsb.grad"></a>`grad` | `real vector -> real vector` |  |
-| <a name="fld-lbfgsb.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-lbfgsb.objective"></a>`objective` | `RealVector.vector -> real` |  |
+| <a name="fld-lbfgsb.grad"></a>`grad` | `RealVector.vector -> RealVector.vector` |  |
+| <a name="fld-lbfgsb.initial"></a>`initial` | `RealVector.vector` |  |
 | <a name="fld-lbfgsb.lower"></a>`lower` | `real option vector` |  |
 | <a name="fld-lbfgsb.upper"></a>`upper` | `real option vector` |  |
 | <a name="fld-lbfgsb.historysize"></a>`historySize` | `int` |  |
@@ -388,10 +382,10 @@ Uses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace mi
 
 ```sml
 val owlqn : {
-  objective : real vector -> real,
-  grad : real vector -> real vector,
-  initial : real vector,
-  l1Weights : real vector,
+  objective : RealVector.vector -> real,
+  grad : RealVector.vector -> RealVector.vector,
+  initial : RealVector.vector,
+  l1Weights : RealVector.vector,
   historySize : int,
   gradTol : real,
   stepTol : real,
@@ -409,10 +403,10 @@ Uses Andrew-Gao (2007) pseudo-gradients and orthant-projected backtracking line 
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-owlqn.objective"></a>`objective` | `real vector -> real` |  |
-| <a name="fld-owlqn.grad"></a>`grad` | `real vector -> real vector` |  |
-| <a name="fld-owlqn.initial"></a>`initial` | `real vector` |  |
-| <a name="fld-owlqn.l1weights"></a>`l1Weights` | `real vector` |  |
+| <a name="fld-owlqn.objective"></a>`objective` | `RealVector.vector -> real` |  |
+| <a name="fld-owlqn.grad"></a>`grad` | `RealVector.vector -> RealVector.vector` |  |
+| <a name="fld-owlqn.initial"></a>`initial` | `RealVector.vector` |  |
+| <a name="fld-owlqn.l1weights"></a>`l1Weights` | `RealVector.vector` |  |
 | <a name="fld-owlqn.historysize"></a>`historySize` | `int` |  |
 | <a name="fld-owlqn.gradtol"></a>`gradTol` | `real` |  |
 | <a name="fld-owlqn.steptol"></a>`stepTol` | `real` |  |

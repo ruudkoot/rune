@@ -1596,15 +1596,15 @@ struct
       UFF => prepareUff (mol, cutoffOpt)
     | MMFF94 => prepareMmff94 (mol, cutoffOpt)
 
-  fun vecEqBits (a : real vector, b : real vector) : bool =
+  fun vecEqBits (a : RealVector.vector, b : RealVector.vector) : bool =
     let
-      val na = Vector.length a
+      val na = RealVector.length a
       fun lp i =
         if i >= na then true
-        else if Real.== (Vector.sub (a, i), Vector.sub (b, i)) then lp (i + 1)
+        else if Real.== (RealVector.sub (a, i), RealVector.sub (b, i)) then lp (i + 1)
         else false
     in
-      na = Vector.length b andalso lp 0
+      na = RealVector.length b andalso lp 0
     end
 
   fun energyAndGrad {kind : ff_kind, nonbondedCutoff : real option, restraints : restraint list}
@@ -1660,27 +1660,27 @@ struct
         {mol = mol, energy = 0.0, converged = true, iterations = 0}
       else
         let
-          val x0 = Vector.tabulate (3 * n, fn idx =>
+          val x0 = RealVector.tabulate (3 * n, fn idx =>
             let val p = Vector.sub (coords0, idx div 3)
             in case idx mod 3 of 0 => #x p | 1 => #y p | _ => #z p
             end)
-          fun vecToPts (v : real vector) : Geom3d.point3 vector =
+          fun vecToPts (v : RealVector.vector) : Geom3d.point3 vector =
             Vector.tabulate (n, fn i =>
-              Geom3d.pt3 (Vector.sub (v, 3 * i), Vector.sub (v, 3 * i + 1), Vector.sub (v, 3 * i + 2)))
+              Geom3d.pt3 (RealVector.sub (v, 3 * i), RealVector.sub (v, 3 * i + 1), RealVector.sub (v, 3 * i + 2)))
           val evalBase = prepareForceField (kind, mol, nonbondedCutoff)
           val gScratch = Array.array (3 * n, 0.0)
-          fun evalFresh (v : real vector) : real * real vector =
+          fun evalFresh (v : RealVector.vector) : real * RealVector.vector =
             let
               val () = Array.modify (fn _ => 0.0) gScratch
               val pts = vecToPts v
               val eBase = evalBase (pts, gScratch)
               val eRestr = evalRestraints (pts, restraints, gScratch)
             in
-              (eBase + eRestr, Array.vector gScratch)
+              (eBase + eRestr, RealVector.tabulate (3 * n, fn i => Array.sub (gScratch, i)))
             end
-          val lastX : real vector option ref = ref NONE
-          val lastEG : (real * real vector) ref = ref (0.0, x0)
-          fun evalCached (v : real vector) : real * real vector =
+          val lastX : RealVector.vector option ref = ref NONE
+          val lastEG : (real * RealVector.vector) ref = ref (0.0, x0)
+          fun evalCached (v : RealVector.vector) : real * RealVector.vector =
             case !lastX of
               SOME prev =>
                 if vecEqBits (v, prev) then !lastEG
@@ -1706,7 +1706,7 @@ struct
         in
           case resOpt of
             SOME res =>
-              if Real.isFinite (#objective res) andalso Vector.all Real.isFinite (#params res) then
+              if Real.isFinite (#objective res) andalso RealVector.all Real.isFinite (#params res) then
                 let
                   val finalPts = vecToPts (#params res)
                   val molOut = ChemMol.withConformer (mol, {id = confId, is3d = true, coords = finalPts})

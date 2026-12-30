@@ -1,13 +1,25 @@
 name	kind	signature	realisations	status	origin	source
 COMPLEX	signature			required	declared	lib/math/float/complex_sig.sml
+DOT_ACC	signature			required	declared	lib/math/float/dot_acc_sig.sml
+FLOAT_CONST	signature			required	declared	lib/math/float/float_const_sig.sml
 INTEGRATE	signature			required	declared	lib/math/float/integrate_sig.sml
+NUM_DIFF	signature			required	declared	lib/math/float/num_diff_sig.sml
 ODE	signature			required	declared	lib/math/float/ode_sig.sml
 OPTIMIZE	signature			required	declared	lib/math/float/optimize_sig.sml
+POLY_ROOTS	signature			required	declared	lib/math/float/poly_roots_sig.sml
+ROOT_FIND	signature			required	declared	lib/math/float/root_find_sig.sml
+SERIES	signature			required	declared	lib/math/float/series_sig.sml
 SPECIAL	signature			required	declared	lib/math/float/special_sig.sml
 SPLINE	signature			required	declared	lib/math/float/spline_sig.sml
 Complex	structure	COMPLEX		required	claimed	lib/math/float/complex.sml
+DotAcc	structure	DOT_ACC		required	claimed	lib/math/float/dot_acc.sml
+FloatConst	structure	FLOAT_CONST		required	claimed	lib/math/float/float_const.sml
 Integrate	structure	INTEGRATE		required	claimed	lib/math/float/integrate.sml
+NumDiff	structure	NUM_DIFF		required	claimed	lib/math/float/num_diff.sml
 Ode	structure	ODE		required	claimed	lib/math/float/ode.sml
 Optimize	structure	OPTIMIZE		required	claimed	lib/math/float/optimize.sml
+PolyRoots	structure	POLY_ROOTS		required	claimed	lib/math/float/poly_roots.sml
+RootFind	structure	ROOT_FIND		required	claimed	lib/math/float/root_find.sml
+Series	structure	SERIES		required	claimed	lib/math/float/series.sml
 Special	structure	SPECIAL		required	claimed	lib/math/float/special.sml
 Spline	structure	SPLINE		required	claimed	lib/math/float/spline.sml

@@ -1,0 +1,762 @@
+{
+ "signatures": {
+  "BVP": {
+   "doc": "Two-point nonlinear boundary-value problem (BVP) solvers: Lobatto IIIA\ncollocation (`bvp4c`/6th-order), deferred-correction finite differences,\nand single/multiple shooting.\n\nSupports unknown scalar parameters `p`, sparse almost-block-diagonal LU\nsolves via `SparseLu`, continuous residual estimation, and adaptive mesh\nrefinement.\n\n**Equivalents** NAG Mark 31.1 `D02` (`d02ga`, `d02gb`, `d02ha`, `d02tk`,\n`d02tv`, `d02tz`); SciPy `scipy.integrate.solve_bvp`; MATLAB `bvp4c`/`bvp5c`.\n\n",
+   "page": "sig/BVP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "collocation_order",
+     "spec": "datatype collocation_order =\n    Order4\n  | Order6",
+     "doc": "Collocation accuracy order for `collocate`.\n\n",
+     "page": "sig/BVP.md#type-collocation_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Converged\n  | MaxMeshNodesReached\n  | MaxIterReached\n  | SingularSystem",
+     "doc": "Termination status of a BVP solve.\n\n",
+     "page": "sig/BVP.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "jacobians",
+     "spec": "type jacobians = {\n  dfdy : (real * RealVector.vector * RealVector.vector -> Tensor.f64) option,\n  dfdp : (real * RealVector.vector * RealVector.vector -> Tensor.f64) option,\n  dbcdya : (RealVector.vector * RealVector.vector * RealVector.vector -> Tensor.f64) option,\n  dbcdyb : (RealVector.vector * RealVector.vector * RealVector.vector -> Tensor.f64) option,\n  dbcdp : (RealVector.vector * RealVector.vector * RealVector.vector -> Tensor.f64) option\n}",
+     "doc": "Optional analytic Jacobian callbacks for `y' = rhs (x, y, p)` and `bc (ya, yb, p) = 0`.\n\n",
+     "page": "sig/BVP.md#type-jacobians"
+    },
+    {
+     "kind": "val",
+     "name": "noJacobians",
+     "spec": "val noJacobians : jacobians",
+     "doc": "All-`NONE` Jacobian callbacks triggering automatic finite differences.\n\n",
+     "page": "sig/BVP.md#val-nojacobians"
+    },
+    {
+     "kind": "type",
+     "name": "collocate_options",
+     "spec": "type collocate_options = {\n  order : collocation_order,\n  tol : real,\n  bcTol : real,\n  maxMeshNodes : int,\n  maxMeshIter : int,\n  maxNewtonIter : int,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for Lobatto IIIA collocation (`collocate`).\n\n",
+     "page": "sig/BVP.md#type-collocate_options"
+    },
+    {
+     "kind": "type",
+     "name": "fd_options",
+     "spec": "type fd_options = {\n  tol : real,\n  maxMeshNodes : int,\n  maxCorrections : int,\n  maxNewtonIter : int,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for deferred-correction finite differences (`deferredCorr`).\n\n",
+     "page": "sig/BVP.md#type-fd_options"
+    },
+    {
+     "kind": "type",
+     "name": "shooting_options",
+     "spec": "type shooting_options = {\n  tol : real,\n  ivpMethod : Ivp.method,\n  ivpRtol : real,\n  ivpAtol : real,\n  maxNewtonIter : int,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for single and multiple shooting (`shooting`).\n\n",
+     "page": "sig/BVP.md#type-shooting_options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  method : string,\n  xs : RealVector.vector,\n  ys : RealVector.vector vector,\n  params : RealVector.vector,\n  eval : real -> RealVector.vector,\n  evalDeriv : real -> RealVector.vector,\n  maxResidual : real,\n  rmsResidual : real,\n  meshIterations : int,\n  newtonIterations : int\n}",
+     "doc": "Immutable BVP solution carrying mesh nodes, nodal states, parameters, and C1 interpolant.\n\n",
+     "page": "sig/BVP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCollocateOptions",
+     "spec": "val defaultCollocateOptions : collocate_options",
+     "doc": "Default collocation options (`Order4`, `tol = 1e-6`, `bcTol = 1e-8`, `maxMeshNodes = 1000`).\n\n",
+     "page": "sig/BVP.md#val-defaultcollocateoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFdOptions",
+     "spec": "val defaultFdOptions : fd_options",
+     "doc": "Default deferred-correction FD options (`tol = 1e-6`, `maxMeshNodes = 1000`, `maxCorrections = 3`).\n\n",
+     "page": "sig/BVP.md#val-defaultfdoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultShootingOptions",
+     "spec": "val defaultShootingOptions : shooting_options",
+     "doc": "Default shooting options (`tol = 1e-8`, `ivpMethod = Ivp.DOP853`, `ivpRtol = 1e-10`, `ivpAtol = 1e-12`).\n\n",
+     "page": "sig/BVP.md#val-defaultshootingoptions"
+    },
+    {
+     "kind": "val",
+     "name": "statusName",
+     "spec": "val statusName : status -> string",
+     "doc": "`statusName s` returns the canonical human-readable name of BVP status `s`.\n\n",
+     "page": "sig/BVP.md#val-statusname"
+    },
+    {
+     "kind": "val",
+     "name": "collocate",
+     "spec": "val collocate : collocate_options -> {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector,\n  jacobians : jacobians\n} -> solution",
+     "doc": "`collocate opts prob` solves `y' = rhs (x, y, p)`, `bc (y(a), y(b), p) = 0` via Lobatto IIIA collocation.\n\nUses sparse ABD LU (`SparseLu`), damped Newton, continuous residual error\nestimation, and adaptive mesh insertion/redistribution.\n\n**Raises** `DiffEqError.Error` on invalid mesh, dimension mismatch,\nnon-finite values, or exceeded `DiffEqLimits.t` bounds.\n\n",
+     "page": "sig/BVP.md#val-collocate"
+    },
+    {
+     "kind": "val",
+     "name": "deferredCorr",
+     "spec": "val deferredCorr : fd_options -> {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector,\n  jacobians : jacobians\n} -> solution",
+     "doc": "`deferredCorr opts prob` solves a two-point BVP via trapezoidal FD with iterated deferred correction.\n\nEquidistributes mesh nodes from deferred-correction truncation estimates\nand solves linear or nonlinear systems with optional unknown parameters.\n\n**Raises** `DiffEqError.Error` on invalid mesh, dimension mismatch,\nnon-finite values, or exceeded resource limits.\n\n",
+     "page": "sig/BVP.md#val-deferredcorr"
+    },
+    {
+     "kind": "val",
+     "name": "shooting",
+     "spec": "val shooting : shooting_options -> {\n  rhs : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  bc : RealVector.vector * RealVector.vector * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  yInit : RealVector.vector vector,\n  pInit : RealVector.vector\n} -> solution",
+     "doc": "`shooting opts prob` solves a two-point BVP via single or parallel multiple shooting over `Ivp`.\n\nIntegrates each shooting subinterval `[xs[k], xs[k+1]]` independently and\nsolves the condensed cyclic block-bidiagonal boundary system via damped\nGauss-Newton.\n\n**Raises** `DiffEqError.Error` on invalid shooting nodes, dimension mismatch,\nnon-finite values, or exceeded resource limits.\n\n",
+     "page": "sig/BVP.md#val-shooting"
+    }
+   ]
+  },
+  "DAE": {
+   "doc": "Differential-algebraic equation (DAE) solvers: Petzold DASSL / SUNDIALS IDA\nvariable-order (1-5) BDF, consistent initial-condition Newton projection,\nand RadauIIA5 index-1/2/3 integration.\n\n**Equivalents** NAG Mark 31.1 `D02` (`d02mv`, `d02nb`, `d02nc`, `d02ne`);\nPetzold `DASSL`; SUNDIALS `IDA`; Hairer-Wanner `RADAU5`.\n\n",
+   "page": "sig/DAE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    BdfDassl\n  | RadauIIA5",
+     "doc": "Integration algorithm for implicit and singular mass-matrix DAEs.\n\n",
+     "page": "sig/DAE.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_kind",
+     "spec": "datatype var_kind =\n    Differential\n  | Algebraic\n  | Index2\n  | Index3",
+     "doc": "Index classification of each state component for error control and IC projection.\n\n",
+     "page": "sig/DAE.md#type-var_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "jacobian",
+     "spec": "datatype jacobian =\n    DaeFiniteDiffDense\n  | DaeFiniteDiffBanded of {ml : int, mu : int}\n  | DaeFiniteDiffSparse of SparseMat.bool_t\n  | DaeAnalyticDense of real * RealVector.vector * RealVector.vector * real -> Tensor.f64\n  | DaeAnalyticSparse of real * RealVector.vector * RealVector.vector * real -> SparseMat.f64",
+     "doc": "Jacobian pencil `G = dF/dy + cj * dF/dy'` for implicit DAEs `F(t, y, y') = 0`.\n\n",
+     "page": "sig/DAE.md#type-jacobian"
+    },
+    {
+     "kind": "type",
+     "name": "ic_result",
+     "spec": "type ic_result = {\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  residualNorm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of Brown-Hindmarsh-Petzold consistent initial-condition projection.\n\n",
+     "page": "sig/DAE.md#type-ic_result"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  rtol : real,\n  atol : real,\n  atolVec : RealVector.vector option,\n  initialStep : real option,\n  minStep : real,\n  maxStep : real option,\n  maxOrder : int option,\n  excludeAlgebraic : bool,\n  computeConsistentIC : bool,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for DAE integration.\n\n",
+     "page": "sig/DAE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : Ivp.status,\n  method : method,\n  t0 : real,\n  tEnd : real,\n  ts : RealVector.vector,\n  ys : RealVector.vector vector,\n  yps : RealVector.vector vector,\n  eval : real -> RealVector.vector,\n  evalDeriv : real -> RealVector.vector,\n  events : Ivp.event_hit vector,\n  stats : Ivp.stats\n}",
+     "doc": "Immutable DAE trajectory, C1 dense-output state and derivative interpolants, and stats.\n\n",
+     "page": "sig/DAE.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default DAE options (`BdfDassl`, `rtol = 1e-6`, `atol = 1e-9`, `excludeAlgebraic = true`, `computeConsistentIC = true`).\n\n",
+     "page": "sig/DAE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "methodName",
+     "spec": "val methodName : method -> string",
+     "doc": "`methodName m` returns the canonical human-readable name of DAE method `m`.\n\n",
+     "page": "sig/DAE.md#val-methodname"
+    },
+    {
+     "kind": "val",
+     "name": "solveConsistentIC",
+     "spec": "val solveConsistentIC : {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : var_kind vector,\n  jacobian : jacobian,\n  tol : real,\n  limits : DiffEqLimits.t option\n} -> ic_result",
+     "doc": "`solveConsistentIC spec` projects `(y0, yp0)` onto the consistent manifold `F(t0, y0, yp0) = 0`.\n\nHolds `Differential` components of `y0` fixed while solving for their\nderivatives `yp0` together with algebraic (`Algebraic`, `Index2`,\n`Index3`) state components via damped Newton iteration.\n\n**Raises** `DiffEqError.Error` on dimension mismatch, non-finite values,\nsingular Jacobian, or resource limit violation.\n\n",
+     "page": "sig/DAE.md#val-solveconsistentic"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> {\n  residual : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  yp0 : RealVector.vector,\n  varKinds : var_kind vector option,\n  jacobian : jacobian,\n  events : Ivp.event_spec list\n} -> solution",
+     "doc": "`solve opts prob` integrates implicit DAE `F(t, y, y') = 0` from `t0` to `t1`.\n\nAutomatically projects initial conditions when `computeConsistentIC = true`\nand supports dense output and Brent-localized event detection.\n\n**Raises** `DiffEqError.Error` on invalid configuration, inconsistent initial\nstate, singular Jacobian, non-finite evaluations, or exceeded limits.\n\n",
+     "page": "sig/DAE.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveMassMatrix",
+     "spec": "val solveMassMatrix : options -> {\n  mass : Tensor.f64,\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  varKinds : var_kind vector option,\n  jacobian : Ivp.jacobian,\n  events : Ivp.event_spec list\n} -> solution",
+     "doc": "`solveMassMatrix opts prob` integrates singular mass-matrix DAE `M y' = f(t, y)` of index 1, 2, or 3.\n\nSupports both `RadauIIA5` (with Hairer-Wanner `h^(k-1)` error scaling on\n`Index2` and `Index3` components) and `BdfDassl`.\n\n**Raises** `DiffEqError.Error` on dimension mismatch, invalid options,\nnon-finite inputs, singular iteration pencil, or exceeded limits.\n\n",
+     "page": "sig/DAE.md#val-solvemassmatrix"
+    }
+   ]
+  },
+  "DIFFEQ_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception shared across\n`lib/math/diffeq` and `lib/compat/nag/diffeq`.\n\n**Equivalents** NAG Mark 31.1 `D02`/`D05` error diagnostics (`IFAIL`);\nSUNDIALS CVODE/IDA return codes; `TensorError`.\n\n",
+   "page": "sig/DIFFEQ_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidInput\n  | DimensionMismatch\n  | SingularJacobian\n  | InconsistentInitial\n  | StepUnderflow\n  | ConvergenceFailure\n  | LimitExceeded\n  | NonFiniteInput",
+     "doc": "Diagnostic error classification for differential and integral equation solvers.\n\n",
+     "page": "sig/DIFFEQ_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `Error`.\n\n",
+     "page": "sig/DIFFEQ_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on all differential and integral equation failures.\n\n",
+     "page": "sig/DIFFEQ_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical human-readable name of `code`.\n\n",
+     "page": "sig/DIFFEQ_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/DIFFEQ_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/DIFFEQ_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "DIFFEQ_LIMITS": {
+   "doc": "Pre-allocation and solver resource bounds shared across `lib/math/diffeq`\nto guard against blowup ODEs, oversized meshes, and runaway iterations.\n\n**Equivalents** `TensorLimits`; `SparseLimits`.\n\n**See also** `DIFFEQ_ERROR`\n\n",
+   "page": "sig/DIFFEQ_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxStateDim : int,\n  maxSteps : int,\n  maxMeshNodes : int,\n  maxNewtonIter : int,\n  maxQuadNodes : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Pre-allocation and iteration bounds for differential and integral solvers.\n\n",
+     "page": "sig/DIFFEQ_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds suitable for general scientific computing workloads.\n\n",
+     "page": "sig/DIFFEQ_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds safe under tight 16 MiB fixed-heap budgets.\n\n",
+     "page": "sig/DIFFEQ_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale problems.\n\n",
+     "page": "sig/DIFFEQ_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every field in `lim` is strictly positive.\n\n**Raises** `DiffEqError.Error` with `DiffEqError.LimitExceeded` if any bound is non-positive.\n\n",
+     "page": "sig/DIFFEQ_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "DIFFEQ_PRETTY": {
+   "doc": "Pretty-printing layout documents and summaries for `lib/math/diffeq`\nIVP, DAE, BVP, Sturm-Liouville, and integral-equation solutions using\n`lib/pretty`.\n\n**Equivalents** `TensorPretty`; `SparsePretty`.\n\n",
+   "page": "sig/DIFFEQ_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  maxItems : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling numeric precision, item truncation, and line width.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`precision = 6`, `maxItems = 6`, `lineWidth = 80`).\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "docIvp",
+     "spec": "val docIvp : print_options -> Ivp.solution -> unit Pretty.doc",
+     "doc": "`docIvp opts sol` builds a `unit Pretty.doc` summarizing IVP solution `sol`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-docivp"
+    },
+    {
+     "kind": "val",
+     "name": "docDae",
+     "spec": "val docDae : print_options -> Dae.solution -> unit Pretty.doc",
+     "doc": "`docDae opts sol` builds a `unit Pretty.doc` summarizing DAE solution `sol`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-docdae"
+    },
+    {
+     "kind": "val",
+     "name": "docBvp",
+     "spec": "val docBvp : print_options -> Bvp.solution -> unit Pretty.doc",
+     "doc": "`docBvp opts sol` builds a `unit Pretty.doc` summarizing BVP solution `sol`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-docbvp"
+    },
+    {
+     "kind": "val",
+     "name": "docSlEigenvalue",
+     "spec": "val docSlEigenvalue : print_options -> SturmLiouville.eigenvalue_result -> unit Pretty.doc",
+     "doc": "`docSlEigenvalue opts r` builds a `unit Pretty.doc` summarizing Sturm-Liouville eigenvalue `r`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-docsleigenvalue"
+    },
+    {
+     "kind": "val",
+     "name": "docSlEigenpair",
+     "spec": "val docSlEigenpair : print_options -> SturmLiouville.eigenpair_result -> unit Pretty.doc",
+     "doc": "`docSlEigenpair opts r` builds a `unit Pretty.doc` summarizing Sturm-Liouville eigenpair `r`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-docsleigenpair"
+    },
+    {
+     "kind": "val",
+     "name": "docIntEq",
+     "spec": "val docIntEq : print_options -> IntEq.solution -> unit Pretty.doc",
+     "doc": "`docIntEq opts sol` builds a `unit Pretty.doc` summarizing integral-equation solution `sol`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-docinteq"
+    },
+    {
+     "kind": "val",
+     "name": "toStringIvp",
+     "spec": "val toStringIvp : Ivp.solution -> string",
+     "doc": "`toStringIvp sol` renders IVP solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-tostringivp"
+    },
+    {
+     "kind": "val",
+     "name": "toStringDae",
+     "spec": "val toStringDae : Dae.solution -> string",
+     "doc": "`toStringDae sol` renders DAE solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-tostringdae"
+    },
+    {
+     "kind": "val",
+     "name": "toStringBvp",
+     "spec": "val toStringBvp : Bvp.solution -> string",
+     "doc": "`toStringBvp sol` renders BVP solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-tostringbvp"
+    },
+    {
+     "kind": "val",
+     "name": "toStringSlEigenvalue",
+     "spec": "val toStringSlEigenvalue : SturmLiouville.eigenvalue_result -> string",
+     "doc": "`toStringSlEigenvalue r` renders Sturm-Liouville eigenvalue `r` using `defaultOptions`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-tostringsleigenvalue"
+    },
+    {
+     "kind": "val",
+     "name": "toStringSlEigenpair",
+     "spec": "val toStringSlEigenpair : SturmLiouville.eigenpair_result -> string",
+     "doc": "`toStringSlEigenpair r` renders Sturm-Liouville eigenpair `r` using `defaultOptions`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-tostringsleigenpair"
+    },
+    {
+     "kind": "val",
+     "name": "toStringIntEq",
+     "spec": "val toStringIntEq : IntEq.solution -> string",
+     "doc": "`toStringIntEq sol` renders integral-equation solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/DIFFEQ_PRETTY.md#val-tostringinteq"
+    }
+   ]
+  },
+  "DIFFEQ_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`Ivp.solution`, `Dae.solution`, `Bvp.solution`,\n`SturmLiouville.eigenpair_result`, and `IntEq.solution`.\n\nWhen `lib/math/diffeq` is loaded in `rune-repl`, `DiffEqRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `TensorRepl`; `SparseRepl`.\n\n",
+   "page": "sig/DIFFEQ_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : DiffEqPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for `lib/math/diffeq`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> DiffEqPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the active REPL formatting options for `lib/math/diffeq`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyIvp",
+     "spec": "val prettyIvp : int -> unit -> Ivp.solution -> Compiler.pretty",
+     "doc": "`prettyIvp depth args sol` formats `Ivp.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-prettyivp"
+    },
+    {
+     "kind": "val",
+     "name": "prettyDae",
+     "spec": "val prettyDae : int -> unit -> Dae.solution -> Compiler.pretty",
+     "doc": "`prettyDae depth args sol` formats `Dae.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-prettydae"
+    },
+    {
+     "kind": "val",
+     "name": "prettyBvp",
+     "spec": "val prettyBvp : int -> unit -> Bvp.solution -> Compiler.pretty",
+     "doc": "`prettyBvp depth args sol` formats `Bvp.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-prettybvp"
+    },
+    {
+     "kind": "val",
+     "name": "prettySlEigenpair",
+     "spec": "val prettySlEigenpair : int -> unit -> SturmLiouville.eigenpair_result -> Compiler.pretty",
+     "doc": "`prettySlEigenpair depth args r` formats `SturmLiouville.eigenpair_result` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-prettysleigenpair"
+    },
+    {
+     "kind": "val",
+     "name": "prettyIntEq",
+     "spec": "val prettyIntEq : int -> unit -> IntEq.solution -> Compiler.pretty",
+     "doc": "`prettyIntEq depth args sol` formats `IntEq.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-prettyinteq"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all five `lib/math/diffeq` `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/DIFFEQ_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "INT_EQ": {
+   "doc": "Integral equation solvers: linear nonsingular Fredholm 2nd-kind (smooth and\nsplit kernels), linear and nonlinear Volterra 1st- and 2nd-kind, and\nweakly-singular Abel 1st- and 2nd-kind via Lubich fractional BDF.\n\n**Equivalents** NAG Mark 31.1 `D05` (`d05aa`, `d05ab`, `d05ba`, `d05bd`,\n`d05be`); El-Gendi (1969); Brunner (2004); Lubich (1985, 1986, 1987).\n\n",
+   "page": "sig/INT_EQ.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fredholm_method",
+     "spec": "datatype fredholm_method =\n    ElGendiChebyshev\n  | NystromGaussLegendre",
+     "doc": "Quadrature discretization method for linear Fredholm 2nd-kind equations.\n\n",
+     "page": "sig/INT_EQ.md#type-fredholm_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "volterra_method",
+     "spec": "datatype volterra_method =\n    VolterraGregory of int\n  | VolterraCollocation of int",
+     "doc": "Discretization method for Volterra 2nd-kind integral equations.\n\n",
+     "page": "sig/INT_EQ.md#type-volterra_method"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  method : string,\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  eval : real -> real,\n  maxResidual : real,\n  nodes : int,\n  converged : bool\n}",
+     "doc": "Immutable solution record returned by all 1D integral equation solvers.\n\n",
+     "page": "sig/INT_EQ.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "fredholm_options",
+     "spec": "type fredholm_options = {\n  method : fredholm_method,\n  nodes : int,\n  tol : real,\n  refine : bool,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for Fredholm 2nd-kind solvers (`fredholm2`, `fredholm2Split`).\n\n",
+     "page": "sig/INT_EQ.md#type-fredholm_options"
+    },
+    {
+     "kind": "type",
+     "name": "volterra_options",
+     "spec": "type volterra_options = {\n  method : volterra_method,\n  steps : int,\n  newtonTol : real,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for Volterra 1st- and 2nd-kind solvers (`volterra1`, `volterra2`).\n\n",
+     "page": "sig/INT_EQ.md#type-volterra_options"
+    },
+    {
+     "kind": "type",
+     "name": "abel_options",
+     "spec": "type abel_options = {\n  order : int,\n  steps : int,\n  newtonTol : real,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for weakly-singular Abel solvers (`abel1`, `abel2`).\n\n",
+     "page": "sig/INT_EQ.md#type-abel_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFredholmOptions",
+     "spec": "val defaultFredholmOptions : fredholm_options",
+     "doc": "Default Fredholm options (`ElGendiChebyshev`, `nodes = 33`, `tol = 1e-10`, `refine = true`).\n\n",
+     "page": "sig/INT_EQ.md#val-defaultfredholmoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultVolterraOptions",
+     "spec": "val defaultVolterraOptions : volterra_options",
+     "doc": "Default Volterra options (`VolterraCollocation 2`, `steps = 64`, `newtonTol = 1e-12`).\n\n",
+     "page": "sig/INT_EQ.md#val-defaultvolterraoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAbelOptions",
+     "spec": "val defaultAbelOptions : abel_options",
+     "doc": "Default Abel options (`order = 4`, `steps = 64`, `newtonTol = 1e-12`).\n\n",
+     "page": "sig/INT_EQ.md#val-defaultabeloptions"
+    },
+    {
+     "kind": "val",
+     "name": "fredholm2",
+     "spec": "val fredholm2 : fredholm_options -> {\n  kernel : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real\n} -> solution",
+     "doc": "`fredholm2 opts prob` solves `y(x) - lambda * integral_a^b k(x, t) y(t) dt = g(x)` on `[a, b]`.\n\nUses El-Gendi Chebyshev or Nystrom Gauss-Legendre with optional Atkinson\niterative refinement and residual verification.\n\n**Raises** `DiffEqError.Error` on invalid interval, singular Fredholm\noperator, non-finite inputs, or exceeded `DiffEqLimits.t` bounds.\n\n",
+     "page": "sig/INT_EQ.md#val-fredholm2"
+    },
+    {
+     "kind": "val",
+     "name": "fredholm2Split",
+     "spec": "val fredholm2Split : fredholm_options -> {\n  kLower : real * real -> real,\n  kUpper : real * real -> real,\n  g : real -> real,\n  lambda : real,\n  a : real,\n  b : real\n} -> solution",
+     "doc": "`fredholm2Split opts prob` solves Fredholm 2nd-kind with split kernel `kLower` (`t <= x`) and `kUpper` (`t > x`).\n\nUses El-Gendi forward and backward Chebyshev integration matrices to\npreserve spectral accuracy across Green-function derivative jumps along\nthe diagonal `t = x`.\n\n**Raises** `DiffEqError.Error` on invalid interval, singular operator,\nnon-finite inputs, or exceeded resource limits.\n\n",
+     "page": "sig/INT_EQ.md#val-fredholm2split"
+    },
+    {
+     "kind": "val",
+     "name": "volterra2",
+     "spec": "val volterra2 : volterra_options -> {\n  kernel : real * real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real\n} -> solution",
+     "doc": "`volterra2 opts prob` solves nonlinear Volterra 2nd-kind `y(x) = g(x) + integral_a^x k(x, t, y(t)) dt` on `[a, b]`.\n\nSupports Gregory endpoint-corrected quadrature and Brunner collocation\nwith Newton iteration for nonlinear kernels.\n\n**Raises** `DiffEqError.Error` on invalid interval, invalid order/stages,\nNewton failure, non-finite values, or exceeded limits.\n\n",
+     "page": "sig/INT_EQ.md#val-volterra2"
+    },
+    {
+     "kind": "val",
+     "name": "volterra1",
+     "spec": "val volterra1 : volterra_options -> {\n  kernel : real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real\n} -> solution",
+     "doc": "`volterra1 opts prob` solves linear Volterra 1st-kind `integral_a^x k(x, t) y(t) dt = g(x)` on `[a, b]`.\n\nUses A-stable Brunner Radau collocation requiring `k(x, x) <> 0` and\n`g(a) = 0`.\n\n**Raises** `DiffEqError.Error` if `k(x, x) = 0`, `|g(a)|` is inconsistent,\nor options/limits are invalid.\n\n",
+     "page": "sig/INT_EQ.md#val-volterra1"
+    },
+    {
+     "kind": "val",
+     "name": "abel2",
+     "spec": "val abel2 : abel_options -> {\n  alpha : real,\n  kernel : real * real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real\n} -> solution",
+     "doc": "`abel2 opts prob` solves weakly-singular Abel 2nd-kind `y(x) = g(x) + integral_a^x (x - t)^(-alpha) k(x, t, y(t)) dt`.\n\nUses Lubich fractional linear multistep BDF convolution quadrature of\norder `2 <= order <= 6` with exact starting weights and Newton solves for\nnonlinear kernels (`0 < alpha < 1`).\n\n**Raises** `DiffEqError.Error` if `alpha` is outside `(0, 1)`, `order` is\noutside `[2, 6]`, Newton fails, or limits are exceeded.\n\n",
+     "page": "sig/INT_EQ.md#val-abel2"
+    },
+    {
+     "kind": "val",
+     "name": "abel1",
+     "spec": "val abel1 : abel_options -> {\n  alpha : real,\n  kernel : real * real -> real,\n  g : real -> real,\n  a : real,\n  b : real\n} -> solution",
+     "doc": "`abel1 opts prob` solves weakly-singular Abel 1st-kind `integral_a^x (x - t)^(-alpha) k(x, t) y(t) dt = g(x)`.\n\nUses zero-stable Lubich fractional BDF convolution quadrature (`2 <= order <= 6`) with open-at-origin starting weights (`0 < alpha < 1`, `k(x, x) <> 0`).\n\n**Raises** `DiffEqError.Error` if `alpha` is outside `(0, 1)`, `k(x, x) = 0`,\n`order` is outside `[2, 6]`, or limits are exceeded.\n\n",
+     "page": "sig/INT_EQ.md#val-abel1"
+    }
+   ]
+  },
+  "IVP": {
+   "doc": "Initial-value ODE solvers: explicit RK23/RK45/DOP853, variable-order Adams\n(1-12), stiff BDF (1-5), L-stable RadauIIA5, and symplectic integrators.\n\nSupports pluggable dense, banded, sparse, and matrix-free Newton-Krylov\nGMRES Jacobians, constant or state-dependent mass matrices `M(t, y) y' = f(t, y)`, continuous C1 dense output, and Brent-localized multi-event\ndetection.\n\n**Equivalents** NAG Mark 31.1 `D02` (`d02cj`, `d02ej`, `d02nb`, `d02nc`,\n`d02ne`, `d02pe`, `d02pv`, `d02qf`); SciPy `scipy.integrate.solve_ivp`\n(`RK23`, `RK45`, `DOP853`, `BDF`, `Radau`); Hairer-Wanner `DOP853`/`RADAU5`.\n\n",
+   "page": "sig/IVP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    RK23\n  | RK45\n  | DOP853\n  | Adams\n  | Bdf\n  | RadauIIA5\n  | StormerVerlet\n  | Yoshida4\n  | ImplicitMidpoint",
+     "doc": "Time-integration algorithm for initial-value problems.\n\n",
+     "page": "sig/IVP.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "jacobian",
+     "spec": "datatype jacobian =\n    FiniteDiffDense\n  | FiniteDiffBanded of {ml : int, mu : int}\n  | FiniteDiffSparse of SparseMat.bool_t\n  | AnalyticDense of real * RealVector.vector -> Tensor.f64\n  | AnalyticBanded of {ml : int, mu : int, eval : real * RealVector.vector -> Tensor.f64}\n  | AnalyticSparse of real * RealVector.vector -> SparseMat.f64\n  | MatrixFreeJvp of {\n      jvp : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n      precond : (real * RealVector.vector * real -> RealVector.vector -> RealVector.vector) option\n    }",
+     "doc": "Structure and evaluation strategy for the RHS Jacobian `df/dy`.\n\n",
+     "page": "sig/IVP.md#type-jacobian"
+    },
+    {
+     "kind": "datatype",
+     "name": "mass_matrix",
+     "spec": "datatype mass_matrix =\n    MassIdentity\n  | MassConstantDense of Tensor.f64\n  | MassConstantSparse of SparseMat.f64\n  | MassStateDense of real * RealVector.vector -> Tensor.f64\n  | MassStateSparse of real * RealVector.vector -> SparseMat.f64",
+     "doc": "Mass matrix `M(t, y)` in `M(t, y) y' = f(t, y)`.\n\n",
+     "page": "sig/IVP.md#type-mass_matrix"
+    },
+    {
+     "kind": "datatype",
+     "name": "event_direction",
+     "spec": "datatype event_direction =\n    Rising\n  | Falling\n  | Both",
+     "doc": "Zero-crossing direction filter for root/event detection.\n\n",
+     "page": "sig/IVP.md#type-event_direction"
+    },
+    {
+     "kind": "type",
+     "name": "event_spec",
+     "spec": "type event_spec = {\n  name : string,\n  g : real * RealVector.vector -> real,\n  direction : event_direction,\n  terminal : bool\n}",
+     "doc": "Named root/event specification monitored continuously along the trajectory.\n\n",
+     "page": "sig/IVP.md#type-event_spec"
+    },
+    {
+     "kind": "type",
+     "name": "event_hit",
+     "spec": "type event_hit = {\n  name : string,\n  index : int,\n  t : real,\n  y : RealVector.vector\n}",
+     "doc": "Localized root/event occurrence along the integrated trajectory.\n\n",
+     "page": "sig/IVP.md#type-event_hit"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Completed\n  | TerminatedByEvent of string\n  | StepLimitReached\n  | StepUnderflow\n  | ConvergenceFailed\n  | StiffnessDetected",
+     "doc": "Termination status of an IVP integration.\n\n",
+     "page": "sig/IVP.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  stepsAccepted : int,\n  stepsRejected : int,\n  rhsEvals : int,\n  jacEvals : int,\n  luDecomps : int,\n  linearSolves : int\n}",
+     "doc": "Execution counters recorded during an IVP solve.\n\n",
+     "page": "sig/IVP.md#type-stats"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  rtol : real,\n  atol : real,\n  atolVec : RealVector.vector option,\n  initialStep : real option,\n  minStep : real,\n  maxStep : real option,\n  maxOrder : int option,\n  stiffCheck : bool,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for `solve`.\n\n",
+     "page": "sig/IVP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  method : method,\n  t0 : real,\n  tEnd : real,\n  ts : RealVector.vector,\n  ys : RealVector.vector vector,\n  eval : real -> RealVector.vector,\n  events : event_hit vector,\n  stats : stats\n}",
+     "doc": "Immutable trajectory, C1 dense-output interpolant, events, and counters.\n\n",
+     "page": "sig/IVP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default IVP options (`RK45`, `rtol = 1e-6`, `atol = 1e-9`, `minStep = 1e-14`, `stiffCheck = false`).\n\n",
+     "page": "sig/IVP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "methodName",
+     "spec": "val methodName : method -> string",
+     "doc": "`methodName m` returns the canonical human-readable name of solver method `m`.\n\n",
+     "page": "sig/IVP.md#val-methodname"
+    },
+    {
+     "kind": "val",
+     "name": "statusName",
+     "spec": "val statusName : status -> string",
+     "doc": "`statusName s` returns the canonical human-readable name of termination status `s`.\n\n",
+     "page": "sig/IVP.md#val-statusname"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> {\n  rhs : real * RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  y0 : RealVector.vector,\n  jacobian : jacobian,\n  mass : mass_matrix,\n  events : event_spec list\n} -> solution",
+     "doc": "`solve opts prob` integrates `M(t, y) y' = rhs (t, y)` from `t0` to `t1` starting at `y0`.\n\nReturns discrete accepted states, a continuous C1 dense-output interpolant\n`eval`, Brent-localized `events`, and diagnostic `stats`.\n\n**Raises** `DiffEqError.Error` on invalid options, mismatched dimensions,\nnon-finite inputs, singular Jacobians, or violated `DiffEqLimits.t` bounds.\n\n",
+     "page": "sig/IVP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveHamiltonian",
+     "spec": "val solveHamiltonian : {\n  dq : RealVector.vector -> RealVector.vector,\n  dp : RealVector.vector -> RealVector.vector,\n  t0 : real,\n  t1 : real,\n  q0 : RealVector.vector,\n  p0 : RealVector.vector,\n  step : real,\n  method : method,\n  limits : DiffEqLimits.t option\n} -> solution",
+     "doc": "`solveHamiltonian spec` integrates separable Hamiltonian dynamics `q' = dq p`, `p' = dp q` symplectically.\n\nSupports `StormerVerlet` (2nd order) and `Yoshida4` (4th order) with fixed\nstep size `step` and cubic Hermite C1 dense output.\n\n**Raises** `DiffEqError.Error` if `method` is not symplectic, dimensions\nmismatch, `step <= 0.0`, or resource limits are exceeded.\n\n",
+     "page": "sig/IVP.md#val-solvehamiltonian"
+    }
+   ]
+  },
+  "STURM_LIOUVILLE": {
+   "doc": "Regular and singular Sturm-Liouville eigenvalue problems\n`-(p(x) y')' + q(x) y = lambda * w(x) * y` via Pryce scaled Prufer angle\nshooting.\n\nTracks exact eigenvalue index `k = 0, 1, 2, ...` via the Sturm oscillation\ntheorem, supports interior matching, asymptotic truncation of finite and\ninfinite singular endpoints, and returns L2-normalized eigenfunctions.\n\n**Equivalents** NAG Mark 31.1 `D02` (`d02ka`, `d02kd`, `d02ke`); Pryce\n`SL02F`/`SLEIGN2`.\n\n",
+   "page": "sig/STURM_LIOUVILLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "endpoint",
+     "spec": "datatype endpoint =\n    Finite of real\n  | NegInf\n  | PosInf",
+     "doc": "Domain endpoint coordinate (finite, negative infinity, or positive infinity).\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#type-endpoint"
+    },
+    {
+     "kind": "datatype",
+     "name": "endpoint_bc",
+     "spec": "datatype endpoint_bc =\n    Regular of {alpha : real, beta : real}\n  | SingularAuto\n  | SingularTruncated of {cutoff : real}",
+     "doc": "Boundary condition at an endpoint `e` of the Sturm-Liouville interval.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#type-endpoint_bc"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  p : real -> real,\n  q : real -> real,\n  w : real -> real,\n  a : endpoint,\n  b : endpoint,\n  bcA : endpoint_bc,\n  bcB : endpoint_bc\n}",
+     "doc": "Self-adjoint Sturm-Liouville problem `-(p(x) y')' + q(x) y = lambda * w(x) * y`.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  tol : real,\n  splitPoint : real option,\n  initialBracket : (real * real) option,\n  outputNodes : int,\n  limits : DiffEqLimits.t option\n}",
+     "doc": "Configuration options for scaled Prufer shooting.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "eigenvalue_result",
+     "spec": "type eigenvalue_result = {\n  index : int,\n  lambda : real,\n  estError : real,\n  matchPoint : real,\n  truncA : real,\n  truncB : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Eigenvalue diagnostic result returned by `eigenvalue`.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#type-eigenvalue_result"
+    },
+    {
+     "kind": "type",
+     "name": "eigenpair_result",
+     "spec": "type eigenpair_result = {\n  index : int,\n  lambda : real,\n  estError : real,\n  matchPoint : real,\n  truncA : real,\n  truncB : real,\n  xs : RealVector.vector,\n  ys : RealVector.vector,\n  pyps : RealVector.vector,\n  eval : real -> real,\n  evalPyDeriv : real -> real,\n  l2Norm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Eigenvalue and L2-normalized eigenfunction returned by `eigenpair`.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#type-eigenpair_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default Sturm-Liouville options (`tol = 1e-8`, `outputNodes = 201`).\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "eigenvalue",
+     "spec": "val eigenvalue : options -> problem -> int -> eigenvalue_result",
+     "doc": "`eigenvalue opts prob k` computes the `k`\\-th eigenvalue (`k >= 0`) of `prob` via scaled Prufer shooting.\n\nIndex `k` counts the exact number of strict interior zeros of the\ncorresponding eigenfunction in `(a, b)`.\n\n**Raises** `DiffEqError.Error` if `k < 0`, endpoints or BCs are invalid,\n`p(x) <= 0` or `w(x) <= 0` on the interior, or limits are exceeded.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#val-eigenvalue"
+    },
+    {
+     "kind": "val",
+     "name": "eigenpair",
+     "spec": "val eigenpair : options -> problem -> int -> eigenpair_result",
+     "doc": "`eigenpair opts prob k` computes the `k`\\-th eigenvalue and w-weighted L2-normalized eigenfunction of `prob`.\n\nGuarantees `integral_a^b w(x) y(x)^2 dx = 1` over the active interval and\nprovides C1 cubic Hermite continuous evaluators `eval` and `evalPyDeriv`.\n\n**Raises** `DiffEqError.Error` on invalid problem, negative `k`, non-finite\nevaluations, or exceeded limits.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#val-eigenpair"
+    },
+    {
+     "kind": "val",
+     "name": "spectrum",
+     "spec": "val spectrum : options -> problem -> int list -> eigenvalue_result list",
+     "doc": "`spectrum opts prob ks` computes eigenvalues for every index `k` in list `ks`.\n\n**Raises** `DiffEqError.Error` if any index or problem parameter is invalid.\n\n",
+     "page": "sig/STURM_LIOUVILLE.md#val-spectrum"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Bvp": "BVP",
+  "Dae": "DAE",
+  "DiffEqError": "DIFFEQ_ERROR",
+  "DiffEqLimits": "DIFFEQ_LIMITS",
+  "DiffEqPretty": "DIFFEQ_PRETTY",
+  "DiffEqRepl": "DIFFEQ_REPL",
+  "IntEq": "INT_EQ",
+  "Ivp": "IVP",
+  "SturmLiouville": "STURM_LIOUVILLE"
+ }
+}

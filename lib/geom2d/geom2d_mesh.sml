@@ -1547,8 +1547,12 @@ struct
       val n = Vector.length vars
       (* Validate variables. *)
       val () = Vector.app (fn {desired, weight} =>
-        if not (Real.isFinite desired andalso Real.isFinite weight) orelse weight <= 0.0 then
-          raise Domain
+        if not (Real.isFinite desired andalso Real.isFinite weight) then
+          Geom2dError.fail (Geom2dError.NonFiniteInput,
+            "vpscSolve: variable desired position and weight must be finite")
+        else if weight <= 0.0 then
+          Geom2dError.fail (Geom2dError.InvalidInput,
+            "vpscSolve: variable weight must be strictly positive")
         else ()) vars
 
       (* Validate constraints & build Kahn topological order to detect cycles/infeasibility. *)
@@ -1557,11 +1561,17 @@ struct
       val validConstraints = ref ([] : {id : int, left : int, right : int, gap : real} list)
       val cidRef = ref 0
       val () = List.app (fn {left, right, gap} =>
-        if left < 0 orelse left >= n orelse right < 0 orelse right >= n
-           orelse not (Real.isFinite gap) then
-          raise Domain
+        if left < 0 orelse left >= n orelse right < 0 orelse right >= n then
+          Geom2dError.fail (Geom2dError.InvalidInput,
+            "vpscSolve: constraint variable index out of range")
+        else if not (Real.isFinite gap) then
+          Geom2dError.fail (Geom2dError.NonFiniteInput,
+            "vpscSolve: constraint gap must be finite")
         else if left = right then
-          if gap > 0.0 then raise Domain else ()
+          if gap > 0.0 then
+            Geom2dError.fail (Geom2dError.InvalidInput,
+              "vpscSolve: infeasible positive self-separation constraint")
+          else ()
         else
           let val cid = !cidRef
           in
@@ -1598,7 +1608,11 @@ struct
                  kahn ())
           val () = kahn ()
           val topoOrder = List.rev (!topo)
-          val () = if List.length topoOrder < n then raise Domain else ()
+          val () =
+            if List.length topoOrder < n then
+              Geom2dError.fail (Geom2dError.InvalidInput,
+                "vpscSolve: separation constraints contain a cycle")
+            else ()
         in
           if m = 0 then
             Vector.tabulate (n, fn i => #desired (Vector.sub (vars, i)))
@@ -2010,7 +2024,12 @@ struct
     end
 
   fun simplifyDouglasPeucker (tol : real, pts : Geom2d.point vector) : Geom2d.point vector =
-    if not (Real.isFinite tol) orelse tol < 0.0 then raise Domain
+    if not (Real.isFinite tol) then
+      Geom2dError.fail (Geom2dError.NonFiniteInput,
+        "simplifyDouglasPeucker: tolerance must be finite")
+    else if tol < 0.0 then
+      Geom2dError.fail (Geom2dError.InvalidInput,
+        "simplifyDouglasPeucker: tolerance must be non-negative")
     else
       let
         val n = Vector.length pts
@@ -2077,7 +2096,12 @@ struct
       end
 
   fun simplifyVisvalingam (minArea : real, pts : Geom2d.point vector) : Geom2d.point vector =
-    if not (Real.isFinite minArea) orelse minArea < 0.0 then raise Domain
+    if not (Real.isFinite minArea) then
+      Geom2dError.fail (Geom2dError.NonFiniteInput,
+        "simplifyVisvalingam: minArea must be finite")
+    else if minArea < 0.0 then
+      Geom2dError.fail (Geom2dError.InvalidInput,
+        "simplifyVisvalingam: minArea must be non-negative")
     else
       let
         val n = Vector.length pts

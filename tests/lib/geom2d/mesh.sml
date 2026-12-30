@@ -469,21 +469,46 @@ struct
         andalso Vector.sub (solExpandW, 1) + 1.0 <= Vector.sub (solExpandW, 2) + 1.0e~10
         andalso Vector.sub (solExpandW, 0) + 5.0 <= Vector.sub (solExpandW, 2) + 1.0e~10
 
+      fun isGeom2dErr expected f =
+        (ignore (f ()); false)
+        handle Geom2dError.Error {code, ...} => code = expected
+
       val cyclicRaised =
-        (ignore (M.vpscSolve {
-           vars = Vector.fromList [{desired = 0.0, weight = 1.0}, {desired = 1.0, weight = 1.0}],
-           sepConstraints = [{left = 0, right = 1, gap = 1.0}, {left = 1, right = 0, gap = 1.0}]
-         }); false) handle Domain => true
+        isGeom2dErr Geom2dError.InvalidInput (fn () =>
+          M.vpscSolve {
+            vars = Vector.fromList [{desired = 0.0, weight = 1.0}, {desired = 1.0, weight = 1.0}],
+            sepConstraints = [{left = 0, right = 1, gap = 1.0}, {left = 1, right = 0, gap = 1.0}]
+          })
       val selfInfeasRaised =
-        (ignore (M.vpscSolve {
-           vars = Vector.fromList [{desired = 0.0, weight = 1.0}],
-           sepConstraints = [{left = 0, right = 0, gap = 0.5}]
-         }); false) handle Domain => true
+        isGeom2dErr Geom2dError.InvalidInput (fn () =>
+          M.vpscSolve {
+            vars = Vector.fromList [{desired = 0.0, weight = 1.0}],
+            sepConstraints = [{left = 0, right = 0, gap = 0.5}]
+          })
       val badWeightRaised =
-        (ignore (M.vpscSolve {
-           vars = Vector.fromList [{desired = 0.0, weight = 0.0}],
-           sepConstraints = []
-         }); false) handle Domain => true
+        isGeom2dErr Geom2dError.InvalidInput (fn () =>
+          M.vpscSolve {
+            vars = Vector.fromList [{desired = 0.0, weight = 0.0}],
+            sepConstraints = []
+          })
+      val oobIdxRaised =
+        isGeom2dErr Geom2dError.InvalidInput (fn () =>
+          M.vpscSolve {
+            vars = Vector.fromList [{desired = 0.0, weight = 1.0}],
+            sepConstraints = [{left = 0, right = 1, gap = 1.0}]
+          })
+      val nanVarRaised =
+        isGeom2dErr Geom2dError.NonFiniteInput (fn () =>
+          M.vpscSolve {
+            vars = Vector.fromList [{desired = 0.0 / 0.0, weight = 1.0}],
+            sepConstraints = []
+          })
+      val infGapRaised =
+        isGeom2dErr Geom2dError.NonFiniteInput (fn () =>
+          M.vpscSolve {
+            vars = Vector.fromList [{desired = 0.0, weight = 1.0}, {desired = 1.0, weight = 1.0}],
+            sepConstraints = [{left = 0, right = 1, gap = 1.0 / 0.0}]
+          })
     in
       check ("vpsc 3-var slack + tight pair [0, 6, 8]",
              approx 1.0e~9 (Vector.sub (sol1, 0), 0.0)
@@ -506,9 +531,11 @@ struct
              andalso approx 1.0e~9 (Vector.sub (solExpandW, 0), 0.0)
              andalso approx 1.0e~9 (Vector.sub (solExpandW, 1), 4.0)
              andalso approx 1.0e~9 (Vector.sub (solExpandW, 2), 5.0));
-      check ("vpsc cyclic raises Domain", cyclicRaised);
-      check ("vpsc self-infeasible raises Domain", selfInfeasRaised);
-      check ("vpsc non-positive weight raises Domain", badWeightRaised)
+      check ("vpsc cyclic raises Geom2dError.InvalidInput", cyclicRaised);
+      check ("vpsc self-infeasible raises Geom2dError.InvalidInput", selfInfeasRaised);
+      check ("vpsc non-positive weight raises Geom2dError.InvalidInput", badWeightRaised);
+      check ("vpsc out-of-range index raises Geom2dError.InvalidInput", oobIdxRaised);
+      check ("vpsc non-finite var/gap raises Geom2dError.NonFiniteInput", nanVarRaised andalso infGapRaised)
     end
 
   fun ringSignedArea (pts : G.point vector) : real =
@@ -813,10 +840,18 @@ struct
       val dpLoose = M.simplifyDouglasPeucker (0.5, wave)
       val vwTight = M.simplifyVisvalingam (0.05, wave)
       val vwLoose = M.simplifyVisvalingam (0.5, wave)
-      val dpNegRaised = (ignore (M.simplifyDouglasPeucker (~1.0, wave)); false) handle Domain => true
-      val dpNanRaised = (ignore (M.simplifyDouglasPeucker (nanVal, wave)); false) handle Domain => true
-      val vwNegRaised = (ignore (M.simplifyVisvalingam (~0.1, wave)); false) handle Domain => true
-      val vwInfRaised = (ignore (M.simplifyVisvalingam (infVal, wave)); false) handle Domain => true
+      val dpNegRaised =
+        (ignore (M.simplifyDouglasPeucker (~1.0, wave)); false)
+        handle Geom2dError.Error {code = Geom2dError.InvalidInput, ...} => true
+      val dpNanRaised =
+        (ignore (M.simplifyDouglasPeucker (nanVal, wave)); false)
+        handle Geom2dError.Error {code = Geom2dError.NonFiniteInput, ...} => true
+      val vwNegRaised =
+        (ignore (M.simplifyVisvalingam (~0.1, wave)); false)
+        handle Geom2dError.Error {code = Geom2dError.InvalidInput, ...} => true
+      val vwInfRaised =
+        (ignore (M.simplifyVisvalingam (infVal, wave)); false)
+        handle Geom2dError.Error {code = Geom2dError.NonFiniteInput, ...} => true
     in
       check ("DP < 2 points passthrough",
              Vector.length (M.simplifyDouglasPeucker (1.0, emptyV)) = 0
@@ -843,8 +878,8 @@ struct
              andalso Vector.length vwLoose >= 3
              andalso approxPt 1.0e~12 (Vector.sub (vwLoose, 0), G.pt (0.0, 0.0))
              andalso approxPt 1.0e~12 (Vector.sub (vwLoose, Vector.length vwLoose - 1), G.pt (5.0, 0.0)));
-      check ("DP negative/NaN raises Domain", dpNegRaised andalso dpNanRaised);
-      check ("VW negative/Inf raises Domain", vwNegRaised andalso vwInfRaised)
+      check ("DP negative/NaN raises Geom2dError.Error", dpNegRaised andalso dpNanRaised);
+      check ("VW negative/Inf raises Geom2dError.Error", vwNegRaised andalso vwInfRaised)
     end
 
   fun pipAndBoundingShapeTests () =
@@ -1244,9 +1279,38 @@ struct
              | _ => false)
     end
 
+  fun geom2dErrorTests () =
+    let
+      val codes = [
+        (Geom2dError.InvalidInput, "InvalidInput"),
+        (Geom2dError.DegenerateGeometry, "DegenerateGeometry"),
+        (Geom2dError.NonSimplePolygon, "NonSimplePolygon"),
+        (Geom2dError.NonFiniteInput, "NonFiniteInput"),
+        (Geom2dError.ConvergenceFailure, "ConvergenceFailure"),
+        (Geom2dError.LimitExceeded, "LimitExceeded"),
+        (Geom2dError.UnsupportedOperation, "UnsupportedOperation")
+      ]
+      val codeStringsOk =
+        List.all (fn (c, s) => Geom2dError.codeToString c = s) codes
+      val formatOk =
+        Geom2dError.format {code = Geom2dError.NonSimplePolygon, message = "self-crossing"}
+        = "[NonSimplePolygon] self-crossing"
+      val failOk =
+        (Geom2dError.fail (Geom2dError.LimitExceeded, "cap hit"); false)
+        handle Geom2dError.Error info =>
+          #code info = Geom2dError.LimitExceeded
+          andalso #message info = "cap hit"
+          andalso Geom2dError.format info = "[LimitExceeded] cap hit"
+    in
+      check ("Geom2dError.codeToString covers all constructors", codeStringsOk);
+      check ("Geom2dError.format renders [Code] message", formatOk);
+      check ("Geom2dError.fail raises Geom2dError.Error with payload", failOk)
+    end
+
   val tests =
     Test.describe "geom2d/mesh"
-      [Test.it "predicates-exact" predicatesExactTests,
+      [Test.it "geom2d-error" geom2dErrorTests,
+       Test.it "predicates-exact" predicatesExactTests,
        Test.it "convex-hull" convexHullTests,
        Test.it "delaunay-and-voronoi" delaunayAndVoronoiTests,
        Test.it "clip-offset-and-ray" clipOffsetAndRayTests,

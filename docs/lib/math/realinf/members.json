@@ -6652,6 +6652,34 @@
      "spec": "val rootsOf1 : int -> int -> ComplexBall.t",
      "doc": "`rootsOf1 prec n` computes the primitive `n`\\-th root of unity `exp(2*pi*i/n)` (`n >= 1`).\n\n**Equivalents** PARI/GP `rootsof1`.\n\n",
      "page": "sig/SPECIAL_BALL.md#val-rootsof1"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuA",
+     "spec": "val mathieuA : int -> int * RealBall.t -> RealBall.t",
+     "doc": "`mathieuA prec (r, q)` computes the characteristic value `a_r(q)` of the even periodic Mathieu function (`r >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `r < 0`.\n\n**Equivalents** NAG Mark 31.1 `S22` (`s22za`); SciPy `special.mathieu_a`; Mathematica `MathieuCharacteristicA`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-mathieua"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuB",
+     "spec": "val mathieuB : int -> int * RealBall.t -> RealBall.t",
+     "doc": "`mathieuB prec (r, q)` computes the characteristic value `b_r(q)` of the odd periodic Mathieu function (`r >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `r < 1`.\n\n**Equivalents** NAG Mark 31.1 `S22` (`s22za`); SciPy `special.mathieu_b`; Mathematica `MathieuCharacteristicB`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-mathieub"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuCe",
+     "spec": "val mathieuCe : int -> int * RealBall.t * RealBall.t -> RealBall.t",
+     "doc": "`mathieuCe prec (r, q, x)` computes the even periodic Mathieu function `ce_r(x, q)` in radians (`r >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `r < 0`.\n\n**Equivalents** NAG Mark 31.1 `S22`; SciPy `special.mathieu_cem`; Mathematica `MathieuC`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-mathieuce"
+    },
+    {
+     "kind": "val",
+     "name": "mathieuSe",
+     "spec": "val mathieuSe : int -> int * RealBall.t * RealBall.t -> RealBall.t",
+     "doc": "`mathieuSe prec (r, q, x)` computes the odd periodic Mathieu function `se_r(x, q)` in radians (`r >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `r < 1`.\n\n**Equivalents** NAG Mark 31.1 `S22`; SciPy `special.mathieu_sem`; Mathematica `MathieuS`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-mathieuse"
     }
    ]
   }

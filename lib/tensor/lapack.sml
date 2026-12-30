@@ -1575,4 +1575,215 @@ struct
           I.reshape (Tensor.stack {axis = 0} (List.tabulate (bCount, runOne)), bShp @ [n, n])
         end
     end
+
+  (* ---- Storage Format Conversions (`F01`/`F07`) ---- *)
+
+  datatype pack_kind = datatype C.pack_kind
+  type 'a rfp = 'a C.rfp
+
+  fun fullToPacked {uplo = up} a = C.fullToPacked (up, a)
+  fun packedToFull {kind} ap = C.packedToFull (kind, ap)
+  fun fullToBanded {kl, ku} a = C.fullToBanded (kl, ku, a)
+  val bandedToFull = C.bandedToFull
+  fun fullToSymBanded {uplo = up, k} a = C.fullToSymBanded (up, k, a)
+  fun symBandedToFull {kind} ab = C.symBandedToFull (kind, ab)
+  fun fullToRfp {transr, uplo = up} a = C.fullToRfp (transr, up, a)
+  fun rfpToFull {kind} rf = C.rfpToFull (kind, rf)
+
+  (* ---- Banded/Packed Factorizations, Equilibration, Refinement, Toeplitz & Updates (`F03`/`F04`/`F05`/`F07`) ---- *)
+
+  type 'a packed_ldlt = 'a C.packed_ldlt
+  type 'a expert_solve_result = 'a C.expert_solve_result
+  datatype orth_method = datatype C.orth_method
+
+  val pbtrf = C.pbtrf2D
+  val pbtrs = C.pbtrs2D
+  val bandedSlogdet = C.bandedSlogdet2D
+  val bandedSpdSlogdet = C.bandedSpdSlogdet2D
+  val pptrf = C.pptrf2D
+  val pptrs = C.pptrs2D
+  fun sptrf ap = C.packedBkFactor2D ("sptrf", false, ap)
+  fun sptrs (fac, rhs) = C.packedBkSolve2D ("sptrs", false, fac, rhs)
+  fun hptrf ap = C.packedBkFactor2D ("hptrf", true, ap)
+  fun hptrs (fac, rhs) = C.packedBkSolve2D ("hptrs", true, fac, rhs)
+  val geequ = C.geequ2D
+  val poequ = C.poequ2D
+  fun gecon {norm} a = C.gecon2D (norm, a)
+  fun pocon {uplo = up} a = C.pocon2D (up, a)
+  fun gesvx {equilibrate} (a, b) = C.gesvx2D (equilibrate, a, b)
+  fun posvx {uplo = up, equilibrate} (a, b) = C.posvx2D (up, equilibrate, a, b)
+  fun sysvx {uplo = up} (a, b) = C.sysvx2D (up, a, b)
+  fun solveToeplitz {firstCol, firstRow, rhs} = C.solveToeplitz2D (firstCol, firstRow, rhs)
+  fun invToeplitz {firstCol, firstRow} = C.invToeplitz2D (firstCol, firstRow)
+  fun orth {method, tol} a = C.orth2D (method, tol, a)
+  fun cholUpdate {uplo = up} (fac, x) = C.cholUpdate2DF64 (up, fac, x)
+  fun cholDowndate {uplo = up} (fac, x) = C.cholDowndate2DF64 (up, fac, x)
+  fun qrUpdate {q, r, u, v} = C.qrUpdate2DF64 (q, r, u, v)
+  fun qrInsertCol {q, r, col, v} = C.qrInsertCol2DF64 (q, r, col, v)
+  fun qrDeleteCol {q, r, col} = C.qrDeleteCol2DF64 (q, r, col)
+
+  (* ---- Advanced Least Squares, GSVD, Subset/Banded EVD, Ordered Schur/QZ & QEP/PEP (`F02`/`F08`) ---- *)
+
+  datatype eig_range = datatype S.eig_range
+
+  val gqr = S.gqr2D
+  val grq = S.grq2D
+  fun gglse {a, b, c, d} = S.gglse2D (a, b, c, d)
+  fun ggglm {a, b, d} = S.ggglm2D (a, b, d)
+  val ggsvd3 = S.ggsvd3_2DF64
+  val sbev = S.sbev2D
+  fun stevr {range, abstol} {diag, offDiag} = S.stevr2DF64 (range, abstol, diag, offDiag)
+  fun syevr {uplo = up, range, abstol} a = S.syevr2D (up, range, abstol, a)
+  fun syevx {uplo = up, range, abstol} a = S.syevr2D (up, range, abstol, a)
+  fun trsenReal {t, z, select} = Q.trsenReal2DF64 (t, z, select)
+  fun trsenComplex {t, z, select} = Q.trsenComplex2DC128 (t, z, select)
+  fun tgsenReal {aa, bb, q, z, select} = Q.tgsenReal2DF64 (aa, bb, q, z, select)
+  fun tgsenComplex {aa, bb, q, z, select} = Q.tgsenComplex2DC128 (aa, bb, q, z, select)
+  val eigBoth = Q.eigBothReal2DF64
+  val eigBothComplex = Q.eigBothComplex2DC128
+  fun trsnaReal {t, z} = Q.trsnaReal2DF64 (t, z)
+  fun trsnaComplex {t, z} = Q.trsnaComplex2DC128 (t, z)
+  fun qep {m, c, k} = Q.qep2DF64 (m, c, k)
+  val pep = Q.pep2DF64
+
+  (* ---- Extended Matrix Functions, Frechet Derivatives & Algebraic Riccati (`F01`) ---- *)
+
+  fun sinCosm (a : 'a Tensor.t) : {sin : 'a Tensor.t, cos : 'a Tensor.t} =
+    let
+      val dt = I.dtype a
+      val () = C.checkSupportedFloatOrComplex ("sinCosm", dt)
+      val () = C.checkFinite ("sinCosm", a)
+      val (bShp, bCount, m, n, a3) = C.batchSplit2D ("sinCosm", a)
+      val () = if m <> n then TensorError.fail (TensorError.ShapeMismatch, "sinCosm: matrix must be square") else ()
+      val (isC, a64, aC128) = C.upcastFloatOrComplex a3
+    in
+      if bCount = 0 then {sin = Tensor.zeros dt (bShp @ [n, n]), cos = Tensor.zeros dt (bShp @ [n, n])}
+      else
+        let
+          fun runOne b =
+            if isC then
+              let val {sin, cos} = F.sinCosm2DC128 (I.slice (aC128, [I.Idx b]))
+              in (Tensor.cast dt sin, Tensor.cast dt cos) end
+            else
+              let val {sin, cos} = F.sinCosm2DF64 (I.slice (a64, [I.Idx b]))
+              in (Tensor.cast dt sin, Tensor.cast dt cos) end
+          val resList = List.tabulate (bCount, runOne)
+        in
+          {sin = I.reshape (Tensor.stack {axis = 0} (List.map #1 resList), bShp @ [n, n]),
+           cos = I.reshape (Tensor.stack {axis = 0} (List.map #2 resList), bShp @ [n, n])}
+        end
+    end
+
+  fun sinm a = #sin (sinCosm a)
+  fun cosm a = #cos (sinCosm a)
+
+  fun sinhCoshm (a : 'a Tensor.t) : {sinh : 'a Tensor.t, cosh : 'a Tensor.t} =
+    let
+      val dt = I.dtype a
+      val () = C.checkSupportedFloatOrComplex ("sinhCoshm", dt)
+      val () = C.checkFinite ("sinhCoshm", a)
+      val (bShp, bCount, m, n, a3) = C.batchSplit2D ("sinhCoshm", a)
+      val () = if m <> n then TensorError.fail (TensorError.ShapeMismatch, "sinhCoshm: matrix must be square") else ()
+      val (isC, a64, aC128) = C.upcastFloatOrComplex a3
+    in
+      if bCount = 0 then {sinh = Tensor.zeros dt (bShp @ [n, n]), cosh = Tensor.zeros dt (bShp @ [n, n])}
+      else
+        let
+          fun runOne b =
+            if isC then
+              let val {sinh, cosh} = F.sinhCoshm2DC128 (I.slice (aC128, [I.Idx b]))
+              in (Tensor.cast dt sinh, Tensor.cast dt cosh) end
+            else
+              let val {sinh, cosh} = F.sinhCoshm2DF64 (I.slice (a64, [I.Idx b]))
+              in (Tensor.cast dt sinh, Tensor.cast dt cosh) end
+          val resList = List.tabulate (bCount, runOne)
+        in
+          {sinh = I.reshape (Tensor.stack {axis = 0} (List.map #1 resList), bShp @ [n, n]),
+           cosh = I.reshape (Tensor.stack {axis = 0} (List.map #2 resList), bShp @ [n, n])}
+        end
+    end
+
+  fun sinhm a = #sinh (sinhCoshm a)
+  fun coshm a = #cosh (sinhCoshm a)
+
+  fun matrixRealPower (a : Tensor.c128, p : real) : Tensor.c128 =
+    let
+      val () = C.checkFinite ("matrixRealPower", a)
+      val (bShp, bCount, m, n, a3) = C.batchSplit2D ("matrixRealPower", a)
+      val () = if m <> n then TensorError.fail (TensorError.ShapeMismatch, "matrixRealPower: matrix must be square") else ()
+    in
+      if bCount = 0 then Tensor.zeros TensorDtype.c128 (bShp @ [n, n])
+      else I.reshape (Tensor.stack {axis = 0} (List.tabulate (bCount, fn b => F.matrixRealPower2DC128 (I.slice (a3, [I.Idx b]), p))), bShp @ [n, n])
+    end
+
+  fun matrixRealPowerReal (a : Tensor.f64, p : real) : Tensor.c128 =
+    matrixRealPower (Tensor.cast TensorDtype.c128 a, p)
+
+  fun funm {f, deriv} (a : Tensor.c128) : Tensor.c128 =
+    let
+      val () = C.checkFinite ("funm", a)
+      val (bShp, bCount, m, n, a3) = C.batchSplit2D ("funm", a)
+      val () = if m <> n then TensorError.fail (TensorError.ShapeMismatch, "funm: matrix must be square") else ()
+    in
+      if bCount = 0 then Tensor.zeros TensorDtype.c128 (bShp @ [n, n])
+      else I.reshape (Tensor.stack {axis = 0} (List.tabulate (bCount, fn b => F.funm2DC128 (f, deriv, I.slice (a3, [I.Idx b])))), bShp @ [n, n])
+    end
+
+  fun funmReal spec (a : Tensor.f64) : Tensor.c128 =
+    funm spec (Tensor.cast TensorDtype.c128 a)
+
+  fun checkPairSq (opName : string, a : 'a Tensor.t, e : 'a Tensor.t) : unit =
+    let
+      val () = C.checkFinite (opName, a)
+      val () = C.checkFinite (opName, e)
+    in
+      case (I.shape a, I.shape e) of
+        ([r1, c1], [r2, c2]) =>
+          if r1 <> c1 orelse r1 <> r2 orelse c1 <> c2 then
+            TensorError.fail (TensorError.ShapeMismatch, opName ^ ": a and e must be square matrices of identical size")
+          else ()
+      | _ => TensorError.fail (TensorError.ShapeMismatch, opName ^ ": a and e must be 2-D square matrices")
+    end
+
+  fun expmFrechet (a : Tensor.f64, e : Tensor.f64) =
+    (checkPairSq ("expmFrechet", a, e); F.expmFrechet2DF64 (a, e))
+
+  fun expmFrechetComplex (a : Tensor.c128, e : Tensor.c128) =
+    (checkPairSq ("expmFrechetComplex", a, e); F.expmFrechet2DC128 (a, e))
+
+  fun logmFrechet (a : Tensor.c128, e : Tensor.c128) =
+    (checkPairSq ("logmFrechet", a, e); F.logmFrechet2DC128 (a, e))
+
+  fun logmFrechetReal (a : Tensor.f64, e : Tensor.f64) =
+    logmFrechet (Tensor.cast TensorDtype.c128 a, Tensor.cast TensorDtype.c128 e)
+
+  fun sqrtmFrechet (a : Tensor.c128, e : Tensor.c128) =
+    (checkPairSq ("sqrtmFrechet", a, e); F.sqrtmFrechet2DC128 (a, e))
+
+  fun sqrtmFrechetReal (a : Tensor.f64, e : Tensor.f64) =
+    sqrtmFrechet (Tensor.cast TensorDtype.c128 a, Tensor.cast TensorDtype.c128 e)
+
+  fun expmCond (a : Tensor.f64) : real =
+    let
+      val () = C.checkFinite ("expmCond", a)
+      val () = case I.shape a of [r, c] => if r = c then () else TensorError.fail (TensorError.ShapeMismatch, "expmCond: matrix must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "expmCond: expected 2-D matrix")
+    in F.expmCond2DF64 a end
+
+  fun logmCond (a : Tensor.c128) : real =
+    let
+      val () = C.checkFinite ("logmCond", a)
+      val () = case I.shape a of [r, c] => if r = c then () else TensorError.fail (TensorError.ShapeMismatch, "logmCond: matrix must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "logmCond: expected 2-D matrix")
+    in F.logmCond2DC128 a end
+
+  fun sqrtmCond (a : Tensor.c128) : real =
+    let
+      val () = C.checkFinite ("sqrtmCond", a)
+      val () = case I.shape a of [r, c] => if r = c then () else TensorError.fail (TensorError.ShapeMismatch, "sqrtmCond: matrix must be square")
+        | _ => TensorError.fail (TensorError.ShapeMismatch, "sqrtmCond: expected 2-D matrix")
+    in F.sqrtmCond2DC128 a end
+
+  fun care {a, b, q, r, s} = F.care2DF64 (a, b, q, r, s)
+  fun dare {a, b, q, r, s} = F.dare2DF64 (a, b, q, r, s)
 end

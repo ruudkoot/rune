@@ -1,0 +1,32 @@
+# Published NIST StRD Certified Reference Values (Univariate, Linear Regression, ANOVA, Nonlinear Regression)
+# Source: NIST Statistical Reference Datasets (https://www.itl.nist.gov/div898/strd/)
+# Columns: dataset, category, metric, expected, rtol, atol, note
+dataset	category	metric	expected	rtol	atol	note
+NumAcc1	univariate	mean	10000002.0	1e-15	0.0	values=[10000001,10000002,10000003]
+NumAcc1	univariate	sd	1.0	1e-14	0.0	sample_sd_n_minus_1
+NumAcc4_shift	univariate	mean	10000000.2	1e-14	0.0	shifted_high_mean_welford
+NumAcc4_shift	univariate	sd	0.1	1e-8	0.0	shifted_high_mean_sd
+Norris	linreg	beta0	-0.262323073774029	1e-12	1e-12	NIST_StRD_Norris_intercept
+Norris	linreg	beta1	1.00211681802045	1e-13	1e-14	NIST_StRD_Norris_slope
+Norris	linreg	residualSd	0.884796396144373	1e-12	1e-13	NIST_StRD_Norris_sigma
+Norris	linreg	rSquared	0.999993745883712	1e-13	1e-14	NIST_StRD_Norris_R2
+Pontius	linreg	beta0	0.000673565789473684	1e-11	1e-14	NIST_StRD_Pontius_b0
+Pontius	linreg	beta1	7.32059160401003e-7	1e-12	1e-18	NIST_StRD_Pontius_b1
+Pontius	linreg	beta2	-3.16081871345029e-15	1e-11	1e-24	NIST_StRD_Pontius_b2
+Pontius	linreg	rSquared	0.999999900178537	1e-13	1e-14	NIST_StRD_Pontius_R2
+Longley	linreg	beta0	-3482258.63459582	1e-9	1e-4	NIST_StRD_Longley_intercept
+Longley	linreg	beta1	15.0618722713733	1e-8	1e-7	NIST_StRD_Longley_GNPDeflator
+Longley	linreg	beta2	-0.035819179292591	1e-8	1e-10	NIST_StRD_Longley_GNP
+Longley	linreg	beta6	1829.15146461355	1e-9	1e-6	NIST_StRD_Longley_Year
+Longley	linreg	residualSd	304.854073561965	1e-10	1e-7	NIST_StRD_Longley_sigma
+Longley	linreg	rSquared	0.995479004577296	1e-11	1e-12	NIST_StRD_Longley_R2
+Wampler1	linreg	beta0	1.0	1e-8	1e-8	NIST_StRD_Wampler1_exact_deg5
+Wampler1	linreg	beta5	1.0	1e-11	1e-11	NIST_StRD_Wampler1_x5
+Filip	linreg	residualSd	0.00334801051324544	1e-5	1e-8	NIST_StRD_Filip_deg10_sigma
+Filip	linreg	rSquared	0.996727416185620	1e-6	1e-7	NIST_StRD_Filip_deg10_R2
+AtmWtAg	anova	fStat	15.9467335677930	1e-7	1e-6	NIST_StRD_AtmWtAg_ANOVA_F
+AtmWtAg	anova	betweenSS	3.63834187500000e-9	1e-6	1e-15	NIST_StRD_AtmWtAg_SSB
+AtmWtAg	anova	withinSS	1.04951729166667e-8	1e-6	1e-15	NIST_StRD_AtmWtAg_SSW
+Misra1a	nlreg	b1	238.94212918	1e-6	1e-4	NIST_StRD_Misra1a_b1_start1
+Misra1a	nlreg	b2	0.00055015643181	1e-6	1e-9	NIST_StRD_Misra1a_b2_start1
+Misra1a	nlreg	rss	0.12455138894	1e-6	1e-7	NIST_StRD_Misra1a_RSS

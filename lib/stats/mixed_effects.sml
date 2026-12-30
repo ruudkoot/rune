@@ -1749,18 +1749,16 @@ struct
       val it1 = runLbfgs (initial, 1.0e~5, gradTol, stepTol, Int.max (maxIter, 400))
 
       (* Nelder-Mead polish respecting box bounds *)
-      fun inBounds v =
+      fun inBounds (v : RealVector.vector) =
         let
           fun lp j =
             if j >= d then true
             else
-              let val xj = Vector.sub (v, j)
+              let val xj = RealVector.sub (v, j)
               in if xj < RealVector.sub (lower, j) orelse xj > RealVector.sub (upper, j) then false
                  else lp (j + 1) end
         in lp 0 end
-      fun toBoxed rv = Vector.tabulate (d, fn j => RealVector.sub (rv, j))
-      fun fromBoxed v = RealVector.tabulate (d, fn j => Vector.sub (v, j))
-      val stepBoxed = Vector.tabulate (d, fn j =>
+      val stepVec = RealVector.tabulate (d, fn j =>
         let
           val xj = RealVector.sub (!bestParams, j)
           val s = 0.05 * Real.max (0.1, Real.abs xj)
@@ -1774,16 +1772,16 @@ struct
           val nmRes = Optimize.nelderMead {
             objective = fn v =>
               if not (inBounds v) then 1.0e30
-              else evalObj (fromBoxed v),
-            initial = toBoxed (!bestParams),
-            step = stepBoxed,
+              else evalObj v,
+            initial = !bestParams,
+            step = stepVec,
             tol = 1.0e~12,
             maxIter = Int.max (maxIter, 600)
           }
-          val pV = fromBoxed (#params nmRes)
+          val pV = #params nmRes
           val oV = #objective nmRes
         in
-          if inBounds (#params nmRes) andalso Real.isFinite oV andalso oV < !bestObj then
+          if inBounds pV andalso Real.isFinite oV andalso oV < !bestObj then
             (bestObj := oV; bestParams := pV)
           else ();
           #iterations nmRes

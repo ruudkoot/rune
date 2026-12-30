@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 57 of 57 entries documented |
+| Documentation | 61 of 61 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/survival\_sig.sml](../../../../lib/stats/survival_sig.sml) |
 
@@ -30,7 +30,8 @@ parametric AFT, and shared Gamma frailty models.
 [Non-Parametric Survival &amp; Competing Risks](#non-parametric-survival--competing-risks) &middot;
 [Non-Parametric Hypothesis Tests](#non-parametric-hypothesis-tests) &middot;
 [Semi-Parametric Cox PH &amp; Fine-Gray Regression](#semi-parametric-cox-ph--fine-gray-regression) &middot;
-[Parametric AFT &amp; Shared Gamma Frailty](#parametric-aft--shared-gamma-frailty)
+[Parametric AFT &amp; Shared Gamma Frailty](#parametric-aft--shared-gamma-frailty) &middot;
+[Actuarial Life Tables (\`G12AA\`)](#actuarial-life-tables-g12aa)
 
 ## Interface
 
@@ -373,6 +374,45 @@ sig
     <a href="#fld-frailtyterms.frailties">frailties</a> : Tensor.f64,
     <a href="#fld-frailtyterms.logfrailties">logFrailties</a> : Tensor.f64
   }
+  type <a href="#type-life_table_row">life_table_row</a> = {
+    <a href="#fld-life_table_row.lower">lower</a> : real,
+    <a href="#fld-life_table_row.upper">upper</a> : real,
+    <a href="#fld-life_table_row.width">width</a> : real,
+    <a href="#fld-life_table_row.nenter">nEnter</a> : real,
+    <a href="#fld-life_table_row.nwithdraw">nWithdraw</a> : real,
+    <a href="#fld-life_table_row.ndeath">nDeath</a> : real,
+    <a href="#fld-life_table_row.neffective">nEffective</a> : real,
+    <a href="#fld-life_table_row.mortality">mortality</a> : real,
+    <a href="#fld-life_table_row.survivalprob">survivalProb</a> : real,
+    <a href="#fld-life_table_row.cumsurvival">cumSurvival</a> : real,
+    <a href="#fld-life_table_row.se">se</a> : real,
+    <a href="#fld-life_table_row.cilo">ciLo</a> : real,
+    <a href="#fld-life_table_row.cihi">ciHi</a> : real,
+    <a href="#fld-life_table_row.density">density</a> : real,
+    <a href="#fld-life_table_row.hazard">hazard</a> : real,
+    <a href="#fld-life_table_row.hazardse">hazardSe</a> : real
+  }
+  type <a href="#type-life_table_fit">life_table_fit</a> = {
+    <a href="#fld-life_table_fit.rows">rows</a> : life_table_row vector,
+    <a href="#fld-life_table_fit.ntotal">nTotal</a> : real,
+    <a href="#fld-life_table_fit.ndeaths">nDeaths</a> : real,
+    <a href="#fld-life_table_fit.nwithdrawals">nWithdrawals</a> : real,
+    <a href="#fld-life_table_fit.median">median</a> : real option,
+    <a href="#fld-life_table_fit.conflevel">confLevel</a> : real
+  }
+  val <a href="#val-lifetablefromcounts">lifeTableFromCounts</a> : {
+    <a href="#fld-lifetablefromcounts.breaks">breaks</a> : RealVector.vector,
+    <a href="#fld-lifetablefromcounts.nenter0">nEnter0</a> : real,
+    <a href="#fld-lifetablefromcounts.nwithdraw">nWithdraw</a> : RealVector.vector,
+    <a href="#fld-lifetablefromcounts.ndeath">nDeath</a> : RealVector.vector,
+    <a href="#fld-lifetablefromcounts.conflevel">confLevel</a> : real
+  } -&gt; life_table_fit
+  val <a href="#val-lifetable">lifeTable</a> : {
+    <a href="#fld-lifetable.time">time</a> : Tensor.f64,
+    <a href="#fld-lifetable.event">event</a> : Tensor.i64,
+    <a href="#fld-lifetable.breaks">breaks</a> : RealVector.vector,
+    <a href="#fld-lifetable.conflevel">confLevel</a> : real
+  } -&gt; life_table_fit
 end
 </pre>
 
@@ -1522,6 +1562,128 @@ val frailtyTerms : frailty_fit -> {
 | <a name="fld-frailtyterms.clusterlabels"></a>`clusterLabels` | `Tensor.i64` |  |
 | <a name="fld-frailtyterms.frailties"></a>`frailties` | `Tensor.f64` |  |
 | <a name="fld-frailtyterms.logfrailties"></a>`logFrailties` | `Tensor.f64` |  |
+
+## Actuarial Life Tables (\`G12AA\`)
+
+### <a name="type-life_table_row"></a>`life_table_row`
+
+```sml
+type life_table_row = {
+  lower : real,
+  upper : real,
+  width : real,
+  nEnter : real,
+  nWithdraw : real,
+  nDeath : real,
+  nEffective : real,
+  mortality : real,
+  survivalProb : real,
+  cumSurvival : real,
+  se : real,
+  ciLo : real,
+  ciHi : real,
+  density : real,
+  hazard : real,
+  hazardSe : real
+}
+```
+
+Single interval row of an actuarial life table (`[lo, hi)`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-life_table_row.lower"></a>`lower` | `real` |  |
+| <a name="fld-life_table_row.upper"></a>`upper` | `real` |  |
+| <a name="fld-life_table_row.width"></a>`width` | `real` |  |
+| <a name="fld-life_table_row.nenter"></a>`nEnter` | `real` |  |
+| <a name="fld-life_table_row.nwithdraw"></a>`nWithdraw` | `real` |  |
+| <a name="fld-life_table_row.ndeath"></a>`nDeath` | `real` |  |
+| <a name="fld-life_table_row.neffective"></a>`nEffective` | `real` |  |
+| <a name="fld-life_table_row.mortality"></a>`mortality` | `real` |  |
+| <a name="fld-life_table_row.survivalprob"></a>`survivalProb` | `real` |  |
+| <a name="fld-life_table_row.cumsurvival"></a>`cumSurvival` | `real` |  |
+| <a name="fld-life_table_row.se"></a>`se` | `real` |  |
+| <a name="fld-life_table_row.cilo"></a>`ciLo` | `real` |  |
+| <a name="fld-life_table_row.cihi"></a>`ciHi` | `real` |  |
+| <a name="fld-life_table_row.density"></a>`density` | `real` |  |
+| <a name="fld-life_table_row.hazard"></a>`hazard` | `real` |  |
+| <a name="fld-life_table_row.hazardse"></a>`hazardSe` | `real` |  |
+
+### <a name="type-life_table_fit"></a>`life_table_fit`
+
+```sml
+type life_table_fit = {
+  rows : life_table_row vector,
+  nTotal : real,
+  nDeaths : real,
+  nWithdrawals : real,
+  median : real option,
+  confLevel : real
+}
+```
+
+Complete actuarial life table fit across interval boundaries `breaks`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-life_table_fit.rows"></a>`rows` | `life_table_row vector` |  |
+| <a name="fld-life_table_fit.ntotal"></a>`nTotal` | `real` |  |
+| <a name="fld-life_table_fit.ndeaths"></a>`nDeaths` | `real` |  |
+| <a name="fld-life_table_fit.nwithdrawals"></a>`nWithdrawals` | `real` |  |
+| <a name="fld-life_table_fit.median"></a>`median` | `real option` |  |
+| <a name="fld-life_table_fit.conflevel"></a>`confLevel` | `real` |  |
+
+### <a name="val-lifetablefromcounts"></a>`lifeTableFromCounts`
+
+```sml
+val lifeTableFromCounts : {
+  breaks : RealVector.vector,
+  nEnter0 : real,
+  nWithdraw : RealVector.vector,
+  nDeath : RealVector.vector,
+  confLevel : real
+} -> life_table_fit
+```
+
+`lifeTableFromCounts spec` constructs an actuarial life table from interval boundaries `breaks` and interval death/withdrawal counts.
+
+Computes effective sample size `n_j - w_j / 2`, Greenwood survival SEs, log-log CIs, midpoint density, and Gehan hazard estimates.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `breaks`, negative counts, mismatched lengths, or invalid `confLevel`.
+
+**Equivalents** NAG `g12aa` (`nag_surviv_life_table`); Gehan (1969).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lifetablefromcounts.breaks"></a>`breaks` | `RealVector.vector` |  |
+| <a name="fld-lifetablefromcounts.nenter0"></a>`nEnter0` | `real` |  |
+| <a name="fld-lifetablefromcounts.nwithdraw"></a>`nWithdraw` | `RealVector.vector` |  |
+| <a name="fld-lifetablefromcounts.ndeath"></a>`nDeath` | `RealVector.vector` |  |
+| <a name="fld-lifetablefromcounts.conflevel"></a>`confLevel` | `real` |  |
+
+### <a name="val-lifetable"></a>`lifeTable`
+
+```sml
+val lifeTable : {
+  time : Tensor.f64,
+  event : Tensor.i64,
+  breaks : RealVector.vector,
+  confLevel : real
+} -> life_table_fit
+```
+
+`lifeTable spec` tabulates raw survival `(time, event)` observations into an actuarial life table across strictly increasing `breaks`.
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, invalid `breaks` or `event` codes, shape mismatch, or invalid `confLevel`.
+
+**Equivalents** NAG `g12aa`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lifetable.time"></a>`time` | `Tensor.f64` |  |
+| <a name="fld-lifetable.event"></a>`event` | `Tensor.i64` |  |
+| <a name="fld-lifetable.breaks"></a>`breaks` | `RealVector.vector` |  |
+| <a name="fld-lifetable.conflevel"></a>`confLevel` | `real` |  |
 
 ---
 

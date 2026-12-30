@@ -1,0 +1,1056 @@
+{
+ "signatures": {
+  "PDE_1D_MOL": {
+   "doc": "1D parabolic and coupled ODE-DAE Method of Lines PDE solvers: conservative\nSkeel-Berzins flux-form finite differences (Cartesian, cylindrical, and\nspherical coordinates), Chebyshev/Gauss-Legendre C0 collocation, Keller Box\nfirst-order discretization, and adaptive moving meshes (`MMPDE5`/`MMPDE6`).\n\n**Equivalents** NAG Mark 31.1 `D03` (`d03pc`, `d03pd`, `d03ph`, `d03pp`,\n`d03pr`).\n\n",
+   "page": "sig/PDE_1D_MOL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "geometry",
+     "spec": "datatype geometry =\n    Cartesian\n  | Cylindrical\n  | Spherical",
+     "doc": "1D spatial coordinate geometry determining polar divergence weight `x^m`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-geometry"
+    },
+    {
+     "kind": "datatype",
+     "name": "boundary_cond",
+     "spec": "datatype boundary_cond =\n    Dirichlet of real * RealVector.vector -> RealVector.vector\n  | Flux of real * RealVector.vector * RealVector.vector -> RealVector.vector\n  | GeneralBc of {\n      beta : real * RealVector.vector * RealVector.vector -> RealVector.vector,\n      gamma : real * RealVector.vector * RealVector.vector -> RealVector.vector\n    }",
+     "doc": "Boundary condition at `x = x0` or `x = xN` for an `npde`\\-component system.\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-boundary_cond"
+    },
+    {
+     "kind": "datatype",
+     "name": "mmpde_kind",
+     "spec": "datatype mmpde_kind =\n    Mmpde5\n  | Mmpde6",
+     "doc": "Moving-mesh PDE formulation for adaptive 1D front tracking (`d03pp`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-mmpde_kind"
+    },
+    {
+     "kind": "type",
+     "name": "coupled_ode",
+     "spec": "type coupled_ode = {\n  numOde : int,\n  v0 : RealVector.vector,\n  vp0 : RealVector.vector option,\n  varKinds : Dae.var_kind vector option,\n  residual : {\n    t : real,\n    v : RealVector.vector,\n    vp : RealVector.vector,\n    uAt : int -> RealVector.vector\n  } -> RealVector.vector\n}",
+     "doc": "Optional coupled auxiliary ODE/DAE system `F(t, v, v', uGrid) = 0`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-coupled_ode"
+    },
+    {
+     "kind": "type",
+     "name": "flux_pde",
+     "spec": "type flux_pde = {\n  numPde : int,\n  geometry : geometry,\n  pMatrix : ({x : real, t : real, u : RealVector.vector, ux : RealVector.vector} -> Tensor.f64) option,\n  flux : {x : real, t : real, u : RealVector.vector, ux : RealVector.vector, v : RealVector.vector} -> RealVector.vector,\n  source : {x : real, t : real, u : RealVector.vector, ux : RealVector.vector, v : RealVector.vector} -> RealVector.vector,\n  leftBc : boundary_cond,\n  rightBc : boundary_cond,\n  coupledOde : coupled_ode option\n}",
+     "doc": "Flux-form 1D parabolic PDE `P(x,t,u,ux) u_t + Q(x,t,u,ux,v) = x^(-m) (x^m R(x,t,u,ux,v))_x`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-flux_pde"
+    },
+    {
+     "kind": "type",
+     "name": "fd_options",
+     "spec": "type fd_options = {\n  rtol : real,\n  atol : real,\n  initialStep : real option,\n  maxStep : real option,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for Skeel-Berzins finite-difference MOL (`d03pc`, `d03ph`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-fd_options"
+    },
+    {
+     "kind": "type",
+     "name": "collocation_options",
+     "spec": "type collocation_options = {\n  polyDegree : int,\n  rtol : real,\n  atol : real,\n  initialStep : real option,\n  maxStep : real option,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for piecewise C0 Chebyshev/Gauss-Legendre collocation (`d03pd`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-collocation_options"
+    },
+    {
+     "kind": "type",
+     "name": "keller_options",
+     "spec": "type keller_options = {\n  numSteps : int,\n  newtonTol : real,\n  maxNewtonIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for the second-order Keller Box scheme (`d03pr`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-keller_options"
+    },
+    {
+     "kind": "type",
+     "name": "moving_mesh_options",
+     "spec": "type moving_mesh_options = {\n  mmpde : mmpde_kind,\n  tau : real,\n  alpha : real,\n  beta : real,\n  smoothPasses : int,\n  monitor : ({x : real, t : real, u : RealVector.vector, ux : RealVector.vector, uxx : RealVector.vector} -> real) option,\n  rtol : real,\n  atol : real,\n  initialStep : real option,\n  maxStep : real option,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for adaptive moving-mesh PDE integration (`d03pp`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-moving_mesh_options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  method : string,\n  t0 : real,\n  tEnd : real,\n  numPde : int,\n  numOde : int,\n  xs : RealVector.vector,\n  ts : RealVector.vector,\n  uFinal : RealVector.vector vector,\n  vFinal : RealVector.vector,\n  xHistory : RealVector.vector vector,\n  uHistory : RealVector.vector vector vector,\n  evalAt : real -> RealVector.vector,\n  steps : int\n}",
+     "doc": "Immutable 1D MOL solution with final spatial profile, time history, and interpolation.\n\n",
+     "page": "sig/PDE_1D_MOL.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFdOptions",
+     "spec": "val defaultFdOptions : fd_options",
+     "doc": "Default Skeel-Berzins FD MOL options (`rtol = 1e-6`, `atol = 1e-9`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-defaultfdoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCollocationOptions",
+     "spec": "val defaultCollocationOptions : collocation_options",
+     "doc": "Default piecewise C0 collocation options (`polyDegree = 3`, `rtol = 1e-6`, `atol = 1e-9`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-defaultcollocationoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultKellerOptions",
+     "spec": "val defaultKellerOptions : keller_options",
+     "doc": "Default Keller Box options (`numSteps = 100`, `newtonTol = 1e-10`, `maxNewtonIter = 20`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-defaultkelleroptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMovingMeshOptions",
+     "spec": "val defaultMovingMeshOptions : moving_mesh_options",
+     "doc": "Default moving-mesh options (`Mmpde5`, `tau = 1e-3`, `alpha = 1.0`, `beta = 0.0`, `smoothPasses = 3`).\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-defaultmovingmeshoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solveFd",
+     "spec": "val solveFd : fd_options -> {\n  pde : flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> solution",
+     "doc": "`solveFd opts spec` integrates a 1D flux-form PDE with optional coupled ODE/DAEs by Skeel-Berzins FD.\n\nUses banded stiff BDF (Ivp.Bdf) when `pMatrix = NONE`, `coupledOde = NONE`,\nand boundary conditions are explicit `Dirichlet` or `Flux`, and delegates to\nDae.solve (Dae.BdfDassl) for general `pMatrix`, `GeneralBc`, or coupled ODE/DAEs.\n\n**Raises** `PdeError.Error` on invalid grid, configuration, boundaries, non-finite values, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03pc`, `d03ph`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-solvefd"
+    },
+    {
+     "kind": "val",
+     "name": "solveCollocation",
+     "spec": "val solveCollocation : collocation_options -> {\n  pde : flux_pde,\n  breakpoints : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> solution",
+     "doc": "`solveCollocation opts spec` integrates a 1D flux-form PDE via piecewise C0 Gauss-Legendre collocation.\n\nPlaces `polyDegree + 1` Chebyshev-Gauss-Lobatto nodes on each subinterval of `breakpoints`,\ncollocates the PDE at the `polyDegree - 1` interior Gauss-Legendre points, enforces\nflux continuity across breakpoints, and integrates the resulting banded DAE via Dae.solve.\n\n**Raises** `PdeError.Error` on invalid degree, breakpoints, boundaries, non-finite values, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03pd`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-solvecollocation"
+    },
+    {
+     "kind": "val",
+     "name": "solveKellerBox",
+     "spec": "val solveKellerBox : keller_options -> {\n  numVars : int,\n  numLeftBc : int,\n  residual : {\n    x : real,\n    t : real,\n    u : RealVector.vector,\n    ux : RealVector.vector,\n    ut : RealVector.vector\n  } -> RealVector.vector,\n  leftBc : real * RealVector.vector -> RealVector.vector,\n  rightBc : real * RealVector.vector -> RealVector.vector,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> solution",
+     "doc": "`solveKellerBox opts spec` integrates a 1D first-order PDE system via the second-order Keller Box scheme.\n\nSolves `residual {x, t, u, ux, ut} = 0` centered on each space-time cell\n`[x_j, x_{j+1}] x [t^n, t^{n+1}]` subject to `leftBc` (`numLeft` equations)\nand `rightBc` (`numVars - numLeft` equations) using Newton iteration with banded LU.\n\n**Raises** `PdeError.Error` on invalid grid, boundary counts, convergence failure, singularity, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03pr`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-solvekellerbox"
+    },
+    {
+     "kind": "val",
+     "name": "solveMovingMesh",
+     "spec": "val solveMovingMesh : moving_mesh_options -> {\n  pde : flux_pde,\n  xs : RealVector.vector,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector\n} -> solution",
+     "doc": "`solveMovingMesh opts spec` integrates a 1D parabolic PDE with adaptive `MMPDE5` or `MMPDE6` moving nodes.\n\nCouples the ALE-frame PDE discretization to the smoothed monitor-driven moving-mesh\nequation over `[x_0, x_{N-1}]` and integrates the banded DAE via Dae.solve.\n\n**Raises** `PdeError.Error` on invalid grid, configuration, mesh tangling, non-finite values, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03pp`.\n\n",
+     "page": "sig/PDE_1D_MOL.md#val-solvemovingmesh"
+    }
+   ]
+  },
+  "PDE_2D_MOL": {
+   "doc": "2D time-dependent parabolic and convection-diffusion Method of Lines solver\nwith Trompert-Verwer Adaptive Local Uniform Grid Refinement (ALUGR) nested\npatches coupled to implicit BDF2 and Rosenbrock time stepping over `SparseLu`.\n\n**Equivalents** NAG Mark 31.1 `D03` (`d03ra`, `d03rb`).\n\n",
+   "page": "sig/PDE_2D_MOL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bc_2d",
+     "spec": "datatype bc_2d =\n    Dirichlet2d of real * real * real -> RealVector.vector\n  | Neumann2d of real * real * real -> RealVector.vector\n  | Robin2d of real * real * real -> {\n      alpha : RealVector.vector,\n      beta : RealVector.vector,\n      gamma : RealVector.vector\n    }",
+     "doc": "Boundary condition on one edge of the 2D rectangular domain `[xMin, xMax] x [yMin, yMax]`.\n\n",
+     "page": "sig/PDE_2D_MOL.md#type-bc_2d"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_method",
+     "spec": "datatype time_method =\n    Bdf2\n  | Rosenbrock2",
+     "doc": "Implicit time-integration scheme for 2D parabolic MOL steps.\n\n",
+     "page": "sig/PDE_2D_MOL.md#type-time_method"
+    },
+    {
+     "kind": "type",
+     "name": "grid_patch",
+     "spec": "type grid_patch = {\n  level : int,\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  nx : int,\n  ny : int,\n  hx : real,\n  hy : real,\n  values : Tensor.f64\n}",
+     "doc": "A single nested uniform grid patch at refinement level `level` (`0` is base grid).\n\n",
+     "page": "sig/PDE_2D_MOL.md#type-grid_patch"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : time_method,\n  numSteps : int,\n  maxLevels : int,\n  spaceTol : real,\n  newtonTol : real,\n  maxNewtonIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for 2D parabolic MOL with ALUGR patch refinement.\n\n",
+     "page": "sig/PDE_2D_MOL.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  numPde : int,\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  nx : int,\n  ny : int,\n  t0 : real,\n  t1 : real,\n  pde : {\n    x : real,\n    y : real,\n    t : real,\n    u : RealVector.vector,\n    ux : RealVector.vector,\n    uy : RealVector.vector,\n    uxx : RealVector.vector,\n    uyy : RealVector.vector\n  } -> RealVector.vector,\n  u0 : real * real -> RealVector.vector,\n  leftBc : bc_2d,\n  rightBc : bc_2d,\n  bottomBc : bc_2d,\n  topBc : bc_2d\n}",
+     "doc": "2D parabolic PDE `u_t = pde {x, y, t, u, ux, uy, uxx, uyy}` on a rectangular domain.\n\n",
+     "page": "sig/PDE_2D_MOL.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  method : time_method,\n  t0 : real,\n  tEnd : real,\n  numPde : int,\n  baseGrid : grid_patch,\n  patches : grid_patch vector,\n  maxLevelUsed : int,\n  steps : int,\n  evalAt : real * real -> RealVector.vector\n}",
+     "doc": "Immutable 2D ALUGR solution containing base grid, refined patches, and point evaluator.\n\n",
+     "page": "sig/PDE_2D_MOL.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default 2D ALUGR MOL options (`Bdf2`, `numSteps = 40`, `maxLevels = 2`, `spaceTol = 1e-2`).\n\n",
+     "page": "sig/PDE_2D_MOL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` integrates 2D parabolic PDE `prob` from `t0` to `t1` with ALUGR refinement.\n\nAdvances the base grid with implicit `SparseLu` steps, monitors spatial curvature\n`hx^2 |u_xx| + hy^2 |u_yy|` to spawn nested refined patches up to `maxLevels`,\nand injects refined patch values onto coarser grids at each time step.\n\n**Raises** `PdeError.Error` on invalid domain, configuration, singularity, convergence failure, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03ra`.\n\n",
+     "page": "sig/PDE_2D_MOL.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "continue",
+     "spec": "val continue : options -> solution -> {t1 : real, prob : problem} -> solution",
+     "doc": "`continue opts prev {t1, prob}` continues an existing 2D ALUGR solution `prev` from `#tEnd prev` to `t1`.\n\nUses the finest available solution field from `prev` as initial condition for the\ncontinuation interval `[#tEnd prev, t1]` (`d03rb`).\n\n**Raises** `PdeError.Error` on invalid continuation time, mismatched dimensions, or solver failure.\n\n**Equivalents** NAG Mark 31.1 `d03rb`.\n\n",
+     "page": "sig/PDE_2D_MOL.md#val-continue"
+    }
+   ]
+  },
+  "PDE_BLACK_SCHOLES": {
+   "doc": "1D Black-Scholes financial PDE solvers: Crank-Nicolson with Rannacher\nhalf-step startup, BDF2, and Projected SOR (PSOR) early-exercise for\nEuropean, American, and single/double barrier options, plus closed-form\nanalytic pricing (`d03nd`) and Vecer 1D PDE arithmetic average-price Asian\noptions (`d03ne`).\n\n**Equivalents** NAG Mark 31.1 `D03` (`d03nc`, `d03nd`, `d03ne`);\n`OptionPricing`.\n\n",
+   "page": "sig/PDE_BLACK_SCHOLES.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "option_kind",
+     "spec": "datatype option_kind =\n    Call\n  | Put",
+     "doc": "Vanilla option payoff type.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-option_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "exercise_style",
+     "spec": "datatype exercise_style =\n    European\n  | American",
+     "doc": "Exercise timing style.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-exercise_style"
+    },
+    {
+     "kind": "datatype",
+     "name": "barrier_spec",
+     "spec": "datatype barrier_spec =\n    NoBarrier\n  | DownAndOut of {barrier : real, rebate : real}\n  | UpAndOut of {barrier : real, rebate : real}\n  | DoubleKnockOut of {\n      lower : real,\n      upper : real,\n      lowerRebate : real,\n      upperRebate : real\n    }",
+     "doc": "Continuous knock-out barrier configuration for the Black-Scholes PDE domain.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-barrier_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "asian_strike",
+     "spec": "datatype asian_strike =\n    FixedStrike\n  | FloatingStrike",
+     "doc": "Strike convention for continuously monitored arithmetic average-price Asian options (`d03ne`).\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-asian_strike"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_scheme",
+     "spec": "datatype time_scheme =\n    CrankNicolsonRannacher\n  | Bdf2",
+     "doc": "Implicit time-stepping scheme for the 1D Black-Scholes PDE.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-time_scheme"
+    },
+    {
+     "kind": "type",
+     "name": "market_params",
+     "spec": "type market_params = {\n  spot : real,\n  strike : real,\n  maturity : real,\n  rate : real,\n  dividend : real,\n  volatility : real\n}",
+     "doc": "Standard Black-Scholes market parameters.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-market_params"
+    },
+    {
+     "kind": "type",
+     "name": "greeks",
+     "spec": "type greeks = {\n  price : real,\n  delta : real,\n  gamma : real,\n  vega : real,\n  theta : real,\n  rho : real\n}",
+     "doc": "Option value and finite-difference or closed-form Greeks at `spot`.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-greeks"
+    },
+    {
+     "kind": "type",
+     "name": "pde_options",
+     "spec": "type pde_options = {\n  scheme : time_scheme,\n  numSpot : int,\n  numTime : int,\n  sMaxFactor : real,\n  psorOmega : real,\n  psorTol : real,\n  psorMaxIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Grid, time-stepping, and PSOR configuration for 1D Black-Scholes PDE solves.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-pde_options"
+    },
+    {
+     "kind": "type",
+     "name": "pde_result",
+     "spec": "type pde_result = {\n  scheme : time_scheme,\n  spotGrid : RealVector.vector,\n  values : RealVector.vector,\n  deltaGrid : RealVector.vector,\n  gammaGrid : RealVector.vector,\n  price : real,\n  delta : real,\n  gamma : real,\n  theta : real,\n  steps : int,\n  gridSize : int\n}",
+     "doc": "Immutable 1D Black-Scholes PDE solution over the spatial spot grid and interpolated at `spot`.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-pde_result"
+    },
+    {
+     "kind": "type",
+     "name": "asian_result",
+     "spec": "type asian_result = {\n  price : real,\n  delta : real,\n  gamma : real,\n  geometricLowerBound : real,\n  steps : int,\n  gridSize : int\n}",
+     "doc": "Result of a continuously monitored arithmetic average-price Asian option PDE solve (`d03ne`).\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#type-asian_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPdeOptions",
+     "spec": "val defaultPdeOptions : pde_options",
+     "doc": "Default 1D Black-Scholes PDE options (`CrankNicolsonRannacher`, `numSpot = 200`, `numTime = 200`, `sMaxFactor = 4.0`).\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#val-defaultpdeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solvePde",
+     "spec": "val solvePde : pde_options -> {\n  kind : option_kind,\n  style : exercise_style,\n  barrier : barrier_spec,\n  params : market_params\n} -> pde_result",
+     "doc": "`solvePde opts spec` prices European, American, or single/double barrier options via 1D Black-Scholes PDE.\n\nUses a kink-aligned spot grid, Rannacher damping or BDF2 time stepping, and Projected\nSOR for American early-exercise complementarity (`d03nc`).\n\n**Raises** `PdeError.Error` on invalid market parameters, barriers, options, convergence failure, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03nc`.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#val-solvepde"
+    },
+    {
+     "kind": "val",
+     "name": "solveGeneralPde",
+     "spec": "val solveGeneralPde : pde_options -> {\n  spot : real,\n  sMin : real,\n  sMax : real,\n  maturity : real,\n  rate : real -> real,\n  dividend : real -> real,\n  volatility : real * real -> real,\n  payoff : real -> real,\n  lowerBc : real -> real,\n  upperBc : real -> real,\n  american : bool\n} -> pde_result",
+     "doc": "`solveGeneralPde opts spec` solves the 1D Black-Scholes PDE with local volatility and term-structure callbacks.\n\nIntegrates `V_tau = 0.5 * sigma(S,t)^2 * S^2 * V_SS + (r(t) - q(t)) * S * V_S - r(t) * V`\nwith custom terminal `payoff` and optional American early exercise (`d03nc`).\n\n**Raises** `PdeError.Error` on invalid grid, callbacks, convergence failure, non-finite values, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03nc`.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#val-solvegeneralpde"
+    },
+    {
+     "kind": "val",
+     "name": "analytic",
+     "spec": "val analytic : {\n  kind : option_kind,\n  barrier : barrier_spec,\n  params : market_params\n} -> greeks",
+     "doc": "`analytic spec` evaluates closed-form Black-Scholes price and Greeks for European vanilla or single-barrier options.\n\nUses Special.erfc for full double-precision normal CDF accuracy and Reiner-Rubinstein\nformulas for `DownAndOut` and `UpAndOut` barriers (`d03nd`).\n\n**Raises** `PdeError.Error` on invalid market parameters, double barriers, or non-finite inputs.\n\n**Equivalents** NAG Mark 31.1 `d03nd`; `OptionPricing`.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#val-analytic"
+    },
+    {
+     "kind": "val",
+     "name": "solveAveragePrice",
+     "spec": "val solveAveragePrice : pde_options -> {\n  kind : option_kind,\n  strikeType : asian_strike,\n  params : market_params\n} -> asian_result",
+     "doc": "`solveAveragePrice opts spec` prices continuously monitored arithmetic Asian options via Vecer's 1D PDE (`d03ne`).\n\nSolves the exact numeraire-reduced 1D parabolic PDE with Rannacher Crank-Nicolson\nstepping and also computes the closed-form Kemna-Vorst geometric Asian price.\n\n**Raises** `PdeError.Error` on invalid market parameters, options, non-finite inputs, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03ne`.\n\n",
+     "page": "sig/PDE_BLACK_SCHOLES.md#val-solveaverageprice"
+    }
+   ]
+  },
+  "PDE_ELLIPTIC": {
+   "doc": "2D and 3D steady-state elliptic PDE solvers: O(N log N) FFT/DCT/DST fast\nPoisson and Helmholtz solvers, Stone's Strongly Implicit Procedure (SIP)\nfor 5-point 2D and 7-point 3D stencils, geometric Red-Black Gauss-Seidel\nV/W-cycle multigrid, and Algebraic Multigrid (`SparsePrecond` \\+ `SparseKrylov`).\n\n**Equivalents** NAG Mark 31.1 `D03` (`d03ea`, `d03eb`, `d03ec`, `d03ed`,\n`d03ee`, `d03ef`, `d03fa`, `d03ua`).\n\n",
+   "page": "sig/PDE_ELLIPTIC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fast_bc",
+     "spec": "datatype fast_bc =\n    FastDirichlet\n  | FastNeumann\n  | FastPeriodic",
+     "doc": "Separable per-axis boundary condition type for O(N log N) FFT/DCT/DST solvers.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-fast_bc"
+    },
+    {
+     "kind": "datatype",
+     "name": "bc_2d",
+     "spec": "datatype bc_2d =\n    Dirichlet2d of real * real -> real\n  | Neumann2d of real * real -> real\n  | Robin2d of real * real -> {alpha : real, beta : real, gamma : real}",
+     "doc": "Boundary condition on one face of a general 2D elliptic domain.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-bc_2d"
+    },
+    {
+     "kind": "datatype",
+     "name": "bc_3d",
+     "spec": "datatype bc_3d =\n    Dirichlet3d of real * real * real -> real\n  | Neumann3d of real * real * real -> real\n  | Robin3d of real * real * real -> {alpha : real, beta : real, gamma : real}",
+     "doc": "Boundary condition on one face of a general 3D elliptic domain.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-bc_3d"
+    },
+    {
+     "kind": "datatype",
+     "name": "mg_cycle",
+     "spec": "datatype mg_cycle =\n    VCycle\n  | WCycle",
+     "doc": "Multigrid cycling strategy for geometric multigrid solvers.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-mg_cycle"
+    },
+    {
+     "kind": "datatype",
+     "name": "elliptic_solver",
+     "spec": "datatype elliptic_solver =\n    GeometricMg of mg_cycle\n  | AlgebraicMg\n  | StoneSip\n  | DirectSparse",
+     "doc": "Linear solver backend for general variable-coefficient 2D/3D elliptic systems.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-elliptic_solver"
+    },
+    {
+     "kind": "type",
+     "name": "sip_options",
+     "spec": "type sip_options = {\n  alpha : real,\n  cyclicAlpha : bool,\n  omega : real,\n  tol : real,\n  maxIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration for Stone's Strongly Implicit Procedure (`d03ea`, `d03eb`, `d03ec`).\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-sip_options"
+    },
+    {
+     "kind": "type",
+     "name": "mg_options",
+     "spec": "type mg_options = {\n  solver : elliptic_solver,\n  preSmooth : int,\n  postSmooth : int,\n  tol : real,\n  maxIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration for geometric multigrid, AMG, or direct general elliptic solvers.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-mg_options"
+    },
+    {
+     "kind": "type",
+     "name": "stencil_2d",
+     "spec": "type stencil_2d = {\n  nx : int,\n  ny : int,\n  aS : Tensor.f64,\n  aW : Tensor.f64,\n  aP : Tensor.f64,\n  aE : Tensor.f64,\n  aN : Tensor.f64,\n  rhs : Tensor.f64\n}",
+     "doc": "2D 5-point stencil system `aS u_{i,j-1} + aW u_{i-1,j} + aP u_{i,j} + aE u_{i+1,j} + aN u_{i,j+1} = rhs`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-stencil_2d"
+    },
+    {
+     "kind": "type",
+     "name": "stencil_3d",
+     "spec": "type stencil_3d = {\n  nx : int,\n  ny : int,\n  nz : int,\n  aB : Tensor.f64,\n  aS : Tensor.f64,\n  aW : Tensor.f64,\n  aP : Tensor.f64,\n  aE : Tensor.f64,\n  aN : Tensor.f64,\n  aT : Tensor.f64,\n  rhs : Tensor.f64\n}",
+     "doc": "3D 7-point stencil system over `[nz, ny, nx]` tensors `aB, aS, aW, aP, aE, aN, aT` and `rhs`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-stencil_3d"
+    },
+    {
+     "kind": "type",
+     "name": "elliptic_2d",
+     "spec": "type elliptic_2d = {\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  nx : int,\n  ny : int,\n  a : real * real -> real,\n  bx : real * real -> real,\n  by : real * real -> real,\n  c : real * real -> real,\n  f : real * real -> real,\n  leftBc : bc_2d,\n  rightBc : bc_2d,\n  bottomBc : bc_2d,\n  topBc : bc_2d\n}",
+     "doc": "General 2D variable-coefficient elliptic PDE `-div(a grad u) + bx u_x + by u_y + c u = f`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-elliptic_2d"
+    },
+    {
+     "kind": "type",
+     "name": "elliptic_3d",
+     "spec": "type elliptic_3d = {\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  zMin : real,\n  zMax : real,\n  nx : int,\n  ny : int,\n  nz : int,\n  a : real * real * real -> real,\n  bx : real * real * real -> real,\n  by : real * real * real -> real,\n  bz : real * real * real -> real,\n  c : real * real * real -> real,\n  f : real * real * real -> real,\n  xMinBc : bc_3d,\n  xMaxBc : bc_3d,\n  yMinBc : bc_3d,\n  yMaxBc : bc_3d,\n  zMinBc : bc_3d,\n  zMaxBc : bc_3d\n}",
+     "doc": "General 3D variable-coefficient elliptic PDE `-div(a grad u) + bx u_x + by u_y + bz u_z + c u = f`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-elliptic_3d"
+    },
+    {
+     "kind": "type",
+     "name": "result_2d",
+     "spec": "type result_2d = {\n  method : string,\n  nx : int,\n  ny : int,\n  u : Tensor.f64,\n  residualNorm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a 2D elliptic PDE solve with `[ny, nx]` solution tensor and convergence diagnostics.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-result_2d"
+    },
+    {
+     "kind": "type",
+     "name": "result_3d",
+     "spec": "type result_3d = {\n  method : string,\n  nx : int,\n  ny : int,\n  nz : int,\n  u : Tensor.f64,\n  residualNorm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a 3D elliptic PDE solve with `[nz, ny, nx]` solution tensor and convergence diagnostics.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#type-result_3d"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSipOptions",
+     "spec": "val defaultSipOptions : sip_options",
+     "doc": "Default Stone SIP options (`alpha = 0.92`, `cyclicAlpha = true`, `omega = 1.0`, `tol = 1e-10`, `maxIter = 500`).\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-defaultsipoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMgOptions",
+     "spec": "val defaultMgOptions : mg_options",
+     "doc": "Default general elliptic options (`GeometricMg VCycle`, `preSmooth = 2`, `postSmooth = 2`, `tol = 1e-10`, `maxIter = 200`).\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-defaultmgoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solveFastPoisson2d",
+     "spec": "val solveFastPoisson2d : {\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  nx : int,\n  ny : int,\n  lambda : real,\n  xBc : fast_bc,\n  yBc : fast_bc,\n  rhs : Tensor.f64,\n  xMinVals : RealVector.vector option,\n  xMaxVals : RealVector.vector option,\n  yMinVals : RealVector.vector option,\n  yMaxVals : RealVector.vector option,\n  limits : PdeLimits.t option\n} -> result_2d",
+     "doc": "`solveFastPoisson2d spec` solves `-Delta u + lambda * u = f` on a 2D grid in O(N log N).\n\nUses DST-I for `FastDirichlet`, DCT-I for `FastNeumann`, and FFT for `FastPeriodic`\naxes via `lib/fft`, lifting optional inhomogeneous boundary values into `f`.\n\n**Raises** `PdeError.Error` on invalid grid dimensions, `SingularSystem` resonance, non-finite inputs, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03fa` (2D slice).\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solvefastpoisson2d"
+    },
+    {
+     "kind": "val",
+     "name": "solveFastPoisson3d",
+     "spec": "val solveFastPoisson3d : {\n  xMin : real,\n  xMax : real,\n  yMin : real,\n  yMax : real,\n  zMin : real,\n  zMax : real,\n  nx : int,\n  ny : int,\n  nz : int,\n  lambda : real,\n  xBc : fast_bc,\n  yBc : fast_bc,\n  zBc : fast_bc,\n  rhs : Tensor.f64,\n  xMinFace : Tensor.f64 option,\n  xMaxFace : Tensor.f64 option,\n  yMinFace : Tensor.f64 option,\n  yMaxFace : Tensor.f64 option,\n  zMinFace : Tensor.f64 option,\n  zMaxFace : Tensor.f64 option,\n  limits : PdeLimits.t option\n} -> result_3d",
+     "doc": "`solveFastPoisson3d spec` solves `-Delta u + lambda * u = f` on a 3D grid in O(N log N).\n\nUses separable DST-I, DCT-I, and FFT transforms along `z`, `y`, and `x` via `lib/fft`,\nlifting optional 2D face boundary tensors into `f` (`d03fa`).\n\n**Raises** `PdeError.Error` on invalid dimensions, `SingularSystem` resonance, non-finite inputs, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03fa`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solvefastpoisson3d"
+    },
+    {
+     "kind": "val",
+     "name": "solveSip2d",
+     "spec": "val solveSip2d : sip_options -> stencil_2d -> result_2d",
+     "doc": "`solveSip2d opts stencil` solves a 2D 5-point elliptic FD system via Stone's SIP (`d03ea`, `d03eb`).\n\n**Raises** `PdeError.Error` on shape mismatch, singular pivot, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG Mark 31.1 `d03ea`, `d03eb`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solvesip2d"
+    },
+    {
+     "kind": "val",
+     "name": "solveSip3d",
+     "spec": "val solveSip3d : sip_options -> stencil_3d -> result_3d",
+     "doc": "`solveSip3d opts stencil` solves a 3D 7-point elliptic FD system via Weinstein-Stone-Kwan 3D SIP (`d03ec`).\n\n**Raises** `PdeError.Error` on shape mismatch, singular pivot, non-finite inputs, or exceeded limits.\n\n**Equivalents** NAG Mark 31.1 `d03ec`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solvesip3d"
+    },
+    {
+     "kind": "val",
+     "name": "assemble2d",
+     "spec": "val assemble2d : elliptic_2d -> {stencil : stencil_2d, matrix : SparseMat.f64, rhs : Tensor.f64}",
+     "doc": "`assemble2d prob` discretizes general 2D elliptic PDE `prob` into a 5-point stencil and CSR matrix.\n\n**Raises** `PdeError.Error` on invalid domain, boundary, non-finite coefficients, or exceeded limits.\n\n**Equivalents** NAG Mark 31.1 `d03ee`, `d03ef`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-assemble2d"
+    },
+    {
+     "kind": "val",
+     "name": "assemble3d",
+     "spec": "val assemble3d : elliptic_3d -> {stencil : stencil_3d, matrix : SparseMat.f64, rhs : Tensor.f64}",
+     "doc": "`assemble3d prob` discretizes general 3D elliptic PDE `prob` into a 7-point stencil and CSR matrix.\n\n**Raises** `PdeError.Error` on invalid domain, boundary, non-finite coefficients, or exceeded limits.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-assemble3d"
+    },
+    {
+     "kind": "val",
+     "name": "solve2d",
+     "spec": "val solve2d : mg_options -> elliptic_2d -> result_2d",
+     "doc": "`solve2d opts prob` solves general 2D elliptic PDE `prob` using geometric multigrid, AMG, SIP, or direct sparse LU.\n\n**Raises** `PdeError.Error` on invalid options, domain, singularity, non-finite values, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03ed`, `d03eb`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solve2d"
+    },
+    {
+     "kind": "val",
+     "name": "solve3d",
+     "spec": "val solve3d : mg_options -> elliptic_3d -> result_3d",
+     "doc": "`solve3d opts prob` solves general 3D elliptic PDE `prob` using geometric multigrid, AMG, SIP, or direct sparse LU.\n\n**Raises** `PdeError.Error` on invalid options, domain, singularity, non-finite values, or limits.\n\n**Equivalents** NAG Mark 31.1 `d03ua`, `d03ec`.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solve3d"
+    },
+    {
+     "kind": "val",
+     "name": "solveAmg",
+     "spec": "val solveAmg : {\n  tol : real,\n  maxIter : int,\n  amgOptions : SparsePrecond.amg_options option\n} -> {\n  matrix : SparseMat.f64,\n  rhs : Tensor.f64,\n  symmetric : bool\n} -> {\n  solution : Tensor.f64,\n  residualNorm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`solveAmg opts {matrix, rhs, symmetric}` solves sparse elliptic system `matrix * x = rhs` via AMG-preconditioned Krylov.\n\nUses SparsePrecond.setupAmg with SparseKrylov.cg when `symmetric = true` and\nSparseKrylov.gmres otherwise.\n\n**Raises** `PdeError.Error` on invalid dimensions, non-finite inputs, or solver failure.\n\n",
+     "page": "sig/PDE_ELLIPTIC.md#val-solveamg"
+    }
+   ]
+  },
+  "PDE_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception shared across\n`lib/math/pde` and `lib/compat/nag/pde`.\n\n**Equivalents** NAG Mark 31.1 `D03` error diagnostics (`IFAIL`);\n`DiffEqError`; `SparseError`.\n\n",
+   "page": "sig/PDE_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidDomain\n  | InvalidBoundary\n  | CflViolation\n  | SingularSystem\n  | ConvergenceFailure\n  | LimitExceeded\n  | NonFiniteInput",
+     "doc": "Diagnostic error classification for partial differential equation solvers.\n\n",
+     "page": "sig/PDE_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `Error`.\n\n",
+     "page": "sig/PDE_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on all partial differential equation failures.\n\n",
+     "page": "sig/PDE_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical human-readable name of `code`.\n\n",
+     "page": "sig/PDE_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/PDE_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/PDE_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "PDE_FEM_2D": {
+   "doc": "2D triangular P1 (linear) and P2 (quadratic) Lagrange finite-element method\nover Geom2dFemMesh.fem\\_mesh using exact Dunavant quadrature (up to degree 6),\nDirichlet/Neumann/Robin boundary assembly matching Geom2dFemMesh.femSparsityPattern,\nand steady elliptic plus transient parabolic (Crank-Nicolson / BDF2) solvers.\n\n**Equivalents** NAG Mark 31.1 `D03`/`D06` (`d06cb`); FEniCS / scikit-fem P1/P2\ntriangular Lagrange FEM.\n\n",
+   "page": "sig/PDE_FEM_2D.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "order",
+     "spec": "datatype order = datatype Geom2dFemMesh.fem_element_order",
+     "doc": "Lagrange triangular finite-element order shared with Geom2dFemMesh.fem\\_element\\_order.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-order"
+    },
+    {
+     "kind": "type",
+     "name": "diffusion_tensor",
+     "spec": "type diffusion_tensor = {\n  kxx : real,\n  kxy : real,\n  kyx : real,\n  kyy : real\n}",
+     "doc": "2x2 diffusion tensor `[[kxx, kxy], [kyx, kyy]]` in `-div(K grad u)`.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-diffusion_tensor"
+    },
+    {
+     "kind": "datatype",
+     "name": "fem_bc",
+     "spec": "datatype fem_bc =\n    FemDirichlet of Geom2d.point -> real\n  | FemNeumann of Geom2d.point -> real\n  | FemRobin of Geom2d.point -> {alpha : real, beta : real}",
+     "doc": "Boundary condition applied to boundary edges and DOFs matching a boundary marker.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-fem_bc"
+    },
+    {
+     "kind": "datatype",
+     "name": "fem_solver",
+     "spec": "datatype fem_solver =\n    FemDirect\n  | FemAmgCg\n  | FemAmgGmres",
+     "doc": "Linear solver backend for assembled sparse FEM systems.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-fem_solver"
+    },
+    {
+     "kind": "datatype",
+     "name": "parabolic_scheme",
+     "spec": "datatype parabolic_scheme =\n    CrankNicolson\n  | Bdf2",
+     "doc": "Implicit time-stepping scheme for transient parabolic 2D FEM.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-parabolic_scheme"
+    },
+    {
+     "kind": "type",
+     "name": "dof_map",
+     "spec": "type dof_map = {\n  order : order,\n  numDofs : int,\n  dofCoords : Geom2d.point vector,\n  dofMarkers : int vector,\n  elemDofs : int vector vector,\n  sparsity : Geom2dFemMesh.sparsity_pattern\n}",
+     "doc": "Degree-of-freedom numbering, node coordinates, element connectivity, and CSR pattern (`d06cb`).\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-dof_map"
+    },
+    {
+     "kind": "type",
+     "name": "elliptic_problem",
+     "spec": "type elliptic_problem = {\n  diffusion : Geom2d.point -> diffusion_tensor,\n  convection : (Geom2d.point -> Geom2d.vec) option,\n  reaction : (Geom2d.point -> real) option,\n  source : Geom2d.point -> real,\n  bcForMarker : int -> fem_bc option\n}",
+     "doc": "Steady 2D elliptic FEM problem `-div(K grad u) + b . grad u + c u = f`.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-elliptic_problem"
+    },
+    {
+     "kind": "type",
+     "name": "parabolic_problem",
+     "spec": "type parabolic_problem = {\n  capacity : (Geom2d.point -> real) option,\n  diffusion : Geom2d.point -> diffusion_tensor,\n  convection : (Geom2d.point -> Geom2d.vec) option,\n  reaction : (Geom2d.point -> real) option,\n  source : Geom2d.point * real -> real,\n  bcForMarker : int * real -> fem_bc option,\n  u0 : Geom2d.point -> real,\n  t0 : real,\n  t1 : real\n}",
+     "doc": "Transient 2D parabolic FEM problem `rho u_t - div(K grad u) + b . grad u + c u = f(p, t)`.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-parabolic_problem"
+    },
+    {
+     "kind": "type",
+     "name": "elliptic_options",
+     "spec": "type elliptic_options = {\n  order : order,\n  quadDegree : int,\n  solver : fem_solver,\n  tol : real,\n  maxIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for steady 2D FEM elliptic solves.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-elliptic_options"
+    },
+    {
+     "kind": "type",
+     "name": "parabolic_options",
+     "spec": "type parabolic_options = {\n  order : order,\n  quadDegree : int,\n  scheme : parabolic_scheme,\n  numSteps : int,\n  solver : fem_solver,\n  tol : real,\n  maxIter : int,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for transient 2D FEM parabolic solves.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-parabolic_options"
+    },
+    {
+     "kind": "type",
+     "name": "assembly",
+     "spec": "type assembly = {\n  dofMap : dof_map,\n  stiffness : SparseMat.f64,\n  mass : SparseMat.f64,\n  load : Tensor.f64,\n  dirichletDofs : (int * real) vector\n}",
+     "doc": "Assembled CSR stiffness matrix, mass matrix, load vector, and DOF map.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-assembly"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  order : order,\n  mesh : Geom2dFemMesh.fem_mesh,\n  dofMap : dof_map,\n  values : RealVector.vector,\n  residualNorm : real,\n  iterations : int,\n  converged : bool,\n  evalAt : Geom2d.point -> real option\n}",
+     "doc": "Immutable 2D FEM solution with nodal values, residual, and point evaluator.\n\n",
+     "page": "sig/PDE_FEM_2D.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "isotropic",
+     "spec": "val isotropic : real -> diffusion_tensor",
+     "doc": "`isotropic k` builds the isotropic 2x2 diffusion tensor `k * I`.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-isotropic"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEllipticOptions",
+     "spec": "val defaultEllipticOptions : elliptic_options",
+     "doc": "Default steady 2D FEM options (`P1`, `quadDegree = 6`, `FemDirect`, `tol = 1e-10`, `maxIter = 500`).\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-defaultellipticoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParabolicOptions",
+     "spec": "val defaultParabolicOptions : parabolic_options",
+     "doc": "Default transient 2D FEM options (`P1`, `quadDegree = 6`, `CrankNicolson`, `numSteps = 40`, `FemDirect`).\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-defaultparabolicoptions"
+    },
+    {
+     "kind": "val",
+     "name": "buildDofMap",
+     "spec": "val buildDofMap : order -> Geom2dFemMesh.fem_mesh -> dof_map",
+     "doc": "`buildDofMap order mesh` constructs the `P1` or `P2` DOF map matching Geom2dFemMesh.femSparsityPattern.\n\nAssigns vertex DOFs `0 .. nv-1` and, for `P2`, unique undirected edge-midpoint DOFs\n`nv .. nv+ne-1` in ascending lexicographic order of `(min(u, v), max(u, v))`.\n\n**Raises** `PdeError.Error` on invalid mesh indices or exceeded `PdeLimits.default`.\n\n**Equivalents** NAG Mark 31.1 `d06cb`.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-builddofmap"
+    },
+    {
+     "kind": "val",
+     "name": "assembleElliptic",
+     "spec": "val assembleElliptic : elliptic_options -> Geom2dFemMesh.fem_mesh -> elliptic_problem -> assembly",
+     "doc": "`assembleElliptic opts mesh prob` assembles the CSR stiffness/mass matrices and load vector of `prob`.\n\nIntegrates element contributions using exact Dunavant triangle quadrature up to\ndegree 6, applies Neumann/Robin boundary integrals, and preserves the exact CSR\nsparsity pattern of Geom2dFemMesh.femSparsityPattern.\n\n**Raises** `PdeError.Error` on invalid mesh, quadrature degree, non-finite callbacks, or exceeded limits.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-assembleelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "solveElliptic",
+     "spec": "val solveElliptic : elliptic_options -> Geom2dFemMesh.fem_mesh -> elliptic_problem -> solution",
+     "doc": "`solveElliptic opts mesh prob` assembles and solves steady 2D elliptic FEM problem `prob` on `mesh`.\n\n**Raises** `PdeError.Error` on invalid mesh, options, singular matrix, non-finite values, or limits.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-solveelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "solveParabolic",
+     "spec": "val solveParabolic : parabolic_options -> Geom2dFemMesh.fem_mesh -> parabolic_problem -> solution",
+     "doc": "`solveParabolic opts mesh prob` integrates transient parabolic 2D FEM problem `prob` on `mesh`.\n\n**Raises** `PdeError.Error` on invalid time span, mesh, options, singularity, or limits.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-solveparabolic"
+    },
+    {
+     "kind": "val",
+     "name": "l2Error",
+     "spec": "val l2Error : solution -> (Geom2d.point -> real) -> real",
+     "doc": "`l2Error sol uExact` computes the exact Dunavant-integrated L2 error `||u_h - uExact||_{L2(Omega)}`.\n\n**Raises** `PdeError.Error` on non-finite `uExact` evaluation.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-l2error"
+    },
+    {
+     "kind": "val",
+     "name": "h1Error",
+     "spec": "val h1Error : solution -> (Geom2d.point -> real) -> (Geom2d.point -> Geom2d.vec) -> {\n  l2 : real,\n  h1Semi : real,\n  h1 : real\n}",
+     "doc": "`h1Error sol uExact gradExact` computes the H1 seminorm and full H1 error of `sol`.\n\nReturns `{l2, h1Semi, h1}` integrated with degree-6 Dunavant quadrature over all elements.\n\n**Raises** `PdeError.Error` on non-finite callback evaluation.\n\n",
+     "page": "sig/PDE_FEM_2D.md#val-h1error"
+    }
+   ]
+  },
+  "PDE_HYPERBOLIC": {
+   "doc": "1D finite-volume hyperbolic conservation laws and convection-diffusion:\nUpwind, Lax-Friedrichs, Roe (with Harten entropy fix), Osher-Solomon,\nHLL, HLLC, exact 1D Euler gas-dynamics Riemann solver, TVD MUSCL slope\nlimiters, 5th-order WENO5 reconstruction, and SSP-RK3 / stiff BDF integration.\n\n**Equivalents** NAG Mark 31.1 `D03` (`d03pf`, `d03pl`, `d03ps`, `d03pu`,\n`d03pv`, `d03pw`, `d03px`).\n\n",
+   "page": "sig/PDE_HYPERBOLIC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "flux_scheme",
+     "spec": "datatype flux_scheme =\n    Upwind\n  | LaxFriedrichs\n  | Roe\n  | Osher\n  | Hll\n  | Hllc",
+     "doc": "Finite-volume numerical interface flux scheme.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-flux_scheme"
+    },
+    {
+     "kind": "datatype",
+     "name": "limiter",
+     "spec": "datatype limiter =\n    Minmod\n  | VanLeer\n  | Superbee\n  | Mc",
+     "doc": "Total-Variation-Diminishing (TVD) slope limiter for 2nd-order MUSCL reconstruction.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-limiter"
+    },
+    {
+     "kind": "datatype",
+     "name": "reconstruction",
+     "spec": "datatype reconstruction =\n    PieceConst\n  | Muscl of limiter\n  | Weno5",
+     "doc": "Spatial interface reconstruction accuracy order.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-reconstruction"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_integrator",
+     "spec": "datatype time_integrator =\n    SspRk3\n  | BdfStiff",
+     "doc": "Time integration strategy for semi-discrete finite-volume hyperbolic systems.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-time_integrator"
+    },
+    {
+     "kind": "datatype",
+     "name": "bc_kind",
+     "spec": "datatype bc_kind =\n    Transmissive\n  | Periodic\n  | Reflective\n  | FixedState of RealVector.vector\n  | TimeVarying of real -> RealVector.vector",
+     "doc": "Boundary condition applied to ghost cells at the left or right domain edge.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-bc_kind"
+    },
+    {
+     "kind": "type",
+     "name": "euler_state",
+     "spec": "type euler_state = {\n  rho : real,\n  u : real,\n  p : real\n}",
+     "doc": "Primitive 1D compressible Euler gas-dynamics state `(density, velocity, pressure)`.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-euler_state"
+    },
+    {
+     "kind": "type",
+     "name": "euler_riemann_solution",
+     "spec": "type euler_riemann_solution = {\n  pStar : real,\n  uStar : real,\n  rhoStarL : real,\n  rhoStarR : real,\n  leftWave : string,\n  rightWave : string,\n  sample : real -> euler_state\n}",
+     "doc": "Exact self-similar 1D Euler gas-dynamics Riemann problem solution.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-euler_riemann_solution"
+    },
+    {
+     "kind": "type",
+     "name": "conservation_law",
+     "spec": "type conservation_law = {\n  numVars : int,\n  flux : RealVector.vector -> RealVector.vector,\n  maxWaveSpeed : RealVector.vector -> real,\n  roeFlux : (RealVector.vector * RealVector.vector -> RealVector.vector) option,\n  osherFlux : (RealVector.vector * RealVector.vector -> RealVector.vector) option,\n  hllcFlux : (RealVector.vector * RealVector.vector -> RealVector.vector) option,\n  source : ({x : real, t : real, u : RealVector.vector} -> RealVector.vector) option,\n  diffusion : ({x : real, t : real, u : RealVector.vector, ux : RealVector.vector} -> RealVector.vector) option\n}",
+     "doc": "Conservation law `U_t + F(U)_x = D(x, t, U)_x + S(x, t, U)` over `numVars` components.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-conservation_law"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  fluxScheme : flux_scheme,\n  reconstruction : reconstruction,\n  integrator : time_integrator,\n  cfl : real,\n  fixedDt : real option,\n  entropyFix : real,\n  rtol : real,\n  atol : real,\n  limits : PdeLimits.t option\n}",
+     "doc": "Configuration options for 1D finite-volume hyperbolic integration.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  fluxScheme : flux_scheme,\n  reconstruction : reconstruction,\n  t0 : real,\n  tEnd : real,\n  numVars : int,\n  nx : int,\n  dx : real,\n  xs : RealVector.vector,\n  uFinal : RealVector.vector vector,\n  initialMass : RealVector.vector,\n  finalMass : RealVector.vector,\n  steps : int,\n  maxSpeed : real\n}",
+     "doc": "Immutable finite-volume hyperbolic solution on cell centers `xs`.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default hyperbolic options (`Hll`, `Muscl VanLeer`, `SspRk3`, `cfl = 0.45`, `entropyFix = 1e-2`).\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "eulerPrimToCons",
+     "spec": "val eulerPrimToCons : {gamma : real} -> euler_state -> RealVector.vector",
+     "doc": "`eulerPrimToCons {gamma} s` converts primitive Euler state `s` to conservative `[rho, rho*u, E]`.\n\n**Raises** `PdeError.Error` if `gamma <= 1.0`, `rho <= 0.0`, `p < 0.0`, or values are non-finite.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#val-eulerprimtocons"
+    },
+    {
+     "kind": "val",
+     "name": "eulerConsToPrim",
+     "spec": "val eulerConsToPrim : {gamma : real} -> RealVector.vector -> euler_state",
+     "doc": "`eulerConsToPrim {gamma} u` converts conservative `[rho, rho*u, E]` to primitive `euler_state`.\n\n**Raises** `PdeError.Error` if `u` length is not 3, `gamma <= 1.0`, or density is non-positive.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#val-eulerconstoprim"
+    },
+    {
+     "kind": "val",
+     "name": "eulerLaw",
+     "spec": "val eulerLaw : {gamma : real} -> conservation_law",
+     "doc": "`eulerLaw {gamma}` constructs the 1D ideal-gas Euler conservation law with exact Roe, Osher, and HLLC fluxes.\n\n**Raises** `PdeError.Error` if `gamma <= 1.0` or non-finite.\n\n**Equivalents** NAG Mark 31.1 `d03pu`, `d03pv`, `d03pw`.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#val-eulerlaw"
+    },
+    {
+     "kind": "val",
+     "name": "solveEulerRiemann",
+     "spec": "val solveEulerRiemann : {\n  gamma : real,\n  left : euler_state,\n  right : euler_state\n} -> euler_riemann_solution",
+     "doc": "`solveEulerRiemann {gamma, left, right}` solves the exact 1D ideal-gas Euler Riemann problem.\n\nComputes star-region `(pStar, uStar, rhoStarL, rhoStarR)` via Newton-Raphson\nand returns `sample` evaluating the exact self-similar wave structure at speed `s = x / t`.\n\n**Raises** `PdeError.Error` on invalid `gamma`, non-positive density or pressure, vacuum failure, or non-finite inputs.\n\n**Equivalents** NAG Mark 31.1 `d03px`.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#val-solveeulerriemann"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> {\n  law : conservation_law,\n  xMin : real,\n  xMax : real,\n  nx : int,\n  t0 : real,\n  t1 : real,\n  u0 : real -> RealVector.vector,\n  leftBc : bc_kind,\n  rightBc : bc_kind\n} -> solution",
+     "doc": "`solve opts spec` integrates `U_t + F(U)_x = D_x + S` on `[xMin, xMax]` over `nx` uniform cells.\n\nSupports Upwind, Lax-Friedrichs, Roe, Osher-Solomon, HLL, and HLLC fluxes\npaired with `PieceConst`, TVD `Muscl`, or 5th-order `Weno5` reconstruction\nand `SspRk3` or stiff `BdfStiff` time integration.\n\n**Raises** `PdeError.Error` on invalid domain, `CflViolation`, non-finite state, or exceeded `PdeLimits.t`.\n\n**Equivalents** NAG Mark 31.1 `d03pf`, `d03pl`, `d03ps`, `d03pu`, `d03pv`, `d03pw`.\n\n",
+     "page": "sig/PDE_HYPERBOLIC.md#val-solve"
+    }
+   ]
+  },
+  "PDE_LIMITS": {
+   "doc": "Pre-allocation and solver resource bounds shared across `lib/math/pde`\nto guard against oversized 2D/3D grids, runaway refinement, and heap bombs.\n\n**Equivalents** `DiffEqLimits`; `SparseLimits`; `TensorLimits`.\n\n**See also** `PDE_ERROR`\n\n",
+   "page": "sig/PDE_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxGridNodes : int,\n  maxElements : int,\n  maxTimeSteps : int,\n  maxRefinementLevels : int,\n  maxComponents : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Pre-allocation and iteration bounds for partial differential equation solvers.\n\n",
+     "page": "sig/PDE_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds suitable for general scientific computing workloads.\n\n",
+     "page": "sig/PDE_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds safe under tight 16 MiB fixed-heap budgets.\n\n",
+     "page": "sig/PDE_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale problems.\n\n",
+     "page": "sig/PDE_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every field in `lim` is strictly positive.\n\n**Raises** `PdeError.Error` with `PdeError.LimitExceeded` if any bound is non-positive.\n\n",
+     "page": "sig/PDE_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "PDE_PRETTY": {
+   "doc": "Pretty-printing layout documents and summaries for `lib/math/pde`\n1D MOL, hyperbolic, 2D ALUGR MOL, 2D/3D elliptic, 2D FEM, and Black-Scholes\nPDE solutions using `lib/pretty`.\n\n**Equivalents** `DiffEqPretty`; `SparsePretty`; `TensorPretty`.\n\n",
+   "page": "sig/PDE_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  maxItems : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling numeric precision, item truncation, and line width.\n\n",
+     "page": "sig/PDE_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`precision = 6`, `maxItems = 6`, `lineWidth = 80`).\n\n",
+     "page": "sig/PDE_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "doc1dMol",
+     "spec": "val doc1dMol : print_options -> Pde1dMol.solution -> unit Pretty.doc",
+     "doc": "`doc1dMol opts sol` builds a `unit Pretty.doc` summarizing 1D MOL solution `sol`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-doc1dmol"
+    },
+    {
+     "kind": "val",
+     "name": "docHyperbolic",
+     "spec": "val docHyperbolic : print_options -> PdeHyperbolic.solution -> unit Pretty.doc",
+     "doc": "`docHyperbolic opts sol` builds a `unit Pretty.doc` summarizing hyperbolic solution `sol`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-dochyperbolic"
+    },
+    {
+     "kind": "val",
+     "name": "doc2dMol",
+     "spec": "val doc2dMol : print_options -> Pde2dMol.solution -> unit Pretty.doc",
+     "doc": "`doc2dMol opts sol` builds a `unit Pretty.doc` summarizing 2D ALUGR MOL solution `sol`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-doc2dmol"
+    },
+    {
+     "kind": "val",
+     "name": "docElliptic2d",
+     "spec": "val docElliptic2d : print_options -> PdeElliptic.result_2d -> unit Pretty.doc",
+     "doc": "`docElliptic2d opts res` builds a `unit Pretty.doc` summarizing 2D elliptic result `res`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-docelliptic2d"
+    },
+    {
+     "kind": "val",
+     "name": "docElliptic3d",
+     "spec": "val docElliptic3d : print_options -> PdeElliptic.result_3d -> unit Pretty.doc",
+     "doc": "`docElliptic3d opts res` builds a `unit Pretty.doc` summarizing 3D elliptic result `res`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-docelliptic3d"
+    },
+    {
+     "kind": "val",
+     "name": "docFem2d",
+     "spec": "val docFem2d : print_options -> PdeFem2d.solution -> unit Pretty.doc",
+     "doc": "`docFem2d opts sol` builds a `unit Pretty.doc` summarizing 2D FEM solution `sol`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-docfem2d"
+    },
+    {
+     "kind": "val",
+     "name": "docBlackScholes",
+     "spec": "val docBlackScholes : print_options -> PdeBlackScholes.pde_result -> unit Pretty.doc",
+     "doc": "`docBlackScholes opts res` builds a `unit Pretty.doc` summarizing Black-Scholes PDE result `res`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-docblackscholes"
+    },
+    {
+     "kind": "val",
+     "name": "toString1dMol",
+     "spec": "val toString1dMol : Pde1dMol.solution -> string",
+     "doc": "`toString1dMol sol` renders 1D MOL solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostring1dmol"
+    },
+    {
+     "kind": "val",
+     "name": "toStringHyperbolic",
+     "spec": "val toStringHyperbolic : PdeHyperbolic.solution -> string",
+     "doc": "`toStringHyperbolic sol` renders hyperbolic solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostringhyperbolic"
+    },
+    {
+     "kind": "val",
+     "name": "toString2dMol",
+     "spec": "val toString2dMol : Pde2dMol.solution -> string",
+     "doc": "`toString2dMol sol` renders 2D ALUGR MOL solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostring2dmol"
+    },
+    {
+     "kind": "val",
+     "name": "toStringElliptic2d",
+     "spec": "val toStringElliptic2d : PdeElliptic.result_2d -> string",
+     "doc": "`toStringElliptic2d res` renders 2D elliptic result `res` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostringelliptic2d"
+    },
+    {
+     "kind": "val",
+     "name": "toStringElliptic3d",
+     "spec": "val toStringElliptic3d : PdeElliptic.result_3d -> string",
+     "doc": "`toStringElliptic3d res` renders 3D elliptic result `res` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostringelliptic3d"
+    },
+    {
+     "kind": "val",
+     "name": "toStringFem2d",
+     "spec": "val toStringFem2d : PdeFem2d.solution -> string",
+     "doc": "`toStringFem2d sol` renders 2D FEM solution `sol` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostringfem2d"
+    },
+    {
+     "kind": "val",
+     "name": "toStringBlackScholes",
+     "spec": "val toStringBlackScholes : PdeBlackScholes.pde_result -> string",
+     "doc": "`toStringBlackScholes res` renders Black-Scholes PDE result `res` using `defaultOptions`.\n\n",
+     "page": "sig/PDE_PRETTY.md#val-tostringblackscholes"
+    }
+   ]
+  },
+  "PDE_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`Pde1dMol.solution`, `PdeHyperbolic.solution`, `Pde2dMol.solution`,\n`PdeElliptic.result_2d`, `PdeElliptic.result_3d`, `PdeFem2d.solution`,\nand `PdeBlackScholes.pde_result`.\n\nWhen `lib/math/pde` is loaded in `rune-repl`, `PdeRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `DiffEqRepl`; `SparseRepl`; `TensorRepl`.\n\n",
+   "page": "sig/PDE_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : PdePretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for `lib/math/pde`.\n\n",
+     "page": "sig/PDE_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> PdePretty.print_options",
+     "doc": "`getPrintOptions ()` returns the active REPL formatting options for `lib/math/pde`.\n\n",
+     "page": "sig/PDE_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "pretty1dMol",
+     "spec": "val pretty1dMol : int -> unit -> Pde1dMol.solution -> Compiler.pretty",
+     "doc": "`pretty1dMol depth args sol` formats `Pde1dMol.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-pretty1dmol"
+    },
+    {
+     "kind": "val",
+     "name": "prettyHyperbolic",
+     "spec": "val prettyHyperbolic : int -> unit -> PdeHyperbolic.solution -> Compiler.pretty",
+     "doc": "`prettyHyperbolic depth args sol` formats `PdeHyperbolic.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-prettyhyperbolic"
+    },
+    {
+     "kind": "val",
+     "name": "pretty2dMol",
+     "spec": "val pretty2dMol : int -> unit -> Pde2dMol.solution -> Compiler.pretty",
+     "doc": "`pretty2dMol depth args sol` formats `Pde2dMol.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-pretty2dmol"
+    },
+    {
+     "kind": "val",
+     "name": "prettyElliptic2d",
+     "spec": "val prettyElliptic2d : int -> unit -> PdeElliptic.result_2d -> Compiler.pretty",
+     "doc": "`prettyElliptic2d depth args res` formats `PdeElliptic.result_2d` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-prettyelliptic2d"
+    },
+    {
+     "kind": "val",
+     "name": "prettyElliptic3d",
+     "spec": "val prettyElliptic3d : int -> unit -> PdeElliptic.result_3d -> Compiler.pretty",
+     "doc": "`prettyElliptic3d depth args res` formats `PdeElliptic.result_3d` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-prettyelliptic3d"
+    },
+    {
+     "kind": "val",
+     "name": "prettyFem2d",
+     "spec": "val prettyFem2d : int -> unit -> PdeFem2d.solution -> Compiler.pretty",
+     "doc": "`prettyFem2d depth args sol` formats `PdeFem2d.solution` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-prettyfem2d"
+    },
+    {
+     "kind": "val",
+     "name": "prettyBlackScholes",
+     "spec": "val prettyBlackScholes : int -> unit -> PdeBlackScholes.pde_result -> Compiler.pretty",
+     "doc": "`prettyBlackScholes depth args res` formats `PdeBlackScholes.pde_result` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/PDE_REPL.md#val-prettyblackscholes"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all seven `lib/math/pde` `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/PDE_REPL.md#val-installprinters"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Pde1dMol": "PDE_1D_MOL",
+  "Pde2dMol": "PDE_2D_MOL",
+  "PdeBlackScholes": "PDE_BLACK_SCHOLES",
+  "PdeElliptic": "PDE_ELLIPTIC",
+  "PdeError": "PDE_ERROR",
+  "PdeFem2d": "PDE_FEM_2D",
+  "PdeHyperbolic": "PDE_HYPERBOLIC",
+  "PdeLimits": "PDE_LIMITS",
+  "PdePretty": "PDE_PRETTY",
+  "PdeRepl": "PDE_REPL"
+ }
+}

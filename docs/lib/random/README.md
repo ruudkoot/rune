@@ -1,7 +1,18 @@
 # Random numbers
 
-Pseudo-random numbers: SplitMix64, a generator that can be split into two
-independent ones and read as a hash of a counter.
+Pure immutable pseudo-random number generators ([`Random`](str/Random.md), [`RandomEngine`](str/RandomEngine.md)) and
+quasi-Monte Carlo low-discrepancy sequences ([`Qmc`](str/Qmc.md)).
+
+[`Random`](str/Random.md) provides Vigna's SplitMix64 splittable counter-based generator.
+[`RandomEngine`](str/RandomEngine.md) extends it with seven pure immutable base engines
+([`RandomEngine.SplitMix64`](sig/RANDOM_ENGINE.md#con-splitmix64), [`RandomEngine.Mt19937_64`](sig/RANDOM_ENGINE.md#con-mt19937_64), [`RandomEngine.Mrg32k3a`](sig/RANDOM_ENGINE.md#con-mrg32k3a),
+273-stream [`RandomEngine.WichmannHill`](sig/RANDOM_ENGINE.md#con-wichmannhill), [`RandomEngine.NagBasic`](sig/RANDOM_ENGINE.md#con-nagbasic),
+[`RandomEngine.Pcg64`](sig/RANDOM_ENGINE.md#con-pcg64), and [`RandomEngine.Xoshiro256pp`](sig/RANDOM_ENGINE.md#con-xoshiro256pp)) supporting deterministic
+skip-ahead, leapfrog substreams, unboxed `RealVector.vector` bulk draws, and
+portable ASCII serialization. [`Qmc`](str/Qmc.md) provides [`Qmc.Sobol`](sig/QMC.md#con-sobol) (Joe-Kuo direction
+numbers), [`Qmc.Halton`](sig/QMC.md#con-halton), [`Qmc.Faure`](sig/QMC.md#con-faure), and [`Qmc.Niederreiter`](sig/QMC.md#con-niederreiter) low-discrepancy
+sequences with digital-shift and Owen/Matousek scrambling plus stratified
+[`Qmc.latinHypercube`](sig/QMC.md#val-latinhypercube) sampling.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -9,7 +20,9 @@ independent ones and read as a hash of a counter.
 
 | Signature |  |
 | --- | --- |
+| [`QMC`](sig/QMC.md) | Pure immutable quasi-Monte Carlo (QMC) low-discrepancy sequences and Latin Hypercube designs. |
 | [`RANDOM`](sig/RANDOM.md) | Pseudo-random numbers: SplitMix64, a generator that can be split into two independent ones and read as a hash of a counter. |
+| [`RANDOM_ENGINE`](sig/RANDOM_ENGINE.md) | Pure immutable multi-engine pseudo-random number generators with skip-ahead and leapfrog independent substream support. |
 
 ---
 

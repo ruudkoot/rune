@@ -37,6 +37,7 @@ algorithms ([`DigraphOrder`](str/DigraphOrder.md)).
 | [`ORD_SET`](sig/ORD_SET.md) | Persistent AVL ordered sets with deterministic ascending order and O(1) cardinality. |
 | [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) | Mutable dynamically resizing binary min-heap priority queue (`lib/collections`). |
 | [`QUEUE`](sig/QUEUE.md) | Persistent amortized O(1) two-list FIFO queues. |
+| [`RANK`](sig/RANK.md) | Ranking with tie-breaking, sort-order index vectors, and permutation utilities. |
 | [`VECTOR_SORT`](sig/VECTOR_SORT.md) | Stable sorting and deduplication for immutable `'a vector`. |
 
 ## Functors

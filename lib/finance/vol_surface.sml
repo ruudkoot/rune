@@ -502,6 +502,12 @@ struct
   fun vecSumSq (v : real vector) : real =
     Vector.foldl (fn (x : real, acc : real) => acc + x * x) 0.0 v
 
+  fun toRv (v : real vector) : RealVector.vector =
+    RealVector.tabulate (Vector.length v, fn i => Vector.sub (v, i))
+
+  fun fromRv (rv : RealVector.vector) : real vector =
+    Vector.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
+
   fun levenbergMarquardt (
     _ : int,
     _ : int,
@@ -511,13 +517,13 @@ struct
   ) : real vector * real =
     let
       val res = Optimize.levenbergMarquardt {
-        residuals = residuals,
-        initial = uInit,
+        residuals = fn rv => toRv (residuals (fromRv rv)),
+        initial = toRv uInit,
         tol = 1.0e~12,
         maxIter = maxIter
       }
     in
-      (#params res, 2.0 * #objective res)
+      (fromRv (#params res), 2.0 * #objective res)
     end
     handle MathError.Error _ => (uInit, vecSumSq (residuals uInit))
 
@@ -529,16 +535,17 @@ struct
     maxIter : int
   ) : real vector * real =
     let
-      val step = Vector.map (fn ui => stepScale * Real.max (0.1, Real.abs ui)) uInit
+      val step = RealVector.tabulate (Vector.length uInit, fn i =>
+        stepScale * Real.max (0.1, Real.abs (Vector.sub (uInit, i))))
       val res = Optimize.nelderMead {
-        objective = obj,
-        initial = uInit,
+        objective = fn rv => obj (fromRv rv),
+        initial = toRv uInit,
         step = step,
         tol = 1.0e~18,
         maxIter = maxIter
       }
     in
-      (#params res, #objective res)
+      (fromRv (#params res), #objective res)
     end
     handle MathError.Error _ => (uInit, obj uInit)
 
@@ -1004,7 +1011,7 @@ struct
           else
             let
               val sp =
-                (Spline.fit Spline.MonotonePchip (xs, ws))
+                (Spline.fit Spline.MonotonePchip (toRv xs, toRv ws))
                 handle MathError.Error {msg, ...} => fail (whereName, msg)
             in
               PchipW {

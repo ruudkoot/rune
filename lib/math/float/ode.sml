@@ -1,6 +1,7 @@
-(* Adaptive initial-value ODE solvers: FSAL Dormand-Prince RK45 with PI step
-   control and Shampine 4th-order dense output, plus Shampine-Reichelt
-   Rosenbrock23 (ode23s) linearly implicit stiff solver. *)
+(* Adaptive initial-value ODE solvers over unboxed `RealVector.vector`:
+   FSAL Dormand-Prince RK45 with PI step control and Shampine 4th-order dense
+   output, plus Shampine-Reichelt Rosenbrock23 (ode23s) linearly implicit stiff
+   solver. *)
 
 (* Implements: ODE *)
 structure Ode :> ODE =
@@ -26,9 +27,9 @@ struct
   type solution = {
     status : status,
     stepsTaken : int,
-    ts : real vector,
-    ys : real vector vector,
-    eval : real -> real vector
+    ts : RealVector.vector,
+    ys : RealVector.vector vector,
+    eval : real -> RealVector.vector
   }
 
   val defaultOptions : options = {
@@ -45,8 +46,8 @@ struct
   val epsMach = 2.2204460492503131e~16
   val sqEps = 1.4901161193847656e~8
 
-  fun vecAllFinite (v : real vector) : bool =
-    Vector.all Real.isFinite v
+  fun vecAllFinite (v : RealVector.vector) : bool =
+    RealVector.all Real.isFinite v
 
   fun rmsScaledGen (n : int, ratioFn : int -> real) : real =
     if n = 0 then 0.0
@@ -81,17 +82,18 @@ struct
     else if den <= 0.0 then Real.posInf
     else num / den
 
-  fun vecRmsScaled (v : real vector, sc : real vector) : real =
-    rmsScaledGen (Vector.length v, fn i => safeRatio (Vector.sub (v, i), Vector.sub (sc, i)))
+  fun vecRmsScaled (v : RealVector.vector, sc : RealVector.vector) : real =
+    rmsScaledGen (RealVector.length v, fn i => safeRatio (RealVector.sub (v, i), RealVector.sub (sc, i)))
 
   fun clamp (x : real, lo : real, hi : real) : real =
     if x < lo then lo else if x > hi then hi else x
 
-  fun safeRhs (rhs : real * real vector -> real vector, t : real, y : real vector, dim : int) : real vector option =
+  fun safeRhs (rhs : real * RealVector.vector -> RealVector.vector, t : real, y : RealVector.vector, dim : int)
+      : RealVector.vector option =
     let
       val v = rhs (t, y)
     in
-      if Vector.length v = dim andalso vecAllFinite v then SOME v else NONE
+      if RealVector.length v = dim andalso vecAllFinite v then SOME v else NONE
     end
     handle Overflow => NONE
          | Div => NONE
@@ -99,41 +101,41 @@ struct
          | MathError.Error _ => NONE
 
   (* Binary search over monotonic ts (either ascending or descending). *)
-  fun findInterval (ts : real vector, dir : real, t : real) : int =
+  fun findInterval (ts : RealVector.vector, dir : real, t : real) : int =
     let
-      val nSegs = Vector.length ts - 1
+      val nSegs = RealVector.length ts - 1
     in
       if nSegs <= 0 then 0
       else if dir >= 0.0 then
-        if t <= Vector.sub (ts, 0) then 0
-        else if t >= Vector.sub (ts, nSegs) then nSegs - 1
-        else BinarySearch.partitionPoint (fn j => Vector.sub (ts, j) <= t) (1, nSegs) - 1
+        if t <= RealVector.sub (ts, 0) then 0
+        else if t >= RealVector.sub (ts, nSegs) then nSegs - 1
+        else BinarySearch.partitionPoint (fn j => RealVector.sub (ts, j) <= t) (1, nSegs) - 1
       else
-        if t >= Vector.sub (ts, 0) then 0
-        else if t <= Vector.sub (ts, nSegs) then nSegs - 1
-        else BinarySearch.partitionPoint (fn j => Vector.sub (ts, j) >= t) (1, nSegs) - 1
+        if t >= RealVector.sub (ts, 0) then 0
+        else if t <= RealVector.sub (ts, nSegs) then nSegs - 1
+        else BinarySearch.partitionPoint (fn j => RealVector.sub (ts, j) >= t) (1, nSegs) - 1
     end
 
   (* Hairer-Norsett-Wanner initial step estimator. *)
   fun estimateInitialStep (rhs, t0, t1, y0, f0, rtol, atol, order : int, minStep, maxH) =
     let
-      val dim = Vector.length y0
+      val dim = RealVector.length y0
       val span = Real.abs (t1 - t0)
       val dir = if t1 >= t0 then 1.0 else ~1.0
-      val sc = Vector.tabulate (dim, fn i => atol + rtol * Real.abs (Vector.sub (y0, i)))
+      val sc = RealVector.tabulate (dim, fn i => atol + rtol * Real.abs (RealVector.sub (y0, i)))
       val d0 = vecRmsScaled (y0, sc)
       val d1 = vecRmsScaled (f0, sc)
       val h0 =
         if d0 < 1.0e~5 orelse d1 < 1.0e~5 then 1.0e~6
         else 0.01 * (d0 / d1)
       val h0Clamped = Real.min (h0, span)
-      val y1 = Vector.tabulate (dim, fn i => Vector.sub (y0, i) + dir * h0Clamped * Vector.sub (f0, i))
+      val y1 = RealVector.tabulate (dim, fn i => RealVector.sub (y0, i) + dir * h0Clamped * RealVector.sub (f0, i))
       val h1 =
         case safeRhs (rhs, t0 + dir * h0Clamped, y1, dim) of
           NONE => 0.1 * h0Clamped
         | SOME f1 =>
             let
-              val df = Vector.tabulate (dim, fn i => Vector.sub (f1, i) - Vector.sub (f0, i))
+              val df = RealVector.tabulate (dim, fn i => RealVector.sub (f1, i) - RealVector.sub (f0, i))
               val d2 = vecRmsScaled (df, sc) / h0Clamped
               val mx = Real.max (d1, d2)
             in
@@ -208,46 +210,46 @@ struct
 
   fun makeDpDense (h, k1, k3, k4, k5, k6, k7, dim) =
     let
-      val q1 = Vector.tabulate (dim, fn i => h * Vector.sub (k1, i))
-      val q2 = Vector.tabulate (dim, fn i =>
-        h * (p12 * Vector.sub (k1, i) + p32 * Vector.sub (k3, i)
-             + p42 * Vector.sub (k4, i) + p52 * Vector.sub (k5, i)
-             + p62 * Vector.sub (k6, i) + p72 * Vector.sub (k7, i)))
-      val q3 = Vector.tabulate (dim, fn i =>
-        h * (p13 * Vector.sub (k1, i) + p33 * Vector.sub (k3, i)
-             + p43 * Vector.sub (k4, i) + p53 * Vector.sub (k5, i)
-             + p63 * Vector.sub (k6, i) + p73 * Vector.sub (k7, i)))
-      val q4 = Vector.tabulate (dim, fn i =>
-        h * (p14 * Vector.sub (k1, i) + p34 * Vector.sub (k3, i)
-             + p44 * Vector.sub (k4, i) + p54 * Vector.sub (k5, i)
-             + p64 * Vector.sub (k6, i) + p74 * Vector.sub (k7, i)))
+      val q1 = RealVector.tabulate (dim, fn i => h * RealVector.sub (k1, i))
+      val q2 = RealVector.tabulate (dim, fn i =>
+        h * (p12 * RealVector.sub (k1, i) + p32 * RealVector.sub (k3, i)
+             + p42 * RealVector.sub (k4, i) + p52 * RealVector.sub (k5, i)
+             + p62 * RealVector.sub (k6, i) + p72 * RealVector.sub (k7, i)))
+      val q3 = RealVector.tabulate (dim, fn i =>
+        h * (p13 * RealVector.sub (k1, i) + p33 * RealVector.sub (k3, i)
+             + p43 * RealVector.sub (k4, i) + p53 * RealVector.sub (k5, i)
+             + p63 * RealVector.sub (k6, i) + p73 * RealVector.sub (k7, i)))
+      val q4 = RealVector.tabulate (dim, fn i =>
+        h * (p14 * RealVector.sub (k1, i) + p34 * RealVector.sub (k3, i)
+             + p44 * RealVector.sub (k4, i) + p54 * RealVector.sub (k5, i)
+             + p64 * RealVector.sub (k6, i) + p74 * RealVector.sub (k7, i)))
     in
       (q1, q2, q3, q4)
     end
 
   fun buildDpSolution (st, steps, tsRev, ysRev, segsRev, dir, y0) : solution =
     let
-      val ts = Vector.fromList (List.rev tsRev)
+      val ts = RealVector.fromList (List.rev tsRev)
       val ys = Vector.fromList (List.rev ysRev)
       val segs = Vector.fromList (List.rev segsRev)
-      val dim = Vector.length y0
+      val dim = RealVector.length y0
       fun eval t =
         if Vector.length segs = 0 then y0
         else
           let
             val idx = findInterval (ts, dir, t)
-            val tA = Vector.sub (ts, idx)
-            val tB = Vector.sub (ts, idx + 1)
+            val tA = RealVector.sub (ts, idx)
+            val tB = RealVector.sub (ts, idx + 1)
             val h = tB - tA
             val s = if Real.== (h, 0.0) then 0.0 else (t - tA) / h
             val yA = Vector.sub (ys, idx)
             val (q1, q2, q3, q4) = Vector.sub (segs, idx)
           in
-            Vector.tabulate (dim, fn i =>
-              Vector.sub (yA, i)
-              + s * (Vector.sub (q1, i)
-                     + s * (Vector.sub (q2, i)
-                            + s * (Vector.sub (q3, i) + s * Vector.sub (q4, i)))))
+            RealVector.tabulate (dim, fn i =>
+              RealVector.sub (yA, i)
+              + s * (RealVector.sub (q1, i)
+                     + s * (RealVector.sub (q2, i)
+                            + s * (RealVector.sub (q3, i) + s * RealVector.sub (q4, i)))))
           end
     in
       {status = st, stepsTaken = steps, ts = ts, ys = ys, eval = eval}
@@ -255,7 +257,7 @@ struct
 
   fun solveDp45 (opts : options, rhs, t0, t1, y0, maxSteps, minStep, maxH) : solution =
     let
-      val dim = Vector.length y0
+      val dim = RealVector.length y0
       val rtol = #rtol opts
       val atol = #atol opts
       val dir = if t1 >= t0 then 1.0 else ~1.0
@@ -272,49 +274,49 @@ struct
 
             fun tryStages (t, y, k1, h) =
               let
-                val y2 = Vector.tabulate (dim, fn i => Vector.sub (y, i) + h * dpA21 * Vector.sub (k1, i))
+                val y2 = RealVector.tabulate (dim, fn i => RealVector.sub (y, i) + h * dpA21 * RealVector.sub (k1, i))
               in
                 case safeRhs (rhs, t + dpC2 * h, y2, dim) of
                   NONE => NONE
                 | SOME k2 =>
                     let
-                      val y3 = Vector.tabulate (dim, fn i =>
-                        Vector.sub (y, i) + h * (dpA31 * Vector.sub (k1, i) + dpA32 * Vector.sub (k2, i)))
+                      val y3 = RealVector.tabulate (dim, fn i =>
+                        RealVector.sub (y, i) + h * (dpA31 * RealVector.sub (k1, i) + dpA32 * RealVector.sub (k2, i)))
                     in
                       case safeRhs (rhs, t + dpC3 * h, y3, dim) of
                         NONE => NONE
                       | SOME k3 =>
                           let
-                            val y4 = Vector.tabulate (dim, fn i =>
-                              Vector.sub (y, i) + h * (dpA41 * Vector.sub (k1, i)
-                                + dpA42 * Vector.sub (k2, i) + dpA43 * Vector.sub (k3, i)))
+                            val y4 = RealVector.tabulate (dim, fn i =>
+                              RealVector.sub (y, i) + h * (dpA41 * RealVector.sub (k1, i)
+                                + dpA42 * RealVector.sub (k2, i) + dpA43 * RealVector.sub (k3, i)))
                           in
                             case safeRhs (rhs, t + dpC4 * h, y4, dim) of
                               NONE => NONE
                             | SOME k4 =>
                                 let
-                                  val y5 = Vector.tabulate (dim, fn i =>
-                                    Vector.sub (y, i) + h * (dpA51 * Vector.sub (k1, i)
-                                      + dpA52 * Vector.sub (k2, i) + dpA53 * Vector.sub (k3, i)
-                                      + dpA54 * Vector.sub (k4, i)))
+                                  val y5 = RealVector.tabulate (dim, fn i =>
+                                    RealVector.sub (y, i) + h * (dpA51 * RealVector.sub (k1, i)
+                                      + dpA52 * RealVector.sub (k2, i) + dpA53 * RealVector.sub (k3, i)
+                                      + dpA54 * RealVector.sub (k4, i)))
                                 in
                                   case safeRhs (rhs, t + dpC5 * h, y5, dim) of
                                     NONE => NONE
                                   | SOME k5 =>
                                       let
-                                        val y6 = Vector.tabulate (dim, fn i =>
-                                          Vector.sub (y, i) + h * (dpA61 * Vector.sub (k1, i)
-                                            + dpA62 * Vector.sub (k2, i) + dpA63 * Vector.sub (k3, i)
-                                            + dpA64 * Vector.sub (k4, i) + dpA65 * Vector.sub (k5, i)))
+                                        val y6 = RealVector.tabulate (dim, fn i =>
+                                          RealVector.sub (y, i) + h * (dpA61 * RealVector.sub (k1, i)
+                                            + dpA62 * RealVector.sub (k2, i) + dpA63 * RealVector.sub (k3, i)
+                                            + dpA64 * RealVector.sub (k4, i) + dpA65 * RealVector.sub (k5, i)))
                                       in
                                         case safeRhs (rhs, t + h, y6, dim) of
                                           NONE => NONE
                                         | SOME k6 =>
                                             let
-                                              val yNew = Vector.tabulate (dim, fn i =>
-                                                Vector.sub (y, i) + h * (dpB1 * Vector.sub (k1, i)
-                                                  + dpB3 * Vector.sub (k3, i) + dpB4 * Vector.sub (k4, i)
-                                                  + dpB5 * Vector.sub (k5, i) + dpB6 * Vector.sub (k6, i)))
+                                              val yNew = RealVector.tabulate (dim, fn i =>
+                                                RealVector.sub (y, i) + h * (dpB1 * RealVector.sub (k1, i)
+                                                  + dpB3 * RealVector.sub (k3, i) + dpB4 * RealVector.sub (k4, i)
+                                                  + dpB5 * RealVector.sub (k5, i) + dpB6 * RealVector.sub (k6, i)))
                                             in
                                               if not (vecAllFinite yNew) then NONE
                                               else
@@ -360,11 +362,11 @@ struct
                           val errSum =
                             rmsScaledGen (dim, fn i =>
                               let
-                                val ei = h * (dpE1 * Vector.sub (k1, i) + dpE3 * Vector.sub (k3, i)
-                                  + dpE4 * Vector.sub (k4, i) + dpE5 * Vector.sub (k5, i)
-                                  + dpE6 * Vector.sub (k6, i) + dpE7 * Vector.sub (k7, i))
-                                val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
-                                                                 Real.abs (Vector.sub (yNew, i)))
+                                val ei = h * (dpE1 * RealVector.sub (k1, i) + dpE3 * RealVector.sub (k3, i)
+                                  + dpE4 * RealVector.sub (k4, i) + dpE5 * RealVector.sub (k5, i)
+                                  + dpE6 * RealVector.sub (k6, i) + dpE7 * RealVector.sub (k7, i))
+                                val sc = atol + rtol * Real.max (Real.abs (RealVector.sub (y, i)),
+                                                                 Real.abs (RealVector.sub (yNew, i)))
                               in
                                 safeRatio (ei, sc)
                               end)
@@ -423,24 +425,24 @@ struct
 
   fun buildRosSolution (st, steps, tsRev, ysRev, segsRev, dir, y0) : solution =
     let
-      val ts = Vector.fromList (List.rev tsRev)
+      val ts = RealVector.fromList (List.rev tsRev)
       val ys = Vector.fromList (List.rev ysRev)
       val segs = Vector.fromList (List.rev segsRev)
-      val dim = Vector.length y0
+      val dim = RealVector.length y0
       fun eval t =
         if Vector.length segs = 0 then y0
         else
           let
             val idx = findInterval (ts, dir, t)
-            val tA = Vector.sub (ts, idx)
-            val tB = Vector.sub (ts, idx + 1)
+            val tA = RealVector.sub (ts, idx)
+            val tB = RealVector.sub (ts, idx + 1)
             val h = tB - tA
             val s = if Real.== (h, 0.0) then 0.0 else (t - tA) / h
             val yA = Vector.sub (ys, idx)
             val (p1, p2) = Vector.sub (segs, idx)
           in
-            Vector.tabulate (dim, fn i =>
-              Vector.sub (yA, i) + s * (Vector.sub (p1, i) + s * Vector.sub (p2, i)))
+            RealVector.tabulate (dim, fn i =>
+              RealVector.sub (yA, i) + s * (RealVector.sub (p1, i) + s * RealVector.sub (p2, i)))
           end
     in
       {status = st, stepsTaken = steps, ts = ts, ys = ys, eval = eval}
@@ -448,14 +450,14 @@ struct
 
   fun computeJacobianAndT (rhs, t, t1, y, f0, h, dim) =
     let
-      val jArr = Array.array (dim * dim, 0.0)
+      val jArr = RealArray.array (dim * dim, 0.0)
       fun fillCol j =
         if j >= dim then true
         else
           let
-            val yj = Vector.sub (y, j)
+            val yj = RealVector.sub (y, j)
             val delta = sqEps * Real.max (Real.abs yj, 1.0e~3)
-            val yPert = Vector.tabulate (dim, fn i => if i = j then yj + delta else Vector.sub (y, i))
+            val yPert = RealVector.tabulate (dim, fn i => if i = j then yj + delta else RealVector.sub (y, i))
           in
             case safeRhs (rhs, t, yPert, dim) of
               NONE => false
@@ -464,10 +466,10 @@ struct
                   fun writeRows i =
                     if i >= dim then true
                     else
-                      let val g = (Vector.sub (fp, i) - Vector.sub (f0, i)) / delta
+                      let val g = (RealVector.sub (fp, i) - RealVector.sub (f0, i)) / delta
                       in
                         if not (Real.isFinite g) then false
-                        else (Array.update (jArr, i * dim + j, g); writeRows (i + 1))
+                        else (RealArray.update (jArr, i * dim + j, g); writeRows (i + 1))
                       end
                 in
                   if writeRows 0 then fillCol (j + 1) else false
@@ -488,7 +490,7 @@ struct
             NONE => NONE
           | SOME ft =>
               let
-                val tVec = Vector.tabulate (dim, fn i => (Vector.sub (ft, i) - Vector.sub (f0, i)) / dt)
+                val tVec = RealVector.tabulate (dim, fn i => (RealVector.sub (ft, i) - RealVector.sub (f0, i)) / dt)
               in
                 if vecAllFinite tVec then SOME (jArr, tVec) else NONE
               end
@@ -574,11 +576,11 @@ struct
           end
       end
 
-  fun luSolveSmall (lu : RealArray.array, piv : int array, n : int, rhs : real vector) : real vector option =
-    if n = 0 then SOME (Vector.fromList [])
+  fun luSolveSmall (lu : RealArray.array, piv : int array, n : int, rhs : RealVector.vector) : RealVector.vector option =
+    if n = 0 then SOME (RealVector.fromList [])
     else
       let
-        val x = RealArray.tabulate (n, fn i => Vector.sub (rhs, Array.sub (piv, i)))
+        val x = RealArray.tabulate (n, fn i => RealVector.sub (rhs, Array.sub (piv, i)))
         fun fwd r =
           if r >= n then ()
           else
@@ -608,14 +610,14 @@ struct
         val () = bwd (n - 1)
       in
         if RealArray.all Real.isFinite x then
-          SOME (Vector.tabulate (n, fn i => RealArray.sub (x, i)))
+          SOME (RealArray.vector x)
         else
           NONE
       end
 
   fun solveRosenbrock23 (opts : options, rhs, t0, t1, y0, maxSteps, minStep, maxH) : solution =
     let
-      val dim = Vector.length y0
+      val dim = RealVector.length y0
       val rtol = #rtol opts
       val atol = #atol opts
       val dir = if t1 >= t0 then 1.0 else ~1.0
@@ -643,9 +645,9 @@ struct
                     val i = k div dim
                     val j = k mod dim
                   in
-                    (if i = j then 1.0 else 0.0) - hd * Array.sub (jArr, k)
+                    (if i = j then 1.0 else 0.0) - hd * RealArray.sub (jArr, k)
                   end)
-                val rhs1 = Vector.tabulate (dim, fn i => Vector.sub (f0Cur, i) + hd * Vector.sub (tVec, i))
+                val rhs1 = RealVector.tabulate (dim, fn i => RealVector.sub (f0Cur, i) + hd * RealVector.sub (tVec, i))
               in
                 (case luFactorSmall (wArr, dim) of
                    NONE => NONE
@@ -654,20 +656,20 @@ struct
                         NONE => NONE
                       | SOME k1 =>
                           let
-                            val yMid = Vector.tabulate (dim, fn i => Vector.sub (y, i) + 0.5 * h * Vector.sub (k1, i))
+                            val yMid = RealVector.tabulate (dim, fn i => RealVector.sub (y, i) + 0.5 * h * RealVector.sub (k1, i))
                           in
                             case safeRhs (rhs, t + 0.5 * h, yMid, dim) of
                               NONE => NONE
                             | SOME f1 =>
                                 let
-                                  val rhs2 = Vector.tabulate (dim, fn i => Vector.sub (f1, i) - Vector.sub (k1, i))
+                                  val rhs2 = RealVector.tabulate (dim, fn i => RealVector.sub (f1, i) - RealVector.sub (k1, i))
                                 in
                                   case luSolveSmall (lu, piv, dim, rhs2) of
                                     NONE => NONE
                                   | SOME u2 =>
                                       let
-                                        val k2 = Vector.tabulate (dim, fn i => Vector.sub (u2, i) + Vector.sub (k1, i))
-                                        val yNew = Vector.tabulate (dim, fn i => Vector.sub (y, i) + h * Vector.sub (k2, i))
+                                        val k2 = RealVector.tabulate (dim, fn i => RealVector.sub (u2, i) + RealVector.sub (k1, i))
+                                        val yNew = RealVector.tabulate (dim, fn i => RealVector.sub (y, i) + h * RealVector.sub (k2, i))
                                       in
                                         if not (vecAllFinite yNew) then NONE
                                         else
@@ -675,11 +677,11 @@ struct
                                             NONE => NONE
                                           | SOME f2 =>
                                               let
-                                                val rhs3 = Vector.tabulate (dim, fn i =>
-                                                  Vector.sub (f2, i)
-                                                  - rosE32 * (Vector.sub (k2, i) - Vector.sub (f1, i))
-                                                  - 2.0 * (Vector.sub (k1, i) - Vector.sub (f0Cur, i))
-                                                  + hd * Vector.sub (tVec, i))
+                                                val rhs3 = RealVector.tabulate (dim, fn i =>
+                                                  RealVector.sub (f2, i)
+                                                  - rosE32 * (RealVector.sub (k2, i) - RealVector.sub (f1, i))
+                                                  - 2.0 * (RealVector.sub (k1, i) - RealVector.sub (f0Cur, i))
+                                                  + hd * RealVector.sub (tVec, i))
                                               in
                                                 case luSolveSmall (lu, piv, dim, rhs3) of
                                                   NONE => NONE
@@ -688,10 +690,10 @@ struct
                                                       val errSum =
                                                         rmsScaledGen (dim, fn i =>
                                                           let
-                                                            val ei = (h / 6.0) * (Vector.sub (k1, i)
-                                                              - 2.0 * Vector.sub (k2, i) + Vector.sub (k3, i))
-                                                            val sc = atol + rtol * Real.max (Real.abs (Vector.sub (y, i)),
-                                                                                             Real.abs (Vector.sub (yNew, i)))
+                                                            val ei = (h / 6.0) * (RealVector.sub (k1, i)
+                                                              - 2.0 * RealVector.sub (k2, i) + RealVector.sub (k3, i))
+                                                            val sc = atol + rtol * Real.max (Real.abs (RealVector.sub (y, i)),
+                                                                                             Real.abs (RealVector.sub (yNew, i)))
                                                           in
                                                             safeRatio (ei, sc)
                                                           end)
@@ -748,10 +750,10 @@ struct
                                     let
                                       val tNext = if isFinal then t1 else t + h
                                       val scale = h * rosInvOneMinus2D
-                                      val p1 = Vector.tabulate (dim, fn i =>
-                                        scale * (Vector.sub (k1, i) - 2.0 * rosD * Vector.sub (k2, i)))
-                                      val p2 = Vector.tabulate (dim, fn i =>
-                                        scale * (Vector.sub (k2, i) - Vector.sub (k1, i)))
+                                      val p1 = RealVector.tabulate (dim, fn i =>
+                                        scale * (RealVector.sub (k1, i) - 2.0 * rosD * RealVector.sub (k2, i)))
+                                      val p2 = RealVector.tabulate (dim, fn i =>
+                                        scale * (RealVector.sub (k2, i) - RealVector.sub (k1, i)))
                                       val facRaw = 0.8 * Math.pow (Real.max (errSum, 1.0e~12), ~1.0 / 3.0)
                                       val facCap = if rejFlag then Real.min (1.0, facRaw) else facRaw
                                       val fac = clamp (facCap, 0.2, 5.0)
@@ -813,19 +815,19 @@ struct
       if not optsValid orelse not (Real.isFinite t0) orelse not (Real.isFinite t1) orelse not (vecAllFinite y0) then
         {status = StiffOrNonFinite,
          stepsTaken = 0,
-         ts = Vector.fromList [t0],
+         ts = RealVector.fromList [t0],
          ys = Vector.fromList [y0],
          eval = fn _ => y0}
       else if Real.== (t0, t1) then
         {status = Completed,
          stepsTaken = 0,
-         ts = Vector.fromList [t0],
+         ts = RealVector.fromList [t0],
          ys = Vector.fromList [y0],
          eval = fn _ => y0}
       else if maxSteps <= 0 then
         {status = StepLimitReached,
          stepsTaken = 0,
-         ts = Vector.fromList [t0],
+         ts = RealVector.fromList [t0],
          ys = Vector.fromList [y0],
          eval = fn _ => y0}
       else

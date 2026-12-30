@@ -1,0 +1,1861 @@
+{
+ "signatures": {
+  "OPT_AUTOGRAD": {
+   "doc": "Automatic differentiation hooks bridging `Autograd` and `Dual` to\noptimization models, Curtis-Powell-Reid graph-colored sparse Jacobians and\nHessians, and NAG `e04ya` derivative checking via central finite differences\nand complex-step differentiation.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04ya` derivative checker);\nSciPy `scipy.optimize.check_grad`; Curtis-Powell-Reid (1974) sparse\nJacobian coloring; `Autograd` / `Dual`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `AUTOGRAD`, `DUAL`\n\n",
+   "page": "sig/OPT_AUTOGRAD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "diff_method",
+     "spec": "datatype diff_method =\n    CentralFd\n  | ComplexStep",
+     "doc": "Numerical differentiation scheme used by the derivative checker.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#type-diff_method"
+    },
+    {
+     "kind": "type",
+     "name": "check_options",
+     "spec": "type check_options = {\n  step : real option,\n  rtol : real,\n  atol : real,\n  method : diff_method\n}",
+     "doc": "Configuration options for `checkGrad`, `checkJacobian`, and `checkHessian`.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#type-check_options"
+    },
+    {
+     "kind": "type",
+     "name": "entry_diag",
+     "spec": "type entry_diag = {\n  row : int,\n  col : int,\n  analytic : real,\n  numeric : real,\n  absErr : real,\n  relErr : real,\n  ok : bool\n}",
+     "doc": "Per-entry diagnostic record comparing an analytic derivative to its numerical reference.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#type-entry_diag"
+    },
+    {
+     "kind": "type",
+     "name": "check_report",
+     "spec": "type check_report = {\n  ok : bool,\n  maxAbsErr : real,\n  maxRelErr : real,\n  worstEntry : entry_diag option,\n  entries : entry_diag list\n}",
+     "doc": "Aggregate derivative verification report produced by the `e04ya` checker.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#type-check_report"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCheckOptions",
+     "spec": "val defaultCheckOptions : check_options",
+     "doc": "Default derivative checker options (`step = NONE`, `rtol = 1e~4`, `atol = 1e~5`, `method = CentralFd`).\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-defaultcheckoptions"
+    },
+    {
+     "kind": "val",
+     "name": "valueAndGrad",
+     "spec": "val valueAndGrad : (Autograd.f64 -> Autograd.f64) -> RealVector.vector -> real * RealVector.vector",
+     "doc": "`valueAndGrad f x` computes `(f(x), grad f(x))` via reverse-mode `Autograd` on `x`.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) on invalid inputs or outputs.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-valueandgrad"
+    },
+    {
+     "kind": "val",
+     "name": "grad",
+     "spec": "val grad : (Autograd.f64 -> Autograd.f64) -> RealVector.vector -> RealVector.vector",
+     "doc": "`grad f x` computes the exact reverse-mode gradient `grad f(x)` via `Autograd`.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) on invalid inputs or outputs.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-grad"
+    },
+    {
+     "kind": "val",
+     "name": "valueAndGradDual",
+     "spec": "val valueAndGradDual : (Dual.t vector -> Dual.t) -> RealVector.vector -> real * RealVector.vector",
+     "doc": "`valueAndGradDual f x` computes `(f(x), grad f(x))` via forward-mode dual numbers.\n\n**Raises** `OptError.Error` (`NonFiniteInput`) if `x`, `f(x)`, or any partial derivative is non-finite.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-valueandgraddual"
+    },
+    {
+     "kind": "val",
+     "name": "jacobianDense",
+     "spec": "val jacobianDense : (Autograd.f64 -> Autograd.f64) -> RealVector.vector -> Tensor.f64",
+     "doc": "`jacobianDense f x` computes the dense `[m, n]` Jacobian of vector-valued `f` at `x` via reverse-mode AD.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) on invalid inputs or non-1D outputs.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-jacobiandense"
+    },
+    {
+     "kind": "val",
+     "name": "hvp",
+     "spec": "val hvp : (Autograd.f64 -> Autograd.f64) -> RealVector.vector * RealVector.vector -> RealVector.vector",
+     "doc": "`hvp f (x, v)` computes the exact Hessian-vector product `H_f(x) v` via reverse-over-reverse AD.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) if `x` and `v` differ in length or are non-finite.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-hvp"
+    },
+    {
+     "kind": "val",
+     "name": "hessian",
+     "spec": "val hessian : (Autograd.f64 -> Autograd.f64) -> RealVector.vector -> Tensor.f64",
+     "doc": "`hessian f x` computes the exact symmetric `[n, n]` Hessian `H_f(x)` via `Autograd`.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) on invalid inputs or outputs.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-hessian"
+    },
+    {
+     "kind": "val",
+     "name": "colorColumns",
+     "spec": "val colorColumns : {\n  rows : int,\n  cols : int,\n  pattern : (int * int) list\n} -> {numColors : int, colors : int vector}",
+     "doc": "`colorColumns spec` computes a greedy Welsh-Powell column coloring for sparsity `pattern`.\n\nTwo columns share a conflict edge iff they both appear in the same row of `pattern`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`) if `rows < 0`, `cols < 0`, or any pattern coordinate is out of bounds.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-colorcolumns"
+    },
+    {
+     "kind": "val",
+     "name": "sparseJacobian",
+     "spec": "val sparseJacobian : {\n  f : Dual.t vector -> Dual.t vector,\n  rows : int,\n  pattern : (int * int) list\n} -> RealVector.vector -> SparseMat.f64",
+     "doc": "`sparseJacobian spec x` evaluates the exact sparse Jacobian of `f` at `x` using CPR coloring over `Dual`.\n\nRequires only `numColors` forward passes of `f` instead of `n` passes.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) on invalid inputs, pattern, or output dimensions.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-sparsejacobian"
+    },
+    {
+     "kind": "val",
+     "name": "sparseJacobianFd",
+     "spec": "val sparseJacobianFd : {\n  f : RealVector.vector -> RealVector.vector,\n  rows : int,\n  pattern : (int * int) list,\n  step : real option\n} -> RealVector.vector -> SparseMat.f64",
+     "doc": "`sparseJacobianFd spec x` evaluates a sparse Jacobian using CPR column coloring and central finite differences.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `NonFiniteInput`, or `ShapeMismatch`) on invalid inputs or pattern.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-sparsejacobianfd"
+    },
+    {
+     "kind": "val",
+     "name": "sparseHessian",
+     "spec": "val sparseHessian : {\n  f : Autograd.f64 -> Autograd.f64,\n  pattern : (int * int) list\n} -> RealVector.vector -> SparseMat.f64",
+     "doc": "`sparseHessian spec x` computes the exact sparse symmetric Hessian using column coloring and `hvp`.\n\n**Raises** `OptError.Error` (`NonFiniteInput` or `ShapeMismatch`) on invalid inputs or pattern.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-sparsehessian"
+    },
+    {
+     "kind": "val",
+     "name": "checkGrad",
+     "spec": "val checkGrad : check_options -> {\n  f : RealVector.vector -> real,\n  grad : RealVector.vector -> RealVector.vector,\n  fComplex : (Complex.t vector -> Complex.t) option\n} -> RealVector.vector -> check_report",
+     "doc": "`checkGrad opts spec x` verifies analytic gradient `grad` against central-FD or complex-step derivatives.\n\n**Equivalents** NAG `e04ya` (`nag_opt_check_deriv`); SciPy `scipy.optimize.check_grad`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `NonFiniteInput`, or `ShapeMismatch`) on invalid options or callbacks.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-checkgrad"
+    },
+    {
+     "kind": "val",
+     "name": "checkJacobian",
+     "spec": "val checkJacobian : check_options -> {\n  f : RealVector.vector -> RealVector.vector,\n  jac : RealVector.vector -> Tensor.f64,\n  fComplex : (Complex.t vector -> Complex.t vector) option\n} -> RealVector.vector -> check_report",
+     "doc": "`checkJacobian opts spec x` verifies analytic dense `[m, n]` Jacobian `jac` against numerical derivatives.\n\n**Equivalents** NAG `e04ya` (`nag_opt_check_deriv`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `NonFiniteInput`, or `ShapeMismatch`) on invalid options or callbacks.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-checkjacobian"
+    },
+    {
+     "kind": "val",
+     "name": "checkHessian",
+     "spec": "val checkHessian : check_options -> {\n  grad : RealVector.vector -> RealVector.vector,\n  hess : RealVector.vector -> Tensor.f64,\n  gradComplex : (Complex.t vector -> Complex.t vector) option\n} -> RealVector.vector -> check_report",
+     "doc": "`checkHessian opts spec x` verifies analytic dense `[n, n]` Hessian `hess` against derivatives of `grad`.\n\n**Equivalents** NAG `e04ya` / `e04yb` second-derivative verification.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `NonFiniteInput`, or `ShapeMismatch`) on invalid options or callbacks.\n\n",
+     "page": "sig/OPT_AUTOGRAD.md#val-checkhessian"
+    }
+   ]
+  },
+  "OPT_CODEC": {
+   "doc": "Pure string and byte codecs (zero `lib/io` dependency) for mathematical\noptimization standards: fixed and free-format MPS (LP/MILP), Maros-Meszaros\nQPS (`QUADOBJ`), SDPA sparse SDP (`.dat-s`), and deterministic compact\nbinary `OptModel.t` snapshots with resource-limit bomb guards.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04sa` SDPA/MPS readers, `e04sb`\nmodel snapshot serialization); Netlib MPS; Maros-Meszaros QPS; SDPA 7.3.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `OPT_SDP`\n\n",
+   "page": "sig/OPT_CODEC.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseMps",
+     "spec": "val parseMps : OptLimits.t -> string -> OptModel.t",
+     "doc": "`parseMps lim text` parses fixed or free-format MPS text into an immutable `OptModel.t`.\n\nSupports `NAME`, `OBJSENSE`, `ROWS`, `COLUMNS` (including `INTORG`/`INTEND`\nmarkers), `RHS`, `RANGES`, `BOUNDS` (`LO`/`UP`/`FX`/`FR`/`MI`/`PL`/`BV`/`LI`/`UI`),\nand `ENDATA`, enforcing `#maxBytes`, `#maxVars`, `#maxCons`, and `#maxNnz` of `lim`.\n\n**Equivalents** NAG `e04sa` / `h02bu`; Netlib MPS format.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-parsemps"
+    },
+    {
+     "kind": "val",
+     "name": "formatMps",
+     "spec": "val formatMps : OptModel.t -> string",
+     "doc": "`formatMps model` serializes an LP or MILP `OptModel.t` into standard free-format MPS text.\n\n**Raises** `OptError.Error` (`CodecError` or `UnsupportedProblemClass`) if `model` has quadratic, conic, or nonlinear terms.\n\n",
+     "page": "sig/OPT_CODEC.md#val-formatmps"
+    },
+    {
+     "kind": "val",
+     "name": "parseQps",
+     "spec": "val parseQps : OptLimits.t -> string -> OptModel.t",
+     "doc": "`parseQps lim text` parses fixed or free-format Maros-Meszaros QPS text (including `QUADOBJ`/`QMATRIX`).\n\nEnforces all resource bounds in `lim` before allocating matrices.\n\n**Equivalents** `Maros-Meszaros` QPS benchmark format.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-parseqps"
+    },
+    {
+     "kind": "val",
+     "name": "formatQps",
+     "spec": "val formatQps : OptModel.t -> string",
+     "doc": "`formatQps model` serializes an LP, MILP, QP, or MIQP `OptModel.t` into QPS text with a `QUADOBJ` section.\n\n**Raises** `OptError.Error` (`CodecError` or `UnsupportedProblemClass`) if `model` has conic or nonlinear terms.\n\n",
+     "page": "sig/OPT_CODEC.md#val-formatqps"
+    },
+    {
+     "kind": "val",
+     "name": "parseSdpa",
+     "spec": "val parseSdpa : OptLimits.t -> string -> OptSdp.problem",
+     "doc": "`parseSdpa lim text` parses SDPA sparse (`.dat-s`) text into an `OptSdp.problem`.\n\nSupports comments (`\"` or `*`), positive PSD blocks, negative diagonal blocks,\nand 1-based upper-triangle matrix entries while enforcing `lim`.\n\n**Equivalents** NAG `e04sa`; SDPA 7.3 sparse format.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-parsesdpa"
+    },
+    {
+     "kind": "val",
+     "name": "formatSdpa",
+     "spec": "val formatSdpa : OptSdp.problem -> string",
+     "doc": "`formatSdpa prob` serializes an `OptSdp.problem` into canonical SDPA sparse (`.dat-s`) text.\n\n",
+     "page": "sig/OPT_CODEC.md#val-formatsdpa"
+    },
+    {
+     "kind": "val",
+     "name": "parseSdpaModel",
+     "spec": "val parseSdpaModel : OptLimits.t -> string -> OptModel.t",
+     "doc": "`parseSdpaModel lim text` parses SDPA sparse text into a dual-form LMI `OptModel.t`.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-parsesdpamodel"
+    },
+    {
+     "kind": "val",
+     "name": "formatSdpaModel",
+     "spec": "val formatSdpaModel : OptModel.t -> string",
+     "doc": "`formatSdpaModel model` serializes a dual-form LMI `OptModel.t` into SDPA sparse text.\n\n**Raises** `OptError.Error` (`CodecError` or `UnsupportedProblemClass`) if `model` contains BMI, nonlinear, or discrete terms.\n\n",
+     "page": "sig/OPT_CODEC.md#val-formatsdpamodel"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBinary",
+     "spec": "val encodeBinary : OptModel.t -> Word8Vector.vector",
+     "doc": "`encodeBinary model` encodes all algebraic fields and options of `model` into a deterministic little-endian byte vector.\n\n**Equivalents** NAG `e04sb` model handle snapshot serialization.\n\n**Raises** `OptError.Error` (`CodecError`) if `model` contains unserializable nonlinear SML closures.\n\n",
+     "page": "sig/OPT_CODEC.md#val-encodebinary"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBinary",
+     "spec": "val decodeBinary : OptLimits.t -> Word8Vector.vector -> OptModel.t",
+     "doc": "`decodeBinary lim bytes` validates magic, version, and `lim` bounds and decodes a binary snapshot into `OptModel.t`.\n\n**Equivalents** NAG `e04sb` model handle deserialization.\n\n**Raises** `OptError.Error` (`CodecError`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_CODEC.md#val-decodebinary"
+    }
+   ]
+  },
+  "OPT_DFO": {
+   "doc": "Derivative-free optimization (DFO) solvers requiring zero derivatives:\n\\- Powell `newuoa` (unconstrained quadratic-interpolation trust region),\n\\- Powell `bobyqa` (`e04jd`/`e04je`, bound-constrained quadratic-interpolation\n  trust region with TRSBOX active-set trust-region subproblem),\n\\- Powell `cobyla` (linear-interpolation trust region for nonlinearly\n  constrained derivative-free optimization),\n\\- Cartis-Fiala-Marten-Roberts `dfoLs` (`e04ff`/`e04fg`, derivative-free\n  Gauss-Newton trust region for bound-constrained nonlinear least squares),\n\\- Nelder-Mead simplex search (`nelderMead`, `e04cb`).\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04jd`/`e04je` BOBYQA, `e04ff`/`e04fg`\nDFO-LS, `e04cb` Nelder-Mead); Powell `NEWUOA`, `BOBYQA`, `COBYLA`;\n`DFO-LS`; SciPy `scipy.optimize.minimize` (`COBYLA`, `Nelder-Mead`).\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_NLS`, `OPT_SOCP`\n\n",
+   "page": "sig/OPT_DFO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_DFO.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_DFO.md#type-sense"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  rhoBeg : real,\n  rhoEnd : real,\n  numInterp : int option,\n  maxFuncEvals : int,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options shared across derivative-free trust-region and simplex solvers.\n\n",
+     "page": "sig/OPT_DFO.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  primalRes : real,\n  funcEvals : int,\n  iterations : int\n}",
+     "doc": "Solution record returned by `newuoa`, `bobyqa`, `cobyla`, and `nelderMead`.\n\n",
+     "page": "sig/OPT_DFO.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "ls_solution",
+     "spec": "type ls_solution = {\n  status : status,\n  cost : real,\n  x : RealVector.vector,\n  residuals : RealVector.vector,\n  primalRes : real,\n  funcEvals : int,\n  iterations : int\n}",
+     "doc": "Solution record returned by derivative-free Gauss-Newton `dfoLs`.\n\n",
+     "page": "sig/OPT_DFO.md#type-ls_solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default DFO options (`rhoBeg = 0.5`, `rhoEnd = 1e~6`, `numInterp = NONE`, `maxFuncEvals = 5000`).\n\n",
+     "page": "sig/OPT_DFO.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "newuoa",
+     "spec": "val newuoa : options -> {\n  sense : sense,\n  x0 : RealVector.vector,\n  evalObj : RealVector.vector -> real\n} -> solution",
+     "doc": "`newuoa opts prob` minimizes or maximizes smooth unconstrained `prob` via Powell's NEWUOA.\n\n**Equivalents** Powell (2006) `NEWUOA`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DFO.md#val-newuoa"
+    },
+    {
+     "kind": "val",
+     "name": "bobyqa",
+     "spec": "val bobyqa : options -> {\n  sense : sense,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real\n} -> solution",
+     "doc": "`bobyqa opts prob` solves bound-constrained derivative-free `prob` via Powell's BOBYQA.\n\n**Equivalents** NAG `e04jd` / `e04je` (`nag_opt_handle_solve_dfno`); Powell (2009) `BOBYQA`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DFO.md#val-bobyqa"
+    },
+    {
+     "kind": "val",
+     "name": "cobyla",
+     "spec": "val cobyla : options -> {\n  sense : sense,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  conLower : RealVector.vector,\n  conUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real,\n  evalCon : RealVector.vector -> RealVector.vector\n} -> solution",
+     "doc": "`cobyla opts prob` solves nonlinearly constrained derivative-free `prob` via Powell's COBYLA.\n\n**Equivalents** Powell (1994) `COBYLA`; SciPy `scipy.optimize.minimize(method=\"COBYLA\")`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DFO.md#val-cobyla"
+    },
+    {
+     "kind": "val",
+     "name": "dfoLs",
+     "spec": "val dfoLs : options -> {\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  m : int,\n  evalRes : RealVector.vector -> RealVector.vector\n} -> ls_solution",
+     "doc": "`dfoLs opts prob` solves bound-constrained derivative-free NLLS `min 0.5 ||r(x)||_2^2` via DFO-LS.\n\n**Equivalents** NAG `e04ff` / `e04fg` (`nag_opt_handle_solve_dfo_ls`); Cartis et al. (2019) `DFO-LS`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DFO.md#val-dfols"
+    },
+    {
+     "kind": "val",
+     "name": "nelderMead",
+     "spec": "val nelderMead : options -> {\n  sense : sense,\n  x0 : RealVector.vector,\n  step : RealVector.vector option,\n  evalObj : RealVector.vector -> real\n} -> solution",
+     "doc": "`nelderMead opts prob` solves unconstrained derivative-free `prob` via Nelder-Mead simplex search.\n\n**Equivalents** NAG `e04cb` (`nag_opt_simplex`); SciPy `scipy.optimize.minimize(method=\"Nelder-Mead\")`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_DFO.md#val-neldermead"
+    }
+   ]
+  },
+  "OPT_ERROR": {
+   "doc": "Structured diagnostic error codes and uniform exception shared across\n`lib/math/opt`, `lib/math/opt/io`, and `lib/compat/nag/opt`.\n\n**Equivalents** NAG Mark 31.1 `E04`/`E05`/`H` error diagnostics (`IFAIL`);\nSciPy `scipy.optimize` exceptions; `SparseError`.\n\n",
+   "page": "sig/OPT_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidModel\n  | ShapeMismatch\n  | NonFiniteInput\n  | NonConvexProblem\n  | SingularKkt\n  | UnsupportedProblemClass\n  | CodecError\n  | LimitExceeded",
+     "doc": "Diagnostic error classification for optimization and operations research routines.\n\n",
+     "page": "sig/OPT_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `Error`.\n\n",
+     "page": "sig/OPT_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on all optimization configuration, model, and limit failures.\n\n",
+     "page": "sig/OPT_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical human-readable name of `code`.\n\n",
+     "page": "sig/OPT_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/OPT_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/OPT_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "OPT_GLOBAL": {
+   "doc": "Global optimization solvers covering NAG Chapter `E05` and modern stochastic\nand Bayesian global optimization methods:\n\\- Deterministic Multi-Level Coordinate Search (`mcs`, `e05jb`, Huyer-Neumaier)\n  with golden-ratio box splitting and local polish,\n\\- Particle Swarm Optimization (`pso`, `e05sa`/`e05sb`) with explicit\n  `Random` generator state, Clerc-Kennedy constriction factor, adaptive\n  inertia, and optional local polish,\n\\- Multi-Start Constrained Local Optimization (`multiStart`, `e05uc`) combining\n  `Qmc` Sobol/Latin Hypercube designs, basin clustering, and `OptNlp.sqp`/`ipm`,\n\\- Differential Evolution (`diffEvol`: `DE/best/1/bin`, `DE/rand/1/bin`, and\n  adaptive `JADE`),\n\\- Dual Annealing (`dualAnnealing`: Tsallis generalized simulated annealing\n  with local polish),\n\\- Standalone Gaussian Process Bayesian Optimization (`bayesOpt`: Matern-5/2\n  GP surrogate with Expected Improvement or Upper Confidence Bound over `Qmc`).\n\n**Equivalents** NAG Mark 31.1 `E05` (`e05jb` MCS, `e05sa`/`e05sb` PSO,\n`e05uc` multi-start SQP); SciPy `scipy.optimize` (`differential_evolution`,\n`dual_annealing`); Huyer &amp; Neumaier (1999) `MCS`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_NLP`, `OPT_DFO`, `QMC`, `RANDOM`\n\n",
+   "page": "sig/OPT_GLOBAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "de_strategy",
+     "spec": "datatype de_strategy =\n    DeBest1Bin\n  | DeRand1Bin\n  | Jade",
+     "doc": "Differential Evolution mutation and adaptation strategy.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-de_strategy"
+    },
+    {
+     "kind": "datatype",
+     "name": "acquisition",
+     "spec": "datatype acquisition =\n    ExpectedImprovement of real\n  | UpperConfidenceBound of real",
+     "doc": "Acquisition function for Gaussian Process Bayesian Optimization (`bayesOpt`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-acquisition"
+    },
+    {
+     "kind": "datatype",
+     "name": "design",
+     "spec": "datatype design =\n    SobolDesign\n  | LhsDesign",
+     "doc": "Initial design generator for `multiStart` and `bayesOpt`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-design"
+    },
+    {
+     "kind": "type",
+     "name": "box_problem",
+     "spec": "type box_problem = {\n  sense : sense,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  evalObj : RealVector.vector -> real,\n  evalCon : (RealVector.vector -> RealVector.vector) option,\n  conLower : RealVector.vector option,\n  conUpper : RealVector.vector option\n}",
+     "doc": "Box-constrained global optimization problem with optional nonlinear inequality/equality constraints.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-box_problem"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  primalRes : real,\n  funcEvals : int,\n  iterations : int,\n  rng : Random.gen option\n}",
+     "doc": "Unified solution record returned by global optimization routines.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "multistart_solution",
+     "spec": "type multistart_solution = {\n  best : OptNlp.solution,\n  localOptima : OptNlp.solution list,\n  startsTried : int,\n  totalFuncEvals : int\n}",
+     "doc": "Multi-start constrained optimization solution reporting global best and all distinct local optima.\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-multistart_solution"
+    },
+    {
+     "kind": "type",
+     "name": "mcs_options",
+     "spec": "type mcs_options = {\n  maxLevels : int,\n  maxFuncEvals : int,\n  localPolish : bool,\n  tol : real,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for Multi-Level Coordinate Search (`mcs`, `e05jb`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-mcs_options"
+    },
+    {
+     "kind": "type",
+     "name": "pso_options",
+     "spec": "type pso_options = {\n  swarmSize : int,\n  maxIter : int,\n  maxFuncEvals : int,\n  useConstriction : bool,\n  wMax : real,\n  wMin : real,\n  c1 : real,\n  c2 : real,\n  polish : bool,\n  tol : real,\n  rng : Random.gen,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for Particle Swarm Optimization (`pso`, `e05sa`/`e05sb`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-pso_options"
+    },
+    {
+     "kind": "type",
+     "name": "multistart_options",
+     "spec": "type multistart_options = {\n  numSample : int,\n  numStarts : int,\n  design : design,\n  clusterRadius : real,\n  nlpOptions : OptNlp.options,\n  rng : Random.gen,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for Multi-Start Constrained Local Optimization (`multiStart`, `e05uc`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-multistart_options"
+    },
+    {
+     "kind": "type",
+     "name": "de_options",
+     "spec": "type de_options = {\n  strategy : de_strategy,\n  popSize : int,\n  maxIter : int,\n  maxFuncEvals : int,\n  fWeight : real,\n  cr : real,\n  polish : bool,\n  tol : real,\n  rng : Random.gen,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for Differential Evolution (`diffEvol`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-de_options"
+    },
+    {
+     "kind": "type",
+     "name": "da_options",
+     "spec": "type da_options = {\n  maxIter : int,\n  maxFuncEvals : int,\n  initialTemp : real,\n  visit : real,\n  accept : real,\n  restartTempRatio : real,\n  polish : bool,\n  rng : Random.gen,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for Dual Annealing (`dualAnnealing`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-da_options"
+    },
+    {
+     "kind": "type",
+     "name": "bo_options",
+     "spec": "type bo_options = {\n  nInit : int,\n  maxIter : int,\n  nCandidates : int,\n  design : design,\n  acquisition : acquisition,\n  noiseVar : real,\n  polish : bool,\n  rng : Random.gen,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for standalone Gaussian Process Bayesian Optimization (`bayesOpt`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#type-bo_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMcsOptions",
+     "spec": "val defaultMcsOptions : mcs_options",
+     "doc": "Default options for `mcs`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-defaultmcsoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPsoOptions",
+     "spec": "val defaultPsoOptions : Random.gen -> pso_options",
+     "doc": "`defaultPsoOptions rng` returns default options for `pso` seeded with `rng`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-defaultpsooptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMultiStartOptions",
+     "spec": "val defaultMultiStartOptions : Random.gen -> multistart_options",
+     "doc": "`defaultMultiStartOptions rng` returns default options for `multiStart` seeded with `rng`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-defaultmultistartoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDeOptions",
+     "spec": "val defaultDeOptions : Random.gen -> de_options",
+     "doc": "`defaultDeOptions rng` returns default options for `diffEvol` seeded with `rng`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-defaultdeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDaOptions",
+     "spec": "val defaultDaOptions : Random.gen -> da_options",
+     "doc": "`defaultDaOptions rng` returns default options for `dualAnnealing` seeded with `rng`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-defaultdaoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBoOptions",
+     "spec": "val defaultBoOptions : Random.gen -> bo_options",
+     "doc": "`defaultBoOptions rng` returns default options for `bayesOpt` seeded with `rng`.\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-defaultbooptions"
+    },
+    {
+     "kind": "val",
+     "name": "mcs",
+     "spec": "val mcs : mcs_options -> box_problem -> solution",
+     "doc": "`mcs opts prob` performs deterministic Huyer-Neumaier Multi-Level Coordinate Search on box `prob`.\n\n**Equivalents** NAG `e05jb` (`nag_glopt_bnd_mcs_solve`); Huyer &amp; Neumaier (1999).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-mcs"
+    },
+    {
+     "kind": "val",
+     "name": "pso",
+     "spec": "val pso : pso_options -> box_problem -> solution",
+     "doc": "`pso opts prob` performs Particle Swarm Optimization over box or constrained `prob`.\n\n**Equivalents** NAG `e05sa` / `e05sb` (`nag_glopt_bnd_pso` / `nag_glopt_nlp_pso`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-pso"
+    },
+    {
+     "kind": "val",
+     "name": "multiStart",
+     "spec": "val multiStart : multistart_options -> OptNlp.problem -> multistart_solution",
+     "doc": "`multiStart opts prob` performs QMC multi-start clustered local NLP optimization over `prob`.\n\n**Equivalents** NAG `e05uc` (`nag_glopt_nlp_multistart_sqp`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-multistart"
+    },
+    {
+     "kind": "val",
+     "name": "diffEvol",
+     "spec": "val diffEvol : de_options -> box_problem -> solution",
+     "doc": "`diffEvol opts prob` performs Differential Evolution (`DE/best/1/bin`, `DE/rand/1/bin`, or `JADE`).\n\n**Equivalents** SciPy `scipy.optimize.differential_evolution`; Zhang &amp; Sanderson (2009) `JADE`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-diffevol"
+    },
+    {
+     "kind": "val",
+     "name": "dualAnnealing",
+     "spec": "val dualAnnealing : da_options -> box_problem -> solution",
+     "doc": "`dualAnnealing opts prob` performs Tsallis Generalized Simulated Annealing with local polish.\n\n**Equivalents** SciPy `scipy.optimize.dual_annealing`; Xiang et al. (1997).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-dualannealing"
+    },
+    {
+     "kind": "val",
+     "name": "bayesOpt",
+     "spec": "val bayesOpt : bo_options -> box_problem -> solution",
+     "doc": "`bayesOpt opts prob` performs standalone Matern-5/2 Gaussian Process Bayesian Optimization over `Qmc`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_GLOBAL.md#val-bayesopt"
+    }
+   ]
+  },
+  "OPT_LIMITS": {
+   "doc": "Pre-allocation and solver resource bounds shared across `lib/math/opt`\nand `lib/math/opt/io` to guard against oversized models, codec bombs,\nand runaway solver iterations.\n\n**Equivalents** `SparseLimits`; `TensorLimits`.\n\n**See also** `OPT_ERROR`\n\n",
+   "page": "sig/OPT_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxVars : int,\n  maxCons : int,\n  maxNnz : int,\n  maxSdpDim : int,\n  maxIter : int,\n  maxFuncEvals : int,\n  maxBbNodes : int,\n  maxBytes : IntInf.int\n}",
+     "doc": "Pre-allocation and solver iteration bounds for optimization routines.\n\n",
+     "page": "sig/OPT_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds suitable for general scientific optimization workloads.\n\n",
+     "page": "sig/OPT_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds safe under tight 16 MiB fixed-heap budgets.\n\n",
+     "page": "sig/OPT_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale optimization problems.\n\n",
+     "page": "sig/OPT_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` verifies that every field in `lim` is strictly positive.\n\n**Raises** `OptError.Error` with `OptError.LimitExceeded` if any bound is non-positive.\n\n",
+     "page": "sig/OPT_LIMITS.md#val-validate"
+    }
+   ]
+  },
+  "OPT_LP": {
+   "doc": "Sparse and dense linear programming (LP) solver featuring presolve and\nexact primal/dual postsolve, Ruiz equilibration, dual revised simplex with\nsteepest-edge pricing, Harris two-pass bound-flipping ratio test, and\nForrest-Tomlin eta updates over `SparseLu`, Mehrotra predictor-corrector\nprimal-dual sparse IPM over `SparseLdlt` with Gondzio centrality correctors\nand optional crossover, plus exact objective and RHS sensitivity ranging.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04mt` sparse LP IPM, `e04mf` LP\nsimplex); SciPy `scipy.optimize.linprog` (`HiGHS`); COIN-OR `Clp`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MODEL`, `SPARSE_LU`, `SPARSE_LDLT`\n\n",
+   "page": "sig/OPT_LP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Optimal\n  | Infeasible\n  | Unbounded\n  | InfeasibleOrUnbounded\n  | MaxIter\n  | MaxEvals\n  | MaxNodes\n  | Stalled\n  | Suboptimal",
+     "doc": "Algebraic solver termination outcome shared across all optimization solvers.\n\n",
+     "page": "sig/OPT_LP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense =\n    Minimize\n  | Maximize",
+     "doc": "Optimization direction for linear, quadratic, conic, and nonlinear objectives.\n\n",
+     "page": "sig/OPT_LP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    DualSimplex\n  | Ipm\n  | Auto",
+     "doc": "LP solver algorithm selector.\n\n",
+     "page": "sig/OPT_LP.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "basis_status",
+     "spec": "datatype basis_status =\n    Basic\n  | AtLower\n  | AtUpper\n  | FreeSuperbasic\n  | Fixed",
+     "doc": "Basis status of a structural variable or constraint slack at a basic solution.\n\n",
+     "page": "sig/OPT_LP.md#type-basis_status"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  c : RealVector.vector,\n  objOffset : real,\n  a : SparseMat.f64,\n  rowLower : RealVector.vector,\n  rowUpper : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector\n}",
+     "doc": "Two-sided bounded sparse LP: `sense (c^T x + objOffset)` s.t. `rowLower <= A x <= rowUpper`, `colLower <= x <= colUpper`.\n\n",
+     "page": "sig/OPT_LP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  presolve : bool,\n  scale : bool,\n  crossover : bool,\n  tolFeas : real,\n  tolOpt : real,\n  tolGap : real,\n  maxIter : int,\n  refactorFreq : int,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for LP presolve, equilibration, solver method, tolerances, and limits.\n\n",
+     "page": "sig/OPT_LP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "ranging",
+     "spec": "type ranging = {\n  objLower : RealVector.vector,\n  objUpper : RealVector.vector,\n  rhsLower : RealVector.vector,\n  rhsUpper : RealVector.vector\n}",
+     "doc": "Exact basis-preserving objective and RHS sensitivity intervals.\n\n",
+     "page": "sig/OPT_LP.md#type-ranging"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  z : RealVector.vector,\n  rowActivity : RealVector.vector,\n  colStatus : basis_status vector,\n  rowStatus : basis_status vector,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  iterations : int,\n  presolveElimRows : int,\n  presolveElimCols : int,\n  infeasibleRay : RealVector.vector option,\n  unboundedRay : RealVector.vector option\n}",
+     "doc": "Complete LP primal/dual solution, residuals, basis status, and infeasibility/unbounded rays.\n\nFor `Minimize`, dual multipliers satisfy `A^T y + z = c` with `y[i] >= 0`\nat active `rowLower`, `y[i] <= 0` at active `rowUpper`, `z[j] >= 0` at\nactive `colLower`, and `z[j] <= 0` at active `colUpper`. For `Maximize`,\n`y` and `z` are negated so `A^T y + z = c` holds with positive shadow prices\non upper bounds.\n\n",
+     "page": "sig/OPT_LP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default LP options (`Auto`, presolve/scale/crossover enabled, `tol = 1e~8`, `maxIter = 5000`).\n\n",
+     "page": "sig/OPT_LP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "statusToString",
+     "spec": "val statusToString : status -> string",
+     "doc": "`statusToString st` returns a human-readable string label for termination status `st`.\n\n",
+     "page": "sig/OPT_LP.md#val-statustostring"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves sparse linear program `prob` under options `opts`.\n\n**Equivalents** NAG `e04mt` / `e04mf`; SciPy `scipy.optimize.linprog`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_LP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveDense",
+     "spec": "val solveDense : options -> {\n  sense : sense,\n  c : RealVector.vector,\n  a : Tensor.f64,\n  rowLower : RealVector.vector,\n  rowUpper : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector\n} -> solution",
+     "doc": "`solveDense opts spec` converts dense `[m, n]` constraint matrix `a` to sparse form and solves the LP.\n\n**Raises** `OptError.Error` on invalid shapes, non-finite inputs, options, or limits.\n\n",
+     "page": "sig/OPT_LP.md#val-solvedense"
+    },
+    {
+     "kind": "val",
+     "name": "sensitivity",
+     "spec": "val sensitivity : problem * solution -> ranging",
+     "doc": "`sensitivity (prob, sol)` computes exact allowable objective and RHS ranges around optimal basic `sol`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, or `SingularKkt`) if `sol` is not optimal or lacks a valid basis.\n\n",
+     "page": "sig/OPT_LP.md#val-sensitivity"
+    }
+   ]
+  },
+  "OPT_MILP": {
+   "doc": "Sparse Branch-and-Cut Mixed-Integer Linear Programming (MILP) solver over\n`OptLp` featuring domain-propagation presolve, Gomory Mixed-Integer (GMI),\nMixed-Integer Rounding (MIR), and knapsack cover cutting planes, pseudocost\nand strong branching, best-bound + diving node selection, primal rounding\nand feasibility-pump heuristics, and strict `maxBbNodes` limits in `OptLimits.t`.\n\n**Equivalents** NAG Mark 31.1 `H` (`h02bk` sparse MILP); SciPy\n`scipy.optimize.milp` (`HiGHS`); COIN-OR `CBC`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_LP`, `OPT_MINLP`, `OPT_MODEL`\n\n",
+   "page": "sig/OPT_MILP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_MILP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_MILP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_kind",
+     "spec": "datatype var_kind =\n    Continuous\n  | Integer\n  | Binary",
+     "doc": "Integrality classification of a decision variable.\n\n",
+     "page": "sig/OPT_MILP.md#type-var_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "branch_rule",
+     "spec": "datatype branch_rule =\n    MostFractional\n  | StrongBranch\n  | PseudocostStrong",
+     "doc": "Branching variable selection strategy.\n\n",
+     "page": "sig/OPT_MILP.md#type-branch_rule"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  c : RealVector.vector,\n  objOffset : real,\n  a : SparseMat.f64,\n  rowLower : RealVector.vector,\n  rowUpper : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  varKinds : var_kind vector\n}",
+     "doc": "Sparse two-sided bounded MILP specification.\n\n",
+     "page": "sig/OPT_MILP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  branchRule : branch_rule,\n  enableCuts : bool,\n  maxCutRounds : int,\n  enableHeuristics : bool,\n  tolInt : real,\n  tolFeas : real,\n  tolGap : real,\n  tolAbsGap : real,\n  maxNodes : int,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for the branch-and-cut MILP solver.\n\n",
+     "page": "sig/OPT_MILP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  bestObj : real,\n  bestBound : real,\n  gap : real,\n  x : RealVector.vector,\n  primalRes : real,\n  nodesExplored : int,\n  cutsAdded : int,\n  lpIterations : int\n}",
+     "doc": "MILP solution record carrying incumbent, proven dual bound, relative gap, and search statistics.\n\n",
+     "page": "sig/OPT_MILP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default MILP options (`PseudocostStrong`, cuts and heuristics enabled, `tolGap = 1e~6`, `maxNodes = 10000`).\n\n",
+     "page": "sig/OPT_MILP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves sparse MILP `prob` via presolve, cutting planes, heuristics, and branch-and-bound.\n\n**Equivalents** NAG `h02bk` (`nag_mip_ilp_sparse`); SciPy `scipy.optimize.milp` (`HiGHS`).\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MILP.md#val-solve"
+    }
+   ]
+  },
+  "OPT_MINLP": {
+   "doc": "Mixed-Integer Nonlinear Programming (MINLP) solvers combining Duran-Grossmann\nOuter Approximation (`OuterApprox`, alternating `OptMilp` master problems and\n`OptNlp` continuous subproblems) with Nonlinear Branch-and-Bound\n(`BranchAndBound`, for general and non-convex MINLPs).\n\n**Equivalents** NAG Mark 31.1 `H` (`h02da` MINLP); `Bonmin` (`B-OA`, `B-BB`);\nDuran &amp; Grossmann (1986).\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_MILP`, `OPT_NLP`, `OPT_MODEL`\n\n",
+   "page": "sig/OPT_MINLP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_MINLP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_MINLP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_kind",
+     "spec": "datatype var_kind = datatype OptMilp.var_kind",
+     "doc": "Variable integrality kind shared with `OptMilp.var_kind`.\n\n",
+     "page": "sig/OPT_MINLP.md#type-var_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    OuterApprox\n  | BranchAndBound\n  | Auto",
+     "doc": "MINLP solution algorithm selector.\n\n",
+     "page": "sig/OPT_MINLP.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  n : int,\n  m : int,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  varKinds : var_kind vector,\n  conLower : RealVector.vector,\n  conUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real,\n  evalGrad : (RealVector.vector -> RealVector.vector) option,\n  evalCon : (RealVector.vector -> RealVector.vector) option,\n  evalJac : (RealVector.vector -> SparseMat.f64) option,\n  evalHessLag : (RealVector.vector * real * RealVector.vector -> SparseMat.f64) option,\n  linA : SparseMat.f64 option,\n  linLower : RealVector.vector option,\n  linUpper : RealVector.vector option\n}",
+     "doc": "Mixed-integer nonlinear programming problem specification.\n\n",
+     "page": "sig/OPT_MINLP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  tolInt : real,\n  tolFeas : real,\n  tolGap : real,\n  maxNodes : int,\n  nlpOptions : OptNlp.options,\n  milpOptions : OptMilp.options,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for MINLP solvers.\n\n",
+     "page": "sig/OPT_MINLP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  bestObj : real,\n  bestBound : real,\n  gap : real,\n  x : RealVector.vector,\n  primalRes : real,\n  nodesExplored : int,\n  nlpSolves : int,\n  milpSolves : int\n}",
+     "doc": "MINLP solution record reporting incumbent, dual bound, relative gap, and subproblem counts.\n\n",
+     "page": "sig/OPT_MINLP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default MINLP options (`Auto`, `tolInt = 1e~5`, `tolFeas = 1e~6`, `tolGap = 1e~5`, `maxNodes = 500`).\n\n",
+     "page": "sig/OPT_MINLP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves MINLP `prob` via Outer Approximation or Nonlinear Branch-and-Bound.\n\n**Equivalents** NAG `h02da` (`nag_mip_minlp`); `Bonmin`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MINLP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "outerApprox",
+     "spec": "val outerApprox : options -> problem -> solution",
+     "doc": "`outerApprox opts prob` solves convex MINLP `prob` via Duran-Grossmann Outer Approximation.\n\n**Raises** `OptError.Error` on invalid configuration, model, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_MINLP.md#val-outerapprox"
+    },
+    {
+     "kind": "val",
+     "name": "branchAndBound",
+     "spec": "val branchAndBound : options -> problem -> solution",
+     "doc": "`branchAndBound opts prob` solves general or non-convex MINLP `prob` via Nonlinear Branch-and-Bound.\n\n**Raises** `OptError.Error` on invalid configuration, model, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_MINLP.md#val-branchandbound"
+    }
+   ]
+  },
+  "OPT_MODEL": {
+   "doc": "Immutable composable optimization modelling suite (`OptModel.t`) backing\nNAG `E04` NOMS (`e04ra`\\-`e04zz`). Supports linear, quadratic, second-order\ncone, semidefinite, bilinear matrix inequality, integer/binary, and\nnonlinear objectives and constraints with zero mutable handle state,\nautomatic problem classification, and conic solver dispatch.\n\n**Equivalents** NAG Mark 31.1 `E04` Optimization Modelling Suite\n(`e04ra`\\-`e04zz`); JuMP `Model`; CVXPY `Problem`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_LP`, `OPT_QP`, `OPT_SOCP`, `OPT_SDP`, `OPT_CODEC`\n\n",
+   "page": "sig/OPT_MODEL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-sense"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Abstract immutable optimization model handle (purely functional, zero mutable refs).\n\n",
+     "page": "sig/OPT_MODEL.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "var_kind",
+     "spec": "datatype var_kind = datatype OptMilp.var_kind",
+     "doc": "Integrality classification of a decision variable shared with `OptMilp.var_kind`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-var_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "problem_class",
+     "spec": "datatype problem_class =\n    ClassLp\n  | ClassQp\n  | ClassQcqp\n  | ClassSocp\n  | ClassSdp\n  | ClassBmiSdp\n  | ClassNlp\n  | ClassMilp\n  | ClassMiqp\n  | ClassMinlp",
+     "doc": "Automatically inferred mathematical programming problem class.\n\n",
+     "page": "sig/OPT_MODEL.md#type-problem_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "option_val",
+     "spec": "datatype option_val =\n    OptInt of int\n  | OptReal of real\n  | OptBool of bool\n  | OptString of string",
+     "doc": "Typed solver option value attached to a model via `setOption`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-option_val"
+    },
+    {
+     "kind": "datatype",
+     "name": "soc_kind",
+     "spec": "datatype soc_kind =\n    StandardSoc\n  | RotatedSoc",
+     "doc": "Second-order cone geometry selector for `addSocCon`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-soc_kind"
+    },
+    {
+     "kind": "type",
+     "name": "lin_con",
+     "spec": "type lin_con = {\n  name : string,\n  coeffs : (int * real) list,\n  lower : real,\n  upper : real\n}",
+     "doc": "Linear constraint `lower <= sum_j coeff_j * x_j <= upper`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-lin_con"
+    },
+    {
+     "kind": "type",
+     "name": "quad_con",
+     "spec": "type quad_con = {\n  name : string,\n  q : SparseMat.f64,\n  lin : (int * real) list,\n  lower : real,\n  upper : real\n}",
+     "doc": "Quadratic constraint `lower <= 0.5 x^T q x + lin^T x <= upper`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-quad_con"
+    },
+    {
+     "kind": "type",
+     "name": "soc_con",
+     "spec": "type soc_con = {\n  name : string,\n  kind : soc_kind,\n  a : SparseMat.f64,\n  b : RealVector.vector\n}",
+     "doc": "Second-order cone constraint `a * x + b in K` (`StandardSoc` or `RotatedSoc`).\n\n",
+     "page": "sig/OPT_MODEL.md#type-soc_con"
+    },
+    {
+     "kind": "type",
+     "name": "sdp_con",
+     "spec": "type sdp_con = {\n  name : string,\n  dim : int,\n  f0 : Tensor.f64,\n  fi : (int * Tensor.f64) list,\n  bij : (int * int * Tensor.f64) list\n}",
+     "doc": "Linear or bilinear matrix inequality `f0 + sum_i x_i f_i + sum_{i,j} x_i x_j b_{ij} >= 0` (PSD).\n\n",
+     "page": "sig/OPT_MODEL.md#type-sdp_con"
+    },
+    {
+     "kind": "type",
+     "name": "nonlin_obj",
+     "spec": "type nonlin_obj = {\n  eval : RealVector.vector -> real,\n  grad : (RealVector.vector -> RealVector.vector) option,\n  hess : (RealVector.vector -> SparseMat.f64) option\n}",
+     "doc": "Nonlinear objective callback bundle with optional analytic gradient and sparse Hessian.\n\n",
+     "page": "sig/OPT_MODEL.md#type-nonlin_obj"
+    },
+    {
+     "kind": "type",
+     "name": "nonlin_con",
+     "spec": "type nonlin_con = {\n  name : string,\n  dim : int,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  eval : RealVector.vector -> RealVector.vector,\n  jac : (RealVector.vector -> SparseMat.f64) option,\n  jacPattern : (int * int) list option\n}",
+     "doc": "Nonlinear vector constraint `lower <= eval(x) <= upper` with optional sparse Jacobian.\n\n",
+     "page": "sig/OPT_MODEL.md#type-nonlin_con"
+    },
+    {
+     "kind": "type",
+     "name": "summary",
+     "spec": "type summary = {\n  name : string,\n  sense : sense,\n  numVars : int,\n  numIntVars : int,\n  numBinVars : int,\n  numLinCons : int,\n  numQuadCons : int,\n  numSocCons : int,\n  numSdpCons : int,\n  hasQuadObj : bool,\n  hasNonlinObj : bool,\n  numNonlinCons : int,\n  problemClass : problem_class\n}",
+     "doc": "Compact structural summary of an `OptModel.t`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-summary"
+    },
+    {
+     "kind": "type",
+     "name": "model_view",
+     "spec": "type model_view = {\n  name : string,\n  sense : sense,\n  objOffset : real,\n  varNames : string vector,\n  varLower : RealVector.vector,\n  varUpper : RealVector.vector,\n  varKinds : var_kind vector,\n  linObj : RealVector.vector,\n  quadObj : SparseMat.f64 option,\n  linCons : lin_con vector,\n  quadCons : quad_con vector,\n  socCons : soc_con vector,\n  sdpCons : sdp_con vector,\n  nonlinObj : nonlin_obj option,\n  nonlinCons : nonlin_con vector,\n  options : (string * option_val) list,\n  limits : OptLimits.t\n}",
+     "doc": "Read-only structural snapshot of `OptModel.t` for codecs, formatters, and specialized solvers.\n\n",
+     "page": "sig/OPT_MODEL.md#type-model_view"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  problemClass : problem_class,\n  objVal : real,\n  x : RealVector.vector,\n  yLin : RealVector.vector,\n  zVars : RealVector.vector,\n  sdpPrimals : Tensor.f64 list,\n  sdpDuals : Tensor.f64 list,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  iterations : int\n}",
+     "doc": "Unified solution record returned by `solveConic`.\n\n",
+     "page": "sig/OPT_MODEL.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : unit -> t",
+     "doc": "`empty ()` creates an empty `Minimize` optimization model with zero variables and `OptLimits.default`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : string * t -> t",
+     "doc": "`withName (name, m)` returns a copy of `m` with model name set to `name`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : OptLimits.t * t -> t",
+     "doc": "`withLimits (lim, m)` validates `lim` and returns a copy of `m` enforcing resource limits `lim`.\n\n**Raises** `OptError.Error` (`LimitExceeded`) if `lim` is invalid or `m` already exceeds `lim`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "setSense",
+     "spec": "val setSense : sense * t -> t",
+     "doc": "`setSense (s, m)` returns a copy of `m` with optimization sense `s`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-setsense"
+    },
+    {
+     "kind": "val",
+     "name": "addVars",
+     "spec": "val addVars : {\n  count : int,\n  names : string list option,\n  lower : real,\n  upper : real,\n  kind : var_kind\n} -> t -> t",
+     "doc": "`addVars spec m` appends `count` variables with bounds `[lower, upper]` and `kind`, returning a new model.\n\nWhen `kind = Binary`, bounds are tightened to `[max(0.0, lower), min(1.0, upper)]`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addvars"
+    },
+    {
+     "kind": "val",
+     "name": "setBounds",
+     "spec": "val setBounds : {idx : int, lower : real, upper : real} -> t -> t",
+     "doc": "`setBounds {idx, lower, upper} m` updates the bounds of variable `idx`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setbounds"
+    },
+    {
+     "kind": "val",
+     "name": "setAllBounds",
+     "spec": "val setAllBounds : {lower : RealVector.vector, upper : RealVector.vector} -> t -> t",
+     "doc": "`setAllBounds {lower, upper} m` replaces bounds for all variables in `m`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setallbounds"
+    },
+    {
+     "kind": "val",
+     "name": "setVarKind",
+     "spec": "val setVarKind : {idx : int, kind : var_kind} -> t -> t",
+     "doc": "`setVarKind {idx, kind} m` sets variable `idx` to `Continuous`, `Integer`, or `Binary`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`) if `idx` is out of range.\n\n",
+     "page": "sig/OPT_MODEL.md#val-setvarkind"
+    },
+    {
+     "kind": "val",
+     "name": "setLinObj",
+     "spec": "val setLinObj : {coeffs : RealVector.vector, offset : real} -> t -> t",
+     "doc": "`setLinObj {coeffs, offset} m` sets the dense linear objective `coeffs^T x + offset`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setlinobj"
+    },
+    {
+     "kind": "val",
+     "name": "setLinObjSparse",
+     "spec": "val setLinObjSparse : {coeffs : (int * real) list, offset : real} -> t -> t",
+     "doc": "`setLinObjSparse {coeffs, offset} m` sets the linear objective from sparse `(varIdx, coeff)` pairs.\n\n**Raises** `OptError.Error` (`ShapeMismatch` or `NonFiniteInput`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setlinobjsparse"
+    },
+    {
+     "kind": "val",
+     "name": "setQuadObj",
+     "spec": "val setQuadObj : SparseMat.f64 -> t -> t",
+     "doc": "`setQuadObj q m` attaches symmetric `[n, n]` quadratic Hessian `q` (`0.5 x^T q x`), returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setquadobj"
+    },
+    {
+     "kind": "val",
+     "name": "addLinCon",
+     "spec": "val addLinCon : lin_con -> t -> t",
+     "doc": "`addLinCon con m` appends linear constraint `con`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addlincon"
+    },
+    {
+     "kind": "val",
+     "name": "addQuadCon",
+     "spec": "val addQuadCon : quad_con -> t -> t",
+     "doc": "`addQuadCon con m` appends quadratic constraint `con`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addquadcon"
+    },
+    {
+     "kind": "val",
+     "name": "addSocCon",
+     "spec": "val addSocCon : soc_con -> t -> t",
+     "doc": "`addSocCon con m` appends second-order cone constraint `con`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addsoccon"
+    },
+    {
+     "kind": "val",
+     "name": "addSdpCon",
+     "spec": "val addSdpCon : sdp_con -> t -> t",
+     "doc": "`addSdpCon con m` appends linear or bilinear matrix inequality `con`, returning a new model.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addsdpcon"
+    },
+    {
+     "kind": "val",
+     "name": "setNonlinObj",
+     "spec": "val setNonlinObj : nonlin_obj -> t -> t",
+     "doc": "`setNonlinObj obj m` attaches nonlinear objective callback bundle `obj`, returning a new model.\n\n",
+     "page": "sig/OPT_MODEL.md#val-setnonlinobj"
+    },
+    {
+     "kind": "val",
+     "name": "setNonlinCon",
+     "spec": "val setNonlinCon : nonlin_con -> t -> t",
+     "doc": "`setNonlinCon con m` appends nonlinear constraint block `con`, returning a new model.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-setnonlincon"
+    },
+    {
+     "kind": "val",
+     "name": "addNonlinCon",
+     "spec": "val addNonlinCon : nonlin_con -> t -> t",
+     "doc": "`addNonlinCon con m` appends nonlinear constraint block `con`, returning a new model.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_MODEL.md#val-addnonlincon"
+    },
+    {
+     "kind": "val",
+     "name": "setOption",
+     "spec": "val setOption : string * option_val -> t -> t",
+     "doc": "`setOption (key, value) m` attaches or overwrites solver option `key` in `m`, returning a new model.\n\n",
+     "page": "sig/OPT_MODEL.md#val-setoption"
+    },
+    {
+     "kind": "val",
+     "name": "getOption",
+     "spec": "val getOption : string * t -> option_val option",
+     "doc": "`getOption (key, m)` returns `SOME value` if option `key` is set on `m`, else `NONE`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-getoption"
+    },
+    {
+     "kind": "val",
+     "name": "classToString",
+     "spec": "val classToString : problem_class -> string",
+     "doc": "`classToString cls` returns the canonical human-readable name of problem class `cls`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-classtostring"
+    },
+    {
+     "kind": "val",
+     "name": "classify",
+     "spec": "val classify : t -> problem_class",
+     "doc": "`classify m` infers the tightest mathematical programming class of model `m`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-classify"
+    },
+    {
+     "kind": "val",
+     "name": "summary",
+     "spec": "val summary : t -> summary",
+     "doc": "`summary m` returns compact counts and classification metadata for `m`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-summary"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : t -> model_view",
+     "doc": "`inspect m` returns a complete immutable `model_view` snapshot of `m`.\n\n",
+     "page": "sig/OPT_MODEL.md#val-inspect"
+    },
+    {
+     "kind": "val",
+     "name": "solveConic",
+     "spec": "val solveConic : t -> solution",
+     "doc": "`solveConic m` dispatches LP, QP, QCQP, SOCP, SDP, and BMI-SDP models to their matching solver.\n\n**Equivalents** NAG `E04` NOMS dispatcher (`e04mt`, `e04nf`, `e04pt`, `e04sv`).\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` for integer or general nonlinear models, or solver validation errors).\n\n",
+     "page": "sig/OPT_MODEL.md#val-solveconic"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : t -> solution",
+     "doc": "`solve m` automatically classifies `m` and dispatches all problem classes (`LP`, `QP`, `QCQP`, `SOCP`, `SDP`, `BMI-SDP`, `NLP`, `MILP`, `MIQP`, `MINLP`).\n\n**Equivalents** NAG `E04`/`H` universal NOMS dispatcher (`e04mt`, `e04nf`, `e04pt`, `e04st`, `e04sr`, `e04sv`, `h02bk`, `h02da`).\n\n**Raises** `OptError.Error` on model validation, limit, or solver failures.\n\n",
+     "page": "sig/OPT_MODEL.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveWithStart",
+     "spec": "val solveWithStart : RealVector.vector -> t -> solution",
+     "doc": "`solveWithStart x0 m` solves `m` using universal dispatch with initial primal guess `x0` for NLP, MINLP, and BMI-SDP classes.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `NonFiniteInput`, or solver validation errors).\n\n",
+     "page": "sig/OPT_MODEL.md#val-solvewithstart"
+    }
+   ]
+  },
+  "OPT_NLP": {
+   "doc": "Smooth nonlinear programming (NLP) solvers supporting general equality,\ninequality, linear, and box constraints:\n\\- IPOPT-class filter-line-search primal-dual interior-point method (`Ipm`)\n  over `SparseLdlt` with exact Sylvester inertia regularization,\n  second-order corrections, and feasibility restoration,\n\\- SNOPT-class active-set sequential quadratic programming (`Sqp`) with\n  Powell-damped BFGS or exact Lagrangian Hessian, elastic-mode QP\n  subproblems over `OptQp`, and L1 merit line search,\n\\- Powell-Hestenes-Rockafellar augmented Lagrangian (`Alm`),\n\\- Trust-Region Newton-CG (Steihaug-Toint) and SR1 (`TrustRegion`), and\n\\- First-order active-set box-constrained L-BFGS-B (`Foas`, `e04kf`).\n\nSign convention for `Minimize`: the Lagrangian is\n`L(x, yCon, yLin, zLower, zUpper) = f(x) + yCon^T c(x) + yLin^T (A x) - zLower^T (x - colLower) + zUpper^T (colUpper - x)`\nwith `zLower >= 0`, `zUpper >= 0`, `y_i >= 0` at active upper bounds,\n`y_i <= 0` at active lower bounds, and stationarity\n`grad f(x) + J(x)^T yCon + A^T yLin - zLower + zUpper = 0`.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04st` IPOPT, `e04sr`/`e04wd`/`e04uc`/\n`e04uf` SQP, `e04kf` FOAS); `IPOPT`; `SNOPT`; SciPy\n`scipy.optimize.minimize` (`trust-constr`, `SLSQP`, `L-BFGS-B`, `trust-ncg`).\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_QP`, `OPT_AUTOGRAD`, `SPARSE_LDLT`\n\n",
+   "page": "sig/OPT_NLP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_NLP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_NLP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Ipm\n  | Sqp\n  | Alm\n  | TrustRegion\n  | Foas\n  | Auto",
+     "doc": "Nonlinear programming solver algorithm selector.\n\n",
+     "page": "sig/OPT_NLP.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "hessian_mode",
+     "spec": "datatype hessian_mode =\n    ExactHessian\n  | Lbfgs\n  | Sr1\n  | FiniteDiff",
+     "doc": "Hessian approximation or exact Lagrangian Hessian mode.\n\n",
+     "page": "sig/OPT_NLP.md#type-hessian_mode"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  n : int,\n  m : int,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  conLower : RealVector.vector,\n  conUpper : RealVector.vector,\n  evalObj : RealVector.vector -> real,\n  evalGrad : (RealVector.vector -> RealVector.vector) option,\n  evalCon : (RealVector.vector -> RealVector.vector) option,\n  evalJac : (RealVector.vector -> SparseMat.f64) option,\n  evalHessLag : (RealVector.vector * real * RealVector.vector -> SparseMat.f64) option,\n  linA : SparseMat.f64 option,\n  linLower : RealVector.vector option,\n  linUpper : RealVector.vector option\n}",
+     "doc": "Smooth nonlinear programming problem specification.\n\n`sense f(x)` subject to `conLower <= c(x) <= conUpper`,\n`linLower <= linA x <= linUpper`, and `colLower <= x <= colUpper`.\n\n",
+     "page": "sig/OPT_NLP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  hessianMode : hessian_mode,\n  tolFeas : real,\n  tolOpt : real,\n  tolComp : real,\n  maxIter : int,\n  maxFuncEvals : int,\n  initMu : real,\n  initTrustRadius : real,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for nonlinear programming solvers.\n\n",
+     "page": "sig/OPT_NLP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  yCon : RealVector.vector,\n  yLin : RealVector.vector,\n  zLower : RealVector.vector,\n  zUpper : RealVector.vector,\n  primalRes : real,\n  dualRes : real,\n  compRes : real,\n  iterations : int,\n  funcEvals : int\n}",
+     "doc": "Primal-dual NLP solution record with exact KKT stationarity and complementarity diagnostics.\n\n",
+     "page": "sig/OPT_NLP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default NLP options (`Auto`, `ExactHessian`, tolerances `1e~7`, `maxIter = 500`, `maxFuncEvals = 10000`).\n\n",
+     "page": "sig/OPT_NLP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves nonlinear program `prob` using the engine selected in `opts`.\n\n**Equivalents** NAG `e04st` / `e04sr` / `e04wd` / `e04uc` / `e04kf`; SciPy `scipy.optimize.minimize`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`,\n`NonFiniteInput`, `UnsupportedProblemClass`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_NLP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "ipm",
+     "spec": "val ipm : options -> problem -> solution",
+     "doc": "`ipm opts prob` solves `prob` using the IPOPT-class filter-line-search interior-point method.\n\n**Equivalents** NAG `e04st` (`nag_opt_handle_solve_ipopt`); `IPOPT`.\n\n**Raises** `OptError.Error` on invalid configuration, model, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_NLP.md#val-ipm"
+    },
+    {
+     "kind": "val",
+     "name": "sqp",
+     "spec": "val sqp : options -> problem -> solution",
+     "doc": "`sqp opts prob` solves `prob` using SNOPT-class active-set sequential quadratic programming.\n\n**Equivalents** NAG `e04sr` / `e04wd` / `e04uc` / `e04uf`; `SNOPT`.\n\n**Raises** `OptError.Error` on invalid configuration, model, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_NLP.md#val-sqp"
+    },
+    {
+     "kind": "val",
+     "name": "alm",
+     "spec": "val alm : options -> problem -> solution",
+     "doc": "`alm opts prob` solves `prob` using the Powell-Hestenes-Rockafellar augmented Lagrangian method.\n\n**Raises** `OptError.Error` on invalid configuration, model, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_NLP.md#val-alm"
+    },
+    {
+     "kind": "val",
+     "name": "trustRegion",
+     "spec": "val trustRegion : options -> problem -> solution",
+     "doc": "`trustRegion opts prob` solves `prob` using Trust-Region Newton-CG (Steihaug-Toint) or SR1.\n\n**Equivalents** SciPy `scipy.optimize.minimize` (`trust-ncg` / `trust-exact`).\n\n**Raises** `OptError.Error` on invalid configuration, model, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_NLP.md#val-trustregion"
+    },
+    {
+     "kind": "val",
+     "name": "foas",
+     "spec": "val foas : options -> problem -> solution",
+     "doc": "`foas opts prob` solves box-constrained `prob` using first-order active-set L-BFGS-B.\n\n**Equivalents** NAG `e04kf` (`nag_opt_handle_solve_bounds_foas`); SciPy `L-BFGS-B`.\n\n**Raises** `OptError.Error` (`UnsupportedProblemClass` if general constraints are present, or validation errors).\n\n",
+     "page": "sig/OPT_NLP.md#val-foas"
+    }
+   ]
+  },
+  "OPT_NLS": {
+   "doc": "Bound-constrained nonlinear least squares (`bxnl`, `e04gg`: Trust-Region\nReflective Coleman-Li and Dogbox with dense, sparse, or graph-colored\nJacobians) and general constrained robust data fitting (`dataFit`, `e04gn`)\nsupporting `L2`, `L1`, `LInf`, `Huber`, `SoftL1`, `Cauchy`, `Arctan`, and\n`ElasticNet` losses with box, linear, and nonlinear constraints.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04gg` BXNL, `e04gn` robust data\nfitting); SciPy `scipy.optimize.least_squares` (`trf`, `dogbox`).\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_NLP`, `OPT_AUTOGRAD`\n\n",
+   "page": "sig/OPT_NLS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_NLS.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Trf\n  | Dogbox\n  | Auto",
+     "doc": "Bound-constrained nonlinear least-squares algorithm selector.\n\n",
+     "page": "sig/OPT_NLS.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "loss",
+     "spec": "datatype loss =\n    L2\n  | L1\n  | LInf\n  | Huber of real\n  | SoftL1 of real\n  | Cauchy of real\n  | Arctan of real\n  | ElasticNet of {l1 : real, l2 : real}",
+     "doc": "Robust loss function and regularization selector for `dataFit` (`e04gn`).\n\n",
+     "page": "sig/OPT_NLS.md#type-loss"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  n : int,\n  m : int,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  evalRes : RealVector.vector -> RealVector.vector,\n  evalJac : (RealVector.vector -> Tensor.f64) option,\n  evalJacSparse : (RealVector.vector -> SparseMat.f64) option,\n  jacPattern : (int * int) list option\n}",
+     "doc": "Bound-constrained nonlinear least-squares problem `min 0.5 ||r(x)||_2^2` s.t. `colLower <= x <= colUpper`.\n\n",
+     "page": "sig/OPT_NLS.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "data_fit_problem",
+     "spec": "type data_fit_problem = {\n  n : int,\n  m : int,\n  x0 : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  evalRes : RealVector.vector -> RealVector.vector,\n  evalJac : (RealVector.vector -> Tensor.f64) option,\n  loss : loss,\n  linA : SparseMat.f64 option,\n  linLower : RealVector.vector option,\n  linUpper : RealVector.vector option,\n  mCon : int,\n  conLower : RealVector.vector,\n  conUpper : RealVector.vector,\n  evalCon : (RealVector.vector -> RealVector.vector) option,\n  evalConJac : (RealVector.vector -> SparseMat.f64) option\n}",
+     "doc": "General constrained robust data-fitting problem (`e04gn`).\n\n",
+     "page": "sig/OPT_NLS.md#type-data_fit_problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  tolGrad : real,\n  tolStep : real,\n  tolCost : real,\n  maxIter : int,\n  maxFuncEvals : int,\n  initTrustRadius : real,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for nonlinear least-squares and robust data-fitting solvers.\n\n",
+     "page": "sig/OPT_NLS.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  cost : real,\n  x : RealVector.vector,\n  residuals : RealVector.vector,\n  gradNorm : real,\n  primalRes : real,\n  iterations : int,\n  funcEvals : int\n}",
+     "doc": "Solution record returned by `bxnl` and `dataFit`.\n\n",
+     "page": "sig/OPT_NLS.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default NLLS options (`Auto`, tolerances `1e~8`, `maxIter = 500`, `maxFuncEvals = 10000`, `initTrustRadius = 1.0`).\n\n",
+     "page": "sig/OPT_NLS.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "bxnl",
+     "spec": "val bxnl : options -> problem -> solution",
+     "doc": "`bxnl opts prob` solves bound-constrained nonlinear least squares `prob` via TRF or Dogbox.\n\n**Equivalents** NAG `e04gg` (`nag_opt_handle_solve_bxnl`); SciPy `scipy.optimize.least_squares`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_NLS.md#val-bxnl"
+    },
+    {
+     "kind": "val",
+     "name": "dataFit",
+     "spec": "val dataFit : options -> data_fit_problem -> solution",
+     "doc": "`dataFit opts prob` solves general constrained robust data fitting `prob` under the configured loss.\n\n**Equivalents** NAG `e04gn` (`nag_opt_handle_solve_nldf`); SciPy `scipy.optimize.least_squares(loss=...)`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_NLS.md#val-datafit"
+    }
+   ]
+  },
+  "OPT_OR": {
+   "doc": "Combinatorial operations research solvers covering NAG Chapter `H` routines:\n\\- `transportation` (`h03ab`) bridging `GraphFlow` network simplex,\n\\- `assignment` bridging `GraphMatch` Hungarian and Jonker-Volgenant solvers,\n\\- `tsp` (`h03bb`) bridging `GraphExact` exact TSP (small/medium) plus\n  2-opt / 3-opt / Lin-Kernighan iterated local search (larger instances),\n\\- `bestSubset` (`h05aa`/`h05ab`) exact branch-and-bound best-k-subset\n  selection over monotone user objectives,\n\\- `knapsack01` and `knapsackBounded` (exact dynamic programming and\n  Horowitz-Sahni branch-and-bound).\n\n**Equivalents** NAG Mark 31.1 `H` (`h03ab` transportation, `h03bb` TSP,\n`h05aa`/`h05ab` best subset selection); `NetworkX`; SciPy\n`scipy.optimize.linear_sum_assignment`; `GraphFlow`, `GraphMatch`, `GraphExact`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `GRAPH_FLOW`, `GRAPH_MATCH`, `GRAPH_EXACT`\n\n",
+   "page": "sig/OPT_OR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_OR.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization direction shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_OR.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "assign_method",
+     "spec": "datatype assign_method =\n    Hungarian\n  | JonkerVolgenant\n  | AssignAuto",
+     "doc": "Algorithm selector for linear sum assignment (`assignment`).\n\n",
+     "page": "sig/OPT_OR.md#type-assign_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "tsp_method",
+     "spec": "datatype tsp_method =\n    TspExact\n  | TspHeuristic\n  | TspAuto",
+     "doc": "Algorithm selector for the Traveling Salesman Problem (`tsp`, `h03bb`).\n\n",
+     "page": "sig/OPT_OR.md#type-tsp_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "monotonicity",
+     "spec": "datatype monotonicity =\n    MonotoneDecreasing\n  | MonotoneIncreasing",
+     "doc": "Monotonicity property of the subset objective in `bestSubset` (`h05aa`/`h05ab`).\n\n",
+     "page": "sig/OPT_OR.md#type-monotonicity"
+    },
+    {
+     "kind": "type",
+     "name": "transport_result",
+     "spec": "type transport_result = {\n  status : status,\n  totalCost : real,\n  flow : Tensor.f64,\n  uDual : RealVector.vector,\n  vDual : RealVector.vector\n}",
+     "doc": "Transportation problem result returned by `transportation` (`h03ab`).\n\n",
+     "page": "sig/OPT_OR.md#type-transport_result"
+    },
+    {
+     "kind": "type",
+     "name": "assignment_result",
+     "spec": "type assignment_result = {\n  totalCost : real,\n  assignments : (int * int) list,\n  rowToCol : int option vector,\n  uDual : RealVector.vector,\n  vDual : RealVector.vector\n}",
+     "doc": "Linear sum assignment result returned by `assignment`.\n\n",
+     "page": "sig/OPT_OR.md#type-assignment_result"
+    },
+    {
+     "kind": "type",
+     "name": "tsp_result",
+     "spec": "type tsp_result = {\n  status : status,\n  cost : real,\n  tour : int list,\n  isExact : bool\n}",
+     "doc": "Traveling Salesman Problem result returned by `tsp` (`h03bb`).\n\n",
+     "page": "sig/OPT_OR.md#type-tsp_result"
+    },
+    {
+     "kind": "type",
+     "name": "subset_entry",
+     "spec": "type subset_entry = {\n  indices : int list,\n  score : real\n}",
+     "doc": "Single ranked subset entry returned by `bestSubset` (`h05aa`/`h05ab`).\n\n",
+     "page": "sig/OPT_OR.md#type-subset_entry"
+    },
+    {
+     "kind": "type",
+     "name": "subset_result",
+     "spec": "type subset_result = {\n  status : status,\n  subsets : subset_entry list,\n  nodesExplored : int,\n  funcEvals : int\n}",
+     "doc": "Best-k-subset branch-and-bound result returned by `bestSubset` (`h05aa`/`h05ab`).\n\n",
+     "page": "sig/OPT_OR.md#type-subset_result"
+    },
+    {
+     "kind": "type",
+     "name": "knapsack_result",
+     "spec": "type knapsack_result = {\n  status : status,\n  totalValue : real,\n  totalWeight : real,\n  counts : int vector,\n  nodesExplored : int\n}",
+     "doc": "Knapsack solution record returned by `knapsack01` and `knapsackBounded`.\n\n",
+     "page": "sig/OPT_OR.md#type-knapsack_result"
+    },
+    {
+     "kind": "val",
+     "name": "transportation",
+     "spec": "val transportation : {\n  supply : RealVector.vector,\n  demand : RealVector.vector,\n  cost : Tensor.f64,\n  limits : OptLimits.t option\n} -> transport_result",
+     "doc": "`transportation spec` solves the transportation problem via `GraphFlow` network simplex.\n\nHandles balanced (`sum supply = sum demand`) and surplus-supply (`sum supply > sum demand`)\nproblems automatically; returns `Infeasible` if `sum supply < sum demand`.\n\n**Equivalents** NAG `h03ab` (`nag_mip_transportation`); `GraphFlow`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_OR.md#val-transportation"
+    },
+    {
+     "kind": "val",
+     "name": "assignment",
+     "spec": "val assignment : {\n  sense : sense,\n  cost : Tensor.f64,\n  method : assign_method option,\n  limits : OptLimits.t option\n} -> assignment_result",
+     "doc": "`assignment spec` solves rectangular linear sum assignment via `GraphMatch`.\n\n**Equivalents** SciPy `scipy.optimize.linear_sum_assignment`; `GraphMatch.jonkerVolgenant`.\n\n**Raises** `OptError.Error` (`ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_OR.md#val-assignment"
+    },
+    {
+     "kind": "val",
+     "name": "tsp",
+     "spec": "val tsp : {\n  dist : Tensor.f64,\n  method : tsp_method option,\n  limits : OptLimits.t option\n} -> tsp_result",
+     "doc": "`tsp spec` solves symmetric or asymmetric TSP over `[n, n]` distance matrix `dist`.\n\n**Equivalents** NAG `h03bb` (`nag_mip_tsp`); `GraphExact.exactTsp`.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_OR.md#val-tsp"
+    },
+    {
+     "kind": "val",
+     "name": "bestSubset",
+     "spec": "val bestSubset : {\n  n : int,\n  k : int,\n  numBest : int,\n  sense : sense,\n  monotonicity : monotonicity,\n  eval : int list -> real,\n  limits : OptLimits.t option\n} -> subset_result",
+     "doc": "`bestSubset spec` finds the `numBest` optimal subsets of size `k` from `{0..n-1}` via branch-and-bound.\n\n**Equivalents** NAG `h05aa` / `h05ab` (`nag_mip_best_subset_given_size`); Furnival-Wilson / Narendra-Fukunaga.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_OR.md#val-bestsubset"
+    },
+    {
+     "kind": "val",
+     "name": "knapsack01",
+     "spec": "val knapsack01 : {\n  values : RealVector.vector,\n  weights : RealVector.vector,\n  capacity : real,\n  limits : OptLimits.t option\n} -> knapsack_result",
+     "doc": "`knapsack01 spec` solves the exact 0-1 knapsack problem via DP (integer weights) or Horowitz-Sahni B&amp;B.\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_OR.md#val-knapsack01"
+    },
+    {
+     "kind": "val",
+     "name": "knapsackBounded",
+     "spec": "val knapsackBounded : {\n  values : RealVector.vector,\n  weights : RealVector.vector,\n  upper : int vector,\n  capacity : real,\n  limits : OptLimits.t option\n} -> knapsack_result",
+     "doc": "`knapsackBounded spec` solves the exact bounded integer knapsack problem (`0 <= x_i <= upper[i]`).\n\n**Raises** `OptError.Error` (`InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_OR.md#val-knapsackbounded"
+    }
+   ]
+  },
+  "OPT_PRETTY": {
+   "doc": "Pretty-printing and structured summary tables for optimization models\n(`OptModel.t`), unified solutions, LP/NLP/MILP diagnostics, and KKT\nresiduals via `lib/pretty`.\n\n**Equivalents** `SparsePretty`; `TensorPretty`; JuMP `solution_summary`.\n\n**See also** `OPT_MODEL`, `OPT_REPL`, `PRETTY`\n\n",
+   "page": "sig/OPT_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  maxVars : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling numeric precision, variable truncation, and layout width.\n\n",
+     "page": "sig/OPT_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default optimization pretty-printing options (`precision = 6`, `maxVars = 16`, `lineWidth = 80`).\n\n",
+     "page": "sig/OPT_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "modelDoc",
+     "spec": "val modelDoc : print_options -> OptModel.t -> unit Pretty.doc",
+     "doc": "`modelDoc opts m` renders a structured summary of immutable model `m` as a `Pretty` document.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-modeldoc"
+    },
+    {
+     "kind": "val",
+     "name": "solutionDoc",
+     "spec": "val solutionDoc : print_options -> OptModel.solution -> unit Pretty.doc",
+     "doc": "`solutionDoc opts sol` renders a unified `OptModel.solution` summary table as a `Pretty` document.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-solutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "lpSolutionDoc",
+     "spec": "val lpSolutionDoc : print_options -> OptLp.solution -> unit Pretty.doc",
+     "doc": "`lpSolutionDoc opts sol` renders an `OptLp.solution` summary table as a `Pretty` document.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-lpsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "nlpSolutionDoc",
+     "spec": "val nlpSolutionDoc : print_options -> OptNlp.solution -> unit Pretty.doc",
+     "doc": "`nlpSolutionDoc opts sol` renders an `OptNlp.solution` KKT diagnostic table as a `Pretty` document.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-nlpsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "milpSolutionDoc",
+     "spec": "val milpSolutionDoc : print_options -> OptMilp.solution -> unit Pretty.doc",
+     "doc": "`milpSolutionDoc opts sol` renders an `OptMilp.solution` bound/gap table as a `Pretty` document.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-milpsolutiondoc"
+    },
+    {
+     "kind": "val",
+     "name": "modelToString",
+     "spec": "val modelToString : OptModel.t -> string",
+     "doc": "`modelToString m` renders `m` to a plain ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-modeltostring"
+    },
+    {
+     "kind": "val",
+     "name": "modelToStringWith",
+     "spec": "val modelToStringWith : print_options -> OptModel.t -> string",
+     "doc": "`modelToStringWith opts m` renders `m` to a plain ASCII string using `opts`.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-modeltostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "solutionToString",
+     "spec": "val solutionToString : OptModel.solution -> string",
+     "doc": "`solutionToString sol` renders `sol` to a plain ASCII string using `defaultOptions`.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-solutiontostring"
+    },
+    {
+     "kind": "val",
+     "name": "solutionToStringWith",
+     "spec": "val solutionToStringWith : print_options -> OptModel.solution -> string",
+     "doc": "`solutionToStringWith opts sol` renders `sol` to a plain ASCII string using `opts`.\n\n",
+     "page": "sig/OPT_PRETTY.md#val-solutiontostringwith"
+    }
+   ]
+  },
+  "OPT_QP": {
+   "doc": "Convex and indefinite quadratic programming (QP) solvers and constrained\nlinear least-squares solvers: null-space active-set QP over `Lapack`,\nsparse Mehrotra primal-dual QP IPM over `SparseLdlt`, OSQP-style ADMM for\nlarge-scale sparse convex QPs, Lawson-Hanson NNLS, Stark-Parker BVLS, and\nequality/inequality constrained LSEI.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04nf`/`e04nk` QP, `e04nc` constrained\nlinear least squares, `e04nq` sparse QP); `OSQP`; `qpOASES`; SciPy\n`scipy.optimize.nnls` / `lsq_linear`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_LP`, `SPARSE_LDLT`, `LAPACK`\n\n",
+   "page": "sig/OPT_QP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_QP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization sense shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_QP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    ActiveSet\n  | Ipm\n  | Admm\n  | Auto",
+     "doc": "Quadratic programming algorithm selector.\n\n",
+     "page": "sig/OPT_QP.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  h : SparseMat.f64,\n  c : RealVector.vector,\n  objOffset : real,\n  a : SparseMat.f64,\n  rowLower : RealVector.vector,\n  rowUpper : RealVector.vector,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector\n}",
+     "doc": "Two-sided bounded QP: `sense (0.5 x^T H x + c^T x + objOffset)` s.t. `rowLower <= A x <= rowUpper`, `colLower <= x <= colUpper`.\n\n",
+     "page": "sig/OPT_QP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  tolFeas : real,\n  tolOpt : real,\n  tolGap : real,\n  maxIter : int,\n  rho : real,\n  alpha : real,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for QP solvers.\n\n",
+     "page": "sig/OPT_QP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  z : RealVector.vector,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  iterations : int\n}",
+     "doc": "Primal-dual QP solution record with KKT residuals.\n\nFor `Minimize`, KKT stationarity satisfies `H x + c - A^T y - z = 0`.\n\n",
+     "page": "sig/OPT_QP.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "lsq_solution",
+     "spec": "type lsq_solution = {\n  status : status,\n  x : RealVector.vector,\n  dual : RealVector.vector,\n  residualNorm : real,\n  iterations : int\n}",
+     "doc": "Constrained linear least-squares solution returned by `nnls`, `bvls`, and `lsei`.\n\n",
+     "page": "sig/OPT_QP.md#type-lsq_solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default QP options (`Auto`, tolerances `1e~8`, `maxIter = 2000`, `rho = 0.1`, `alpha = 1.6`).\n\n",
+     "page": "sig/OPT_QP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves sparse or dense quadratic program `prob` under options `opts`.\n\n**Equivalents** NAG `e04nf` / `e04nk` / `e04nq`; `OSQP`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`,\n`NonFiniteInput`, `NonConvexProblem`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_QP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "nnls",
+     "spec": "val nnls : {\n  a : Tensor.f64,\n  b : RealVector.vector,\n  tol : real option,\n  maxIter : int option,\n  limits : OptLimits.t option\n} -> lsq_solution",
+     "doc": "`nnls spec` solves non-negative least squares `min 0.5 ||A x - b||_2^2` s.t. `x >= 0` via Lawson-Hanson.\n\n**Equivalents** SciPy `scipy.optimize.nnls`; Lawson &amp; Hanson (1974) Chapter 23.\n\n**Raises** `OptError.Error` on invalid shapes, non-finite inputs, options, or limits.\n\n",
+     "page": "sig/OPT_QP.md#val-nnls"
+    },
+    {
+     "kind": "val",
+     "name": "bvls",
+     "spec": "val bvls : {\n  a : Tensor.f64,\n  b : RealVector.vector,\n  lower : RealVector.vector,\n  upper : RealVector.vector,\n  tol : real option,\n  maxIter : int option,\n  limits : OptLimits.t option\n} -> lsq_solution",
+     "doc": "`bvls spec` solves bounded-variable least squares `min 0.5 ||A x - b||_2^2` s.t. `lower <= x <= upper` via Stark-Parker.\n\n**Equivalents** NAG `e04nc`; SciPy `scipy.optimize.lsq_linear`; Stark &amp; Parker (1995).\n\n**Raises** `OptError.Error` on invalid shapes, bounds, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_QP.md#val-bvls"
+    },
+    {
+     "kind": "val",
+     "name": "lsei",
+     "spec": "val lsei : {\n  c : Tensor.f64,\n  d : RealVector.vector,\n  e : Tensor.f64,\n  f : RealVector.vector,\n  g : Tensor.f64,\n  h : RealVector.vector,\n  tol : real option,\n  maxIter : int option,\n  limits : OptLimits.t option\n} -> lsq_solution",
+     "doc": "`lsei spec` solves `min 0.5 ||C x - d||_2^2` subject to `E x = f` and `G x >= h`.\n\n**Equivalents** NAG `e04nc`; Lawson &amp; Hanson (1974) `LSEI`.\n\n**Raises** `OptError.Error` on invalid shapes, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_QP.md#val-lsei"
+    }
+   ]
+  },
+  "OPT_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nimmutable `OptModel.t` handles.\n\nWhen `lib/math/opt` is loaded in `rune-repl`, `OptRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `SparseRepl`; `TensorRepl`; Poly/ML `PolyML.addPrettyPrinter`.\n\n**See also** `OPT_PRETTY`, `OPT_MODEL`, `PRETTY_REPL`\n\n",
+   "page": "sig/OPT_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : OptPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates the active REPL formatting options for optimization models.\n\n",
+     "page": "sig/OPT_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> OptPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the currently active REPL formatting options.\n\n",
+     "page": "sig/OPT_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyModel",
+     "spec": "val prettyModel : int -> unit -> OptModel.t -> Compiler.pretty",
+     "doc": "`prettyModel depth unitArg m` formats `OptModel.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/OPT_REPL.md#val-prettymodel"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `OptModel.t`.\n\n",
+     "page": "sig/OPT_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "OPT_SDP": {
+   "doc": "Semidefinite programming (SDP) and bilinear matrix inequality (BMI-SDP)\nsolvers: primal-dual symmetric-cone Mehrotra predictor-corrector IPM with\nHKM and Nesterov-Todd directions over `Lapack`, dual-form LMI solver, and\nPENNON-style generalized augmented Lagrangian solver (Stingl-Kocvara) for\nlinear and bilinear matrix inequalities.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04sv` SDP and BMI-SDP via PENNON);\n`SDPA`; `SDPT3`; `CSDP`; `PENLAB` / `PENNON`.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_LP`, `LAPACK`\n\n",
+   "page": "sig/OPT_SDP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_SDP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization sense shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_SDP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "direction",
+     "spec": "datatype direction =\n    Hkm\n  | NesterovTodd",
+     "doc": "Search direction scaling for primal-dual symmetric-cone SDP IPM.\n\n",
+     "page": "sig/OPT_SDP.md#type-direction"
+    },
+    {
+     "kind": "datatype",
+     "name": "block_spec",
+     "spec": "datatype block_spec =\n    PsdBlock of int\n  | DiagBlock of int",
+     "doc": "Block structure descriptor matching SDPA block-diagonal SDP convention.\n\n",
+     "page": "sig/OPT_SDP.md#type-block_spec"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  blockStruct : block_spec list,\n  b : RealVector.vector,\n  cBlocks : Tensor.f64 list,\n  aBlocks : (int * int * Tensor.f64) list\n}",
+     "doc": "Standard block-diagonal SDP matching the SDPA format.\n\nPrimal: `min sum_k <C_k, X_k>` s.t. `sum_k <A_{i,k}, X_k> = b_i`, `X_k >= 0`.\nDual: `max b^T y` s.t. `sum_i y_i A_{i,k} + Z_k = C_k`, `Z_k >= 0`.\n\n",
+     "page": "sig/OPT_SDP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "lmi_con",
+     "spec": "type lmi_con = {\n  dim : int,\n  f0 : Tensor.f64,\n  fi : (int * Tensor.f64) list\n}",
+     "doc": "Dual-form LMI constraint `F_0 + sum_i x_i F_i >= 0` (PSD) on decision vector `x`.\n\n",
+     "page": "sig/OPT_SDP.md#type-lmi_con"
+    },
+    {
+     "kind": "type",
+     "name": "bmi_con",
+     "spec": "type bmi_con = {\n  dim : int,\n  f0 : Tensor.f64,\n  fi : (int * Tensor.f64) list,\n  bij : (int * int * Tensor.f64) list\n}",
+     "doc": "Bilinear matrix inequality `F_0 + sum_i x_i F_i + sum_{i,j} x_i x_j B_{ij} >= 0` (PSD).\n\n",
+     "page": "sig/OPT_SDP.md#type-bmi_con"
+    },
+    {
+     "kind": "type",
+     "name": "lmi_problem",
+     "spec": "type lmi_problem = {\n  sense : sense,\n  c : RealVector.vector,\n  objOffset : real,\n  lmis : lmi_con list,\n  a : SparseMat.f64 option,\n  rowLower : RealVector.vector option,\n  rowUpper : RealVector.vector option,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector\n}",
+     "doc": "Dual-form LMI-SDP problem: `sense (c^T x + objOffset)` s.t. LMIs, linear bounds, and box bounds.\n\n",
+     "page": "sig/OPT_SDP.md#type-lmi_problem"
+    },
+    {
+     "kind": "type",
+     "name": "bmi_problem",
+     "spec": "type bmi_problem = {\n  sense : sense,\n  h : SparseMat.f64 option,\n  c : RealVector.vector,\n  objOffset : real,\n  bmis : bmi_con list,\n  a : SparseMat.f64 option,\n  rowLower : RealVector.vector option,\n  rowUpper : RealVector.vector option,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector,\n  x0 : RealVector.vector option\n}",
+     "doc": "General BMI-SDP problem solved by PENNON-style generalized augmented Lagrangian.\n\n",
+     "page": "sig/OPT_SDP.md#type-bmi_problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  direction : direction,\n  tolFeas : real,\n  tolGap : real,\n  maxIter : int,\n  initPenalty : real,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for primal-dual SDP IPM and PENNON BMI-SDP solvers.\n\n",
+     "page": "sig/OPT_SDP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  primalObj : real,\n  dualObj : real,\n  xBlocks : Tensor.f64 list,\n  y : RealVector.vector,\n  zBlocks : Tensor.f64 list,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  minEigX : real,\n  minEigZ : real,\n  iterations : int\n}",
+     "doc": "Primal-dual solution of a standard block-diagonal SDP with exact PSD certificates.\n\n",
+     "page": "sig/OPT_SDP.md#type-solution"
+    },
+    {
+     "kind": "type",
+     "name": "bmi_solution",
+     "spec": "type bmi_solution = {\n  status : status,\n  objVal : real,\n  x : RealVector.vector,\n  matrixSlacks : Tensor.f64 list,\n  matrixDuals : Tensor.f64 list,\n  minEig : real,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  iterations : int\n}",
+     "doc": "Solution record for dual-form LMI-SDP (`solveLmi`) and BMI-SDP (`solveBmi`).\n\n",
+     "page": "sig/OPT_SDP.md#type-bmi_solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default SDP options (`NesterovTodd`, `tolFeas = 1e~7`, `tolGap = 1e~7`, `maxIter = 100`, `initPenalty = 1.0`).\n\n",
+     "page": "sig/OPT_SDP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves standard block-diagonal SDP `prob` via primal-dual HKM or Nesterov-Todd IPM.\n\n**Equivalents** NAG `e04sv`; `SDPA`; `SDPT3`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_SDP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveLmi",
+     "spec": "val solveLmi : options -> lmi_problem -> bmi_solution",
+     "doc": "`solveLmi opts prob` converts dual-form LMI-SDP `prob` into standard block-diagonal SDP and solves it via `solve`.\n\n**Equivalents** NAG `e04sv`.\n\n**Raises** `OptError.Error` on invalid shapes, bounds, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_SDP.md#val-solvelmi"
+    },
+    {
+     "kind": "val",
+     "name": "solveBmi",
+     "spec": "val solveBmi : options -> bmi_problem -> bmi_solution",
+     "doc": "`solveBmi opts prob` solves linear or bilinear matrix inequality problem `prob` via PENNON augmented Lagrangian.\n\n**Equivalents** NAG `e04sv` (Stingl-Kocvara PENNON).\n\n**Raises** `OptError.Error` on invalid shapes, bounds, non-finite inputs, or limits.\n\n",
+     "page": "sig/OPT_SDP.md#val-solvebmi"
+    }
+   ]
+  },
+  "OPT_SOCP": {
+   "doc": "Sparse second-order cone programming (SOCP) and convex quadratically\nconstrained quadratic programming (QCQP) solver using a homogeneous\nself-dual embedding (HSDE) primal-dual interior-point method with\nNesterov-Todd scaling over `SparseLdlt`.\n\nSupports zero (equality) cones, nonnegative orthants, standard Lorentz\nsecond-order cones `Q_k`, and rotated quadratic cones `Q_k^r`, with exact\nprimal/dual infeasibility certificates and epigraph/SOC QCQP lifting.\n\n**Equivalents** NAG Mark 31.1 `E04` (`e04pt` SOCP/QCQP); `ECOS`; `Clarabel`;\n`CVXOPT` cone programming.\n\n**See also** `OPT_ERROR`, `OPT_LIMITS`, `OPT_LP`, `OPT_QP`, `SPARSE_LDLT`\n\n",
+   "page": "sig/OPT_SOCP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status = datatype OptLp.status",
+     "doc": "Solver termination outcome shared with `OptLp.status`.\n\n",
+     "page": "sig/OPT_SOCP.md#type-status"
+    },
+    {
+     "kind": "datatype",
+     "name": "sense",
+     "spec": "datatype sense = datatype OptLp.sense",
+     "doc": "Optimization sense shared with `OptLp.sense`.\n\n",
+     "page": "sig/OPT_SOCP.md#type-sense"
+    },
+    {
+     "kind": "datatype",
+     "name": "cone",
+     "spec": "datatype cone =\n    Zero of int\n  | NonNeg of int\n  | Soc of int\n  | RotatedSoc of int",
+     "doc": "Elementary symmetric cone block specification in `K = K_1 x ... x K_B`.\n\n",
+     "page": "sig/OPT_SOCP.md#type-cone"
+    },
+    {
+     "kind": "type",
+     "name": "problem",
+     "spec": "type problem = {\n  sense : sense,\n  c : RealVector.vector,\n  objOffset : real,\n  a : SparseMat.f64 option,\n  b : RealVector.vector option,\n  g : SparseMat.f64,\n  h : RealVector.vector,\n  cones : cone list\n}",
+     "doc": "Standard conic SOCP: `sense (c^T x + objOffset)` s.t. `A x = b`, `G x + s = h`, `s in K`.\n\n",
+     "page": "sig/OPT_SOCP.md#type-problem"
+    },
+    {
+     "kind": "type",
+     "name": "quad_ineq",
+     "spec": "type quad_ineq = {\n  p : SparseMat.f64,\n  q : RealVector.vector,\n  r : real\n}",
+     "doc": "Convex quadratic constraint `0.5 x^T P x + q^T x + r <= 0` with PSD `P`.\n\n",
+     "page": "sig/OPT_SOCP.md#type-quad_ineq"
+    },
+    {
+     "kind": "type",
+     "name": "qcqp_problem",
+     "spec": "type qcqp_problem = {\n  sense : sense,\n  p0 : SparseMat.f64 option,\n  c : RealVector.vector,\n  objOffset : real,\n  quadCons : quad_ineq list,\n  a : SparseMat.f64 option,\n  rowLower : RealVector.vector option,\n  rowUpper : RealVector.vector option,\n  colLower : RealVector.vector,\n  colUpper : RealVector.vector\n}",
+     "doc": "Convex QCQP specification lifted automatically to an exact rotated-SOCP.\n\n",
+     "page": "sig/OPT_SOCP.md#type-qcqp_problem"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  tolFeas : real,\n  tolGap : real,\n  tolInfeas : real,\n  maxIter : int,\n  limits : OptLimits.t\n}",
+     "doc": "Configuration options for the HSDE Nesterov-Todd SOCP interior-point solver.\n\n",
+     "page": "sig/OPT_SOCP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  objVal : real,\n  dualObjVal : real,\n  x : RealVector.vector,\n  y : RealVector.vector,\n  z : RealVector.vector,\n  s : RealVector.vector,\n  primalRes : real,\n  dualRes : real,\n  dualityGap : real,\n  iterations : int,\n  infeasibleCert : RealVector.vector option,\n  unboundedCert : RealVector.vector option\n}",
+     "doc": "Complete conic primal-dual solution with strong-duality diagnostics and certificates.\n\n",
+     "page": "sig/OPT_SOCP.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default SOCP options (`tolFeas = 1e~8`, `tolGap = 1e~8`, `tolInfeas = 1e~8`, `maxIter = 150`).\n\n",
+     "page": "sig/OPT_SOCP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> problem -> solution",
+     "doc": "`solve opts prob` solves sparse conic SOCP `prob` via homogeneous self-dual Nesterov-Todd IPM.\n\n**Equivalents** NAG `e04pt`; `ECOS`; `Clarabel`.\n\n**Raises** `OptError.Error` (`InvalidConfig`, `InvalidModel`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_SOCP.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveQcqp",
+     "spec": "val solveQcqp : options -> qcqp_problem -> solution",
+     "doc": "`solveQcqp opts prob` lifts convex QCQP `prob` into an exact SOCP and solves it via `solve`.\n\nVerifies positive semidefiniteness of `p0` and every quadratic constraint matrix via symmetric eigendecomposition.\n\n**Equivalents** NAG `e04pt`.\n\n**Raises** `OptError.Error` (`NonConvexProblem`, `InvalidConfig`, `ShapeMismatch`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/OPT_SOCP.md#val-solveqcqp"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "OptAutograd": "OPT_AUTOGRAD",
+  "OptCodec": "OPT_CODEC",
+  "OptDfo": "OPT_DFO",
+  "OptError": "OPT_ERROR",
+  "OptGlobal": "OPT_GLOBAL",
+  "OptLimits": "OPT_LIMITS",
+  "OptLp": "OPT_LP",
+  "OptMilp": "OPT_MILP",
+  "OptMinlp": "OPT_MINLP",
+  "OptModel": "OPT_MODEL",
+  "OptNlp": "OPT_NLP",
+  "OptNls": "OPT_NLS",
+  "OptOr": "OPT_OR",
+  "OptPretty": "OPT_PRETTY",
+  "OptQp": "OPT_QP",
+  "OptRepl": "OPT_REPL",
+  "OptSdp": "OPT_SDP",
+  "OptSocp": "OPT_SOCP"
+ }
+}

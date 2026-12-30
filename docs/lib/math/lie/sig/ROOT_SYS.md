@@ -397,7 +397,7 @@ val rank : t -> int
 
 `rank r` returns the semisimple rank (number of simple roots).
 
-**Equivalents** Magma V2.30 `Rank`.
+**Equivalents** Magma V2.30 [`Rank`](../../../collections/str/Rank.md).
 
 ### <a name="val-dimension"></a>`dimension`
 

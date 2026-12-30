@@ -1,0 +1,18 @@
+(* lib/math/float and lib/compat/nag/{base,core} REPL session: :mark,
+   :load math/float, :load compat/nag/base, :load compat/nag/core, idempotent
+   :load, NAG base/core evaluations, and :reload! *);
+:mark
+:load math/float
+FloatConst.pi;
+:load compat/nag/base
+:load compat/nag/base
+NagX01.nag_pi;
+NagX03.x03aa (RealVector.fromList [1.0e16, 1.0, ~1.0e16], RealVector.fromList [1.0, 1.0, 1.0]);
+NagM01.m01ca NagM01.Ascending (Vector.fromList [3.0, 1.0, 2.0]);
+:load compat/nag/core
+:load compat/nag/core
+NagS.s15ae 1.0;
+NagS.nag_specfun_bessel_j0 0.0;
+#value (NagD01.d01aj NagD01.defaultQuadOpts (Math.sin, 0.0, FloatConst.pi));
+:reload!
+NagX01.nag_pi;

@@ -2,16 +2,22 @@
    bounding boxes, 3x3 affine matrices, SVG viewBox mapping, Bezier curves,
    W3C Appendix F.6 elliptical arcs, spatial indices, and mesh geometry. *)
 exports (structure Geom2d, signature GEOM2D,
+         signature GEOM2D_ERROR, structure Geom2dError,
          structure Geom2dRaster, signature GEOM2D_RASTER,
          structure Geom2dSpatial, signature GEOM2D_SPATIAL,
-         structure Geom2dMesh, signature GEOM2D_MESH)
+         structure Geom2dMesh, signature GEOM2D_MESH,
+         signature GEOM2D_FEM_MESH, structure Geom2dFemMesh)
 annotate "demand" in
   geom2d_sig.sml
   geom2d.sml
+  geom2d_error_sig.sml
+  geom2d_error.sml
   geom2d_raster_sig.sml
   geom2d_raster.sml
   geom2d_spatial_sig.sml
   geom2d_spatial.sml
   geom2d_mesh_sig.sml
   geom2d_mesh.sml
+  geom2d_fem_mesh_sig.sml
+  geom2d_fem_mesh.sml
 end

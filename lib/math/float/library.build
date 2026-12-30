@@ -1,24 +1,45 @@
-(* Floating-point numerical mathematics: complex arithmetic, special functions,
-   adaptive numerical quadrature, nonlinear optimization, cubic and monotone
-   splines, B-spline / natural cubic regression bases, and adaptive stiff and
-   non-stiff ODE solvers. *)
-requires collections math/algebra end
-exports (structure Complex, signature COMPLEX,
+(* Floating-point numerical mathematics: IEEE-754 constants, compensated and
+   exact-rounding inner products, complex arithmetic, special functions,
+   polynomial and transcendental root-finding, series acceleration and inverse
+   Laplace transforms, numerical differentiation, 1D and multidimensional
+   quadrature, nonlinear optimization, cubic and monotone splines, B-spline /
+   natural cubic regression bases, and adaptive stiff and non-stiff ODE
+   solvers. *)
+requires collections random math/algebra end
+exports (structure FloatConst, signature FLOAT_CONST,
+         structure DotAcc, signature DOT_ACC,
+         structure Complex, signature COMPLEX,
          structure Special, signature SPECIAL,
+         structure PolyRoots, signature POLY_ROOTS,
+         structure Series, signature SERIES,
+         structure NumDiff, signature NUM_DIFF,
          structure Integrate, signature INTEGRATE,
          structure Optimize, signature OPTIMIZE,
+         structure RootFind, signature ROOT_FIND,
          structure Spline, signature SPLINE,
          structure Ode, signature ODE)
 annotate "demand" in
   math_internal.sml
+  float_const_sig.sml
+  float_const.sml
   complex_sig.sml
   complex.sml
+  dot_acc_sig.sml
+  dot_acc.sml
   special_sig.sml
   special.sml
+  poly_roots_sig.sml
+  poly_roots.sml
+  series_sig.sml
+  series.sml
+  num_diff_sig.sml
+  num_diff.sml
   integrate_sig.sml
   integrate.sml
   optimize_sig.sml
   optimize.sml
+  root_find_sig.sml
+  root_find.sml
   spline_sig.sml
   spline.sml
   ode_sig.sml

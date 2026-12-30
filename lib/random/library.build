@@ -1,10 +1,16 @@
-(* The random-number library (docs/plans/quickcheck.md, D2 and M3), its
-   files in load order, in the form of lib/basis/library.build. Its index
-   records what a file uses of the basis library too, so that a program that
-   names only Random loads it. *)
+(* The random-number library (docs/plans/quickcheck.md, D2 and M3;
+   docs/plans/math/nag.md, P0.M3), its files in load order, in the form of
+   lib/basis/library.build. Its index records what a file uses of the basis
+   library too, so that a program that names only Random loads it. *)
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
-exports (structure Random, signature RANDOM)
+exports (structure Random, signature RANDOM,
+         structure RandomEngine, signature RANDOM_ENGINE,
+         structure Qmc, signature QMC)
 annotate "demand" in
   random_sig.sml
   random.sml
+  random_engine_sig.sml
+  random_engine.sml
+  qmc_sig.sml
+  qmc.sml
 end

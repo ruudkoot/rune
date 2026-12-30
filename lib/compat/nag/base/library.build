@@ -1,0 +1,25 @@
+(* NAG Mark 31.1 base utilities compatibility facade (`lib/compat/nag/base`)
+   covering chapters `A02`, `M01`, `X01`, `X02`, `X03`, and `X05`, strictly
+   isolated from `lib/compat/pari*` and `lib/compat/magma*`
+   (docs/plans/math/nag.md, P0.M6). *)
+requires collections random math/algebra math/float calendar end
+exports (signature NAG_A02, structure NagA02,
+         signature NAG_M01, structure NagM01,
+         signature NAG_X01, structure NagX01,
+         signature NAG_X02, structure NagX02,
+         signature NAG_X03, structure NagX03,
+         signature NAG_X05, structure NagX05)
+annotate "demand" in
+  nag_a02_sig.sml
+  nag_a02.sml
+  nag_m01_sig.sml
+  nag_m01.sml
+  nag_x01_sig.sml
+  nag_x01.sml
+  nag_x02_sig.sml
+  nag_x02.sml
+  nag_x03_sig.sml
+  nag_x03.sml
+  nag_x05_sig.sml
+  nag_x05.sml
+end

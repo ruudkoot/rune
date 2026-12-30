@@ -23,16 +23,16 @@ What each means is on [`OPTIMIZE`](../sig/OPTIMIZE.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`min1d_result`](../sig/OPTIMIZE.md#type-min1d_result) | `{argMin : real, converged : bool, iterations : int, value : real}` |
-| type | [`opt_result`](../sig/OPTIMIZE.md#type-opt_result) | `{converged : bool, iterations : int, objective : real, params : real vector}` |
+| type | [`opt_result`](../sig/OPTIMIZE.md#type-opt_result) | `{converged : bool, iterations : int, objective : real, params : RealVector.vector}` |
 | type | [`root_result`](../sig/OPTIMIZE.md#type-root_result) | `{converged : bool, iterations : int, root : real, value : real}` |
 | val | [`brent`](../sig/OPTIMIZE.md#val-brent) | `{a : real, b : real, f : real -> real, maxIter : int, tol : real} -> root_result` |
 | val | [`brentMin`](../sig/OPTIMIZE.md#val-brentmin) | `{a : real, b : real, f : real -> real, maxIter : int, tol : real} -> min1d_result` |
-| val | [`conjugateGradient`](../sig/OPTIMIZE.md#val-conjugategradient) | `{grad : real vector -> real vector, gradTol : real, initial : real vector, maxIter : int, objective : real vector -> real} -> opt_result` |
-| val | [`lbfgs`](../sig/OPTIMIZE.md#val-lbfgs) | `{grad : real vector -> real vector, gradTol : real, historySize : int, initial : real vector, maxIter : int, objective : real vector -> real, stepTol : real} -> opt_result` |
-| val | [`lbfgsB`](../sig/OPTIMIZE.md#val-lbfgsb) | `{grad : real vector -> real vector, gradTol : real, historySize : int, initial : real vector, lower : real option vector, maxIter : int, objective : real vector -> real, stepTol : real, upper : real option vector} -> opt_result` |
-| val | [`levenbergMarquardt`](../sig/OPTIMIZE.md#val-levenbergmarquardt) | `{initial : real vector, maxIter : int, residuals : real vector -> real vector, tol : real} -> opt_result` |
-| val | [`nelderMead`](../sig/OPTIMIZE.md#val-neldermead) | `{initial : real vector, maxIter : int, objective : real vector -> real, step : real vector, tol : real} -> opt_result` |
-| val | [`owlqn`](../sig/OPTIMIZE.md#val-owlqn) | `{grad : real vector -> real vector, gradTol : real, historySize : int, initial : real vector, l1Weights : real vector, maxIter : int, objective : real vector -> real, stepTol : real} -> opt_result` |
+| val | [`conjugateGradient`](../sig/OPTIMIZE.md#val-conjugategradient) | `{grad : RealVector.vector -> RealVector.vector, gradTol : real, initial : RealVector.vector, maxIter : int, objective : RealVector.vector -> real} -> opt_result` |
+| val | [`lbfgs`](../sig/OPTIMIZE.md#val-lbfgs) | `{grad : RealVector.vector -> RealVector.vector, gradTol : real, historySize : int, initial : RealVector.vector, maxIter : int, objective : RealVector.vector -> real, stepTol : real} -> opt_result` |
+| val | [`lbfgsB`](../sig/OPTIMIZE.md#val-lbfgsb) | `{grad : RealVector.vector -> RealVector.vector, gradTol : real, historySize : int, initial : RealVector.vector, lower : real option vector, maxIter : int, objective : RealVector.vector -> real, stepTol : real, upper : real option vector} -> opt_result` |
+| val | [`levenbergMarquardt`](../sig/OPTIMIZE.md#val-levenbergmarquardt) | `{initial : RealVector.vector, maxIter : int, residuals : RealVector.vector -> RealVector.vector, tol : real} -> opt_result` |
+| val | [`nelderMead`](../sig/OPTIMIZE.md#val-neldermead) | `{initial : RealVector.vector, maxIter : int, objective : RealVector.vector -> real, step : RealVector.vector, tol : real} -> opt_result` |
+| val | [`owlqn`](../sig/OPTIMIZE.md#val-owlqn) | `{grad : RealVector.vector -> RealVector.vector, gradTol : real, historySize : int, initial : RealVector.vector, l1Weights : RealVector.vector, maxIter : int, objective : RealVector.vector -> real, stepTol : real} -> opt_result` |
 
 ---
 

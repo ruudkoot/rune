@@ -1,0 +1,503 @@
+{
+ "signatures": {
+  "STATS_CLUSTER": {
+   "doc": "Shared pure-SML Gaussian Mixture Models (`GMM`) with EM estimation plus\nunified access to K-Means and Agglomerative Hierarchical clustering.\n\n**Equivalents** NAG Mark 31.1 `G03` (`g03ec`, `g03ef`); R `mclust::Mclust`,\n`stats::kmeans`, `stats::hclust`; scikit-learn `GaussianMixture`, `KMeans`,\n`AgglomerativeClustering`.\n\n",
+   "page": "sig/STATS_CLUSTER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cov_type",
+     "spec": "datatype cov_type =\n    FullCov\n  | TiedCov\n  | DiagCov\n  | SphericalCov",
+     "doc": "Covariance structure shared or per-component in a Gaussian Mixture Model.\n\n",
+     "page": "sig/STATS_CLUSTER.md#type-cov_type"
+    },
+    {
+     "kind": "type",
+     "name": "gmm_fit",
+     "spec": "type gmm_fit",
+     "doc": "Immutable fitted Gaussian Mixture Model.\n\n",
+     "page": "sig/STATS_CLUSTER.md#type-gmm_fit"
+    },
+    {
+     "kind": "val",
+     "name": "fitGmm",
+     "spec": "val fitGmm : {\n  limits : StatsLimits.t,\n  data : Tensor.f64,\n  k : int,\n  covType : cov_type,\n  regCovar : real,\n  maxIter : int,\n  tol : real,\n  nInit : int,\n  rng : Random.gen\n} -> gmm_fit * Random.gen",
+     "doc": "`fitGmm spec` fits a `k`\\-component Gaussian Mixture Model via K-Means++ initialization and regularized EM.\n\n**Raises** `StatsError.Error` on invalid `k`, `regCovar`, `tol`, `maxIter`, `nInit`, non-finite input, or limit violation.\n\n**Equivalents** R `mclust::Mclust`; scikit-learn `GaussianMixture`.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-fitgmm"
+    },
+    {
+     "kind": "val",
+     "name": "predictGmm",
+     "spec": "val predictGmm : gmm_fit -> Tensor.f64 -> int vector",
+     "doc": "`predictGmm fit xNew` assigns each row of `xNew` to its highest-responsibility Gaussian component `0..k-1`.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-predictgmm"
+    },
+    {
+     "kind": "val",
+     "name": "predictProbaGmm",
+     "spec": "val predictProbaGmm : gmm_fit -> Tensor.f64 -> Tensor.f64",
+     "doc": "`predictProbaGmm fit xNew` returns the `[m, k]` posterior responsibility matrix for rows of `xNew`.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-predictprobagmm"
+    },
+    {
+     "kind": "val",
+     "name": "scoreSamplesGmm",
+     "spec": "val scoreSamplesGmm : gmm_fit -> Tensor.f64 -> Tensor.f64",
+     "doc": "`scoreSamplesGmm fit xNew` evaluates the per-row log-density `ln p(x_i)` of `xNew` under `fit`.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-scoresamplesgmm"
+    },
+    {
+     "kind": "val",
+     "name": "sampleGmm",
+     "spec": "val sampleGmm : gmm_fit -> int * Random.gen -> {samples : Tensor.f64, labels : int vector, rng : Random.gen}",
+     "doc": "`sampleGmm fit (n, rng)` draws `n` synthetic observations and component labels from `fit`.\n\n**Raises** `StatsError.Error` on `n < 0` or `n` exceeding `#maxSamples StatsLimits.default`.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-samplegmm"
+    },
+    {
+     "kind": "val",
+     "name": "gmmSummary",
+     "spec": "val gmmSummary : gmm_fit -> {\n  k : int,\n  nSamples : int,\n  nFeatures : int,\n  covType : cov_type,\n  weights : Tensor.f64,\n  means : Tensor.f64,\n  covariances : Tensor.f64,\n  logLik : real,\n  aic : real,\n  bic : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`gmmSummary fit` returns mixture weights `[k]`, means `[k, p]`, covariances `[k, p, p]`, log-likelihood, AIC, BIC, and convergence diagnostics.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-gmmsummary"
+    },
+    {
+     "kind": "val",
+     "name": "kmeans",
+     "spec": "val kmeans : {\n  limits : StatsLimits.t,\n  data : Tensor.f64,\n  k : int,\n  maxIter : int,\n  tol : real,\n  nInit : int,\n  rng : Random.gen\n} -> {centers : Tensor.f64, labels : int vector, inertia : real, iterations : int, rng : Random.gen}",
+     "doc": "`kmeans spec` delegates K-Means++ / Lloyd clustering to `StatsMultivar.kmeans`.\n\n**Raises** `StatsError.Error` on invalid `k`, empty data, or limit violation.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-kmeans"
+    },
+    {
+     "kind": "val",
+     "name": "hierarchicalCluster",
+     "spec": "val hierarchicalCluster : {\n  limits : StatsLimits.t,\n  distMatrix : Tensor.f64,\n  linkage : StatsMultivar.linkage\n} -> {merges : (int * int) vector, heights : RealVector.vector, sizes : int vector}",
+     "doc": "`hierarchicalCluster spec` delegates agglomerative clustering to `StatsMultivar.hierarchicalCluster`.\n\n**Raises** `StatsError.Error` on invalid distance matrix or limit violation.\n\n",
+     "page": "sig/STATS_CLUSTER.md#val-hierarchicalcluster"
+    }
+   ]
+  },
+  "STATS_DISCRIM": {
+   "doc": "Shared pure-SML Linear and Quadratic Discriminant Analysis (`LDA` and `QDA`)\nwith optional Ledoit-Wolf / constant covariance shrinkage, prior class\nprobabilities, posterior classification, and Fisher canonical variates.\n\n**Equivalents** NAG Mark 31.1 `G03` (`g03da`, `g03db`, `g03dc`); R `MASS::lda`,\n`MASS::qda`; scikit-learn `LinearDiscriminantAnalysis`,\n`QuadraticDiscriminantAnalysis`.\n\n",
+   "page": "sig/STATS_DISCRIM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lda_fit",
+     "spec": "type lda_fit",
+     "doc": "Immutable fitted Linear Discriminant Analysis model.\n\n",
+     "page": "sig/STATS_DISCRIM.md#type-lda_fit"
+    },
+    {
+     "kind": "type",
+     "name": "qda_fit",
+     "spec": "type qda_fit",
+     "doc": "Immutable fitted Quadratic Discriminant Analysis model.\n\n",
+     "page": "sig/STATS_DISCRIM.md#type-qda_fit"
+    },
+    {
+     "kind": "val",
+     "name": "fitLda",
+     "spec": "val fitLda : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.i64,\n  priors : RealVector.vector option,\n  shrinkage : real option\n} -> lda_fit",
+     "doc": "`fitLda spec` fits a Linear Discriminant Analysis model over `[n, p]` features `x` and `[n]` class labels `y`.\n\nOptional `priors` must sum to `1.0` with one positive probability per sorted distinct class; optional `shrinkage` in `[0, 1]` blends the pooled covariance toward its scaled diagonal.\n\n**Raises** `StatsError.Error` on shape mismatch, fewer than 2 classes, invalid priors/shrinkage, singular covariance, or limit violation.\n\n**Equivalents** NAG `g03da`, `g03dc`; R `MASS::lda`; scikit-learn `LinearDiscriminantAnalysis`.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-fitlda"
+    },
+    {
+     "kind": "val",
+     "name": "predictLda",
+     "spec": "val predictLda : lda_fit -> Tensor.f64 -> Tensor.i64",
+     "doc": "`predictLda fit xNew` assigns each row of `xNew` to the maximum-posterior class label.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-predictlda"
+    },
+    {
+     "kind": "val",
+     "name": "predictProbaLda",
+     "spec": "val predictProbaLda : lda_fit -> Tensor.f64 -> Tensor.f64",
+     "doc": "`predictProbaLda fit xNew` returns `[m, nClasses]` posterior class probabilities for rows of `xNew`.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-predictprobalda"
+    },
+    {
+     "kind": "val",
+     "name": "transformLda",
+     "spec": "val transformLda : lda_fit -> {xNew : Tensor.f64, nComponents : int option} -> Tensor.f64",
+     "doc": "`transformLda fit {xNew, nComponents}` projects `xNew` onto up to `min(nClasses - 1, p)` Fisher linear discriminant axes.\n\n**Raises** `StatsError.Error` on invalid `nComponents`, feature mismatch, or non-finite input.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-transformlda"
+    },
+    {
+     "kind": "val",
+     "name": "ldaSummary",
+     "spec": "val ldaSummary : lda_fit -> {\n  classes : Tensor.i64,\n  priors : Tensor.f64,\n  means : Tensor.f64,\n  pooledCov : Tensor.f64,\n  scalings : Tensor.f64,\n  explainedVarianceRatio : Tensor.f64,\n  nSamples : int,\n  nFeatures : int\n}",
+     "doc": "`ldaSummary fit` returns sorted class labels, priors, class means `[k, p]`, pooled covariance `[p, p]`, discriminant scalings `[p, r]`, and explained variance ratios.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-ldasummary"
+    },
+    {
+     "kind": "val",
+     "name": "fitQda",
+     "spec": "val fitQda : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.i64,\n  priors : RealVector.vector option,\n  regParam : real\n} -> qda_fit",
+     "doc": "`fitQda spec` fits a Quadratic Discriminant Analysis model with per-class covariances regularized by `regParam in [0, 1]`.\n\n**Raises** `StatsError.Error` on shape mismatch, fewer than 2 classes, any class with `< 2` points, invalid priors/`regParam`, singular class covariance, or limit violation.\n\n**Equivalents** NAG `g03da`, `g03dc`; R `MASS::qda`; scikit-learn `QuadraticDiscriminantAnalysis`.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-fitqda"
+    },
+    {
+     "kind": "val",
+     "name": "predictQda",
+     "spec": "val predictQda : qda_fit -> Tensor.f64 -> Tensor.i64",
+     "doc": "`predictQda fit xNew` assigns each row of `xNew` to the maximum-posterior QDA class label.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-predictqda"
+    },
+    {
+     "kind": "val",
+     "name": "predictProbaQda",
+     "spec": "val predictProbaQda : qda_fit -> Tensor.f64 -> Tensor.f64",
+     "doc": "`predictProbaQda fit xNew` returns `[m, nClasses]` QDA posterior class probabilities for rows of `xNew`.\n\n**Raises** `StatsError.Error` on feature dimension mismatch or non-finite input.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-predictprobaqda"
+    },
+    {
+     "kind": "val",
+     "name": "qdaSummary",
+     "spec": "val qdaSummary : qda_fit -> {\n  classes : Tensor.i64,\n  priors : Tensor.f64,\n  means : Tensor.f64,\n  covariances : Tensor.f64,\n  nSamples : int,\n  nFeatures : int\n}",
+     "doc": "`qdaSummary fit` returns sorted class labels, priors, class means `[k, p]`, and class covariances `[k, p, p]`.\n\n",
+     "page": "sig/STATS_DISCRIM.md#val-qdasummary"
+    }
+   ]
+  },
+  "STATS_MULTIVAR": {
+   "doc": "Shared pure-SML classical multivariate statistics and regularized linear\nmodeling core (`lib/stats/multivar`).\n\nConsumed by both `lib/stats` and `lib/ml` so PCA, Factor Analysis + factor\nrotations, Canonical Correlation Analysis, MDS, Procrustes, LDA/QDA,\nK-Means / Hierarchical / GMM clustering, Nearest Correlation Matrix, and\nRidge / Lasso / LARS / ElasticNet share one zero-duplication kernel suite\nunder `StatsError.Error` and `StatsLimits.t`.\n\n**Equivalents** NAG Mark 31.1 `G02` (`g02aa`..`g02ap`, `g02ka`, `g02ma`),\n`G03` (`g03aa`..`g03ga`); R `stats` (`prcomp`, `factanal`, `cancor`,\n`cmdscale`, `kmeans`, `hclust`), `MASS` (`lda`, `qda`), `glmnet`, `lars`;\nscikit-learn `decomposition`, `cluster`, `discriminant_analysis`, `linear_model`.\n\n",
+   "page": "sig/STATS_MULTIVAR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "rotation",
+     "spec": "datatype rotation =\n    NoRotation\n  | Varimax\n  | Quartimax\n  | Equamax\n  | Promax of real\n  | Oblimin of real",
+     "doc": "Orthogonal or oblique factor loading rotation rule.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-rotation"
+    },
+    {
+     "kind": "type",
+     "name": "pca_result",
+     "spec": "type pca_result = {\n  mean : Tensor.f64,\n  components : Tensor.f64,\n  explainedVariance : Tensor.f64,\n  explainedVarianceRatio : Tensor.f64,\n  singularValues : Tensor.f64,\n  scores : Tensor.f64\n}",
+     "doc": "Fitted Principal Component Analysis model.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-pca_result"
+    },
+    {
+     "kind": "type",
+     "name": "factor_result",
+     "spec": "type factor_result = {\n  loadings : Tensor.f64,\n  uniquenesses : Tensor.f64,\n  rotationMatrix : Tensor.f64,\n  factorCorr : Tensor.f64,\n  logLik : real,\n  chiSqStat : real,\n  df : int,\n  converged : bool\n}",
+     "doc": "Fitted Factor Analysis model with optional rotation.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-factor_result"
+    },
+    {
+     "kind": "val",
+     "name": "pca",
+     "spec": "val pca : {\n  limits : StatsLimits.t,\n  data : Tensor.f64,\n  nComponents : int option,\n  standardize : bool\n} -> pca_result",
+     "doc": "`pca {limits, data, nComponents, standardize}` fits exact SVD-based PCA on `(n x p)` matrix `data`.\n\n**Raises** `StatsError.Error` on invalid shape, non-finite values, or limit violation.\n\n**Equivalents** NAG `g03aa` (`nag_mv_prin_comp`); R `prcomp`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-pca"
+    },
+    {
+     "kind": "val",
+     "name": "factorAnalysis",
+     "spec": "val factorAnalysis : {\n  limits : StatsLimits.t,\n  data : Tensor.f64,\n  nFactors : int,\n  rotation : rotation,\n  maxIter : int,\n  tol : real\n} -> factor_result",
+     "doc": "`factorAnalysis {limits, data, nFactors, rotation, maxIter, tol}` fits maximum-likelihood factor analysis with optional Kaiser/oblique rotation.\n\n**Raises** `StatsError.Error` on invalid configuration, rank deficiency, or limit violation.\n\n**Equivalents** NAG `g03ca`, `g03ba`; R `factanal`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-factoranalysis"
+    },
+    {
+     "kind": "val",
+     "name": "rotateLoadings",
+     "spec": "val rotateLoadings : {\n  loadings : Tensor.f64,\n  rotation : rotation,\n  kaiserNormalize : bool,\n  maxIter : int,\n  tol : real\n} -> {rotated : Tensor.f64, transform : Tensor.f64, factorCorr : Tensor.f64, converged : bool}",
+     "doc": "`rotateLoadings {loadings, rotation, kaiserNormalize, maxIter, tol}` applies orthogonal or oblique rotation to a `(p x k)` loading matrix.\n\n**Raises** `StatsError.Error` on invalid shape, non-finite values, or invalid rotation parameters.\n\n**Equivalents** NAG `g03ba` (`nag_mv_orthog_rot`), `g03bb`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-rotateloadings"
+    },
+    {
+     "kind": "type",
+     "name": "cca_result",
+     "spec": "type cca_result = {\n  correlations : Tensor.f64,\n  xWeights : Tensor.f64,\n  yWeights : Tensor.f64,\n  xScores : Tensor.f64,\n  yScores : Tensor.f64,\n  wilksLambda : Tensor.f64,\n  pValues : Tensor.f64\n}",
+     "doc": "Fitted Canonical Correlation Analysis model between blocks `X` and `Y`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-cca_result"
+    },
+    {
+     "kind": "val",
+     "name": "cca",
+     "spec": "val cca : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64} -> cca_result",
+     "doc": "`cca {limits, x, y}` computes Canonical Correlation Analysis and Bartlett/Wilks significance tests.\n\n**Raises** `StatsError.Error` on row mismatch, insufficient observations, or limit violation.\n\n**Equivalents** NAG `g03ad` (`nag_mv_canon_corr`); R `cancor`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-cca"
+    },
+    {
+     "kind": "val",
+     "name": "mdsClassical",
+     "spec": "val mdsClassical : {\n  limits : StatsLimits.t,\n  distMatrix : Tensor.f64,\n  nComponents : int\n} -> {coords : Tensor.f64, eigenvalues : Tensor.f64, goodnessOfFit : real}",
+     "doc": "`mdsClassical {limits, distMatrix, nComponents}` performs Torgerson-Gower classical metric multidimensional scaling.\n\n**Raises** `StatsError.Error` on non-square/non-symmetric distance matrix or limit violation.\n\n**Equivalents** NAG `g03fa` (`nag_mv_mds`); R `cmdscale`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-mdsclassical"
+    },
+    {
+     "kind": "val",
+     "name": "procrustes",
+     "spec": "val procrustes : {\n  target : Tensor.f64,\n  source : Tensor.f64,\n  allowScaling : bool,\n  allowReflection : bool\n} -> {aligned : Tensor.f64, rotation : Tensor.f64, scale : real, translation : Tensor.f64, residualNorm : real}",
+     "doc": "`procrustes {target, source, allowScaling, allowReflection}` finds the optimal orthogonal/similarity alignment of `source` onto `target`.\n\n**Raises** `StatsError.Error` on shape mismatch or non-finite inputs.\n\n**Equivalents** NAG `g03bc` (`nag_mv_proc_rot`); SciPy `scipy.spatial.procrustes`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-procrustes"
+    },
+    {
+     "kind": "type",
+     "name": "nearest_corr_result",
+     "spec": "type nearest_corr_result = {\n  matrix : Tensor.f64,\n  frobError : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of Qi-Sun / Higham nearest correlation matrix projection.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-nearest_corr_result"
+    },
+    {
+     "kind": "val",
+     "name": "nearestCorrelation",
+     "spec": "val nearestCorrelation : {\n  limits : StatsLimits.t,\n  matrix : Tensor.f64,\n  weights : Tensor.f64 option,\n  minEigenvalue : real,\n  tol : real,\n  maxIter : int\n} -> nearest_corr_result",
+     "doc": "`nearestCorrelation {limits, matrix, weights, minEigenvalue, tol, maxIter}` computes the nearest valid correlation matrix via Qi-Sun semismooth Newton.\n\n**Raises** `StatsError.Error` on non-square matrix, invalid weights, or limit violation.\n\n**Equivalents** NAG `g02aa`, `g02ab`, `g02aj` (`nag_correg_corrmat_nearest`); Higham (2002) / Qi-Sun (2006).\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-nearestcorrelation"
+    },
+    {
+     "kind": "datatype",
+     "name": "linkage",
+     "spec": "datatype linkage = Single | Complete | Average | Ward | Centroid | Median",
+     "doc": "Agglomerative hierarchical linkage criterion.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-linkage"
+    },
+    {
+     "kind": "val",
+     "name": "kmeans",
+     "spec": "val kmeans : {\n  limits : StatsLimits.t,\n  data : Tensor.f64,\n  k : int,\n  maxIter : int,\n  tol : real,\n  nInit : int,\n  rng : Random.gen\n} -> {centers : Tensor.f64, labels : int vector, inertia : real, iterations : int, rng : Random.gen}",
+     "doc": "`kmeans {limits, data, k, maxIter, tol, nInit, rng}` partitions `data` into `k` clusters using K-Means++ initialization and Elkan/Lloyd refinement.\n\n**Raises** `StatsError.Error` on invalid `k`, empty data, or limit violation.\n\n**Equivalents** NAG `g03ef` (`nag_mv_kmeans_cluster_analysis`); R `kmeans`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-kmeans"
+    },
+    {
+     "kind": "val",
+     "name": "hierarchicalCluster",
+     "spec": "val hierarchicalCluster : {\n  limits : StatsLimits.t,\n  distMatrix : Tensor.f64,\n  linkage : linkage\n} -> {merges : (int * int) vector, heights : RealVector.vector, sizes : int vector}",
+     "doc": "`hierarchicalCluster {limits, distMatrix, linkage}` computes an agglomerative dendrogram via nearest-neighbor chain / Lance-Williams updates.\n\n**Raises** `StatsError.Error` on invalid distance matrix or limit violation.\n\n**Equivalents** NAG `g03ec` (`nag_mv_hierar_cluster_analysis`); R `hclust`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-hierarchicalcluster"
+    },
+    {
+     "kind": "val",
+     "name": "larsPath",
+     "spec": "val larsPath : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  lassoMode : bool,\n  maxSteps : int option\n} -> {alphas : RealVector.vector, coefPath : Tensor.f64, activeOrder : int vector}",
+     "doc": "`larsPath {limits, x, y, lassoMode, maxSteps}` computes the exact LARS or LASSO piecewise-linear regularization path.\n\n**Raises** `StatsError.Error` on shape mismatch, non-finite values, or limit violation.\n\n**Equivalents** NAG `g02ma`, `g02mb` (`nag_correg_lars`); R `lars::lars`; scikit-learn `lars_path`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-larspath"
+    },
+    {
+     "kind": "val",
+     "name": "ridgeFit",
+     "spec": "val ridgeFit : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  lambda : real,\n  fitIntercept : bool\n} -> {coef : Tensor.f64, intercept : real, dfEff : real, gcv : real}",
+     "doc": "`ridgeFit {limits, x, y, lambda, fitIntercept}` fits L2-penalized Ridge regression via SVD with optional GCV score.\n\n**Raises** `StatsError.Error` on negative `lambda`, shape mismatch, or limit violation.\n\n**Equivalents** NAG `g02ka`, `g02kb` (`nag_correg_ridge`); scikit-learn `Ridge`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-ridgefit"
+    },
+    {
+     "kind": "type",
+     "name": "fixed_rank_corr_result",
+     "spec": "type fixed_rank_corr_result = {\n  matrix : Tensor.f64,\n  factors : Tensor.f64,\n  frobError : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of fixed-rank or factor-structure nearest correlation matrix projection (`g02ak`).\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-fixed_rank_corr_result"
+    },
+    {
+     "kind": "val",
+     "name": "nearestCorrelationFixedRank",
+     "spec": "val nearestCorrelationFixedRank : {\n  limits : StatsLimits.t,\n  matrix : Tensor.f64,\n  rank : int,\n  strictRank : bool,\n  minDiag : real,\n  tol : real,\n  maxIter : int\n} -> fixed_rank_corr_result",
+     "doc": "`nearestCorrelationFixedRank spec` computes the nearest fixed-rank or factor-structure correlation matrix (Borsdorf-Higham).\n\nWhen `strictRank = false`, solves `X = diag(1 - diag(F F^T)) + F F^T` with `diag >= minDiag`; when `strictRank = true`, enforces exact rank `<= rank` (`X = F F^T`).\n\n**Raises** `StatsError.Error` on non-square matrix, invalid `rank` or `minDiag`, non-finite values, or limit violation.\n\n**Equivalents** NAG `g02ak` (`nag_correg_corrmat_nearest_rank`); Borsdorf-Higham-Raydan (2010).\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-nearestcorrelationfixedrank"
+    },
+    {
+     "kind": "val",
+     "name": "nearestCorrelationTarget",
+     "spec": "val nearestCorrelationTarget : {\n  limits : StatsLimits.t,\n  matrix : Tensor.f64,\n  fixedMask : Tensor.mask,\n  minEigenvalue : real,\n  tol : real,\n  maxIter : int\n} -> nearest_corr_result",
+     "doc": "`nearestCorrelationTarget spec` computes the nearest valid correlation matrix holding entries where `fixedMask` is `true` equal to the symmetrized entries of `matrix`.\n\n**Raises** `StatsError.Error` on non-square matrix, mask shape mismatch, invalid `minEigenvalue`, infeasible fixed submatrix, or limit violation.\n\n**Equivalents** NAG `g02ap` (`nag_correg_corrmat_nearest_bounded`).\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-nearestcorrelationtarget"
+    },
+    {
+     "kind": "type",
+     "name": "partial_corr_result",
+     "spec": "type partial_corr_result = {\n  partialCorr : Tensor.f64,\n  tStats : Tensor.f64,\n  pValues : Tensor.f64,\n  df : int\n}",
+     "doc": "Full partial correlation matrix and two-sided Student-t p-values controlling for all remaining variables.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-partial_corr_result"
+    },
+    {
+     "kind": "val",
+     "name": "partialCorrelation",
+     "spec": "val partialCorrelation : {limits : StatsLimits.t, data : Tensor.f64} -> partial_corr_result",
+     "doc": "`partialCorrelation {limits, data}` computes the all-pairs partial correlation matrix and significance tests via precision-matrix inversion.\n\n**Raises** `StatsError.Error` on insufficient observations (`n <= p + 1`), singular covariance, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g02by` (`nag_correg_coeffs_pearson_partial`); R `ppcor::pcor`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-partialcorrelation"
+    },
+    {
+     "kind": "val",
+     "name": "partialCorrPair",
+     "spec": "val partialCorrPair : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  z : Tensor.f64\n} -> {r : real, tStat : real, df : int, pValue : real}",
+     "doc": "`partialCorrPair {limits, x, y, z}` computes the partial correlation between vectors `x` and `y` controlling for columns of matrix `z`.\n\n**Raises** `StatsError.Error` on length mismatch, insufficient degrees of freedom, zero residual variance, or limit violation.\n\n**Equivalents** NAG `g02by`; R `ppcor::pcor.test`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-partialcorrpair"
+    },
+    {
+     "kind": "type",
+     "name": "mcd_result",
+     "spec": "type mcd_result = {\n  location : Tensor.f64,\n  covariance : Tensor.f64,\n  correlation : Tensor.f64,\n  mahalanobis : Tensor.f64,\n  inlierMask : bool vector,\n  supportSize : int,\n  rawLogDet : real,\n  rng : Random.gen\n}",
+     "doc": "Reweighted Fast-MCD robust multivariate location, covariance, and correlation estimate.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-mcd_result"
+    },
+    {
+     "kind": "val",
+     "name": "mcdRobustCov",
+     "spec": "val mcdRobustCov : {\n  limits : StatsLimits.t,\n  data : Tensor.f64,\n  alpha : real,\n  nTrials : int,\n  rng : Random.gen\n} -> mcd_result",
+     "doc": "`mcdRobustCov spec` computes Rousseeuw-Van Driessen reweighted Fast-MCD robust location, scatter, and correlation matrices.\n\n**Raises** `StatsError.Error` on invalid `alpha` (must lie in `[0.5, 1.0]`), insufficient data, singular subsets, or limit violation.\n\n**Equivalents** NAG `g02hl` (`nag_robust_cov_mcd`); R `MASS::cov.mcd`; scikit-learn `MinCovDet`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-mcdrobustcov"
+    },
+    {
+     "kind": "type",
+     "name": "manova_stat",
+     "spec": "type manova_stat = {\n  statistic : real,\n  fStat : real,\n  df1 : real,\n  df2 : real,\n  pValue : real\n}",
+     "doc": "Single multivariate test statistic with its approximate or exact F transformation and p-value.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-manova_stat"
+    },
+    {
+     "kind": "type",
+     "name": "manova_result",
+     "spec": "type manova_result = {\n  wilks : manova_stat,\n  pillai : manova_stat,\n  hotellingLawley : manova_stat,\n  roy : manova_stat,\n  eigenvalues : Tensor.f64,\n  hMatrix : Tensor.f64,\n  eMatrix : Tensor.f64,\n  dfHyp : int,\n  dfErr : int,\n  groupLabels : Tensor.i64\n}",
+     "doc": "One-way MANOVA result reporting Wilks' Lambda, Pillai's trace, Hotelling-Lawley trace, and Roy's largest root.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-manova_result"
+    },
+    {
+     "kind": "val",
+     "name": "manova",
+     "spec": "val manova : {limits : StatsLimits.t, data : Tensor.f64, groups : Tensor.i64} -> manova_result",
+     "doc": "`manova {limits, data, groups}` performs one-way multivariate analysis of variance with all four classical test criteria and Rao/Pillai/Roy F p-values.\n\n**Raises** `StatsError.Error` on fewer than 2 groups, row mismatch, singular error SSCP `E`, non-finite values, or limit violation.\n\n**Equivalents** NAG `g03ac` (`nag_mv_canon_var`); R `stats::manova`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-manova"
+    },
+    {
+     "kind": "val",
+     "name": "hotellingT2",
+     "spec": "val hotellingT2 : {limits : StatsLimits.t, x : Tensor.f64, y : Tensor.f64} -> {\n  t2 : real,\n  fStat : real,\n  df1 : real,\n  df2 : real,\n  pValue : real,\n  meanDiff : Tensor.f64,\n  pooledCov : Tensor.f64\n}",
+     "doc": "`hotellingT2 {limits, x, y}` performs Hotelling's two-sample `T^2` test of equal multivariate mean vectors under pooled covariance.\n\n**Raises** `StatsError.Error` on feature mismatch, insufficient samples (`n1 + n2 <= p + 1`), singular pooled covariance, or limit violation.\n\n**Equivalents** R `Hotelling::hotelling.test`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-hotellingt2"
+    },
+    {
+     "kind": "val",
+     "name": "boxM",
+     "spec": "val boxM : {limits : StatsLimits.t, data : Tensor.f64, groups : Tensor.i64} -> {\n  mStat : real,\n  chiSqStat : real,\n  df : real,\n  pValue : real,\n  fStat : real,\n  fDf1 : real,\n  fDf2 : real,\n  fPValue : real\n}",
+     "doc": "`boxM {limits, data, groups}` performs Box's M test for homogeneity of covariance matrices across two or more groups.\n\n**Raises** `StatsError.Error` on fewer than 2 groups, any group with `n_i <= p`, singular group covariance, or limit violation.\n\n**Equivalents** R `biotools::boxM` / `heplots::boxM`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-boxm"
+    },
+    {
+     "kind": "type",
+     "name": "ca_result",
+     "spec": "type ca_result = {\n  singularValues : Tensor.f64,\n  inertias : Tensor.f64,\n  inertiaRatio : Tensor.f64,\n  totalInertia : real,\n  chiSqStat : real,\n  df : int,\n  pValue : real,\n  rowMasses : Tensor.f64,\n  colMasses : Tensor.f64,\n  rowCoords : Tensor.f64,\n  colCoords : Tensor.f64,\n  rowStdCoords : Tensor.f64,\n  colStdCoords : Tensor.f64\n}",
+     "doc": "Simple two-way Correspondence Analysis SVD inertia decomposition.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-ca_result"
+    },
+    {
+     "kind": "type",
+     "name": "mca_result",
+     "spec": "type mca_result = {\n  singularValues : Tensor.f64,\n  inertias : Tensor.f64,\n  inertiaRatio : Tensor.f64,\n  totalInertia : real,\n  rowCoords : Tensor.f64,\n  categoryCoords : Tensor.f64,\n  categoryCounts : int vector,\n  nCategories : int\n}",
+     "doc": "Multiple Correspondence Analysis (MCA) indicator-matrix decomposition.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-mca_result"
+    },
+    {
+     "kind": "val",
+     "name": "correspondenceAnalysis",
+     "spec": "val correspondenceAnalysis : {\n  limits : StatsLimits.t,\n  table : Tensor.f64,\n  nComponents : int option\n} -> ca_result",
+     "doc": "`correspondenceAnalysis {limits, table, nComponents}` decomposes a two-way non-negative contingency table via chi-square SVD.\n\n**Raises** `StatsError.Error` on negative entries, zero row/column totals, table smaller than `2 x 2`, or limit violation.\n\n**Equivalents** NAG `g03ea`; R `MASS::corresp` / `ca::ca`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-correspondenceanalysis"
+    },
+    {
+     "kind": "val",
+     "name": "multipleCorrespondenceAnalysis",
+     "spec": "val multipleCorrespondenceAnalysis : {\n  limits : StatsLimits.t,\n  categories : Tensor.i64,\n  nComponents : int option\n} -> mca_result",
+     "doc": "`multipleCorrespondenceAnalysis {limits, categories, nComponents}` computes multi-way MCA over an `[n, q]` integer-coded categorical matrix.\n\n**Raises** `StatsError.Error` on fewer than 2 variables, empty/constant columns, or limit violation.\n\n**Equivalents** R `MASS::mca` / `FactoMineR::MCA`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-multiplecorrespondenceanalysis"
+    },
+    {
+     "kind": "datatype",
+     "name": "pls_method",
+     "spec": "datatype pls_method =\n    PlsNipals\n  | PlsSimpls",
+     "doc": "Algorithmic variant for Partial Least Squares regression.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-pls_method"
+    },
+    {
+     "kind": "type",
+     "name": "pls_result",
+     "spec": "type pls_result = {\n  xWeights : Tensor.f64,\n  yWeights : Tensor.f64,\n  xLoadings : Tensor.f64,\n  yLoadings : Tensor.f64,\n  xScores : Tensor.f64,\n  yScores : Tensor.f64,\n  coef : Tensor.f64,\n  intercept : Tensor.f64,\n  xMean : Tensor.f64,\n  yMean : Tensor.f64,\n  explainedVarX : Tensor.f64,\n  explainedVarY : Tensor.f64\n}",
+     "doc": "Fitted Partial Least Squares regression model supporting multi-response `Y`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-pls_result"
+    },
+    {
+     "kind": "type",
+     "name": "pcr_result",
+     "spec": "type pcr_result = {\n  coef : Tensor.f64,\n  intercept : Tensor.f64,\n  xMean : Tensor.f64,\n  yMean : Tensor.f64,\n  components : Tensor.f64,\n  scores : Tensor.f64,\n  explainedVarX : Tensor.f64,\n  rSquared : Tensor.f64\n}",
+     "doc": "Fitted Principal Component Regression model supporting multi-response `Y`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-pcr_result"
+    },
+    {
+     "kind": "val",
+     "name": "plsFit",
+     "spec": "val plsFit : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  nComponents : int,\n  method : pls_method,\n  scale : bool\n} -> pls_result",
+     "doc": "`plsFit spec` fits a multi-response PLS regression model (`PlsNipals` or `PlsSimpls`) with `nComponents` latent factors.\n\n**Raises** `StatsError.Error` on row mismatch, invalid `nComponents`, non-finite values, or limit violation.\n\n**Equivalents** NAG `g02la`, `g02lb` (`nag_correg_pls_orth_scores`); R `pls::plsr`; scikit-learn `PLSRegression`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-plsfit"
+    },
+    {
+     "kind": "val",
+     "name": "pcrFit",
+     "spec": "val pcrFit : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  nComponents : int,\n  standardize : bool\n} -> pcr_result",
+     "doc": "`pcrFit spec` fits Principal Component Regression projecting `X` onto its top `nComponents` principal components.\n\n**Raises** `StatsError.Error` on row mismatch, invalid `nComponents`, non-finite values, or limit violation.\n\n**Equivalents** R `pls::pcr`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-pcrfit"
+    },
+    {
+     "kind": "datatype",
+     "name": "subset_criterion",
+     "spec": "datatype subset_criterion =\n    SubsetAic\n  | SubsetBic\n  | SubsetCp\n  | SubsetAdjR2",
+     "doc": "Model-selection criterion for best-subsets and stepwise regression.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-subset_criterion"
+    },
+    {
+     "kind": "type",
+     "name": "subset_entry",
+     "spec": "type subset_entry = {\n  size : int,\n  features : int vector,\n  rss : real,\n  rSquared : real,\n  adjRSquared : real,\n  cp : real,\n  aic : real,\n  bic : real,\n  coef : Tensor.f64,\n  intercept : real\n}",
+     "doc": "Summary record for one evaluated predictor subset.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-subset_entry"
+    },
+    {
+     "kind": "type",
+     "name": "best_subsets_result",
+     "spec": "type best_subsets_result = {\n  bestBySize : subset_entry vector,\n  overallBest : subset_entry,\n  nodesVisited : int,\n  nodesPruned : int\n}",
+     "doc": "Result of Furnival-Wilson Leaps-and-Bounds best-subsets search.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-best_subsets_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "stepwise_direction",
+     "spec": "datatype stepwise_direction =\n    StepForward\n  | StepBackward\n  | StepBoth",
+     "doc": "Search direction for stepwise linear regression.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-stepwise_direction"
+    },
+    {
+     "kind": "type",
+     "name": "stepwise_step",
+     "spec": "type stepwise_step = {\n  step : int,\n  added : bool,\n  feature : int,\n  score : real,\n  rss : real\n}",
+     "doc": "Single trace entry recording one feature addition or removal during stepwise search.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-stepwise_step"
+    },
+    {
+     "kind": "type",
+     "name": "stepwise_result",
+     "spec": "type stepwise_result = {\n  selected : int vector,\n  trace : stepwise_step vector,\n  coef : Tensor.f64,\n  intercept : real,\n  rss : real,\n  rSquared : real,\n  adjRSquared : real,\n  cp : real,\n  aic : real,\n  bic : real\n}",
+     "doc": "Fitted stepwise regression result with full selection trace.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#type-stepwise_result"
+    },
+    {
+     "kind": "val",
+     "name": "bestSubsets",
+     "spec": "val bestSubsets : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  maxSize : int option,\n  criterion : subset_criterion\n} -> best_subsets_result",
+     "doc": "`bestSubsets spec` finds the globally optimal predictor subsets of every size `1..maxSize` via Furnival-Wilson branch-and-bound.\n\n**Raises** `StatsError.Error` on shape mismatch, insufficient observations, `maxSize` out of range, or limit violation.\n\n**Equivalents** NAG `g02ef` (`nag_correg_linregs_all`); R `leaps::regsubsets`; Furnival &amp; Wilson (1974).\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-bestsubsets"
+    },
+    {
+     "kind": "val",
+     "name": "stepwiseRegression",
+     "spec": "val stepwiseRegression : {\n  limits : StatsLimits.t,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  direction : stepwise_direction,\n  criterion : subset_criterion,\n  maxSteps : int option\n} -> stepwise_result",
+     "doc": "`stepwiseRegression spec` performs forward, backward, or bidirectional stepwise regression optimizing `criterion`.\n\n**Raises** `StatsError.Error` on shape mismatch, insufficient observations, non-finite inputs, or limit violation.\n\n**Equivalents** NAG `g02ee` (`nag_correg_linregm_fit_stepwise`); R `stats::step`.\n\n",
+     "page": "sig/STATS_MULTIVAR.md#val-stepwiseregression"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "StatsCluster": "STATS_CLUSTER",
+  "StatsDiscrim": "STATS_DISCRIM",
+  "StatsMultivar": "STATS_MULTIVAR"
+ }
+}

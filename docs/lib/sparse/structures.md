@@ -29,6 +29,7 @@ the signature names and no others.
 | [`SparseFunc`](str/SparseFunc.md) | :> | [`SPARSE_FUNC`](sig/SPARSE_FUNC.md) |  |  | [lib/sparse/sparse\_func.sml](../../../lib/sparse/sparse_func.sml) |
 | [`SparseHb`](str/SparseHb.md) | :> | [`SPARSE_HB`](sig/SPARSE_HB.md) |  |  | [lib/sparse/sparse\_hb.sml](../../../lib/sparse/sparse_hb.sml) |
 | [`SparseKrylov`](str/SparseKrylov.md) | :> | [`SPARSE_KRYLOV`](sig/SPARSE_KRYLOV.md) |  |  | [lib/sparse/sparse\_krylov.sml](../../../lib/sparse/sparse_krylov.sml) |
+| [`SparseKrylovRev`](str/SparseKrylovRev.md) | :> | [`SPARSE_KRYLOV_REV`](sig/SPARSE_KRYLOV_REV.md) |  |  | [lib/sparse/sparse\_krylov\_rev.sml](../../../lib/sparse/sparse_krylov_rev.sml) |
 | [`SparseLdlt`](str/SparseLdlt.md) | :> | [`SPARSE_LDLT`](sig/SPARSE_LDLT.md) |  |  | [lib/sparse/sparse\_ldlt.sml](../../../lib/sparse/sparse_ldlt.sml) |
 | [`SparseLimits`](str/SparseLimits.md) | :> | [`SPARSE_LIMITS`](sig/SPARSE_LIMITS.md) |  |  | [lib/sparse/sparse\_limits.sml](../../../lib/sparse/sparse_limits.sml) |
 | [`SparseLu`](str/SparseLu.md) | :> | [`SPARSE_LU`](sig/SPARSE_LU.md) |  |  | [lib/sparse/sparse\_lu.sml](../../../lib/sparse/sparse_lu.sml) |

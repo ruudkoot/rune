@@ -17,13 +17,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MARKET`](sig/MARKET.md) | 46 | 46 | 100% | 39 | 39 |
 | [`MONEY`](sig/MONEY.md) | 61 | 61 | 100% | 35 | 35 |
 | [`MONTE_CARLO`](sig/MONTE_CARLO.md) | 23 | 23 | 100% | 14 | 14 |
+| [`OPTION_PRICING`](sig/OPTION_PRICING.md) | 52 | 52 | 100% | 34 | 34 |
 | [`PRICING`](sig/PRICING.md) | 24 | 24 | 100% | 14 | 14 |
 | [`RISK`](sig/RISK.md) | 19 | 19 | 100% | 12 | 12 |
 | [`SYNTHETIC_MARKET`](sig/SYNTHETIC_MARKET.md) | 12 | 12 | 100% | 9 | 9 |
 | [`VOL_SURFACE`](sig/VOL_SURFACE.md) | 29 | 29 | 100% | 22 | 22 |
 | [`XVA`](sig/XVA.md) | 11 | 11 | 100% | 3 | 3 |
 | [`YIELD_CURVE`](sig/YIELD_CURVE.md) | 27 | 27 | 100% | 22 | 22 |
-| **all** | 373 | 373 | 100% | 244 | 244 |
+| **all** | 425 | 425 | 100% | 278 | 278 |
 
 ## Members a signature describes
 
@@ -32,7 +33,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-17 structures have a page, with 373 members, of which 373 (100%) are described by a signature.
+18 structures have a page, with 425 members, of which 425 (100%) are described by a signature.
 
 ## Examples that are run
 

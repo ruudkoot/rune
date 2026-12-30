@@ -391,4 +391,70 @@ sig
 
      Raises: `StatsError.Error` if `u` is invalid, non-finite, has too few rows, or mismatches `fam`'s dimension. *)
   val fitCopula : copula_family -> Tensor.f64 -> copula_t
+
+  (* ---- Bivariate / Multivariate CDFs & Special Test Distributions (`G01`) ---- *)
+
+  (* `bivNormalCdf spec` evaluates the standard bivariate normal CDF `P(X <= x, Y <= y)` to `< 1e~14` (`StatsMvProb.bivNormalCdf`).
+
+     Raises: `StatsError.Error` on `NaN` bounds or invalid correlation `rho`. *)
+  val bivNormalCdf : {x : real, y : real, rho : real} -> real
+
+  (* `mvNormalCdf spec` computes multivariate normal rectangle probability via Genz Cholesky reordering and randomized Sobol QMC (`StatsMvProb.mvNormalCdf`).
+
+     Raises: `StatsError.Error` on shape mismatch, non-SPD `cov`, invalid bounds, or limit violation. *)
+  val mvNormalCdf : {
+    limits : StatsLimits.t,
+    lower : RealVector.vector,
+    upper : RealVector.vector,
+    mean : RealVector.vector,
+    cov : Tensor.f64,
+    nSamples : int,
+    nShifts : int,
+    rng : Random.gen
+  } -> StatsMvProb.mv_prob_result
+
+  (* `mvStudentTCdf spec` computes multivariate Student-t rectangle probability via Genz-Bretz QMC (`StatsMvProb.mvStudentTCdf`).
+
+     Raises: `StatsError.Error` on invalid `df`, shape mismatch, non-SPD `scale`, or limit violation. *)
+  val mvStudentTCdf : {
+    limits : StatsLimits.t,
+    df : real,
+    lower : RealVector.vector,
+    upper : RealVector.vector,
+    mean : RealVector.vector,
+    scale : Tensor.f64,
+    nSamples : int,
+    nShifts : int,
+    rng : Random.gen
+  } -> StatsMvProb.mv_prob_result
+
+  (* `studentizedRangeCdf spec` evaluates the Studentized range (Tukey q) CDF (`StatsMvProb.studentizedRangeCdf`).
+
+     Raises: `StatsError.Error` on invalid `q`, `nGroups < 2`, or `df <= 0`. *)
+  val studentizedRangeCdf : {q : real, nGroups : int, df : real} -> real
+
+  (* `studentizedRangeQuantile spec` evaluates the Studentized range (Tukey q) inverse CDF (`StatsMvProb.studentizedRangeQuantile`).
+
+     Raises: `StatsError.Error` on `p` outside `[0, 1]`, `nGroups < 2`, or `df <= 0`. *)
+  val studentizedRangeQuantile : {p : real, nGroups : int, df : real} -> real
+
+  (* `ksDistCdf spec` evaluates the exact Marsaglia-Tsang-Wang Kolmogorov-Smirnov CDF `P(D_n <= d)` (`StatsMvProb.ksDistCdf`).
+
+     Raises: `StatsError.Error` on `n < 1` or `NaN` `d`. *)
+  val ksDistCdf : {n : int, d : real} -> real
+
+  (* `ksDistSf spec` evaluates the exact Kolmogorov-Smirnov upper-tail probability `P(D_n >= d)` (`StatsMvProb.ksDistSf`).
+
+     Raises: `StatsError.Error` on `n < 1` or `NaN` `d`. *)
+  val ksDistSf : {n : int, d : real} -> real
+
+  (* `andersonDarlingCdf spec` evaluates the Marsaglia-Marsaglia Anderson-Darling CDF (`StatsMvProb.andersonDarlingCdf`).
+
+     Raises: `StatsError.Error` on invalid `n` or `NaN` `a2`. *)
+  val andersonDarlingCdf : {n : int option, a2 : real} -> real
+
+  (* `andersonDarlingSf spec` evaluates the Anderson-Darling upper-tail probability (`StatsMvProb.andersonDarlingSf`).
+
+     Raises: `StatsError.Error` on invalid `n` or `NaN` `a2`. *)
+  val andersonDarlingSf : {n : int option, a2 : real} -> real
 end

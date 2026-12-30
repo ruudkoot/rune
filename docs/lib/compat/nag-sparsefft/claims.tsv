@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+NAG_C06	signature			required	declared	lib/compat/nag/sparsefft/nag_c06_sig.sml
+NAG_C09	signature			required	declared	lib/compat/nag/sparsefft/nag_c09_sig.sml
+NAG_F11	signature			required	declared	lib/compat/nag/sparsefft/nag_f11_sig.sml
+NAG_F12	signature			required	declared	lib/compat/nag/sparsefft/nag_f12_sig.sml
+NagC06	structure	NAG_C06		required	claimed	lib/compat/nag/sparsefft/nag_c06.sml
+NagC09	structure	NAG_C09		required	claimed	lib/compat/nag/sparsefft/nag_c09.sml
+NagF11	structure	NAG_F11		required	claimed	lib/compat/nag/sparsefft/nag_f11.sml
+NagF12	structure	NAG_F12		required	claimed	lib/compat/nag/sparsefft/nag_f12.sml

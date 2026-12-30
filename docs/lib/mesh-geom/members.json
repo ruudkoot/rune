@@ -540,6 +540,96 @@
      "page": "sig/MESH_REPL.md#val-installprinters"
     }
    ]
+  },
+  "MESH_TET_QUALITY": {
+   "doc": "3D tetrahedral mesh quality metrics, sliver detection, inversion-free\ninterior vertex smoothing, and Chew/Si-style 3D Delaunay circumcenter\nSteiner refinement over `MeshHull.tet_mesh`.\n\n**Equivalents** NAG Mark 31.1 `D06`; TetGen `tetrahedralize`.\n\n",
+   "page": "sig/MESH_TET_QUALITY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "tet_metrics",
+     "spec": "type tet_metrics = {\n  volume : real,\n  circumradius : real,\n  inradius : real,\n  minEdgeLength : real,\n  maxEdgeLength : real,\n  radiusEdgeRatio : real,\n  aspectRatio : real,\n  minDihedralDeg : real,\n  maxDihedralDeg : real,\n  isSliver : bool\n}",
+     "doc": "Geometric quality metrics for a single 3D tetrahedron.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#type-tet_metrics"
+    },
+    {
+     "kind": "type",
+     "name": "quality_report",
+     "spec": "type quality_report = {\n  numVertices : int,\n  numTetrahedra : int,\n  numBoundaryTriangles : int,\n  totalVolume : real,\n  minVolume : real,\n  maxVolume : real,\n  minRadiusEdgeRatio : real,\n  maxRadiusEdgeRatio : real,\n  meanRadiusEdgeRatio : real,\n  minAspectRatio : real,\n  maxAspectRatio : real,\n  minDihedralDeg : real,\n  maxDihedralDeg : real,\n  invertedCount : int,\n  sliverCount : int,\n  sliverIndices : int vector,\n  allPositiveOrientation : bool,\n  isDelaunay : bool\n}",
+     "doc": "Aggregate quality, orientation, sliver, and Delaunay report for a `MeshHull.tet_mesh`.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#type-quality_report"
+    },
+    {
+     "kind": "datatype",
+     "name": "smooth_mode",
+     "spec": "datatype smooth_mode =\n    Laplacian\n  | SmartLaplacian\n  | SliverOpt",
+     "doc": "Interior vertex smoothing algorithm for 3D tetrahedral meshes.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#type-smooth_mode"
+    },
+    {
+     "kind": "type",
+     "name": "smooth_options",
+     "spec": "type smooth_options = {\n  mode : smooth_mode,\n  iterations : int,\n  relaxation : real,\n  freezeBoundary : bool\n}",
+     "doc": "Configuration for inversion-free 3D interior vertex smoothing.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#type-smooth_options"
+    },
+    {
+     "kind": "type",
+     "name": "refine3d_options",
+     "spec": "type refine3d_options = {\n  maxRadiusEdgeRatio : real,\n  maxVolume : real option,\n  maxEdgeLength : real option,\n  minDihedralDeg : real option,\n  maxVertices : int,\n  maxTetrahedra : int,\n  smoothIterations : int\n}",
+     "doc": "Configuration for Chew/Si-style 3D Delaunay circumcenter Steiner refinement.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#type-refine3d_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSmoothOptions",
+     "spec": "val defaultSmoothOptions : smooth_options",
+     "doc": "Default 3D smart-Laplacian smoothing options freezing boundary vertices.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-defaultsmoothoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRefine3dOptions",
+     "spec": "val defaultRefine3dOptions : refine3d_options",
+     "doc": "Default Chew/Si 3D Delaunay refinement options (`maxRadiusEdgeRatio = 2.0`).\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-defaultrefine3doptions"
+    },
+    {
+     "kind": "val",
+     "name": "tetMetrics",
+     "spec": "val tetMetrics : {sliverDihedralDeg : real} -> (Geom3d.point3 * Geom3d.point3 * Geom3d.point3 * Geom3d.point3) -> tet_metrics",
+     "doc": "`tetMetrics {sliverDihedralDeg} (a, b, c, d)` computes volume, circumradius, radius-edge ratio, dihedral angles, and sliver status.\n\n**Raises** `MeshError.Error` with `MeshError.Degenerate` if coordinates or `sliverDihedralDeg` are non-finite or `sliverDihedralDeg` is outside `[0.0, 70.0]`.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-tetmetrics"
+    },
+    {
+     "kind": "val",
+     "name": "meshQuality",
+     "spec": "val meshQuality : {sliverDihedralDeg : real, checkDelaunay : bool} -> MeshHull.tet_mesh -> quality_report",
+     "doc": "`meshQuality {sliverDihedralDeg, checkDelaunay} mesh` computes aggregate 3D tetrahedral quality metrics for `mesh`.\n\nEvaluates exact `Geom3d.orient3d` positivity on every tetrahedron, detects slivers\nbelow `sliverDihedralDeg` (or above `180 - sliverDihedralDeg`), and optionally\nverifies the exact `Geom3d.insphere` empty-circumsphere condition when `checkDelaunay`\nis `true`.\n\n**Raises** `MeshError.Error` with `MeshError.Degenerate` or `MeshError.InvalidIndex`.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-meshquality"
+    },
+    {
+     "kind": "val",
+     "name": "detectSlivers",
+     "spec": "val detectSlivers : {minDihedralDeg : real, maxDihedralDeg : real} -> MeshHull.tet_mesh -> int vector",
+     "doc": "`detectSlivers {minDihedralDeg, maxDihedralDeg} mesh` returns indices of all degenerate or sliver tetrahedra in `mesh`.\n\n**Raises** `MeshError.Error` with `MeshError.Degenerate` or `MeshError.InvalidIndex`.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-detectslivers"
+    },
+    {
+     "kind": "val",
+     "name": "smoothTetMesh",
+     "spec": "val smoothTetMesh : smooth_options -> MeshHull.tet_mesh -> MeshHull.tet_mesh",
+     "doc": "`smoothTetMesh opts mesh` smooths interior vertices of `mesh` while guaranteeing zero inverted tetrahedra.\n\nVerifies strict `Geom3d.orient3d > 0.0` for every incident tetrahedron via\nbacktracking line search and preserves boundary vertices when `freezeBoundary` is `true`.\n\n**Raises** `MeshError.Error` with `MeshError.Degenerate` or `MeshError.InvalidIndex`.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-smoothtetmesh"
+    },
+    {
+     "kind": "val",
+     "name": "refineDelaunay3d",
+     "spec": "val refineDelaunay3d : refine3d_options -> MeshHull.tet_mesh -> MeshHull.tet_mesh",
+     "doc": "`refineDelaunay3d opts mesh` refines `mesh` via Chew/Si-style 3D Delaunay circumcenter Steiner insertion.\n\nSplits encroached boundary edges and faces and inserts circumcenters of high\nradius-edge or oversized tetrahedra over `MeshHull.delaunay3d` until targets hold,\nfollowed by optional sliver-optimizing smoothing when `smoothIterations > 0`.\n\n**Raises** `MeshError.Error` with `MeshError.Degenerate`, `MeshError.InvalidIndex`, or `MeshError.LimitExceeded`.\n\n",
+     "page": "sig/MESH_TET_QUALITY.md#val-refinedelaunay3d"
+    }
+   ]
   }
  },
  "structures": {
@@ -547,6 +637,7 @@
   "MeshParam": "MESH_PARAM",
   "MeshPointCloud": "MESH_POINT_CLOUD",
   "MeshRemesh": "MESH_REMESH",
-  "MeshRepl": "MESH_REPL"
+  "MeshRepl": "MESH_REPL",
+  "MeshTetQuality": "MESH_TET_QUALITY"
  }
 }

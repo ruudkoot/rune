@@ -660,7 +660,7 @@ struct
       av * (a + b / rv)
     end
 
-  val f99XKnots = Vector.fromList [
+  val f99XKnots = RealVector.fromList [
     0.0,
     10000.0 / 26500.0,
     10000.0 / 12200.0,
@@ -717,9 +717,9 @@ struct
             val y4 = ~5.13540e~2 + 1.00216 * rv - 7.35778e~5 * rv2
             val y5 = 0.700127 + 1.00184 * rv - 3.32598e~5 * rv2
             val y6 = 1.19456 + 1.01707 * rv - 5.46959e~3 * rv2 + 7.97809e~4 * rv3 - 4.45636e~5 * rv4
-            val y7 = f99UvK (rv, Vector.sub (f99XKnots, 7))
-            val y8 = f99UvK (rv, Vector.sub (f99XKnots, 8))
-            val ys = Vector.fromList [y0, y1, y2, y3, y4, y5, y6, y7, y8]
+            val y7 = f99UvK (rv, RealVector.sub (f99XKnots, 7))
+            val y8 = f99UvK (rv, RealVector.sub (f99XKnots, 8))
+            val ys = RealVector.fromList [y0, y1, y2, y3, y4, y5, y6, y7, y8]
             val sp = Spline.fit Spline.NaturalCubic (f99XKnots, ys)
           in
             Spline.eval (sp, x)

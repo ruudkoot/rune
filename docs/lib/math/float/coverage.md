@@ -6,13 +6,19 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`COMPLEX`](sig/COMPLEX.md) | 38 | 38 | 100% | 34 | 34 |
-| [`INTEGRATE`](sig/INTEGRATE.md) | 8 | 8 | 100% | 4 | 4 |
+| [`COMPLEX`](sig/COMPLEX.md) | 41 | 41 | 100% | 37 | 37 |
+| [`DOT_ACC`](sig/DOT_ACC.md) | 13 | 13 | 100% | 13 | 13 |
+| [`FLOAT_CONST`](sig/FLOAT_CONST.md) | 29 | 29 | 100% | 1 | 1 |
+| [`INTEGRATE`](sig/INTEGRATE.md) | 34 | 34 | 100% | 25 | 25 |
+| [`NUM_DIFF`](sig/NUM_DIFF.md) | 13 | 13 | 100% | 9 | 9 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
 | [`OPTIMIZE`](sig/OPTIMIZE.md) | 11 | 11 | 100% | 8 | 8 |
-| [`SPECIAL`](sig/SPECIAL.md) | 34 | 34 | 100% | 34 | 34 |
-| [`SPLINE`](sig/SPLINE.md) | 13 | 13 | 100% | 10 | 10 |
-| **all** | 110 | 110 | 100% | 91 | 91 |
+| [`POLY_ROOTS`](sig/POLY_ROOTS.md) | 15 | 15 | 100% | 11 | 11 |
+| [`ROOT_FIND`](sig/ROOT_FIND.md) | 14 | 14 | 100% | 9 | 9 |
+| [`SERIES`](sig/SERIES.md) | 12 | 12 | 100% | 10 | 10 |
+| [`SPECIAL`](sig/SPECIAL.md) | 135 | 135 | 100% | 135 | 135 |
+| [`SPLINE`](sig/SPLINE.md) | 14 | 14 | 100% | 11 | 11 |
+| **all** | 337 | 337 | 100% | 270 | 270 |
 
 ## Members a signature describes
 
@@ -21,12 +27,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 110 members, of which 110 (100%) are described by a signature.
+12 structures have a page, with 337 members, of which 337 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 45 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`INTEGRATE`](sig/INTEGRATE.md) (4), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (4), [`SPECIAL`](sig/SPECIAL.md) (27), [`SPLINE`](sig/SPLINE.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 99 of them, in [`COMPLEX`](sig/COMPLEX.md) (1), [`INTEGRATE`](sig/INTEGRATE.md) (4), [`SPECIAL`](sig/SPECIAL.md) (94).
 
 ---
 

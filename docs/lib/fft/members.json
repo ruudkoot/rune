@@ -1748,6 +1748,61 @@
     }
    ]
   },
+  "FGT": {
+   "doc": "Fast Gauss Transform (`FGT`) and Improved Fast Gauss Transform (`IFGT`)\nevaluating `G(y_j) = sum_i q_i * exp(-||y_j - x_i||_2^2 / h^2)` in `O(N + M)`\ntime within a requested error tolerance `eps`.\n\nCombines Greengard-Strain Hermite/Taylor box expansions for 1-D, 2-D, and\n3-D point clouds with Yang-Duraiswami-Gumerov `k`\\-center clustering and\nmultivariate Taylor truncation for arbitrary dimension `d >= 1`, plus a\n`DotAcc`\\-compensated direct `O(N * M)` reference evaluator.\n\n**Equivalents** NAG Mark 31.1 `C06` (`c06sa`), Greengard &amp; Strain (1991),\nYang, Duraiswami &amp; Gumerov (2003, 2005), `figtree`.\n\n",
+   "page": "sig/FGT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Auto\n  | Direct\n  | BoxHermite\n  | ImprovedFgt",
+     "doc": "Evaluation algorithm strategy for Fast Gauss Transform queries.\n\n",
+     "page": "sig/FGT.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  h : real,\n  eps : real,\n  method : method,\n  maxClusters : int option,\n  maxOrder : int option,\n  limits : FftError.limits\n}",
+     "doc": "Configuration record controlling bandwidth `h`, accuracy `eps`, method, and resource limits.\n\n",
+     "page": "sig/FGT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : {h : real, eps : real} -> options",
+     "doc": "`defaultOptions {h, eps}` builds default `Auto` FGT options with `FftError.defaultLimits`.\n\n**Example** `Real.== (#h (defaultOptions {h = 0.5, eps = 1.0e~6}), 0.5)`\n\n",
+     "page": "sig/FGT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : options -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`evaluate opts {sources, weights, targets}` evaluates the Gauss transform of `sources` at `targets`.\n\nAccepts 1-D `[N]` / `[M]` tensors for `d = 1` or 2-D `[N, d]` / `[M, d]`\ntensors for arbitrary `d >= 1`, returning a 1-D `[M]` `Tensor.f64`.\n\n**Equivalents** NAG `c06sa` (`nag_fast_gauss_transform`).\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.ShapeMismatch`,\n`FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/FGT.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateSelf",
+     "spec": "val evaluateSelf : options -> {points : Tensor.f64, weights : Tensor.f64} -> Tensor.f64",
+     "doc": "`evaluateSelf opts {points, weights}` evaluates the Gauss transform at the source locations themselves.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.ShapeMismatch`,\n`FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/FGT.md#val-evaluateself"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate1d",
+     "spec": "val evaluate1d : options -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`evaluate1d opts {sources, weights, targets}` evaluates the 1-D Fast Gauss Transform over 1-D `[N]` and `[M]` tensors.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.ShapeMismatch`,\n`FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/FGT.md#val-evaluate1d"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateDirect",
+     "spec": "val evaluateDirect : {h : real, limits : FftError.limits} -> {sources : Tensor.f64, weights : Tensor.f64, targets : Tensor.f64} -> Tensor.f64",
+     "doc": "`evaluateDirect {h, limits} {sources, weights, targets}` evaluates the exact `O(N * M)` Gauss transform via `DotAcc.sum2`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.ShapeMismatch`,\n`FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/FGT.md#val-evaluatedirect"
+    }
+   ]
+  },
   "HARMONIC": {
    "doc": "Generalized harmonic transforms: Chirp-Z Transform (`czt`, `cztPlan`,\n`zoomFft`), Discrete Hartley Transform (`dht`, `idht`, `dht2`, `dhtn`),\nFast Walsh-Hadamard Transform (`fwht`, `ifwht`, `fwhtI64`, `fwhtIntInf`),\nand Hamilton's FFTLog Fast Hankel Transform (`fhtLog`, `ifhtLog`,\n`fhtOffset`).\n\n**Equivalents** `scipy.signal.CZT`, `scipy.signal.zoom_fft`,\n`scipy.signal.czt_points`, FFTW `FFTW_DHT`, `sympy.fwht`, `sympy.ifwht`,\n`scipy.fft.fht`, `scipy.fft.ifht`, and `scipy.fft.fhtoffset`.\n\n",
    "page": "sig/HARMONIC.md",
@@ -2941,13 +2996,13 @@
    ]
   },
   "WAVELET": {
-   "doc": "1-D and 2-D discrete, stationary, packet, and FFT-accelerated continuous\nwavelet transforms, shrinkage denoising, and Torrence-Compo Cone-of-Influence.\n\nSupports exact PyWavelets (`pywt`) filter banks for Haar, Daubechies\n(`db1`..`db20`), Symlets (`sym2`..`sym20`), Coiflets (`coif1`..`coif5`),\nDiscrete Meyer (`dmey`), all 15 Biorthogonal / Reverse-Biorthogonal spline\npairs, custom QMF/biorthogonal banks, and all 7 boundary extension modes.\n\n**Equivalents** `PyWavelets` (`pywt`), Julia `Wavelets.jl` /\n`ContinuousWavelets.jl`, MATLAB Wavelet Toolbox, and R `wavelets`.\n\n",
+   "doc": "1-D, 2-D, and 3-D discrete, stationary, MODWT, packet, Sweldens lifting,\nand FFT-accelerated continuous wavelet transforms, shrinkage denoising, and\nTorrence-Compo Cone-of-Influence.\n\nSupports exact PyWavelets (`pywt`) and NAG `C09` filter banks for Haar,\nDaubechies (`db1`..`db20`), Symlets (`sym2`..`sym20`), Coiflets\n(`coif1`..`coif5`), Discrete Meyer (`dmey`), Beylkin (`beylkin`, 18-tap),\nall 15 Biorthogonal / Reverse-Biorthogonal spline pairs, custom banks, and\nall 7 boundary extension modes.\n\n**Equivalents** NAG Mark 31.1 `C09` (`c09aa`\\-`c09fd`), `PyWavelets` (`pywt`),\nJulia `Wavelets.jl` / `ContinuousWavelets.jl`, MATLAB Wavelet Toolbox, and\nR `wavelets`.\n\n",
    "page": "sig/WAVELET.md",
    "members": [
     {
      "kind": "datatype",
      "name": "family",
-     "spec": "datatype family =\n    Haar\n  | Db of int\n  | Sym of int\n  | Coif of int\n  | Bior of int * int\n  | Rbio of int * int\n  | Dmey\n  | CustomBank of {name : string, decLo : real vector,\n                   decHi : real vector, recLo : real vector,\n                   recHi : real vector}",
+     "spec": "datatype family =\n    Haar\n  | Db of int\n  | Sym of int\n  | Coif of int\n  | Bior of int * int\n  | Rbio of int * int\n  | Dmey\n  | Beylkin\n  | CustomBank of {name : string, decLo : real vector,\n                   decHi : real vector, recLo : real vector,\n                   recHi : real vector}",
      "doc": "Discrete wavelet family and order selector.\n\n",
      "page": "sig/WAVELET.md#type-family"
     },
@@ -3020,6 +3075,27 @@
      "spec": "type wp_tree",
      "doc": "Opaque 1-D wavelet packet decomposition tree produced by `wpdec`.\n\n",
      "page": "sig/WAVELET.md#type-wp_tree"
+    },
+    {
+     "kind": "type",
+     "name": "wp2_tree",
+     "spec": "type wp2_tree",
+     "doc": "Opaque 2-D quadtree wavelet packet decomposition tree produced by `wpdec2`.\n\n",
+     "page": "sig/WAVELET.md#type-wp2_tree"
+    },
+    {
+     "kind": "type",
+     "name": "dwt3_coeffs",
+     "spec": "type 'a dwt3_coeffs = {\n  aaa : 'a Tensor.t,\n  aad : 'a Tensor.t,\n  ada : 'a Tensor.t,\n  add : 'a Tensor.t,\n  daa : 'a Tensor.t,\n  dad : 'a Tensor.t,\n  dda : 'a Tensor.t,\n  ddd : 'a Tensor.t\n}",
+     "doc": "Single-level 3-D separable DWT subbands over the last three axes (`F64` or `F32`).\n\n",
+     "page": "sig/WAVELET.md#type-dwt3_coeffs"
+    },
+    {
+     "kind": "type",
+     "name": "detail3",
+     "spec": "type 'a detail3 = {\n  aad : 'a Tensor.t,\n  ada : 'a Tensor.t,\n  add : 'a Tensor.t,\n  daa : 'a Tensor.t,\n  dad : 'a Tensor.t,\n  dda : 'a Tensor.t,\n  ddd : 'a Tensor.t\n}",
+     "doc": "Seven 3-D detail subbands for one decomposition level of `wavedec3` / `waverec3`.\n\n",
+     "page": "sig/WAVELET.md#type-detail3"
     },
     {
      "kind": "val",
@@ -3223,6 +3299,153 @@
      "spec": "val coi : {wavelet : cwt_wavelet, n : int, dt : real} -> Tensor.f64",
      "doc": "`coi {wavelet, n, dt}` computes the Torrence-Compo Cone-of-Influence minimum reliable frequency in Hz at each sample `0 .. n-1`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidLength`, `FftError.InvalidArgument`, or `FftError.NonFiniteInput`).\n\n**Example** `Tensor.shape (coi {wavelet = Morlet 6.0, n = 64, dt = 0.01}) = [64]`\n\n",
      "page": "sig/WAVELET.md#val-coi"
+    },
+    {
+     "kind": "val",
+     "name": "dwt3d",
+     "spec": "val dwt3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> 'a Tensor.t -> 'a dwt3_coeffs",
+     "doc": "`dwt3d opts x` computes the single-level 3-D separable DWT over the last three axes of `F64` or `F32` tensor `x`.\n\nReturns all eight subbands `{aaa, aad, ada, add, daa, dad, dda, ddd}` matching PyWavelets dwtn.\n\n**Equivalents** NAG `c09fa`, `pywt.dwtn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-dwt3d"
+    },
+    {
+     "kind": "val",
+     "name": "idwt3d",
+     "spec": "val idwt3d : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {\n  aaa : 'a Tensor.t option,\n  aad : 'a Tensor.t option,\n  ada : 'a Tensor.t option,\n  add : 'a Tensor.t option,\n  daa : 'a Tensor.t option,\n  dad : 'a Tensor.t option,\n  dda : 'a Tensor.t option,\n  ddd : 'a Tensor.t option\n} -> 'a Tensor.t",
+     "doc": "`idwt3d opts coeffs` reconstructs a 3-D (or batched) `F64` or `F32` tensor from optional subbands.\n\n**Equivalents** NAG `c09fb`, `pywt.idwtn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-idwt3d"
+    },
+    {
+     "kind": "val",
+     "name": "wavedec3",
+     "spec": "val wavedec3 : {wavelet : family, mode : border_mode, level : int option, limits : FftError.limits} -> 'a Tensor.t -> {aaa : 'a Tensor.t, details : 'a detail3 list}",
+     "doc": "`wavedec3 opts x` computes the multilevel 3-D separable DWT returning `{aaa, details = [lvl_n, ..., lvl_1]}`.\n\nSupports `F64` and `F32` tensors of rank `>= 3` across all seven border modes.\n\n**Equivalents** NAG `c09fc`, `pywt.wavedecn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-wavedec3"
+    },
+    {
+     "kind": "val",
+     "name": "waverec3",
+     "spec": "val waverec3 : {wavelet : family, mode : border_mode, limits : FftError.limits} -> {aaa : 'a Tensor.t, details : 'a detail3 list} -> 'a Tensor.t",
+     "doc": "`waverec3 opts coeffs` reconstructs a 3-D (or batched) `F64` or `F32` tensor from `wavedec3` output.\n\n**Equivalents** NAG `c09fd`, `pywt.waverecn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidDtype`, `FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-waverec3"
+    },
+    {
+     "kind": "val",
+     "name": "wpdec2",
+     "spec": "val wpdec2 : {wavelet : family, mode : border_mode, maxLevel : int option, limits : FftError.limits} -> Tensor.f64 -> wp2_tree",
+     "doc": "`wpdec2 opts x` builds a full quadtree 2-D wavelet packet tree up to `maxLevel`.\n\nChild paths use `\"a\"` (LL), `\"h\"` (LH), `\"v\"` (HL), and `\"d\"` (HH).\n\n**Equivalents** `pywt.WaveletPacket2D`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-wpdec2"
+    },
+    {
+     "kind": "val",
+     "name": "wprec2",
+     "spec": "val wprec2 : wp2_tree -> Tensor.f64",
+     "doc": "`wprec2 tree` reconstructs the full 2-D tensor from the leaves of quadtree `tree`.\n\n**Raises** `FftError.FftError` (`FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-wprec2"
+    },
+    {
+     "kind": "val",
+     "name": "wpLevel2",
+     "spec": "val wpLevel2 : wp2_tree -> int",
+     "doc": "`wpLevel2 tree` returns the maximum decomposition depth of 2-D packet `tree`.\n\n",
+     "page": "sig/WAVELET.md#val-wplevel2"
+    },
+    {
+     "kind": "val",
+     "name": "wpNode2",
+     "spec": "val wpNode2 : wp2_tree -> string -> Tensor.f64",
+     "doc": "`wpNode2 tree path` returns the 2-D coefficient tensor at quadtree path `path` over `#\"a\"`, `#\"h\"`, `#\"v\"`, `#\"d\"`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`) if `path` is malformed or absent.\n\n",
+     "page": "sig/WAVELET.md#val-wpnode2"
+    },
+    {
+     "kind": "val",
+     "name": "wpPaths2",
+     "spec": "val wpPaths2 : wp2_tree -> int -> string list",
+     "doc": "`wpPaths2 tree level` returns all `4^level` packet paths at depth `level`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`) if `level < 0` or `level > wpLevel2 tree`.\n\n",
+     "page": "sig/WAVELET.md#val-wppaths2"
+    },
+    {
+     "kind": "val",
+     "name": "wpBestBasis2",
+     "spec": "val wpBestBasis2 : wp2_tree -> entropy_kind -> string list",
+     "doc": "`wpBestBasis2 tree entropy` selects the minimum-cost orthogonal 2-D packet cover via Coifman-Wickerhauser pruning.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`) on invalid `entropy` parameters.\n\n",
+     "page": "sig/WAVELET.md#val-wpbestbasis2"
+    },
+    {
+     "kind": "val",
+     "name": "wpReconstructFrom2",
+     "spec": "val wpReconstructFrom2 : wp2_tree -> (string * Tensor.f64) list -> Tensor.f64",
+     "doc": "`wpReconstructFrom2 tree overrides` reconstructs the 2-D tensor after substituting subbands at `overrides`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument` or `FftError.ShapeMismatch`).\n\n",
+     "page": "sig/WAVELET.md#val-wpreconstructfrom2"
+    },
+    {
+     "kind": "val",
+     "name": "liftingForward53",
+     "spec": "val liftingForward53 : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}",
+     "doc": "`liftingForward53 x` computes the lossless integer-to-integer CDF 5/3 lifting transform of 1-D `Tensor.i64` `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape` or `FftError.InvalidLength`).\n\n",
+     "page": "sig/WAVELET.md#val-liftingforward53"
+    },
+    {
+     "kind": "val",
+     "name": "liftingInverse53",
+     "spec": "val liftingInverse53 : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64",
+     "doc": "`liftingInverse53 {approx, detail}` exactly inverts `liftingForward53` bit-for-bit over `Tensor.i64`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.ShapeMismatch`).\n\n",
+     "page": "sig/WAVELET.md#val-liftinginverse53"
+    },
+    {
+     "kind": "val",
+     "name": "liftingForward97",
+     "spec": "val liftingForward97 : Tensor.i64 -> {approx : Tensor.i64, detail : Tensor.i64}",
+     "doc": "`liftingForward97 x` computes the lossless integer-to-integer rounded CDF 9/7 Sweldens lifting transform of 1-D `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape` or `FftError.InvalidLength`).\n\n",
+     "page": "sig/WAVELET.md#val-liftingforward97"
+    },
+    {
+     "kind": "val",
+     "name": "liftingInverse97",
+     "spec": "val liftingInverse97 : {approx : Tensor.i64, detail : Tensor.i64} -> Tensor.i64",
+     "doc": "`liftingInverse97 {approx, detail}` exactly inverts `liftingForward97` bit-for-bit over `Tensor.i64`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.ShapeMismatch`).\n\n",
+     "page": "sig/WAVELET.md#val-liftinginverse97"
+    },
+    {
+     "kind": "val",
+     "name": "liftingForward97F64",
+     "spec": "val liftingForward97F64 : Tensor.f64 -> {approx : Tensor.f64, detail : Tensor.f64}",
+     "doc": "`liftingForward97F64 x` computes the floating-point CDF 9/7 Sweldens lifting transform with exact scaling `K`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.NonFiniteInput`).\n\n",
+     "page": "sig/WAVELET.md#val-liftingforward97f64"
+    },
+    {
+     "kind": "val",
+     "name": "liftingInverse97F64",
+     "spec": "val liftingInverse97F64 : {approx : Tensor.f64, detail : Tensor.f64} -> Tensor.f64",
+     "doc": "`liftingInverse97F64 {approx, detail}` inverts `liftingForward97F64` over `Tensor.f64`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n",
+     "page": "sig/WAVELET.md#val-liftinginverse97f64"
+    },
+    {
+     "kind": "val",
+     "name": "modwt1d",
+     "spec": "val modwt1d : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : Tensor.f64 list}",
+     "doc": "`modwt1d opts x` computes the 1-D Maximal Overlap DWT returning `{cA, details = [W_J, ..., W_1]}`.\n\nSupports arbitrary positive lengths (including odd and prime lengths) with\nexact circular shift alignment and Parseval energy conservation for orthogonal banks.\n\n**Equivalents** NAG `c09da`, Percival &amp; Walden (2000) MODWT\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-modwt1d"
+    },
+    {
+     "kind": "val",
+     "name": "imodwt1d",
+     "spec": "val imodwt1d : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : Tensor.f64 list} -> Tensor.f64",
+     "doc": "`imodwt1d opts coeffs` exactly inverts a 1-D MODWT decomposition `{cA, details}`.\n\n**Equivalents** NAG `c09db`, Percival &amp; Walden (2000) IMODWT\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-imodwt1d"
+    },
+    {
+     "kind": "val",
+     "name": "modwt2d",
+     "spec": "val modwt2d : {wavelet : family, level : int option, limits : FftError.limits} -> Tensor.f64 -> {cA : Tensor.f64, details : detail2 list}",
+     "doc": "`modwt2d opts x` computes the 2-D Maximal Overlap DWT returning `{cA, details = [lvl_J, ..., lvl_1]}`.\n\nSupports arbitrary positive 2-D dimensions with exact circular shift alignment\nand Parseval energy conservation for orthogonal wavelets.\n\n**Equivalents** NAG `c09ea`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-modwt2d"
+    },
+    {
+     "kind": "val",
+     "name": "imodwt2d",
+     "spec": "val imodwt2d : {wavelet : family, limits : FftError.limits} -> {cA : Tensor.f64, details : detail2 list} -> Tensor.f64",
+     "doc": "`imodwt2d opts coeffs` exactly inverts a 2-D MODWT decomposition `{cA, details}`.\n\n**Equivalents** NAG `c09eb`\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/WAVELET.md#val-imodwt2d"
     }
    ]
   }
@@ -3237,6 +3460,7 @@
   "FftPlan": "FFT_PLAN",
   "FftPretty": "FFT_PRETTY",
   "FftRepl": "FFT_REPL",
+  "Fgt": "FGT",
   "Harmonic": "HARMONIC",
   "Nufft": "NUFFT",
   "Spectral": "SPECTRAL",

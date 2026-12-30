@@ -2601,18 +2601,16 @@ struct
                   if gNorm < 1.0e~2 then (T.toRealVector (#params r1), true)
                   else
                     let
-                      val toBox = fn rv => Vector.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
-                      val fromBox = fn bv => RealVector.tabulate (Vector.length bv, fn i => Vector.sub (bv, i))
-                      val stepVec = Vector.tabulate (nTotalParams, fn _ => 0.1)
+                      val stepVec = RealVector.tabulate (nTotalParams, fn _ => 0.1)
                       val r2 = Optimize.nelderMead {
-                        objective = fn v => evalNegLogLik (fromBox v) handle _ => 1.0e50,
-                        initial = toBox (T.toRealVector (#params r1)),
+                        objective = fn v => evalNegLogLik v handle _ => 1.0e50,
+                        initial = T.toRealVector (#params r1),
                         step = stepVec,
                         tol = 1.0e~6,
                         maxIter = 120
                       }
                     in
-                      if #objective r2 < #objective r1 then (fromBox (#params r2), #converged r2)
+                      if #objective r2 < #objective r1 then (#params r2, #converged r2)
                       else (T.toRealVector (#params r1), #converged r1)
                     end
                 end
@@ -5764,17 +5762,15 @@ struct
           if #converged r1 then (T.toRealVector (#params r1), true)
           else
             let
-              val toBox = fn rv => Vector.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
-              val fromBox = fn bv => RealVector.tabulate (Vector.length bv, fn i => Vector.sub (bv, i))
               val r2 = Optimize.nelderMead {
-                objective = fn v => objU (T.fromRealVector ([nTotal], fromBox v)),
-                initial = toBox (T.toRealVector (#params r1)),
-                step = Vector.tabulate (nTotal, fn _ => 0.1),
+                objective = fn v => objU (T.fromRealVector ([nTotal], v)),
+                initial = T.toRealVector (#params r1),
+                step = RealVector.tabulate (nTotal, fn _ => 0.1),
                 tol = 1.0e~7,
                 maxIter = 500
               }
             in
-              if #objective r2 < #objective r1 then (fromBox (#params r2), #converged r2)
+              if #objective r2 < #objective r1 then (#params r2, #converged r2)
               else (T.toRealVector (#params r1), #converged r1)
             end
 
@@ -6523,6 +6519,1001 @@ struct
         {
           correlations = T.fromRealVector ([horizon, k, k], RealArray.vector corrOut),
           covariances = T.fromRealVector ([horizon, k, k], RealArray.vector covOut)
+        }
+      end)
+
+  (* ---- VARMA, Transfer Functions / Pre-Whitening, BEKK/CCC-GARCH & Inhomogeneous EMA (`G13`) ---- *)
+
+  type varma_fit = {
+    p : int,
+    q : int,
+    k : int,
+    nObs : int,
+    mean : Tensor.f64,
+    ar : Tensor.f64,
+    ma : Tensor.f64,
+    cov : Tensor.f64,
+    residuals : Tensor.f64,
+    lastY : Tensor.f64,
+    lastEps : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real,
+    converged : bool
+  }
+
+  type transfer_fit = {
+    delay : int,
+    intercept : real,
+    omega : RealVector.vector,
+    delta : RealVector.vector,
+    ar : RealVector.vector,
+    ma : RealVector.vector,
+    sigma2 : real,
+    fitted : Tensor.f64,
+    residuals : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real,
+    converged : bool
+  }
+
+  type ccc_garch_fit = {
+    k : int,
+    n : int,
+    corr : Tensor.f64,
+    volatilities : Tensor.f64,
+    covariances : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real
+  }
+
+  type bekk_garch_fit = {
+    k : int,
+    n : int,
+    diagonal : bool,
+    cMat : Tensor.f64,
+    aMat : Tensor.f64,
+    bMat : Tensor.f64,
+    covariances : Tensor.f64,
+    logLik : real,
+    aic : real,
+    bic : real,
+    converged : bool
+  }
+
+  datatype inhomo_interp = InterpPrevious | InterpLinear | InterpNext
+
+  fun tsCheck2d (lim : StatsLimits.t, name : string, y : Tensor.f64) : int * int * RealVector.vector =
+    let
+      val (n, k) =
+        case T.shape y of
+          [r, c] => (r, c)
+        | _ => StatsError.fail (StatsError.ShapeMismatch, name ^ ": expected 2-D [n, k] tensor")
+      val () =
+        if n < 2 orelse k < 1 then
+          StatsError.fail (StatsError.InsufficientData, name ^ ": insufficient dimensions")
+        else if n > #maxSamples lim orelse k > #maxFeatures lim then
+          StatsError.fail (StatsError.LimitExceeded, name ^ ": dimensions exceed limits")
+        else ()
+      val rv = T.toRealVector (T.contiguous y)
+      val () =
+        if RealVector.all Real.isFinite rv then ()
+        else StatsError.fail (StatsError.NonFiniteInput, name ^ ": non-finite values")
+    in (n, k, rv) end
+
+  (* Build exact companion state-space spec for centered VARMA(p, q) of dimension k:
+     State alpha_t has r = max(p, q + 1) blocks of size k (dim m = r * k).
+     Z = [I_k, 0, ..., 0], T = companion(Phi_1..Phi_r), R = [I_k; Theta_1; ...; Theta_{r-1}], Q = Sigma, H = 0. *)
+  fun varmaStateSpace (k : int, p : int, q : int, arRv : RealVector.vector, maRv : RealVector.vector,
+                       covMat : Tensor.f64) : StateSpace.ssm_spec =
+    let
+      val r = Int.max (1, Int.max (p, q + 1))
+      val m = r * k
+      val zArr = RealArray.array (k * m, 0.0)
+      val () = let fun iLp i = if i >= k then () else (RealArray.update (zArr, i * m + i, 1.0); iLp (i + 1)) in iLp 0 end
+      val tArr = RealArray.array (m * m, 0.0)
+      val () =
+        let
+          (* First block column holds Phi_1, ..., Phi_p in row blocks 0..p-1; super-diagonal holds I_k blocks. *)
+          fun lagLp l =
+            if l >= p then ()
+            else
+              let
+                fun iLp i =
+                  if i >= k then ()
+                  else
+                    let fun jLp j =
+                      if j >= k then ()
+                      else (RealArray.update (tArr, (l * k + i) * m + j, RealVector.sub (arRv, (l * k + i) * k + j)); jLp (j + 1))
+                    in jLp 0; iLp (i + 1) end
+              in iLp 0; lagLp (l + 1) end
+          fun idLp blk =
+            if blk >= r - 1 then ()
+            else
+              let fun iLp i = if i >= k then () else (RealArray.update (tArr, (blk * k + i) * m + ((blk + 1) * k + i), 1.0); iLp (i + 1))
+              in iLp 0; idLp (blk + 1) end
+        in lagLp 0; idLp 0 end
+      val rArr = RealArray.array (m * k, 0.0)
+      val () =
+        let
+          fun id0 i = if i >= k then () else (RealArray.update (rArr, i * k + i, 1.0); id0 (i + 1))
+          fun maLp l =
+            if l >= q then ()
+            else
+              let
+                fun iLp i =
+                  if i >= k then ()
+                  else
+                    let fun jLp j =
+                      if j >= k then ()
+                      else (RealArray.update (rArr, ((l + 1) * k + i) * k + j, RealVector.sub (maRv, (l * k + i) * k + j)); jLp (j + 1))
+                    in jLp 0; iLp (i + 1) end
+              in iLp 0; maLp (l + 1) end
+        in id0 0; maLp 0 end
+      (* Compute initial state covariance P1 = sum_{j=0}^{20} T^j (R Q R^T) (T^T)^j (regularized stationary approx) *)
+      val tMat = T.fromRealVector ([m, m], RealArray.vector tArr)
+      val rMat = T.fromRealVector ([m, k], RealArray.vector rArr)
+      val rq = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = rMat, b = covMat, beta = 0.0, c = NONE}
+      val rqr = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = rq, b = rMat, beta = 0.0, c = NONE}
+      val p1Init =
+        let
+          fun iter (step : int, acc : Tensor.f64, term : Tensor.f64) : Tensor.f64 =
+            if step >= 15 then acc
+            else
+              let
+                val tTerm = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = tMat, b = term, beta = 0.0, c = NONE}
+                val nextT = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = tTerm, b = tMat, beta = 0.0, c = NONE}
+                val nrm = RealVector.foldl (fn (v, s) => s + v * v) 0.0 (T.toRealVector (T.contiguous nextT))
+              in
+                if not (Real.isFinite nrm) orelse nrm > 1.0e8 then acc
+                else if nrm < 1.0e~12 then T.add (acc, nextT)
+                else iter (step + 1, T.add (acc, nextT), nextT)
+              end
+          val base = iter (0, rqr, rqr)
+          val sym = T.mul (T.add (base, T.transpose2d base), T.scalar D.f64 0.5)
+        in T.add (sym, T.mul (T.identity D.f64 m, T.scalar D.f64 1.0e~4)) end
+    in
+      {
+        Z = StateSpace.TimeInvariant (T.fromRealVector ([k, m], RealArray.vector zArr)),
+        T = StateSpace.TimeInvariant tMat,
+        R = StateSpace.TimeInvariant rMat,
+        Q = StateSpace.TimeInvariant covMat,
+        H = StateSpace.TimeInvariant (T.mul (T.identity D.f64 k, T.scalar D.f64 1.0e~12)),
+        d = NONE,
+        c = NONE,
+        a1 = T.zeros D.f64 [m],
+        P1 = p1Init,
+        diffuse = false
+      }
+    end
+
+  fun fitVarma {limits : StatsLimits.t, p : int, q : int, maxIter : int} (y : Tensor.f64) : varma_fit =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val () = StatsLimits.validate limits
+        val (n, k, yRv) = tsCheck2d (limits, "TimeSeries.fitVarma", y)
+        val () =
+          if p < 0 orelse q < 0 orelse (p = 0 andalso q = 0) then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.fitVarma: require p >= 0, q >= 0, and p + q >= 1")
+          else if p > #maxOrder limits orelse q > #maxOrder limits orelse p + q > 12 then
+            StatsError.fail (StatsError.LimitExceeded, "TimeSeries.fitVarma: VARMA order exceeds limit")
+          else if k > 12 then
+            StatsError.fail (StatsError.LimitExceeded, "TimeSeries.fitVarma: dimension k > 12 exceeds state-space MLE limit")
+          else if maxIter < 1 orelse maxIter > #maxIter limits then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.fitVarma: invalid maxIter")
+          else if n <= (p + q + 2) * k + 5 then
+            StatsError.fail (StatsError.InsufficientData, "TimeSeries.fitVarma: insufficient observations for VARMA(p, q)")
+          else ()
+        val rN = Real.fromInt n
+        val meanRv = RealVector.tabulate (k, fn j =>
+          let fun lp (t, s) = if t >= n then s / rN else lp (t + 1, s + RealVector.sub (yRv, t * k + j))
+          in lp (0, 0.0) end)
+        val ycRv = RealVector.tabulate (n * k, fn idx => RealVector.sub (yRv, idx) - RealVector.sub (meanRv, idx mod k))
+        val ycMat = T.fromRealVector ([n, k], ycRv)
+
+        (* Stage 1 (Hannan-Rissanen): high-order VAR(h) to estimate innovations e_hat *)
+        val hLag = Int.min (n div 4, Int.max (p + q + 2, 3))
+        val nH = n - hLag
+        val xH = T.fromRealVector ([nH, hLag * k], RealVector.tabulate (nH * hLag * k, fn idx =>
+          let val row = idx div (hLag * k) val col = idx mod (hLag * k)
+              val lag = col div k val j = col mod k
+          in RealVector.sub (ycRv, (row + hLag - 1 - lag) * k + j) end))
+        val yH = T.fromRealVector ([nH, k], RealVector.tabulate (nH * k, fn idx =>
+          RealVector.sub (ycRv, (idx div k + hLag) * k + (idx mod k))))
+        val {solution = bH, ...} = L.lstsq {rcond = NONE} (xH, yH)
+        val eHMat = T.sub (yH, B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = xH, b = bH, beta = 0.0, c = NONE})
+        val eHRv = T.toRealVector (T.contiguous eHMat)
+
+        (* Stage 2 (Hannan-Rissanen): OLS of y_t on y_{t-1..t-p} and e_hat_{t-1..t-q} *)
+        val s2Start = Int.max (p, q)
+        val n2 = nH - s2Start
+        val regCols = (p + q) * k
+        val x2 = T.fromRealVector ([n2, regCols], RealVector.tabulate (n2 * regCols, fn idx =>
+          let
+            val row = idx div regCols
+            val col = idx mod regCols
+            val tInH = row + s2Start
+          in
+            if col < p * k then
+              let val lag = col div k val j = col mod k
+              in RealVector.sub (ycRv, (hLag + tInH - 1 - lag) * k + j) end
+            else
+              let val c2 = col - p * k val lag = c2 div k val j = c2 mod k
+              in RealVector.sub (eHRv, (tInH - 1 - lag) * k + j) end
+          end))
+        val y2 = T.fromRealVector ([n2, k], RealVector.tabulate (n2 * k, fn idx =>
+          RealVector.sub (ycRv, (hLag + s2Start + idx div k) * k + (idx mod k))))
+        val {solution = b2, ...} = L.lstsq {rcond = NONE} (x2, y2)
+        val b2Rv = T.toRealVector (T.contiguous b2)
+        val e2Mat = T.sub (y2, B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = x2, b = b2, beta = 0.0, c = NONE})
+        val covInit0 = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0 / Real.fromInt (Int.max (1, n2)),
+                               a = e2Mat, b = e2Mat, beta = 0.0, c = NONE}
+        val covInit = T.add (T.mul (T.add (covInit0, T.transpose2d covInit0), T.scalar D.f64 0.5),
+                             T.mul (T.identity D.f64 k, T.scalar D.f64 1.0e~4))
+        val cholInit = L.cholesky {uplo = L.Lower} covInit
+        val cholInitRv = T.toRealVector (T.contiguous cholInit)
+
+        (* Pack parameters: AR [p*k*k], MA [q*k*k], lower Cholesky [k*(k+1)/2] (log on diag) *)
+        val nAr = p * k * k
+        val nMa = q * k * k
+        val nChol = k * (k + 1) div 2
+        val nPar = nAr + nMa + nChol
+
+        (* Dampen initial AR/MA slightly for guaranteed stability *)
+        val initTheta =
+          let
+            val arr = RealArray.array (nPar, 0.0)
+            fun fillAr l =
+              if l >= p then ()
+              else
+                let
+                  fun iLp i =
+                    if i >= k then ()
+                    else
+                      let fun jLp j =
+                        if j >= k then ()
+                        else (RealArray.update (arr, (l * k + i) * k + j,
+                                Real.max (~0.85, Real.min (0.85, RealVector.sub (b2Rv, (l * k + j) * k + i))));
+                              jLp (j + 1))
+                      in jLp 0; iLp (i + 1) end
+                in iLp 0; fillAr (l + 1) end
+            fun fillMa l =
+              if l >= q then ()
+              else
+                let
+                  fun iLp i =
+                    if i >= k then ()
+                    else
+                      let fun jLp j =
+                        if j >= k then ()
+                        else (RealArray.update (arr, nAr + (l * k + i) * k + j,
+                                Real.max (~0.85, Real.min (0.85, RealVector.sub (b2Rv, ((p + l) * k + j) * k + i))));
+                              jLp (j + 1))
+                      in jLp 0; iLp (i + 1) end
+                in iLp 0; fillMa (l + 1) end
+            fun fillChol (i, j, pos) =
+              if i >= k then ()
+              else if j > i then fillChol (i + 1, 0, pos)
+              else
+                let val v = RealVector.sub (cholInitRv, i * k + j)
+                in
+                  RealArray.update (arr, nAr + nMa + pos, if i = j then Math.ln (Real.max (1.0e~6, v)) else v);
+                  fillChol (i, j + 1, pos + 1)
+                end
+          in fillAr 0; fillMa 0; fillChol (0, 0, 0); RealArray.vector arr end
+
+        fun unpack (th : RealVector.vector) : RealVector.vector * RealVector.vector * Tensor.f64 =
+          let
+            val arV = RealVector.tabulate (nAr, fn i => RealVector.sub (th, i))
+            val maV = RealVector.tabulate (nMa, fn i => RealVector.sub (th, nAr + i))
+            val lArr = RealArray.array (k * k, 0.0)
+            fun fillL (i, j, pos) =
+              if i >= k then ()
+              else if j > i then fillL (i + 1, 0, pos)
+              else
+                let val v = RealVector.sub (th, nAr + nMa + pos)
+                    val entry = if i = j then Math.exp (Real.max (~12.0, Real.min (12.0, v))) else v
+                in RealArray.update (lArr, i * k + j, entry); fillL (i, j + 1, pos + 1) end
+            val () = fillL (0, 0, 0)
+            val lT = T.fromRealVector ([k, k], RealArray.vector lArr)
+            val covT = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = lT, b = lT, beta = 0.0, c = NONE}
+          in (arV, maV, covT) end
+
+        fun negLl (th : RealVector.vector) : real =
+          if not (RealVector.all Real.isFinite th) then 1.0e12
+          else
+            let
+              val (arV, maV, covT) = unpack th
+              val spec = varmaStateSpace (k, p, q, arV, maV, covT)
+              val kf = StateSpace.kalmanFilter spec ycMat
+              val ll = #logLik kf
+            in
+              if Real.isFinite ll then ~ll else 1.0e12
+            end
+            handle StatsError.Error _ => 1.0e12
+
+        fun fdGrad (v : RealVector.vector) : RealVector.vector =
+          RealVector.tabulate (nPar, fn idx =>
+            let
+              val vj = RealVector.sub (v, idx)
+              val eps = 1.0e~5 * Real.max (1.0, Real.abs vj)
+              val vp = RealVector.tabulate (nPar, fn i => if i = idx then vj + eps else RealVector.sub (v, i))
+              val vm = RealVector.tabulate (nPar, fn i => if i = idx then vj - eps else RealVector.sub (v, i))
+            in (negLl vp - negLl vm) / (2.0 * eps) end)
+
+        val opt =
+          Optimize.lbfgs {
+            objective = negLl,
+            grad = fdGrad,
+            initial = initTheta,
+            historySize = Int.min (10, nPar + 2),
+            gradTol = 1.0e~4,
+            stepTol = 1.0e~8,
+            maxIter = maxIter
+          }
+          handle MathError.Error _ =>
+            {params = initTheta, objective = negLl initTheta, iterations = 0, converged = false}
+
+        val bestTh = if #objective opt <= negLl initTheta then #params opt else initTheta
+        val (arHat, maHat, covHat) = unpack bestTh
+        val kfFin = StateSpace.kalmanFilter (varmaStateSpace (k, p, q, arHat, maHat, covHat)) ycMat
+        val resT = #innovations kfFin
+        val resRv = T.toRealVector (T.contiguous resT)
+        val llHat = #logLik kfFin
+        val pKeep = Int.max (1, p)
+        val qKeep = Int.max (1, q)
+        val lastY = T.fromRealVector ([pKeep, k], RealVector.tabulate (pKeep * k, fn idx =>
+          let val t = n - pKeep + idx div k val j = idx mod k
+          in if t < 0 then 0.0 else RealVector.sub (ycRv, t * k + j) end))
+        val lastEps = T.fromRealVector ([qKeep, k], RealVector.tabulate (qKeep * k, fn idx =>
+          let val t = n - qKeep + idx div k val j = idx mod k
+          in if t < 0 then 0.0 else RealVector.sub (resRv, t * k + j) end))
+        val totalParams = Real.fromInt (k + nPar)
+        val arTensor = if p = 0 then T.zeros D.f64 [0, k, k] else T.fromRealVector ([p, k, k], arHat)
+        val maTensor = if q = 0 then T.zeros D.f64 [0, k, k] else T.fromRealVector ([q, k, k], maHat)
+      in
+        {
+          p = p, q = q, k = k, nObs = n,
+          mean = T.fromRealVector ([k], meanRv),
+          ar = arTensor,
+          ma = maTensor,
+          cov = covHat,
+          residuals = resT,
+          lastY = lastY,
+          lastEps = lastEps,
+          logLik = llHat,
+          aic = 2.0 * totalParams - 2.0 * llHat,
+          bic = totalParams * Math.ln rN - 2.0 * llHat,
+          converged = #converged opt
+        }
+      end)
+
+  fun forecastVarma {horizon : int} (fit : varma_fit) =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val () =
+          if horizon < 1 orelse horizon > #maxOrder StatsLimits.default * 10 then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.forecastVarma: invalid horizon")
+          else ()
+        val p = #p fit
+        val q = #q fit
+        val k = #k fit
+        val meanRv = T.toRealVector (T.contiguous (#mean fit))
+        val arRv = T.toRealVector (T.contiguous (#ar fit))
+        val maRv = T.toRealVector (T.contiguous (#ma fit))
+        val lastYRv = T.toRealVector (T.contiguous (#lastY fit))
+        val lastERv = T.toRealVector (T.contiguous (#lastEps fit))
+        val pKeep = Int.max (1, p)
+        val qKeep = Int.max (1, q)
+        val ycBuf = RealArray.array ((pKeep + horizon) * k, 0.0)
+        val () =
+          let fun lp i = if i >= pKeep * k then () else (RealArray.update (ycBuf, i, RealVector.sub (lastYRv, i)); lp (i + 1))
+          in lp 0 end
+        (* Point forecasts y_hat_{T+h} *)
+        val meanOut = RealArray.array (horizon * k, 0.0)
+        val () =
+          let
+            fun hLp h =
+              if h >= horizon then ()
+              else
+                let
+                  val tIdx = pKeep + h
+                  fun iLp i =
+                    if i >= k then ()
+                    else
+                      let
+                        fun arSum (l, acc) =
+                          if l >= p then acc
+                          else
+                            let fun jLp (j, s) = if j >= k then s else jLp (j + 1, s + RealVector.sub (arRv, (l * k + i) * k + j) * RealArray.sub (ycBuf, (tIdx - 1 - l) * k + j))
+                            in arSum (l + 1, acc + jLp (0, 0.0)) end
+                        fun maSum (l, acc) =
+                          if l >= q then acc
+                          else
+                            let val eStep = h - 1 - l
+                            in
+                              if eStep >= 0 then maSum (l + 1, acc)
+                              else
+                                let
+                                  val eRow = qKeep + eStep
+                                  fun jLp (j, s) = if j >= k then s else jLp (j + 1, s + RealVector.sub (maRv, (l * k + i) * k + j) * RealVector.sub (lastERv, eRow * k + j))
+                                in maSum (l + 1, acc + jLp (0, 0.0)) end
+                            end
+                        val ycVal = arSum (0, 0.0) + maSum (0, 0.0)
+                      in
+                        RealArray.update (ycBuf, tIdx * k + i, ycVal);
+                        RealArray.update (meanOut, h * k + i, RealVector.sub (meanRv, i) + ycVal);
+                        iLp (i + 1)
+                      end
+                in iLp 0; hLp (h + 1) end
+          in hLp 0 end
+        (* MA(infinity) impulse response weights Psi_0 = I, Psi_h = Theta_h + sum_{i=1}^{min(p, h)} Phi_i Psi_{h-i} *)
+        val psiMats = Array.array (horizon, T.identity D.f64 k)
+        val () =
+          let
+            fun hLp h =
+              if h >= horizon then ()
+              else
+                let
+                  val init =
+                    if h - 1 < q then
+                      T.fromRealVector ([k, k], RealVector.tabulate (k * k, fn idx => RealVector.sub (maRv, (h - 1) * k * k + idx)))
+                    else T.zeros D.f64 [k, k]
+                  fun sumPhi (l, acc) =
+                    if l > Int.min (p, h) then acc
+                    else
+                      let
+                        val phiL = T.fromRealVector ([k, k], RealVector.tabulate (k * k, fn idx => RealVector.sub (arRv, (l - 1) * k * k + idx)))
+                        val prod = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = phiL, b = Array.sub (psiMats, h - l), beta = 0.0, c = NONE}
+                      in sumPhi (l + 1, T.add (acc, prod)) end
+                in Array.update (psiMats, h, sumPhi (1, init)); hLp (h + 1) end
+          in hLp 1 end
+        val covOut = RealArray.array (horizon * k * k, 0.0)
+        val () =
+          let
+            fun hLp (h, cumCov) =
+              if h >= horizon then ()
+              else
+                let
+                  val psi = Array.sub (psiMats, h)
+                  val ps = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = psi, b = #cov fit, beta = 0.0, c = NONE}
+                  val addCov = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = ps, b = psi, beta = 0.0, c = NONE}
+                  val nextCov = T.add (cumCov, addCov)
+                  val rv = T.toRealVector (T.contiguous nextCov)
+                  fun cp idx = if idx >= k * k then () else (RealArray.update (covOut, h * k * k + idx, RealVector.sub (rv, idx)); cp (idx + 1))
+                in cp 0; hLp (h + 1, nextCov) end
+          in hLp (0, T.zeros D.f64 [k, k]) end
+      in
+        {
+          mean = T.fromRealVector ([horizon, k], RealArray.vector meanOut),
+          cov = T.fromRealVector ([horizon, k, k], RealArray.vector covOut)
+        }
+      end)
+
+  (* ---- Transfer-Function / ARMAX & Pre-Whitening (`G13B*`) ---- *)
+
+  fun prewhiten {arOrder : int, maxLag : int, alpha : real} (x : Tensor.f64, y : Tensor.f64) =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val nx = case T.shape x of [m] => m | _ => StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.prewhiten: x must be 1-D")
+        val ny = case T.shape y of [m] => m | _ => StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.prewhiten: y must be 1-D")
+        val () =
+          if nx <> ny then StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.prewhiten: x and y length mismatch")
+          else if arOrder < 0 orelse arOrder >= nx - 4 then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.prewhiten: invalid arOrder")
+          else ()
+        val xRv = T.toRealVector (T.contiguous x)
+        val yRv = T.toRealVector (T.contiguous y)
+        val () =
+          if RealVector.all Real.isFinite xRv andalso RealVector.all Real.isFinite yRv then ()
+          else StatsError.fail (StatsError.NonFiniteInput, "TimeSeries.prewhiten: non-finite input")
+        val xm = RealVector.foldl (op +) 0.0 xRv / Real.fromInt nx
+        val ym = RealVector.foldl (op +) 0.0 yRv / Real.fromInt ny
+        val xc = RealVector.map (fn v => v - xm) xRv
+        val yc = RealVector.map (fn v => v - ym) yRv
+        val arCoefs =
+          if arOrder = 0 then RealVector.fromList []
+          else
+            let
+              val mObs = nx - arOrder
+              val xDes = T.fromRealVector ([mObs, arOrder], RealVector.tabulate (mObs * arOrder, fn idx =>
+                RealVector.sub (xc, arOrder + (idx div arOrder) - 1 - (idx mod arOrder))))
+              val xTgt = T.fromRealVector ([mObs, 1], RealVector.tabulate (mObs, fn i => RealVector.sub (xc, arOrder + i)))
+              val {solution = sol, ...} = L.lstsq {rcond = NONE} (xDes, xTgt)
+            in T.toRealVector (T.contiguous sol) end
+        fun applyArFilter (v : RealVector.vector) : Tensor.f64 =
+          let
+            val m = nx - arOrder
+          in
+            T.fromRealVector ([m], RealVector.tabulate (m, fn i =>
+              let
+                val t = arOrder + i
+                fun lp (l, s) =
+                  if l >= arOrder then RealVector.sub (v, t) - s
+                  else lp (l + 1, s + RealVector.sub (arCoefs, l) * RealVector.sub (v, t - 1 - l))
+              in lp (0, 0.0) end))
+          end
+        val alphaX = applyArFilter xc
+        val betaY = applyArFilter yc
+        val ccfRes = ccf {maxLag = maxLag, alpha = alpha} (alphaX, betaY)
+      in
+        {
+          arFilter = arCoefs,
+          alphaX = alphaX,
+          betaY = betaY,
+          lags = #lags ccfRes,
+          ccf = #ccf ccfRes
+        }
+      end)
+
+  fun fitTransferFunction {
+    limits : StatsLimits.t,
+    delay : int, bOrder : int, rOrder : int,
+    arOrder : int, maOrder : int, maxIter : int
+  } {x : Tensor.f64, y : Tensor.f64} : transfer_fit =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val () = StatsLimits.validate limits
+        val nx = case T.shape x of [m] => m | _ => StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.fitTransferFunction: x must be 1-D")
+        val ny = case T.shape y of [m] => m | _ => StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.fitTransferFunction: y must be 1-D")
+        val () =
+          if nx <> ny then StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.fitTransferFunction: length mismatch")
+          else if delay < 0 orelse bOrder < 0 orelse rOrder < 0 orelse arOrder < 0 orelse maOrder < 0 then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.fitTransferFunction: orders and delay must be >= 0")
+          else if nx <= delay + bOrder + rOrder + arOrder + maOrder + 5 then
+            StatsError.fail (StatsError.InsufficientData, "TimeSeries.fitTransferFunction: series too short")
+          else ()
+        val xRv = T.toRealVector (T.contiguous x)
+        val yRv = T.toRealVector (T.contiguous y)
+        val () =
+          if RealVector.all Real.isFinite xRv andalso RealVector.all Real.isFinite yRv then ()
+          else StatsError.fail (StatsError.NonFiniteInput, "TimeSeries.fitTransferFunction: non-finite input")
+        val nOmega = bOrder + 1
+        val nPar = 1 + nOmega + rOrder + arOrder + maOrder
+        val tStart = Int.max (delay + bOrder, Int.max (rOrder, Int.max (arOrder, maOrder)))
+
+        fun evalModel (th : RealVector.vector) : real * RealVector.vector * RealVector.vector =
+          let
+            val c0 = RealVector.sub (th, 0)
+            val omOff = 1
+            val dlOff = omOff + nOmega
+            val arOff = dlOff + rOrder
+            val maOff = arOff + arOrder
+            val vArr = RealArray.array (nx, 0.0) (* transfer component v_t *)
+            val nArr = RealArray.array (nx, 0.0) (* noise n_t = y_t - c0 - v_t *)
+            val aArr = RealArray.array (nx, 0.0) (* white noise innovations a_t *)
+            val fitArr = RealArray.array (nx, 0.0)
+            fun tLp (t, sse) =
+              if t >= nx then sse
+              else
+                let
+                  fun omSum (j, s) =
+                    if j >= nOmega orelse t - delay - j < 0 then s
+                    else omSum (j + 1, s + RealVector.sub (th, omOff + j) * RealVector.sub (xRv, t - delay - j))
+                  fun dlSum (j, s) =
+                    if j >= rOrder orelse t - 1 - j < 0 then s
+                    else dlSum (j + 1, s + RealVector.sub (th, dlOff + j) * RealArray.sub (vArr, t - 1 - j))
+                  val vt = omSum (0, 0.0) + dlSum (0, 0.0)
+                  val () = RealArray.update (vArr, t, vt)
+                  val nt = RealVector.sub (yRv, t) - c0 - vt
+                  val () = RealArray.update (nArr, t, nt)
+                  fun arSum (j, s) =
+                    if j >= arOrder orelse t - 1 - j < 0 then s
+                    else arSum (j + 1, s + RealVector.sub (th, arOff + j) * RealArray.sub (nArr, t - 1 - j))
+                  fun maSum (j, s) =
+                    if j >= maOrder orelse t - 1 - j < 0 then s
+                    else maSum (j + 1, s + RealVector.sub (th, maOff + j) * RealArray.sub (aArr, t - 1 - j))
+                  val nHat = arSum (0, 0.0) + maSum (0, 0.0)
+                  val at = nt - nHat
+                  val () = RealArray.update (aArr, t, at)
+                  val () = RealArray.update (fitArr, t, c0 + vt + nHat)
+                in
+                  tLp (t + 1, if t >= tStart then sse + at * at else sse)
+                end
+            val sse = tLp (0, 0.0)
+          in (sse, RealArray.vector fitArr, RealArray.vector aArr) end
+
+        (* OLS initialization for intercept + omega *)
+        val initTh =
+          let
+            val mObs = nx - tStart
+            val p0 = 1 + nOmega
+            val xDes = T.fromRealVector ([mObs, p0], RealVector.tabulate (mObs * p0, fn idx =>
+              let val i = idx div p0 val j = idx mod p0
+              in if j = 0 then 1.0 else RealVector.sub (xRv, tStart + i - delay - (j - 1)) end))
+            val yTgt = T.fromRealVector ([mObs, 1], RealVector.tabulate (mObs, fn i => RealVector.sub (yRv, tStart + i)))
+            val {solution = sol, ...} = L.lstsq {rcond = NONE} (xDes, yTgt)
+            val sRv = T.toRealVector (T.contiguous sol)
+          in RealVector.tabulate (nPar, fn idx => if idx < p0 then RealVector.sub (sRv, idx) else 0.0) end
+
+        fun obj (th : RealVector.vector) : real =
+          let
+            (* Stability penalty keeping delta/ar/ma roots bounded *)
+            val pen =
+              let
+                fun pLp (i, acc) =
+                  if i >= nPar then acc
+                  else
+                    let val v = RealVector.sub (th, i)
+                    in
+                      if i >= 1 + nOmega andalso Real.abs v > 0.98 then
+                        pLp (i + 1, acc + 1.0e4 * (Real.abs v - 0.98) * (Real.abs v - 0.98))
+                      else pLp (i + 1, acc)
+                    end
+              in pLp (0, 0.0) end
+            val (sse, _, _) = evalModel th
+          in if Real.isFinite sse then sse + pen else 1.0e18 end
+
+        fun grad (th : RealVector.vector) : RealVector.vector =
+          RealVector.tabulate (nPar, fn idx =>
+            let
+              val vj = RealVector.sub (th, idx)
+              val eps = 1.0e~6 * Real.max (1.0, Real.abs vj)
+              val vp = RealVector.tabulate (nPar, fn i => if i = idx then vj + eps else RealVector.sub (th, i))
+              val vm = RealVector.tabulate (nPar, fn i => if i = idx then vj - eps else RealVector.sub (th, i))
+            in (obj vp - obj vm) / (2.0 * eps) end)
+
+        val opt =
+          Optimize.lbfgs {
+            objective = obj, grad = grad, initial = initTh,
+            historySize = Int.min (12, nPar + 2), gradTol = 1.0e~6, stepTol = 1.0e~10, maxIter = maxIter
+          }
+          handle MathError.Error _ =>
+            {params = initTh, objective = obj initTh, iterations = 0, converged = false}
+        val thHat = #params opt
+        val (sseFin, fitRv, resRv) = evalModel thHat
+        val nEff = Real.fromInt (nx - tStart)
+        val sig2 = Real.max (1.0e~15, sseFin / nEff)
+        val ll = ~0.5 * nEff * (Math.ln (2.0 * Math.pi * sig2) + 1.0)
+        val kPar = Real.fromInt (nPar + 1)
+      in
+        {
+          delay = delay,
+          intercept = RealVector.sub (thHat, 0),
+          omega = RealVector.tabulate (nOmega, fn j => RealVector.sub (thHat, 1 + j)),
+          delta = RealVector.tabulate (rOrder, fn j => RealVector.sub (thHat, 1 + nOmega + j)),
+          ar = RealVector.tabulate (arOrder, fn j => RealVector.sub (thHat, 1 + nOmega + rOrder + j)),
+          ma = RealVector.tabulate (maOrder, fn j => RealVector.sub (thHat, 1 + nOmega + rOrder + arOrder + j)),
+          sigma2 = sig2,
+          fitted = T.fromRealVector ([nx], fitRv),
+          residuals = T.fromRealVector ([nx], resRv),
+          logLik = ll,
+          aic = 2.0 * kPar - 2.0 * ll,
+          bic = kPar * Math.ln nEff - 2.0 * ll,
+          converged = #converged opt
+        }
+      end)
+
+  (* ---- Multivariate CCC-GARCH & BEKK(1,1) GARCH (`G13F*`) ---- *)
+
+  fun fitCccGarch {p : int, q : int} (y : Tensor.f64) : ccc_garch_fit =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val (n, k, yRv) = tsCheck2d (StatsLimits.default, "TimeSeries.fitCccGarch", y)
+        val () =
+          if k < 2 then StatsError.fail (StatsError.InvalidInput, "TimeSeries.fitCccGarch: requires k >= 2 series")
+          else if n < 20 then StatsError.fail (StatsError.InsufficientData, "TimeSeries.fitCccGarch: requires n >= 20")
+          else ()
+        val uniFits = Vector.tabulate (k, fn j =>
+          let val col = T.fromRealVector ([n], RealVector.tabulate (n, fn t => RealVector.sub (yRv, t * k + j)))
+          in fitGarch {model = Garch, dist = InnovNormal, p = p, q = q, meanOrder = 0, includeMean = true} col end)
+        val vols = Vector.tabulate (k, fn j => T.toRealVector (T.contiguous (garchVolatility (Vector.sub (uniFits, j)))))
+        val zRes = Vector.tabulate (k, fn j => T.toRealVector (T.contiguous (garchStdResiduals (Vector.sub (uniFits, j)))))
+        (* Constant correlation matrix R of standardized residuals *)
+        val rArr = RealArray.array (k * k, 0.0)
+        val () =
+          let
+            fun iLp i =
+              if i >= k then ()
+              else
+                let
+                  val zi = Vector.sub (zRes, i)
+                  val () = RealArray.update (rArr, i * k + i, 1.0)
+                  fun jLp j =
+                    if j >= i then ()
+                    else
+                      let
+                        val zj = Vector.sub (zRes, j)
+                        fun dot (t, s, si, sj) =
+                          if t >= n then s / Math.sqrt (Real.max (1.0e~24, si * sj))
+                          else
+                            let val a = RealVector.sub (zi, t) val b = RealVector.sub (zj, t)
+                            in dot (t + 1, s + a * b, si + a * a, sj + b * b) end
+                        val r = Real.max (~0.999, Real.min (0.999, dot (0, 0.0, 0.0, 0.0)))
+                      in RealArray.update (rArr, i * k + j, r); RealArray.update (rArr, j * k + i, r); jLp (j + 1) end
+                in jLp 0; iLp (i + 1) end
+          in iLp 0 end
+        val rMat0 = T.fromRealVector ([k, k], RealArray.vector rArr)
+        (* Ensure R is strictly SPD *)
+        val rMat =
+          (ignore (L.cholesky {uplo = L.Lower} rMat0); rMat0)
+          handle TensorError.TensorError _ =>
+            T.add (T.mul (rMat0, T.scalar D.f64 0.99), T.mul (T.identity D.f64 k, T.scalar D.f64 0.01))
+        val rRv = T.toRealVector (T.contiguous rMat)
+        val rChol = L.cholesky {uplo = L.Lower} rMat
+        val rcRv = T.toRealVector (T.contiguous rChol)
+        val logDetR =
+          let fun lp (i, s) = if i >= k then 2.0 * s else lp (i + 1, s + Math.ln (RealVector.sub (rcRv, i * k + i)))
+          in lp (0, 0.0) end
+        val rInv = L.choleskyInv {uplo = L.Lower} rChol
+        val rInvRv = T.toRealVector (T.contiguous rInv)
+        val volOut = RealArray.array (n * k, 0.0)
+        val covOut = RealArray.array (n * k * k, 0.0)
+        val ln2PiK = Real.fromInt k * Math.ln (2.0 * Math.pi)
+        val totLl =
+          let
+            fun tLp (t, llAcc) =
+              if t >= n then llAcc
+              else
+                let
+                  val sumLogSig =
+                    let
+                      fun iLp (i, s) =
+                        if i >= k then s
+                        else
+                          let val si = RealVector.sub (Vector.sub (vols, i), t)
+                          in RealArray.update (volOut, t * k + i, si); iLp (i + 1, s + Math.ln (Real.max (1.0e~15, si))) end
+                    in iLp (0, 0.0) end
+                  val quad =
+                    let
+                      fun iLp (i, s) =
+                        if i >= k then s
+                        else
+                          let val zi = RealVector.sub (Vector.sub (zRes, i), t)
+                              val si = RealVector.sub (Vector.sub (vols, i), t)
+                              fun jLp (j, a) =
+                                if j >= k then a
+                                else
+                                  let val zj = RealVector.sub (Vector.sub (zRes, j), t)
+                                      val sj = RealVector.sub (Vector.sub (vols, j), t)
+                                  in
+                                    RealArray.update (covOut, (t * k + i) * k + j, si * sj * RealVector.sub (rRv, i * k + j));
+                                    jLp (j + 1, a + zi * RealVector.sub (rInvRv, i * k + j) * zj)
+                                  end
+                          in iLp (i + 1, s + jLp (0, 0.0)) end
+                    in iLp (0, 0.0) end
+                  val llT = ~0.5 * (ln2PiK + 2.0 * sumLogSig + logDetR + quad)
+                in tLp (t + 1, llAcc + llT) end
+          in tLp (0, 0.0) end
+        val nPar = Real.fromInt (k * (2 + p + q) + k * (k - 1) div 2)
+      in
+        {
+          k = k, n = n,
+          corr = rMat,
+          volatilities = T.fromRealVector ([n, k], RealArray.vector volOut),
+          covariances = T.fromRealVector ([n, k, k], RealArray.vector covOut),
+          logLik = totLl,
+          aic = 2.0 * nPar - 2.0 * totLl,
+          bic = nPar * Math.ln (Real.fromInt n) - 2.0 * totLl
+        }
+      end)
+
+  fun fitBekkGarch {limits : StatsLimits.t, diagonal : bool, maxIter : int} (y : Tensor.f64) : bekk_garch_fit =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val () = StatsLimits.validate limits
+        val (n, k, yRv) = tsCheck2d (limits, "TimeSeries.fitBekkGarch", y)
+        val () =
+          if k < 2 then StatsError.fail (StatsError.InvalidInput, "TimeSeries.fitBekkGarch: requires k >= 2")
+          else if k > 6 then StatsError.fail (StatsError.LimitExceeded, "TimeSeries.fitBekkGarch: k > 6 exceeds BEKK limit")
+          else if n < 15 then StatsError.fail (StatsError.InsufficientData, "TimeSeries.fitBekkGarch: requires n >= 15")
+          else if maxIter < 1 orelse maxIter > #maxIter limits then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.fitBekkGarch: invalid maxIter")
+          else ()
+        val rN = Real.fromInt n
+        val meanRv = RealVector.tabulate (k, fn j =>
+          let fun lp (t, s) = if t >= n then s / rN else lp (t + 1, s + RealVector.sub (yRv, t * k + j))
+          in lp (0, 0.0) end)
+        val epsRv = RealVector.tabulate (n * k, fn idx => RealVector.sub (yRv, idx) - RealVector.sub (meanRv, idx mod k))
+        (* Unconditional sample covariance H0 *)
+        val epsMat = T.fromRealVector ([n, k], epsRv)
+        val h0Raw = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0 / rN, a = epsMat, b = epsMat, beta = 0.0, c = NONE}
+        val h0 = T.add (T.mul (T.add (h0Raw, T.transpose2d h0Raw), T.scalar D.f64 0.5),
+                        T.mul (T.identity D.f64 k, T.scalar D.f64 1.0e~6))
+        val cInit = L.cholesky {uplo = L.Lower} (T.mul (h0, T.scalar D.f64 0.1))
+        val cInitRv = T.toRealVector (T.contiguous cInit)
+
+        val nC = k * (k + 1) div 2
+        val nAB = if diagonal then k else k * k
+        val nPar = nC + 2 * nAB
+        val ln2PiK = Real.fromInt k * Math.ln (2.0 * Math.pi)
+
+        val initTh =
+          let
+            val arr = RealArray.array (nPar, 0.0)
+            fun fillC (i, j, pos) =
+              if i >= k then ()
+              else if j > i then fillC (i + 1, 0, pos)
+              else (RealArray.update (arr, pos, RealVector.sub (cInitRv, i * k + j)); fillC (i, j + 1, pos + 1))
+            val () = fillC (0, 0, 0)
+            val () =
+              if diagonal then
+                let fun iLp i = if i >= k then () else (RealArray.update (arr, nC + i, 0.25); RealArray.update (arr, nC + k + i, 0.90); iLp (i + 1))
+                in iLp 0 end
+              else
+                let fun iLp i = if i >= k then () else (RealArray.update (arr, nC + i * k + i, 0.25); RealArray.update (arr, nC + k * k + i * k + i, 0.90); iLp (i + 1))
+                in iLp 0 end
+          in RealArray.vector arr end
+
+        fun unpack (th : RealVector.vector) : Tensor.f64 * Tensor.f64 * Tensor.f64 =
+          let
+            val cArr = RealArray.array (k * k, 0.0)
+            fun fillC (i, j, pos) =
+              if i >= k then ()
+              else if j > i then fillC (i + 1, 0, pos)
+              else (RealArray.update (cArr, i * k + j, RealVector.sub (th, pos)); fillC (i, j + 1, pos + 1))
+            val () = fillC (0, 0, 0)
+            val aArr = RealArray.array (k * k, 0.0)
+            val bArr = RealArray.array (k * k, 0.0)
+            val () =
+              if diagonal then
+                let fun iLp i = if i >= k then () else (RealArray.update (aArr, i * k + i, RealVector.sub (th, nC + i)); RealArray.update (bArr, i * k + i, RealVector.sub (th, nC + k + i)); iLp (i + 1))
+                in iLp 0 end
+              else
+                let fun idxLp idx = if idx >= k * k then () else (RealArray.update (aArr, idx, RealVector.sub (th, nC + idx)); RealArray.update (bArr, idx, RealVector.sub (th, nC + k * k + idx)); idxLp (idx + 1))
+                in idxLp 0 end
+          in
+            (T.fromRealVector ([k, k], RealArray.vector cArr),
+             T.fromRealVector ([k, k], RealArray.vector aArr),
+             T.fromRealVector ([k, k], RealArray.vector bArr))
+          end
+
+        fun evalBekk (th : RealVector.vector) : real * Tensor.f64 =
+          let
+            val (cMat, aMat, bMat) = unpack th
+            val ccT = T.add (B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = cMat, b = cMat, beta = 0.0, c = NONE},
+                             T.mul (T.identity D.f64 k, T.scalar D.f64 1.0e~8))
+            val covOut = RealArray.array (n * k * k, 0.0)
+            fun tLp (t : int, hPrev : Tensor.f64, llAcc : real) : real =
+              if t >= n then llAcc
+              else
+                let
+                  val ht =
+                    if t = 0 then h0
+                    else
+                      let
+                        val ePrev = T.fromRealVector ([k, 1], RealVector.tabulate (k, fn j => RealVector.sub (epsRv, (t - 1) * k + j)))
+                        val ae = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = aMat, b = ePrev, beta = 0.0, c = NONE}
+                        val termA = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = ae, b = ae, beta = 0.0, c = NONE}
+                        val bh = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = bMat, b = hPrev, beta = 0.0, c = NONE}
+                        val termB = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0, a = bh, b = bMat, beta = 0.0, c = NONE}
+                        val hRaw = T.add (T.add (ccT, termA), termB)
+                      in T.mul (T.add (hRaw, T.transpose2d hRaw), T.scalar D.f64 0.5) end
+                  val hRv = T.toRealVector (T.contiguous ht)
+                  val () = let fun cp i = if i >= k * k then () else (RealArray.update (covOut, t * k * k + i, RealVector.sub (hRv, i)); cp (i + 1)) in cp 0 end
+                  val chol = L.cholesky {uplo = L.Lower} ht
+                  val cRv = T.toRealVector (T.contiguous chol)
+                  val logDet =
+                    let fun lp (i, s) = if i >= k then 2.0 * s else lp (i + 1, s + Math.ln (RealVector.sub (cRv, i * k + i)))
+                    in lp (0, 0.0) end
+                  val eT = T.fromRealVector ([k], RealVector.tabulate (k, fn j => RealVector.sub (epsRv, t * k + j)))
+                  val wT = L.solveTriangular {uplo = L.Lower, trans = B.NoTrans, unitDiag = false} (chol, eT)
+                  val wRv = T.toRealVector (T.contiguous wT)
+                  val quad = RealVector.foldl (fn (v, s) => s + v * v) 0.0 wRv
+                  val llT = ~0.5 * (ln2PiK + logDet + quad)
+                in tLp (t + 1, ht, llAcc + llT) end
+            val ll = tLp (0, h0, 0.0)
+          in (ll, T.fromRealVector ([n, k, k], RealArray.vector covOut)) end
+
+        fun negLl (th : RealVector.vector) : real =
+          (let val (ll, _) = evalBekk th
+           in if Real.isFinite ll then ~ll else 1.0e12 end)
+          handle TensorError.TensorError _ => 1.0e12
+
+        fun fdGrad (th : RealVector.vector) : RealVector.vector =
+          RealVector.tabulate (nPar, fn idx =>
+            let
+              val vj = RealVector.sub (th, idx)
+              val eps = 1.0e~5 * Real.max (1.0, Real.abs vj)
+              val vp = RealVector.tabulate (nPar, fn i => if i = idx then vj + eps else RealVector.sub (th, i))
+              val vm = RealVector.tabulate (nPar, fn i => if i = idx then vj - eps else RealVector.sub (th, i))
+            in (negLl vp - negLl vm) / (2.0 * eps) end)
+
+        val opt =
+          Optimize.lbfgs {
+            objective = negLl, grad = fdGrad, initial = initTh,
+            historySize = Int.min (10, nPar + 2), gradTol = 1.0e~4, stepTol = 1.0e~8, maxIter = maxIter
+          }
+          handle MathError.Error _ =>
+            {params = initTh, objective = negLl initTh, iterations = 0, converged = false}
+        val bestTh = if #objective opt <= negLl initTh then #params opt else initTh
+        val (cHat, aHat, bHat) = unpack bestTh
+        val (llHat, covsFin) = evalBekk bestTh
+        val rPar = Real.fromInt nPar
+      in
+        {
+          k = k, n = n, diagonal = diagonal,
+          cMat = cHat, aMat = aHat, bMat = bHat,
+          covariances = covsFin,
+          logLik = llHat,
+          aic = 2.0 * rPar - 2.0 * llHat,
+          bic = rPar * Math.ln rN - 2.0 * llHat,
+          converged = #converged opt
+        }
+      end)
+
+  (* ---- Muller / Zumbach-Muller Inhomogeneous Time Series Iterated EMA (`G13ME`/`G13MF`) ---- *)
+
+  fun inhomogeneousEma {tau : real, order : int, interp : inhomo_interp} {times : RealVector.vector, values : RealVector.vector} =
+    StatsInternal.translateBoundary (fn () =>
+      let
+        val n = RealVector.length times
+        val () =
+          if n < 1 then StatsError.fail (StatsError.EmptyData, "TimeSeries.inhomogeneousEma: empty series")
+          else if RealVector.length values <> n then
+            StatsError.fail (StatsError.ShapeMismatch, "TimeSeries.inhomogeneousEma: times and values length mismatch")
+          else if not (Real.isFinite tau) orelse tau <= 0.0 then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.inhomogeneousEma: tau must be finite and > 0")
+          else if order < 1 orelse order > 32 then
+            StatsError.fail (StatsError.InvalidConfig, "TimeSeries.inhomogeneousEma: order must lie in [1, 32]")
+          else if not (RealVector.all Real.isFinite times) orelse not (RealVector.all Real.isFinite values) then
+            StatsError.fail (StatsError.NonFiniteInput, "TimeSeries.inhomogeneousEma: non-finite input")
+          else ()
+        val () =
+          let
+            fun chk i =
+              if i >= n then ()
+              else if RealVector.sub (times, i) < RealVector.sub (times, i - 1) then
+                StatsError.fail (StatsError.InvalidInput, "TimeSeries.inhomogeneousEma: times must be non-decreasing")
+              else chk (i + 1)
+          in chk 1 end
+
+        (* Single-pass Muller EMA over arbitrary input values with exact Zumbach-Muller alpha/nu weights *)
+        fun singleEma (inp : RealVector.vector) : RealVector.vector =
+          let
+            val out = RealArray.array (n, 0.0)
+            val () = RealArray.update (out, 0, RealVector.sub (inp, 0))
+            fun lp i =
+              if i >= n then ()
+              else
+                let
+                  val dt = RealVector.sub (times, i) - RealVector.sub (times, i - 1)
+                  val alpha = dt / tau
+                  val mu = Math.exp (~alpha)
+                  val nu =
+                    case interp of
+                      InterpNext => 0.0
+                    | InterpPrevious => 1.0
+                    | InterpLinear => if alpha <= 1.0e~7 then 1.0 - 0.5 * alpha else ~(Special.expm1 (~alpha)) / alpha
+                  val ePrev = RealArray.sub (out, i - 1)
+                  val zPrev = RealVector.sub (inp, i - 1)
+                  val zCur = RealVector.sub (inp, i)
+                  val eCur = mu * ePrev + (nu - mu) * zPrev + (1.0 - nu) * zCur
+                in
+                  RealArray.update (out, i, eCur);
+                  lp (i + 1)
+                end
+            val () = lp 1
+          in RealArray.vector out end
+
+        (* Iterated EMA stages 1..order *)
+        val stagesArr = RealArray.array (order * n, 0.0)
+        fun iterStages (m : int, cur : RealVector.vector) : RealVector.vector =
+          if m >= order then cur
+          else
+            let
+              val nxt = singleEma cur
+              fun cp i = if i >= n then () else (RealArray.update (stagesArr, m * n + i, RealVector.sub (nxt, i)); cp (i + 1))
+              val () = cp 0
+            in iterStages (m + 1, nxt) end
+        val finalEma = iterStages (0, values)
+
+        (* Realized inhomogeneous volatility sqrt(max(0, EMA(z^2) - EMA(z)^2)) *)
+        val sqVals = RealVector.map (fn v => v * v) values
+        val emaSq =
+          let
+            fun lp (m, cur) = if m >= order then cur else lp (m + 1, singleEma cur)
+          in lp (0, sqVals) end
+        val vol = RealVector.tabulate (n, fn i =>
+          let val e1 = RealVector.sub (finalEma, i) val e2 = RealVector.sub (emaSq, i)
+          in Math.sqrt (Real.max (0.0, e2 - e1 * e1)) end)
+      in
+        {
+          ema = finalEma,
+          emaStages = T.fromRealVector ([order, n], RealArray.vector stagesArr),
+          volatility = vol
         }
       end)
 end

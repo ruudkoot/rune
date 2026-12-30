@@ -23,8 +23,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ORD_SET`](sig/ORD_SET.md) | 28 | 28 | 100% | 25 | 25 |
 | [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) | 10 | 10 | 100% | 9 | 9 |
 | [`QUEUE`](sig/QUEUE.md) | 10 | 10 | 100% | 8 | 8 |
+| [`RANK`](sig/RANK.md) | 9 | 9 | 100% | 8 | 8 |
 | [`VECTOR_SORT`](sig/VECTOR_SORT.md) | 3 | 3 | 100% | 3 | 3 |
-| **all** | 214 | 214 | 100% | 188 | 188 |
+| **all** | 223 | 223 | 100% | 196 | 196 |
 
 ## Members a signature describes
 
@@ -33,7 +34,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-18 structures have a page, with 282 members, of which 282 (100%) are described by a signature.
+19 structures have a page, with 291 members, of which 291 (100%) are described by a signature.
 
 ## Examples that are run
 

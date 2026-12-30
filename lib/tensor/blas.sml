@@ -2225,4 +2225,1340 @@ struct
     in
       I.squeeze (sol2, SOME [1])
     end
+
+  (* ---- Modified Givens Rotations (`F06`) ---- *)
+
+  datatype rotm_flag = RotmFull | RotmOffDiag | RotmDiag | RotmIdentity
+
+  type rotm_params = {
+    flag : rotm_flag,
+    h11 : real,
+    h12 : real,
+    h21 : real,
+    h22 : real
+  }
+
+  fun rotmg {d1 = d1In : real, d2 = d2In : real, x1 = x1In : real, y1 : real}
+    : {d1 : real, d2 : real, x1 : real, params : rotm_params} =
+    let
+      val gam = 4096.0
+      val gamsq = 16777216.0
+      val rgamsq = 1.0 / gamsq
+      fun zeroOut () =
+        {d1 = 0.0, d2 = 0.0, x1 = 0.0,
+         params = {flag = RotmFull, h11 = 0.0, h12 = 0.0, h21 = 0.0, h22 = 0.0}}
+      fun promoteFull (fl, h11, h12, h21, h22) =
+        case fl of
+          RotmOffDiag => (RotmFull, 1.0, h12, h21, 1.0)
+        | RotmDiag => (RotmFull, h11, 1.0, ~1.0, h22)
+        | RotmIdentity => (RotmFull, 1.0, 0.0, 0.0, 1.0)
+        | RotmFull => (RotmFull, h11, h12, h21, h22)
+      fun rescaleD1 (d1, x1, fl, h11, h12, h21, h22) =
+        if Real.== (d1, 0.0) orelse not (Real.isFinite d1) then (d1, x1, fl, h11, h12, h21, h22)
+        else if d1 <= rgamsq then
+          let val (fl', a11, a12, a21, a22) = promoteFull (fl, h11, h12, h21, h22)
+          in rescaleD1 (d1 * gamsq, x1 / gam, fl', a11 / gam, a12 / gam, a21, a22) end
+        else if d1 >= gamsq then
+          let val (fl', a11, a12, a21, a22) = promoteFull (fl, h11, h12, h21, h22)
+          in rescaleD1 (d1 / gamsq, x1 * gam, fl', a11 * gam, a12 * gam, a21, a22) end
+        else (d1, x1, fl, h11, h12, h21, h22)
+      fun rescaleD2 (d2, fl, h11, h12, h21, h22) =
+        if Real.== (d2, 0.0) orelse not (Real.isFinite d2) then (d2, fl, h11, h12, h21, h22)
+        else if Real.abs d2 <= rgamsq then
+          let val (fl', a11, a12, a21, a22) = promoteFull (fl, h11, h12, h21, h22)
+          in rescaleD2 (d2 * gamsq, fl', a11, a12, a21 / gam, a22 / gam) end
+        else if Real.abs d2 >= gamsq then
+          let val (fl', a11, a12, a21, a22) = promoteFull (fl, h11, h12, h21, h22)
+          in rescaleD2 (d2 / gamsq, fl', a11, a12, a21 * gam, a22 * gam) end
+        else (d2, fl, h11, h12, h21, h22)
+    in
+      if not (Real.isFinite d1In) orelse not (Real.isFinite d2In)
+         orelse not (Real.isFinite x1In) orelse not (Real.isFinite y1) then
+        TensorError.fail (TensorError.NonFiniteInput, "rotmg: non-finite input")
+      else if d1In < 0.0 then zeroOut ()
+      else
+        let
+          val p2 = d2In * y1
+        in
+          if Real.== (p2, 0.0) then
+            {d1 = d1In, d2 = d2In, x1 = x1In,
+             params = {flag = RotmIdentity, h11 = 0.0, h12 = 0.0, h21 = 0.0, h22 = 0.0}}
+          else
+            let
+              val p1 = d1In * x1In
+              val q2 = p2 * y1
+              val q1 = p1 * x1In
+              val initOpt =
+                if Real.abs q1 > Real.abs q2 then
+                  let
+                    val h21 = ~y1 / x1In
+                    val h12 = p2 / p1
+                    val u = 1.0 - h12 * h21
+                  in
+                    if u > 0.0 then
+                      SOME (d1In / u, d2In / u, x1In * u, RotmOffDiag, 1.0, h12, h21, 1.0)
+                    else NONE
+                  end
+                else if q2 < 0.0 then NONE
+                else
+                  let
+                    val h11 = p1 / p2
+                    val h22 = x1In / y1
+                    val u = 1.0 + h11 * h22
+                  in
+                    SOME (d2In / u, d1In / u, y1 * u, RotmDiag, h11, 1.0, ~1.0, h22)
+                  end
+            in
+              case initOpt of
+                NONE => zeroOut ()
+              | SOME (d1a, d2a, x1a, fl0, a11, a12, a21, a22) =>
+                  let
+                    val (d1b, x1b, fl1, b11, b12, b21, b22) = rescaleD1 (d1a, x1a, fl0, a11, a12, a21, a22)
+                    val (d2b, fl2, c11, c12, c21, c22) = rescaleD2 (d2a, fl1, b11, b12, b21, b22)
+                  in
+                    {d1 = d1b, d2 = d2b, x1 = x1b,
+                     params = {flag = fl2, h11 = c11, h12 = c12, h21 = c21, h22 = c22}}
+                  end
+            end
+        end
+    end
+
+  fun rotm {params = {flag, h11, h12, h21, h22} : rotm_params, x : Tensor.f64, y : Tensor.f64}
+    : Tensor.f64 * Tensor.f64 =
+    let
+      val nx = checkRank1 ("rotm", "x", x)
+      val ny = checkRank1 ("rotm", "y", y)
+      val () =
+        if nx <> ny then
+          TensorError.fail (TensorError.ShapeMismatch, "rotm: vector length mismatch")
+        else ()
+    in
+      case flag of
+        RotmIdentity => (I.contiguous x, I.contiguous y)
+      | _ =>
+          let
+            val xv = I.toRealVector x
+            val yv = I.toRealVector y
+            val (a11, a12, a21, a22) =
+              case flag of
+                RotmFull => (h11, h12, h21, h22)
+              | RotmOffDiag => (1.0, h12, h21, 1.0)
+              | RotmDiag => (h11, 1.0, ~1.0, h22)
+              | RotmIdentity => (1.0, 0.0, 0.0, 1.0)
+            val ox = RealVector.tabulate (nx, fn i =>
+              a11 * RealVector.sub (xv, i) + a12 * RealVector.sub (yv, i))
+            val oy = RealVector.tabulate (nx, fn i =>
+              a21 * RealVector.sub (xv, i) + a22 * RealVector.sub (yv, i))
+          in
+            (I.fromRealVector ([nx], ox), I.fromRealVector ([nx], oy))
+          end
+    end
+
+  (* ---- Banded & Packed Storage Types & BLAS Level 2 (`F06`) ---- *)
+
+  type 'a banded = {
+    m : int,
+    n : int,
+    kl : int,
+    ku : int,
+    data : 'a Tensor.t
+  }
+
+  type 'a sym_banded = {
+    uplo : uplo,
+    n : int,
+    k : int,
+    data : 'a Tensor.t
+  }
+
+  type 'a packed = {
+    uplo : uplo,
+    n : int,
+    data : 'a Tensor.t
+  }
+
+  fun conjElem (dt : 'a TensorDtype.dtype, v : 'a) : 'a =
+    if D.isComplex (D.id dt) then
+      case (D.toC128Opt dt, D.fromC128Opt dt) of
+        (SOME f, SOME g) => g (c128Conj (f v))
+      | _ => v
+    else v
+
+  fun realPartElem (dt : 'a TensorDtype.dtype, v : 'a) : 'a =
+    if D.isComplex (D.id dt) then
+      case (D.toC128Opt dt, D.fromC128Opt dt) of
+        (SOME f, SOME g) => g {re = #re (f v), im = 0.0}
+      | _ => v
+    else v
+
+  fun packUpperIdx (i : int, j : int) : int = i + (j * (j + 1)) div 2
+  fun packLowerIdx (n : int, i : int, j : int) : int = i + ((2 * n - j - 1) * j) div 2
+
+  fun checkBanded (opName : string, {m, n, kl, ku, data} : 'a banded) : unit =
+    if m < 0 orelse n < 0 orelse kl < 0 orelse ku < 0 then
+      TensorError.fail (TensorError.InvalidShape, opName ^ ": negative dimension or bandwidth")
+    else
+      case I.shape data of
+        [r, c] =>
+          if r <> kl + ku + 1 orelse c <> n then
+            TensorError.fail (TensorError.ShapeMismatch,
+              opName ^ ": banded data must have shape [kl + ku + 1, n]")
+          else ()
+      | _ => TensorError.fail (TensorError.ShapeMismatch, opName ^ ": banded data must be 2-D")
+
+  fun checkSymBanded (opName : string, {n, k, data, ...} : 'a sym_banded) : unit =
+    if n < 0 orelse k < 0 then
+      TensorError.fail (TensorError.InvalidShape, opName ^ ": negative dimension or bandwidth")
+    else
+      case I.shape data of
+        [r, c] =>
+          if r <> k + 1 orelse c <> n then
+            TensorError.fail (TensorError.ShapeMismatch,
+              opName ^ ": sym_banded data must have shape [k + 1, n]")
+          else ()
+      | _ => TensorError.fail (TensorError.ShapeMismatch, opName ^ ": sym_banded data must be 2-D")
+
+  fun checkPacked (opName : string, {n, data, ...} : 'a packed) : unit =
+    if n < 0 then
+      TensorError.fail (TensorError.InvalidShape, opName ^ ": negative dimension")
+    else
+      case I.shape data of
+        [len] =>
+          if len <> (n * (n + 1)) div 2 then
+            TensorError.fail (TensorError.ShapeMismatch,
+              opName ^ ": packed data must have length n*(n+1)/2")
+          else ()
+      | _ => TensorError.fail (TensorError.ShapeMismatch, opName ^ ": packed data must be 1-D")
+
+  fun initVecOut (opName : string, dt : 'a TensorDtype.dtype, rops : 'a TensorDtype.ring_ops,
+                  outLen : int, beta : 'a, yOpt : 'a Tensor.t option) : 'a array =
+    case yOpt of
+      NONE => Array.array (outLen, #zero rops)
+    | SOME y =>
+        let
+          val ny = checkRank1 (opName, "y", y)
+          val () =
+            if ny <> outLen then
+              TensorError.fail (TensorError.ShapeMismatch, opName ^ ": y length mismatch")
+            else ()
+          val yv = I.toVector y
+        in
+          if isScalarZero (dt, rops, beta) then Array.array (outLen, #zero rops)
+          else Array.tabulate (outLen, fn i => #mul rops (beta, Vector.sub (yv, i)))
+        end
+
+  fun gbmv {trans : trans, alpha : 'a, a = ab : 'a banded,
+            x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} : 'a Tensor.t =
+    let
+      val {m, n, kl, ku, data} = ab
+      val () = checkBanded ("gbmv", ab)
+      val () = checkSameDtype ("gbmv", data, x)
+      val () = case y of SOME y0 => checkSameDtype ("gbmv", data, y0) | NONE => ()
+      val dt = I.dtype data
+      val rops = getRingOps ("gbmv", dt)
+      val nx = checkRank1 ("gbmv", "x", x)
+      val (lenX, lenY) = case trans of NoTrans => (n, m) | _ => (m, n)
+      val () = if nx <> lenX then TensorError.fail (TensorError.ShapeMismatch, "gbmv: x length mismatch") else ()
+      val out = initVecOut ("gbmv", dt, rops, lenY, beta, y)
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val aVec = I.toVector data
+      val xVec = I.toVector x
+      fun getAB (r, c) = Vector.sub (aVec, r * n + c)
+      val isConj = case trans of ConjTrans => true | _ => false
+      val () =
+        if m = 0 orelse n = 0 orelse isScalarZero (dt, rops, alpha) then ()
+        else
+          case trans of
+            NoTrans =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val axj = mulOp (alpha, Vector.sub (xVec, j))
+                      val iLo = Int.max (0, j - ku)
+                      val iHi = Int.min (m - 1, j + kl)
+                      fun loopI i =
+                        if i > iHi then ()
+                        else
+                          let
+                            val aij = getAB (ku + i - j, j)
+                          in
+                            Array.update (out, i, addOp (Array.sub (out, i), mulOp (aij, axj)));
+                            loopI (i + 1)
+                          end
+                    in loopI iLo; loopJ (j + 1) end
+              in loopJ 0 end
+          | _ =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val iLo = Int.max (0, j - ku)
+                      val iHi = Int.min (m - 1, j + kl)
+                      fun loopI (i, acc) =
+                        if i > iHi then acc
+                        else
+                          let
+                            val aij0 = getAB (ku + i - j, j)
+                            val aij = if isConj then conjElem (dt, aij0) else aij0
+                          in
+                            loopI (i + 1, addOp (acc, mulOp (aij, Vector.sub (xVec, i))))
+                          end
+                      val s = loopI (iLo, #zero rops)
+                    in
+                      Array.update (out, j, addOp (Array.sub (out, j), mulOp (alpha, s)));
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+    in
+      I.fromList dt ([lenY], Array.foldr op :: [] out)
+    end
+
+  fun symOrHermBandedMv (opName : string, isHerm : bool, alpha : 'a,
+                         ab : 'a sym_banded,
+                         x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option) : 'a Tensor.t =
+    let
+      val {uplo, n, k, data} = ab
+      val () = checkSymBanded (opName, ab)
+      val () = checkSameDtype (opName, data, x)
+      val () = case y of SOME y0 => checkSameDtype (opName, data, y0) | NONE => ()
+      val dt = I.dtype data
+      val rops = getRingOps (opName, dt)
+      val nx = checkRank1 (opName, "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, opName ^ ": x length mismatch") else ()
+      val out = initVecOut (opName, dt, rops, n, beta, y)
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val aVec = I.toVector data
+      val xVec = I.toVector x
+      fun getAB (r, c) = Vector.sub (aVec, r * n + c)
+      val () =
+        if n = 0 orelse isScalarZero (dt, rops, alpha) then ()
+        else
+          case uplo of
+            Upper =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val xj = Vector.sub (xVec, j)
+                      val temp1 = mulOp (alpha, xj)
+                      val diag0 = getAB (k, j)
+                      val diag = if isHerm then realPartElem (dt, diag0) else diag0
+                      val iLo = Int.max (0, j - k)
+                      fun loopI (i, acc2) =
+                        if i >= j then acc2
+                        else
+                          let
+                            val aij = getAB (k + i - j, j)
+                            val aji = if isHerm then conjElem (dt, aij) else aij
+                          in
+                            Array.update (out, i, addOp (Array.sub (out, i), mulOp (temp1, aij)));
+                            loopI (i + 1, addOp (acc2, mulOp (aji, Vector.sub (xVec, i))))
+                          end
+                      val acc2 = loopI (iLo, #zero rops)
+                      val yj = addOp (Array.sub (out, j), addOp (mulOp (temp1, diag), mulOp (alpha, acc2)))
+                    in
+                      Array.update (out, j, yj);
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+          | Lower =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val xj = Vector.sub (xVec, j)
+                      val temp1 = mulOp (alpha, xj)
+                      val diag0 = getAB (0, j)
+                      val diag = if isHerm then realPartElem (dt, diag0) else diag0
+                      val () = Array.update (out, j, addOp (Array.sub (out, j), mulOp (temp1, diag)))
+                      val iHi = Int.min (n - 1, j + k)
+                      fun loopI (i, acc2) =
+                        if i > iHi then acc2
+                        else
+                          let
+                            val aij = getAB (i - j, j)
+                            val aji = if isHerm then conjElem (dt, aij) else aij
+                          in
+                            Array.update (out, i, addOp (Array.sub (out, i), mulOp (temp1, aij)));
+                            loopI (i + 1, addOp (acc2, mulOp (aji, Vector.sub (xVec, i))))
+                          end
+                      val acc2 = loopI (j + 1, #zero rops)
+                    in
+                      Array.update (out, j, addOp (Array.sub (out, j), mulOp (alpha, acc2)));
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+    in
+      I.fromList dt ([n], Array.foldr op :: [] out)
+    end
+
+  fun sbmv {alpha, a, x, beta, y} = symOrHermBandedMv ("sbmv", false, alpha, a, x, beta, y)
+  fun hbmv {alpha, a, x, beta, y} = symOrHermBandedMv ("hbmv", true, alpha, a, x, beta, y)
+
+  fun tbmv {trans : trans, diag : diag} (ab : 'a sym_banded, x : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val {uplo, n, k, data} = ab
+      val () = checkSymBanded ("tbmv", ab)
+      val () = checkSameDtype ("tbmv", data, x)
+      val dt = I.dtype data
+      val rops = getRingOps ("tbmv", dt)
+      val nx = checkRank1 ("tbmv", "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, "tbmv: x length mismatch") else ()
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val isUnit = case diag of UnitDiag => true | NonUnit => false
+      val isConj = case trans of ConjTrans => true | _ => false
+      val aVec = I.toVector data
+      val xVec = I.toVector x
+      fun getAB (r, c) =
+        let val v = Vector.sub (aVec, r * n + c)
+        in if isConj then conjElem (dt, v) else v end
+      val out = Array.array (n, #zero rops)
+      val () =
+        if n = 0 then ()
+        else
+          case (uplo, trans) of
+            (Upper, NoTrans) =>
+              let
+                fun loopI i =
+                  if i >= n then ()
+                  else
+                    let
+                      val jHi = Int.min (n - 1, i + k)
+                      val dTerm = if isUnit then Vector.sub (xVec, i) else mulOp (getAB (k, i), Vector.sub (xVec, i))
+                      fun loopJ (j, acc) =
+                        if j > jHi then acc
+                        else loopJ (j + 1, addOp (acc, mulOp (getAB (k + i - j, j), Vector.sub (xVec, j))))
+                    in
+                      Array.update (out, i, loopJ (i + 1, dTerm));
+                      loopI (i + 1)
+                    end
+              in loopI 0 end
+          | (Lower, NoTrans) =>
+              let
+                fun loopI i =
+                  if i >= n then ()
+                  else
+                    let
+                      val jLo = Int.max (0, i - k)
+                      val dTerm = if isUnit then Vector.sub (xVec, i) else mulOp (getAB (0, i), Vector.sub (xVec, i))
+                      fun loopJ (j, acc) =
+                        if j >= i then acc
+                        else loopJ (j + 1, addOp (acc, mulOp (getAB (i - j, j), Vector.sub (xVec, j))))
+                    in
+                      Array.update (out, i, loopJ (jLo, dTerm));
+                      loopI (i + 1)
+                    end
+              in loopI 0 end
+          | (Upper, _) =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val iLo = Int.max (0, j - k)
+                      val dTerm = if isUnit then Vector.sub (xVec, j) else mulOp (getAB (k, j), Vector.sub (xVec, j))
+                      fun loopI (i, acc) =
+                        if i >= j then acc
+                        else loopI (i + 1, addOp (acc, mulOp (getAB (k + i - j, j), Vector.sub (xVec, i))))
+                    in
+                      Array.update (out, j, loopI (iLo, dTerm));
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+          | (Lower, _) =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val iHi = Int.min (n - 1, j + k)
+                      val dTerm = if isUnit then Vector.sub (xVec, j) else mulOp (getAB (0, j), Vector.sub (xVec, j))
+                      fun loopI (i, acc) =
+                        if i > iHi then acc
+                        else loopI (i + 1, addOp (acc, mulOp (getAB (i - j, j), Vector.sub (xVec, i))))
+                    in
+                      Array.update (out, j, loopI (j + 1, dTerm));
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+    in
+      I.fromList dt ([n], Array.foldr op :: [] out)
+    end
+
+  fun tbsv {trans : trans, diag : diag} (ab : 'a sym_banded, x : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val {uplo, n, k, data} = ab
+      val () = checkSymBanded ("tbsv", ab)
+      val () = checkSameDtype ("tbsv", data, x)
+      val dt = I.dtype data
+      val fops = getFieldOps ("tbsv", dt)
+      val rops = #ring fops
+      val nx = checkRank1 ("tbsv", "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, "tbsv: x length mismatch") else ()
+      val subOp = #sub rops
+      val mulOp = #mul rops
+      val divOp = #div fops
+      val isUnit = case diag of UnitDiag => true | NonUnit => false
+      val isConj = case trans of ConjTrans => true | _ => false
+      val aVec = I.toVector data
+      val xVec = I.toVector x
+      fun getAB (r, c) =
+        let val v = Vector.sub (aVec, r * n + c)
+        in if isConj then conjElem (dt, v) else v end
+      fun checkNz d =
+        if isScalarZero (dt, rops, d) then
+          TensorError.fail (TensorError.SingularMatrix, "tbsv: zero diagonal entry")
+        else d
+      val out = Array.tabulate (n, fn i => Vector.sub (xVec, i))
+      val () =
+        if n = 0 then ()
+        else
+          case (uplo, trans) of
+            (Upper, NoTrans) =>
+              let
+                fun loopJ j =
+                  if j < 0 then ()
+                  else
+                    let
+                      val xj = if isUnit then Array.sub (out, j) else divOp (Array.sub (out, j), checkNz (getAB (k, j)))
+                      val () = Array.update (out, j, xj)
+                      val iLo = Int.max (0, j - k)
+                      fun loopI i =
+                        if i >= j then ()
+                        else (Array.update (out, i, subOp (Array.sub (out, i), mulOp (xj, getAB (k + i - j, j)))); loopI (i + 1))
+                    in loopI iLo; loopJ (j - 1) end
+              in loopJ (n - 1) end
+          | (Lower, NoTrans) =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val xj = if isUnit then Array.sub (out, j) else divOp (Array.sub (out, j), checkNz (getAB (0, j)))
+                      val () = Array.update (out, j, xj)
+                      val iHi = Int.min (n - 1, j + k)
+                      fun loopI i =
+                        if i > iHi then ()
+                        else (Array.update (out, i, subOp (Array.sub (out, i), mulOp (xj, getAB (i - j, j)))); loopI (i + 1))
+                    in loopI (j + 1); loopJ (j + 1) end
+              in loopJ 0 end
+          | (Upper, _) =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val iLo = Int.max (0, j - k)
+                      fun loopI (i, acc) =
+                        if i >= j then acc
+                        else loopI (i + 1, subOp (acc, mulOp (getAB (k + i - j, j), Array.sub (out, i))))
+                      val rhs = loopI (iLo, Array.sub (out, j))
+                      val xj = if isUnit then rhs else divOp (rhs, checkNz (getAB (k, j)))
+                    in
+                      Array.update (out, j, xj);
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+          | (Lower, _) =>
+              let
+                fun loopJ j =
+                  if j < 0 then ()
+                  else
+                    let
+                      val iHi = Int.min (n - 1, j + k)
+                      fun loopI (i, acc) =
+                        if i > iHi then acc
+                        else loopI (i + 1, subOp (acc, mulOp (getAB (i - j, j), Array.sub (out, i))))
+                      val rhs = loopI (j + 1, Array.sub (out, j))
+                      val xj = if isUnit then rhs else divOp (rhs, checkNz (getAB (0, j)))
+                    in
+                      Array.update (out, j, xj);
+                      loopJ (j - 1)
+                    end
+              in loopJ (n - 1) end
+    in
+      I.fromList dt ([n], Array.foldr op :: [] out)
+    end
+
+  fun symOrHermPackedMv (opName : string, isHerm : bool, alpha : 'a,
+                         ap : 'a packed,
+                         x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option) : 'a Tensor.t =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked (opName, ap)
+      val () = checkSameDtype (opName, data, x)
+      val () = case y of SOME y0 => checkSameDtype (opName, data, y0) | NONE => ()
+      val dt = I.dtype data
+      val rops = getRingOps (opName, dt)
+      val nx = checkRank1 (opName, "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, opName ^ ": x length mismatch") else ()
+      val out = initVecOut (opName, dt, rops, n, beta, y)
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      val () =
+        if n = 0 orelse isScalarZero (dt, rops, alpha) then ()
+        else
+          case uplo of
+            Upper =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val temp1 = mulOp (alpha, Vector.sub (xVec, j))
+                      fun loopI (i, acc2) =
+                        if i >= j then acc2
+                        else
+                          let
+                            val aij = Vector.sub (pVec, packUpperIdx (i, j))
+                            val aji = if isHerm then conjElem (dt, aij) else aij
+                          in
+                            Array.update (out, i, addOp (Array.sub (out, i), mulOp (temp1, aij)));
+                            loopI (i + 1, addOp (acc2, mulOp (aji, Vector.sub (xVec, i))))
+                          end
+                      val acc2 = loopI (0, #zero rops)
+                      val d0 = Vector.sub (pVec, packUpperIdx (j, j))
+                      val d = if isHerm then realPartElem (dt, d0) else d0
+                    in
+                      Array.update (out, j, addOp (Array.sub (out, j), addOp (mulOp (temp1, d), mulOp (alpha, acc2))));
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+          | Lower =>
+              let
+                fun loopJ j =
+                  if j >= n then ()
+                  else
+                    let
+                      val temp1 = mulOp (alpha, Vector.sub (xVec, j))
+                      val d0 = Vector.sub (pVec, packLowerIdx (n, j, j))
+                      val d = if isHerm then realPartElem (dt, d0) else d0
+                      val () = Array.update (out, j, addOp (Array.sub (out, j), mulOp (temp1, d)))
+                      fun loopI (i, acc2) =
+                        if i >= n then acc2
+                        else
+                          let
+                            val aij = Vector.sub (pVec, packLowerIdx (n, i, j))
+                            val aji = if isHerm then conjElem (dt, aij) else aij
+                          in
+                            Array.update (out, i, addOp (Array.sub (out, i), mulOp (temp1, aij)));
+                            loopI (i + 1, addOp (acc2, mulOp (aji, Vector.sub (xVec, i))))
+                          end
+                      val acc2 = loopI (j + 1, #zero rops)
+                    in
+                      Array.update (out, j, addOp (Array.sub (out, j), mulOp (alpha, acc2)));
+                      loopJ (j + 1)
+                    end
+              in loopJ 0 end
+    in
+      I.fromList dt ([n], Array.foldr op :: [] out)
+    end
+
+  fun spmv {alpha, ap, x, beta, y} = symOrHermPackedMv ("spmv", false, alpha, ap, x, beta, y)
+  fun hpmv {alpha, ap, x, beta, y} = symOrHermPackedMv ("hpmv", true, alpha, ap, x, beta, y)
+
+  fun tpmv {trans : trans, diag : diag} (ap : 'a packed, x : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked ("tpmv", ap)
+      val () = checkSameDtype ("tpmv", data, x)
+      val dt = I.dtype data
+      val rops = getRingOps ("tpmv", dt)
+      val nx = checkRank1 ("tpmv", "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, "tpmv: x length mismatch") else ()
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val isUnit = case diag of UnitDiag => true | NonUnit => false
+      val isConj = case trans of ConjTrans => true | _ => false
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      fun getP idx =
+        let val v = Vector.sub (pVec, idx)
+        in if isConj then conjElem (dt, v) else v end
+      val out = Array.array (n, #zero rops)
+      val () =
+        if n = 0 then ()
+        else
+          case (uplo, trans) of
+            (Upper, NoTrans) =>
+              let
+                fun loopI i = if i >= n then () else
+                  let
+                    val dTerm = if isUnit then Vector.sub (xVec, i) else mulOp (getP (packUpperIdx (i, i)), Vector.sub (xVec, i))
+                    fun loopJ (j, acc) = if j >= n then acc else loopJ (j + 1, addOp (acc, mulOp (getP (packUpperIdx (i, j)), Vector.sub (xVec, j))))
+                  in Array.update (out, i, loopJ (i + 1, dTerm)); loopI (i + 1) end
+              in loopI 0 end
+          | (Lower, NoTrans) =>
+              let
+                fun loopI i = if i >= n then () else
+                  let
+                    val dTerm = if isUnit then Vector.sub (xVec, i) else mulOp (getP (packLowerIdx (n, i, i)), Vector.sub (xVec, i))
+                    fun loopJ (j, acc) = if j >= i then acc else loopJ (j + 1, addOp (acc, mulOp (getP (packLowerIdx (n, i, j)), Vector.sub (xVec, j))))
+                  in Array.update (out, i, loopJ (0, dTerm)); loopI (i + 1) end
+              in loopI 0 end
+          | (Upper, _) =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val dTerm = if isUnit then Vector.sub (xVec, j) else mulOp (getP (packUpperIdx (j, j)), Vector.sub (xVec, j))
+                    fun loopI (i, acc) = if i >= j then acc else loopI (i + 1, addOp (acc, mulOp (getP (packUpperIdx (i, j)), Vector.sub (xVec, i))))
+                  in Array.update (out, j, loopI (0, dTerm)); loopJ (j + 1) end
+              in loopJ 0 end
+          | (Lower, _) =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val dTerm = if isUnit then Vector.sub (xVec, j) else mulOp (getP (packLowerIdx (n, j, j)), Vector.sub (xVec, j))
+                    fun loopI (i, acc) = if i >= n then acc else loopI (i + 1, addOp (acc, mulOp (getP (packLowerIdx (n, i, j)), Vector.sub (xVec, i))))
+                  in Array.update (out, j, loopI (j + 1, dTerm)); loopJ (j + 1) end
+              in loopJ 0 end
+    in
+      I.fromList dt ([n], Array.foldr op :: [] out)
+    end
+
+  fun tpsv {trans : trans, diag : diag} (ap : 'a packed, x : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked ("tpsv", ap)
+      val () = checkSameDtype ("tpsv", data, x)
+      val dt = I.dtype data
+      val fops = getFieldOps ("tpsv", dt)
+      val rops = #ring fops
+      val nx = checkRank1 ("tpsv", "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, "tpsv: x length mismatch") else ()
+      val subOp = #sub rops
+      val mulOp = #mul rops
+      val divOp = #div fops
+      val isUnit = case diag of UnitDiag => true | NonUnit => false
+      val isConj = case trans of ConjTrans => true | _ => false
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      fun getP idx =
+        let val v = Vector.sub (pVec, idx)
+        in if isConj then conjElem (dt, v) else v end
+      fun checkNz d =
+        if isScalarZero (dt, rops, d) then
+          TensorError.fail (TensorError.SingularMatrix, "tpsv: zero diagonal entry")
+        else d
+      val out = Array.tabulate (n, fn i => Vector.sub (xVec, i))
+      val () =
+        if n = 0 then ()
+        else
+          case (uplo, trans) of
+            (Upper, NoTrans) =>
+              let
+                fun loopJ j = if j < 0 then () else
+                  let
+                    val xj = if isUnit then Array.sub (out, j) else divOp (Array.sub (out, j), checkNz (getP (packUpperIdx (j, j))))
+                    val () = Array.update (out, j, xj)
+                    fun loopI i = if i >= j then () else
+                      (Array.update (out, i, subOp (Array.sub (out, i), mulOp (xj, getP (packUpperIdx (i, j))))); loopI (i + 1))
+                  in loopI 0; loopJ (j - 1) end
+              in loopJ (n - 1) end
+          | (Lower, NoTrans) =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val xj = if isUnit then Array.sub (out, j) else divOp (Array.sub (out, j), checkNz (getP (packLowerIdx (n, j, j))))
+                    val () = Array.update (out, j, xj)
+                    fun loopI i = if i >= n then () else
+                      (Array.update (out, i, subOp (Array.sub (out, i), mulOp (xj, getP (packLowerIdx (n, i, j))))); loopI (i + 1))
+                  in loopI (j + 1); loopJ (j + 1) end
+              in loopJ 0 end
+          | (Upper, _) =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    fun loopI (i, acc) = if i >= j then acc else
+                      loopI (i + 1, subOp (acc, mulOp (getP (packUpperIdx (i, j)), Array.sub (out, i))))
+                    val rhs = loopI (0, Array.sub (out, j))
+                    val xj = if isUnit then rhs else divOp (rhs, checkNz (getP (packUpperIdx (j, j))))
+                  in Array.update (out, j, xj); loopJ (j + 1) end
+              in loopJ 0 end
+          | (Lower, _) =>
+              let
+                fun loopJ j = if j < 0 then () else
+                  let
+                    fun loopI (i, acc) = if i >= n then acc else
+                      loopI (i + 1, subOp (acc, mulOp (getP (packLowerIdx (n, i, j)), Array.sub (out, i))))
+                    val rhs = loopI (j + 1, Array.sub (out, j))
+                    val xj = if isUnit then rhs else divOp (rhs, checkNz (getP (packLowerIdx (n, j, j))))
+                  in Array.update (out, j, xj); loopJ (j - 1) end
+              in loopJ (n - 1) end
+    in
+      I.fromList dt ([n], Array.foldr op :: [] out)
+    end
+
+  fun spr {alpha : 'a, x : 'a Tensor.t, ap : 'a packed} : 'a packed =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked ("spr", ap)
+      val () = checkSameDtype ("spr", data, x)
+      val dt = I.dtype data
+      val rops = getRingOps ("spr", dt)
+      val nx = checkRank1 ("spr", "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, "spr: x length mismatch") else ()
+      val len = (n * (n + 1)) div 2
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      val out = Array.tabulate (len, fn i => Vector.sub (pVec, i))
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val () =
+        if n = 0 orelse isScalarZero (dt, rops, alpha) then ()
+        else
+          case uplo of
+            Upper =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val tx = mulOp (alpha, Vector.sub (xVec, j))
+                    fun loopI i = if i > j then () else
+                      let val k = packUpperIdx (i, j)
+                      in Array.update (out, k, addOp (Array.sub (out, k), mulOp (Vector.sub (xVec, i), tx))); loopI (i + 1) end
+                  in loopI 0; loopJ (j + 1) end
+              in loopJ 0 end
+          | Lower =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val tx = mulOp (alpha, Vector.sub (xVec, j))
+                    fun loopI i = if i >= n then () else
+                      let val k = packLowerIdx (n, i, j)
+                      in Array.update (out, k, addOp (Array.sub (out, k), mulOp (Vector.sub (xVec, i), tx))); loopI (i + 1) end
+                  in loopI j; loopJ (j + 1) end
+              in loopJ 0 end
+    in
+      {uplo = uplo, n = n, data = I.fromList dt ([len], Array.foldr op :: [] out)}
+    end
+
+  fun hpr {alpha : real, x : 'a Tensor.t, ap : 'a packed} : 'a packed =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked ("hpr", ap)
+      val () = checkSameDtype ("hpr", data, x)
+      val dt = I.dtype data
+      val rops = getRingOps ("hpr", dt)
+      val toScalar =
+        case D.fromRealOpt dt of
+          SOME f => f
+        | NONE => TensorError.fail (TensorError.UnsupportedDtype, "hpr: unsupported dtype " ^ D.name dt)
+      val nx = checkRank1 ("hpr", "x", x)
+      val () = if nx <> n then TensorError.fail (TensorError.ShapeMismatch, "hpr: x length mismatch") else ()
+      val len = (n * (n + 1)) div 2
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      val out = Array.tabulate (len, fn i => Vector.sub (pVec, i))
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val aSc = toScalar alpha
+      val () =
+        if n = 0 orelse Real.== (alpha, 0.0) then ()
+        else
+          case uplo of
+            Upper =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val tx = mulOp (aSc, conjElem (dt, Vector.sub (xVec, j)))
+                    fun loopI i = if i >= j then () else
+                      let val k = packUpperIdx (i, j)
+                      in Array.update (out, k, addOp (Array.sub (out, k), mulOp (Vector.sub (xVec, i), tx))); loopI (i + 1) end
+                    val () = loopI 0
+                    val kd = packUpperIdx (j, j)
+                    val dUpd = addOp (realPartElem (dt, Array.sub (out, kd)), realPartElem (dt, mulOp (Vector.sub (xVec, j), tx)))
+                  in Array.update (out, kd, dUpd); loopJ (j + 1) end
+              in loopJ 0 end
+          | Lower =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val tx = mulOp (aSc, conjElem (dt, Vector.sub (xVec, j)))
+                    val kd = packLowerIdx (n, j, j)
+                    val dUpd = addOp (realPartElem (dt, Array.sub (out, kd)), realPartElem (dt, mulOp (Vector.sub (xVec, j), tx)))
+                    val () = Array.update (out, kd, dUpd)
+                    fun loopI i = if i >= n then () else
+                      let val k = packLowerIdx (n, i, j)
+                      in Array.update (out, k, addOp (Array.sub (out, k), mulOp (Vector.sub (xVec, i), tx))); loopI (i + 1) end
+                  in loopI (j + 1); loopJ (j + 1) end
+              in loopJ 0 end
+    in
+      {uplo = uplo, n = n, data = I.fromList dt ([len], Array.foldr op :: [] out)}
+    end
+
+  fun spr2 {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} : 'a packed =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked ("spr2", ap)
+      val () = checkSameDtype ("spr2", data, x)
+      val () = checkSameDtype ("spr2", data, y)
+      val dt = I.dtype data
+      val rops = getRingOps ("spr2", dt)
+      val nx = checkRank1 ("spr2", "x", x)
+      val ny = checkRank1 ("spr2", "y", y)
+      val () = if nx <> n orelse ny <> n then TensorError.fail (TensorError.ShapeMismatch, "spr2: vector length mismatch") else ()
+      val len = (n * (n + 1)) div 2
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      val yVec = I.toVector y
+      val out = Array.tabulate (len, fn i => Vector.sub (pVec, i))
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val () =
+        if n = 0 orelse isScalarZero (dt, rops, alpha) then ()
+        else
+          case uplo of
+            Upper =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val t1 = mulOp (alpha, Vector.sub (yVec, j))
+                    val t2 = mulOp (alpha, Vector.sub (xVec, j))
+                    fun loopI i = if i > j then () else
+                      let val k = packUpperIdx (i, j)
+                          val upd = addOp (mulOp (Vector.sub (xVec, i), t1), mulOp (Vector.sub (yVec, i), t2))
+                      in Array.update (out, k, addOp (Array.sub (out, k), upd)); loopI (i + 1) end
+                  in loopI 0; loopJ (j + 1) end
+              in loopJ 0 end
+          | Lower =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val t1 = mulOp (alpha, Vector.sub (yVec, j))
+                    val t2 = mulOp (alpha, Vector.sub (xVec, j))
+                    fun loopI i = if i >= n then () else
+                      let val k = packLowerIdx (n, i, j)
+                          val upd = addOp (mulOp (Vector.sub (xVec, i), t1), mulOp (Vector.sub (yVec, i), t2))
+                      in Array.update (out, k, addOp (Array.sub (out, k), upd)); loopI (i + 1) end
+                  in loopI j; loopJ (j + 1) end
+              in loopJ 0 end
+    in
+      {uplo = uplo, n = n, data = I.fromList dt ([len], Array.foldr op :: [] out)}
+    end
+
+  fun hpr2 {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, ap : 'a packed} : 'a packed =
+    let
+      val {uplo, n, data} = ap
+      val () = checkPacked ("hpr2", ap)
+      val () = checkSameDtype ("hpr2", data, x)
+      val () = checkSameDtype ("hpr2", data, y)
+      val dt = I.dtype data
+      val rops = getRingOps ("hpr2", dt)
+      val nx = checkRank1 ("hpr2", "x", x)
+      val ny = checkRank1 ("hpr2", "y", y)
+      val () = if nx <> n orelse ny <> n then TensorError.fail (TensorError.ShapeMismatch, "hpr2: vector length mismatch") else ()
+      val len = (n * (n + 1)) div 2
+      val pVec = I.toVector data
+      val xVec = I.toVector x
+      val yVec = I.toVector y
+      val out = Array.tabulate (len, fn i => Vector.sub (pVec, i))
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val cAlpha = conjElem (dt, alpha)
+      val () =
+        if n = 0 orelse isScalarZero (dt, rops, alpha) then ()
+        else
+          case uplo of
+            Upper =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val t1 = mulOp (alpha, conjElem (dt, Vector.sub (yVec, j)))
+                    val t2 = mulOp (cAlpha, conjElem (dt, Vector.sub (xVec, j)))
+                    fun loopI i = if i >= j then () else
+                      let val k = packUpperIdx (i, j)
+                          val upd = addOp (mulOp (Vector.sub (xVec, i), t1), mulOp (Vector.sub (yVec, i), t2))
+                      in Array.update (out, k, addOp (Array.sub (out, k), upd)); loopI (i + 1) end
+                    val () = loopI 0
+                    val kd = packUpperIdx (j, j)
+                    val updD = addOp (mulOp (Vector.sub (xVec, j), t1), mulOp (Vector.sub (yVec, j), t2))
+                  in Array.update (out, kd, addOp (realPartElem (dt, Array.sub (out, kd)), realPartElem (dt, updD))); loopJ (j + 1) end
+              in loopJ 0 end
+          | Lower =>
+              let
+                fun loopJ j = if j >= n then () else
+                  let
+                    val t1 = mulOp (alpha, conjElem (dt, Vector.sub (yVec, j)))
+                    val t2 = mulOp (cAlpha, conjElem (dt, Vector.sub (xVec, j)))
+                    val kd = packLowerIdx (n, j, j)
+                    val updD = addOp (mulOp (Vector.sub (xVec, j), t1), mulOp (Vector.sub (yVec, j), t2))
+                    val () = Array.update (out, kd, addOp (realPartElem (dt, Array.sub (out, kd)), realPartElem (dt, updD)))
+                    fun loopI i = if i >= n then () else
+                      let val k = packLowerIdx (n, i, j)
+                          val upd = addOp (mulOp (Vector.sub (xVec, i), t1), mulOp (Vector.sub (yVec, i), t2))
+                      in Array.update (out, k, addOp (Array.sub (out, k), upd)); loopI (i + 1) end
+                  in loopI (j + 1); loopJ (j + 1) end
+              in loopJ 0 end
+    in
+      {uplo = uplo, n = n, data = I.fromList dt ([len], Array.foldr op :: [] out)}
+    end
+
+  (* ---- Extended-Precision BLAS & Support Operations (`F16`) ---- *)
+
+  datatype acc_prec = PrecDouble | PrecExact
+  datatype mat_norm_kind = MatNormFro | MatNormOne | MatNormInf | MatNormMax
+
+  fun dotEx {prec : acc_prec} (x : Tensor.f64, y : Tensor.f64) : real =
+    let
+      val nx = checkRank1 ("dotEx", "x", x)
+      val ny = checkRank1 ("dotEx", "y", y)
+      val () = if nx <> ny then TensorError.fail (TensorError.ShapeMismatch, "dotEx: vector length mismatch") else ()
+      val xv = I.toRealVector x
+      val yv = I.toRealVector y
+    in
+      case prec of
+        PrecDouble => DotAcc.dot2 (xv, yv)
+      | PrecExact => DotAcc.dotExact (xv, yv)
+    end
+
+  fun dotComplexEx {conj : bool, prec : acc_prec} (x : Tensor.c128, y : Tensor.c128) : TensorDtype.complex128 =
+    let
+      val nx = checkRank1 ("dotComplexEx", "x", x)
+      val ny = checkRank1 ("dotComplexEx", "y", y)
+      val () = if nx <> ny then TensorError.fail (TensorError.ShapeMismatch, "dotComplexEx: vector length mismatch") else ()
+      val xv = I.toVector x
+      val yv = I.toVector y
+    in
+      case (conj, prec) of
+        (false, PrecDouble) => DotAcc.complexDot2 (xv, yv)
+      | (true, PrecDouble) => DotAcc.complexDotConj2 (xv, yv)
+      | (false, PrecExact) => DotAcc.complexDotExact (xv, yv)
+      | (true, PrecExact) => DotAcc.complexDotExact (Vector.map c128Conj xv, yv)
+    end
+
+  fun gemvEx {trans : trans, alpha : real, a : Tensor.f64, x : Tensor.f64,
+              beta : real, y : Tensor.f64 option, prec : acc_prec} : Tensor.f64 =
+    let
+      val (m, n) = checkRank2 ("gemvEx", "a", a)
+      val nx = checkRank1 ("gemvEx", "x", x)
+      val (outLen, inLen) = case trans of NoTrans => (m, n) | _ => (n, m)
+      val () = if nx <> inLen then TensorError.fail (TensorError.ShapeMismatch, "gemvEx: x length mismatch") else ()
+      val yvOpt =
+        case y of
+          NONE => NONE
+        | SOME y0 =>
+            let
+              val ny = checkRank1 ("gemvEx", "y", y0)
+              val () = if ny <> outLen then TensorError.fail (TensorError.ShapeMismatch, "gemvEx: y length mismatch") else ()
+            in SOME (I.toRealVector y0) end
+      val aVec = I.toRealVector a
+      val xVec = I.toRealVector x
+      fun getA (i, j) =
+        case trans of
+          NoTrans => RealVector.sub (aVec, i * n + j)
+        | _ => RealVector.sub (aVec, j * n + i)
+      val out = RealVector.tabulate (outLen, fn i =>
+        let
+          val rowVec = RealVector.tabulate (inLen, fn j => alpha * getA (i, j))
+          val d =
+            case prec of
+              PrecDouble => DotAcc.dot2 (rowVec, xVec)
+            | PrecExact => DotAcc.dotExact (rowVec, xVec)
+        in
+          case yvOpt of
+            NONE => d
+          | SOME yv =>
+              if Real.== (beta, 0.0) then d
+              else
+                let
+                  val by = beta * RealVector.sub (yv, i)
+                in
+                  case prec of
+                    PrecDouble => DotAcc.dotAdd2 (by, rowVec, xVec)
+                  | PrecExact =>
+                      let
+                        val extRow = RealVector.tabulate (inLen + 1, fn j =>
+                          if j < inLen then alpha * getA (i, j) else beta)
+                        val extX = RealVector.tabulate (inLen + 1, fn j =>
+                          if j < inLen then RealVector.sub (xVec, j) else RealVector.sub (yv, i))
+                      in
+                        DotAcc.dotExact (extRow, extX)
+                      end
+                end
+        end)
+    in
+      I.fromRealVector ([outLen], out)
+    end
+
+  fun gemvComplexEx {trans : trans, alpha : TensorDtype.complex128, a : Tensor.c128, x : Tensor.c128,
+                     beta : TensorDtype.complex128, y : Tensor.c128 option, prec : acc_prec} : Tensor.c128 =
+    let
+      val (m, n) = checkRank2 ("gemvComplexEx", "a", a)
+      val nx = checkRank1 ("gemvComplexEx", "x", x)
+      val (outLen, inLen) = case trans of NoTrans => (m, n) | _ => (n, m)
+      val () = if nx <> inLen then TensorError.fail (TensorError.ShapeMismatch, "gemvComplexEx: x length mismatch") else ()
+      val yvOpt =
+        case y of
+          NONE => NONE
+        | SOME y0 =>
+            let
+              val ny = checkRank1 ("gemvComplexEx", "y", y0)
+              val () = if ny <> outLen then TensorError.fail (TensorError.ShapeMismatch, "gemvComplexEx: y length mismatch") else ()
+            in SOME (I.toVector y0) end
+      val aVec = I.toVector a
+      val xVec = I.toVector x
+      fun cMul ({re = r1, im = i1}, {re = r2, im = i2}) : TensorDtype.complex128 =
+        {re = r1 * r2 - i1 * i2, im = r1 * i2 + i1 * r2}
+      fun cAdd ({re = r1, im = i1}, {re = r2, im = i2}) : TensorDtype.complex128 =
+        {re = r1 + r2, im = i1 + i2}
+      fun getA (i, j) =
+        case trans of
+          NoTrans => Vector.sub (aVec, i * n + j)
+        | Trans => Vector.sub (aVec, j * n + i)
+        | ConjTrans => c128Conj (Vector.sub (aVec, j * n + i))
+      val resList = List.tabulate (outLen, fn i =>
+        let
+          val rowVec = Vector.tabulate (inLen, fn j => cMul (alpha, getA (i, j)))
+          val d =
+            case prec of
+              PrecDouble => DotAcc.complexDot2 (rowVec, xVec)
+            | PrecExact => DotAcc.complexDotExact (rowVec, xVec)
+        in
+          case yvOpt of
+            NONE => d
+          | SOME yv =>
+              if Real.== (#re beta, 0.0) andalso Real.== (#im beta, 0.0) then d
+              else
+                case prec of
+                  PrecDouble => cAdd (d, cMul (beta, Vector.sub (yv, i)))
+                | PrecExact =>
+                    let
+                      val extRow = Vector.tabulate (inLen + 1, fn j =>
+                        if j < inLen then cMul (alpha, getA (i, j)) else beta)
+                      val extX = Vector.tabulate (inLen + 1, fn j =>
+                        if j < inLen then Vector.sub (xVec, j) else Vector.sub (yv, i))
+                    in
+                      DotAcc.complexDotExact (extRow, extX)
+                    end
+        end)
+    in
+      I.fromList TensorDtype.c128 ([outLen], resList)
+    end
+
+  fun geNorm (kind : mat_norm_kind) (a : 'a Tensor.t) : real =
+    let
+      val (m, n) = checkRank2 ("geNorm", "a", a)
+      val dt = I.dtype a
+      val id = D.id dt
+      val magOf : 'a -> real =
+        if D.isComplex id then
+          case D.toC128Opt dt of
+            SOME f => (fn v => let val {re, im} = f v in cHypot (re, im) end)
+          | NONE => TensorError.fail (TensorError.UnsupportedDtype, "geNorm: unsupported dtype " ^ D.name dt)
+        else
+          case D.toRealOpt dt of
+            SOME f => (fn v => Real.abs (f v))
+          | NONE => TensorError.fail (TensorError.UnsupportedDtype, "geNorm: unsupported dtype " ^ D.name dt)
+    in
+      if m = 0 orelse n = 0 then 0.0
+      else
+        let
+          val av = I.toVector a
+          fun getMag (i, j) = magOf (Vector.sub (av, i * n + j))
+        in
+          case kind of
+            MatNormMax =>
+              let
+                fun lp (idx, mx) =
+                  if idx >= m * n then mx
+                  else
+                    let val v = magOf (Vector.sub (av, idx))
+                    in if Real.isNan v then v else lp (idx + 1, Real.max (mx, v)) end
+              in lp (0, 0.0) end
+          | MatNormInf =>
+              let
+                fun rowLoop (i, best) =
+                  if i >= m then best
+                  else
+                    let
+                      fun colLoop (j, s) = if j >= n then s else colLoop (j + 1, s + getMag (i, j))
+                      val rs = colLoop (0, 0.0)
+                    in if Real.isNan rs then rs else rowLoop (i + 1, Real.max (best, rs)) end
+              in rowLoop (0, 0.0) end
+          | MatNormOne =>
+              let
+                fun colLoop (j, best) =
+                  if j >= n then best
+                  else
+                    let
+                      fun rowLoop (i, s) = if i >= m then s else rowLoop (i + 1, s + getMag (i, j))
+                      val cs = rowLoop (0, 0.0)
+                    in if Real.isNan cs then cs else colLoop (j + 1, Real.max (best, cs)) end
+              in colLoop (0, 0.0) end
+          | MatNormFro =>
+              let
+                val mx =
+                  let
+                    fun lp (idx, b) =
+                      if idx >= m * n then b
+                      else
+                        let val v = magOf (Vector.sub (av, idx))
+                        in if Real.isNan v then v else lp (idx + 1, Real.max (b, v)) end
+                  in lp (0, 0.0) end
+              in
+                if Real.isNan mx orelse not (Real.isFinite mx) orelse Real.== (mx, 0.0) then mx
+                else
+                  let
+                    fun lp (idx, acc) =
+                      if idx >= m * n then acc
+                      else
+                        let val r = magOf (Vector.sub (av, idx)) / mx
+                        in lp (idx + 1, acc + r * r) end
+                  in mx * Math.sqrt (lp (0, 0.0)) end
+              end
+        end
+    end
+
+  fun geScale {alpha : 'a, beta : 'a, a : 'a Tensor.t, b : 'a Tensor.t option} : 'a Tensor.t =
+    let
+      val (m, n) = checkRank2 ("geScale", "a", a)
+      val dt = I.dtype a
+      val rops = getRingOps ("geScale", dt)
+      val addOp = #add rops
+      val mulOp = #mul rops
+      val av = I.toVector a
+    in
+      case b of
+        NONE =>
+          I.fromList dt ([m, n], List.tabulate (m * n, fn i => mulOp (alpha, Vector.sub (av, i))))
+      | SOME b0 =>
+          let
+            val () = checkSameDtype ("geScale", a, b0)
+            val (mb, nb) = checkRank2 ("geScale", "b", b0)
+            val () = if mb <> m orelse nb <> n then TensorError.fail (TensorError.ShapeMismatch, "geScale: shape mismatch") else ()
+            val bv = I.toVector b0
+          in
+            I.fromList dt ([m, n], List.tabulate (m * n, fn i =>
+              addOp (mulOp (alpha, Vector.sub (av, i)), mulOp (beta, Vector.sub (bv, i)))))
+          end
+    end
+
+  fun geScaleDiag {side : side, d : 'a Tensor.t, a : 'a Tensor.t} : 'a Tensor.t =
+    let
+      val () = checkSameDtype ("geScaleDiag", d, a)
+      val (m, n) = checkRank2 ("geScaleDiag", "a", a)
+      val nd = checkRank1 ("geScaleDiag", "d", d)
+      val dt = I.dtype a
+      val rops = getRingOps ("geScaleDiag", dt)
+      val mulOp = #mul rops
+      val () =
+        case side of
+          Left => if nd <> m then TensorError.fail (TensorError.ShapeMismatch, "geScaleDiag Left: d length <> m") else ()
+        | Right => if nd <> n then TensorError.fail (TensorError.ShapeMismatch, "geScaleDiag Right: d length <> n") else ()
+      val av = I.toVector a
+      val dv = I.toVector d
+    in
+      I.fromList dt ([m, n], List.tabulate (m * n, fn idx =>
+        let
+          val i = idx div n
+          val j = idx mod n
+          val di = case side of Left => Vector.sub (dv, i) | Right => Vector.sub (dv, j)
+        in
+          mulOp (di, Vector.sub (av, idx))
+        end))
+    end
+
+  fun intSum (x : Tensor.i64) : Int64.int =
+    let
+      val n = checkRank1 ("intSum", "x", x)
+      val xv = I.toVector x
+      fun lp (i, acc) = if i >= n then acc else lp (i + 1, Int64.+ (acc, Vector.sub (xv, i)))
+    in
+      lp (0, Int64.fromInt 0)
+    end
+
+  fun intAsum (x : Tensor.i64) : Int64.int =
+    let
+      val n = checkRank1 ("intAsum", "x", x)
+      val xv = I.toVector x
+      fun lp (i, acc) = if i >= n then acc else lp (i + 1, Int64.+ (acc, Int64.abs (Vector.sub (xv, i))))
+    in
+      lp (0, Int64.fromInt 0)
+    end
+
+  fun intMaxVal (x : Tensor.i64) : {index : int, value : Int64.int} =
+    let
+      val n = checkRank1 ("intMaxVal", "x", x)
+      val () = if n = 0 then TensorError.fail (TensorError.InvalidShape, "intMaxVal: empty vector") else ()
+      val xv = I.toVector x
+      fun lp (i, bi, bv) =
+        if i >= n then {index = bi, value = bv}
+        else
+          let val v = Vector.sub (xv, i)
+          in if Int64.> (v, bv) then lp (i + 1, i, v) else lp (i + 1, bi, bv) end
+    in
+      lp (1, 0, Vector.sub (xv, 0))
+    end
+
+  fun intMinVal (x : Tensor.i64) : {index : int, value : Int64.int} =
+    let
+      val n = checkRank1 ("intMinVal", "x", x)
+      val () = if n = 0 then TensorError.fail (TensorError.InvalidShape, "intMinVal: empty vector") else ()
+      val xv = I.toVector x
+      fun lp (i, bi, bv) =
+        if i >= n then {index = bi, value = bv}
+        else
+          let val v = Vector.sub (xv, i)
+          in if Int64.< (v, bv) then lp (i + 1, i, v) else lp (i + 1, bi, bv) end
+    in
+      lp (1, 0, Vector.sub (xv, 0))
+    end
+
+  fun intIamax (x : Tensor.i64) : int =
+    let
+      val n = checkRank1 ("intIamax", "x", x)
+      val () = if n = 0 then TensorError.fail (TensorError.InvalidShape, "intIamax: empty vector") else ()
+      val xv = I.toVector x
+      fun lp (i, bi, bv) =
+        if i >= n then bi
+        else
+          let val v = Int64.abs (Vector.sub (xv, i))
+          in if Int64.> (v, bv) then lp (i + 1, i, v) else lp (i + 1, bi, bv) end
+    in
+      lp (1, 0, Int64.abs (Vector.sub (xv, 0)))
+    end
+
+  fun intDot (x : Tensor.i64, y : Tensor.i64) : Int64.int =
+    let
+      val nx = checkRank1 ("intDot", "x", x)
+      val ny = checkRank1 ("intDot", "y", y)
+      val () = if nx <> ny then TensorError.fail (TensorError.ShapeMismatch, "intDot: vector length mismatch") else ()
+      val xv = I.toVector x
+      val yv = I.toVector y
+      fun lp (i, acc) =
+        if i >= nx then acc
+        else lp (i + 1, Int64.+ (acc, Int64.* (Vector.sub (xv, i), Vector.sub (yv, i))))
+    in
+      lp (0, Int64.fromInt 0)
+    end
+
+  fun intAxpy {alpha : Int64.int, x : Tensor.i64, y : Tensor.i64} : Tensor.i64 =
+    let
+      val nx = checkRank1 ("intAxpy", "x", x)
+      val ny = checkRank1 ("intAxpy", "y", y)
+      val () = if nx <> ny then TensorError.fail (TensorError.ShapeMismatch, "intAxpy: vector length mismatch") else ()
+      val xv = I.toVector x
+      val yv = I.toVector y
+    in
+      I.fromList TensorDtype.i64 ([nx], List.tabulate (nx, fn i =>
+        Int64.+ (Int64.* (alpha, Vector.sub (xv, i)), Vector.sub (yv, i))))
+    end
+
+  fun intScal (alpha : Int64.int, x : Tensor.i64) : Tensor.i64 =
+    let
+      val nx = checkRank1 ("intScal", "x", x)
+      val xv = I.toVector x
+    in
+      I.fromList TensorDtype.i64 ([nx], List.tabulate (nx, fn i => Int64.* (alpha, Vector.sub (xv, i))))
+    end
 end

@@ -312,7 +312,7 @@ val vpscSolve : {
 Minimizes `sum_i weight_i * (x_i - desired_i)^2` subject to `x_left + gap <= x_right`
 using the Dwyer-Marriott-Stuckey active-set method.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if any weight is non-positive, inputs are non-finite, indices are out of range, or constraints form a cycle or infeasible self-constraint.
+**Raises** [`Geom2dError.Error`](../sig/GEOM2D_ERROR.md#exn-error) with [`Geom2dError.NonFiniteInput`](../sig/GEOM2D_ERROR.md#con-nonfiniteinput) if any variable or gap is non-finite, or [`Geom2dError.InvalidInput`](../sig/GEOM2D_ERROR.md#con-invalidinput) if any weight is non-positive, indices are out of range, or constraints form a cycle or infeasible self-constraint.
 
 **Example** `let val xs = vpscSolve {vars = Vector.fromList [{desired = 10.0, weight = 1.0}, {desired = 0.0, weight = 1.0}], sepConstraints = [{left = 0, right = 1, gap = 2.0}]} in Real.abs (Vector.sub (xs, 0) - 4.0) < 1.0e~10 andalso Real.abs (Vector.sub (xs, 1) - 6.0) < 1.0e~10 end`
 
@@ -456,7 +456,7 @@ val simplifyDouglasPeucker : real * Geom2d.point vector -> Geom2d.point vector
 
 Preserves start and end points and passes through vectors with fewer than 2 points.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `tol` is negative or non-finite.
+**Raises** [`Geom2dError.Error`](../sig/GEOM2D_ERROR.md#exn-error) with [`Geom2dError.NonFiniteInput`](../sig/GEOM2D_ERROR.md#con-nonfiniteinput) if `tol` is non-finite, or [`Geom2dError.InvalidInput`](../sig/GEOM2D_ERROR.md#con-invalidinput) if `tol` is negative.
 
 **Example** `Vector.length (simplifyDouglasPeucker (0.5, Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.1), Geom2d.pt (2.0, 0.0)])) = 2`
 
@@ -470,7 +470,7 @@ val simplifyVisvalingam : real * Geom2d.point vector -> Geom2d.point vector
 
 Preserves start and end points and passes through vectors with fewer than 2 points.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `minArea` is negative or non-finite.
+**Raises** [`Geom2dError.Error`](../sig/GEOM2D_ERROR.md#exn-error) with [`Geom2dError.NonFiniteInput`](../sig/GEOM2D_ERROR.md#con-nonfiniteinput) if `minArea` is non-finite, or [`Geom2dError.InvalidInput`](../sig/GEOM2D_ERROR.md#con-invalidinput) if `minArea` is negative.
 
 **Example** `Vector.length (simplifyVisvalingam (0.5, Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (1.0, 0.2), Geom2d.pt (2.0, 0.0)])) = 2`
 

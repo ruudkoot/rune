@@ -10,6 +10,7 @@ LEGAL	signature			required	declared	lib/finance/legal_sig.sml
 MARKET	signature			required	declared	lib/finance/market_sig.sml
 MONEY	signature			required	declared	lib/finance/money_sig.sml
 MONTE_CARLO	signature			required	declared	lib/finance/monte_carlo_sig.sml
+OPTION_PRICING	signature			required	declared	lib/finance/option_pricing_sig.sml
 PRICING	signature			required	declared	lib/finance/pricing_sig.sml
 RISK	signature			required	declared	lib/finance/risk_sig.sml
 SYNTHETIC_MARKET	signature			required	declared	lib/finance/synthetic_market_sig.sml
@@ -27,6 +28,7 @@ Legal	structure	LEGAL		required	claimed	lib/finance/legal.sml
 Market	structure	MARKET		required	claimed	lib/finance/market.sml
 Money	structure	MONEY		required	claimed	lib/finance/money.sml
 MonteCarlo	structure	MONTE_CARLO		required	claimed	lib/finance/monte_carlo.sml
+OptionPricing	structure	OPTION_PRICING		required	claimed	lib/finance/option_pricing.sml
 Pricing	structure	PRICING		required	claimed	lib/finance/pricing.sml
 Risk	structure	RISK		required	claimed	lib/finance/risk.sml
 SyntheticMarket	structure	SYNTHETIC_MARKET		required	claimed	lib/finance/synthetic_market.sml

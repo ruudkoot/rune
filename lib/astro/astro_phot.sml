@@ -2134,22 +2134,22 @@ struct
         else ()
       )
 
-  fun estimateCovarianceDiag (residuals : real vector -> real vector, p : real vector, colIdx : int, scaleFactor : real) : real =
+  fun estimateCovarianceDiag (residuals : RealVector.vector -> RealVector.vector, p : RealVector.vector, colIdx : int, scaleFactor : real) : real =
     let
-      val dim = Vector.length p
+      val dim = RealVector.length p
       val r0 = residuals p
-      val nRes = Vector.length r0
+      val nRes = RealVector.length r0
       val jacCols = Vector.tabulate (dim, fn j =>
         let
-          val pj = Vector.sub (p, j)
+          val pj = RealVector.sub (p, j)
           val h = 1.0e~6 * Real.max (1.0, Real.abs pj)
-          val pPlus = Vector.tabulate (dim, fn i => if i = j then pj + h else Vector.sub (p, i))
-          val pMinus = Vector.tabulate (dim, fn i => if i = j then pj - h else Vector.sub (p, i))
+          val pPlus = RealVector.tabulate (dim, fn i => if i = j then pj + h else RealVector.sub (p, i))
+          val pMinus = RealVector.tabulate (dim, fn i => if i = j then pj - h else RealVector.sub (p, i))
           val rP = residuals pPlus
           val rM = residuals pMinus
           val inv2h = 0.5 / h
         in
-          Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
+          RealVector.tabulate (nRes, fn i => (RealVector.sub (rP, i) - RealVector.sub (rM, i)) * inv2h)
         end)
       val jtJ = Tensor.tabulate TensorDtype.f64 ([dim, dim], fn [r, c] =>
         let
@@ -2157,7 +2157,7 @@ struct
           val cc = Vector.sub (jacCols, c)
           fun dot (i, acc) =
             if i >= nRes then acc
-            else dot (i + 1, acc + Vector.sub (cr, i) * Vector.sub (cc, i))
+            else dot (i + 1, acc + RealVector.sub (cr, i) * RealVector.sub (cc, i))
         in
           dot (0, 0.0)
         end | _ => 0.0)
@@ -2173,22 +2173,22 @@ struct
           in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else 0.0 end
     end
 
-  fun estimateCovarianceDiagAll (residuals : real vector -> real vector, p : real vector, scaleFactor : real) : real vector =
+  fun estimateCovarianceDiagAll (residuals : RealVector.vector -> RealVector.vector, p : RealVector.vector, scaleFactor : real) : RealVector.vector =
     let
-      val dim = Vector.length p
+      val dim = RealVector.length p
       val r0 = residuals p
-      val nRes = Vector.length r0
+      val nRes = RealVector.length r0
       val jacCols = Vector.tabulate (dim, fn j =>
         let
-          val pj = Vector.sub (p, j)
+          val pj = RealVector.sub (p, j)
           val h = 1.0e~6 * Real.max (1.0, Real.abs pj)
-          val pPlus = Vector.tabulate (dim, fn i => if i = j then pj + h else Vector.sub (p, i))
-          val pMinus = Vector.tabulate (dim, fn i => if i = j then pj - h else Vector.sub (p, i))
+          val pPlus = RealVector.tabulate (dim, fn i => if i = j then pj + h else RealVector.sub (p, i))
+          val pMinus = RealVector.tabulate (dim, fn i => if i = j then pj - h else RealVector.sub (p, i))
           val rP = residuals pPlus
           val rM = residuals pMinus
           val inv2h = 0.5 / h
         in
-          Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
+          RealVector.tabulate (nRes, fn i => (RealVector.sub (rP, i) - RealVector.sub (rM, i)) * inv2h)
         end)
       val jtJ = Tensor.tabulate TensorDtype.f64 ([dim, dim], fn [r, c] =>
         let
@@ -2196,7 +2196,7 @@ struct
           val cc = Vector.sub (jacCols, c)
           fun dot (i, acc) =
             if i >= nRes then acc
-            else dot (i + 1, acc + Vector.sub (cr, i) * Vector.sub (cc, i))
+            else dot (i + 1, acc + RealVector.sub (cr, i) * RealVector.sub (cc, i))
         in
           dot (0, 0.0)
         end | _ => 0.0)
@@ -2205,9 +2205,9 @@ struct
         handle TensorError.TensorError _ => NONE
     in
       case invOpt of
-        NONE => Vector.tabulate (dim, fn _ => 0.0)
+        NONE => RealVector.tabulate (dim, fn _ => 0.0)
       | SOME cov =>
-          Vector.tabulate (dim, fn j =>
+          RealVector.tabulate (dim, fn j =>
             let val v = Tensor.get (cov, [j, j]) * scaleFactor
             in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else 0.0 end)
     end
@@ -2298,14 +2298,14 @@ struct
         else if p0 > 0.0 then peakNet / p0
         else 1.0
 
-      fun residuals (p : real vector) : real vector =
+      fun residuals (p : RealVector.vector) : RealVector.vector =
         let
-          val sx = Vector.sub (p, 0)
-          val sy = Vector.sub (p, 1)
-          val flx = Vector.sub (p, 2)
-          val bg = Vector.sub (p, 3)
+          val sx = RealVector.sub (p, 0)
+          val sy = RealVector.sub (p, 1)
+          val flx = RealVector.sub (p, 2)
+          val bg = RealVector.sub (p, 3)
         in
-          Vector.tabulate (nSamp, fn i =>
+          RealVector.tabulate (nSamp, fn i =>
             let
               val (px, py, v, pixSig) = Vector.sub (sampVec, i)
               val pred = flx * evalPsfUnit (model, px - sx, py - sy) + bg
@@ -2314,7 +2314,7 @@ struct
             end)
         end
 
-      val initial = Vector.fromList [initX, initY, fluxInit, bgInit]
+      val initial = RealVector.fromList [initX, initY, fluxInit, bgInit]
       val res =
         Optimize.levenbergMarquardt {
           residuals = residuals,
@@ -2326,18 +2326,18 @@ struct
           fail (AstroError.ConvergenceFailure, ctx, msg)
       val best = #params res
       val rFinal = residuals best
-      val chi2 = Vector.foldl (fn (r, a) => a + r * r) 0.0 rFinal
+      val chi2 = RealVector.foldl (fn (r, a) => a + r * r) 0.0 rFinal
       val dof = Int.max (1, nSamp - 4)
       val chi2Red = chi2 / Real.fromInt dof
       val covScale = if isSome eOpt orelse isSome gainOpt then 1.0 else chi2Red
       val fluxErr = estimateCovarianceDiag (residuals, best, 2, covScale)
     in
       {
-        x = Vector.sub (best, 0),
-        y = Vector.sub (best, 1),
-        flux = Vector.sub (best, 2),
+        x = RealVector.sub (best, 0),
+        y = RealVector.sub (best, 1),
+        flux = RealVector.sub (best, 2),
         fluxErr = fluxErr,
-        background = Vector.sub (best, 3),
+        background = RealVector.sub (best, 3),
         chi2Reduced = chi2Red,
         converged = #converged res
       }
@@ -2943,7 +2943,7 @@ struct
                               if Real.isFinite v0 then (v0 - bgFallback) / p0 else 1.0
                             end)
 
-                  val initial = Vector.tabulate (nParams, fn idx =>
+                  val initial = RealVector.tabulate (nParams, fn idx =>
                     if idx = 3 * k then Vector.sub (initFluxBg, k)
                     else
                       let
@@ -2956,20 +2956,20 @@ struct
                         else Vector.sub (initFluxBg, si)
                       end)
 
-                  fun residuals (p : real vector) : real vector =
+                  fun residuals (p : RealVector.vector) : RealVector.vector =
                     let
-                      val bg = Vector.sub (p, 3 * k)
+                      val bg = RealVector.sub (p, 3 * k)
                     in
-                      Vector.tabulate (nSamp, fn row =>
+                      RealVector.tabulate (nSamp, fn row =>
                         let
                           val (px, py, v, pixSig) = Vector.sub (sampVec, row)
                           fun sumStars (si, acc) =
                             if si >= k then acc
                             else
                               let
-                                val sx = Vector.sub (p, 3 * si)
-                                val sy = Vector.sub (p, 3 * si + 1)
-                                val flx = Vector.sub (p, 3 * si + 2)
+                                val sx = RealVector.sub (p, 3 * si)
+                                val sy = RealVector.sub (p, 3 * si + 1)
+                                val flx = RealVector.sub (p, 3 * si + 2)
                               in
                                 sumStars (si + 1, acc + flx * evalEpsf (e, px - sx, py - sy))
                               end
@@ -2989,11 +2989,11 @@ struct
                       fail (AstroError.ConvergenceFailure, ctx, msg)
                   val best = #params res
                   val rFinal = residuals best
-                  val chi2 = Vector.foldl (fn (r, a) => a + r * r) 0.0 rFinal
+                  val chi2 = RealVector.foldl (fn (r, a) => a + r * r) 0.0 rFinal
                   val dof = Int.max (1, nSamp - nParams)
                   val chi2Red = chi2 / Real.fromInt dof
                   val covScale = if isSome eOpt then 1.0 else chi2Red
-                  val bgFit = Vector.sub (best, 3 * k)
+                  val bgFit = RealVector.sub (best, 3 * k)
                   val paramErrs = estimateCovarianceDiagAll (residuals, best, covScale)
 
                   fun storeStar si =
@@ -3001,12 +3001,12 @@ struct
                     else
                       let
                         val origIdx = Vector.sub (grpVec, si)
-                        val fluxErr = Vector.sub (paramErrs, 3 * si + 2)
+                        val fluxErr = RealVector.sub (paramErrs, 3 * si + 2)
                       in
                         Array.update (results, origIdx, {
-                          x = Vector.sub (best, 3 * si),
-                          y = Vector.sub (best, 3 * si + 1),
-                          flux = Vector.sub (best, 3 * si + 2),
+                          x = RealVector.sub (best, 3 * si),
+                          y = RealVector.sub (best, 3 * si + 1),
+                          flux = RealVector.sub (best, 3 * si + 2),
                           fluxErr = fluxErr,
                           background = bgFit,
                           chi2Reduced = chi2Red,

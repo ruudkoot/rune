@@ -24,6 +24,7 @@ the signature names and no others.
 | [`FftPlan`](str/FftPlan.md) | :> | [`FFT_PLAN`](sig/FFT_PLAN.md) |  |  | [lib/fft/fft\_plan.sml](../../../lib/fft/fft_plan.sml) |
 | [`FftPretty`](str/FftPretty.md) | :> | [`FFT_PRETTY`](sig/FFT_PRETTY.md) |  |  | [lib/fft/fft\_pretty.sml](../../../lib/fft/fft_pretty.sml) |
 | [`FftRepl`](str/FftRepl.md) | :> | [`FFT_REPL`](sig/FFT_REPL.md) |  |  | [lib/fft/fft\_repl.sml](../../../lib/fft/fft_repl.sml) |
+| [`Fgt`](str/Fgt.md) | :> | [`FGT`](sig/FGT.md) |  |  | [lib/fft/fgt.sml](../../../lib/fft/fgt.sml) |
 | [`Harmonic`](str/Harmonic.md) | :> | [`HARMONIC`](sig/HARMONIC.md) |  |  | [lib/fft/harmonic.sml](../../../lib/fft/harmonic.sml) |
 | [`Nufft`](str/Nufft.md) | :> | [`NUFFT`](sig/NUFFT.md) |  |  | [lib/fft/nufft.sml](../../../lib/fft/nufft.sml) |
 | [`Spectral`](str/Spectral.md) | :> | [`SPECTRAL`](sig/SPECTRAL.md) |  |  | [lib/fft/spectral.sml](../../../lib/fft/spectral.sml) |

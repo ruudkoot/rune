@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 65 of 65 entries documented |
+| Documentation | 74 of 74 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/stats\_dist\_sig.sml](../../../../lib/stats/stats_dist_sig.sml) |
 
@@ -31,7 +31,8 @@ multivariate distributions, and parametric copulas.
 [Distribution Combinators (\`Truncated\`, \`Censored\`, \`Mixture\`)](#distribution-combinators-truncated-censored-mixture) &middot;
 [Information Theory &amp; Parametric Fitting](#information-theory--parametric-fitting) &middot;
 [Multivariate Distributions](#multivariate-distributions) &middot;
-[Parametric Copulas](#parametric-copulas)
+[Parametric Copulas](#parametric-copulas) &middot;
+[Bivariate / Multivariate CDFs &amp; Special Test Distributions (\`G01\`)](#bivariate--multivariate-cdfs--special-test-distributions-g01)
 
 ## Interface
 
@@ -151,6 +152,34 @@ sig
   val <a href="#val-tautotheta">tauToTheta</a> : copula_family * real -&gt; real
   val <a href="#val-thetatotau">thetaToTau</a> : copula_t -&gt; real
   val <a href="#val-fitcopula">fitCopula</a> : copula_family -&gt; Tensor.f64 -&gt; copula_t
+  val <a href="#val-bivnormalcdf">bivNormalCdf</a> : {<a href="#fld-bivnormalcdf.x">x</a> : real, <a href="#fld-bivnormalcdf.y">y</a> : real, <a href="#fld-bivnormalcdf.rho">rho</a> : real} -&gt; real
+  val <a href="#val-mvnormalcdf">mvNormalCdf</a> : {
+    <a href="#fld-mvnormalcdf.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-mvnormalcdf.lower">lower</a> : RealVector.vector,
+    <a href="#fld-mvnormalcdf.upper">upper</a> : RealVector.vector,
+    <a href="#fld-mvnormalcdf.mean">mean</a> : RealVector.vector,
+    <a href="#fld-mvnormalcdf.cov">cov</a> : Tensor.f64,
+    <a href="#fld-mvnormalcdf.nsamples">nSamples</a> : int,
+    <a href="#fld-mvnormalcdf.nshifts">nShifts</a> : int,
+    <a href="#fld-mvnormalcdf.rng">rng</a> : Random.gen
+  } -&gt; StatsMvProb.mv_prob_result
+  val <a href="#val-mvstudenttcdf">mvStudentTCdf</a> : {
+    <a href="#fld-mvstudenttcdf.limits">limits</a> : StatsLimits.t,
+    <a href="#fld-mvstudenttcdf.df">df</a> : real,
+    <a href="#fld-mvstudenttcdf.lower">lower</a> : RealVector.vector,
+    <a href="#fld-mvstudenttcdf.upper">upper</a> : RealVector.vector,
+    <a href="#fld-mvstudenttcdf.mean">mean</a> : RealVector.vector,
+    <a href="#fld-mvstudenttcdf.scale">scale</a> : Tensor.f64,
+    <a href="#fld-mvstudenttcdf.nsamples">nSamples</a> : int,
+    <a href="#fld-mvstudenttcdf.nshifts">nShifts</a> : int,
+    <a href="#fld-mvstudenttcdf.rng">rng</a> : Random.gen
+  } -&gt; StatsMvProb.mv_prob_result
+  val <a href="#val-studentizedrangecdf">studentizedRangeCdf</a> : {<a href="#fld-studentizedrangecdf.q">q</a> : real, <a href="#fld-studentizedrangecdf.ngroups">nGroups</a> : int, <a href="#fld-studentizedrangecdf.df">df</a> : real} -&gt; real
+  val <a href="#val-studentizedrangequantile">studentizedRangeQuantile</a> : {<a href="#fld-studentizedrangequantile.p">p</a> : real, <a href="#fld-studentizedrangequantile.ngroups">nGroups</a> : int, <a href="#fld-studentizedrangequantile.df">df</a> : real} -&gt; real
+  val <a href="#val-ksdistcdf">ksDistCdf</a> : {<a href="#fld-ksdistcdf.n">n</a> : int, <a href="#fld-ksdistcdf.d">d</a> : real} -&gt; real
+  val <a href="#val-ksdistsf">ksDistSf</a> : {<a href="#fld-ksdistsf.n">n</a> : int, <a href="#fld-ksdistsf.d">d</a> : real} -&gt; real
+  val <a href="#val-andersondarlingcdf">andersonDarlingCdf</a> : {<a href="#fld-andersondarlingcdf.n">n</a> : int option, <a href="#fld-andersondarlingcdf.a2">a2</a> : real} -&gt; real
+  val <a href="#val-andersondarlingsf">andersonDarlingSf</a> : {<a href="#fld-andersondarlingsf.n">n</a> : int option, <a href="#fld-andersondarlingsf.a2">a2</a> : real} -&gt; real
 end
 </pre>
 
@@ -1121,6 +1150,178 @@ val fitCopula : copula_family -> Tensor.f64 -> copula_t
 `fitCopula fam u` fits copula family `fam` to `[n, d]` uniform or raw sample matrix `u` via pseudo-observations.
 
 **Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `u` is invalid, non-finite, has too few rows, or mismatches `fam`'s dimension.
+
+## Bivariate / Multivariate CDFs &amp; Special Test Distributions (\`G01\`)
+
+### <a name="val-bivnormalcdf"></a>`bivNormalCdf`
+
+```sml
+val bivNormalCdf : {x : real, y : real, rho : real} -> real
+```
+
+`bivNormalCdf spec` evaluates the standard bivariate normal CDF `P(X <= x, Y <= y)` to `< 1e~14` ([`StatsMvProb.bivNormalCdf`](../sig/STATS_MVPROB.md#val-bivnormalcdf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `NaN` bounds or invalid correlation `rho`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-bivnormalcdf.x"></a>`x` | `real` |  |
+| <a name="fld-bivnormalcdf.y"></a>`y` | `real` |  |
+| <a name="fld-bivnormalcdf.rho"></a>`rho` | `real` |  |
+
+### <a name="val-mvnormalcdf"></a>`mvNormalCdf`
+
+```sml
+val mvNormalCdf : {
+  limits : StatsLimits.t,
+  lower : RealVector.vector,
+  upper : RealVector.vector,
+  mean : RealVector.vector,
+  cov : Tensor.f64,
+  nSamples : int,
+  nShifts : int,
+  rng : Random.gen
+} -> StatsMvProb.mv_prob_result
+```
+
+`mvNormalCdf spec` computes multivariate normal rectangle probability via Genz Cholesky reordering and randomized Sobol QMC ([`StatsMvProb.mvNormalCdf`](../sig/STATS_MVPROB.md#val-mvnormalcdf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-SPD `cov`, invalid bounds, or limit violation.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mvnormalcdf.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-mvnormalcdf.lower"></a>`lower` | `RealVector.vector` |  |
+| <a name="fld-mvnormalcdf.upper"></a>`upper` | `RealVector.vector` |  |
+| <a name="fld-mvnormalcdf.mean"></a>`mean` | `RealVector.vector` |  |
+| <a name="fld-mvnormalcdf.cov"></a>`cov` | `Tensor.f64` |  |
+| <a name="fld-mvnormalcdf.nsamples"></a>`nSamples` | `int` |  |
+| <a name="fld-mvnormalcdf.nshifts"></a>`nShifts` | `int` |  |
+| <a name="fld-mvnormalcdf.rng"></a>`rng` | `Random.gen` |  |
+
+### <a name="val-mvstudenttcdf"></a>`mvStudentTCdf`
+
+```sml
+val mvStudentTCdf : {
+  limits : StatsLimits.t,
+  df : real,
+  lower : RealVector.vector,
+  upper : RealVector.vector,
+  mean : RealVector.vector,
+  scale : Tensor.f64,
+  nSamples : int,
+  nShifts : int,
+  rng : Random.gen
+} -> StatsMvProb.mv_prob_result
+```
+
+`mvStudentTCdf spec` computes multivariate Student-t rectangle probability via Genz-Bretz QMC ([`StatsMvProb.mvStudentTCdf`](../sig/STATS_MVPROB.md#val-mvstudenttcdf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `df`, shape mismatch, non-SPD `scale`, or limit violation.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mvstudenttcdf.limits"></a>`limits` | `StatsLimits.t` |  |
+| <a name="fld-mvstudenttcdf.df"></a>`df` | `real` |  |
+| <a name="fld-mvstudenttcdf.lower"></a>`lower` | `RealVector.vector` |  |
+| <a name="fld-mvstudenttcdf.upper"></a>`upper` | `RealVector.vector` |  |
+| <a name="fld-mvstudenttcdf.mean"></a>`mean` | `RealVector.vector` |  |
+| <a name="fld-mvstudenttcdf.scale"></a>`scale` | `Tensor.f64` |  |
+| <a name="fld-mvstudenttcdf.nsamples"></a>`nSamples` | `int` |  |
+| <a name="fld-mvstudenttcdf.nshifts"></a>`nShifts` | `int` |  |
+| <a name="fld-mvstudenttcdf.rng"></a>`rng` | `Random.gen` |  |
+
+### <a name="val-studentizedrangecdf"></a>`studentizedRangeCdf`
+
+```sml
+val studentizedRangeCdf : {q : real, nGroups : int, df : real} -> real
+```
+
+`studentizedRangeCdf spec` evaluates the Studentized range (Tukey q) CDF ([`StatsMvProb.studentizedRangeCdf`](../sig/STATS_MVPROB.md#val-studentizedrangecdf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `q`, `nGroups < 2`, or `df <= 0`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-studentizedrangecdf.q"></a>`q` | `real` |  |
+| <a name="fld-studentizedrangecdf.ngroups"></a>`nGroups` | `int` |  |
+| <a name="fld-studentizedrangecdf.df"></a>`df` | `real` |  |
+
+### <a name="val-studentizedrangequantile"></a>`studentizedRangeQuantile`
+
+```sml
+val studentizedRangeQuantile : {p : real, nGroups : int, df : real} -> real
+```
+
+`studentizedRangeQuantile spec` evaluates the Studentized range (Tukey q) inverse CDF ([`StatsMvProb.studentizedRangeQuantile`](../sig/STATS_MVPROB.md#val-studentizedrangequantile)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `p` outside `[0, 1]`, `nGroups < 2`, or `df <= 0`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-studentizedrangequantile.p"></a>`p` | `real` |  |
+| <a name="fld-studentizedrangequantile.ngroups"></a>`nGroups` | `int` |  |
+| <a name="fld-studentizedrangequantile.df"></a>`df` | `real` |  |
+
+### <a name="val-ksdistcdf"></a>`ksDistCdf`
+
+```sml
+val ksDistCdf : {n : int, d : real} -> real
+```
+
+`ksDistCdf spec` evaluates the exact Marsaglia-Tsang-Wang Kolmogorov-Smirnov CDF `P(D_n <= d)` ([`StatsMvProb.ksDistCdf`](../sig/STATS_MVPROB.md#val-ksdistcdf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `n < 1` or `NaN` `d`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ksdistcdf.n"></a>`n` | `int` |  |
+| <a name="fld-ksdistcdf.d"></a>`d` | `real` |  |
+
+### <a name="val-ksdistsf"></a>`ksDistSf`
+
+```sml
+val ksDistSf : {n : int, d : real} -> real
+```
+
+`ksDistSf spec` evaluates the exact Kolmogorov-Smirnov upper-tail probability `P(D_n >= d)` ([`StatsMvProb.ksDistSf`](../sig/STATS_MVPROB.md#val-ksdistsf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on `n < 1` or `NaN` `d`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-ksdistsf.n"></a>`n` | `int` |  |
+| <a name="fld-ksdistsf.d"></a>`d` | `real` |  |
+
+### <a name="val-andersondarlingcdf"></a>`andersonDarlingCdf`
+
+```sml
+val andersonDarlingCdf : {n : int option, a2 : real} -> real
+```
+
+`andersonDarlingCdf spec` evaluates the Marsaglia-Marsaglia Anderson-Darling CDF ([`StatsMvProb.andersonDarlingCdf`](../sig/STATS_MVPROB.md#val-andersondarlingcdf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `n` or `NaN` `a2`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-andersondarlingcdf.n"></a>`n` | `int option` |  |
+| <a name="fld-andersondarlingcdf.a2"></a>`a2` | `real` |  |
+
+### <a name="val-andersondarlingsf"></a>`andersonDarlingSf`
+
+```sml
+val andersonDarlingSf : {n : int option, a2 : real} -> real
+```
+
+`andersonDarlingSf spec` evaluates the Anderson-Darling upper-tail probability ([`StatsMvProb.andersonDarlingSf`](../sig/STATS_MVPROB.md#val-andersondarlingsf)).
+
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `n` or `NaN` `a2`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-andersondarlingsf.n"></a>`n` | `int option` |  |
+| <a name="fld-andersondarlingsf.a2"></a>`a2` | `real` |  |
 
 ---
 
