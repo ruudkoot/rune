@@ -1685,6 +1685,7 @@ struct
   fun rt_promoted () = unsupported ~1
   fun rt_collect () = unsupported ()
   fun rt_share () = unsupported ~1
+  fun rt_alone (_ : bool) = ()
   fun repl_printer_add (_ : int -> 'a -> 'b -> 'c) = ()
   fun unsafe_cast (_ : 'a) : 'b = raise Fail "unsafe_cast: Rune's alone"
   (* a lazy front end's suspensions (docs/ir.md, Suspensions), which no
