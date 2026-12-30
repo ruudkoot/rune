@@ -215,23 +215,33 @@ struct
 
     (* A set with nothing in it, which the driver sleeps in: a wait the
        user's interrupt ends (NetSys.Poller.wait). *)
-    val sleeper = ref ~1
+    val sleeper = Atomic.new ~1
+    (* the ticket that names it: of two fibers that make one at once the
+       second closes its own and takes the first's *)
     fun ensureSleeper () =
-      if !sleeper >= 0 then !sleeper
-      else
-        let val p = NetSys.Poller.create false
-        in if p < 0 then fail ("sleep", p, NONE) else (sleeper := p; p) end
+      let val k = Atomic.ticket sleeper
+      in
+        if Atomic.value k >= 0 then k
+        else
+          let val p = NetSys.Poller.create false
+          in
+            if p < 0 then fail ("sleep", p, NONE)
+            else if Atomic.compareAndSet (sleeper, k, p) then ()
+            else ignore (NetSys.Poller.close p);
+            ensureSleeper ()
+          end
+      end
     fun sleep d =
       let
         val records = Word8Array.array (8, 0w0)
         fun waitOnce (tOpt, retried) =
           let
-            val p = ensureSleeper ()
-            val r = NetSys.Poller.wait (p, records, tOpt)
+            val k = ensureSleeper ()
+            val r = NetSys.Poller.wait (Atomic.value k, records, tOpt)
           in
             if r >= 0 then ()
             else if not retried andalso NetError.fromSysError (NetSys.error r) = NetError.Closed then
-              (sleeper := ~1; waitOnce (tOpt, true))
+              (ignore (Atomic.compareAndSet (sleeper, k, ~1)); waitOnce (tOpt, true))
             else fail ("sleep", r, NONE)
           end
         fun loop () =
